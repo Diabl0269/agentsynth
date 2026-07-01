@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../AI/AIIntegrationService.h"
+#include "Theme/GravisynthLookAndFeel.h"
 #include "UIAnimation.h"
 #include <atomic>
 #include <juce_animation/juce_animation.h>
@@ -71,7 +72,10 @@ private:
         SpinnerDot() = default;
 
         void paint(juce::Graphics& g) override {
-            g.setColour(juce::Colours::lightblue.withAlpha(currentAlpha));
+            using gsynth::theme::GravisynthLookAndFeel;
+            auto* lf = dynamic_cast<GravisynthLookAndFeel*>(&getLookAndFeel());
+            juce::Colour accentColor = (lf != nullptr) ? lf->getTheme().colors.accent : juce::Colours::lightblue;
+            g.setColour(accentColor.withAlpha(currentAlpha));
             g.fillEllipse(getLocalBounds().toFloat().reduced(1.0f));
         }
 
