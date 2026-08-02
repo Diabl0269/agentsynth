@@ -14,9 +14,10 @@ public:
         callback({"MockModel1", "MockModel2"}, true);
     }
 
-    void sendPrompt(const std::vector<synth::AIProvider::Message>& conversation, CompletionCallback callback,
-                    const juce::var& responseSchema = juce::var()) override {
+    RequestId sendPrompt(const std::vector<synth::AIProvider::Message>& conversation, CompletionCallback callback,
+                         const juce::var& responseSchema = juce::var()) override {
         callback("Mock response text.", true);
+        return 1;
     }
 
     void setModel(const juce::String& name) override { currentModel = name; }

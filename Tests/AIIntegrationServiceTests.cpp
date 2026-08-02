@@ -6,8 +6,8 @@ namespace synth {
 
 class MockAIProvider : public AIProvider {
 public:
-    void sendPrompt(const std::vector<Message>& conversation, CompletionCallback callback,
-                    const juce::var& responseSchema) override {
+    RequestId sendPrompt(const std::vector<Message>& conversation, CompletionCallback callback,
+                         const juce::var& responseSchema) override {
         juce::ignoreUnused(responseSchema);
         lastConversation = conversation;
         if (shouldFail) {
@@ -15,6 +15,7 @@ public:
         } else {
             callback(mockResponse, true);
         }
+        return 1;
     }
 
     void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
@@ -32,6 +33,52 @@ public:
     bool shouldFail = false;
     juce::String currentModel;
     std::vector<Message> lastConversation;
+};
+
+// Holds the request instead of answering it, so a test can decide how it ends. cancel()
+// resolves it the way a real provider does: one callback, kind Cancelled.
+class CancellableMockAIProvider : public AIProvider {
+public:
+    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&) override {
+        pending = std::move(callback);
+        return ++lastRequestId;
+    }
+
+    void cancel(RequestId requestId) override {
+        cancelledIds.push_back(requestId);
+        if (!pending)
+            return;
+
+        auto callback = std::move(pending);
+        pending = nullptr;
+        callback("Request cancelled.", false, AIErrorKind::Cancelled);
+    }
+
+    /** Resolves the held request normally, for the "a real answer still lands in history"
+        half of the comparison. */
+    void completeWith(const juce::String& response) {
+        if (!pending)
+            return;
+
+        auto callback = std::move(pending);
+        pending = nullptr;
+        callback(response, true, AIErrorKind::None);
+    }
+
+    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
+        callback({"model1"}, true);
+    }
+
+    void setModel(const juce::String& name) override { currentModel = name; }
+    juce::String getCurrentModel() const override { return currentModel; }
+    juce::String getProviderName() const override { return "CancellableMockProvider"; }
+
+    std::vector<RequestId> cancelledIds;
+    RequestId lastRequestId = 0;
+
+private:
+    CompletionCallback pending;
+    juce::String currentModel;
 };
 
 class CountingListener : public AIIntegrationService::Listener {
@@ -89,6 +136,86 @@ TEST_F(AIIntegrationServiceTest, SendMessageAddsToHistory) {
     EXPECT_EQ(history[1].content, "User msg");
     EXPECT_EQ(history[2].role, "assistant");
     EXPECT_EQ(history[2].content, "AI Response");
+}
+
+// A cancelled request produced no assistant turn, so none may be recorded. Appending one
+// would both put words in the model's mouth in the transcript and — because chatHistory is
+// replayed as context — feed that invention back on every later message.
+TEST_F(AIIntegrationServiceTest, CancelledRequestDoesNotAppendToHistory) {
+    auto provider = std::make_unique<CancellableMockAIProvider>();
+    auto* rawProvider = provider.get();
+    service->setProvider(std::move(provider));
+
+    AIErrorKind reportedKind = AIErrorKind::None;
+    int callCount = 0;
+    const auto id = service->sendMessage("Make me a huge patch", [&](const juce::String&, bool, AIErrorKind kind) {
+        ++callCount;
+        reportedKind = kind;
+    });
+
+    // The user's own turn is recorded on send, before any answer exists.
+    ASSERT_EQ(service->getHistory().size(), 2u);
+
+    service->cancelRequest(id);
+
+    EXPECT_EQ(callCount, 1) << "the caller must still be told exactly once that its request ended";
+    EXPECT_EQ(reportedKind, AIErrorKind::Cancelled);
+    ASSERT_EQ(rawProvider->cancelledIds.size(), 1u) << "the service did not forward the cancel to the provider";
+    EXPECT_EQ(rawProvider->cancelledIds[0], id);
+
+    // Still just system + user: the user did say their part and it stays, but nothing was
+    // added on the assistant's behalf.
+    ASSERT_EQ(service->getHistory().size(), 2u) << "a cancelled request added an assistant turn to the history";
+    EXPECT_EQ(service->getHistory()[0].role, "system");
+    EXPECT_EQ(service->getHistory()[1].role, "user");
+}
+
+// The counterpart to the above: the "don't append" rule must be specific to cancellation and
+// must not have quietly broken the normal path.
+TEST_F(AIIntegrationServiceTest, CompletedRequestStillAppendsToHistory) {
+    auto provider = std::make_unique<CancellableMockAIProvider>();
+    auto* rawProvider = provider.get();
+    service->setProvider(std::move(provider));
+
+    service->sendMessage("Hello", nullptr);
+    rawProvider->completeWith("Hi there");
+
+    ASSERT_EQ(service->getHistory().size(), 3u);
+    EXPECT_EQ(service->getHistory()[2].role, "assistant");
+    EXPECT_EQ(service->getHistory()[2].content, "Hi there");
+}
+
+// A stale handle is the normal case in the UI (a response and a Cancel click cross), so
+// cancelling something already finished must be inert rather than merely survivable.
+TEST_F(AIIntegrationServiceTest, CancelAfterCompletionIsInert) {
+    auto provider = std::make_unique<CancellableMockAIProvider>();
+    auto* rawProvider = provider.get();
+    service->setProvider(std::move(provider));
+
+    int callCount = 0;
+    const auto id = service->sendMessage("Hello", [&](const juce::String&, bool) { ++callCount; });
+    rawProvider->completeWith("Hi there");
+    ASSERT_EQ(callCount, 1);
+
+    service->cancelRequest(id);
+
+    EXPECT_EQ(callCount, 1) << "cancelling a completed request fired a second callback";
+    EXPECT_EQ(service->getHistory().size(), 3u) << "cancelling a completed request disturbed the history";
+}
+
+// Without a provider there is nothing to cancel; sendMessage() reports the failure inline and
+// must hand back the reserved handle rather than something a later cancel could act on.
+TEST_F(AIIntegrationServiceTest, SendMessageWithoutProviderReturnsInvalidRequestId) {
+    bool called = false;
+    const auto id = service->sendMessage("Hello", [&](const juce::String&, bool success) {
+        called = true;
+        EXPECT_FALSE(success);
+    });
+
+    EXPECT_TRUE(called);
+    EXPECT_EQ(id, AIProvider::kInvalidRequestId);
+
+    service->cancelRequest(id); // must not crash
 }
 
 TEST_F(AIIntegrationServiceTest, ClearHistoryPreservesSystemPrompt) {

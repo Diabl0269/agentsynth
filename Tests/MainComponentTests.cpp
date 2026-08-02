@@ -11,8 +11,9 @@ public:
     void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
         callback({"MockModel"}, true);
     }
-    void sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&) override {
+    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&) override {
         callback("Mock response.", true);
+        return 1;
     }
     void setModel(const juce::String& name) override { model = name; }
     juce::String getCurrentModel() const override { return model; }
@@ -30,9 +31,10 @@ public:
         ++fetchCallCount;
         callback({"mock-model-a", "mock-model-b"}, true);
     }
-    void sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&) override {
+    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&) override {
         if (callback)
             callback("Mock response.", true);
+        return 1;
     }
     void setModel(const juce::String& name) override { model = name; }
     juce::String getCurrentModel() const override { return model; }

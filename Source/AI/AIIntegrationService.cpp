@@ -15,42 +15,54 @@ AIIntegrationService::~AIIntegrationService() {}
 
 void AIIntegrationService::setProvider(std::unique_ptr<AIProvider> newProvider) { provider = std::move(newProvider); }
 
-void AIIntegrationService::sendMessage(const juce::String& text, AIProvider::CompletionCallback callback,
-                                       bool useStructuredOutput) {
+AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text,
+                                                        AIProvider::CompletionCallback callback,
+                                                        bool useStructuredOutput) {
     // The stored history always keeps the user's original text. Patch context is ephemeral:
     // it is spliced into the outgoing request only, never retained in chatHistory.
     chatHistory.push_back({"user", text});
     trimHistory();
 
-    if (provider) {
-        std::vector<AIProvider::Message> request = chatHistory;
-        if (useStructuredOutput && !request.empty())
-            request.back().content = buildPatchAugmentedContent(text);
-
-        auto weakThis = juce::WeakReference<AIIntegrationService>(this);
-        auto schema = useStructuredOutput ? AIStateMapper::getPatchSchema() : juce::var();
-
-        provider->sendPrompt(
-            request,
-            [weakThis, callback](const juce::String& response, bool success) {
-                if (weakThis.get() == nullptr)
-                    return; // Service was destroyed
-
-                auto* self = weakThis.get();
-                if (success) {
-                    self->chatHistory.push_back({"assistant", response});
-                    self->trimHistory();
-                }
-                if (callback) {
-                    callback(response, success);
-                }
-            },
-            schema);
-    } else {
-        if (callback) {
-            callback("Error: No AI provider selected.", false);
-        }
+    if (!provider) {
+        if (callback)
+            callback("Error: No AI provider selected.", false, AIErrorKind::Failed);
+        return AIProvider::kInvalidRequestId;
     }
+
+    std::vector<AIProvider::Message> request = chatHistory;
+    if (useStructuredOutput && !request.empty())
+        request.back().content = buildPatchAugmentedContent(text);
+
+    auto weakThis = juce::WeakReference<AIIntegrationService>(this);
+    auto schema = useStructuredOutput ? AIStateMapper::getPatchSchema() : juce::var();
+
+    return provider->sendPrompt(
+        request,
+        [weakThis, callback](const juce::String& response, bool success, AIErrorKind error) {
+            if (weakThis.get() == nullptr)
+                return; // Service was destroyed
+
+            auto* self = weakThis.get();
+
+            // A cancelled request produced no assistant turn. Recording one would put words
+            // in the model's mouth that the user never saw, and — worse — send them back as
+            // context on every subsequent message. The user's own turn stays: they did say
+            // it, and it is still on screen.
+            if (error != AIErrorKind::Cancelled && success) {
+                self->chatHistory.push_back({"assistant", response});
+                self->trimHistory();
+            }
+
+            if (callback) {
+                callback(response, success, error);
+            }
+        },
+        schema);
+}
+
+void AIIntegrationService::cancelRequest(AIProvider::RequestId requestId) {
+    if (provider)
+        provider->cancel(requestId);
 }
 
 juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String& text) {

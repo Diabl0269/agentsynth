@@ -13,9 +13,10 @@ public:
     void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
         callback({}, true);
     }
-    void sendPrompt(const std::vector<synth::AIProvider::Message>&, CompletionCallback callback,
-                    const juce::var& = juce::var()) override {
+    RequestId sendPrompt(const std::vector<synth::AIProvider::Message>&, CompletionCallback callback,
+                         const juce::var& = juce::var()) override {
         callback("", true);
+        return 1;
     }
     void setModel(const juce::String&) override {}
     juce::String getCurrentModel() const override { return {}; }
