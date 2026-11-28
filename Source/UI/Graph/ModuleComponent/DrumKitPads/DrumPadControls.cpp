@@ -96,7 +96,7 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
     addAndMakeVisible(tuneKeyLabel_);
     tuneKey_ = std::make_unique<FollowKeyField>();
     tuneKey_->setComponentID("drumPadTuneScale");
-    tuneKey_->setWhat("Tune scale", "Tune snaps to this key's notes, 0 being its root, so a tuned drum stays in key.");
+    tuneKey_->setWhat("Tune scale", "Tune snaps to this key's notes.");
     tuneKey_->setNoKeyText("No scale");
     tuneKey_->onPickOwn = [this](std::optional<synth::MusicalScale> key) {
         if (onTuneKeyPick)
@@ -217,9 +217,10 @@ void DrumPadControls::refreshShownSwitch() {
     // A pad Show all brought back is visible but not chosen: unticked until the person ticks it.
     shown_.setToggleState(kit_.padKept(bound_), juce::dontSendNotification);
     shown_.setTitle("Show on card: " + pad.name);
-    shown_.setTooltip("Show " + pad.name +
-                      " on the card, in the clip editor and in the drum machine even when Show all is off. Off hides "
-                      "it; it still plays (H on the pads)");
+    shown_.setTooltip("Show " + pad.name + " on the card and in the editors even when Show all is off (H)");
+    shown_.setDescription("Show " + pad.name +
+                          " on the card, in the clip editor and in the drum machine even when Show all is off. Off "
+                          "hides it; it still plays (H on the pads)");
 }
 
 void DrumPadControls::refresh() {
@@ -266,10 +267,10 @@ void DrumPadControls::refreshNote(const synth::drums::Pad& pad) {
     note_.setValue(pad.note);
     note_.setValueText(synth::drums::noteName(pad.note) + " (" + juce::String(pad.note) + ")");
     note_.setTitle("Plays on key for " + pad.name);
-    note_.setTooltip(pad.name + " plays when this note arrives: a key, a clip or a controller sending " +
-                     synth::drums::noteName(pad.note) +
-                     ". It sets which key triggers the pad, not the drum's pitch (Tune does). Type a note such as C1 "
-                     "or a number; Cmd-click resets.");
+    note_.setTooltip(pad.name + " plays when this note arrives (" + synth::drums::noteName(pad.note) +
+                     "), not the drum's pitch (Tune does)");
+    note_.setDescription("A key, a clip or a controller sending this note triggers the pad. Type a note such as C1 or "
+                         "a number; Cmd-click resets");
     noteCaption_.setTooltip({});
 }
 

@@ -75,9 +75,7 @@ void SnapModeButton::show(SnapMode mode) {
 int SnapModeButton::getFixedWidth() const { return getPreferredWidthFor({}); }
 
 void SnapModeButton::refreshTooltip() {
-    const auto text = "Snap mode: " + snapModeName(mode_) +
-                      ". Which way Snap works: across (time), up and down (level) or both. The Snap key turns Snap "
-                      "on or off and keeps the mode";
+    const auto text = "Snap mode: " + snapModeName(mode_) + ". Which way Snap works: time, level or both";
     setTooltip(decorate_ ? decorate_(text) : text);
 }
 

@@ -270,12 +270,11 @@ juce::String CardStepper::getTooltip() {
     if (own.isNotEmpty())
         return own;
     const bool vertical = orientation_ == Orientation::vertical;
-    auto tip = name_ + ": click " + (vertical ? "above or below" : "an arrow") +
-               " or press Up and Down to step, hold to repeat, drag the number (Shift for fine)";
+    auto tip = name_ + ": click " + (vertical ? "above or below" : "an arrow") + " or Up/Down to step";
     if (typable_)
-        tip += ", double-click to type";
+        tip += ", double-click types";
     if (ranged_)
-        tip += ", Cmd-click to reset";
+        tip += ", Cmd-click resets";
     return tip;
 }
 

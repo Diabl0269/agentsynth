@@ -109,8 +109,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     styleButton(pickShapeButton_, actiontext::kPickShapeTip); // the card's Pick shape: one action, one text
     styleButton(drawButton_, {});                             // updatePenButton gives it the tooltip of the pen state
     styleButton(saveShapeButton_, "Keep the selected shape's curve under a name, in the Sounds tab's Shapes");
-    styleButton(ringButton_, "One click places dots at the harmonic ratios of a note, so a resonant "
-                             "filter rings at those pitches");
+    styleButton(ringButton_, "Place dots at a note's harmonic ratios so the filter rings at those pitches");
     styleButton(doneButton_, actiontext::kDoneCloseWindowTip);
     int order = 3;
     buildToolbar(order);
