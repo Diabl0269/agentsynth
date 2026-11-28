@@ -111,6 +111,16 @@ void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved) {
     startMoveGlide(before, glideMoved);
     startDotMotion(before);
     selected_ = dots_.empty() ? -1 : juce::jmin(selected_, (int)dots_.size() - 1);
+    // An undo that brings a dot back stands on it, as Delete leaves its neighbour selected; names are unique.
+    if (glideMoved && !before.empty() && dots_.size() > before.size())
+        for (int i = 0; i < (int)dots_.size(); ++i)
+            if (std::none_of(before.begin(), before.end(),
+                             [&](const Dot& d) { return d.name == dots_[(size_t)i].name; })) {
+                selected_ = i;
+                if (cursorSelected_)
+                    setCursorSelected(false);
+                break;
+            }
     if (renameEditor_ != nullptr)
         endRename(false);
     rebuildStops();

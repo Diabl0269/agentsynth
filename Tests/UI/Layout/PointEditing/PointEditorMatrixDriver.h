@@ -73,6 +73,9 @@ public:
     virtual juce::Point<float> dot(int point) = 0;
     /** How many undo steps the edits so far made. */
     virtual int editSteps() const = 0;
+    /** Cmd+Z and Cmd+Shift+Z through the editor's real undo manager; false when the host has none. */
+    virtual bool undo() { return false; }
+    virtual bool redo() { return false; }
 
     /** A key delivered to whatever takes it (the editor, or the focused dot's stop). */
     virtual bool key(int code, int mods) = 0;
