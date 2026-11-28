@@ -60,6 +60,8 @@ public:
     ~ModCurveEditor() override { view_.onTargetGone = nullptr; }
     synth::ui::CurveEditorComponent& curve() override { return view_.editor(); }
     int editSteps() const override { return fixture_.undo.getEditSerial(); }
+    bool undo() override { return fixture_.undo.undo(); }
+    bool redo() override { return fixture_.undo.redo(); }
     synth::ui::CurveGeometryConfig geometryConfig() const override {
         synth::ui::CurveGeometryConfig config;
         config.explicitVisibleRange = 1.0;
