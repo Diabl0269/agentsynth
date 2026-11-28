@@ -5,6 +5,7 @@
 
 #include "CurveEditorComponent.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
+#include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
@@ -111,6 +112,46 @@ static int extraDotIndex(const CurveModel& bigger, const CurveModel& smaller) {
             return extra;
     }
     return -1;
+}
+
+// Dots are matched by place, in order (both lists run left to right): a dot of one list the other has no match for.
+static std::vector<int> unmatchedDots(const CurveModel& a, const CurveModel& b) {
+    std::vector<int> unmatched;
+    int j = 0;
+    for (int i = 0; i < a.getNumNodes(); ++i) {
+        int k = j;
+        while (k < b.getNumNodes() &&
+               (std::abs(b.getNode(k).x - a.getNode(i).x) > 1e-9 || std::abs(b.getNode(k).y - a.getNode(i).y) > 1e-6f))
+            ++k;
+        if (k < b.getNumNodes())
+            j = k + 1;
+        else
+            unmatched.push_back(i);
+    }
+    return unmatched;
+}
+
+void CurveEditorComponent::selectRestoredNodes(const CurveModel& before) {
+    std::vector<int> returned;
+    for (const int i : unmatchedDots(model_, before))
+        if (model_.getNode(i).isMovable())
+            returned.push_back(i);
+    if (!returned.empty()) {
+        setSelection(returned, returned.front(), returned.front());
+        return;
+    }
+    const auto gone = unmatchedDots(before, model_);
+    if (gone.empty())
+        return;
+    const int count = model_.getNumNodes();
+    int pick = -1;
+    for (int i = std::min(gone.front(), count); i < count && pick < 0; ++i)
+        if (model_.getNode(i).isMovable())
+            pick = i;
+    for (int i = std::min(gone.front(), count) - 1; i >= 0 && pick < 0; --i)
+        if (model_.getNode(i).isMovable())
+            pick = i;
+    setSelectedIndex(pick);
 }
 
 std::optional<CurveEditorComponent::EditMorph> CurveEditorComponent::singleDotEdit(const CurveModel& before,

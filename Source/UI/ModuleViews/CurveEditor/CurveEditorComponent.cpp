@@ -60,6 +60,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
     const CurveMode oldMode = model_.getMode();
     // An undo of a delete or redo of an add (and the reverse) is one dot more or less: keep the others steady.
     const auto singleEdit = glideMoved ? singleDotEdit(model_, model) : std::nullopt;
+    const CurveModel modelBefore = glideMoved ? model_ : CurveModel{};
     model_ = std::move(model);
 
     const int newNumNodes = model_.getNumNodes();
@@ -82,6 +83,8 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         selection_ = {};
         pendingToggleIndex_ = -1;
         pendingCollapseIndex_ = -1;
+        if (glideMoved && topologyChanged && model_.getMode() == oldMode)
+            selectRestoredNodes(modelBefore);
     }
     if (topologyChanged) {
         if (glideMoved) {
