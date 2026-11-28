@@ -12,7 +12,7 @@ save_project: fro1749 shape cursor
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {settleMs: 600}
-  - click: {id: window, x: 1019, y: 411}                       # the Filter Type combo (its label shares the title)
+  - click: {id: window, x: 910, y: 526}                       # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -62,16 +62,16 @@ steps:
   - wait: {}
   - click: {id: timelineToolSelect}
   - expect: {id: automationLaneState, cursor: arrow}
-  - click: {id: timelineToolDraw, x: 35, y: 10}                 # the chevron half opens the shape flyout
+  - click: {id: timelineToolDraw, x: 20, y: 24}                 # the corner notch (lower-right 12 px) opens the shape flyout
   - wait: {settleMs: 400}
   - click: {id: timelineShapeRowSine}
   - wait: {settleMs: 400}
-  - click: {id: timelineToolDraw, x: 8, y: 10}                  # the icon half picks the Draw tool
+  - click: {id: timelineToolDraw, x: 8, y: 10}                  # the rest of the button picks the Draw tool
   - wait: {settleMs: 400}
   - hover: {id: automationLaneEditor, x: 200, y: 20}            # the pointer rests on the lane
   - expect: {id: automationLaneState, cursor: "tool:sine"}
   - mark: {check: 2, name: lane-cursor}
-  - click: {id: timelineToolDraw, x: 35, y: 10}
+  - click: {id: timelineToolDraw, x: 20, y: 24}
   - wait: {settleMs: 400}
   - click: {id: timelineShapeRowTriangle}
   - wait: {settleMs: 400}

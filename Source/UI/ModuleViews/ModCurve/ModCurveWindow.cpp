@@ -128,8 +128,8 @@ ModCurveWindowContent::ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget>
 }
 
 void ModCurveWindowContent::refreshSnapTooltip() {
-    snapButton_.setTooltip(snapKey_.tooltip(SnapToggleButton::tooltipLead() +
-                                            ": points land on the grid lines (hold Shift to place a point freely)"));
+    snapButton_.setTooltip(
+        snapKey_.tooltip(SnapToggleButton::tooltipLead() + ": points land on the grid lines (Shift places freely)"));
     snapModeButton_.setTooltipDecorator([this](const juce::String& text) { return snapKey_.tooltip(text); });
 }
 

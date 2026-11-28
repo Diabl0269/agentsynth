@@ -39,7 +39,8 @@ private:
 NoteKeyStrip::NoteKeyStrip() {
     keys_.fill(-1);
     setTitle("Key map");
-    setTooltip("Key map: click a key to pick the shape its notes go to (Space cycles, Page Up/Down shift the octave)");
+    setTooltip("Key map: click a key to pick the shape its notes go to (Space cycles)");
+    setDescription("Page Up and Page Down shift the octave");
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     for (int i = 0; i < kNumKeys; ++i) {

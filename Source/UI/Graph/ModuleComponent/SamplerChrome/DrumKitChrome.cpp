@@ -84,8 +84,7 @@ void DrumKitChrome::refreshDrumMachineButton() {
     if (drumMachineButton_.isEnabled() != available)
         drumMachineButton_.setEnabled(available);
     drumMachineButton_.setTooltip(available ? "Open the drum machine on the clip under the playhead"
-                                            : "No track plays this Drum Kit. Add a track and connect it to this kit to "
-                                              "use the drum machine.");
+                                            : "No track plays this Drum Kit: connect one to use the drum machine");
 }
 
 // What the kit does: how many of the shown pads play recordings now.
