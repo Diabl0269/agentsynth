@@ -8,6 +8,7 @@
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/FadeAmount.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -79,6 +80,7 @@ void TimelineClipLaneArea::setActiveTool(EditTool tool) {
     previewDeltaBeats_ = 0.0;
     previewRowDelta_ = 0;
     copyDrag_ = false;
+    copyGhostFade_->snapTo(false);
     pendingEmptyClick_ = false;
     marqueeRect_ = {};
     clearToolPreviews();
@@ -520,6 +522,10 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     if (clip->assetRef.isNotEmpty() && onRelinkAudioRequested) {
         menu.addSeparator();
         menu.addItem("Relink audio...", [this, id] { onRelinkAudioRequested(id); });
+    }
+    if (clip->assetRef.isNotEmpty() && onConvertToMelodyRequested) {
+        menu.addItem("Convert to melody (as sung)", [this, id] { onConvertToMelodyRequested(id, false); });
+        menu.addItem("Convert to melody (snap to key and grid)", [this, id] { onConvertToMelodyRequested(id, true); });
     }
     addRenderToAudioItem(menu, renderSpansForClips(id));
     return menu;

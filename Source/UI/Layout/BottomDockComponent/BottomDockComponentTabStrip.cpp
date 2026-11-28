@@ -27,7 +27,6 @@ constexpr float kLiftedTabOpacity = 0.95f;
 // on every side. The swap icon is rightmost, the detach icon sits immediately to its left.
 constexpr int kTabIconWidth = 22;
 constexpr int kTabIconGap = 2;
-constexpr float kTabRingRadius = 3.0f;
 // The label keeps the size it had in the 19 px tab before the strip grew to make room for the ring.
 constexpr float kTabLabelFontHeight = 13.0f;
 
@@ -55,9 +54,9 @@ private:
 } // namespace
 
 // The focus ring sits on the tab's own edge with a gap band inside it (paintTabFocusRing); everything the tab shows
-// sits inside both, so the ring is the same box ring as the rest of the app and never touches the label or an icon.
+// sits inside both, so the ring, which has the tab's own rounded shape, never touches the label or an icon.
 int BottomDockComponent::tabContentInset(const synth::theme::Theme& theme) {
-    return (int)std::ceil(synth::ui::focusRingThickness(theme) + kTabFocusRingGap);
+    return (int)std::ceil(synth::ui::focusRingThickness(theme) + kFocusFillGap);
 }
 
 // Lays the icons out right to left inside the content inset, then tells the look-and-feel how much of the tab's edges
@@ -69,12 +68,11 @@ void BottomDockComponent::DockTabButton::resized() {
     juce::Component* const icons[] = {&swapIcon_, &detachIcon_};
     int right = getWidth() - inset;
     for (auto* icon : icons) {
-        if (icon == &detachIcon_ && !hasDetachIcon())
-            continue;
         icon->setBounds(right - kTabIconWidth, inset, kTabIconWidth, juce::jmax(0, getHeight() - 2 * inset));
         right -= kTabIconWidth + kTabIconGap;
     }
     const int reserved = getWidth() - right - kTabIconGap;
+    getProperties().set(synth::ui::kFocusFillHasOwnBandProperty, true); // paintTabFocusRing draws the band
     getProperties().set(AppLookAndFeel::kTextInsetRightProperty, reserved);
     getProperties().set(AppLookAndFeel::kTextInsetLeftProperty, inset);
     getProperties().set(AppLookAndFeel::kTextFontHeightProperty, kTabLabelFontHeight);
@@ -384,9 +382,9 @@ juce::String BottomDockComponent::swapTitleForTab(Tab tab) {
     return juce::String("Show ") + nameForTab(tab) + " in the main area";
 }
 
-BottomDockComponent::TabAccessibility BottomDockComponent::describeTab(Tab tab, Tab activeTab) {
+BottomDockComponent::TabAccessibility BottomDockComponent::describeTab(Tab tab, Tab activeTab, bool canvasAway) {
     return {nameForTab(tab), juce::AccessibilityRole::radioButton, tab == activeTab, swapTitleForTab(tab),
-            detachTitleForTab(tab)};
+            detachTitleForTab(tab, canvasAway)};
 }
 
 synth::ui::IconButton& BottomDockComponent::getSwapIcon(Tab tab) noexcept { return buttonForTab(tab).getSwapIcon(); }
@@ -400,8 +398,7 @@ void BottomDockComponent::refreshSwapIcons() {
         juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0));
     for (Tab t : tabModel_.getOrder()) {
         auto& icon = getSwapIcon(t);
-        const auto* host = hostForTab(t);
-        const bool inOwnWindow = host != nullptr && host->isDetached();
+        const bool inOwnWindow = isViewInOwnWindow(t);
         const juce::String title = describeTab(t, activeTab_).swapTitle;
         icon.setEnabled(!inOwnWindow);
         icon.setTitle(title);
@@ -425,7 +422,8 @@ void BottomDockComponent::setLiftedTab(std::optional<Tab> tab) {
 }
 
 std::unique_ptr<juce::AccessibilityHandler> BottomDockComponent::DockTabButton::createAccessibilityHandler() {
-    return std::make_unique<DockTabHandler>(*this, [this] { return describeTab(tab_, owner_.activeTab_); });
+    return std::make_unique<DockTabHandler>(
+        *this, [this] { return describeTab(tab_, owner_.activeTab_, owner_.isCanvasAway()); });
 }
 
 BottomDockComponent::TabStripFocus::TabStripFocus(BottomDockComponent& owner)
@@ -471,7 +469,10 @@ bool BottomDockComponent::handleTabStripKey(const juce::KeyPress& key) {
         return pressActiveDetachIcon();
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
-    const auto offered = offeredTabs();
+    std::vector<Tab> offered; // the tabs the arrows can select: the Canvas tab is skipped while its window is open
+    for (Tab t : offeredTabs())
+        if (isTabSelectable(t))
+            offered.push_back(t);
     if (offered.empty())
         return false;
     const int current = (int)(std::find(offered.begin(), offered.end(), activeTab_) - offered.begin());
@@ -498,7 +499,7 @@ bool BottomDockComponent::handleTabStripKey(const juce::KeyPress& key) {
 void BottomDockComponent::selectTabAt(int offeredIndex) {
     int index = 0;
     for (Tab t : tabModel_.getOrder()) {
-        if (!isTabOfferedInStrip(t))
+        if (!isTabSelectable(t))
             continue;
         if (index++ == offeredIndex) {
             setActiveTab(t);
@@ -549,16 +550,22 @@ void BottomDockComponent::paintTabFocusRing(juce::Graphics& g) {
         return;
     if (!synth::ui::showsFocusRing(stripFocus_))
         return;
-    // The ring sits on the tab's edge on all four sides, full height, and a band of the strip's background colour
-    // keeps it clear of the accent fill inside it, so it reads on the active tab. Both lie in the tab's content inset,
-    // so the label and icons are never touched, and inside the tab's own bounds, so the repaint a tab switch makes on
-    // the old and new tab buttons also clears and draws the whole ring.
+    // The ring sits on the tab's edge on all four sides, full height, with the tab's own rounded shape (the theme's
+    // pill radius, what the look-and-feel draws the tab with), and a band of the strip's background colour keeps it
+    // clear of the accent fill inside it, so it reads on the active tab. The band is a stroke concentric to the ring,
+    // so it is even all round and the fill's corners are not left outside it. Both lie in the tab's content inset, so
+    // the label and icons are never touched, and inside the tab's own bounds, so the repaint a tab switch makes on the
+    // old and new tab buttons also clears and draws the whole ring.
     const auto& theme = synth::theme::themeOf(*this);
     const auto outer = buttonForTab(activeTab_).getBounds().toFloat();
     const float thickness = synth::ui::focusRingThickness(theme);
+    const float ringRadius = theme.metrics.pillRadius;
+    // The ring's stroke is centred thickness / 2 inside the edge, the band's centre-line thickness + gap / 2 inside it:
+    // the same centre for both curves, so the band's radius is the ring's less the distance between the centre-lines.
+    const float bandRadius = juce::jmax(0.0f, ringRadius - (thickness + kFocusFillGap * 0.5f - thickness * 0.5f));
     g.setColour(theme.colors.bg0);
-    g.drawRoundedRectangle(outer.reduced(thickness + kTabFocusRingGap * 0.5f), kTabRingRadius, kTabFocusRingGap);
-    synth::ui::paintFocusRingForTheme(g, theme, outer, kTabRingRadius);
+    g.drawRoundedRectangle(outer.reduced(thickness + kFocusFillGap * 0.5f), bandRadius, kFocusFillGap);
+    synth::ui::paintFocusRingForTheme(g, theme, outer, ringRadius);
 }
 
 } // namespace synth::ui

@@ -103,6 +103,14 @@ struct Clip {
     double swing = kStraightSwing;
     // Humanise: small deterministic random loudness and timing per hit, applied in the snapshot only.
     double humanise = 0.0; // 0..1
+    // The genre the Ideas popover last filled this clip with (an index of the Ideas styles); -1 = none. Shown nowhere
+    // on the clip or timeline; it only keeps the popover's chip lit and leans the popover's takes. Never played.
+    static constexpr int kNoDrumStyle = -1;
+    static constexpr int kMaxDrumStyle = 63;
+    static constexpr bool isValidDrumStyle(int style) noexcept {
+        return style >= kNoDrumStyle && style <= kMaxDrumStyle;
+    }
+    int drumStyle = kNoDrumStyle;
     // A drum's own pattern length and swing; absent = follows the clip. Sorted by pitch, unique; an entry with
     // both defaults is removed.
     static constexpr int kMaxRowLengthSteps = 256;
@@ -282,6 +290,13 @@ struct SectionPlacement {
     int variation = 0; // a letter present in its section
 };
 
+// Time opened at one placement's end when a section grows to hold a clip (TimelineDoc::growSectionsToFit): everything
+// from `atBeat` on moved later by `lengthBeats`.
+struct SectionGrowth {
+    double atBeat = 0.0;
+    double lengthBeats = 0.0;
+};
+
 // What to do with the music already at a drop target.
 enum class SectionDropMode { MakeRoom, Cover };
 
@@ -442,6 +457,8 @@ public:
     bool setClipSwing(ClipId id, double swing);
     // Humanise 0..1.
     bool setClipHumanise(ClipId id, double amount);
+    // The Ideas genre (-1 clears, else 0..Clip::kMaxDrumStyle).
+    bool setClipDrumStyle(ClipId id, int style);
     // A drum's own length in steps (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else
     // Clip::isValidSwing). pitch 0..127.
     bool setClipRowLength(ClipId id, int pitch, int lengthSteps);
@@ -787,6 +804,16 @@ public:
     double capToPlacementEnd(double start, double end) const;
     // Trims an existing clip's end to the end of the placement its start lies in; true when it was shortened.
     bool capClipToPlacement(ClipId id);
+    // Option-drag / Option-paste: makes every section that a span [start, end) in `spans` runs past the end of longer,
+    // by the most any of its spans overshoots, to a length of whole bars (`beatsPerBar` <= 0: the exact overshoot).
+    // Each of the section's placements opens that time at its end (the music and placements after it move later; the
+    // new bars are empty), so repeats stay the same length. One edit; empty when no span overshoots a placement.
+    // Callers add the clips AFTER it and place them with beatAfterGrowth, since a span's start moves with what grew
+    // before it.
+    std::vector<SectionGrowth> growSectionsToFit(const std::vector<std::pair<double, double>>& spans,
+                                                 double beatsPerBar, double secondsPerBeat);
+    // Where a beat that was `beat` before growSectionsToFit sits after it.
+    static double beatAfterGrowth(const std::vector<SectionGrowth>& growth, double beat);
     std::vector<PlacementId> placementsOf(SectionId id) const;
     // 1-based position of the placement among its section's placements; 0 when unknown.
     int placementOrdinal(PlacementId id) const;

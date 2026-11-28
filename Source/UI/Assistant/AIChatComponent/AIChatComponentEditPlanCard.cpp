@@ -3,6 +3,7 @@
 #include "CardActionRow.h"
 #include "DetailsPanelStyle.h"
 #include "EditPlanDetailsText.h"
+#include "SongCardThumbs.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ReadableText.h"
@@ -21,6 +22,8 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     , currentRating(data.ratingState)
     , onRate(std::move(rateCallback)) {
     setTitle("Edit plan");
+    if (data.responseMs >= 0)
+        setDescription("Took " + AIChatComponent::formatResponseTime(data.responseMs));
     {
         // Sizing needs only the first lines: the panel is at most kDetailsHeight tall.
         const auto all = juce::StringArray::fromLines(planSummary.substring(0, kMaxDetailsChars));
@@ -29,7 +32,7 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     }
 
     addAndMakeVisible(headerLabel);
-    headerLabel.setMessage("Edit plan", juce::Font(14.0f, juce::Font::bold), juce::Colours::white);
+    headerLabel.setMessage(headerText(data.responseMs), juce::Font(14.0f, juce::Font::bold), juce::Colours::white);
     headerLabel.setTabStop(false);
     headerLabel.setComponentID("planHeaderText");
     headerLabel.setAccessible(false); // the card's own group title says it
@@ -286,6 +289,11 @@ songsteps::StepKind AIChatComponent::EditPlanCard::kindForPlanLine(const juce::S
     return kind;
 }
 
+juce::String AIChatComponent::EditPlanCard::headerText(int responseMs) {
+    return responseMs < 0 ? juce::String("Edit plan")
+                          : "Edit plan - took " + AIChatComponent::formatResponseTime(responseMs);
+}
+
 juce::String AIChatComponent::EditPlanCard::buildNotesLine(const juce::StringArray& notes, int skippedCount) {
     if (notes.isEmpty())
         return {};
@@ -358,8 +366,11 @@ void AIChatComponent::EditPlanCard::resized() {
     // their full size; while they fade the card's height (getRequiredHeight) is what grows, so they
     // are revealed from the top as it does.
     auto thumbsRow = b.removeFromTop(kFeedbackRowHeight);
-    thumbsUpButton.setBounds(thumbsRow.removeFromLeft(40).reduced(2));
-    thumbsDownButton.setBounds(thumbsRow.removeFromLeft(40).reduced(2));
+    // Right-aligned, like the song card's rating row: the dislike at the content's right edge, the like left of it.
+    constexpr int kThumbWidth = 36;
+    thumbsDownButton.setBounds(thumbsRow.removeFromRight(kThumbWidth).reduced(0, 2));
+    thumbsRow.removeFromRight(ThumbButton::kGap);
+    thumbsUpButton.setBounds(thumbsRow.removeFromRight(kThumbWidth).reduced(0, 2));
 
     const int panelHeight = detailsHeight(b.getWidth());
     auto rest = b.withHeight(kRowGap + kFeedbackRowHeight + kRowGap + panelHeight);

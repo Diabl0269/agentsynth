@@ -64,7 +64,9 @@ is the theme `bg0`; inside is `bg1` with the dot grid, a 10 px rounded corner an
   and hull chip drags), and it remembers how far the pointer went past. On drop, `slidePatchForEdgeDrop` moves every
   other top-level unit right/down by that overshoot (rounded up to the grid) inside the drop's own undo record, so the
   dragged cards end up where the pointer left them relative to everything else. The view pans by the same amount and
-  the frame's animated rect shifts with it, so nothing jumps on screen: the frame glides out to the left/top. A drag
+  the frame's animated rect shifts with it, so nothing jumps on screen: the frame glides out to the left/top. That glide always runs, even when the slide leaves the frame
+  target unchanged (`CanvasFrame::update` retargets a rect that is off its target), so the drawn frame never stays right of
+  the cards it holds (guard: `CanvasFrameHoldsPatch.*`). A drag
   that moves only part of a macro (one member out of an open hull) is not held; that hull's edge stays
   `nudgeHullIntoCanvas`'s job. A single-card drop now records graph and macros together, since the slide moves
   collapsed macro cards. A card that joined an open macro while it was held stays where the pointer left it (only the
@@ -72,6 +74,16 @@ is the theme `bg0`; inside is `bg1` with the dot grid, a 10 px rounded corner an
   hull never pokes past the origin. Both the landing outline and the drop place the card through
   `GraphEditor::resolvePlacement`, which looks for room among the neighbours where they will be after the slide, so the
   outline is exactly where the card lands (guard: `MacroGroupDrop.SingleModuleGhostMatchesLandingAcrossAndBeyondTheMacroBorder`).
+- **New cards never start left of the wall.** Every placer clamps to x,y >= 0. Poly MIDI, which wants to sit just
+  before the card it feeds, slides the patch right by just enough when that card is too near the edge
+  (`GraphEditor::slidePatchRightForNewCard`, inside the click's undo step; the view does not pan, so the new card shows). Guard:
+  `CardPlacedOffOrigin.*` runs every placer with its anchor at x = 0, 40 and 200.
+- **Opening a project never shows a card past the wall.** A patch saved with a card at x < 0 or y < 0 (Poly MIDI
+  placed before the placers clamped) slides whole right and down on load, macro hulls with it, so every card keeps
+  its place beside the others; the saved view is not panned, so the card that was past the wall shows at the patch's
+  left edge (`ProjectBundle::moveOntoCanvas`, called from
+  `ProjectBundle::loadFromFile` and `GraphEditor::loadPreset`). Guard: `CardPlacedOffOrigin.EveryCommittedProjectOpensWithEveryCardOnTheCanvas`
+  sweeps every `Tools/ui-verify/fixtures/*.agsproj`.
 - **Grows live, shrinks on drop.** Every drag event (module card, macro card, hull chip) and the 30 Hz tick only grow the target (`Mode::GrowOnly`), so a card dragged out
   and back does not pulse the frame. Every drop and every `updateComponents()` (add, delete, undo, redo, load)
   re-fits it both ways (`Mode::Animate`).
@@ -475,6 +487,8 @@ component types); `GraphEditorAutoArrange.cpp` flattens the live canvas into tha
    reaches through signal cables (the channel macro, instrument modules, effects, a bus it sends to) plus whatever is
    wired into that chain. A block reachable from two tracks belongs to the earlier one; a track whose source an
    earlier track already claimed gets no row of its own.
+   Track rows that one LFO or envelope feeds (it is cabled or routed into a module of each) are grouped: they sit one
+   under the other, in track order, ahead of the tracks nothing ties to them, and the source centres between them.
 3. **One row per remaining connected component**, ordered by the id of the component's leftmost source (its first
    block with nothing feeding it). A loose module with no cables is a component of one.
 

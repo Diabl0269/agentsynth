@@ -81,10 +81,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
 
     curve_.setTitle("Shape curve");
     curve_.setDescription("Frequency response of the selected shape; drag points to reshape it");
-    curve_.setTooltip("Shape curve: click a line to add a point, drag points,\n"
-                      "double-click a point to remove it.\n"
-                      "Keys: Left/Right pick a point, Alt+arrows move it, Up/Down change its level,\n"
-                      "Ctrl+T inserts a point after it, Delete removes it");
+    curve_.setTooltip("Shape curve: Left/Right pick a point, Alt+arrows move it, double-click adds or removes");
     curve_.setVisibleRangeOverride(1.0);
     curve_.setZeroSegmentPx(0.0f);
     curve_.setTimeLabelFormatter([](double) { return juce::String(); });
@@ -112,8 +109,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     styleButton(pickShapeButton_, actiontext::kPickShapeTip); // the card's Pick shape: one action, one text
     styleButton(drawButton_, {});                             // updatePenButton gives it the tooltip of the pen state
     styleButton(saveShapeButton_, "Keep the selected shape's curve under a name, in the Sounds tab's Shapes");
-    styleButton(ringButton_, "One click places dots at the harmonic ratios of a note, so a resonant "
-                             "filter rings at those pitches");
+    styleButton(ringButton_, "Place dots at a note's harmonic ratios so the filter rings at those pitches");
     styleButton(doneButton_, actiontext::kDoneCloseWindowTip);
     int order = 3;
     buildToolbar(order);

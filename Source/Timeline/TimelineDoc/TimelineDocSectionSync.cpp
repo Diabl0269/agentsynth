@@ -58,9 +58,9 @@ bool sameClipContent(const Clip& a, const Clip& b) {
            a.assetRef == b.assetRef && a.gainDb == b.gainDb && a.fadeInBeats == b.fadeInBeats &&
            a.fadeOutBeats == b.fadeOutBeats && a.sourceStartSeconds == b.sourceStartSeconds && a.muted == b.muted &&
            a.stepsPerBar == b.stepsPerBar && a.swing == b.swing && a.humanise == b.humanise &&
-           sameDrumRows(a.drumRows, b.drumRows) && a.mutedPitches == b.mutedPitches && a.soloPitches == b.soloPitches &&
-           a.scale == b.scale && a.scaleVisible == b.scaleVisible && a.noteRange == b.noteRange &&
-           a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm;
+           a.drumStyle == b.drumStyle && sameDrumRows(a.drumRows, b.drumRows) && a.mutedPitches == b.mutedPitches &&
+           a.soloPitches == b.soloPitches && a.scale == b.scale && a.scaleVisible == b.scaleVisible &&
+           a.noteRange == b.noteRange && a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm;
 }
 
 bool samePlacementContent(const PlacementContent& a, const PlacementContent& b) {
@@ -131,6 +131,55 @@ bool TimelineDoc::capClipToPlacement(ClipId id) {
     if (!(capped > 0.0) || capped >= length - 1e-9)
         return false;
     return resizeClip(id, capped);
+}
+
+double TimelineDoc::beatAfterGrowth(const std::vector<SectionGrowth>& growth, double beat) {
+    double shifted = beat;
+    for (const auto& step : growth)
+        if (beat >= step.atBeat - 1e-9)
+            shifted += step.lengthBeats;
+    return shifted;
+}
+
+std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std::pair<double, double>>& spans,
+                                                          double beatsPerBar, double secondsPerBeat) {
+    std::map<std::int64_t, double> need; // section id -> beats to add
+    for (const auto& [start, end] : spans) {
+        const auto* placement = placementAt(start);
+        if (placement == nullptr)
+            continue;
+        const double length = sectionLength(placement->section);
+        const double over = end - (placement->startBeat + length);
+        if (!(over > 1e-9))
+            continue;
+        // The section ends on a bar line when it can: the new length rounds up to whole bars.
+        const double grow =
+            beatsPerBar > 0.0 ? std::ceil((length + over) / beatsPerBar - 1e-9) * beatsPerBar - length : over;
+        double& slot = need[placement->section.value];
+        slot = std::max(slot, grow);
+    }
+    std::vector<SectionGrowth> growth;
+    if (need.empty() || !isFinitePositive(secondsPerBeat))
+        return growth;
+    for (const auto& placement : placements)
+        if (const auto it = need.find(placement.section.value); it != need.end())
+            growth.push_back({placement.startBeat + sectionLength(placement.section), it->second});
+    std::sort(growth.begin(), growth.end(), [](const auto& a, const auto& b) { return a.atBeat > b.atBeat; });
+
+    SectionEditScope scope(*this);
+    beginSectionEdit();
+    for (const auto& step : growth)
+        insertTimeSteps(step.atBeat, step.lengthBeats, secondsPerBeat, false);
+    applyMutation([&] {
+        for (auto& section : sections)
+            if (const auto it = need.find(section.id.value); it != need.end()) {
+                section.lengthBeats += it->second;
+                storedStale.insert(section.id.value);
+            }
+        finishSectionEdit();
+    });
+    std::reverse(growth.begin(), growth.end()); // ascending, for beatAfterGrowth
+    return growth;
 }
 
 std::vector<PlacementId> TimelineDoc::placementsOf(SectionId id) const {

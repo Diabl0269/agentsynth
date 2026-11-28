@@ -73,6 +73,9 @@ public:
     virtual juce::Point<float> dot(int point) = 0;
     /** How many undo steps the edits so far made. */
     virtual int editSteps() const = 0;
+    /** Cmd+Z and Cmd+Shift+Z through the editor's real undo manager; false when the host has none. */
+    virtual bool undo() { return false; }
+    virtual bool redo() { return false; }
 
     /** A key delivered to whatever takes it (the editor, or the focused dot's stop). */
     virtual bool key(int code, int mods) = 0;
@@ -104,6 +107,9 @@ public:
     virtual juce::Point<float> emptySpot() { return {(dot(0).x + dot(1).x) * 0.5f, 2.0f}; }
     /** Right-clicks a point and returns the screen area the menu it opened would sit at; nullopt when none opened. */
     virtual std::optional<juce::Rectangle<int>> rightClick(int point) = 0;
+    /** The rows of the menu the last rightClick opened, when the driver can read them (a menu the editor's host owns,
+     *  like the curve editor's, is not readable here: nullopt). */
+    virtual std::optional<std::vector<std::string>> rightClickEntries() const { return std::nullopt; }
     /** Drags the point to the edge of the view: "" when the view scrolled with it, else what happened. */
     virtual std::string dragToEdge() { return "the view cannot scroll"; }
 

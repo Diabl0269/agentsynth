@@ -2,6 +2,7 @@
 
 #include "CurveEditorComponent.h"
 #include "CurveWaveConversion.h"
+#include "UI/Layout/PointEditing/DrawCountGlide.h"
 #include "UI/ModuleViews/ShapeEditor/CycleCountStepper.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawStroke.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawing.h"
@@ -33,6 +34,7 @@ struct CurveDrawGesture::State {
 CurveDrawGesture::CurveDrawGesture(CurveEditorComponent& editor)
     : editor_(editor)
     , stepper_(std::make_unique<CycleCountStepper>())
+    , glide_(std::make_unique<DrawCountGlide>(editor))
     , s_(std::make_unique<State>()) {}
 
 CurveDrawGesture::~CurveDrawGesture() = default;
@@ -43,6 +45,7 @@ void CurveDrawGesture::setPen(std::optional<DrawShape> pen) {
 }
 
 void CurveDrawGesture::cancel() {
+    glide_->clear();
     if (!active_)
         return;
     active_ = false;
@@ -56,6 +59,7 @@ bool CurveDrawGesture::press(const juce::MouseEvent& e) {
     if (!pen_.has_value() || e.mods.isPopupMenu())
         return false;
     active_ = true;
+    glide_->clear();
     stepper_->reset();
     gridHint_ = false;
     atLimit_ = false;
@@ -93,6 +97,7 @@ bool CurveDrawGesture::release(const juce::MouseEvent&) {
         return false;
     const auto drawn = result();
     active_ = false;
+    glide_->clear();
     stepper_->reset();
     gridHint_ = atLimit_ = false;
     s_->samples.clear();
@@ -157,6 +162,7 @@ int CurveDrawGesture::maxCycles(double span) const {
 
 /** Remembers `cycles` across `span` as a cycle width, never more than fit: the count asked is the count drawn. */
 void CurveDrawGesture::setCycles(double span, int cycles, bool alreadyOver) {
+    const auto drawnNow = drawnPreviewLine(); // before the count changes: the glide starts from what is painted now
     const int most = maxCycles(span);
     atLimit_ = alreadyOver || cycles > most;
     cycles = juce::jlimit(1, most, cycles);
@@ -164,6 +170,7 @@ void CurveDrawGesture::setCycles(double span, int cycles, bool alreadyOver) {
     if (cycleWidth_.has_value() && std::abs(*cycleWidth_ - width) < 1e-12)
         return;
     cycleWidth_ = width;
+    glide_->begin(drawnNow, false);
     if (onCycleWidthChanged)
         onCycleWidthChanged(width);
 }
@@ -247,6 +254,17 @@ juce::String CurveDrawGesture::chipText() const {
     return formatCycles(drawn.cycles) + (atLimit_ ? " (most that fit)" : "");
 }
 
+/** The preview as it is painted now: the resting wave, or while a count change glides the blend from the line shown
+ *  when it changed. Empty when no preview is showing. */
+std::vector<juce::Point<float>> CurveDrawGesture::drawnPreviewLine() const {
+    if (!active_ || !pen_.has_value())
+        return {};
+    const auto drawn = result();
+    if (!drawn.changed)
+        return {};
+    return glide_->drawn(editor_.drawPreviewLine(drawn.curve));
+}
+
 void CurveDrawGesture::paint(juce::Graphics& g) const {
     if (!active_ || !pen_.has_value())
         return;
@@ -260,8 +278,9 @@ void CurveDrawGesture::paint(juce::Graphics& g) const {
         const float x0 = editor_.pixelForDrawPoint({s.x0, 0.0}).x;
         const float x1 = editor_.pixelForDrawPoint({s.x1, 0.0}).x;
         const bool periodic = isPeriodicShape(*pen_);
-        const float top = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.hi}).y : 0.0f;
-        const float bottom = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.lo}).y : (float)editor_.getHeight();
+        const auto plot = editor_.plotBounds();
+        const float top = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.hi}).y : plot.getY();
+        const float bottom = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.lo}).y : plot.getBottom();
         const auto box = juce::Rectangle<float>(x0, top, x1 - x0, bottom - top);
         g.setColour(colors.accent.withAlpha(0.10f));
         g.fillRect(box);
@@ -276,7 +295,8 @@ void CurveDrawGesture::paint(juce::Graphics& g) const {
     }
     if (drawn.changed) {
         g.setColour(colors.accent);
-        g.strokePath(editor_.drawPreviewPath(drawn.curve), juce::PathStrokeType(2.5f));
+        g.strokePath(CurveEditorComponent::drawPreviewPath(glide_->drawn(editor_.drawPreviewLine(drawn.curve))),
+                     juce::PathStrokeType(2.5f));
     }
 
     const auto chip = chipText();
@@ -285,8 +305,10 @@ void CurveDrawGesture::paint(juce::Graphics& g) const {
     const auto font = juce::Font(juce::FontOptions(12.0f));
     const int w = juce::GlyphArrangement::getStringWidthInt(font, chip) + 14;
     const float anchor = editor_.pixelForDrawPoint({s.x0, 0.0}).x;
+    const float plotLeft = editor_.plotBounds().getX();
     const auto area = juce::Rectangle<float>(
-        juce::jlimit(2.0f, juce::jmax(2.0f, (float)editor_.getWidth() - w - 2.0f), anchor), 4.0f, (float)w, 20.0f);
+        juce::jlimit(plotLeft + 2.0f, juce::jmax(plotLeft + 2.0f, editor_.plotBounds().getRight() - w - 2.0f), anchor),
+        editor_.plotBounds().getY() + 4.0f, (float)w, 20.0f);
     g.setColour(colors.bg1.withAlpha(0.92f));
     g.fillRoundedRectangle(area, 10.0f);
     g.setColour(drawn.refusal.isNotEmpty() ? colors.error : colors.accent);

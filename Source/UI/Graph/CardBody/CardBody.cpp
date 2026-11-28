@@ -46,10 +46,9 @@ using LearnableToggle = synth::ui::midilearn::RightClickSafeButton<juce::ToggleB
 // is named by the accessibility pass (the parameter's name) once the card has built.
 juce::String explainedChoiceTooltip(const juce::String& paramId) {
     if (paramId == "rateMode")
-        return "Rate. Follow notes: plays the note's pitch. Fixed: runs at the Fixed rate in Hz whatever note plays.";
+        return "Rate. Follow notes: the note's pitch. Fixed: the Fixed rate in Hz, whatever note plays.";
     if (paramId == "resonanceMode")
-        return "Resonance Mode. Peak: Resonance lifts a peak at the cutoff. Whole Shape: Resonance sharpens the drawn "
-               "shape's own peaks and fills its dips.";
+        return "Resonance Mode. Peak: a peak at the cutoff. Whole Shape: sharpens the drawn shape.";
     return {};
 }
 
@@ -63,23 +62,17 @@ juce::String explainedKnobTooltip(juce::AudioProcessor& module, const juce::Rang
     // Pluck's Body and Mallet's Resonator are the same idea on two instruments, so they share their words; Tremolo
     // sits beside Resonator on the Mallet card and says plainly that it is something else.
     if (mb->getModuleType() == ModuleType::Pluck && paramId == "body")
-        return param.getName(100) +
-               ". How much the instrument's body resonance rings under the note, like a guitar's wooden body.";
+        return param.getName(100) + ". How much the instrument's body resonance rings under the note";
     if (mb->getModuleType() == ModuleType::Mallet && paramId == "resonator")
-        return param.getName(100) + ". How much the instrument's body resonance rings under the note, like the tubes "
-                                    "under a marimba's bars.";
+        return param.getName(100) + ". How much the instrument's body resonance rings under the note";
     if (mb->getModuleType() == ModuleType::Mallet && paramId == "tremolo")
         return param.getName(100) + ". How deep the volume wobbles, about 5 times a second, like a vibraphone's motor.";
     if (mb->getModuleType() != ModuleType::Oscillator && mb->getModuleType() != ModuleType::Wavetable)
         return {};
     if (paramId == "phase")
-        return param.getName(100) +
-               ". Where each new note starts the wave, in degrees. It sets the start of every new note and does "
-               "not change a note that is already sounding.";
+        return param.getName(100) + ". Where each new note starts the wave, in degrees; a sounding note is unchanged";
     if (paramId == "randomPhase")
-        return param.getName(100) +
-               ". How far each unison voice's start is randomised on every new note, so repeats of a note differ. It "
-               "sets the start of every new note and does not change a note that is already sounding.";
+        return param.getName(100) + ". How far each unison voice's start is randomised on every new note";
     return {};
 }
 
@@ -292,6 +285,21 @@ void CardBody::styleFooterItems() {
     }
 }
 
+// A group whose one control is captioned with the group's own title says the word once: the caption is emptied and
+// takes no slot (CardBodyGeometry's kCaptionMergedProperty), the title stays. A group with more controls keeps every
+// caption.
+void CardBody::mergeRepeatedCaption(const CardBodyPlan::Section& section) {
+    if (section.lane || section.items.size() != 1 || !section.title.has_value())
+        return;
+    const auto& item = plan_.items[(size_t)section.items.front()];
+    auto* label = dynamic_cast<juce::Label*>(item.label);
+    if (label == nullptr || item.swapGroup >= 0 || !label->getText().trim().equalsIgnoreCase(section.title->trim()))
+        return;
+    label->getProperties().set(cardbody::kCaptionMergedProperty, true);
+    label->setText({}, juce::dontSendNotification);
+    label->setBounds(label->getBounds().withHeight(0));
+}
+
 // A titled section's header row: a small caption-style label, in the title's own case (UI text is
 // never all caps). Created after every parameter widget so child, Tab and screen-reader order stay
 // the declaration order; a header takes no focus.
@@ -320,13 +328,16 @@ void CardBody::createSectionHeaders() {
         }
         if (!lane) {
             header->setComponentID("cardSectionHeader");
-            header->setJustificationType(juce::Justification::centredLeft);
+            // Top-aligned: the group's outlines in Edit Layout reach up into the header row, and a centred title
+            // would sit against the first outline's border.
+            header->setJustificationType(juce::Justification::topLeft);
             header->setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
             header->setInterceptsMouseClicks(false, false);
             header->setWantsKeyboardFocus(false);
         }
         card_.addAndMakeVisible(header);
         section.header = header;
+        mergeRepeatedCaption(section);
     }
 }
 

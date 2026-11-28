@@ -1,8 +1,10 @@
+#include "AI/AccountService.h"
 #include "AutomationLaunch.h"
 #include "Branding.h"
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/QuitRequest.h"
 #include "MainComponent/WindowKeyForward.h"
+#include "MainWindowPlacement.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "Plugin/Hosting/PluginCrashRecovery.h"
 #include "Plugin/Hosting/PluginScanService.h"
@@ -14,10 +16,12 @@
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeLaunch.h"
 #include "TestMode/TestModePresentedFrame.h"
+#include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/MainMenuTooltips.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
+#include "UnhandledExceptionLog.h"
 #include "UserSettings.h"
 #include <JuceHeader.h>
 #include <iostream>
@@ -77,6 +81,13 @@ public:
                                             juce::SystemStats::getEnvironmentVariable(synth::kNoKeychainEnvVar, {}),
                                             juce::SystemStats::getEnvironmentVariable(synth::kNoAudioDeviceEnvVar, {}));
 
+        // The fixed test account (no sign-in, no keychain) exists only in a build compiled with test mode, and must be
+        // allowed before the window builds its AccountService.
+#if AGENTSYNTH_AUTOMATION
+        synth::AccountService::allowTestAccountForProcess(synth::isTestAccountLaunch(
+            getCommandLineParameterArray(), juce::SystemStats::getEnvironmentVariable(synth::kTestAccountEnvVar, {})));
+#endif
+
         // An automation launch keeps its windows off the user's screen unless asked otherwise; this must run before
         // the first window exists.
 #if AGENTSYNTH_AUTOMATION
@@ -114,6 +125,7 @@ public:
             openProject(std::exchange(pendingProject_, juce::File()));
 
         startTestModeIfRequested();
+        schedulePlayIfRequested();
     }
 
     // CRITICAL ordering (spec section 7.1, constraint #1):
@@ -135,6 +147,15 @@ public:
         synth::requestQuit(mainWindow != nullptr ? mainWindow->getContentComponent() : nullptr, [this] { quit(); });
     }
 
+    // Reached through JUCE_CATCH_UNHANDLED_EXCEPTIONS (CMakeLists.txt) when an exception escapes a posted message,
+    // a callAsync or the dispatch loop. Writes what() to the log and to <user data>/logs/unhandled-exceptions.log,
+    // then aborts exactly as an uncaught exception did before: carrying on could hide a corrupt document, and the
+    // run sentinel left behind lets the next launch say the last run ended unexpectedly.
+    void unhandledException(const std::exception* e, const juce::String& sourceFile, int lineNumber) override {
+        synth::recordUnhandledException(synth::unhandledExceptionLogFile(), e, sourceFile, lineNumber);
+        std::abort();
+    }
+
     void anotherInstanceStarted(const juce::String& commandLine) override {
         if (const auto bundle = synth::projectBundleFromCommandLine(commandLine))
             openProject(*bundle);
@@ -143,6 +164,18 @@ public:
 private:
     // `--automation <port>`: the local test-mode server (docs/development/test-mode.md). Compiled in only when
     // AGENTSYNTH_AUTOMATION is on; a packaged build says so and carries on as a normal launch.
+    // `--play-after <seconds>`: presses Play that long after launch, through the same command the Play button runs.
+    void schedulePlayIfRequested() {
+        const auto seconds = synth::playAfterSecondsFromArgs(getCommandLineParameterArray());
+        if (!seconds)
+            return;
+        juce::Timer::callAfterDelay((int)(*seconds * 1000.0), [this] {
+            if (mainWindow != nullptr)
+                if (auto* mc = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
+                    mc->getCommandManager().invokeDirectly(AppCommands::transportPlay, false);
+        });
+    }
+
     void startTestModeIfRequested() {
         const auto args = getCommandLineParameterArray();
         if (!synth::isAutomationLaunch(args))
@@ -289,6 +322,7 @@ private:
                 mc->getBottomDock().getTimelineHost().setCreatesNativeWindows(true);
                 mc->getBottomDock().getMixerHost().setCreatesNativeWindows(true);
                 mc->getBottomDock().getMidiRemoteHost().setCreatesNativeWindows(true);
+                mc->getCanvasWindow().setCreatesNativeWindows(true);
 
                 // Same reasoning, for the hosted-plugin "Open Editor" window. See
                 // HostedPluginWindowManager::setCreatesNativeWindows()'s doc comment.
@@ -302,7 +336,7 @@ private:
             // Hard platform floor on the DocumentWindow (the Metrics::minWindowWidth token
             // drives layout math only; this is the actual minimum the OS will allow).
             setResizeLimits(480, 400, 8192, 8192);
-            centreWithSize(1600, 900);
+            synth::sizeAndCentreWindow(*this, 1600, 900); // no main display: size only (centreWithSize would crash)
 #endif
 
 #if JUCE_MAC

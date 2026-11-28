@@ -23,6 +23,10 @@ Every new or changed control:
 3. **Has a screen-reader name** - `setTitle("...")` on the component (a button's text counts), plus a
    value or role where it applies (a slider's `textFromValueFunction`, a meter's accessibility value).
 4. **Has a tooltip** that names its shortcut when it has one (`Play (Space)`).
+   **Length:** a tip is a name and two or three keys, at most 90 characters, never a how-to (a long tip covers the control
+   and hid a whole proof video). The full key list goes in the module help (`docs/modules`) and the control's accessible
+   description. `ThemeSweepTooltips` (`Tests/UI/Theme/ThemeSweep/ThemeSweepTooltipTests.cpp`) walks every component of every
+   module card and swept dialog and fails a longer tip; its named allow-list only shrinks.
    A button that shows its words gets only the explanation ("Draw the filter's output...", never "Show Spectrum: draw
    ..."), and a button named by a caption beside it (a Macros button's "M2" under its On/Off) never repeats the caption
    either; an icon-only button's tooltip starts with its name. `synth::ui::setButtonTooltip` (`Source/UI/Layout/ButtonTooltip.h`)
@@ -115,8 +119,9 @@ MIDI Learn as a whole: a right click on any part of it resolves to the registere
 Every ring is that one stroke: a painter never sets its own width. A ring that stands off a control (a fader's cap,
 a ticked box, the active dock tab, the Morph Map's plot) sits `kFocusRingGap` (3 px, `FocusRing.h`) outside it, or for the
 dock tab `kTabFocusRingGap` (`BottomDockTabModel.h`) inside its edge, where a band of the strip's background colour keeps
-the ring clear of the tab's accent fill. A painter with a theme but no component (the fader) calls `paintFocusRingForTheme`. `FocusRingConsistencyTests.cpp` pins the thickness in every built-in theme, the fader's
+the ring clear of the tab's accent fill. The dock tab's ring has the tab's own rounded shape (`theme.metrics.pillRadius`) and its band is a stroke concentric to it, so both line up with the resting tabs and stay even round the corners (`TheTabsFocusRingHasTheTabsOwnRoundedShapeInEveryTheme`; `TheTabsIconsAndLabelSitOnItsVerticalCentreInEveryTheme` measures the label and icons against the tab's centre). A painter with a theme but no component (the fader) calls `paintFocusRingForTheme`. `FocusRingConsistencyTests.cpp` pins the thickness in every built-in theme, the fader's
 ring against it, the tab's gap, and 4.5:1 for the icons on the active tab.
+`FocusRingSweepTests.cpp` measures every focusable control in every theme (thickness, flush or stood off, centred, clear of its text); a control that paints its ring in its own bounds is flush with them (the Library sidebar's Modules/Sounds switch is its own track, the sidebar leaves the air round it; an icon in a header button keeps `kHeaderIconEdgeIndent` clear of the ring). The gaps it still lists are controls whose selected or on state is filled with the accent to the edge, so a ring over it shows thin, and the pill search fields, whose ring stands off outside their bounds; the list only shrinks.
 
 A ring that follows a tracked item rather than the component's own focus (the piano roll's focused
 note) calls `paintFocusRingAlways`, which draws the same ring without the focus check.
@@ -199,6 +204,9 @@ the ringed control's name to test mode (`topBarRing`). The main Toolbar and Canv
 
 `juce::KeyboardFocusTraverser` orders the children of one parent by top edge, then left edge, so a row that mixes control heights (a full-height button beside a short bar) is walked out of reading order unless it sets an explicit focus order. `Tests/UI/Layout/TabOrderReadingSweepTests.cpp` guards the whole app: it walks every parent in every focus region (the same scenes as the keyboard reach test: each main view, the piano roll and the drum machine open) and every dialog of the theme sweep registry, asks the parent's own traverser for the Tab order, and checks that the parent's children, each standing for the stops inside it, follow reading order: top to bottom by row band (two children are one row when their vertical extents overlap by half of the shorter), then left to right. Children whose bounds overlap (a handle on its bar) are layered, not in a row, and are not compared. A violation fails with `<surface> / <parent class>: <first stop> before <second stop>`. Fix it with `synth::ui::setReadingFocusOrder` (`Source/UI/Layout/ReadingFocusOrder.h`; the transport bar, the track header and the timeline panel use it; name every focusable sibling, since one left out sorts after the named ones) or `setExplicitFocusOrder` in reading order (`ModDotSourceRow`) or equal heights; one that cannot be fixed yet goes in `kKnownGaps` with its ticket. The list may only shrink: a listed finding that is now in order fails with "fixed - remove it from kKnownGaps". The fixtures are shared with the keyboard reach test (`KeyboardReachFixture.h`). The one-row guard `TabWalksAModRowInReadingOrderOnBothPanels` stays.
 
+The main toolbar and the canvas toolbar show one ring at one weight: while a button is ringed, the thin region outline
+of the whole bar is not painted (it only stands in while no button is ringed).
+
 ## Controls inside a focus region
 
 Tab is the region cycle, so a region that holds more than one stop (a clip editor's grid plus its header) claims Tab
@@ -206,6 +214,11 @@ itself with `synth::ui::EditorTabWalk` (`Source/UI/Layout/EditorTabWalk.h`): the
 screen order, and the Tab after a full walk leaves the region
 ([focus.md](../timeline/focus.md#clip-editor-tab-walk)). `Tests/UI/Layout/EditorHeaderTabReachTests.cpp` checks every
 header control of every clip editor is landed on, named and tooltipped; a new editor adds one row there.
+The Mixer claims Tab the same way (`MixerPanelComponent::tabWalk_`, home is the panel root): Tab from the panel walks
+the side pane button, Inserts, Sends, EQ, Reset Meters, Add Bus, the side pane's filter and chips and the pan law
+button, then comes back to the panel, and the next Tab leaves for the next region; the walk uses the region cycle's own
+keys, so a rebind moves it too (`MixerTopBarTabReach` in `KeyboardReachTests.cpp`). Cmd+Up (`mixerFocusTopBar`) still puts the top-bar ring
+on the same stops.
 
 ## Dialogs: Tab order, hidden stops, Escape
 
@@ -280,7 +293,7 @@ outline, and each dot, the cursor and the two edge sliders is a transparent, mou
 (the `PianoRollHeaderChip` idea) with the solid focus ring: Tab goes map, dots, cursor, Morph X, Morph Y. From a focused dot, the cursor or a strip, Tab and Shift+Tab (the region-cycle bindings, `focusCycleDirection`) walk that same list by index and, past either end, leave through the normal region cycle, so a dot is never a trap and the arrows stay free to move it. Names carry
 values and are re-set on every change, including a move, an insert and a removal: a dot reads its place in the list, its
 shape and its position ("Dot 2 of 4, shape ah, position X 20%, Y 25%"), the rest "Morph cursor, X 0.40, Y 0.62", "Morph X, 0.40"; tooltips
-read "<name> - drag to move, double-click to delete, Return for its menu, Tab for the next shape", "Morph cursor - drag to blend shapes". Keys, all inside the
+read "<name> - drag to move, double-click to delete, Return for its menu", "Morph cursor - drag to blend shapes". Keys, all inside the
 focused stop and therefore not rebindable actions (the native-control exception in [the rule](#the-rule)): the arrows
 move the focused dot, cursor or slider (Shift for a bigger step; held, they glide on, speeding up the longer they are
 held, and the whole hold is one undo step), Return on a dot opens its menu (Edit is its first item, so Return twice edits; Escape closes it with focus still on the dot), Delete or Backspace removes it and focuses the
@@ -389,7 +402,29 @@ at rest and with every ring shown; the difference is the ring, and its text is w
 blanked. It asserts the shared stroke (`focusRingThickness(theme)`), the gap (flush with the control, or the shared
 `kFocusRingGap` for a stand-off ring), a ring centred on the control, and a ring that never covers the control's text.
 Controls it cannot judge are counted by reason in the test's output (their ring is painted by a parent, or they hold
-other stops). A finding that is known sits in `kKnownGaps`, which may only shrink; never add a new control to it.
+other stops). Every render has an 8 px margin, so a ring that stands off outside the control's bounds (the search pill's,
+whose inner edge is `kFocusFillGap` clear of the pill) is measured too. A finding that is known sits in `kKnownShellGaps`, `kKnownDialogGaps` or `kKnownPlotGaps`,
+which may only shrink; never add a new control to it.
+
+Rule 5 covers a custom-painted plot (a plain component of 60 px or more on its smaller side that is not a stock control): the band along each side of its bounds, as wide as the ring's stroke plus the gap (`focusRingInset`), must be one colour at rest, so the ring frames the whole plot with the content inside it. A plot draws into `bounds.reduced(focusRingInset)` and keeps its mapping, hit tests and handles on that same rectangle (the EQ curve does: `EQCurveComponent::plotArea()`). The shared curve editor does the same through `CurveEditorComponent::plotBounds()` (the geometry, so every hit test, and the grid, labels, curve, dots and playhead are in it and clipped to it), so the envelope cards, the shape editor and the modulation curve window all frame their plot; the piano roll velocity strip draws its gutter, guides, separator and sticks inside `plotRect()` and keeps the head range clear of its edge. The module cards are swept too (`FocusRingSweepCards`, one card of every module type). No plot is a known finding now; `kKnownPlotGaps` is empty and a new one is fixed, not listed.
+
+### A fill in the accent steps in from the ring
+
+A control whose on or selected state is filled with the accent (a switch's chosen segment, a toggled text button, a lit
+toolbar chip, the selected EQ band chip, a colour swatch) would swallow a ring painted on its edge. While it shows the
+ring, its fill steps in from the edge by the ring's stroke plus `kFocusFillGap` (2 px), so the surface shows as a band
+between fill and ring; the control's size, text colour and tint do not change. The helpers are in `FocusRing.h`:
+`showsFocusFillStep`, `focusFillInset` and `fillHidesFocusRing` (a fill within 0.12 per channel of the accent). A
+component whose fill is painted by children sets `kFocusRingOwnerIsParentProperty` on each child (the segmented
+switch's segments), and a joined edge stays flush. The bottom dock's tab draws its own band with the same constant.
+The sweep paints each control's at-rest image with `setFocusFillStepShownForTest(true)`, so the stepped band is part of
+the rest image and only the ring is the difference.
+
+The toggle pill (the footer row's Sync, Poly, Run), the card icon toggle and a lit piano key step in the same way through
+one helper, `focusSteppedFill` (`FocusRing.h`): it limits a fill (and the rim drawn in the accent) to the ring's area less
+the inset, scaled by how far the control has eased on, and the toolbar chip uses it too. `FocusRingSweepTests` also turns
+every toggle-able focusable control ON and asserts the ring still shows at the shared thickness with a band of the surface
+between it and the fill, in every theme (`...LitToggleHasTheSharedRingInEveryTheme`).
 
 ## Arrow keys in lists of controls
 
@@ -403,6 +438,14 @@ library's rows (`ModuleLibraryInput.cpp`). One helper, `ArrowKeyNavigation`
 | Up / Down | any control in the scope | moves focus to the previous / next control in the order Tab walks (`juce::KeyboardFocusTraverser`), skipping controls that are hidden, disabled or have no bounds; clamped at the ends (the key is consumed, nothing wraps) |
 | Right / Left | a `juce::ToggleButton` | ticks / unticks it through `setToggleState(..., sendNotification)`, the call a click makes, so the setting is saved and undo steps are recorded as on a click; idempotent; Left does nothing on a radio button |
 | Left / Right | a `synth::ui::FoldableHeader` (a Preferences section header, a Keyboard Shortcuts section header) | folds / unfolds the section |
+
+**Exception: a search list's highlight wraps.** The "stops at the ends" rule is for moving *focus* between controls.
+The highlighted row of a search list (the picker behind Cmd+K, the Mod Matrix, Replace with, the instrument picker and
+the Add list, `ModMatrixPicker::nextPickable`; the Key picker follows it) is a selection inside one control, and there
+Up on the first row goes to the last and Down on the last to the first. Research (from using them, not re-measured in
+a harness): macOS menus, VS Code quick-open and Raycast wrap; Spotlight is the one launcher that may stop at the top
+row, and the three that wrap agree with the app's other lists. One function, so no picker re-implements it; disabled
+rows are skipped across the wrap and headings are never stops. Guard: `ModMatrixPickerWrapTests.cpp`.
 
 Every other key and every arrow with a modifier passes through untouched. Scrolling the newly focused
 control into view is the owner's `ScrollIntoViewOnFocus`.

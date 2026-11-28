@@ -34,6 +34,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -53,6 +54,9 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("selected", owner.isNodeSelected(nodeId));
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
+    // The loudest sample of the card's scope feed: 0 means it draws nothing.
+    if (auto* base = dynamic_cast<ModuleBase*>(module); base != nullptr && base->getVisualBuffer() != nullptr)
+        into.setProperty("visualBufferPeak", (double)base->getVisualBuffer()->peakMagnitude());
     into.setProperty("modHoverChip", synth::ui::modHoverChipShows(owner, nodeId));
     const auto chipStack =
         synth::ui::modChipStack(owner, nodeId, dynamic_cast<ModuleBase*>(module),
@@ -155,7 +159,7 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
 juce::Point<int> ModuleComponent::getMidiPortCenter(bool isOutput) const {
     if (isMacroPortType(getType(module)))
         return {macroPortJackX(!isOutput), midiJackY(module)};
-    return {isOutput ? getWidth() - 10 : 10, midiJackY(module)};
+    return {synth::ui::jackCentreX(getWidth(), !isOutput), midiJackY(module)};
 }
 
 ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGraph::NodeID nId, GraphEditor& owner,
@@ -164,6 +168,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     , nodeId(nId)
     , owner(owner)
     , undoManager(undoMgr) {
+    moduleSerial_ = serialOf(m);
 
     // See the member's own comment and detachFromProcessor() for why this is captured
     // up front rather than re-derived later (by the time detachFromProcessor() runs, the node may
@@ -291,6 +296,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
             if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(module))
                 dualIOButton->setVisible(hosted->hasStereoPairInstance());
         }
+        detail::insetHeaderIcons({bypassButton.get(), muteButton.get(), deleteButton.get(), dualIOButton.get()});
     }
 
     createSamplerControls();
@@ -298,11 +304,16 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
 
     setTitle(cardTitle());
     setComponentID("card:" + cardTitle()); // the stable id the test mode finds a card by; finishTitleRename keeps it
-    // Buffered to image (docs/layout/rendering.md) through our own cache so a zoom gesture can pin the
-    // raster scale — see ZoomFrozenCachedImage. Do NOT add setBufferedToImage() back anywhere on
-    // this component: JUCE asserts if a custom cache is already installed (juce_Component.cpp:567).
+    // Buffered to image (docs/layout/rendering.md) through our own cache so a zoom can pin the raster scale. Never add
+    // setBufferedToImage() on this component: JUCE asserts if a custom cache is installed (juce_Component.cpp:567).
     {
         auto cache = std::make_unique<synth::ui::ZoomFrozenCachedImage>(*this);
+        // The rings move with the sound, so they draw over the picture (docs/layout/rendering.md, live layer).
+        cache->setLivePainter([this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing(); },
+                              [this](juce::Graphics& g) {
+                                  paintModulationRings(g, dynamic_cast<ModuleBase*>(module),
+                                                       synth::theme::themeOf(*this).colors.accent, true);
+                              });
         rasterCache = cache.get();
         setCachedComponentImage(cache.release()); // Component takes ownership
     }
@@ -353,7 +364,7 @@ void ModuleComponent::detachFromProcessor() {
             processorAlive = true;
         } else {
             for (auto* node : owner.getAudioEngine().getGraph().getNodes()) {
-                if (node->getProcessor() == module) {
+                if (isBoundTo(node->getProcessor())) {
                     processorAlive = true;
                     break;
                 }
@@ -610,17 +621,22 @@ void ModuleComponent::timerCallback() {
     // (docs/layout/rendering.md#gated-timers-not-free-running-ones). Idle modules (no signal, no modulation) produce no
     // repaint, so the parent content.repaint() from GraphEditor composites the cached image cheaply.
 
-    // 1. RMS changed meaningfully: only the header's activity LED reads it. The threshold is deliberately coarse
-    //    (0.05): a steady tone's tick-to-tick jitter must not count as activity changing.
-    if (std::abs(cachedRMS - lastPaintedRMS) > 0.05f) {
-        lastPaintedRMS = cachedRMS;
-        repaint(detail::activityLedArea());
+    // 1. The activity LED: only it reads the level, and only its drawn state (shown, alpha) matters. A loud signal
+    //    pins the alpha at 1 and a quiet one at 0.3, so a level that moves without changing the dot repaints nothing.
+    {
+        const auto* bypassable = dynamic_cast<ModuleBase*>(module);
+        const auto led = detail::activityLedState(cachedRMS, bypassable != nullptr && bypassable->isBypassed());
+        if (detail::activityLedNeedsRepaint({lastPaintedLedAlpha_ > 0.0f, lastPaintedLedAlpha_}, led)) {
+            lastPaintedLedAlpha_ = led.shown ? led.alpha : 0.0f;
+            repaint(detail::activityLedArea());
+        }
     }
 
     // 2. Active modulation targeting this module (Serum mod rings): the driven controls only. A knob's ring
     //    fades in with its first modulation and out with its last (ModRingFades), so the fades follow the
-    //    routings on this same tick; a ring whose amount changed under a still source repaints too.
-    repaintMovingModulation(ringFades_.sync(owner.getCachedModDisplayInfo(), nodeId));
+    //    routings on this same tick; a ring whose amount changed under a still source repaints too. While a modulation
+    //    moves, ModRingPump steps the rings at display rate too.
+    tickModulationRings();
 
     // NOTE: a visible animated child (scope/freqResponse/eqCurve) is intentionally not a repaint reason here.
     // FrequencyResponseComponent, EQCurveComponent and ScopeComponent manage their own repaints via their own
@@ -807,29 +823,6 @@ juce::AudioProcessorGraph::NodeID ModuleComponent::firstAttenuverterForChannel(i
             return info.attenuverterNodeID;
     }
     return {};
-}
-
-// CardControlGestures::wantsModAmountGesture: claim the gesture when this control drives an
-// attenuverter AND the click is either Alt-modified or lands within +-5px of the ring's own radius (the
-// same geometry paintModulationRings draws it at -- see modRingCentreFor/modRingRadiusFor), or, on a
-// fader, on its modulation bar's strip. `knob` is the control itself (its local bounds and layout give
-// the ring centre).
-bool ModuleComponent::wantsModAmountGestureFor(juce::RangedAudioParameter* param, const juce::Slider& knob,
-                                               const juce::MouseEvent& e) const {
-    if (firstAttenuverterForChannel(destChannelForKnob(param, knob)).uid == 0)
-        return false;
-    if (e.mods.isAltDown())
-        return true;
-    if (const auto* fader = dynamic_cast<const synth::ui::CardFader*>(&knob))
-        return fader->hitsModBar(e.position);
-
-    const auto bounds = knob.getLocalBounds().toFloat();
-    const float radius = modRingRadiusFor(bounds);
-    if (radius <= 0.0f)
-        return false;
-    const auto centre = modRingCentreFor(knob, bounds);
-    const float dist = centre.getDistanceFrom(e.position);
-    return std::abs(dist - radius) <= 5.0f;
 }
 
 // CardKnobSlider::onModAmountGesture: phase 0 (down) captures undo and remembers which

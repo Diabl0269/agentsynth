@@ -1,6 +1,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
 
@@ -106,6 +107,28 @@ bool AIChatComponent::isSongShapedPlan(const juce::var& plan) {
     return tracks >= 2;
 }
 
+// A message typed after a built song is an ordinary message: with a hosted provider it asks for an edit plan through
+// sendProjectMessage, and none of the suggestions names a song word, so it is never read as a request for a new song.
+void AIChatComponent::prefillInput(const juce::String& text) {
+    if (inputField.isReadOnly())
+        return; // a request is in flight: the box takes nothing until it ends
+    inputField.setText(text, juce::dontSendNotification);
+    updateInputRowHeight(false);
+    inputField.grabKeyboardFocus();
+    inputField.setCaretPosition(inputField.getTotalNumChars());
+    ++inputFocusRequests_;
+}
+
+juce::String AIChatComponent::inputHint() const {
+    if (!messages.empty() && messages.back().song && messages.back().song->phase == SongSession::Phase::built)
+        return "Ask for a change to this song, or ask why";
+    return "Ask for a sound, modules, tracks or automation...";
+}
+
+void AIChatComponent::refreshInputHint() {
+    inputField.setTextToShowWhenEmpty(inputHint(), synth::ui::chatPaletteFor(*this).mutedText);
+}
+
 int AIChatComponent::pendingSongPlanIndex() const {
     for (int i = (int)messages.size() - 1; i >= 0; --i)
         if (messages[(size_t)i].song)
@@ -175,6 +198,7 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     auto session = std::make_shared<SongSession>();
     session->requestText = text;
     session->adoptPlan(outcome.reply, true);
+    session->sentMelodyName = outcome.sentMelodyName;
     session->turnIndex = activeTurn_ == kNoTurn ? -1 : (int)activeTurn_;
     activeTurn_ = kNoTurn;
     recordSongPlan(session, outcome.reply);
@@ -183,6 +207,7 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
         session->requestText = old->requestText;
         session->lengthIndex = old->lengthIndex;
         session->detailIndex = old->detailIndex;
+        session->sentMelodyName = old->sentMelodyName;
         old->phase = SongSession::Phase::dismissed;
         old->notice = "Replaced by a newer plan.";
         old->fadeInPending = false;
@@ -332,6 +357,8 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         for (const auto& note : outcome.done.notes)
             data.planNotes.add(note);
         saveCurrentConversationLocally();
+        if (onSongBuilt)
+            onSongBuilt(session->reply.plan.title);
         break;
     }
     case Kind::quotaExceeded:
@@ -416,7 +443,7 @@ std::vector<songsteps::StepInfo> generatedSteps(int count) {
 // Mirrors what handleSongPlan and handleSongFinished leave in the chat, with the build's events fed straight into the
 // model: no provider, no network, no graph change.
 bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
-                                             int stepsDone) {
+                                             int stepsDone, const juce::String& sentMelodyName) {
     songsteps::PlanReply reply;
     juce::String error;
     if (!songsteps::parsePlanReply(planDataJson, reply, error) ||
@@ -425,6 +452,7 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     auto session = std::make_shared<SongSession>();
     session->requestText = "A song for the card";
     session->adoptPlan(reply, true);
+    session->sentMelodyName = sentMelodyName;
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().song = session;
     if (phase == "plan") {

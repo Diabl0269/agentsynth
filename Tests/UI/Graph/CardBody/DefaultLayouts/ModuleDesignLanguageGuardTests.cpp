@@ -209,7 +209,8 @@ TEST(ModuleDesignLanguage, EveryLaneCardKeepsItsControlsClearOfTheRulesAndEachOt
 
         for (const auto* item : items) {
             SCOPED_TRACE(item->param->paramID.toStdString());
-            EXPECT_TRUE(card->getLocalBounds().contains(boxOf(*item))) << "inside the card";
+            EXPECT_TRUE(card->getLocalBounds().contains(boxOf(*item)))
+                << "inside the card " << card->getLocalBounds().toString() << ": " << boxOf(*item).toString();
         }
 
         // The rules between lanes: each lane section but the first owns one, on its left.
@@ -330,6 +331,10 @@ TEST(LanePacker, ColumnsFillTopToBottomBeforeTheNextColumnStarts) {
     EXPECT_EQ(synth::cardbody::packLaneColumns({100, 76}, synth::cardbody::kLaneStackBand), (Columns{{0}, {1}}));
     EXPECT_EQ(synth::cardbody::packLaneColumns({152, 76}, synth::cardbody::kLaneStackBand), (Columns{{0}, {1}}));
     EXPECT_TRUE(synth::cardbody::packLaneColumns({}, synth::cardbody::kLaneStackBand).empty());
+    // A lane of several columns is balanced: the Sequencer's Time lane (BPM, Rate, Steps) puts Rate over Steps beside
+    // BPM instead of BPM over Rate beside Steps.
+    EXPECT_EQ(synth::cardbody::packLaneColumns({89, 55, 55}, synth::cardbody::kLaneStackBand + 13),
+              (Columns{{0}, {1, 2}}));
 }
 
 TEST(LanePacker, ALoneCellIsItsOwnColumnSoTheLaneCentresIt) {

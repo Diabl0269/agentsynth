@@ -16,7 +16,9 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
+#include "UI/Layout/SearchPillField.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
@@ -63,6 +65,9 @@ MixerPanelComponent::MixerPanelComponent()
     sidePane_.setContent(&zonesPane_);
     sidePane_.onOccupiedWidthChanged = [this] { resized(); };
     zonesPane_.onSetZone = [this](const juce::String& id, synth::MixerZone zone) { pinChannel(id, zone); };
+    zonesPane_.onDropInZone = [this](const juce::String& id, synth::MixerZone zone, const juce::String& beforeId) {
+        dropChannelInZone(id, zone, beforeId);
+    };
     zonesPane_.onMoveWithinZone = [this](const juce::String& id, const juce::String& target) {
         moveChannelWithinZone(id, target);
     };
@@ -114,6 +119,10 @@ MixerPanelComponent::MixerPanelComponent()
         makeLaneStateProbe("mixerFocusedColumn", [this](juce::DynamicObject& into) { fillFocusedColumnState(into); });
     addChildComponent(*focusedColumnProbe_);
     addMouseListener(&clickFocus_, true);
+    tabWalk_ = std::make_unique<EditorTabWalk>(*this);
+    tabWalk_->setShortcuts([this] { return shortcuts_; });
+    tabWalk_->watch(zonesPane_.getFilterField()); // a text box: Left/Right move its caret, Alt+arrows step along
+    tabWalk_->setStops([this] { return topBarStops(); });
 }
 
 std::unique_ptr<viewport_drag_scroll::ViewportDragFollower> MixerPanelComponent::makeColumnFollower() {
@@ -157,6 +166,9 @@ void MixerPanelComponent::configure(juce::AudioProcessorGraph& graph, synth::Tim
     };
     masterColumn_->onEditOnCanvas = [this](const juce::String& target) { revealOnCanvas(target); };
     masterColumn_->onFocusModule = [this](const juce::String& uuid) { revealModuleOnCanvas(uuid); };
+    masterColumn_->onRowAdded = [this](MixerRowKind kind, int key) {
+        noteRowAdded(ColumnEntry::Kind::Master, {}, kind, key);
+    };
     masterColumn_->onMutated = [this] {
         if (onGraphMutated)
             onGraphMutated();
@@ -489,6 +501,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
 
     resolveFocusAfterRebuild(hadFocus, previousKind, previousUuid);
     reconcileRowFocus();
+    applyPendingAddedRow();
     syncFocusVisuals();
     syncTrackSelectionVisuals();
 

@@ -11,6 +11,7 @@
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
+#include <cmath>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -18,8 +19,30 @@
 
 namespace detail {
 
+/** The instance serial of a ModuleBase, 0 for any other processor (the pointer alone then names it). `p` must be alive.
+ */
+inline std::uint64_t serialOf(const juce::AudioProcessor* p) noexcept {
+    const auto* base = dynamic_cast<const ModuleBase*>(p);
+    return base != nullptr ? base->getInstanceSerial() : 0;
+}
+
 /** The header's activity LED (an 8 px dot at 6,8) with room for its soft edge: all the RMS tick repaints. */
 inline juce::Rectangle<int> activityLedArea() noexcept { return {4, 6, 12, 12}; }
+
+/** What the activity LED draws for a level: whether it shows and at what alpha. Paint and the repaint gate share it. */
+struct ActivityLedState {
+    bool shown = false;
+    float alpha = 0.0f;
+};
+inline ActivityLedState activityLedState(float rms, bool bypassed) noexcept {
+    if (!(rms > 0.01f) || bypassed)
+        return {};
+    return {true, juce::jlimit(0.3f, 1.0f, rms * 2.0f)};
+}
+/** Whether the LED looks different enough to repaint; alpha steps of 0.05 or less are invisible. */
+inline bool activityLedNeedsRepaint(const ActivityLedState& painted, const ActivityLedState& now) noexcept {
+    return painted.shown != now.shown || (now.shown && std::abs(painted.alpha - now.alpha) > 0.05f);
+}
 
 // ---- Modulation-ring geometry --------------------------------------------------------
 // The ONE place the ring/band centre and radius are computed from a knob's bounds -- shared by
@@ -94,6 +117,11 @@ inline int midiJackY(juce::AudioProcessor* module) {
     return isMacroPortType(getType(module)) ? ModuleComponent::kMacroPortWidgetHeaderY : 38;
 }
 
+/** Where the "Midi Out" label is drawn, left of the MIDI output dot at `dot`: its right edge stops 10 px short of the
+ * dot's centre, the same clearance an audio output's label keeps from its dot, so the text never touches the 5 px dot.
+ */
+inline juce::Rectangle<int> midiOutLabelBounds(juce::Point<int> dot) { return {dot.x - 70, dot.y - 5, 60, 10}; }
+
 /** True for the graph's terminal audio sink (Audio Output). Mirrors GraphEditor.cpp's
  *  isTerminalAudioSink — detected by TYPE, not by name, so a ModuleBase happening to be titled
  *  "Audio Output" cannot impersonate it. A bare juce::AudioGraphIOProcessor is never a ModuleBase,
@@ -105,11 +133,44 @@ inline bool isAudioOutputIONode(juce::AudioProcessor* module) {
     return io != nullptr && io->getType() == IOProcessor::audioOutputNode;
 }
 
+/** The label beside Audio Output input jack `jack`; `rightFollowsLeft` is the engine's normalling. */
+inline juce::String audioOutputJackLabel(int jack, bool rightFollowsLeft) {
+    if (jack == 0)
+        return "L / Mono";
+    if (jack == 1)
+        return rightFollowsLeft ? "Right (follows L)" : "Right";
+    return "In " + juce::String(jack);
+}
+
+/** The label beside input jack `jack` of `module`; `outputRightFollowsLeft` is the engine's Audio Output normalling. */
+inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool outputRightFollowsLeft) {
+    if (auto* mb = dynamic_cast<ModuleBase*>(module))
+        return mb->getInputPortLabel(jack);
+    // Audio Output's Left is "L / Mono": it normals onto Right while Right is unpatched (getTooltip() says so on
+    // hover), and Right says it follows Left meanwhile. Audio Input has no normalling, so plain Left/Right.
+    if (isAudioOutputIONode(module))
+        return audioOutputJackLabel(jack, jack == 1 && outputRightFollowsLeft);
+    if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(module) != nullptr)
+        return (jack == 0) ? "Left" : (jack == 1) ? "Right" : "In " + juce::String(jack);
+    return "In " + juce::String(jack);
+}
+
 // RightClickSafeButton lives in Source/UI/MidiRemote/MidiLearnMenu.h -- the mixer (Mute button) and
 // the transport bar (the GlyphButtons) need the exact same right-click guard, and that header
 // (unlike this one) is meant to be included outside the ModuleComponent units.
 using MidiLearnableToggleButton = synth::ui::midilearn::RightClickSafeButton<juce::ToggleButton>;
 using MidiLearnableDrawableButton = synth::ui::midilearn::RightClickSafeButton<juce::DrawableButton>;
+
+/** The header icons' inset from their button's edge: the focus ring is 2.5 px on a light theme and sits 1 px in, so the
+ *  icon stays clear of it. */
+constexpr int kHeaderIconEdgeIndent = 4;
+
+/** Insets the icons of the header buttons that exist (a null entry is skipped). */
+inline void insetHeaderIcons(std::initializer_list<juce::DrawableButton*> buttons) {
+    for (auto* button : buttons)
+        if (button != nullptr)
+            button->setEdgeIndent(kHeaderIconEdgeIndent);
+}
 
 /** The header's toggling Mute button, unparented; a card adds it only when its module has a mute parameter. */
 inline std::unique_ptr<juce::DrawableButton> makeMuteButton() {

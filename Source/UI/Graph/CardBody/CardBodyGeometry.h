@@ -24,6 +24,9 @@ inline constexpr int kLabelHeight =
 // A caption's text stays this far inside its slot's left and right edges, so Edit Layout's outline around the cell
 // keeps kCaptionClear of room beside the text; a longer caption squeezes or elides.
 inline constexpr int kCaptionSideInset = 9;
+// A caption whose words repeat its group's title (the group's one control, titled the same) is emptied and takes no
+// slot: the word shows once, in the title. The label carries this property.
+inline constexpr const char* kCaptionMergedProperty = "captionMergedIntoTitle";
 inline constexpr int kRowHeight = 24;         // combo box / toggle / button
 inline constexpr int kKnobHeight = 58;        // rotary + its text box
 inline constexpr int kKnobLargeHeight = 80;   // a 60 px dial + its text box
@@ -41,20 +44,21 @@ inline constexpr int kPanelGap = 6;                  // between the controls and
 // The one gap between a button row and the map or curve under it, between neighbouring map/curve blocks, and between
 // a control row and the captioned row under it: wide enough that Edit Layout's outlines, which keep clear room round
 // every caption, do not touch the row above.
-inline constexpr int kBlockGap = 8;
+inline constexpr int kBlockGap = 13;
 // The one gap between the body above (the controls, footer rows and panels) and the More button under it, on every
 // card in every mode, so the button never touches the fader value boxes or pills above it.
 inline constexpr int kMoreRowGap = kBlockGap;
 inline constexpr int kSectionHeaderHeight = 18; // a titled section's header row
-inline constexpr int kTabStripGap = 8;          // above a tab strip, and between it and its tab's controls
+inline constexpr int kSectionTrailGap = 8; // the room a titled group keeps under its last row, before the next title
+inline constexpr int kTabStripGap = 8;     // above a tab strip, and between it and its tab's controls
 inline constexpr int kBottomPadding = 12;
 // The gap a block keeps under the body controls: kPanelGap unless a toggle row or another block sits above it.
 inline constexpr int gapUnderBodyControls(bool somethingAbove) { return somethingAbove ? 0 : kPanelGap; }
 // A port label box spans its jack centre +/- 10; clear it by a bit more before placing any content.
 inline constexpr int kPortLabelClearance = 15;
 inline constexpr int kFooterRowHeight = 28;  // one footer row: a horizontal fader's height
-inline constexpr int kFooterGap = 6;         // between footer items
-inline constexpr int kFooterRowGap = 4;      // between wrapped footer rows
+inline constexpr int kFooterGap = 15;        // between footer items and a mode row's neighbours: 2 outline rooms + 1
+inline constexpr int kFooterRowGap = 11;     // between wrapped footer rows, and the body and the first row
 inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or combo gets
 
 // The card chrome toggles' text; the size estimate measures the footer pills from the same strings. Show Spectrum's

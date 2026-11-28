@@ -1,6 +1,7 @@
 #include "SongPlanCard.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
+#include "SongSectionTip.h"
 #include "SoundPacks/CoreSounds.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/ReadableText.h"
@@ -122,20 +123,10 @@ public:
         setTitle("Sections");
         setDescription("The sections of the song, in order");
         setTooltip(
-            "The song's sections in order; a block's width is its length in bars. Hover one to see what plays in it");
+            "The song's sections in order; a block's width is its length in bars. Hover one to see what plays in it.");
         for (const auto& section : plan.sections) {
             // What goes into the section: its energy, the tracks that play in it and what the plan says it does.
-            juce::String tip = section.name + dot() + juce::String(section.bars) + " bars" + dot() + "energy " +
-                               juce::String(juce::jlimit(1, 5, section.energy)) + " of 5";
-            juce::StringArray players;
-            for (const auto& track : plan.tracks)
-                for (const auto& in : track.sections)
-                    if (in == section.name)
-                        players.add(track.name);
-            if (!players.isEmpty())
-                tip << dot() << "plays: " << players.joinIntoString(", ");
-            if (section.description.isNotEmpty())
-                tip << dot() << section.description;
+            const auto tip = songsteps::sectionTipText(plan, section);
             segments.push_back(std::make_unique<Segment>(section, tip));
             bars.push_back(juce::jmax(1, section.bars));
             addAndMakeVisible(*segments.back());
@@ -293,8 +284,8 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     session.fadeInPending = false;
     setTitle("Song plan");
 
-    for (auto* l : {&titleLabel, &metaLabel, &sectionsLabel, &specialLabel, &noticeLabel, &usesLabel, &detailsLabel,
-                    &lengthLabel, &detailLabel})
+    for (auto* l : {&titleLabel, &metaLabel, &keyLabel, &melodyLabel, &sectionsLabel, &specialLabel, &noticeLabel,
+                    &usesLabel, &detailsLabel, &lengthLabel, &detailLabel})
         addAndMakeVisible(*l);
     addChildComponent(soundsLabel);
     addChildComponent(soundsProgress);
@@ -310,6 +301,8 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     styleLabel(sectionsLabel, 11.0f, true, false);
     sectionsLabel.setText("Sections", juce::dontSendNotification);
     styleLabel(metaLabel, 12.0f, false);
+    styleLabel(keyLabel, 12.0f, false);
+    styleLabel(melodyLabel, 12.0f, false);
     styleLabel(specialLabel, 12.0f, false);
     styleLabel(noticeLabel, 12.0f, false);
     styleLabel(usesLabel, 11.0f, false);
@@ -393,6 +386,7 @@ juce::String SongPlanCard::detailsText() const {
     juce::StringArray lines;
     for (const auto& s : plan.sections)
         lines.add(s.name + ", " + juce::String(s.bars) + " bars" +
+                  (s.key.isNotEmpty() ? ", in " + s.key : juce::String()) +
                   (s.description.isNotEmpty() ? ": " + s.description : juce::String()));
     if (plan.laneCount > 0)
         lines.add(juce::String(plan.laneCount) + (plan.laneCount == 1 ? " automation lane" : " automation lanes"));
@@ -436,6 +430,14 @@ void SongPlanCard::refresh() {
     titleLabel.setText(plan.title, juce::dontSendNotification);
     metaLabel.setText(songsteps::planMetaText(plan), juce::dontSendNotification);
     metaLabel.setTitle("Length, tempo and sections");
+    const auto keyText = songsteps::planKeyChangesText(plan);
+    keyLabel.setText(keyText, juce::dontSendNotification);
+    keyLabel.setTitle("Song key");
+    keyLabel.setVisible(keyText.isNotEmpty());
+    const auto melodyText = songsteps::planMelodyText(plan, session.sentMelodyName);
+    melodyLabel.setText(melodyText, juce::dontSendNotification);
+    melodyLabel.setTitle("Melody");
+    melodyLabel.setVisible(melodyText.isNotEmpty());
     specialLabel.setText(plan.special, juce::dontSendNotification);
     lengthChoice->select(session.lengthIndex);
     detailChoice->select(session.detailIndex);
@@ -500,6 +502,22 @@ int SongPlanCard::layoutFor(int width, bool apply) {
     y -= kGap / 2;
     const int metaHeight = place(metaLabel, wrapped(metaLabel.getFont(), metaLabel.getText(), inner));
     y += metaHeight + kGap;
+    // Only a plan that changes key during the song has this line; a single key is already in the meta line.
+    if (keyLabel.getText().isNotEmpty()) {
+        y -= kGap / 2;
+        const int keyHeight = place(keyLabel, wrapped(keyLabel.getFont(), keyLabel.getText(), inner));
+        y += keyHeight + kGap;
+    } else if (apply) {
+        keyLabel.setBounds(0, 0, 0, 0);
+    }
+    // Only a request that carried a melody has this line.
+    if (melodyLabel.getText().isNotEmpty()) {
+        y -= kGap / 2;
+        const int melodyHeight = place(melodyLabel, wrapped(melodyLabel.getFont(), melodyLabel.getText(), inner));
+        y += melodyHeight + kGap;
+    } else if (apply) {
+        melodyLabel.setBounds(0, 0, 0, 0);
+    }
 
     // The block the fade hides: everything below the title and meta line.
     const float shown = controlsFade_ ? controlsFade_->progress() : 1.0f;

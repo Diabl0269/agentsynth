@@ -9,6 +9,7 @@
 #include "GraphEditor.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
+#include "ModRingPump.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
 
@@ -78,7 +79,8 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 
     // Snap the drop point so an inserted group lands on the same grid as everything else. The
     // snippet's own internal offsets are preserved relative to it.
-    auto dropPos = synth::LayoutUtil::snap(canvasPos);
+    // Never left of or above the origin wall (Paste Here near the edge): a card there is unpainted and unclickable.
+    auto dropPos = synth::LayoutUtil::snap({juce::jmax(0, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
@@ -111,7 +113,8 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 // deliberately does not.
 bool GraphEditor::insertClipboardPayload(const juce::var& payload, juce::Point<int> canvasPos) {
     auto& graph = audioEngine.getGraph();
-    auto dropPos = synth::LayoutUtil::snap(canvasPos);
+    // Never left of or above the origin wall (Paste Here near the edge): a card there is unpainted and unclickable.
+    auto dropPos = synth::LayoutUtil::snap({juce::jmax(0, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
@@ -828,7 +831,10 @@ void GraphEditor::rewireForPolyChange(ModuleComponent* module, const std::vector
 
 void GraphEditor::timerCallback() {
     cachedModRoutings = audioEngine.getModulationRoutings();
-    cachedModDisplayInfo = audioEngine.getModulationDisplayInfo(cachedModRoutings);
+    auto rebuilt = audioEngine.getModulationDisplayInfo(cachedModRoutings);
+    modRingPump_->routingsRebuilt(rebuilt); // a moving routing starts the rings' frames
+    cachedModDisplayInfo = std::move(rebuilt);
+    modRingPump_->tick();
     // Mod dots follow the routing set; layout changes re-sync from the card's own layout pass.
     if (modDot_->recountIfRoutingsChanged(cachedModRoutings)) {
         const ModuleComponent::JackLayoutPass pass; // each card reads its targets and knob anchors once

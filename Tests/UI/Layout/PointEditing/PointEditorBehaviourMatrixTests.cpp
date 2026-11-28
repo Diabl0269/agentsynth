@@ -38,6 +38,8 @@ constexpr const char* kFixedShape = "an envelope curve has a fixed set of points
 constexpr const char* kRipple = "a fixed curve moves a point by its segment length and carries the later ones along";
 constexpr const char* kBandSlots = "an EQ band is a slot that crosses others freely; there is no re-sorting to stop";
 
+constexpr const char* kNoUndoHost =
+    "this row has no undo manager; the mod curve and shape window rows run the same editor through one";
 constexpr const char* kNoSlots = "its points are not numbered slots: they are only ever in axis order";
 constexpr const char* kNoReadout = "it draws no floating value readout over a dot";
 constexpr const char* kNoSegment = "no segment between points to bend";
@@ -49,6 +51,7 @@ const std::vector<Cell> kNotApplicable = {
     {"Curve editor (fixed)", "edge-scroll", kFixedView},
     {"Curve editor (fixed)", "duplicate", kFixedShape},
     {"Curve editor (fixed)", "delete-next", kFixedShape},
+    {"Curve editor (fixed)", "backspace-deletes", kFixedShape},
     {"Curve editor (fixed)", "double-click-add", kFixedShape},
     {"Curve editor (fixed)", "double-click-delete", kFixedShape},
     {"Curve editor (fixed)", "line-eases-on-add-delete", kFixedShape},
@@ -56,6 +59,9 @@ const std::vector<Cell> kNotApplicable = {
     {"EQ curve", "line-eases-on-add-delete",
      "the curve is drawn from its bands and is always continuous: there is no line through the dots to re-form"},
     {"Curve editor (fixed)", "right-click-menu", "a fixed point has no menu: nothing can be deleted"},
+    {"Curve editor (fixed)", "undo-delete-reselects", kFixedShape},
+    {"Curve editor (free)", "undo-delete-reselects", kNoUndoHost},
+    {"EQ curve", "undo-delete-reselects", kNoUndoHost},
     {"Curve editor (free)", "delete-next-renumbered", kNoSlots},
     {"Curve editor (fixed)", "delete-next-renumbered", kFixedShape},
     {"Mod curve editor", "delete-next-renumbered", kNoSlots},

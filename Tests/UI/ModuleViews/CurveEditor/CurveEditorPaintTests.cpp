@@ -10,8 +10,10 @@
 #include "CurveEditorTestHelpers.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/LFOModule.h"
+#include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
@@ -42,6 +44,50 @@ bool hasOpaquePixel(const juce::Image& img) {
     return false;
 }
 
+// ---- the focus ring's band (CurveEditorComponent::plotBounds) ----
+
+// Pixels of `image` in the ring's band (the outer `band` px of every side) that are not `surface`.
+int ringBandPixels(const juce::Image& image, juce::Colour surface, int band) {
+    int count = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const bool inBand = x < band || y < band || x >= image.getWidth() - band || y >= image.getHeight() - band;
+            if (inBand && image.getPixelAt(x, y) != surface)
+                ++count;
+        }
+    return count;
+}
+
+juce::Image renderEditor(CurveEditorComponent& comp) {
+    juce::Image image(juce::Image::ARGB, comp.getWidth(), comp.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    comp.paintEntireComponent(g, false);
+    return image;
+}
+
+// A free curve with a point at each corner of the plot, so a dot or the line at the far ends is drawn.
+CurveModel ringCornerModel() {
+    CurveModel model(CurveMode::Free);
+    std::vector<CurveNode> nodes(4);
+    nodes[0] = CurveNode{0.0, 0.0f, true, true};
+    nodes[1] = CurveNode{0.3, 1.0f, true, true};
+    nodes[2] = CurveNode{0.7, 0.0f, true, true};
+    nodes[3] = CurveNode{1.0, 1.0f, true, true};
+    model.setNodes(nodes);
+    return model;
+}
+
+struct RingFixture {
+    synth::theme::AppLookAndFeel lf;
+    CurveEditorComponent comp;
+    RingFixture() {
+        comp.setLookAndFeel(&lf);
+        comp.setSize(kWidth, kHeight);
+    }
+    ~RingFixture() { comp.setLookAndFeel(nullptr); }
+    int band() const { return (int)std::floor(focusRingInset(synth::theme::themeOf(comp))); }
+    juce::Colour surface() const { return synth::theme::themeOf(comp).colors.bg1; }
+};
 } // namespace
 
 TEST(CurveEditorPaintTest, PaintDrawsCurveInAccentColourOverBackgroundElsewhere) {
@@ -62,7 +108,7 @@ TEST(CurveEditorPaintTest, PaintDrawsCurveInAccentColourOverBackgroundElsewhere)
     EXPECT_NO_THROW(comp.paint(g));
 
     const auto& colors = lf.getTheme().colors;
-    const CurveEditorGeometry geometry(comp.getModel(), comp.getLocalBounds().toFloat());
+    const CurveEditorGeometry geometry(comp.getModel(), comp.plotBounds());
 
     // Find a pixel column clear of BOTH the curve/fill (right of the last node) and any grid
     // tick, so it can only be background -- more robust than guessing a spot by eye, since the
@@ -217,14 +263,14 @@ struct Property {
 double drawnNodeX(CurveEditorComponent& ed, int node) {
     CurveGeometryConfig config;
     config.explicitVisibleRange = 1.0;
-    const CurveEditorGeometry g(ed.getModel(), ed.getLocalBounds().toFloat(), config);
+    const CurveEditorGeometry g(ed.getModel(), ed.plotBounds(), config);
     return g.nodePosition(node).x + ed.getPointTweenForTest().offsetFor(node).x;
 }
 
 double drawnNodeY(CurveEditorComponent& ed, int node) {
     CurveGeometryConfig config;
     config.explicitVisibleRange = 1.0;
-    const CurveEditorGeometry g(ed.getModel(), ed.getLocalBounds().toFloat(), config);
+    const CurveEditorGeometry g(ed.getModel(), ed.plotBounds(), config);
     return g.nodePosition(node).y + ed.getPointTweenForTest().offsetFor(node).y;
 }
 
@@ -380,12 +426,14 @@ TEST(CurveEditorEditMorph, ADeleteKeepsEverySurvivingDotAndBendHandleDrawnWhileT
     EXPECT_LT(rig.ed.getBendMorphFadeForTest(1), 0.2f) << "the merged segment's handle fades in";
 }
 
-TEST(CurveEditorEditMorph, AnAddedDotFadesInWhileTheOthersStayAndAnUndoStillHidesEveryDot) {
+TEST(CurveEditorEditMorph, AnAddedDotFadesInWhileTheOthersStayAndItsUndoAndRedoKeepThemSteadyToo) {
     FullMotion motion;
-    EditRig rig(freeLine({{0.0, 0.5f}, {0.5, 0.9f}, {1.0, 0.5f}}));
+    const auto three = freeLine({{0.0, 0.5f}, {0.5, 0.9f}, {1.0, 0.5f}});
+    EditRig rig(three);
     const auto geometry = rig.ed.getGeometryForTest();
     const int added = rig.ed.addPointAt(geometry.nodePosition(0) + juce::Point<float>(75.0f, 60.0f), true);
     ASSERT_GE(added, 0);
+    const auto four = rig.ed.getModel();
     rig.ed.getMorphTweenForTest().stepForTest(0.0);
     for (int i = 0; i < rig.ed.getModel().getNumNodes(); ++i) {
         if (i == added)
@@ -396,11 +444,45 @@ TEST(CurveEditorEditMorph, AnAddedDotFadesInWhileTheOthersStayAndAnUndoStillHide
     rig.ed.getMorphTweenForTest().completeForTest();
     EXPECT_FLOAT_EQ(rig.ed.getDotMorphFadeForTest(added), 1.0f);
 
-    // An undo or redo that changes the count keeps its morph, where no dot is the same dot.
-    rig.ed.setModel(freeLine({{0.0, 0.5f}, {0.5, 0.9f}, {1.0, 0.5f}}), true);
+    // Undo of the add (one dot fewer) and its redo (one dot more) keep every dot that exists on both sides at fade 1.0
+    // on every frame; only the dot that comes or goes, and the handle of the segment that merges or splits, fade.
+    rig.ed.setModel(three, true);
+    ASSERT_GT(rig.weight(), 0.9f) << "the morph has begun";
+    for (const double ms : {0.0, 40.0, 90.0}) {
+        rig.ed.getMorphTweenForTest().stepForTest(ms);
+        for (int i = 0; i < 3; ++i)
+            EXPECT_FLOAT_EQ(rig.ed.getDotMorphFadeForTest(i), 1.0f) << "undo: dot " << i << " at " << ms << " ms";
+        EXPECT_FLOAT_EQ(rig.ed.getBendMorphFadeForTest(1), 1.0f) << "undo: the bend of the segment that stays";
+    }
+    rig.ed.getMorphTweenForTest().completeForTest();
+
+    rig.ed.setModel(four, true);
+    ASSERT_GT(rig.weight(), 0.9f);
+    for (const double ms : {0.0, 40.0, 90.0}) {
+        rig.ed.getMorphTweenForTest().stepForTest(ms);
+        for (int i = 0; i < 4; ++i) {
+            if (i == added)
+                continue;
+            EXPECT_FLOAT_EQ(rig.ed.getDotMorphFadeForTest(i), 1.0f) << "redo: dot " << i << " at " << ms << " ms";
+        }
+    }
+    rig.ed.getMorphTweenForTest().stepForTest(0.0);
+    EXPECT_LT(rig.ed.getDotMorphFadeForTest(added), 0.1f) << "redo: the added dot grows back in";
+}
+
+// Any other change of the point count (here three dots replaced by four others) keeps the hide-all morph.
+TEST(CurveEditorEditMorph, AnUndoThatRewritesSeveralDotsStillHidesEveryDot) {
+    FullMotion motion;
+    EditRig rig(freeLine({{0.0, 0.5f}, {0.5, 0.9f}, {1.0, 0.5f}}));
+    rig.ed.setModel(freeLine({{0.0, 0.2f}, {0.3, 0.9f}, {0.6, 0.1f}, {1.0, 0.7f}}), true);
     rig.ed.getMorphTweenForTest().stepForTest(0.0);
     for (int i = 0; i < rig.ed.getModel().getNumNodes(); ++i)
         EXPECT_LT(rig.ed.getDotMorphFadeForTest(i), 0.1f) << "dot " << i;
+    // One dot more, but another dot also moved: not a plain add either.
+    EditRig second(freeLine({{0.0, 0.5f}, {0.5, 0.9f}, {1.0, 0.5f}}));
+    second.ed.setModel(freeLine({{0.0, 0.5f}, {0.25, 0.3f}, {0.5, 0.4f}, {1.0, 0.5f}}), true);
+    second.ed.getMorphTweenForTest().stepForTest(0.0);
+    EXPECT_LT(second.ed.getDotMorphFadeForTest(0), 0.1f);
 }
 
 // Regression test for FRO1989: deleting the middle of three dots at one x blended the two lines by x, which cannot tell
@@ -435,4 +517,165 @@ TEST(CurveEditorEditMorph, DeletingTheMiddleOfThreeStackedDotsRetractsTheLineWit
         previousDeepest = deepest;
     }
     EXPECT_NEAR(previousDeepest, newDeepest, 1.0f) << "it lands on the new line";
+}
+
+// A playhead step invalidates only the strips the marker leaves and takes, and the picture after it is the one a full
+// repaint gives.
+TEST(CurveEditorPaintTest, APlayheadStepRepaintsOnlyTheMarkerStripsAndLooksLikeAFullRepaint) {
+    CurveEditorComponent comp;
+    comp.setSize(kWidth, kHeight);
+    comp.setVisible(true);
+    EnvelopeShape shape;
+    shape.decayBend = 0.4f;
+    comp.setModel(buildEnvelopeModel(shape));
+    synth::theme::AppLookAndFeel lf;
+    comp.setLookAndFeel(&lf);
+    auto* cache = new synth::ui::ZoomFrozenCachedImage(comp);
+    comp.setCachedComponentImage(cache);
+
+    auto renderThroughCache = [&] {
+        juce::Image target(juce::Image::ARGB, kWidth, kHeight, true, juce::SoftwareImageType());
+        juce::Graphics g(target);
+        cache->paint(g);
+        return target;
+    };
+    comp.setPlayhead(CurvePlayhead{1, 0.2f});
+    renderThroughCache();
+    ASSERT_EQ(cache->getStaleAreaForTest(), 0);
+
+    const CurvePlayhead from{1, 0.2f};
+    const CurvePlayhead to{1, 0.6f};
+    const auto oldStrip = comp.playheadMarkerBounds(from);
+    const auto newStrip = comp.playheadMarkerBounds(to);
+    comp.setPlayhead(to);
+    const int stale = cache->getStaleAreaForTest();
+    EXPECT_GT(stale, 0);
+    EXPECT_LE(stale, oldStrip.getWidth() * oldStrip.getHeight() + newStrip.getWidth() * newStrip.getHeight());
+    EXPECT_LT(stale, kWidth * kHeight / 4);
+
+    const auto stepped = renderThroughCache();
+    cache->invalidateAll();
+    const auto full = renderThroughCache();
+    int differing = 0;
+    for (int y = 0; y < kHeight; ++y)
+        for (int x = 0; x < kWidth; ++x)
+            if (!colourClose(stepped.getPixelAt(x, y), full.getPixelAt(x, y), 1))
+                ++differing;
+    EXPECT_EQ(differing, 0) << "within one level per channel: the clip edge rounds an antialiased pixel once more";
+    comp.setCachedComponentImage(nullptr);
+}
+
+// The curve editor's focus ring frames the whole plot with a gap: whatever the editor draws (grid, labels, curve, fill,
+// dots at both ends of the range, the playhead) ends inside the plot, so the band the ring owns (stroke plus the shared
+// gap, focusRingInset) stays the plain surface colour. Every host (envelope card, shape editor, modulation curve) draws
+// through this one paint; FocusRingSweepTests rule 5 measures the real hosts. The mouse path runs through real
+// juce::MouseEvents at the plot's edges: a hit area still sits on what is drawn. Bug kind: focus-ring-box.
+TEST(CurveEditorFocusRingInsetTest, ThePlotIsTheBoundsLessTheRingInset) {
+    RingFixture f;
+    const auto inset = std::floor(focusRingInset(synth::theme::themeOf(f.comp)));
+    EXPECT_EQ(f.comp.plotBounds(), f.comp.getLocalBounds().toFloat().reduced(inset));
+    const auto geometry = f.comp.getGeometryForTest();
+    f.comp.setModel(ringCornerModel());
+    for (int i = 0; i < f.comp.getModel().getNumNodes(); ++i) {
+        const auto p = f.comp.getGeometryForTest().nodePosition(i);
+        EXPECT_GE(p.x - CurveEditorGeometry::kNodeMaxExtentPx, f.comp.plotBounds().getX()) << i;
+        EXPECT_LE(p.x + CurveEditorGeometry::kNodeMaxExtentPx, f.comp.plotBounds().getRight()) << i;
+        EXPECT_GE(p.y - CurveEditorGeometry::kNodeMaxExtentPx, f.comp.plotBounds().getY()) << i;
+        EXPECT_LE(p.y + CurveEditorGeometry::kNodeMaxExtentPx, f.comp.plotBounds().getBottom()) << i;
+    }
+    (void)geometry;
+}
+
+// The envelope card's plain time grid, with the line and fill drawn.
+TEST(CurveEditorFocusRingInsetTest, EnvelopeCurveAndTimeGridEndInsideTheRing) {
+    RingFixture f;
+    f.comp.setModel(buildEnvelopeModel());
+    EXPECT_EQ(ringBandPixels(renderEditor(f.comp), f.surface(), f.band()), 0);
+}
+
+// A selected dot and the bend handles, at the corners of a free curve.
+TEST(CurveEditorFocusRingInsetTest, DotsAtTheCornersAndTheSelectionEndInsideTheRing) {
+    RingFixture f;
+    f.comp.setModel(ringCornerModel());
+    f.comp.selectNodeRelative(3); // the last dot, at the plot's far corner
+    EXPECT_EQ(ringBandPixels(renderEditor(f.comp), f.surface(), f.band()), 0);
+}
+
+// The LFO / modulation curve's fixed grid, plus a playhead and the baseline fill of a bipolar wave.
+TEST(CurveEditorFocusRingInsetTest, FixedGridPlayheadAndBaselineEndInsideTheRing) {
+    RingFixture f;
+    f.comp.setModel(ringCornerModel());
+    CurveEditorComponent::CurveGrid grid;
+    grid.xDivisions = 8;
+    grid.yDivisions = 4;
+    f.comp.setGrid(grid);
+    f.comp.setFillBaselineLevel(0.5f);
+    f.comp.setPlayhead(CurvePlayhead{1, 0.5f});
+    EXPECT_EQ(ringBandPixels(renderEditor(f.comp), f.surface(), f.band()), 0);
+}
+
+// The shape editor's labelled guides on both axes (the Filter shape editor) and explicit note lines with labels.
+TEST(CurveEditorFocusRingInsetTest, LabelledGuidesAndExplicitLinesEndInsideTheRing) {
+    RingFixture f;
+    f.comp.setModel(ringCornerModel());
+    CurveEditorComponent::AxisGuides guides;
+    guides.x = {{0.0, "0", true}, {0.5, "500", false}, {1.0, "1k", false}};
+    guides.y = {{0.0, "-12", false}, {0.5, "0", true}, {1.0, "+12", false}};
+    f.comp.setAxisGuides(guides);
+    EXPECT_EQ(ringBandPixels(renderEditor(f.comp), f.surface(), f.band()), 0);
+
+    f.comp.setAxisGuides(std::nullopt);
+    CurveEditorComponent::CurveGrid grid;
+    for (int i = 0; i <= 8; ++i) {
+        CurveEditorComponent::GridLine line;
+        line.x = i / 8.0;
+        line.tier =
+            i % 4 == 0 ? CurveEditorComponent::GridLine::Tier::landmark : CurveEditorComponent::GridLine::Tier::snap;
+        line.label = juce::String(i);
+        grid.xLines.push_back(line);
+    }
+    f.comp.setGrid(grid);
+    EXPECT_EQ(ringBandPixels(renderEditor(f.comp), f.surface(), f.band()), 0);
+}
+
+// The real mouse path at the plot's edges: a press on the dot at the plot's left and right ends picks it, and a drag
+// past the plot's edge puts the dot at the plot's edge (never into the ring's band).
+TEST(CurveEditorFocusRingInsetTest, PressesAndDragsAtThePlotEdgesStillHitTheDots) {
+    RingFixture f;
+    f.comp.setModel(ringCornerModel());
+    const auto plot = f.comp.plotBounds();
+    const auto first = f.comp.getGeometryForTest().nodePosition(0);
+    const auto last = f.comp.getGeometryForTest().nodePosition(3);
+    EXPECT_NEAR(first.x, plot.getX() + CurveEditorGeometry::kNodeInsetPx, 0.01f);
+    EXPECT_NEAR(first.y, plot.getBottom() - CurveEditorGeometry::kLevelInsetPx, 0.01f);
+    EXPECT_NEAR(last.y, plot.getY() + CurveEditorGeometry::kLevelInsetPx, 0.01f);
+
+    // Pressing where the dot is drawn, then dragging it beyond every edge of the plot.
+    f.comp.mouseDown(curveLeftClick(f.comp, first));
+    f.comp.mouseDrag(curveLeftDrag(f.comp, {-40.0f, (float)kHeight + 40.0f}, first));
+    f.comp.mouseUp(curveLeftDrag(f.comp, {-40.0f, (float)kHeight + 40.0f}, first));
+    const auto movedFirst = f.comp.getGeometryForTest().nodePosition(0);
+    EXPECT_GE(movedFirst.x, plot.getX());
+    EXPECT_LE(movedFirst.y, plot.getBottom());
+
+    f.comp.mouseDown(curveLeftClick(f.comp, last));
+    f.comp.mouseDrag(curveLeftDrag(f.comp, {(float)kWidth + 40.0f, -40.0f}, last));
+    f.comp.mouseUp(curveLeftDrag(f.comp, {(float)kWidth + 40.0f, -40.0f}, last));
+    const auto movedLast = f.comp.getGeometryForTest().nodePosition(f.comp.getModel().getNumNodes() - 1);
+    EXPECT_LE(movedLast.x, plot.getRight());
+    EXPECT_GE(movedLast.y, plot.getY());
+
+    // Neither end ever left the pixels the plot owns.
+    EXPECT_EQ(ringBandPixels(renderEditor(f.comp), f.surface(), f.band()), 0);
+}
+
+// The hit area is where the dot is drawn: a press on the dot is a hit, a press in the ring's band beside it is not.
+TEST(CurveEditorFocusRingInsetTest, TheHitAreaMatchesTheDrawnDot) {
+    RingFixture f;
+    f.comp.setModel(ringCornerModel());
+    const auto geometry = f.comp.getGeometryForTest();
+    const auto drawn = geometry.nodePosition(0);
+    EXPECT_EQ(geometry.hitTest(drawn).kind, CurveHitKind::Node);
+    const auto inBand = juce::Point<float>(1.0f, (float)kHeight - 1.0f);
+    EXPECT_EQ(geometry.hitTest(inBand).kind, CurveHitKind::None);
 }

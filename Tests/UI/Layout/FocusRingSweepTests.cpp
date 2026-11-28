@@ -17,6 +17,18 @@
 //    ComboBox's shown text), so a ring never covers a letter (a fixed-width text link once ringed its whole box over
 //    its first letter).
 //
+// 5. Plot inside the ring. A custom-painted plot (a plain Component with its own paint: the EQ curve, a curve editor, a
+//    lane, the morph map, a scope) paints nothing in the band the ring owns: the ring's stroke plus the shared gap just
+//    inside its outer edge (synth::ui::focusRingInset). Measured on the rest image (rings hidden) along the four sides,
+//    corners left out: every pixel there is the plot's own surface colour, so a curve or fill that runs to the edge
+//    and under the ring fails. Applies to a stop whose ring is flush
+//    with its bounds and that is not a Button, ComboBox, Slider, Label or TextEditor (those have rules 1-4). The module
+//    cards of every type are walked too (FocusRingSweepCards), since a plot sits in a card.
+//
+// Each toggle-able focusable control (a ToggleButton, a button that toggles on click, not a radio) is then measured a
+// second time turned ON, named "<control> [on]": its ring must still show at the shared thickness, flush or stood off,
+// with the surface (not the accent fill) in the band just inside the ring on every side.
+//
 // Skipped, and counted in the census this test prints (never silently): a stop that paints no ring itself (its ring is
 // drawn by its parent or its region: KeyRing, ListBoxFocusRing, the zones cursor row; ReachSweepTests asserts that
 // every stop lands with a ring showing), a stop that contains other stops (its parts are measured on their own), and,
@@ -24,12 +36,13 @@
 //
 // A finding prints "<region id or dialog name> / <component description>: <what>" (digits in a description are written
 // as '#'; the theme and numbers are printed beside it, not in it). A finding that is known and ticketed lives in
-// kKnownGaps; the list may only shrink (docs/development/accessibility.md, "Focus ring").
-// AGENTSYNTH_FOCUS_RING_VERBOSE=1 prints every measured stop.
+// kKnownShellGaps, kKnownDialogGaps or kKnownPlotGaps; each list may only shrink (docs/development/accessibility.md,
+// "Focus ring"). AGENTSYNTH_FOCUS_RING_VERBOSE=1 prints every measured stop.
 #include "../../TestWait.h"
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRegion.h"
@@ -58,100 +71,17 @@ namespace {
 
 // A finding that is known and has a ticket. Key: "<surface> / <control>: <what>" as a finding prints it. The list may
 // only shrink: a listed finding that is no longer found fails the run.
-const std::vector<KnownGap> kKnownGaps = {
-    // Text links: the ring hugs the text (a padded box), so it is neither flush with nor centred on the
-    // control's bounds, and it touches the arrow glyph's anti-aliasing. By design; the sweep wants the rule stated, so
-    // each is listed.
-    {"timelineRouting / TextLinkButton 'Show in mixer \342\200\272': its ring covers its text", "FRO2186", true},
-    {"timelineRouting / TextLinkButton 'Show in mixer \342\200\272': its ring is not centred on the control", "FRO2186",
-     true},
-    {"timelineRouting / TextLinkButton 'Show in mixer \342\200\272': its ring is not flush with the control or at the "
-     "shared gap",
-     "FRO2186", true},
-    {"timelineRouting / TextLinkButton 'Show on canvas \342\200\272': its ring covers its text", "FRO2186", true},
-    {"timelineRouting / TextLinkButton 'Show on canvas \342\200\272': its ring is not centred on the control",
-     "FRO2186", true},
-    {"timelineRouting / TextLinkButton 'Show on canvas \342\200\272': its ring is not flush with the control or at the "
-     "shared gap",
-     "FRO2186", true},
-    {"timelineRouting [drum machine open] / TextLinkButton 'Show in mixer \342\200\272': its ring covers its text",
-     "FRO2186", true},
-    {"timelineRouting [drum machine open] / TextLinkButton 'Show in mixer \342\200\272': its ring is not centred on "
-     "the control",
-     "FRO2186", true},
-    {"timelineRouting [drum machine open] / TextLinkButton 'Show in mixer \342\200\272': its ring is not flush with "
-     "the control or at the shared gap",
-     "FRO2186", true},
-    {"timelineRouting [drum machine open] / TextLinkButton 'Show on canvas \342\200\272': its ring covers its text",
-     "FRO2186", true},
-    {"timelineRouting [drum machine open] / TextLinkButton 'Show on canvas \342\200\272': its ring is not centred on "
-     "the control",
-     "FRO2186", true},
-    {"timelineRouting [drum machine open] / TextLinkButton 'Show on canvas \342\200\272': its ring is not flush with "
-     "the control or at the shared gap",
-     "FRO2186", true},
-    {"timelineRouting [piano roll open] / TextLinkButton 'Show in mixer \342\200\272': its ring covers its text",
-     "FRO2186", true},
-    {"timelineRouting [piano roll open] / TextLinkButton 'Show in mixer \342\200\272': its ring is not centred on the "
-     "control",
-     "FRO2186", true},
-    {"timelineRouting [piano roll open] / TextLinkButton 'Show in mixer \342\200\272': its ring is not flush with the "
-     "control or at the shared gap",
-     "FRO2186", true},
-    {"timelineRouting [piano roll open] / TextLinkButton 'Show on canvas \342\200\272': its ring covers its text",
-     "FRO2186", true},
-    {"timelineRouting [piano roll open] / TextLinkButton 'Show on canvas \342\200\272': its ring is not centred on the "
-     "control",
-     "FRO2186", true},
-    {"timelineRouting [piano roll open] / TextLinkButton 'Show on canvas \342\200\272': its ring is not flush with the "
-     "control or at the shared gap",
-     "FRO2186", true},
-    // Segmented switches: a segment's own outline is painted over the ring's left side, which reads 1 px.
-    {"Shape editor / CardSegmentedSwitch 'Grid': its ring is not the shared thickness", "FRO2186"},
-    {"Shape editor / CardSegmentedSwitch 'Level': its ring is not the shared thickness", "FRO2186"},
-    {"Shape editor / CardSegmentedSwitch 'Notes move the cursor': its ring is not the shared thickness", "FRO2186"},
-    {"timeline [drum machine open] / CardSegmentedSwitch 'View': its ring is not the shared thickness", "FRO2186"},
-    {"timelineRouting / CardSegmentedSwitch 'Monitor': its ring is not the shared thickness", "FRO2186"},
-    {"timelineRouting [drum machine open] / CardSegmentedSwitch 'Monitor': its ring is not the shared thickness",
-     "FRO2186"},
-    {"timelineRouting [piano roll open] / CardSegmentedSwitch 'Monitor': its ring is not the shared thickness",
-     "FRO2186"},
-    // Rings painted with their own stroke, a clipped side or a different box instead of the shared helper (1 px strokes
-    // on the pill fields, chips and swatch; a 2 px side on the framed icon buttons; the joined toolbar segments' left
-    // side; the sidebar switch's ring stands off by 5-8 px).
-    {"EQ window / Chip 'Band #, Low Shelf, ## Hz': its ring is not the shared thickness", "FRO2186"},
-    {"Macro configure I/O / PortColourSwatch 'Port colour': its ring is not the shared thickness", "FRO2186"},
-    {"canvas / DrawableButton 'Delete': its ring is not the shared thickness", "FRO2186"},
-    {"canvas / DrawableButton> 'Bypass': its ring is not the shared thickness", "FRO2186"},
-    {"canvas / DrawableButton> 'Mute': its ring is not the shared thickness", "FRO2186"},
-    {"library / LibrarySidebarSwitch 'Sidebar view': its ring is not flush with the control or at the shared gap",
-     "FRO2186"},
-    {"library / SearchPillField 'Search library': its ring is not the shared thickness", "FRO2186"},
-    {"library [drum machine open] / LibrarySidebarSwitch 'Sidebar view': its ring is not flush with the control or at "
-     "the shared gap",
-     "FRO2186"},
-    {"library [drum machine open] / SearchPillField 'Search library': its ring is not the shared thickness", "FRO2186"},
-    {"library [piano roll open] / LibrarySidebarSwitch 'Sidebar view': its ring is not flush with the control or at "
-     "the shared gap",
-     "FRO2186"},
-    {"library [piano roll open] / SearchPillField 'Search library': its ring is not the shared thickness", "FRO2186"},
-    {"mixer / SearchPillField 'Filter channels': its ring is not the shared thickness", "FRO2186"},
-    {"mixer / TextButton> 'All channels': its ring is not the shared thickness", "FRO2186"},
-    {"mixer / ToolbarButton> 'EQ': its ring is not the shared thickness", "FRO2186"},
-    {"mixer / ToolbarButton> 'Inserts': its ring is not the shared thickness", "FRO2186"},
-    {"mixer / ToolbarButton> 'Sends': its ring is not the shared thickness", "FRO2186"},
-    {"timeline / TextButton 'trackBindingChip': its ring is not the shared thickness", "FRO2186"},
-    {"timeline [drum machine open] / TextButton 'trackBindingChip': its ring is not the shared thickness", "FRO2186"},
-    {"timeline [piano roll open] / TextButton 'trackBindingChip': its ring is not the shared thickness", "FRO2186"},
-    // Text under the ring: a button whose text is within a few px of its edge, or whose text-less paint differs
-    // (anti-aliasing touching the ring).
-    {"Settings / FoldAllButton 'Collapse all': its ring covers its text", "FRO2186", true},
-    {"timeline / ToolbarButton 'Add': its ring covers its text", "FRO2186", true},
-    {"timeline [drum machine open] / TextButton 'Play clip': its ring covers its text", "FRO2186", true},
-};
+const std::vector<KnownGap> kKnownShellGaps = {};
+
+const std::vector<KnownGap> kKnownDialogGaps = {};
+
+// Rule 5 findings on the module cards that are known and ticketed. Empty: every plot keeps inside its ring. The list
+// may only shrink.
+const std::vector<KnownGap> kKnownPlotGaps = {};
 
 constexpr float kThicknessTolerance = 0.45f; // px: one painted edge is anti-aliased, the sum is not exact
 constexpr int kFlushInset = 1;               // px between the control's edge and the ring's outer edge
+constexpr float kInkStep = 0.12f;            // per channel: a text pixel differs from the text-less one by more
 constexpr float kStandOffTolerance = 1.5f;   // px around kFocusRingGap for a stand-off ring
 
 struct RingsShown {
@@ -164,13 +94,22 @@ bool verbose() {
     return v != nullptr && v[0] == '1';
 }
 
-// `c` painted (itself and its children) on `background`.
-juce::Image paintOn(juce::Component& c, juce::Colour background) {
-    juce::Image image(juce::Image::ARGB, juce::jmax(1, c.getWidth()), juce::jmax(1, c.getHeight()), true,
-                      juce::SoftwareImageType());
+// Room around the control in every render: a ring that stands off outside the control's bounds (the search pill's)
+// paints unclipped, so the image is larger than the control and the control sits at (kMargin, kMargin) in it.
+constexpr int kMargin = 8;
+constexpr int kMinPlotSide = 60; // px: the smaller side of a custom painter that counts as a plot for rule 5
+
+// `c` painted (itself and its children) on `background`, with its fill stepped in as if its ring showed when
+// `fillStep` is set (the at-rest image of a control whose fill steps in under the ring).
+juce::Image paintOn(juce::Component& c, juce::Colour background, bool fillStep = false) {
+    juce::Image image(juce::Image::ARGB, juce::jmax(1, c.getWidth()) + 2 * kMargin,
+                      juce::jmax(1, c.getHeight()) + 2 * kMargin, true, juce::SoftwareImageType());
     juce::Graphics g(image);
     g.fillAll(background);
+    g.setOrigin(kMargin, kMargin);
+    synth::ui::setFocusFillStepShownForTest(fillStep);
     c.paintEntireComponent(g, false);
+    synth::ui::setFocusFillStepShownForTest(false);
     return image;
 }
 
@@ -181,14 +120,20 @@ struct Mask {
     bool at(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h && on[(size_t)(y * w + x)] != 0; }
 };
 
-Mask difference(const juce::Image& a, const juce::Image& b) {
+// Pixels where `a` and `b` differ by more than `minStep` in some channel (0 is any difference at all).
+Mask difference(const juce::Image& a, const juce::Image& b, float minStep = 0.0f) {
     Mask m;
     m.w = a.getWidth();
     m.h = a.getHeight();
     m.on.assign((size_t)(m.w * m.h), 0);
     for (int y = 0; y < m.h; ++y)
-        for (int x = 0; x < m.w; ++x)
-            m.on[(size_t)(y * m.w + x)] = a.getPixelAt(x, y) != b.getPixelAt(x, y) ? 1 : 0;
+        for (int x = 0; x < m.w; ++x) {
+            const auto pa = a.getPixelAt(x, y), pb = b.getPixelAt(x, y);
+            const float step = std::max({std::abs(pa.getFloatRed() - pb.getFloatRed()),
+                                         std::abs(pa.getFloatGreen() - pb.getFloatGreen()),
+                                         std::abs(pa.getFloatBlue() - pb.getFloatBlue())});
+            m.on[(size_t)(y * m.w + x)] = pa != pb && step > minStep ? 1 : 0;
+        }
     return m;
 }
 
@@ -247,7 +192,22 @@ std::function<void()> takeTextOut(juce::Component& c) {
         const auto text = button->getButtonText();
         if (text.isEmpty())
             return nullptr;
-        button->setButtonText(juce::String::repeatedString(" ", text.length()));
+        auto blank = juce::String::repeatedString(" ", text.length());
+        // A toolbar button centres its content on its caption's width, so the blank keeps that width: blanking it to
+        // a narrower string would move the chip and the rest of what the button paints, which is not text.
+        if (const auto* toolbarButton = dynamic_cast<synth::ui::ToolbarButton*>(button)) {
+            const int want = toolbarButton->getPreferredWidthFor(text);
+            int best = 1000000;
+            for (int n = 1; n <= 80; ++n) {
+                const int off =
+                    std::abs(toolbarButton->getPreferredWidthFor(juce::String::repeatedString(" ", n)) - want);
+                if (off < best) {
+                    best = off;
+                    blank = juce::String::repeatedString(" ", n);
+                }
+            }
+        }
+        button->setButtonText(blank);
         return [button, text] { button->setButtonText(text); };
     }
     if (auto* label = dynamic_cast<juce::Label*>(&c)) {
@@ -280,7 +240,9 @@ bool onScreenInside(const juce::Component& c, const juce::Component& root) {
 
 // What the sweep did, printed at the end: which stops were measured and which were skipped for which reason.
 struct Census {
-    size_t measured = 0, textChecked = 0;
+    size_t measured = 0, textChecked = 0, litMeasured = 0, plotChecked = 0;
+    bool plotsOnly = false; // the card sweep reports rule 5 only (rules 1-4 are the shell and dialog sweeps')
+    std::set<std::string> plotClasses;                    // the custom-painted plots rule 5 measured
     std::map<std::string, std::set<std::string>> skipped; // reason -> classes
     std::map<std::string, size_t> skippedCount;
     void skip(const std::string& reason, const std::string& cls) {
@@ -288,7 +250,12 @@ struct Census {
         ++skippedCount[reason];
     }
     void print() const {
-        std::cout << "[ focus ring ] " << measured << " stops measured, " << textChecked << " with text checked\n";
+        std::cout << "[ focus ring ] " << measured << " stops measured, " << textChecked << " with text checked, "
+                  << litMeasured << " measured again lit, " << plotChecked << " plots checked inside the ring\n";
+        std::cout << "[ focus ring ] plots:";
+        for (const auto& cls : plotClasses)
+            std::cout << " " << cls;
+        std::cout << "\n";
         for (const auto& [reason, classes] : skipped) {
             std::cout << "[ focus ring ] skipped (" << skippedCount.at(reason) << "): " << reason << ":";
             for (const auto& cls : classes)
@@ -302,24 +269,73 @@ const char* const kNoOwnRing =
     "paints no ring itself (its parent or region draws it; ReachSweepTests asserts it shows)";
 const char* const kHoldsStops = "contains other stops (its parts are measured on their own)";
 const char* const kTooThin = "is a thin handle that lights its whole bar (under 8 px across), not a ring";
+const char* const kNotAPlot = "rule 5 only: a Button, ComboBox, Slider, Label or TextEditor (rules 1-4 cover it)";
 const char* const kNoText = "rule 4 only: no text to take out (an icon, a knob, a custom painter)";
 
-void checkStop(SweepFindings& f, Census& census, const std::string& surface, juce::Component& stop,
-               const synth::theme::Theme& theme) {
-    const auto name = describe(stop);
+// Whether `stop` is a custom-painted plot: a plain Component with its own paint, not one of the stock controls.
+bool isCustomPlot(juce::Component& stop) {
+    // A plot has an area to draw in: the 24 px steppers and segmented switches of a card are controls with their own
+    // fills.
+    return std::min(stop.getWidth(), stop.getHeight()) >= kMinPlotSide &&
+           dynamic_cast<juce::Button*>(&stop) == nullptr && dynamic_cast<juce::ComboBox*>(&stop) == nullptr &&
+           dynamic_cast<juce::Slider*>(&stop) == nullptr && dynamic_cast<juce::Label*>(&stop) == nullptr &&
+           dynamic_cast<juce::TextEditor*>(&stop) == nullptr;
+}
+
+// Rule 5: the band along each side of the plot's bounds, where the ring is drawn (the ring's stroke plus the gap,
+// corners left out) is one colour in the rest image `base`. Returns the number of pixels in the bands that differ from
+// the band's most common colour.
+int plotPixelsInRingBand(const juce::Image& base, juce::Rectangle<int> box, int band) {
+    std::map<juce::uint32, int> counts;
+    std::vector<juce::Point<int>> pixels;
+    const int x0 = box.getX() + band, x1 = box.getRight() - band, y0 = box.getY() + band, y1 = box.getBottom() - band;
+    for (int d = 0; d < band; ++d) {
+        for (int x = x0; x < x1; ++x) {
+            pixels.push_back({x, box.getY() + d});
+            pixels.push_back({x, box.getBottom() - 1 - d});
+        }
+        for (int y = y0; y < y1; ++y) {
+            pixels.push_back({box.getX() + d, y});
+            pixels.push_back({box.getRight() - 1 - d, y});
+        }
+    }
+    for (const auto& p : pixels)
+        ++counts[base.getPixelAt(p.x, p.y).getARGB()];
+    if (counts.empty())
+        return 0;
+    const auto surface = juce::Colour(std::max_element(counts.begin(), counts.end(), [](const auto& a, const auto& b) {
+                                          return a.second < b.second;
+                                      })->first);
+    int differing = 0;
+    for (const auto& p : pixels) {
+        const auto c = base.getPixelAt(p.x, p.y);
+        const float step = std::max({std::abs(c.getFloatRed() - surface.getFloatRed()),
+                                     std::abs(c.getFloatGreen() - surface.getFloatGreen()),
+                                     std::abs(c.getFloatBlue() - surface.getFloatBlue())});
+        if (step > kInkStep * 0.5f)
+            ++differing;
+    }
+    return differing;
+}
+
+// `lit`: the stop is a toggle-able control the sweep turned ON; its ring must still show, with a band of the surface
+// between it and the accent fill.
+bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juce::Component& stop,
+               const synth::theme::Theme& theme, bool lit = false) {
+    const auto name = describe(stop) + (lit ? " [on]" : "");
     if (!synth::ui::focusableDescendants(stop).empty()) {
         census.skip(kHoldsStops, className(stop));
-        return;
+        return false;
     }
     if (std::min(stop.getWidth(), stop.getHeight()) < 8) {
         census.skip(kTooThin, className(stop));
-        return;
+        return false;
     }
-    const auto base = paintOn(stop, theme.colors.bg0);
+    const auto base = paintOn(stop, theme.colors.bg0, true);
     juce::Image noText;
     const auto restore = takeTextOut(stop);
     if (restore) {
-        noText = paintOn(stop, theme.colors.bg0);
+        noText = paintOn(stop, theme.colors.bg0, true);
         restore();
     }
     juce::Image ringed;
@@ -330,10 +346,31 @@ void checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
     const auto ring = difference(base, ringed);
     const auto m = measure(base, ringed, ring, theme.colors.accent);
     if (!m.has_value()) {
-        census.skip(kNoOwnRing, className(stop));
-        return;
+        if (lit)
+            f.add(surface, name, "its ring is not visible while it is on (the lit fill swallows it)",
+                  theme.id.toStdString());
+        else
+            census.skip(kNoOwnRing, className(stop));
+        return false;
+    }
+    if (census.plotsOnly) {
+        const auto inset = (int)std::floor(synth::ui::focusRingThickness(theme) + synth::ui::kFocusRingGap);
+        const auto& b = m->box;
+        if (!lit && b.getX() - kMargin <= kFlushInset && b.getY() - kMargin <= kFlushInset && isCustomPlot(stop)) {
+            ++census.plotChecked;
+            census.plotClasses.insert(className(stop));
+            if (const int inBand =
+                    plotPixelsInRingBand(base, {kMargin, kMargin, stop.getWidth(), stop.getHeight()}, inset);
+                inBand > 0)
+                f.add(surface, name, "its content runs into the band the focus ring owns (stroke plus gap)",
+                      theme.id.toStdString() + ": " + std::to_string(inBand) + " px in the " + std::to_string(inset) +
+                          " px band");
+        }
+        return true;
     }
     ++census.measured;
+    if (lit)
+        ++census.litMeasured;
 
     const float want = synth::ui::focusRingThickness(theme);
     const int w = stop.getWidth(), h = stop.getHeight();
@@ -341,7 +378,8 @@ void checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
     const std::string numbers = theme.id.toStdString() + ": thickness " + std::to_string(m->thickness[0]) + "/" +
                                 std::to_string(m->thickness[1]) + "/" + std::to_string(m->thickness[2]) + "/" +
                                 std::to_string(m->thickness[3]) + " want " + std::to_string(want) + ", box " +
-                                box.toString().toStdString() + " in " + std::to_string(w) + "x" + std::to_string(h);
+                                box.translated(-kMargin, -kMargin).toString().toStdString() + " in " +
+                                std::to_string(w) + "x" + std::to_string(h);
     if (verbose())
         std::cout << "[ focus ring ] " << surface << " / " << name << " " << numbers << "\n";
 
@@ -351,20 +389,50 @@ void checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
             break;
         }
 
-    const int insets[4] = {box.getX(), box.getY(), w - box.getRight(), h - box.getBottom()};
+    // The control sits at (kMargin, kMargin) in the images: an inset is the ring's outer edge's distance inside the
+    // control's bounds, negative where the ring stands off outside them.
+    const int insets[4] = {box.getX() - kMargin, box.getY() - kMargin, w + kMargin - box.getRight(),
+                           h + kMargin - box.getBottom()};
     const bool flush = *std::max_element(insets, insets + 4) <= kFlushInset;
-    bool standOff = true;
-    for (const int inset : insets)
+    bool standOff = true, standOffOutside = true;
+    for (const int inset : insets) {
         standOff = standOff && std::abs((float)inset - synth::ui::kFocusRingGap) <= kStandOffTolerance;
-    if (!flush && !standOff)
+        // Outside: the ring's inner edge is the shared fill gap clear of the control's edge.
+        standOffOutside =
+            standOffOutside && std::abs((float)inset + want + synth::ui::kFocusFillGap) <= kStandOffTolerance;
+    }
+    if (!flush && !standOff && !standOffOutside)
         f.add(surface, name, "its ring is not flush with the control or at the shared gap", numbers);
 
     if (std::abs(insets[0] - insets[2]) > 1 || std::abs(insets[1] - insets[3]) > 1)
         f.add(surface, name, "its ring is not centred on the control", numbers);
 
+    if (lit) {
+        // In the middle of the band just inside the ring's stroke, at a quarter, the middle and three quarters of each
+        // side, the pixel is the surface and not the accent fill. A glyph in the way hides a sample or two, never most.
+        const int depth = (int)std::floor(want + synth::ui::kFocusFillGap * 0.5f);
+        int hidden = 0, samples = 0;
+        for (const float along : {0.25f, 0.5f, 0.75f}) {
+            const int x = box.getX() + (int)((float)(box.getWidth() - 1) * along);
+            const int y = box.getY() + (int)((float)(box.getHeight() - 1) * along);
+            for (const auto& p :
+                 {juce::Point<int>(box.getX() + depth, y), juce::Point<int>(x, box.getY() + depth),
+                  juce::Point<int>(box.getRight() - 1 - depth, y), juce::Point<int>(x, box.getBottom() - 1 - depth)}) {
+                ++samples;
+                if (synth::ui::fillHidesFocusRing(ringed.getPixelAt(p.x, p.y), theme))
+                    ++hidden;
+            }
+        }
+        if (hidden * 4 >= samples * 3)
+            f.add(surface, name, "its lit fill touches its ring (no band of the surface between them)",
+                  numbers + ", " + std::to_string(hidden) + " of " + std::to_string(samples) + " samples");
+    }
+
     if (restore) {
         ++census.textChecked;
-        const auto ink = difference(base, noText);
+        // Text is a strong change; blanking a toolbar button's label also re-centres its content, which moves a faint
+        // sheen under the ring, so only a clear change counts as ink.
+        const auto ink = difference(base, noText, kInkStep);
         int covered = 0;
         for (int y = 0; y < ring.h; ++y)
             for (int x = 0; x < ring.w; ++x)
@@ -375,6 +443,52 @@ void checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
     } else {
         census.skip(kNoText, className(stop));
     }
+
+    // Rule 5, for a custom-painted plot whose ring is flush with its bounds.
+    if (!lit && flush) {
+        if (isCustomPlot(stop)) {
+            ++census.plotChecked;
+            census.plotClasses.insert(className(stop));
+            const int band = (int)std::floor(want + synth::ui::kFocusRingGap);
+            if (const int inBand = plotPixelsInRingBand(base, {kMargin, kMargin, w, h}, band); inBand > 0)
+                f.add(surface, name, "its content runs into the band the focus ring owns (stroke plus gap)",
+                      numbers + ", " + std::to_string(inBand) + " px in the " + std::to_string(band) + " px band");
+        } else {
+            census.skip(kNotAPlot, className(stop));
+        }
+    }
+    return true;
+}
+
+// Whether the control draws anything more with every ring shown: a tick box that paints its own ring from real focus
+// only does not, and has nothing to lose to a lit fill.
+bool paintsOwnRing(juce::Component& stop, const synth::theme::Theme& theme) {
+    const auto plain = paintOn(stop, theme.colors.bg0, true);
+    RingsShown shown;
+    const auto ringed = paintOn(stop, theme.colors.bg0, true);
+    for (int y = 0; y < plain.getHeight(); ++y)
+        for (int x = 0; x < plain.getWidth(); ++x)
+            if (plain.getPixelAt(x, y) != ringed.getPixelAt(x, y))
+                return true;
+    return false;
+}
+
+// Turns a toggle-able button ON (its own state is put back after) and measures its ring again: a control filled with
+// the accent when lit must not lose its ring to the fill.
+void checkLitStop(SweepFindings& f, Census& census, const std::string& surface, juce::Component& stop,
+                  const synth::theme::Theme& theme) {
+    auto* button = dynamic_cast<juce::Button*>(&stop);
+    if (button == nullptr || !synth::ui::focusableDescendants(stop).empty() || button->getToggleState() ||
+        button->getRadioGroupId() != 0)
+        return;
+    if (!button->getClickingTogglesState() && dynamic_cast<juce::ToggleButton*>(button) == nullptr)
+        return;
+    // A control that paints no ring of its own (a tick box has its own guard) has nothing to lose to a lit fill.
+    if (!paintsOwnRing(stop, theme))
+        return;
+    button->setToggleState(true, juce::dontSendNotification);
+    checkStop(f, census, surface, stop, theme, true);
+    button->setToggleState(false, juce::dontSendNotification);
 }
 
 void checkSurface(SweepFindings& f, Census& census, const std::string& surface, juce::Component& root,
@@ -385,6 +499,7 @@ void checkSurface(SweepFindings& f, Census& census, const std::string& surface, 
             continue;
         ++stops;
         checkStop(f, census, surface, *stop, theme);
+        checkLitStop(f, census, surface, *stop, theme);
     }
     f.walked(surface, stops);
 }
@@ -465,7 +580,7 @@ protected:
 } // namespace
 
 TEST_F(FocusRingSweepShell, EveryFocusableControlOfEveryRegionHasTheSharedRingInEveryTheme) {
-    SweepFindings findings("focus ring", kKnownGaps);
+    SweepFindings findings("focus ring", kKnownShellGaps);
     Census census;
     for (const auto& theme : synth::theme::builtInThemes()) {
         applyTheme(theme);
@@ -474,13 +589,14 @@ TEST_F(FocusRingSweepShell, EveryFocusableControlOfEveryRegionHasTheSharedRingIn
     census.print();
     EXPECT_GT(census.measured, 20u) << "the sweep is not seeing the app's controls";
     EXPECT_GT(census.textChecked, 5u) << "the text check is not seeing any text";
+    EXPECT_GT(census.litMeasured, 3u) << "the lit check is not seeing any toggle-able control";
     findings.expectOnlyKnownGaps();
 }
 
 class FocusRingSweepDialogs : public KeyboardReachDialogFixture {};
 
 TEST_F(FocusRingSweepDialogs, EveryFocusableControlOfEveryDialogHasTheSharedRingInEveryTheme) {
-    SweepFindings findings("focus ring", kKnownGaps);
+    SweepFindings findings("focus ring", kKnownDialogGaps);
     Census census;
     for (const auto& surface : dialogSurfaces()) {
         if (!surface.open) {
@@ -496,5 +612,36 @@ TEST_F(FocusRingSweepDialogs, EveryFocusableControlOfEveryDialogHasTheSharedRing
         }
     }
     census.print();
+    findings.expectOnlyKnownGaps();
+}
+
+// Rule 5 on every module card: a plot sits in a card (the EQ curve, a curve editor, a scope, the morph map), so each
+// card type is built at its natural size and its stops measured in every theme. The EQ curve must be among them.
+class FocusRingSweepCards : public ::testing::Test {};
+
+TEST_F(FocusRingSweepCards, EveryPlotOfEveryModuleCardKeepsItsContentInsideTheRingInEveryTheme) {
+    using synth::test::theme_sweep::buildCard;
+    using synth::test::theme_sweep::moduleTypeNames;
+    SweepFindings findings("focus ring", kKnownPlotGaps);
+    Census census;
+    census.plotsOnly = true;
+    juce::MessageManager::getInstance();
+    for (const auto& type : moduleTypeNames()) {
+        std::string whyNot;
+        auto rig = buildCard(type, whyNot);
+        if (rig == nullptr) {
+            std::cout << "[ focus ring ] skipped card " << type << ": " << whyNot << "\n";
+            continue;
+        }
+        for (const auto& theme : synth::theme::builtInThemes()) {
+            SweepEnvironment env(theme);
+            auto& card = rig->card();
+            card.setLookAndFeel(&env.lookAndFeel());
+            checkSurface(findings, census, "Card: " + type, card, [](juce::Component&) { return true; }, theme);
+            card.setLookAndFeel(nullptr);
+        }
+    }
+    census.print();
+    EXPECT_TRUE(census.plotClasses.count("EQCurveComponent") > 0) << "the sweep is not reaching the EQ curve";
     findings.expectOnlyKnownGaps();
 }

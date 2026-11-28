@@ -13,6 +13,31 @@ using synth::ui::ButtonStateEase;
 
 // Concern: text buttons, drawable (toolbar) buttons, icon buttons, and toggle buttons.
 
+// The fill while the button shows its ring: a fill that would swallow the ring steps in from its outer edges (not from
+// an edge it is joined to a neighbour on), so the surface shows as a band between fill and ring.
+namespace {
+juce::Rectangle<float> steppedInFill(const juce::Button& button, juce::Rectangle<float> bounds, juce::Colour fill,
+                                     const Theme& theme) {
+    if (!synth::ui::fillHidesFocusRing(fill, theme))
+        return bounds;
+    const float inset = synth::ui::focusFillInset(button, theme);
+    if (inset <= 0.0f)
+        return bounds;
+    const int edges = button.getConnectedEdgeFlags();
+    const float left = (edges & juce::Button::ConnectedOnLeft) != 0 ? 0.0f : inset;
+    const float right = (edges & juce::Button::ConnectedOnRight) != 0 ? 0.0f : inset;
+    // A short button keeps its label on the fill: the step-in from the top and bottom leaves the text's own height.
+    const float textHeight = (float)juce::jmin(15, button.getHeight() - 6);
+    const float vertical = juce::jmin(inset, juce::jmax(0.0f, ((float)button.getHeight() - textHeight) * 0.5f));
+    const float top = (edges & juce::Button::ConnectedOnTop) != 0 ? 0.0f : vertical;
+    const float bottom = (edges & juce::Button::ConnectedOnBottom) != 0 ? 0.0f : vertical;
+    return bounds.withTrimmedLeft(juce::jmax(0.0f, left - bounds.getX()))
+        .withTrimmedRight(juce::jmax(0.0f, right - ((float)button.getWidth() - bounds.getRight())))
+        .withTrimmedTop(juce::jmax(0.0f, top - bounds.getY()))
+        .withTrimmedBottom(juce::jmax(0.0f, bottom - ((float)button.getHeight() - bounds.getBottom())));
+}
+} // namespace
+
 void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour,
                                           bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) {
     const auto& c = theme.colors;
@@ -33,7 +58,12 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
 
     const float dim = paintsDimmed(button) ? kDisabledControlAlpha : 1.0f;
     g.setColour(fill.withMultipliedAlpha(dim));
-    g.fillRoundedRectangle(bounds, m.pillRadius);
+    // A fill stepped in from the ring keeps the ring's curve: its corner radius shrinks by how far it stands in, so the
+    // band between the two is even all round (the same centre for both curves).
+    const auto fillArea = steppedInFill(button, bounds, fill, theme);
+    const float stepIn = juce::jmax(fillArea.getX() - bounds.getX(), fillArea.getY() - bounds.getY());
+    const float edgeToFill = stepIn > 0.0f ? stepIn + 0.5f : 0.0f; // bounds already stands 0.5 px in from the button
+    g.fillRoundedRectangle(fillArea, juce::jmax(0.0f, m.pillRadius - edgeToFill));
 
     // A juce::TextButton needs its own keyboard-focus indicator: LookAndFeel_V4's default draws
     // none, and Button::paint() only ever passes this function isOver()/isDown()
@@ -338,7 +368,7 @@ int AppLookAndFeel::togglePillWidth(const juce::String& text) {
 }
 
 // The footer row's small toggle: a rounded pill, filled with the tick colour when on (text in the
-// background colour), an outlined surface when off; the accent focus ring hugs the pill.
+// background colour), an outlined surface when off; the accent focus ring hugs the pill (a lit pill steps in from it).
 void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                                      bool keyboardFocused) {
     const auto& c = theme.colors;
@@ -353,10 +383,14 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
     const auto tick = button.findColour(juce::ToggleButton::tickColourId);
     const auto outline = button.findColour(juce::ToggleButton::tickDisabledColourId);
     const auto textOff = button.findColour(juce::ToggleButton::textColourId);
+    // The lit pill is the accent to its edge, which would swallow the ring: while the ring shows, the fill and its rim
+    // step in from it (focusSteppedFill), so the surface shows as a band between them.
+    const auto body = synth::ui::focusSteppedFill(button, theme, bounds, bounds, amounts.on);
+    const float bodyRadius = body.getHeight() * 0.5f;
     g.setColour(ButtonStateEase::mix(c.surface, tick, amounts.on));
-    g.fillRoundedRectangle(bounds, radius);
+    g.fillRoundedRectangle(body, bodyRadius);
     g.setColour(ButtonStateEase::mix(outline, tick, amounts.on));
-    g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
+    g.drawRoundedRectangle(body, bodyRadius, theme.metrics.borderWidth);
 
     const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * amounts.on);
     g.setColour(ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha));

@@ -4,6 +4,7 @@
 #include "CardSegmentedSwitch.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TooltipHelpHandler.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
 
@@ -24,6 +25,8 @@ CardSegmentedSwitch::CardSegmentedSwitch(const juce::String& name, const juce::S
         segment->setRadioGroupId(kSegmentRadioGroup);
         segment->setWantsKeyboardFocus(false);
         segment->setInterceptsMouseClicks(false, false);
+        segment->getProperties().set(kFocusRingOwnerIsParentProperty,
+                                     true); // its fill steps in under the switch's ring
         int edges = 0;
         if (i > 0)
             edges |= juce::Button::ConnectedOnLeft;
@@ -64,7 +67,7 @@ void CardSegmentedSwitch::resized() {
 }
 
 void CardSegmentedSwitch::paintOverChildren(juce::Graphics& g) {
-    paintFocusRing(g, getLocalBounds().toFloat(), *this, 4.0f);
+    paintFocusRing(g, getLocalBounds().toFloat(), *this, synth::theme::themeOf(*this).metrics.pillRadius);
 }
 
 bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {

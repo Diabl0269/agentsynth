@@ -15,7 +15,7 @@ Card widths are standardised into three named buckets, defined in `LayoutUtil.h`
 |---|---|---|---|
 | `Narrow` | `kNarrowWidth` | 40 px | AttenuverterModule |
 | `Single` | `kSingleWidth` | 280 px | Oscillator, Filter, VCA, ADSR, LFO, FX modules, VoiceMixer, PolyMidi, all others |
-| `Double` | `kDoubleWidth` | 560 px | Sequencer, PolySequencer, MidiKeyboard |
+| `Double` | `kDoubleWidth` | 560 px | Sequencer, PolySequencer (wider when a lane grid needs more, like the Wavetable), MidiKeyboard |
 
 `kDoubleWidth == 2 * kSingleWidth`, so a Double module occupies exactly two standard column slots.
 Attenuverter modules are excluded from the visible card grid entirely — they draw no
@@ -70,8 +70,9 @@ copies of the geometry disagreed, and body content was drawn on top of the lowes
 | `kSectionHeaderHeight` | 18 | a titled section's header row |
 | `kTabStripGap` | 8 | above a tab strip, and between it and its selected tab's controls |
 | `kPortLabelClearance` | 15 | gap below the lowest jack before body content starts |
+| `kJackInset` (`UI/Graph/JackInset.h`) | 10 | a jack dot's centre, in from the card edge it sits on: the left edge for an input, the right edge for an output, one number for both. `getPortCenter`, `getMidiPortCenter`, the hosted-outputs strip, the macro card's add-port hint and the drag ghost's `estimatePortCenter` all read it (`jackCentreX`), so the sides cannot drift. Guarded by `JackInsetSweep.*`: every module type's jacks are the same distance from each edge in coordinates, and in every theme and Depth level the card paints the same ink in the columns between its edge and the jack dots on the left and the right (the Rich rim light once drew a second line inside the left edge only, so the left jacks read closer) |
 | `kPanelGap` | 6 | above the first block under the body controls (response or scope panel, the morph card's Edit shapes button) on a footer card; one helper in `layoutChromeRows`, guarded by `CardBodyOverlap.NoCardPartsOverlapAndBlocksUnderTheControlsKeepTheGap` |
-| `kBlockGap` | 8 | between a knob or fader row and the row under it (the next knob row, or a combo, toggle or other row after the grid), between consecutive untitled sections and groups, after a toggle run and between stacked combos, so a caption never touches the value boxes above it and Edit Layout's caption outlines (4 px of room round the letters) never touch the row above; `layoutGridRun`, `layoutMixedGridRun` and `layoutCells`, guarded by `CardBodyOverlap.TheOscillatorIsClearInEveryParameterDrivenState` (FRO1955) |
+| `kBlockGap` | 13 | between a knob or fader row and the row under it (the next knob row, or a combo, toggle or other row after the grid), between consecutive untitled sections and groups, after a toggle run and between stacked combos, so a caption never touches the value boxes above it and Edit Layout's outlines (7 px of room round the letters and the widget's ink) never touch the row above: two neighbouring controls' contents are at least 15 px apart (2 x 7 + 1); `layoutGridRun`, `layoutMixedGridRun` and `layoutCells`, guarded by `CardBodyOverlap.TheOscillatorIsClearInEveryParameterDrivenState` (FRO1955) |
 
 **Whole-surface sweep.** `CardBodyOverlap` guards the cards; `Tests/UI/Layout/LayoutGapSweepTests.cpp` applies the same
 checks (on macOS and Windows; fonts and widgets differ, so a known gap of one platform carries a `GapPlatform` tag from `SweepPlatform.h`) to every open focus region of a real main window (each main view, a piano roll and a drum machine open) and every
@@ -97,6 +98,13 @@ row fit inside the 280 px card.
 
 The header-to-first-port gap is 9 px (base header offset constant 38 in both `getContentTopY()` and
 `getPortCenter()`), giving the MIDI In/Out row breathing room under the header hairline.
+
+The MIDI row (y 33 to 43) is reserved, in `getContentTopY()` and in `CardBodyMeasure.cpp`'s `contentTopY` alike
+(measure == apply), for a card that takes **or** makes MIDI: a card that only makes MIDI (Sequencer, Poly Sequencer,
+MIDI Keyboard, External MIDI, Track In) gets the row too, so its body never starts under the "Midi Out" label. A card
+that does both reserves one row, not two. The "Midi Out" label (`midiOutLabelBounds`) ends 10 px left of the dot's
+centre, the same as an audio output's label. Guard: `CardBodyOverlap.EveryCardThatMakesMidiKeepsItsBodyOutOfTheMidiOutRow`.
+A card's body moving down 30 px is a layout change on opening a project, applied at once (no glide).
 
 Measured heights. `GraphEditor::estimateModuleSize()` gives the library drag ghost and drop
 placement a card's size before the card exists. A card drawn from layout data is **measured** from
@@ -390,7 +398,7 @@ rebuilds and makes room inside one undo record, and undo and redo rebuild the sa
 
 Widths are static; a few modules' **heights** are not (the More row above also folds a card's height). The LFO (FRO114) stays `Single` width even with
 its Custom-waveform section open — the section adds `6` px (the gap under the body controls, `kPanelGap`, shared with the response and scope panels through `cardbody::gapUnderBodyControls`) `+ 24 + 8` px (the Grid/Shapes/Tools toolbar
-row and `cardbody::kBlockGap`, the one gap under a button row and between neighbouring blocks) `+ 150` px (the curve editor, `kLfoWaveGraphHeight`) `+ 8` px (`kBlockGap` again, bottom breathing room), a total
+row and `cardbody::kBlockGap`, the one gap under a button row and between neighbouring blocks) `+ 150` px (the curve editor, `kLfoWaveGraphHeight`) `+ 13` px (`kBlockGap` again, bottom breathing room), a total
 of 192 px, inserted right after the envelope graph section in `layoutDefaultContent` — and ONLY
 while `shape == Custom` (`LFOModule::kCustomShapeIndex`); every other shape measures exactly the
 369 px in the table above, unchanged. See `ModuleComponentLfoCard.cpp`'s
@@ -760,7 +768,7 @@ the lowest.
 **The controls are a lane grid.** The card body's controls are placed by the Wavetable's code default
 (`DefaultCardLayoutsSources.cpp`, [lane presentation](module-card-layout.md#lane-presentation)): a mode row (the Warp
 choice on the left; Sync In, Sub Oct and Sub Wave as inline choices, then the Poly and Show Scope pills), the lanes
-Hero (Position), Pitch (Octave, Coarse, Fine), Shape (Warp Amt, Phase, Rand Phase) and Voice (Unison, Detune, Width,
+Position (Position), Pitch (Octave, Coarse, Fine), Shape (Warp Amt, Phase, Rand Phase) and Voice (Unison, Detune, Width,
 Blend, Spread, Sub) and the Out lane (Pan, Level). Stack and the File settings (Import, Interp) wait in the More row.
 The card is at least double width and widens when the lanes need more. Edit Layout can hide and move within it.
 **Table** is not a body control: it sits in the chrome

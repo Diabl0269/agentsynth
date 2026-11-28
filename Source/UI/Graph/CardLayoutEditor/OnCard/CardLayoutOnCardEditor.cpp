@@ -159,7 +159,7 @@ void CardLayoutOnCardEditor::syncToCard() {
     guides_.clear();
     refreshTimeTempo();
     setBounds(overlayBoundsFor(card->getBounds()));
-    cells_ = collectCells(*card);
+    cells_ = collectCells(*card, hasSyncLooks());
     refreshHomes();
     watchTabs(*card);
     reconcileOutlines();
@@ -283,6 +283,7 @@ void CardLayoutOnCardEditor::reconcileOutlines() {
         outline->setPassThrough(hasSyncLooks() && cell.key == "tempoSync");
         outline->setCaption(cell.caption);
         outline->setCaptionText(cell.captionText);
+        outline->setWidgetInk(cell.widgetInk);
         outline->setCell(cell.rect);
     }
 }
@@ -426,10 +427,8 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.setColour(theme.colors.accent);
     g.drawRoundedRectangle(cardArea().toFloat().reduced(0.75f), theme.metrics.cornerRadius, 1.5f);
-    if (dropSection_ >= 0) {
-        g.setColour(theme.colors.accent.withAlpha(theme.metrics.guideAlpha * 0.5f));
-        g.fillRoundedRectangle(sectionArea(dropSection_).toFloat().reduced(2.0f), theme.metrics.cornerRadius);
-    }
+    paintEmptySlots(g);
+    paintDropTarget(g);
     g.setColour(theme.colors.accent.withAlpha(theme.metrics.guideAlpha));
     for (const auto& guide : guides_) {
         const auto p = (float)guide.position;

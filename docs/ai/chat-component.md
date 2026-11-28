@@ -73,7 +73,9 @@ the same card (the engine treats it as a plan with no ops).
 
 `EditPlanCard` (`AIChatComponentEditPlanCard.h/.cpp`), from the top:
 
-- the title **Edit plan** (`accent2`; `warning` when refused);
+- the title **Edit plan** (`accent2`; `warning` when refused), followed by " - took 21.1s" (`EditPlanCard::headerText`,
+  from `MessageData::responseMs`) when the answer's time is known; the card's group name stays "Edit plan" and its
+  description says "Took 21.1s";
 - the preview, one line per phase, measured with `computeWrappedTextHeight()` so it never clips;
 - the preview, header and repair notes are `SelectableChatText` (see "Selecting and copying message text"), so any
   part of the card's text can be drag-selected and copied; they are not Tab stops;
@@ -125,8 +127,12 @@ geometry the bubble measures and places from.
 Assistant bubbles that end an in-flight wait — a successful reply, a provider error, a cancel, or
 the request timeout — show a compact elapsed-time label right-aligned on the same role row as
 `"AI"` (`340ms`, `1.2s`, `1m 5s`). The value is wall-clock milliseconds from send until the wait
-ends, stored on `MessageData::responseMs`. History-restored turns and patch-retry or apply-failure
-bubbles leave `responseMs` at `-1` and omit the marker. Format helper:
+ends, stored on `MessageData::responseMs`; a plan card repeats it in its header. The time is saved with the
+conversation: `reconstructMessageContent` appends `<!-- took-ms:N -->` to an assistant answer's content (local and
+cloud history alike, no schema change), `replayMessagesFrom` reads it back and `restoreConversation` strips it before
+the turns go back to the model, so a reopened chat shows the same time. The chat export carries it as `durationMs` on
+the turn. Patch-retry or apply-failure bubbles and answers saved before this leave `responseMs` at `-1` and omit the
+marker. Format helper:
 `AIChatComponent::formatResponseTime`.
 
 While a request is in flight, the `"AI is thinking..."` status line shows the same formatted elapsed
@@ -193,12 +199,21 @@ now animated). A bubble that is not on screen snaps.
 ## Where an AI card's buttons go
 
 Every AI card (the edit-plan card, the song plan card, the build steps card) places its actions by one rule: **one row,
-quiet to loud**. Quiet options (Show details, Cancel) are text links (`TextLinkButton`) at the far left; a second action
-is an outlined button left of the primary; the primary action is filled with the accent in the right corner. Buttons are
+quiet to loud**. A quiet option (Show details) is a text link (`TextLinkButton`) at the far left; a stop action (Cancel
+on the song plan and on a running build) is an outlined `StopButton` in the same far-left place; a second action is an
+outlined button left of the primary; the primary action is filled with the accent in the right corner. Buttons are
 24 px tall in a 28 px row, 4 px apart, sized to their text. The row never wraps: at the narrowest chat the link loses its
 side padding first. Tab follows reading order, left to right. So the edit-plan card reads Show details ... Save as
 preset, Apply; the song plan card Cancel ... Build song; a running build Cancel alone at the left. The shared layout is
-`CardActionRow`; `AIChatCardActionRowTests` sweeps every AI card for it.
+`CardActionRow`; `AIChatCardActionRowTests` sweeps every AI card for it, including that Cancel is the same `StopButton`
+on every card, 24 px tall, a Tab stop, and readable (4.5:1) in all four themes.
+
+**Cancel is a button, not a link (changes the FRO2256 rule).** FRO2256 made every quiet option a text link, Cancel
+included; a text-link Cancel was easy to miss. `StopButton` is transparent with a 1 px outline, a small stop square
+before the word, all in the theme's `error` red nudged to read on the card panel (`StopButton::toneFor`, the same red as
+Delete in `applyDestructiveLook`; FRO2434 changed it from `warning`): outlined so it never outshouts the filled primary,
+red because cancelling a build discards the song in progress. Research: Apple HIG and Material both keep red for data loss and use a plain or outlined button to
+cancel an operation; ChatGPT and Claude mark stop with a stop-square glyph. Scenario `ai-build-cancel-stop-button.yaml`.
 
 ## Selecting and copying message text
 

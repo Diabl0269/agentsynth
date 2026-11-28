@@ -8,6 +8,7 @@
 #include "MixerInsertList/MixerInsertList.h"
 #include "MixerMeter.h"
 #include "MixerMeterReadout.h"
+#include "MixerRowFocus.h"
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
 #include "MixerStripText.h"
@@ -186,6 +187,8 @@ public:
     std::function<void(const juce::String&)> onFocusModule;
     /** Forwarded from the insert list and the send list after a topology-changing mutation. */
     std::function<void()> onMutated;
+    /** A row was just added (insert: its node id; send: its slot), fired before onMutated rebuilds the mixer. */
+    std::function<void(MixerRowKind, int key)> onRowAdded;
     /** Fired at the end of toggleMuted()/toggleSoloed() -- a real interactive toggle only,
      *  never a rebuild-driven setColumn() application. MixerPanelComponent::rebuild() wires this to
      *  its own onLiveMixerStateChanged, the cheap per-strip refresh signal a sibling live view
@@ -363,6 +366,10 @@ private:
     /** The automation-lane marker beside every automated control (MixerColumnAutomationMarker.cpp): one query per
      *  column on the 10 Hz tick, repainting only while a marker fades or changes. */
     void refreshAutomatedMarkers();
+    /** Asks the graph which plugins feeding this strip are switched off after a crash and shows the header's badge to
+     *  match, only when HostedPluginModule::switchedOffRevision() moved since the last look (or `force`). */
+    void refreshSwitchedOffPlugins(bool force, bool snap);
+    juce::String pluginOffUuid_; // the first switched-off plugin's node, where the badge's press goes
     void paintAutomatedMarkers(juce::Graphics& g);
     std::unique_ptr<synth::ui::AutomatedMarkerTicker> automatedTicker_;
 

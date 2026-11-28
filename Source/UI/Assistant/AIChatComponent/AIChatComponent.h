@@ -110,6 +110,9 @@ public:
     }
     int getInputRowHeightForTesting() const { return currentInputRowHeight(); }
     juce::TextEditor& getInputFieldForTesting() { return inputField; }
+    juce::String getInputHintForTesting() const { return inputField.getTextToShowWhenEmpty(); }
+    // How many times a follow-up moved keyboard focus to the input (a headless window cannot hold focus to read back).
+    int getInputFocusRequestsForTesting() const { return inputFocusRequests_; }
     /** Delivers a key to the request field the way a focused press reaches it: the panel's key listener first, then
      *  the editor. Returns whether either used it. */
     bool pressKeyInInputForTesting(const juce::KeyPress& key) {
@@ -181,6 +184,9 @@ public:
     std::function<void(bool)> onWaitingChanged;
     // Called on the message thread when a message is actually sent to the assistant.
     std::function<void()> onMessageSent;
+    // Called on the message thread with the plan's title when a whole-song build lands. The host uses it as a
+    // suggested name for a project that has none yet; it never renames a named one.
+    std::function<void(const juce::String& title)> onSongBuilt;
 
     // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
     // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
@@ -191,12 +197,14 @@ public:
     std::function<void(std::function<void(const juce::String&)>)> presetNamePrompt;
 
     // Test mode: shows `content` as one assistant answer, read and previewed as a provider's reply would be.
-    void showAssistantAnswerForTesting(const juce::String& content);
+    // A `tookMs` of 0 or more is the answer's time, and the conversation is saved as after a real reply.
+    void showAssistantAnswerForTesting(const juce::String& content, int tookMs = -1);
     // Test mode: shows a song card as the chat would at `phase` ("plan", "building" or "built") for the plan in
     // `planDataJson` (the data of a plan reply), with `stepCount` generated steps of which `stepsDone` are finished.
+    // `sentMelodyName` is the melody the request carried, for the plan card's melody line.
     // False, with nothing shown, when the plan or the phase is not usable.
     bool showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
-                                int stepsDone);
+                                int stepsDone, const juce::String& sentMelodyName = {});
 
     // Testing hook: returns the currently configured request timeout, in milliseconds.
     int getRequestTimeoutMsForTesting() const { return requestTimeoutMs; }
@@ -438,6 +446,7 @@ private:
     InputKeys inputKeys_{*this};
     void attachPaneKeys();
     juce::TextEditor inputField;
+    int inputFocusRequests_ = 0;
     // The request field wraps and the input row follows its text (AIChatComponentInputRow.cpp).
     static constexpr int kInputRowMinHeight = 40;
     static constexpr int kInputRowMaxLines = 5;
@@ -607,6 +616,9 @@ private:
         int turnIndex = -1;
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
+    // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
+    // -->").
+    static inline const juce::String kDurationMarkerStart = "\n<!-- took-ms:";
     std::vector<MessageData> messages;
 
     // -- Export chat (AIChatComponentExport.cpp)
@@ -651,9 +663,16 @@ private:
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
         std::function<void()> onBuild, onCancelPlan, onCancelBuild;
+        std::function<void(const juce::String& text)> onFollowUp;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
     };
     SongHooks makeSongHooks(size_t i);
+    // A follow-up chip was pressed: its text goes in the input box, the box takes keyboard focus with the caret at the
+    // end, and nothing is sent (an edit costs a use).
+    void prefillInput(const juce::String& text);
+    // The input's hint: the usual one, or an invitation to follow up while the latest message is a built song.
+    juce::String inputHint() const;
+    void refreshInputHint();
     void refreshUsesLeft(SongSession& session) const;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
@@ -725,6 +744,9 @@ private:
     // Reconstructs `content` for one MessageData the same way replayMessagesFrom() expects to
     // consume it back (text, plus a re-fenced ```json block when planJson is non-empty).
     static juce::String reconstructMessageContent(const MessageData& data);
+
+    // Removes the duration marker from `content` and returns the milliseconds it held, or -1 when it has none.
+    static int takeDurationMarker(juce::String& content);
 
     // Builds this session's LocalConversation snapshot from `messages` and writes it via
     // LocalHistoryStore::save(), minting currentLocalConversationId/CreatedAt on first call. Called

@@ -83,9 +83,10 @@ TEST(FilterDynamicsDefaultLayout, EveryTypeHasADesignedDefaultWithNoDimRules) {
     for (const char* type : {"Filter", "Compressor", "Limiter", "Gate"}) {
         const auto* entry = defaults.find(type);
         ASSERT_NE(entry, nullptr) << type;
-        // The Filter is at revision 7: the lane grid with the picture on top replaced its sections, then Resonance
-        // Mode joined the Custom-only items; the others are at 2.
-        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 7 : 2) << type;
+        // The Filter was at revision 7: the lane grid with the picture on top replaced its sections, then Resonance
+        // Mode joined the Custom-only items, then the first lane took the title Cutoff (8); the others are at 3 (their
+        // first lane is titled Threshold, not "Hero").
+        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 8 : 3) << type;
         EXPECT_TRUE(entry->dimRules.empty()) << type << ": nothing in this family dims";
         for (const auto& section : entry->layout.sections)
             if (section.title.has_value())
@@ -128,7 +129,8 @@ TEST(FilterDynamicsDefaultLayout, TheFilterHasThePictureOnTopThenTheModeRowThenT
     EXPECT_EQ(picture->getWidth(), built.card->getWidth() - 2 * synth::cardbody::kContentMargin);
     const auto band = synth::cardBodyModeRowBand(*built.body);
     ASSERT_TRUE(band.has_value());
-    EXPECT_EQ(band->getStart() - picture->getBottom(), 8) << "exactly 8 px from the picture to the mode row";
+    EXPECT_EQ(band->getStart() - picture->getBottom(), synth::cardbody::kBlockGap)
+        << "exactly one block gap from the picture to the mode row";
     const auto y = [&](const char* id) { return built.body->findWidget(id)->getY(); };
     const auto x = [&](const char* id) { return built.body->findWidget(id)->getX(); };
     EXPECT_GE(y("cutoff"), band->getEnd());
@@ -222,7 +224,8 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
               shownHeight - (synth::cardbody::kFilterPictureHeight - synth::cardbody::kFilterPictureStripHeight));
     EXPECT_EQ(response->getY(), picture->getY() + 3) << "the icon stays where it was";
     EXPECT_EQ(response->getRight(), picture->getRight() - 3);
-    EXPECT_EQ(synth::cardBodyModeRowBand(*built.body)->getStart() - picture->getBottom(), 8) << "the gap stays 8 px";
+    EXPECT_EQ(synth::cardBodyModeRowBand(*built.body)->getStart() - picture->getBottom(), synth::cardbody::kBlockGap)
+        << "the gap stays one block gap";
     response->setToggleState(true, juce::sendNotificationSync);
     EXPECT_TRUE(picture->isVisible());
     EXPECT_EQ(built.card->getHeight(), shownHeight);

@@ -2,7 +2,7 @@
 //
 // Soft is today's card: ReferenceSoftPanel below is a copy of AppLookAndFeel::drawModulePanel as it was before the
 // Depth setting reached cards, and Soft must match it pixel for pixel in every built-in theme. Flat only drops light
-// and shade; Rich adds a lighter rim on the top-left edges, a deeper inner shade, the accent seam, a stronger shadow.
+// and shade; Rich adds a lighter rim on the top edge, a deeper inner shade, the accent seam, a stronger shadow.
 //
 // Images use SoftwareImageType(): the default native image type reads back zeros on a Windows runner.
 
@@ -181,7 +181,7 @@ TEST(CardDepthTest, FlatDropsLightAndShadeAndDiffersFromSoft) {
     }
 }
 
-TEST(CardDepthTest, RichHasALighterRimOnTheTopAndLeftThanSoftOnDarkThemes) {
+TEST(CardDepthTest, RichHasALighterRimOnTheTopOnlyOnDarkThemes) {
     for (const auto& theme : synth::theme::builtInThemes()) {
         if (!theme.isDark)
             continue;
@@ -190,15 +190,13 @@ TEST(CardDepthTest, RichHasALighterRimOnTheTopAndLeftThanSoftOnDarkThemes) {
         const int topRimY = 3; // body is inset 2: the rim is the first row inside the border
         const int leftRimX = 3;
         EXPECT_GT(luma(rich.getPixelAt(kW / 2, topRimY)), luma(soft.getPixelAt(kW / 2, topRimY))) << theme.id;
-        EXPECT_GT(luma(rich.getPixelAt(leftRimX, kH / 2)), luma(soft.getPixelAt(leftRimX, kH / 2))) << theme.id;
-        // The light is top left: the top rim is stronger than the left.
-        EXPECT_GE(luma(rich.getPixelAt(kW / 2, topRimY)) - luma(soft.getPixelAt(kW / 2, topRimY)),
-                  luma(rich.getPixelAt(leftRimX, kH / 2)) - luma(soft.getPixelAt(leftRimX, kH / 2)))
-            << theme.id;
-        // No rim on the right edge. (A translucent glass body shows the stronger Rich shadow through it, so only an
-        // opaque body can be compared pixel for pixel.)
-        if (theme.colors.surface.isOpaque())
+        // No rim on the left or the right edge: a line inside one edge only made the left jacks read closer to the edge
+        // than the right ones (JackInsetSweep). (A translucent glass body shows the stronger Rich shadow through it, so
+        // only an opaque body can be compared pixel for pixel.)
+        if (theme.colors.surface.isOpaque()) {
+            EXPECT_EQ(rich.getPixelAt(leftRimX, kH / 2), soft.getPixelAt(leftRimX, kH / 2)) << theme.id;
             EXPECT_EQ(rich.getPixelAt(kW - 4, kH / 2), soft.getPixelAt(kW - 4, kH / 2)) << theme.id;
+        }
     }
 }
 
@@ -352,5 +350,40 @@ TEST(CardDepthTest, AHoveredModuleCardKeepsItsTransformAndBoundsAtEveryLevel) {
         EXPECT_TRUE(card.getTransform() == transformBefore) << (int)level << ": hovering moves no card";
         card.mouseExit(event);
         card.setLookAndFeel(nullptr);
+    }
+}
+
+// A selected card's glow stays inside the card's bounds and the Glass highlight line is not drawn under the outline.
+// Regression test for FRO2365: the glow was stroked past the bounds and cut off square at the rounded corner, and the
+// white line under the top edge showed as a grey stripe beneath the accent outline.
+TEST(CardDepthTest, ASelectedCardPaintsNothingOnTheOuterPixelOfItsBoundsAndNoHighlightLine) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        for (const auto level : {DepthLevel::Flat, DepthLevel::Soft, DepthLevel::Rich}) {
+            const auto t = themeAt(theme, level);
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(t);
+            const auto render = [&lf](bool selected) {
+                juce::Image image(juce::Image::ARGB, kW, kH, true, juce::SoftwareImageType());
+                juce::Graphics g(image);
+                lf.drawModulePanel(g, {0.0f, 0.0f, (float)kW, (float)kH}, kHeaderHeight, "Filter", selected, false);
+                return image;
+            };
+            const auto plain = render(false);
+            const auto selected = render(true);
+            // Selecting adds the accent outline inside the body and a halo, never anything on the bounds' own edge
+            // pixels (that is where a halo wider than the 2 px inset is cut off).
+            for (int i = 0; i < kW; ++i) {
+                EXPECT_EQ(selected.getPixelAt(i, 0), plain.getPixelAt(i, 0)) << theme.id << " top " << i;
+                EXPECT_EQ(selected.getPixelAt(i, kH - 1), plain.getPixelAt(i, kH - 1)) << theme.id << " bottom " << i;
+            }
+            for (int j = 0; j < kH; ++j) {
+                EXPECT_EQ(selected.getPixelAt(0, j), plain.getPixelAt(0, j)) << theme.id << " left " << j;
+                EXPECT_EQ(selected.getPixelAt(kW - 1, j), plain.getPixelAt(kW - 1, j)) << theme.id << " right " << j;
+            }
+            EXPECT_FALSE(synth::theme::cardPaintsTopHighlight(t, true)) << theme.id;
+            EXPECT_EQ(synth::theme::cardPaintsTopHighlight(t, false),
+                      t.treatment.style == synth::theme::ThemeStyle::Glass && level != DepthLevel::Flat)
+                << theme.id;
+        }
     }
 }

@@ -60,6 +60,11 @@ Fast checks first, so a lint failure does not wait on a full build.
    `check-ui-caps.test.sh` likewise scans `Source/UI/` for all-caps UI text
    ([rule](accessibility.md#no-all-caps-ui-text)) and for the default theme's accent and text colours
    written as literals outside `Source/UI/Theme/` ([rule](../layout/theming.md#themed-widgets)).
+   `check-wording.test.sh` plants a hard-coded tooltip or choice beside a vocabulary header (`Source/**/*Words.h`) and
+   a retired casual phrase, and scans the real tree: `scripts/check-wording.sh` fails a tooltip or choice written as a
+   string literal in a file that includes a vocabulary header (`// wording-ok: <reason>` opts a line out; the files that
+   still hold one are in `scripts/wording-informal-baseline.txt`, a ratchet that only shrinks) and any phrase listed in
+   `scripts/wording-informal-phrases.txt` inside a literal under `Source/`.
 8. Configure `build-ci-local/` with `-DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON
    -DENABLE_AI_HARNESS=ON` and build with a plain
    `cmake --build` — every target those jobs build (`Core`, `AppUI`, `AgentSynth`,
@@ -362,6 +367,8 @@ the option on while `base_dir` is set. See [ci-pipeline.md](ci-pipeline.md#optim
 ## Build commit
 
 Every macOS build of `AgentSynth` writes the key `BuildCommit` into the bundle's `Contents/Info.plist` as a `POST_BUILD` step (`cmake/BuildCommit.cmake`, `scripts/write-build-commit.sh`, before dev-signing so the signature covers it): the full `git rev-parse HEAD` of the source tree, `-dirty` appended when tracked files differ from HEAD, `unknown` outside git. Read it with `/usr/libexec/PlistBuddy -c "Print :BuildCommit" "<app>/Contents/Info.plist"`.
+
+`scripts/run-latest.sh [build-dir]` is the way to run the newest build by hand: it builds, refuses a bundle whose `BuildCommit` is not `HEAD` (`RUN_LATEST_ALLOW_STALE=1` overrides), warns on a dirty tree, asks a running Agent Synth to quit (never kills it; exits 4 if it stays open), starts the new bundle with `open -n` (a plain `open` on a running bundle only raises the old process) and prints the commit and build time. Test: `scripts/tests/run-latest.test.sh`.
 
 ## Dev-signing
 

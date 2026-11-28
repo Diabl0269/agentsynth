@@ -65,7 +65,9 @@ void paintKeyToggle(juce::Graphics& g, juce::ToggleButton& button, const Theme& 
     const float radius = theme.metrics.cornerRadiusSmall;
     const auto keyFill = isBlackKey ? c.pianoKeyBlack : c.pianoKeyWhite;
     const bool on = button.getToggleState();
-    const auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+    // A lit key is the accent to its edge: while its ring shows, the fill and rim step in from it.
+    const auto full = button.getLocalBounds().toFloat().reduced(0.5f);
+    const auto bounds = on ? synth::ui::focusSteppedFill(button, theme, full, button.getLocalBounds().toFloat()) : full;
 
     g.setColour(on ? c.accent : keyFill);
     g.fillRoundedRectangle(bounds, radius);
@@ -79,7 +81,7 @@ void paintKeyToggle(juce::Graphics& g, juce::ToggleButton& button, const Theme& 
     // .contrasting so the note name holds against either key fill and against the accent once on, in
     // every theme.
     g.setColour((on ? c.accent : keyFill).contrasting(0.9f));
-    g.setFont(juce::Font(juce::FontOptions(juce::jlimit(7.0f, 10.0f, bounds.getHeight() - 6.0f))));
+    g.setFont(juce::Font(juce::FontOptions(juce::jlimit(7.0f, 10.0f, full.getHeight() - 6.0f))));
     g.drawText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, false);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, radius);
 }
@@ -93,7 +95,10 @@ void paintColourSwatch(juce::Graphics& g, const synth::ui::ColourSwatchButton& b
                        bool highlighted, bool down) {
     const auto& c = theme.colors;
     const float radius = theme.metrics.cornerRadiusSmall;
-    const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+    // The swatch can be any colour, the accent's among them: while the ring shows its fill steps in from it.
+    const float inset = button.forceFocusRingForTest ? synth::ui::focusRingThickness(theme) + synth::ui::kFocusFillGap
+                                                     : synth::ui::focusFillInset(button, theme);
+    const auto bounds = button.getLocalBounds().toFloat().reduced(juce::jmax(1.0f, inset));
     const auto colour = button.colour;
     const bool hot = highlighted || down;
 
@@ -135,7 +140,10 @@ void paintTextLink(juce::Graphics& g, juce::Button& button, const Theme& theme, 
                          : (hot ? accent.brighter(kTextLinkHoverBrighten) : accent));
     g.setFont(font);
     g.drawText(button.getButtonText(), textRect.getSmallestIntegerContainer(), juce::Justification::centredLeft, false);
-    const auto ring = textRect.expanded((float)pad, (float)synth::ui::kTextLinkPadY).getIntersection(bounds.toFloat());
+    // The ring spans the control's full height, so a link sized to its ideal width has a ring flush with its bounds.
+    const juce::Rectangle<float> ring = juce::Rectangle<float>(x - (float)pad, (float)bounds.getY(),
+                                                               width + 2.0f * (float)pad, (float)bounds.getHeight())
+                                            .getIntersection(bounds.toFloat());
     synth::ui::paintFocusRing(g, ring, button);
     if (!hot)
         return;
