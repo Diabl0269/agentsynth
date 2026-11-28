@@ -408,6 +408,9 @@ private:
     std::vector<juce::Point<float>> nodePositions() const;
     void glideNodesFrom(const std::vector<juce::Point<float>>& before);
     // ---- Restore morph (CurveEditorRestoreGlide.cpp) ----
+    /** After an undo or redo changed the point count: selects the dots it brought back (the cursor on the first), or,
+     *  when it only removed dots, the neighbour Delete would have picked. */
+    void selectRestoredNodes(const CurveModel& before);
     std::vector<juce::Point<float>> modelCurvePoints(const CurveEditorGeometry& geometry) const;
     std::vector<juce::Point<float>> drawnCurvePoints(const CurveEditorGeometry& geometry) const;
     void morphFrom(std::vector<juce::Point<float>> before);

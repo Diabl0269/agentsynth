@@ -65,7 +65,9 @@ public:
     juce::Point<float> emptySpot() override {
         return {(float)panel.getViewState().beatToX(3.4), (float)editor_->valueToY(50.0)};
     }
-    int editSteps() const override { return undo.getEditSerial(); }
+    int editSteps() const override { return LanesPanel::undo.getEditSerial(); }
+    bool undo() override { return LanesPanel::undo.undo(); }
+    bool redo() override { return LanesPanel::undo.redo(); }
     bool key(int code, int mods) override { return editor_->keyPressed(keyOf(code, mods)); }
     // Cmd+D reaches a lane as the app's edit command, not as a key.
     bool duplicate() override { return editor_->duplicateSelectedPoints(); }

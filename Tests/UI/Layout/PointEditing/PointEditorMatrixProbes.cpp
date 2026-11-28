@@ -175,6 +175,33 @@ std::string deleteNext(PointDriver& d) {
     return "";
 }
 
+// Cmd+Z of a delete brings the point back selected (the keys act on it at once), and Cmd+Shift+Z deletes it again with
+// the selection on the next point, as Delete did.
+std::string undoDeleteReselects(PointDriver& d) {
+    d.selectPoint(1);
+    // One committed edit first, so the host's saved state holds the points this probe starts from.
+    if (!d.moveKey(juce::KeyPress::upKey))
+        return "the baseline nudge was not taken";
+    const int n = d.points();
+    const double pos = d.position(1), val = d.value(1), nextPos = d.position(2), nextVal = d.value(2);
+    if (!d.key(juce::KeyPress::deleteKey, 0) || d.points() != n - 1)
+        return "Delete did not remove the point";
+    if (!d.undo())
+        return "the host has no undo manager";
+    if (d.points() != n)
+        return said("undo left ", d.points(), " points, expected ", n);
+    if (d.position(1) != pos || d.value(1) != val)
+        return "undo did not put the point back at its place";
+    if (d.selected() != 1 || d.selectedIndex() != 1 || !d.selectedDot(1))
+        return said("after undo the returned point is not the one selected (", d.selected(), " selected, cursor on ",
+                    d.selectedIndex(), ")");
+    if (!d.redo() || d.points() != n - 1)
+        return "redo did not delete the point again";
+    if (d.selected() != 1 || d.selectedIndex() != 1 || d.position(1) != nextPos || d.value(1) != nextVal)
+        return "after redo the selection did not go to the next point";
+    return "";
+}
+
 // Backspace is Delete on every editor that deletes (the EQ curve once only switched the band off).
 std::string backspaceDeletes(PointDriver& d) {
     d.selectPoint(1);
@@ -405,6 +432,7 @@ const std::vector<Behaviour>& behaviours() {
                                                {"duplicate", duplicate},
                                                {"delete-next", deleteNext},
                                                {"backspace-deletes", backspaceDeletes},
+                                               {"undo-delete-reselects", undoDeleteReselects},
                                                {"delete-next-renumbered", deleteNextRenumbered},
                                                {"readout-visibility", readoutVisibility},
                                                {"double-click-add", doubleClickAdd},
