@@ -99,9 +99,7 @@ void ShapeListEditor::buildToolbar(int& order) {
     if (adapter_->getAxisGuides().has_value()) {
         guidesToggle_ = std::make_unique<juce::ToggleButton>("Guides");
         guidesToggle_->setTitle("Guides");
-        setButtonTooltip(*guidesToggle_,
-                         "Show the labelled reference lines (100, 1k, 10k and the dB levels). The snapping "
-                         "lines of the grid stay");
+        setButtonTooltip(*guidesToggle_, "Show the labelled reference lines (100, 1k, 10k, dB levels)");
         guidesToggle_->setWantsKeyboardFocus(true);
         guidesToggle_->setExplicitFocusOrder(order++);
         setTogglePillStyle(*guidesToggle_, true);

@@ -64,8 +64,7 @@ void ShapeListEditor::updatePenButton() {
                   "up or "
                   "down, or [ and ], sets the cycles); with the curve focused, Enter applies it to the selected "
                   "stretch. Press again to leave draw mode"
-            : "Pick a pen (Free, Line, Sine, Triangle, Saw or Square), then drag on the curve to draw that "
-              "stretch of it");
+            : "Pick a pen (Free, Line, Sine, Triangle, Saw, Square), then drag on the curve");
 }
 
 void ShapeListEditor::setPen(std::optional<DrawShape> pen) {

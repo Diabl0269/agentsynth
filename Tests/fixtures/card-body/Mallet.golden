@@ -19,7 +19,7 @@ type Mallet size 448x356
   child 17 label id="" at 86,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 18 knob id="Hardness" at 237,194 56x58 visible=1 title="Hardness" tip="Hardness" focusOrder=0 wantsFocus=1
   child 19 label id="" at 235,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 20 knob id="Resonator" at 312,194 56x58 visible=1 title="Resonator" tip="Resonator. How much the instrument's body resonance rings under the note, like the tubes under a marimba's bars." focusOrder=0 wantsFocus=1
+  child 20 knob id="Resonator" at 312,194 56x58 visible=1 title="Resonator" tip="Resonator. How much the instrument's body resonance rings under the note" focusOrder=0 wantsFocus=1
   child 21 label id="" at 310,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 knob id="Tremolo" at 312,286 56x58 visible=1 title="Tremolo" tip="Tremolo. How deep the volume wobbles, about 5 times a second, like a vibraphone's motor." focusOrder=0 wantsFocus=1
   child 23 label id="" at 310,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

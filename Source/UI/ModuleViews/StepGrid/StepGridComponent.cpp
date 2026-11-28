@@ -34,8 +34,8 @@ StepGridComponent::StepGridComponent(SequencerModuleBase& module)
     , lastSeen_(module.getPattern()) {
     setComponentID("stepGrid");
     setTitle("Step grid");
-    setTooltip("Step grid: click a pad to turn a step on or off, drag in a lane to draw values. Arrow keys move, "
-               "Up and Down change the value, Space turns the step on or off");
+    setTooltip("Step grid: click a pad to toggle a step, drag in a lane to draw values. Arrows move");
+    setDescription("Up and Down change the value, Space turns the step on or off");
     if (module.isPoly())
         setHelpText("Click a chord label or press Enter on the pitch lane to choose a chord for the step");
     setWantsKeyboardFocus(true);

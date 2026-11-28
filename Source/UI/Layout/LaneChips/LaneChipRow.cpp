@@ -18,7 +18,8 @@ constexpr float kChipFontHeight = 12.0f;
 
 LaneChipRow::LaneChipRow() {
     setTitle("Lanes");
-    setTooltip("Lanes: choose which lanes show under the grid. Left and Right move, Return shows or hides one");
+    setTooltip("Lanes: Left and Right move, Return shows or hides one");
+    setDescription("Choose which lanes show under the grid");
     setWantsKeyboardFocus(true);
 }
 

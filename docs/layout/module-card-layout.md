@@ -403,7 +403,7 @@ estimate, so the estimate equals the real card.
 - **Two icon toggles on its top-right corner**, Show Response in the corner (3 px in) and Show Spectrum to its left
   (`CardIconToggle`: an 18 px chip drawn by the `ActionGlyphs` painters `paintResponseGlyph` and `paintSpectrumGlyph`,
   lit in the accent while on). Each has a title for the screen reader, a tooltip that names the action first
-  ("Show Response: Draw the filter's current response as the picture on top; off folds it down to a strip"), the shared
+  ("Show Response: Draw the filter's response as the picture; off folds it to a strip"), the shared
   focus ring and a Tab stop; Tab reaches them first, Spectrum then Response, before the mode row.
 - **Hiding** (Show Response off) fades the picture and the Spectrum icon out (`CardBlockFade`) and the card glides down to
   a thin strip, `kFilterPictureStripHeight` (24 px), that keeps both icon places, so the toggle is still there to bring
