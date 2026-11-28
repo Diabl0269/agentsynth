@@ -19,7 +19,7 @@ type Pluck size 520x335
   child 17 label id="" at 308,152 60x15 visible=1 title="" tip="Pick Position" focusOrder=0 wantsFocus=0
   child 18 knob id="Pick Hardness" at 310,265 56x58 visible=1 title="Pick Hardness" tip="Pick Hardness" focusOrder=0 wantsFocus=1
   child 19 label id="" at 308,244 60x15 visible=1 title="" tip="Pick Hardness" focusOrder=0 wantsFocus=0
-  child 20 knob id="Body" at 89,173 56x58 visible=1 title="Body" tip="Body. How much the instrument's body resonance rings under the note, like a guitar's wooden body." focusOrder=0 wantsFocus=1
+  child 20 knob id="Body" at 89,173 56x58 visible=1 title="Body" tip="Body. How much the instrument's body resonance rings under the note" focusOrder=0 wantsFocus=1
   child 21 label id="" at 87,152 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 knob id="Stiffness" at 162,265 56x58 visible=1 title="Stiffness" tip="Stiffness" focusOrder=0 wantsFocus=1
   child 23 label id="" at 160,244 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

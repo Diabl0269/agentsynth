@@ -18,8 +18,8 @@ void ModuleComponent::createWavetableControls() {
     addAndMakeVisible(*wavetableDisplay);
 
     loadWavetableButton = std::make_unique<juce::TextButton>("Load Wavetable...");
-    loadWavetableButton->setTooltip("Load an audio file as a wavetable, or drop one straight onto this card. The "
-                                    "Import combo below decides how it is cut into frames.");
+    loadWavetableButton->setTooltip("Load an audio file as a wavetable, or drop one on this card");
+    loadWavetableButton->setDescription("The Import combo below decides how the file is cut into frames");
     loadWavetableButton->onClick = [this] { openWavetableChooser(); };
     addAndMakeVisible(*loadWavetableButton);
 

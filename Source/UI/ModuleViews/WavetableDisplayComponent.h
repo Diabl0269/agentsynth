@@ -41,7 +41,7 @@ public:
         setComponentID("wavetableDisplay");
         setTitle("Wavetable display");
         setDescription("The wavetable frame the oscillator plays now");
-        setTooltip("Wavetable display: the frame the oscillator plays now, following any cable on Position or Warp");
+        setTooltip("Wavetable display: the frame the oscillator plays now");
         shownPosition = lastTarget = module.getModulatedScanPosition();
         refreshWaveform();
         startTimerHz(kRestHz);

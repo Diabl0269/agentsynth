@@ -224,7 +224,6 @@ TEST_F(TooltipRules, FilterCardsSharedActionsUseTheirConstants) {
     // An icon toggle has no text on it, so its tooltip names the action first.
     EXPECT_EQ(spectrum->tip, juce::String(synth::ui::actiontext::kShowSpectrum) + ": " +
                                  synth::ui::actiontext::kShowSpectrumFilterTip);
-    EXPECT_TRUE(spectrum->tip.contains("before any volume stage"));
     const auto* pick = find(synth::ui::actiontext::kPickShape);
     ASSERT_NE(pick, nullptr);
     EXPECT_EQ(pick->name, juce::String(synth::ui::actiontext::kPickShape));

@@ -456,7 +456,7 @@ void EQBandStrip::refresh() {
             chip->liveTooltip = [this, b] {
                 const auto& now = curve_.getBands()[(size_t)b];
                 return describeEqBand(b, eqBandTypeName(now.type), now.enabled, now.freqHz, now.gainDb, now.q) +
-                       ". Press to select it on the curve; double-click or right-click to delete it";
+                       ". Press to select; double-click to delete";
             };
             addAndMakeVisible(*chip);
         }

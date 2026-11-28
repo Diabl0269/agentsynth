@@ -138,9 +138,9 @@ SamplerMapBlocks::SamplerMapBlocks()
     glow_->setRepaintArea([this] { return keysArea(); });
     setWantsKeyboardFocus(true);
     setTitle("Instrument map");
-    setTooltip("Instrument map: the arrow keys move between recordings, Enter edits the selected one, Delete removes "
-               "it, Esc closes. Drop a recording on a block to replace it, or on a key to add one. Click a key to "
-               "play it; P plays the selected recording.");
+    setTooltip("Instrument map: arrows pick a recording, Enter edits, Delete removes, P plays it");
+    setDescription("Esc closes. Drop a recording on a block to replace it, or on a key to add one. Click a key to "
+                   "play it");
     setComponentID("samplerMapBlocks");
     probe_ = std::make_unique<MapKeysProbe>(*this);
     addChildComponent(*probe_);
