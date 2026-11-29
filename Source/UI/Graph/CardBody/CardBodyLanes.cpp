@@ -96,7 +96,7 @@ constexpr int kSyncButtonPad = 6;  // beside the word, inside the button
 constexpr int kSyncCaptionPad = 6; // a caption's own side padding, as the caption box is sized to its words
 constexpr int kSyncCaptionGap = 2; // between the caption and its Sync button
 constexpr float kCaptionFontHeight = 15.0f;
-constexpr int kCaptionPad = 5; // a caption keeps this much beside its words
+constexpr int kCaptionPad = 6; // a caption keeps this much beside its words (the label's 5 px border and a pixel more)
 
 struct LaneCell {
     Cell cell;
@@ -192,12 +192,10 @@ int horizontalFaderInkOffset(const juce::Component& fader) {
            (int)std::floor(metrics.capW * 0.5f) + kCapShadowReach;
 }
 
-// The width of a caption's words in the font its label draws them in: the Label default (15 px, the face the look and
-// feel picks for it), measured without a component so the card-size estimate and the live card agree.
-int captionWordsWidth(const CardBodyItem& item) {
-    return (int)std::ceil(
-        juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(kCaptionFontHeight)), item.captionText()));
-}
+// The width of a caption's words as its label draws them: the Label default height (15 px) in the UI face the look and
+// feel resolves for it, the embedded one on every platform, measured without a component so the card-size estimate
+// and the live card agree.
+int captionWordsWidth(const CardBodyItem& item) { return Theme::uiTextWidth(item.captionText(), kCaptionFontHeight); }
 
 LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell) {
     LaneCell out;

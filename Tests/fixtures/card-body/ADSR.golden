@@ -7,24 +7,24 @@ type ADSR size 388x543
   child 5 drawableButton id="" at 314,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 6 drawableButton id="" at 362,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 7 slider id="Attack" at 27,396 40x96 visible=1 title="Attack" tip="Attack" focusOrder=0 wantsFocus=1
-  child 8 label id="" at 12,375 33x15 visible=1 title="" tip="Attack" focusOrder=0 wantsFocus=0
-  child 9 slider id="Decay" at 153,396 40x96 visible=1 title="Decay" tip="Decay" focusOrder=0 wantsFocus=1
-  child 10 label id="" at 153,375 40x15 visible=1 title="" tip="Decay" focusOrder=0 wantsFocus=0
-  child 11 slider id="Sustain" at 208,396 40x96 visible=1 title="Sustain" tip="Sustain" focusOrder=0 wantsFocus=1
-  child 12 label id="" at 208,375 40x15 visible=1 title="" tip="Sustain" focusOrder=0 wantsFocus=0
-  child 13 slider id="Release" at 263,396 40x96 visible=1 title="Release" tip="Release" focusOrder=0 wantsFocus=1
-  child 14 label id="" at 263,375 40x15 visible=1 title="" tip="Release" focusOrder=0 wantsFocus=0
-  child 15 slider id="Hold" at 98,396 40x96 visible=1 title="Hold" tip="Hold" focusOrder=0 wantsFocus=1
-  child 16 label id="" at 98,375 40x15 visible=1 title="" tip="Hold" focusOrder=0 wantsFocus=0
-  child 17 toggle id="Sync" at 47,375 36x16 visible=1 title="Sync" tip="Sync to tempo" focusOrder=0 wantsFocus=1
+  child 8 label id="" at 12,375 32x15 visible=1 title="" tip="Attack" focusOrder=0 wantsFocus=0
+  child 9 slider id="Decay" at 152,396 40x96 visible=1 title="Decay" tip="Decay" focusOrder=0 wantsFocus=1
+  child 10 label id="" at 152,375 40x15 visible=1 title="" tip="Decay" focusOrder=0 wantsFocus=0
+  child 11 slider id="Sustain" at 207,396 40x96 visible=1 title="Sustain" tip="Sustain" focusOrder=0 wantsFocus=1
+  child 12 label id="" at 207,375 40x15 visible=1 title="" tip="Sustain" focusOrder=0 wantsFocus=0
+  child 13 slider id="Release" at 262,396 40x96 visible=1 title="Release" tip="Release" focusOrder=0 wantsFocus=1
+  child 14 label id="" at 262,375 40x15 visible=1 title="" tip="Release" focusOrder=0 wantsFocus=0
+  child 15 slider id="Hold" at 97,396 40x96 visible=1 title="Hold" tip="Hold" focusOrder=0 wantsFocus=1
+  child 16 label id="" at 97,375 40x15 visible=1 title="" tip="Hold" focusOrder=0 wantsFocus=0
+  child 17 toggle id="Sync" at 46,375 36x16 visible=1 title="Sync" tip="Sync to tempo" focusOrder=0 wantsFocus=1
   child 18 slider id="Attack Div" at 27,396 40x96 visible=0 title="Attack Div" tip="Attack Div" focusOrder=0 wantsFocus=1
-  child 19 label id="" at 12,375 33x15 visible=0 title="" tip="Attack Div" focusOrder=0 wantsFocus=0
-  child 20 slider id="Hold Div" at 98,396 40x96 visible=0 title="Hold Div" tip="Hold Div" focusOrder=0 wantsFocus=1
-  child 21 label id="" at 98,375 40x15 visible=0 title="" tip="Hold Div" focusOrder=0 wantsFocus=0
-  child 22 slider id="Decay Div" at 153,396 40x96 visible=0 title="Decay Div" tip="Decay Div" focusOrder=0 wantsFocus=1
-  child 23 label id="" at 153,375 40x15 visible=0 title="" tip="Decay Div" focusOrder=0 wantsFocus=0
-  child 24 slider id="Release Div" at 263,396 40x96 visible=0 title="Release Div" tip="Release Div" focusOrder=0 wantsFocus=1
-  child 25 label id="" at 263,375 40x15 visible=0 title="" tip="Release Div" focusOrder=0 wantsFocus=0
+  child 19 label id="" at 12,375 32x15 visible=0 title="" tip="Attack Div" focusOrder=0 wantsFocus=0
+  child 20 slider id="Hold Div" at 97,396 40x96 visible=0 title="Hold Div" tip="Hold Div" focusOrder=0 wantsFocus=1
+  child 21 label id="" at 97,375 40x15 visible=0 title="" tip="Hold Div" focusOrder=0 wantsFocus=0
+  child 22 slider id="Decay Div" at 152,396 40x96 visible=0 title="Decay Div" tip="Decay Div" focusOrder=0 wantsFocus=1
+  child 23 label id="" at 152,375 40x15 visible=0 title="" tip="Decay Div" focusOrder=0 wantsFocus=0
+  child 24 slider id="Release Div" at 262,396 40x96 visible=0 title="Release Div" tip="Release Div" focusOrder=0 wantsFocus=1
+  child 25 label id="" at 262,375 40x15 visible=0 title="" tip="Release Div" focusOrder=0 wantsFocus=0
   child 26 toggle id="Poly" at 102,318 41x20 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
   child 27 knob id="Velocity" at 318,415 56x58 visible=1 title="Velocity" tip="Velocity" focusOrder=0 wantsFocus=1
   child 28 label id="" at 316,394 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
@@ -44,9 +44,9 @@ type ADSR size 388x543
   in 0 10, 58
   in 1 10, 78
   in 2 58, 468
-  in 3 130, 468
+  in 3 128, 468
   in 4 184, 468
-  in 5 240, 468
+  in 5 238, 468
   in 6 294, 468
   in 7 329, 471
   out 0 378, 58

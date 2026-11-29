@@ -826,9 +826,8 @@ TEST(CardBodyOverlap, EveryLaneCaptionIsDrawnAtFullWidth) {
             if (label == nullptr || !label->isVisible() || item.section < 0 || label->getText().isEmpty() ||
                 !plan.sections[(size_t)item.section].lane || item.isLaneSync(plan))
                 continue;
-            juce::GlyphArrangement glyphs;
-            glyphs.addLineOfText(label->getLookAndFeel().getLabelFont(*label), label->getText(), 0.0f, 0.0f);
-            const float words = glyphs.getBoundingBox(0, -1, false).getWidth();
+            const float words =
+                (float)synth::theme::AppLookAndFeel::uiTextWidth(label->getText(), label->getFont().getHeight());
             const int room = label->getWidth() - label->getBorderSize().getLeftAndRight();
             EXPECT_GE(label->getMinimumHorizontalScale(), 1.0f)
                 << context << ": caption \"" << label->getText() << "\"";

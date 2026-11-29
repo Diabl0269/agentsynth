@@ -15,18 +15,18 @@ type Pluck size 568x335
   child 13 label id="" at 87,244 72x15 visible=1 title="" tip="Decay Tracking" focusOrder=0 wantsFocus=0
   child 14 knob id="Brightness" at 175,173 71x58 visible=1 title="Brightness" tip="Brightness" focusOrder=0 wantsFocus=1
   child 15 label id="" at 173,152 75x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 knob id="Pick Position" at 343,173 57x58 visible=1 title="Pick Position" tip="Pick Position" focusOrder=0 wantsFocus=1
-  child 17 label id="" at 341,152 61x15 visible=1 title="" tip="Pick Position" focusOrder=0 wantsFocus=0
+  child 16 knob id="Pick Position" at 342,173 59x58 visible=1 title="Pick Position" tip="Pick Position" focusOrder=0 wantsFocus=1
+  child 17 label id="" at 340,152 63x15 visible=1 title="" tip="Pick Position" focusOrder=0 wantsFocus=0
   child 18 knob id="Pick Hardness" at 339,265 65x58 visible=1 title="Pick Hardness" tip="Pick Hardness" focusOrder=0 wantsFocus=1
   child 19 label id="" at 337,244 69x15 visible=1 title="" tip="Pick Hardness" focusOrder=0 wantsFocus=0
   child 20 knob id="Body" at 95,173 56x58 visible=1 title="Body" tip="Body. How much the instrument's body resonance rings under the note" focusOrder=0 wantsFocus=1
   child 21 label id="" at 93,152 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 22 knob id="Stiffness" at 181,265 59x58 visible=1 title="Stiffness" tip="Stiffness" focusOrder=0 wantsFocus=1
-  child 23 label id="" at 179,244 63x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 22 knob id="Stiffness" at 180,265 60x58 visible=1 title="Stiffness" tip="Stiffness" focusOrder=0 wantsFocus=1
+  child 23 label id="" at 178,244 64x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 24 knob id="Release" at 265,265 56x58 visible=1 title="Release" tip="Release" focusOrder=0 wantsFocus=1
   child 25 label id="" at 263,244 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 knob id="Velocity Brightness" at 423,219 66x58 visible=1 title="Velocity Brightness" tip="Velocity Brightness" focusOrder=0 wantsFocus=1
-  child 27 label id="" at 421,198 70x15 visible=1 title="" tip="Velocity Brightness" focusOrder=0 wantsFocus=0
+  child 26 knob id="Velocity Brightness" at 423,219 65x58 visible=1 title="Velocity Brightness" tip="Velocity Brightness" focusOrder=0 wantsFocus=1
+  child 27 label id="" at 421,198 69x15 visible=1 title="" tip="Velocity Brightness" focusOrder=0 wantsFocus=0
   child 28 knob id="Level" at 504,221 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 29 label id="" at 504,203 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 30 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
