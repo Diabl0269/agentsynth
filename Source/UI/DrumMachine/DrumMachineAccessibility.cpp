@@ -122,6 +122,9 @@ public:
                                                         [](const auto& kv) { return kv.second.ids.size() > 1; })));
         into.setProperty("hits", rows.joinIntoString(";"));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
+        into.setProperty("focusRow", owner_.focus_.row);
+        into.setProperty("kickRow", owner_.rowOfPitch(36));
+        into.setProperty("focusStep", owner_.focus_.step);
         into.setProperty("focused", focusedNameIn(owner_)); // the Tab walk's stop, read as a screen reader names it
     }
 

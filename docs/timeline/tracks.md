@@ -168,6 +168,9 @@ automation lane header and a modulator row, which have no "..." button either.
 `onSelectRequested`. Double-click still renames; a plain click on the LABEL itself does not reach
 the row's own `mouseDown()`, but a click anywhere else on the row does.
 
+Cmd+Z of a track delete selects the returned track and puts the row focus on it (`selectReturnedTracks`) without moving
+keyboard focus; Cmd+Shift+Z deletes it again and the selection is pruned as usual.
+
 The four toggle buttons (`M`/`S`/`R`/`A`) opt OUT of taking focus for themselves
 (`setWantsKeyboardFocus(false)` plus `setMouseClickGrabsKeyboardFocus(false)`) — `juce::Button`
 opts IN by default, and without this a click on one of them would silently move real focus off the

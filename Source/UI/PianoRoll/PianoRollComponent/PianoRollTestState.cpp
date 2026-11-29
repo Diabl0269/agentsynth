@@ -19,10 +19,13 @@ public:
         setInterceptsMouseClicks(false, false);
         setAccessible(false);
     }
-    // `pixelsPerBeat` and `pixelsPerSemitone`: the roll's zoom on both axes.
+    // `pixelsPerBeat` and `pixelsPerSemitone`: the roll's zoom on both axes. `selectedNotes`: how many notes are
+    // selected; `focusedNote`: whether one note holds the focus.
     void addTestModeState(juce::DynamicObject& into) const override {
         into.setProperty("pixelsPerBeat", roll_.getPixelsPerBeat());
         into.setProperty("pixelsPerSemitone", roll_.getPixelsPerSemitone());
+        into.setProperty("selectedNotes", roll_.getSelectedNoteCount());
+        into.setProperty("focusedNote", roll_.getFocusedNote().isValid());
     }
 
 private:
