@@ -779,6 +779,21 @@ private:
 
     void prepareDeviceInputSnapshot(int numInputChannels, int blockSize);
 
+    // Message thread only: a device stop leaves the graph prepared until a start, suspend, shutdown or timer flush.
+    struct PreparedFormat {
+        bool valid = false;
+        double sampleRate = 0.0;
+        int blockSize = 0;
+        juce::BigInteger activeInputs;
+        juce::BigInteger activeOutputs;
+        bool matches(double rate, int block, const juce::BigInteger& inputs, const juce::BigInteger& outputs) const;
+    };
+    PreparedFormat preparedFormat_;
+    bool graphReleasePending_ = false;
+    int pendingReleaseTicks_ = 0;
+    static constexpr int kPendingReleaseTicks = 5;
+    void flushPendingGraphRelease(); // releases the graph now if a release is pending
+
     // Input-take state; see AudioEngineInputRecording.cpp. The channel map turns a device input number into its
     // index in the (packed, active-only) input snapshot, -1 when that input is off.
     synth::InputTakeRecorder inputRecorder_;
