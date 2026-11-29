@@ -11,6 +11,7 @@
 #include "CardBodyLayoutWalk.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeelFader.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -94,8 +95,8 @@ constexpr int kSyncButtonHeight = 16;
 constexpr int kSyncButtonPad = 6;  // beside the word, inside the button
 constexpr int kSyncCaptionPad = 6; // a caption's own side padding, as the caption box is sized to its words
 constexpr int kSyncCaptionGap = 2; // between the caption and its Sync button
-constexpr float kCaptionFontHeight = 13.0f;
-constexpr int kFaderCaptionPad = 5; // a vertical fader's caption keeps this much beside its words
+constexpr float kCaptionFontHeight = 15.0f;
+constexpr int kCaptionPad = 6; // a caption keeps this much beside its words (the label's 5 px border and a pixel more)
 
 struct LaneCell {
     Cell cell;
@@ -181,6 +182,21 @@ int laneCellWidth(Kind kind) {
     return 0;
 }
 
+// The room a horizontal fader leaves empty left of what it paints: its cap stands off its left end by the painter's
+// margin, and the cap's soft shadow reaches kCapShadowReach past it. The value box at the right end has no such room.
+constexpr int kCapShadowReach = 3;
+
+int horizontalFaderInkOffset(const juce::Component& fader) {
+    const auto metrics = synth::theme::fader::metricsFor(false, fader.getWidth(), fader.getHeight());
+    return synth::theme::fader::thumbRadiusFor(false, fader.getWidth(), fader.getHeight()) -
+           (int)std::floor(metrics.capW * 0.5f) + kCapShadowReach;
+}
+
+// The width of a caption's words as its label draws them: the Label default height (15 px) in the UI face the look and
+// feel resolves for it, the embedded one on every platform, measured without a component so the card-size estimate
+// and the live card agree.
+int captionWordsWidth(const CardBodyItem& item) { return Theme::uiTextWidth(item.captionText(), kCaptionFontHeight); }
+
 LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell) {
     LaneCell out;
     out.cell = cell;
@@ -197,19 +213,17 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell) {
     } else if (item != nullptr && item->keyField) {
         out.width = kKeyFieldWidth;
     }
-    if (CardBodyItem::isVerticalFader(cell.runKind) && !out.small &&
-        !out.pill) // a long caption (Threshold) widens a narrow fader
+    // Every caption is drawn at its full width: a cell is at least as wide as its widest member's words, so a long
+    // caption (Input Gain over a knob, Threshold over a fader) widens its cell instead of squeezing its glyphs.
+    if (!out.pill)
         for (int member : cellMembers(plan, cell))
-            out.width =
-                std::max(out.width, Theme::uiTextWidth(plan.items[(size_t)member].captionText(), kCaptionFontHeight) +
-                                        2 * kFaderCaptionPad);
+            out.width = std::max(out.width, captionWordsWidth(plan.items[(size_t)member]) + 2 * kCaptionPad);
     if (!out.small && !out.pill) {
         out.sync = syncButtonOf(plan, cell);
         if (out.sync >= 0) {
             for (int member : cellMembers(plan, cell))
-                out.captionWidth = std::max(
-                    out.captionWidth, Theme::uiTextWidth(plan.items[(size_t)member].captionText(), kCaptionFontHeight) +
-                                          2 * kSyncCaptionPad);
+                out.captionWidth =
+                    std::max(out.captionWidth, captionWordsWidth(plan.items[(size_t)member]) + 2 * kSyncCaptionPad);
             out.syncWidth =
                 Theme::uiTextWidth(plan.items[(size_t)out.sync].captionText(), Theme::kTogglePillFontHeight) +
                 2 * kSyncButtonPad;
@@ -405,12 +419,20 @@ void placeLaneCellBody(const CardBodyPlan& plan, juce::AudioProcessor& module, c
         // A stepper fills its lane cell, so it is as wide as the Choice it stacks with (Rate over Steps).
         if (cell.cell.runKind == Kind::Stepper && cell.cell.group < 0 && item->widget != nullptr)
             item->widget->setSize(cell.width, item->widget->getHeight());
+        // A horizontal fader's cap stands off its left end by a margin that its value box (flush right) has no match
+        // for, so its ink sits right of the cell's centre: half that margin back puts the ink on the centre.
+        if (cell.cell.runKind == Kind::FaderH && cell.cell.group < 0 && item->widget != nullptr)
+            item->widget->setTopLeftPosition(item->widget->getX() - horizontalFaderInkOffset(*item->widget) / 2,
+                                             item->widget->getY());
     }
 }
 
 void placeLaneCell(const CardBodyPlan& plan, juce::AudioProcessor& module, const LaneCell& cell, int x, int y,
                    const cardbody::BodyGeometry& g) {
     placeLaneCellBody(plan, module, cell, x, y, g);
+    for (int member : cellMembers(plan, cell.cell)) // the cell is as wide as the words, so they are never squeezed
+        if (auto* label = dynamic_cast<juce::Label*>(plan.items[(size_t)member].label))
+            label->setMinimumHorizontalScale(1.0f);
     if (cell.sync >= 0)
         placeCaptionSync(plan, cell, x, y);
 }

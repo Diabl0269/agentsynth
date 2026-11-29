@@ -132,7 +132,8 @@ TEST(FilterDynamicsDefaultLayout, TheFilterHasThePictureOnTopThenTheModeRowThenT
     EXPECT_EQ(band->getStart() - picture->getBottom(), synth::cardbody::kBlockGap)
         << "exactly one block gap from the picture to the mode row";
     const auto y = [&](const char* id) { return built.body->findWidget(id)->getY(); };
-    const auto x = [&](const char* id) { return built.body->findWidget(id)->getX(); };
+    // A cell is as wide as its caption, so stacked controls line up by their centres.
+    const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
     EXPECT_GE(y("cutoff"), band->getEnd());
 
     // Type on the left of the mode row, Poly and Show Scope at its right end.
@@ -288,7 +289,8 @@ TEST(FilterDynamicsDefaultLayout, TheCompressorShowsTheGainReductionViewThenAThr
     EXPECT_EQ(threshold->getSliderStyle(), juce::Slider::LinearVertical);
     EXPECT_GE(threshold->getY(), meter->getBottom());
     EXPECT_GE(threshold->getHeight(), synth::cardbody::kFaderVLongHeight - 24) << "it spans both rows of its lane";
-    const auto x = [&](const char* id) { return built.body->findWidget(id)->getX(); };
+    // A cell is as wide as its caption, so stacked controls line up by their centres.
+    const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
     const auto y = [&](const char* id) { return built.body->findWidget(id)->getY(); };
     EXPECT_LT(threshold->getRight(), x("ratio"));
     EXPECT_EQ(x("ratio"), x("knee"));
@@ -324,7 +326,8 @@ TEST(FilterDynamicsDefaultLayout, TheLimiterReadsAsMeterThenThresholdInputGainRe
     ASSERT_NE(threshold, nullptr);
     EXPECT_EQ(threshold->getSliderStyle(), juce::Slider::LinearVertical);
     EXPECT_LE(meter->getBottom(), threshold->getY());
-    const auto x = [&](const char* id) { return built.body->findWidget(id)->getX(); };
+    // A cell is as wide as its caption, so stacked controls line up by their centres.
+    const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
     const auto y = [&](const char* id) { return built.body->findWidget(id)->getY(); };
     EXPECT_LT(threshold->getRight(), x("inputGain"));
     EXPECT_LT(x("inputGain"), x("release"));
@@ -347,7 +350,8 @@ TEST(FilterDynamicsDefaultLayout, TheGateHasAThresholdKnobAsHeroThenRangeThenTim
     EXPECT_FALSE(built.body->hasMoreRow());
     const auto& plan = built.body->getPlan();
     EXPECT_EQ(plan.items[(size_t)plan.findParam("threshold")].kind, synth::CardBodyItem::Kind::KnobLarge);
-    const auto x = [&](const char* id) { return built.body->findWidget(id)->getX(); };
+    // A cell is as wide as its caption, so stacked controls line up by their centres.
+    const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
     const auto y = [&](const char* id) { return built.body->findWidget(id)->getY(); };
     EXPECT_LT(x("threshold"), x("range"));
     EXPECT_LT(x("range"), x("attack"));

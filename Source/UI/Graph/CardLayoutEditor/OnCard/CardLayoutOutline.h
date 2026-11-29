@@ -23,7 +23,7 @@ public:
      * step (kRowCellGap, kFooterRowGap), never a literal. */
     static constexpr int kCaptionClear = 4;
     /** The outline's corner radius. */
-    static constexpr float kCornerRadius = 5.0f;
+    static constexpr float kCornerRadius = 4.0f;
     /** The outline's stroke, drawn inside its rectangle. */
     static constexpr float kStroke = 1.0f;
     /** What the outline's rectangle reaches past a caption's words or a widget's ink: kCaptionClear of clear room
