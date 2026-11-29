@@ -777,72 +777,90 @@ TEST_F(GlobalLoopKey, ARebindMovesTheGlobalKey) {
 
 namespace {
 
-class MixerTopBarTabReach : public KeyboardReachFixture {};
-
-// The key travels as juce::ComponentPeer::handleKeyPress sends it: from the focused control up through its parents,
-// each one's key listeners before its own keyPressed, stopping at the panel.
-bool deliverToMixerTabWalk(synth::ui::EditorTabWalk& walk, juce::Component& panel, juce::Component& focused,
-                           const juce::KeyPress& key) {
-    for (auto* target = &focused; target != nullptr; target = target->getParentComponent()) {
-        if ((target == &panel || walk.isWatching(*target)) && walk.keyPressed(key, target))
-            return true;
-        if (target->keyPressed(key))
-            return true;
-        if (target == &panel)
-            return false;
+// The keyboard-reach shell, so the mixer panel holds real keyboard focus as it does in the app.
+class MixerTopBarTabReach : public synth::test::keyboard_sweep::KeyboardDesktopShell {
+protected:
+    void openMixer() {
+        mc_->simulateAddAudioTrackClick();
+        mc_->setMainViewForTest(Tab::Canvas);
+        mc_->ensureBottomDockOpen();
+        mc_->getBottomDock().setActiveTab(Tab::Mixer);
+        mc_->resized();
+        panel_ = &mc_->getBottomDock().getMixerPanel();
+        ASSERT_TRUE(synth::test::waitUntil(
+            [&] {
+                auto* column = panel_->getStripColumnForTest(0);
+                return panel_->isShowing() && column != nullptr && column->getHeight() > 200;
+            },
+            3000));
+        ASSERT_TRUE(synth::test::real_keys::takeFocus(*panel_))
+            << "this machine would not give the window the keyboard";
     }
-    return false;
-}
+    synth::ui::KeyRing& ring() { return panel_->getTopBarRingForTest(); }
+    synth::ui::MixerPanelComponent* panel_ = nullptr;
+};
 
 const juce::KeyPress kTabKey(juce::KeyPress::tabKey, juce::ModifierKeys::noModifiers, 0);
 const juce::KeyPress kShiftTabKey(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0);
+const juce::KeyPress kRightKey(juce::KeyPress::rightKey, juce::ModifierKeys::noModifiers, 0);
 
 } // namespace
 
-// Regression test for FRO2233: the mixer's toolbar strip (Inserts, Sends, EQ, Reset Meters, Add Bus) could not be
-// reached with Tab; only the top-bar ring's own key reached it.
-TEST_F(MixerTopBarTabReach, TabFromTheMixerWalksTheToolbarStripAndComesBackToThePanel) {
-    mc_->setMainViewForTest(Tab::Mixer);
-    mc_->resized();
-    auto& panel = mc_->getBottomDock().getMixerPanel();
-    auto& toolbar = panel.getToolbarForTest();
-    auto& walk = panel.getTabWalkForTest();
+// Regression test for FRO2464: Tab walked every top-bar button one by one; the top bar is one Tab stop now (the
+// painted ring), the arrows move inside it, the next Tab leaves for the next region, and Shift+Tab steps back.
+TEST_F(MixerTopBarTabReach, TabEntersTheTopBarOnceAndTheArrowsMoveInsideIt) {
+    ASSERT_NO_FATAL_FAILURE(openMixer());
+    auto& toolbar = panel_->getToolbarForTest();
 
-    juce::Component* focused = &panel;
-    std::vector<juce::Component*> landed;
-    walk.setFocusHooksForTest({[&] { return focused; },
-                               [&](juce::Component& to) {
-                                   focused = &to;
-                                   landed.push_back(&to);
-                               }});
+    ASSERT_FALSE(ring().isActive());
+    EXPECT_TRUE(panel_->keyPressed(kTabKey)) << "Tab on the root enters the top bar";
+    ASSERT_TRUE(ring().isActive());
+    const auto stops = ring().getStops();
+    ASSERT_GT(stops.size(), 4u);
+    EXPECT_EQ(ring().getRingedStop(), stops.front()) << "on the first stop";
+    EXPECT_TRUE(panel_->hasKeyboardFocus(false)) << "the root keeps the keyboard; the ring is painted";
 
-    for (int guard = 0; guard < 64; ++guard) {
-        ASSERT_TRUE(deliverToMixerTabWalk(walk, panel, *focused, kTabKey))
-            << "Tab was not claimed from " << focused->getTitle();
-        if (focused == &panel)
-            break;
+    // Right walks the toolbar's section toggles in reading order, then the rest of the bar.
+    std::vector<juce::Component*> walked{ring().getRingedStop()};
+    for (size_t i = 1; i < stops.size(); ++i) {
+        ASSERT_TRUE(panel_->keyPressed(kRightKey));
+        walked.push_back(ring().getRingedStop());
     }
-    ASSERT_EQ(focused, &panel) << "the walk comes back to the panel";
-    EXPECT_FALSE(deliverToMixerTabWalk(walk, panel, *focused, kTabKey))
-        << "the Tab after a full walk leaves for the region cycle";
-
-    std::vector<juce::Component*> forward(landed.begin(), landed.end() - 1);
+    EXPECT_EQ(walked, stops) << "the arrows reach every stop Tab used to walk, in the same order";
     for (const auto section :
          {synth::ui::MixerSection::Inserts, synth::ui::MixerSection::Sends, synth::ui::MixerSection::Eq})
-        EXPECT_NE(std::find(forward.begin(), forward.end(), &toolbar.getSectionToggle(section)), forward.end())
-            << "a section toggle Tab never reaches";
+        EXPECT_NE(std::find(stops.begin(), stops.end(), &toolbar.getSectionToggle(section)), stops.end());
     for (auto* button : {static_cast<juce::Component*>(&toolbar.getResetMetersButtonForTest()),
                          static_cast<juce::Component*>(&toolbar.getAddBusButtonForTest())})
-        EXPECT_NE(std::find(forward.begin(), forward.end(), button), forward.end()) << button->getName();
+        EXPECT_NE(std::find(stops.begin(), stops.end(), button), stops.end()) << button->getName();
 
-    landed.clear();
-    focused = &panel;
-    for (int guard = 0; guard < 64; ++guard) {
-        ASSERT_TRUE(deliverToMixerTabWalk(walk, panel, *focused, kShiftTabKey));
-        if (focused == &panel)
-            break;
-    }
-    std::vector<juce::Component*> backward(landed.begin(), landed.end() - 1);
-    std::reverse(backward.begin(), backward.end());
-    EXPECT_EQ(backward, forward) << "Shift+Tab walks the same stops backwards";
+    EXPECT_FALSE(panel_->keyPressed(kTabKey)) << "the second Tab is not the panel's: the region cycle moves on";
+    EXPECT_FALSE(ring().isActive()) << "and the ring is off, so the bar is one stop however many buttons it holds";
+}
+
+TEST_F(MixerTopBarTabReach, ShiftTabFromTheRingReturnsToTheRootAndFromTheRootLeavesBackwards) {
+    ASSERT_NO_FATAL_FAILURE(openMixer());
+    ASSERT_TRUE(panel_->keyPressed(kTabKey));
+    ASSERT_TRUE(ring().isActive());
+
+    EXPECT_TRUE(panel_->keyPressed(kShiftTabKey)) << "Shift+Tab from the ring is the panel's";
+    EXPECT_FALSE(ring().isActive());
+    EXPECT_TRUE(panel_->hasKeyboardFocus(false)) << "back on the panel root";
+
+    EXPECT_FALSE(panel_->keyPressed(kShiftTabKey)) << "Shift+Tab from the root leaves for the previous region";
+    EXPECT_FALSE(ring().isActive()) << "without entering the bar";
+}
+
+TEST_F(MixerTopBarTabReach, ATabInTheRealEventPathEntersTheBarThenLeavesTheMixer) {
+    ASSERT_NO_FATAL_FAILURE(openMixer());
+    using synth::test::real_keys::deliver;
+    EXPECT_TRUE(deliver(*panel_, kTabKey).handled);
+    EXPECT_TRUE(ring().isActive()) << "the first Tab, through the window's own dispatch, rings the bar";
+    EXPECT_TRUE(panel_->hasKeyboardFocus(false));
+
+    const auto second = deliver(*panel_, kTabKey);
+    EXPECT_FALSE(ring().isActive());
+    EXPECT_TRUE(second.handled) << "the region cycle took the second Tab";
+    EXPECT_NE(second.handledBy.getComponent(), panel_);
+    EXPECT_FALSE(panel_->hasKeyboardFocus(true)) << "focus is in the next region now";
 }
