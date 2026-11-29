@@ -55,8 +55,11 @@ class CardLayoutOnCardEditor final
     , private juce::AsyncUpdater
     , private juce::Timer {
 public:
-    /** The strip under the card that holds "+ Add control": the overlay reaches this far past the card. */
-    static constexpr int kAddStripHeight = 30;
+    /** The two rows under the card: "+ Add control" (kAddRowHeight), then the edit bar (kBarRowHeight). The overlay
+     *  reaches kAddStripHeight past the card, so the bar never sits over the card's title. */
+    static constexpr int kAddRowHeight = 30;
+    static constexpr int kBarRowHeight = 26;
+    static constexpr int kAddStripHeight = kAddRowHeight + kBarRowHeight;
     static constexpr int kTimeTempoWidth = 120;
 
     /** Opens an editor over node `nodeId`'s card and adds it to the card's parent; null when the card

@@ -24,3 +24,7 @@ A titled grid group whose last control left (moved or hidden) keeps its title ro
 one row of room under it, drawn in Edit Layout as a quiet dashed slot reading "Drop a control here"
 (`CardBodyPlan::Section::isEmptyTitled`, `getEmptySlotsForTest`); a control dropped there joins the group. A
 title no longer vanishes with its last control.
+
+A lane (the Filter's Motion lane, say) is the exemption: it is not a drop target, so it gets no "Drop a control here"
+slot. Its title and column stay when its last control leaves (checked in the app: Key Track hidden from Motion leaves
+the "Motion" title and an empty column), and the control comes back through **+ Add control** or a Cmd+Z.
