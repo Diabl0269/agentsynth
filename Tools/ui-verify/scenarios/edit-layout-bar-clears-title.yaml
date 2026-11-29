@@ -1,0 +1,53 @@
+# In Edit Layout the edit bar (Preset, Apply to, Cancel, Done) sits on its own row under the card and never covers the
+# card's title: the Filter's "Filter" shows whole in the header, in every theme.
+#
+# What a user does: opens Edit Layout on the Filter (fixture fro2396-lfo-filter.agsproj), reads the header, then switches
+# the theme (Settings, Appearance) to Neon, Warm and Daylight and reads it again. One still per theme.
+record: true
+save_project: FRO2428 bar clears title
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2396-lfo-filter.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2396-lfo-filter.agsproj"}
+  - wait: {}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: bar-clears-title-obsidian}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: bar-clears-title-neon, before_s: 6}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: bar-clears-title-warm, before_s: 6}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: bar-clears-title-daylight, before_s: 6}

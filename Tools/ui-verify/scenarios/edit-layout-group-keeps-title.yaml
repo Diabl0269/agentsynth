@@ -1,19 +1,20 @@
 # A group that lost its last control keeps its title and one row of room, drawn in Edit Layout as a dashed "Drop a
-# control here" slot. Check C, one still per theme.
+# control here" slot. The check names the Oscillator's Output group (Level and Pan), which has a title; one still per theme.
 #
-# What a user does: opens Edit Layout on the Filter (stored layout whose Modulation group is empty, fixture
-# fro1919-gap-opens.agsproj) and reads the Modulation group, then switches the theme (Settings, Appearance) to Neon,
-# Warm and Daylight.
+# What a user does: opens Edit Layout on the Oscillator (stored row layout, fixture edit-layout-rows.agsproj), drags Pan and
+# then Level, the Output group's last control, below the card to hide them, and reads the Output group: its title stays
+# and a dashed "Drop a control here" slot shows under it. Then switches the theme (Settings, Appearance) to Neon, Warm and
+# Daylight and reads it again.
 record: true
 save_project: FRO1919 group keeps title
 settings:
   themeId: obsidian
   themeMode: Dark
 steps:
-  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
-  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - copyFixture: {name: "edit-layout-rows.agsproj"}
+  - openProject: {path: "${SCRATCH}/edit-layout-rows.agsproj"}
   - wait: {}
-  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - click: {id: "card:Oscillator", x: 60, y: 10, button: right}
   - wait: {settleMs: 500}
   - key: {keys: down}
   - key: {keys: down}
@@ -22,7 +23,17 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 800}
-  - mark: {check: 1, name: themes-obsidian}
+  - mouseDown: {id: "layoutOutline:pan"}
+  - mouseMoveHeld: {id: window, x: 640, y: 700}
+  - mouseMoveHeld: {id: window, x: 640, y: 775}
+  - mouseUp: {id: window, x: 640, y: 775}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: "layoutOutline:level"}
+  - mouseMoveHeld: {id: window, x: 555, y: 700}
+  - mouseMoveHeld: {id: window, x: 555, y: 796}
+  - mouseUp: {id: window, x: 555, y: 796}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: group-keeps-title-obsidian}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -31,7 +42,7 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 800}
-  - mark: {check: 1, name: themes-neon, before_s: 6}
+  - mark: {check: 1, name: group-keeps-title-neon, before_s: 6}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -40,7 +51,7 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 800}
-  - mark: {check: 1, name: themes-warm, before_s: 6}
+  - mark: {check: 1, name: group-keeps-title-warm, before_s: 6}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -51,4 +62,4 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 800}
-  - mark: {check: 1, name: themes-daylight, before_s: 6}
+  - mark: {check: 1, name: group-keeps-title-daylight, before_s: 6}

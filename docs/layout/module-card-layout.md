@@ -547,8 +547,8 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   card draws now (the automatic layout written out as explicit items when the node has none), and Show
   as fader picks `faderV` ([module-card.md](module-card.md#hide-or-show-from-the-right-click-menu)).
 - **Edit Layout... (built): the card is the editor, and the only editor of a built-in card.** From a control's menu or the module menu (in the
-  block after Bypass Module), the card gets an accent outline and an edit bar in its header (**Preset**,
-  **Apply to**, **Cancel**, **Done**), and under the card a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
+  block after Bypass Module), the card gets an accent outline and an edit bar (**Preset**,
+  **Apply to**, **Cancel**, **Done**) on its own row at the bottom of the overlay, under the card and the "+ Add control" row (`CardLayoutOnCardEditor::kBarRowHeight`), so it never covers the card's title and every card behaves the same: the 254 px bar cannot sit beside the title on the 280 to 390 px cards (measured against the title's letters, the sweep in `CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther` fails any bar pixel within `kCaptionClear` of them, in every theme at 1x and 2x, also with a long custom title). Releasing a drag on that row hides the control, like the rest of the area below the card. Under the card is also a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
   that strip also holds a "Controls" switch with **Shared** and **Separate** segments, left of Add control
   (it shows only while the layout still has its stages) and rewrites the stages group at once,
   like any other edit of the session, so Cancel undoes it, and it is one undo step. The card's own Sync switch
