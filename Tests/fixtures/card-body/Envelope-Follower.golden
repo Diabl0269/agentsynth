@@ -8,8 +8,8 @@ type Envelope Follower size 280x336
   child 6 label id="" at 180,153 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 7 knob id="Release" at 182,266 56x58 visible=1 title="Release" tip="Release" focusOrder=0 wantsFocus=1
   child 8 label id="" at 180,245 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 9 knob id="Sensitivity" at 40,209 72x80 visible=1 title="Sensitivity" tip="Sensitivity" focusOrder=0 wantsFocus=1
-  child 10 label id="" at 40,188 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 9 knob id="Sensitivity" at 39,209 73x80 visible=1 title="Sensitivity" tip="Sensitivity" focusOrder=0 wantsFocus=1
+  child 10 label id="" at 39,188 73x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 11 component id="Detection" at 12,94 162x24 visible=1 title="Detection" tip="Detection" focusOrder=0 wantsFocus=1
   child 12 label id="" at 12,73 162x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 13 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
@@ -23,5 +23,5 @@ type Envelope Follower size 280x336
   in 0 10, 58
   in 1 193, 210
   in 2 193, 302
-  in 3 53, 262
+  in 3 52, 262
   out 0 270, 58

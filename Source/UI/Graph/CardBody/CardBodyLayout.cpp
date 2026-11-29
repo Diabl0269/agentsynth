@@ -12,6 +12,7 @@
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -642,9 +643,9 @@ void fitCaptionInsets(const CardBodyPlan& plan) {
         if (label == nullptr || item.section < 0 || plan.sections[(size_t)item.section].footer ||
             plan.sections[(size_t)item.section].row || plan.sections[(size_t)item.section].mode)
             continue;
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText(label->getLookAndFeel().getLabelFont(*label), label->getText(), 0.0f, 0.0f);
-        const float words = glyphs.getBoundingBox(0, -1, false).getWidth();
+        // The words in the UI face the label is drawn in (the embedded one on every platform), not the system font.
+        const float words =
+            (float)synth::theme::AppLookAndFeel::uiTextWidth(label->getText(), label->getFont().getHeight());
         // The words may squeeze to the label's least scale before they elide, so that is the width they need.
         const float scale = label->getMinimumHorizontalScale() > 0.0f
                                 ? label->getMinimumHorizontalScale()

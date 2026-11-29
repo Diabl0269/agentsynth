@@ -44,7 +44,9 @@ TEST(CaptionFitDefaultLayout, NoCaptionOnADefaultCardTruncates) {
             if (label == nullptr || !label->isVisible())
                 continue;
             const auto area = label->getBorderSize().subtractedFrom(label->getLocalBounds());
-            const float textWidth = juce::GlyphArrangement::getStringWidth(label->getFont(), label->getText());
+            // The face the label is drawn in: the embedded UI one, the same on every platform.
+            const float textWidth =
+                (float)synth::theme::AppLookAndFeel::uiTextWidth(label->getText(), label->getFont().getHeight());
             const float scale = label->getMinimumHorizontalScale() > 0.0f
                                     ? label->getMinimumHorizontalScale()
                                     : juce::Font::getDefaultMinimumHorizontalScaleFactor();
