@@ -244,6 +244,8 @@ TEST_F(AIChatComponentTest, BuildStreamsTheStepsCardThenAppliesTheEnvelopeAsTheS
     EXPECT_TRUE(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1).startsWith("Built \""))
         << "the bubble text moved on from the plan line to the built line";
     EXPECT_NE(rig.chat->getLastSongSessionForTesting()->detailsText, juce::String());
+    EXPECT_TRUE(rig.chat->getLastSongSessionForTesting()->detailsText.startsWith("Your request: "))
+        << "the built song's details open with the words it was asked with";
 }
 
 TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesCameBack) {

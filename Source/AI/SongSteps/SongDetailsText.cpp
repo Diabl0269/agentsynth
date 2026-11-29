@@ -178,4 +178,15 @@ juce::String buildSongDetailsText(const juce::var& envelope, const std::vector<P
     return lines.joinIntoString("\n");
 }
 
+juce::String songOriginText(const juce::String& prompt, const juce::String& melodyName, bool builtAroundMelody) {
+    juce::StringArray lines;
+    const auto words = prompt.trim().replaceCharacters("\r\n", "  ");
+    if (words.isNotEmpty())
+        lines.add("Your request: " +
+                  (words.length() > kMaxPromptChars ? words.substring(0, kMaxPromptChars) + "..." : words));
+    if (builtAroundMelody)
+        lines.add("Made from your melody \"" + melodyName + "\": its clip is still on the timeline, untouched.");
+    return lines.joinIntoString("\n");
+}
+
 } // namespace synth::songsteps

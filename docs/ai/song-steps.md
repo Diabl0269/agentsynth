@@ -95,7 +95,7 @@ the "expanded / collapsed" name are shared):
   ring that glides from block to block. The blocks wrap onto further rows; past 200 px the box scrolls vertically, so 30
   steps never run off the side or clip. Each block is a Tab stop (arrows move between them) with a name and a tooltip
   (what the step is and what it did).
-- **Details** (once built): the track-by-track text.
+- **Details** (once built): opens with `Your request: <the prompt>` (cut at 400 characters) and, when the plan says the server built around a given melody, `Made from your melody "<name>": its clip is still on the timeline, untouched.` (`songOriginText`; the build merges into the project, so the hum's audio clip and its melody clip are never removed), then the track-by-track text.
 
 **Colour by kind.** `stepKindColour` (`StepIcons.h`) gives each of the eleven step kinds one colour from the theme's own
 tokens (the cable category hues, the warning colour for Fix, the violet hue for Mix, the neutral ink for Plan), so it
