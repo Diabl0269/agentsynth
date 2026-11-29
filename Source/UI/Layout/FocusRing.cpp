@@ -80,7 +80,16 @@ juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth
     if (inset <= 0.0f)
         return fill;
     const auto stepped = fill.getIntersection(ringArea.reduced(inset));
-    return stepped.isEmpty() ? fill : stepped;
+    if (stepped.isEmpty())
+        return fill;
+    // The step may bite one side only (a chip near its button's edge): trim the other side by as much, so the fill
+    // stays centred on the glyph it frames.
+    const auto centre = fill.getCentre();
+    const float halfW = juce::jmin(centre.x - stepped.getX(), stepped.getRight() - centre.x);
+    const float halfH = juce::jmin(centre.y - stepped.getY(), stepped.getBottom() - centre.y);
+    if (halfW <= 0.0f || halfH <= 0.0f)
+        return stepped;
+    return fill.withSizeKeepingCentre(halfW * 2.0f, halfH * 2.0f);
 }
 
 void setFocusRingsShownForTest(bool shown) { focusRingsShownForTest() = shown; }

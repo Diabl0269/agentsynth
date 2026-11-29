@@ -47,7 +47,8 @@ float focusFillInset(const juce::Component& comp, const synth::theme::Theme& the
 // limited to `ringArea` less the inset above, scaled by `amount` (0..1, how far the control has eased to its lit look),
 // so the surface shows as a band between the fill and the ring. `fill` itself while the ring is not showing; the same
 // geometry as the stepped-in text buttons and toolbar chips (steppedInFill in AppLookAndFeelButtons.cpp). A rim the
-// control draws in the accent steps in with its fill.
+// control draws in the accent steps in with its fill. The stepped fill stays centred on `fill`: a step that bites one
+// side only (a chip near its button's edge) trims the opposite side by as much, so the glyph on it stays centred.
 juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth::theme::Theme& theme,
                                         juce::Rectangle<float> fill, juce::Rectangle<float> ringArea,
                                         float amount = 1.0f);

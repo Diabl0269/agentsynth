@@ -615,7 +615,7 @@ bus.
   with the toggle state; the tooltip says "Hide Sends" / "Show Sends" plus the current binding. With the
   mixer focused, **Ctrl+I / Ctrl+S / Ctrl+E** (Ctrl+Alt+letter on Windows/Linux) do the same, rebindable
   in the Mixer shortcut category ([shortcuts](../control/shortcuts.md#mixer)).
-- **Right: Reset Meters and Add Bus.** Inline `ToolbarButton`s too (violet and amber chips). "Reset Meters" calls
+- **Right: Reset Meters and Add Bus.** Inline `ToolbarButton`s too (violet and amber chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
   `resetAllMeterReadouts()`; "Add Bus" calls `createBus()` then `rebuild()`, so the new bus's column is there at once.
 - **Labels.** "Show button labels" applies here: off, each button is its icon chip alone (name in the tooltip, bar
   still 24 px, accessible names unchanged), live in a detached window too (`setToolbarLabelsShown`).

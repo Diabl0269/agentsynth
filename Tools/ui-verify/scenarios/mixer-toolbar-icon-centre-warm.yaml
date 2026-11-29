@@ -1,0 +1,50 @@
+# Feature: the icons in the mixer top bar's chips sit centred in their chip (Warm), lit and unlit, resting and with the
+# keyboard ring on. A lit chip steps in from the ring, and the step keeps the fill centred on its glyph.
+#
+# What a user does:
+#   1. Opens the bottom panel on the Mixer tab: Inserts, Sends and EQ are lit, each icon in the middle of its chip.
+#   2. Presses Tab to Inserts, Sends and EQ: the ring shows, the fill steps in evenly, the icon stays in the middle of it.
+#   3. Turns EQ, Sends and Inserts off with Return (the ring stays on each): the unlit chip holds its icon in the middle.
+record: true
+save_project: mixer-toolbar-icon-centre-warm
+settings:
+  themeId: warm
+  themeMode: Dark
+pop_check: {off: "the proof is where the icon sits in its chip, not a motion"}
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+j}                                      # the bottom panel
+  - wait: {settleMs: 600}
+  - click: {id: Mixer}                                      # the Mixer tab
+  - wait: {settleMs: 600}
+  - expect: {id: Inserts, showing: true}
+  - expect: {id: Sends, showing: true}
+  - expect: {id: EQ, showing: true}
+  - mark: {check: 1, name: warm-resting-lit}
+  - key: {keys: tab, target: mixerPanel}                    # the first stop of the toolbar strip
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: Inserts, hasFocus: true}
+  - mark: {check: 2, name: warm-inserts-lit-ring}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: Sends, hasFocus: true}
+  - mark: {check: 2, name: warm-sends-lit-ring}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: EQ, hasFocus: true}
+  - mark: {check: 2, name: warm-eq-lit-ring}
+  - key: {keys: return}                                     # EQ off
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: warm-eq-unlit-ring}
+  - key: {keys: shift+tab}
+  - key: {keys: return}                                     # Sends off
+  - wait: {settleMs: 400}
+  - expect: {id: Sends, hasFocus: true}
+  - mark: {check: 3, name: warm-sends-unlit-ring}
+  - key: {keys: shift+tab}
+  - key: {keys: return}                                     # Inserts off
+  - wait: {settleMs: 400}
+  - expect: {id: Inserts, hasFocus: true}
+  - mark: {check: 3, name: warm-inserts-unlit-ring}
