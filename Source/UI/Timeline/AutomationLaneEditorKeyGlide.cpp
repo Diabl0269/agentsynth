@@ -172,7 +172,8 @@ bool AutomationLaneEditor::keyStateChanged(bool) {
 }
 
 // The line is drawn through the gliding dots: each point moves by its dot's offset (the key the dots are drawn with,
-// see paintHandles) and the kernel evaluates the moved points, so the line meets every dot and keeps its tensions.
+// see paintHandles) and the kernel evaluates the moved points, so the line meets every dot; a restored tension eases
+// on the same clock (tensionTween_, by the point's resting key).
 std::vector<LaneBreakpoint> AutomationLaneEditor::tweenedPoints(const std::vector<LaneBreakpoint>& points) const {
     std::map<double, double> keyBeat; // a point's beat -> the beat whose key holds its offset
     if (dragMode_ == DragMode::MoveHandle) {
@@ -188,6 +189,7 @@ std::vector<LaneBreakpoint> AutomationLaneEditor::tweenedPoints(const std::vecto
     }
     std::vector<LaneBreakpoint> drawn = points;
     for (auto& point : drawn) {
+        point.tension += tensionTween_.offsetFor(lane_key::tweenKey(point.beat)).x;
         const auto found = keyBeat.find(point.beat);
         const auto offset =
             pointTween_.offsetFor(lane_key::tweenKey(found != keyBeat.end() ? found->second : point.beat));
