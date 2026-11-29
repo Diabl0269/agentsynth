@@ -9,6 +9,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
+#include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
 #include "UI/Layout/ScrollTween.h"
@@ -109,6 +110,8 @@ public:
     /** Called on every document change: follows the clip's notes, rows and settings; closes itself if the clip is gone.
      */
     void refreshFromDoc();
+    /** The first step (row, then column) of the hits an undo or redo brought back since the last refresh. */
+    std::optional<Cell> firstReturnedHit(const synth::Clip& clip) const;
 
     /** Fired when the grid asks to close (Escape, or its clip disappearing), not by closeGrid(). */
     std::function<void()> onCloseRequested;
@@ -603,6 +606,7 @@ private:
     std::unordered_map<drumgrid::CellKey, double>
         changed_;                            ///< cells a pattern change touched, by the time they were marked
     std::vector<synth::MidiNote> seenNotes_; ///< the clip's notes at the last refresh
+    RestoreWatch restoreWatch_;              ///< tells a refresh inside or after an undo or redo
     bool ownEditPending_ = false;            ///< the next refresh follows this grid's own click or stroke
     double staggerTailMs_ = 0.0;
     bool staggerNext_ = false;

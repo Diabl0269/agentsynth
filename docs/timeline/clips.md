@@ -95,7 +95,7 @@ marquees or double-click-authors. Switching away from Select disables all of it;
 | Double-click a clip | Opens the piano roll on it (`onClipDoubleClicked` → `TimelinePanelComponent::openPianoRoll`) |
 | Double-click empty lane space | Authors content on the row under the pointer — see **Adding content** |
 | Drop audio files from the OS | Imports the first readable one onto the audio row under the cursor — see **Adding content** |
-| Delete / Backspace | Deletes every selected clip as ONE undo step; returns `false` (key falls through) when the selection is empty |
+| Delete / Backspace | Deletes every selected clip as ONE undo step; returns `false` (key falls through) when the selection is empty. Cmd+Z brings them back **selected** (and the keyboard clip on the one the delete took from keyboard mode), the view following the first; Cmd+Shift+Z deletes them again and leaves nothing selected |
 | Escape | Mid-drag (move, edge resize, stretch, marquee, range, draw): abandons the drag (`cancelDrag`): the document, preview and undo history are as before the press, the release commits nothing, and the selection is untouched (a marquee puts back the selection it replaced; a range returns to the previous range). Otherwise clears the selection; returns `false` when it is already empty |
 | P | **Loop the selection** — see **Loop the selection** below |
 

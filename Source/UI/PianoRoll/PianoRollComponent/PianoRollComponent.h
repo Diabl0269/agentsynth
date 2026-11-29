@@ -4,6 +4,7 @@
 #include "PianoRollTypes.h"
 #include "Timeline/ClipKey.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/PianoRoll/NoteColour.h"
@@ -149,6 +150,7 @@ public:
     // when nothing, or more than one note, is selected. It is outlined with the accent focus ring
     // while the roll holds keyboard focus.
     synth::NoteId getFocusedNote() const noexcept;
+    int getSelectedNoteCount() const noexcept { return selection_.size(); }
     // What a screen reader says for the grid: the focused note ("C4, bar 2 beat 1, length 1/8,
     // velocity 100"), else the clip's name and note count. Empty while no clip is open.
     juce::String getAccessibilityValueText() const;
@@ -711,6 +713,8 @@ private:
     bool zoomScrollInverted_ = false;
     synth::ClipId clipId_;
     NoteSelectionModel selection_;
+    RestoreWatch restoreWatch_;             ///< tells a refresh inside or after an undo or redo
+    std::vector<synth::NoteId> knownNotes_; ///< the open clip's note ids at the last refresh
 
     // The continuous vertical scroll anchor: the FRACTIONAL index into visiblePitches_ of the row
     // whose top edge sits at y == canvasTop() — see PianoRollComponent.cpp's coordinate-system

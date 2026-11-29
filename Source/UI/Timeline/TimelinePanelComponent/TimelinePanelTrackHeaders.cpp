@@ -460,6 +460,7 @@ void TimelinePanelComponent::syncTrackHeaders() {
         previous.emplace(header->getTrackId().value, std::move(header));
     }
     focusedTrackIndex_ = -1;
+    std::vector<synth::TrackId> returnedTracks; // rows an undo or redo brought back
     // A drag's OWN commit (commitTrackDrag) sets committingTrackDrag_ and finishes the gesture
     // itself after this rebuild. Any OTHER rebuild (an AI patch apply, an undo) landing mid-drag
     // would orphan the lifted row and the animator against rows that no longer exist, and nothing
@@ -477,6 +478,8 @@ void TimelinePanelComponent::syncTrackHeaders() {
             header = trackHeaderList_.headers.add(new TimelineTrackHeaderComponent(*doc_, track.id, trackHeaderHost_));
             wireTrackHeader(*header);
             ++trackHeadersBuilt_;
+            if (trackSetRestored_)
+                returnedTracks.push_back(track.id);
         }
         if (track.id == previouslyFocusedTrackId)
             focusedTrackIndex_ = trackHeaderList_.headers.size() - 1;
@@ -491,6 +494,15 @@ void TimelinePanelComponent::syncTrackHeaders() {
     }
     layoutTrackHeaders();
     glideTrackRowsFrom(reorderedRows);
+    // An undo that returns tracks selects them and puts the row focus (the keys' cursor) on the first, without taking
+    // the keyboard away from wherever it is; a redo that deletes returns none, and the selection pruning above stands.
+    if (!returnedTracks.empty()) {
+        focusTrackKeepingSelection(returnedTracks.front());
+        trackSelection_->selectAll(returnedTracks);
+        applyTrackSelectionToHeaders();
+        if (juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
+            ensureTrackVisible(focusedTrackIndex_);
+    }
 }
 
 // The callbacks a new row needs; a kept row already has them.
