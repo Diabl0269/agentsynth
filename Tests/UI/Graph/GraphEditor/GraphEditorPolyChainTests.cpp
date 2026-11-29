@@ -195,10 +195,10 @@ Instrument buildRoomyInstrument(ChainRig& rig) {
     auto i = buildInstrument(rig);
     put(rig, i.source, 400, 100);
     put(rig, i.osc, 720, 100);
-    put(rig, i.filter, 1100, 100);
+    put(rig, i.filter, 1160, 100);
     put(rig, i.adsr, 720, 900); // cards are tall: nothing overlaps another before the click
-    put(rig, i.vca, 1500, 100);
-    put(rig, i.out, 1900, 100);
+    put(rig, i.vca, 1600, 100);
+    put(rig, i.out, 2000, 100);
     rig.editor.updateComponents();
     return i;
 }
