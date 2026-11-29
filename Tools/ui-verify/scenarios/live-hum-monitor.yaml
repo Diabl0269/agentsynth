@@ -8,6 +8,7 @@
 # Proof marks: 1 voice-follows (hum playing, the synth following), 2 snap-to-key (right after the click), 3 key-suggestion
 # (right after the suggestion appears).
 record: true
+motion: true
 save_project: live hum monitor
 steps:
   - click: {id: New empty project}
@@ -67,8 +68,10 @@ steps:
   - expect: {id: timelineTransportSongKey, text: No key, within_ms: 2000}
   - expect: {id: voiceKeyCaption, showing: true, within_ms: 2000}
   - expect: {id: voiceKeySuggestion, showing: true, within_ms: 4000}
+  - expect: {id: voiceKeySuggestion, text: Use C Major}
   - mark: {check: 3, name: key-suggestion}
   - wait: {settleMs: 800}
   - click: {id: voiceKeySuggestion}
+  - expect: {id: timelineTransportSongKey, text: C Major, within_ms: 2000}
   - wait: {settleMs: 600}
   - testInput: {stop: true}
