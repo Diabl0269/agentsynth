@@ -7,6 +7,7 @@
 // clip-relative in the document, so every cell maps through clip->startBeat.
 
 #include "DrumMachineComponent.h"
+#include "AppUndoManager.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/EditorTabWalk.h"
 
@@ -168,6 +169,7 @@ void DrumMachineComponent::openClip(synth::ClipId id) {
     syncLanes(false);
     rebuildCells(false); // the first build is the baseline: nothing grows in on open
     seenNotes_ = c->notes;
+    restoreWatch_ = RestoreWatch(undoManager_ != nullptr ? undoManager_->getRestoreSerial() : 0);
     ownEditPending_ = false;
     syncRowLengths(false);
     focus_ = {0, 0};
@@ -234,6 +236,10 @@ void DrumMachineComponent::refreshFromDoc() {
         startClipPreview(); // the clip moved or was resized: loop its new range
     }
     syncLanes(true);
+    const bool restored =
+        undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
+    const auto returned =
+        restored ? firstReturnedHit(*c) : std::nullopt; // before outlinePatternChange moves seenNotes_
     const bool sameGrid = std::abs(cellsStepBeats_ - getStepBeats()) < 1.0e-12;
     rebuildCells();
     outlinePatternChange(c->notes);
@@ -244,10 +250,33 @@ void DrumMachineComponent::refreshFromDoc() {
     const int steps = getStepCount();
     focus_.step = juce::jlimit(0, std::max(0, steps - 1), focus_.step);
     layoutRows();
+    if (returned) // an undo put a hit back: the keys stand on it, as the lane's cursor stands on a returned dot
+        setFocusCell(*returned);
     refreshGroove();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
+}
+
+// Undo and redo hand focus to the first hit they bring back (a redo that deletes returns none, so focus stays put).
+std::optional<DrumMachineComponent::Cell> DrumMachineComponent::firstReturnedHit(const synth::Clip& clip) const {
+    std::vector<synth::NoteId> before;
+    before.reserve(seenNotes_.size());
+    for (const auto& note : seenNotes_)
+        before.push_back(note.id);
+    const double stepBeats = getStepBeats();
+    std::optional<Cell> first;
+    for (const auto& note : clip.notes) {
+        if (std::find(before.begin(), before.end(), note.id) != before.end())
+            continue;
+        const int row = rowOfPitch(note.pitch);
+        if (row < 0)
+            continue;
+        const Cell cell{row, drumgrid::cellOf(note.startBeat, stepBeats)};
+        if (!first || cell.row < first->row || (cell.row == first->row && cell.step < first->step))
+            first = cell;
+    }
+    return first;
 }
 
 //==============================================================================

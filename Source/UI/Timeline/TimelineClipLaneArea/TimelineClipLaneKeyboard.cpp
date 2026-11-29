@@ -82,8 +82,26 @@ void TimelineClipLaneArea::setKeyboardClip(synth::ClipId id) {
         return;
     }
     keyboardClip_ = id;
+    lostKeyboardClip_ = {};
     selection_.setSelection({id});
     publishKeyboardClip();
+}
+
+// After a restore: selects the clips it returned; an undo that returns the clip a delete took from keyboard mode puts
+// the keyboard cursor back on it, so Left/Right and Return act on it at once.
+void TimelineClipLaneArea::selectReturnedClips(const std::vector<synth::ClipId>& returned) {
+    if (returned.empty())
+        return;
+    const auto stood = std::find(returned.begin(), returned.end(), lostKeyboardClip_);
+    if (stood != returned.end()) {
+        setKeyboardClip(*stood);
+        selection_.setSelection(returned);
+        return;
+    }
+    selection_.setSelection(returned);
+    if (const auto* clip = doc_ != nullptr ? doc_->getClip(returned.front()) : nullptr)
+        scrollClipIntoView(*clip);
+    repaint();
 }
 
 // A description is announced only when it differs from the last one handed out, so an unrelated
@@ -92,6 +110,7 @@ void TimelineClipLaneArea::refreshKeyboardClip() {
     if (!keyboardClip_.isValid())
         return;
     if (!getKeyboardClip().isValid()) {
+        lostKeyboardClip_ = keyboardClip_;
         keyboardClip_ = {};
         announcedKeyboardText_ = {};
         return;

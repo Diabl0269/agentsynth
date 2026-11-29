@@ -686,6 +686,7 @@ private:
     std::optional<ClipHit> hitTestClip(juce::Point<int> pos) const;
     std::vector<std::pair<synth::ClipId, juce::Rectangle<int>>> collectClipRects() const;
     void glideRestoredClips();
+    void selectReturnedClips(const std::vector<synth::ClipId>& returned);
     void paintClipGhosts(juce::Graphics& g, const TimelineRowLayout& layout);
     juce::Rectangle<int> drawnClipRect(synth::ClipId id, juce::Rectangle<int> resting) const;
     // The x a note's resting `restingX` is drawn at while the clip glides from its old place (RestoreGlide.cpp).
@@ -945,7 +946,7 @@ private:
     void cancelDrawGesture();
 
     // ---- Keyboard clip mode ----
-    synth::ClipId keyboardClip_;
+    synth::ClipId keyboardClip_, lostKeyboardClip_; // the latter: the keyboard clip a delete took
     juce::String announcedKeyboardText_;
 
     // ---- Inline rename ----
