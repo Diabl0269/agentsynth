@@ -45,7 +45,7 @@ steps:
   - wait: {}
   - drag: {from: "card:Oscillator > Audio output", to: "card:Filter > Audio input"}
   - wait: {}
-  - click: {id: window, x: 560, y: 537}                        # the Filter Type combo (its label shares the title)
+  - click: {id: "card:Filter", x: 110, y: 238}                 # the Filter Type combo (no id: its label shares the title), in the card's own coordinates
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -70,7 +70,7 @@ steps:
   - audioPump: {note: 69, down: true}
   - expect: {id: "card:Filter", filterSpectrumAtFloor: false, within_ms: 4000}
   - wait: {settleMs: 600}
-  - glide: {name: osc-mute, frames: 16, crop: {x: 488, y: 795, w: 144, h: 80}, do: {click: {id: "card:Oscillator > Mute"}}}
+  - glide: {name: osc-mute, frames: 16, crop: {x: 566, y: 610, w: 258, h: 64}, do: {click: {id: "card:Oscillator > Mute"}}}
   - expect: {id: "card:Filter", filterSpectrumAtFloor: true, within_ms: 3000}
   - mark: {check: 1, name: osc-mute-sinks}
   - audioPump: {note: 69, down: false}
