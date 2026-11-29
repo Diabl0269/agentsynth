@@ -348,7 +348,14 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         data.text = "Built \"" + session->reply.plan.title + "\".";
         data.responseMs = elapsed;
         data.planJson = juce::JSON::toString(outcome.done.envelope);
-        session->detailsText = songsteps::buildSongDetailsText(outcome.done.envelope, session->reply.plan.sections);
+        session->detailsText = songsteps::songOriginText(session->requestText, session->sentMelodyName,
+                                                         session->reply.plan.melodyTrack.isNotEmpty());
+        {
+            const auto built = songsteps::buildSongDetailsText(outcome.done.envelope, session->reply.plan.sections);
+            if (session->detailsText.isNotEmpty() && built.isNotEmpty())
+                session->detailsText += "\n";
+            session->detailsText += built;
+        }
         data.planOk = true;
         data.planApplied = true;
         data.planPreviewLines = outcome.edit.previewLines;
@@ -492,7 +499,8 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     session->phase = SongSession::Phase::built;
     session->buildEndMs = session->buildStartMs + 52000;
     session->detailsText =
-        "Drums: a kit with a two-step pattern in every section.\nBass: a sub line that follows the chords.\n"
+        songsteps::songOriginText(session->requestText, session->sentMelodyName, reply.plan.melodyTrack.isNotEmpty()) +
+        "\nDrums: a kit with a two-step pattern in every section.\nBass: a sub line that follows the chords.\n"
         "Lead: a bright synth that enters in the first drop.";
     auto& data = messages.back();
     data.text = "Built \"" + reply.plan.title + "\".";
