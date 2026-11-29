@@ -1,12 +1,21 @@
 #pragma once
 
+#include "Music/MusicalScale.h"
 #include "Timeline/TrackAudioInput.h"
+#include <optional>
 
 // TrackAudioInputSurface.h (docs/timeline/tracks.md#the-input-row): what the routing pane's audio Input row needs
 // from the app -- the inputs on offer, their levels, turning them on and the Audio settings. Reached through ONE
 // accessor on TrackHeaderHost (getAudioInputSurface(), null by default), like TrackChannelLinkSurface, so the host
 // interface does not grow a method per input feature. MainComponent answers it from its AudioEngine.
 namespace synth::ui {
+
+/** What a voice track's live monitor is doing now, for the pane's key suggestion and test mode. */
+struct VoiceMonitorInfo {
+    int pitch = -1;                                  // the sounding MIDI note, -1 for none
+    int noteOns = 0;                                 // note-ons sent since the track began following its voice
+    std::optional<synth::MusicalScale> suggestedKey; // the key the hummed notes best fit, once enough were sung
+};
 
 struct TrackAudioInputSurface {
     virtual ~TrackAudioInputSurface() = default;
@@ -26,6 +35,18 @@ struct TrackAudioInputSurface {
         juce::ignoreUnused(id);
         return true;
     }
+    /** Voice tracks (MIDI tracks with a device input): the live monitor's state for `id`. Cheap; a surface without a
+     *  monitor answers "silent, no suggestion". */
+    virtual VoiceMonitorInfo getVoiceMonitorInfo(synth::TrackId id) {
+        juce::ignoreUnused(id);
+        return {};
+    }
+    /** Forgets the notes `id`'s key suggestion was built from. */
+    virtual void clearVoiceKeyWeights(synth::TrackId id) { juce::ignoreUnused(id); }
+    /** The song key now (nullopt = No key), and a way to set it: the same undoable path the transport bar's Key field
+     *  uses (the transport records the change as one undo step). */
+    virtual std::optional<synth::MusicalScale> getSongKey() { return std::nullopt; }
+    virtual void setSongKey(const std::optional<synth::MusicalScale>& key) { juce::ignoreUnused(key); }
 };
 
 } // namespace synth::ui

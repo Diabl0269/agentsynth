@@ -43,6 +43,15 @@ struct FakeInputs : synth::ui::TrackAudioInputSurface {
     float readInputPeak(int) override { return peak; }
     void enableDeviceInputs() override { ++enableCalls; }
     void openAudioSettings() override { ++settingsCalls; }
+
+    // The voice monitor and the song key, as the engine and the transport would answer them.
+    synth::ui::VoiceMonitorInfo voice;
+    std::optional<synth::MusicalScale> songKey;
+    int clearCalls = 0;
+    synth::ui::VoiceMonitorInfo getVoiceMonitorInfo(synth::TrackId) override { return voice; }
+    void clearVoiceKeyWeights(synth::TrackId) override { ++clearCalls; }
+    std::optional<synth::MusicalScale> getSongKey() override { return songKey; }
+    void setSongKey(const std::optional<synth::MusicalScale>& key) override { songKey = key; }
 };
 
 class AudioStubHost : public TrackHeaderHost {
@@ -358,4 +367,132 @@ TEST(TimelineRoutingPaneAudioInputTest, InputAndMonitorAreKeyboardStopsInVisualO
     EXPECT_EQ(input, canvas + 1);
     EXPECT_EQ(monitor, input + 1);
     EXPECT_GT(pane.getMonitorSwitchForTest().getY(), pane.getAudioInputButtonForTest().getBottom());
+}
+
+// ---- Voice in: a MIDI track's input row, Notes switch and key suggestion ----------------------------------------
+
+namespace {
+synth::MusicalScale dDorian() {
+    synth::MusicalScale scale;
+    scale.rootPitchClass = 2;
+    scale.mask = 0xAD6; // Dorian
+    scale.name = "Dorian";
+    return scale;
+}
+
+synth::TrackId voiceTrack(AudioPanel& f) {
+    const auto id = f.doc.addTrack(TrackKind::Midi, "Hum");
+    f.doc.setTrackAudioInput(id, device(0, 1, "Scarlett 4i4"));
+    f.select(0);
+    return id;
+}
+} // namespace
+
+TEST(TimelineRoutingPaneVoiceTest, AMidiTrackShowsVoiceInWithoutWholeMixOrTracks) {
+    AudioPanel f;
+    f.doc.addTrack(TrackKind::Midi, "Lead");
+    f.doc.addTrack(TrackKind::Audio, "Vox");
+    f.select(0);
+    auto& pane = f.pane();
+    EXPECT_TRUE(pane.isAudioInputShownForTest());
+    EXPECT_EQ(pane.getInputHeadingForTest(), "Voice in");
+    EXPECT_EQ(pane.getAudioInputButtonForTest().getTitle(), "Voice in, No input");
+    EXPECT_FALSE(pane.getAudioInputButtonForTest().getTooltip().startsWithIgnoreCase("Voice in"));
+    EXPECT_TRUE(pane.getMonitorSwitchForTest().isVisible());
+
+    const auto texts = textsOf(openMenu(pane));
+    EXPECT_NE(std::find(texts.begin(), texts.end(), "In 1"), texts.end());
+    EXPECT_EQ(std::find(texts.begin(), texts.end(), "Whole mix"), texts.end());
+    for (const auto& text : texts)
+        EXPECT_FALSE(text.startsWith("Another track")) << text;
+
+    pane.applyAudioInputChoice(AudioInputMenuIds::kWholeMix);
+    pane.applyAudioInputChoice(AudioInputMenuIds::kFirstTrack);
+    EXPECT_EQ(f.doc.getTrack(f.doc.getTracks()[0].id)->audioInput.kind, synth::AudioInputChoice::Kind::None);
+
+    f.select(1);
+    EXPECT_EQ(pane.getInputHeadingForTest(), "Input") << "the Audio track keeps its caption";
+}
+
+TEST(TimelineRoutingPaneVoiceTest, TheNotesSwitchShowsOnlyWithAVoiceInputAndFlipsSnapInOneUndoStep) {
+    AudioPanel f;
+    const auto id = f.doc.addTrack(TrackKind::Midi, "Hum");
+    f.select(0);
+    auto& pane = f.pane();
+    EXPECT_FALSE(pane.getVoiceNotesSwitchForTest().isVisible()) << "no voice input, no Notes row";
+
+    pane.applyAudioInputChoice(AudioInputMenuIds::kFirstMono);
+    ASSERT_TRUE(f.doc.getTrack(id)->hasVoiceInput());
+    auto& notes = pane.getVoiceNotesSwitchForTest();
+    ASSERT_TRUE(notes.isVisible());
+    EXPECT_EQ(notes.getSelectedIndex(), 0);
+    EXPECT_EQ(notes.getTitle(), "Notes");
+    EXPECT_TRUE(notes.getTooltip().isNotEmpty());
+    EXPECT_EQ(notes.getComponentID(), "voiceNotesSwitch");
+
+    const auto plain = [](int code) { return juce::KeyPress(code, juce::ModifierKeys::noModifiers, 0); };
+    EXPECT_TRUE(notes.keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_TRUE(f.doc.getTrack(id)->voiceSnapToKey);
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_FALSE(f.doc.getTrack(id)->voiceSnapToKey);
+    EXPECT_EQ(notes.getSelectedIndex(), 0) << "the switch follows undo";
+    EXPECT_TRUE(f.doc.getTrack(id)->hasVoiceInput()) << "one undo step undid only the snap";
+
+    pane.applyAudioInputChoice(AudioInputMenuIds::kNoInput);
+    pane.refresh();
+    EXPECT_FALSE(f.doc.getTrack(id)->hasVoiceInput());
+    pane.applyVoiceNotesChoice(1);
+    EXPECT_FALSE(f.doc.getTrack(id)->voiceSnapToKey) << "no voice input: nothing to snap";
+}
+
+TEST(TimelineRoutingPaneVoiceTest, TheCaptionAndSuggestionShowOnlyWhileSnappingWithNoSongKey) {
+    AudioPanel f;
+    const auto id = voiceTrack(f);
+    auto& pane = f.pane();
+    auto& caption = pane.getVoiceKeyCaptionForTest();
+    auto& use = pane.getVoiceKeySuggestionForTest();
+    EXPECT_FALSE(caption.isVisible()) << "As sung needs no key";
+
+    pane.applyVoiceNotesChoice(1);
+    ASSERT_TRUE(f.doc.getTrack(id)->voiceSnapToKey);
+    EXPECT_TRUE(caption.isVisible());
+    EXPECT_EQ(caption.getText(), "No song key - playing as sung");
+    EXPECT_FALSE(use.isVisible()) << "nothing hummed yet, so no key to suggest";
+
+    f.host.inputs.voice.suggestedKey = dDorian();
+    pane.tickMeter();
+    ASSERT_TRUE(use.isVisible());
+    EXPECT_EQ(use.getButtonText(), "Use D Dorian");
+    EXPECT_FALSE(use.getTooltip().startsWith("Use D Dorian"));
+    EXPECT_EQ(use.getComponentID(), "voiceKeySuggestion");
+    EXPECT_EQ(caption.getComponentID(), "voiceKeyCaption");
+
+    const auto centre = use.getLocalBounds().getCentre().toFloat();
+    static_cast<juce::Component&>(use).mouseDown(makeClickEvent(use, centre));
+    static_cast<juce::Component&>(use).mouseUp(makeClickEvent(use, centre));
+    ASSERT_TRUE(f.host.inputs.songKey.has_value());
+    EXPECT_EQ(f.host.inputs.songKey->rootPitchClass, 2);
+    EXPECT_EQ(f.host.inputs.clearCalls, 1) << "the notes the suggestion came from are forgotten";
+    EXPECT_FALSE(caption.isVisible()) << "with a key set the notes snap, and nothing is left to say";
+    EXPECT_FALSE(use.isVisible());
+
+    f.host.inputs.songKey.reset(); // undo of the key set (the transport restores it)
+    pane.tickMeter();
+    EXPECT_TRUE(caption.isVisible());
+}
+
+TEST(TimelineRoutingPaneVoiceTest, KeyboardReachesTheNotesSwitchAfterMonitor) {
+    AudioPanel f;
+    voiceTrack(f);
+    auto& pane = f.pane();
+    const auto stops = synth::ui::focusableDescendants(pane);
+    const auto at = [&](juce::Component* c) { return std::find(stops.begin(), stops.end(), c) - stops.begin(); };
+    const auto monitor = at(&pane.getMonitorSwitchForTest());
+    const auto notes = at(&pane.getVoiceNotesSwitchForTest());
+    ASSERT_LT(notes, (long)stops.size());
+    EXPECT_EQ(notes, monitor + 1);
+    pane_walk::expectEveryControlReachedByDownAndUp(pane.getPaneKeysForTest(), pane);
+    for (const auto& gap : synth::test::auditAccessibility(pane))
+        ADD_FAILURE() << (gap.kind == synth::test::Gap::Kind::MissingName ? "missing name " : "missing tooltip ")
+                      << gap.path;
 }

@@ -13,6 +13,7 @@
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 // TimelineRoutingPane.h (docs/timeline/tracks.md#routing-from-the-side-pane, docs/layout/side-pane.md): the Timeline
@@ -23,7 +24,8 @@
 // A view: it reads the TimelineDoc and the TrackHeaderHost, owns no document state and edits only through host calls
 // (bindTrackTo, createAndBindTrackInNode, setMidiDestinationConnected, selectNodeInGraph, revealChannelForTrack,
 // performTrackEdit), each one undoable there. It has no timer: the panel calls setTrack()/refresh() on selection,
-// document and graph changes and tickMeter() from its existing 15 Hz tick.
+// document and graph changes and tickMeter() from its existing 15 Hz tick (which also polls a voice track's key
+// suggestion and the song key).
 class AppUndoManager;
 
 namespace synth::ui {
@@ -70,6 +72,11 @@ public:
     void applyAudioInputChoice(int menuId);
     /** The Monitor switch's segments, in order: Auto, On, Off (synth::MonitorMode's order). */
     void applyMonitorChoice(int index);
+    /** The Notes switch's segments: 0 = As sung, 1 = Snap to key. One undoable track edit (voice tracks only). */
+    void applyVoiceNotesChoice(int index);
+    /** "Use <key>": sets the song key to the key the humming fits best (the transport bar's undoable path) and forgets
+     *  the notes the suggestion was built from. */
+    void useSuggestedVoiceKey();
 
     /** The side pane shows the pane inside a vertical scroller, so a short bottom panel never clips a section. */
     juce::Component& getPaneComponent() override { return scroller_; }
@@ -102,6 +109,10 @@ public:
     bool isAudioInputShownForTest() const noexcept { return audioInput_.isVisible(); }
     AudioInputRowText getAudioInputTextForTest() const { return view_.audioInput; }
     CardSegmentedSwitch& getMonitorSwitchForTest() noexcept { return monitorSwitch_; }
+    CardSegmentedSwitch& getVoiceNotesSwitchForTest() noexcept { return voiceNotes_; }
+    juce::Button& getVoiceKeySuggestionForTest() noexcept { return voiceKeySuggestion_; }
+    juce::Label& getVoiceKeyCaptionForTest() noexcept { return voiceKeyCaption_; }
+    juce::String getInputHeadingForTest() const { return view_.inputHeading; }
     InputLevelMeter& getInputMeterForTest() noexcept { return inputMeter_; }
     /** Replaces launching the picker's CallOutBox when "MIDI destinations" is clicked. */
     void setOpenMidiDestinationsHookForTest(std::function<void()> hook) { openDestinationsHook_ = std::move(hook); }
@@ -148,6 +159,12 @@ private:
         bool inputDeviceMissing = false;
         juce::String inputChannelText; // "Any channel" or "Channel N"
         bool isAudio = false;
+        bool hasInputRow = false;    // the Input / Voice in row: an Audio track, or a MIDI track (a voice input)
+        juce::String inputHeading;   // "Input" (Audio) or "Voice in" (MIDI)
+        bool hasVoiceInput = false;  // a MIDI track with a device input: the Notes row shows
+        bool voiceSnap = false;      // the track's voiceSnapToKey
+        bool songKeyMissing = false; // snapping with no song key: the notes play as sung, and the pane says so
+        std::optional<synth::MusicalScale> suggestedKey; // offered while songKeyMissing
         AudioInputRowText audioInput;
         int meterFirst = 0, meterCount = 0; // the device inputs the level meter shows; no meter when 0
         int monitorIndex = 0;               // a synth::MonitorMode
@@ -174,6 +191,14 @@ private:
     void applyAudioInputToChildren();
     void openAudioInputMenu();
     int layoutAudioInput(int y, int contentWidth);
+    int layoutVoiceNotes(int y, int contentWidth, float share);
+    // The Voice in row's Notes switch, song-key caption and suggestion (TimelineRoutingPaneVoice.cpp).
+    void setupVoiceControls();
+    void computeVoice(const synth::Track& track);
+    void applyVoiceToChildren();
+    void applyVoiceInputToButton();
+    void showVoiceKeyControls();
+    bool pollVoiceKey();
     void showInputMenu(juce::PopupMenu& menu, juce::Component& anchor, void (TimelineRoutingPane::*apply)(int));
 
     // Rows and dividers as laid out by layoutSections(), for paint().
@@ -182,8 +207,9 @@ private:
         juce::Rectangle<int> canvasNodeHeading;
         juce::Rectangle<int> missingNote;
         juce::Rectangle<int> midiInputHeading;
-        juce::Rectangle<int> audioInputHeading, audioInputNote, monitorHeading;
+        juce::Rectangle<int> audioInputHeading, audioInputNote, monitorHeading, voiceNotesHeading;
         float audioAlpha = 1.0f; // the audio Input section's opacity while it fades
+        float voiceAlpha = 1.0f; // the Notes row's, while it fades
         juce::Rectangle<int> midiDestinationsHeading;
         juce::Rectangle<int> mixerChannelHeading;
         juce::Rectangle<int> noChannel;
@@ -223,6 +249,10 @@ private:
     RoutingComboButton audioInput_{"Audio input"};
     InputLevelMeter inputMeter_;
     CardSegmentedSwitch monitorSwitch_{"Monitor", {"Auto", "On", "Off"}};
+    CardSegmentedSwitch voiceNotes_{"Notes", {"As sung", "Snap to key"}};
+    MutedCaption voiceKeyCaption_;
+    TextLinkButton voiceKeySuggestion_{juce::String("Use key")};
+    std::unique_ptr<juce::Component> voiceProbe_; // test mode's "voiceMonitorState"
     ChannelChipComponent channelChip_;
     TextLinkButton showInMixer_;
     // One fade per control (the chip and its Show in mixer link go together).
@@ -232,6 +262,9 @@ private:
     synth::ui::FadeVisibility midiDestinationsFade_{&midiDestinations_};
     synth::ui::FadeVisibility audioInputFade_{&audioInput_, &monitorSwitch_};
     synth::ui::FadeVisibility inputMeterFade_{&inputMeter_};
+    synth::ui::FadeVisibility voiceNotesFade_{&voiceNotes_};
+    synth::ui::FadeVisibility voiceKeyCaptionFade_{&voiceKeyCaption_};
+    synth::ui::FadeVisibility voiceKeySuggestionFade_{&voiceKeySuggestion_};
     synth::ui::FadeVisibility channelFade_{&channelChip_, &showInMixer_};
     PaneKeys paneKeys_{*this};
 

@@ -4,11 +4,15 @@
 
 #include "../Timeline/HumSynth.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "Modules/TimelineMidiSourceModule.h"
+#include "Timeline/MidiRecorder.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <gtest/gtest.h>
+#include <set>
 #include <vector>
 
 namespace {
@@ -39,8 +43,9 @@ struct HumRig {
     std::vector<float> hum;
     std::size_t cursor = 0;
     bool ready = false;
+    juce::MidiBuffer pendingMidi; // sent with the next block (a keyboard note), then cleared
 
-    HumRig() {
+    explicit HumRig(std::vector<int> notes = {57, 57, 57, 57, 57, 57, 57, 57}) {
         engine.initialise();
         if (!synth::AIStateMapper::applyJSONToGraph(juce::JSON::parse(patchJson()), engine.getGraph(), true, true))
             return;
@@ -53,7 +58,7 @@ struct HumRig {
         ready = doc.setTrackBinding(track, kTrackInUuid) && doc.setTrackAudioInput(track, choice) &&
                 doc.setTrackMonitorMode(track, synth::MonitorMode::On) && doc.setTrackArmed(track, true);
         humsynth::Spec spec;
-        spec.notes = {57, 57, 57, 57, 57, 57, 57, 57};
+        spec.notes = std::move(notes);
         spec.noteSec = 0.5;
         spec.scoopSec = 0.0;
         spec.vibCents = 0.0;
@@ -75,6 +80,7 @@ struct HumRig {
             for (int i = 0; i < kBlock; ++i)
                 buffer.setSample(0, i, cursor < hum.size() ? hum[cursor++] : 0.0f);
             juce::MidiBuffer midi;
+            midi.swapWith(pendingMidi);
             engine.processHostBlock(buffer, midi);
             high = buffer.getMagnitude(0, 0, kBlock) > 0.5f;
         }
@@ -151,4 +157,52 @@ TEST(LiveHumMonitorTest, AVoiceTrackSuggestsAKeyFromWhatWasHummed) {
     rig.run(40);
     EXPECT_FALSE(rig.engine.getLiveHumMonitor().suggestedVoiceKey(rig.track).has_value())
         << "under a second of notes is too little to suggest a key";
+}
+
+// A voice track that is armed and recording: its lane's notes reach the recorder, the take lands as a "Take" clip on
+// that track with the hummed pitches, and a keyboard note on another source is not in it.
+TEST(LiveHumMonitorTest, ARecordingVoiceTrackCommitsTheHummedNotesAsATake) {
+    HumRig rig({57, 57, 64, 64});
+    ASSERT_TRUE(rig.ready);
+    synth::MidiRecorder recorder;
+    rig.engine.setMidiCaptureSink(&recorder);
+    ASSERT_TRUE(rig.engine.getTransport().play());
+    rig.run(2);
+    const int lane = rig.engine.getMidiInputSources().sourceFor(synth::voiceLaneName(rig.track));
+    recorder.startRecording({{rig.track, lane, 0}}, rig.engine.getTransport().getPositionSnapshot().ppq);
+    rig.pendingMidi.addEvent(juce::MidiMessage::noteOn(1, 72, (juce::uint8)100), 0);
+    rig.run(200); // the 2 s hum, then silence: the follower releases its last note
+    rig.engine.setMidiCaptureSink(nullptr);
+
+    AppUndoManager undo;
+    ASSERT_TRUE(recorder.stopAndCommit(rig.doc, undo));
+    const auto* track = rig.doc.getTrack(rig.track);
+    ASSERT_NE(track, nullptr);
+    ASSERT_EQ(track->clips.size(), 1u);
+    EXPECT_EQ(track->clips[0].name, "Take");
+    std::set<int> pitches;
+    for (const auto& note : track->clips[0].notes)
+        pitches.insert(note.pitch);
+    EXPECT_EQ(pitches.count(57), 1u);
+    EXPECT_EQ(pitches.count(64), 1u);
+    EXPECT_EQ(pitches.count(72), 0u) << "a keyboard note is not the voice's lane";
+}
+
+// Auto monitors only while the track is armed and stopped or recording: with the transport playing and no record, the
+// voice is silent and the held note is released exactly once.
+TEST(LiveHumMonitorTest, AutoMonitorWhilePlayingWithoutRecordingReleasesTheNoteOnce) {
+    HumRig rig;
+    ASSERT_TRUE(rig.ready);
+    ASSERT_TRUE(rig.doc.setTrackMonitorMode(rig.track, synth::MonitorMode::Auto));
+    rig.engine.publishTimeline(rig.doc);
+    ASSERT_TRUE(rig.settle()) << "armed and stopped: Auto hears the voice";
+    ASSERT_EQ(rig.ons(), 1);
+
+    ASSERT_TRUE(rig.engine.getTransport().play());
+    EXPECT_FALSE(rig.run(8)) << "playing without recording: the voice is silent and the gate low";
+    EXPECT_EQ(rig.engine.getLiveHumMonitor().soundingPitch(rig.track), -1);
+    EXPECT_EQ(rig.offs(), 1);
+    rig.run(20);
+    EXPECT_EQ(rig.ons(), 1) << "nothing starts again while the rule is false";
+    EXPECT_EQ(rig.offs(), 1) << "released once, not once per block";
 }

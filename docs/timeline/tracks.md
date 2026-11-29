@@ -775,6 +775,22 @@ longer lands on a voice track. Saved as `"audioInput"` plus `"voiceSnap": true` 
 key; only when on). Both survive duplicate and undo. Mechanism:
 [audio engine](../architecture/audio-engine.md#live-hum-monitor).
 
+#### Voice in
+
+A MIDI track's routing pane shows the Audio track's Input row under the heading **Voice in** (the Audio track keeps
+**Input**): the input button, its level meter and the Monitor switch. Its menu offers No input and the device's inputs,
+and "Turn on its inputs" while they are off; never Whole mix or another track, since a voice is a microphone. A pick is
+one undo step, the same as on an Audio track. The code is `TimelineRoutingPaneAudioInput.cpp` and
+`TimelineRoutingPaneVoice.cpp`; the words are `VoiceInputWords.h`.
+
+Under Monitor, a **Notes** switch (As sung, Snap to key) shows only while the track has a voice input; it appears and
+goes with the shared fade. As sung plays the exact pitch; Snap to key moves each note to the song key. Each change is
+one undo step. While Snap to key is on and the song has no key, the notes play as sung and a line says so: "No song key
+- playing as sung". Once you have hummed enough, a link "Use D Dorian" offers the key your humming fits best; a click
+sets the song key (undo puts it back, as with the transport bar's Key field) and forgets the notes the suggestion came
+from. The pane reads the song key and the suggestion on its 15 Hz meter tick and repaints only when one changed.
+Everything is a pane keyboard stop in order (Voice in, Monitor, Notes, the link).
+
 ## The automation fold arrow
 
 `TrackFoldArrow` (`Source/UI/Timeline/AutomationLanes/`) sits at the left of the name row of every
