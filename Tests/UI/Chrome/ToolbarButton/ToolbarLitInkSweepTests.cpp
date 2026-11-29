@@ -3,14 +3,19 @@
 // fill, and a glyph with two tones (the Snap magnet's body and pole tips) keeps them 3:1 apart. Every menu notch (Draw
 // pen, Sizing chip, Snap mode picker), at rest, hovered, pressed and lit, is 3:1 against the chip pixels just beside
 // it. Regression test for the Daylight lit Snap toggle (muddy fill, magnet losing its pole tips) and the Draw pen's
-// notch vanishing when the pen is lit. Images use SoftwareImageType() so the pixels read back on every platform.
+// notch vanishing when the pen is lit. Every chip glyph, lit and unlit, in every theme and layout, has its ink centred
+// on its chip (within 1 px), and a lit chip stepped in from the focus ring stays centred on it (bug kind
+// painted-offset-from-anchor). Images use SoftwareImageType() so the pixels read back on every platform.
 #include "ToolbarButtonTestHelpers.h"
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/DepthLevel.h"
 #include "UI/Timeline/TrackColour.h"
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
+#include <optional>
 
 using namespace toolbartest;
 using synth::theme::DepthLevel;
@@ -283,4 +288,162 @@ TEST_F(ToolbarButtonTest, NothingAToolbarButtonPaintsLiesOutsideItsFocusRing) {
                                 << first.x << "," << first.y << ")";
                         }
         }
+}
+
+// ---- Bug kind painted-offset-from-anchor: a glyph sits at the centre of its chip, and so does a stepped-in fill ----
+
+namespace {
+
+constexpr float kMaxOffsetPx = 1.0f;
+// A pixel is glyph ink when any channel differs from the chip's fill by at least this much.
+constexpr int kInkDelta = 24;
+// Rich depth washes and highlights the chip by a few tones, which must not count as ink.
+constexpr int kRichInkDelta = 70;
+
+// Glyphs whose ink is deliberately not centred, with why. The list only shrinks.
+struct KnownException {
+    Icon icon;
+    const char* reason;
+};
+const std::vector<KnownException>& knownExceptions() {
+    static const std::vector<KnownException> list = {};
+    return list;
+}
+
+bool isKnownException(Icon icon) {
+    for (const auto& e : knownExceptions())
+        if (e.icon == icon)
+            return true;
+    return false;
+}
+
+// Every icon the app puts on a ToolbarButton chip.
+std::vector<Icon> chipGlyphs() {
+    std::vector<Icon> icons;
+    for (const auto& spec : allToolbarIcons())
+        icons.push_back(spec.icon);
+    for (const auto icon : {Icon::ToolbarSnap, Icon::ToolbarAddTrack, Icon::ToolbarSearch, Icon::SnapModeBoth,
+                            Icon::SnapModeTime, Icon::SnapModeLevel, Icon::MixerInserts, Icon::MixerSends,
+                            Icon::MixerEq, Icon::MixerResetMeters, Icon::MixerAddBus})
+        icons.push_back(icon);
+    return icons;
+}
+
+bool differsFrom(juce::Colour c, juce::Colour ref, int delta) {
+    return std::max({std::abs((int)c.getRed() - (int)ref.getRed()), std::abs((int)c.getGreen() - (int)ref.getGreen()),
+                     std::abs((int)c.getBlue() - (int)ref.getBlue())}) >= delta;
+}
+
+// The bounds of the pixels inside `area` that match the fill colour.
+std::optional<juce::Rectangle<float>> fillBounds(const juce::Image& img, juce::Rectangle<int> area, juce::Colour fill,
+                                                 int delta) {
+    area = area.getIntersection(img.getBounds());
+    int minX = 1 << 20, minY = 1 << 20, maxX = -1, maxY = -1;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x) {
+            if (differsFrom(img.getPixelAt(x, y), fill, delta))
+                continue;
+            minX = std::min(minX, x);
+            minY = std::min(minY, y);
+            maxX = std::max(maxX, x);
+            maxY = std::max(maxY, y);
+        }
+    if (maxX < 0)
+        return std::nullopt;
+    return juce::Rectangle<float>((float)minX, (float)minY, (float)(maxX + 1 - minX), (float)(maxY + 1 - minY));
+}
+
+// The glyph's ink: what differs from the chip's fill inside the rounded chip (its corners show what is behind it).
+std::optional<juce::Point<float>> inkCentre(const juce::Image& img, juce::Rectangle<float> chip, float chipRadius,
+                                            juce::Colour fill, int delta = kInkDelta) {
+    const float radius = std::min({chipRadius, chip.getWidth() * 0.5f, chip.getHeight() * 0.5f});
+    const auto area = chip.getSmallestIntegerContainer().getIntersection(img.getBounds());
+    int minX = 1 << 20, minY = 1 << 20, maxX = -1, maxY = -1;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x) {
+            if (distanceOutside({x + 0.5f, y + 0.5f}, chip, radius) > -1.5f ||
+                !differsFrom(img.getPixelAt(x, y), fill, delta))
+                continue;
+            minX = std::min(minX, x);
+            minY = std::min(minY, y);
+            maxX = std::max(maxX, x);
+            maxY = std::max(maxY, y);
+        }
+    if (maxX < 0)
+        return std::nullopt;
+    return juce::Point<float>((float)(minX + maxX + 1) * 0.5f, (float)(minY + maxY + 1) * 0.5f);
+}
+
+} // namespace
+
+// Regression test for FRO2463: the Mixer top bar's Inserts, Sends and EQ glyphs leaned left in their lit pills.
+TEST_F(ToolbarButtonTest, EveryGlyphInAToolbarChipIsCentredOnTheChipLitAndUnlitInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        useTheme(theme);
+        for (const auto layout : {ToolbarButtonLayout::Inline, ToolbarButtonLayout::InlineCompact,
+                                  ToolbarButtonLayout::InlineStrip, ToolbarButtonLayout::Stacked})
+            for (const auto icon : chipGlyphs()) {
+                if (isKnownException(icon))
+                    continue;
+                for (const bool lit : {false, true})
+                    for (const bool captioned : {false, true}) {
+                        auto& b = make(icon, ToolbarGroup::View, captioned ? "Cap" : "");
+                        b.setLayout(layout);
+                        b.setSize(layout == ToolbarButtonLayout::Stacked ? 88 : b.getPreferredWidth() + 12, 44);
+                        b.setToggleState(lit, juce::dontSendNotification);
+                        const auto chip = synth::theme::toolbarChipBounds(b);
+                        const auto img = render(b);
+                        const auto centre = inkCentre(img, chip, synth::ui::toolbarChipSpec(layout).chipRadius,
+                                                      img.getPixelAt((int)chip.getX() + 2, (int)chip.getCentreY()));
+                        const juce::String what = theme.name + " " + layoutName(layout) +
+                                                  (captioned ? " captioned " : " bare ") + (lit ? "lit" : "unlit") +
+                                                  " icon " + juce::String((int)icon);
+                        ASSERT_TRUE(centre.has_value()) << what << ": no glyph ink in the chip";
+                        EXPECT_NEAR(centre->x, chip.getCentreX(), kMaxOffsetPx) << what << ": ink centre x";
+                        EXPECT_NEAR(centre->y, chip.getCentreY(), kMaxOffsetPx) << what << ": ink centre y";
+                    }
+            }
+    }
+}
+
+// The lit fill steps in from a keyboard-focus ring (the ring's stroke and gap); the step must keep the fill centred on
+// the chip (so on the glyph, which stays where it is). Regression test for FRO2463: a lit chip 1 px from the button's
+// left edge lost 3.5 px on that side only, so its glyph leaned left in the fill.
+TEST_F(ToolbarButtonTest, ALitChipSteppedInFromTheFocusRingStaysCentredOnItsGlyph) {
+    synth::ui::setFocusRingsShownForTest(true);
+    for (auto theme : synth::theme::builtInThemes())
+        for (const auto depth : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
+            theme.treatment.depth = depth;
+            useTheme(theme);
+            for (const auto layout : {ToolbarButtonLayout::Inline, ToolbarButtonLayout::InlineCompact,
+                                      ToolbarButtonLayout::InlineStrip, ToolbarButtonLayout::Stacked})
+                for (const bool captioned : {false, true}) {
+                    {
+                        auto& b = make(Icon::MixerEq, ToolbarGroup::View, captioned ? "Cap" : "");
+                        b.setLayout(layout);
+                        b.setSize(layout == ToolbarButtonLayout::Stacked ? 88 : b.getPreferredWidth(), 28);
+                        b.setToggleState(true, juce::dontSendNotification);
+                        const auto img = render(b);
+                        const int delta = depth == synth::theme::DepthLevel::Rich ? kRichInkDelta : kInkDelta;
+                        const auto fillColour = synth::ui::toolbarLitFill(theme, ToolbarGroup::View);
+                        // The chip's box less the ring, which is the same colour as the View group's fill.
+                        const auto scan = synth::theme::toolbarChipBounds(b).getIntersection(
+                            b.getLocalBounds().toFloat().reduced(1.0f + synth::ui::focusRingThickness(theme) + 1.5f));
+                        const auto fill = fillBounds(img, scan.toNearestIntEdges(), fillColour, delta);
+                        const juce::String what = theme.name +
+                                                  (depth == synth::theme::DepthLevel::Rich ? " rich " : " soft ") +
+                                                  layoutName(layout) + (captioned ? " captioned" : " bare");
+                        ASSERT_TRUE(fill.has_value()) << what << ": no lit fill";
+                        const auto chip = synth::theme::toolbarChipBounds(b);
+                        EXPECT_NEAR(fill->getCentreX(), chip.getCentreX(), kMaxOffsetPx) << what << ": fill centre x";
+                        EXPECT_NEAR(fill->getCentreY(), chip.getCentreY(), kMaxOffsetPx) << what << ": fill centre y";
+                    }
+                }
+        }
+    synth::ui::setFocusRingsShownForTest(false);
+}
+
+TEST_F(ToolbarButtonTest, EveryKnownOffCentreGlyphStillHasAReason) {
+    for (const auto& e : knownExceptions())
+        EXPECT_GT(std::strlen(e.reason), 10u) << (int)e.icon;
 }
