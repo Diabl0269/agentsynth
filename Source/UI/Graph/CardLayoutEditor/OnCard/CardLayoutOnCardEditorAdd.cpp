@@ -78,8 +78,11 @@ juce::Point<int> CardLayoutOnCardEditor::addedCellSize(int planSection, const ju
     if (item < 0 || planSection < 0 || planSection >= (int)body->getPlan().sections.size())
         return {};
     const auto g = card_->bodyGeometry();
-    return cardBodyCellSize(body->getPlan().items[(size_t)item].kind,
-                            body->getPlan().sections[(size_t)planSection].columns, g);
+    // A control that swaps with others (Rate in Hz or by note) takes the box of the tallest member, as its cell does.
+    const auto& plan = body->getPlan();
+    const int group = plan.items[(size_t)item].swapGroup;
+    const auto kind = group >= 0 ? plan.swapGroups[(size_t)group].cellKind : plan.items[(size_t)item].kind;
+    return cardBodyCellSize(kind, plan.sections[(size_t)planSection].columns, g);
 }
 
 // A place that overlaps nothing and keeps the 8 px gap, as a free position (from the group's content origin).
