@@ -2,8 +2,9 @@
 // restored place (KeyedPointTween), matched by order (a move never lets points cross). What was selected stays
 // selected at its restored beat, the keyboard cursor with it; when that puts the selection outside the view, the view
 // follows it there, gliding with the dot as a key hold does, or at once when nothing glides (Reduce Motion,
-// Animations off, a dot already off screen). A restore that only changes segment shapes melts the curve, as the menu
-// pick did. The class is declared in AutomationLaneEditor.h.
+// Animations off, a dot already off screen). Re-shaped segments glide with the dots (glideRestoredShapes); under
+// Reduce Motion a restore that only changes segment shapes melts the curve in instead. The class is declared in
+// AutomationLaneEditor.h.
 
 #include "AppUndoManager.h"
 #include "AutomationLaneEditor.h"
@@ -11,6 +12,7 @@
 #include "UI/Timeline/ScrollIntoView.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace synth::ui {
 
@@ -41,6 +43,43 @@ void AutomationLaneEditor::glideRestoredPoints(const std::vector<LaneBreakpoint>
     for (const auto& move : moves)
         pointTween_.retarget(move.to, move.drawnFrom, move.target, true);
 }
+
+// The segments the restore re-shaped glide on the dots' clock: a tension eases from the bend it is drawn with, and a
+// segment that changed kind (Hold, Jump, Linear) blends from the line it had kind by kind. Points pair by order, as
+// the dots do. A restore that lands back on the kinds a running blend started from turns that blend around, so two
+// quick undos never jump to the far shape first.
+void AutomationLaneEditor::glideRestoredShapes(const std::vector<LaneBreakpoint>& before,
+                                               const std::vector<LaneBreakpoint>& now) {
+    if (before.size() != now.size())
+        return;
+    std::map<KeyedPointTween::Key, int> kindsWere;
+    bool kindChanged = false;
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        const auto key = lane_key::tweenKey(now[i].beat);
+        const auto oldKey = lane_key::tweenKey(before[i].beat);
+        const float drawnTension = before[i].tension + tensionTween_.offsetFor(oldKey).x;
+        tensionTween_.erase(oldKey);
+        if (drawnTension != now[i].tension)
+            tensionTween_.retarget(key, {drawnTension, 0.0f}, {now[i].tension, 0.0f});
+        kindsWere[key] = before[i].curve;
+        kindChanged = kindChanged || before[i].curve != now[i].curve;
+    }
+    if (!kindChanged)
+        return;
+    std::map<KeyedPointTween::Key, int> kindsNow;
+    for (const auto& p : now)
+        kindsNow[lane_key::tweenKey(p.beat)] = p.curve;
+    const float running = shapeWeight();
+    const float from = running > 0.0f && shapeFrom_ == kindsNow ? 1.0f - running : 1.0f;
+    shapeFrom_ = std::move(kindsWere);
+    shapeTween_.retarget(0, {from, 0.0f}, {0.0f, 0.0f});
+}
+
+bool AutomationLaneEditor::restoreGlideRunning() const {
+    return pointTween_.isAnimating() || tensionTween_.isAnimating();
+}
+
+float AutomationLaneEditor::shapeWeight() const { return shapeTween_.offsetFor(0).x; }
 
 // The indices of the points of `a` whose beat `b` has no point at.
 static std::vector<std::size_t> indicesMissingFrom(const std::vector<LaneBreakpoint>& a,

@@ -83,6 +83,12 @@ std::unique_ptr<Surface> makeLfoCardPoint();
  *  that dot's x (UndoGlideSurfacesLaneLine.cpp). */
 std::unique_ptr<Surface> makeLaneLineDelete();
 std::unique_ptr<Surface> makeLaneLineAdd();
+/** An automation lane's line when a segment is re-shaped: a bend, a Hold, a dot moved and bent in one step, and a dot
+ *  dragged one grid step and let go; drawn() is the line's height mid-segment (UndoGlideSurfacesLaneBend.cpp). */
+std::unique_ptr<Surface> makeLaneBend();
+std::unique_ptr<Surface> makeLaneHold();
+std::unique_ptr<Surface> makeLaneMoveAndBend();
+std::unique_ptr<Surface> makeLaneDragRelease();
 /** The mod curve box: a dot added by a double-click on empty space, the line easing and the dot growing on undo/redo.
  */
 std::unique_ptr<Surface> makeModCurveAddedDot();
