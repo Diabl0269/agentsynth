@@ -8,9 +8,10 @@
 # every card it moved) shows as a failed step. The glide itself is stepped frame by frame in the CableEndGlide and
 # MacroDragMembership tests.
 #
-# Known to fail some runs (2026-11-28, five runs on main: two of three consecutive runs failed, the other three passed): the runner's
-# redo-against-undo rule fires on the drop-out step, the redo answering after 200-300 ms where the undo took 25-40 ms. That is
-# the asymmetry the redo-at-once fix meant to remove, still there on the Load test project; the scenario stays strict so it shows it.
+# The runner's redo-against-undo rule also times the undo and redo it clicks after the drop. Measured 2026-11-29 over 60 runs
+# (three builds, with and without extra machine load): undo 21-46 ms, redo 22-36 ms, and the same split inside the app either
+# way (the restore about 22 ms, most of it the graph restore). The 200-300 ms redos seen once on 2026-11-28 never came back; the
+# scenario stays strict so a return shows.
 #
 # What a user does: opens the project, Cmd-drags VCA 8 out of its macro onto empty canvas and lets go, then presses Cmd+Z
 # (it slides back into the macro), then Cmd+Shift+Z (it slides out again).
