@@ -231,6 +231,27 @@ TEST(LiveHumFollowerTests, SilenceAndNoiseGiveNoNotes) {
     EXPECT_TRUE(followNew(noise, 44100.0, 256).empty());
 }
 
+// Regression test for FRO2392: a legato scale lost both half steps (E to F, B to C) because the sung centre glided
+// after the voice, so C D E F G A B C was heard as six notes and suggested E minor.
+TEST(LiveHumFollowerTests, ALegatoScaleKeepsItsHalfStepsAndSuggestsItsKey) {
+    const std::vector<int> scale{60, 62, 64, 65, 67, 69, 71, 72};
+    for (const double rate : {22050.0, 44100.0, 48000.0}) {
+        LiveHumFollower follower;
+        follower.prepare(rate);
+        auto spec = melody(scale, rate);
+        spec.noteSec = 0.5;
+        spec.detuneCents = 8.0;
+        const auto edges = follow(follower, humsynth::render(spec), 256);
+        EXPECT_EQ(onPitches(edges), scale) << rate;
+        LiveNoteEvent last[1];
+        follower.release(0, last, 1);
+        const auto key = detectKeyFromWeights(follower.keyWeights());
+        EXPECT_EQ(key.rootPitchClass, 0) << rate;
+        EXPECT_EQ(key.snapPitch(65), 65) << "F is in the key, " << rate;
+        EXPECT_EQ(key.snapPitch(71), 71) << "B is in the key, " << rate;
+    }
+}
+
 TEST(LiveHumFollowerTests, KeyWeightsCountOnlyNotesHeldLongEnough) {
     LiveHumFollower follower;
     follower.prepare(44100.0);

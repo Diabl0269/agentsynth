@@ -23,7 +23,8 @@ constexpr int kOnsetFrames = 5; // voiced frames in a row, all within kOnsetSpre
 constexpr float kOnsetSpread = 0.4f;      // semitones
 constexpr float kOnsetSlide = 0.2f;       // the last two frames' mean may differ this much from the first two's
 constexpr int kReleaseFrames = 4;         // unvoiced frames in a row end it
-constexpr float kChangeDistance = 0.8f;   // semitones from the sung note before the voice counts as moving
+constexpr float kChangeDistance = 0.6f;   // semitones from the sung note before the voice counts as moving
+constexpr float kWobbleDistance = 0.35f;  // only frames this close to the sung centre move it (vibrato, drift)
 constexpr float kChangeSpread = 0.5f;     // the moving frames agree within this
 constexpr float kCentreSmoothing = 0.08f; // the sung centre follows the voice over about 12 frames
 constexpr int kChangeFrames = 5;          // and hold for this many frames
@@ -106,13 +107,13 @@ void LiveHumFollower::onFrame(const PitchFrame& frame, int offset, const std::in
     onsetLevelDb_ = voicedRun_ == 1 ? frame.rmsDb : std::max(onsetLevelDb_, frame.rmsDb);
     if (maxOut - count < 2)
         return; // no room for an off and an on: this frame decides nothing, the next one retries
-    onVoiced(frame, offset, snapTable, out, maxOut, count);
+    onVoiced(frame, offset, snapTable, out, count);
 }
 
 void LiveHumFollower::onVoiced(const PitchFrame& frame, int offset, const std::int8_t* snapTable, LiveNoteEvent* out,
-                               int maxOut, int& count) noexcept {
+                               int& count) noexcept {
     if (sounding_) {
-        trackChange(frame, offset, snapTable, out, maxOut, count);
+        trackChange(frame, offset, snapTable, out, count);
         return;
     }
     if (voicedRun_ < kOnsetFrames)
@@ -132,13 +133,18 @@ void LiveHumFollower::onVoiced(const PitchFrame& frame, int offset, const std::i
 }
 
 // While a note sounds: the voice has moved to another semitone only when several frames in a row sit well away from
-// the sung one and agree with each other, so vibrato, a scoop or a wobble never re-articulates.
+// the sung one and agree with each other, so vibrato, a scoop or a wobble never re-articulates. onFrame has already
+// made room for an off and an on.
 void LiveHumFollower::trackChange(const PitchFrame& frame, int offset, const std::int8_t* snapTable, LiveNoteEvent* out,
-                                  int maxOut, int& count) noexcept {
+                                  int& count) noexcept {
     const int rounded = clampPitch((int)std::lround((double)frame.midi));
-    if (std::abs(frame.midi - centre_) <= kChangeDistance) {
+    // The centre follows only the wobble inside the note: a frame heading for the next semitone must never drag it
+    // along, or a half step (E to F) stays under the change distance and is never heard.
+    const float distance = std::abs(frame.midi - centre_);
+    if (distance <= kChangeDistance) {
         candidateRun_ = 0;
-        centre_ += kCentreSmoothing * (frame.midi - centre_);
+        if (distance <= kWobbleDistance)
+            centre_ += kCentreSmoothing * (frame.midi - centre_);
         return;
     }
     if (candidateRun_ == 0 || rounded != candidate_) {

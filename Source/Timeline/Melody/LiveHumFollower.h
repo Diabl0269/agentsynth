@@ -49,9 +49,9 @@ private:
 
     void onFrame(const PitchFrame& frame, int offset, const std::int8_t* snapTable, LiveNoteEvent* out, int maxOut,
                  int& count) noexcept;
-    void onVoiced(const PitchFrame& frame, int offset, const std::int8_t* snapTable, LiveNoteEvent* out, int maxOut,
+    void onVoiced(const PitchFrame& frame, int offset, const std::int8_t* snapTable, LiveNoteEvent* out,
                   int& count) noexcept;
-    void trackChange(const PitchFrame& frame, int offset, const std::int8_t* snapTable, LiveNoteEvent* out, int maxOut,
+    void trackChange(const PitchFrame& frame, int offset, const std::int8_t* snapTable, LiveNoteEvent* out,
                      int& count) noexcept;
     void start(int rawPitch, int velocity, int offset, const std::int8_t* snapTable, LiveNoteEvent* out,
                int& count) noexcept;
