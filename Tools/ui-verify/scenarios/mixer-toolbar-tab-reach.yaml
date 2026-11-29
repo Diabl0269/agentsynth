@@ -1,12 +1,12 @@
-# Feature: the mixer's toolbar strip is reachable with Tab, and the control Tab lands on shows one ring a clear band
+# Feature: the mixer's top bar is one Tab stop, and the control its ring sits on shows one ring a clear band
 # off its accent fill (Obsidian). Inserts, Sends and EQ are lit toggles (a solid group-colour chip) and All channels is the
 # side pane's chosen chip; each steps its fill in from the ring while it holds focus.
 #
 # What a user does:
-#   1. Opens the bottom panel on the Mixer tab and presses Tab on the mixer: focus walks the toolbar (side pane button,
-#      Inserts, Sends, EQ, Reset Meters, Add Bus) and then the side pane's filter and its All channels chip.
-#   2. Each lit toggle and the chip show the ring with the band between it and the fill; the next Tab after the walk
-#      comes back to the mixer.
+#   1. Opens the bottom panel on the Mixer tab and presses Tab on the mixer: the top bar (side pane button, Inserts, Sends,
+#      EQ, Reset Meters, Add Bus, the side pane's filter and chips, the pan law) is entered once, the ring on its first stop.
+#   2. Right walks the ring along the bar; each lit toggle and the chip show the ring with the band between it and the fill.
+#   3. Tab leaves the bar for the next region (one Tab, not one per button); Shift+Tab comes back to the mixer.
 record: true
 save_project: mixer-toolbar-tab-reach-obsidian
 settings:
@@ -20,25 +20,33 @@ steps:
   - wait: {settleMs: 600}
   - click: {id: Mixer}                                      # the Mixer tab
   - wait: {settleMs: 600}
-  - key: {keys: tab, target: mixerPanel}                    # the first stop of the toolbar strip
+  - key: {keys: tab, target: mixerPanel}                    # Tab enters the top bar once
   - wait: {settleMs: 300}
+  - expect: {id: mixerTopBarRing, topBarRing: "Side pane"}
   - screenshot: {name: obsidian-first-stop}
-  - key: {keys: tab}
+  - key: {keys: right, target: mixerPanel}
   - wait: {settleMs: 300}
-  - expect: {id: Inserts, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: "Inserts"}
   - mark: {check: 1, name: obsidian-inserts-ring}
-  - key: {keys: tab}
+  - key: {keys: right, target: mixerPanel}
   - wait: {settleMs: 300}
-  - expect: {id: Sends, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: "Sends"}
   - mark: {check: 1, name: obsidian-sends-ring}
-  - key: {keys: tab}
+  - key: {keys: right, target: mixerPanel}
   - wait: {settleMs: 300}
-  - expect: {id: EQ, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: "EQ"}
   - mark: {check: 1, name: obsidian-eq-ring}
-  - key: {keys: tab}
-  - key: {keys: tab}
-  - key: {keys: tab}                                        # Reset Meters, Add Bus, the filter field
-  - key: {keys: tab}
+  - key: {keys: right, target: mixerPanel}
+  - key: {keys: right, target: mixerPanel}
+  - key: {keys: right, target: mixerPanel}                  # Reset Meters, Add Bus, the filter field
+  - key: {keys: right, target: mixerPanel}
   - wait: {settleMs: 300}
-  - expect: {id: All channels, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: "All channels"}
   - mark: {check: 2, name: obsidian-all-channels-chip-ring}
+  - key: {keys: tab, target: mixerPanel}                    # the second Tab leaves the bar for the next region
+  - wait: {settleMs: 300}
+  - expect: {id: mixerTopBarRing, topBarRing: ""}
+  - expect: {id: mixerPanel, hasFocus: false}
+  - key: {keys: shift+tab}                                  # Shift+Tab comes back to the mixer
+  - wait: {settleMs: 300}
+  - expect: {id: mixerPanel, hasFocus: true}

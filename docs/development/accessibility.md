@@ -176,7 +176,7 @@ entry in `Tests/UI/Accessibility/AccessibilityBaseline.h`:
 
 ## Key rings
 
-**Which key walks what** (FRO1549): a bar of controls takes Left/Right, a panel of controls takes Up/Down, and Tab stays the region cycle or the editor's walk. The drum clip header and the piano roll header are bars: Left/Right (`EditorTabWalk`) step along the same stops Tab walks, and past either end go back to the grid. A stop that owns the plain arrows (a slider, the Swing field, the velocity box) keeps them and takes Alt+Left/Right instead, so every stop is reachable and leavable by arrows. The Drum Ideas popover is a panel: Up/Down step its controls and Escape closes it.
+**Which key walks what** (FRO1549): a bar of controls takes Left/Right, a panel of controls takes Up/Down, and Tab stays the region cycle or the editor's walk. The drum clip header and the piano roll header are bars: Left/Right (`EditorTabWalk`) step along the same stops Tab walks, and past either end go back to the grid. A stop that owns the plain arrows (a slider, the Swing field, the velocity box) keeps them and takes Alt+Left/Right instead, so every stop is reachable and leavable by arrows. The Drum Ideas popover is a panel: Up/Down step its controls and Escape closes it. A ring-owned top bar (the Mixer's, the Timeline's) is one Tab stop: Tab enters the ring, the arrows move inside it, the next Tab leaves ([Mixer top bar keys](../mixer/top-bar-keys.md#tab-the-top-bar-is-one-stop)); the piano roll and drum machine headers still Tab-walk their controls one by one.
 
 A panel that keeps real focus on its root while a ring moves across its top bar uses `synth::ui::KeyRing`
 (`Source/UI/Layout/KeyRing.h`): the Timeline's and the Mixer's top bars. The ring is a painted box (`paintFocusRingAlways`,
