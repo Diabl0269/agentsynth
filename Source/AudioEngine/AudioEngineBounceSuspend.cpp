@@ -17,6 +17,8 @@ bool AudioEngine::suspendDeviceCallback() {
     // the graph and an offline renderer may take it over.
     deviceManager.removeAudioCallback(this);
     deviceCallbackAttached_ = false;
+    // The offline render needs the graph released, as the stop used to leave it.
+    flushPendingGraphRelease();
     return true;
 }
 
