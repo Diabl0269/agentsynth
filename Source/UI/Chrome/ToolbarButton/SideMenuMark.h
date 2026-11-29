@@ -14,12 +14,15 @@ namespace synth::ui {
 
 /** How far the notch's legs run along the chip's right and bottom edges, in px. */
 constexpr float kSideMenuNotchLeg = 12.0f;
+/** The Draw pen's leg: the pen is 24 px square, so the rounded corner leaves a 12 px notch only a few pixels showing;
+ * 15 px is as far as the hypotenuse can reach before it meets the pen's shape icons. */
+constexpr float kSideMenuPenNotchLeg = 15.0f;
 /** The square in the chip's lower-right corner whose press opens the menu, in px. */
 constexpr int kSideMenuCornerSize = 12;
 
-/** The notch's leg on a chip with corner radius `chipRadius`: kSideMenuNotchLeg, longer on a very round chip so the arc
- *  that rounds its corner never leaves only a sliver of the notch. */
-float sideMenuNotchLegFor(float chipRadius) noexcept;
+/** The notch's leg on a chip with corner radius `chipRadius`: `minLeg` (kSideMenuNotchLeg, the pen's own longer one),
+ * longer on a very round chip so the arc that rounds its corner never leaves only a sliver of the notch. */
+float sideMenuNotchLegFor(float chipRadius, float minLeg = kSideMenuNotchLeg) noexcept;
 
 /** The ink of the notch on a chip filled with any of `fills` (the first is the chip's own painted fill): that colour
  *  pushed about 50% toward black on a light chip, about 45% toward white on a dark one, and further in small steps
@@ -35,7 +38,7 @@ juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills, juce::C
 
 /** Paints the notch clipped to the chip's rounded border; `squash` is the chip's press squash about its centre. */
 void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
-                        juce::Colour ink, bool enabled);
+                        juce::Colour ink, bool enabled, float minLeg = kSideMenuNotchLeg);
 
 /** True for a point (button coordinates) in the chip's lower-right press corner: kSideMenuCornerSize square, at most
  *  half the chip's smaller side less 1 px, so the centre of a small chip is never in it. */

@@ -113,7 +113,7 @@ void DrawPenButton::paintButton(juce::Graphics& g, bool over, bool down) {
     const auto notchInk = sideMenuNotchInk({colours.bg0.overlaidWith(painted), colours.bg1.overlaidWith(painted)},
                                            litInk(colours, findColour(juce::TextButton::buttonOnColourId)), onAmount);
     paintSideMenuNotch(g, getLocalBounds().toFloat().reduced(0.5f), lf->getTheme().metrics.pillRadius, {1.0f, 1.0f},
-                       notchInk, isEnabled());
+                       notchInk, isEnabled(), kSideMenuPenNotchLeg);
 }
 
 // The gesture decides whether a press opens the flyout; any other press is a normal button press. A hold that fires
