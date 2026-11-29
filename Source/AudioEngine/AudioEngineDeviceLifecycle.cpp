@@ -399,6 +399,7 @@ void AudioEngine::handleStreamFormatChange(double newRate, int newBlockSize) {
     //    length. See Metronome::resetVoices().
     metronome_.resetVoices();
     soundPreview_.prepare(newRate, newBlockSize);
+    liveHum_.prepare(newRate); // a held voice note is released by its Track In node on the first block
     onFormatChangeStepForTest(2);
 
     // 3. STREAMER: hand it the new rate (its rings are in engine-rate frames and each file's

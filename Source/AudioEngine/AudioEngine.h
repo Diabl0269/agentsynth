@@ -2,6 +2,7 @@
 
 #include "AudioEngine/AudioInputLayoutStore.h"
 #include "AudioEngine/InputTakeRecorder.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "AudioEngine/MidiInputSources.h"
 #include "AudioEngine/ModulationRoutingTypes.h"
 #include "Mixer/MixerPanLaw.h"
@@ -543,6 +544,8 @@ public:
     juce::Array<juce::MidiDeviceInfo> getAvailableMidiInputs() const;
     // Which device each recorded note came from; lanes are handed out on the message thread.
     synth::MidiInputSources& getMidiInputSources() noexcept { return midiInputSources_; }
+    // The instrument-follows-your-voice monitor of MIDI tracks with a voice input (key suggestion, sounding pitch).
+    synth::LiveHumMonitor& getLiveHumMonitor() noexcept { return liveHum_; }
 
 protected:
     // TEST SEAM (message thread): devices JUCE currently sees as connected. See AudioEngineMidi.cpp.
@@ -838,6 +841,7 @@ private:
     juce::MidiMessageCollector midiMessageCollector;
     synth::MidiInputSources midiInputSources_;
     synth::MidiInputSources::Block midiSourcedBlock_; // this device callback's per-device notes, audio thread only
+    synth::LiveHumMonitor liveHum_;                   // runs in renderPass, before the MIDI capture
     std::vector<std::unique_ptr<juce::MidiInput>> midiInputs;
     // Taken by driver threads and the message thread, never the audio thread.
     std::mutex externalMidiNodesLock_;
