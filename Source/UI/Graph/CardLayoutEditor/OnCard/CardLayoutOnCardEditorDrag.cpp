@@ -177,6 +177,7 @@ void CardLayoutOnCardEditor::pressOn(const juce::String& key, const juce::MouseE
     for (const auto& c : cells_)
         drag_.baseline.push_back(c.rect);
     drag_.shown = drag_.baseline;
+    readKeyBaseline();
 }
 
 // The grab point stays under the pointer: the offset was taken once at the press, in this overlay's
@@ -277,10 +278,14 @@ void CardLayoutOnCardEditor::previewRowDrop(juce::Rectangle<int> rect, juce::Poi
     if (target != cells_[(size_t)cell].section)
         planLeftGroup(cell);
     drag_.droppedRect = drop.dropped;
+    const auto room = roomForDrop(target);
     for (int i = 0; i < (int)cells_.size(); ++i)
         if (i != cell) {
-            glideNeighbourTo(i, placedRect(drag_.placed, i, drag_.baseline[(size_t)i]));
+            const auto& stood = drag_.baseline[(size_t)i];
+            glideNeighbourTo(
+                i, placedRect(drag_.placed, i, stood).translated(0, stood.getY() >= room.top ? room.grow : 0));
         }
+    glideRoomKeys(room);
     moveCellTo(cell, drop.dropped.withSize(rect.getWidth(), rect.getHeight()));
     if (drop.newRowAt >= 0)
         guides_ = {{false, drop.newRowAt, limits.minX, limits.maxX}};
@@ -311,6 +316,7 @@ void CardLayoutOnCardEditor::restoreBaseline() {
     for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)
         if (i != drag_.cell)
             glideNeighbourTo(i, drag_.baseline[(size_t)i]);
+    glideRoomKeys({});
 }
 
 // A neighbour of the dragged control is to be at `want`: it glides there from where it is drawn now (reduced motion,
@@ -319,11 +325,16 @@ void CardLayoutOnCardEditor::glideNeighbourTo(int cell, juce::Rectangle<int> wan
     if (cell < 0 || cell >= (int)cells_.size() || cell >= (int)drag_.shown.size() || drag_.shown[(size_t)cell] == want)
         return;
     drag_.shown[(size_t)cell] = want;
-    const auto key = cells_[(size_t)cell].key;
+    glidePreviewTo(cells_[(size_t)cell].key, cells_[(size_t)cell].rect, want);
+}
+
+// `key` (a cell, a group's title or a view) glides from `from`, where it is drawn, to `want`: at once under reduced
+// motion or with nothing on screen.
+void CardLayoutOnCardEditor::glidePreviewTo(const juce::String& key, juce::Rectangle<int> from,
+                                            juce::Rectangle<int> want) {
     std::erase_if(previewGlides_, [&key](const PreviewGlide& g) { return g.move.key == key; });
-    const auto from = cells_[(size_t)cell].rect;
     if (closing_ || closed_ || !canAnimate() || prefersReducedMotion() || from == want) {
-        moveCellTo(cell, want);
+        moveKeyTo(key, want);
         return;
     }
     const auto now = juce::Time::getMillisecondCounterHiRes();
@@ -468,6 +479,14 @@ void CardLayoutOnCardEditor::cancelDrag() {
         if (i != cell && cells_[(size_t)i].rect != drag_.baseline[(size_t)i])
             moves.push_back({cells_[(size_t)i].key, cells_[(size_t)i].rect, drag_.baseline[(size_t)i], kPushMs, false});
     const auto baseline = drag_.baseline;
+    const bool still = closing_ || closed_ || !canAnimate() || prefersReducedMotion();
+    for (const auto& [groupKey, home] : drag_.keyBaseline)
+        if (keyRectOf(groupKey) != home) {
+            if (still)
+                moveKeyTo(groupKey, home);
+            else
+                moves.push_back({groupKey, keyRectOf(groupKey), home, kPushMs, false});
+        }
     endDrag();
     if (closing_ || closed_ || !canAnimate() || prefersReducedMotion()) // no glide will run: home at once
         for (int i = 0; i < (int)cells_.size() && i < (int)baseline.size(); ++i)

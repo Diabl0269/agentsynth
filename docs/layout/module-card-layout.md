@@ -645,7 +645,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     [drop target](edit-layout-drop-target.md), its controls' guides show) and drop: the control, with its widget, label and range, leaves its
     group's items for the target's, free-positioned where the row plan above lands it, sized as the target group
     sizes it, with the target's cells placed by the same plan (a full group wraps its trailing cell into a new
-    row, never overlaps). A control from another group joins the row under the pointer whenever the row's boxes and
+    row, never overlaps; the groups beneath [make room](edit-layout-drop-target.md#the-groups-beneath-make-room)). A control from another group joins the row under the pointer whenever the row's boxes and
     its own fit the content width side by side, flush if need be: the Filter card's large Cutoff knob dropped on
     the Level row (Key Track, Level) or the Pan row (Mix, Pan) sits on that row, between or after the controls as
     aimed, and only a row that has no room even flush wraps it below. While the drag lasts the group it left keeps
