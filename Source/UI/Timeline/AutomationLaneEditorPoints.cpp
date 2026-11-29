@@ -5,6 +5,7 @@
 #include "Transport/TransportService.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditorDuplicate.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/PianoRoll/NoteAccessibilityText.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
@@ -52,7 +53,8 @@ LaneEditTarget AutomationLaneEditor::editTarget() const { return {doc_, undoMana
 // editor without a pool (or between notifications) never shows a stale selection. A selected point that is gone
 // leaves the selection, except while this editor commits its own move (OwnEditScope): the old beats are gone then
 // too, but the selection is about to be set to the new ones and the stretch box must not blink out in between. A
-// change that only removed or only added points glides.
+// change that only removed or only added points glides. An undo or redo glides its moved points, tensions and segment
+// kinds on one clock; under Reduce Motion a restored shape melts in instead (a fade).
 void AutomationLaneEditor::syncToDoc() {
     if (doc_ == nullptr)
         return;
@@ -75,7 +77,7 @@ void AutomationLaneEditor::syncToDoc() {
             carrySelectionThroughRestore(before, now);
         else if (ownEdits_ == 0)
             selection_.retainOnly(beatsOf(now));
-        if (restored)
+        if (restored && prefersReducedMotion())
             meltRestoredCurves(before, now);
         // A change of how many points there are may start a glide: its line starts from where it is drawn now.
         auto drawnBefore = before.size() != now.size() ? lineDrawnFor(before) : std::vector<juce::Point<float>>{};
@@ -83,6 +85,8 @@ void AutomationLaneEditor::syncToDoc() {
             morphFrom_ = std::move(drawnBefore);
         if (restored) {
             glideRestoredPoints(before, now);
+            if (!prefersReducedMotion())
+                glideRestoredShapes(before, now);
             if (ownEdits_ == 0)
                 followRestoredSelection(before, now);
         }

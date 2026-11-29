@@ -54,7 +54,7 @@ float LanePointGlide::lineWeight() const noexcept {
 // A melt repaints its own range, not the whole lane; everything else repaints the owner (the line moves across it).
 void LanePointGlide::repaintOwner() {
     if (melting_ && meltArea_)
-        owner_.repaint(meltArea_());
+        repaintMotionArea(owner_, meltArea_());
     else
         repaintMotionArea(owner_, owner_.getLocalBounds());
 }
@@ -77,7 +77,7 @@ void LanePointGlide::finish() {
     leavingFrom_.clear();
     enteringFrom_.clear();
     if (wasMelting && meltArea_)
-        owner_.repaint(meltArea_());
+        repaintMotionArea(owner_, meltArea_());
     else
         repaintMotionArea(owner_, owner_.getLocalBounds());
 }
