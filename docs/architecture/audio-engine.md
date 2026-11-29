@@ -211,6 +211,25 @@ Live device input reaching the graph makes a mic → speaker loop *possible* the
 - **UI surfacing + the reset rule.** A trip also latches `audioInputGuardLatched_` in the engine, which keeps `refreshAudioInputGate` from re-opening the gate while the patch stays as it is. The latch clears only when no Audio Input node is wired any more: unwiring it and wiring it again is the explicit reset gesture; simply leaving it wired after a trip must not silently re-enable monitoring. `MainComponent`'s 10 Hz poll consumes `consumeFeedbackGuardTripped()` (an atomic exchange, **exactly once** per trip) and shows `statusBar.showMessage("Input muted - sustained clipping (feedback protection)")`. Nothing in the poll turns monitoring on any more.
 - **Thresholds are public `constexpr` on `AudioEngine`** (`kFeedbackPeakThreshold`, `kFeedbackSustainSeconds`) rather than buried in the `.cpp`, so a test asserting the guard's timing does not have to duplicate the numbers by hand. 0.9 and 0.95-amplitude signals both sit under the 0.97 peak margin and must never trip however long or bursty they run (`FeedbackGuardTest.FalsePositiveCorpus`); a 3-block loud transient is far short of the 0.25 s sustain margin (`BriefTransientDoesNotTrip`).
 
+### Live hum monitor
+
+A MIDI track whose input is a device channel (`Track::hasVoiceInput`) follows the voice. Each render pass,
+`AudioEngine::renderPass` runs `LiveHumMonitor::runPass` after the device input and monitor context are published
+and before MIDI capture. For every voice track in the snapshot that `monitorHearsInput` says hears its input (and
+whose input is on the open device) it feeds the input to that track's `LiveHumFollower` (a YIN `PitchTracker`
+plus a causal note state machine: a note starts after a few steady voiced frames, changes with hysteresis, ends
+after a short gap). The note on/off events, with sample offsets, go two places:
+
+- the `VoiceNoteTable` on the transport carrier (`setVoiceNotesForBlock`), which that track's Track In node merges
+  into its own MIDI output (`synth::TrackInVoice`, channel 1), so its instrument plays about 0.1 s behind the voice;
+- the callback's sourced MIDI block on the track's own lane `voice:<trackId>`, so a take on that track records them.
+
+Stopping (disarm, monitor Off, input None, track removed, snap setting changed, Track In bypassed, muted or
+unbound) releases the sounding note exactly once. With `voiceSnap` and a song key, pitches snap to the key's
+scale; otherwise they are kept as sung. Notes held 0.15 s or more feed per-track key weights
+(`suggestedVoiceKey` after about a second). The audio path never allocates: slots, tables and the tracker buffer
+are sized in `prepare`/`reset`.
+
 ### Mixer solo gate
 
 Solo on a `Channel Strip` is a **render-time gate, never a parameter write** ([`docs/mixer/mixer.md#solo-is-a-render-time-gate`](../mixer/mixer.md#solo-is-a-render-time-gate)). Each strip keeps its own `soloed_` flag (an atomic, persisted only in trusted extra state); the engine owns `soloedStripCount_`, "how many strips are soloed?", and publishes `count > 0` once per render pass through the same carrier as the monitoring gate above — `TransportService::setMixerSoloActiveForBlock` / `isMixerSoloActiveForBlock()`, set in `renderPass` before the graph runs. While it is set, every non-soloed strip (bypassed or not) and `Master`'s Direct input output silence.

@@ -360,7 +360,7 @@ bool readTrackMidiInput(const juce::DynamicObject& tObj, Track& track) {
 // "track" source is only checked to be a valid id: it may name a track deleted since, which the pane shows as removed.
 bool readTrackAudioInput(const juce::DynamicObject& tObj, Track& track) {
     const juce::var v = tObj.getProperty("audioInput");
-    if (v.isVoid() || track.kind != TrackKind::Audio)
+    if (v.isVoid() || (track.kind != TrackKind::Audio && track.kind != TrackKind::Midi))
         return true;
     const auto* obj = v.getDynamicObject();
     juce::String kind;
@@ -393,6 +393,8 @@ bool readTrackAudioInput(const juce::DynamicObject& tObj, Track& track) {
     } else {
         return false;
     }
+    if (track.kind == TrackKind::Midi && choice.kind != AudioInputChoice::Kind::Device)
+        return false; // a MIDI track's only audio input is a device's (its voice)
     track.audioInput = choice;
     return true;
 }
@@ -418,10 +420,11 @@ void writeTrackAudioInput(juce::DynamicObject& t, const Track& track) {
     t.setProperty("audioInput", juce::var(obj.get()));
 }
 
-// An Audio track's monitor mode: absent = Auto; anything but "on"/"off" fails the load, like the input kind.
+// An Audio or voice-input MIDI track's monitor mode: absent = Auto; anything but "on"/"off" fails the load, like the
+// input kind.
 bool readTrackMonitorMode(const juce::DynamicObject& tObj, Track& track) {
     const juce::var v = tObj.getProperty("monitor");
-    if (v.isVoid() || track.kind != TrackKind::Audio)
+    if (v.isVoid() || (track.kind != TrackKind::Audio && track.kind != TrackKind::Midi))
         return true;
     juce::String mode;
     if (!readString(v, mode))
@@ -453,6 +456,8 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
         return false;
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
+    if (track.kind == TrackKind::Midi && !readOptionalBool(tObj.getProperty("voiceSnap"), track.voiceSnapToKey))
+        return false;
     return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track);
 }
 
@@ -684,6 +689,8 @@ juce::var TimelineDoc::toVar() const {
         writeTrackAudioInput(*t, track);
         if (track.monitorMode != MonitorMode::Auto)
             t->setProperty("monitor", track.monitorMode == MonitorMode::On ? "on" : "off");
+        if (track.voiceSnapToKey) // left out at the default
+            t->setProperty("voiceSnap", true);
 
         juce::Array<juce::var> clipVars;
         for (const auto& clip : track.clips) {

@@ -4,6 +4,7 @@
 #include "MonitorGuardReports.h"
 #include "TempoMap.h"
 #include "TransportDoc.h"
+#include "VoiceNoteTable.h"
 #include <array>
 #include <atomic>
 #include <functional>
@@ -176,6 +177,12 @@ public:
                    : nullptr;
     }
 
+    // -- This pass's VOICE NOTES ---------------------------------------------------
+    // What the live hum monitor played this pass, for each Track In node to merge into its own track. Same carrier
+    // idiom: audio thread only, set before the graph runs, null for a bare TransportService (no voice notes).
+    void setVoiceNotesForBlock(const VoiceNoteTable* table) noexcept { voiceNotes = table; }
+    const VoiceNoteTable* getVoiceNotes() const noexcept { return voiceNotes; }
+
     // -- This block's INPUT MONITORING flag -------------------------------------
     // The same carrier idea as the device input above, for a different reason: AudioEngine decides,
     // once per render pass, whether AudioInputModule's graph output should be gated (recording taps
@@ -244,6 +251,7 @@ public:
     static constexpr double kMinLoopLengthBeats = 1.0 / 16.0;
 
 private:
+    const VoiceNoteTable* voiceNotes = nullptr;
     struct Command {
         enum class Type : int { Play, Stop, LocateBeat, SetLoop, SetBpm, SetTimeSignature };
         Type type = Type::Stop;

@@ -766,6 +766,15 @@ track again turns it back on. Other tracks keep monitoring. Mechanism:
 **Stored on the track.** Saved as `"monitor": "on"` or `"off"`, only when not Auto; any other value fails the
 load. A duplicated track keeps it.
 
+### Voice input on MIDI tracks
+
+A MIDI track can take a device input too (Track Input row, Device choice only). It then follows your voice: while
+the Monitor mode hears the input (same rules as above), the track's instrument plays the notes you hum, about
+0.1 s behind. Record on that track records the hummed notes as a MIDI take, and only those; a MIDI keyboard no
+longer lands on a voice track. Saved as `"audioInput"` plus `"voiceSnap": true` (snap hummed notes to the song
+key; only when on). Both survive duplicate and undo. Mechanism:
+[audio engine](../architecture/audio-engine.md#live-hum-monitor).
+
 ## The automation fold arrow
 
 `TrackFoldArrow` (`Source/UI/Timeline/AutomationLanes/`) sits at the left of the name row of every
