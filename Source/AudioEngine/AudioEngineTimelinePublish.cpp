@@ -288,6 +288,9 @@ void AudioEngine::refreshNormalling() {
 // A knob or bypass click on a source is a parameter write, which no graph broadcast reports, so the
 // silence the two scans above depend on is polled. The signature never reads the connection list.
 void AudioEngine::timerCallback() {
+    // A stop that no start follows within about half a second is a real stop, so the deferred release happens now.
+    if (graphReleasePending_ && ++pendingReleaseTicks_ >= kPendingReleaseTicks)
+        flushPendingGraphRelease();
     if (synth::silentSourcesSignature(mainProcessorGraph) != silentSourcesSignature_)
         refreshNormalling();
     synth::collectOscillatorSleepCones(mainProcessorGraph); // a replaced cone keeps removed nodes alive until here
