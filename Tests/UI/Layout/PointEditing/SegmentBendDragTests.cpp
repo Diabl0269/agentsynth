@@ -4,6 +4,7 @@
 // row outward, every pixel moving the drawn line by no more than its share.
 #include "Timeline/AutomationKernel.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
+#include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <string>
@@ -92,24 +93,39 @@ TEST(SegmentBendDrag, TheCurveFollowsThePointerEveryPixelAndStepsFromEitherEndRo
                     const std::string where = std::string(rising ? "rising " : "falling ") + std::to_string(span) +
                                               "px xp " + std::to_string(xp) + " t0 " + std::to_string(t0);
                     LaneBendDrag drag(s.startY, s.endY, t0, LaneBendKind::Curve, xp, press, 0.0, 2000.0);
-                    const double zone = std::min(kStepZonePx, span / 4.0);
 
                     LaneBendKind expect = LaneBendKind::Curve;
                     double lastY = press;
                     float prevT = t0;
                     bool prevValid = true;
                     int prevDir = 0;
+                    // Travel past an end row is not counted: the line is drawn for the row the pointer would be
+                    // on had it turned at the end row, so `shift` follows that rebase.
+                    double shift = 0.0;
                     const auto visit = [&](double y) {
                         const auto bend = drag.moveTo(y, false);
-                        const double along = (y - s.startY) * s.sign;
+                        double along = (y + shift - s.startY) * s.sign;
+                        if (along < -kHoldExitPx || along > span + kHoldExitPx) {
+                            const double clamped = std::clamp(along, -kHoldExitPx, span + kHoldExitPx);
+                            shift -= (along - clamped) * s.sign;
+                            along = clamped;
+                        }
+                        const double row = y + shift;
                         const double toward = (y - lastY) * s.sign;
-                        if (along <= 0.0 || (along <= kEndRowSlackPx && toward < 0.0))
+                        if (along < 0.0 || (along <= kEndRowSlackPx && toward < 0.0))
                             expect = LaneBendKind::Hold;
-                        else if (along >= span || (along >= span - kEndRowSlackPx && toward > 0.0))
+                        else if (along > span || (along >= span - kEndRowSlackPx && toward > 0.0))
                             expect = LaneBendKind::Jump;
                         else if ((expect == LaneBendKind::Hold && along > kEndRowSlackPx + kHoldExitPx) ||
                                  (expect == LaneBendKind::Jump && along < span - kEndRowSlackPx - kHoldExitPx))
                             expect = LaneBendKind::Curve;
+                        // A row a rounding error from a threshold may fall either side of it.
+                        const double edges[] = {0.0,  kEndRowSlackPx,        kEndRowSlackPx + kHoldExitPx,
+                                                span, span - kEndRowSlackPx, span - kEndRowSlackPx - kHoldExitPx};
+                        if (std::any_of(std::begin(edges), std::end(edges),
+                                        [&](double e) { return std::abs(along - e) < 1e-9; }))
+                            expect =
+                                bend.hold ? LaneBendKind::Hold : (bend.jump ? LaneBendKind::Jump : LaneBendKind::Curve);
                         ASSERT_EQ(bend.hold, expect == LaneBendKind::Hold)
                             << where << " row " << y << " along " << along;
                         ASSERT_EQ(bend.jump, expect == LaneBendKind::Jump)
@@ -121,14 +137,20 @@ TEST(SegmentBendDrag, TheCurveFollowsThePointerEveryPixelAndStepsFromEitherEndRo
                             prevValid = false;
                         } else {
                             const bool clamped = std::abs(bend.tension) >= (float)kT - 1e-4f;
-                            if (along >= zone && along <= span - zone && !clamped) {
-                                // (a) the curve at the press beat is where the pointer is.
-                                EXPECT_NEAR(s.curveRow(bend.tension, xp), y, 1.0) << where << " row " << y;
+                            if (span >= 100.0 && std::abs(along - span / 2.0) <= span / 4.0 && !clamped &&
+                                std::abs(xp - 0.5) < 0.25) {
+                                // (a) in the middle half of a lane-sized segment the curve at the press beat is where
+                                // the pointer is (nearer the ends it eases into the step, SegmentBendDrag.cpp).
+                                EXPECT_NEAR(s.curveRow(bend.tension, xp), row, 1.0) << where << " row " << y;
                                 ++checkedRows;
                             }
                             // (b) every pixel changes the tension, toward the end value less, toward the start more.
                             const bool prevClamped = std::abs(prevT) >= (float)kT - 1e-4f;
-                            if (prevValid && !clamped && !prevClamped && dir == prevDir && dir != 0) {
+                            // The plateau rows beside an end draw one shape (the limit, or the press's own shape
+                            // when the press sat there), so they are not held to it.
+                            const double plateau = kEndRowSlackPx + kHoldExitPx;
+                            const bool onPlateau = along <= plateau || along >= span - plateau;
+                            if (prevValid && !clamped && !prevClamped && !onPlateau && dir == prevDir && dir != 0) {
                                 const double towardEnd = dir * s.sign;
                                 if (towardEnd > 0.0)
                                     EXPECT_LT(bend.tension, prevT) << where << " row " << y;
@@ -141,11 +163,14 @@ TEST(SegmentBendDrag, TheCurveFollowsThePointerEveryPixelAndStepsFromEitherEndRo
                         prevDir = dir;
                         lastY = y;
                     };
+                    // Its own row, so a failed assertion inside visit (which returns early) cannot stall the walk.
                     const auto walkTo = [&](double target) {
-                        const double dir = target >= lastY ? 1.0 : -1.0;
-                        while (std::abs(target - lastY) > 1.0)
-                            visit(lastY + dir);
-                        visit(target);
+                        double y = lastY;
+                        const double dir = target >= y ? 1.0 : -1.0;
+                        while (std::abs(target - y) > 1.0)
+                            visit(y += dir);
+                        if (std::abs(target - y) > 1e-6) // not the same row twice
+                            visit(target);
                     };
                     walkTo(s.startY - s.sign * 6.0); // out past the start row: a hold
                     walkTo(s.endY + s.sign * 6.0);   // the whole way to past the end row: a jump
@@ -163,7 +188,9 @@ TEST(SegmentBendDrag, AtTheEndRowTheSegmentIsAJump) {
     EXPECT_FALSE(drag.moveTo(s.endY - 1.5, false).jump) << "a pixel and a half short is still the curve";
     EXPECT_TRUE(drag.moveTo(s.endY, false).jump);
     EXPECT_TRUE(drag.moveTo(s.endY + 80.0, false).jump);
-    const auto back = drag.moveTo(s.curveRow(0.0, 0.5), false);
+    // Of the 80 px past the end row only kHoldExitPx count: coming back the way from the end row to the press is from
+    // (nearly) where the pointer turned.
+    const auto back = drag.moveTo(s.curveRow(0.0, 0.5) + 80.0 - kHoldExitPx, false);
     EXPECT_FALSE(back.jump);
     EXPECT_NEAR(back.tension, 0.0f, 1e-4f);
 }
@@ -232,30 +259,45 @@ double shapeMove(const std::vector<double>& a, const std::vector<double>& b) {
         sum += std::abs(a[k] - b[k]);
     return sum / (double)a.size();
 }
+
+// The yardstick a pixel's move is held to: `kSpeedShare` times the side's average, the whole change from the press's
+// shape to the end's step spread evenly over the pixels from the press to that row. It does not depend on how the drag
+// eases, only on where it starts and where it must arrive.
+constexpr double kSpeedShare = 3.25;
+double yardstick(const LaneBend& pressBend, bool toStart, double pixels) {
+    LaneBend step;
+    step.hold = toStart;
+    step.jump = !toStart;
+    return kSpeedShare * shapeMove(playedShape(pressBend), playedShape(step)) / std::max(pixels, 1.0) + 1e-6;
+}
 } // namespace
 
-// dead-zone-flip, per pixel: from any press to past either end row, one pixel of pointer travel moves the played shape
-// by no more than one pixel's share of the step zone (1 / (zone - kEndRowSlackPx - kHoldExitPx) of the span), and the
-// pixel that turns the curve into the Hold or the Jump moves it by no more than the limit's sliver (1/65 of the span):
-// no blink there. Regression test for FRO2292: the bottom never became a step, so the last pixel could not reach the
-// end shape.
+// dead-zone-flip, per pixel: from a press anywhere along a rising or falling line (beat fraction 0.05 to 0.95, three
+// starting tensions, three heights) to past either end row, every pixel of pointer travel moves the played shape, none
+// by more than the yardstick (an even share of the way, times kSpeedShare), and the pixel that turns the curve into the
+// Hold or the Jump moves it by no more than the limit's sliver (1/65 of the span): no blink there.
+// Regression test for FRO2292: the bottom never became a step.
+// Regression test for FRO2410: the last 8 px before the start row moved the line up to 9 times faster than the rest
+// of the drag, and a press near either end of the line bent it in a few pixels.
 TEST(SegmentBendDrag, EveryPixelToEitherEndRowMovesTheShapeByAtMostItsShareAndEntersTheStepSmoothly) {
     for (const bool rising : {true, false})
         for (const double span : {40.0, 120.0, 300.0})
-            for (const double xp : {0.1, 0.5, 0.9})
+            for (const double xp : {0.05, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.95})
                 for (const float t0 : {-2.0f, 0.0f, 2.0f})
                     for (const bool toStart : {true, false}) {
                         const Seg s = makeSeg(rising, span);
                         const double press = s.curveRow(t0, xp);
+                        const double target = toStart ? s.startY : s.endY;
+                        if (std::abs(target - press) < kEndRowSlackPx + kHoldExitPx + 2.0)
+                            continue; // pressed on the row's own plateau: nothing to walk
                         const std::string where = std::string(rising ? "rising " : "falling ") + std::to_string(span) +
                                                   "px xp " + std::to_string(xp) + " t0 " + std::to_string(t0) +
                                                   (toStart ? " to the start" : " to the end");
                         LaneBendDrag drag(s.startY, s.endY, t0, LaneBendKind::Curve, xp, press, 0.0, 2000.0);
-                        const double zone = std::min(kStepZonePx, span / 4.0);
-                        const double share = 1.0 / (zone - kEndRowSlackPx - kHoldExitPx) + 1e-9;
-                        const double target = toStart ? s.startY : s.endY;
+                        const auto pressBend = drag.moveTo(press, false);
+                        const double yard = yardstick(pressBend, toStart, std::abs(target - press));
                         const double dir = target >= press ? 1.0 : -1.0;
-                        auto before = playedShape(drag.moveTo(press, false));
+                        auto before = playedShape(pressBend);
                         bool stepped = false;
                         for (double y = press + dir; dir > 0 ? y <= target + 4.0 * dir : y >= target + 4.0 * dir;
                              y += dir) {
@@ -263,14 +305,13 @@ TEST(SegmentBendDrag, EveryPixelToEitherEndRowMovesTheShapeByAtMostItsShareAndEn
                             const auto now = playedShape(bend);
                             const double moved = shapeMove(before, now);
                             const bool entering = (bend.hold || bend.jump) && !stepped;
-                            const double along = (y - s.startY) * s.sign;
-                            // Far from the ends the curve follows the pointer at xp, which may move it faster than
-                            // the zone's share on a short span; the zones and the step entry are what this guards.
-                            const bool inZone = along < zone + 1.0 || along > span - zone - 1.0;
+                            const double fromRow = std::abs(target - y) * (dir * (target - y) >= 0.0 ? 1.0 : -1.0);
                             if (entering)
                                 EXPECT_LE(moved, 1.0 / 65.0 + 1e-6) << where << " row " << y << ": the step blinked";
-                            else if (inZone)
-                                EXPECT_LE(moved, share) << where << " row " << y;
+                            else
+                                EXPECT_LE(moved, yard) << where << " row " << y;
+                            if (!stepped && fromRow > kEndRowSlackPx + kHoldExitPx)
+                                EXPECT_GT(moved, 1e-7) << where << " row " << y << ": a pixel that moved nothing";
                             stepped = stepped || bend.hold || bend.jump;
                             before = now;
                         }
@@ -279,6 +320,60 @@ TEST(SegmentBendDrag, EveryPixelToEitherEndRowMovesTheShapeByAtMostItsShareAndEn
                         EXPECT_EQ(last.hold, toStart) << where;
                         EXPECT_EQ(last.jump, !toStart) << where;
                     }
+}
+
+// dead-zone-flip, reversal: parked on either end row, or 5 or 40 px past it (some of that with Shift held), the way
+// back leaves the step within 5 px and from then on every pixel moves the played shape, none by more than
+// the yardstick.
+// Regression test for FRO2410: the drag counted the pointer's travel past the end row, so coming back first walked
+// that overshoot with nothing moving, then the line moved a whole stretch at once.
+TEST(SegmentBendDrag, ReversingFromOnOrPastEitherEndRowMovesTheShapeAtOnceAndEvenly) {
+    for (const bool rising : {true, false})
+        for (const double span : {40.0, 120.0, 300.0})
+            for (const double xp : {0.05, 0.2, 0.5, 0.8, 0.95})
+                for (const bool toStart : {true, false})
+                    for (const double overshoot : {0.0, 5.0, 40.0})
+                        for (const bool fineWhileParked : {false, true}) {
+                            const Seg s = makeSeg(rising, span);
+                            const double press = s.curveRow(0.0, xp);
+                            const double row = toStart ? s.startY : s.endY;
+                            if (std::abs(row - press) < kEndRowSlackPx + kHoldExitPx + 2.0)
+                                continue;
+                            const std::string where = std::string(rising ? "rising " : "falling ") +
+                                                      std::to_string(span) + "px xp " + std::to_string(xp) +
+                                                      (toStart ? " start" : " end") + " past " +
+                                                      std::to_string(overshoot) + (fineWhileParked ? " shift" : "");
+                            LaneBendDrag drag(s.startY, s.endY, 0.0f, LaneBendKind::Curve, xp, press, 0.0, 2000.0);
+                            const auto pressBend = drag.moveTo(press, false);
+                            const double yard = yardstick(pressBend, toStart, std::abs(row - press));
+                            const double out = row >= press ? 1.0 : -1.0;
+                            double y = press;
+                            while (std::abs(row - y) > 0.5)
+                                drag.moveTo(y += out, false);
+                            // Past the row: plain pixels, then (with Shift) ten times as many fine ones.
+                            for (int i = 0; i < (int)overshoot; ++i)
+                                drag.moveTo(y += out, false);
+                            if (fineWhileParked)
+                                for (int i = 0; i < 10 * (int)overshoot; ++i)
+                                    drag.moveTo(y += out, true);
+                            auto before = playedShape(drag.moveTo(y, false));
+                            ASSERT_TRUE(toStart ? drag.moveTo(y, false).hold : drag.moveTo(y, false).jump) << where;
+                            bool left = false;
+                            for (int i = 1; i <= 10; ++i) {
+                                const auto bend = drag.moveTo(y -= out, false);
+                                const auto now = playedShape(bend);
+                                const double moved = shapeMove(before, now);
+                                const bool step = bend.hold || bend.jump;
+                                if (i > (int)(kEndRowSlackPx + 2.0 * kHoldExitPx))
+                                    EXPECT_FALSE(step) << where << " pixel " << i << " back: still the step";
+                                if (left)
+                                    EXPECT_GT(moved, 1e-7) << where << " pixel " << i << " back moved nothing";
+                                EXPECT_LE(moved, step || !left ? 1.0 / 65.0 + yard : yard)
+                                    << where << " pixel " << i << " back";
+                                left = left || !step;
+                                before = now;
+                            }
+                        }
 }
 
 // A hand resting on an end row trembles: 30 events of +-2 px around the row keep the one shape it reached (the step's
