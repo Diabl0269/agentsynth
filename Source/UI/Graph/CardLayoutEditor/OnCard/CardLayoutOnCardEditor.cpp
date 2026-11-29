@@ -45,6 +45,7 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoMan
     editBar_.onApplyTo = [this] {
         buildApplyToMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(editBar_.getApplyToButton()));
     };
+    editBar_.setExplicitFocusOrder(1); // the bar's buttons stay the first Tab stops though the bar sits last on screen
     addAndMakeVisible(editBar_);
     addControl_.setTitle("Add control");
     addControl_.setTooltip("Add a hidden control");
@@ -444,18 +445,20 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     }
 }
 
-// The strip under the card: the Time and tempo switch (ADSR cards) on the left, "+ Add control" taking the rest.
+// The rows under the card, bottom up: the edit bar (its own row, so it never covers the card's title), then the Time
+// and tempo switch (ADSR cards) on the left of "+ Add control", which takes the rest.
 void CardLayoutOnCardEditor::resized() {
+    auto rows = getLocalBounds().removeFromBottom(kAddStripHeight);
+    const auto barRow = rows.removeFromBottom(kBarRowHeight).withTrimmedTop(kAddGap);
     const int width = std::min(getWidth() - 2 * kBarMargin, CardLayoutEditBar::kMinWidth);
-    const int y = (ModuleComponent::kHeaderHeight - CardLayoutEditBar::kHeight) / 2;
-    editBar_.setBounds(getWidth() - width - kBarMargin, y, width, CardLayoutEditBar::kHeight);
-    auto strip = getLocalBounds().removeFromBottom(kAddStripHeight).withTrimmedTop(kAddGap);
+    editBar_.setBounds(getWidth() - width - kBarMargin, barRow.getY(), width, CardLayoutEditBar::kHeight);
+    auto strip = rows.withTrimmedTop(kAddGap);
     if (const float shown = timeTempoFade_.progress(); shown > 0.0f) {
         timeTempo_.setBounds(strip.removeFromLeft(juce::roundToInt((float)kTimeTempoWidth * shown)));
         strip.removeFromLeft(juce::roundToInt((float)kBarMargin * shown));
     }
     addControl_.setBounds(strip);
-    hideZone_.setBounds(getLocalBounds().removeFromBottom(kAddStripHeight).withTrimmedTop(kAddGap));
+    hideZone_.setBounds(rows.withTrimmedTop(kAddGap));
 }
 
 } // namespace synth::ui

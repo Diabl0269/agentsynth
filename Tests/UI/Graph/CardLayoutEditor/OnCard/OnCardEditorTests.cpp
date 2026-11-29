@@ -7,6 +7,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/OscillatorModule.h"
+#include "OnCardEditBarTitleCheck.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
@@ -371,6 +372,7 @@ struct Counts {
     int outlines = 0;
     int widgets = 0;
     int syncButtons = 0;
+    int barTitles = 0;
     bool filterTypeChecked = false;
 };
 
@@ -601,6 +603,14 @@ TEST(CardBodyOverlap, EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther
                     continue; // a card with no Edit Layout item (a hosted plugin has its picker instead)
                 editor->runQueuedSyncForTest();
                 checkEditor(theme.name + " / " + type + " / " + variant.name, *card, *editor, counts);
+                if (checkEditBarClearOfTitle(theme.name + " / " + type + " / " + variant.name, *card, *editor))
+                    ++counts.barTitles;
+                if (variant.name == "default") {
+                    // A long custom title (user text, at the longest the card keeps) on the same card.
+                    rig.canvas.editor.setModuleDisplayName(id, "A rather long custom card title");
+                    editor->runQueuedSyncForTest();
+                    checkEditBarClearOfTitle(theme.name + " / " + type + " / long title", *rig.card(id), *editor);
+                }
             }
     }
     EXPECT_GE(counts.cards, 4 * 15) << "the sweep reaches the module types in every theme";
@@ -608,6 +618,7 @@ TEST(CardBodyOverlap, EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther
     EXPECT_GT(counts.widgets, 400) << "the sweep checks widgets";
     EXPECT_GT(counts.syncButtons, 0) << "the sweep checks a lane Sync button inside its host's outline";
     EXPECT_TRUE(counts.filterTypeChecked) << "the Filter Type title is held whole inside its outline";
+    EXPECT_GE(counts.barTitles, 4 * 15) << "the sweep checks the edit bar against every card's title";
 }
 
 namespace {

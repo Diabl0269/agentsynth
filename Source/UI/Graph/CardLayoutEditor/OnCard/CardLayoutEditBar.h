@@ -1,6 +1,6 @@
 #pragma once
 
-// The on-card layout editor's bar in the card header: Preset and Apply to (each opens a menu the editor
+// The on-card layout editor's bar on its own row under the card: Preset and Apply to (each opens a menu the editor
 // builds), then Cancel and Done. docs/layout/module-card-layout.md#editing-a-layout.
 
 #include <functional>
@@ -15,7 +15,7 @@ public:
     static constexpr int kPresetWidth = 52;
     static constexpr int kApplyToWidth = 60;
     static constexpr int kGap = 6;
-    /** The bar's width with all four buttons in it: it fits a standard card's header. */
+    /** The bar's width with all four buttons in it: it fits the narrowest card with the editor's margins. */
     static constexpr int kMinWidth = kPresetWidth + kApplyToWidth + kButtonWidth * 2 + kGap * 3 + 12;
 
     CardLayoutEditBar();
