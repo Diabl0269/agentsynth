@@ -18,6 +18,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModePresentedFrameTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/SilentAudioDeviceTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/SilentAudioEngineTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/SilentAudioTestInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/UiVerifyFixtureTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/UiVerifyModDotFixtureTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/UiVerifyLaneRowsFixtureTests.cpp

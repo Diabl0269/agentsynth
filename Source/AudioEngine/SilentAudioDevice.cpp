@@ -8,6 +8,7 @@ namespace synth {
 namespace {
 
 constexpr int kChannels = 2;
+constexpr int kInputs = synth::SilentAudioTestInput::kChannels;
 constexpr int kDefaultBlock = 512;
 constexpr double kDefaultRate = 44100.0;
 constexpr double kMaxBlocksLate = 1.0; // more than one block behind: re-base the clock, never burst a backlog
@@ -41,14 +42,20 @@ SilentAudioIODevice::~SilentAudioIODevice() {
 }
 
 juce::StringArray SilentAudioIODevice::getOutputChannelNames() { return {"Left", "Right"}; }
-juce::StringArray SilentAudioIODevice::getInputChannelNames() { return {}; }
+juce::StringArray SilentAudioIODevice::getInputChannelNames() { return {"Test input 1", "Test input 2"}; }
 juce::Array<double> SilentAudioIODevice::getAvailableSampleRates() { return {44100.0, 48000.0, 88200.0, 96000.0}; }
 juce::Array<int> SilentAudioIODevice::getAvailableBufferSizes() { return {64, 128, 256, 512, 1024, 2048}; }
 int SilentAudioIODevice::getDefaultBufferSize() { return kDefaultBlock; }
 
-juce::String SilentAudioIODevice::open(const juce::BigInteger&, const juce::BigInteger&, double sampleRate,
-                                       int bufferSizeSamples) {
+juce::String SilentAudioIODevice::open(const juce::BigInteger& inputChannels, const juce::BigInteger&,
+                                       double sampleRate, int bufferSizeSamples) {
     stop();
+    // Only the two offered inputs can be on; anything past them in a saved or requested mask is dropped.
+    unsigned inputs = 0;
+    for (int channel = 0; channel < kInputs; ++channel)
+        if (inputChannels[channel])
+            inputs |= 1u << channel;
+    activeInputs_.store(inputs);
     // The nearest offered rate and block size: a saved or requested value outside the lists still opens.
     sampleRate_ = nearest(kRates, sampleRate);
     blockSize_ = bufferSizeSamples <= 0 ? kDefaultBlock : nearest(kBlocks, bufferSizeSamples);
@@ -106,7 +113,21 @@ juce::BigInteger SilentAudioIODevice::getActiveOutputChannels() const {
     return channels;
 }
 
-juce::BigInteger SilentAudioIODevice::getActiveInputChannels() const { return {}; }
+juce::BigInteger SilentAudioIODevice::getActiveInputChannels() const {
+    juce::BigInteger channels;
+    for (int channel = 0; channel < kInputs; ++channel)
+        channels.setBit(channel, (activeInputs_.load() >> channel & 1u) != 0);
+    return channels;
+}
+
+void SilentAudioIODevice::feedTestInput(std::vector<float> samples, int channel, bool loop) {
+    testInput_.set(std::move(samples), channel, loop);
+}
+void SilentAudioIODevice::stopTestInput() { testInput_.stop(); }
+SilentAudioIODevice::TestInputState SilentAudioIODevice::testInputState() const noexcept {
+    const auto state = testInput_.state();
+    return {state.playing, (double)state.position / sampleRate_};
+}
 int SilentAudioIODevice::getOutputLatencyInSamples() { return outputLatency_.load(std::memory_order_relaxed); }
 void SilentAudioIODevice::setOutputLatency(int samples) noexcept {
     outputLatency_.store(juce::jlimit(0, kMaxOutputLatency, samples), std::memory_order_relaxed);
@@ -119,13 +140,27 @@ void SilentAudioIODevice::run() {
     // Owned by this run of the thread, so a restart never shares a buffer with the thread before it.
     juce::AudioBuffer<float> buffer(kChannels, blockSize_);
     float* outs[kChannels] = {buffer.getWritePointer(0), buffer.getWritePointer(1)};
+    // One buffer per offered input; the callback gets pointers to the ones that are on, in channel order.
+    juce::AudioBuffer<float> inputBuffer(kInputs, blockSize_);
+    float* hardwareIns[kInputs] = {inputBuffer.getWritePointer(0), inputBuffer.getWritePointer(1)};
+    const float* activeIns[kInputs] = {};
+    int numActiveIns = 0;
+    for (int channel = 0; channel < kInputs; ++channel)
+        if ((activeInputs_.load() >> channel & 1u) != 0)
+            activeIns[numActiveIns++] = hardwareIns[channel];
 
     while (!threadShouldExit()) {
         buffer.clear();
+        // Not AudioBuffer::clear(): it skips a buffer it believes is already clear, and these are written through raw
+        // pointers.
+        for (float* input : hardwareIns)
+            juce::FloatVectorOperations::clear(input, blockSize_);
+        testInput_.render(hardwareIns, blockSize_);
         {
             const juce::ScopedLock lock(callbackLock_);
             if (callback_ != nullptr)
-                callback_->audioDeviceIOCallbackWithContext(nullptr, 0, outs, kChannels, blockSize_, {});
+                callback_->audioDeviceIOCallbackWithContext(numActiveIns > 0 ? activeIns : nullptr, numActiveIns, outs,
+                                                            kChannels, blockSize_, {});
         }
         blocks_.fetch_add(1, std::memory_order_relaxed);
 
@@ -151,22 +186,23 @@ void SilentAudioDeviceType::setOutputLatency(int samples) noexcept {
 void SilentAudioDeviceType::scanForDevices() {}
 
 juce::StringArray SilentAudioDeviceType::getDeviceNames(bool wantInputNames) const {
-    return wantInputNames ? juce::StringArray() : juce::StringArray(SilentAudioIODevice::kDeviceName);
+    juce::ignoreUnused(wantInputNames);
+    return juce::StringArray(SilentAudioIODevice::kDeviceName); // the one device is both the output and the input
 }
 
-int SilentAudioDeviceType::getDefaultDeviceIndex(bool forInput) const { return forInput ? -1 : 0; }
+int SilentAudioDeviceType::getDefaultDeviceIndex(bool) const { return 0; }
 
-int SilentAudioDeviceType::getIndexOfDevice(juce::AudioIODevice* device, bool asInput) const {
-    return !asInput && device != nullptr && device->getName() == SilentAudioIODevice::kDeviceName ? 0 : -1;
+int SilentAudioDeviceType::getIndexOfDevice(juce::AudioIODevice* device, bool) const {
+    return device != nullptr && device->getName() == SilentAudioIODevice::kDeviceName ? 0 : -1;
 }
 
 bool SilentAudioDeviceType::hasSeparateInputsAndOutputs() const { return false; }
 
 juce::AudioIODevice* SilentAudioDeviceType::createDevice(const juce::String& outputDeviceName,
                                                          const juce::String& inputDeviceName) {
-    if (inputDeviceName.isNotEmpty() ||
-        (outputDeviceName.isNotEmpty() && outputDeviceName != SilentAudioIODevice::kDeviceName))
-        return nullptr;
+    for (const auto& name : {outputDeviceName, inputDeviceName})
+        if (name.isNotEmpty() && name != SilentAudioIODevice::kDeviceName)
+            return nullptr;
     return new SilentAudioIODevice(outputLatency_.load(std::memory_order_relaxed));
 }
 

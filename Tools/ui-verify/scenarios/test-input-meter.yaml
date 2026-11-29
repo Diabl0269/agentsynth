@@ -1,0 +1,43 @@
+# A check that listens to a microphone needs a signal on it. Test mode's silent device has two inputs ("Test input 1" and
+# "2") that carry silence until `testInput` plays a WAV file into one, as if a microphone heard it.
+#
+# What it proves: an Audio track's Input menu offers the device's inputs once they are turned on, the track records from
+# In 1 (Test input 1), the routing pane's input level meter sits at silence while nothing plays, and rises above it while
+# `testInput` plays the hum fixture into input 0. The meter's probe `audioInputLevelMeterState` reads `level0`, the drawn
+# fraction of the first bar (0 is silence, 1 full scale).
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}                                        # the bottom panel
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Audio Track, Track"}
+  - wait: {}
+  - click: {id: window, x: 14, y: 700}                        # the side pane button
+  - wait: {}
+  - click: {id: trackNameLabel}                               # selects the audio track: the pane follows it
+  - wait: {}
+  - expect: {id: timelineRoutingPane, showing: true, within_ms: 2000}
+  - drag: {from: dockResizeHandle, to: window, fromX: 800, fromY: 2, toX: 800, toY: 300}   # room for the whole pane
+  - wait: {}
+  - click: {id: window, x: 95, y: 509}                        # the Input select
+  - wait: {settleMs: 500}                                     # the menu fades in before it takes keys
+  - key: {keys: down}                                         # No input
+  - key: {keys: down}                                         # Turn on its inputs
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: window, x: 95, y: 509}
+  - wait: {settleMs: 500}
+  - key: {keys: down}                                         # No input
+  - key: {keys: down}                                         # In 1: Test input 1
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - click: {id: trackArmButton}                               # arm it
+  - expect: {id: audioInputLevelMeterState, bars: 1, within_ms: 2000}
+  - expect: {id: audioInputLevelMeterState, level0: 0, within_ms: 2000}
+  - screenshot: {name: 1-silent-before-the-recording}
+  - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
+  - expect: {id: audioInputLevelMeterState, above: {level0: 0.2}, within_ms: 3000}
+  - screenshot: {name: 2-meter-rises-with-the-recording}
+  - testInput: {wait: finished}
+  - testInput: {stop: true}
