@@ -282,16 +282,17 @@ TEST(AutomationLaneBendDrag, LetGoShortOfTheStartRowKeepsTheCurveAsDrawn) {
     EXPECT_TRUE(samePoints(f.points(), drawn));
 }
 
-// Hysteresis: back 1 px from inside the hold is still the hold; past 2 px it is a curve again.
+// Hysteresis: 6 px past the start row counts for 2 (kHoldExitPx); 3 px back from there is still the hold (about 1 px
+// inside the row), 7 px back (about 5 px inside, past the exit margin) is a curve again.
 TEST(AutomationLaneBendDrag, BackPastTheExitMarginBeforeReleaseIsNotAHold) {
     BendLane f(20.0, 80.0);
     const auto from = f.midPoint();
     f.press(from);
     const auto deep = f.walk(from, f.rowAlong(-6.0), from);
     ASSERT_TRUE(f.editor.isBendPreviewHoldForTest());
-    auto at = f.walk(deep, f.rowAlong(1.0), from);
+    auto at = f.walk(deep, f.rowAlong(-3.0), from);
     EXPECT_TRUE(f.editor.isBendPreviewHoldForTest()) << "a jitter does not leave the hold";
-    at = f.walk(at, f.rowAlong(4.0), from);
+    at = f.walk(at, f.rowAlong(1.5), from); // whole-pixel steps stop up to a pixel short of the row asked for
     EXPECT_FALSE(f.editor.isBendPreviewHoldForTest());
     f.release(at, from);
     EXPECT_EQ(f.first().curve, kLinear);
@@ -322,7 +323,7 @@ TEST(AutomationLaneBendDrag, AHoldDraggedTowardTheEndOutOfItsZoneBecomesACurve) 
     EXPECT_EQ(f.doc.getRevision(), rev) << "a hold left a hold writes nothing";
 
     f.press(from);
-    const auto at = f.walk(from, from.y - 13.0f, from);
+    const auto at = f.walk(from, from.y - 30.0f, from); // past the ease beside the start row
     EXPECT_FALSE(f.editor.isBendPreviewHoldForTest());
     f.release(at, from);
     EXPECT_EQ(f.doc.getRevision(), rev + 1);
@@ -469,6 +470,36 @@ TEST(AutomationLaneBendDrag, JitterOnEitherEndRowNeverFlipsTheStepOrItsBubble) {
             f.release(at, from);
             EXPECT_TRUE(samePoints(f.points(), drawn)) << where;
         }
+}
+
+// Regression test for FRO2410: dragged into the bottom Jump and on past the lane's edge, the way back first walked the
+// rows past the edge with nothing moving, then the line lurched. Real events: from 60 px below the lane, the step lets
+// go within its exit margin and every row after that moves the curve a little.
+TEST(AutomationLaneBendDrag, BackFromPastTheLanesEdgeMovesTheCurveAtOnceAndEvenly) {
+    BendLane f(80.0, 20.0); // falling: the end row is below the start row
+    const auto from = f.midPoint();
+    f.press(from);
+    auto at = f.walkToStep(from, false);
+    at = f.walk(at, (float)f.editor.getHeight() + 60.0f, from);
+    ASSERT_TRUE(f.editor.isBendPreviewJumpForTest());
+    const auto areaOf = [](float t) { return 1.0 / (std::exp2(2.0 * t) + 1.0); };
+    double before = -1.0;
+    for (int i = 1; i <= 12; ++i) {
+        at = f.walk(at, at.y - 1.0f, from);
+        const bool step = f.editor.isBendPreviewJumpForTest();
+        if (i > (int)(synth::ui::kEndRowSlackPx + 2.0 * synth::ui::kHoldExitPx))
+            EXPECT_FALSE(step) << "row " << i << " back: still the Jump";
+        if (step)
+            continue;
+        const double now = areaOf(f.editor.getBendPreviewPointsForTest()[0].tension);
+        if (before >= 0.0) {
+            EXPECT_GT(std::abs(now - before), 1e-7) << "row " << i << " back moved nothing";
+            EXPECT_LT(std::abs(now - before), 0.08) << "row " << i << " back lurched";
+        }
+        before = now;
+    }
+    f.release(at, from);
+    EXPECT_EQ(f.first().curve, kLinear);
 }
 
 // No tooltip while a bend drag runs: a pointer resting mid-drag is part of the gesture.
