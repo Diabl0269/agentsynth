@@ -75,6 +75,7 @@ thread is never blocked and timers and animations run in between.
 | `feedVisual` | `id` (a module card), `kind` (`sine`, `noise`, `silence`), `hz?`, `amp?`, `ms?` (100) | `{buffers, samples, audioSuspended}`; detaches the audio callback and fills the module's scope and spectrum buffers, see [feedVisual](#feedvisual) |
 | `audioDevice` | `latency?` (samples), `rate?` (Hz), `block?` (samples), `restart?` (true), `require?` (`{rate?, block?, latency?}`); all optional | `{rate, block, latency, engineRate, engineBlock, engineLatency, blocks, restarts}`; changes the silent device's setup, restarts it, and fails when `require` does not match both the device and the engine, see [Audio device](#audio-device) |
 | `audioPump` | `run` (true/false), or `note` (0-127) with `down` (true/false) and `velocity?` (1-127, 100), or `levels` (`{note?, velocities, ms?, releaseMs?, requireRising?, floor?}`) | `{running, blocks}`, or `{levels: [{velocity, rms, peak}]}`; re-attaches the silent device's callback and reports its block counter (`levels` pauses it while it renders offline), see [Audio pump](#audio-pump) |
+| `testInput` | `file` (absolute WAV path), `channel?` (0 or 1, 0), `loop?` (false), `wait?` (`playing` or `finished`); or `stop: true`; or no argument | `{testInput: {playing, positionSec}, durationSec?}`; plays the file into a silent-device input as if a microphone heard it, see [Test input](#test-input) |
 | `midiInject` | `source` (an input identifier), `bytes` (one whole message, 0-255 each) | `{sent}`; delivers the message as if that MIDI input sent it, see [MIDI inject](#midi-inject) |
 | `aiAnswer` | `text` (a patch or edit-plan JSON), `tookMs?` (the answer's time; also saves the chat to History) | `{shown}`; puts one assistant answer into the chat as a provider's reply would be read and previewed, so its edit-plan card can be driven (a test-mode launch has no provider). The AI panel must be showing |
 | `songCard` | `phase` (`plan`, `building`, `built`), `plan?` (a plan reply's data JSON; default a 6-section, 5-track plan at 174 BPM in A minor), `steps?` (30), `done?` (12, steps finished while `building`) | `{shown}`; puts a song card into the chat as the build would leave it, see [aiAnswer](#aianswer). The AI panel must be showing |
@@ -293,6 +294,24 @@ restart can be tested (`Tools/ui-verify/scenarios/silent-device-48k-restart.yaml
 It always replies the device's and the engine's numbers, the device's block counter and how many restarts this process made
 (`Source/TestMode/TestModeAudioDevice.cpp`). An unknown argument, a rate or block that is not positive, or a launch with no
 silent device fails. The status bar's `getState` has `roundTrip`, the drawn "RT x ms" text, which follows the latency.
+
+## Test input
+
+A microphone in test mode. The silent device has two inputs, `Test input 1` and `Test input 2`, that the app turns on like a real interface's inputs
+(the track Input menu's "Turn on its inputs", or the Audio settings tab) and that carry silence until a scenario gives them
+a recording, so a check on anything that listens to a microphone (the Input menu and its level meter, arming, recording)
+has a signal.
+
+`testInput: {file: ${FIXTURES}/hum-melody.agsproj/Audio/hum.wav}` reads the WAV on the message thread, mixes it to one
+channel, resamples it to the device's rate and hands it to the device's audio thread without a lock; each block copies the
+next samples into input `channel` (0 or 1, default 0), and the input is silent once they run out, or they repeat with
+`loop: true`. A new `testInput` replaces what plays; `{stop: true}` returns the input to silence. The reply, and a call
+with no argument, has `testInput: {playing, positionSec}`; `wait: playing` answers once the audio thread has started the
+clip and `wait: finished` once it has played to its end, so a scenario waits on the audio instead of a fixed time. The file
+must exist and be shorter than ten minutes; a launch with no silent device fails. The routing pane's meter under an audio
+track's Input row shows the level in `getState {id: audioInputLevelMeterState}` (`bars`, `level0`, `level1`: 0 is silence,
+1 full scale), as `scenarios/test-input-meter.yaml` checks. Code: `Source/AudioEngine/SilentAudioTestInput.*`,
+`Source/TestMode/TestModeTestInput.cpp`.
 
 ## MIDI inject
 

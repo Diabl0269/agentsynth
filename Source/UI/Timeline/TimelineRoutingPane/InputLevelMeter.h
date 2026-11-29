@@ -2,6 +2,7 @@
 
 #include <array>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth::ui {
 
@@ -21,11 +22,13 @@ public:
     float getLevelFraction(int index) const noexcept { return fractions_[(std::size_t)(index == 1 ? 1 : 0)]; }
 
     void paint(juce::Graphics& g) override;
+    void resized() override;
 
 private:
     int channels_ = 1;
     std::array<float, 2> fractions_{};
     std::array<float, 2> dbs_{-60.0f, -60.0f};
+    std::unique_ptr<juce::Component> stateProbe_; // test mode's "audioInputLevelMeterState"
 };
 
 } // namespace synth::ui
