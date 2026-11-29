@@ -287,7 +287,10 @@ interaction, and view-state changes — no timer.
 Everything below is `EditTool::Select`'s table; the other five tools replace it entirely (see
 **Edit tools**). Each previews locally — a member delta, length or velocity read back by `paint()`
 through `effectiveGeometryFor()` — and commits ONCE via `AppUndoManager::recordTimelineChange` on
-mouse-up, so a multi-note move, scrub or delete is one undo step.
+mouse-up, so a multi-note move, scrub or delete is one undo step. **Undo of a delete selects the notes it returns** (the
+roll sees an undo or redo through `RestoreWatch`, diffs its note ids and scrolls the first returned note into view; one
+returned note is the focused note, so Alt+Left/Right and Delete act on it); a redo that deletes them again leaves nothing
+selected, as Delete does. A paste, duplicate or edit from another view never takes the selection.
 
 | Gesture | Effect |
 |---|---|

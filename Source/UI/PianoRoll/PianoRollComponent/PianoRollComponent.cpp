@@ -62,6 +62,7 @@
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include <algorithm>
 #include <cmath>
@@ -218,6 +219,10 @@ void PianoRollComponent::openClip(synth::ClipId id) {
         return;
     }
     clipId_ = id;
+    knownNotes_.clear();
+    for (const auto& note : clip->notes)
+        knownNotes_.push_back(note.id);
+    restoreWatch_ = RestoreWatch(undoManager_ != nullptr ? undoManager_->getRestoreSerial() : 0);
 
     const int visibleRows = std::max(1, (canvasBottom() - canvasTop()) / (int)pixelsPerSemitone_);
     const int median = medianPitchOf(clip->notes);
@@ -305,7 +310,17 @@ void PianoRollComponent::refreshFromDoc() {
     alive.reserve(clip->notes.size());
     for (const auto& note : clip->notes)
         alive.push_back(note.id);
+    const bool restored =
+        undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
+    const auto returned = restored ? returnedIds(knownNotes_, alive) : std::vector<synth::NoteId>{};
+    knownNotes_ = alive;
     selection_.retainOnly(alive);
+    if (!returned
+             .empty()) { // an undo put notes back: they are selected, so the keys act on them (one is the focused note)
+        selection_.setSelection(returned);
+        if (const auto* first = doc_->getNote(returned.front()))
+            scrollNoteIntoView(*first);
+    }
     // Same pruning for the hovered cut: a Split click removes nothing, but an undo (or another
     // view's edit) can delete the note the preview line is drawn on.
     if (hasSplitPreview_ && doc_->getNote(splitPreviewNote_) == nullptr) {
