@@ -1,42 +1,42 @@
-type Reverb size 308x337
-  child 0 drawableButton id="" at 258,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 234,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 282,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 210,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+type Reverb size 316x337
+  child 0 drawableButton id="" at 266,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 242,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 290,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 218,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
   child 4 knob id="Room Size" at 12,180 72x80 visible=1 title="Room Size" tip="Room Size" focusOrder=0 wantsFocus=1
   child 5 label id="" at 12,159 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 6 knob id="Damping" at 99,145 56x58 visible=1 title="Damping" tip="Damping" focusOrder=0 wantsFocus=1
-  child 7 label id="" at 97,124 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 8 knob id="Width" at 173,191 56x58 visible=1 title="Width" tip="Width" focusOrder=0 wantsFocus=1
-  child 9 label id="" at 171,170 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 10 knob id="Mix" at 244,113 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
-  child 11 label id="" at 244,95 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 knob id="Pre-Delay" at 99,237 57x58 visible=1 title="Pre-Delay" tip="Pre-Delay" focusOrder=0 wantsFocus=1
-  child 13 label id="" at 97,216 61x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 14 knob id="Level" at 244,275 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 15 label id="" at 244,257 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
-  child 16 knob id="Pan" at 244,194 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
-  child 17 label id="" at 244,176 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 6 knob id="Damping" at 102,145 59x58 visible=1 title="Damping" tip="Damping" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 100,124 63x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 8 knob id="Width" at 181,191 56x58 visible=1 title="Width" tip="Width" focusOrder=0 wantsFocus=1
+  child 9 label id="" at 179,170 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 10 knob id="Mix" at 252,113 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
+  child 11 label id="" at 252,95 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 12 knob id="Pre-Delay" at 99,237 65x58 visible=1 title="Pre-Delay" tip="Pre-Delay" focusOrder=0 wantsFocus=1
+  child 13 label id="" at 97,216 69x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 14 knob id="Level" at 252,275 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 15 label id="" at 252,257 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
+  child 16 knob id="Pan" at 252,194 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
+  child 17 label id="" at 252,176 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 18 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 19 component id="" at 12,89 72x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 20 label id="cardSectionHeader" at 12,73 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 21 component id="" at 90,73 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 22 component id="" at 97,89 61x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 23 label id="cardSectionHeader" at 97,73 61x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 component id="" at 164,73 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 25 component id="" at 171,89 60x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 label id="cardSectionHeader" at 171,73 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 component id="" at 237,73 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 244,89 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 label id="cardSectionHeader" at 244,73 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 22 component id="" at 97,89 69x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 23 label id="cardSectionHeader" at 97,73 69x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 24 component id="" at 172,73 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 25 component id="" at 179,89 60x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 label id="cardSectionHeader" at 179,73 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 27 component id="" at 245,73 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 28 component id="" at 252,89 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 29 label id="cardSectionHeader" at 252,73 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 30 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 31 component id="" at 292,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
+  child 31 component id="" at 300,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
   in 0 10, 58
   in 1 25, 233
-  in 2 110, 181
-  in 3 255, 147
-  in 4 184, 227
-  in 5 110, 274
-  in 6 255, 309
-  in 7 255, 228
-  out 0 298, 58
+  in 2 114, 182
+  in 3 263, 147
+  in 4 192, 227
+  in 5 114, 274
+  in 6 263, 309
+  in 7 263, 228
+  out 0 306, 58

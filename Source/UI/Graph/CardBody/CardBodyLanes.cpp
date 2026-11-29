@@ -95,7 +95,7 @@ constexpr int kSyncButtonHeight = 16;
 constexpr int kSyncButtonPad = 6;  // beside the word, inside the button
 constexpr int kSyncCaptionPad = 6; // a caption's own side padding, as the caption box is sized to its words
 constexpr int kSyncCaptionGap = 2; // between the caption and its Sync button
-constexpr float kCaptionFontHeight = 13.0f;
+constexpr float kCaptionFontHeight = 15.0f;
 constexpr int kCaptionPad = 5; // a caption keeps this much beside its words
 
 struct LaneCell {
@@ -192,6 +192,10 @@ int horizontalFaderInkOffset(const juce::Component& fader) {
            (int)std::floor(metrics.capW * 0.5f) + kCapShadowReach;
 }
 
+// The width of a caption's words at the height its label draws them (the Label default, as the labels are never
+// given another), measured without a component so the card-size estimate and the live card agree.
+int captionWordsWidth(const CardBodyItem& item) { return Theme::uiTextWidth(item.captionText(), kCaptionFontHeight); }
+
 LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell) {
     LaneCell out;
     out.cell = cell;
@@ -212,16 +216,13 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell) {
     // caption (Input Gain over a knob, Threshold over a fader) widens its cell instead of squeezing its glyphs.
     if (!out.pill)
         for (int member : cellMembers(plan, cell))
-            out.width =
-                std::max(out.width, Theme::uiTextWidth(plan.items[(size_t)member].captionText(), kCaptionFontHeight) +
-                                        2 * kCaptionPad);
+            out.width = std::max(out.width, captionWordsWidth(plan.items[(size_t)member]) + 2 * kCaptionPad);
     if (!out.small && !out.pill) {
         out.sync = syncButtonOf(plan, cell);
         if (out.sync >= 0) {
             for (int member : cellMembers(plan, cell))
-                out.captionWidth = std::max(
-                    out.captionWidth, Theme::uiTextWidth(plan.items[(size_t)member].captionText(), kCaptionFontHeight) +
-                                          2 * kSyncCaptionPad);
+                out.captionWidth =
+                    std::max(out.captionWidth, captionWordsWidth(plan.items[(size_t)member]) + 2 * kSyncCaptionPad);
             out.syncWidth =
                 Theme::uiTextWidth(plan.items[(size_t)out.sync].captionText(), Theme::kTogglePillFontHeight) +
                 2 * kSyncButtonPad;

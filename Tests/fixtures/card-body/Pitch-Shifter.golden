@@ -1,12 +1,12 @@
-type Pitch Shifter size 312x395
+type Pitch Shifter size 320x395
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="" at 221,96 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 262,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 238,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 4 drawableButton id="" at 286,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 5 drawableButton id="" at 214,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
-  child 6 component id="Mode" at 12,94 194x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
-  child 7 label id="" at 12,73 194x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 1 toggle id="" at 229,96 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 270,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 246,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 4 drawableButton id="" at 294,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 5 drawableButton id="" at 222,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+  child 6 component id="Mode" at 12,94 202x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 12,73 202x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 8 knob id="Pitch" at 12,238 72x80 visible=1 title="Pitch" tip="Pitch" focusOrder=0 wantsFocus=1
   child 9 label id="" at 12,217 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 10 knob id="Fine" at 100,203 56x58 visible=1 title="Fine" tip="Fine" focusOrder=0 wantsFocus=1
@@ -15,32 +15,32 @@ type Pitch Shifter size 312x395
   child 13 label id="" at 12,217 72x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 14 knob id="Window" at 100,295 56x58 visible=1 title="Window" tip="Window" focusOrder=0 wantsFocus=1
   child 15 label id="" at 98,274 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 knob id="Feedback" at 175,249 56x58 visible=1 title="Feedback" tip="Feedback" focusOrder=0 wantsFocus=1
-  child 17 label id="" at 173,228 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 18 knob id="Mix" at 247,171 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
-  child 19 label id="" at 247,153 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 20 knob id="Level" at 247,333 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 21 label id="" at 247,315 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
-  child 22 knob id="Pan" at 247,252 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
-  child 23 label id="" at 247,234 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 16 knob id="Feedback" at 175,249 64x58 visible=1 title="Feedback" tip="Feedback" focusOrder=0 wantsFocus=1
+  child 17 label id="" at 173,228 68x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 18 knob id="Mix" at 255,171 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
+  child 19 label id="" at 255,153 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 20 knob id="Level" at 255,333 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 21 label id="" at 255,315 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
+  child 22 knob id="Pan" at 255,252 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
+  child 23 label id="" at 255,234 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 24 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 25 component id="" at 12,147 73x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 26 label id="cardSectionHeader" at 12,131 73x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 27 component id="" at 91,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 98,147 136x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 label id="cardSectionHeader" at 98,131 136x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 component id="" at 240,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 component id="" at 247,147 53x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 32 label id="cardSectionHeader" at 247,131 53x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 28 component id="" at 98,147 144x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 29 label id="cardSectionHeader" at 98,131 144x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 30 component id="" at 248,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 31 component id="" at 255,147 53x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 32 label id="cardSectionHeader" at 255,131 53x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 33 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 34 component id="" at 296,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
+  child 34 component id="" at 304,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
   in 0 10, 58
   in 1 25, 291
   in 2 25, 291
-  in 3 258, 205
-  in 4 186, 285
+  in 3 266, 205
+  in 4 189, 286
   in 5 111, 239
   in 6 111, 331
-  in 7 258, 367
-  in 8 258, 286
-  out 0 302, 58
+  in 7 266, 367
+  in 8 266, 286
+  out 0 310, 58
