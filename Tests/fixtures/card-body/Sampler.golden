@@ -1,6 +1,6 @@
 type Sampler size 468x468
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="" at 377,228 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
+  child 1 toggle id="" at 377,226 79x24 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
   child 2 drawableButton id="" at 418,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 394,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 442,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
@@ -18,7 +18,7 @@ type Sampler size 468x468
   child 16 label id="" at 15,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 17 knob id="Root Note" at 15,398 60x58 visible=1 title="Root Note" tip="Root Note" focusOrder=0 wantsFocus=1
   child 18 label id="" at 15,377 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 19 toggle id="Loop" at 199,228 44x20 visible=1 title="Loop" tip="Loop" focusOrder=0 wantsFocus=1
+  child 19 toggle id="Loop" at 199,226 44x24 visible=1 title="Loop" tip="Loop" focusOrder=0 wantsFocus=1
   child 20 knob id="Start" at 323,306 60x58 visible=1 title="Start" tip="Start" focusOrder=0 wantsFocus=1
   child 21 label id="" at 323,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 knob id="Grain Size" at 169,306 60x58 visible=1 title="Grain Size" tip="Grain Size (inactive in this mode)" focusOrder=0 wantsFocus=1
@@ -33,7 +33,7 @@ type Sampler size 468x468
   child 31 label id="" at 323,377 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 32 knob id="Fine" at 92,352 56x58 visible=1 title="Fine" tip="Fine" focusOrder=0 wantsFocus=1
   child 33 label id="" at 90,331 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 34 toggle id="Reverse" at 304,228 58x20 visible=1 title="Reverse" tip="Reverse" focusOrder=0 wantsFocus=1
+  child 34 toggle id="Reverse" at 304,226 58x24 visible=1 title="Reverse" tip="Reverse" focusOrder=0 wantsFocus=1
   child 35 knob id="Attack" at 323,306 60x58 visible=0 title="Attack" tip="Attack" focusOrder=0 wantsFocus=1
   child 36 label id="" at 323,285 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 37 knob id="Release" at 323,398 60x58 visible=0 title="Release" tip="Release" focusOrder=0 wantsFocus=1
@@ -44,10 +44,10 @@ type Sampler size 468x468
   child 42 label id="" at 169,377 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 43 knob id="Voices" at 244,352 60x58 visible=0 title="Voices" tip="Voices" focusOrder=0 wantsFocus=1
   child 44 label id="" at 244,331 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 45 toggle id="Release Sound" at 199,228 90x20 visible=0 title="Release Sound" tip="Release Sound" focusOrder=0 wantsFocus=1
+  child 45 toggle id="Release Sound" at 199,226 90x24 visible=0 title="Release Sound" tip="Release Sound" focusOrder=0 wantsFocus=1
   child 46 knob id="Glide" at 15,398 60x58 visible=0 title="Glide" tip="Glide" focusOrder=0 wantsFocus=1
   child 47 label id="" at 15,377 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 48 toggle id="Mono" at 304,228 47x20 visible=0 title="Mono" tip="Mono" focusOrder=0 wantsFocus=1
+  child 48 toggle id="Mono" at 304,226 47x24 visible=0 title="Mono" tip="Mono" focusOrder=0 wantsFocus=1
   child 49 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 50 component id="" at 12,279 141x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 51 label id="cardSectionHeader" at 12,263 141x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

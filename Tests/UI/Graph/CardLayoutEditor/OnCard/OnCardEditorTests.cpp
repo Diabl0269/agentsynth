@@ -3,6 +3,7 @@
 // overlay following the card a write rebuilds, and leaving the canvas when it closes.
 
 #include "../../../Accessibility/AccessibilityAudit.h"
+#include "../../../Layout/TogglePillInk.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/ModuleBase.h"
@@ -446,6 +447,24 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
                 if (syncInk.isEmpty())
                     continue;
                 ++counts.syncButtons;
+                // The Sync pill is the shared pill: its label (the 'y' tail included) stays inside it and its ring, and
+                // it lights the same colour as the footer row's pill.
+                if (auto* sync = dynamic_cast<juce::ToggleButton*>(button.widget)) {
+                    const auto& theme = synth::theme::themeOf(*sync);
+                    const bool wasOn = sync->getToggleState();
+                    const auto text = sync->getButtonText();
+                    for (const auto& finding : synth::test::toggle_pill::inkFindings(*sync, theme))
+                        ADD_FAILURE() << context << ": lane Sync button: " << finding;
+                    juce::ToggleButton footerPill(text);
+                    footerPill.getProperties().set(synth::theme::AppLookAndFeel::kTogglePillProperty, true);
+                    footerPill.setLookAndFeel(&sync->getLookAndFeel());
+                    footerPill.setSize(sync->getWidth(), synth::theme::AppLookAndFeel::kTogglePillHeight);
+                    EXPECT_EQ(synth::test::toggle_pill::litFill(*sync, theme).toString(),
+                              synth::test::toggle_pill::litFill(footerPill, theme).toString())
+                        << context << ": the lane Sync button lights a different colour from the footer pill";
+                    footerPill.setLookAndFeel(nullptr);
+                    sync->setToggleState(wasOn, juce::dontSendNotification);
+                }
                 EXPECT_TRUE(area.contains(syncInk.expanded(kClear + 1.0f)))
                     << context << ": the outline of " << item.param->paramID << " " << area.toString()
                     << " does not hold its lane Sync button's ink " << syncInk.toString() << " with " << kClear

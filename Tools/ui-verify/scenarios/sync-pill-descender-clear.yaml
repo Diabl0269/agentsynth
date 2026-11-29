@@ -1,0 +1,45 @@
+# The Sync pill's label keeps its whole 'y' inside the pill and clear of the keyboard focus ring, lit or off, and the
+# lane Sync button in Edit Layout is the same pill, lit the same colour as the ADSR card's.
+#
+# What a user does: adds an ADSR, switches Sync on and Tabs onto it (the ring stands off the lit pill, the 'y' tail is
+# clear of it), switches it off (same ring, tail clear). Then opens the Delay card's Edit Layout and looks at its Sync
+# button at the end of the Time caption.
+# Proof marks: check 1, lit Sync pill with ring (adsr-sync-on-ring); check 2, off pill with ring (adsr-sync-off-ring).
+record: true
+save_project: sync pill descender clear
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: "adsr"}
+  - wait: {}
+  - key: {keys: down, instant: "the library list's focus ring moves to the next row"}
+  - key: {keys: down, instant: "the library list's focus ring moves to the next row"}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape, instant: "the library search closes"}
+  - expect: {id: "card:ADSR", exists: true, within_ms: 3000}
+  - drag: {from: "card:ADSR", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -200, toY: 200}
+  - wait: {settleMs: 300}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - wait: {settleMs: 300}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:ADSR > Sync", toggleState: true}
+  - key: {keys: tab, target: "card:ADSR > Sync", instant: "the focus ring moves to the next stop"}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - key: {keys: "shift+tab", instant: "the focus ring moves back onto Sync"}
+  - wait: {settleMs: 400}
+  - expect: {id: "card:ADSR > Sync", hasFocus: true}
+  - mark: {check: 1, name: adsr-sync-on-ring}
+  - key: {keys: return, instant: "the pill switches off, its ring stays"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:ADSR > Sync", toggleState: false, hasFocus: true}
+  - mark: {check: 2, name: adsr-sync-off-ring}

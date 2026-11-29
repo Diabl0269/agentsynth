@@ -90,10 +90,10 @@ constexpr int kPillHeight = Theme::kTogglePillHeight;
 
 // ---- Cells -----------------------------------------------------------------------------------------------------
 
-constexpr int kSyncButtonHeight = 16;
-constexpr int kSyncButtonPad = 6;  // beside the word, inside the button
-constexpr int kSyncCaptionPad = 6; // a caption's own side padding, as the caption box is sized to its words
-constexpr int kSyncCaptionGap = 2; // between the caption and its Sync button
+constexpr int kSyncButtonHeight = kPillHeight; // the same pill as the footer row's, so it reads the same lit
+constexpr int kSyncButtonPad = 6;              // beside the word, inside the button
+constexpr int kSyncCaptionPad = 6;             // a caption's own side padding, as the caption box is sized to its words
+constexpr int kSyncCaptionGap = 2;             // between the caption and its Sync button
 constexpr float kCaptionFontHeight = 13.0f;
 constexpr int kFaderCaptionPad = 5; // a vertical fader's caption keeps this much beside its words
 
