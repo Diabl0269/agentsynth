@@ -18,6 +18,18 @@ it ends or Esc cancels it (ease in), at once under Reduce Motion or Animations O
 `getDropSlotNameForTest`, `getDimmedSectionCountForTest`). Lane, row, mode-row, footer and tab groups are not drop
 targets and never dim.
 
+## The groups beneath make room
+
+A drop that grows the target (a full row wraps its last control into a new line, or the pointer is under the last row)
+makes the group taller (its title gap included), so everything under it moves down in the preview by the same amount:
+their cells, titles, views, the footer buttons (Poly, Show Scope) and the More controls row glide on the same 160 ms
+clock as the other neighbours (`CardLayoutOnCardEditorGroupMove.cpp`, `roomForDrop`, `chromeOf`), and back up when the
+pointer leaves or the drag is cancelled. At no frame of a hover, and not after the drop or its undo, do two controls' cells
+share any area; the groups' titles keep their rows too. The group a control leaves keeps its hole until the drop, as
+before. The shifted footer and More row run past the card's bottom and are cut off by the card for the length of the hover
+(no ghost is left at their old place), since the card itself only grows when the drop is written. Guard: `CardBodyOverlap.EveryEditLayoutDragPreviewAndDropKeepsCellsApart`
+(every module's controls over every group, at each hover step, after the drop and after the undo).
+
 ## A group keeps its title
 
 A titled grid group whose last control left (moved or hidden) keeps its title row and

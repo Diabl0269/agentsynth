@@ -256,6 +256,8 @@ public:
     bool unfoldMoreRowForCableDrag(juce::Point<int> localPoint);
     /** Null for a card whose widgets are not built by a card body. */
     synth::CardBody* getCardBody() const noexcept { return cardBody_.get(); }
+    // The toggles that join a footer row (Show Response, Show Spectrum, Show Scope), in that order.
+    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly = false) const;
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
@@ -765,8 +767,6 @@ private:
     void fadeBlock(synth::CardBlockFade& block, bool show);
     void attachBlockFade(synth::CardBlockFade& block, std::vector<juce::Component*> targets);
     void rememberCardView(const std::function<void(synth::CardViewState&)>& edit);
-    // The toggles that join a footer row (Show Response, Show Spectrum, Show Scope), in that order.
-    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly = false) const;
 
     // Compact docked widget for the four macro-port types
     // (docs/macros/ports.md#how-a-port-is-drawn) — no header chrome, no body. layoutMacroPortWidget sizes the
