@@ -6,7 +6,14 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 
+namespace synth::theme {
+struct Colors;
+}
+
 namespace synth::ui {
+
+/** The lit pen's glyph (and menu notch) ink: whichever of the theme's inks reads best on the lit `fill`. */
+juce::Colour drawPenLitInk(const synth::theme::Colors& colours, juce::Colour fill);
 
 class SideMenuGesture; // SideMenuMark.h: kept out of this header so the many files that include it stay light
 

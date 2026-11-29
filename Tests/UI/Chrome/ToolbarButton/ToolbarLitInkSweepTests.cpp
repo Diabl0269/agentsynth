@@ -1,13 +1,11 @@
-// ToolbarLitInkSweepTests.cpp -- theme sweep of the lit toolbar toggles and the menu notch: every toolbar glyph, in
+// ToolbarLitInkSweepTests.cpp -- theme sweep of the lit toolbar toggles: every toolbar glyph, in
 // every colour group, lit / hovered / pressed, in all four built-in themes, keeps its ink at 3:1 against the chip's
-// fill, and a glyph with two tones (the Snap magnet's body and pole tips) keeps them 3:1 apart. Every menu notch (Draw
-// pen, Sizing chip, Snap mode picker), at rest, hovered, pressed and lit, is 3:1 against the chip pixels just beside
-// it. Regression test for the Daylight lit Snap toggle (muddy fill, magnet losing its pole tips) and the Draw pen's
-// notch vanishing when the pen is lit. Every chip glyph, lit and unlit, in every theme and layout, has its ink centred
-// on its chip (within 1 px), and a lit chip stepped in from the focus ring stays centred on it (bug kind
-// painted-offset-from-anchor). Images use SoftwareImageType() so the pixels read back on every platform.
+// fill, and a glyph with two tones (the Snap magnet's body and pole tips) keeps them 3:1 apart. Regression test for the
+// Daylight lit Snap toggle (muddy fill, magnet losing its pole tips). The menu notch is held in SideMenuMarkSweepTests.
+// Every chip glyph, lit and unlit, in every theme and layout, has its ink centred on its chip (within 1 px), and a lit
+// chip stepped in from the focus ring stays centred on it (bug kind painted-offset-from-anchor). Images use
+// SoftwareImageType() so the pixels read back on every platform.
 #include "ToolbarButtonTestHelpers.h"
-#include "UI/Chrome/ToolbarButton/SideMenuMark.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/DepthLevel.h"
 #include "UI/Timeline/TrackColour.h"
@@ -130,63 +128,6 @@ TEST_F(ToolbarButtonTest, DaylightsLitSnapFillIsAClearAmberNotAMuddyOlive) {
     EXPECT_GT(chip.getBrightness(), 0.85f) << chip.toDisplayString(false);
     EXPECT_GT(chip.getSaturation(), 0.8f) << chip.toDisplayString(false);
     EXPECT_NEAR(chip.getHue() * 360.0f, 42.0f, 12.0f) << "amber, not olive: " << chip.toDisplayString(false);
-}
-
-// The menu notch is the chip's own painted colour pushed darker on a light chip and lighter on a dark one, never pure
-// black or white, 3.5:1 against the fill and the fill under Rich depth's inset shade. A lit chip is checked in every
-// group and theme.
-TEST_F(ToolbarButtonTest, ALitChipsNotchInkIsItsOwnColourPushedAwayAndHoldsTheFloorInEveryTheme) {
-    for (const auto& theme : synth::theme::builtInThemes()) {
-        const auto& c = theme.colors;
-        for (const auto group : kGroups) {
-            const auto fill = synth::ui::toolbarLitFill(theme, group);
-            const auto fills = {c.bg0.overlaidWith(fill), c.bg1.overlaidWith(fill)};
-            const auto ink = synth::ui::sideMenuNotchInk(fills);
-            const juce::String what = theme.name + " group " + juce::String((int)group);
-            for (const auto f : fills) {
-                EXPECT_GE(colourContrast(ink, f), 3.5f) << what;
-                EXPECT_GE(colourContrast(ink, f.darker(0.12f)), 3.5f) << what << " under Rich depth's shade";
-            }
-            const auto chip = fills.begin()->withAlpha(1.0f);
-            const bool lightChip =
-                colourContrast(chip, juce::Colours::black) > colourContrast(chip, juce::Colours::white);
-            if (lightChip)
-                EXPECT_LT(ink.getPerceivedBrightness(), chip.getPerceivedBrightness())
-                    << what << ": darker on a light chip";
-            else
-                EXPECT_GT(ink.getPerceivedBrightness(), chip.getPerceivedBrightness())
-                    << what << ": lighter on a dark chip";
-            EXPECT_NE(ink, juce::Colour(0xff000000)) << what;
-            EXPECT_NE(ink, juce::Colour(0xffffffff)) << what;
-        }
-    }
-}
-
-// Regression test for FRO2203: Daylight's notch was a near-white notch on a light chip (iconInk and iconPaper are both
-// white there). Now the unlit and the lit Snap chip's notch is well above 3:1 and its leg is at least 12 px.
-TEST_F(ToolbarButtonTest, DaylightsNotchIsClearlyVisibleLitAndUnlitWithATwelvePixelLeg) {
-    const auto theme = synth::theme::makeDaylight();
-    const auto& c = theme.colors;
-    EXPECT_GE(synth::ui::kSideMenuNotchLeg, 12.0f);
-    EXPECT_GE(synth::ui::sideMenuNotchLegFor(8.0f), 12.0f);
-    useTheme(theme);
-    const auto unlit = synth::theme::toolbarChipColour(make(Icon::SnapModeBoth, ToolbarGroup::Edit, "Snap"), theme);
-    for (const auto fill : {unlit, synth::ui::toolbarLitFill(theme, ToolbarGroup::Edit)}) {
-        const auto ink = synth::ui::sideMenuNotchInk({c.bg0.overlaidWith(fill), c.bg1.overlaidWith(fill)});
-        EXPECT_GT(colourContrast(ink, c.bg0.overlaidWith(fill)), 3.0f) << fill.toDisplayString(false);
-        EXPECT_GT(colourContrast(ink, c.bg1.overlaidWith(fill)), 3.0f) << fill.toDisplayString(false);
-    }
-}
-
-// When the chip's own colour is a mid grey (so neither push is obvious), the notch is still pushed only as far as it
-// needs: 3.5:1, never the pure colour.
-TEST_F(ToolbarButtonTest, ANotchOnAMidGreyFillIsPushedNotPureBlackOrWhite) {
-    const juce::Colour grey(0xff808080);
-    const auto ink = synth::ui::sideMenuNotchInk({grey, grey});
-    EXPECT_NE(ink, juce::Colour(0xff000000));
-    EXPECT_NE(ink, juce::Colour(0xffffffff));
-    EXPECT_GE(colourContrast(ink, grey), 3.5f);
-    EXPECT_GE(colourContrast(ink, grey.darker(0.12f)), 3.5f);
 }
 
 // ---- Bug kind focus-ring-box: nothing a toolbar button paints lies outside its focus ring ----

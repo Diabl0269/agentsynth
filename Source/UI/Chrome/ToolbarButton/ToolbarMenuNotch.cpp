@@ -8,19 +8,17 @@
 
 namespace synth::ui {
 
-// The notch is the shared side-menu notch (SideMenuMark.h): the chip's own colour as painted right now
-// (toolbarChipColour: the tint at its current hover and lit amounts, over either bar colour it can sit on) pushed
-// darker on a light chip and lighter on a dark one, so it holds 3.5:1 in every theme and state.
+// The notch is the shared side-menu notch (SideMenuMark.h): a solid triangle in the glyph's own ink (the group hue
+// blended toward the lit ink as the chip lights, as paintToolbarButton blends the AI parts), inset from the chip's
+// fill. It is painted after the whole chip, so Rich's wash and highlight never cover it.
 void paintToolbarMenuNotch(juce::Graphics& g, const ToolbarButton& button) {
     const auto& theme = synth::theme::themeOf(button);
-    const auto& c = theme.colors;
-    const auto chip = synth::theme::toolbarChipColour(button, theme);
-    const auto ground = synth::theme::toolbarGroundColour(button, theme);
-    const auto ink =
-        sideMenuNotchInk({c.bg0.overlaidWith(ground).overlaidWith(chip), c.bg1.overlaidWith(ground).overlaidWith(chip)},
-                         toolbarLitInk(theme, button.getGroup()), button.getLitAmount());
-    paintSideMenuNotch(g, synth::theme::toolbarChipBounds(button), toolbarChipSpec(button.getLayout()).chipRadius,
-                       button.getChipSquash(), ink, button.isEnabled());
+    const auto ink = toolbarGroupHue(theme, button.getGroup())
+                         .interpolatedWith(toolbarLitInk(theme, button.getGroup()), button.getLitAmount());
+    const auto fill = synth::theme::toolbarChipFillBounds(button, theme);
+    const float radius =
+        juce::jmin(toolbarChipSpec(button.getLayout()).chipRadius, fill.getWidth() * 0.5f, fill.getHeight() * 0.5f);
+    paintSideMenuNotch(g, fill, radius, button.getChipSquash(), ink, button.isEnabled());
 }
 
 } // namespace synth::ui

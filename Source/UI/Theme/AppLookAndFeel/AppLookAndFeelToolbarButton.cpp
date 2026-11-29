@@ -91,6 +91,10 @@ juce::Colour toolbarGroundColour(const synth::ui::ToolbarButton& button, const T
     return theme.colors.surfaceHi.withAlpha(alpha);
 }
 
+juce::Rectangle<float> toolbarChipFillBounds(const synth::ui::ToolbarButton& button, const Theme& theme) {
+    return steppedInChip(button, toolbarChipBounds(button), button.getLitAmount(), theme);
+}
+
 juce::Colour toolbarChipColour(const synth::ui::ToolbarButton& button, const Theme& theme) {
     const auto hue = synth::ui::toolbarGroupHue(theme, button.getGroup());
     const auto fill = synth::ui::toolbarLitFill(theme, button.getGroup());

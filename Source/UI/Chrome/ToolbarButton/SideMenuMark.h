@@ -12,33 +12,24 @@ namespace synth::ui {
 // An icon button with a side menu (the Timeline's Clip sizing chip and the pen): a small notch in the lower-right
 // corner marks the menu, and the menu opens by a corner press, a held press or a right-click (SideMenuGesture).
 
-/** How far the notch's legs run along the chip's right and bottom edges, in px. */
-constexpr float kSideMenuNotchLeg = 12.0f;
-/** The Draw pen's leg: the pen is 24 px square, so the rounded corner leaves a 12 px notch only a few pixels showing;
- * 15 px is as far as the hypotenuse can reach before it meets the pen's shape icons. */
-constexpr float kSideMenuPenNotchLeg = 15.0f;
-/** The square in the chip's lower-right corner whose press opens the menu, in px. */
+/** The square in the chip's lower-right corner whose press opens the menu, in px. The notch always lies inside it. */
 constexpr int kSideMenuCornerSize = 12;
 
-/** The notch's leg on a chip with corner radius `chipRadius`: `minLeg` (kSideMenuNotchLeg, the pen's own longer one),
- * longer on a very round chip so the arc that rounds its corner never leaves only a sliver of the notch. */
-float sideMenuNotchLegFor(float chipRadius, float minLeg = kSideMenuNotchLeg) noexcept;
+/** How far the notch's hypotenuse may reach into a chip's corner, and into the 24 px Draw pen's (see
+ *  sideMenuNotchPath). */
+constexpr float kSideMenuChipReach = 11.0f;
+constexpr float kSideMenuPenReach = 13.0f;
 
-/** The ink of the notch on a chip filled with any of `fills` (the first is the chip's own painted fill): that colour
- *  pushed about 50% toward black on a light chip, about 45% toward white on a dark one, and further in small steps
- *  (never to pure black or white) until it holds 3.5:1 against every fill and each fill darkened by Rich depth's shade.
- */
-juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills);
+/** The notch's outline: a solid right triangle, legs 5 px, its right angle in the lower-right corner of `innerRect`
+ *  (the area the notch must stay inside, corner radius `innerRadius`), inset by a 1.25 px gap from the rounded corner,
+ *  on whole pixels, then squashed about the rect's centre by `squash`. `reach` (kSideMenuChipReach, or the pen's
+ * kSideMenuPenReach) keeps the hypotenuse fixed on a rounder corner. */
+juce::Path sideMenuNotchPath(juce::Rectangle<float> innerRect, float innerRadius, juce::Point<float> squash,
+                             float reach = kSideMenuChipReach);
 
-/** The notch ink on a chip that is lit `litAmount` of the way (0 at rest, 1 fully lit): the resting ink above, eased
- *  toward the chip's colour pushed 80% or more toward `litGlyphInk` (the lit glyph's own colour) until it holds 4.5:1
- *  against every fill and each fill darkened by Rich depth's shade, so a lit chip's notch stands apart from the chip
- *  and its border instead of reading as a tone of them. */
-juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills, juce::Colour litGlyphInk, float litAmount);
-
-/** Paints the notch clipped to the chip's rounded border; `squash` is the chip's press squash about its centre. */
-void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
-                        juce::Colour ink, bool enabled, float minLeg = kSideMenuNotchLeg);
+/** Paints the notch in `ink` (the glyph's own colour; faded to 40% when `enabled` is false). Never clipped. */
+void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> innerRect, float innerRadius,
+                        juce::Point<float> squash, juce::Colour ink, bool enabled, float reach = kSideMenuChipReach);
 
 /** True for a point (button coordinates) in the chip's lower-right press corner: kSideMenuCornerSize square, at most
  *  half the chip's smaller side less 1 px, so the centre of a small chip is never in it. */

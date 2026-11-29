@@ -1,7 +1,7 @@
 #include "SideMenuMark.h"
 
-#include "UI/Timeline/TrackColour.h"
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
@@ -9,91 +9,32 @@ namespace synth::ui {
 
 namespace {
 constexpr float kNotchDisabledAlpha = 0.4f;
-constexpr float kMinNotchContrast = 3.8f; // 3.5:1 plus room for Rich depth's wash and highlight painted over the chip
-// How far the chip's own colour is pushed to make the notch ink: toward black on a light chip, toward white on a dark
-// one.
-constexpr float kDarkenStep = 0.5f;
-constexpr float kLightenStep = 0.45f;
-constexpr float kInkStepEvery = 0.02f; // when that misses the floor, the same push grows by this much
-constexpr float kInkPushLimit = 0.98f; // and never reaches pure black or white
-// A lit chip's notch is pushed toward the lit glyph's own ink (black or white, whichever the chip's glyph uses), not
-// just away from the chip's colour: a tone of the chip's colour sat beside the chip's own border and read as part of
-// it. It starts at kLitInkStep of the way and grows to hold kMinLitNotchContrast (4.5:1) against every fill.
-constexpr float kMinLitNotchContrast = 4.5f;
-constexpr float kLitInkStep = 0.8f;
-// Rich depth shades the lower part of a lit chip (where the notch sits) by about this much, so the ink also holds its
-// floor against each fill darkened by it.
-constexpr float kInsetShade = 0.12f;
+constexpr float kNotchLeg = 5.0f;
+constexpr float kNotchMinLeg = 3.0f;
+constexpr float kNotchGap = 1.25f; // from the rounded corner's curve to the hypotenuse
 constexpr int kHoldDragPx = 4;
-// The rounded corner cuts the triangle's tip by radius * (sqrt 2 - 1) along the diagonal; the leg grows by twice that
-// (2 - sqrt 2) a radius, past a 3.5 px base, so the visible notch keeps its depth on a round chip.
-constexpr float kLegPerRadius = 0.586f;
-constexpr float kLegBase = 3.5f;
-
-bool holdsFloor(juce::Colour ink, std::initializer_list<juce::Colour> fills, float floor = kMinNotchContrast) {
-    for (const auto fill : fills)
-        if (colourContrast(ink, fill) < floor || colourContrast(ink, fill.darker(kInsetShade)) < floor)
-            return false;
-    return true;
-}
 } // namespace
 
-// The notch is the chip's own painted colour pushed away from itself: darker on a light chip, lighter on a dark one
-// (a chip is light when black reads better on it than white). The push starts at kDarkenStep / kLightenStep and, if the
-// contrast floor against any fill (or that fill under Rich depth's inset shade) is missed, grows in small steps, never
-// to pure black or white.
-juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills) {
-    if (fills.size() == 0)
-        return juce::Colours::grey;
-    const auto chip = fills.begin()->withAlpha(1.0f);
-    const bool lightChip = colourContrast(chip, juce::Colours::black) > colourContrast(chip, juce::Colours::white);
-    const auto extreme = lightChip ? juce::Colours::black : juce::Colours::white;
-    auto amount = lightChip ? kDarkenStep : kLightenStep;
-    auto ink = chip.interpolatedWith(extreme, amount);
-    while (!holdsFloor(ink, fills) && amount + kInkStepEvery <= kInkPushLimit) {
-        amount += kInkStepEvery;
-        ink = chip.interpolatedWith(extreme, amount);
-    }
-    return ink;
-}
-
-juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills, juce::Colour litGlyphInk, float litAmount) {
-    const auto resting = sideMenuNotchInk(fills);
-    if (fills.size() == 0 || litAmount <= 0.0f)
-        return resting;
-    const auto chip = fills.begin()->withAlpha(1.0f);
-    const auto target = litGlyphInk.withAlpha(1.0f);
-    auto amount = kLitInkStep;
-    auto ink = chip.interpolatedWith(target, amount);
-    while (!holdsFloor(ink, fills, kMinLitNotchContrast) && amount + kInkStepEvery <= kInkPushLimit) {
-        amount += kInkStepEvery;
-        ink = chip.interpolatedWith(target, amount);
-    }
-    return resting.interpolatedWith(ink, std::min(litAmount, 1.0f));
-}
-
-float sideMenuNotchLegFor(float chipRadius, float minLeg) noexcept {
-    return std::max(minLeg, kLegPerRadius * chipRadius + kLegBase);
-}
-
-// The notch is part of the chip: clipped to the chip's rounded border (squashed with it while pressed) and sitting in
-// its lower-right corner, outside the glyph's box.
-void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
-                        juce::Colour ink, bool enabled, float minLeg) {
-    const auto squashTransform = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
-    juce::Path chipPath;
-    chipPath.addRoundedRectangle(chip, chipRadius);
-    chipPath.applyTransform(squashTransform);
+// A solid right triangle in the corner, its right angle at V, pointing into the corner. V is placed so the hypotenuse's
+// nearest point to the rounded corner sits kNotchGap inside the curve: d = ceil(r - (r - gap) / sqrt 2) from each edge.
+juce::Path sideMenuNotchPath(juce::Rectangle<float> innerRect, float innerRadius, juce::Point<float> squash,
+                             float reach) {
+    const float gapRadius = std::max(0.0f, innerRadius - kNotchGap);
+    const float d = std::ceil(innerRadius - gapRadius / std::sqrt(2.0f));
+    const float vx = std::round(innerRect.getRight() - d);
+    const float vy = std::round(innerRect.getBottom() - d);
+    const float leg = std::clamp(reach - 2.0f * d, kNotchMinLeg, kNotchLeg);
     juce::Path notch;
-    const float leg = sideMenuNotchLegFor(chipRadius, minLeg);
-    notch.addTriangle(chip.getRight() - leg, chip.getBottom(), chip.getRight(), chip.getBottom(), chip.getRight(),
-                      chip.getBottom() - leg);
-    notch.applyTransform(squashTransform);
+    notch.addTriangle(vx - leg, vy, vx, vy, vx, vy - leg);
+    notch.applyTransform(
+        juce::AffineTransform::scale(squash.x, squash.y, innerRect.getCentreX(), innerRect.getCentreY()));
+    return notch;
+}
 
-    juce::Graphics::ScopedSaveState state(g);
-    g.reduceClipRegion(chipPath);
+void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> innerRect, float innerRadius,
+                        juce::Point<float> squash, juce::Colour ink, bool enabled, float reach) {
     g.setColour(enabled ? ink : ink.withMultipliedAlpha(kNotchDisabledAlpha));
-    g.fillPath(notch);
+    g.fillPath(sideMenuNotchPath(innerRect, innerRadius, squash, reach));
 }
 
 bool isInSideMenuCorner(juce::Point<int> point, juce::Rectangle<int> chipBounds) noexcept {

@@ -42,6 +42,8 @@ juce::Colour iconButtonGlyphColour(const Theme& theme, const synth::ui::IconButt
 void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme);
 // The chip a toolbar button's icon sits on, in the button's coordinates, before any press squash.
 juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button);
+// The rect the chip's fill is painted in right now: the chip, stepped in from the focus ring while it shows.
+juce::Rectangle<float> toolbarChipFillBounds(const synth::ui::ToolbarButton& button, const Theme& theme);
 // The colour (with its alpha) the chip is filled with right now: the group colour at the rest / hover tint, easing to
 // the group's solid lit fill as the toggle lights. The menu notch derives its ink from this, over the bar it sits on.
 juce::Colour toolbarChipColour(const synth::ui::ToolbarButton& button, const Theme& theme);

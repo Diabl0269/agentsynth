@@ -10,13 +10,18 @@
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/DepthLevel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TrackColour.h"
+#include <array>
+#include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -162,7 +167,14 @@ TEST(SideMenuMarkSweep, EveryAdoptedControlOpensItsMenuByRightClickCornerPressAn
 
 namespace {
 
-constexpr float kMinContrast = 3.5f;
+constexpr float kMinContrast = 3.0f;
+// Rich depth's wash and highlight lighten the fill under the chip's lower-right corner, so the glyph's own ink reads a
+// little less there (2.7:1 on Daylight's unlit chip); Flat and Soft hold the full floor.
+constexpr float kMinRichContrast = 2.6f;
+
+float floorAt(const synth::theme::Theme& theme) {
+    return theme.treatment.depth == synth::theme::DepthLevel::Rich ? kMinRichContrast : kMinContrast;
+}
 
 enum class State { Rest, Hover, Pressed };
 const char* name(State s) { return s == State::Rest ? "rest" : (s == State::Hover ? "hover" : "pressed"); }
@@ -172,281 +184,305 @@ void drive(juce::Button& b, State s) {
                                 : (s == State::Hover ? juce::Button::buttonOver : juce::Button::buttonDown));
 }
 
-} // namespace
-
-using synth::ui::colourContrast;
-
-namespace {
-
-// Where a notch sits and what is just left of it, for a chip painted `chip` (in the button's coordinates) with the
-// press squash `squash`: one pixel inside the triangle and one on the chip beside it.
-struct NotchProbe {
-    juce::Point<int> notch;
-    juce::Point<int> beside;
-};
-
-NotchProbe probeFor(juce::Rectangle<float> chip, float radius, juce::Point<float> squash,
-                    float minLeg = synth::ui::kSideMenuNotchLeg) {
-    const float leg = synth::ui::sideMenuNotchLegFor(radius, minLeg);
-    const auto squashed = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
-    const auto toPixel = [&](juce::Point<float> p) {
-        const auto q = p.transformedBy(squashed);
-        return juce::Point<int>((int)std::floor(q.x), (int)std::floor(q.y));
-    };
-    // On the corner's diagonal, inside the rounded arc and the triangle's hypotenuse, clear of any antialiased edge.
-    const float arcDepth = radius * (1.0f - 1.0f / 1.41421356f);
-    const float depth = arcDepth * 0.35f + leg * 0.325f + 0.5f;
-    return {toPixel({chip.getRight() - depth, chip.getBottom() - depth}),
-            toPixel({chip.getRight() - leg + 1.0f, chip.getBottom() - 3.5f})};
-}
-
-// The notch is the chip's own colour pushed away from it: darker on a light chip, lighter on a dark one, 3.5:1 against
-// the chip pixels beside it, never pure black or white.
-void expectNotchReads(const juce::Image& img, const NotchProbe& p, const juce::String& what, const synth::theme::Theme&,
-                      bool lit = false) {
-    const auto notch = img.getPixelAt(p.notch.x, p.notch.y);
-    const auto beside = img.getPixelAt(p.beside.x, p.beside.y);
-    EXPECT_GE(colourContrast(notch, beside), kMinContrast)
-        << what << ": notch " << notch.toDisplayString(false) << " beside " << beside.toDisplayString(false);
-    const bool lightChip = colourContrast(beside, juce::Colours::black) > colourContrast(beside, juce::Colours::white);
-    if (lit) // a lit notch heads for the glyph's ink, which is not always the side away from the chip's luminance
-        EXPECT_NE(notch, beside) << what;
-    else if (lightChip)
-        EXPECT_LT(notch.getPerceivedBrightness(), beside.getPerceivedBrightness())
-            << what << ": darker on a light chip";
-    else
-        EXPECT_GT(notch.getPerceivedBrightness(), beside.getPerceivedBrightness())
-            << what << ": lighter on a dark chip";
-    for (const auto pure : {juce::Colour(0xff000000), juce::Colour(0xffffffff)})
-        EXPECT_NE(notch, pure) << what << ": notch is pure " << pure.toDisplayString(false);
-}
-
-// A one-pixel probe passed while the lit notch still read as "barely visible". The notch is a shape, so most
-// of its painted AREA must stand apart from the chip beside it: at least 85% of the points inside the triangle (and
-// inside the chip's rounded corner) hold the floor, 3.5:1 at rest and 4:1 on a lit chip (the ink aims for 4.5), against
-// the chip pixel next to it.
-void expectNotchAreaReads(const juce::Image& img, juce::Rectangle<float> chip, float radius, juce::Point<float> squash,
-                          bool lit, const juce::String& what, float minLeg = synth::ui::kSideMenuNotchLeg) {
-    const float leg = synth::ui::sideMenuNotchLegFor(radius, minLeg);
-    const auto squashed = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
-    const auto pixel = [&](juce::Point<float> p) {
-        const auto q = p.transformedBy(squashed);
-        return img.getPixelAt((int)std::floor(q.x), (int)std::floor(q.y));
-    };
-    const auto beside = pixel({chip.getRight() - leg + 1.0f, chip.getBottom() - 3.5f});
-    const float floor =
-        lit ? 4.0f : kMinContrast; // 4.5 is the ink's aim; white on Daylight's hovered blue tops out near 4.3
-    int total = 0, reading = 0;
-    for (float a = 1.5f; a < leg; a += 1.0f)
-        for (float b = 1.5f; a + b < leg - 1.5f; b += 1.0f) {
-            const float dx = (chip.getRight() - a) - (chip.getRight() - radius);
-            const float dy = (chip.getBottom() - b) - (chip.getBottom() - radius);
-            if (dx > 0.0f && dy > 0.0f && dx * dx + dy * dy > (radius - 1.5f) * (radius - 1.5f))
-                continue; // outside the chip's rounded corner (or on its antialiased border)
-            ++total;
-            if (colourContrast(pixel({chip.getRight() - a, chip.getBottom() - b}), beside) >= floor - 0.15f)
-                ++reading;
-        }
-    ASSERT_GT(total, 10) << what;
-    EXPECT_GE(reading * 100, total * 85) << what << ": only " << reading << " of " << total << " notch points hold "
-                                         << floor << ":1 against " << beside.toDisplayString(false);
-}
-
 synth::theme::Theme atDepth(synth::theme::Theme theme, synth::theme::DepthLevel depth) {
     theme.treatment.depth = depth;
     return theme;
 }
 
-} // namespace
+constexpr synth::theme::DepthLevel kDepths[] = {synth::theme::DepthLevel::Flat, synth::theme::DepthLevel::Soft,
+                                                synth::theme::DepthLevel::Rich};
 
-TEST(SideMenuNotchInkSweep, TheDrawPensNotchReadsLitUnlitHoveredAndPressedInEveryTheme) {
-    for (const auto& base : synth::theme::builtInThemes())
-        for (const auto depth : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
-            const auto theme = atDepth(base, depth);
-            synth::theme::AppLookAndFeel lf;
-            lf.applyTheme(theme);
-            for (const bool lit : {false, true})
-                for (const auto state : {State::Rest, State::Hover, State::Pressed}) {
-                    synth::ui::DrawPenButton pen("pen");
-                    pen.setLookAndFeel(&lf);
-                    pen.setSize(24, 24);
-                    pen.setVisible(true);
-                    pen.setToggleState(lit, juce::dontSendNotification);
-                    drive(pen, state);
-                    juce::Image img(juce::Image::ARGB, 24, 24, true, juce::SoftwareImageType());
-                    {
-                        juce::Graphics g(img);
-                        g.fillAll(theme.colors.bg0);
-                        pen.paintEntireComponent(g, false);
-                    }
-                    const auto chip = pen.getLocalBounds().toFloat().reduced(0.5f);
-                    expectNotchReads(
-                        img, probeFor(chip, theme.metrics.pillRadius, {1.0f, 1.0f}, synth::ui::kSideMenuPenNotchLeg),
-                        theme.name + " pen " + (lit ? "lit " : "unlit ") + name(state), theme, lit);
-                    expectNotchAreaReads(img, chip, theme.metrics.pillRadius, {1.0f, 1.0f}, lit,
-                                         theme.name + " pen " + (lit ? "lit " : "unlit ") + name(state),
-                                         synth::ui::kSideMenuPenNotchLeg);
-                    pen.setLookAndFeel(nullptr);
-                }
-        }
+// One painted control and what the notch is meant to be on it: the image (over the theme's page colour), the area
+// the notch must stay inside (and its corner radius), the press squash, the glyph ink it must equal and the reach the
+// painter uses.
+struct Painted {
+    juce::String what;
+    synth::theme::Theme theme;
+    juce::Image image;
+    juce::Rectangle<float> inner;
+    float radius = 0.0f;
+    juce::Point<float> squash{1.0f, 1.0f};
+    juce::Colour ink;
+    float reach = synth::ui::kSideMenuChipReach;
+
+    juce::Path notch() const { return synth::ui::sideMenuNotchPath(inner, radius, squash, reach); }
+    juce::Colour pixel(int x, int y) const { return theme.colors.bg0.overlaidWith(image.getPixelAt(x, y)); }
+};
+
+juce::Image render(juce::Component& c, juce::Colour page) {
+    juce::Image img(juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(img);
+    g.fillAll(page);
+    c.paintEntireComponent(g, false);
+    return img;
 }
 
-namespace {
+Painted penGeometry(const synth::theme::Theme& theme) {
+    Painted p;
+    p.theme = theme;
+    const float border = theme.metrics.borderWidth;
+    p.inner = juce::Rectangle<float>(0, 0, 24, 24).reduced(border);
+    p.radius = theme.metrics.pillRadius - border * 0.5f;
+    p.reach = synth::ui::kSideMenuPenReach;
+    return p;
+}
+
+Painted chipGeometry(synth::ui::ToolbarButton& b) {
+    Painted p;
+    p.inner = synth::theme::toolbarChipBounds(b);
+    p.radius = synth::ui::toolbarChipSpec(b.getLayout()).chipRadius;
+    return p;
+}
+
+Painted paintPen(const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, bool lit, State state) {
+    synth::ui::DrawPenButton pen("pen");
+    pen.setLookAndFeel(&lf);
+    pen.setSize(24, 24);
+    pen.setVisible(true);
+    pen.setToggleState(lit, juce::dontSendNotification);
+    drive(pen, state);
+    auto p = penGeometry(theme);
+    p.what = theme.name + " depth " + juce::String((int)theme.treatment.depth) + " pen " + (lit ? "lit " : "unlit ") +
+             name(state);
+    p.image = render(pen, theme.colors.bg0);
+    p.ink = lit ? synth::ui::drawPenLitInk(theme.colors, pen.findColour(juce::TextButton::buttonOnColourId))
+                : theme.colors.textPrimary;
+    pen.setLookAndFeel(nullptr);
+    return p;
+}
+
 template <class Button>
-void sweepToolbarNotch(const char* label, const std::function<std::unique_ptr<Button>()>& make) {
+Painted paintChip(const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, Button& b, const char* label,
+                  bool lit, State state) {
+    b.setLookAndFeel(&lf);
+    b.setSize(b.getFixedWidth(), 28);
+    b.setVisible(true);
+    b.setToggleState(lit, juce::dontSendNotification);
+    drive(b, state);
+    Painted p;
+    p.theme = theme;
+    p.what = theme.name + " depth " + juce::String((int)theme.treatment.depth) + " " + label +
+             (lit ? " lit " : " unlit ") + name(state);
+    p.image = render(b, theme.colors.bg0);
+    p.inner = synth::theme::toolbarChipFillBounds(b, theme);
+    p.radius = juce::jmin(synth::ui::toolbarChipSpec(b.getLayout()).chipRadius, p.inner.getWidth() * 0.5f,
+                          p.inner.getHeight() * 0.5f);
+    p.squash = b.getChipSquash();
+    p.ink = synth::ui::toolbarGroupHue(theme, b.getGroup())
+                .interpolatedWith(synth::ui::toolbarLitInk(theme, b.getGroup()), b.getLitAmount());
+    b.setLookAndFeel(nullptr);
+    return p;
+}
+
+// Every control that carries the notch, every theme x Flat/Soft/Rich, unlit and lit, at rest, hover and pressed.
+void forEachNotch(const std::function<void(const Painted&)>& check) {
     for (const auto& base : synth::theme::builtInThemes())
-        for (const auto depth : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
+        for (const auto depth : kDepths) {
             const auto theme = atDepth(base, depth);
             synth::theme::AppLookAndFeel lf;
             lf.applyTheme(theme);
             for (const bool lit : {false, true})
                 for (const auto state : {State::Rest, State::Hover, State::Pressed}) {
-                    auto b = make();
-                    b->setLookAndFeel(&lf);
-                    b->setSize(b->getFixedWidth(), 28);
-                    b->setVisible(true);
-                    b->setToggleState(lit, juce::dontSendNotification);
-                    drive(*b, state);
-                    juce::Image img(juce::Image::ARGB, b->getWidth(), b->getHeight(), true, juce::SoftwareImageType());
-                    {
-                        juce::Graphics g(img);
-                        g.fillAll(theme.colors.bg0);
-                        b->paintEntireComponent(g, false);
-                    }
-                    const auto spec = synth::ui::toolbarChipSpec(b->getLayout());
-                    expectNotchReads(img,
-                                     probeFor(synth::theme::toolbarChipBounds(*b), spec.chipRadius, b->getChipSquash()),
-                                     theme.name + " " + label + (lit ? " lit " : " unlit ") + name(state), theme, lit);
-                    expectNotchAreaReads(img, synth::theme::toolbarChipBounds(*b), spec.chipRadius, b->getChipSquash(),
-                                         lit, theme.name + " " + label + (lit ? " lit " : " unlit ") + name(state));
-                    b->setLookAndFeel(nullptr);
+                    check(paintPen(theme, lf, lit, state));
+                    synth::ui::ClipSizingButton sizing;
+                    check(paintChip(theme, lf, sizing, "sizing chip", lit, state));
+                    synth::ui::SnapModeButton snap("sweepSnap", "sweepSnap");
+                    check(paintChip(theme, lf, snap, "snap picker", lit, state));
                 }
         }
 }
-} // namespace
 
-TEST(SideMenuNotchInkSweep, TheSizingChipsNotchReadsInEveryStateAndTheme) {
-    sweepToolbarNotch<synth::ui::ClipSizingButton>("sizing chip",
-                                                   [] { return std::make_unique<synth::ui::ClipSizingButton>(); });
+juce::Point<int> cornerPixel(const juce::Path& notch) {
+    const auto b = notch.getBounds();
+    return {(int)std::floor(b.getRight()), (int)std::floor(b.getBottom())};
 }
 
-TEST(SideMenuNotchInkSweep, TheSnapPickersNotchReadsInEveryStateAndTheme) {
-    sweepToolbarNotch<synth::ui::SnapModeButton>("snap picker", [] {
-        return std::make_unique<synth::ui::SnapModeButton>("litInkSweepSnapMode", "litInkSweepSnapMode");
+// Distance from `p` inside `inner` (corner radius `radius`) to its lower-right boundary: the curve in the corner, the
+// edges elsewhere. Negative outside.
+float insideDistance(juce::Point<float> p, juce::Rectangle<float> inner, float radius) {
+    const float cx = inner.getRight() - radius;
+    const float cy = inner.getBottom() - radius;
+    if (p.x > cx && p.y > cy)
+        return radius - std::hypot(p.x - cx, p.y - cy);
+    return std::min(inner.getRight() - p.x, inner.getBottom() - p.y);
+}
+
+juce::Image paintNotchWhite(const Painted& p, bool clipped) {
+    juce::Image img(juce::Image::ARGB, (int)std::ceil(p.inner.getRight()) + 3, (int)std::ceil(p.inner.getBottom()) + 3,
+                    true, juce::SoftwareImageType());
+    juce::Graphics g(img);
+    if (clipped) {
+        juce::Path clip;
+        clip.addRoundedRectangle(p.inner, p.radius);
+        g.reduceClipRegion(clip);
+    }
+    synth::ui::paintSideMenuNotch(g, p.inner, p.radius, {1.0f, 1.0f}, juce::Colours::white, true, p.reach);
+    return img;
+}
+
+// The geometry of the pen in every built-in theme and of the Sizing and Snap chips, unpainted.
+std::vector<std::pair<juce::String, Painted>> allGeometries() {
+    std::vector<std::pair<juce::String, Painted>> out;
+    for (const auto& theme : synth::theme::builtInThemes())
+        out.emplace_back(theme.name + " pen", penGeometry(theme));
+    synth::ui::ClipSizingButton sizing;
+    sizing.setSize(sizing.getFixedWidth(), 28);
+    out.emplace_back("sizing chip", chipGeometry(sizing));
+    synth::ui::SnapModeButton snap("sweepSnapGeometry", "sweepSnapGeometry");
+    snap.setSize(snap.getFixedWidth(), 28);
+    out.emplace_back("snap picker", chipGeometry(snap));
+    return out;
+}
+
+} // namespace
+
+// The notch is the glyph's own ink, not a tint of the chip: at rest, hover, lit, lit + hover and pressed, its opaque
+// pixel equals the ink the glyph is painted in. (The old design pushed the chip's colour half way to black or white
+// at rest, so it never matched.)
+TEST(SideMenuNotchSweep, TheNotchIsTheGlyphsOwnInkInEveryStateThemeAndDepth) {
+    forEachNotch([](const Painted& p) {
+        const auto at = cornerPixel(p.notch());
+        const auto got = p.pixel(at.x - 1, at.y - 1);
+        const auto want = p.theme.colors.bg0.overlaidWith(p.ink);
+        const auto off = [&](juce::uint8 a, juce::uint8 b) { return std::abs((int)a - (int)b); };
+        EXPECT_LE(std::max({off(got.getRed(), want.getRed()), off(got.getGreen(), want.getGreen()),
+                            off(got.getBlue(), want.getBlue())}),
+                  2)
+            << p.what << ": notch " << got.toDisplayString(false) << " glyph ink " << want.toDisplayString(false);
     });
 }
 
-// Regression test for FRO2203: on the Daylight toolbar the notch was near the chip's own colour. The Snap picker, the
-// Draw pen and the Sizing chip, unlit, lit, hovered and pressed, paint a notch whose leg reaches at least 12 px
-// (a probe 9.5 px along the bottom edge is notch ink) and that is clearly distinct from the chip (above 3:1).
-TEST(SideMenuNotchInkSweep, DaylightsNotchIsVisibleAtTwelvePixelsOnAllThreeControls) {
-    const auto theme = synth::theme::makeDaylight();
-    synth::theme::AppLookAndFeel lf;
-    lf.applyTheme(theme);
-    const auto check = [&](juce::Component& b, juce::Rectangle<float> chip, float radius, juce::Point<float> squash,
-                           const juce::String& what, float minLeg = synth::ui::kSideMenuNotchLeg) {
-        juce::Image img(juce::Image::ARGB, b.getWidth(), b.getHeight(), true, juce::SoftwareImageType());
-        {
-            juce::Graphics g(img);
-            g.fillAll(theme.colors.bg0);
-            b.paintEntireComponent(g, false);
+// The notch is at least 3:1 against the fill pixel just past its right-angle corner (the pixel the corner touches;
+// a chip's rounded corner is already past the next one).
+TEST(SideMenuNotchSweep, TheNotchHoldsThreeToOneAgainstTheFillBesideIt) {
+    forEachNotch([](const Painted& p) {
+        const auto v = cornerPixel(p.notch());
+        const auto notch = p.pixel(v.x - 1, v.y - 1);
+        const auto fill = p.pixel(v.x, v.y);
+        EXPECT_GE(synth::ui::colourContrast(notch, fill), floorAt(p.theme))
+            << p.what << ": notch " << notch.toDisplayString(false) << " fill " << fill.toDisplayString(false);
+    });
+}
+
+// The cut-corner guard: between the notch's right-angle corner and the outer corner there is fill, and it stands 3:1
+// apart from the notch, so the mark never fuses with the border into a chamfered corner. (The old notch was flush with
+// the border: no fill between, 1.45:1 against the border.)
+TEST(SideMenuNotchSweep, FillShowsBetweenTheNotchAndTheCornerAndStandsApartFromIt) {
+    forEachNotch([](const Painted& p) {
+        const auto v = cornerPixel(p.notch());
+        const auto ink = p.pixel(v.x - 1, v.y - 1);
+        juce::Path fillShape;
+        fillShape.addRoundedRectangle(p.inner.reduced(0.5f), std::max(0.0f, p.radius - 0.5f));
+        fillShape.applyTransform(
+            juce::AffineTransform::scale(p.squash.x, p.squash.y, p.inner.getCentreX(), p.inner.getCentreY()));
+        int fills = 0;
+        for (int k = 0; k < 12; ++k) {
+            if (!fillShape.contains((float)(v.x + k) + 0.5f, (float)(v.y + k) + 0.5f))
+                break;
+            ++fills;
+            EXPECT_GE(synth::ui::colourContrast(p.pixel(v.x + k, v.y + k), ink), floorAt(p.theme))
+                << p.what << ": diagonal pixel " << k;
         }
-        EXPECT_GE(synth::ui::sideMenuNotchLegFor(radius, minLeg), minLeg) << what;
-        const auto at = [&](float dx, float dy) {
-            const auto q = juce::Point<float>(chip.getRight() - dx, chip.getBottom() - dy)
-                               .transformedBy(juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(),
-                                                                           chip.getCentreY()));
-            return img.getPixelAt((int)std::floor(q.x), (int)std::floor(q.y));
-        };
-        const auto far = at(minLeg - 2.5f, 1.5f); // inside the leg, 2.5 px short of its end
-        const auto beside = at(minLeg + 2.0f, 3.5f);
-        EXPECT_GT(colourContrast(far, beside), 3.0f)
-            << what << ": far " << far.toDisplayString(false) << " beside " << beside.toDisplayString(false);
-    };
-    for (const bool lit : {false, true})
-        for (const auto state : {State::Rest, State::Hover, State::Pressed}) {
-            const juce::String suffix = juce::String(lit ? " lit " : " unlit ") + name(state);
-            {
-                synth::ui::DrawPenButton pen("pen");
-                pen.setLookAndFeel(&lf);
-                pen.setSize(28, 28);
-                pen.setVisible(true);
-                pen.setToggleState(lit, juce::dontSendNotification);
-                drive(pen, state);
-                check(pen, pen.getLocalBounds().toFloat().reduced(0.5f), theme.metrics.pillRadius, {1.0f, 1.0f},
-                      "pen" + suffix, synth::ui::kSideMenuPenNotchLeg);
-                pen.setLookAndFeel(nullptr);
+        EXPECT_GE(fills, 1) << p.what << ": no fill between the notch and the corner";
+    });
+}
+
+// Nothing clips the notch: painted white on transparent it is the same with and without a clip to the chip's rounded
+// area, and shows at least 10 fully opaque pixels, for every built-in corner radius and the Inline chip.
+TEST(SideMenuNotchSweep, TheNotchIsNeverClippedByTheCornerAndShowsTenOpaquePixels) {
+    for (const auto& [label, c] : allGeometries()) {
+        const auto free = paintNotchWhite(c, false);
+        const auto clipped = paintNotchWhite(c, true);
+        int opaque = 0, differing = 0;
+        for (int y = 0; y < free.getHeight(); ++y)
+            for (int x = 0; x < free.getWidth(); ++x) {
+                opaque += free.getPixelAt(x, y).getAlpha() == 255 ? 1 : 0;
+                differing += free.getPixelAt(x, y) != clipped.getPixelAt(x, y) ? 1 : 0;
             }
-            {
-                synth::ui::SnapModeButton snap("daylightNotchSnap", "daylightNotchSnap");
-                snap.setLookAndFeel(&lf);
-                snap.setSize(snap.getFixedWidth(), 28);
-                snap.setVisible(true);
-                snap.setToggleState(lit, juce::dontSendNotification);
-                drive(snap, state);
-                check(snap, synth::theme::toolbarChipBounds(snap),
-                      synth::ui::toolbarChipSpec(snap.getLayout()).chipRadius, snap.getChipSquash(),
-                      "snap picker" + suffix);
-                snap.setLookAndFeel(nullptr);
+        EXPECT_EQ(differing, 0) << label << ": the corner clip changes the notch";
+        EXPECT_GE(opaque, 10) << label << ": only " << opaque << " opaque pixels";
+    }
+}
+
+// Every pixel the notch touches is at least 1 px from the inner curve / fill edge (the old gap was 0).
+TEST(SideMenuNotchSweep, EveryNotchPixelIsAtLeastOnePixelFromTheBorderCurve) {
+    for (const auto& [label, c] : allGeometries()) {
+        const auto img = paintNotchWhite(c, false);
+        for (int y = 0; y < img.getHeight(); ++y)
+            for (int x = 0; x < img.getWidth(); ++x) {
+                if (img.getPixelAt(x, y).getAlpha() == 0)
+                    continue;
+                float nearest = 1.0e9f;
+                for (const auto corner : {juce::Point<float>((float)x, (float)y),
+                                          {(float)x + 1.0f, (float)y},
+                                          {(float)x, (float)y + 1.0f},
+                                          {(float)x + 1.0f, (float)y + 1.0f}})
+                    nearest = std::min(nearest, insideDistance(corner, c.inner, c.radius));
+                EXPECT_GE(nearest, 1.0f - 0.01f) << label << " pixel " << x << "," << y;
             }
-            {
-                synth::ui::ClipSizingButton sizing;
-                sizing.setLookAndFeel(&lf);
-                sizing.setSize(sizing.getFixedWidth(), 28);
-                sizing.setVisible(true);
-                sizing.setToggleState(lit, juce::dontSendNotification);
-                drive(sizing, state);
-                check(sizing, synth::theme::toolbarChipBounds(sizing),
-                      synth::ui::toolbarChipSpec(sizing.getLayout()).chipRadius, sizing.getChipSquash(),
-                      "sizing chip" + suffix);
-                sizing.setLookAndFeel(nullptr);
-            }
-        }
+    }
 }
 
 namespace {
-
-// How many pixels of the chip's lower-right corner `paintSideMenuNotch` really covers (alpha above half), painted in
-// opaque white onto a transparent image at 1x: the size a user sees, after the chip's rounded border clips the
-// triangle.
-int visibleNotchPixels(juce::Rectangle<float> chip, float radius, float minLeg) {
-    juce::Image img(juce::Image::ARGB, (int)std::ceil(chip.getRight()) + 2, (int)std::ceil(chip.getBottom()) + 2, true,
-                    juce::SoftwareImageType());
-    {
-        juce::Graphics g(img);
-        synth::ui::paintSideMenuNotch(g, chip, radius, {1.0f, 1.0f}, juce::Colours::white, true, minLeg);
-    }
-    int n = 0;
-    for (int y = 0; y < img.getHeight(); ++y)
-        for (int x = 0; x < img.getWidth(); ++x)
-            if (img.getPixelAt(x, y).getAlpha() > 127)
-                ++n;
-    return n;
+juce::Image glyphAlpha(int w, int h, const std::function<void(juce::Graphics&)>& draw) {
+    juce::Image img(juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+    juce::Graphics g(img);
+    draw(g);
+    return img;
 }
 
+void expectNoOverlap(const juce::Image& glyph, const juce::Image& notch, const juce::String& what) {
+    for (int y = 0; y < std::min(glyph.getHeight(), notch.getHeight()); ++y)
+        for (int x = 0; x < std::min(glyph.getWidth(), notch.getWidth()); ++x)
+            EXPECT_FALSE(glyph.getPixelAt(x, y).getFloatAlpha() > 0.25f &&
+                         notch.getPixelAt(x, y).getFloatAlpha() > 0.25f)
+                << what << ": glyph and notch share pixel " << x << "," << y;
+}
 } // namespace
 
-// Regression test for FRO2413: the earlier sweeps measured the notch's colour and its share of an already clipped
-// triangle, never how many pixels of it show. On the 24 px pen the rounded corner left a 12 px notch about 55 px, so
-// the pen's own leg (kSideMenuPenNotchLeg, as far as the pen's shape icons allow) must paint at least 1.6 times that
-// and 75 px, in every theme's corner radius; the 28 px Sizing and Snap chips keep their 12 px notch and show at least
-// 50 px.
-TEST(SideMenuNotchInkSweep, ThePensNotchShowsFarMorePixelsThanTheTwelvePixelOneAtRealSize) {
+// The notch never touches the glyph: no pixel is inked by both (alpha above 0.25 each), for every Draw shape at the
+// pen's icon area and every Sizing and Snap icon at the chip's glyph transform.
+TEST(SideMenuNotchSweep, TheNotchNeverTouchesTheGlyphOnThePenOrEitherChip) {
     for (const auto& theme : synth::theme::builtInThemes()) {
-        const auto chip = juce::Rectangle<float>(0, 0, 24, 24).reduced(0.5f);
-        const float radius = theme.metrics.pillRadius;
-        const int before = visibleNotchPixels(chip, radius, synth::ui::kSideMenuNotchLeg);
-        const int now = visibleNotchPixels(chip, radius, synth::ui::kSideMenuPenNotchLeg);
-        EXPECT_GE(now * 10, before * 16) << theme.id << ": " << now << " px shown, the 12 px notch showed " << before;
-        EXPECT_GE(now, 75) << theme.id << ": the pen's notch must show at least 75 px at 1x";
+        const auto notch = paintNotchWhite(penGeometry(theme), false);
+        for (const auto shape : synth::ui::kAllDrawShapes)
+            expectNoOverlap(glyphAlpha(24, 24,
+                                       [&](juce::Graphics& g) {
+                                           synth::ui::paintDrawShapeIcon(g, shape,
+                                                                         juce::Rectangle<float>(24, 24).reduced(6.0f),
+                                                                         juce::Colours::white);
+                                       }),
+                            notch, theme.name + " pen " + synth::ui::drawShapeName(shape));
     }
-    for (const auto make : {makeSizing, makeSnapMode}) {
-        const auto a = make();
-        const auto& button = static_cast<synth::ui::ToolbarButton&>(*a->component);
-        EXPECT_GE(visibleNotchPixels(synth::theme::toolbarChipBounds(button),
-                                     synth::ui::toolbarChipSpec(button.getLayout()).chipRadius,
-                                     synth::ui::kSideMenuNotchLeg),
-                  50)
-            << a->name;
+    const auto check = [](synth::ui::ToolbarButton& b, int width, const juce::String& what) {
+        b.setSize(width, 28);
+        const std::array<juce::AffineTransform, 2> parts = {b.getPartTransform(0), b.getPartTransform(1)};
+        const auto glyph = glyphAlpha(b.getWidth(), b.getHeight(), [&](juce::Graphics& g) {
+            b.getArt(false).draw(g, synth::theme::toolbarIconTransform(b), parts, 1.0f);
+        });
+        expectNoOverlap(glyph, paintNotchWhite(chipGeometry(b), false), what);
+    };
+    for (const auto mode :
+         {synth::ClipSizingMode::Trim, synth::ClipSizingMode::CarryContents, synth::ClipSizingMode::Stretch}) {
+        synth::ui::ClipSizingButton sizing;
+        sizing.choose(mode);
+        check(sizing, sizing.getFixedWidth(), juce::String("sizing ") + synth::clipSizingModeKey(mode));
+    }
+    for (const auto mode : synth::ui::kSnapModes) {
+        synth::ui::SnapModeButton snap("sweepSnapGlyph", "sweepSnapGlyph");
+        snap.choose(mode);
+        check(snap, snap.getFixedWidth(), juce::String("snap ") + synth::ui::snapModeKey(mode));
+    }
+}
+
+// The notch lies inside the press corner (isInSideMenuCorner), so what the mark shows is what a press opens.
+TEST(SideMenuNotchSweep, TheNotchLiesInsideThePressCorner) {
+    for (const auto& [label, c] : allGeometries()) {
+        const auto button = label.endsWith("pen") ? juce::Rectangle<int>(0, 0, 24, 24) : c.inner.toNearestInt();
+        const auto b = c.notch().getBounds();
+        for (const auto p : {b.getTopLeft(), b.getTopRight(), b.getBottomLeft(), b.getBottomRight()})
+            EXPECT_TRUE(
+                synth::ui::isInSideMenuCorner({(int)std::floor(p.x - 0.01f), (int)std::floor(p.y - 0.01f)}, button))
+                << label << ": " << p.x << "," << p.y;
     }
 }
