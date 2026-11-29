@@ -86,6 +86,11 @@ other `DrawableButton`s in the app (the mixer's icon buttons, detach buttons) ke
   own fixed colours (black body, silver shutter, white label with a tiny "Agent / Synth" in outlines
   that only reads at large sizes), identical on every theme. Feedback is a speech bubble (paper) with
   group-colour lines inside a group-colour ring over a soft tint of it.
+- **Centred glyph.** The glyph's ink is centred on its chip (within 1 px in x and y), lit and unlit, in every theme and
+  layout: each icon's art is drawn centred in its 24-unit grid, and while the keyboard ring shows, a lit chip steps in
+  from it evenly on both sides (`focusSteppedFill` trims the side the ring does not reach too), so the fill stays
+  centred on the glyph. `ToolbarButtonTest.EveryGlyphInAToolbarChipIsCentredOnTheChipLitAndUnlitInEveryTheme` (`ToolbarLitInkSweepTests.cpp`) holds every chip glyph to it; its exception list (art that is
+  deliberately off-centre, with the reason) is empty and only shrinks.
 - **Caption.** Inter semi-bold 10.5 px (`AppLookAndFeel::uiSemiBoldFont`), 2 px under the chip:
   `textMuted` at rest, `textPrimary` on hover, press and when lit, `textDisabled` when disabled.
   Captions are never coloured.
