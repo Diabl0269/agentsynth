@@ -41,10 +41,19 @@ otherwise (`KeyRing::createAccessibilityHandler`). Entering, moving and leaving 
 The hidden `mixerTopBarRing` child reports `topBarRing` to test mode, the same name (`Tools/ui-verify/scenarios/mixer-top-bar-keys.yaml`).
 Tests: `Tests/UI/Mixer/MixerTopBarRingTests.cpp`.
 
-## Tab walk
+## Tab: the top bar is one stop
 
-Tab reaches the same stops. The panel root claims Tab with an `EditorTabWalk` (`MixerPanelComponent::tabWalk_`, wired at
-the end of the constructor, reset in `focusLost`): Tab walks the toolbar buttons, the side pane's filter and chips and
-the pan law button in `topBarStops()` order, comes back to the panel after the last, and the next Tab leaves for the
-next region. Shift+Tab is the reverse. It uses the region cycle's own keys, so a rebind moves it too; no new key.
-Tests: `Tests/UI/Layout/KeyboardReachTests.cpp (`MixerTopBarTabReach`)`; scenarios `mixer-toolbar-tab-reach.yaml` and `-daylight.yaml`.
+The top bar is one stop of the region cycle, as the main toolbar and the dock tabs are: the arrows move inside the
+group, Tab moves between groups (`MixerPanelComponent::handleTopBarTab`, which uses the region cycle's own keys, so a
+rebind moves it too; no new key).
+
+| Where focus is | Tab | Shift+Tab |
+|----------------|-----|-----------|
+| The panel root | Enters the ring on the first stop (the ring then holds its last stop) | Not the panel's: the region cycle goes back |
+| The ring | Leaves the ring; the region cycle moves on to the next region | Leaves the ring, back on the panel root |
+| A strip's control, the filter field | The region cycle's | The region cycle's |
+
+Row mode (Down into the inserts, sends or EQ) is not the root: Tab there is the region cycle's. Piano roll and drum
+machine headers still Tab-walk their controls one by one (`EditorTabWalk`, [clip editor Tab walk](../timeline/focus.md#clip-editor-tab-walk));
+the Timeline's top bar, like this one, is ring-only.
+Tests: `Tests/UI/Layout/KeyboardReachTests.cpp` (`MixerTopBarTabReach`); scenarios `mixer-toolbar-tab-reach.yaml` and `-daylight.yaml`.
