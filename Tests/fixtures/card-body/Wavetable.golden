@@ -24,28 +24,28 @@ type Wavetable size 684x550
   child 22 knob id="Level" at 620,438 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 23 label id="" at 620,420 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 24 toggle id="Poly" at 537,271 41x20 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
-  child 25 knob id="Unison" at 398,349 56x58 visible=1 title="Unison" tip="Unison" focusOrder=0 wantsFocus=1
-  child 26 label id="" at 396,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 knob id="Detune" at 398,441 56x58 visible=1 title="Detune" tip="Detune" focusOrder=0 wantsFocus=1
-  child 28 label id="" at 396,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 25 knob id="Unison" at 399,349 56x58 visible=1 title="Unison" tip="Unison" focusOrder=0 wantsFocus=1
+  child 26 label id="" at 397,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 27 knob id="Detune" at 399,441 56x58 visible=1 title="Detune" tip="Detune" focusOrder=0 wantsFocus=1
+  child 28 label id="" at 397,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 29 combo id="" at 12,269 99x24 visible=1 title="Warp" tip="Warp" focusOrder=0 wantsFocus=1
   child 30 label id="" at 12,248 99x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 knob id="Warp Amt" at 249,349 56x58 visible=1 title="Warp Amt" tip="Warp Amt" focusOrder=0 wantsFocus=1
-  child 32 label id="" at 247,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 31 knob id="Warp Amt" at 249,349 57x58 visible=1 title="Warp Amt" tip="Warp Amt" focusOrder=0 wantsFocus=1
+  child 32 label id="" at 247,328 61x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 33 knob id="Phase" at 249,441 56x58 visible=1 title="Phase" tip="Phase. Where each new note starts the wave, in degrees; a sounding note is unchanged" focusOrder=0 wantsFocus=1
   child 34 label id="" at 247,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 35 knob id="Rand Phase" at 324,395 56x58 visible=1 title="Rand Phase" tip="Rand Phase. How far each unison voice's start is randomised on every new note" focusOrder=0 wantsFocus=1
-  child 36 label id="" at 322,374 60x15 visible=1 title="" tip="Rand Phase" focusOrder=0 wantsFocus=0
-  child 37 knob id="Spread" at 548,349 56x58 visible=1 title="Spread" tip="Spread" focusOrder=0 wantsFocus=1
-  child 38 label id="" at 546,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 39 knob id="Width" at 473,349 56x58 visible=1 title="Width" tip="Width" focusOrder=0 wantsFocus=1
-  child 40 label id="" at 471,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 41 knob id="Blend" at 473,441 56x58 visible=1 title="Blend" tip="Blend" focusOrder=0 wantsFocus=1
-  child 42 label id="" at 471,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 35 knob id="Rand Phase" at 325,395 56x58 visible=1 title="Rand Phase" tip="Rand Phase. How far each unison voice's start is randomised on every new note" focusOrder=0 wantsFocus=1
+  child 36 label id="" at 323,374 60x15 visible=1 title="" tip="Rand Phase" focusOrder=0 wantsFocus=0
+  child 37 knob id="Spread" at 549,349 56x58 visible=1 title="Spread" tip="Spread" focusOrder=0 wantsFocus=1
+  child 38 label id="" at 547,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 39 knob id="Width" at 474,349 56x58 visible=1 title="Width" tip="Width" focusOrder=0 wantsFocus=1
+  child 40 label id="" at 472,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 41 knob id="Blend" at 474,441 56x58 visible=1 title="Blend" tip="Blend" focusOrder=0 wantsFocus=1
+  child 42 label id="" at 472,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 43 combo id="" at 0,0 0x0 visible=0 title="Stack" tip="Stack" focusOrder=0 wantsFocus=1
   child 44 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 45 knob id="Sub" at 548,441 56x58 visible=1 title="Sub" tip="Sub" focusOrder=0 wantsFocus=1
-  child 46 label id="" at 546,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 45 knob id="Sub" at 549,441 56x58 visible=1 title="Sub" tip="Sub" focusOrder=0 wantsFocus=1
+  child 46 label id="" at 547,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 47 combo id="" at 306,269 72x24 visible=1 title="Sub Oct" tip="Sub Oct" focusOrder=0 wantsFocus=1
   child 48 label id="" at 258,269 48x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 49 combo id="" at 450,269 72x24 visible=1 title="Sub Wave" tip="Sub Wave" focusOrder=0 wantsFocus=1
@@ -65,11 +65,11 @@ type Wavetable size 684x550
   child 63 component id="" at 98,322 136x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 64 label id="cardSectionHeader" at 98,306 136x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 65 component id="" at 240,306 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 66 component id="" at 247,322 136x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 67 label id="cardSectionHeader" at 247,306 136x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 68 component id="" at 389,306 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 69 component id="" at 396,322 211x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 70 label id="cardSectionHeader" at 396,306 211x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 66 component id="" at 247,322 137x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 67 label id="cardSectionHeader" at 247,306 137x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 68 component id="" at 390,306 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 69 component id="" at 397,322 210x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 70 label id="cardSectionHeader" at 397,306 210x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 71 component id="" at 613,306 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 72 component id="" at 620,322 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 73 label id="cardSectionHeader" at 620,306 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
@@ -86,14 +86,14 @@ type Wavetable size 684x550
   in 3 111, 477
   in 4 186, 431
   in 5 631, 472
-  in 6 260, 385
+  in 6 260, 386
   in 7 260, 477
-  in 8 335, 431
-  in 9 409, 477
-  in 10 559, 385
-  in 11 484, 385
-  in 12 484, 477
-  in 13 559, 477
+  in 8 336, 431
+  in 9 410, 477
+  in 10 560, 385
+  in 11 485, 385
+  in 12 485, 477
+  in 13 560, 477
   in 14 631, 391
   in 15 10, 78
   in 16 10, 98

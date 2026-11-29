@@ -1,48 +1,48 @@
-type Mallet size 448x356
+type Mallet size 452x356
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="" at 357,116 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 398,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 374,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 4 drawableButton id="" at 422,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 5 drawableButton id="" at 350,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
-  child 6 combo id="" at 12,114 330x24 visible=1 title="Material" tip="Material" focusOrder=0 wantsFocus=1
-  child 7 label id="" at 12,93 330x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 1 toggle id="" at 361,116 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 402,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 378,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 4 drawableButton id="" at 426,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 5 drawableButton id="" at 354,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
+  child 6 combo id="" at 12,114 334x24 visible=1 title="Material" tip="Material" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 12,93 334x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 8 knob id="Tune" at 14,194 56x58 visible=1 title="Tune" tip="Tune" focusOrder=0 wantsFocus=1
   child 9 label id="" at 12,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 10 knob id="Fine" at 14,286 56x58 visible=1 title="Fine" tip="Fine" focusOrder=0 wantsFocus=1
   child 11 label id="" at 12,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 knob id="Decay" at 163,194 56x58 visible=1 title="Decay" tip="Decay" focusOrder=0 wantsFocus=1
-  child 13 label id="" at 161,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 14 knob id="Damping" at 88,286 56x58 visible=1 title="Damping" tip="Damping" focusOrder=0 wantsFocus=1
-  child 15 label id="" at 86,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 knob id="Brightness" at 88,194 56x58 visible=1 title="Brightness" tip="Brightness" focusOrder=0 wantsFocus=1
-  child 17 label id="" at 86,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 18 knob id="Hardness" at 237,194 56x58 visible=1 title="Hardness" tip="Hardness" focusOrder=0 wantsFocus=1
-  child 19 label id="" at 235,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 20 knob id="Resonator" at 312,194 56x58 visible=1 title="Resonator" tip="Resonator. How much the instrument's body resonance rings under the note" focusOrder=0 wantsFocus=1
-  child 21 label id="" at 310,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 22 knob id="Tremolo" at 312,286 56x58 visible=1 title="Tremolo" tip="Tremolo. How deep the volume wobbles, about 5 times a second, like a vibraphone's motor." focusOrder=0 wantsFocus=1
-  child 23 label id="" at 310,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 knob id="Release" at 163,286 56x58 visible=1 title="Release" tip="Release" focusOrder=0 wantsFocus=1
-  child 25 label id="" at 161,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 knob id="Velocity Brightness" at 237,286 56x58 visible=1 title="Velocity Brightness" tip="Velocity Brightness" focusOrder=0 wantsFocus=1
-  child 27 label id="" at 235,265 60x15 visible=1 title="" tip="Velocity Brightness" focusOrder=0 wantsFocus=0
-  child 28 knob id="Level" at 384,242 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 29 label id="" at 384,224 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 12 knob id="Decay" at 167,194 56x58 visible=1 title="Decay" tip="Decay" focusOrder=0 wantsFocus=1
+  child 13 label id="" at 165,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 14 knob id="Damping" at 89,286 56x58 visible=1 title="Damping" tip="Damping" focusOrder=0 wantsFocus=1
+  child 15 label id="" at 87,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 16 knob id="Brightness" at 87,194 61x58 visible=1 title="Brightness" tip="Brightness" focusOrder=0 wantsFocus=1
+  child 17 label id="" at 85,173 65x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 18 knob id="Hardness" at 240,194 56x58 visible=1 title="Hardness" tip="Hardness" focusOrder=0 wantsFocus=1
+  child 19 label id="" at 238,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 20 knob id="Resonator" at 315,194 58x58 visible=1 title="Resonator" tip="Resonator. How much the instrument's body resonance rings under the note" focusOrder=0 wantsFocus=1
+  child 21 label id="" at 313,173 62x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 22 knob id="Tremolo" at 316,286 56x58 visible=1 title="Tremolo" tip="Tremolo. How deep the volume wobbles, about 5 times a second, like a vibraphone's motor." focusOrder=0 wantsFocus=1
+  child 23 label id="" at 314,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 24 knob id="Release" at 167,286 56x58 visible=1 title="Release" tip="Release" focusOrder=0 wantsFocus=1
+  child 25 label id="" at 165,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 knob id="Velocity Brightness" at 240,286 56x58 visible=1 title="Velocity Brightness" tip="Velocity Brightness" focusOrder=0 wantsFocus=1
+  child 27 label id="" at 238,265 60x15 visible=1 title="" tip="Velocity Brightness" focusOrder=0 wantsFocus=0
+  child 28 knob id="Level" at 388,242 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 29 label id="" at 388,224 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 30 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 component id="" at 12,167 61x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 32 label id="cardSectionHeader" at 12,151 61x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 33 component id="" at 79,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 34 component id="" at 86,167 136x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 35 label id="cardSectionHeader" at 86,151 136x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 36 component id="" at 228,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 37 component id="" at 235,167 136x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 38 label id="cardSectionHeader" at 235,151 136x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 39 component id="" at 377,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 40 component id="" at 384,167 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 41 label id="cardSectionHeader" at 384,151 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 31 component id="" at 12,167 60x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 32 label id="cardSectionHeader" at 12,151 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 33 component id="" at 78,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 34 component id="" at 85,167 140x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 35 label id="cardSectionHeader" at 85,151 140x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 36 component id="" at 231,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 37 component id="" at 238,167 137x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 38 label id="cardSectionHeader" at 238,151 137x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 39 component id="" at 381,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 40 component id="" at 388,167 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 41 label id="cardSectionHeader" at 388,151 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 42 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 43 component id="" at 432,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 44 component id="" at 432,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
-  out 0 438, 58
-  out 1 438, 78
+  child 43 component id="" at 436,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
+  child 44 component id="" at 436,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
+  out 0 442, 58
+  out 1 442, 78

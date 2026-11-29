@@ -10,8 +10,8 @@ type Poly Sequencer size 560x585
   child 8 label id="" at 449,494 96x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 9 combo id="" at 449,457 96x24 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
   child 10 label id="" at 449,436 96x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 11 knob id="Transpose" at 79,498 56x58 visible=1 title="Transpose" tip="Transpose" focusOrder=0 wantsFocus=1
-  child 12 label id="" at 77,477 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 11 knob id="Transpose" at 77,498 60x58 visible=1 title="Transpose" tip="Transpose" focusOrder=0 wantsFocus=1
+  child 12 label id="" at 75,477 64x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 13 knob id="Gate" at 221,423 56x58 visible=1 title="Gate" tip="Gate" focusOrder=0 wantsFocus=1
   child 14 label id="" at 219,402 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 15 knob id="Velocity" at 221,515 56x58 visible=1 title="Velocity" tip="Velocity" focusOrder=0 wantsFocus=1

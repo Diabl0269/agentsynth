@@ -14,19 +14,19 @@ type Sampler size 468x468
   child 12 component id="" at 12,139 444x58 visible=0 title="No instrument" tip="Key strip: the keys each recording covers. Click to play, double-click edits the map" focusOrder=0 wantsFocus=0
   child 13 component id="Mode" at 12,226 172x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
   child 14 label id="" at 12,205 172x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 15 knob id="Pitch" at 17,306 56x58 visible=1 title="Pitch" tip="Pitch" focusOrder=0 wantsFocus=1
-  child 16 label id="" at 15,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 17 knob id="Root Note" at 15,398 60x58 visible=1 title="Root Note" tip="Root Note" focusOrder=0 wantsFocus=1
-  child 18 label id="" at 15,377 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 15 knob id="Pitch" at 16,306 56x58 visible=1 title="Pitch" tip="Pitch" focusOrder=0 wantsFocus=1
+  child 16 label id="" at 14,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 17 knob id="Root Note" at 14,398 61x58 visible=1 title="Root Note" tip="Root Note" focusOrder=0 wantsFocus=1
+  child 18 label id="" at 14,377 61x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 19 toggle id="Loop" at 199,228 44x20 visible=1 title="Loop" tip="Loop" focusOrder=0 wantsFocus=1
   child 20 knob id="Start" at 323,306 60x58 visible=1 title="Start" tip="Start" focusOrder=0 wantsFocus=1
   child 21 label id="" at 323,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 22 knob id="Grain Size" at 169,306 60x58 visible=1 title="Grain Size" tip="Grain Size (inactive in this mode)" focusOrder=0 wantsFocus=1
-  child 23 label id="" at 169,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 22 knob id="Grain Size" at 168,306 62x58 visible=1 title="Grain Size" tip="Grain Size (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 23 label id="" at 168,285 62x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 24 knob id="Density" at 169,398 60x58 visible=1 title="Density" tip="Density (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 25 label id="" at 169,377 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 knob id="Spray" at 244,352 60x58 visible=1 title="Spray" tip="Spray (inactive in this mode)" focusOrder=0 wantsFocus=1
-  child 27 label id="" at 244,331 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 knob id="Spray" at 245,352 60x58 visible=1 title="Spray" tip="Spray (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 27 label id="" at 245,331 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 28 knob id="Level" at 401,354 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 29 label id="" at 401,336 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 30 knob id="End" at 323,398 60x58 visible=1 title="End" tip="End" focusOrder=0 wantsFocus=1
@@ -38,25 +38,25 @@ type Sampler size 468x468
   child 36 label id="" at 323,285 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 37 knob id="Release" at 323,398 60x58 visible=0 title="Release" tip="Release" focusOrder=0 wantsFocus=1
   child 38 label id="" at 323,377 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 39 knob id="Tone" at 169,306 60x58 visible=0 title="Tone" tip="Tone" focusOrder=0 wantsFocus=1
-  child 40 label id="" at 169,285 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 39 knob id="Tone" at 168,306 62x58 visible=0 title="Tone" tip="Tone" focusOrder=0 wantsFocus=1
+  child 40 label id="" at 168,285 62x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 41 knob id="Feel" at 169,398 60x58 visible=0 title="Feel" tip="Feel" focusOrder=0 wantsFocus=1
   child 42 label id="" at 169,377 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 43 knob id="Voices" at 244,352 60x58 visible=0 title="Voices" tip="Voices" focusOrder=0 wantsFocus=1
-  child 44 label id="" at 244,331 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 43 knob id="Voices" at 245,352 60x58 visible=0 title="Voices" tip="Voices" focusOrder=0 wantsFocus=1
+  child 44 label id="" at 245,331 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 45 toggle id="Release Sound" at 199,228 90x20 visible=0 title="Release Sound" tip="Release Sound" focusOrder=0 wantsFocus=1
-  child 46 knob id="Glide" at 15,398 60x58 visible=0 title="Glide" tip="Glide" focusOrder=0 wantsFocus=1
-  child 47 label id="" at 15,377 60x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 46 knob id="Glide" at 14,398 61x58 visible=0 title="Glide" tip="Glide" focusOrder=0 wantsFocus=1
+  child 47 label id="" at 14,377 61x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 48 toggle id="Mono" at 304,228 47x20 visible=0 title="Mono" tip="Mono" focusOrder=0 wantsFocus=1
   child 49 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 50 component id="" at 12,279 141x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 51 label id="cardSectionHeader" at 12,263 141x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 52 component id="" at 159,263 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 53 component id="" at 166,279 141x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 54 label id="cardSectionHeader" at 166,263 141x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 55 component id="" at 313,263 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 56 component id="" at 320,279 66x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 57 label id="cardSectionHeader" at 320,263 66x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 53 component id="" at 166,279 142x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 54 label id="cardSectionHeader" at 166,263 142x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 55 component id="" at 314,263 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 56 component id="" at 321,279 65x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 57 label id="cardSectionHeader" at 321,263 65x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 58 component id="" at 392,263 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 59 component id="" at 399,279 57x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 60 label id="cardSectionHeader" at 399,263 57x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
@@ -65,11 +65,11 @@ type Sampler size 468x468
   child 63 component id="" at 452,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
   child 64 component id="" at 452,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
   in 0 10, 58
-  in 1 28, 342
+  in 1 27, 342
   in 2 335, 343
   in 3 181, 343
   in 4 181, 435
-  in 5 256, 389
+  in 5 257, 389
   in 6 412, 388
   in 7 27, 435
   in 8 335, 435
@@ -78,7 +78,7 @@ type Sampler size 468x468
   in 11 335, 435
   in 12 181, 343
   in 13 181, 435
-  in 14 256, 389
+  in 14 257, 389
   in 15 27, 435
   out 0 458, 58
   out 1 458, 78

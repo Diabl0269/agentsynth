@@ -780,3 +780,173 @@ TEST(OnCardEditor, TheVelocityOutlineHasNoCaptionWordsToCollideWithAndSitsUnderI
     }
     EXPECT_GE(checked, 6) << "the five stages and velocity";
 }
+
+namespace {
+
+/** Every card of every module type in every built-in theme, in each of its states, built the way the app builds it
+ *  (no editor open): `visit(context, card)` for each. */
+void forEveryCardInEveryTheme(const std::function<void(const juce::String&, ModuleComponent&)>& visit) {
+    ModuleLibraryComponent library;
+    auto types = library.getDraggableModuleNames();
+    for (const char* extra : {"Track In", "Rec Tap", "Track Audio", "Channel Strip", "Master", "Amp Env", "Filter Env"})
+        types.addIfNotAlreadyThere(extra);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        ThemeScope scope(theme);
+        for (const auto& type : types)
+            for (const auto& variant : variantsOf(type)) {
+                OnCardRig rig;
+                auto processor = synth::AIStateMapper::createModule(type);
+                auto* module = dynamic_cast<ModuleBase*>(processor.get());
+                if (module == nullptr)
+                    continue;
+                if (variant.module)
+                    variant.module(*module);
+                auto* card = rig.card(rig.add(std::move(processor), 200, 200));
+                ASSERT_NE(card, nullptr) << type;
+                if (variant.card)
+                    variant.card(*card);
+                visit(theme.name + " / " + type + " / " + variant.name, *card);
+            }
+    }
+}
+
+} // namespace
+
+// Regression test for FRO2423: a knob cell was a fixed 60 px, so Input Gain, Release and Room Size were squeezed
+// narrower than the rest. Every caption of every lane cell, in every theme, state and module, is drawn at its full
+// width: the label is not allowed to squeeze its glyphs (minimum scale 1) and holds the whole word inside its border.
+TEST(CardBodyOverlap, EveryLaneCaptionIsDrawnAtFullWidth) {
+    int checked = 0;
+    forEveryCardInEveryTheme([&](const juce::String& context, ModuleComponent& card) {
+        if (card.getCardBody() == nullptr)
+            return; // a card with its own body (no lane grid)
+        const auto& plan = card.getCardBody()->getPlan();
+        for (const auto& item : plan.items) {
+            auto* label = dynamic_cast<juce::Label*>(item.label);
+            if (label == nullptr || !label->isVisible() || item.section < 0 || label->getText().isEmpty() ||
+                !plan.sections[(size_t)item.section].lane || item.isLaneSync(plan))
+                continue;
+            const auto words = synth::theme::AppLookAndFeel::uiTextWidth(label->getText(), 13.0f);
+            const int room = label->getWidth() - label->getBorderSize().getLeftAndRight();
+            EXPECT_GE(label->getMinimumHorizontalScale(), 1.0f)
+                << context << ": caption \"" << label->getText() << "\"";
+            EXPECT_GE((float)room, std::floor(words)) << context << ": caption \"" << label->getText() << "\" has "
+                                                      << room << " px for words " << words << " px wide";
+            ++checked;
+        }
+    });
+    EXPECT_GT(checked, 200) << "the sweep reaches the lane captions";
+}
+
+namespace {
+
+/** For a card with Edit Layout open: every lane that holds one control (a lone cell) has that control's ink (widget,
+ *  caption words and Sync pill) centred on the lane's centre, and its outline centred on the ink, to 1 px. Returns the
+ *  number of lone-cell lanes checked. */
+int checkLoneCellLanesAreCentred(const juce::String& context, ModuleComponent& card, CardLayoutOnCardEditor& editor,
+                                 int& faders) {
+    const auto& plan = card.getCardBody()->getPlan();
+    const auto cells = synth::ui::collectCells(card);
+    int checked = 0;
+    for (int s = 0; s < (int)plan.sections.size(); ++s) {
+        const auto& section = plan.sections[(size_t)s];
+        if (!section.lane || section.header == nullptr || !section.header->isVisible() ||
+            section.header->getWidth() <= 0)
+            continue;
+        const synth::ui::OnCardCell* lone = nullptr;
+        int count = 0;
+        for (const auto& cell : cells)
+            if (cell.section == s) {
+                lone = &cell;
+                ++count;
+            }
+        if (count != 1)
+            continue;
+        // The control: a horizontal fader by its ink (its cap stands off the left end, its value box does not), the
+        // rest by the bounds they are laid out in (a knob's painted ink varies a little with the theme's dial).
+        const float laneCentre = (float)section.header->getBounds().toFloat().getCentreX();
+        const auto* slider = dynamic_cast<juce::Slider*>(lone->widget.getComponent());
+        const bool horizontalFader = slider != nullptr && slider->isHorizontal();
+        const auto widget = lone->widget == nullptr ? juce::Rectangle<float>()
+                            : horizontalFader       ? synth::ui::widgetInkRect(*lone->widget)
+                                                    : lone->widget->getBounds().toFloat();
+        if (!widget.isEmpty())
+            EXPECT_NEAR(widget.getCentreX(), laneCentre, 1.0f)
+                << context << ": the lone control " << lone->key << " (" << (horizontalFader ? "ink " : "bounds ")
+                << widget.toString() << ") is off the centre of its lane " << section.header->getBounds().toString();
+        if (horizontalFader)
+            ++faders;
+        auto ink = lone->widgetInk;
+        if (!lone->captionText.isEmpty())
+            ink = ink.isEmpty() ? lone->captionText : ink.getUnion(lone->captionText);
+        ink = ink.translated((float)lone->rect.getX(), (float)lone->rect.getY());
+        auto* outline = editor.getOutlineForTest(lone->key);
+        if (outline == nullptr)
+            continue;
+        const auto drawn = outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY());
+        const auto cardInEditor = card.getPosition() - editor.getPosition();
+        EXPECT_NEAR(drawn.getCentreX(), ink.getCentreX() + (float)cardInEditor.x, 1.0f)
+            << context << ": the outline " << drawn.toString() << " of " << lone->key
+            << " is off the centre of its ink";
+        ++checked;
+    }
+    return checked;
+}
+
+} // namespace
+
+// Regression test for FRO2426: the ADSR's Velocity control sat off the centre of its lane in Edit Layout. Every lane of
+// one control, on every card in every theme (and the ADSR with Velocity drawn as a horizontal fader, the way a stored
+// layout can), keeps its ink on the lane's centre and its outline symmetric about it.
+TEST(CardBodyOverlap, EveryLoneControlLaneIsCentredAndItsOutlineIsSymmetricInEditLayout) {
+    ModuleLibraryComponent library;
+    auto types = library.getDraggableModuleNames();
+    for (const char* extra : {"Track In", "Rec Tap", "Track Audio", "Channel Strip", "Master", "Amp Env", "Filter Env"})
+        types.addIfNotAlreadyThere(extra);
+    int checked = 0;
+    int adsrChecked = 0;
+    int faderLanes = 0;
+    const auto run = [&](const juce::String& context, const juce::String& type, const Variant& variant,
+                         const std::optional<synth::CardLayout>& layout) {
+        OnCardRig rig;
+        auto processor = synth::AIStateMapper::createModule(type);
+        auto* module = dynamic_cast<ModuleBase*>(processor.get());
+        if (module == nullptr)
+            return;
+        if (variant.module)
+            variant.module(*module);
+        const auto id = rig.canvas.add(std::move(processor), 200, 200, layout);
+        rig.canvas.editor.updateComponents();
+        auto* card = rig.card(id);
+        ASSERT_NE(card, nullptr) << type;
+        if (variant.card)
+            variant.card(*card);
+        auto* editor = rig.openOnCard(id);
+        if (editor == nullptr || card->getCardBody() == nullptr)
+            return;
+        editor->runQueuedSyncForTest();
+        const int n = checkLoneCellLanesAreCentred(context, *card, *editor, faderLanes);
+        checked += n;
+        if (type == "ADSR")
+            adsrChecked += n;
+    };
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        ThemeScope scope(theme);
+        for (const auto& type : types)
+            for (const auto& variant : variantsOf(type))
+                run(theme.name + " / " + type + " / " + variant.name, type, variant, std::nullopt);
+        const auto* entry = synth::DefaultCardLayouts::builtIn().find("ADSR");
+        ASSERT_NE(entry, nullptr);
+        auto horizontal = entry->layout;
+        horizontal.basedOn = juce::String("ADSR@") + juce::String(entry->defaultRevision);
+        for (auto& section : horizontal.sections)
+            for (auto& item : section.items)
+                if (auto* param = std::get_if<synth::CardParamItem>(&item);
+                    param != nullptr && param->paramId == "velocity")
+                    param->widget = synth::CardWidget::FaderH;
+        run(theme.name + " / ADSR / horizontal Velocity", "ADSR", Variant{"", {}, {}}, horizontal);
+    }
+    EXPECT_GT(checked, 20) << "the sweep reaches lone-control lanes";
+    EXPECT_GT(adsrChecked, 4) << "the ADSR's Voice lane is among them";
+    EXPECT_GE(faderLanes, 4) << "a horizontal fader alone in its lane is checked in every theme";
+}
