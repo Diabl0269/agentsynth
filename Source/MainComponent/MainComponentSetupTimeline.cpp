@@ -4,6 +4,7 @@
 // single MainComponent.cpp -- see MainComponent::initialiseCommon in MainComponent.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"

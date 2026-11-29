@@ -2,6 +2,7 @@
 // gate it keeps honest.
 
 #include "AudioEngine.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "AudioEngine/OscillatorSleepProof.h"
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "AudioEngine/SidechainConnections.h"

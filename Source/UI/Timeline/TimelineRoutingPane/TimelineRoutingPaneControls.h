@@ -28,4 +28,14 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RoutingComboButton)
 };
 
+/** A small muted one-or-two line caption under a control (a note that is a component, so a scenario can find it).
+ *  Painted in the theme's muted text colour at paint time, so a theme switch needs no re-colouring. */
+class MutedCaption : public juce::Label {
+public:
+    MutedCaption();
+    void paint(juce::Graphics& g) override;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MutedCaption)
+};
+
 } // namespace synth::ui

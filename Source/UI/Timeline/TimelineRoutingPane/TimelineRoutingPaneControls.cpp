@@ -48,4 +48,15 @@ void RoutingComboButton::paintButton(juce::Graphics& g, bool highlighted, bool d
     paintFocusRing(g, getLocalBounds().toFloat(), *this, theme.metrics.cornerRadiusSmall);
 }
 
+MutedCaption::MutedCaption() {
+    setInterceptsMouseClicks(false, false);
+    setWantsKeyboardFocus(false);
+}
+
+void MutedCaption::paint(juce::Graphics& g) {
+    g.setColour(synth::theme::themeOf(*this).colors.textMuted);
+    g.setFont(juce::Font(juce::FontOptions(11.0f)));
+    g.drawFittedText(getText(), getLocalBounds(), juce::Justification::topLeft, 2);
+}
+
 } // namespace synth::ui

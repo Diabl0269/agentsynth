@@ -228,11 +228,11 @@ TEST(TimelineRoutingPaneInputTest, TheInputButtonsAreKeyboardStopsAndReturnOpens
     f.select(0);
     auto& pane = f.pane();
     const auto stops = synth::ui::focusableDescendants(pane);
-    ASSERT_EQ(stops.size(), 4u);
+    ASSERT_EQ(stops.size(), 6u) << "then Voice in and Monitor";
     EXPECT_EQ(stops[0], &pane.getCanvasNodeButtonForTest());
     EXPECT_EQ(stops[1], &pane.getMidiInputDeviceButtonForTest());
     EXPECT_EQ(stops[2], &pane.getMidiInputChannelButtonForTest());
-    EXPECT_EQ(stops[3], &pane.getMidiDestinationsButtonForTest());
+    EXPECT_EQ(stops[5], &pane.getMidiDestinationsButtonForTest());
 
     const auto plain = [](int code) { return juce::KeyPress(code, juce::ModifierKeys::noModifiers, 0); };
     auto& keys = pane.getPaneKeysForTest();

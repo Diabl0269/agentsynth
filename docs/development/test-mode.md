@@ -310,7 +310,10 @@ with no argument, has `testInput: {playing, positionSec}`; `wait: playing` answe
 clip and `wait: finished` once it has played to its end, so a scenario waits on the audio instead of a fixed time. The file
 must exist and be shorter than ten minutes; a launch with no silent device fails. The routing pane's meter under an audio
 track's Input row shows the level in `getState {id: audioInputLevelMeterState}` (`bars`, `level0`, `level1`: 0 is silence,
-1 full scale), as `scenarios/test-input-meter.yaml` checks. Code: `Source/AudioEngine/SilentAudioTestInput.*`,
+1 full scale), as `scenarios/test-input-meter.yaml` checks. A MIDI track's Voice in row has the same kind of probe,
+`getState {id: voiceMonitorState}` (`pitch`: the MIDI note sounding now, -1 for none; `noteOns`: note-ons so far; `snap`: the
+track's Snap to key; `suggestedKey`: the key the humming fits, empty for none), read live for the selected track, as
+`scenarios/live-hum-monitor.yaml` checks. Code: `Source/AudioEngine/SilentAudioTestInput.*`,
 `Source/TestMode/TestModeTestInput.cpp`.
 
 ## MIDI inject

@@ -14,6 +14,7 @@ constexpr int kHeaderHeight = 34;
 constexpr int kHeadingHeight = 16;
 constexpr int kButtonHeight = 24;
 constexpr int kLinkHeight = 18;
+constexpr int kCaptionHeight = 16;
 constexpr int kChipHeight = 22;
 constexpr int kNoteHeight = 42;
 constexpr int kRowGap = 4;
@@ -29,8 +30,9 @@ TimelineRoutingPane::TimelineRoutingPane()
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("timelineRoutingPane");
     // A control fading in or out resizes its row from the fade's progress, so the rows below slide.
-    for (auto* fade : {&canvasNodeFade_, &midiInputFade_, &audioInputFade_, &inputMeterFade_, &midiDestinationsFade_,
-                       &showOnCanvasFade_, &channelFade_})
+    for (auto* fade :
+         {&canvasNodeFade_, &midiInputFade_, &audioInputFade_, &inputMeterFade_, &midiDestinationsFade_,
+          &showOnCanvasFade_, &channelFade_, &voiceNotesFade_, &voiceKeyCaptionFade_, &voiceKeySuggestionFade_})
         fade->onFrame = [this] {
             layoutSections();
             repaint();
@@ -67,19 +69,21 @@ TimelineRoutingPane::TimelineRoutingPane()
     channelChip_.setInterceptsMouseClicks(false, false);
 
     // Every control is a keyboard stop, but a click on one never moves keyboard focus off the panel's focus root.
-    for (auto* link : {&showOnCanvas_, &showInMixer_}) {
+    for (auto* link : {&showOnCanvas_, &showInMixer_, &voiceKeySuggestion_}) {
         link->setWantsKeyboardFocus(true);
         link->setMouseClickGrabsKeyboardFocus(false);
     }
 
     // Children in visual (and so keyboard) order.
-    const std::initializer_list<juce::Component*> controls{&canvasNode_,       &showOnCanvas_, &midiInputDevice_,
-                                                           &midiInputChannel_, &audioInput_,   &monitorSwitch_,
-                                                           &midiDestinations_, &showInMixer_};
+    const std::initializer_list<juce::Component*> controls{
+        &canvasNode_,    &showOnCanvas_, &midiInputDevice_,    &midiInputChannel_, &audioInput_,
+        &monitorSwitch_, &voiceNotes_,   &voiceKeySuggestion_, &midiDestinations_, &showInMixer_};
     for (auto* child : controls)
         addChildComponent(*child);
     addChildComponent(inputMeter_);
     addChildComponent(channelChip_);
+    addChildComponent(voiceKeyCaption_);
+    setupVoiceControls();
     for (auto* control : controls)
         paneKeys_.attach(*control);
     refresh();
@@ -124,7 +128,7 @@ bool TimelineRoutingPane::tickMeter() {
             const float right = view_.meterCount > 1 ? inputs->readInputPeak(view_.meterFirst + 1) : 0.0f;
             repainted = inputMeter_.setLevels(left, right) || repainted;
         }
-    return repainted;
+    return pollVoiceKey() || repainted;
 }
 
 // ---- What to show -----------------------------------------------------------------------------
@@ -150,6 +154,8 @@ void TimelineRoutingPane::computeView() {
     view_.isMidi = track->kind == synth::TrackKind::Midi;
     view_.isAudio = track->kind == synth::TrackKind::Audio;
     view_.kindBadge = view_.isMidi ? "MIDI" : "Audio";
+    view_.hasInputRow = view_.isAudio || view_.isMidi;
+    view_.inputHeading = view_.isMidi ? "Voice in" : "Input";
     int index = 0;
     for (const auto& other : doc_->getTracks()) {
         if (other.id == track->id)
@@ -167,6 +173,7 @@ void TimelineRoutingPane::computeView() {
     computeCanvasNode(*track);
     computeMidiInput(*track);
     computeAudioInput(*track);
+    computeVoice(*track);
     computeNotesAndChannel();
 }
 
@@ -212,8 +219,10 @@ void TimelineRoutingPane::applyViewToChildren() {
     // on screen until it has ended.
     canvasNodeFade_.setShown(routable);
     midiInputFade_.setShown(routable && view_.isMidi);
-    audioInputFade_.setShown(routable && view_.isAudio);
-    inputMeterFade_.setShown(routable && view_.isAudio && view_.meterCount > 0);
+    audioInputFade_.setShown(routable && view_.hasInputRow);
+    inputMeterFade_.setShown(routable && view_.hasInputRow && view_.meterCount > 0);
+    voiceNotesFade_.setShown(routable && view_.hasVoiceInput);
+    showVoiceKeyControls();
     midiDestinationsFade_.setShown(routable && view_.isMidi);
     showOnCanvasFade_.setShown(routable && view_.bound);
     channelFade_.setShown(routable && view_.hasChannel);
@@ -227,6 +236,7 @@ void TimelineRoutingPane::applyViewToChildren() {
                                                          "'. Click to choose a different node.");
     applyMidiInputToChildren();
     applyAudioInputToChildren();
+    applyVoiceToChildren();
     midiDestinations_.setButtonText(view_.midiDestinationsText);
     midiDestinations_.setTooltip("MIDI destinations: " + view_.midiDestinationsText + ". Click to change.");
     if (view_.hasChannel) { // a chip fading out keeps the name it showed
@@ -334,9 +344,36 @@ int TimelineRoutingPane::layoutAudioInput(int y, int contentWidth) {
     y += scaled(kRowGap, p);
     layout_.monitorHeading = row(scaled(kHeadingHeight, p));
     monitorSwitch_.setBounds(row(scaled(kButtonHeight, p)));
+    y = layoutVoiceNotes(y, contentWidth, p);
     y += scaled(kPad, p);
     layout_.dividers.push_back(y);
     return y + scaled(1 + kPad, p);
+}
+
+// A voice track's Notes row under the Monitor switch: heading and switch, then, while snapping with no song key, the
+// one-line caption and the "Use <key>" link. Each part takes its fade's share of its height; `share` is the Input
+// section's own. Returns the next free y.
+int TimelineRoutingPane::layoutVoiceNotes(int y, int contentWidth, float share) {
+    const float v = voiceNotesFade_.progress() * share;
+    if (v <= 0.0f)
+        return y;
+    const auto scaled = [](int n, float f) { return juce::roundToInt(static_cast<float>(n) * f); };
+    auto row = [&](int height) {
+        const juce::Rectangle<int> bounds(kPad, y, contentWidth, height);
+        y += height;
+        return bounds;
+    };
+    y += scaled(kRowGap, v);
+    layout_.voiceAlpha = v;
+    layout_.voiceNotesHeading = row(scaled(kHeadingHeight, v));
+    voiceNotes_.setBounds(row(scaled(kButtonHeight, v)));
+    if (const float c = voiceKeyCaptionFade_.progress() * v; c > 0.0f) {
+        y += scaled(kRowGap, c);
+        voiceKeyCaption_.setBounds(row(scaled(kCaptionHeight, c)));
+    }
+    if (const float u = voiceKeySuggestionFade_.progress() * v; u > 0.0f)
+        voiceKeySuggestion_.setBounds(row(scaled(kLinkHeight, u)).withWidth(voiceKeySuggestion_.getIdealWidth()));
+    return y;
 }
 
 // A section appearing or going (a missing-node note, an audio track's missing Notes row) changes the height the

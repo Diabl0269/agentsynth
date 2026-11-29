@@ -4,13 +4,16 @@
 #include "MonitorGuardReports.h"
 #include "TempoMap.h"
 #include "TransportDoc.h"
-#include "VoiceNoteTable.h"
 #include <array>
 #include <atomic>
 #include <functional>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
+
+namespace synth {
+struct VoiceNoteTable; // Transport/VoiceNoteTable.h
+}
 
 namespace synth {
 

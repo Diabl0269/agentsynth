@@ -2,6 +2,7 @@
 // slicing, the device-input snapshot and the feedback guard.
 
 #include "AudioEngine.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "AudioEngine/TrackWorkerRender.h"
 #include "RealtimeScope.h"
 #include "Timeline/MidiRecorder.h"
@@ -341,8 +342,8 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
 
     // A MIDI track with a voice input plays notes from it. After the device input and its monitor context are
     // published (it reads both) and BEFORE the MIDI capture below, which must see the notes it appends.
-    liveHum_.runPass(transport, midiSourcedBlock_, inputSampleOffset, buffer.getNumSamples());
-    transport.setVoiceNotesForBlock(&liveHum_.table());
+    liveHum_->runPass(transport, midiSourcedBlock_, inputSampleOffset, buffer.getNumSamples());
+    transport.setVoiceNotesForBlock(&liveHum_->table());
 
     // The single MIDI-recording capture point. `midiMessages` here is already the buffer
     // that BOTH standalone (collector drain, see audioDeviceIOCallbackWithContext) and hosted

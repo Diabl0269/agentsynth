@@ -3,6 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AudioEngine/TrackWorkerRender.h"
@@ -32,6 +33,7 @@ AudioEngine::AudioEngine(HostMode mode)
     // re-wire when the graph's node set changes.
     mainProcessorGraph.setPlayHead(&transport);
     trackWorkers_ = std::make_unique<synth::TrackWorkerRender>();
+    liveHum_ = std::make_unique<synth::LiveHumMonitor>();
     auditionMonitor_ = std::make_unique<synth::AuditionMonitor>(
         mainProcessorGraph, [this] { return transport.getPositionSnapshot().playing; });
     // Every node/connection change broadcasts (asynchronously, coalesced); the key-input
@@ -399,7 +401,7 @@ void AudioEngine::handleStreamFormatChange(double newRate, int newBlockSize) {
     //    length. See Metronome::resetVoices().
     metronome_.resetVoices();
     soundPreview_.prepare(newRate, newBlockSize);
-    liveHum_.prepare(newRate); // a held voice note is released by its Track In node on the first block
+    liveHum_->prepare(newRate); // a held voice note is released by its Track In node on the first block
     onFormatChangeStepForTest(2);
 
     // 3. STREAMER: hand it the new rate (its rings are in engine-rate frames and each file's

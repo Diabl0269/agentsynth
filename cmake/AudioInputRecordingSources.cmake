@@ -31,5 +31,6 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/TimelineRoutingPane/InputLevelMeter.cpp
     Source/UI/Timeline/TimelineRoutingPane/InputLevelMeter.h
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneAudioInput.cpp
+    Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneVoice.cpp
 )
 include(${CMAKE_CURRENT_LIST_DIR}/AudioSettingsSources.cmake) # the Audio settings tab and its input layout store
