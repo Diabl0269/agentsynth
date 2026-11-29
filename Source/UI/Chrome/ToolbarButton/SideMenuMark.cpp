@@ -72,20 +72,20 @@ juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills, juce::C
     return resting.interpolatedWith(ink, std::min(litAmount, 1.0f));
 }
 
-float sideMenuNotchLegFor(float chipRadius) noexcept {
-    return std::max(kSideMenuNotchLeg, kLegPerRadius * chipRadius + kLegBase);
+float sideMenuNotchLegFor(float chipRadius, float minLeg) noexcept {
+    return std::max(minLeg, kLegPerRadius * chipRadius + kLegBase);
 }
 
 // The notch is part of the chip: clipped to the chip's rounded border (squashed with it while pressed) and sitting in
 // its lower-right corner, outside the glyph's box.
 void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
-                        juce::Colour ink, bool enabled) {
+                        juce::Colour ink, bool enabled, float minLeg) {
     const auto squashTransform = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
     juce::Path chipPath;
     chipPath.addRoundedRectangle(chip, chipRadius);
     chipPath.applyTransform(squashTransform);
     juce::Path notch;
-    const float leg = sideMenuNotchLegFor(chipRadius);
+    const float leg = sideMenuNotchLegFor(chipRadius, minLeg);
     notch.addTriangle(chip.getRight() - leg, chip.getBottom(), chip.getRight(), chip.getBottom(), chip.getRight(),
                       chip.getBottom() - leg);
     notch.applyTransform(squashTransform);

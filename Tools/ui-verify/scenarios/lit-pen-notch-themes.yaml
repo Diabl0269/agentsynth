@@ -1,8 +1,8 @@
-# FRO2370: the Draw pen's menu notch (the small triangle in its lower-right corner) is plainly visible when the pen is
+# FRO2370, FRO2413: the Draw pen's menu notch (the small triangle in its lower-right corner) is plainly visible when the pen is
 # lit, in every theme. Earlier checks passed on a two-pixel contrast number while it still read as barely visible, so this
 # looks at the real timeline toolbar: the pen is lit by clicking it, the pointer is moved away, and one still is taken per
-# theme (themes-obsidian, themes-neon, themes-warm, themes-daylight), plus an 8x zoom of the pen itself
-# (pen-lit-<theme>-zoom). Each theme is picked in Settings > Appearance, as in lit-toggle-ring-and-notch.
+# theme (themes-obsidian, themes-neon, themes-warm, themes-daylight), plus a 1x still of the pen itself
+# (pen-lit-<theme>-1x, the size a user sees). Each theme is picked in Settings > Appearance, as in lit-toggle-ring-and-notch.
 record: true
 save_project: fro2370 lit pen notch
 settings:
@@ -20,10 +20,16 @@ steps:
   - expect: {id: timelineToolDraw, toggleState: true}
   - hover: {id: window, x: 800, y: 250}
   - wait: {settleMs: 600}
-  - screenshot: {id: timelineToolDraw, name: pen-lit-obsidian-zoom, scale: 8}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-obsidian-1x, scale: 1}
   - mark: {check: 1, name: themes-obsidian}
   - click: {id: timelineToolSelect}
   - expect: {id: timelineToolDraw, toggleState: false}
+  # FRO2413: the unlit pen and the hovered pen keep their own notch, the same size
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: pen-unlit}
+  - hover: {id: timelineToolDraw}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: pen-hover}
   - key: {keys: cmd+t}
   - wait: {}
   - key: {keys: "cmd+,"}
@@ -45,7 +51,7 @@ steps:
   - expect: {id: timelineToolDraw, toggleState: true}
   - hover: {id: window, x: 800, y: 250}
   - wait: {settleMs: 600}
-  - screenshot: {id: timelineToolDraw, name: pen-lit-neon-zoom, scale: 8}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-neon-1x, scale: 1}
   - mark: {check: 1, name: themes-neon}
   - click: {id: timelineToolSelect}
   - expect: {id: timelineToolDraw, toggleState: false}
@@ -68,7 +74,7 @@ steps:
   - expect: {id: timelineToolDraw, toggleState: true}
   - hover: {id: window, x: 800, y: 250}
   - wait: {settleMs: 600}
-  - screenshot: {id: timelineToolDraw, name: pen-lit-warm-zoom, scale: 8}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-warm-1x, scale: 1}
   - mark: {check: 1, name: themes-warm}
   - click: {id: timelineToolSelect}
   - expect: {id: timelineToolDraw, toggleState: false}
@@ -93,7 +99,7 @@ steps:
   - expect: {id: timelineToolDraw, toggleState: true}
   - hover: {id: window, x: 800, y: 250}
   - wait: {settleMs: 600}
-  - screenshot: {id: timelineToolDraw, name: pen-lit-daylight-zoom, scale: 8}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-daylight-1x, scale: 1}
   - mark: {check: 1, name: themes-daylight}
   - click: {id: timelineToolSelect}
   - expect: {id: timelineToolDraw, toggleState: false}

@@ -134,10 +134,10 @@ void expectNotchReads(const juce::Image& image, juce::Colour backdrop, juce::Poi
 // A stroked glyph never fills its ink box's corner, so the box corner may reach the hypotenuse by this much.
 constexpr float kInkCornerSlack = 1.0f;
 void expectGlyphClearOfNotch(juce::Rectangle<float> chip, juce::Rectangle<float> glyphBox, float chipRadius,
-                             const juce::String& label) {
+                             const juce::String& label, float minLeg = synth::ui::kSideMenuNotchLeg) {
     const auto glyph = glyphBox.reduced(glyphBox.getWidth() * 2.0f / 24.0f);
     EXPECT_GE((chip.getRight() - glyph.getRight()) + (chip.getBottom() - glyph.getBottom()),
-              synth::ui::sideMenuNotchLegFor(chipRadius) - kInkCornerSlack)
+              synth::ui::sideMenuNotchLegFor(chipRadius, minLeg) - kInkCornerSlack)
         << label << ": the glyph box meets the notch";
 }
 } // namespace
@@ -184,7 +184,8 @@ TEST(ThemeSweepGlyphs, ThePenNotchReadsInEveryThemeLitAndUnlitAndNeverMeetsTheIc
             pen.setSize(24, 24);
             const juce::String label = juce::String(theme.id) + (lit ? " / lit" : " / unlit");
             const auto box = pen.getLocalBounds().toFloat();
-            expectGlyphClearOfNotch(box, box.reduced(6.0f), theme.metrics.pillRadius, label);
+            expectGlyphClearOfNotch(box, box.reduced(6.0f), theme.metrics.pillRadius, label,
+                                    synth::ui::kSideMenuPenNotchLeg);
 
             const auto image = renderToImage(pen);
             expectNotchReads(image, theme.colors.bg0, {pen.getWidth(), pen.getHeight()}, {3, pen.getHeight() / 2},

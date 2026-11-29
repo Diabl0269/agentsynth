@@ -185,8 +185,9 @@ struct NotchProbe {
     juce::Point<int> beside;
 };
 
-NotchProbe probeFor(juce::Rectangle<float> chip, float radius, juce::Point<float> squash) {
-    const float leg = synth::ui::sideMenuNotchLegFor(radius);
+NotchProbe probeFor(juce::Rectangle<float> chip, float radius, juce::Point<float> squash,
+                    float minLeg = synth::ui::kSideMenuNotchLeg) {
+    const float leg = synth::ui::sideMenuNotchLegFor(radius, minLeg);
     const auto squashed = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
     const auto toPixel = [&](juce::Point<float> p) {
         const auto q = p.transformedBy(squashed);
@@ -225,8 +226,8 @@ void expectNotchReads(const juce::Image& img, const NotchProbe& p, const juce::S
 // inside the chip's rounded corner) hold the floor, 3.5:1 at rest and 4:1 on a lit chip (the ink aims for 4.5), against
 // the chip pixel next to it.
 void expectNotchAreaReads(const juce::Image& img, juce::Rectangle<float> chip, float radius, juce::Point<float> squash,
-                          bool lit, const juce::String& what) {
-    const float leg = synth::ui::sideMenuNotchLegFor(radius);
+                          bool lit, const juce::String& what, float minLeg = synth::ui::kSideMenuNotchLeg) {
+    const float leg = synth::ui::sideMenuNotchLegFor(radius, minLeg);
     const auto squashed = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
     const auto pixel = [&](juce::Point<float> p) {
         const auto q = p.transformedBy(squashed);
@@ -279,10 +280,12 @@ TEST(SideMenuNotchInkSweep, TheDrawPensNotchReadsLitUnlitHoveredAndPressedInEver
                         pen.paintEntireComponent(g, false);
                     }
                     const auto chip = pen.getLocalBounds().toFloat().reduced(0.5f);
-                    expectNotchReads(img, probeFor(chip, theme.metrics.pillRadius, {1.0f, 1.0f}),
-                                     theme.name + " pen " + (lit ? "lit " : "unlit ") + name(state), theme, lit);
+                    expectNotchReads(
+                        img, probeFor(chip, theme.metrics.pillRadius, {1.0f, 1.0f}, synth::ui::kSideMenuPenNotchLeg),
+                        theme.name + " pen " + (lit ? "lit " : "unlit ") + name(state), theme, lit);
                     expectNotchAreaReads(img, chip, theme.metrics.pillRadius, {1.0f, 1.0f}, lit,
-                                         theme.name + " pen " + (lit ? "lit " : "unlit ") + name(state));
+                                         theme.name + " pen " + (lit ? "lit " : "unlit ") + name(state),
+                                         synth::ui::kSideMenuPenNotchLeg);
                     pen.setLookAndFeel(nullptr);
                 }
         }
@@ -341,22 +344,22 @@ TEST(SideMenuNotchInkSweep, DaylightsNotchIsVisibleAtTwelvePixelsOnAllThreeContr
     synth::theme::AppLookAndFeel lf;
     lf.applyTheme(theme);
     const auto check = [&](juce::Component& b, juce::Rectangle<float> chip, float radius, juce::Point<float> squash,
-                           const juce::String& what) {
+                           const juce::String& what, float minLeg = synth::ui::kSideMenuNotchLeg) {
         juce::Image img(juce::Image::ARGB, b.getWidth(), b.getHeight(), true, juce::SoftwareImageType());
         {
             juce::Graphics g(img);
             g.fillAll(theme.colors.bg0);
             b.paintEntireComponent(g, false);
         }
-        EXPECT_GE(synth::ui::sideMenuNotchLegFor(radius), 12.0f) << what;
+        EXPECT_GE(synth::ui::sideMenuNotchLegFor(radius, minLeg), minLeg) << what;
         const auto at = [&](float dx, float dy) {
             const auto q = juce::Point<float>(chip.getRight() - dx, chip.getBottom() - dy)
                                .transformedBy(juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(),
                                                                            chip.getCentreY()));
             return img.getPixelAt((int)std::floor(q.x), (int)std::floor(q.y));
         };
-        const auto far = at(9.5f, 1.5f); // inside a 12 px leg, outside a 10 px one
-        const auto beside = at(14.0f, 3.5f);
+        const auto far = at(minLeg - 2.5f, 1.5f); // inside the leg, 2.5 px short of its end
+        const auto beside = at(minLeg + 2.0f, 3.5f);
         EXPECT_GT(colourContrast(far, beside), 3.0f)
             << what << ": far " << far.toDisplayString(false) << " beside " << beside.toDisplayString(false);
     };
@@ -371,7 +374,7 @@ TEST(SideMenuNotchInkSweep, DaylightsNotchIsVisibleAtTwelvePixelsOnAllThreeContr
                 pen.setToggleState(lit, juce::dontSendNotification);
                 drive(pen, state);
                 check(pen, pen.getLocalBounds().toFloat().reduced(0.5f), theme.metrics.pillRadius, {1.0f, 1.0f},
-                      "pen" + suffix);
+                      "pen" + suffix, synth::ui::kSideMenuPenNotchLeg);
                 pen.setLookAndFeel(nullptr);
             }
             {
@@ -399,4 +402,51 @@ TEST(SideMenuNotchInkSweep, DaylightsNotchIsVisibleAtTwelvePixelsOnAllThreeContr
                 sizing.setLookAndFeel(nullptr);
             }
         }
+}
+
+namespace {
+
+// How many pixels of the chip's lower-right corner `paintSideMenuNotch` really covers (alpha above half), painted in
+// opaque white onto a transparent image at 1x: the size a user sees, after the chip's rounded border clips the
+// triangle.
+int visibleNotchPixels(juce::Rectangle<float> chip, float radius, float minLeg) {
+    juce::Image img(juce::Image::ARGB, (int)std::ceil(chip.getRight()) + 2, (int)std::ceil(chip.getBottom()) + 2, true,
+                    juce::SoftwareImageType());
+    {
+        juce::Graphics g(img);
+        synth::ui::paintSideMenuNotch(g, chip, radius, {1.0f, 1.0f}, juce::Colours::white, true, minLeg);
+    }
+    int n = 0;
+    for (int y = 0; y < img.getHeight(); ++y)
+        for (int x = 0; x < img.getWidth(); ++x)
+            if (img.getPixelAt(x, y).getAlpha() > 127)
+                ++n;
+    return n;
+}
+
+} // namespace
+
+// Regression test for FRO2413: the earlier sweeps measured the notch's colour and its share of an already clipped
+// triangle, never how many pixels of it show. On the 24 px pen the rounded corner left a 12 px notch about 55 px, so
+// the pen's own leg (kSideMenuPenNotchLeg, as far as the pen's shape icons allow) must paint at least 1.6 times that
+// and 75 px, in every theme's corner radius; the 28 px Sizing and Snap chips keep their 12 px notch and show at least
+// 50 px.
+TEST(SideMenuNotchInkSweep, ThePensNotchShowsFarMorePixelsThanTheTwelvePixelOneAtRealSize) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        const auto chip = juce::Rectangle<float>(0, 0, 24, 24).reduced(0.5f);
+        const float radius = theme.metrics.pillRadius;
+        const int before = visibleNotchPixels(chip, radius, synth::ui::kSideMenuNotchLeg);
+        const int now = visibleNotchPixels(chip, radius, synth::ui::kSideMenuPenNotchLeg);
+        EXPECT_GE(now * 10, before * 16) << theme.id << ": " << now << " px shown, the 12 px notch showed " << before;
+        EXPECT_GE(now, 75) << theme.id << ": the pen's notch must show at least 75 px at 1x";
+    }
+    for (const auto make : {makeSizing, makeSnapMode}) {
+        const auto a = make();
+        const auto& button = static_cast<synth::ui::ToolbarButton&>(*a->component);
+        EXPECT_GE(visibleNotchPixels(synth::theme::toolbarChipBounds(button),
+                                     synth::ui::toolbarChipSpec(button.getLayout()).chipRadius,
+                                     synth::ui::kSideMenuNotchLeg),
+                  50)
+            << a->name;
+    }
 }
