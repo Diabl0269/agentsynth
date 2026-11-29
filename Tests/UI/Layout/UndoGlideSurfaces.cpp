@@ -273,6 +273,12 @@ const std::vector<Entry>& surfaces() {
         {"Automation lane point", true, [] { return std::make_unique<LanePointSurface>(); }},
         {"Automation lane add", true, [] { return makeLaneLineAdd(); }},
         {"Automation lane delete", true, [] { return makeLaneLineDelete(); }},
+        // Regression test for FRO2411: a restored bend or Hold cross-faded and a restored move-and-bend landed its new
+        // tension at once; the line now travels to the restored shape on the dots' clock.
+        {"Automation lane bend", true, [] { return makeLaneBend(); }},
+        {"Automation lane Hold", true, [] { return makeLaneHold(); }},
+        {"Automation lane move and bend", true, [] { return makeLaneMoveAndBend(); }},
+        {"Automation lane drag release", true, [] { return makeLaneDragRelease(); }},
         {"Timeline clip edge", true, [] { return std::make_unique<ClipTrimSurface>(); }},
         {"Section move: clips", true, [] { return makeSectionMoveClips(); }},
         {"Section strip block", false, [] { return makeSectionStripBlock(); }},

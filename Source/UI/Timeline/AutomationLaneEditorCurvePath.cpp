@@ -11,6 +11,7 @@
 #include "AutomationLaneEditor.h"
 #include "Timeline/AutomationKernel.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
+#include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -94,17 +95,55 @@ line_morph::Line AutomationLaneEditor::lineDrawnFor(const std::vector<LaneBreakp
     const auto* lane = doc_ != nullptr ? doc_->getLane(laneId_) : nullptr;
     if (lane == nullptr)
         return {};
-    auto now = curveLine(pointTween_.isAnimating() ? tweenedPoints(points) : points, *lane);
+    auto now = restoringLine(points, *lane);
     const float w = glide_.lineWeight();
     return !morphFrom_.empty() && w > 0.0f ? line_morph::blendAcrossSteps(morphFrom_, now, w) : now;
 }
 
+// The points the line is drawn through now: a running drag's preview, otherwise the doc's.
+std::vector<LaneBreakpoint> AutomationLaneEditor::shownPoints(const synth::AutomationLane& lane) const {
+    std::vector<LaneBreakpoint> pts = lane.points;
+    if (dragMode_ == DragMode::MoveHandle) {
+        std::vector<double> removeBeats;
+        for (const auto& p : dragPoints_)
+            removeBeats.push_back(p.beat);
+        pts = replacePoints(pts, removeBeats, dragMovedPoints());
+    } else if (dragMode_ == DragMode::Stretch) {
+        pts = replacePoints(pts, stretchRemoveBeats(stretch_.original(), stretch_.result()),
+                            stretchAddPoints(stretch_.result()));
+    } else if (dragMode_ == DragMode::TensionScrub) {
+        applyBendPreview(pts);
+    }
+    return pts;
+}
+
 std::vector<juce::Point<float>> AutomationLaneEditor::getDrawnLineForTest() const {
-    const auto* points = lanePoints();
-    return points != nullptr ? lineDrawnFor(*points) : std::vector<juce::Point<float>>{};
+    const auto* lane = doc_ != nullptr ? doc_->getLane(laneId_) : nullptr;
+    return lane != nullptr ? lineDrawnFor(shownPoints(*lane)) : std::vector<juce::Point<float>>{};
 }
 
 juce::Path AutomationLaneEditor::getDrawnCurvePathForTest() const { return pathThrough(getDrawnLineForTest()); }
+
+juce::Path AutomationLaneEditor::drawnCurvePath(const std::vector<LaneBreakpoint>& points) const {
+    return pathThrough(lineDrawnFor(points));
+}
+
+// The eased points (places and tensions) drawn with the segment kinds they rest with, blended by the shape weight
+// from the same points drawn with the kinds they had: a Hold undone into a ramp tilts its step over instead of
+// cross-fading. Both lines meet every dot, so the blend does too.
+line_morph::Line AutomationLaneEditor::restoringLine(const std::vector<LaneBreakpoint>& points,
+                                                     const synth::AutomationLane& lane) const {
+    const auto eased = restoreGlideRunning() ? tweenedPoints(points) : points;
+    auto line = curveLine(eased, lane);
+    const float w = shapeWeight();
+    if (w <= 0.0f || shapeFrom_.empty())
+        return line;
+    auto was = eased;
+    for (std::size_t i = 0; i < was.size() && i < points.size(); ++i)
+        if (const auto it = shapeFrom_.find(lane_key::tweenKey(points[i].beat)); it != shapeFrom_.end())
+            was[i].curve = it->second;
+    return line_morph::blendAcrossSteps(curveLine(was, lane), line, w);
+}
 
 // A delete, add, paste, undo or redo re-forms the curve: the line glides from the shape it was drawn in to the new
 // one. Under Reduce Motion (or with no line to start from) the old shape fades out as the new one fades in.

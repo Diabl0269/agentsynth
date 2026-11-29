@@ -108,6 +108,9 @@ void AutomationLaneEditor::setActiveLane(synth::LaneId id) {
     cancelKeyDrag();
     stopEdgeScroll();
     pointTween_.clear();
+    tensionTween_.clear();
+    shapeTween_.clear();
+    shapeFrom_.clear();
     laneId_ = id;
     dragMode_ = DragMode::None;
     hoveredBeat_.reset();
@@ -378,18 +381,7 @@ void AutomationLaneEditor::paintCommittedCurve(juce::Graphics& g, const synth::A
     // yet describe a committed breakpoint run.
     const bool previewing = dragMode_ == DragMode::MoveHandle || dragMode_ == DragMode::TensionScrub ||
                             dragMode_ == DragMode::LaneConstant || dragMode_ == DragMode::Stretch;
-    std::vector<LaneBreakpoint> pts = lane.points;
-    if (dragMode_ == DragMode::MoveHandle) {
-        std::vector<double> removeBeats;
-        for (const auto& p : dragPoints_)
-            removeBeats.push_back(p.beat);
-        pts = replacePoints(pts, removeBeats, dragMovedPoints());
-    } else if (dragMode_ == DragMode::Stretch) {
-        pts = replacePoints(pts, stretchRemoveBeats(stretch_.original(), stretch_.result()),
-                            stretchAddPoints(stretch_.result()));
-    } else if (dragMode_ == DragMode::TensionScrub) {
-        applyBendPreview(pts);
-    }
+    const auto pts = shownPoints(lane);
 
     const juce::Colour curveColour = getResolvedCurveColour();
     if (glide_.isRunning() && !previewing) {
@@ -400,8 +392,8 @@ void AutomationLaneEditor::paintCommittedCurve(juce::Graphics& g, const synth::A
         paintGlidingCurve(g, pts, lane, curveColour);
         return;
     }
-    strokeCurve(g, pointTween_.isAnimating() ? tweenedPoints(pts) : pts, lane,
-                previewing ? curveColour.brighter(0.4f) : curveColour, previewing ? 2.0f : 1.5f);
+    g.setColour(previewing ? curveColour.brighter(0.4f) : curveColour);
+    g.strokePath(drawnCurvePath(pts), juce::PathStrokeType(previewing ? 2.0f : 1.5f));
 }
 
 void AutomationLaneEditor::strokeCurve(juce::Graphics& g, const std::vector<LaneBreakpoint>& points,

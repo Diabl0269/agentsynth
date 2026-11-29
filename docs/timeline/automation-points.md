@@ -47,7 +47,14 @@ so a Hold's step stays a step). The dots that stay are drawn whole throughout, a
 undo straight after a delete) starts the line from where it is drawn and each fading dot from the size it has. Under
 Reduce Motion the points only fade and the old curve cross-fades into the new one (80 ms); Animations Off and an
 off-screen lane land at once. A move is both a removal and an addition, so it lands at once (an undo of a move glides
-its dots instead, see [undo-glide](../layout/undo-glide.md#points-dots-and-clips)). The
+its dots instead, see [undo-glide](../layout/undo-glide.md#points-dots-and-clips)). An undo or redo that re-shapes a
+segment (a bend, a Hold or Jump, alone or with a move) makes the line travel too, on the dots' clock
+(`AutomationLaneEditor::glideRestoredShapes`): each restored tension eases from the bend it is drawn with
+(`tensionTween_`, keyed like the dots), and a segment that changed kind blends from the line it had kind by kind
+(`shapeTween_`, `line_morph::blendAcrossSteps`), so a Hold undone into a ramp tilts over instead of cross-fading; a
+second Cmd+Z mid-glide continues from the drawn shape. Under Reduce Motion a restored shape melts in (the old curve
+cross-fades into the new one) and Animations Off lands it at once. The release of a dot drag only changes the
+stroke's weight: the line stays where it was last drawn. The
 editor follows the doc through `laneDocChanged()` (from `TimelineAutomationLanes::refreshPooled`) and lazily from
 paint and the input entry points by `TimelineDoc::getRevision()`.
 

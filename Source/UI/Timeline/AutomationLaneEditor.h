@@ -171,12 +171,17 @@ public:
     void forceGlideAnimateForTest(bool force) noexcept {
         glide_.forceAnimateForTest(force);
         pointTween_.forceAnimateForTest(force);
+        tensionTween_.forceAnimateForTest(force);
+        shapeTween_.forceAnimateForTest(force);
     }
     bool isMeltingForTest() const noexcept { return glide_.isMelting(); }
     /** Tests: the held-arrow drag (inject host.nowMs/isArrowDown/modifiers, then tick() per frame) and the eased
      *  drawn points. */
     KeyHold& getKeyHoldForTest() noexcept { return keyHold_; }
     KeyedPointTween& getPointTweenForTest() noexcept { return pointTween_; }
+    /** Tests: the restore glide of segment shapes (tensions, and Hold/Jump/Linear changes). */
+    KeyedPointTween& getTensionTweenForTest() noexcept { return tensionTween_; }
+    KeyedPointTween& getShapeTweenForTest() noexcept { return shapeTween_; }
     juce::Path getDrawnCurvePathForTest() const;
     /** Tests: the line as drawn now (left to right, in pixels) and the glide of points coming or going. */
     std::vector<juce::Point<float>> getDrawnLineForTest() const;
@@ -401,6 +406,13 @@ private:
     void carrySelectionThroughRestore(const std::vector<LaneBreakpoint>& before,
                                       const std::vector<LaneBreakpoint>& now);
     void meltRestoredCurves(const std::vector<LaneBreakpoint>& before, const std::vector<LaneBreakpoint>& now);
+    void glideRestoredShapes(const std::vector<LaneBreakpoint>& before, const std::vector<LaneBreakpoint>& now);
+    bool restoreGlideRunning() const;
+    float shapeWeight() const;
+    juce::Path drawnCurvePath(const std::vector<LaneBreakpoint>& points) const;
+    std::vector<LaneBreakpoint> shownPoints(const synth::AutomationLane& lane) const;
+    std::vector<juce::Point<float>> restoringLine(const std::vector<LaneBreakpoint>& points,
+                                                  const synth::AutomationLane& lane) const;
     void followRestoredSelection(const std::vector<LaneBreakpoint>& before, const std::vector<LaneBreakpoint>& now);
     void easeMovedPoints(const std::vector<LaneBreakpoint>& from, const std::vector<LaneBreakpoint>& to,
                          const std::vector<double>& keysFrom, const std::vector<double>& keysTo,
@@ -539,6 +551,9 @@ private:
     LanePointGlide glide_{*this};
     std::vector<juce::Point<float>> morphFrom_; // the line a glide of points coming or going started from
     KeyedPointTween pointTween_{*this};
+    KeyedPointTween tensionTween_{*this};
+    KeyedPointTween shapeTween_{*this};
+    std::map<KeyedPointTween::Key, int> shapeFrom_;
     KeyHold keyHold_{*this};
     struct KeyDrag {
         double unit = 0.0; // beats of one step in time (the tap, and the snapped quantum)
