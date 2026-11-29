@@ -53,13 +53,16 @@ paint and the input entry points by `TimelineDoc::getRevision()`.
 
 ### Bending a segment
 
-Press the line between two points and drag: the curve passes under the pointer on every row, whatever the segment's
-shape and wherever along it you pressed. The drag is **absolute**: with the segment `S` pixels from its start row to its
-end row, the pointer `along` pixels from the start row toward the end row, and the press at fraction `xp` of the
-segment's beats, the tension is the one whose curve `x^g` (`g = 2^(2t)`) passes through that row at `xp`,
+Press the line between two points and drag: away from the ends the curve passes under the pointer, whatever the
+segment's shape and wherever along it you pressed. The drag is **absolute**: with the segment `S` pixels from its start
+row to its end row, the pointer `along` pixels from the start row toward the end row, and the press at fraction `xp` of
+the segment's beats, the tension is the one whose curve `x^g` (`g = 2^(2t)`) passes through that row at `xp`,
 `t = log2(ln(along / S) / ln xp) / 2`. The press itself never jumps the curve (the gap between pointer and curve at the
 press is kept), retracing the pointer retraces the curve, and the end row is reachable at the lane's bottom (or top for
-a rising segment). Dragging up bulges the curve up on a rising and on a falling
+a rising segment). Travel past an end row counts for `kHoldExitPx` (2 px) at most: the drag rebases there, so a hand
+trembling on the row keeps the step, and a pointer that went 40 px past the bottom and turns back leaves the step
+within 5 px and moves the line from then on, never after walking the 40 px back (from then on the curve sits that
+overshoot away from the pointer). Dragging up bulges the curve up on a rising and on a falling
 segment alike (`SegmentBendDrag.h`, `LaneBendDrag`; the curve editor's bend handle keeps its own drag).
 
 Lane tension runs **-3 to 3** (`kMaxLaneTension`, gamma 1/64 to 64), not -1 to 1: at +-1 the curve is x^4, which is far
@@ -72,12 +75,20 @@ then flat at the end value), so a slow drag down to the bottom of a falling line
 nearly-vertical curve (on a log lane such as Cutoff, tension -3 drew a drop part-way, a flat and a second drop). The
 value bubble says "Hold" on the start value or "Jump" on the end value while the step lasts.
 
-The drawn shape is a function of the pointer's row alone: nothing eases over time during the drag (the 240 ms
-curve-to-step blend is gone), so a pointer standing still draws a still line. The ends are continuous: in the last
-8 px before either end row (at most a quarter of the segment, `kStepZonePx`) the curve's average level (its area,
-`1 / (g + 1)`) eases linearly from the formula's at the zone's edge to the tension limit's, reached 3 px
-(`kEndRowSlackPx` + `kHoldExitPx`) before the row, so every pixel of the zone moves the line by the same share and the step, when it
-takes over, differs from the curve at +-3 by 1/65 of the span on average. To leave a step the pointer must come
+The drawn shape is a function of the pointer's row alone, planned at the press: nothing eases over time during the
+drag (the 240 ms curve-to-step blend is gone), so a pointer standing still draws a still line. The measure of "how much
+the line moved" is the curve's average level (its area, `1 / (g + 1)`). The closed form alone leaves most of the bend
+for the last few pixels before the start row (`x^g` reaches a step only as `g` grows without bound), and with a press
+near either end of the line it bends the whole curve in a few pixels. So beside each end an **ease** takes over: the
+area's distance from the limit is `a*d + b*d^2` at `d` pixels from the plateau (the limit's area, reached 3 px,
+`kEndRowSlackPx` + `kHoldExitPx`, before the row), meeting the followed curve with its value and its speed, so the speed
+changes evenly and never steps. Its length is the shortest (from 5 px, the old `kStepZonePx` zone) whose speed stays within
+3 times the side's even share (`kMaxSpeedShare`: the change from the press's shape to the step over the pixels from the
+press to the row), typically 5-17 px on a lane 120 px tall, longer at the top of a tall one. On a side where even that
+would be faster (a press near the end of the line, where the closed form bends steeply), the side is blended toward the
+straight path in area just enough to keep the bound. Each side is scaled to run from its limit exactly to the shape
+the segment had at the press, so the press never moves the line. The step, when it takes over, differs from the curve at +-3 by
+1/65 of the span on average. To leave a step the pointer must come
 `kHoldExitPx` back past its row's slack, so a hand trembling on the row keeps one shape and one bubble (a pointer under a
 pixel short of the row, `kEndRowSlackPx`, is on it when it moves toward the row: the row and the press offset are fractional, pointer rows whole); a segment that already
 was a Hold or a Jump keeps its tension while it stays one. What the drag draws is exactly what a release commits

@@ -5,23 +5,23 @@
 // The lane drag is ABSOLUTE: the curve passes under the pointer. A lane segment is value = s + (e - s) * x^g with
 // g = 2^(2t); pressing at fraction xp along the segment and dragging to a row `along` pixels from the start row toward
 // the end row (S pixels away) wants x^g == p at xp, with p = along / S, so g = ln p / ln xp and t = log2(g) / 2: one
-// closed form, no per-event state, so the curve is where the pointer is on every pixel and retracing the path retraces
-// the curve. (The old relative drag moved the half-way point and eased its travel; it bent against a wall at tension
-// +1 and could not reach the end row.) The press itself never jumps the curve: `offset_` is the gap between the
-// pointer and the curve at the press, kept for the whole drag.
+// closed form, so away from the ends the curve is where the pointer is and retracing the path retraces the curve;
+// travel past an end row counts for kHoldExitPx at most (the drag rebases there), so turning back moves the line at
+// once. (The old relative drag moved the half-way point and eased its travel; it bent against a wall at tension +1 and
+// could not reach the end row.) The press itself never jumps the curve: `offset_` is the gap between the pointer and
+// the curve at the press, kept for the whole drag.
 //
 // Why +-3: a tension of +-1 is x^4 / x^(1/4), which never gets close to a step, so the last stretch of the drag had
 // no curve to show. +-3 (g from 1/64 to 64) lets the curve come within a pixel of the start row or the end row.
 //
 // The two ends: at or past the start row the segment is a Hold (a step at the right point, flat at the start value), at
 // or past the end row a Jump (a step at the left point, flat at the end value). What is drawn is a function of the
-// pointer's row alone: no time blend, so a pointer standing still draws a still line. Both ends have a step zone, the
-// last Z = min(kStepZonePx, S / 4) pixels before the end row: the curve's average level (its area, 1 / (g + 1)) eases
-// linearly from the formula's at the zone's edge to the tension limit's kEndRowSlackPx + kHoldExitPx before the end
-// row, so every pixel of the zone moves the drawn line by the same share and the limit is already reached when the step
-// takes over (+3 and the Hold differ by 1/65 of the span on average). A pointer within kEndRowSlackPx of a row, moving
-// toward it, is on it. Hysteresis: once a step, the pointer must come kHoldExitPx back past that slack to leave it, so
-// a jitter on the end row keeps one shape and one bubble.
+// pointer's row alone: no time blend, so a pointer standing still draws a still line. Beside each end an ease, at least
+// kStepZonePx long, takes the curve's average level (its area) to the tension limit with a speed that changes evenly
+// and stays within a few times the side's even share; the limit is reached kEndRowSlackPx + kHoldExitPx before the end
+// row (+3 and the Hold differ by 1/65 of the span on average); SegmentBendDrag.cpp. A pointer within kEndRowSlackPx of
+// a row, moving toward it, is on it. Hysteresis: once a step, the pointer must come kHoldExitPx back past that slack to
+// leave it, so a jitter on the end row keeps one shape and one bubble.
 #pragma once
 
 namespace synth::ui {
@@ -45,7 +45,7 @@ constexpr double kHoldExitPx = 2.0;
 /** A pointer this close to an end row is on it: the end row and the press offset are fractional (up to half a pixel
  *  each) while pointer rows are whole pixels, so the pixel a user sees the dot on may sit just under 1 px short. */
 constexpr double kEndRowSlackPx = 1.0;
-/** The last stretch before either end row (at most a quarter of the segment) where the curve eases to its limit. */
+/** The shortest stretch before either end row where the curve eases to its limit. */
 constexpr double kStepZonePx = 8.0;
 /** The press fraction along a segment is kept inside this, so a press at an end never divides by a log of 0 or 1. */
 constexpr double kMinPressFraction = 0.02;
@@ -88,6 +88,29 @@ private:
     double pressY_ = 0.0;
     double lastY_ = 0.0;
     double travel_ = 0.0;
+
+    struct Ease {
+        double length = 0.0;
+        double a = 0.0;
+        double b = 0.0;
+    };
+    double span_ = 0.0;
+    double pressAlong_ = 0.0;
+    double pressArea_ = 0.5;
+    double startEdge_ = 0.0;
+    double endEdge_ = 0.0;
+    double startAnchor_ = 0.0;
+    double endAnchor_ = 1.0;
+    Ease startEase_;
+    Ease endEase_;
+    double startBlend_ = 0.0;
+    double endBlend_ = 0.0;
+
+    void planShape();
+    double easedArea(double along) const;
+    double correctedArea(double along) const;
+    double lineArea(double along) const;
+    double drawnArea(double along) const;
 };
 
 } // namespace synth::ui
