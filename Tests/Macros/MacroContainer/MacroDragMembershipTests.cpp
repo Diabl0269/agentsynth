@@ -207,8 +207,18 @@ TEST(MacroDragMembership, SideStripsDoNotFollowAMemberDraggedOutOfTheMacro) {
         }
         const auto canvas = img.getPixelAt(clearOfGrid({live.getRight() + 20, live.getY() + 12}).x,
                                            clearOfGrid({live.getRight() + 20, live.getY() + 12}).y);
-        const auto stripOfExcluding = clearOfGrid({excluding.getRight() - outW + 12, excluding.getY() + 12});
-        const auto stripOfLive = clearOfGrid({live.getRight() - outW + 12, live.getY() + 12});
+        // A point inside the strip (the last outW columns of a border), off every grid dot.
+        const auto insideStrip = [&](juce::Rectangle<int> border) {
+            int x = border.getRight() - outW + 2;
+            while (std::abs(x % 40 - 20) > 10 && x < border.getRight() - 2)
+                ++x;
+            int y = border.getY() + 12;
+            while (std::abs(y % 40 - 20) > 10)
+                ++y;
+            return juce::Point<int>(x, y);
+        };
+        const auto stripOfExcluding = insideStrip(excluding);
+        const auto stripOfLive = insideStrip(live);
         EXPECT_NE(img.getPixelAt(stripOfExcluding.x, stripOfExcluding.y), canvas)
             << "the strip is still painted along the macro's own border";
         EXPECT_EQ(img.getPixelAt(stripOfLive.x, stripOfLive.y), canvas)

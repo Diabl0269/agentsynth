@@ -1,24 +1,24 @@
-type Filter size 332x547
+type Filter size 336x547
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="" at 241,248 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
-  child 2 component id="" at 12,113 308x120 visible=1 title="Filter response" tip="Filter response: the filter's gain across 20 Hz to 20 kHz" focusOrder=0 wantsFocus=0
-  child 3 toggle id="" at 277,116 18x18 visible=1 title="Show Spectrum" tip="Show Spectrum: Draw the filter's output behind the curve" focusOrder=0 wantsFocus=1
-  child 4 toggle id="" at 299,116 18x18 visible=1 title="Show Response" tip="Show Response: Draw the filter's response as the picture; off folds it to a strip" focusOrder=0 wantsFocus=1
-  child 5 drawableButton id="" at 282,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 6 drawableButton id="" at 258,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 7 drawableButton id="" at 306,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 8 drawableButton id="" at 234,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
+  child 1 toggle id="" at 245,248 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
+  child 2 component id="" at 12,113 312x120 visible=1 title="Filter response" tip="Filter response: the filter's gain across 20 Hz to 20 kHz" focusOrder=0 wantsFocus=0
+  child 3 toggle id="" at 281,116 18x18 visible=1 title="Show Spectrum" tip="Show Spectrum: Draw the filter's output behind the curve" focusOrder=0 wantsFocus=1
+  child 4 toggle id="" at 303,116 18x18 visible=1 title="Show Response" tip="Show Response: Draw the filter's response as the picture; off folds it to a strip" focusOrder=0 wantsFocus=1
+  child 5 drawableButton id="" at 286,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 6 drawableButton id="" at 262,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 7 drawableButton id="" at 310,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 8 drawableButton id="" at 238,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
   child 9 knob id="Cutoff" at 12,390 72x80 visible=1 title="Cutoff" tip="Cutoff" focusOrder=0 wantsFocus=1
   child 10 label id="" at 12,369 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 11 knob id="Resonance" at 100,355 71x58 visible=1 title="Resonance" tip="Resonance" focusOrder=0 wantsFocus=1
-  child 12 label id="" at 98,334 75x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 11 knob id="Resonance" at 99,355 72x58 visible=1 title="Resonance" tip="Resonance" focusOrder=0 wantsFocus=1
+  child 12 label id="" at 97,334 76x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 13 knob id="Drive" at 107,447 56x58 visible=1 title="Drive" tip="Drive" focusOrder=0 wantsFocus=1
   child 14 label id="" at 105,426 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 15 combo id="" at 98,246 72x24 visible=1 title="Filter Type" tip="Filter Type" focusOrder=0 wantsFocus=1
-  child 16 label id="" at 38,246 60x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 17 toggle id="Poly" at 185,248 41x20 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
-  child 18 knob id="Key Track" at 188,401 65x58 visible=1 title="Key Track" tip="Key Track" focusOrder=0 wantsFocus=1
-  child 19 label id="" at 186,380 69x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 15 combo id="" at 102,246 72x24 visible=1 title="Filter Type" tip="Filter Type" focusOrder=0 wantsFocus=1
+  child 16 label id="" at 42,246 60x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 17 toggle id="Poly" at 189,248 41x20 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
+  child 18 knob id="Key Track" at 188,401 67x58 visible=1 title="Key Track" tip="Key Track" focusOrder=0 wantsFocus=1
+  child 19 label id="" at 186,380 71x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 20 knob id="Morph X" at 0,0 0x0 visible=0 title="Morph X" tip="Morph X" focusOrder=0 wantsFocus=1
   child 21 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 knob id="Morph Y" at 0,0 0x0 visible=0 title="Morph Y" tip="Morph Y" focusOrder=0 wantsFocus=1
@@ -29,32 +29,32 @@ type Filter size 332x547
   child 27 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 28 combo id="" at 0,0 0x0 visible=0 title="Resonance Mode" tip="Resonance Mode. Peak: a peak at the cutoff. Whole Shape: sharpens the drawn shape." focusOrder=0 wantsFocus=1
   child 29 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 knob id="Level" at 268,485 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 31 label id="" at 268,467 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
-  child 32 knob id="Mix" at 268,323 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
-  child 33 label id="" at 268,305 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 34 knob id="Pan" at 268,404 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
-  child 35 label id="" at 268,386 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 30 knob id="Level" at 270,485 54x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 31 label id="" at 270,467 54x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
+  child 32 knob id="Mix" at 271,323 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
+  child 33 label id="" at 271,305 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 34 knob id="Pan" at 271,404 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
+  child 35 label id="" at 271,386 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 36 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 37 component id="" at 12,299 73x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 38 label id="cardSectionHeader" at 12,283 73x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 39 component id="" at 91,283 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 40 component id="" at 98,299 75x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 41 label id="cardSectionHeader" at 98,283 75x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 37 component id="" at 12,299 72x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 38 label id="cardSectionHeader" at 12,283 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 39 component id="" at 90,283 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 40 component id="" at 97,299 76x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 41 label id="cardSectionHeader" at 97,283 76x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 42 component id="" at 179,283 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 43 component id="" at 186,299 69x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 44 label id="cardSectionHeader" at 186,283 69x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 43 component id="" at 186,299 71x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 44 label id="cardSectionHeader" at 186,283 71x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 45 component id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 46 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 47 label id="cardSectionHeader" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 48 component id="" at 261,283 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 49 component id="" at 268,299 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 50 label id="cardSectionHeader" at 268,283 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 48 component id="" at 263,283 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 49 component id="" at 270,299 54x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 50 label id="cardSectionHeader" at 270,283 54x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 51 component id="" at 4,52 12x12 visible=1 title="Audio L input" tip="" focusOrder=0 wantsFocus=0
   child 52 component id="" at 4,72 12x12 visible=1 title="Audio R input" tip="" focusOrder=0 wantsFocus=0
   child 53 component id="" at 4,92 12x12 visible=1 title="Pitch input" tip="" focusOrder=0 wantsFocus=0
-  child 54 component id="" at 316,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 55 component id="" at 316,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
+  child 54 component id="" at 320,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
+  child 55 component id="" at 320,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
   child 56 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
   child 57 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window" focusOrder=0 wantsFocus=1
   child 58 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
@@ -64,16 +64,16 @@ type Filter size 332x547
   in 0 10, 58
   in 1 10, 78
   in 2 25, 443
-  in 3 118, 392
+  in 3 117, 392
   in 4 118, 483
   in 5 10, 98
-  in 6 203, 438
+  in 6 204, 438
   in 7 10, 118
   in 8 10, 118
   in 9 3, -3
   in 10 3, -3
-  in 11 279, 519
-  in 12 279, 357
-  in 13 279, 438
-  out 0 322, 58
-  out 1 322, 78
+  in 11 282, 519
+  in 12 282, 357
+  in 13 282, 438
+  out 0 326, 58
+  out 1 326, 78

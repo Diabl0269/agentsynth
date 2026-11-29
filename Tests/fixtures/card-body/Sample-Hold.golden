@@ -11,33 +11,33 @@ type Sample & Hold size 468x356
   child 9 label id="" at 129,114 37x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 10 combo id="" at 290,114 72x24 visible=1 title="Clock" tip="Clock" focusOrder=0 wantsFocus=1
   child 11 label id="" at 253,114 37x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 knob id="Threshold" at 51,229 72x80 visible=0 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
-  child 13 label id="" at 51,208 72x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 14 knob id="Rate" at 51,229 72x80 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
-  child 15 label id="" at 51,208 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 knob id="Slew" at 216,194 56x58 visible=1 title="Slew" tip="Slew" focusOrder=0 wantsFocus=1
-  child 17 label id="" at 214,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 12 knob id="Threshold" at 51,229 73x80 visible=0 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
+  child 13 label id="" at 51,208 73x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 14 knob id="Rate" at 51,229 73x80 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
+  child 15 label id="" at 51,208 73x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 16 knob id="Slew" at 217,194 56x58 visible=1 title="Slew" tip="Slew" focusOrder=0 wantsFocus=1
+  child 17 label id="" at 215,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 18 knob id="Level" at 365,242 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 19 label id="" at 365,224 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 20 knob id="Offset" at 216,286 56x58 visible=1 title="Offset" tip="Offset" focusOrder=0 wantsFocus=1
-  child 21 label id="" at 214,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 20 knob id="Offset" at 217,286 56x58 visible=1 title="Offset" tip="Offset" focusOrder=0 wantsFocus=1
+  child 21 label id="" at 215,265 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 23 component id="" at 12,167 150x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 label id="cardSectionHeader" at 12,151 150x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 25 component id="" at 168,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 component id="" at 175,167 138x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 label id="cardSectionHeader" at 175,151 138x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 319,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 component id="" at 326,167 130x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 label id="cardSectionHeader" at 326,151 130x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 23 component id="" at 12,167 151x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 24 label id="cardSectionHeader" at 12,151 151x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 25 component id="" at 169,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 component id="" at 176,167 138x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 27 label id="cardSectionHeader" at 176,151 138x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 28 component id="" at 320,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 29 component id="" at 327,167 129x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 30 label id="cardSectionHeader" at 327,151 129x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 31 component id="" at 4,52 12x12 visible=1 title="Signal input" tip="" focusOrder=0 wantsFocus=0
   child 32 component id="" at 4,72 12x12 visible=1 title="Trigger input" tip="" focusOrder=0 wantsFocus=0
   child 33 component id="" at 452,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=0
   in 0 10, 58
   in 1 10, 78
   in 2 64, 282
-  in 3 227, 230
+  in 3 228, 230
   in 4 376, 276
-  in 5 227, 322
+  in 5 228, 322
   in 6 64, 282
   out 0 458, 58

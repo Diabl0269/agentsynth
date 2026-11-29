@@ -9,29 +9,29 @@ type Pitch Shifter size 320x395
   child 7 label id="" at 12,73 202x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 8 knob id="Pitch" at 12,238 72x80 visible=1 title="Pitch" tip="Pitch" focusOrder=0 wantsFocus=1
   child 9 label id="" at 12,217 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 10 knob id="Fine" at 100,203 56x58 visible=1 title="Fine" tip="Fine" focusOrder=0 wantsFocus=1
-  child 11 label id="" at 98,182 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 10 knob id="Fine" at 99,203 56x58 visible=1 title="Fine" tip="Fine" focusOrder=0 wantsFocus=1
+  child 11 label id="" at 97,182 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 12 knob id="Shift" at 12,238 72x80 visible=0 title="Shift" tip="Shift" focusOrder=0 wantsFocus=1
   child 13 label id="" at 12,217 72x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 14 knob id="Window" at 100,295 56x58 visible=1 title="Window" tip="Window" focusOrder=0 wantsFocus=1
-  child 15 label id="" at 98,274 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 knob id="Feedback" at 175,249 64x58 visible=1 title="Feedback" tip="Feedback" focusOrder=0 wantsFocus=1
-  child 17 label id="" at 173,228 68x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 14 knob id="Window" at 99,295 56x58 visible=1 title="Window" tip="Window" focusOrder=0 wantsFocus=1
+  child 15 label id="" at 97,274 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 16 knob id="Feedback" at 174,249 65x58 visible=1 title="Feedback" tip="Feedback" focusOrder=0 wantsFocus=1
+  child 17 label id="" at 172,228 69x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 18 knob id="Mix" at 255,171 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
   child 19 label id="" at 255,153 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 20 knob id="Level" at 255,333 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 21 label id="" at 255,315 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
+  child 20 knob id="Level" at 254,333 54x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 21 label id="" at 254,315 54x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
   child 22 knob id="Pan" at 255,252 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
   child 23 label id="" at 255,234 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 24 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 25 component id="" at 12,147 73x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 label id="cardSectionHeader" at 12,131 73x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 component id="" at 91,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 98,147 144x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 label id="cardSectionHeader" at 98,131 144x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 component id="" at 248,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 component id="" at 255,147 53x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 32 label id="cardSectionHeader" at 255,131 53x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 25 component id="" at 12,147 72x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 label id="cardSectionHeader" at 12,131 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 27 component id="" at 90,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 28 component id="" at 97,147 144x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 29 label id="cardSectionHeader" at 97,131 144x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 30 component id="" at 247,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 31 component id="" at 254,147 54x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 32 label id="cardSectionHeader" at 254,131 54x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 33 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
   child 34 component id="" at 304,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
   in 0 10, 58
@@ -39,8 +39,8 @@ type Pitch Shifter size 320x395
   in 2 25, 291
   in 3 266, 205
   in 4 189, 286
-  in 5 111, 239
-  in 6 111, 331
+  in 5 110, 239
+  in 6 110, 331
   in 7 266, 367
   in 8 266, 286
   out 0 310, 58

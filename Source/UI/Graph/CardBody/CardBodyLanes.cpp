@@ -192,9 +192,12 @@ int horizontalFaderInkOffset(const juce::Component& fader) {
            (int)std::floor(metrics.capW * 0.5f) + kCapShadowReach;
 }
 
-// The width of a caption's words at the height its label draws them (the Label default, as the labels are never
-// given another), measured without a component so the card-size estimate and the live card agree.
-int captionWordsWidth(const CardBodyItem& item) { return Theme::uiTextWidth(item.captionText(), kCaptionFontHeight); }
+// The width of a caption's words in the font its label draws them in: the Label default (15 px, the face the look and
+// feel picks for it), measured without a component so the card-size estimate and the live card agree.
+int captionWordsWidth(const CardBodyItem& item) {
+    return (int)std::ceil(
+        juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(kCaptionFontHeight)), item.captionText()));
+}
 
 LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell) {
     LaneCell out;
