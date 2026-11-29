@@ -1,4 +1,4 @@
-// CardLayoutEditBar.cpp -- Preset, Apply to, Cancel and Done over the card's own header controls.
+// CardLayoutEditBar.cpp -- Preset, Apply to, Cancel and Done on its own row under the card.
 #include "CardLayoutEditBar.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -44,7 +44,7 @@ void CardLayoutEditBar::lookAndFeelChanged() {
     done_.setColour(juce::TextButton::textColourOffId, colours.surface);
 }
 
-// Opaque in the card's own colour, so the header's mute and bypass buttons under it do not show through.
+// Opaque in the card's own colour: a pill that reads as one piece over whatever the canvas shows behind it.
 void CardLayoutEditBar::paint(juce::Graphics& g) {
     g.setColour(synth::theme::themeOf(*this).colors.surface);
     g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
