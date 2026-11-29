@@ -59,6 +59,28 @@ def has_test_mode(executable):
             tail = chunk[-len(marker) :]
 
 
+def stale_library(executable, levels=6):
+    """The first lib*.a of the build the executable sits in (searched up to `levels` folders above it) that is newer
+    than the executable, or None. `ci-local.sh --fast` rebuilds only Tests, so a scenario would otherwise pass against
+    the app as it was before the fix."""
+    try:
+        built = os.path.getmtime(executable)
+    except OSError:
+        return None
+    folder = os.path.dirname(os.path.abspath(executable))
+    for _ in range(levels):
+        libraries = [os.path.join(folder, name) for name in ("libAppUI.a", "libCore.a")]
+        present = [lib for lib in libraries if os.path.isfile(lib)]
+        if present:
+            newer = [lib for lib in present if os.path.getmtime(lib) > built + 1.0]
+            return newer[0] if newer else None
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            break
+        folder = parent
+    return None
+
+
 class TestModeApp:
     """Launches the app with --automation 0 (an OS-picked port, never a fixed one) and its own settings directory.
 
@@ -96,6 +118,12 @@ class TestModeApp:
             raise TestModeError(
                 "%s was built without test mode (older than it, or a packaged build); build this worktree with "
                 "scripts/ci-local.sh (or configure with -DAGENTSYNTH_AUTOMATION=ON) rather than borrowing another build" % executable
+            )
+        stale = stale_library(executable)
+        if stale and os.environ.get("AGENTSYNTH_ALLOW_STALE_APP") != "1":
+            raise TestModeError(
+                "%s is older than %s: the app was not relinked after the last change (`ci-local.sh --fast` builds only "
+                "Tests); build it with `bash scripts/ci-local.sh --skip-tests`, or set AGENTSYNTH_ALLOW_STALE_APP=1" % (executable, stale)
             )
         visible_args = ["--automation-visible"] if self.visible else []
         args = [executable, "--automation", "0", "--settings-dir", self.settings_dir] + SAFETY_ARGS + visible_args + self.extra_args
