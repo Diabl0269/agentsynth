@@ -49,7 +49,7 @@ steps:
   - wait: {}
   - drag: {from: "card:Oscillator > Audio output", to: "card:Filter > Audio input"}
   - wait: {}
-  - click: {id: window, x: 560, y: 537}                        # the Filter Type combo (its label shares the title)
+  - click: {id: "card:Filter", x: 110, y: 238}                 # the Filter Type combo (no id: its label shares the title), in the card's own coordinates
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -82,10 +82,10 @@ steps:
   - expect: {id: "card:Filter", filterSpectrumAtFloor: false, within_ms: 4000}
   - wait: {settleMs: 600}
   - screenshot: {id: screen, name: card-note-playing}
-  - glide: {name: card-mute-falls, frames: 16, crop: {x: 488, y: 495, w: 144, h: 80}, do: {click: {id: "card:Filter > Mute"}}}
+  - glide: {name: card-mute-falls, frames: 16, crop: {x: 566, y: 310, w: 258, h: 64}, do: {click: {id: "card:Filter > Mute"}}}
   - expect: {id: "card:Filter", filterSpectrumAtFloor: true, within_ms: 3000}
   - mark: {check: 1, name: mute-falls}
-  - glide: {name: card-unmute-returns, frames: 8, crop: {x: 488, y: 495, w: 144, h: 80}, do: {click: {id: "card:Filter > Mute"}}}
+  - glide: {name: card-unmute-returns, frames: 8, crop: {x: 566, y: 310, w: 258, h: 64}, do: {click: {id: "card:Filter > Mute"}}}
   - expect: {id: "card:Filter", filterSpectrumAtFloor: false, within_ms: 3000}
   - mark: {check: 2, name: unmute-returns}
   - click: {id: Edit shapes}                                   # the same, in the Edit shapes window
