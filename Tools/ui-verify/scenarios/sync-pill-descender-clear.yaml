@@ -4,7 +4,9 @@
 # What a user does: adds an ADSR, switches Sync on and Tabs onto it (the ring stands off the lit pill, the 'y' tail is
 # clear of it), switches it off (same ring, tail clear). Then opens the Delay card's Edit Layout and looks at its Sync
 # button at the end of the Time caption.
-# Proof marks: check 1, lit Sync pill with ring (adsr-sync-on-ring); check 2, off pill with ring (adsr-sync-off-ring).
+# Edit Layout: the Attack lane Sync button, lit, is the same pill (check 3).
+# Proof marks: check 1, lit Sync pill with ring (adsr-sync-on-ring); check 2, off pill with ring (adsr-sync-off-ring); check 3, Edit Layout's lit Sync
+# button (adsr-edit-layout-sync-on).
 record: true
 save_project: sync pill descender clear
 settings:
@@ -43,3 +45,16 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: "card:ADSR > Sync", toggleState: false, hasFocus: true}
   - mark: {check: 2, name: adsr-sync-off-ring}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:ADSR > Sync", toggleState: true}
+  - click: {id: "card:ADSR", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: adsr-edit-layout-sync-on}
