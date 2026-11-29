@@ -21,6 +21,8 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 class AppUndoManager;
@@ -95,6 +97,7 @@ public:
     CardLayoutOutline* getOutlineForTest(const juce::String& paramId) const;
     /** The control's cell on the card now (card pixels); empty when it has none. */
     juce::Rectangle<int> getCellRectForTest(const juce::String& paramId) const;
+    std::map<juce::String, std::pair<juce::Rectangle<int>, int>> getChromeRectsForTest() const;
     /** The open control panel, or null once it is closed. */
     CardLayoutControlPanel* getControlPanelForTest() const { return panel_.getComponent(); }
     CardLayoutEditBar& getEditBarForTest() noexcept { return editBar_; }
@@ -202,6 +205,8 @@ private:
         juce::Rectangle<int> zoneFrom; // where the dragged cell stood in the card when it moved onto the hide zone
         std::vector<juce::Rectangle<int>>
             shown; // where every cell is heading (its drawn rect once it has glided there)
+        std::map<juce::String, juce::Rectangle<int>> keyBaseline; // every group title and view at the press
+        std::map<juce::String, juce::Rectangle<int>> keyShown;    // where each of them is heading
     };
 
     // ---- Session and sync (CardLayoutOnCardEditor.cpp) -----------------------------------------
@@ -300,6 +305,19 @@ private:
         double startedMs = 0.0; ///< On previewClock_.
     };
     void glideNeighbourTo(int cell, juce::Rectangle<int> want);
+    /** Everything under the target group moves down by what the drop grows the target by, so a row that wraps or a
+     *  new line never lands on the group beneath (CardLayoutOnCardEditorDragRoom.cpp). */
+    struct Room {
+        int top = 0;  ///< What stood at or below this y at the press moves down.
+        int grow = 0; ///< By this much; 0 when the drop leaves the target no taller.
+    };
+    Room roomForDrop(int target) const;
+    void glideRoomKeys(const Room& room);
+    void readKeyBaseline();
+    void glidePreviewTo(const juce::String& key, juce::Rectangle<int> from, juce::Rectangle<int> want);
+    juce::Rectangle<int> keyRectOf(const juce::String& key) const;
+    std::vector<std::tuple<juce::String, juce::Component*, int>> chromeOf() const;
+    juce::Component* chromeComponentOf(const juce::String& key) const;
     void stepPreviewGlides(float elapsedMs);
     void stopPreviewGlides();
 
