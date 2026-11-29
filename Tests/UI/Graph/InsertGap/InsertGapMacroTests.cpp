@@ -151,9 +151,9 @@ TEST(InsertGapMacro, TheGrownBorderPushesTheCardsAheadOfItOutside) {
 TEST(InsertGapMacro, ANestedMacroIsARowMemberAndMovesWhole) {
     Canvas c;
     const auto a = c.filter(400, 400);
-    const auto b = c.filter(792, 400); // 84 clear of a, which is 308 wide
-    const auto innerA = c.filter(1176, 400);
-    const auto innerB = c.filter(1176, 1000);
+    const auto b = c.filter(820, 400); // 84 clear of a, which is 336 wide
+    const auto innerA = c.filter(1204, 400);
+    const auto innerB = c.filter(1204, 1000);
     c.editor.finishCardGlideForTest();
     // The child macro (b's neighbour), collapsed, inside the parent with a and b.
     const auto child = c.openMacro({innerA, innerB});
