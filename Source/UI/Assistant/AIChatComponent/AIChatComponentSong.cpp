@@ -499,7 +499,8 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     session->phase = SongSession::Phase::built;
     session->buildEndMs = session->buildStartMs + 52000;
     session->detailsText =
-        "Drums: a kit with a two-step pattern in every section.\nBass: a sub line that follows the chords.\n"
+        songsteps::songOriginText(session->requestText, session->sentMelodyName, reply.plan.melodyTrack.isNotEmpty()) +
+        "\nDrums: a kit with a two-step pattern in every section.\nBass: a sub line that follows the chords.\n"
         "Lead: a bright synth that enters in the first drop.";
     auto& data = messages.back();
     data.text = "Built \"" + reply.plan.title + "\".";
