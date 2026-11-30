@@ -983,7 +983,7 @@ LFO reproducing linear, held, bent and skewed-range lanes, the 64-point budget, 
 the range as it was) and `AutomationLanesCustomLfoTests.cpp` (the menu item first, its disabled texts, the command
 against a real `MainComponent`: the new LFO's settings and wave, its row and amount lane, one undo and redo, a second
 row beside an existing LFO, the melt and the row's fade),
-`AutomationLanesBracketKeysReachTests.cpp` (`[` `]` from every focus owner, box live or not, flyout, new lane, band),
+`AutomationLanesAmountIntegrationTests.cpp` (`[` `]` from every focus owner, box live or not, flyout, new lane, band),
 `AutomationLanesShapeTests.cpp` (a sine box at 1/4 snap over a bar is four
 cycles in one undo step, snap off is a cycle per beat, the chip, Option-drag and `[` `]` setting the count with no
 dead step and a rebase at the cap, the count matching the shape windows' pen for the same span, the grid saying it
