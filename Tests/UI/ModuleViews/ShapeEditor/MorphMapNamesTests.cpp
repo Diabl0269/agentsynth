@@ -56,6 +56,9 @@ protected:
         controller_->refresh();
         map_->addToDesktop(juce::ComponentPeer::windowIsTemporary);
         map_->setVisible(true);
+        // A test that destroys the map mid-press leaves the shared mouse source believing a button is down, which turns
+        // the next test's first press into a drag; a release on this map gives it back.
+        mouse(map_->getLocalBounds().toFloat().getCentre(), false);
     }
     void TearDown() override {
         controller_.reset();
