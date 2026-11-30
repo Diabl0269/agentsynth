@@ -148,3 +148,26 @@ TEST(MixerAutomationMarkerTests, MasterFaderFollowsItsLaneToo) {
     EXPECT_FALSE(column.isFaderAutomatedMarkerShownForTest());
     EXPECT_FALSE(slider.getTooltip().contains("Automated"));
 }
+
+// Kind readout-misattributed: a number painted under a control is read as that control's value. The strip's pan knob
+// shows its own pan ("L 100", "C", "R 100") and the peak readout under it carries its unit.
+TEST(MixerPanValueTest, StripShowsItsPanBesideTheKnobAndFollowsIt) {
+    ColumnFixture f;
+    auto& pan = f.column.getPanSliderForTest();
+    auto& text = f.column.getPanValueTextForTest();
+    EXPECT_EQ(text.getTextForTest(), "C");
+    EXPECT_TRUE(text.isVisible());
+    EXPECT_FALSE(text.getBounds().intersects(pan.getBounds())) << "the value sits beside the knob, not over it";
+    EXPECT_GT(text.getWidth(), 20);
+
+    pan.setValue(-1.0, juce::sendNotificationSync);
+    EXPECT_EQ(text.getTextForTest(), "L 100");
+    pan.setValue(1.0, juce::sendNotificationSync);
+    EXPECT_EQ(text.getTextForTest(), "R 100");
+}
+
+TEST(MixerPanValueTest, PeakReadoutCarriesItsUnit) {
+    ColumnFixture f;
+    f.column.refreshMeter(0.1f);
+    EXPECT_EQ(f.column.getMeterReadoutForTest().getPaintedText(), "-inf dB") << "idle readout still reads as a level";
+}
