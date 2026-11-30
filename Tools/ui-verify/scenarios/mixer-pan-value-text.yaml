@@ -1,0 +1,66 @@
+# A Mixer strip shows its own pan beside the knob, and the peak number under it reads as a level.
+#
+# What a user does: opens the Mixer with an Oscillator track, clicks the strip's header, then pans the strip hard
+# left (Option+Shift+Left) and hard right (Option+Shift+Right). Beside the knob the strip reads "C", "L 100" and
+# "R 100"; the number under the knob row reads "-inf dB", a level, not a pan.
+record: true
+save_project: mixer-pan-value-text
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - click: {id: mixerPanel, x: 294, y: 38}
+  - wait: {}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1"}
+  - expect: {id: "Oscillator 1 pan", value: 0.0}
+  - screenshot: {name: pan-centre}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - expect: {id: "Oscillator 1 pan", value: -1.0, within_ms: 1000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: pan-left}
+  - screenshot: {name: pan-left}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - key: {keys: alt+shift+right}
+  - expect: {id: "Oscillator 1 pan", value: 1.0, within_ms: 1000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: pan-right}
+  - screenshot: {name: pan-right}

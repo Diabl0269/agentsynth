@@ -8,6 +8,7 @@
 #include "MixerInsertList/MixerInsertList.h"
 #include "MixerMeter.h"
 #include "MixerMeterReadout.h"
+#include "MixerPanValueText.h"
 #include "MixerRowFocus.h"
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
@@ -128,6 +129,7 @@ public:
 
     MixerFader& getFaderForTest() noexcept { return fader_; }
     juce::Slider& getPanSliderForTest() noexcept { return *panSlider_; }
+    MixerPanValueText& getPanValueTextForTest() noexcept { return panValueText_; }
     juce::Button& getMuteButtonForTest() noexcept { return muteButton_; }
     juce::Button& getSoloButtonForTest() noexcept { return soloButton_; }
 
@@ -445,6 +447,7 @@ private:
     // After the viewports and strips they fade (destroyed first).
     std::array<std::unique_ptr<MixerSectionSwap>, MixerSectionLayout::kSectionCount> sectionSwaps_;
     std::unique_ptr<juce::Slider> panSlider_; // a FineDragSlider, made in the constructor
+    MixerPanValueText panValueText_;          // "L 100" / "Center" / "R 100" beside the knob
     std::unique_ptr<juce::SliderParameterAttachment> panAttachment_;
     juce::String panShortcutText_;
     MixerFader fader_;
