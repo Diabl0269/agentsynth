@@ -110,6 +110,8 @@ bool MorphMap::stepStop(Stop& stop, float dx, float dy) {
         moveCursor(to);
     else
         moveDot(stop.getIndex(), to);
+    showReadout(readoutForStop(stop.getIndex()), stop.getIndex());
+    holdReadoutBriefly();
     if (onGestureEnd)
         onGestureEnd(kind);
     return true;

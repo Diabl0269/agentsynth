@@ -4,6 +4,7 @@
 #include "MorphMapInternal.h"
 #include "MorphMapPalette.h"
 #include "MorphPlot.h"
+#include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderFramePump.h"
@@ -29,6 +30,7 @@ MorphMap::MorphMap() {
     setTitle("Morph map");
     setComponentID("morphMap"); // test mode zooms a screenshot of the map
     setDescription("Shapes placed on a map; the cursor blends the shapes around it");
+    addReadoutStateProbe();
     setWantsKeyboardFocus(true);
     glideHost_ = makeDefaultGlideHost();
     cursorStop_ = std::make_unique<Stop>(*this, -1);
@@ -40,6 +42,11 @@ MorphMap::MorphMap() {
         addAndMakeVisible(*stripStops_[a]);
     }
     refreshStopNames();
+    readoutFade_.onFrame = [this] {
+        if (!readoutShown_ && readoutFade_.alpha() <= 0.0f)
+            readoutText_.clear();
+        repaint();
+    };
     // An undo or redo glide moves the drawn dots: their keyboard stops (and focus rings) ride with them every frame.
     moveTween_.onDirty = [this](juce::Rectangle<int>) {
         layoutStops();
@@ -48,6 +55,7 @@ MorphMap::MorphMap() {
 }
 
 MorphMap::~MorphMap() {
+    hideReadout(); // gives back the count it holds on the app's hover tips
     if (glidePump_ != nullptr)
         glidePump_->stop();
 }
@@ -142,6 +150,8 @@ void MorphMap::setCursor(float x, float y, bool glide) {
 
 void MorphMap::setCursorVisible(bool visible) {
     cursorVisible_ = visible;
+    if (!visible)
+        hideReadout();
     cursorStop_->setVisible(visible);
     for (auto& stop : stripStops_)
         stop->setVisible(visible);
@@ -338,6 +348,7 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
     pressClaimed_ = pressGesture && pressGesture(e, 0);
     if (pressClaimed_) {
         drag_ = Drag::None;
+        hideReadout();
         return;
     }
     drag_ = Drag::None;
@@ -369,12 +380,14 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
         grabOffset_ = getCursorCentre() - e.position;
         takeFocus(*cursorStop_);
         setCursorSelected(true);
+        showReadout(ReadoutFor::Cursor);
     } else if (dot >= 0) {
         drag_ = Drag::Dot;
         dragIndex_ = dot;
         grabOffset_ = getDotCentre(dot) - e.position;
         takeFocus(*dotStops_[(size_t)dot]);
         select(dot);
+        showReadout(ReadoutFor::Dot, dot);
     } else {
         drag_ = Drag::Empty;
         takeFocus(*this);
@@ -413,6 +426,7 @@ void MorphMap::mouseUp(const juce::MouseEvent& e) {
     }
     const Drag was = drag_;
     drag_ = Drag::None;
+    hideReadout();
     if (gestureOpen_) {
         gestureOpen_ = false;
         if (onGestureEnd)
@@ -465,6 +479,7 @@ void MorphMap::moveDot(int index, juce::Point<float> to) {
     dots_[(size_t)index].y = to.y;
     layoutStops();
     refreshStopNames();
+    refreshReadoutText();
     repaint();
     if (onDotMoved)
         onDotMoved(index, to.x, to.y);
@@ -474,6 +489,7 @@ void MorphMap::moveDot(int index, juce::Point<float> to) {
 void MorphMap::moveToStrip(Axis axis, juce::Point<float> pixels) {
     const auto mapped = toMap(pixels);
     moveCursor(axis == Axis::X ? juce::Point<float>{mapped.x, cursor_.y} : juce::Point<float>{cursor_.x, mapped.y});
+    showReadout(axis == Axis::X ? ReadoutFor::StripX : ReadoutFor::StripY);
 }
 
 void MorphMap::moveCursor(juce::Point<float> to) {
@@ -481,6 +497,7 @@ void MorphMap::moveCursor(juce::Point<float> to) {
     cursor_ = to;
     layoutStops();
     refreshStopNames();
+    refreshReadoutText();
     repaint();
     if (onCursorMoved)
         onCursorMoved(to.x, to.y);
