@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MorphMapGlide.h"
+#include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
@@ -46,6 +47,7 @@ class ReorderFramePump;
 class MorphMap
     : public juce::Component
     , public juce::TooltipClient
+    , public synth::testmode::StateSource
     , public KeyboardContextMenuProvider
     , public KeyboardColourProvider {
 public:
@@ -225,6 +227,20 @@ public:
     static bool animatesOffScreenForTest();
     void stepMotionForTest(double ms);
 
+    // ---------- value readout ----------
+    /** The box that says the value being set while a dot, the cursor or a slider is pressed or stepped by key ("Morph X
+     *  0.42"): the tooltip box and fade of the mod dot's readout, painted on the map itself. Empty once it has gone. */
+    juce::String getDragReadoutText() const { return readoutText_; }
+    float getDragReadoutAlpha() const noexcept { return readoutFade_.alpha(); }
+    /** True from the press (or key step) until the readout starts to fade out. */
+    bool isDragReadoutShown() const noexcept { return readoutShown_; }
+    /** Test mode reports `dragReadout` (its text, empty when none) and `dragReadoutAlpha`. */
+    void addTestModeState(juce::DynamicObject& into) const override;
+    /** Where the readout box is drawn now (this component's coordinates). */
+    juce::Rectangle<float> getDragReadoutBoxForTest() const { return readoutBox(); }
+    /** Test seam: advances the readout's fade to `ms` after its start. */
+    void stepReadoutForTest(double ms) { readoutFade_.stepForTest(ms); }
+
     // ---------- inspection ----------
     /** The text a tooltip shows with the pointer at `point`. */
     juce::String tooltipAt(juce::Point<int> point) const;
@@ -286,6 +302,7 @@ private:
     void moveCursor(juce::Point<float> to);
     void moveToStrip(Axis axis, juce::Point<float> pixels);
     void paintStrips(juce::Graphics& g) const;
+    void paintDragReadout(juce::Graphics& g) const;
     void paintStripModulation(juce::Graphics& g, Axis axis) const;
     float stripReach() const;
     juce::Rectangle<int> menuAreaAt(juce::Point<float> localCentre, float reach) const;
@@ -299,6 +316,22 @@ private:
     void startDotMotion(const std::vector<Dot>& before);
     void motionFrame(double elapsedMs);
     void endMotion();
+
+    /** What the readout is for: the dot `readoutDot_`, the cursor, or one slider. */
+    enum class ReadoutFor { None, Dot, Cursor, StripX, StripY };
+    /** The readout for the keyboard stop with this index (a dot, -1 the cursor, -2 and -3 the sliders). */
+    static ReadoutFor readoutForStop(int stopIndex) noexcept {
+        return stopIndex >= 0    ? ReadoutFor::Dot
+               : stopIndex == -1 ? ReadoutFor::Cursor
+               : stopIndex == -2 ? ReadoutFor::StripX
+                                 : ReadoutFor::StripY;
+    }
+    void showReadout(ReadoutFor what, int dot = -1);
+    void hideReadout();
+    void holdReadoutBriefly();
+    void refreshReadoutText();
+    juce::String readoutTextFor() const;
+    juce::Rectangle<float> readoutBox() const;
 
     /** A dot growing in (restored or added) or shrinking out (removed), by the dot's name. */
     struct DotMotion {
@@ -350,6 +383,13 @@ private:
     AnimationDriver motionDriver_;
     double motionLastMs_ = 0.0;
     bool motionReduced_ = false;
+
+    ReadoutFor readoutFor_ = ReadoutFor::None;
+    int readoutDot_ = -1;
+    bool readoutShown_ = false; ///< wanted: it also holds one count of AppTooltipWindow::blockHoverTips
+    juce::String readoutText_;  ///< kept through the fade-out so the box keeps drawing
+    ShownFade readoutFade_{*this};
+    int readoutHideToken_ = 0; ///< a pending delayed hide only acts while this is the token it was started with
 
     MorphMapGlide glide_;
     GlideHost glideHost_;

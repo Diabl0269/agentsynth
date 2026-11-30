@@ -1,0 +1,40 @@
+# Pressing the Morph map's X or Y slider dot, or the cursor, shows a readout box with the value being set ("Morph X
+# 0.42") for as long as the button is held, and it fades out after the release.
+#
+# What a user does: opens a project with a Custom LFO card (its card shows the Morph map), presses the dot on the X
+# slider under the map and drags it sideways, then the Y slider's dot beside the map, then the cursor, and lets go of
+# each. The readout follows the pointer's value while held and is gone after the release. The box is the mod dot
+# readout's tooltip box, painted on the map; the sliders and knobs elsewhere show their value in their own text box.
+record: true
+steps:
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}                                        # zoom out so the whole card and its map are in the window
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - expect: {id: morphMap, dragReadout: ""}                     # nothing pressed: no readout
+  - mouseDown: {id: morphStripX}                                # the middle of the X slider
+  - expect: {id: morphMap, contains: {dragReadout: "Morph X 0.50"}, within_ms: 1000}
+  - mouseMoveHeld: {id: morphStripX, x: 40}
+  - mouseMoveHeld: {id: morphStripX, x: 40}
+  - expect: {id: morphMap, contains: {dragReadout: "Morph X"}, within_ms: 1000}
+  - expect: {id: morphMap, dragReadoutAlpha: 1, within_ms: 1000}
+  - screenshot: {id: morphMap, name: x-readout-held, scale: 4}
+  - mark: {check: 1, name: x-readout-held}
+  - mouseUp: {id: morphStripX, x: 40}
+  - expect: {id: morphMap, dragReadout: "", within_ms: 1500}    # fades out and is gone
+  - mouseDown: {id: morphStripY}
+  - mouseMoveHeld: {id: morphStripY, y: 20}
+  - mouseMoveHeld: {id: morphStripY, y: 20}
+  - expect: {id: morphMap, contains: {dragReadout: "Morph Y"}, within_ms: 1000}
+  - screenshot: {id: morphMap, name: y-readout-held, scale: 4}
+  - mark: {check: 1, name: y-readout-held}
+  - mouseUp: {id: morphStripY, y: 20}
+  - expect: {id: morphMap, dragReadout: "", within_ms: 1500}
+  - mouseDown: {id: morphCursor}
+  - expect: {id: morphMap, contains: {dragReadout: "Morph X"}, within_ms: 1000}
+  - screenshot: {id: morphMap, name: cursor-readout-held, scale: 4}
+  - mark: {check: 2, name: cursor-readout-held}
+  - mouseUp: {id: morphCursor}
+  - expect: {id: morphMap, dragReadout: "", within_ms: 1500}
+  - screenshot: {id: morphMap, name: after-release, scale: 4}

@@ -750,15 +750,6 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/CurveEditor/CurveEditorGridLines.cpp
     Source/UI/ModuleViews/CurveEditor/CurveWaveConversion.h
     Source/UI/ModuleViews/CurveEditor/CurveWaveConversion.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMap.h
-    Source/UI/ModuleViews/MorphMap/MorphMapInternal.h
-    Source/UI/ModuleViews/MorphMap/MorphMapPalette.h
-    Source/UI/ModuleViews/MorphMap/MorphMap.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapArrowGlide.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapGlide.h
-    Source/UI/ModuleViews/MorphMap/MorphMapGlide.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeListAdapter.h
     Source/UI/ModuleViews/ShapeEditor/ShapeMapController.h
     Source/UI/ModuleViews/ShapeEditor/ShapeMapController.cpp
@@ -995,6 +986,7 @@ list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from S
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES
 include(cmake/MorphShapesCardSources.cmake) # appends the morph card and the Morph Shapes card to APPUI_SOURCES
 include(cmake/ModDotSources.cmake) # appends the mod dot panel and the modulation row parts to APPUI_SOURCES
+include(cmake/MorphMapSources.cmake) # appends the morph map parts to APPUI_SOURCES
 include(cmake/SharedPaintersSources.cmake) # appends the shared painters (action glyphs, centred labels) to APPUI_SOURCES
 include(cmake/CardJackSources.cmake) # appends a card's jack layout and the Dual I/O jack glide to APPUI_SOURCES
 include(cmake/WelcomeScreenSources.cmake) # appends the Welcome screen, its Help build strip and the usage statistics card to APPUI_SOURCES
