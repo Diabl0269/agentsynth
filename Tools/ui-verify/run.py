@@ -406,6 +406,7 @@ class Runner:
         self.slowed = False  # a slow_motion step set a factor above 1 on the running instance
         self.slow_factor = 1.0  # the factor that step set
         self._step_instant = None  # the running step's `instant` reason
+        self.glide_anchor = None  # the first glide since the last mark (runner_glide.note_glide)
         self.marks = []  # [{check, name, still, clip, start}] in step order; `clip` fills in once the video is written
         self.variables = {"FIXTURES": FIXTURES, "OUT": out_dir}
         self.remembered = {}  # `remember` steps: name -> the field value read then, for an `expect` of {remembered: name}
@@ -702,7 +703,9 @@ class Runner:
             raise TestModeError("mark %s: no frame could be taken" % args["name"])
         ax = write_ax_dump(self.app, os.path.splitext(still)[0] + ".ax.json")
         reply = {"check": args["check"], "name": args["name"], "still": still, "clip": None, "ax": ax}
-        self.marks.append(dict(reply, start=start, before_s=args.get("before_s")))
+        glide = runner_glide.mark_anchor(self, args, start) or {}
+        self.marks.append(dict(reply, start=start, before_s=glide.get("before_s", args.get("before_s")), crop=glide.get("crop"),
+                          anchored="before_s" in glide))
         self.marks[-1]["reply"] = reply  # the run log's entry, completed when the clip is cut
         return reply
 
@@ -834,7 +837,8 @@ class Runner:
             if mark["start"] is None:
                 continue
             clip = os.path.join(self.out_dir, "%s-%s.mp4" % (self.scenario.name, mark["name"]))
-            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip, before_s=mark["before_s"])
+            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip, before_s=mark["before_s"],
+                                                       crop=mark["crop"], anchored=mark["anchored"])
             if cut:
                 mark["reply"]["clip"] = clip
             else:

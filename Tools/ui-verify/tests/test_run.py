@@ -916,7 +916,8 @@ class ProofMarkTests(unittest.TestCase):
     def test_a_glide_films_a_burst_of_frames_after_its_command_and_tiles_a_strip(self):
         text = ("record: true\nsteps:\n  - glide: {name: slide, frames: 6, do: {click: {id: a, x: 1, y: 2}}}\n"
                 "  - mark: {check: 1, name: landed}\n")
-        with tempfile.TemporaryDirectory() as out, mock.patch.object(recording.Recorder, "distinct_frames", return_value=6):
+        with tempfile.TemporaryDirectory() as out, mock.patch.object(recording.Recorder, "distinct_frames", return_value=6), \
+                mock.patch.object(recording.Recorder, "frame_hashes", return_value=list("abcdefg")):
             runner, app, (ok, message) = self.run_scenario(text, out)
             self.assertTrue(ok, message)
             self.assertEqual([c[0] for c in app.calls].count("click"), 1)

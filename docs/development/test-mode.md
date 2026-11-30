@@ -440,6 +440,14 @@ frames (inside its `crop`, or the whole frame) hold fewer than three different i
 crop misses the change or the motion is faster than the frames; fix the crop or add slow_motion". Mark a glide that is
 deliberately instant with `instant: "<reason>"`. `crop` is in pixels of the filmed frame, so under `record_target` with a
 `scale` it counts scaled pixels of that component, not window coordinates.
+A `mark` after a glide cuts its clip from that glide (the first glide since the previous mark): it starts three frames
+(0.3 s) before the glide's first frame, ends when the mark frame's hold does (no 4 s minimum, no 6 s cap), and is cropped to
+the glide's `crop` and scaled up to at least 720 px on its long side, so a small lane fills the frame (a glide with no `crop`
+gives the whole frame). The mark fails when, inside that crop, the frames from just before the glide to the mark frame hold
+fewer than three distinct images besides the first and the landed one ("mark <name>: its clip shows glide <g> with only N
+distinct in-between frames"), unless every glide since the last mark is `instant`. Move the pointer off the region
+(`hover`) before the mark so a tooltip never covers it. A mark with its own `before_s`, or with no glide before it, is cut as
+described above.
 Then `wait`, and put the `mark` on the landed state, never mid-motion. Start the clip in the state the check starts from
 and end the scenario in it too, so the `save_project` bundle opens there. Read the strip before attaching the clip.
 
