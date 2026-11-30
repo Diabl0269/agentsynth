@@ -6,6 +6,7 @@
 # each. The readout follows the pointer's value while held and is gone after the release. The box is the mod dot
 # readout's tooltip box, painted on the map; the sliders and knobs elsewhere show their value in their own text box.
 record: true
+save_project: fro2482 morph readout
 steps:
   - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
   - wait: {settleMs: 800}
