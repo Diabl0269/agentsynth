@@ -735,8 +735,11 @@ note on the lane says how many). The count never passes what fits under the lane
 (`TimelineDoc::kMaxBreakpointsPerLane`, checked with the points the box leaves), so the count asked is the count
 drawn, and the chip adds "(most that fit)" at the limit. With snap on, Option and the keys say "A grid sets the
 cycles: turn Grid Off to change the count" and change nothing. The keys are plain brackets read by the lane (not a
-rebindable action, like the shape windows'), only with Draw followed and a periodic shape, and never while a text
-field has the keyboard. The width is remembered for this lane editor's life, not saved. Esc cancels. On release every point inside the span is replaced by the generated shape in one
+rebindable action, like the shape windows'), and never while a text field has the keyboard. The lane steps them
+with Draw followed and a periodic shape; they are also claimed at the timeline panel (`handleDrawShapeKey`), so with
+Draw as the tool they are taken from every focus owner of the timeline view (a header, the transport, the track
+column): they step the lane drawing a box, else the lane or modulator band holding focus, and are consumed even when
+nothing can step (a Free pen, no lane) so macOS never plays its error beep. The width is remembered for this lane editor's life, not saved. Esc cancels. On release every point inside the span is replaced by the generated shape in one
 `editBreakpoints` call, one undo step.
 
 **Generation** is a pure function, `generateShapePoints(shape, start, end, cycleBeats, lo, hi)`
@@ -980,6 +983,7 @@ LFO reproducing linear, held, bent and skewed-range lanes, the 64-point budget, 
 the range as it was) and `AutomationLanesCustomLfoTests.cpp` (the menu item first, its disabled texts, the command
 against a real `MainComponent`: the new LFO's settings and wave, its row and amount lane, one undo and redo, a second
 row beside an existing LFO, the melt and the row's fade),
+`AutomationLanesBracketKeysReachTests.cpp` (`[` `]` from every focus owner, box live or not, flyout, new lane, band),
 `AutomationLanesShapeTests.cpp` (a sine box at 1/4 snap over a bar is four
 cycles in one undo step, snap off is a cycle per beat, the chip, Option-drag and `[` `]` setting the count with no
 dead step and a rebase at the cap, the count matching the shape windows' pen for the same span, the grid saying it
