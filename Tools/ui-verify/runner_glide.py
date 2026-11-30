@@ -7,7 +7,8 @@ import sys
 import time
 
 from agentsynth_testmode import TestModeError
-from recording import (GLIDE_DEFAULT_FRAMES, GLIDE_HOLD_SECONDS, GLIDE_LANDED_MAX_SHARE, GLIDE_LANDED_MIN_CHANGED)
+from recording import (GLIDE_DEFAULT_FRAMES, GLIDE_HOLD_SECONDS, GLIDE_LANDED_MAX_SHARE, GLIDE_LANDED_MIN_CHANGED,
+                       MARK_GLIDE_LEAD_SECONDS)
 
 GLIDE_MIN_DISTINCT_FRAMES = 3  # a glide whose crop shows fewer different frames than this filmed no motion
 
@@ -27,6 +28,7 @@ def run_glide(runner, args):
     for _ in range(args.get("frames", GLIDE_DEFAULT_FRAMES)):
         recorder.frame(app, GLIDE_HOLD_SECONDS)
     taken = [path for path, _ in recorder.frames[first:]]
+    note_glide(runner, args, first, taken)
     if len(taken) < 4:
         raise TestModeError("glide %s: only %d frames could be taken" % (args["name"], len(taken)))
     distinct = recorder.distinct_frames(taken, crop=args.get("crop"))
@@ -71,3 +73,36 @@ def check_landed(runner, args, taken):
                         "at the end; lower the slow_motion factor or raise `frames` (a stalled frame moves an animation "
                         "16 ms, so 160 ms x factor needs about factor x 10 frames; %.1f%% of the crop still changes "
                         "after the last frame, the whole glide moved %.1f%%)" % (args["name"], left * 100, whole * 100))
+
+
+def note_glide(runner, args, first, taken):
+    """Remembers the first glide since the last mark (its first frame, crop and whether every glide so far was instant):
+    the mark that follows cuts its clip from there."""
+    instant = bool(runner._step_instant)
+    anchor = runner.glide_anchor
+    if anchor is None and taken:
+        runner.glide_anchor = {"first": first, "crop": args.get("crop"), "instant": instant, "name": args["name"]}
+    elif anchor is not None:
+        anchor["instant"] = anchor["instant"] and instant
+
+
+def mark_anchor(runner, args, start):
+    """For a mark that follows a glide: {before_s, crop} so its clip starts a few frames before the glide's first frame,
+    cropped to the glide's crop. None for a mark with no glide before it, or with its own `before_s` (kept as written).
+    Fails when the clip holds fewer than three in-between frames inside the crop (the FRO1964 rule, on the clip)."""
+    anchor, runner.glide_anchor = runner.glide_anchor, None
+    recorder = runner.recorder
+    if anchor is None or recorder is None or start is None or args.get("before_s") is not None:
+        return None
+    glide_start = recorder.timeline[anchor["first"]]
+    if not anchor["instant"]:
+        paths = [path for path, _ in recorder.frames[max(0, anchor["first"] - 1):]]
+        hashes = recorder.frame_hashes(paths, crop=anchor["crop"])
+        if hashes is not None:
+            between = set(hashes) - {hashes[0], hashes[-1]}
+            if len(between) < GLIDE_MIN_DISTINCT_FRAMES:
+                raise TestModeError("mark %s: its clip shows glide %s with only %d distinct in-between frame%s inside the "
+                                    "crop besides the before and landed frames (3 needed): the crop misses the motion, or "
+                                    "the motion is faster than the frames; fix the crop or add slow_motion"
+                                    % (args["name"], anchor["name"], len(between), "" if len(between) == 1 else "s"))
+    return {"before_s": max(0.05, start - glide_start + MARK_GLIDE_LEAD_SECONDS), "crop": anchor["crop"]}

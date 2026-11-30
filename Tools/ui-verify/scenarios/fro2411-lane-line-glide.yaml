@@ -10,7 +10,7 @@
 # straightens by gliding), bends it again, drags the second dot down, then presses Cmd+Z twice at once (the dot and
 # the bend glide back together), and finally deletes the dot, double-clicks to add one and presses Cmd+Z twice at once.
 # Proof marks: 1 drag-release-lands, 2 undo-redo-drag-glides, 3 nudge-undo-glides, 4 bend-undo-glides,
-# 5 bend-and-move-undo-glides, 6 add-delete-quick-undos-glide (each after a glide strip of the motion).
+# 5 bend-and-move-undo-glides, 6 add-delete-quick-undos-glide (each after a glide strip of the motion; a mark's clip starts at the first glide before it, cropped to the lane and enlarged).
 record: true
 motion: true
 pop_check: {undo: false}   # undo off: the scenario's own undos are what it checks, each filmed as a glide strip
@@ -32,9 +32,9 @@ steps:
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: drag-release, frames: 8, instant: "the drag stroke settles to the committed stroke: the line itself does not move", do: {mouseUp: {id: automationLaneEditor, x: 36, y: 35}}}
   - wait: {settleMs: 400}
   - expect: {id: automationLaneState, points: 4, dragging: false, within_ms: 2000}
+  - hover: {id: window, x: 900, y: 120}   # off the lane, so its tooltip never covers the line in the clip
   - mark: {check: 1, name: drag-release-lands}
   - slow_motion: {factor: 3}   # the glides below are filmed three times slower
-  - hover: {id: window, x: 900, y: 120}   # off the lane, so its tooltip never covers the line
   # 2. undo and redo the drag: the dot and the line glide between the two shapes
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-drag-glides, frames: 30, do: {key: {keys: "cmd+z"}}}
   - wait: {settleMs: 400}
