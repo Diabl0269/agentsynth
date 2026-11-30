@@ -1,0 +1,33 @@
+# Bug: a card panned off the canvas kept running its displays' per-tick work (filter curve, EQ spectrum, scope, meters),
+# so a big project cost the main thread for cards nobody could see.
+#
+# What a user does (macros fixture):
+#   1. Opens the project: every card is on screen.
+#   2. Zooms in five steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Oscillator 1", outOfView: true}
+  - expect: {id: "card:Oscillator 2", outOfView: false}
+  - mark: {check: 1, name: oscillator-1-off-the-edge}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {}
+  - expect: {id: "card:Oscillator 1", outOfView: false}
+  - expect: {id: "card:Audio Output", outOfView: false}
+  - mark: {check: 2, name: zoomed-out-all-in-view}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - key: {keys: "cmd+="}
+  - wait: {}
+  - expect: {id: "card:Audio Output", outOfView: true}
+  - mark: {check: 3, name: zoomed-in-others-out-of-view}
