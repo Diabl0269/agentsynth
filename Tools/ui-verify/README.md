@@ -70,7 +70,7 @@ python3 Tools/ui-verify/run.py Tools/ui-verify/scenarios/poly-switch-chain.yaml 
 Screenshots and a `run.log` land in the output folder (one per scenario when a directory runs), plus an MP4 with
 `record: true` and a saved project with `save_project: <name>`. `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
 `proof/<name>.png` and cuts a short clip around it ([Proof marks](../../docs/development/test-mode.md#proof-marks)); a
-recorded video is made of the same frames. `stale_pixel_check: true` fails a step that leaves
+recorded video is made of the same frames. A `mark` after a `glide` cuts its clip from the glide's first frame, cropped to the glide's `crop` and scaled up, and fails when that crop holds fewer than three distinct in-between frames. `stale_pixel_check: true` fails a step that leaves
 pixels on screen that a full repaint would not draw, with the pictures in `stale-step-NN/`
 ([Stale pixels](../../docs/development/test-mode.md#stale-pixels)). The step format and how to add a scenario are in
 [`docs/development/test-mode.md`](../../docs/development/test-mode.md#scenarios). A recorded `drag` ending in another window (a drop onto the shape window) is filmed in screen coordinates, and `feedVisual` fills a module's spectrum or scope buffer with a sine, noise or silence so a display that follows sound can be filmed (the launch renders on a silent audio device; `feedVisual` detaches its callback first) ([feedVisual](../../docs/development/test-mode.md#feedvisual)). `bash scripts/tests/ui-verify-run.test.sh`
