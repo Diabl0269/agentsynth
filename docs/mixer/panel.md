@@ -15,7 +15,7 @@ names a badge and a header badge, not a fourth column widget.
 
 `MixerPanelComponent` renders one `MixerColumnComponent` per strip in track order, then strips with no
 track by node id, then Direct, then Master. Each column holds a `MixerFader`
-([`docs/mixer/fader.md`](fader.md)), a pan control, M and S buttons, a peak meter
+([`docs/mixer/fader.md`](fader.md)), a pan control (the knob on the left of its row with its own value beside it: "L 100", "C", "R 100", `MixerPanValueText`), M and S buttons, a peak meter
 ([`docs/mixer/meters.md`](meters.md)), an insert list
 ([`docs/mixer/mixer.md`](mixer.md#inserts-in-a-free-form-graph)) and, on a source column, a compact
 send list. **Master's column has the fader, mute button, meter and an insert list, and no pan, solo or
