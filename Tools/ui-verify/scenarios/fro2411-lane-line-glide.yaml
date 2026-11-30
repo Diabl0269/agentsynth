@@ -32,7 +32,8 @@ steps:
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: drag-release, frames: 8, instant: "the drag stroke settles to the committed stroke: the line itself does not move", do: {mouseUp: {id: automationLaneEditor, x: 36, y: 35}}}
   - wait: {settleMs: 400}
   - expect: {id: automationLaneState, points: 4, dragging: false, within_ms: 2000}
-  - hover: {id: window, x: 900, y: 120}   # off the lane, so its tooltip never covers the line in the clip
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in in the clip
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
   - mark: {check: 1, name: drag-release-lands}
   - slow_motion: {factor: 3}   # the glides below are filmed three times slower
   # 2. undo and redo the drag: the dot and the line glide between the two shapes
@@ -60,7 +61,8 @@ steps:
   - mouseMoveHeld: {id: automationLaneEditor, x: 90, y: 58, captured: true}
   - mouseUp: {id: automationLaneEditor, x: 90, y: 58, instant: "the drag stroke settles to the committed stroke: the curve itself does not move"}
   - wait: {settleMs: 400}
-  - hover: {id: window, x: 900, y: 120}   # off the lane, so its tooltip never covers the line
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-bend-glides, frames: 30, do: {key: {keys: "cmd+z"}}}
   - wait: {settleMs: 400}
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: redo-bend-glides, frames: 30, do: {key: {keys: "cmd+shift+z"}}}
@@ -80,7 +82,8 @@ steps:
   - mouseMoveHeld: {id: automationLaneEditor, x: 72, y: 32, captured: true}
   - mouseUp: {id: automationLaneEditor, x: 72, y: 32, instant: "the drag stroke settles to the committed stroke: the line itself does not move"}
   - wait: {settleMs: 400}
-  - hover: {id: window, x: 900, y: 120}   # off the lane, so its tooltip never covers the line
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-move-and-bend-glides, frames: 36, do: {key: {keys: "cmd+z"}}, then: {key: {keys: "cmd+z"}}}
   - wait: {settleMs: 400}
   - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", within_ms: 2000}
@@ -89,12 +92,14 @@ steps:
   - click: {id: automationLaneState, x: 36, y: 65}
   - wait: {}
   - expect: {id: automationLaneState, selectedPoints: 1, cursorBeat: "1.5000"}
-  - hover: {id: window, x: 900, y: 120}   # off the lane, so its tooltip never covers the line
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: delete-glides, frames: 30, do: {key: {keys: delete, target: automationLaneState}}}
   - wait: {settleMs: 400}
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: add-glides, frames: 30, do: {click: {id: automationLaneState, x: 48, y: 60, clicks: 2}}}
   - wait: {settleMs: 400}
-  - hover: {id: window, x: 900, y: 120}   # off the lane, so its tooltip never covers the line
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
   - expect: {id: automationLaneState, points: 4, beats: "0.0000 2.0000 3.0000 4.5000", within_ms: 2000}
   - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-add-delete-quickly-glides, frames: 36, do: {key: {keys: "cmd+z"}}, then: {key: {keys: "cmd+z"}}}
   - wait: {settleMs: 400}
