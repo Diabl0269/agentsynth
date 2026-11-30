@@ -149,6 +149,8 @@ MixerColumnComponent::MixerColumnComponent() {
     panSlider_->setWantsKeyboardFocus(false);
     applyPanAccessibilityText(*panSlider_);
     addAndMakeVisible(*panSlider_);
+    addAndMakeVisible(panValueText_);
+    panSlider_->onValueChange = [this] { panValueText_.setPan(panSlider_->getValue()); };
 
     addAndMakeVisible(fader_);
     addAndMakeVisible(meter_);
@@ -357,6 +359,7 @@ void MixerColumnComponent::rebindControls() {
             floatRange.symmetricSkew));
         panAttachment_ = std::make_unique<juce::SliderParameterAttachment>(*panParam, *panSlider_);
         applyPanAccessibilityText(*panSlider_); // see this file's own comment on applyPanAccessibilityText
+        panValueText_.setPan(panSlider_->getValue());
         registerMidiLearnable(*panSlider_, panParam);
     }
     if (auto* muteParam = findBoolParam(*processor, "muted"))
@@ -613,10 +616,13 @@ void MixerColumnComponent::resized() {
 
     auto row = [&inner](int y, int height) { return juce::Rectangle<int>(inner.getX(), y, inner.getWidth(), height); };
     // A part gap above and below keeps the pan slider off the divider over it and the peak readout under it.
-    panSlider_->setBounds(row(geometry.panTop, geometry.panHeight)
-                              .reduced(8, 0)
-                              .withTrimmedTop(MixerSectionLayout::kPartGap)
-                              .withTrimmedBottom(MixerSectionLayout::kPartGap));
+    auto panArea = row(geometry.panTop, geometry.panHeight)
+                       .reduced(8, 0)
+                       .withTrimmedTop(MixerSectionLayout::kPartGap)
+                       .withTrimmedBottom(MixerSectionLayout::kPartGap);
+    // The knob keeps its own square on the left and the value reads beside it, so the number is the knob's.
+    panSlider_->setBounds(panArea.removeFromLeft(juce::jmax(panArea.getHeight(), 0)));
+    panValueText_.setBounds(panArea);
 
     auto msRow = row(geometry.msTop, MixerSectionLayout::kMsRowHeight);
     muteButton_.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(MixerSectionLayout::kMsButtonInset));

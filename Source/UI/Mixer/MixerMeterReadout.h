@@ -39,6 +39,8 @@ public:
 
     bool isClippedForTest() const noexcept { return clipped_; }
     juce::String getDisplayTextForTest() const { return displayText_; }
+    /** What paint() draws: the number with its unit, so it reads as a level and not as the knob above it. */
+    juce::String getPaintedText() const { return displayText_ + " dB"; }
 
     std::function<void()> onResetAllRequested;
 
