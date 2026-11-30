@@ -30,6 +30,7 @@ MorphMap::MorphMap() {
     setTitle("Morph map");
     setComponentID("morphMap"); // test mode zooms a screenshot of the map
     setDescription("Shapes placed on a map; the cursor blends the shapes around it");
+    addReadoutStateProbe();
     setWantsKeyboardFocus(true);
     glideHost_ = makeDefaultGlideHost();
     cursorStop_ = std::make_unique<Stop>(*this, -1);

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "MorphMapGlide.h"
-#include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
@@ -47,7 +46,6 @@ class ReorderFramePump;
 class MorphMap
     : public juce::Component
     , public juce::TooltipClient
-    , public synth::testmode::StateSource
     , public KeyboardContextMenuProvider
     , public KeyboardColourProvider {
 public:
@@ -234,8 +232,9 @@ public:
     float getDragReadoutAlpha() const noexcept { return readoutFade_.alpha(); }
     /** True from the press (or key step) until the readout starts to fade out. */
     bool isDragReadoutShown() const noexcept { return readoutShown_; }
-    /** Test mode reports `dragReadout` (its text, empty when none) and `dragReadoutAlpha`. */
-    void addTestModeState(juce::DynamicObject& into) const override;
+    /** Test mode reports `dragReadout` (its text, empty when none) and `dragReadoutAlpha` on a hidden child (id
+     *  `morphMapState`), so this header does not pull the state-source header into every file that includes it. */
+    void addReadoutStateProbe();
     /** Where the readout box is drawn now (this component's coordinates). */
     juce::Rectangle<float> getDragReadoutBoxForTest() const { return readoutBox(); }
     /** Test seam: advances the readout's fade to `ms` after its start. */
@@ -367,6 +366,7 @@ private:
 
     std::vector<std::unique_ptr<Stop>> dotStops_;
     std::unique_ptr<Stop> cursorStop_;
+    std::unique_ptr<juce::Component> readoutStateProbe_;
     std::unique_ptr<Stop> stripStops_[2]; // X, Y
     std::unique_ptr<juce::TextEditor> renameEditor_;
     int renameIndex_ = -1;

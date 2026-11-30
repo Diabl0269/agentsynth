@@ -12,29 +12,29 @@ steps:
   - key: {keys: "cmd+-"}                                        # zoom out so the whole card and its map are in the window
   - key: {keys: "cmd+-"}
   - wait: {settleMs: 600}
-  - expect: {id: morphMap, dragReadout: ""}                     # nothing pressed: no readout
+  - expect: {id: morphMapState, dragReadout: ""}                     # nothing pressed: no readout
   - mouseDown: {id: morphStripX}                                # the middle of the X slider
-  - expect: {id: morphMap, contains: {dragReadout: "Morph X 0.50"}, within_ms: 1000}
+  - expect: {id: morphMapState, contains: {dragReadout: "Morph X 0.50"}, within_ms: 1000}
   - mouseMoveHeld: {id: morphStripX, x: 40}
   - mouseMoveHeld: {id: morphStripX, x: 40}
-  - expect: {id: morphMap, contains: {dragReadout: "Morph X"}, within_ms: 1000}
-  - expect: {id: morphMap, dragReadoutAlpha: 1, within_ms: 1000}
+  - expect: {id: morphMapState, contains: {dragReadout: "Morph X"}, within_ms: 1000}
+  - expect: {id: morphMapState, dragReadoutAlpha: 1, within_ms: 1000}
   - screenshot: {id: morphMap, name: x-readout-held, scale: 4}
   - mark: {check: 1, name: x-readout-held}
   - mouseUp: {id: morphStripX, x: 40}
-  - expect: {id: morphMap, dragReadout: "", within_ms: 1500}    # fades out and is gone
+  - expect: {id: morphMapState, dragReadout: "", within_ms: 1500}    # fades out and is gone
   - mouseDown: {id: morphStripY}
   - mouseMoveHeld: {id: morphStripY, y: 20}
   - mouseMoveHeld: {id: morphStripY, y: 20}
-  - expect: {id: morphMap, contains: {dragReadout: "Morph Y"}, within_ms: 1000}
+  - expect: {id: morphMapState, contains: {dragReadout: "Morph Y"}, within_ms: 1000}
   - screenshot: {id: morphMap, name: y-readout-held, scale: 4}
   - mark: {check: 1, name: y-readout-held}
   - mouseUp: {id: morphStripY, y: 20}
-  - expect: {id: morphMap, dragReadout: "", within_ms: 1500}
+  - expect: {id: morphMapState, dragReadout: "", within_ms: 1500}
   - mouseDown: {id: morphCursor}
-  - expect: {id: morphMap, contains: {dragReadout: "Morph X"}, within_ms: 1000}
+  - expect: {id: morphMapState, contains: {dragReadout: "Morph X"}, within_ms: 1000}
   - screenshot: {id: morphMap, name: cursor-readout-held, scale: 4}
   - mark: {check: 2, name: cursor-readout-held}
   - mouseUp: {id: morphCursor}
-  - expect: {id: morphMap, dragReadout: "", within_ms: 1500}
+  - expect: {id: morphMapState, dragReadout: "", within_ms: 1500}
   - screenshot: {id: morphMap, name: after-release, scale: 4}

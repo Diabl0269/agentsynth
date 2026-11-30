@@ -3,6 +3,7 @@
 // readout's tooltip box and its `ShownFade` (160 ms in, 110 ms out) painted on the map, and it holds the app's hover
 // tips off while it is up so one gesture never shows two readouts (docs/layout/animation.md#tooltips).
 #include "MorphMap.h"
+#include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
@@ -140,9 +141,32 @@ void MorphMap::refreshReadoutText() {
     repaint();
 }
 
-void MorphMap::addTestModeState(juce::DynamicObject& into) const {
-    into.setProperty("dragReadout", readoutText_);
-    into.setProperty("dragReadoutAlpha", readoutFade_.alpha());
+namespace {
+/** The hidden 1x1 child that answers getState for the map's readout. */
+class ReadoutStateProbe final
+    : public juce::Component
+    , public synth::testmode::StateSource {
+public:
+    explicit ReadoutStateProbe(const MorphMap& map)
+        : map_(map) {
+        setComponentID("morphMapState");
+        setInterceptsMouseClicks(false, false);
+        setSize(1, 1);
+    }
+    void addTestModeState(juce::DynamicObject& into) const override {
+        into.setProperty("dragReadout", map_.getDragReadoutText());
+        into.setProperty("dragReadoutAlpha", map_.getDragReadoutAlpha());
+    }
+
+private:
+    const MorphMap& map_;
+};
+} // namespace
+
+void MorphMap::addReadoutStateProbe() {
+    readoutStateProbe_ = std::make_unique<ReadoutStateProbe>(*this);
+    addChildComponent(*readoutStateProbe_);
+    readoutStateProbe_->setVisible(true);
 }
 
 } // namespace synth::ui
