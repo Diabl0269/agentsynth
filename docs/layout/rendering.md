@@ -339,6 +339,25 @@ tick), so a card with no ring returns at once and each ring outside the paint's 
 `repaintLive`.** Guards: `RingRepaint.TheLiveRingLooksLikeTheRingPaintedWithTheCard` (same pixels as the card painted
 whole), `RingRepaint.ARingStepKeepsTheCardsPictureAndPaintsNoKnob`, `RingRepaint.TheCardsPictureLeavesTheRingOut`.
 
+## Animations skip what is out of view
+
+A card panned off the canvas (or beyond any view that clips it) draws nothing, so a display on it that keeps its per-tick
+work only burns the main thread. `synth::ui::isScrolledOutOfView(component)` (`Source/UI/Layout/ScrolledOutOfView.h`) is
+true when an ancestor's bounds clip the component away entirely; it walks the parents once, in the parents' own pixels,
+so a zoomed canvas and a scrolled one are measured alike. A component with no parent, or under a parent not laid out yet
+(an empty box), is never out of view.
+
+Every display that polls a live reading asks it first and returns at once: the filter response, the trigger meter, the
+gain-reduction meter, the sample view, the wavetable view, the scope and the EQ spectrum. The card's activity light also
+repaints only on screen. The check sits before the reading, never after, and the display keeps its last-drawn state, so the
+first tick after it is back sees the difference and repaints (at most one timer period later, 33 to 67 ms). A scope that is
+out of view stops calling `markWatched()`, so a module that sleeps while unwatched may sleep.
+
+Two things are never skipped: state that must stay in step with the model (the EQ's band sync and restore bookkeeping, the
+card's undo and macro polling, a ring's fades), and a display's own frame rate while it is on screen (smoothness bar, no
+caps). A new display with a timer asks `isScrolledOutOfView` as its first line. Guards: `ScrolledOutOfView.*` (in `ScopeTests.cpp`),
+`ScopeTest.AScopeOutsideTheViewReadsNothingAndCatchesUpWhenBack`.
+
 ## All UI animation is time-bounded
 
 Animations run for a finite transition duration and stop when settled. Never add a continuous or

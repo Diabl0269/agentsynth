@@ -40,6 +40,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
@@ -52,6 +53,7 @@ using namespace detail;
 
 void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("selected", owner.isNodeSelected(nodeId));
+    into.setProperty("outOfView", synth::ui::isScrolledOutOfView(*this)); // its displays skip their ticks
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
     // The loudest sample of the card's scope feed: 0 means it draws nothing.
@@ -626,7 +628,8 @@ void ModuleComponent::timerCallback() {
     {
         const auto* bypassable = dynamic_cast<ModuleBase*>(module);
         const auto led = detail::activityLedState(cachedRMS, bypassable != nullptr && bypassable->isBypassed());
-        if (detail::activityLedNeedsRepaint({lastPaintedLedAlpha_ > 0.0f, lastPaintedLedAlpha_}, led)) {
+        if (!synth::ui::isScrolledOutOfView(*this) &&
+            detail::activityLedNeedsRepaint({lastPaintedLedAlpha_ > 0.0f, lastPaintedLedAlpha_}, led)) {
             lastPaintedLedAlpha_ = led.shown ? led.alpha : 0.0f;
             repaint(detail::activityLedArea());
         }
