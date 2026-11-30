@@ -1,9 +1,12 @@
 #pragma once
 
 #include "Modules/VisualBuffer.h"
-#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
 
 class ScopeComponent
     : public juce::Component

@@ -1,11 +1,14 @@
 #pragma once
 
 #include "Modules/SamplerModule.h"
-#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
+
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
 
 /**
  * Waveform overview + playhead for a SamplerModule.

@@ -1,9 +1,12 @@
 #pragma once
 
 #include "Modules/GainReductionMeterSource.h"
-#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
 
 /** Live gain-reduction readout for a Compressor or Limiter card: a horizontal bar that fills from the
  *  left as the module pulls the level down (0 dB empty, kMaxDb full), with the reading in decibels.

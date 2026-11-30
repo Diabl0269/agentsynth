@@ -3,13 +3,16 @@
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/ReducedMotion.h"
-#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <array>
 #include <cmath>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
+
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
 
 /**
     Draws the wavetable frame the oscillator plays now, with a few frames from either side

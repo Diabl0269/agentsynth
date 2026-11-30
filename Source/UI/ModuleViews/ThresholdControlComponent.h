@@ -1,11 +1,14 @@
 #pragma once
 
 #include "Modules/ThresholdMeterSource.h"
-#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
 
 namespace synth::ui {
 std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, this header is wide
