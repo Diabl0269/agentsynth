@@ -102,7 +102,8 @@ void MixerMeterReadout::paint(juce::Graphics& g) {
     const auto clipColour = synth::theme::themeOf(*this).colors.meterClip;
     g.setColour(clipped_ ? clipColour : normalColour);
     g.setFont(juce::Font(juce::FontOptions(11.0f)));
-    g.drawText(displayText_, getLocalBounds(), juce::Justification::centred, false);
+    // The unit rides with the number so it reads as a level (a bare "-inf" under the pan knob read as its value).
+    g.drawText(getPaintedText(), getLocalBounds(), juce::Justification::centred, false);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> MixerMeterReadout::createAccessibilityHandler() {
