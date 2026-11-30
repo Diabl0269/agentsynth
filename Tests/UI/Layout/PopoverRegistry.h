@@ -75,6 +75,8 @@ inline const std::vector<HoverLabelPainter>& hoverLabelPainters() {
     static const std::vector<HoverLabelPainter> painters = {
         // The chip under a knob, painted in ModuleComponent::paintOverChildren; ModDotTooltip's fade rides along.
         {"Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp", "ModChipFade"},
+        // The value readout of a press on the morph map, painted in MorphMapDragReadout.cpp with the mod readout's box.
+        {"Source/UI/ModuleViews/MorphMap/MorphMapDragReadout.cpp", "ShownFade"},
         // The tooltip window: its own window, faded by PopupMotion.
         {"Source/UI/Layout/AppTooltipWindow.cpp", "beginFadeIn"},
     };

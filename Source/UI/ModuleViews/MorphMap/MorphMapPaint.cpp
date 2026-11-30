@@ -107,6 +107,7 @@ void MorphMap::paintOverChildren(juce::Graphics& g) {
     // The ring stands the shared gap off the plot, so it is centred on it however the strips and bars are laid round
     // it.
     paintFocusRing(g, getPlotArea().expanded(kFocusRingGap), *this, morphplot::kCornerRadius + kFocusRingGap);
+    paintDragReadout(g);
 }
 
 } // namespace synth::ui
