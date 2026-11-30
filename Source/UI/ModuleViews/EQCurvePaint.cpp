@@ -3,6 +3,7 @@
 
 #include "EQCurveComponent.h"
 #include "EQCurveHoldState.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 
 #include "EQBandKinds.h"
 #include "Modules/VisualBuffer.h"
@@ -233,7 +234,7 @@ void EQCurveComponent::paintReadout(juce::Graphics& g, int band, juce::Rectangle
 }
 
 bool EQCurveComponent::spectrumTick() {
-    if (!showSpectrum || eqModule.getVisualBuffer() == nullptr)
+    if (!showSpectrum || eqModule.getVisualBuffer() == nullptr || synth::ui::isScrolledOutOfView(*this))
         return false;
     const bool hasSignal = updateSpectrum();
     // Repaint while the trace moves (signal, or falling to the floor), plus one final frame when it comes to rest so

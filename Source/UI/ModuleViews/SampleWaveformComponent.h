@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Modules/SamplerModule.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -110,6 +111,8 @@ public:
     }
 
     void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
         const int generation = sampler.getSampleGeneration();
         const int playheadX = currentPlayheadX();
 

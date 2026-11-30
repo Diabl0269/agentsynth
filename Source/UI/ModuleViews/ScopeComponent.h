@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Modules/VisualBuffer.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -30,6 +31,8 @@ public:
         for (auto* c = getParentComponent(); c != nullptr; c = c->getParentComponent())
             if (!c->isVisible()) // a card hidden inside a collapsed macro
                 return;
+        if (synth::ui::isScrolledOutOfView(*this)) // panned off the canvas: not watched, so the module may sleep
+            return;
         visualBuffer.markWatched(); // a module that sleeps while unwatched renders again for a shown scope
         visualBuffer.copyTo(incoming);
         if (incoming == sampleData)

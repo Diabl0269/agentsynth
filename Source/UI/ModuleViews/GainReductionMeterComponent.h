@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Modules/GainReductionMeterSource.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -61,6 +62,8 @@ public:
     void parentHierarchyChanged() override { updateTimer(); }
 
     void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
         const float latest = source.getGainReductionDb();
         if (!needsRepaint(reductionDb, latest))
             return;

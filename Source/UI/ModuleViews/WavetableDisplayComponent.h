@@ -3,6 +3,7 @@
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <array>
@@ -64,7 +65,11 @@ public:
         return quantisePosition(next) == quantisePosition(target) ? target : next;
     }
 
-    void timerCallback() override { tick(juce::Time::getMillisecondCounterHiRes()); }
+    void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
+        tick(juce::Time::getMillisecondCounterHiRes());
+    }
 
     /** Moves the drawn position toward the live one for the time since the last tick, then repaints
         only if what is drawn changed. */

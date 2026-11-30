@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Modules/ThresholdMeterSource.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -135,6 +136,8 @@ public:
     }
 
     void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
         const float newLevel = source.getMeterLevel();
         const float newThreshold = source.getEffectiveThreshold();
         const bool newHigh = source.isOverThreshold();

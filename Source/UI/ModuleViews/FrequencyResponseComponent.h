@@ -6,6 +6,7 @@
 #include "Modules/Filter/CustomFilterDrive.h"
 #include "Modules/FilterModule.h"
 #include "Modules/VisualBuffer.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
@@ -82,6 +83,8 @@ public:
     static constexpr float maxDb = 50.0f;
 
     void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
         // Every value is the modulated one (knob plus the last block's CV), so the curve shows what the filter does
         // now.
         float cutoff = filterModule.getCurrentCutoff();
