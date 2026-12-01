@@ -36,6 +36,7 @@ struct LaneCellView {
 struct LaneGridView {
     std::vector<LaneCellView> cells;
     std::vector<juce::Rectangle<int>> slots; ///< Each lane's slot, in grid order.
+    std::vector<int> laneSections;           ///< The plan section of each lane, in grid order (empty lanes too).
     int titleBand = 0;
     int band = 0;
     int cardWidth = 0;

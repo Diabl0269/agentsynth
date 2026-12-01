@@ -126,6 +126,20 @@ void spliceSamplerMapRow(std::vector<Entry>& rows) {
     rows.push_back(Entry{"samplerMapPlaySelected", ShortcutCategory::SamplerMap});
 }
 
+// The Edit Layout keys of a lane card (move by slot, nudge, reset), filed right after the other LayoutEditor rows.
+template <class Entry>
+void spliceLaneRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "layoutEditorRemoveControl";
+    });
+    std::vector<Entry> lane;
+    for (const char* id : {"layoutEditorLanePrevSlot", "layoutEditorLaneNextSlot", "layoutEditorLaneSlotUp",
+                           "layoutEditorLaneSlotDown", "layoutEditorLaneNudgeLeft", "layoutEditorLaneNudgeRight",
+                           "layoutEditorLaneNudgeUp", "layoutEditorLaneNudgeDown", "layoutEditorLaneNudgeReset"})
+        lane.push_back(Entry{id, ShortcutCategory::LayoutEditor});
+    rows.insert(at + 1, lane.begin(), lane.end());
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
     spliceCommandPaletteRow(rows);
@@ -137,6 +151,7 @@ void spliceRows(std::vector<Entry>& rows) {
     appendEqRows(rows);
     spliceTrackHeaderRow(rows);
     spliceSamplerMapRow(rows);
+    spliceLaneRows(rows);
 }
 
 } // namespace

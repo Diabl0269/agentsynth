@@ -1,6 +1,7 @@
 // CardLayoutOnCardEditorKeyboard.cpp -- the on-card editor's keys: the rebindable arrow keys nudge the
 // focused control (1 px, Shift 8 px) and write once the keys settle, Esc cancels a drag or the session,
-// each move is announced. docs/layout/module-card-layout.md#accessibility.
+// each move is announced. Alt+arrows, Shift+Alt+arrows and Shift+Alt+0 on a lane control are in ...LaneKeyboard.cpp.
+// docs/layout/module-card-layout.md#accessibility.
 #include "CardLayoutOnCardEditor.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include <utility>
@@ -8,8 +9,6 @@
 namespace synth::ui {
 
 namespace {
-
-constexpr int kNudgeSettleMs = 250;
 
 struct NudgeKey {
     const char* actionId;
@@ -56,6 +55,8 @@ bool CardLayoutOnCardEditor::handleKey(const juce::String& key, const juce::KeyP
         removeControl(key);
         return true;
     }
+    if (handleLaneKey(key, press))
+        return true;
     for (const auto& nudgeKey : kNudgeKeys) {
         const auto mods = nudgeKey.big ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::noModifiers;
         if (!matchesAction(press, nudgeKey.actionId, juce::KeyPress(nudgeKey.keyCode, mods, 0)))
@@ -118,8 +119,8 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
 // held arrow is one write and one glide for whatever it pushed.
 void CardLayoutOnCardEditor::nudge(const juce::String& key, int dx, int dy) {
     int cell = indexOfCell(key);
-    if (cell < 0 || cells_[(size_t)cell].panelOnly)
-        return;
+    if (cell < 0 || cells_[(size_t)cell].panelOnly || cells_[(size_t)cell].lane)
+        return; // a lane control moves by slot and nudges by Shift+Alt (CardLayoutOnCardEditorLaneKeyboard.cpp)
     if (nudgeKey_ != key) {
         flushNudge();
         cell = indexOfCell(key);
@@ -143,6 +144,7 @@ void CardLayoutOnCardEditor::timerCallback() { flushNudge(); }
 void CardLayoutOnCardEditor::flushNudge() {
     stopTimer();
     flushPendingHide();
+    flushLaneNudge();
     if (nudgeKey_.isEmpty())
         return;
     const auto key = std::exchange(nudgeKey_, juce::String());

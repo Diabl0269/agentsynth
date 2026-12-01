@@ -68,6 +68,8 @@ juce::Rectangle<int> CardLayoutOnCardEditor::sectionArea(int section) const {
     if (body == nullptr)
         return {};
     const auto& sections = body->getPlan().sections;
+    if (sections[(size_t)section].lane)
+        return laneAreaOf(section);
     const auto topOf = [&sections](int i) {
         const auto& s = sections[(size_t)i];
         return s.cellTop - (s.hasHeader() ? cardbody::kSectionHeaderHeight : 0);
@@ -167,6 +169,8 @@ void CardLayoutOnCardEditor::pressOn(const juce::String& key, const juce::MouseE
     const int cell = indexOfCell(key);
     if (cell < 0 || closed_ || cells_[(size_t)cell].panelOnly)
         return;
+    if (marksKey_ != key)
+        clearLaneMarks();
     drag_ = {};
     drag_.cell = cell;
     drag_.pressed = true;
@@ -191,12 +195,19 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
             return;
         drag_.moving = true;
         escapeKey_.arm(*this, [this] { cancelDrag(); });
-        setHideZoneShown(true);
-        showDropTarget(true);
+        drag_.lane.nudging = beginLaneDrag();
+        if (!drag_.lane.nudging) {
+            setHideZoneShown(true);
+            showDropTarget(true);
+        }
         if (auto* outline = getOutlineForTest(cells_[(size_t)drag_.cell].key)) {
             outline->setLift(1.0f);
             showDragCursor(*outline);
         }
+    }
+    if (drag_.lane.nudging) { // Shift: the control moves inside its own cell, never to another slot
+        dragLaneNudge(pointer);
+        return;
     }
     followControlDrag(e); // held at the edge of the canvas view, the canvas scrolls and the control stays under it
     // The control is placed at the pointer kept inside the canvas view; the canvas scrolling brings the hide area up.
@@ -218,6 +229,12 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
         guides_.clear();
         restoreBaseline();
         enterHideZone();
+        updateDropSlot();
+        repaint();
+        return;
+    }
+    if (cells_[(size_t)drag_.cell].lane) { // a lane control snaps to the lane slot under the pointer
+        dragLaneTo(pointer);
         updateDropSlot();
         repaint();
         return;
@@ -397,9 +414,24 @@ void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
     const auto zoneFrom = drag_.zoneFrom;
     const auto baseline = std::move(drag_.baseline);
     const auto placed = std::move(drag_.placed);
+    const auto lane = drag_.lane;
+    const bool laneCell = cell >= 0 && cell < (int)cells_.size() && cells_[(size_t)cell].lane;
+    std::optional<CardLayout> laneLayout;
+    if (moved && !hide && laneCell && !lane.nudging) {
+        laneLayout = laneDropLayout();
+        if (!laneLayout) { // no slot to take, or the one it came from: it goes back, nothing is written
+            drag_.baseline = baseline;
+            cancelDrag();
+            return;
+        }
+    }
     endDrag();
     if (moved && hide)
         hideDragged(cell, zoneFrom);
+    else if (moved && laneCell && lane.nudging)
+        commitLaneNudge(cell, start, lane.nudge, true);
+    else if (laneLayout)
+        commitLaneDrop(cell, *laneLayout, lane);
     else if (moved && !dropped.isEmpty() && target >= 0 && target != cells_[(size_t)cell].section)
         commitMoveToSection(cell, dropped, target, placed);
     else if (moved && !dropped.isEmpty())
@@ -455,12 +487,14 @@ void CardLayoutOnCardEditor::endDrag() {
         setHideZoneShown(false);
         showDropTarget(false);
     }
+    laneBadge_.setVisible(false);
     if (drag_.cell >= 0 && drag_.cell < (int)cells_.size())
         if (auto* outline = getOutlineForTest(cells_[(size_t)drag_.cell].key)) {
             outline->setLift(0.0f);
             endDragCursor(*outline);
         }
     drag_ = {};
+    refreshLaneMarks();
     repaint();
 }
 
@@ -724,7 +758,7 @@ bool CardLayoutOnCardEditor::sectionTakesDims(int section) const {
     if (body == nullptr || section < 0 || section >= (int)body->getPlan().sections.size())
         return false;
     const auto& s = body->getPlan().sections[(size_t)section];
-    return s.visible && !s.footer && s.tabGroup < 0 && !s.lane && !s.mode && !s.row;
+    return s.visible && !s.footer && s.tabGroup < 0 && !s.mode && !s.row;
 }
 
 // The group whose slot is lit: the one the dragged control would land in; none below the card (the hide area is lit
@@ -792,9 +826,11 @@ juce::String CardLayoutOnCardEditor::slotNameFor(int section, juce::Rectangle<in
 
 // The slot the drop now plans, and its chip. Called after every preview.
 void CardLayoutOnCardEditor::updateDropSlot() {
-    const bool lit = drag_.moving && !drag_.hiding && !drag_.droppedRect.isEmpty() && sectionTakesDims(drag_.target);
+    const bool laneDrag = drag_.cell >= 0 && drag_.cell < (int)cells_.size() && cells_[(size_t)drag_.cell].lane;
+    const bool lit = drag_.moving && !drag_.hiding && !drag_.droppedRect.isEmpty() && !drag_.lane.nudging &&
+                     (laneDrag ? drag_.lane.valid : sectionTakesDims(drag_.target));
     const auto slot = lit ? drag_.droppedRect : juce::Rectangle<int>();
-    const auto name = lit ? slotNameFor(drag_.target, slot) : juce::String();
+    const auto name = !lit ? juce::String() : laneDrag ? drag_.lane.chip : slotNameFor(drag_.target, slot);
     if (slot != slot_ || name != slotName_) {
         slot_ = slot;
         slotName_ = name;

@@ -650,6 +650,8 @@ LaneGridView viewOf(const CardBodyPlan& plan, const LaneGrid& grid, int contentW
     view.titleBand = place.titleBand;
     view.band = place.band;
     view.slots = place.slots;
+    for (const auto& lane : grid.lanes)
+        view.laneSections.push_back(lane.section);
     for (int lane = 0; lane < (int)grid.lanes.size(); ++lane)
         for (int c = 0; c < (int)grid.lanes[(size_t)lane].cells.size(); ++c)
             view.cells.push_back(cellViewOf(plan, grid, place, lane, c, unnudged));
