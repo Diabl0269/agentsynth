@@ -1,6 +1,6 @@
 # The AI chat's title bar: the Synthy mark and name on the left, three icon buttons on the right (New chat, History,
 # Export chat) with a name and shortcut in each tooltip; the History list opens under its button, never over it, and the
-# button stays lit while it is open. Checks 1 to 4.
+# button stays lit while it is open. Checks 1 to 5 (1 bar at rest, 2 tooltips, 3 History open and close, 4 Alt+Cmd+N, 5 the other themes).
 #
 # What a user does: opens the AI panel with one answer in the chat. Check 1, the bar at rest. Check 2: the pointer
 # rests on each icon in turn and its tooltip names the action and its key. Check 3: History opens by its button (lit,
@@ -21,11 +21,13 @@ steps:
   - click: {id: toggleAiPanel}
   - wait: {}
   - aiAnswer: {text: "A warm pad needs two detuned oscillators into a low-pass filter with a slow LFO on the cutoff.", tookMs: 1200}
-  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 300}
+  - wait: {settleMs: 1500}
   - expect: {id: aiNewChatButton, showing: true}
   - expect: {id: aiHistoryButton, showing: true}
   - expect: {id: aiExportButton, showing: true}
   - mark: {check: 1, name: title-bar-obsidian}
+  - mark: {check: 1, name: bar-and-gap}
   - hover: {id: aiNewChatButton}
   - wait: {settleMs: 800}
   - hover: {id: aiNewChatButton, x: 15, y: 15}
@@ -41,12 +43,15 @@ steps:
   - hover: {id: aiExportButton, x: 15, y: 15}
   - expect: {id: tooltipWindow, contains: {tipText: "Export chat"}, within_ms: 4000}
   - mark: {check: 2, name: tooltip-export}
+  - mark: {check: 2, name: tooltips}
   - click: {id: aiHistoryButton}
   - expect: {id: aiHistoryList, showing: true, within_ms: 3000}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: history-open-under-its-button}
   - key: {keys: escape}
   - expect: {id: aiHistoryList, exists: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: history-open-close, before_s: 4}
   - click: {id: aiHistoryButton}
   - expect: {id: aiHistoryList, showing: true, within_ms: 3000}
   - click: {id: window, x: 300, y: 300}
@@ -67,6 +72,7 @@ steps:
   - expect: {count: {prefix: chatMessageText, equals: 0}, within_ms: 3000}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: shortcuts-new-chat}
+  - mark: {check: 4, name: new-chat-key, before_s: 4}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -75,7 +81,7 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
-  - mark: {check: 4, name: title-bar-neon}
+  - mark: {check: 5, name: title-bar-neon}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -84,7 +90,7 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
-  - mark: {check: 4, name: title-bar-warm}
+  - mark: {check: 5, name: title-bar-warm}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -95,4 +101,4 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
-  - mark: {check: 4, name: title-bar-daylight}
+  - mark: {check: 5, name: title-bar-daylight}
