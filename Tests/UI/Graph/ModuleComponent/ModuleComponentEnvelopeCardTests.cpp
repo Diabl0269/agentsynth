@@ -3,7 +3,8 @@
 // between the graph and the attack/hold/decay/sustain/release/*Curve parameters (driven through REAL synthesized mouse
 // events, not the model's primitives directly -- see CurveEditorComponent's dragFrozenRange_
 // doc comment on why a direct dragNodeTo() call exercises different geometry than a real drag),
-// undo-gesture bracketing, and the playhead stage/segment mapping.
+// undo-gesture bracketing, the playhead stage/segment mapping, and the time axis that holds still while a cable moves a
+// stage (the frame tests of the kind "a live display rescales its own axis").
 
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
@@ -19,9 +20,10 @@
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
+#include <vector>
 
 using synth::ui::CurveEditorComponent;
-using synth::ui::CurveEditorGeometry;
 
 namespace {
 
@@ -177,7 +179,7 @@ TEST_F(ModuleComponentTest, DraggingTheAttackNodeWritesTheAttackParamAsOneUndoSt
     ASSERT_NE(attackParam, nullptr);
     const float before = attackParam->get();
 
-    CurveEditorGeometry geometry(curve->getModel(), curve->plotBounds());
+    const auto geometry = curve->getGeometryForTest();
     const auto nodePos = geometry.nodePosition(1);                    // attack-peak node
     const auto targetPos = nodePos + juce::Point<float>(20.0f, 0.0f); // drag right: longer attack
 
@@ -221,7 +223,7 @@ TEST_F(ModuleComponentTest, DraggingTheDecayBendHandleWritesDecayCurve) {
     ASSERT_NE(decayCurveParam, nullptr);
     const float before = decayCurveParam->get();
 
-    CurveEditorGeometry geometry(curve->getModel(), curve->plotBounds());
+    const auto geometry = curve->getGeometryForTest();
     const auto handlePos = geometry.bendHandlePosition(2); // decay segment
     ASSERT_TRUE(handlePos.has_value());
     const auto targetPos = *handlePos + juce::Point<float>(0.0f, 30.0f);
@@ -326,4 +328,178 @@ TEST_F(ModuleComponentTest, AdsrTimeTempoSwitchDefaultsToTimeAndWritesAndFollows
     // Reverse sync: an external write (automation/undo/preset load) must move the switch.
     tempoSyncParam->setValueNotifyingHost(1.0f);
     EXPECT_TRUE(sw->getToggleState());
+}
+
+// The graph's time axis fits the knob values; a modulated node slides on it, a modulated envelope longer than it
+// grows it once, and the axis fits the knobs again once every stage rests on its knob.
+namespace {
+
+// The ADSR's parameter-CV jacks (ADSRModule's kAttackChannel .. kReleaseChannel).
+constexpr int kAttackCv = 9;
+constexpr int kHoldCv = 10;
+constexpr int kReleaseCv = 13;
+
+void setStored(juce::AudioProcessor& p, const char* id, float value) {
+    auto* param = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&p, id));
+    ASSERT_NE(param, nullptr);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+}
+
+void renderWithCv(ADSRModule& adsr, std::initializer_list<std::pair<int, float>> cvs) {
+    juce::AudioBuffer<float> buffer(juce::jmax(adsr.getTotalNumInputChannels(), adsr.getTotalNumOutputChannels()), 64);
+    buffer.clear();
+    for (const auto& [channel, value] : cvs)
+        juce::FloatVectorOperations::fill(buffer.getWritePointer(channel), value, buffer.getNumSamples());
+    juce::MidiBuffer midi;
+    adsr.processBlock(buffer, midi);
+}
+
+CurveEditorComponent* openGraph(ModuleComponent& comp) {
+    for (auto* child : comp.getChildren())
+        if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child))
+            if (toggle->getButtonText() == "Show Envelope Graph")
+                toggle->setToggleState(true, juce::sendNotificationSync);
+    for (auto* child : comp.getChildren())
+        if (auto* curve = dynamic_cast<CurveEditorComponent*>(child))
+            return curve;
+    return nullptr;
+}
+
+// Where the graph draws its time grid: each tick's time and pixel column.
+struct Grid {
+    std::vector<double> times;
+    std::vector<float> columns;
+};
+
+Grid gridOf(const CurveEditorComponent& curve) {
+    const auto geometry = curve.getGeometryForTest();
+    Grid grid;
+    grid.times = geometry.computeGridTicks();
+    for (const double t : grid.times)
+        grid.columns.push_back(geometry.xForTime(t));
+    return grid;
+}
+
+void expectSameGrid(const Grid& a, const Grid& b, const char* when) {
+    ASSERT_EQ(a.times.size(), b.times.size()) << when;
+    for (size_t i = 0; i < a.times.size(); ++i) {
+        EXPECT_DOUBLE_EQ(a.times[i], b.times[i]) << when << ", tick " << i;
+        EXPECT_NEAR(a.columns[i], b.columns[i], 1.0e-3f) << when << ", tick " << i;
+    }
+}
+
+float nodeX(const CurveEditorComponent& curve, int node) { return curve.getGeometryForTest().nodePosition(node).x; }
+
+// An ADSR card with its graph open, fed one block at a time.
+struct Rig {
+    AudioEngine engine;
+    ADSRModule* adsr = new ADSRModule();
+    std::unique_ptr<GraphEditor> editor;
+    std::unique_ptr<ModuleComponent> comp;
+    CurveEditorComponent* curve = nullptr;
+
+    Rig() {
+        auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(adsr));
+        editor = std::make_unique<GraphEditor>(engine);
+        comp = std::make_unique<ModuleComponent>(adsr, node->nodeID, *editor);
+        adsr->prepareToPlay(48000.0, 64);
+        curve = openGraph(*comp);
+    }
+    ~Rig() {
+        comp.reset();
+        editor.reset();
+    }
+    // One block with these CVs, then the card's 15 Hz follow.
+    void frame(std::initializer_list<std::pair<int, float>> cvs) {
+        renderWithCv(*adsr, cvs);
+        comp->timerCallback();
+    }
+};
+
+} // namespace
+
+// Regression test for FRO2481: a CV on Attack rescaled the whole time axis, so the grid swam with the node.
+TEST_F(ModuleComponentTest, EnvelopeGraphTimeGridHoldsStillWhileACableMovesAStage) {
+    Rig rig;
+    ASSERT_NE(rig.curve, nullptr);
+    ASSERT_GT(rig.curve->getWidth(), 0);
+    setStored(*rig.adsr, "attack", 0.5f);
+    setStored(*rig.adsr, "decay", 0.5f);
+    setStored(*rig.adsr, "release", 0.5f);
+    rig.frame({});
+    const Grid before = gridOf(*rig.curve);
+    const float attackBefore = nodeX(*rig.curve, 1);
+    ASSERT_GE(before.times.size(), 3u);
+
+    // Small swings either way, down to an attack of zero: the attack node and the nodes after it slide, the grid
+    // does not.
+    for (const float cv : {0.02f, -0.03f, 0.01f, -1.0f}) {
+        rig.frame({{kAttackCv, cv}});
+        expectSameGrid(before, gridOf(*rig.curve), "attack CV");
+        EXPECT_NE(nodeX(*rig.curve, 1), attackBefore) << "the attack node follows the CV (" << cv << ")";
+        EXPECT_NEAR(rig.curve->getModel().segmentDuration(0), rig.adsr->getModulatedAttack(), 1e-5);
+    }
+}
+
+// Regression test for FRO2481: a stage whose knob is zero turned from the editor's fixed-width zero segment into a
+// timed one as its CV rose, shifting every grid line after it.
+TEST_F(ModuleComponentTest, EnvelopeGraphTimeGridHoldsStillWhenAZeroKnobStageIsModulated) {
+    Rig rig;
+    ASSERT_NE(rig.curve, nullptr);
+    setStored(*rig.adsr, "attack", 0.5f);
+    setStored(*rig.adsr, "hold", 0.0f);
+    setStored(*rig.adsr, "decay", 0.5f);
+    setStored(*rig.adsr, "release", 0.5f);
+    rig.frame({});
+    const Grid before = gridOf(*rig.curve);
+    const float holdEndBefore = nodeX(*rig.curve, 2);
+    EXPECT_GT(holdEndBefore - nodeX(*rig.curve, 1), 4.0f) << "a zero hold is still drawn wide enough to grab";
+
+    for (const float cv : {0.001f, 0.01f, 0.02f}) {
+        rig.frame({{kHoldCv, cv}});
+        expectSameGrid(before, gridOf(*rig.curve), "hold CV");
+    }
+    EXPECT_GT(nodeX(*rig.curve, 2), holdEndBefore) << "a hold pushed past its drawn width moves its node";
+}
+
+// Regression test for FRO2481: a modulated envelope longer than the knob-fitted axis grows it once, keeps it while the
+// modulation runs, and fits the knobs again once the stages rest (the cable removed or undone).
+TEST_F(ModuleComponentTest, EnvelopeGraphAxisGrowsOnceForALongReachAndFitsTheKnobsAgainAtRest) {
+    Rig rig;
+    ASSERT_NE(rig.curve, nullptr);
+    setStored(*rig.adsr, "attack", 0.2f);
+    setStored(*rig.adsr, "decay", 0.3f);
+    setStored(*rig.adsr, "release", 0.3f);
+    rig.frame({});
+    const Grid atRest = gridOf(*rig.curve);
+    const double restRange = rig.curve->getGeometryForTest().getVisibleRange();
+
+    rig.frame({{kReleaseCv, 0.3f}}); // release +1.5 s: far past the knob axis
+    EXPECT_GT(rig.curve->getGeometryForTest().getVisibleRange(), rig.curve->getModel().getMaxX())
+        << "the whole modulated envelope is on screen";
+    const Grid grown = gridOf(*rig.curve);
+
+    for (const float cv : {0.2f, 0.25f, 0.1f, 0.3f, 0.0f}) {
+        rig.frame({{kReleaseCv, cv}});
+        expectSameGrid(grown, gridOf(*rig.curve), "release CV inside the grown axis");
+    }
+
+    for (int poll = 0; poll < 12; ++poll)
+        rig.frame({});
+    EXPECT_DOUBLE_EQ(rig.curve->getGeometryForTest().getVisibleRange(), restRange);
+    expectSameGrid(atRest, gridOf(*rig.curve), "after the stages rest on their knobs");
+}
+
+// BPM mode reads the divisions, never the stage CVs, so its axis already holds; this pins it.
+TEST_F(ModuleComponentTest, EnvelopeGraphTimeGridHoldsStillInTempoModeUnderAStageCv) {
+    Rig rig;
+    ASSERT_NE(rig.curve, nullptr);
+    auto* tempoSync = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(rig.adsr, "tempoSync"));
+    ASSERT_NE(tempoSync, nullptr);
+    tempoSync->setValueNotifyingHost(1.0f);
+    rig.frame({});
+    const Grid before = gridOf(*rig.curve);
+    for (const float cv : {0.3f, -0.3f})
+        rig.frame({{kAttackCv, cv}});
+    expectSameGrid(before, gridOf(*rig.curve), "attack CV in tempo mode");
 }

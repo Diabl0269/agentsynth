@@ -467,6 +467,9 @@ Two more MIDI instruments with eight voices of their own, built like the Drum Ki
   fixed 5-node topology (origin, attack peak, hold end, sustain, release end) whose node x is
   cumulative time and whose ripple contract (`CurveModel::setNodeX`) preserves every other
   segment's own duration across a single-node drag.
+  - **Time axis**: the graph draws the stage times the sound plays (knob plus CV), on a time axis fitted to the
+    knobs, so a cable slides the nodes and never rescales the grid; a modulated envelope too long for it grows it
+    once until the stages rest again ([visualizers](../layout/visualizers.md#every-display-shows-the-modulated-value)).
   - **Readout formatting**: `AudioParameterFloatAttributes` on all eight float params
     (`ADSRModule.h`'s `adsrTimeAttributes()`/`adsrSustainAttributes()`/`adsrCurveAttributes()`) —
     the four stage times show as `"<n> ms"` below 1 s and `"<n> s"` at or above it; sustain shows

@@ -20,7 +20,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 using synth::ui::CurveEditorComponent;
-using synth::ui::CurveEditorGeometry;
 
 namespace {
 
@@ -291,7 +290,7 @@ TEST_F(ModuleComponentTest, DraggingANodeInBpmModeSnapsToTheNearestDivision) {
     auto* attackDivParam = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(adsr, "attackDiv"));
     ASSERT_NE(attackDivParam, nullptr);
 
-    CurveEditorGeometry geometry(curve->getModel(), curve->plotBounds());
+    const auto geometry = curve->getGeometryForTest();
     const auto nodePos = geometry.nodePosition(1);                    // attack-peak node
     const auto targetPos = nodePos + juce::Point<float>(40.0f, 0.0f); // drag right: longer attack
 
@@ -425,16 +424,14 @@ TEST_F(ModuleComponentTest, DraggingAModulatedEnvelopeNodeShiftsOnlyItsKnobAndKe
     const double shownAttack = curve->getModel().segmentDuration(0);
     ASSERT_GT(shownAttack, 0.1 + 0.2);
 
-    CurveEditorGeometry geometry(curve->getModel(), curve->getLocalBounds().toFloat());
+    const auto geometry = curve->getGeometryForTest();
     const auto from = geometry.nodePosition(1);
     const auto to = from + juce::Point<float>(30.0f, 0.0f);
     curve->mouseDown(mouseAt(*curve, from, false, from));
     curve->mouseDrag(mouseAt(*curve, to, true, from));
 
-    // The editor freezes the visible time range for the span of a drag, so measure against the same range.
-    synth::ui::CurveGeometryConfig frozen;
-    frozen.explicitVisibleRange = geometry.getVisibleRange();
-    CurveEditorGeometry during(curve->getModel(), curve->getLocalBounds().toFloat(), frozen);
+    // The time axis holds for the span of a drag, so the editor's own geometry measures the handle.
+    const auto during = curve->getGeometryForTest();
     EXPECT_NEAR(during.nodePosition(1).x, to.x, 1.5f) << "the handle follows the pointer";
     const double draggedBy = curve->getModel().segmentDuration(0) - shownAttack;
     ASSERT_GT(draggedBy, 0.0);
