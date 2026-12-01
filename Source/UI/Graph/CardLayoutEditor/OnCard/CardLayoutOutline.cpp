@@ -146,10 +146,15 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     if (panelOnly_ || passThrough_)
         return;
     const auto grip = getGripArea();
+    // The grip sits in the outline's bottom-right corner, so that corner follows the outline's own arc.
+    juce::Path gripPath;
+    const auto gripBody = grip.reduced(0.5f);
+    gripPath.addRoundedRectangle(gripBody.getX(), gripBody.getY(), gripBody.getWidth(), gripBody.getHeight(),
+                                 kCornerRadius, kCornerRadius, false, false, false, true);
     g.setColour(theme.colors.surfaceHi);
-    g.fillRect(grip);
+    g.fillPath(gripPath);
     g.setColour(accent);
-    g.drawRect(grip, 1.0f);
+    g.strokePath(gripPath, juce::PathStrokeType(1.0f));
     paintGripDots(g, grip);
 }
 
