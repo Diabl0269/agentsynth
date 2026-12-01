@@ -338,3 +338,22 @@ idle server. Patch mode applied 13 of 20 (`gemma4:e4b-mlx`), 15 of 20 (`gemma4:e
 - **Llama 4:** the smallest build is Scout (109 B, 67 GB, about 90 s cold load). On 3 prompts: 2 applied, 1 timed out at 600 s,
   171 to 195 s per answer. Too slow and too large to be a small-model candidate; not run further.
 - **Next step:** make a local answer fast (well under a minute) before running more comparisons.
+
+### Fifth attempt, 2026-12-01: cause found, fixed with per-module closed keys
+
+Harness `--mode patch --limit N` and `--mode project`, `--runs 1 --seed 42 --temperature 0`, no `--think`, Ollama 0.40.12.
+
+- **Cause:** the patch schema's `params` was `additionalProperties: true`, so a key could be any string, escaped quotes
+  included. The garbled keys of the fourth attempt (`"resonance\": 0.4"`, `scale_Choice`, `rate`) are legal under that
+  grammar; the grammar bound, the key set did not. Nothing leaked from the reasoning. A closed `properties` set binds on
+  both runners (ggml and MLX); `propertyNames` (enum or pattern) does not bind on ggml.
+- **A shared key set failed twice:** all 353 ids in one `params` object fail to compile on ggml (`HTTP 400 failed to parse
+  grammar`; 200 compile), and on `gemma4:e4b-mlx` it applied 7 of 20 patches, down from 13 to 14, because another
+  module's id became legal.
+- **Fix:** `nodes[].items` becomes an `anyOf` with one branch per module (its `type`, and its own parameters only); see
+  [structured output](structured-output.md#the-params-openness-tradeoff). Local requests only.
+- **After:** `gemma4:e4b-mlx` patch mode applied 20 of 20 (13 to 14 before), `gpt-oss:20b` applied 6 of 6 of the first 6
+  prompts (1 of 20 before, most timing out). `--mode project` on `gemma4:e4b-mlx`: 4 of 5 valid, none rejected for an
+  unknown parameter, median 27 s per answer.
+- **Not measured:** `--mode timeline` and `--mode track`, and `gpt-oss:20b` beyond 6 prompts or in project mode. Not closed:
+  the `params` inside a timeline op (`inserts[]`, `instrumentParams`, `envelope`).
