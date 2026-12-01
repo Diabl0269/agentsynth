@@ -29,7 +29,7 @@ steps:
   - expect: {id: "Song plan", showing: true, within_ms: 3000}
   - expect: {id: planBadgeText, contains: {text: "left this month"}}
   - mark: {check: 2, name: usage-said-once}
-  - hover: {id: window, x: 1398, y: 270}
+  - glide: {name: pointer-onto-drop, frames: 16, do: {hover: {id: window, x: 1398, y: 270}}}   # the pointer comes in from outside the card
   - wait: {settleMs: 1500}
   - expect: {id: tooltipWindow, contains: {tipText: "Energy 5 of 5"}}
   - mark: {check: 3, name: energy-in-producer-words}
