@@ -110,11 +110,20 @@ default. Only the local copy has a user-facing retention control.
 itself is **signed-in**-driven, not plan-driven. That asymmetry is deliberate: `listConversations()`
 is the *only* source of a pending grace-period deletion date, and that date only ever matters for a
 signed-in account that has lapsed off Pro. So whenever signed in, a cloud `listConversations()` call
-always fires, learning `deletionScheduledAt` either way; when the plan is Pro its result is *also*
-the list rendered; when the plan is free or lapsed, the list rendered comes from `LocalHistoryStore`
-instead. Not signed in, or no `AccountService` attached, skips the cloud call entirely. This call
-happens **only** on an explicit History-button click, never speculatively and never on a timer,
-because of the writes-on-read caveat above.
+always fires, learning `deletionScheduledAt` either way. Not signed in, or no `AccountService`
+attached, skips the cloud call entirely. This call happens **only** on an explicit History-button
+click, never speculatively and never on a timer, because of the writes-on-read caveat above.
+
+**The list never waits for that call.** The popup opens in the click itself: from `LocalHistoryStore`
+when the plan is free or lapsed or nobody is signed in, and for a Pro account from the last cloud list
+it got (`cachedCloudHistory`, dropped on sign-out and on Clear my history), else from the local list.
+The cloud call runs in the background; when it answers, the deletion date is stored and the downgrade
+strip updated, and for a Pro account its list replaces the rows of the still-open popup
+(`refreshHistoryPopup()`, `chat_history::setEntries()`: the new rows fade in, the search text stays).
+A failed answer changes no rows. The row's backend is read when it is chosen
+(`lastHistoryPopupWasCloud`), so a refreshed list opens each chat from the cloud. Guard:
+`AIChatComponentLargeHistoryTests` (a cloud source that never answers still gives the list; the
+click at N and 4N saved chats) and `Tools/ui-verify/scenarios/ai-chat-history-opens-at-once.yaml`.
 
 ### Restoring
 
