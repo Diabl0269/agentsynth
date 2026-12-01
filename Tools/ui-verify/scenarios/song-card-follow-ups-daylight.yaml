@@ -2,7 +2,7 @@
 # click on one puts its words in the chat box; a plan card's section tooltip reads as short lines. Checks 1, 2 and 3.
 #
 # What a user does: asks for a song and gets the plan card (hovers a section block: the tooltip has the name and bars,
-# "Energy: N of 5 (...)", "Plays: ..." and what the section does, each on its own line); when the song is built the card
+# "Energy N of 5: <producer words>", "Plays: ..." and what the section does, each on its own line); when the song is built the card
 # ends with the thumbs at the right and under them three suggestion chips, and the chat box's hint invites a follow-up;
 # pressing a chip fills the chat box with its text and moves the keyboard there (nothing is sent). The chat has no
 # provider in a test-mode launch, so `songCard` puts each card in as the real build would leave it. The pointer rests on
@@ -27,7 +27,7 @@ steps:
   - hover: {id: window, x: 1398, y: 270}
   - wait: {settleMs: 1500}
   - expect: {id: tooltipWindow, contains: {tipText: "Plays:"}}
-  - expect: {id: tooltipWindow, contains: {tipText: "Energy:"}}
+  - expect: {id: tooltipWindow, contains: {tipText: "Energy 5 of 5"}}
   - mark: {check: 3, name: plan-section-tooltip-lines}
   - hover: {id: window, x: 1420, y: 640}
   - click: {id: aiNewChatButton}

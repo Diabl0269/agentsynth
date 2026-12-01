@@ -1,6 +1,7 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
 #include "Branding.h"
+#include "SpinnerDot.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -13,12 +14,9 @@ namespace synth {
 // paint()/paintOverChildren(), and the small testing-hook formatters that don't warrant their
 // own unit -- everything left over once the concerns below have their own files.
 
-// Under Off the dot is held steady and startPulse never asks, so the full speed is the answer there.
-double AIChatComponent::waitingDotHalfCycleMs() {
-    constexpr double kFullHalfCycleMs = 600.0;
-    const double rate = synth::ui::loopRate();
-    return rate > 0.0 ? kFullHalfCycleMs / rate : kFullHalfCycleMs;
-}
+juce::Component* AIChatComponent::getWaitingSpinnerForTesting() const { return waitingSpinner; }
+
+double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs(); }
 
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
@@ -87,12 +85,12 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     addAndMakeVisible(sendButton);
     sendButton.setButtonText("Send");
     sendButton.onClick = [this]() { sendButtonClicked(); };
-    sendButton.setTooltip("Send message to AI  (Enter)");
+    sendButton.setTooltip("Send your message (Enter)");
 
     // Cancel button — hidden until a request is in flight.
     cancelButton.setButtonText("Cancel");
     cancelButton.onClick = [this]() { handleUserCancel(); };
-    cancelButton.setTooltip("Cancel the in-flight AI request");
+    cancelButton.setTooltip("Stop waiting for the answer");
     cancelButton.setVisible(false);
     addChildComponent(cancelButton);
 
@@ -104,10 +102,11 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     cancelButton.setExplicitFocusOrder(3);
     viewport.setExplicitFocusOrder(4);
 
-    // Spinner dot — 8×8 ellipse, hidden until waiting.
-    spinnerDot.setSize(8, 8);
-    spinnerDot.setVisible(false);
-    addChildComponent(spinnerDot);
+    // Spinner dot — 8×8 ellipse, hidden (a new component is not visible) until waiting.
+    spinnerDot = std::make_unique<SpinnerDot>();
+    spinnerFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{spinnerDot.get()});
+    spinnerDot->setSize(8, 8);
+    addChildComponent(*spinnerDot);
 
     addAndMakeVisible(newChatButton);
     newChatButton.setButtonText("New Chat");
@@ -141,7 +140,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
 
     addAndMakeVisible(modelPicker);
     modelPicker.setTitle("AI model");
-    modelPicker.setTooltip("Select the AI model to use");
+    modelPicker.setTooltip("Pick which AI model answers");
     modelPicker.onChange = [this]() {
         juce::String model = modelPicker.getText();
         aiService.setModel(model);
@@ -180,7 +179,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // its fade-out has ended.
     for (auto* fade : {&hostedNoticeFade_, &upsellFade_, &downgradeFade_})
         fade->onFrame = [this] { resized(); };
-    spinnerFade_.onHidden = [this] { spinnerDot.stopPulse(vblankUpdater); };
+    spinnerFade_->onHidden = [this] { spinnerDot->stopPulse(vblankUpdater); };
 
     // Downgrade notice — invisible until historyButtonClicked() learns a real grace-period
     // deletion date (see lastDeletionScheduledAt's doc comment); never shown speculatively.
@@ -246,7 +245,7 @@ AIChatComponent::~AIChatComponent() {
 
     stopTimer();
     // Stop any running pulse animation before members are destroyed.
-    spinnerDot.stopPulse(vblankUpdater);
+    spinnerDot->stopPulse(vblankUpdater);
     inputGrowAnim_.stop(vblankUpdater);
 
     // Free the conversation's bubbles. `messageList` is a plain juce::Component, and both kinds of
@@ -272,6 +271,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
         aiService.setAuthRefresher({});
     }
     accountServicePtr = service;
+    lastAuthState_ = service != nullptr ? service->getSnapshot().state : AccountState::SignedOut;
     accountRow.setAccountService(service);
     planBadge.setAccountService(service);
     updateUpsellStrip();
@@ -289,6 +289,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
         if (auto* self = safeThis.getComponent()) {
             self->accountRow.refresh();
             self->planBadge.refresh();
+            self->accountChanged();
             self->updateUpsellStrip();
             // NOT self->updateDowngradeStrip() here — the date it renders is only ever learned
             // from an explicit History-button click (see lastDeletionScheduledAt's doc comment),
@@ -459,9 +460,9 @@ void AIChatComponent::cancelRequest() {
 
     // Fade the spinner out (it pulses until it has gone) and hide the cancel button; a fade that
     // lands at once (off screen) stops the pulse here.
-    spinnerFade_.setShown(false);
-    if (!spinnerFade_.isFading())
-        spinnerDot.stopPulse(vblankUpdater);
+    spinnerFade_->setShown(false);
+    if (!spinnerFade_->isFading())
+        spinnerDot->stopPulse(vblankUpdater);
 
     // Restore normal input state.
     cancelFade_.setShown(false);

@@ -1,5 +1,6 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
+#include "SpinnerDot.h"
 
 namespace synth {
 
@@ -75,7 +76,7 @@ bool AIChatComponent::shouldUseStructuredOutput(const juce::String& text, const 
     return false;
 }
 
-static const char* const kSendTooltip = "Send message to AI  (Enter)";
+static const char* const kSendTooltip = "Send your message (Enter)";
 static const char* const kSendLoadingTooltip = "Available once the project has finished loading";
 
 void AIChatComponent::setProjectLoading(bool loading) {
@@ -105,6 +106,10 @@ void AIChatComponent::sendButtonClicked() {
     const bool editRequest = shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames());
     const bool projectPlan = aiService.hasTimelineContext() && (editRequest || aiService.isCurrentProviderHosted());
 
+    // A song asked for while signed out is not sent: the chat asks to sign in and keeps the request.
+    if (askToSignInForSong(text))
+        return;
+
     // A message is going out to the assistant (usage statistics count requests, never their text).
     if (onMessageSent)
         onMessageSent();
@@ -122,8 +127,8 @@ void AIChatComponent::sendButtonClicked() {
     // Cancel takes Send's place; a Send left underneath showed its label through the fading Cancel.
     sendButton.setVisible(false);
     cancelFade_.setShown(true);
-    spinnerFade_.setShown(true);
-    spinnerDot.startPulse(vblankUpdater);
+    spinnerFade_->setShown(true);
+    spinnerDot->startPulse(vblankUpdater);
 
     // Live thinking-status timer (also enforces the request timeout). It covers every route below:
     // a hosted plan takes 20 to 30 seconds, well inside the 4-minute default.

@@ -142,7 +142,7 @@ void AccountSettingsTab::applySnapshot(const synth::AccountSnapshot& snapshot) {
                        juce::dontSendNotification);
     emailLabel.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
 
-    const juce::String planText = synth::PlanBadge::formatText(snapshot, true);
+    const juce::String planText = synth::PlanBadge::formatText(snapshot);
     planLabel.setVisible(signedIn);
     planLabel.setText(planText.isNotEmpty() ? planText : juce::String("Your plan isn't available right now."),
                       juce::dontSendNotification);

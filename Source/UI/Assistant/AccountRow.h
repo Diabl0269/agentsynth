@@ -8,6 +8,7 @@
 namespace synth {
 
 class SignInDialog;
+class SpinnerDot;
 
 /**
  * @class AccountRow
@@ -63,6 +64,10 @@ private:
     synth::ui::FadeVisibility signInFade_{&signInButton};
     synth::ui::FadeVisibility signOutFade_{&signOutButton};
     synth::ui::FadeVisibility statusFade_{&statusLabel};
+    // The busy dot beside "Signing in...": the pane's one busy indicator (AIChatComponent/SpinnerDot.h).
+    std::unique_ptr<SpinnerDot> signingDot_;
+    std::unique_ptr<synth::ui::FadeVisibility> signingDotFade_;
+    juce::VBlankAnimatorUpdater vblank_{this};
 
     // Non-owning; auto-nulls when the dialog (owned by its DialogWindow) is destroyed, whether
     // that happens via its own Cancel button, an auto-close on success, or the native title bar

@@ -205,7 +205,11 @@ void SongPlanCard::refreshOffer() {
     soundsLabel.setText(line, juce::dontSendNotification);
     soundsLabel.setDescription(line);
     soundsProgress.setFraction(downloading ? juce::jmax(0.0f, progress) : 1.0f);
-    soundsBarFade_.setShown(isNeeded && busy && session.phase != SongSession::Phase::dismissed);
+    const bool barShown = isNeeded && busy && session.phase != SongSession::Phase::dismissed;
+    soundsBarFade_.setShown(barShown);
+    // A bar that moves says a download is going; checking, installing and a download of unknown size have no moving
+    // bar, so the busy dot says it.
+    setBusyDot(soundsDot, soundsDotFade_, barShown && !(downloading && progress >= 0.0f));
 
     if (isNeeded) {
         const int units = session.reply.units;
@@ -213,7 +217,7 @@ void SongPlanCard::refreshOffer() {
         buildButton.setButtonText("Download first" + juce::String::fromUTF8(" \xC2\xB7 ") + uses);
         buildButton.setTitle("Download first, then build song, " + uses);
         buildButton.setTooltip("Download " + packsPhrase(needed) + size + ", then spend " + uses +
-                               " to build this song");
+                               " to build this song" + usageTail());
     }
 }
 

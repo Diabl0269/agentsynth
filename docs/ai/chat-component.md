@@ -122,6 +122,16 @@ chat is waiting (Cancel, Escape, read-only input) but shows the build card inste
 timeout does not apply; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
 geometry the bubble measures and places from.
 
+## Busy states
+
+Nothing in the pane waits as static text. The one busy indicator is `SpinnerDot` (`SpinnerDot.h`, a small accent dot
+that pulses; held steady under Animations Off): it sits beside the thinking line and in the input row while a request
+waits, on the plan card's status line while the plan updates, on the plan card's sounds line while the pack list is
+checked, a pack installs or a download has no percent yet, and in the account row beside "Signing in...". Each dot fades
+in and out with its line (`FadeVisibility`) and pulses from the first frame of the fade-in to the end of the fade-out. A
+new pending state in the pane gets a dot and a case in the `AIPaneBusySweep` suite in `AIChatComponentWaitingTests.cpp`. The same file holds the tooltip sweep:
+every tooltip under the pane starts with a capital and has no em dash or double space.
+
 ## Response timing marker
 
 Assistant bubbles that end an in-flight wait — a successful reply, a provider error, a cancel, or
@@ -280,8 +290,8 @@ the text view inside it is a read-only text field titled "Message text" (so a sc
 copy), while a bubble's card and buttons stay separate controls. The edit-plan card is a **group** titled "Edit plan"; its
 preview text carries the text as its description. Tab goes Show details, Save as preset (when enabled; a disabled
 one is skipped), Apply, in reading order. Apply is a Tab stop with the accent
-focus ring, named "Apply edit plan" with the tooltip "Apply this answer to the project (one undo
-step)"; Save as preset is named "Save patch as preset" ("Preset saved" once
+focus ring, named "Apply edit plan" with the tooltip "Apply this answer to your project. One Undo
+takes it back."; Save as preset is named "Save patch as preset" ("Preset saved" once
 saved) with the tooltip "Save this plan's patch as a preset without applying it to the project"; Show details, the
 thumbs and the comment field are named and tipped too.
 

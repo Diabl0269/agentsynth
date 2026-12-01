@@ -9,8 +9,8 @@ namespace synth {
 
 /**
  * @class PlanBadge
- * @brief Slim usage indicator shown near the model picker: "Free · 240 / 1000 this month" or
- *        "Pro · 1,203 / 10,000 this month", sourced from AccountService's entitlement fields.
+ * @brief Slim usage indicator shown near the model picker: "Free · 760 of 1000 left this month" or
+ *        "Pro · 8,797 of 10,000 left this month", sourced from AccountService's entitlement fields.
  *
  * Driven entirely by setAccountService()/refresh() — same contract as AccountRow (see its class
  * comment): with no AccountService attached, or one attached but not yet SignedIn with a known
@@ -32,9 +32,9 @@ public:
     // Non-owning, nullable. Pass nullptr to detach — the badge goes invisible again.
     void setAccountService(AccountService* service);
 
-    // "Pro · 1,203 / 10,000 this month" (the badge's text); `spelledOut` gives the longer "Pro · 42 of 500
-    // requests this month" the Account tab shows. Empty until the entitlement is known.
-    static juce::String formatText(const AccountSnapshot& snapshot, bool spelledOut = false);
+    // "Pro · 8797 of 10000 left this month" (the badge's text); the Account tab shows the same text. It
+    // comes from UsageSummary. Empty until the entitlement is known.
+    static juce::String formatText(const AccountSnapshot& snapshot);
 
     // "Renews 18 Aug 2026" / "Ends 18 Aug 2026" for a Pro account with a known period end, else empty.
     static juce::String formatPeriodLine(const AccountSnapshot& snapshot);
