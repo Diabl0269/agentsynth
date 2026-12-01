@@ -1,4 +1,5 @@
 #include "OllamaProvider.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include <algorithm>
 #include <string>
 
@@ -697,8 +698,12 @@ void OllamaProvider::processRequest(const Request& req) {
     }
     body->setProperty("messages", messages);
 
-    if (!req.responseSchema.isVoid())
-        body->setProperty("format", req.responseSchema);
+    // The grammar's `params` keys are the real parameter ids: an open key is any string, which a small model fills with
+    // fused quotes and invented names (docs/ai/structured-output.md).
+    const juce::var responseSchema =
+        req.responseSchema.isVoid() ? req.responseSchema : AIStateMapper::withClosedParamKeys(req.responseSchema);
+    if (!responseSchema.isVoid())
+        body->setProperty("format", responseSchema);
 
     // Opt-in reproducibility/experiment knobs — omitted entirely when unset, which is
     // exactly today's request shape, so no production caller is affected.
@@ -707,8 +712,8 @@ void OllamaProvider::processRequest(const Request& req) {
     size_t promptChars = 0;
     for (const auto& msg : req.conversation)
         promptChars += static_cast<size_t>(msg.content.length());
-    if (!req.responseSchema.isVoid())
-        promptChars += static_cast<size_t>(juce::JSON::toString(req.responseSchema, true).length());
+    if (!responseSchema.isVoid())
+        promptChars += static_cast<size_t>(juce::JSON::toString(responseSchema, true).length());
     const int contextLength = contextLengthFor(promptChars);
     if (contextLength > 0 || capAnswer || samplingOptions.temperature.has_value() || samplingOptions.seed.has_value()) {
         juce::DynamicObject::Ptr options = new juce::DynamicObject();

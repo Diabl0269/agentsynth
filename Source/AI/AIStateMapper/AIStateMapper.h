@@ -281,6 +281,9 @@ public:
     /** getProjectEditSchema() with "song" required and no note-object clip ops: a local whole-song request. */
     static juce::var getLocalSongSchema();
 
+    /** A copy of a schema with every `params` object closed to the real parameter ids (local grammar only). */
+    static juce::var withClosedParamKeys(const juce::var& schema);
+
     static std::unique_ptr<juce::AudioProcessor> createModule(const juce::String& type);
 
     // Validates JSON-provided parameter values for one node against its actual processor
