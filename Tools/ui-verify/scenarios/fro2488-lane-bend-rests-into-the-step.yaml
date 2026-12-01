@@ -1,0 +1,79 @@
+# Bending a lane segment into its Hold or Jump: the last pixel before the step squared the curve's rounded corner in
+# one go (up to ~16 px of drawn line in a lane-sized segment, the top side worst), so the line jumped onto the step.
+# Now the curve's corner sharpens a little with every pixel and the step arrives without a jump, top and bottom.
+#
+# What a user does: opens a project whose Cutoff lane falls from the top value at bar 2 to a low dot at bar 6 (fixture
+# lane-top-falling.agsproj, the lane made taller), presses the middle of the line and pulls up a pixel at a time to the
+# start row (row 8): the corner sharpens evenly into the Hold. Then down a pixel at a time to the end row (row 123): the
+# curve rests into the Jump. Lets go on the Jump; Cmd+Z puts back the straight line.
+record: true
+motion: true
+pop_check: {undo: false}   # undo off: the scenario's own undo is what it checks
+save_project: fro2488-lane-bend-rest
+steps:
+  - openProject: {path: "${FIXTURES}/lane-top-falling.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  # a taller dock and lane, so the bend is plain to see in the clip
+  - mouseDown: {id: dockResizeHandle, y: 2}
+  - mouseMoveHeld: {id: dockResizeHandle, y: -330}
+  - mouseUp: {id: dockResizeHandle, y: 2, instant: "the dock edge settles as the panel stops growing"}   # the handle has moved with the pointer
+  - wait: {}
+  - mouseDown: {id: laneHeightHandle, y: 2}
+  - mouseMoveHeld: {id: laneHeightHandle, y: 182}
+  - mouseUp: {id: laneHeightHandle, y: 2}   # the handle has moved with the pointer
+  - wait: {}
+  - click: {id: timelineToolSelect, instant: "the lane height handle's hover line clears as the pointer leaves it"}
+  - expect: {id: automationLaneState, points: 2, firstBend: straight, firstSegmentRows: "8 123"}
+  # press the middle of the line and pull up to 12 px short of the start row
+  - mouseDown: {id: automationLaneEditor, x: 288, y: 66}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 50, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 35, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 20, captured: true}
+  - expect: {id: automationLaneState, dragging: true, bendShape: curve, bendHold: false}
+  # the last 12 px a pixel at a time: the corner sharpens a little each pixel and the Hold arrives without a jump
+  - glide: {name: top-19, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 19, captured: true}}}
+  - glide: {name: top-18, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 18, captured: true}}}
+  - glide: {name: top-17, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 17, captured: true}}}
+  - glide: {name: top-16, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 16, captured: true}}}
+  - glide: {name: top-15, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 15, captured: true}}}
+  - glide: {name: top-14, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 14, captured: true}}}
+  - glide: {name: top-13, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 13, captured: true}}}
+  - glide: {name: top-12, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 12, captured: true}}}
+  - glide: {name: top-11, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 11, captured: true}}}
+  - glide: {name: top-10, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 10, captured: true}}}
+  - glide: {name: top-9, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 9, captured: true}}}
+  - glide: {name: top-8, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 8, captured: true}}}
+  - expect: {id: automationLaneState, dragging: true, bendShape: hold, bendHold: true, bendBubble: Hold}
+  - mark: {check: 1, name: top-hold-rest}
+  # down to 15 px short of the end row
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 30, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 60, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 90, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 108, captured: true}
+  - expect: {id: automationLaneState, dragging: true, bendShape: curve, bendJump: false}
+  # the last 15 px a pixel at a time: the curve rests into the Jump
+  - glide: {name: bottom-109, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 109, captured: true}}}
+  - glide: {name: bottom-110, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 110, captured: true}}}
+  - glide: {name: bottom-111, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 111, captured: true}}}
+  - glide: {name: bottom-112, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 112, captured: true}}}
+  - glide: {name: bottom-113, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 113, captured: true}}}
+  - glide: {name: bottom-114, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 114, captured: true}}}
+  - glide: {name: bottom-115, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 115, captured: true}}}
+  - glide: {name: bottom-116, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 116, captured: true}}}
+  - glide: {name: bottom-117, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 117, captured: true}}}
+  - glide: {name: bottom-118, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 118, captured: true}}}
+  - glide: {name: bottom-119, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 119, captured: true}}}
+  - glide: {name: bottom-120, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 120, captured: true}}}
+  - glide: {name: bottom-121, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 121, captured: true}}}
+  - glide: {name: bottom-122, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 122, captured: true}}}
+  - glide: {name: bottom-123, frames: 4, instant: "one pixel of pointer travel: the shape follows it and stands still", crop: {x: 290, y: 440, w: 500, h: 220}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 123, captured: true}}}
+  - expect: {id: automationLaneState, dragging: true, bendShape: jump, bendJump: true, bendBubble: Jump}
+  - mark: {check: 2, name: bottom-jump-rest}
+  - mouseUp: {id: automationLaneEditor, x: 288, y: 123, instant: "the drag stroke settles to the committed stroke: the shape itself does not move"}
+  - wait: {}
+  - expect: {id: automationLaneState, firstBend: jump, jumpSegments: 1, dragging: false}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: automationLaneState, firstBend: straight, jumpSegments: 0, holdSegments: 0}

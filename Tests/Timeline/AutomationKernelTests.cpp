@@ -194,7 +194,7 @@ TEST(AutomationKernelTest, TensionShaping) {
     const std::vector<TimelineSnapshot::Point> widest{pt(0.0, 0.0, synth::kMaxLaneTension, kLinear),
                                                       pt(1.0, 100.0, 0.0f, kLinear)};
     EXPECT_DOUBLE_EQ(evalCold(wild, 0.5), evalCold(widest, 0.5));
-    EXPECT_DOUBLE_EQ(evalCold(widest, 0.5), 100.0 * std::pow(0.5, 64.0)) << "tension 3 is x^64";
+    EXPECT_DOUBLE_EQ(evalCold(widest, 0.99), 100.0 * std::pow(0.99, 16384.0)) << "tension 7 is x^16384";
 }
 
 TEST(AutomationKernelTest, ReservedCurveFallsBackToLinear) {

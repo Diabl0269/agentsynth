@@ -7,9 +7,14 @@
 
 namespace synth {
 
-// The widest lane tension (either sign): gamma = 2^(2t) runs 1/64..64, so a segment can bend from nearly a step at
-// its start value to nearly a step at its end value. AI ops keep +-1 (TimelineOps.cpp), the backend contract.
-inline constexpr float kMaxLaneTension = 3.0f;
+// The widest lane tension (either sign): gamma = 2^(2t) runs 1/16384..16384, so a segment can bend all the way into a
+// step at its start value or at its end value, as drawn. The lane draws a column every 2 px; the curve x^g sits within
+// half a pixel of the Hold's sharp corner when (1 - 2/W)^g * S <= 1/2, i.e. g >= W * ln(2S) / 2 for a segment W px
+// wide and S px tall, and of the Jump's when g >= 2S * ln(W / 2). A 4000 x 1000 px segment needs g ~ 15200 (t ~ 6.95),
+// so t = 7 covers every segment a screen shows. (At +-3, x^64, a 300 px segment's corner was still ~10 px round, and
+// the bend drag's hand-over to the step squared it in one pixel.) AI ops keep +-1 (TimelineOps.cpp), the backend
+// contract.
+inline constexpr float kMaxLaneTension = 7.0f;
 
 // The audio thread's evaluator for ONE automation lane.
 //
@@ -31,7 +36,7 @@ inline constexpr float kMaxLaneTension = 3.0f;
 //     RIGHT value for the whole segment, from its first beat: a step at the left point, flat at the end value.
 //   - Linear (curve 1) -> lerp shaped by tension: value = a + (b - a) * x^gamma, where
 //     x = (beat - aBeat) / (bBeat - aBeat) and gamma = exp2(2 * tension), clamped to [-kMaxLaneTension,
-//     kMaxLaneTension] (+-3, gamma 1/64..64) so a hand-built run can't reach std::pow with a wild exponent.
+//     kMaxLaneTension] (+-7, gamma 1/16384..16384) so a hand-built run can't reach std::pow with a wild exponent.
 //   - Any OTHER curve value (Bezier, or a future addition) evaluates as Linear, so an old build
 //     opening a newer file plays a sane approximation instead of a silent or discontinuous lane.
 //
