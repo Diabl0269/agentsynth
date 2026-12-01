@@ -157,3 +157,36 @@ TEST_F(ToolbarKeyboardTest, AFocusedBarShowsOneRingOnTheButtonAndNoOutlineRoundT
             ASSERT_EQ(ringOnly.getPixelAt(x, y), both.getPixelAt(x, y))
                 << "the region outline paints at " << x << "," << y << " beside the button's ring";
 }
+
+// Regression test for FRO2498: the ring was drawn 2 px outside a button that spans the bar's full height, so the bar
+// clipped its top and bottom and only the two sides showed (the Feedback button).
+TEST_F(ToolbarKeyboardTest, TheRingShowsAllFourSidesOnEveryButton) {
+    synth::ui::setFocusRingsShownForTest(true);
+    press(juce::KeyPress::homeKey);
+    for (int step = 0; step < ToolbarComponent::NumSlots; ++step, press(juce::KeyPress::rightKey)) {
+        const int slot = toolbar_.getFocusedSlot();
+        ASSERT_EQ(slot, step);
+        juce::Image image(juce::Image::ARGB, toolbar_.getWidth(), toolbar_.getHeight(), true,
+                          juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            toolbar_.paintOverChildren(g);
+        }
+        const auto b = button(slot).getBounds();
+        ASSERT_EQ(b.getHeight(), toolbar_.getHeight()) << "the case under test: a button as tall as the bar";
+        const int cx = b.getCentreX(), cy = b.getCentreY();
+        auto inked = [&image](juce::Rectangle<int> area) {
+            area = area.getIntersection(image.getBounds());
+            for (int y = area.getY(); y < area.getBottom(); ++y)
+                for (int x = area.getX(); x < area.getRight(); ++x)
+                    if (image.getPixelAt(x, y).getAlpha() > 0x80)
+                        return true;
+            return false;
+        };
+        EXPECT_TRUE(inked({cx - 2, 0, 5, 2})) << "slot " << slot << ": no top edge";
+        EXPECT_TRUE(inked({cx - 2, image.getHeight() - 2, 5, 2})) << "slot " << slot << ": no bottom edge";
+        EXPECT_TRUE(inked({b.getX() - 3, cy - 2, 3, 5})) << "slot " << slot << ": no left edge";
+        EXPECT_TRUE(inked({b.getRight(), cy - 2, 3, 5})) << "slot " << slot << ": no right edge";
+    }
+    synth::ui::setFocusRingsShownForTest(false);
+}

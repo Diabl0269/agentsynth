@@ -115,7 +115,10 @@ The art is rebuilt from the icon library's untinted originals on every `setIcon`
 on a look-and-feel change), so a theme switch re-colours the whole bar with no accumulated tint. A button given
 its icon before it has a parent (in a constructor) first resolves the default look and feel, so it also rebuilds its
 art when it enters the hierarchy or is shown under a different look and feel (`MixerIconButton` does the same);
-hosts never need their own refresh call.
+hosts never need their own refresh call. The app re-skins its one look and feel in place, so the art also remembers
+the theme colours it was built from: a button that was out of the window during a switch (the Mixer bar before the
+Mixer first shows) finds them changed when it enters, shows or paints, and rebuilds then. Guard:
+`ToolbarButtonTest.AnInPlaceReskinTheButtonDidNotHearStillRecoloursItsGlyph`.
 `applyToolbarIcons()` runs once at the end of `initialiseCommon()`, after every theme switch via
 `changeListenerCallback`, and from `MainComponent::resized()` only when the narrow mode actually
 flips (which changes the captions):
@@ -153,7 +156,9 @@ button stops being navigable (Undo after its last step), the ring passes to the 
 neighbour rather than jumping back to the start.
 
 The focused button wears `paintFocusRing` (the solid accent ring), drawn by the toolbar in the margin
-around the button, since the buttons are siblings that paint above the strip. The region outline on the
+around the button, since the buttons are siblings that paint above the strip. A button spans the strip's full
+height, so above and below it the ring is kept inside the strip (drawn past it, its top and bottom were clipped off);
+`ToolbarKeyboardTest.TheRingShowsAllFourSidesOnEveryButton` holds every slot to all four sides. The region outline on the
 strip stays as before.
 
 **Names.** `MainComponent::applyToolbarLabels` gives every button (the canvas toolbar's too) a screen-reader title and,
