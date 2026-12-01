@@ -30,6 +30,12 @@ public:
         into.setProperty("cursor", editor_.getSelectedIndex());
         into.setProperty("xs", xs.joinIntoString(" "));
         into.setProperty("ys", ys.joinIntoString(" "));
+        // The time grid's pixel columns, so a check can tell a still axis from one that rescales.
+        const auto geometry = editor_.getGeometryForTest();
+        juce::StringArray grid;
+        for (const double t : geometry.computeGridTicks())
+            grid.add(juce::String(juce::roundToInt(geometry.xForTime(t))));
+        into.setProperty("gridColumns", grid.joinIntoString(" "));
     }
 
 private:

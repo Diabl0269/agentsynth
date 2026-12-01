@@ -629,11 +629,11 @@ private:
     // frequency-response toggles, not Macro Group's collapse; docs/modules/modules.md#adsr-envelope-module).
     synth::ui::CurveEditorComponent* envelopeCurveEditor = nullptr;
     std::unique_ptr<juce::ToggleButton> envelopeGraphToggle;
-    // True between the curve editor's onGestureStart/onGestureEnd (a live node/bend drag): the graph is the source
-    // of truth for that span, so the params -> graph sync and the modulation follow skip rebuilding the model.
+    // True during a curve drag (onGestureStart..End): the graph is the source of truth, so no sync rebuilds the model.
     bool envelopeCurveGestureActive = false;
-    std::array<double, 5>
-        envelopeShown{}; // attack, hold, decay, release, sustain of the model last handed to the graph
+    std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
+    double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
+    int envelopeRestPolls = 0; // follow polls in a row with no stage modulated; enough of them drop the growth
 
     // --- LFO custom-waveform card -- see ModuleComponentLfoCard.cpp ---
     std::unique_ptr<synth::ui::CurveEditorComponent> lfoCurveEditor; // shown only for shape == Custom

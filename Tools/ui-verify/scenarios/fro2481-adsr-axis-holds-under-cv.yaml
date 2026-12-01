@@ -1,0 +1,67 @@
+# The ADSR card's envelope graph keeps its time axis still while a cable moves a stage: with an LFO cabled to Attack
+# the nodes slide but the time grid (its pixel columns) does not move, and with the cable undone (Cmd+Z) the graph
+# rests on the knob values on the same grid it had before the cable.
+#
+# What a user does: adds an ADSR and an LFO, drags the LFO's CV output onto the Attack knob and watches the graph,
+# then presses Cmd+Z. A long modulated envelope may grow the axis once when the cable lands; the scenario waits for
+# that, then holds the grid for the whole glide. Frame values are covered by EnvelopeGraphAxisTests. The probe
+# `curveEditorState` reads the nodes (`xs`) and the time grid's pixel columns (`gridColumns`).
+record: true
+save_project: fro2481-adsr-axis-holds
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "adsr"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "lfo"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR", exists: true, within_ms: 3000}
+  - expect: {id: "card:LFO", exists: true, within_ms: 3000}
+  - audioPump: {run: true}
+  - wait: {settleMs: 800}
+  - remember: {id: "card:ADSR > curveEditorState", field: gridColumns, as: restGrid}
+  - remember: {id: "card:ADSR > curveEditorState", field: xs, as: restXs}
+  - mouseDown: {id: "card:LFO > CV output"}
+  - mouseMoveHeld: {id: "card:ADSR > Attack"}
+  - mouseMoveHeld: {id: "card:ADSR > Attack"}
+  - mouseUp: {id: "card:ADSR > Attack"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR", contains: {cabledTargets: Attack}, within_ms: 3000}
+  - expect: {id: "card:ADSR > curveEditorState", xs: {differsFrom: restXs}, within_ms: 4000}
+  - wait: {settleMs: 2500}   # one LFO swing: any one-time growth for a long reach has happened
+  - remember: {id: "card:ADSR > curveEditorState", field: gridColumns, as: cabledGrid}
+  - remember: {id: "card:ADSR > curveEditorState", field: xs, as: before}
+  - glide: {name: axis-holds, frames: 24, do: {getState: {id: "card:ADSR > curveEditorState"}}}
+  - expect: {id: "card:ADSR > curveEditorState", xs: {differsFrom: before}, within_ms: 4000}   # the nodes move
+  - expect: {id: "card:ADSR > curveEditorState", gridColumns: {remembered: cabledGrid}}        # the grid does not
+  - mark: {check: 1, name: axis-holds}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 1500}
+  - expect: {id: "card:ADSR", cabledTargets: ""}
+  - expect: {id: "card:ADSR > curveEditorState", xs: {remembered: restXs}, within_ms: 3000}
+  - expect: {id: "card:ADSR > curveEditorState", gridColumns: {remembered: restGrid}, within_ms: 3000}
+  - mark: {check: 2, name: axis-rests}
+  - audioPump: {run: false}
