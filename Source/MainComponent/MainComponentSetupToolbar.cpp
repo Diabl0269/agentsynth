@@ -12,6 +12,7 @@
 #include "SoundBrowser/LoopStretch.h"
 #include "Telemetry/UsageStatsChoice.h"
 #include "UI/AddList/AddList.h"
+#include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
@@ -414,7 +415,10 @@ void MainComponent::assembleToolbar() {
                          {&toggleBottomPanelButton, "toggleBottomPanel"},
                          {&bottomDock.getMixerPanel().getSidePaneButton(), "toggleSidePane"},
                          {&timelinePanel.getSidePaneButton(), "toggleSidePane"},
-                         {&statusBar.getTransportButton(), "togglePlayback"}};
+                         {&statusBar.getTransportButton(), "togglePlayback"},
+                         {&aiChatComponent.getTitleBar().newChatButton(), synth::AIChatTitleBar::kNewChatAction},
+                         {&aiChatComponent.getTitleBar().historyButton(), synth::AIChatTitleBar::kHistoryAction},
+                         {&aiChatComponent.getTitleBar().exportButton(), synth::AIChatTitleBar::kExportAction}};
     for (const auto& target : timelinePanel.getShortcutHintTargets())
         hintParts.buttons.push_back(target);
     hintParts.dock = &bottomDock;

@@ -244,10 +244,15 @@ class Ghost final
     : public juce::Component
     , private juce::Timer {
 public:
+    // `look` carries only plain numbers of the window's style (never its callbacks: the window is gone by now);
+    // `pivot` is the screen point a scaled leave shrinks into.
     Ghost(juce::Image picture, juce::Rectangle<int> screenBounds, int styleFlags, juce::Point<int> dir,
-          float startAlpha, bool reduceMotion)
+          float startAlpha, bool reduceMotion, popup_motion::Style look = {}, juce::Point<float> pivot = {})
         : picture_(std::move(picture))
+        , restBounds_(screenBounds)
         , restPos_(screenBounds.getPosition())
+        , look_(std::move(look))
+        , pivot_(pivot)
         , dir_(dir)
         , startAlpha_(startAlpha)
         , reduce_(reduceMotion)
@@ -267,10 +272,10 @@ public:
         setVisible(true);
 
         driver_.start(
-            updater_, popup_motion::durationMs(Phase::Out, reduce_),
+            updater_, popup_motion::durationMs(Phase::Out, reduce_, look_),
             [](float t) { return popup_motion::ease(Phase::Out, t); }, [this](float e) { applyFrame(e); },
             [this] { finish(); });
-        startTimer((int)popup_motion::durationMs(Phase::Out, reduce_) + kWatchdogSlackMs);
+        startTimer((int)popup_motion::durationMs(Phase::Out, reduce_, look_) + kWatchdogSlackMs);
     }
 
     ~Ghost() override { std::erase(liveGhosts(), this); }
@@ -284,9 +289,17 @@ public:
 
 private:
     void applyFrame(float eased) {
-        const auto f = popup_motion::frameAt(Phase::Out, eased, dir_, reduce_);
+        const auto f = popup_motion::frameAt(Phase::Out, eased, dir_, reduce_, look_);
         setAlpha(startAlpha_ * f.alpha);
-        setTopLeftPosition(restPos_ + juce::Point<int>(roundToInt(f.offset.x), roundToInt(f.offset.y)));
+        const auto offset = juce::Point<int>(roundToInt(f.offset.x), roundToInt(f.offset.y));
+        if (std::abs(f.scale - 1.0f) < 1.0e-4f) {
+            setTopLeftPosition(restPos_ + offset);
+            return;
+        }
+        // A scaled leave (a popover that grows out of its opener): the picture shrinks into the pivot.
+        const auto scaled =
+            restBounds_.toFloat().transformedBy(juce::AffineTransform::scale(f.scale, f.scale, pivot_.x, pivot_.y));
+        setBounds(scaled.toNearestInt().translated(offset.x, offset.y));
     }
 
     void finish() {
@@ -303,7 +316,10 @@ private:
     void timerCallback() override { finish(); }
 
     juce::Image picture_;
+    juce::Rectangle<int> restBounds_;
     juce::Point<int> restPos_;
+    popup_motion::Style look_;
+    juce::Point<float> pivot_;
     juce::Point<int> dir_;
     float startAlpha_;
     bool reduce_;
@@ -615,6 +631,28 @@ private:
         const float scale = display != nullptr ? (float)display->scale : 1.0f;
         cache_ = window_->createComponentSnapshot(window_->getLocalBounds(), true, scale);
         cacheBounds_ = bounds;
+        cachePivot_ = scaledLeavePivot(bounds);
+    }
+
+    // The screen point a scaled leave (Style::outEndScale) shrinks into: the style's pivot, which is in the body's
+    // parent space, moved to the screen while the window is still up.
+    juce::Point<float> scaledLeavePivot(juce::Rectangle<int> screenBounds) const {
+        if (!style_.bodyPivot)
+            return screenBounds.getCentre().toFloat();
+        const auto local = style_.bodyPivot();
+        return {(float)screenBounds.getX() + local.x, (float)screenBounds.getY() + local.y};
+    }
+
+    // What the leaving picture needs of the style: plain numbers only, as the window is gone when it plays. Only a
+    // style that scales its body changes the picture's leave; every other window keeps the shared one.
+    popup_motion::Style leavingLook() const {
+        popup_motion::Style look;
+        if (style_.outEndScale < 1.0f) {
+            look.outEndScale = style_.outEndScale;
+            look.outSlidePx = style_.outSlidePx;
+            look.outMs = style_.outMs;
+        }
+        return look;
     }
 
     // `fresh`: the window was just hidden and is still intact. Otherwise it is being deleted and
@@ -643,16 +681,17 @@ private:
         const int flags = window_->getPeer() != nullptr ? window_->getPeer()->getStyleFlags() : 0;
         const auto bounds = cacheBounds_.translated(slideOffset.x, slideOffset.y);
         if (fresh) {
-            new Ghost(cache_, bounds, flags, dir_, startAlpha, prefersReducedMotion()); // self-deleting
+            new Ghost(cache_, bounds, flags, dir_, startAlpha, prefersReducedMotion(), leavingLook(),
+                      cachePivot_); // self-deleting
             return;
         }
         // The window is inside ~Component: its native window is still up while its own members are gone. Opening
         // another native window now makes the OS send activation and z-order messages to that half-destroyed peer
         // (a Windows-only access violation), so the ghost opens one turn later, once the window is fully deleted.
-        juce::MessageManager::callAsync(
-            [picture = cache_, bounds, flags, dir = dir_, startAlpha, reduce = prefersReducedMotion()] {
-                new Ghost(picture, bounds, flags, dir, startAlpha, reduce); // self-deleting
-            });
+        juce::MessageManager::callAsync([picture = cache_, bounds, flags, dir = dir_, startAlpha,
+                                         reduce = prefersReducedMotion(), look = leavingLook(), pivot = cachePivot_] {
+            new Ghost(picture, bounds, flags, dir, startAlpha, reduce, look, pivot); // self-deleting
+        });
     }
 
     juce::Component* window_;
@@ -672,6 +711,7 @@ private:
     std::function<void()> pendingClose_;
     juce::Image cache_;
     juce::Rectangle<int> cacheBounds_;
+    juce::Point<float> cachePivot_;
 };
 
 } // namespace

@@ -269,7 +269,7 @@ TEST_F(AIChatComponentTest, HistoryButtonTooltipCarriesUpsellTextOnlyWhenNotPro)
 
     auto proTooltip = chatComponent.getHistoryButtonTooltipForTesting();
     EXPECT_FALSE(proTooltip.contains("saved on this computer only"));
-    EXPECT_TRUE(proTooltip.contains("View, restore, or clear saved conversations"));
+    EXPECT_TRUE(proTooltip.startsWith("History"));
 
     chatComponent.setAccountService(nullptr);
 }
@@ -603,16 +603,11 @@ TEST_F(AIChatComponentTest, NewChatClearsCloudConversationIdToo) {
     chatComponent.setSize(400, 600);
 
     juce::TextEditor* inputField = nullptr;
-    juce::TextButton* newChatButton = nullptr;
-    for (auto* child : chatComponent.getChildren()) {
+    auto* newChatButton = &chatComponent.getTitleBar().newChatButton();
+    for (auto* child : chatComponent.getChildren())
         if (auto* editor = dynamic_cast<juce::TextEditor*>(child))
             inputField = editor;
-        else if (auto* button = dynamic_cast<juce::TextButton*>(child))
-            if (button->getButtonText() == "New Chat")
-                newChatButton = button;
-    }
     ASSERT_NE(inputField, nullptr);
-    ASSERT_NE(newChatButton, nullptr);
 
     inputField->setText("hello");
     chatComponent.triggerSend();

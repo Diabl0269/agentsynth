@@ -20,12 +20,17 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
+class ShortcutManager;
+
 namespace synth::ui {
 class PaneKeys;
-}
+class IconButton;
+class PopoverSlot;
+} // namespace synth::ui
 
 namespace synth {
 
+class AIChatTitleBar;
 class SpinnerDot;
 
 /**
@@ -64,6 +69,15 @@ public:
     // Escape cancels an in-flight request. Reached by bubbling: while waiting, the read-only
     // inputField holds focus and does not consume Escape, so the press walks up to us.
     bool keyPressed(const juce::KeyPress& key) override;
+
+    // The title bar and its three keys (New chat, History, Export chat: ShortcutCategory::AIChat). The keys act while
+    // keyboard focus is anywhere in this panel; MainComponent hands over its manager so rebinding reaches the tooltips.
+    void setShortcutManager(ShortcutManager* shortcuts);
+    AIChatTitleBar& getTitleBar() { return *titleBar; }
+    // Starts a new conversation (the New chat button and its key).
+    void startNewChat();
+    // Runs the title-bar action `key` is bound to. False when it is none of them.
+    bool handleTitleBarShortcut(const juce::KeyPress& key);
 
     void refreshModels();
     void sendButtonClicked();
@@ -286,14 +300,14 @@ public:
 
     // Testing hooks for Export chat: the button, the document it would write, and writing it to `file` without a
     // dialog.
-    juce::TextButton& getExportButtonForTesting() { return exportButton; }
+    synth::ui::IconButton& getExportButtonForTesting();
     juce::var buildChatExportForTesting() const { return buildChatExport(); }
     bool writeChatExportForTesting(const juce::File& file) const { return writeChatExport(file); }
 
     // Testing hook: historyButton's tooltip, which carries the upsell strip's explanatory text
     // whenever !isProPlan(snapshot) — see updateUpsellStrip()'s doc comment. Not const: JUCE's
     // Button::getTooltip() (via SettableTooltipClient) isn't a const member function.
-    juce::String getHistoryButtonTooltipForTesting() { return historyButton.getTooltip(); }
+    juce::String getHistoryButtonTooltipForTesting();
 
     // Testing hook: the "Clear my history" confirmation-menu-item handler, exposed synchronously.
     void simulateClearHistoryConfirmed() { performClearHistory(); }
@@ -402,9 +416,11 @@ private:
     juce::TextButton sendButton;
     bool projectLoading_ = false;  // set while a project opens; Send stays disabled
     juce::TextButton cancelButton; // Visible ONLY while waiting
-    juce::TextButton newChatButton;
-    juce::TextButton historyButton; // opens the history list/restore/clear popup
-    juce::TextButton exportButton;  // saves the conversation as a JSON file (AIChatComponentExport.cpp)
+    // The title bar: New chat, History (opens the history list) and Export chat (saves the conversation as a JSON
+    // file, AIChatComponentExport.cpp), wired in AIChatComponentTitleBar.cpp.
+    std::unique_ptr<AIChatTitleBar> titleBar;
+    // The history list while it is open; the History button stays lit for as long as it is.
+    std::unique_ptr<synth::ui::PopoverSlot> historySlot_;
     juce::ComboBox modelPicker;
 
     // Privacy disclosure: visible only while the active provider is hosted (RemoteProvider).
@@ -580,7 +596,7 @@ private:
     juce::var buildChatExport() const;
     bool writeChatExport(const juce::File& file) const;
     void exportChatClicked();
-    void setUpExportButton();
+    void setUpTitleBar();
     // Export is disabled, with a tooltip saying why, while the conversation has no message.
     void updateExportButton();
 

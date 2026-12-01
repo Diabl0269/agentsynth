@@ -39,6 +39,18 @@ private:
 
 ModMatrixPicker* asPicker(juce::Component& c) { return dynamic_cast<ModMatrixPicker*>(&c); }
 
+// Runs `onClosed` when the last reference goes: the picker holds one in its properties, so it fires as the popover
+// content is deleted, which every way of closing ends in.
+struct ClosedSentinel : juce::ReferenceCountedObject {
+    explicit ClosedSentinel(std::function<void()> callback)
+        : onClosed(std::move(callback)) {}
+    ~ClosedSentinel() override {
+        if (onClosed)
+            onClosed();
+    }
+    std::function<void()> onClosed;
+};
+
 } // namespace
 
 std::unique_ptr<juce::Component> makePicker(const std::vector<Entry>& entries, Hooks hooks) {
@@ -83,6 +95,8 @@ std::unique_ptr<juce::Component> makePicker(const std::vector<Entry>& entries, H
         });
     });
     picker->setFooter(std::move(strip), kFooterHeight);
+    if (hooks.onClosed)
+        picker->getProperties().set("closedSentinel", juce::var(new ClosedSentinel(hooks.onClosed)));
     return picker;
 }
 

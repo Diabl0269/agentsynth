@@ -20,6 +20,7 @@ struct Entry {
 struct Hooks {
     std::function<void(const juce::String& id)> onOpen; // a row was chosen (click or Return)
     std::function<void()> onClear;                      // the "Clear my history" button was pressed
+    std::function<void()> onClosed;                     // the list is gone, however it closed (Esc, outside, a pick)
 };
 
 /** The list popover's content, ready for launchPopover. `onClear` runs after the list has closed. */

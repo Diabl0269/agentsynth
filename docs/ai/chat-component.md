@@ -16,6 +16,7 @@ The class is split by concern across that directory:
 | `AIChatComponentSending.cpp` | Routing a request, reading its answer, previewing the plan once |
 | `AIChatComponentProvider.cpp` | Model and provider selection |
 | `AIChatComponentHistory.cpp` | Local and cloud conversation history, the upsell and downgrade strips |
+| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, New chat, History, Export chat) and the panel's wiring of it |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -301,9 +302,23 @@ chrome follows by position). The input box, Send, Cancel, New Chat, History, Exp
 carry a screen-reader name and a tooltip, checked by the `AIChat` surface of the accessibility
 coverage test ([`docs/development/accessibility.md`](../development/accessibility.md)).
 
+## The title bar
+
+`AIChatTitleBar` is 38 px tall and sits at the top of the panel, with `kChromeGap` (8 px) between it and the message list
+(a layout test keeps the list's top at least that far below the bar). Left: the Synthy mark (32 px, the transparent logo
+copies in `assets/brand/`, picked by pixel scale) and the name in semibold 13.5 px. Right: three icon-only `IconButton`s
+(28 px, 14 px glyphs: Plus, Clock, Export): New chat, History and Export chat, each named, Tab-reachable (Left and Right
+step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is an empty
+slot (`usageSlotBounds()`) kept for the usage widget.
+
+The keys are rebindable `ShortcutManager` actions (`aiNewChat`, `aiHistory`, `aiExportChat`, see
+[shortcuts.md](../control/shortcuts-ai-panel.md)) handled by the panel while it has focus. History opens its list as a
+popover under the History button, never over it; the button stays lit while the list is open and the list grows out of
+the button and shrinks back into it on every close (Esc, a click outside, picking a chat, a click on the button).
+
 ## Exporting a chat
 
-**Export chat** sits in the top row beside New Chat and History. It opens a save dialog (default name
+**Export chat** is the third icon in the title bar, after New chat and History. It opens a save dialog (default name
 `agent-synth-chat-<yyyy-mm-dd-hhmm>.json`) and writes the open conversation as a JSON file you can inspect or attach to
 a bug report. It is a Tab stop with the accent focus ring, named "Export chat", and disabled, with a tooltip saying to send
 a message first, while the conversation has no message.

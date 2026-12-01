@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatTitleBar.h"
 
 namespace synth {
 
@@ -7,9 +8,6 @@ namespace synth {
 // file it writes (docs/ai/chat-component.md).
 
 namespace {
-
-const char* const kExportTooltip = "Save this conversation as a JSON file you can inspect or attach to a bug report";
-const char* const kExportEmptyTooltip = "Nothing to export yet: send a message first";
 
 juce::String exportFileName() {
     return "agent-synth-chat-" + juce::Time::getCurrentTime().formatted("%Y-%m-%d-%H%M") + ".json";
@@ -171,7 +169,7 @@ bool AIChatComponent::writeChatExport(const juce::File& file) const {
 }
 
 void AIChatComponent::exportChatClicked() {
-    if (!exportButton.isEnabled())
+    if (!titleBar->exportButton().isEnabled())
         return;
     const auto start =
         juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(exportFileName());
@@ -198,19 +196,10 @@ void AIChatComponent::exportChatClicked() {
         });
 }
 
-void AIChatComponent::setUpExportButton() {
-    addAndMakeVisible(exportButton);
-    exportButton.setButtonText("Export chat");
-    exportButton.setTitle("Export chat");
-    exportButton.onClick = [this]() { exportChatClicked(); };
-    updateExportButton();
-}
-
 void AIChatComponent::updateExportButton() {
     const bool hasTurns = std::any_of(messages.begin(), messages.end(),
                                       [](const MessageData& message) { return message.role == "user"; });
-    exportButton.setEnabled(hasTurns);
-    exportButton.setTooltip(hasTurns ? kExportTooltip : kExportEmptyTooltip);
+    titleBar->setExportEnabled(hasTurns);
 }
 
 } // namespace synth

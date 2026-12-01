@@ -633,6 +633,16 @@ void ShortcutManager::addSamplerMapDefaultBindings() {
     bindings["samplerMapPlaySelected"] = juce::KeyPress('p', juce::ModifierKeys::noModifiers, 0);
 }
 
+// The AI panel's title-bar keys, read while keyboard focus is anywhere in the panel (message box included). Opt+Cmd
+// on the Mac; off the Mac Cmd is Ctrl, so N and Y become Ctrl+Alt+N and Ctrl+Alt+Y and Export takes X, because
+// Ctrl+Alt+E is the timeline's plugin-window key and the mixer's EQ toggle there.
+void ShortcutManager::addAIChatDefaultBindings() {
+    const auto optCmd = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
+    bindings["aiNewChat"] = juce::KeyPress('n', optCmd, 0);
+    bindings["aiHistory"] = juce::KeyPress('y', optCmd, 0);
+    bindings["aiExportChat"] = juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 'e' : 'x', optCmd, 0);
+}
+
 void ShortcutManager::addLayoutEditorDefaultBindings() {
     bindings["layoutEditorToggleShown"] = juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys::noModifiers, 0);
     bindings["layoutEditorMoveUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0);

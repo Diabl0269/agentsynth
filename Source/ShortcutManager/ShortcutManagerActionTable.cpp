@@ -126,6 +126,13 @@ void spliceSamplerMapRow(std::vector<Entry>& rows) {
     rows.push_back(Entry{"samplerMapPlaySelected", ShortcutCategory::SamplerMap});
 }
 
+// AI Panel -- keys read only while keyboard focus is inside the AI panel (AIChatComponent); last section.
+template <class Entry>
+void appendAIChatRows(std::vector<Entry>& rows) {
+    for (const char* id : {"aiNewChat", "aiHistory", "aiExportChat"})
+        rows.push_back(Entry{id, ShortcutCategory::AIChat});
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
     spliceCommandPaletteRow(rows);
@@ -137,6 +144,7 @@ void spliceRows(std::vector<Entry>& rows) {
     appendEqRows(rows);
     spliceTrackHeaderRow(rows);
     spliceSamplerMapRow(rows);
+    appendAIChatRows(rows);
 }
 
 } // namespace
