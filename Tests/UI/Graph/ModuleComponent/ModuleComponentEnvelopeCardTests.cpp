@@ -115,7 +115,11 @@ TEST_F(ModuleComponentTest, AdsrEnvelopeCurveModelMatchesDefaultParams) {
     EXPECT_DOUBLE_EQ(model.getNode(0).x, 0.0);
     EXPECT_FLOAT_EQ(model.getNode(0).y, 0.0f);
     EXPECT_NEAR(model.segmentDuration(0), 0.001, 1e-6) << "attack default";
-    EXPECT_NEAR(model.segmentDuration(1), 0.0, 1e-6) << "hold default";
+    EXPECT_EQ(dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&processor, "hold"))->get(), 0.0f)
+        << "hold default";
+    EXPECT_GT(model.segmentDuration(1), 0.0)
+        << "a zero hold is drawn at a small share of the axis, wide enough to grab";
+    EXPECT_LT(model.segmentDuration(1), 0.05);
     EXPECT_NEAR(model.segmentDuration(2), 1.0, 1e-6) << "decay default";
     EXPECT_NEAR(model.segmentDuration(3), 0.015, 1e-6) << "release default";
     EXPECT_FLOAT_EQ(model.getNode(3).y, 1.0f) << "sustain default";
