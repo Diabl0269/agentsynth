@@ -98,6 +98,16 @@ public:
     std::function<void(int)> onRowAction;
     /** How a picker that is not inside a CallOutBox closes (Escape, a pick); a CallOutBox closes itself. */
     std::function<void()> onDismissRequested;
+    /** A row's own menu was asked for: a right-click on it (`anchor` empty: open at the pointer) or Shift+F10 on the
+     *  highlighted row (`anchor` is the row's area on screen). The list stays open; a right-click never picks. */
+    std::function<void(int id, const std::optional<juce::Rectangle<int>>& anchor)> onRowMenu;
+    /** F2 on the highlighted row; the list stays open. */
+    std::function<void(int id)> onRowRename;
+
+    /** Puts a text field over row `id`, holding `text` selected: Return hands the typed text to `onCommit` and removes
+     *  the field, Escape or leaving it removes it. False when no listed row has that id. */
+    bool beginRowEdit(int id, const juce::String& text, std::function<void(const juce::String&)> onCommit);
+    bool isRowEditOpen() const noexcept { return rowEditor_ != nullptr; }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -175,6 +185,11 @@ public:
     /** The nth visible item's action button component, while its row has one in view (else null). */
     juce::Component* getVisibleItemActionButtonForTest(int index) const;
     int getHeightForTest() const noexcept { return getHeight(); }
+    /** The inline rename field while one is open (else null), and the commit or cancel its keys end with. */
+    juce::TextEditor* getRowEditorForTest() noexcept { return rowEditor_.get(); }
+    void finishRowEditForTest(bool commit) { finishRowEdit(commit); }
+    /** Asks for the nth visible item's menu as a right-click on it would. */
+    void rightClickVisibleItemForTest(int index);
     juce::TextEditor& getSearchEditorForTest() noexcept;
     /** The column the rows live in, and whether any row is still fading in or out of the filter. */
     juce::Component& getRowColumnForTest() noexcept { return rowColumn_; }
@@ -229,6 +244,10 @@ private:
     void chooseEntry(int entryIndex);
     void chooseHighlighted();
     void pressAction(int entryIndex);
+    // ModMatrixPickerCreate.cpp: a row's menu and inline rename.
+    void requestRowMenu(int entryIndex, const std::optional<juce::Rectangle<int>>& anchor);
+    bool handleRowKey(const juce::KeyPress& key);
+    void finishRowEdit(bool commit);
     bool selectAction(bool on);
     void buildEntries();
     void applySourceRows();
@@ -248,6 +267,9 @@ private:
     juce::Component rowColumn_;
     FadeVisibility listFade_{&rowColumn_};
     int listSlideX_ = 0; // where the fading-in list started, px from its place (see reloadRows)
+    std::unique_ptr<juce::TextEditor> rowEditor_; // the inline rename field, over a row of rowColumn_
+    std::unique_ptr<FadeVisibility> rowEditFade_;
+    std::function<void(const juce::String&)> rowEditCommit_;
     std::unique_ptr<juce::Component> footer_;
     int footerHeight_ = 0;
     std::vector<std::unique_ptr<Row>> pool_; // bound and free row components; each owns its fade

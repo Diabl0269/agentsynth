@@ -106,6 +106,10 @@ int AIChatComponent::takeDurationMarker(juce::String& content) {
 }
 
 juce::String AIChatComponent::deriveConversationTitle() const {
+    // A name already chosen stands: the person's own, or the plan's title once a song exists. Only an unnamed chat
+    // takes its title from the first request.
+    if (currentTitle.isNotEmpty())
+        return currentTitle;
     static constexpr int kMaxTitleLength = 60;
     for (const auto& m : messages) {
         if (m.role == "user" && m.text.isNotEmpty()) {
@@ -134,6 +138,10 @@ void AIChatComponent::saveCurrentConversationLocally() {
     conversation.createdAt = currentLocalConversationCreatedAt;
     conversation.updatedAt = juce::Time::getCurrentTime().toISO8601(true);
     conversation.title = deriveConversationTitle();
+    conversation.titleSource = currentTitleSource;
+    conversation.pinned = currentPinned;
+    conversation.projectName = savedProjectName;
+    conversation.projectPath = savedProjectPath;
 
     for (const auto& m : messages) {
         if (m.role != "user" && m.role != "assistant")
@@ -237,13 +245,16 @@ std::vector<chat_history::Entry> historyEntriesFor(const std::vector<LocalConver
     std::vector<chat_history::Entry> entries;
     entries.reserve(list.size());
     for (const auto& summary : list)
-        entries.push_back({summary.id, summary.title, formatReadableDate(summary.updatedAt)});
+        entries.push_back(
+            {summary.id, summary.title, formatReadableDate(summary.updatedAt), summary.projectName, summary.pinned});
     return entries;
 }
 
 } // namespace
 
 void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
+    if (isCloud)
+        LocalHistoryStore::applyOverlay(list, LocalHistoryStore::loadOverlay(resolveLocalHistoryDirectory()));
     lastHistoryPopupShown = true;
     lastHistoryPopupWasCloud = isCloud;
     lastHistoryList = list;
@@ -260,6 +271,18 @@ void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> lis
     hooks.onClear = [safeThis] {
         if (auto* self = safeThis.getComponent())
             self->confirmAndClearHistory();
+    };
+    hooks.onRename = [safeThis](const juce::String& id, const juce::String& title) {
+        if (auto* self = safeThis.getComponent())
+            self->renameHistoryConversation(id, title);
+    };
+    hooks.onPin = [safeThis](const juce::String& id, bool pinned) {
+        if (auto* self = safeThis.getComponent())
+            self->pinHistoryConversation(id, pinned);
+    };
+    hooks.onDeleteOne = [safeThis](const juce::String& id) {
+        if (auto* self = safeThis.getComponent())
+            self->deleteHistoryConversation(id);
     };
 
     // Real UI is skipped under test (see didShowHistoryPopupForTesting()'s doc comment): a window needs a display,
@@ -281,6 +304,8 @@ void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> lis
 void AIChatComponent::refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
     if (openHistoryPicker == nullptr)
         return; // closed while the answer was on its way: the cache is already updated for the next click
+    if (isCloud)
+        LocalHistoryStore::applyOverlay(list, LocalHistoryStore::loadOverlay(resolveLocalHistoryDirectory()));
     lastHistoryPopupWasCloud = isCloud;
     lastHistoryList = list;
     chat_history::setEntries(*openHistoryPicker, historyEntriesFor(list));
@@ -316,6 +341,9 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
             self->currentLocalConversationCreatedAt = conversation.createdAt.isNotEmpty()
                                                           ? conversation.createdAt
                                                           : juce::Time::getCurrentTime().toISO8601(true);
+            self->adoptConversationMetadata(conversation);
+            if (isCloud) // a cloud chat's own name and pin live in the local overlay
+                self->adoptCloudOverlay(id);
             if (isCloud)
                 self->aiService.setConversationId(id);
 
@@ -355,6 +383,8 @@ void AIChatComponent::performClearHistory() {
         return;
     hasCachedCloudHistory = false;
     cachedCloudHistory.clear();
+    if (pro)
+        LocalHistoryStore::clearOverlay(resolveLocalHistoryDirectory());
     source->deleteAll([](bool, int) {});
 }
 

@@ -261,6 +261,7 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     activeRequestId = {};
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     cancelRequest();
+    noteSongPlanTitle(outcome.reply.plan.title);
     auto session = std::make_shared<SongSession>();
     session->requestText = text;
     session->adoptPlan(outcome.reply, true);
@@ -430,9 +431,11 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         data.planSkippedCount = outcome.edit.skippedCount;
         for (const auto& note : outcome.done.notes)
             data.planNotes.add(note);
-        saveCurrentConversationLocally();
+        // The host names an unnamed project from the title first, so the project recorded below is the one it now has.
         if (onSongBuilt)
             onSongBuilt(session->reply.plan.title);
+        noteSongBuilt(session->reply.plan.title);
+        saveCurrentConversationLocally();
         break;
     }
     case Kind::quotaExceeded:

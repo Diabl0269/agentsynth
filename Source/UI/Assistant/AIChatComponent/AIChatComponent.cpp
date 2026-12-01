@@ -111,23 +111,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     addAndMakeVisible(newChatButton);
     newChatButton.setButtonText("New Chat");
     newChatButton.setTooltip("Start a new conversation (clears history)");
-    newChatButton.onClick = [this]() {
-        aiService.clearHistory();
-        messages.clear();
-        firstBuiltMessage_ = 0;
-        transcript.clear();
-        // A fresh conversation gets a fresh local-history id — the outgoing conversation's file is
-        // left alone (its own save() already captured everything up to this point).
-        currentLocalConversationId.clear();
-        currentLocalConversationCreatedAt.clear();
-        // Also clear the CLOUD conversation id (mirrors the same clear sendButtonClicked() does on
-        // a Pro-to-Free downgrade): without this, a Pro user's next message after New Chat would
-        // still carry the OLD x-conversation-id, so the server would append the "new" chat's turns
-        // onto the previous cloud thread while a separate fresh file starts locally — local and
-        // cloud silently diverging. The server mints a fresh id on the next response either way.
-        aiService.setConversationId({});
-        updateChatDisplay();
-    };
+    newChatButton.onClick = [this]() { startNewChat(); };
 
     setUpExportButton();
 
