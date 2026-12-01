@@ -891,6 +891,9 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyFooter.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneView.h
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp
     Source/UI/Graph/CardBody/CardBodyLayoutWalk.h
@@ -971,6 +974,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h
     Source/UI/Graph/ModuleComponent/ModuleComponentLayoutEditor.cpp

@@ -177,6 +177,16 @@ std::optional<juce::Point<int>> CardBodyPlan::atIn(int item, int section) const 
     return std::nullopt;
 }
 
+std::optional<juce::Point<int>> CardBodyPlan::nudgeIn(int item, int section) const {
+    const auto& planned = items[(size_t)item];
+    if (planned.section == section)
+        return planned.nudge;
+    for (const auto& placement : planned.alsoIn)
+        if (placement.section == section)
+            return placement.nudge;
+    return std::nullopt;
+}
+
 bool CardBodyPlan::isTabbed(int item) const {
     if (item < 0 || item >= (int)items.size())
         return false;
