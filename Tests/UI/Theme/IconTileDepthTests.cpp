@@ -222,6 +222,23 @@ TEST_F(ToolbarButtonTest, RichChipIsLitWithARingAHighlightAndAShadow) {
     }
 }
 
+// Regression test for FRO2498: a lit chip at Rich kept the top highlight, a thin white line across its solid fill.
+TEST_F(ToolbarButtonTest, ALitRichChipHasNoTopHighlightOnItsFill) {
+    for (const auto& base : synth::theme::builtInThemes()) {
+        useTheme(themeAt(base, DepthLevel::Rich));
+        auto& b = make(Icon::ActionNew, ToolbarGroup::File, "New");
+        b.setToggleState(true, juce::dontSendNotification);
+        const auto img = render(b);
+        const auto chip = synth::theme::toolbarChipBounds(b);
+        // Clear of the glyph (it starts 2.5 px down) and of the corner: the highlight's row against the fill under it.
+        const int x = (int)chip.getX() + 9, y = (int)chip.getY() + 1;
+        EXPECT_TRUE(near(img.getPixelAt(x, y), img.getPixelAt(x, y + 1), 4))
+            << base.id << ": the row under the chip's top edge is " << img.getPixelAt(x, y).toDisplayString(true)
+            << ", the fill " << img.getPixelAt(x, y + 1).toDisplayString(true);
+        buttons_.clear();
+    }
+}
+
 TEST_F(ToolbarButtonTest, AnActiveToolGlowsBrighterThanSoftAtRich) {
     for (const auto& base : synth::theme::builtInThemes()) {
         if (!base.isDark)

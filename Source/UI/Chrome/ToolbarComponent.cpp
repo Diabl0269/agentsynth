@@ -186,9 +186,15 @@ void ToolbarComponent::paintOverChildren(juce::Graphics& g) {
         return;
     }
     // The ring goes in the margin around the button, not on top of it: the buttons are siblings that
-    // paint above this strip, so anything drawn inside their bounds would be covered.
+    // paint above this strip, so anything drawn inside their bounds would be covered. A button spans the strip's full
+    // height, so above and below it the ring stays inside the strip: drawn past it, its top and bottom were clipped off
+    // and only the two sides showed.
     constexpr int kRingOutset = 2;
-    const auto area = buttons_[(size_t)slot]->getBounds().translated(-getX(), -getY()).expanded(kRingOutset);
+    const auto area = buttons_[(size_t)slot]
+                          ->getBounds()
+                          .translated(-getX(), -getY())
+                          .expanded(kRingOutset)
+                          .getIntersection(getLocalBounds());
     synth::ui::paintFocusRing(g, area.toFloat(), *this, 4.0f);
 }
 
