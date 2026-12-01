@@ -4,6 +4,7 @@
 #include "../../../AI/AIIntegrationService/PlanFakeHost.h"
 #include "../../../SoundPacks/SoundPackTestKit.h"
 #include "../../../TestWait.h"
+#include "../../Settings/AccountTestFixture.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
@@ -479,4 +480,44 @@ TEST_F(AIChatComponentTest, AFollowUpTypedAfterABuiltSongIsAnEditRequestAndTheHi
     for (const auto& route : rig.provider->routes)
         EXPECT_NE(route, juce::String("/v1/song/plan")) << "a follow-up never plans a new song";
     EXPECT_TRUE(rig.chat->getInputHintForTesting().startsWith("Ask for a sound")) << "the invitation ends";
+}
+
+namespace {
+// A signed-out account service with a stored token that a silent sign-in can use.
+std::unique_ptr<synth::AccountService> signedOutService(account_test::FakeAccountServer& server) {
+    auto store = std::make_unique<synth::InMemoryTokenStore>();
+    return std::make_unique<synth::AccountService>("http://mock-host:8787", server.performer(), std::move(store));
+}
+} // namespace
+
+// Regression test for FRO2504: a signed-out song request called the backend and showed a raw auth error.
+TEST_F(AIChatComponentTest, ASignedOutSongRequestAsksToSignInWithoutCallingTheBackend) {
+    account_test::FakeAccountServer server;
+    auto account = signedOutService(server);
+    SongRig rig;
+    rig.chat->setAccountService(account.get());
+    rig.send("make me a dark drum and bass song");
+    EXPECT_TRUE(rig.provider->routes.empty()) << "no backend call while signed out";
+    EXPECT_TRUE(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1).startsWith("Sign in"));
+    EXPECT_EQ(rig.planCard(), nullptr);
+}
+
+TEST_F(AIChatComponentTest, SigningInLetsTheSameSongRequestGoOn) {
+    account_test::FakeAccountServer server;
+    auto account = signedOutService(server);
+    SongRig rig;
+    rig.chat->setAccountService(account.get());
+    rig.send("make me a dark drum and bass song");
+    ASSERT_TRUE(rig.provider->routes.empty());
+
+    auto store = std::make_unique<synth::InMemoryTokenStore>();
+    store->save("stored-refresh-token");
+    auto signedIn =
+        std::make_unique<synth::AccountService>("http://mock-host:8787", server.performer(), std::move(store));
+    rig.chat->setAccountService(signedIn.get());
+    signedIn->attemptSilentSignIn();
+    synth::test::waitUntil([&] { return rig.planCard() != nullptr; });
+    EXPECT_NE(rig.planCard(), nullptr) << "the card proceeds after sign-in";
+    EXPECT_FALSE(rig.provider->routes.empty());
+    rig.chat->setAccountService(nullptr);
 }

@@ -141,7 +141,7 @@ no-op, which is why every `MainComponent`-constructing test runs at its normal s
 Settings > Account (`Source/UI/Settings/AccountSettingsTab`), next to the AI tab; it exists only when the
 window was given an `AccountService`. Signed out it shows one line and a Sign in button (the same
 `launchSignInDialog` the AI panel's row uses). Signed in it shows the email, the plan line
-(`PlanBadge::formatText`, "Pro · 42 of 500 requests this month"), "Renews <date>" or, once the
+(`PlanBadge::formatText`, "Pro · 458 of 500 left this month"), "Renews <date>" or, once the
 subscription is set to stop, "Ends <date>" (`PlanBadge::formatPeriodLine`, from the snapshot's
 `periodEndIso` / `cancelAtPeriodEnd`), Sign out, and:
 
@@ -231,11 +231,15 @@ instead of the flat error bubble every other kind gets:
   reflected without restarting the app.
 
 **`PlanBadge`** (`Source/UI/Assistant/PlanBadge.h/.cpp`) is a small usage indicator in the same
-bottom-chrome stack as `AccountRow` and the model picker, showing `"Free - 240 / 1000 this month"`
-or `"Pro - 1,203 / 10,000 this month"`. It follows `AccountRow`'s exact zero-height-when-absent
+bottom-chrome stack as `AccountRow` and the model picker, showing `"Free - 760 of 1000 left this month"`
+or `"Pro - 8,797 of 10,000 left this month"`. It follows `AccountRow`'s exact zero-height-when-absent
 contract (`setAccountService()`, `refresh()`, `getPreferredHeight()`): invisible and contributing
 nothing to layout until an `AccountService` is attached *and* has a known entitlement
 (`AccountSnapshot::entitlementKnown`).
+
+Every surface that shows the usage count reads one model, `UsageSummary` (`Source/AI/UsageSummary.h`): always how many
+are left of the monthly limit. The badge, the Account tab and the song plan card's Build tooltip take their numbers and
+words from it, so they cannot disagree (the `UsageSurfaces` tests hold one snapshot to all three).
 
 `entitlementKnown` is false until the first successful fetch, and a fetch failure is non-fatal — it
 mirrors how a failed `fetchMe()` leaves `email` empty rather than failing sign-in — so callers must

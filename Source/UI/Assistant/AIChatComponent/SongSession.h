@@ -2,6 +2,7 @@
 
 #include "AI/AIProvider.h"
 #include "AI/SongSteps/SongSteps.h"
+#include "AI/UsageSummary.h"
 #include <juce_core/juce_core.h>
 
 namespace synth {
@@ -18,9 +19,9 @@ struct SongSession {
     int detailIndex = 1;         // 0 light, 1 full, 2 rich
     Phase phase = Phase::ready;
 
-    juce::String notice; // one line under the buttons: the plan timed out, a re-plan failed
-    int usesLeft = -1;   // -1 when the account is unknown
-    int usesLimit = -1;
+    juce::String notice;        // one line under the buttons: the plan timed out, a re-plan failed
+    bool noticeIsError = false; // the notice is a failure: it goes when the account signs in or out
+    UsageSummary usage;         // the account's use count, refreshed from the account each time the card is drawn
 
     songsteps::BuildModel model;
     bool listOpen = false;

@@ -290,7 +290,7 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     setTitle("Song plan");
 
     for (auto* l : {&titleLabel, &metaLabel, &keyLabel, &melodyLabel, &sectionsLabel, &specialLabel, &noticeLabel,
-                    &usesLabel, &detailsLabel, &lengthLabel, &detailLabel})
+                    &detailsLabel, &lengthLabel, &detailLabel})
         addAndMakeVisible(*l);
     addChildComponent(soundsLabel);
     addChildComponent(soundsProgress);
@@ -310,7 +310,6 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     styleLabel(melodyLabel, 12.0f, false);
     styleLabel(specialLabel, 12.0f, false);
     styleLabel(noticeLabel, 12.0f, false);
-    styleLabel(usesLabel, 11.0f, false);
     styleLabel(detailsLabel, 12.0f, false);
     styleLabel(lengthLabel, 12.0f, false, false);
     styleLabel(detailLabel, 12.0f, false, false);
@@ -374,7 +373,7 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
 
     controlsFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{
         strip.get(), &sectionsLabel, chips.get(), &specialLabel, &lengthLabel, lengthChoice.get(), &detailLabel,
-        detailChoice.get(), &buildButton, &usesLabel, &cancelLink, &detailsLink});
+        detailChoice.get(), &buildButton, &cancelLink, &detailsLink});
     controlsFade_->onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
     noticeFade_.onFrame = [this] { layoutChanged(); };
@@ -420,6 +419,12 @@ juce::String SongPlanCard::detailsText() const {
     if (plan.laneCount > 0)
         lines.add(juce::String(plan.laneCount) + (plan.laneCount == 1 ? " automation lane" : " automation lanes"));
     return lines.joinIntoString("\n");
+}
+
+// The sentence the Build tooltips end with: how many uses the account has left, from the same model the pane's badge
+// shows. Empty until the account's usage is known (signed out, or not fetched yet).
+juce::String SongPlanCard::usageTail() const {
+    return session.usage.known ? ". You have " + session.usage.sentence() + "." : juce::String();
 }
 
 juce::String SongPlanCard::sectionsTooltipForTesting() const { return strip->getTooltip(); }
@@ -474,12 +479,8 @@ void SongPlanCard::refresh() {
     const int units = session.reply.units;
     buildButton.setButtonText("Build song" + dot() + usesText(units));
     buildButton.setTitle("Build song, " + usesText(units));
-    buildButton.setTooltip("Spend " + usesText(units) + " to build this song step by step");
+    buildButton.setTooltip("Spend " + usesText(units) + " to build this song step by step" + usageTail());
     refreshOffer();
-    usesLabel.setText(session.usesLeft >= 0 && session.usesLimit > 0
-                          ? juce::String(session.usesLeft) + " of " + juce::String(session.usesLimit) + " left"
-                          : juce::String(),
-                      juce::dontSendNotification);
     applyPhase();
     layoutChanged();
 }
@@ -613,14 +614,6 @@ int SongPlanCard::layoutFor(int width, bool apply) {
             continueLink.setBounds(kPadding, by, continueLink.getIdealWidth(), kLinkHeight);
         by += linkNow;
         block += linkNow;
-    }
-    {
-        // The uses line takes room only when it says something (a plan with no monthly limit has none).
-        const int usesHeight = usesLabel.getText().isEmpty() ? 0 : kLinkHeight + kGap;
-        if (apply)
-            usesLabel.setBounds(kPadding, by, inner, usesHeight > 0 ? kLinkHeight : 0);
-        by += usesHeight;
-        block += usesHeight;
     }
     stack(detailsLink, synth::ui::kFoldSectionHeaderHeight);
     const int detailsFull = wrapped(detailsLabel.getFont(), detailsLabel.getText(), inner);

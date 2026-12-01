@@ -267,6 +267,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
         aiService.setAuthRefresher({});
     }
     accountServicePtr = service;
+    lastAuthState_ = service != nullptr ? service->getSnapshot().state : AccountState::SignedOut;
     accountRow.setAccountService(service);
     planBadge.setAccountService(service);
     updateUpsellStrip();
@@ -284,6 +285,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
         if (auto* self = safeThis.getComponent()) {
             self->accountRow.refresh();
             self->planBadge.refresh();
+            self->accountChanged();
             self->updateUpsellStrip();
             // NOT self->updateDowngradeStrip() here — the date it renders is only ever learned
             // from an explicit History-button click (see lastDeletionScheduledAt's doc comment),

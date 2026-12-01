@@ -615,6 +615,16 @@ private:
     juce::String inputHint() const;
     void refreshInputHint();
     void refreshUsesLeft(SongSession& session) const;
+    // The account changed (the state listener): ready plan cards re-read the use count, and on a sign-in or sign-out
+    // their failure notices go, so the same card can be tried again. A signed-out song request waiting for a sign-in
+    // starts once the account is signed in.
+    void accountChanged();
+    // A song request typed while signed out on a hosted provider: asks to sign in instead of calling the backend, and
+    // keeps the request.
+    bool askToSignInForSong(const juce::String& text);
+    void resumeSongAfterSignIn();
+    AccountState lastAuthState_ = AccountState::SignedOut;
+    juce::String signInPendingText_; // the song request that waits for a sign-in; its two bubbles end the chat
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
     int songBuildIndex = -1;

@@ -1,10 +1,12 @@
 #include "PlanBadge.h"
+#include "AI/UsageSummary.h"
 #include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
 
 PlanBadge::PlanBadge() {
     addAndMakeVisible(textLabel); // the badge itself is what shows and hides
+    textLabel.setComponentID("planBadgeText");
     textLabel.setJustificationType(juce::Justification::centredLeft);
     textLabel.setMinimumHorizontalScale(1.0f);
     textLabel.setFont(juce::Font(12.0f));
@@ -70,16 +72,15 @@ void PlanBadge::updateFromSnapshot(const AccountSnapshot& snapshot) {
         parent->resized();
 }
 
-juce::String PlanBadge::formatText(const AccountSnapshot& snapshot, bool spelledOut) {
+juce::String PlanBadge::formatText(const AccountSnapshot& snapshot) {
     if (snapshot.state != AccountState::SignedIn || !snapshot.entitlementKnown)
         return {};
 
     const juce::String planLabel = isProPlan(snapshot) ? "Pro" : "Free";
-    const juce::String used(snapshot.requestsUsed);
-    const juce::String limit(snapshot.monthlyRequestLimit);
-    const juce::String usage =
-        spelledOut ? used + " of " + limit + " requests this month" : used + " / " + limit + " this month";
-    return planLabel + juce::String::fromUTF8(" \xc2\xb7 ") + usage;
+    const auto usage = UsageSummary::of(snapshot);
+    if (!usage.known)
+        return planLabel;
+    return planLabel + juce::String::fromUTF8(" \xc2\xb7 ") + usage.sentence();
 }
 
 juce::String PlanBadge::formatPeriodLine(const AccountSnapshot& snapshot) {
