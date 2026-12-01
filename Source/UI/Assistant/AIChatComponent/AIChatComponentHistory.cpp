@@ -172,8 +172,8 @@ AIChatComponent::resolveCloudHistorySource(std::unique_ptr<ConversationHistorySo
 void AIChatComponent::historyButtonClicked() {
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
 
-    // Shared by every "show the local list" path below (not signed in; signed in with no usable
-    // token; signed in but Free/lapsed).
+    // The local list, shown at once. Shared by every path below: not signed in; signed in with no usable token;
+    // signed in on Free or lapsed; a Pro account with no cloud list cached yet.
     auto showLocalList = [safeThis]() {
         auto* self = safeThis.getComponent();
         if (self == nullptr)
@@ -203,11 +203,17 @@ void AIChatComponent::historyButtonClicked() {
         return;
     }
 
-    // Signed in: ALWAYS fire the cloud call, regardless of plan — it's the only source of a
-    // pending grace-period deletion date (see lastDeletionScheduledAt's doc comment), and when the
-    // plan IS Pro its result doubles as the list itself. Only ever called from this explicit click.
-    cloudSource->list([safeThis, pro, showLocalList](ConversationHistorySource::ListResult cloudResult) {
-        juce::MessageManager::callAsync([safeThis, cloudResult, pro, showLocalList]() {
+    // The list opens now, from what is already on this machine: a menu waiting on the network feels broken.
+    if (pro && hasCachedCloudHistory)
+        showHistoryPopup(cachedCloudHistory, /*isCloud=*/true);
+    else
+        showLocalList();
+
+    // Signed in: ALWAYS fire the cloud call, regardless of plan, in the background — it's the only source of a
+    // pending grace-period deletion date (see lastDeletionScheduledAt's doc comment), and when the plan IS Pro its
+    // result doubles as the list itself and replaces the open list's rows. Only ever called from this explicit click.
+    cloudSource->list([safeThis, pro](ConversationHistorySource::ListResult cloudResult) {
+        juce::MessageManager::callAsync([safeThis, cloudResult, pro]() {
             auto* self = safeThis.getComponent();
             if (self == nullptr)
                 return;
@@ -215,29 +221,41 @@ void AIChatComponent::historyButtonClicked() {
             self->lastDeletionScheduledAt = cloudResult.ok ? cloudResult.deletionScheduledAt : juce::String();
             self->updateDowngradeStrip();
 
-            if (pro)
-                self->showHistoryPopup(cloudResult.conversations, /*isCloud=*/true);
-            else
-                showLocalList();
+            // A failed call keeps the rows already shown: an empty cloud answer must not blank a list that has chats.
+            if (pro && cloudResult.ok) {
+                self->cachedCloudHistory = cloudResult.conversations;
+                self->hasCachedCloudHistory = true;
+                self->refreshHistoryPopup(cloudResult.conversations, /*isCloud=*/true);
+            }
         });
     });
 }
+
+namespace {
+
+std::vector<chat_history::Entry> historyEntriesFor(const std::vector<LocalConversationSummary>& list) {
+    std::vector<chat_history::Entry> entries;
+    entries.reserve(list.size());
+    for (const auto& summary : list)
+        entries.push_back({summary.id, summary.title, formatReadableDate(summary.updatedAt)});
+    return entries;
+}
+
+} // namespace
 
 void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
     lastHistoryPopupShown = true;
     lastHistoryPopupWasCloud = isCloud;
     lastHistoryList = list;
 
-    std::vector<chat_history::Entry> entries;
-    entries.reserve(list.size());
-    for (const auto& summary : list)
-        entries.push_back({summary.id, summary.title, formatReadableDate(summary.updatedAt)});
+    const auto entries = historyEntriesFor(list);
 
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     chat_history::Hooks hooks;
-    hooks.onOpen = [safeThis, isCloud](const juce::String& id) {
+    // The backend is read when the row is chosen: the rows may have switched from local to cloud since the list opened.
+    hooks.onOpen = [safeThis](const juce::String& id) {
         if (auto* self = safeThis.getComponent())
-            self->restoreConversation(id, isCloud);
+            self->restoreConversation(id, self->lastHistoryPopupWasCloud);
     };
     hooks.onClear = [safeThis] {
         if (auto* self = safeThis.getComponent())
@@ -249,12 +267,23 @@ void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> lis
     // test reads its rows and drives the same click and key path a real one takes.
     if (testLocalHistorySource != nullptr || testCloudHistorySource != nullptr) {
         testHistoryList = chat_history::makePicker(entries, hooks);
+        openHistoryPicker = testHistoryList.get();
         return;
     }
 
+    auto picker = chat_history::makePicker(entries, hooks);
+    openHistoryPicker = picker.get();
     synth::ui::PopoverOptions options;
     options.trigger = &historyButton;
-    synth::ui::launchPopover(chat_history::makePicker(entries, hooks), historyButton.getScreenBounds(), this, options);
+    synth::ui::launchPopover(std::move(picker), historyButton.getScreenBounds(), this, options);
+}
+
+void AIChatComponent::refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
+    if (openHistoryPicker == nullptr)
+        return; // closed while the answer was on its way: the cache is already updated for the next click
+    lastHistoryPopupWasCloud = isCloud;
+    lastHistoryList = list;
+    chat_history::setEntries(*openHistoryPicker, historyEntriesFor(list));
 }
 
 void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) {
@@ -324,6 +353,8 @@ void AIChatComponent::performClearHistory() {
     auto* source = pro ? resolveCloudHistorySource(fallback) : resolveLocalHistorySource(fallback);
     if (source == nullptr)
         return;
+    hasCachedCloudHistory = false;
+    cachedCloudHistory.clear();
     source->deleteAll([](bool, int) {});
 }
 
