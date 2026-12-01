@@ -351,7 +351,7 @@ out as its own run, by the same measure-and-apply walk:
   Sync flip never changes the card's height). Both write the one division parameter: the picker keeps the length, the
   fader keeps the feel, a key step stops at the ends of the feel. Nothing is saved but that parameter. A horizontal
   fader on a division has no picker and steps over all 24 values.
-- **Segmented switch.** Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
+- **Segmented switch.** (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the drum machine's view switch.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
   bool parameter draws as two segments, its off and on texts (the ADSR's Sync reads "Free" and
   "Sync"); the switch
   is the one Tab stop and the segments take no clicks themselves (the switch hit-tests them), so a
