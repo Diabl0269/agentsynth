@@ -927,7 +927,9 @@ void CardLayoutOnCardEditor::paintDropTarget(juce::Graphics& g) const {
     float y = frame.getY() - kChipHeight - kChipGap;
     if (y < (float)cardArea().getY())
         y = frame.getBottom() + kChipGap;
-    const juce::Rectangle<float> chip(frame.getRight() - width, y, width, kChipHeight);
+    // A name wider than the slot (a narrow lane cell) must not run past the card's left edge, where the card clips it.
+    const float x = std::max((float)cardArea().getX() + 2.0f, frame.getRight() - width);
+    const juce::Rectangle<float> chip(x, y, width, kChipHeight);
     g.setColour(theme.colors.accent.withAlpha(dragFade_));
     g.fillRoundedRectangle(chip, kChipHeight * 0.5f);
     g.setColour(theme.colors.bg0.withAlpha(dragFade_));
