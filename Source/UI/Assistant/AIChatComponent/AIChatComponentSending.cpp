@@ -75,7 +75,7 @@ bool AIChatComponent::shouldUseStructuredOutput(const juce::String& text, const 
     return false;
 }
 
-static const char* const kSendTooltip = "Send message to AI  (Enter)";
+static const char* const kSendTooltip = "Send your message (Enter)";
 static const char* const kSendLoadingTooltip = "Available once the project has finished loading";
 
 void AIChatComponent::setProjectLoading(bool loading) {

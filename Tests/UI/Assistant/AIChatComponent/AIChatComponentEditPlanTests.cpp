@@ -254,7 +254,7 @@ TEST_F(AIChatComponentTest, ApplyIsNamedTippedAndReachedByTabAfterTheInputRow) {
 
     auto* apply = rig.applyButton();
     ASSERT_NE(apply, nullptr);
-    EXPECT_EQ(apply->getTooltip(), "Apply this answer to the project (one undo step)");
+    EXPECT_EQ(apply->getTooltip(), "Apply this answer to your project. One Undo takes it back.");
     EXPECT_TRUE(apply->getWantsKeyboardFocus());
 
     const auto names = synth::test::walkTabOrder(*rig.chat).names();

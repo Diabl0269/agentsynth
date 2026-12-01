@@ -309,9 +309,9 @@ TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     EXPECT_EQ(card.sectionSegmentCount(), 3);
     auto* tip = dynamic_cast<juce::TooltipClient*>(card.sectionSegment(2));
     ASSERT_NE(tip, nullptr);
-    EXPECT_EQ(tip->getTooltip(),
-              juce::String::fromUTF8("Break \xC2\xB7 16 bars\nEnergy: 2 of 5 (quiet; 1 is the quietest, "
-                                     "5 the fullest)\nPad and a slow lead"));
+    EXPECT_EQ(
+        tip->getTooltip(),
+        juce::String::fromUTF8("Break \xC2\xB7 16 bars\nEnergy 2 of 5: light, like a verse\nPad and a slow lead"));
     EXPECT_TRUE(card.sectionSegment(2)->getWantsKeyboardFocus());
     EXPECT_EQ(session.lengthIndex, 0) << "1:50 opens on 2 min";
 }
@@ -622,11 +622,10 @@ TEST(SongPlanCard, EachSectionIsLabelledAndItsTooltipSaysWhatGoesIntoIt) {
         EXPECT_TRUE(card.sectionSegmentLabelForTesting(i).isNotEmpty()) << "section " << i << " shows its name";
     auto tip = [&](int i) { return dynamic_cast<juce::TooltipClient*>(card.sectionSegment(i))->getTooltip(); };
     EXPECT_EQ(tip(0),
-              juce::String::fromUTF8("Intro \xC2\xB7 16 bars\nEnergy: 1 of 5 (1 is the quietest, 5 the fullest)\n"
+              juce::String::fromUTF8("Intro \xC2\xB7 16 bars\nEnergy 1 of 5: sparse and quiet, like a breakdown\n"
                                      "Plays: Drum kit\nPad and filtered drums"));
-    EXPECT_EQ(tip(1),
-              juce::String::fromUTF8("Drop \xC2\xB7 32 bars\nEnergy: 5 of 5 (5 is the fullest, 1 the quietest)\n"
-                                     "Plays: Reese bass\nFull break"));
+    EXPECT_EQ(tip(1), juce::String::fromUTF8("Drop \xC2\xB7 32 bars\nEnergy 5 of 5: everything in, like the peak\n"
+                                             "Plays: Reese bass\nFull break"));
 }
 
 TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingUpperCase) {

@@ -160,10 +160,10 @@ appending to that same conversation rather than starting a new one.
   invisible-until-a-service-says-otherwise convention: those default to invisible because they have
   nothing true to say yet, whereas "not Pro" is already true before any `AccountService` exists —
   every caller starts on the free tier, signed out. The explanatory copy ("Your history is saved
-  locally only — subscribers get automatic cloud backup across devices.") lives on `historyButton`'s
+  on this computer only. Subscribers get automatic cloud backup across devices.") lives on `historyButton`'s
   tooltip rather than its own label, so it does not compete for space in the bottom-chrome stack.
   See `updateUpsellStrip()`.
-- **Downgrade notice** (`downgradeStripLabel`): "Your subscription has lapsed — your saved history
+- **Downgrade notice** (`downgradeStripLabel`): "Your subscription has lapsed, so your saved history
   will be deleted on {date}." Shown only once signed in, `!isProPlan(snapshot)`, and a
   `deletionScheduledAt` is known from the last History click. Never polled.
 - Both strips follow `hostedModeNotice`'s exact construction and visibility pattern:

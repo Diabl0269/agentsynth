@@ -454,7 +454,7 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     songsteps::PlanReply reply;
     juce::String error;
     if (!songsteps::parsePlanReply(planDataJson, reply, error) ||
-        (phase != "plan" && phase != "building" && phase != "built"))
+        (phase != "plan" && phase != "replanning" && phase != "building" && phase != "built"))
         return false;
     auto session = std::make_shared<SongSession>();
     session->requestText = "A song for the card";
@@ -462,7 +462,9 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     session->sentMelodyName = sentMelodyName;
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().song = session;
-    if (phase == "plan") {
+    if (phase == "plan" || phase == "replanning") {
+        if (phase == "replanning")
+            session->phase = SongSession::Phase::replanning;
         updateChatDisplay();
         return true;
     }

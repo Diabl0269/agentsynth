@@ -13,12 +13,7 @@ namespace synth {
 // paint()/paintOverChildren(), and the small testing-hook formatters that don't warrant their
 // own unit -- everything left over once the concerns below have their own files.
 
-// Under Off the dot is held steady and startPulse never asks, so the full speed is the answer there.
-double AIChatComponent::waitingDotHalfCycleMs() {
-    constexpr double kFullHalfCycleMs = 600.0;
-    const double rate = synth::ui::loopRate();
-    return rate > 0.0 ? kFullHalfCycleMs / rate : kFullHalfCycleMs;
-}
+double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs(); }
 
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
@@ -87,12 +82,12 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     addAndMakeVisible(sendButton);
     sendButton.setButtonText("Send");
     sendButton.onClick = [this]() { sendButtonClicked(); };
-    sendButton.setTooltip("Send message to AI  (Enter)");
+    sendButton.setTooltip("Send your message (Enter)");
 
     // Cancel button — hidden until a request is in flight.
     cancelButton.setButtonText("Cancel");
     cancelButton.onClick = [this]() { handleUserCancel(); };
-    cancelButton.setTooltip("Cancel the in-flight AI request");
+    cancelButton.setTooltip("Stop waiting for the answer");
     cancelButton.setVisible(false);
     addChildComponent(cancelButton);
 
@@ -141,7 +136,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
 
     addAndMakeVisible(modelPicker);
     modelPicker.setTitle("AI model");
-    modelPicker.setTooltip("Select the AI model to use");
+    modelPicker.setTooltip("Pick which AI model answers");
     modelPicker.onChange = [this]() {
         juce::String model = modelPicker.getText();
         aiService.setModel(model);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AI/AccountService.h"
+#include "AIChatComponent/SpinnerDot.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -63,6 +64,10 @@ private:
     synth::ui::FadeVisibility signInFade_{&signInButton};
     synth::ui::FadeVisibility signOutFade_{&signOutButton};
     synth::ui::FadeVisibility statusFade_{&statusLabel};
+    // The busy dot beside "Signing in...": the pane's one busy indicator (AIChatComponent/SpinnerDot.h).
+    SpinnerDot signingDot_;
+    synth::ui::FadeVisibility signingDotFade_{&signingDot_};
+    juce::VBlankAnimatorUpdater vblank_{this};
 
     // Non-owning; auto-nulls when the dialog (owned by its DialogWindow) is destroyed, whether
     // that happens via its own Cancel button, an auto-close on success, or the native title bar

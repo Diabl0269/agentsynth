@@ -19,10 +19,15 @@ constexpr int kLinkHeight = 20;
 constexpr int kChipHeight = 20;
 constexpr int kChipGap = 6;
 constexpr int kBarHeight = 6;
+constexpr int kDotSize = 8; // the busy dot beside a status line
+constexpr int kDotGap = 6;
 
 juce::String dot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
 juce::String usesText(int units) { return juce::String(units) + (units == 1 ? " use" : " uses"); }
+
+// The height of one line of a label's text, for centring a dot on its first line.
+int lineHeightOf(const juce::Label& label) { return juce::roundToInt(label.getFont().getHeight()); }
 
 int wrapped(const juce::Font& font, const juce::String& text, int width) {
     return AIChatComponent::computeWrappedTextHeight(font, text, width);
@@ -356,6 +361,16 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     detailsLabel.setText(detailsText(), juce::dontSendNotification);
     detailsLabel.setVisible(false);
     noticeLabel.setVisible(false);
+    for (auto* dot : {&noticeDot, &soundsDot}) {
+        dot->setSize(kDotSize, kDotSize);
+        dot->setInterceptsMouseClicks(false, false);
+        dot->setAccessible(false); // decorative: the line beside it says what is going on
+        addChildComponent(*dot);
+    }
+    noticeDot.setComponentID("planUpdatingDot");
+    soundsDot.setComponentID("planSoundsBusyDot");
+    noticeDotFade_.onHidden = [this] { noticeDot.stopPulse(vblank); };
+    soundsDotFade_.onHidden = [this] { soundsDot.stopPulse(vblank); };
 
     controlsFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{
         strip.get(), &sectionsLabel, chips.get(), &specialLabel, &lengthLabel, lengthChoice.get(), &detailLabel,
@@ -363,6 +378,8 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     controlsFade_->onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
     noticeFade_.onFrame = [this] { layoutChanged(); };
+    noticeDotFade_.onFrame = [this] { layoutChanged(); };
+    soundsDotFade_.onFrame = [this] { layoutChanged(); };
     soundsFade_.onFrame = [this] { layoutChanged(); };
     soundsBarFade_.onFrame = [this] { layoutChanged(); };
     installer_->addListener(this);
@@ -379,7 +396,19 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     }
 }
 
-SongPlanCard::~SongPlanCard() { installer_->removeListener(this); }
+SongPlanCard::~SongPlanCard() {
+    installer_->removeListener(this);
+    noticeDot.stopPulse(vblank);
+    soundsDot.stopPulse(vblank);
+}
+
+void SongPlanCard::setBusyDot(SpinnerDot& dot, synth::ui::FadeVisibility& fade, bool busy) {
+    fade.setShown(busy);
+    if (busy)
+        dot.startPulse(vblank);
+    else if (!fade.isFading())
+        dot.stopPulse(vblank);
+}
 
 juce::String SongPlanCard::detailsText() const {
     const auto& plan = session.reply.plan;
@@ -473,10 +502,8 @@ void SongPlanCard::applyPhase() {
         notice = "Plan dismissed. Nothing was spent.";
     noticeLabel.setText(notice, juce::dontSendNotification);
     noticeLabel.setTitle("Plan status");
-    if (notice.isNotEmpty())
-        noticeFade_.setShown(true);
-    else
-        noticeFade_.setShown(false);
+    noticeFade_.setShown(notice.isNotEmpty());
+    setBusyDot(noticeDot, noticeDotFade_, replanning);
     controlsFade_->setShown(!dismissed);
     soundsFade_.setShown(offerNeeded() && !dismissed);
     if (dismissed && detailsOpen) {
@@ -540,10 +567,13 @@ int SongPlanCard::layoutFor(int width, bool apply) {
         specialLabel.setBounds(0, 0, 0, 0);
     // The offer fades in and out, so each row's height follows its fade.
     {
-        const int line = wrapped(soundsLabel.getFont(), soundsLabel.getText(), inner);
+        const int soundsIndent = juce::roundToInt((float)(kDotSize + kDotGap) * soundsDotFade_.progress());
+        const int line = wrapped(soundsLabel.getFont(), soundsLabel.getText(), inner - soundsIndent);
         const int lineNow = juce::roundToInt((float)(line + kGap) * soundsFade_.progress());
-        if (apply)
-            soundsLabel.setBounds(kPadding, by, inner, line);
+        if (apply) {
+            soundsLabel.setBounds(kPadding + soundsIndent, by, inner - soundsIndent, line);
+            soundsDot.setTopLeftPosition(kPadding, by + (lineHeightOf(soundsLabel) - kDotSize) / 2);
+        }
         by += lineNow;
         block += lineNow;
         const int barNow = juce::roundToInt((float)(kBarHeight + kGap) * soundsBarFade_.progress());
@@ -600,9 +630,13 @@ int SongPlanCard::layoutFor(int width, bool apply) {
     block += detailsNow;
     y += juce::roundToInt((float)block * shown);
 
-    const int noticeFull = wrapped(noticeLabel.getFont(), noticeLabel.getText(), inner);
-    if (apply)
-        noticeLabel.setBounds(kPadding, y - kGap / 2, inner, noticeFull);
+    // The busy dot takes the line's left end while the plan updates; the text slides over by its fade.
+    const int noticeIndent = juce::roundToInt((float)(kDotSize + kDotGap) * noticeDotFade_.progress());
+    const int noticeFull = wrapped(noticeLabel.getFont(), noticeLabel.getText(), inner - noticeIndent);
+    if (apply) {
+        noticeLabel.setBounds(kPadding + noticeIndent, y - kGap / 2, inner - noticeIndent, noticeFull);
+        noticeDot.setTopLeftPosition(kPadding, y - kGap / 2 + (lineHeightOf(noticeLabel) - kDotSize) / 2);
+    }
     y += juce::roundToInt((float)(noticeFull + kGap) * noticeFade_.progress());
     return y - kGap / 2 + kPadding;
 }

@@ -3,6 +3,7 @@
 #include "SongCardBase.h"
 #include "SongSession.h"
 #include "SoundPacks/SoundPackInstaller.h"
+#include "SpinnerDot.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FoldSectionHeader.h"
 #include "UI/Layout/ProgressStrip.h"
@@ -60,6 +61,9 @@ public:
     juce::Button& cancelLinkForTesting() { return cancelLink; }
     juce::Button& continueWithSynthsForTesting() { return continueLink; }
     juce::Component& soundsProgressForTesting() { return soundsProgress; }
+    /** The busy dots beside the status line (the plan is updating) and the sounds line (checking or installing). */
+    SpinnerDot& noticeDotForTesting() { return noticeDot; }
+    SpinnerDot& soundsDotForTesting() { return soundsDot; }
 
 private:
     class Strip;
@@ -81,6 +85,9 @@ private:
     juce::String packsPhrase(const std::vector<juce::String>& packs) const;
     void installAll(const std::vector<juce::String>& packs);
     bool downloadBusy() const;
+    // Shows or hides one busy dot with its fade; the dot pulses from the first frame of the fade-in to the end of the
+    // fade-out.
+    void setBusyDot(SpinnerDot& dot, synth::ui::FadeVisibility& fade, bool busy);
     void startDownload();
     void refreshOffer();
     void continueWithSynths();
@@ -130,6 +137,8 @@ private:
     std::unique_ptr<synth::ui::FadeVisibility> controlsFade_;
     synth::ui::FadeVisibility detailsFade_{&detailsLabel};
     synth::ui::FadeVisibility noticeFade_{&noticeLabel};
+    SpinnerDot noticeDot, soundsDot;
+    synth::ui::FadeVisibility noticeDotFade_{&noticeDot}, soundsDotFade_{&soundsDot};
     SongSession::Phase shownPhase;
 };
 
