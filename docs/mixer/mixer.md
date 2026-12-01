@@ -299,7 +299,7 @@ cables sums fewer voices, so a chord is quieter on the right and a hard-right pa
 module, turning Poly on after a split, and collapsing then splitting again complete the right fan voice by voice
 (`GraphEditor::completeStereoPairConnections`), and a project saved with the short fan has it completed on load
 (`detail::completePolyRightVoiceFan`, `AIStateMapperSavedJackEdges.cpp`). Guards: `GraphEditorPolyRightFanTests.cpp`
-and `RandombientPanLegsTests.cpp`, which loads a saved project and asserts the two hard pans mirror each other.
+and `RandombientPanLegsTests.cpp`, which loads a saved project and asserts the two hard pans mirror each other in level, in each band of the spectrum at every node from the Oscillator to the Master, and in pitch. A unison Oscillator with Width up still sends different voices to each leg (that is its stereo width), so a hard pan hears one leg's voices; the voice layout keeps both legs at the same pitch ([`oscillator-voice.md`](../modules/oscillator-voice.md)), and Width 0 makes the legs identical.
 
 **A strip's jacks follow Dual I/O.** Split (the default, and what a project saved before the toggle loads as) a
 stereo strip shows `Left` and `Right` on its input and its main output; collapsed it shows one `Audio` jack on each
