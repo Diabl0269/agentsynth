@@ -346,6 +346,23 @@ std::optional<juce::Point<int>> strokeInside(const juce::Image& image, float sca
     return std::nullopt;
 }
 
+/** How many pixels past the arc of kCornerRadius in `area`'s bottom-right corner carry ink: the grip drawn there must
+ * follow the outline's own arc, not sit square in its corner. */
+// Regression test for FRO2427: the grip was a square flush to the outline's rounded bottom-right corner.
+int inkBeyondCornerArc(const juce::Image& image, juce::Rectangle<float> area, float scale) {
+    const float r = CardLayoutOutline::kCornerRadius;
+    const juce::Point<float> centre(area.getRight() - 0.5f - r, area.getBottom() - 0.5f - r);
+    int inked = 0;
+    for (int y = (int)(centre.y * scale); y < image.getHeight() && ((float)y + 0.5f) / scale <= area.getBottom(); ++y)
+        for (int x = (int)(centre.x * scale); x < image.getWidth() && ((float)x + 0.5f) / scale <= area.getRight();
+             ++x) {
+            const juce::Point<float> p(((float)x + 0.5f) / scale, ((float)y + 0.5f) / scale);
+            if (p.getDistanceFrom(centre) > r + 1.25f && image.getPixelAt(x, y).getAlpha() >= 32)
+                ++inked;
+        }
+    return inked;
+}
+
 /** A caption's ink in the editor's coordinates, from the label drawn at `scale`; empty when it draws nothing. */
 juce::Rectangle<float> inkInEditor(juce::Component& label, juce::Point<int> cardInEditor, float scale) {
     const auto ink = inkOf(label, scale);
@@ -508,6 +525,10 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
                 if (state == 1)
                     part->mouseEnter(cardbody_test::mouseAt(*part, {5.0f, 5.0f}, juce::ModifierKeys()));
             const auto image = drawParts(parts, editor.getLocalBounds(), scale);
+            for (const auto& [name, area] : areas)
+                if (state == 0)
+                    EXPECT_EQ(inkBeyondCornerArc(image, area, scale), 0)
+                        << name << " scale " << scale << ": square corner";
             for (const auto& h : held) {
                 // The control's own ink: its own focus ring is not part of it (the outline's ring is what is held
                 // here).
@@ -897,6 +918,9 @@ int checkLoneCellLanesAreCentred(const juce::String& context, ModuleComponent& c
             continue;
         const auto drawn = outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY());
         const auto cardInEditor = card.getPosition() - editor.getPosition();
+        for (const float scale : {1.0f, 2.0f})
+            EXPECT_EQ(inkBeyondCornerArc(drawParts({outline}, editor.getLocalBounds(), scale), drawn, scale), 0)
+                << context << " " << lone->key << " scale " << scale << ": square corner";
         EXPECT_NEAR(drawn.getCentreX(), ink.getCentreX() + (float)cardInEditor.x, 1.0f)
             << context << ": the outline " << drawn.toString() << " of " << lone->key
             << " is off the centre of its ink";
