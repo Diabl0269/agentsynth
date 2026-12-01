@@ -55,17 +55,31 @@ void MixerIconButton::lookAndFeelChanged() {
     applyImages();
 }
 
-// The glyph is picked in a constructor, before the button has a parent, so it resolves the default look and feel;
-// entering the hierarchy or showing rebuilds the images when the resolved look and feel is another one.
+std::array<juce::Colour, 3> MixerIconButton::imageColoursNow() const {
+    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
+    if (lf == nullptr)
+        return {};
+    const auto& c = lf->getTheme().colors;
+    return {c.textMuted, c.textPrimary, c.accent};
+}
+
+// The glyph is picked in a constructor, before the button has a parent, so it resolves the default look and feel; and
+// the app re-skins its one look and feel in place, which a button outside the window does not hear. Entering the
+// hierarchy or showing rebuilds the images when the resolved look and feel, or its theme colours, are not the ones the
+// images were built from.
+bool MixerIconButton::imagesAreStale() const {
+    return hasIcon_ && (imagesLookAndFeel_ != &getLookAndFeel() || imagesColours_ != imageColoursNow());
+}
+
 void MixerIconButton::parentHierarchyChanged() {
     juce::DrawableButton::parentHierarchyChanged();
-    if (hasIcon_ && imagesLookAndFeel_ != &getLookAndFeel())
+    if (imagesAreStale())
         applyImages();
 }
 
 void MixerIconButton::visibilityChanged() {
     juce::DrawableButton::visibilityChanged();
-    if (hasIcon_ && imagesLookAndFeel_ != &getLookAndFeel())
+    if (imagesAreStale())
         applyImages();
 }
 
@@ -76,6 +90,7 @@ void MixerIconButton::applyImages() {
     if (!hasIcon_)
         return;
     imagesLookAndFeel_ = &getLookAndFeel();
+    imagesColours_ = imageColoursNow();
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     if (lf == nullptr)
         return;

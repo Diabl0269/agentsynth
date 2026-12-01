@@ -1,0 +1,25 @@
+# FRO2498: at the Rich depth a lit toolbar chip is one solid fill, with no thin white line across its top (warm).
+# The top highlight belongs to an unlit chip's faint tile; on a lit chip it read as a stray stroke over the fill.
+#
+# What a user does: picks Rich in Settings > Appearance > Controls > Depth, opens the Mixer tab: Inserts, Sends and EQ
+# are lit, each a solid chip with no white line along its top edge; turning EQ off brings the faint highlight back on
+# its unlit chip.
+record: true
+save_project: rich-lit-chip-no-white-line-warm
+settings:
+  themeId: warm
+  themeMode: Dark
+  depthLevel: rich
+pop_check: {off: "the proof is a still chip's fill, not a motion"}
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - expect: {id: EQ, showing: true}
+  - mark: {check: 3, name: rich-warm-lit-chips}
+  - click: {id: EQ}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: rich-warm-eq-unlit}

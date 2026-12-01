@@ -22,29 +22,29 @@ steps:
   - expect: {id: Sends, showing: true}
   - expect: {id: EQ, showing: true}
   - mark: {check: 1, name: obsidian-resting-lit}
-  - key: {keys: tab, target: mixerPanel}                    # the first stop of the toolbar strip
-  - key: {keys: tab}
+  - key: {keys: tab, target: mixerPanel}                    # the ring enters the top bar on the side pane button
+  - key: {keys: right}
   - wait: {settleMs: 300}
-  - expect: {id: Inserts, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: Inserts}
   - mark: {check: 2, name: obsidian-inserts-lit-ring}
-  - key: {keys: tab}
+  - key: {keys: right}
   - wait: {settleMs: 300}
-  - expect: {id: Sends, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: Sends}
   - mark: {check: 2, name: obsidian-sends-lit-ring}
-  - key: {keys: tab}
+  - key: {keys: right}
   - wait: {settleMs: 300}
-  - expect: {id: EQ, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: EQ}
   - mark: {check: 2, name: obsidian-eq-lit-ring}
   - key: {keys: return}                                     # EQ off
   - wait: {settleMs: 400}
   - mark: {check: 3, name: obsidian-eq-unlit-ring}
-  - key: {keys: shift+tab}
+  - key: {keys: left}
   - key: {keys: return}                                     # Sends off
   - wait: {settleMs: 400}
-  - expect: {id: Sends, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: Sends}
   - mark: {check: 3, name: obsidian-sends-unlit-ring}
-  - key: {keys: shift+tab}
+  - key: {keys: left}
   - key: {keys: return}                                     # Inserts off
   - wait: {settleMs: 400}
-  - expect: {id: Inserts, hasFocus: true}
+  - expect: {id: mixerTopBarRing, topBarRing: Inserts}
   - mark: {check: 3, name: obsidian-inserts-unlit-ring}
