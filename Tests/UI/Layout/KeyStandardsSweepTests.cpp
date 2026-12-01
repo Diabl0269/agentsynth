@@ -558,6 +558,39 @@ TEST_F(HiddenTimelineToast, EveryCommandThatWaitsForTheTimelineAnswersOnAClosedT
     }
 }
 
+// Regression test: undoing or redoing a loop switch with the timeline closed changed nothing on screen (the bar is off
+// screen), so the undo glide check found only a one-frame focus change. It says what it did, like the key.
+TEST_F(HiddenTimelineToast, UndoAndRedoOfALoopSwitchSayWhatTheyDidOnAClosedTimeline) {
+    auto& transport = mc_->getAudioEngine().getTransport();
+    const auto commit = [this] {
+        mc_->pollTransportEditsForTest(1000);
+        mc_->pollTransportEditsForTest(1000 + 400);
+        mc_->pollTransportEditsForTest(1000 + 800);
+    };
+    ASSERT_TRUE(transport.setLoop(0.0, 8.0, true));
+    commit();
+    ASSERT_TRUE(mc_->getUndoManager().canUndo());
+    toast().dismissNow();
+    mc_->getUndoManager().undo();
+    synth::test::flushMessageQueue();
+    toast().finishMotionForTest();
+    ASSERT_TRUE(toast().isToastShown());
+    EXPECT_EQ(toast().getMessageForTest(), "Loop off");
+    EXPECT_EQ(toast().getActionButton().getButtonText(), "Show timeline");
+    mc_->getUndoManager().redo();
+    synth::test::flushMessageQueue();
+    toast().finishMotionForTest();
+    EXPECT_EQ(toast().getMessageForTest(), "Loop on");
+
+    mc_->toggleBottomPanelFromShortcut();
+    ASSERT_TRUE(mc_->isBottomDockConfiguredVisible());
+    mc_->resized();
+    toast().dismissNow();
+    mc_->getUndoManager().undo();
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(toast().isToastShown()) << "the open bar already shows the loop";
+}
+
 TEST_F(HiddenTimelineToast, NothingIsToastedWhileTheTimelineShows) {
     mc_->toggleBottomPanelFromShortcut();
     ASSERT_TRUE(mc_->isBottomDockConfiguredVisible());

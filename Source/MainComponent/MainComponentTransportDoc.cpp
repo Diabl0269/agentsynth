@@ -38,11 +38,15 @@ void MainComponent::pollTransportEdits(juce::uint32 nowMs) {
 }
 
 // The lambda is what undo/redo run: it applies the state and moves the baseline with it, so the
-// restore is not seen by the next poll as a fresh edit.
+// restore is not seen by the next poll as a fresh edit. A loop switched by undo or redo says so on a closed
+// timeline, as the Loop key does: the bar is off screen, so the restore would otherwise change nothing anyone sees.
 void MainComponent::recordTransportStep(const synth::TransportDoc& cur) {
     undoManager.recordTransportChange(
         [this](const synth::TransportDoc& doc) {
+            const bool loopWas = audioEngine.getTransport().getDocumentState().loopEnabled;
             audioEngine.getTransport().applyDocumentState(doc);
+            if (doc.loopEnabled != loopWas)
+                toastHiddenTimeline(doc.loopEnabled ? "Loop on" : "Loop off");
             committedTransport_ = doc;
             pendingTransport_ = doc;
         },

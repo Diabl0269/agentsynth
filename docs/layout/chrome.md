@@ -685,7 +685,7 @@ state).
 screen, so a key that changes it would leave no trace. Loop, Record and Metronome show "Loop on" / "Loop off" and so on,
 the word read from the button's toggle state after the click (never inverted locally), and a timeline-only key (the snap
 grid values and cycle, Select Next / Previous Track) shows "Timeline is closed". Both carry the action "Show timeline",
-which opens it. The toast sits over the canvas. With the timeline showing, no such toast appears, because the control
+which opens it. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing, no such toast appears, because the control
 already shows the state. One helper owns it, `MainComponent::toastHiddenTimeline`
 (`MainComponentHiddenTimelineToast.cpp`); `HiddenTimelineToastTests` walks every Transport and Timeline command.
 
