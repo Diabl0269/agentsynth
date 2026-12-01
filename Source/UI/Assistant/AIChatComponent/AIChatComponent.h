@@ -189,6 +189,11 @@ public:
     // Called on the message thread with the plan's title when a whole-song build lands. The host uses it as a
     // suggested name for a project that has none yet; it never renames a named one.
     std::function<void(const juce::String& title)> onSongBuilt;
+    // The saved project the chat is working in: its file or bundle folder, or an invalid File when it has never been
+    // saved. Asked when a song build lands, to record where the song went (chat export and History row).
+    std::function<juce::File()> currentProjectFile;
+    // The open project's name; asked after onSongBuilt, so a project that song just named reports that name.
+    std::function<juce::String()> currentProjectName;
 
     // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
     // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
