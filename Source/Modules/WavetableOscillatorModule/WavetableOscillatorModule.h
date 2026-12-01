@@ -388,7 +388,7 @@ private:
             for (int u = 0; u < MAX_UNISON; ++u) {
                 float p = startPhase;
                 if (count > 1)
-                    p += spread * (float)u / (float)count;
+                    p += spread * (float)synth::unisonSpreadSlot(u, count) / (float)count;
                 p = synth::unisonRestartPhase(p, randomAmount, draws[u]);
                 phase[u] = p;
                 masterPhase[u] = p;
