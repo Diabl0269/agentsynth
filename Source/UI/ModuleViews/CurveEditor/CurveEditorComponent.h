@@ -71,6 +71,7 @@ public:
     /** Geometry tuning — see `CurveGeometryConfig`. Either call repaints. */
     void setMinVisibleRange(double minRange);
     void setVisibleRangeOverride(std::optional<double> range);
+    std::optional<double> getVisibleRangeOverride() const noexcept { return geometryConfig_.explicitVisibleRange; }
     /** Pixel width a zero-duration segment occupies — see `CurveGeometryConfig::zeroSegmentPx`. */
     void setZeroSegmentPx(float px);
 
