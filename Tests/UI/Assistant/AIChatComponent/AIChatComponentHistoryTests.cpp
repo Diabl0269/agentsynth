@@ -258,7 +258,7 @@ TEST_F(AIChatComponentTest, HistoryButtonTooltipCarriesUpsellTextOnlyWhenNotPro)
 
     // No AccountService at all: still "not Pro" (see upsellButton's member doc comment), so the
     // tooltip should already carry the upsell text.
-    EXPECT_TRUE(chatComponent.getHistoryButtonTooltipForTesting().contains("saved locally only"));
+    EXPECT_TRUE(chatComponent.getHistoryButtonTooltipForTesting().contains("saved on this computer only"));
 
     auto tokenStore = std::make_unique<synth::InMemoryTokenStore>();
     tokenStore->save("stored-refresh-token");
@@ -268,7 +268,7 @@ TEST_F(AIChatComponentTest, HistoryButtonTooltipCarriesUpsellTextOnlyWhenNotPro)
     signInWithPlan(accountService, "pro");
 
     auto proTooltip = chatComponent.getHistoryButtonTooltipForTesting();
-    EXPECT_FALSE(proTooltip.contains("saved locally only"));
+    EXPECT_FALSE(proTooltip.contains("saved on this computer only"));
     EXPECT_TRUE(proTooltip.contains("View, restore, or clear saved conversations"));
 
     chatComponent.setAccountService(nullptr);

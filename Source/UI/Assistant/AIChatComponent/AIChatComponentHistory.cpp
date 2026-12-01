@@ -31,8 +31,7 @@ juce::String formatReadableDate(const juce::String& iso) {
 void AIChatComponent::updateUpsellStrip() {
     static const juce::String kHistoryTooltipBase = "View, restore, or clear saved conversations";
     static const juce::String kUpsellText =
-        juce::String::fromUTF8("Your history is saved locally only \xe2\x80\x94 subscribers get automatic "
-                               "cloud backup across devices.");
+        "Your history is saved on this computer only. Subscribers get automatic cloud backup across devices.";
 
     const bool showUpsell = accountServicePtr == nullptr || !isProPlan(accountServicePtr->getSnapshot());
     upsellFade_.setShown(showUpsell);
@@ -47,10 +46,10 @@ void AIChatComponent::updateDowngradeStrip() {
     const bool show = signedIn && !pro && lastDeletionScheduledAt.isNotEmpty();
 
     if (show) {
-        downgradeStripLabel.setText(juce::String::fromUTF8("Your subscription has lapsed \xe2\x80\x94 your saved "
-                                                           "history will be deleted on ") +
-                                        formatReadableDate(lastDeletionScheduledAt) + ".",
-                                    juce::dontSendNotification);
+        downgradeStripLabel.setText(
+            juce::String("Your subscription has lapsed, so your saved history will be deleted on ") +
+                formatReadableDate(lastDeletionScheduledAt) + ".",
+            juce::dontSendNotification);
     }
     downgradeFade_.setShown(show); // after the text is set: it fades in with its words
     resized();
