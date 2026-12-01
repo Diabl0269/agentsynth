@@ -43,9 +43,9 @@ cmake --build build --target AIEvalHarness
 ### Structured-output corruption
 
 `--think`/`--temperature`/`--seed`/`--mode timeline` exist to reproduce and compare fixes for a
-corruption bug where local Ollama structured-output decoding leaked model reasoning text into a
-constrained JSON string value (see `docs/ai/structured-output.md` for the confirmed
-`{}`-open-schema defect, and `docs/ai/ollama-provider.md#sampling-options` for why `think: false`
+corruption bug where a local model wrote garbled or invented keys into a patch's `params` (fixed by closing the
+key set per module, see `docs/ai/structured-output.md`, which also has the confirmed
+`{}`-open-schema defect; and `docs/ai/ollama-provider.md#sampling-options` for why `think: false`
 is not a fix for it). `--mode timeline`'s
 summary reports `timelineOps present in response` / `timelineOps corrupted/rejected` — validated
 via `AIIntegrationService::previewTimelineOps()` (checked, never applied), the timeline
