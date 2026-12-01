@@ -169,15 +169,16 @@ public:
         float* outR = buffer.getWritePointer(1);
 
         for (int i = 0; i < numSamples; ++i) {
-            // Raw CV is normalised [-1, 1]; each target maps it onto its full native range
-            // (depth is set by the attenuverter on the cable, never by an internal knob).
-            const float pitchMod = cvPitchActive ? cvPitch[i] * 24.0f : 0.0f;
-            const float shiftMod = cvShiftActive ? cvShift[i] * 1000.0f : 0.0f;
+            // Raw CV is normalised [-1, 1]; Pitch and Shift move their knob in its normalised range
+            // (modulateNormalised), the same distance the card's modulation ring draws. Depth is set
+            // by the attenuverter on the cable, never by an internal knob.
             const float mixMod = cvMixActive ? cvMix[i] : 0.0f;
             const float feedbackMod = cvFeedbackActive ? cvFeedback[i] * kMaxFeedback : 0.0f;
 
-            const float semitones = juce::jlimit(-48.0f, 48.0f, smoothedPitch.getNextValue() + pitchMod);
-            const float shiftHz = juce::jlimit(-2000.0f, 2000.0f, smoothedShift.getNextValue() + shiftMod);
+            const float semitones =
+                modulateNormalised(*pitchParam, smoothedPitch.getNextValue(), cvPitchActive ? cvPitch[i] : 0.0f);
+            const float shiftHz =
+                modulateNormalised(*shiftParam, smoothedShift.getNextValue(), cvShiftActive ? cvShift[i] : 0.0f);
             const float windowMs = smoothedWindow.getNextValue();
             const float feedback = juce::jlimit(0.0f, kMaxFeedback, smoothedFeedback.getNextValue() + feedbackMod);
             const float mix = juce::jlimit(0.0f, 1.0f, smoothedMix.getNextValue() + mixMod);
