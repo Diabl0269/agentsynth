@@ -447,9 +447,9 @@ void AIChatComponent::resized() {
 
     // Spinner dot: 8×8, vertically centred on the right edge of the input area.
     const int spinnerSize = 8;
-    spinnerDot.setBounds(inputRow.removeFromRight(spinnerSize)
-                             .removeFromBottom(kSendRowHeight)
-                             .withSizeKeepingCentre(spinnerSize, spinnerSize));
+    spinnerDot->setBounds(inputRow.removeFromRight(spinnerSize)
+                              .removeFromBottom(kSendRowHeight)
+                              .withSizeKeepingCentre(spinnerSize, spinnerSize));
     inputRow.removeFromRight(4); // gap between spinner and input field
 
     inputField.setBounds(inputRow);

@@ -1,6 +1,8 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/AccountUsage.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "SpinnerDot.h"
 #include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
@@ -44,8 +46,23 @@ bool containsSongWordOfAnotherLanguage(const juce::String& text) {
     return false;
 }
 
-juce::String trimmedError(const juce::String& message) {
-    return message.startsWith("Error: ") ? message.substring(7) : message;
+// What a card says when its plan could not be updated: a sentence a person can act on, never the server's raw error.
+juce::String replanFailureText(const AIIntegrationService::SongPlanOutcome& outcome) {
+    using Kind = AIProvider::AIErrorKind;
+    if (outcome.kind == AIIntegrationService::SongPlanOutcome::Kind::unsupported)
+        return "The plan could not be updated.";
+    switch (outcome.error.kind) {
+    case Kind::Auth:
+        return "Sign in to update the plan. Nothing is spent.";
+    case Kind::Network:
+    case Kind::Timeout:
+        return "The plan could not be updated. Check your connection and try again.";
+    case Kind::Quota:
+    case Kind::TrialExhausted:
+        return "You have no uses left this month.";
+    default:
+        return "The plan could not be updated. Try again in a moment.";
+    }
 }
 
 } // namespace
@@ -137,14 +154,63 @@ int AIChatComponent::pendingSongPlanIndex() const {
 }
 
 void AIChatComponent::refreshUsesLeft(SongSession& session) const {
-    session.usesLeft = session.usesLimit = -1;
+    const auto usage = accountServicePtr != nullptr ? usageSummaryOf(accountServicePtr->getSnapshot()) : UsageSummary();
+    session.usage = {usage.known, usage.used, usage.limit};
+}
+
+void AIChatComponent::accountChanged() {
     if (accountServicePtr == nullptr)
         return;
-    const auto snapshot = accountServicePtr->getSnapshot();
-    if (snapshot.state == AccountState::SignedIn && snapshot.entitlementKnown && snapshot.monthlyRequestLimit > 0) {
-        session.usesLimit = snapshot.monthlyRequestLimit;
-        session.usesLeft = juce::jmax(0, snapshot.monthlyRequestLimit - snapshot.requestsUsed);
+    const auto state = accountServicePtr->getSnapshot().state;
+    const bool authChanged = state != lastAuthState_;
+    lastAuthState_ = state;
+    for (size_t i = 0; i < messages.size(); ++i) {
+        auto& session = messages[i].song;
+        if (!session || session->phase != SongSession::Phase::ready)
+            continue;
+        const auto before = session->usage;
+        refreshUsesLeft(*session);
+        const bool clearError = authChanged && session->noticeIsError;
+        if (clearError) {
+            session->notice = {};
+            session->noticeIsError = false;
+        }
+        if (clearError || !(before == session->usage))
+            refreshSongBubble(i);
     }
+    if (authChanged && state == AccountState::SignedIn)
+        resumeSongAfterSignIn();
+}
+
+bool AIChatComponent::askToSignInForSong(const juce::String& text) {
+    if (accountServicePtr == nullptr || !aiService.isCurrentProviderHosted() || !aiService.canPlanSongs() ||
+        accountServicePtr->getSnapshot().state == AccountState::SignedIn)
+        return false;
+    const bool song = pendingSongPlanIndex() >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames());
+    if (!song || !aiService.hasTimelineContext())
+        return false;
+    messages.push_back({"user", text, ""});
+    messages.push_back(
+        {"assistant", "Sign in to create a song. Planning is free, and it starts as soon as you are signed in.", ""});
+    signInPendingText_ = text;
+    updateChatDisplay();
+    return true;
+}
+
+// The two bubbles of the request that waited are replaced by the request itself, sent again now that the account is
+// signed in; anything typed since (a changed chat) means the request is left alone.
+void AIChatComponent::resumeSongAfterSignIn() {
+    const auto text = signInPendingText_;
+    signInPendingText_ = {};
+    if (text.isEmpty() || isWaitingForResponse || messages.size() < 2)
+        return;
+    const auto& user = messages[messages.size() - 2];
+    if (user.role != "user" || user.text != text)
+        return;
+    messages.pop_back();
+    messages.pop_back();
+    inputField.setText(text, juce::dontSendNotification);
+    sendButtonClicked();
 }
 
 // The caller (sendButtonClicked) has added the user bubble and put the chat into its waiting state. A message sent
@@ -231,6 +297,7 @@ void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex,
     session->detailIndex = detailIndex;
     session->phase = SongSession::Phase::replanning;
     session->notice = {};
+    session->noticeIsError = false;
     refreshSongBubble(index);
 
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
@@ -249,9 +316,8 @@ void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex,
             } else {
                 session->lengthIndex = oldLength;
                 session->detailIndex = oldDetail;
-                session->notice = o.kind == AIIntegrationService::SongPlanOutcome::Kind::unsupported
-                                      ? juce::String("The plan could not be updated.")
-                                      : "The plan could not be updated: " + trimmedError(o.error.message);
+                session->notice = replanFailureText(o);
+                session->noticeIsError = true;
             }
             session->phase = SongSession::Phase::ready;
             self->refreshSongBubble(index);
@@ -278,6 +344,7 @@ void AIChatComponent::buildSongAt(size_t index) {
     session->cancelled = false;
     session->failureText = {};
     session->notice = {};
+    session->noticeIsError = false;
     session->buildStartMs = juce::Time::getMillisecondCounter();
     session->buildEndMs = 0;
     session->fadeInPending = true;
@@ -292,8 +359,8 @@ void AIChatComponent::buildSongAt(size_t index) {
     inputField.setReadOnly(true);
     sendButton.setVisible(false);
     cancelFade_.setShown(true);
-    spinnerFade_.setShown(true);
-    spinnerDot.startPulse(vblankUpdater);
+    spinnerFade_->setShown(true);
+    spinnerDot->startPulse(vblankUpdater);
     startTimer(kWaitingStatusIntervalMs);
     updateChatDisplay();
 
@@ -372,6 +439,7 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         messages[index].text = kSongPlanLine;
         session->phase = SongSession::Phase::ready;
         session->notice = "You have no uses left this month.";
+        session->noticeIsError = true;
         messages.push_back({"assistant", outcome.message, "", false, /*showUpgradeAction=*/true});
         break;
     case Kind::expired:
@@ -454,7 +522,7 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     songsteps::PlanReply reply;
     juce::String error;
     if (!songsteps::parsePlanReply(planDataJson, reply, error) ||
-        (phase != "plan" && phase != "building" && phase != "built"))
+        (phase != "plan" && phase != "replanning" && phase != "building" && phase != "built"))
         return false;
     auto session = std::make_shared<SongSession>();
     session->requestText = "A song for the card";
@@ -462,7 +530,9 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     session->sentMelodyName = sentMelodyName;
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().song = session;
-    if (phase == "plan") {
+    if (phase == "plan" || phase == "replanning") {
+        if (phase == "replanning")
+            session->phase = SongSession::Phase::replanning;
         updateChatDisplay();
         return true;
     }

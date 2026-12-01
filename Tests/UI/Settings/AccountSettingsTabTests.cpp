@@ -1,5 +1,7 @@
+#include "AI/AccountUsage.h"
 #include "AI/UpgradeUrl.h"
 #include "AccountTestFixture.h"
+#include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 #include "UI/Assistant/PlanBadge.h"
 #include "UI/Settings/AccountSettingsTab.h"
 #include <gtest/gtest.h>
@@ -36,7 +38,7 @@ TEST(AccountSettingsTabTest, SignedInProShowsEmailPlanRenewalAndManage) {
     tab.setSize(520, 400);
 
     EXPECT_EQ(tab.getEmailTextForTest(), juce::String("jane@example.com"));
-    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Pro \xc2\xb7 42 of 500 requests this month"));
+    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Pro \xc2\xb7 458 of 500 left this month"));
     EXPECT_TRUE(tab.getPeriodTextForTest().startsWith("Renews "));
     EXPECT_EQ(tab.getManageButtonForTest().getButtonText(), juce::String("Manage subscription"));
     EXPECT_TRUE(tab.getSignOutButtonForTest().isVisible());
@@ -63,7 +65,7 @@ TEST(AccountSettingsTabTest, FreeShowsItsUsageNoPeriodLineAndUpgradeToPro) {
     AccountSettingsTab tab(service.get());
     tab.setSize(520, 400);
 
-    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Free \xc2\xb7 7 of 25 requests this month"));
+    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Free \xc2\xb7 18 of 25 left this month"));
     EXPECT_TRUE(tab.getPeriodTextForTest().isEmpty());
     EXPECT_EQ(tab.getManageButtonForTest().getButtonText(), juce::String("Upgrade to Pro"));
 }
@@ -211,9 +213,8 @@ TEST(PlanTextTest, FormatTextAndPeriodLine) {
     snapshot.plan = "pro";
     snapshot.requestsUsed = 1203;
     snapshot.monthlyRequestLimit = 10000;
-    EXPECT_EQ(synth::PlanBadge::formatText(snapshot), juce::String::fromUTF8("Pro \xc2\xb7 1203 / 10000 this month"));
-    EXPECT_EQ(synth::PlanBadge::formatText(snapshot, true),
-              juce::String::fromUTF8("Pro \xc2\xb7 1203 of 10000 requests this month"));
+    EXPECT_EQ(synth::PlanBadge::formatText(snapshot),
+              juce::String::fromUTF8("Pro \xc2\xb7 8797 of 10000 left this month"));
 
     EXPECT_TRUE(synth::PlanBadge::formatPeriodLine(snapshot).isEmpty()); // no period end known
     snapshot.periodEndIso = "2026-08-18T12:00:00Z";
@@ -225,4 +226,36 @@ TEST(PlanTextTest, FormatTextAndPeriodLine) {
     snapshot.plan = "pro";
     snapshot.periodEndIso = "not a date";
     EXPECT_TRUE(synth::PlanBadge::formatPeriodLine(snapshot).isEmpty());
+}
+
+// Bug kind same-number-two-sources: every surface that shows the usage count reads one model (UsageSummary), so one
+// snapshot gives the same number and words in the pane's badge, the Account tab and the plan card's Build tooltip.
+TEST(UsageSurfacesTest, TheBadgeTheAccountTabAndThePlanCardShowTheSameNumber) {
+    FakeAccountServer server;
+    server.requestsUsed = 7;
+    server.monthlyLimit = 25;
+    auto service = makeSignedInService(server);
+    const auto snapshot = service->getSnapshot();
+    const auto usage = synth::usageSummaryOf(snapshot);
+    ASSERT_TRUE(usage.known);
+    EXPECT_EQ(usage.sentence(), juce::String("18 of 25 left this month"));
+
+    AccountSettingsTab tab(service.get());
+    tab.setSize(520, 400);
+    EXPECT_TRUE(tab.getPlanTextForTest().endsWith(usage.sentence())) << tab.getPlanTextForTest().toStdString();
+    EXPECT_TRUE(synth::PlanBadge::formatText(snapshot).endsWith(usage.sentence()));
+
+    synth::SongSession session;
+    juce::String error;
+    ASSERT_TRUE(synth::songsteps::parsePlanReply(
+        R"({"plan":{"title":"T","bpm":96,"key":"C major","special":"","sections":[{"name":"Head","bars":16,"energy":3,"chords":"C","description":"x"}],"tracks":[{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"x","sections":["Head"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"L"}],"token":"t"})",
+        session.reply, error));
+    session.usage = {usage.known, usage.used, usage.limit};
+    synth::SongPlanCard card(session, {});
+    EXPECT_TRUE(card.buildTooltipForTesting().contains(usage.sentence()))
+        << card.buildTooltipForTesting().toStdString();
+
+    synth::AccountSnapshot signedOut;
+    EXPECT_FALSE(synth::usageSummaryOf(signedOut).known) << "signed out: no number anywhere";
+    EXPECT_TRUE(synth::PlanBadge::formatText(signedOut).isEmpty());
 }

@@ -26,6 +26,8 @@ class PaneKeys;
 
 namespace synth {
 
+class SpinnerDot;
+
 /**
  * @class AIChatComponent
  * @brief Enhanced chat interface with collapsible patch cards and loading indicators.
@@ -229,7 +231,7 @@ public:
     // Testing hook: text of the in-flight "AI is thinking..." status label, or empty when not waiting.
     juce::String getWaitingStatusText() const;
     // The dot and the line of the thinking row in the message list, or null when no request is out.
-    juce::Component* getWaitingSpinnerForTesting() const { return waitingSpinner; }
+    juce::Component* getWaitingSpinnerForTesting() const;
     juce::Component* getWaitingLabelForTesting() const { return waitingStatusLabel; }
 
     // Testing hook: replaces the real "open in default browser" action a Quota error's Upgrade
@@ -324,68 +326,8 @@ private:
     // The one card an answer that changes the project renders (AIChatComponentEditPlanCard.h).
     class EditPlanCard;
 
-    // ---- Spinner component -----------------------------------------------
-    // A tiny 8×8 dot that pulses (alpha 0.3→1.0→0.3) via AnimationDriver.
-    // Confined to a fixed region in the input row.  Only animates while
-    // isWaitingForResponse is true.  ABSOLUTELY NO writeToLog/DBG inside paint().
-    class SpinnerDot : public juce::Component {
-    public:
-        SpinnerDot() = default;
-
-        void paint(juce::Graphics& g) override {
-            using synth::theme::AppLookAndFeel;
-            auto* lf = dynamic_cast<AppLookAndFeel*>(&getLookAndFeel());
-            juce::Colour accentColor = (lf != nullptr) ? lf->getTheme().colors.accent : juce::Colours::lightblue;
-            g.setColour(accentColor.withAlpha(currentAlpha));
-            g.fillEllipse(getLocalBounds().toFloat().reduced(1.0f));
-        }
-
-        // Call once to start pulsing.  Caller must hold vblankUpdater alive for the
-        // entire pulsing lifetime.  The pointer is stored so the recursive onComplete
-        // callback can restart without a dangling reference to the function parameter.
-        void startPulse(juce::VBlankAnimatorUpdater& updater) {
-            // Animations Off completes a driver at once, which would restart this pulse without end: hold the
-            // dot steady instead.
-            if (synth::ui::animationsOff()) {
-                updaterPtr = nullptr;
-                currentAlpha = 1.0f;
-                repaint();
-                return;
-            }
-            updaterPtr = &updater;
-            pulseAnim.start(
-                updater,
-                waitingDotHalfCycleMs(),   // ms per half-cycle (600 at full speed)
-                [](float t) { return t; }, // linear — easing handled below
-                [this](float t) {
-                    // Ping-pong: 0→1 on even passes, 1→0 on odd passes.
-                    currentAlpha = pingPongPhase ? juce::jmap(t, 1.0f, 0.3f) : juce::jmap(t, 0.3f, 1.0f);
-                    repaint();
-                },
-                [this]() {
-                    pingPongPhase = !pingPongPhase;
-                    // Only keep pulsing while waiting; caller sets visible(false) on stop.
-                    if (isVisible() && updaterPtr != nullptr)
-                        startPulse(*updaterPtr);
-                });
-        }
-
-        void stopPulse(juce::VBlankAnimatorUpdater& updater) {
-            updaterPtr = nullptr;
-            pulseAnim.stop(updater);
-            currentAlpha = 0.0f;
-            repaint();
-        }
-
-    private:
-        synth::ui::AnimationDriver pulseAnim;
-        juce::VBlankAnimatorUpdater* updaterPtr = nullptr;
-        float currentAlpha = 0.3f;
-        bool pingPongPhase = false;
-
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpinnerDot)
-    };
-    // ----------------------------------------------------------------------
+    // The busy dot (SpinnerDot.h): pulses in the input row while a request waits.
+    using SpinnerDot = synth::SpinnerDot;
 
     AIIntegrationService& aiService;
     juce::ApplicationProperties& appProperties;
@@ -475,13 +417,13 @@ private:
     // accountRow/planBadge/hostedModeNotice's "invisible until a service says otherwise"
     // convention: those default to invisible because they have nothing true to say yet, but "not
     // Pro" is already true before any AccountService is ever attached (every caller starts on the
-    // free tier, signed out). The explanatory text ("Your history is saved locally only —
+    // free tier, signed out). The explanatory text ("Your history is saved on this computer only.
     // subscribers get automatic cloud backup across devices.") lives on historyButton's tooltip
     // instead of a separate label, so it doesn't compete for space in the bottom-chrome stack —
     // see updateUpsellStrip().
     juce::TextButton upsellButton;
 
-    // Downgrade notice: "Your subscription has lapsed — your saved history will be deleted on
+    // Downgrade notice: "Your subscription has lapsed, so your saved history will be deleted on
     // {date}." Shown only once signed in, !isProPlan(snapshot), AND a grace-period deletion date is
     // known — which is learned ONLY from an explicit History-button click (listConversations()
     // writes on read, docs/ai/history.md#server-side-conversation-history — must not be polled). See
@@ -492,7 +434,7 @@ private:
     // Pulse animation for the "AI is thinking" state indicator.
     // VBlankAnimatorUpdater is attached to this Component.
     juce::VBlankAnimatorUpdater vblankUpdater{this};
-    SpinnerDot spinnerDot;
+    std::unique_ptr<SpinnerDot> spinnerDot;
     synth::ui::AnimationDriver inputGrowAnim_; // the row's height ease
 
     // Keeps the plan badge and requests counter current: refreshes when the app regains focus and
@@ -509,7 +451,7 @@ private:
     // the rows around it slide; headless and off-screen they land at once. Declared after the components
     // they wrap.
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
-    synth::ui::FadeVisibility spinnerFade_{&spinnerDot};
+    std::unique_ptr<synth::ui::FadeVisibility> spinnerFade_;
     synth::ui::FadeVisibility hostedNoticeFade_{&hostedModeNotice};
     synth::ui::FadeVisibility upsellFade_{&upsellButton};
     synth::ui::FadeVisibility downgradeFade_{&downgradeStripLabel};
@@ -674,6 +616,16 @@ private:
     juce::String inputHint() const;
     void refreshInputHint();
     void refreshUsesLeft(SongSession& session) const;
+    // The account changed (the state listener): ready plan cards re-read the use count, and on a sign-in or sign-out
+    // their failure notices go, so the same card can be tried again. A signed-out song request waiting for a sign-in
+    // starts once the account is signed in.
+    void accountChanged();
+    // A song request typed while signed out on a hosted provider: asks to sign in instead of calling the backend, and
+    // keeps the request.
+    bool askToSignInForSong(const juce::String& text);
+    void resumeSongAfterSignIn();
+    AccountState lastAuthState_ = AccountState::SignedOut;
+    juce::String signInPendingText_; // the song request that waits for a sign-in; its two bubbles end the chat
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
     int songBuildIndex = -1;

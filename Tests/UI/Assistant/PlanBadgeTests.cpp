@@ -143,7 +143,7 @@ TEST(PlanBadgeTest, RendersFreePlanTextOnceEntitlementIsKnown) {
     }
     ASSERT_NE(label, nullptr);
     EXPECT_TRUE(label->getText().contains("Free"));
-    EXPECT_TRUE(label->getText().contains("240"));
+    EXPECT_TRUE(label->getText().contains("760")) << "the number left, not the number used";
     EXPECT_TRUE(label->getText().contains("1000"));
 
     badge.setAccountService(nullptr);
@@ -211,7 +211,7 @@ TEST(PlanBadgeTest, RendersProPlanTextOnceEntitlementIsKnown) {
     }
     ASSERT_NE(label, nullptr);
     EXPECT_TRUE(label->getText().contains("Pro"));
-    EXPECT_TRUE(label->getText().contains("1203"));
+    EXPECT_TRUE(label->getText().contains("8797"));
     EXPECT_TRUE(label->getText().contains("10000"));
 
     badge.setAccountService(nullptr);
