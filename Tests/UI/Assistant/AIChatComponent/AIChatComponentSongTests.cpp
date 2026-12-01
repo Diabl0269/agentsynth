@@ -168,11 +168,13 @@ TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
                              "I want a slow experimental track", "a dark cinematic piece", "slow experimental track"})
         EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8(text), modules)) << text;
     EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8("genera una canci\xC3\xB3n triste"), modules));
-    for (const char* text : {"add a filter to the lead", "make the bass darker", "add a bass line to the song",
-                             "change the reverb decay", "remove the delay", "what does the filter cutoff do", "hello",
-                             "add a house kick between the snare and the hat", "add a track", "new track with a bass",
-                             "make a bassline in A minor", "add a slow track", "make the dark track louder",
-                             "change this to F dominant Phrygian"})
+    for (const char* text :
+         {"add a filter to the lead", "make the bass darker", "add a bass line to the song", "change the reverb decay",
+          "remove the delay", "what does the filter cutoff do", "hello",
+          "add a house kick between the snare and the hat", "add a track", "new track with a bass",
+          "make a bassline in A minor", "add a slow track", "make the dark track louder",
+          "change this to F dominant Phrygian", "replace the drop with something calmer", "replace the chorus",
+          "replace the intro pads", "redo the second verse with a softer lead"})
         EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text;
 }
 

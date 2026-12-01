@@ -202,7 +202,7 @@ juce::var timelineOpsArraySchema() {
             "properties": {
                 "op": {"type": "string", "enum": ["addTrack", "addInstrumentTrack", "placeClips", "writeLane",
                                                         "placeMidiClip", "setTempo", "setSongKey", "addMarker",
-                                                        "makeSection", "placeSection"]},
+                                                        "makeSection", "placeSection", "clearRange"]},
                 "bpm": {"type": "number"},
                 "root": {"type": "string"},
                 "scale": {"type": "string"},
@@ -210,6 +210,7 @@ juce::var timelineOpsArraySchema() {
                 "kind": {"type": "string", "enum": ["midi", "automation"]},
                 "name": {"type": "string"},
                 "track": {"type": "string"},
+                "tracks": {"type": "array", "items": {"type": "string"}},
                 "clips": {"type": "array", "items": {"type": "object", "properties": {
                     "startBeat": {"type": "number"}, "lengthBeats": {"type": "number"},
                     "name": {"type": "string"},
@@ -321,7 +322,8 @@ juce::var AIStateMapper::getLocalSongSchema() {
     jassert(opProperties != nullptr);
     juce::Array<juce::var> ops;
     for (const auto& op : *opProperties->getProperty("op").getProperty("enum", {}).getArray())
-        if (op != "placeClips" && op != "placeMidiClip" && op != "makeSection" && op != "placeSection")
+        if (op != "placeClips" && op != "placeMidiClip" && op != "makeSection" && op != "placeSection" &&
+            op != "clearRange")
             ops.add(op);
     opProperties->getProperty("op").getDynamicObject()->setProperty("enum", ops);
     opProperties->removeProperty("clips");
