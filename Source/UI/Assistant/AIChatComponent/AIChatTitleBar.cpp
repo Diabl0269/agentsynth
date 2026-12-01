@@ -100,10 +100,14 @@ juce::String AIChatTitleBar::keyText(const char* actionId) const {
 }
 
 void AIChatTitleBar::refreshTooltips() {
-    newChat_.setTooltip(synth::ui::formatShortcutHint("New chat", keyText(kNewChatAction)));
-    const auto historyTip = synth::ui::formatShortcutHint("History", keyText(kHistoryAction));
+    // The pane's tooltips use one space before the key (a pane-wide plain-words rule); the shared helper puts two.
+    const auto hint = [this](const char* name, const char* actionId) {
+        return synth::ui::formatShortcutHint(name, keyText(actionId)).replace("  (", " (");
+    };
+    newChat_.setTooltip(hint("New chat", kNewChatAction));
+    const auto historyTip = hint("History", kHistoryAction);
     history_.setTooltip(historyNote_.isEmpty() ? historyTip : historyTip + ". " + historyNote_);
-    const auto exportTip = synth::ui::formatShortcutHint("Export chat", keyText(kExportAction));
+    const auto exportTip = hint("Export chat", kExportAction);
     export_.setTooltip(exportEnabled_ ? exportTip : exportTip + ": nothing to export yet, send a message first");
 }
 
