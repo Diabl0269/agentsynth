@@ -5,7 +5,7 @@
 # What a user does: opens the AI panel with one answer in the chat. Check 1, the bar at rest. Check 2: the pointer
 # rests on each icon in turn and its tooltip names the action and its key. Check 3: History opens by its button (lit,
 # list under it), closes by Esc, by a click outside and by picking a chat, then opens by Alt+Cmd+Y (Esc closes it, since the open list holds the keys); Alt+Cmd+N
-# starts a new chat. Check 4: the bar in Neon, Warm and Daylight (picked in Settings > Appearance, as the AI chat text
+# (the message box has the keys, as a user left it by clicking there) starts a new chat and the old message is gone. Check 4: the bar in Neon, Warm and Daylight (picked in Settings > Appearance, as the AI chat text
 # scenario does), one still each. Export chat is hovered but its key is not pressed here: it opens the system's save
 # panel, which the test mode cannot drive (the key is covered by the unit tests).
 record: true
@@ -58,9 +58,13 @@ steps:
   - click: {id: "Message to the AI assistant"}
   - key: {keys: "alt+cmd+y"}
   - expect: {id: aiHistoryList, showing: true, within_ms: 3000}
+  - mark: {check: 3, name: history-open-by-key}
   - key: {keys: escape}
   - expect: {id: aiHistoryList, exists: false, within_ms: 3000}
+  - expect: {count: {prefix: chatMessageText, equals: 1}, within_ms: 2000}
+  - click: {id: "Message to the AI assistant"}
   - key: {keys: "alt+cmd+n"}
+  - expect: {count: {prefix: chatMessageText, equals: 0}, within_ms: 3000}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: shortcuts-new-chat}
   - key: {keys: "cmd+,"}
