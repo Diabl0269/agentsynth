@@ -198,15 +198,15 @@ TEST_F(LaneMoveTest, AnEmptiedLaneStaysADropTarget) {
     expectPreviewIsTheCommit(after, "feedback", hero, 0);
 }
 
-TEST_F(LaneMoveTest, TheOutLaneNeverMovesStaysLastAndTakesOnlyKnobs) {
+TEST_F(LaneMoveTest, TheOutLaneStaysLastTakesOnlyKnobsAndItsCellsMayLeave) {
     Rig rig("Delay");
     const int out = rig.section(CardSection::kOutLaneId);
     ASSERT_GE(out, 0);
     const auto outIds = idsIn(rig.layout, CardSection::kOutLaneId);
     ASSERT_FALSE(outIds.empty());
-    EXPECT_FALSE(synth::ui::moveLaneItem(rig.layout, rig.plan, outIds[0], rig.section("hero"), 0).has_value());
-    EXPECT_FALSE(synth::ui::moveLaneItem(rig.layout, rig.plan, outIds[0], out, 99).has_value())
-        << "not even inside the Out lane";
+    EXPECT_EQ(sectionIds(rig.layout).back(), CardSection::kOutLaneId);
+    EXPECT_FALSE(synth::ui::moveLaneItem(rig.layout, rig.plan, outIds[0], out, 0).has_value())
+        << "the first slot of the Out lane is where it already is";
 
     const auto knob = synth::ui::moveLaneItem(rig.layout, rig.plan, "feedback", out, 99);
     ASSERT_TRUE(knob.has_value());
@@ -217,7 +217,6 @@ TEST_F(LaneMoveTest, TheOutLaneNeverMovesStaysLastAndTakesOnlyKnobs) {
     EXPECT_FALSE(synth::ui::moveLaneItem(rig.layout, rig.plan, "pingPong", out, 0).has_value()) << "a pill";
     EXPECT_FALSE(synth::ui::moveLaneItem(rig.layout, rig.plan, "time", out, 0).has_value()) << "a Sync swap group";
     EXPECT_FALSE(cb::previewLaneMove(rig.plan, "time", out, 0, currentContentWidth(rig.plan)).valid);
-    EXPECT_FALSE(cb::previewLaneMove(rig.plan, outIds[0], rig.section("hero"), 0, currentContentWidth(rig.plan)).valid);
 
     auto fader = rig.layout;
     for (auto& item : fader.sections[(size_t)rig.section("motion")].items)
@@ -229,6 +228,64 @@ TEST_F(LaneMoveTest, TheOutLaneNeverMovesStaysLastAndTakesOnlyKnobs) {
     EXPECT_FALSE(cb::previewLaneMove(withFader.plan, "feedback", withFader.section("out"), 0,
                                      currentContentWidth(withFader.plan))
                      .valid);
+}
+
+TEST_F(LaneMoveTest, ACellLeavesTheOutLaneForANormalLaneDrawnAtItsOwnSizeAndComesBack) {
+    Rig rig("Delay");
+    const int out = rig.section(CardSection::kOutLaneId);
+    const int hero = rig.section("hero");
+    const auto outIds = idsIn(rig.layout, CardSection::kOutLaneId);
+    ASSERT_GE(outIds.size(), 2u);
+    const juce::String mix = "mix";
+    ASSERT_NE(std::find(outIds.begin(), outIds.end(), mix), outIds.end());
+    const auto before = cb::laneGridView(rig.plan, currentContentWidth(rig.plan));
+    const auto* smallCell = &before.cells[0];
+    for (const auto& cell : before.cells)
+        if (cell.paramIds[0] == mix)
+            smallCell = &cell;
+    expectPreviewIsTheCommit(rig, mix, hero, 1);
+    const auto out1 = synth::ui::moveLaneItem(rig.layout, rig.plan, mix, hero, 1);
+    ASSERT_TRUE(out1.has_value());
+    {
+        const auto heroIds = idsIn(*out1, "hero");
+        EXPECT_NE(std::find(heroIds.begin(), heroIds.end(), mix), heroIds.end());
+    }
+    EXPECT_EQ(idsIn(*out1, CardSection::kOutLaneId).size(), outIds.size() - 1);
+    EXPECT_EQ(sectionIds(*out1).back(), CardSection::kOutLaneId);
+    Rig after("Delay", *out1);
+    const auto view = cb::laneGridView(after.plan, currentContentWidth(after.plan));
+    for (const auto& cell : view.cells)
+        if (cell.paramIds[0] == mix)
+            EXPECT_GT(cell.rect.getHeight(), smallCell->rect.getHeight()) << "drawn at its kind's size again";
+    const int outAfter = after.section(CardSection::kOutLaneId);
+    expectPreviewIsTheCommit(after, mix, outAfter, 0);
+    const auto back = synth::ui::moveLaneItem(after.layout, after.plan, mix, outAfter, 0);
+    ASSERT_TRUE(back.has_value());
+    EXPECT_EQ(idsIn(*back, CardSection::kOutLaneId).front(), mix);
+    (void)out;
+}
+
+TEST_F(LaneMoveTest, TheOutLaneMayEndUpEmptyAndStaysADropTargetAndLast) {
+    CardLayout layout = Rig("Delay").layout;
+    const int hero = Rig("Delay").section("hero");
+    auto current = std::make_unique<Rig>("Delay", layout);
+    for (int step = 0; step < 8; ++step) {
+        const auto ids = idsIn(layout, CardSection::kOutLaneId);
+        if (ids.empty())
+            break;
+        const auto moved = synth::ui::moveLaneItem(layout, current->plan, ids[0], hero, 0);
+        ASSERT_TRUE(moved.has_value()) << ids[0];
+        layout = *moved;
+        current = std::make_unique<Rig>("Delay", layout);
+    }
+    EXPECT_TRUE(idsIn(layout, CardSection::kOutLaneId).empty());
+    EXPECT_EQ(sectionIds(layout).back(), CardSection::kOutLaneId);
+    const int out = current->section(CardSection::kOutLaneId);
+    ASSERT_GE(out, 0) << "the emptied Out lane is still a lane of the plan";
+    expectPreviewIsTheCommit(*current, "feedback", out, 0);
+    const auto refill = synth::ui::moveLaneItem(layout, current->plan, "feedback", out, 0);
+    ASSERT_TRUE(refill.has_value());
+    EXPECT_EQ(idsIn(*refill, CardSection::kOutLaneId), (Ids{"feedback"}));
 }
 
 TEST_F(LaneMoveTest, TheModeRowAndTheFooterAreNeitherSourceNorTarget) {

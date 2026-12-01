@@ -200,12 +200,12 @@ int horizontalFaderInkOffset(const juce::Component& fader) {
 int captionWordsWidth(const CardBodyItem& item) { return Theme::uiTextWidth(item.captionText(), kCaptionFontHeight); }
 
 // `asSmall`: the cell is to stand in the Out lane, whose knobs are drawn small.
-LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = false) {
+LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = false, bool notSmall = false) {
     LaneCell out;
     out.cell = cell;
     const auto* item = cell.item >= 0 ? &plan.items[(size_t)cell.item] : nullptr;
     out.pill = item != nullptr && item->pill && cell.group < 0;
-    out.small = asSmall || (item != nullptr && item->small && cell.group < 0);
+    out.small = !notSmall && (asSmall || (item != nullptr && item->small && cell.group < 0));
     out.height = laneCellHeight(cell.runKind);
     out.width = laneCellWidth(cell.runKind);
     if (out.small) {
@@ -703,13 +703,15 @@ LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedP
     for (int lane = 0; lane < (int)grid.lanes.size(); ++lane)
         if (grid.lanes[(size_t)lane].section == targetSection)
             to = lane;
-    if (from.lane < 0 || to < 0 || grid.lanes[(size_t)from.lane].out)
+    if (from.lane < 0 || to < 0)
         return preview;
     auto cell = grid.lanes[(size_t)from.lane].cells[(size_t)from.index];
-    if (grid.lanes[(size_t)to].out) {
+    if (from.lane != to && grid.lanes[(size_t)to].out) {
         if (!fitsOutLane(cell))
             return preview;
         cell = laneCellOf(plan, cell.cell, true);
+    } else if (from.lane != to && grid.lanes[(size_t)from.lane].out) {
+        cell = laneCellOf(plan, cell.cell, false, true); // leaving the Out lane: drawn at its own kind's size again
     }
     auto& source = grid.lanes[(size_t)from.lane].cells;
     source.erase(source.begin() + from.index);

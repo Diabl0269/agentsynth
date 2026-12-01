@@ -126,11 +126,12 @@ std::optional<int> insertionIndex(const CardBodyPlan& plan, const std::vector<La
 std::optional<CardLayout> moveLaneItem(const CardLayout& layout, const CardBodyPlan& plan, const juce::String& paramId,
                                        int targetPlanSection, int visibleSlot) {
     auto from = locate(plan, paramId, -1);
-    if (from.section < 0 || plan.sections[(size_t)from.section].outLane || !isTargetLane(plan, targetPlanSection) ||
+    if (from.section < 0 || !isTargetLane(plan, targetPlanSection) ||
         crossesLooks(plan, from.section, targetPlanSection))
         return std::nullopt;
     const auto moved = from.cells[(size_t)from.index];
-    if (plan.sections[(size_t)targetPlanSection].outLane && !fitsOutLane(plan, moved))
+    if (plan.sections[(size_t)targetPlanSection].outLane && targetPlanSection != from.section &&
+        !fitsOutLane(plan, moved))
         return std::nullopt;
     auto remaining =
         targetPlanSection == from.section ? from.cells : cardbody::packedLaneCells(plan, targetPlanSection);

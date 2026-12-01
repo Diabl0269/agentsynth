@@ -16,9 +16,9 @@ namespace synth::ui {
  *  together) moved into plan section `targetPlanSection` at `visibleSlot`: counted among the cells that lane packs
  *  now, the moved cell not counted, so cells a condition hides stay where they are. The cell's nudge is reset.
  *  Nullopt when nothing changes (the same slot) or the move is not allowed: the control is not a cell of a visible
- * lane, its lane is the Out lane (which never moves), the target is not a visible lane, the Out lane takes only a
- * single knob, or the two lanes are looks of one alternative group (the card shows one at a time). An emptied lane is
- * still a target. */
+ * lane, the target is not a visible lane, the Out lane takes only a single knob (a control leaving the Out lane is
+ * drawn at its own size again), or the two lanes are looks of one alternative group (the card shows one at a time). An
+ * emptied lane is still a target, the Out lane's included; the lane section itself never moves and stays last. */
 std::optional<CardLayout> moveLaneItem(const CardLayout& layout, const CardBodyPlan& plan, const juce::String& paramId,
                                        int targetPlanSection, int visibleSlot);
 

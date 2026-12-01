@@ -56,7 +56,7 @@ struct LanePreview {
 /** The grid as it would be after moving the cell of `movedParamId` (with its Sync button and swap group) into plan
  *  section `targetSection` at `visibleSlot` (counted among the cells that lane packs, the moved cell not counted),
  *  in a card whose content is `contentWidth` wide now; the card only ever widens. A control enters the Out lane only
- *  as a small knob; the Out lane's own cells never move. */
+ *  as a small knob; the Out lane itself never moves, but its cells may leave it (drawn at their own size again). */
 LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedParamId, int targetSection,
                             int visibleSlot, int contentWidth);
 
