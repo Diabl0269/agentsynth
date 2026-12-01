@@ -153,30 +153,34 @@ TEST(FXModuleCVJack, FlangerCentreDelayCVShiftsTheDelay) {
 }
 
 // Regression test for FRO2447: Rate CV used to add cv * 2.5 Hz, so the sound disagreed with the
-// knob's modulation ring. +1.0 now sweeps the knob to its maximum: Rate 0.05 Hz with full CV is the
-// same sound as Rate 5 Hz with no cable.
-TEST(FXModuleCVJack, FlangerRateCVSweepsTheKnobInItsNormalisedRange) {
+// knob's modulation ring. The jack now moves the knob in its normalised range: Rate 0.05 Hz plus a
+// CV of 1.95 / 4.95 of the 0.05..5 Hz travel is the same sound as the knob set to 2 Hz, and not
+// the 1.03 Hz the old scaling gave.
+namespace {
+float gFlangerRateKnob = 0.0f;
+void flangerAtRateKnob(FlangerModule& m) {
+    setFloat(m, "depth", 1.0f);
+    setFloat(m, "feedback", 0.0f);
+    setFloat(m, "mix", 1.0f);
+    setFloat(m, "rate", gFlangerRateKnob);
+}
+} // namespace
+
+TEST(FXModuleCVJack, FlangerRateCVMovesTheKnobInItsNormalisedRange) {
     FlangerModule probe;
-    auto sweepable = [](FlangerModule& m) {
-        setFloat(m, "depth", 1.0f);
-        setFloat(m, "feedback", 0.0f);
-        setFloat(m, "mix", 1.0f);
-        setFloat(m, "rate", 0.05f);
-    };
-    auto atMaximum = [](FlangerModule& m) {
-        setFloat(m, "depth", 1.0f);
-        setFloat(m, "feedback", 0.0f);
-        setFloat(m, "mix", 1.0f);
-        setFloat(m, "rate", 5.0f);
-    };
-    CvRun run;
-    run.cvChannel = channelOf(probe, "Rate");
-    run.cvValue = 1.0f;
-    const auto cabled = render<FlangerModule>(run, sweepable);
-    const auto knob = render<FlangerModule>(CvRun{}, atMaximum);
-    const auto idle = render<FlangerModule>(CvRun{}, sweepable);
-    EXPECT_LT(rmsDifference(cabled, knob), 1.0e-3f) << "full CV must sound like the knob at its maximum";
-    EXPECT_GT(rmsDifference(idle, knob), 1.0e-3f) << "the probe must tell 0.05 Hz from 5 Hz";
+    CvRun cabled;
+    cabled.cvChannel = channelOf(probe, "Rate");
+    cabled.cvValue = 1.95f / 4.95f;
+
+    gFlangerRateKnob = 0.05f;
+    const auto withCable = render<FlangerModule>(cabled, flangerAtRateKnob);
+    gFlangerRateKnob = 2.0f;
+    const auto knobAtTwo = render<FlangerModule>(CvRun{}, flangerAtRateKnob);
+    gFlangerRateKnob = 1.03f;
+    const auto knobAtOldScaling = render<FlangerModule>(CvRun{}, flangerAtRateKnob);
+
+    EXPECT_LT(rmsDifference(withCable, knobAtTwo), 1.0e-3f) << "the cable must sound like the knob moved to 2 Hz";
+    EXPECT_GT(rmsDifference(knobAtOldScaling, knobAtTwo), 1.0e-3f) << "the probe must tell 1.03 Hz from 2 Hz";
 }
 
 // ---------------------------------------------------------------------------
