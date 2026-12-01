@@ -146,7 +146,7 @@ from and starts at once. Guarded by `SourceClickGuard` (the Wavetable is measure
 
 - **Phase** (0–360°) — where in the cycle the wave restarts.
 - **Rand Phase** (0–1, default 1 on a new module; a stored module with no key keeps 0) — per-note jitter added on top.
-- **Spread** (0–1) — walks the unison voices' start phases around the cycle.
+- **Spread** (0–1) — walks the unison voices' start phases around the cycle. The voices take their places in the fan by leg (`synth::unisonSpreadSlot`): each leg's voices keep every other slot, so a leg alone still cancels at Detune 0 whichever voices Width puts on it (Width's left/right layout is the one the Oscillator uses, `synth::unisonPanSide` in `UnisonVoicing.h`, [oscillator-voice.md](oscillator-voice.md)).
 
 At Rand Phase 0 with no `Spread`, a unison stack and a poly chord attack perfectly phase-correlated
 and comb-filter themselves. All three are sampled **at the note-on instant** — they shape the attack,
