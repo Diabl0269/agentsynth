@@ -25,6 +25,10 @@ struct Hooks {
 /** The list popover's content, ready for launchPopover. `onClear` runs after the list has closed. */
 std::unique_ptr<juce::Component> makePicker(const std::vector<Entry>& entries, Hooks hooks);
 
+/** Replaces the rows of a picker `makePicker` made (the list can fill or change after it opened); the new rows fade in
+ *  and the search text stays. Choosing a row opens the chat of the new entries. */
+void setEntries(juce::Component& picker, const std::vector<Entry>& entries);
+
 // ---- Test seams (the content is a juce::Component the caller does not see the type of) ----
 /** Rows the search lets through (every chat while it is empty), built or not. */
 int listedCountForTest(juce::Component& picker);
