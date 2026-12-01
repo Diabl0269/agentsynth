@@ -10,7 +10,6 @@
 #include "OnCardCells.h"
 #include "OnCardGroupMove.h"
 #include "OnCardLayoutMath.h"
-#include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -31,6 +30,12 @@ class AppUndoManager;
 class GraphEditor;
 class ModuleComponent;
 class ShortcutManager;
+
+namespace synth::cardbody {
+struct LaneGridView;
+struct LaneCellView;
+struct LanePreview;
+} // namespace synth::cardbody
 
 namespace synth::ui {
 
