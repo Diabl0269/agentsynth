@@ -1,5 +1,5 @@
 #include "PlanBadge.h"
-#include "AI/UsageSummary.h"
+#include "AI/AccountUsage.h"
 #include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
@@ -77,7 +77,7 @@ juce::String PlanBadge::formatText(const AccountSnapshot& snapshot) {
         return {};
 
     const juce::String planLabel = isProPlan(snapshot) ? "Pro" : "Free";
-    const auto usage = UsageSummary::of(snapshot);
+    const auto usage = usageSummaryOf(snapshot);
     if (!usage.known)
         return planLabel;
     return planLabel + juce::String::fromUTF8(" \xc2\xb7 ") + usage.sentence();

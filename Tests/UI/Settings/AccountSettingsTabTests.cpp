@@ -1,5 +1,5 @@
+#include "AI/AccountUsage.h"
 #include "AI/UpgradeUrl.h"
-#include "AI/UsageSummary.h"
 #include "AccountTestFixture.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 #include "UI/Assistant/PlanBadge.h"
@@ -236,7 +236,7 @@ TEST(UsageSurfacesTest, TheBadgeTheAccountTabAndThePlanCardShowTheSameNumber) {
     server.monthlyLimit = 25;
     auto service = makeSignedInService(server);
     const auto snapshot = service->getSnapshot();
-    const auto usage = synth::UsageSummary::of(snapshot);
+    const auto usage = synth::usageSummaryOf(snapshot);
     ASSERT_TRUE(usage.known);
     EXPECT_EQ(usage.sentence(), juce::String("18 of 25 left this month"));
 
@@ -250,12 +250,12 @@ TEST(UsageSurfacesTest, TheBadgeTheAccountTabAndThePlanCardShowTheSameNumber) {
     ASSERT_TRUE(synth::songsteps::parsePlanReply(
         R"({"plan":{"title":"T","bpm":96,"key":"C major","special":"","sections":[{"name":"Head","bars":16,"energy":3,"chords":"C","description":"x"}],"tracks":[{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"x","sections":["Head"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"L"}],"token":"t"})",
         session.reply, error));
-    session.usage = usage;
+    session.usage = {usage.known, usage.used, usage.limit};
     synth::SongPlanCard card(session, {});
     EXPECT_TRUE(card.buildTooltipForTesting().contains(usage.sentence()))
         << card.buildTooltipForTesting().toStdString();
 
     synth::AccountSnapshot signedOut;
-    EXPECT_FALSE(synth::UsageSummary::of(signedOut).known) << "signed out: no number anywhere";
+    EXPECT_FALSE(synth::usageSummaryOf(signedOut).known) << "signed out: no number anywhere";
     EXPECT_TRUE(synth::PlanBadge::formatText(signedOut).isEmpty());
 }

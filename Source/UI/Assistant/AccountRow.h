@@ -1,7 +1,6 @@
 #pragma once
 
 #include "AI/AccountService.h"
-#include "AIChatComponent/SpinnerDot.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -9,6 +8,7 @@
 namespace synth {
 
 class SignInDialog;
+class SpinnerDot;
 
 /**
  * @class AccountRow
@@ -65,8 +65,8 @@ private:
     synth::ui::FadeVisibility signOutFade_{&signOutButton};
     synth::ui::FadeVisibility statusFade_{&statusLabel};
     // The busy dot beside "Signing in...": the pane's one busy indicator (AIChatComponent/SpinnerDot.h).
-    SpinnerDot signingDot_;
-    synth::ui::FadeVisibility signingDotFade_{&signingDot_};
+    std::unique_ptr<SpinnerDot> signingDot_;
+    std::unique_ptr<synth::ui::FadeVisibility> signingDotFade_;
     juce::VBlankAnimatorUpdater vblank_{this};
 
     // Non-owning; auto-nulls when the dialog (owned by its DialogWindow) is destroyed, whether

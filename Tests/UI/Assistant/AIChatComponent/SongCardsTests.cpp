@@ -304,7 +304,6 @@ TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     session.usage.known = true;
     session.usage.used = 88;
     session.usage.limit = 500;
-    session.usage.left = 412;
     SongPlanCard card(session, {});
     card.setSize(280, card.getRequiredHeight(280));
     EXPECT_EQ(card.buildButtonText(), juce::String::fromUTF8("Build song \xC2\xB7 5 uses"));
@@ -429,7 +428,6 @@ TEST(SongPlanCard, EveryControlHasANameAndATooltip) {
     session.usage.known = true;
     session.usage.used = 497;
     session.usage.limit = 500;
-    session.usage.left = 3;
     SongPlanCard card(session, {});
     card.setSize(280, card.getRequiredHeight(280));
     for (const auto& gap : synth::test::auditAccessibility(card))

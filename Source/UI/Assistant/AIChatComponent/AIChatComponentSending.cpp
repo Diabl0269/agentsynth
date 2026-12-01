@@ -1,5 +1,6 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
+#include "SpinnerDot.h"
 
 namespace synth {
 
@@ -126,8 +127,8 @@ void AIChatComponent::sendButtonClicked() {
     // Cancel takes Send's place; a Send left underneath showed its label through the fading Cancel.
     sendButton.setVisible(false);
     cancelFade_.setShown(true);
-    spinnerFade_.setShown(true);
-    spinnerDot.startPulse(vblankUpdater);
+    spinnerFade_->setShown(true);
+    spinnerDot->startPulse(vblankUpdater);
 
     // Live thinking-status timer (also enforces the request timeout). It covers every route below:
     // a hosted plan takes 20 to 30 seconds, well inside the 4-minute default.

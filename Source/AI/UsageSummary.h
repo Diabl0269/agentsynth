@@ -1,7 +1,7 @@
 #pragma once
 
-#include "AI/AccountService.h"
 #include <algorithm>
+#include <juce_core/juce_core.h>
 
 namespace synth {
 
@@ -14,14 +14,15 @@ struct UsageSummary {
     int limit = 0;
     int left = 0;
 
-    static UsageSummary of(const AccountSnapshot& snapshot) {
+    /** Known only for a signed-in account whose entitlement is known and whose limit is positive. */
+    static UsageSummary of(bool signedInAndEntitled, int requestsUsed, int monthlyLimit) {
         UsageSummary summary;
-        if (snapshot.state != AccountState::SignedIn || !snapshot.entitlementKnown || snapshot.monthlyRequestLimit <= 0)
+        if (!signedInAndEntitled || monthlyLimit <= 0)
             return summary;
         summary.known = true;
-        summary.used = snapshot.requestsUsed;
-        summary.limit = snapshot.monthlyRequestLimit;
-        summary.left = std::max(0, snapshot.monthlyRequestLimit - snapshot.requestsUsed);
+        summary.used = requestsUsed;
+        summary.limit = monthlyLimit;
+        summary.left = std::max(0, monthlyLimit - requestsUsed);
         return summary;
     }
 

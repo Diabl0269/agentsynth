@@ -237,7 +237,7 @@ contract (`setAccountService()`, `refresh()`, `getPreferredHeight()`): invisible
 nothing to layout until an `AccountService` is attached *and* has a known entitlement
 (`AccountSnapshot::entitlementKnown`).
 
-Every surface that shows the usage count reads one model, `UsageSummary` (`Source/AI/UsageSummary.h`): always how many
+Every surface that shows the usage count reads one model, `UsageSummary` (`Source/AI/UsageSummary.h`, built from a snapshot by `usageSummaryOf` in `Source/AI/AccountUsage.h`): always how many
 are left of the monthly limit. The badge, the Account tab and the song plan card's Build tooltip take their numbers and
 words from it, so they cannot disagree (the `UsageSurfaces` tests hold one snapshot to all three).
 

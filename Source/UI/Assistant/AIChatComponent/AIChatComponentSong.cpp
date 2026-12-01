@@ -1,6 +1,8 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/AccountUsage.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "SpinnerDot.h"
 #include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
@@ -152,7 +154,8 @@ int AIChatComponent::pendingSongPlanIndex() const {
 }
 
 void AIChatComponent::refreshUsesLeft(SongSession& session) const {
-    session.usage = accountServicePtr != nullptr ? UsageSummary::of(accountServicePtr->getSnapshot()) : UsageSummary();
+    const auto usage = accountServicePtr != nullptr ? usageSummaryOf(accountServicePtr->getSnapshot()) : UsageSummary();
+    session.usage = {usage.known, usage.used, usage.limit};
 }
 
 void AIChatComponent::accountChanged() {
@@ -356,8 +359,8 @@ void AIChatComponent::buildSongAt(size_t index) {
     inputField.setReadOnly(true);
     sendButton.setVisible(false);
     cancelFade_.setShown(true);
-    spinnerFade_.setShown(true);
-    spinnerDot.startPulse(vblankUpdater);
+    spinnerFade_->setShown(true);
+    spinnerDot->startPulse(vblankUpdater);
     startTimer(kWaitingStatusIntervalMs);
     updateChatDisplay();
 

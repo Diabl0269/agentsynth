@@ -1,4 +1,5 @@
 #include "SongPlanCard.h"
+#include "AI/UsageSummary.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
 #include "SongSectionTip.h"
@@ -424,7 +425,8 @@ juce::String SongPlanCard::detailsText() const {
 // The sentence the Build tooltips end with: how many uses the account has left, from the same model the pane's badge
 // shows. Empty until the account's usage is known (signed out, or not fetched yet).
 juce::String SongPlanCard::usageTail() const {
-    return session.usage.known ? ". You have " + session.usage.sentence() + "." : juce::String();
+    const auto usage = UsageSummary::of(session.usage.known, session.usage.used, session.usage.limit);
+    return usage.known ? ". You have " + usage.sentence() + "." : juce::String();
 }
 
 juce::String SongPlanCard::sectionsTooltipForTesting() const { return strip->getTooltip(); }

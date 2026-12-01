@@ -9,7 +9,6 @@
 #include "AI/PatchFeedbackStore.h"
 #include "ChatMessageViewport.h"
 #include "SongSession.h"
-#include "SpinnerDot.h"
 #include "UI/Assistant/AccountRow.h"
 #include "UI/Assistant/EntitlementWatcher.h"
 #include "UI/Assistant/PlanBadge.h"
@@ -26,6 +25,8 @@ class PaneKeys;
 }
 
 namespace synth {
+
+class SpinnerDot;
 
 /**
  * @class AIChatComponent
@@ -230,7 +231,7 @@ public:
     // Testing hook: text of the in-flight "AI is thinking..." status label, or empty when not waiting.
     juce::String getWaitingStatusText() const;
     // The dot and the line of the thinking row in the message list, or null when no request is out.
-    juce::Component* getWaitingSpinnerForTesting() const { return waitingSpinner; }
+    juce::Component* getWaitingSpinnerForTesting() const;
     juce::Component* getWaitingLabelForTesting() const { return waitingStatusLabel; }
 
     // Testing hook: replaces the real "open in default browser" action a Quota error's Upgrade
@@ -433,7 +434,7 @@ private:
     // Pulse animation for the "AI is thinking" state indicator.
     // VBlankAnimatorUpdater is attached to this Component.
     juce::VBlankAnimatorUpdater vblankUpdater{this};
-    SpinnerDot spinnerDot;
+    std::unique_ptr<SpinnerDot> spinnerDot;
     synth::ui::AnimationDriver inputGrowAnim_; // the row's height ease
 
     // Keeps the plan badge and requests counter current: refreshes when the app regains focus and
@@ -450,7 +451,7 @@ private:
     // the rows around it slide; headless and off-screen they land at once. Declared after the components
     // they wrap.
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
-    synth::ui::FadeVisibility spinnerFade_{&spinnerDot};
+    std::unique_ptr<synth::ui::FadeVisibility> spinnerFade_;
     synth::ui::FadeVisibility hostedNoticeFade_{&hostedModeNotice};
     synth::ui::FadeVisibility upsellFade_{&upsellButton};
     synth::ui::FadeVisibility downgradeFade_{&downgradeStripLabel};
