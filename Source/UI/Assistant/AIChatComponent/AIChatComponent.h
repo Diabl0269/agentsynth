@@ -670,8 +670,15 @@ private:
 
     // Testing observation hooks for historyButtonClicked() — see didShowHistoryPopupForTesting().
     bool lastHistoryPopupShown = false;
+    // Which backend the rows now in the list came from; read when a row is chosen, so a list that switches from local
+    // to cloud rows (a Pro account's answer arriving) opens each chat from the right place.
     bool lastHistoryPopupWasCloud = false;
     std::vector<LocalConversationSummary> lastHistoryList;
+    // The History list while it is open (null once it closes): a late cloud answer replaces its rows in place.
+    juce::Component::SafePointer<juce::Component> openHistoryPicker;
+    // The last cloud list a Pro account got: the next History click shows it at once while a fresh one loads.
+    std::vector<LocalConversationSummary> cachedCloudHistory;
+    bool hasCachedCloudHistory = false;
     // The list the History click built under test (no window opens there); null otherwise.
     std::unique_ptr<juce::Component> testHistoryList;
 
@@ -718,10 +725,11 @@ private:
     // through — localHistoryDirOverride when set (tests), else the real per-user location.
     juce::File resolveLocalHistoryDirectory() const;
 
-    // History button handler. Always sources the LOCAL list when !isProPlan(snapshot) or no
-    // AccountService/not signed in. When signed in, ALSO fires a cloud listConversations() call
-    // regardless of plan — that call is the only source of a pending grace-period deletion date
-    // (see lastDeletionScheduledAt), and when the plan IS Pro its result is the list itself. Never
+    // History button handler. The list opens at once, never after a network wait: the LOCAL list when
+    // !isProPlan(snapshot) or no AccountService/not signed in, and for a Pro account the last cloud list it got (else
+    // the local one). When signed in, it ALSO fires a cloud listConversations() call in the background regardless of
+    // plan — that call is the only source of a pending grace-period deletion date (see lastDeletionScheduledAt), and
+    // when the plan IS Pro its result replaces the open list's rows when it lands. Never
     // called speculatively/on a timer — see ListConversationsResult's read-writes-on-read caveat in
     // docs/ai/history.md#server-side-conversation-history.
     void historyButtonClicked();
@@ -730,6 +738,10 @@ private:
     // conversation, titled with its readable updatedAt) and shows it. `isCloud` records which
     // backend to call get()/restore against when an item is picked.
     void showHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
+
+    // Replaces the rows of the open History list with `list` (a Pro account's cloud answer arriving after the list
+    // opened on local or cached rows). Does nothing once the list has closed.
+    void refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
 
     // Fetches the full conversation (from whichever backend showHistoryPopup() was built
     // against) and replays it into `messages` via replayMessagesFrom(). Also clears aiService's
