@@ -166,8 +166,9 @@ const ServerShape kServerInsert = {"insert", {"type", "id", "params"}, {"type"}}
 const ServerShape kServerEnvelope = {"envelope", {"id", "params"}, {}};
 
 // Ops and keys only the client's local grammar has (song-build and MIDI-file ops the server schema does not carry).
-const Keys kClientOnlyOps = {"placeMidiClip", "makeSection", "placeSection"};
-const Keys kClientOnlyOpKeys = {"startBeat", "endBeat", "midBase64"};
+// clearRange stays here until the hosted prompt teaches it; move it to kServerOps (and "tracks" with it) then.
+const Keys kClientOnlyOps = {"placeMidiClip", "makeSection", "placeSection", "clearRange"};
+const Keys kClientOnlyOpKeys = {"startBeat", "endBeat", "midBase64", "tracks"};
 
 Keys keysOf(const juce::var& properties) {
     Keys out;
