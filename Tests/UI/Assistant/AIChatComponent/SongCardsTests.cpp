@@ -11,6 +11,7 @@
 #include "UI/Theme/BuiltInThemes.h"
 #include <cmath>
 #include <gtest/gtest.h>
+#include <set>
 
 using namespace synth;
 using songsteps::StepKind;
@@ -641,9 +642,9 @@ TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingU
         plan.sections.push_back(section);
     }
     const juce::String expected[] = {
-        "Energy: 1 of 5 (1 is the quietest, 5 the fullest)", "Energy: 2 of 5 (quiet; 1 is the quietest, 5 the fullest)",
-        "Energy: 3 of 5 (medium; 1 is the quietest, 5 the fullest)",
-        "Energy: 4 of 5 (high; 1 is the quietest, 5 the fullest)", "Energy: 5 of 5 (5 is the fullest, 1 the quietest)"};
+        "Energy 1 of 5: sparse and quiet, like a breakdown", "Energy 2 of 5: light, like a verse",
+        "Energy 3 of 5: rising, like a build or pre-chorus", "Energy 4 of 5: full, like a chorus or drop",
+        "Energy 5 of 5: everything in, like the peak"};
     for (int i = 0; i < 5; ++i) {
         const auto lines = juce::StringArray::fromLines(songsteps::sectionTipText(plan, plan.sections[(size_t)i]));
         ASSERT_EQ(lines.size(), 3) << "no description line when the plan has none";
@@ -654,6 +655,26 @@ TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingU
             EXPECT_LE(line.length(), 60) << line;
         }
     }
+}
+
+// Bug kind wording-informal: the energy words are one table, every level has its own term and its own section to
+// compare with, and a tip line fits the tooltip window.
+TEST(SongPlanCard, EveryEnergyLevelHasItsOwnProducerWords) {
+    std::set<std::string> terms, sections, lines;
+    for (int level = 1; level <= songsteps::EnergyWords::kLevels; ++level) {
+        EXPECT_TRUE(songsteps::EnergyWords::term(level).isNotEmpty());
+        EXPECT_TRUE(songsteps::EnergyWords::likeA(level).isNotEmpty());
+        terms.insert(songsteps::EnergyWords::term(level).toStdString());
+        sections.insert(songsteps::EnergyWords::likeA(level).toStdString());
+        lines.insert(songsteps::EnergyWords::tipLine(level).toStdString());
+        EXPECT_LE(songsteps::EnergyWords::tipLine(level).length(), 60);
+        EXPECT_FALSE(songsteps::EnergyWords::tipLine(level).containsChar(juce::juce_wchar(0x2014))) << "no em dash";
+    }
+    EXPECT_EQ(terms.size(), 5u);
+    EXPECT_EQ(sections.size(), 5u);
+    EXPECT_EQ(lines.size(), 5u);
+    EXPECT_EQ(songsteps::EnergyWords::term(0), songsteps::EnergyWords::term(1)) << "clamped low";
+    EXPECT_EQ(songsteps::EnergyWords::term(9), songsteps::EnergyWords::term(5)) << "clamped high";
 }
 
 TEST(SongPlanCard, ThirtySectionsGiveThirtyShortTipsThatFitTheTooltipWindow) {

@@ -105,8 +105,10 @@ its own. `StepKindColour.EveryKindHasItsOwnColourInEveryTheme` keeps the eleven 
 **The sections strip** (plan card) has a caption, "Sections", a tooltip saying that a block's width is its length in bars,
 and each block shows its name and bars (shortened, never one letter). Hovering a block says what goes into it, one
 short line each (`songsteps::sectionTipText`, `SongSectionTip.h`; the shared tooltip window shows the newlines): the
-name and bars, "Energy: 5 of 5 (5 is the fullest, 1 the quietest)" (one table, `energyTipLine`: 1 is the quietest,
-2 quiet, 3 medium, 4 high, 5 the fullest), "Plays: " and the tracks, and what the plan says the section does. Every line
+name and bars, then what the energy sounds like in arrangement words ("Energy 2 of 5: light, like a verse"; one
+vocabulary, `EnergyWords.h`: 1 sparse and quiet like a breakdown, 2 light like a verse, 3 rising like a build or
+pre-chorus, 4 full like a chorus or drop, 5 everything in like the peak; the server's plan prompt means the same scale),
+"Plays: " and the tracks, and what the plan says the section does. Every line
 starts with a capital.
 
 **Thumbs position.** A small row of two icon-only thumbs, **right-aligned to the card content's right edge, under
