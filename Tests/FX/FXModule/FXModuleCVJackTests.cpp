@@ -152,6 +152,33 @@ TEST(FXModuleCVJack, FlangerCentreDelayCVShiftsTheDelay) {
     EXPECT_GT(rmsDifference(a, b), 1.0e-2f);
 }
 
+// Regression test for FRO2447: Rate CV used to add cv * 2.5 Hz, so the sound disagreed with the
+// knob's modulation ring. +1.0 now sweeps the knob to its maximum: Rate 0.05 Hz with full CV is the
+// same sound as Rate 5 Hz with no cable.
+TEST(FXModuleCVJack, FlangerRateCVSweepsTheKnobInItsNormalisedRange) {
+    FlangerModule probe;
+    auto sweepable = [](FlangerModule& m) {
+        setFloat(m, "depth", 1.0f);
+        setFloat(m, "feedback", 0.0f);
+        setFloat(m, "mix", 1.0f);
+        setFloat(m, "rate", 0.05f);
+    };
+    auto atMaximum = [](FlangerModule& m) {
+        setFloat(m, "depth", 1.0f);
+        setFloat(m, "feedback", 0.0f);
+        setFloat(m, "mix", 1.0f);
+        setFloat(m, "rate", 5.0f);
+    };
+    CvRun run;
+    run.cvChannel = channelOf(probe, "Rate");
+    run.cvValue = 1.0f;
+    const auto cabled = render<FlangerModule>(run, sweepable);
+    const auto knob = render<FlangerModule>(CvRun{}, atMaximum);
+    const auto idle = render<FlangerModule>(CvRun{}, sweepable);
+    EXPECT_LT(rmsDifference(cabled, knob), 1.0e-3f) << "full CV must sound like the knob at its maximum";
+    EXPECT_GT(rmsDifference(idle, knob), 1.0e-3f) << "the probe must tell 0.05 Hz from 5 Hz";
+}
+
 // ---------------------------------------------------------------------------
 // Delay / Reverb: targets that were declared on channels the modules never had.
 // ---------------------------------------------------------------------------
