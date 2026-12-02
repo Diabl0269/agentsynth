@@ -73,6 +73,24 @@ bool readPosition(const juce::DynamicObject& object, std::optional<juce::Point<i
     return true;
 }
 
+// A nudge is a two-number array, each within +-CardParamItem::kMaxNudge; anything else fails the layout.
+bool readNudge(const juce::DynamicObject& object, std::optional<juce::Point<int>>& out) {
+    if (!object.hasProperty("nudge"))
+        return true;
+    const auto* pair = object.getProperty("nudge").getArray();
+    if (pair == nullptr || pair->size() != 2 || !isNumber((*pair)[0]) || !isNumber((*pair)[1]))
+        return false;
+    int values[2] = {0, 0};
+    for (int i = 0; i < 2; ++i) {
+        const double number = static_cast<double>((*pair)[i]);
+        if (std::abs(number) > CardParamItem::kMaxNudge || number != static_cast<double>(static_cast<int>(number)))
+            return false;
+        values[i] = static_cast<int>(number);
+    }
+    out = juce::Point<int>(values[0], values[1]);
+    return true;
+}
+
 bool readRange(const juce::DynamicObject& object, std::optional<juce::Range<double>>& out) {
     const bool hasMin = object.hasProperty("min");
     if (hasMin != object.hasProperty("max"))
@@ -157,6 +175,8 @@ juce::var itemToVar(const CardItem& item) {
         object->setProperty("x", param.at->x);
         object->setProperty("y", param.at->y);
     }
+    if (param.nudge)
+        object->setProperty("nudge", juce::Array<juce::var>{param.nudge->x, param.nudge->y});
     if (param.yParamId)
         object->setProperty("yParam", *param.yParamId);
     if (param.widget == CardWidget::Button && param.momentary)
@@ -187,7 +207,7 @@ bool readParamItem(const juce::DynamicObject& object, CardParamItem& out) {
     }
     out.momentary = out.widget == CardWidget::Button && object.getProperty("mode").toString() == "momentary";
     return readBoundedInt(object, "span", kMinSpan, kMaxSpan, 1, out.span) && readCondition(object, "when", out.when) &&
-           readPosition(object, out.at) && readRange(object, out.range);
+           readPosition(object, out.at) && readNudge(object, out.nudge) && readRange(object, out.range);
 }
 
 bool readItem(const juce::var& json, CardItem& out) {

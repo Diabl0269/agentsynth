@@ -1,6 +1,6 @@
 // AdsrTimeTempo.cpp -- converting an ADSR layout between its Shared stages (a time and its division swap in
 // one cell by tempoSync) and its Separate Time and Tempo looks (two sections in the same area, one shown by
-// each Sync value). Items are copied from the source and only their condition, `at` and a division's fader
+// each Sync value). Items are copied from the source and only their condition, `at`, `nudge` and a division's fader
 // widget change, so labels, spans and ranges survive a round trip.
 // docs/layout/module-card-layout.md#default-layouts.
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
@@ -33,11 +33,14 @@ const CardParamItem* paramOf(const CardItem& item) { return std::get_if<CardPara
 
 CardItem unplaced(CardItem item) {
     std::visit([](auto& i) { i.at = std::nullopt; }, item);
+    if (auto* param = std::get_if<CardParamItem>(&item))
+        param->nudge = std::nullopt;
     return item;
 }
 
 CardParamItem withoutCondition(CardParamItem item) {
     item.at = std::nullopt;
+    item.nudge = std::nullopt;
     item.when = std::nullopt;
     return item;
 }
