@@ -376,6 +376,26 @@ TEST(ChatEmptyStateTest, ANewChatGreetsAndTheStartersFillTheInputWithoutSending)
     EXPECT_EQ(chat.getMessageCountForTesting(), 0u) << "a starter only fills the box";
 }
 
+TEST(ChatEmptyStateTest, TheHaloGrowsWithTheDepthLevelAndIsOffAtFlatAndUnderReducedMotion) {
+    ReducedMotionGuard motion(false);
+    const auto base = synth::test::theme_sweep::sweepThemes().front();
+    auto render = [&](DepthLevel level) {
+        synth::test::theme_sweep::ThemedRoot env(themeAt(base, level), themeAt(base, level));
+        ChatEmptyState greeting;
+        env.root.addAndMakeVisible(greeting);
+        env.root.setSize(360, 500);
+        greeting.setBounds(env.root.getLocalBounds());
+        return synth::test::theme_sweep::renderToImage(greeting);
+    };
+    const auto flat = render(DepthLevel::Flat);
+    const auto soft = render(DepthLevel::Soft);
+    const auto rich = render(DepthLevel::Rich);
+    EXPECT_GT(imageDistance(soft, flat), 0.0) << "Soft draws the halo";
+    EXPECT_GT(imageDistance(rich, flat), imageDistance(soft, flat)) << "Rich draws more of it";
+    ReducedMotionGuard reduced(true);
+    EXPECT_DOUBLE_EQ(imageDistance(render(DepthLevel::Rich), flat), 0.0) << "no halo under reduced motion";
+}
+
 TEST(ChatEmptyStateTest, TheGreetingRisesAsItFadesInAndNotUnderReducedMotion) {
     synth::ui::ShownFade::setAnimateOffScreenForTest(true);
     {
@@ -417,12 +437,15 @@ TEST(ChatEmptyStateTest, DownFromTheEmptyMessageBoxReachesTheThreeStartersInTurn
     ASSERT_NE(empty, nullptr);
     auto* first = &empty->starterForTesting(0);
     EXPECT_EQ(chat.starterBelowInput(), first);
-    EXPECT_TRUE(chat.pressKeyInInputForTesting(juce::KeyPress(juce::KeyPress::downKey)));
+    EXPECT_EQ(chat.getStarterAskedForTesting(), nullptr);
+    chat.pressKeyInInputForTesting(juce::KeyPress(juce::KeyPress::downKey));
+    EXPECT_EQ(chat.getStarterAskedForTesting(), first) << "Down from the empty box asks for the first starter";
     EXPECT_EQ(synth::ui::neighbourStop(chat, first, +1), &empty->starterForTesting(1));
     EXPECT_EQ(synth::ui::neighbourStop(chat, &empty->starterForTesting(1), +1), &empty->starterForTesting(2));
     EXPECT_EQ(synth::ui::neighbourStop(chat, &empty->starterForTesting(1), -1), first);
     chat.getInputFieldForTesting().setText("typed", false);
-    EXPECT_EQ(chat.starterBelowInput(), nullptr) << "with text in the box Down keeps going to Send";
+    chat.pressKeyInInputForTesting(juce::KeyPress(juce::KeyPress::downKey));
+    EXPECT_EQ(chat.getStarterAskedForTesting(), nullptr) << "with text in the box Down keeps going to Send";
 }
 
 // A theme switch must reach text that was typed before it: dark theme's white on a light box reads as an empty box.
@@ -462,7 +485,7 @@ TEST(ChatEmptyStateTest, TypedTextStaysReadableAfterAThemeSwitch) {
     }
 }
 
-TEST_F(AIChatComponentTest, TheSongCardAndTheGreetingLookRightInEveryTheme) {
+TEST_F(AIChatComponentTest, TheSongCardLooksRightInEveryTheme) {
     using namespace synth::test::theme_sweep;
     ReducedMotionGuard motion(false);
     const auto themes = sweepThemes();

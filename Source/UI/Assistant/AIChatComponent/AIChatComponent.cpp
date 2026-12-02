@@ -378,7 +378,8 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
         return false;
     if (key.isKeyCode(juce::KeyPress::downKey)) {
         // A new chat's starters sit above the box, and Down is how an empty box reaches them.
-        if (auto* starter = owner.starterBelowInput()) {
+        starterAsked = owner.starterBelowInput();
+        if (auto* starter = starterAsked) {
             starter->grabKeyboardFocus();
             return true;
         }

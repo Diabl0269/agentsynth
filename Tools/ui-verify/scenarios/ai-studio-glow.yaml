@@ -142,6 +142,7 @@ steps:
   - wait: {settleMs: 1200}
   - mark: {check: 3, name: finished-song-card}
   - click: {id: songPlay}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
   - wait: {settleMs: 800}
   - mark: {check: 3, name: play-by-mouse, before_s: 2}
   - key: {keys: space}
