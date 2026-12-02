@@ -2,8 +2,8 @@
 # Runs the Linux coverage job's tests as GoogleTest shards, one worker per runner core: run one at
 # a time they took 13 to over 23 minutes depending on the runner. Each shard gets its own settings
 # folder, as the macOS job does, and its own profile for scripts/coverage.sh to merge. A hung shard
-# dies with thread stacks instead of a silent step timeout. The 2400 s budget covers the whole run
-# (about 1.8x a slow runner's expected ~1300 s); the step timeout in ci.yml must stay above it.
+# dies with thread stacks instead of a silent step timeout. The 3600 s budget covers the whole run
+# (a slow runner needs ~2100 s, about twice a fast one); the step timeout in ci.yml must stay above it.
 # More shards than workers: a free worker takes the next shard, so slow tests that fall on the same
 # shard index never queue behind each other (with one shard per worker, one ran twice as long).
 # See docs/development/ci-pipeline.md.
@@ -12,7 +12,7 @@ set -uo pipefail
 total="${LINUX_TEST_SHARDS:-32}"
 workers="${LINUX_TEST_WORKERS:-4}"
 binary="${TESTS_BINARY:-./build/Tests/Tests}"
-limit="${LINUX_TEST_SHARD_SECONDS:-2400}"
+limit="${LINUX_TEST_SHARD_SECONDS:-3600}"
 base="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
