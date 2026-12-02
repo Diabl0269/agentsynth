@@ -133,6 +133,12 @@ bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {
         return false;
     const int code = key.getKeyCode();
     int next = selected_;
+    if (!arrowsSelect_) {
+        if (code != juce::KeyPress::returnKey) // Space stays the transport's
+            return false;
+        setSelectedIndex((selected_ + 1) % std::max(1, segments_.size()), juce::sendNotificationSync);
+        return true;
+    }
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::upKey)
         next = std::max(0, selected_ - 1);
     else if (code == juce::KeyPress::rightKey || code == juce::KeyPress::downKey)

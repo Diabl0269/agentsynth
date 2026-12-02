@@ -455,7 +455,8 @@ TEST_F(AIChatComponentTest, HistoryClickTimeDoesNotGrowWithSavedChatsAtFourN) {
             c.createdAt = c.updatedAt = "2026-11-20T12:00:00.000Z";
             c.messages.push_back({"user", "hello " + juce::String(i), c.updatedAt});
             c.messages.push_back({"assistant", "answer " + juce::String(i), c.updatedAt});
-            synth::LocalHistoryStore::save(dir, c, 365);
+            // No age pruning: it reads every file on every save, so filling 4N chats took 9 minutes under coverage.
+            synth::LocalHistoryStore::save(dir, c, synth::LocalHistoryStore::kRetainForever);
         }
     };
     auto clickMs = [&] {
