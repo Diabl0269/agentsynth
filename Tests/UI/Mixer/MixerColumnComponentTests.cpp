@@ -162,7 +162,7 @@ TEST(MixerColumnComponentTests, FaderKeepsItsMinimumHeightAtTheDockDefaultColumn
     column.setSize(140, dockColumnHeight);
     column.setColumn(columnModel, "");
 
-    EXPECT_GE(column.getFaderForTest().getHeight(), synth::ui::MixerColumnComponent::kMinFaderHeight)
+    EXPECT_GE(column.getFaderForTest().getSlider().getHeight(), synth::ui::MixerColumnComponent::kMinFaderHeight)
         << "at the dock's default column height (" << dockColumnHeight
         << "px), the fader must never drop under its own minimum draggable height";
     EXPECT_FALSE(column.getFaderForTest().getSlider().getBounds().isEmpty())

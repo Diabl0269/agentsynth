@@ -1,25 +1,26 @@
-# A Mixer strip shows its own pan beside the knob, and the peak number under it reads as a level.
+# Every Mixer strip shows its pan beside the knob and its level and peak above the fader and meter, each number centred
+# inside its own field.
 #
-# What a user does: opens the Mixer with an Oscillator track, clicks the strip's header, then pans the strip hard
-# left (Option+Shift+Left) and hard right (Option+Shift+Right). Beside the knob the strip reads "C", "L 100" and
-# "R 100"; the number under the knob row reads "-inf dB", a level, not a pan.
+# What a user does: opens a project with three audio tracks, shows the Mixer tab, pans Audio 1 hard left and Audio 3
+# hard right (click the strip, then Option+Shift+Left or Right), leaves Audio 2 centred and presses Play. The pan fields
+# read "L 100", "C" and "R 100" in their boxes beside the knobs, the level fields "+0.0" and the peak fields "-inf" (no
+# unit painted), and every number's rectangle sits inside and centred in its field.
 record: true
 save_project: mixer-pan-value-text
 steps:
-  - click: {id: New empty project}
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
   - wait: {}
-  - key: {keys: cmd+j}
-  - click: {id: timelineAddTrackButton}
-  - wait: {}
-  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - click: {id: toggleBottomPanel}
   - wait: {}
   - click: {id: Mixer}
   - wait: {}
-  - click: {id: mixerPanel, x: 294, y: 38}
-  - wait: {}
-  - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1"}
-  - expect: {id: "Oscillator 1 pan", value: 0.0}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 2 pan field", text: "C"}
   - screenshot: {name: pan-centre}
+  - click: {id: "Audio 1", x: 70, y: 100}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 1"}
   - key: {keys: alt+shift+left}
   - key: {keys: alt+shift+left}
   - key: {keys: alt+shift+left}
@@ -32,10 +33,11 @@ steps:
   - key: {keys: alt+shift+left}
   - key: {keys: alt+shift+left}
   - key: {keys: alt+shift+left}
-  - expect: {id: "Oscillator 1 pan", value: -1.0, within_ms: 1000}
-  - wait: {settleMs: 600}
-  - mark: {check: 1, name: pan-left}
-  - screenshot: {name: pan-left}
+  - expect: {id: "Audio 1 pan", value: -1.0, within_ms: 1000}
+  - expect: {id: "Audio 1 pan field", text: "L 100", within_ms: 1000}
+  - click: {id: "Audio 3", x: 70, y: 100}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 3"}
   - key: {keys: alt+shift+right}
   - key: {keys: alt+shift+right}
   - key: {keys: alt+shift+right}
@@ -48,19 +50,16 @@ steps:
   - key: {keys: alt+shift+right}
   - key: {keys: alt+shift+right}
   - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - key: {keys: alt+shift+right}
-  - expect: {id: "Oscillator 1 pan", value: 1.0, within_ms: 1000}
-  - wait: {settleMs: 600}
-  - mark: {check: 1, name: pan-right}
-  - screenshot: {name: pan-right}
+  - expect: {id: "Audio 3 pan", value: 1.0, within_ms: 1000}
+  - expect: {id: "Audio 3 pan field", text: "R 100", within_ms: 1000}
+  - expect: {id: "Audio 2 pan field", text: "C"}
+  - expect: {id: "Audio 1 level field", text: "+0.0"}
+  - expect: {id: "Audio 1 peak field", text: "-inf"}
+  - key: {keys: space}
+  - wait: {settleMs: 1200}
+  - click: {id: "Audio 2", x: 70, y: 100}
+  - mark: {check: 1, name: pan-and-readouts}
+  - screenshot: {name: pan-left-centre-right}
+  - click: {id: "Audio 3", x: 70, y: 100}
+  - mark: {check: 2, name: readouts-line}
+  - key: {keys: space}

@@ -74,7 +74,8 @@ MixerMasterColumn::MixerMasterColumn() {
     meter_.setTooltip("Master output level meter");
     meterReadout_.setTestModeId("masterMeterReadout");
     meterReadout_.setTitle("Master peak");
-    meterReadout_.setTooltip("Peak level: click to reset it, Option-click to reset every channel");
+    meterReadout_.setFieldTestId("Master peak field");
+    fader_.setLevelFieldId("Master level field");
     addAndMakeVisible(meterReadout_);
     meterReadout_.onResetAllRequested = [this] {
         if (onResetAllMetersRequested)
@@ -449,10 +450,6 @@ void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
 // Inserts row and its fader line up with theirs: the Sends, EQ and pan rows Master has no content for
 // stay empty.
 void MixerMasterColumn::resized() {
-    // Same meter width as MixerColumnComponent -- the Master column stays visually consistent with
-    // every strip column's meter (docs/mixer/mixer.md meters section).
-    constexpr int kMeterWidth = 32;
-
     const auto geometry = sectionLayout_->resolve(getHeight());
     const auto inner = getLocalBounds().reduced(MixerSectionLayout::kColumnInset);
     header_.setBounds(inner.withHeight(MixerSectionLayout::kHeaderHeight));
@@ -475,11 +472,13 @@ void MixerMasterColumn::resized() {
     const int muteSlot = bottomRow.getWidth() / 3;
     muteButton_.setBounds(bottomRow.removeFromLeft(muteSlot).withTrimmedRight(2 * MixerSectionLayout::kMsButtonInset));
     panLawButton_.setBounds(bottomRow);
-    meterReadout_.setBounds(row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight)
-                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
-    auto faderRow = row(geometry.faderTop, geometry.faderHeight);
-    meter_.setBounds(faderRow.removeFromRight(kMeterWidth));
-    faderRow.removeFromRight(2);
+    // The same readout line as a strip's: level field over the fader (inside fader_), peak field over the meter.
+    auto faderRow = row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight + geometry.faderHeight);
+    auto meterColumn = faderRow.removeFromRight(MixerSectionLayout::kMeterWidth);
+    meterReadout_.setBounds(mixerReadoutFieldBounds(meterColumn.removeFromTop(MixerSectionLayout::kMeterReadoutHeight),
+                                                    MixerSectionLayout::kMeterWidth));
+    meter_.setBounds(meterColumn);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterToFaderGap);
     fader_.setBounds(faderRow);
 }
 

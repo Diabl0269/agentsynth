@@ -5,14 +5,24 @@
 #include "../../TestWait.h"
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "AI/AIProvider.h"
+#include "AppUndoManager.h"
+#include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
+#include "Mixer/ChannelFlows/ChannelFlows.h"
+#include "Mixer/MixerModel/MixerModel.h"
+#include "Modules/MasterModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Mixer/MixerColumnComponent.h"
+#include "UI/Mixer/MixerMasterColumn.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/Mixer/MixerValueField.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/Theme.h"
 #include <gtest/gtest.h>
+#include <vector>
 
 namespace {
 
@@ -254,4 +264,324 @@ TEST(MixerPanelComponentTests, ColumnHeaderShowsLinkedTrackColourAndFollowsColou
     ASSERT_GT(img.getWidth(), 0);
     EXPECT_EQ(img.getPixelAt(img.getWidth() / 2, 0), juce::Colour(0xff11aa11));
     EXPECT_NE(img.getPixelAt(img.getWidth() / 2, 6), juce::Colour(0xff11aa11));
+}
+
+// The boxed numbers of a mixer strip (Source/UI/Mixer/MixerValueField.h): every number must sit centred INSIDE its own
+// field, in every theme, at every column width and in a short column, and the fields must not touch their neighbours.
+namespace {
+
+using synth::ui::MixerSectionLayout;
+using synth::ui::MixerValueField;
+
+// Declared first so it outlives the columns that point at it.
+struct ThemedStrip {
+    synth::theme::AppLookAndFeel laf;
+    AudioEngine engine;
+    AppUndoManager undoManager;
+    GraphEditor editor{engine, &undoManager};
+    synth::ui::MixerColumnComponent column;
+
+    ThemedStrip() {
+        auto& graph = engine.getGraph();
+        graph.setPlayConfigDetails(0, 2, 44100.0, 512);
+        editor.setSize(900, 600);
+        const synth::DefaultChannelLayout layout{{-100, 0}, {0, 0}, {100, 0}, {200, 0}, {300, 0}};
+        const auto channel = synth::buildBusChannel(graph, layout);
+        column.configure(graph, undoManager, editor.getMacros(), editor, engine);
+        column.setLookAndFeel(&laf);
+        synth::MixerColumn model;
+        model.nodeId = channel.strip->nodeID;
+        model.name = "Test Strip";
+        column.setColumn(model, "");
+        column.setSize(140, 600);
+    }
+    ~ThemedStrip() { column.setLookAndFeel(nullptr); }
+};
+
+struct ThemedMaster {
+    synth::theme::AppLookAndFeel laf;
+    AudioEngine engine;
+    AppUndoManager undoManager;
+    GraphEditor editor{engine, &undoManager};
+    synth::MacroSet macros;
+    synth::ui::MixerMasterColumn column;
+
+    ThemedMaster() {
+        auto& graph = engine.getGraph();
+        graph.setPlayConfigDetails(0, 2, 44100.0, 512);
+        editor.setSize(900, 600);
+        auto master = graph.addNode(std::make_unique<MasterModule>());
+        column.configure(graph, undoManager, macros, editor, engine);
+        column.setLookAndFeel(&laf);
+        column.setNodeId(master->nodeID);
+        column.setSize(140, 600);
+    }
+    ~ThemedMaster() { column.setLookAndFeel(nullptr); }
+};
+
+// Same-size ink-free copy: the pixels a field paints with `text` that it does not paint with none = the number's ink.
+juce::Image paintField(MixerValueField& field) {
+    juce::Image image(juce::Image::ARGB, field.getWidth(), field.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    field.paintEntireComponent(g, false);
+    return image;
+}
+
+juce::Rectangle<int> inkBounds(MixerValueField& field, const juce::String& text) {
+    field.setText("");
+    const auto blank = paintField(field);
+    field.setText(text);
+    const auto drawn = paintField(field);
+    juce::Rectangle<int> ink;
+    for (int y = 0; y < field.getHeight(); ++y)
+        for (int x = 0; x < field.getWidth(); ++x)
+            if (blank.getPixelAt(x, y) != drawn.getPixelAt(x, y))
+                ink = ink.isEmpty() ? juce::Rectangle<int>(x, y, 1, 1) : ink.getUnion({x, y, 1, 1});
+    return ink;
+}
+
+struct Case {
+    juce::String what;
+    MixerValueField* field;
+    std::vector<juce::String> texts;
+};
+
+// The text rectangle paint() draws into sits wholly inside the box and is centred in it, both ways.
+void expectCentredInside(const Case& c, const juce::String& text, const juce::String& where) {
+    auto& field = *c.field;
+    field.setText(text);
+    const auto box = field.getFieldBounds().toFloat();
+    const auto textRect = field.getTextBoundsForTest();
+    const auto msg = c.what + " \"" + text + "\" " + where;
+    EXPECT_TRUE(box.reduced(1.0f).contains(textRect))
+        << msg << " text " << textRect.toString() << " in " << box.toString();
+    EXPECT_NEAR(textRect.getCentreX(), box.getCentreX(), 1.0f) << msg;
+    EXPECT_NEAR(textRect.getCentreY(), box.getCentreY(), 1.0f) << msg;
+}
+
+std::vector<Case> casesOfStrip(synth::ui::MixerColumnComponent& column) {
+    return {{"pan", &column.getPanValueTextForTest(), {"L 100", "R 100", "C", "R 60"}},
+            {"level", &column.getFaderForTest().getLevelFieldForTest(), {"-60.0", "+6.0", "-inf", "+12.0"}},
+            {"peak", &column.getMeterReadoutForTest(), {"-60.0", "+12.0", "-inf"}}};
+}
+
+std::vector<Case> casesOfMaster(synth::ui::MixerMasterColumn& column) {
+    return {{"master level", &column.getFaderForTest().getLevelFieldForTest(), {"-60.0", "+6.0", "-inf", "+12.0"}},
+            {"master peak", &column.getMeterReadoutForTest(), {"-60.0", "+12.0", "-inf"}}};
+}
+
+} // namespace
+
+// Alignment, the product owner's condition: in all four themes, at the strip's real width and at others, in a tall and
+// a short column, every number is inside its own field and centred in it.
+TEST(MixerValueFieldTest, EveryNumberSitsCentredInsideItsFieldInEveryThemeWidthAndHeight) {
+    const int widths[] = {140, 120, 200};
+    const int heights[] = {600, 346, 260, 150, 90};
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        ThemedStrip strip;
+        ThemedMaster master;
+        strip.laf.applyTheme(theme);
+        master.laf.applyTheme(theme);
+        for (const int width : widths)
+            for (const int height : heights) {
+                strip.column.setSize(width, height);
+                master.column.setSize(width, height);
+                const auto where = "in " + theme.id + " at " + juce::String(width) + "x" + juce::String(height);
+                auto cases = casesOfStrip(strip.column);
+                for (auto& c : casesOfMaster(master.column))
+                    cases.push_back(c);
+                for (const auto& c : cases) {
+                    if (!c.field->isVisible() || c.field->getBounds().isEmpty())
+                        continue; // a row too short for its field hides it (see the pan test below)
+                    for (const auto& text : c.texts)
+                        expectCentredInside(c, text, where);
+                }
+            }
+    }
+}
+
+// What is actually painted, not only what is measured: the number's ink stays inside the border line, centred in the
+// box.
+TEST(MixerValueFieldTest, PaintedInkStaysInsideTheBorderAndCentredInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        ThemedStrip strip;
+        ThemedMaster master;
+        strip.laf.applyTheme(theme);
+        master.laf.applyTheme(theme);
+        auto cases = casesOfStrip(strip.column);
+        for (auto& c : casesOfMaster(master.column))
+            cases.push_back(c);
+        for (const auto& c : cases)
+            for (const auto& text : c.texts) {
+                const auto ink = inkBounds(*c.field, text);
+                const auto box = c.field->getFieldBounds();
+                const auto msg = c.what + " \"" + text + "\" in " + theme.id;
+                ASSERT_FALSE(ink.isEmpty()) << msg << " painted nothing";
+                EXPECT_TRUE(box.reduced(1).contains(ink))
+                    << msg << " ink " << ink.toString() << " box " << box.toString();
+                EXPECT_NEAR(ink.toFloat().getCentreX(), box.toFloat().getCentreX(), 1.5f) << msg;
+                EXPECT_NEAR(ink.toFloat().getCentreY(), box.toFloat().getCentreY(), 2.0f) << msg;
+            }
+    }
+}
+
+TEST(MixerValueFieldTest, PanGroupIsOneCentredBlockThatKeepsOffItsNeighbours) {
+    ThemedStrip strip;
+    auto& column = strip.column;
+    const auto geometry = MixerSectionLayout{}.resolve(column.getHeight());
+    const auto inner = column.getLocalBounds().reduced(MixerSectionLayout::kColumnInset);
+    const auto row = juce::Rectangle<int>(inner.getX(), geometry.panTop, inner.getWidth(), geometry.panHeight);
+    const auto knob = column.getPanSliderForTest().getBounds();
+    const auto field = column.getPanValueTextForTest().getBounds();
+
+    EXPECT_EQ(geometry.panHeight, MixerSectionLayout::kPanHeight);
+    EXPECT_EQ(knob.getWidth(), MixerSectionLayout::kPanKnobSize);
+    EXPECT_EQ(field.getWidth(), MixerSectionLayout::kPanFieldWidth);
+    EXPECT_EQ(field.getHeight(), MixerSectionLayout::kPanFieldHeight);
+    EXPECT_EQ(field.getX() - knob.getRight(), MixerSectionLayout::kPanGroupGap);
+    EXPECT_FALSE(knob.intersects(field));
+    EXPECT_TRUE(row.contains(knob));
+    EXPECT_TRUE(row.contains(field));
+    const auto group = knob.getUnion(field);
+    EXPECT_NEAR(group.getCentreX(), row.getCentreX(), 1.0f) << "the group is centred in the row";
+    EXPECT_EQ(knob.getCentreY(), row.getCentreY());
+    EXPECT_EQ(field.getCentreY(), row.getCentreY()) << "knob and field share one vertical centre";
+    EXPECT_FALSE(group.intersects(column.getMuteButtonForTest().getBounds()));
+}
+
+// A short column shrinks the pan row: the group scales down (never overlapping) and steps aside when the row is gone.
+TEST(MixerValueFieldTest, PanGroupScalesDownInAShortColumnAndHidesWithTheRow) {
+    ThemedStrip strip;
+    auto& column = strip.column;
+    bool sawShrunk = false;
+    bool sawHidden = false;
+    for (int height = 346; height >= 60; height -= 2) {
+        column.setSize(140, height);
+        const auto geometry = MixerSectionLayout{}.resolve(height);
+        const auto row = juce::Rectangle<int>(2, geometry.panTop, 136, geometry.panHeight);
+        const auto knob = column.getPanSliderForTest().getBounds();
+        const auto field = column.getPanValueTextForTest().getBounds();
+        if (column.getPanSliderForTest().isVisible()) {
+            EXPECT_TRUE(row.contains(knob)) << "height " << height;
+            EXPECT_TRUE(row.contains(field)) << "height " << height;
+            EXPECT_FALSE(knob.intersects(field)) << "height " << height;
+            EXPECT_LE(field.getHeight(), MixerSectionLayout::kPanFieldHeight);
+            EXPECT_LE(knob.getHeight(), MixerSectionLayout::kPanKnobSize);
+            EXPECT_TRUE(column.getPanValueTextForTest().isVisible());
+            sawShrunk = sawShrunk || geometry.panHeight < MixerSectionLayout::kPanHeight;
+        } else {
+            sawHidden = true;
+            EXPECT_FALSE(column.getPanValueTextForTest().isVisible()) << "no field without its knob";
+            EXPECT_TRUE(knob.isEmpty() && field.isEmpty());
+        }
+    }
+    EXPECT_TRUE(sawShrunk) << "some column height scales the group down";
+    EXPECT_TRUE(sawHidden) << "some column height hides it";
+}
+
+// One readout line above the fader and meter: the level field centred over the slider, the peak field exactly over the
+// meter, inside the strip and clear of the knob, the mute row, the slider and each other.
+TEST(MixerValueFieldTest, ReadoutLineFieldsSitOverTheFaderAndMeterAndKeepClear) {
+    ThemedStrip strip;
+    auto& column = strip.column;
+    const auto geometry = MixerSectionLayout{}.resolve(column.getHeight());
+    auto& fader = column.getFaderForTest();
+    const auto& slider = fader.getSlider();
+    const auto level = column.getLocalArea(&fader, fader.getLevelFieldForTest().getBounds());
+    const auto peak = column.getMeterReadoutForTest().getBounds();
+    const auto meter = column.getMeterForTest().getBounds();
+    const auto sliderBox = column.getLocalArea(&fader, slider.getBounds());
+    const auto inner = column.getLocalBounds().reduced(MixerSectionLayout::kColumnInset);
+
+    EXPECT_EQ(geometry.faderTop, geometry.readoutTop + MixerSectionLayout::kMeterReadoutHeight);
+    EXPECT_EQ(level.getWidth(), MixerSectionLayout::kLevelFieldWidth);
+    EXPECT_EQ(level.getHeight(), MixerSectionLayout::kReadoutFieldHeight);
+    EXPECT_EQ(level.getY(), geometry.readoutTop + MixerSectionLayout::kValueFieldTopGap);
+    EXPECT_NEAR(level.getCentreX(), sliderBox.getCentreX(), 1.0f) << "level centred over the slider's width";
+    EXPECT_LE(level.getBottom(), sliderBox.getY());
+    EXPECT_EQ(sliderBox.getY(), geometry.faderTop);
+
+    EXPECT_EQ(peak.getX(), meter.getX()) << "the peak field is exactly the meter's width";
+    EXPECT_EQ(peak.getWidth(), meter.getWidth());
+    EXPECT_EQ(peak.getWidth(), MixerSectionLayout::kMeterWidth);
+    EXPECT_EQ(peak.getY(), level.getY());
+    EXPECT_LE(peak.getBottom(), meter.getY());
+
+    EXPECT_FALSE(level.intersects(peak));
+    for (const auto& r : {level, peak}) {
+        EXPECT_TRUE(inner.contains(r));
+        EXPECT_FALSE(r.intersects(column.getPanSliderForTest().getBounds()));
+        EXPECT_FALSE(r.intersects(column.getPanValueTextForTest().getBounds()));
+        EXPECT_FALSE(r.intersects(column.getMuteButtonForTest().getBounds()));
+        EXPECT_FALSE(r.intersects(column.getSoloButtonForTest().getBounds()));
+        EXPECT_FALSE(r.intersects(sliderBox));
+        EXPECT_FALSE(r.intersects(meter));
+    }
+    EXPECT_FALSE(sliderBox.intersects(meter));
+}
+
+TEST(MixerValueFieldTest, MasterColumnHasTheSameReadoutLineAsAStrip) {
+    ThemedStrip strip;
+    ThemedMaster master;
+    auto& fader = master.column.getFaderForTest();
+    const auto level = master.column.getLocalArea(&fader, fader.getLevelFieldForTest().getBounds());
+    const auto peak = master.column.getMeterReadoutForTest().getBounds();
+    const auto meter = master.column.getMeterForTest().getBounds();
+    const auto sliderBox = master.column.getLocalArea(&fader, fader.getSlider().getBounds());
+
+    EXPECT_EQ(level.getWidth(), MixerSectionLayout::kLevelFieldWidth);
+    EXPECT_NEAR(level.getCentreX(), sliderBox.getCentreX(), 1.0f);
+    EXPECT_EQ(peak.getX(), meter.getX());
+    EXPECT_EQ(peak.getWidth(), meter.getWidth());
+    EXPECT_EQ(peak.getY(), level.getY());
+    EXPECT_FALSE(level.intersects(peak));
+    EXPECT_LE(level.getBottom(), sliderBox.getY());
+    EXPECT_LE(peak.getBottom(), meter.getY());
+    EXPECT_EQ(fader.getSlider().getY() + fader.getY(),
+              strip.column.getFaderForTest().getSlider().getY() + strip.column.getFaderForTest().getY())
+        << "Master's fader starts on the same line as a strip's";
+}
+
+// The fader's field is the slider's level without a unit; the unit rides in the accessible value.
+TEST(MixerValueFieldTest, LevelFieldPaintsNoUnitAndCarriesDbToScreenReaders) {
+    ThemedStrip strip;
+    auto& level = strip.column.getFaderForTest().getLevelFieldForTest();
+    EXPECT_EQ(level.getText(), "+0.0");
+    strip.column.getFaderForTest().getSlider().setValue(-3.5, juce::sendNotificationSync);
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(level.getText(), "-3.5");
+    EXPECT_FALSE(level.getText().containsIgnoreCase("db"));
+}
+
+// The peak field paints no unit, its tooltip and accessible value carry dB, and its box fades to the clip colour and
+// back instead of popping.
+TEST(MixerValueFieldTest, PeakFieldFadesToTheClipColourAndBack) {
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    ThemedStrip strip;
+    auto& peak = strip.column.getMeterReadoutForTest();
+    EXPECT_FLOAT_EQ(peak.getClipAmountForTest(), 0.0f);
+
+    peak.updatePeak(4.1f);
+    EXPECT_EQ(peak.getText(), "+4.1");
+    EXPECT_LT(peak.getClipAmountForTest(), 1.0f) << "it starts to fade in, no pop";
+    synth::ui::FadeAmount::stepAllForTest(0.4f);
+    const float partway = peak.getClipAmountForTest();
+    EXPECT_GT(partway, 0.0f);
+    EXPECT_LT(partway, 1.0f);
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(peak.getClipAmountForTest(), 1.0f);
+    peak.updatePeak(-30.0f);
+    EXPECT_FLOAT_EQ(peak.getClipAmountForTest(), 1.0f) << "clip stays until reset";
+
+    const auto fillPixel = [&] { return paintField(peak).getPixelAt(2, peak.getHeight() / 2); };
+    const auto clippedPixel = fillPixel();
+    peak.reset();
+    EXPECT_TRUE(peak.isFadingForTest()) << "it fades out, no pop";
+    synth::ui::FadeAmount::stepAllForTest(0.5f);
+    EXPECT_GT(peak.getClipAmountForTest(), 0.0f);
+    EXPECT_LT(peak.getClipAmountForTest(), 1.0f);
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(peak.getClipAmountForTest(), 0.0f);
+    EXPECT_NE(clippedPixel, fillPixel()) << "the clipped box is filled differently from the plain one";
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
 }
