@@ -609,7 +609,7 @@ public:
     bool moveLaneToTrack(LaneId laneId, TrackId destTrack);
     bool moveLane(LaneId laneId, int newIndex);
     // Sorted insert. A point at the exact same beat REPLACES the existing one. `value` is
-    // denormalised and clamped into the lane's range snapshot; `tension` is clamped to +-kMaxLaneTension (3);
+    // denormalised and clamped into the lane's range snapshot; `tension` is clamped to +-kMaxLaneTension (7);
     // `curve` must be a BreakpointCurve value.
     bool addBreakpoint(LaneId laneId, double beat, double value, float tension = 0.0f,
                        int curve = static_cast<int>(BreakpointCurve::Linear));

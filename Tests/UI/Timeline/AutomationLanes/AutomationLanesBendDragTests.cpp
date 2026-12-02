@@ -2,6 +2,7 @@
 // the pointer on every row, and dragging to the start row makes the segment a hold: one undo step, the preview drawn
 // through the same points the release commits, wherever the pointer lets go. Real events on the lane editor.
 
+#include "../../Layout/PointEditing/DrawnLineMove.h"
 #include "../TimelinePanel/TimelinePanelTestEvents.h"
 #include "AppUndoManager.h"
 #include "Timeline/AutomationKernel.h"
@@ -136,9 +137,10 @@ TEST(AutomationLaneBendDrag, RisingSegmentCurvePassesUnderThePointerUpAndDown) {
 
     const auto again = f.midPoint();
     f.press(again);
-    f.dragTo({again.x, again.y + 40.0f}, again);
-    f.release({again.x, again.y + 40.0f}, again);
-    EXPECT_NEAR(f.midY(), (double)again.y + 40.0, 1.5) << "down 40 px toward the start value: 1:1";
+    // 25 px: still clear of the ease beside the start row (SegmentBendDrag.cpp), where the curve rests into the Hold.
+    f.dragTo({again.x, again.y + 25.0f}, again);
+    f.release({again.x, again.y + 25.0f}, again);
+    EXPECT_NEAR(f.midY(), (double)again.y + 25.0, 1.5) << "down 25 px toward the start value: 1:1";
 }
 
 TEST(AutomationLaneBendDrag, FallingSegmentCurvePassesUnderThePointer) {
@@ -172,7 +174,10 @@ TEST(AutomationLaneBendDrag, EveryRowOfTheLaneBendsTheCurveTowardTheEndValue) {
             at = {from.x, y};
             f.dragTo(at, from);
             const float t = f.editor.getBendPreviewPointsForTest()[0].tension;
-            if (last > -synth::kMaxLaneTension + 1e-4f)
+            // The rows beside the end row draw the curve at this segment's own limit (the tension it is drawn as the
+            // step at), so they stand still until the end row turns it into the Jump.
+            const bool plateau = std::abs(y - f.endY()) <= synth::ui::kEndRowSlackPx + synth::ui::kHoldExitPx + 1.0;
+            if (last > -synth::kMaxLaneTension + 1e-4f && !plateau)
                 EXPECT_LT(t, last) << (falling ? "falling" : "rising") << " row " << y << ": the curve stood still";
             last = t;
         }
@@ -512,4 +517,60 @@ TEST(AutomationLaneBendDrag, NoTooltipWhileDragging) {
     EXPECT_TRUE(f.editor.getTooltip().isEmpty());
     f.release({from.x, from.y - 6.0f}, from);
     EXPECT_TRUE(f.editor.getTooltip().isNotEmpty());
+}
+
+namespace {
+// The painted line, from the segment's start row: its left point sits on the lane's left edge, where the lane draws
+// no vertex of its own, so a Jump's edge there is the line's first vertex.
+drawn_line::Line drawnLine(const AutomationLaneEditor& editor, double startY) {
+    drawn_line::Line line{{0.0, startY}};
+    for (const auto& p : editor.getDrawnLineForTest())
+        line.push_back({(double)p.x, (double)p.y});
+    return line;
+}
+} // namespace
+
+// dead-zone-flip, in the painted line: real drag events a pixel at a time on a falling and a rising segment, 160 and
+// 800 px wide, pressed near the left, in the middle and near the right, up into the Hold and down into the Jump. The
+// pixel that shows the step moves the painted line by under 3 px, and no pixel before it by more than a few pixels or
+// 3.25 times the walk's even share (DrawnLineMove.h measures along the diagonals, so a corner squaring off counts).
+// Regression test for FRO2488: entering the Hold squared the curve's ~10 px round corner in one pixel.
+TEST(AutomationLaneBendDrag, ThePaintedLineRestsIntoTheHoldAndTheJumpWithoutAJump) {
+    for (const bool falling : {true, false})
+        for (const double pixelsPerBeat : {40.0, 200.0})
+            for (const double fraction : {0.1, 0.5, 0.9})
+                for (const bool toStart : {true, false}) {
+                    BendLane f(falling ? 80.0 : 20.0, falling ? 20.0 : 80.0);
+                    f.state.pixelsPerBeat = pixelsPerBeat;
+                    const std::string where = std::string(falling ? "falling " : "rising ") +
+                                              std::to_string((int)(4.0 * pixelsPerBeat)) + " px wide, pressed at " +
+                                              std::to_string(fraction) +
+                                              (toStart ? ", into the Hold" : ", into the Jump");
+                    const auto press = f.pointOnLine(fraction);
+                    f.press(press);
+                    auto before = drawnLine(f.editor, f.startY());
+                    const double row = toStart ? f.startY() : f.endY();
+                    const float dir = row > press.y ? 1.0f : -1.0f;
+                    double worst = 0.0, travelled = 0.0, entered = -1.0;
+                    int pixels = 0;
+                    auto at = press;
+                    for (int i = 0; i < 400; ++i) {
+                        at = {at.x, at.y + dir};
+                        f.dragTo(at, press);
+                        ++pixels;
+                        const auto now = drawnLine(f.editor, f.startY());
+                        const double moved = drawn_line::move(before, now);
+                        travelled += moved;
+                        before = now;
+                        if (toStart ? f.editor.isBendPreviewHoldForTest() : f.editor.isBendPreviewJumpForTest()) {
+                            entered = moved;
+                            break;
+                        }
+                        worst = std::max(worst, moved);
+                    }
+                    EXPECT_GE(entered, 0.0) << where << ": never reached the step";
+                    EXPECT_LT(entered, 3.0) << where << ": the step snapped in";
+                    EXPECT_LE(worst, std::max(3.0, 3.25 * travelled / pixels)) << where;
+                    f.release(at, press);
+                }
 }
