@@ -210,6 +210,21 @@ float ResonantLadder::processSample(float input, size_t channel) noexcept {
     return mixed * inverseHeadroom_;
 }
 
+// After a block of exact silence a decaying ladder should reach exact zero, where it can sleep (isAtRest), but the
+// tanh table's index is quantised near zero (an ulp of 63.5 is about 4e-6), so the resonance feedback loop can hold
+// a limit cycle around 1e-6 for good and keep the module, and everything after it, awake. A whole state below
+// kRestFloor (about -100 dBFS) is therefore set to exact zero at the end of such a block, in every render path, so
+// live, bounce and sleeping renders stay identical. A self-oscillating ladder sits far above the floor and keeps
+// ringing.
+void ResonantLadder::settleTail() noexcept {
+    for (const auto& stages : state_)
+        for (const float v : stages)
+            if (!(std::abs(v) < kRestFloor))
+                return;
+    for (auto& stages : state_)
+        stages.fill(0.0f);
+}
+
 void ResonantLadder::setSampleRate(float sampleRate) noexcept {
     sampleRate_ = sampleRate;
     cutoffScaler_ = -2.0f * juce::MathConstants<float>::pi / sampleRate;
