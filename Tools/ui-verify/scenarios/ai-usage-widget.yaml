@@ -1,7 +1,7 @@
 # The AI panel's one usage widget in the title bar: a pie (used part in the accent) with the tooltip "7 of 30 uses used this
 # month, 23 left"; a click opens a card (uses left, plan, refill date, Get Pro on Free); no second usage count elsewhere in
-# the pane; signed out, a Sign in pill with a dashed ring; at the limit a full red pie. Checks 1 to 5 (1 the pie and its
-# tooltip, 2 the card, 3 no second count beside the plan card, 4 the signed-out pill, 5 the full red pie in each theme).
+# the pane; signed out, a Sign in pill with a dashed ring; at the limit a full red pie. Review checks: 1 the full red
+# pie in each theme, 2 the signed-out pill. Marks 3 to 5 are proofs only (pie and tooltip, card, no second count).
 #
 # What a user does: opens the AI panel, signed in on the Free plan with 7 of 30 uses used. Check 1: the pointer rests on the
 # pie. Check 2: a click opens the card, Esc closes it. Check 3: a plan card is in the chat and says no count. Check 4: signed
@@ -26,28 +26,28 @@ steps:
   - wait: {settleMs: 800}
   - hover: {id: aiUsageWidget, x: 8, y: 12}
   - expect: {id: tooltipWindow, contains: {tipText: "7 of 30 uses used this month, 23 left"}, within_ms: 4000}
-  - mark: {check: 1, name: pie-and-tooltip}
+  - mark: {check: 3, name: pie-and-tooltip}
   - click: {id: aiUsageWidget}
   - expect: {id: aiUsageCard, showing: true, within_ms: 3000}
   - expect: {id: aiUsageHeadline, contains: {text: "23 of 30 uses left"}}
   - expect: {id: aiUsageGetPro, showing: true}
   - wait: {settleMs: 600}
-  - mark: {check: 2, name: details-card}
+  - mark: {check: 4, name: details-card}
   - key: {keys: escape}
   - expect: {id: aiUsageCard, exists: false, within_ms: 3000}
   - songCard: {phase: plan}
   - hover: {id: aiTitleBar, x: 95, y: 19}
   - wait: {settleMs: 600}
-  - mark: {check: 3, name: plan-card-no-second-count}
+  - mark: {check: 5, name: plan-card-no-second-count}
   - accountUsage: {state: signedOut}
   - hover: {id: aiTitleBar, x: 95, y: 19}
   - wait: {settleMs: 600}
   - expect: {id: aiUsageWidget, showing: true}
-  - mark: {check: 4, name: signed-out-pill}
+  - mark: {check: 2, name: signed-out-pill}
   - accountUsage: {state: free, used: 30}
   - hover: {id: aiTitleBar, x: 95, y: 19}
   - wait: {settleMs: 600}
-  - mark: {check: 5, name: full-red-pie-obsidian}
+  - mark: {check: 1, name: full-red-pie-obsidian}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -56,7 +56,7 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
-  - mark: {check: 5, name: full-red-pie-neon}
+  - mark: {check: 1, name: full-red-pie-neon}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -65,7 +65,7 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
-  - mark: {check: 5, name: full-red-pie-warm}
+  - mark: {check: 1, name: full-red-pie-warm}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -76,4 +76,4 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
-  - mark: {check: 5, name: full-red-pie-daylight}
+  - mark: {check: 1, name: full-red-pie-daylight}
