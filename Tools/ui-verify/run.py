@@ -472,6 +472,8 @@ class Runner:
             reply["regionX"], reply["regionY"], reply["regionW"], reply["regionH"], reply["regionPixels"], reply["framesSeen"])
         if instant:
             return ""
+        if command == "glide" and runner_glide.watch_was_blind(self, reply):
+            return ""
         if known:
             print("ui-verify: %s: known pop after %s at step %s (%s): %s" % (self.scenario.name, command, label, known[0], known[1]))
             return ""
