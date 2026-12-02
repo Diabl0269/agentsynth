@@ -217,11 +217,14 @@ struct CutByTheView {
         auto& graph = rig.canvas.editor;
         const auto area = graph.getLocalArea(rig.card(id), rig.card(id)->getLocalBounds());
         int cutY = area.getY() + (int)((float)area.getHeight() * cut) + 2;
-        if (keepInView) { // the edge falls just below the last section, whatever the card's height
+        if (keepInView) { // the edge falls below the last section by room for a new row's gap, whatever the height
             int bottom = 0;
             for (const auto& section : rig.card(id)->getCardBody()->getPlan().sections)
                 bottom = std::max(bottom, section.cellBottom);
-            cutY = std::max(cutY, graph.getLocalArea(rig.card(id), juce::Rectangle<int>(0, bottom, 1, 1)).getY() + 2);
+            cutY = std::max(cutY, graph.getLocalArea(rig.card(id),
+                                                     juce::Rectangle<int>(0, bottom + synth::ui::oncard::kRowGap, 1, 1))
+                                          .getY() +
+                                      2);
         }
         graph.setSize(graph.getWidth(), cutY);
         edge = {graph.getLocalArea(rig.card(id), rig.card(id)->getLocalBounds()).getCentreX(), graph.getHeight() - 2};

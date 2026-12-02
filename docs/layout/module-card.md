@@ -239,7 +239,7 @@ layout adds it.
   Learn, Tab stop, title, tooltip), drawn differently; a footer fader is a `CardFader` with every knob
   gesture, so a cable lands on it and a knob-bound jack stays off the gutter.
 - **The pill.** `synth::ui::setTogglePillStyle` (`CardWidgets/CardTogglePill.h`) marks a
-  `juce::ToggleButton`, and `AppLookAndFeel::paintTogglePill` draws it: a 20 px rounded pill, filled
+  `juce::ToggleButton`, and `AppLookAndFeel::paintTogglePill` draws it: a 24 px rounded pill (the label with its tails, the ring and the lit body that steps in from it all fit; the lane Sync button is the same pill), filled
   with the tick colour and the text in the background colour when on, an outlined surface when off,
   the accent focus ring round the pill. Width is the text plus 10 px each side
   (`AppLookAndFeel::togglePillWidth`, which the size estimate uses too). Pill and footer-caption

@@ -340,10 +340,10 @@ TEST(OnCardEditorRows, DroppingBelowTheGroupsLastRowStartsANewRowAndShowsAGuideT
     pointer.moveBy({0, bottom + 3 - open.cell("unison").getCentreY()}, kCommand);
     ASSERT_FALSE(open.editor->getGuidesForTest().empty()) << "the new-row band shows a guide";
     EXPECT_FALSE(open.editor->getGuidesForTest().front().vertical);
-    EXPECT_EQ(open.editor->getGuidesForTest().front().position, bottom + synth::ui::oncard::kControlGap);
+    EXPECT_EQ(open.editor->getGuidesForTest().front().position, bottom + synth::ui::oncard::kRowGap);
     pointer.release();
 
-    EXPECT_EQ(open.cell("unison").getY(), bottom + synth::ui::oncard::kControlGap);
+    EXPECT_EQ(open.cell("unison").getY(), bottom + synth::ui::oncard::kRowGap);
     open.expectTidy(keys);
 }
 
