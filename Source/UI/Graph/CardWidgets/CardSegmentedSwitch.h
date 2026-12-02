@@ -33,7 +33,13 @@ public:
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
+    /** Keeps every label at least `px` from its segment's left edge (room for a parked cable's dot); 0 keeps the
+     *  usual padding. A label that does not fit is cut with an ellipsis. */
+    void setLabelClearLeft(int px);
+    int getLabelClearLeft() const noexcept { return labelClearLeft_; }
+
     void resized() override;
+    void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     bool keyPressed(const juce::KeyPress& key) override;
     void mouseDown(const juce::MouseEvent& e) override;
@@ -46,6 +52,7 @@ private:
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
+    int labelClearLeft_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)
 };

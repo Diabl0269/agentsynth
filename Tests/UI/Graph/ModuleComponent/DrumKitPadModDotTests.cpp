@@ -13,6 +13,8 @@
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include <map>
 
@@ -102,10 +104,20 @@ void expectPicked(PadDotScene& scene, int shown) {
     EXPECT_FALSE(cables.at(scene.channel[other]).landsOnKnob);
     EXPECT_TRUE(cables.at(scene.channel[other]).parkedEnd);
     const auto tile = scene.tile(other);
-    EXPECT_NEAR(scene.end(other).x, tile.getX(), 7.0f) << "on the pad tile's left edge";
-    // Regression test for FRO2221: the 7 px dot crossed the tile's left border.
     const float radius = ModuleComponent::kKnobLandingDotDiameter * 0.5f;
-    EXPECT_GE(scene.end(other).x - radius, tile.getX() + 1.0f) << "the dot clears the tile's border on the left";
+    EXPECT_NEAR(scene.end(other).x, tile.getX() + synth::ui::kParkedEdgeMargin + radius, 0.5f)
+        << "the dot stands 10 px in from the pad tile's left edge";
+    // Regression test for FRO2221: the 7 px dot crossed the tile's left border.
+    EXPECT_GE(scene.end(other).x - radius, tile.getX() + synth::ui::kParkedEdgeMargin - 0.01f)
+        << "the dot clears the tile's border on the left";
+    const auto parked =
+        juce::Rectangle<float>(scene.end(other).x - radius, scene.end(other).y - radius, radius * 2.0f, radius * 2.0f);
+    const auto tileLocal = tile.toNearestInt().withZeroOrigin();
+    const auto origin = tile.getPosition();
+    EXPECT_FALSE(parked.intersects(synth::ui::DrumPadGrid::nameBounds(tileLocal).toFloat() + origin))
+        << "the dot never touches the pad's name";
+    EXPECT_FALSE(parked.intersects(synth::ui::DrumPadGrid::colourDotBounds(tileLocal) + origin))
+        << "or the tile's own colour dot";
     EXPECT_LE(scene.end(other).y + radius, tile.getBottom() - 1.0f) << "and the one below";
     EXPECT_GE(scene.end(other).y, tile.getY());
     EXPECT_LE(scene.end(other).y, tile.getBottom()) << "level with the tile";
@@ -193,7 +205,7 @@ TEST(DrumKitPadModDot, AnLFOOnKicksLevelWithSnarePickedEndsOnTheKickTilesLeftEdg
     PadDotScene scene;
     scene.pick(1);
     const auto tile = scene.tile(0);
-    EXPECT_NEAR(scene.end(0).x, tile.getX(), 7.0f);
+    EXPECT_NEAR(scene.end(0).x, tile.getX() + 13.5f, 0.5f);
     EXPECT_GE(scene.end(0).y, tile.getY());
     EXPECT_LE(scene.end(0).y, tile.getBottom());
     EXPECT_NE(scene.tile(1), tile);
