@@ -29,10 +29,6 @@ namespace {
 // (docs/mixer/mixer.md meters section) -- see MixerMeterScale.h's kBarsAreaWidth/kLabelMinWidth for the
 // exact pixel budget this must cover. Kept as narrow as that budget allows so the column itself
 // doesn't grow wider than necessary.
-constexpr int kMeterWidth = 32;
-
-static_assert(synth::ui::MixerFader::kClearBelowReadout == synth::ui::MixerSectionLayout::kFaderToButtonsGap,
-              "the fader leaves the gap the layout reckons with under its readout");
 
 // applyPanAccessibilityText moved to MixerPanAccessibilityText.h so MixerSendList's
 // own per-send pan knobs can share the exact same "Center"/"50% left"/"50% right" phrasing instead
@@ -247,7 +243,9 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     meter_.setTitle(column.name + " meter");
     meter_.setTooltip("Output level meter");
     meterReadout_.setTitle(column.name + " peak");
-    meterReadout_.setTooltip("Peak level: click to reset it, Option-click to reset every channel");
+    meterReadout_.setFieldTestId(column.name + " peak field");
+    panValueText_.setFieldTestId(column.name + " pan field");
+    fader_.setLevelFieldId(column.name + " level field");
     eqThumbnail_.setTitle(column.name + " EQ curve");
     // Its tooltip and description carry the live band count (MixerEqThumbnail::refreshBandCount).
 
@@ -615,26 +613,27 @@ void MixerColumnComponent::resized() {
     layoutSections(geometry, inner);
 
     auto row = [&inner](int y, int height) { return juce::Rectangle<int>(inner.getX(), y, inner.getWidth(), height); };
-    // A part gap above and below keeps the pan slider off the divider over it and the peak readout under it.
-    auto panArea = row(geometry.panTop, geometry.panHeight)
-                       .reduced(8, 0)
-                       .withTrimmedTop(MixerSectionLayout::kPartGap)
-                       .withTrimmedBottom(MixerSectionLayout::kPartGap);
-    // The knob keeps its own square on the left and the value reads beside it, so the number is the knob's.
-    panSlider_->setBounds(panArea.removeFromLeft(juce::jmax(panArea.getHeight(), 0)));
-    panValueText_.setBounds(panArea);
+    // The knob and its value field are one group centred in the pan row (mixerPanGroupBounds); a row too short for it
+    // hides both.
+    const auto pan = mixerPanGroupBounds(row(geometry.panTop, geometry.panHeight));
+    panSlider_->setBounds(pan.knob);
+    panSlider_->setVisible(!pan.isEmpty());
+    panValueText_.setBounds(pan.field);
+    panValueText_.setVisible(!pan.isEmpty());
 
     auto msRow = row(geometry.msTop, MixerSectionLayout::kMsRowHeight);
     muteButton_.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(MixerSectionLayout::kMsButtonInset));
     soloButton_.setBounds(msRow.reduced(MixerSectionLayout::kMsButtonInset));
 
-    // The clip readout sits directly above the meter+fader row it reports on (Cubase's own
+    // One readout line sits directly above the fader and meter: the fader's level field over the slider (inside
+    // fader_, whose bounds start at the line) and the peak field over the meter, exactly its width (Cubase's own
     // "Meter Peak Level" placement).
-    meterReadout_.setBounds(row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight)
-                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
-    auto faderRow = row(geometry.faderTop, geometry.faderHeight);
-    meter_.setBounds(faderRow.removeFromRight(kMeterWidth));
-    faderRow.removeFromRight(2);
+    auto faderRow = row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight + geometry.faderHeight);
+    auto meterColumn = faderRow.removeFromRight(MixerSectionLayout::kMeterWidth);
+    meterReadout_.setBounds(mixerReadoutFieldBounds(meterColumn.removeFromTop(MixerSectionLayout::kMeterReadoutHeight),
+                                                    MixerSectionLayout::kMeterWidth));
+    meter_.setBounds(meterColumn);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterToFaderGap);
     fader_.setBounds(faderRow);
 }
 

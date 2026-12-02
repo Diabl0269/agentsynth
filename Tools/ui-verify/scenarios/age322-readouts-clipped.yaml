@@ -1,0 +1,23 @@
+# A peak above 0 dBFS turns the Mixer's peak field to the clip colour with its number still inside the box.
+#
+# What a user does: plays a project whose track sounds through an Oscillator, raises the Master and Oscillator 1 faders to
+# their top and lets it play: the Oscillator 1 strip's peak field reads a positive number ("+6.0") in the clip colour.
+record: true
+save_project: age322 readouts clipped
+steps:
+  - openProject: {path: "${FIXTURES}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+2}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - drag: {from: "Master fader", fromX: 12, fromY: 37, to: "Master fader", toX: 12, toY: 20}
+  - drag: {from: "Oscillator 1 fader", fromX: 12, fromY: 37, to: "Oscillator 1 fader", toX: 12, toY: 20}
+  - wait: {settleMs: 300}
+  - key: {keys: space}
+  - wait: {settleMs: 2000}
+  - expect: {id: "Oscillator 1 peak field", above: {clipAmount: 0.99}, within_ms: 5000}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: peak-clipped}
+  - key: {keys: space}
