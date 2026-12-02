@@ -70,7 +70,7 @@ juce::String planMelodyText(const SongPlan& plan, const juce::String& sentMelody
         return "The \"" + plan.melodyTrack + "\" track plays your melody \"" + plan.melodyName + "\" (" +
                juce::String(plan.melodyBars) + (plan.melodyBars == 1 ? " bar" : " bars") + "), note for note.";
     if (sentMelodyName.isNotEmpty())
-        return "This server can't build around a melody yet, so the song ignores \"" + sentMelodyName + "\".";
+        return "Your melody \"" + sentMelodyName + "\" was not used: the server planned the song without it.";
     return {};
 }
 
