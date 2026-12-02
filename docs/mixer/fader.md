@@ -11,8 +11,9 @@ fader sits in is [`docs/mixer/panel.md`](panel.md); the meter's own, separate ta
 
 `AppLookAndFeel::drawLinearSlider` draws the slider: the large size (6 px slot, 30x14 pill cap with a
 centre line) because a mixer fader is at least 64 px wide. The look, its states and the size rules are
-in [`theming.md`](../layout/theming.md#themed-widgets). The dB readout is the label under the
-slider, not a bubble on the cap. The fader takes the fader style chosen in Settings > Appearance > Controls (picked apart from the knob style); its
+in [`theming.md`](../layout/theming.md#themed-widgets). The dB readout is a boxed number on the
+readout line above the slider (`MixerFader::levelField_`, a `MixerValueField` such as "-3.5" with no unit; the
+accessible value says "-3.5 dB"), not a bubble on the cap; `MixerFader`'s bounds start at that line and the slider takes the rest, so it runs down to the M/S row ([value fields](value-fields.md)). The fader takes the fader style chosen in Settings > Appearance > Controls (picked apart from the knob style); its
 colour stays `accent` here (family colours apply only on module cards).
 
 ---

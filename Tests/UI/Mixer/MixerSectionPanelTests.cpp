@@ -179,7 +179,7 @@ TEST_F(MixerSectionPanelTest, ToolbarToggleHidesASectionInEveryColumnAndShowsItA
     ASSERT_GT(toggle.getHeight(), 0);
     EXPECT_TRUE(toggle.getToggleState()) << "on means the section is shown";
     EXPECT_EQ(toggle.getTitle(), "Sends");
-    const int faderBefore = strips()[0]->getFaderForTest().getHeight();
+    const int faderBefore = strips()[0]->getFaderForTest().getSlider().getHeight();
 
     click(toggle);
     EXPECT_TRUE(layout().isHidden(MixerSection::Sends));
@@ -189,7 +189,7 @@ TEST_F(MixerSectionPanelTest, ToolbarToggleHidesASectionInEveryColumnAndShowsItA
         EXPECT_TRUE(strip.isVisible());
         EXPECT_EQ(strip.getHeight(), Layout::kCollapsedHeight);
         EXPECT_EQ(strip.getSummary(), "no sends");
-        EXPECT_EQ(column->getFaderForTest().getHeight(), faderBefore + 60 - Layout::kCollapsedHeight)
+        EXPECT_EQ(column->getFaderForTest().getSlider().getHeight(), faderBefore + 60 - Layout::kCollapsedHeight)
             << "the fader gets the space back";
     }
     EXPECT_FALSE(toggle.getToggleState());
@@ -278,7 +278,7 @@ TEST_F(MixerSectionPanelTest, DraggingPastTheFaderMinimumGrowsTheBottomDockAndSh
     ASSERT_EQ(dockBefore, 220);
     const int panelBefore = panel().getHeight();
     ASSERT_LT(panelBefore, panel().requiredPanelHeight()) << "at the default dock the fader is already at its minimum";
-    EXPECT_EQ(strips()[0]->getFaderForTest().getHeight(), Layout::kMinFaderHeight);
+    EXPECT_EQ(strips()[0]->getFaderForTest().getSlider().getHeight(), Layout::kMinFaderHeight);
 
     DividerDrag drag(strips()[0]->getSectionDividerForTest(MixerSection::Inserts));
     drag.moveBy(36); // two more insert rows: 126
@@ -288,7 +288,7 @@ TEST_F(MixerSectionPanelTest, DraggingPastTheFaderMinimumGrowsTheBottomDockAndSh
     EXPECT_EQ(mc->getBottomDock().getHeight(), dockBefore + (required - panelBefore));
     for (auto* column : strips()) {
         EXPECT_EQ(column->getSectionViewportForTest(MixerSection::Inserts).getHeight(), 126);
-        EXPECT_EQ(column->getFaderForTest().getHeight(), Layout::kMinFaderHeight);
+        EXPECT_EQ(column->getFaderForTest().getSlider().getHeight(), Layout::kMinFaderHeight);
     }
     EXPECT_EQ(mc->getAppPropertiesForTest().getUserSettings()->getIntValue(MainComponent::kTimelinePanelHeightKey, -1),
               -1)
@@ -304,7 +304,7 @@ TEST_F(MixerSectionPanelTest, DraggingPastTheFaderMinimumGrowsTheBottomDockAndSh
     shrink.release(-54);
     EXPECT_EQ(layout().getRequestedHeight(MixerSection::Inserts), 72);
     EXPECT_EQ(mc->getBottomDock().getHeight(), grownDock) << "shrinking gives the space to the fader, not back";
-    EXPECT_EQ(strips()[0]->getFaderForTest().getHeight(), Layout::kMinFaderHeight + 54);
+    EXPECT_EQ(strips()[0]->getFaderForTest().getSlider().getHeight(), Layout::kMinFaderHeight + 54);
 }
 
 // Showing the Mixer fits the host to the sections once: a 220 px dock switched to the Mixer tab
@@ -325,7 +325,7 @@ TEST_F(MixerSectionPanelTest, SwitchingToTheMixerTabGrowsADefaultDockToFitTheSec
     auto* column = strips()[0];
     EXPECT_EQ(column->getSectionViewportForTest(MixerSection::Inserts).getHeight(), 90);
     EXPECT_EQ(column->getSectionViewportForTest(MixerSection::Sends).getHeight(), 60);
-    EXPECT_EQ(column->getFaderForTest().getHeight(), Layout::kMinFaderHeight);
+    EXPECT_EQ(column->getFaderForTest().getSlider().getHeight(), Layout::kMinFaderHeight);
     for (auto section : {MixerSection::Inserts, MixerSection::Sends, MixerSection::Eq})
         EXPECT_GT(panel().getToolbarForTest().getSectionToggleForTest(section).getHeight(), 0)
             << "every toolbar toggle shows";
@@ -340,7 +340,8 @@ TEST_F(MixerSectionPanelTest, AUserShrinkingTheDockAfterTheFitIsKept) {
     mc->setSize(1600, 880); // an ordinary window resize is not a new show
     panel().rebuild();
     EXPECT_EQ(mc->getBottomDock().getHeight(), 220) << "the fit runs once per show, never on a resize";
-    EXPECT_EQ(strips()[0]->getFaderForTest().getHeight(), Layout::kMinFaderHeight) << "the sections squeeze instead";
+    EXPECT_EQ(strips()[0]->getFaderForTest().getSlider().getHeight(), Layout::kMinFaderHeight)
+        << "the sections squeeze instead";
 }
 
 TEST_F(MixerSectionPanelTest, ReshowingAHiddenSectionWithTheToolbarToggleGrowsTheDockToFit) {
