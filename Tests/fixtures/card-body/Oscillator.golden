@@ -1,6 +1,6 @@
 type Oscillator size 448x415
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="" at 357,136 79x20 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
+  child 1 toggle id="" at 357,134 79x24 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
   child 2 drawableButton id="" at 398,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 374,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 422,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
@@ -15,7 +15,7 @@ type Oscillator size 448x415
   child 13 label id="" at 87,193 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 14 knob id="Level" at 384,303 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 15 label id="" at 384,285 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 toggle id="Poly" at 301,136 41x20 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
+  child 16 toggle id="Poly" at 301,134 41x24 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
   child 17 knob id="Unison" at 163,306 56x58 visible=1 title="Unison" tip="Unison" focusOrder=0 wantsFocus=1
   child 18 label id="" at 161,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 19 knob id="Detune" at 238,214 56x58 visible=1 title="Detune" tip="Detune (inactive in this mode)" focusOrder=0 wantsFocus=1
