@@ -146,6 +146,14 @@ the turn. Patch-retry or apply-failure bubbles and answers saved before this lea
 marker. Format helper:
 `AIChatComponent::formatResponseTime`.
 
+A song turn that built into a project already saved on disk also carries `bundle`, the absolute path of that project
+(asked from the host through `AIChatComponent::currentProjectFile`); an unsaved project leaves the field out, so a
+reader can open the project only when the file names one.
+
+A song turn that built into a project already saved on disk also carries `bundle`, the absolute path of that project
+(asked from the host through `AIChatComponent::currentProjectFile`); an unsaved project leaves the field out, so a
+reader can open the project only when the file names one.
+
 While a request is in flight, the `"AI is thinking..."` status line shows the same formatted elapsed
 time and refreshes on a 500 ms `juce::Timer` tick — label text only, not a full chat redraw. That
 timer also enforces the request timeout.

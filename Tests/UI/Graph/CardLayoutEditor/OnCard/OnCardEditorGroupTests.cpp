@@ -238,7 +238,7 @@ TEST(OnCardEditorCrossGroupDrop, EveryBuiltInCardsControlDroppedOnAnotherGroupsF
         std::map<int, size_t> firstOfSection;
         size_t tallest = cells.size();
         for (size_t i = 0; i < cells.size(); ++i) {
-            if (cells[i].panelOnly)
+            if (cells[i].panelOnly || cells[i].lane)
                 continue;
             firstOfSection.emplace(cells[i].section, i);
             if (tallest == cells.size() || cells[i].rect.getHeight() > cells[tallest].rect.getHeight())
@@ -257,7 +257,7 @@ TEST(OnCardEditorCrossGroupDrop, EveryBuiltInCardsControlDroppedOnAnotherGroupsF
                 // The target's first row: its cells that share the topmost cell's vertical extent.
                 std::vector<size_t> row;
                 for (size_t i = 0; i < cells.size(); ++i)
-                    if (!cells[i].panelOnly && cells[i].section == target)
+                    if (!cells[i].panelOnly && !cells[i].lane && cells[i].section == target)
                         row.push_back(i);
                 std::sort(row.begin(), row.end(),
                           [&](size_t a, size_t b) { return cells[a].rect.getY() < cells[b].rect.getY(); });

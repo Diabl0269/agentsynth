@@ -74,7 +74,7 @@ public:
     // keyboard focus is anywhere in this panel; MainComponent hands over its manager so rebinding reaches the tooltips.
     void setShortcutManager(ShortcutManager* shortcuts);
     AIChatTitleBar& getTitleBar() { return *titleBar; }
-    // Starts a new conversation (the New chat button and its key).
+    // Starts a new conversation (the New chat button and its key): clears the chat and starts a fresh saved record.
     void startNewChat();
     // Runs the title-bar action `key` is bound to. False when it is none of them.
     bool handleTitleBarShortcut(const juce::KeyPress& key);
@@ -203,6 +203,11 @@ public:
     // Called on the message thread with the plan's title when a whole-song build lands. The host uses it as a
     // suggested name for a project that has none yet; it never renames a named one.
     std::function<void(const juce::String& title)> onSongBuilt;
+    // The saved project the chat is working in: its file or bundle folder, or an invalid File when it has never been
+    // saved. Asked when a song build lands, to record where the song went (chat export and History row).
+    std::function<juce::File()> currentProjectFile;
+    // The open project's name; asked after onSongBuilt, so a project that song just named reports that name.
+    std::function<juce::String()> currentProjectName;
 
     // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
     // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
@@ -262,6 +267,21 @@ public:
     // caller-supplied directory so tests never touch the real per-user app-data location. Mirrors
     // setPatchFeedbackFileForTesting.
     void setLocalHistoryDirectoryForTesting(const juce::File& dir) { localHistoryDirOverride = dir; }
+    // The open chat's record fields, as the next save writes them.
+    const juce::String& currentTitleForTesting() const { return currentTitle; }
+    const juce::String& currentTitleSourceForTesting() const { return currentTitleSource; }
+    // Test mode and tests: a song plan with this title exists / a song with this title was built (the chat is saved).
+    void notePlanForTesting(const juce::String& planTitle) { noteSongPlanTitle(planTitle); }
+    void noteBuiltForTesting(const juce::String& planTitle) {
+        noteSongPlanTitle(planTitle);
+        noteSongBuilt(planTitle);
+        saveCurrentConversationLocally();
+    }
+    void simulateNewChatForTesting() { startNewChat(); }
+    // The History row actions, as the row menu runs them.
+    void renameHistoryForTesting(const juce::String& id, const juce::String& title) {
+        renameHistoryConversation(id, title);
+    }
 
     // Testing hook: installs a fake AuthClient::HttpPerformer for the rating callback's
     // feedback-sync POST, so a test can assert on the request the detached background thread sends
@@ -678,6 +698,13 @@ private:
     // cloud) saves continue appending to THAT conversation rather than starting a new one.
     juce::String currentLocalConversationId;
     juce::String currentLocalConversationCreatedAt;
+    // What the open chat's saved record says beyond its messages, kept so every save writes it back: the title and who
+    // chose it ("user" is never replaced by a derived name), the pin, and the project its song built.
+    juce::String currentTitleSource = "auto";
+    juce::String currentTitle; // empty = not named yet: the title then comes from the first request
+    bool currentPinned = false;
+    juce::String savedProjectName;
+    juce::String savedProjectPath;
 
     // Testing hook storage for setLocalHistoryDirectoryForTesting()/setHistorySourcesForTesting().
     juce::File localHistoryDirOverride; // invalid File() = use LocalHistoryStore::getDefaultHistoryDirectory()
@@ -686,8 +713,15 @@ private:
 
     // Testing observation hooks for historyButtonClicked() — see didShowHistoryPopupForTesting().
     bool lastHistoryPopupShown = false;
+    // Which backend the rows now in the list came from; read when a row is chosen, so a list that switches from local
+    // to cloud rows (a Pro account's answer arriving) opens each chat from the right place.
     bool lastHistoryPopupWasCloud = false;
     std::vector<LocalConversationSummary> lastHistoryList;
+    // The History list while it is open (null once it closes): a late cloud answer replaces its rows in place.
+    juce::Component::SafePointer<juce::Component> openHistoryPicker;
+    // The last cloud list a Pro account got: the next History click shows it at once while a fresh one loads.
+    std::vector<LocalConversationSummary> cachedCloudHistory;
+    bool hasCachedCloudHistory = false;
     // The list the History click built under test (no window opens there); null otherwise.
     std::unique_ptr<juce::Component> testHistoryList;
 
@@ -730,14 +764,34 @@ private:
     // the history popup.
     juce::String deriveConversationTitle() const;
 
+    // Naming and organising saved chats (AIChatComponentHistoryEdit.cpp).
+    // A new, empty chat: auto name, unpinned, no project.
+    void resetConversationMetadata();
+    // Adopts a restored record's title, its source, pin and project, so the next save writes them back unchanged.
+    void adoptConversationMetadata(const LocalConversation& conversation);
+    // A song plan exists: it names the chat, unless the person already did.
+    void noteSongPlanTitle(const juce::String& planTitle);
+    // A song was built: records the open project's name (the plan's title when it has none) and its file, if saved.
+    void noteSongBuilt(const juce::String& planTitle);
+    // The History list's row menu. A Pro cloud row is changed in the local overlay only, never on the server. The open
+    // chat's own record is updated too, so its next save keeps the change.
+    void renameHistoryConversation(const juce::String& id, const juce::String& title);
+    void pinHistoryConversation(const juce::String& id, bool pinned);
+    void deleteHistoryConversation(const juce::String& id);
+    // Shows the stored (or overlaid) list again in the open History list after one of the above.
+    void reloadHistoryList();
+    // A restored cloud chat takes the name and pin the person gave it here, when the overlay holds any.
+    void adoptCloudOverlay(const juce::String& id);
+
     // The directory saveCurrentConversationLocally()/historyButtonClicked() read/write
     // through — localHistoryDirOverride when set (tests), else the real per-user location.
     juce::File resolveLocalHistoryDirectory() const;
 
-    // History button handler. Always sources the LOCAL list when !isProPlan(snapshot) or no
-    // AccountService/not signed in. When signed in, ALSO fires a cloud listConversations() call
-    // regardless of plan — that call is the only source of a pending grace-period deletion date
-    // (see lastDeletionScheduledAt), and when the plan IS Pro its result is the list itself. Never
+    // History button handler. The list opens at once, never after a network wait: the LOCAL list when
+    // !isProPlan(snapshot) or no AccountService/not signed in, and for a Pro account the last cloud list it got (else
+    // the local one). When signed in, it ALSO fires a cloud listConversations() call in the background regardless of
+    // plan — that call is the only source of a pending grace-period deletion date (see lastDeletionScheduledAt), and
+    // when the plan IS Pro its result replaces the open list's rows when it lands. Never
     // called speculatively/on a timer — see ListConversationsResult's read-writes-on-read caveat in
     // docs/ai/history.md#server-side-conversation-history.
     void historyButtonClicked();
@@ -746,6 +800,10 @@ private:
     // conversation, titled with its readable updatedAt) and shows it. `isCloud` records which
     // backend to call get()/restore against when an item is picked.
     void showHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
+
+    // Replaces the rows of the open History list with `list` (a Pro account's cloud answer arriving after the list
+    // opened on local or cached rows). Does nothing once the list has closed.
+    void refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
 
     // Fetches the full conversation (from whichever backend showHistoryPopup() was built
     // against) and replays it into `messages` via replayMessagesFrom(). Also clears aiService's

@@ -46,6 +46,7 @@ struct CardBodyItem {
     std::optional<juce::String> caption;      ///< The layout's label override; nullopt = the parameter's name.
     std::optional<CardCondition> when;        ///< The layout item's condition; nullopt = none.
     std::optional<juce::Point<int>> at;       ///< The layout item's free position; nullopt = flows.
+    std::optional<juce::Point<int>> nudge;    ///< The layout item's lane nudge; nullopt = none.
     std::optional<juce::Range<double>> range; ///< The layout item's narrowed range; nullopt = the full one.
     int section = -1;                         ///< Index into CardBodyPlan::sections; -1 = More or unplaced.
     int swapGroup = -1;                       ///< Index into CardBodyPlan::swapGroups; -1 = none.
@@ -55,6 +56,7 @@ struct CardBodyItem {
     struct Placement {
         int section = -1;
         std::optional<juce::Point<int>> at;
+        std::optional<juce::Point<int>> nudge;
     };
     std::vector<Placement> alsoIn;
     bool shown = true; ///< A `show` condition's current result.
@@ -213,6 +215,8 @@ struct CardBodyPlan {
     bool isInAltGroup(int item) const;
     /** The item's free position in `section` (its own, or one it was named again in); nullopt = flows. */
     std::optional<juce::Point<int>> atIn(int item, int section) const;
+    /** The item's lane nudge in `section` (its own, or one it was named again in); nullopt = none. */
+    std::optional<juce::Point<int>> nudgeIn(int item, int section) const;
     /** The text on a tab section's tab: its title, else its id. */
     juce::String tabTitle(int section) const;
     bool hasFooter() const;

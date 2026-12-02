@@ -1,7 +1,7 @@
 // AutomationLaneEditor -- the segment bend drag: a press on the line between two dots bends that segment so the curve
 // passes under the pointer on every row; dragging to the start row flattens it into a Hold (a step at its right point),
 // dragging to the end row into a Jump (a step at its left point). The class is declared in AutomationLaneEditor.h; the
-// maths (absolute drag, step zones, tension range +-3) is SegmentBendDrag.h.
+// maths (absolute drag, step zones, the drawn-pixel scale) is SegmentBendDrag.h.
 
 #include "AppUndoManager.h"
 #include "AutomationLaneEditor.h"
@@ -35,8 +35,10 @@ void AutomationLaneEditor::beginBendDrag(int segLeftIndex, juce::Point<int> pos)
     // The press's place along the segment's beats: the drag keeps the curve under the pointer at exactly that beat.
     const double beatSpan = right.beat - left.beat;
     const double xp = beatSpan > 0.0 ? (viewState_.xToBeat((double)pos.x) - left.beat) / beatSpan : 0.5;
+    // Its drawn width: how far a curve's corner is from the step it sharpens into depends on it.
+    const double widthPx = viewState_.beatToX(right.beat) - viewState_.beatToX(left.beat);
     bendDrag_ = std::make_unique<LaneBendDrag>(valueToY(left.value), valueToY(right.value), left.tension, was, xp,
-                                               (double)pos.y, 0.0, (double)getHeight());
+                                               (double)pos.y, widthPx);
 }
 
 // What the pointer's row draws is exactly what a release commits: the curve at its clamped tension, the hold or the

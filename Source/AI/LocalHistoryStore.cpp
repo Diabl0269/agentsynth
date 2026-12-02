@@ -33,7 +33,19 @@ juce::String readHead(const juce::File& file) {
     return juce::String::fromUTF8((const char*)block.getData(), (int)block.getSize());
 }
 
+// The fields a file saved before they existed lacks read as auto, unpinned, no project.
+void readMetadata(const juce::DynamicObject& obj, juce::String& titleSource, bool& pinned, juce::String& projectName,
+                  juce::String& projectPath) {
+    titleSource = obj.getProperty("titleSource").toString() == "user" ? "user" : "auto";
+    pinned = obj.hasProperty("pinned") && (bool)obj.getProperty("pinned");
+    projectName = obj.getProperty("projectName").toString();
+    projectPath = obj.getProperty("projectPath").toString();
+}
+
 } // namespace
+
+const juce::String LocalHistoryStore::kTitleAuto = "auto";
+const juce::String LocalHistoryStore::kTitleUser = "user";
 
 juce::File LocalHistoryStore::getDefaultHistoryDirectory() {
     juce::File folder = synth::userSettingsRootDirectory().getChildFile("History");
@@ -56,6 +68,11 @@ juce::var LocalHistoryStore::conversationToVar(const LocalConversation& conversa
     root->setProperty("title", conversation.title);
     root->setProperty("createdAt", conversation.createdAt);
     root->setProperty("updatedAt", conversation.updatedAt);
+    // Written before "messages" so the list's header read (summaryFromHead) finds them without the message bodies.
+    root->setProperty("titleSource", conversation.titleSource);
+    root->setProperty("pinned", conversation.pinned);
+    root->setProperty("projectName", conversation.projectName);
+    root->setProperty("projectPath", conversation.projectPath);
 
     juce::Array<juce::var> messages;
     for (const auto& m : conversation.messages) {
@@ -84,6 +101,7 @@ bool LocalHistoryStore::conversationFromVar(const juce::var& v, LocalConversatio
     result.title = obj->hasProperty("title") ? obj->getProperty("title").toString() : juce::String();
     result.createdAt = obj->hasProperty("createdAt") ? obj->getProperty("createdAt").toString() : juce::String();
     result.updatedAt = obj->hasProperty("updatedAt") ? obj->getProperty("updatedAt").toString() : juce::String();
+    readMetadata(*obj, result.titleSource, result.pinned, result.projectName, result.projectPath);
 
     if (obj->hasProperty("messages")) {
         if (auto* arr = obj->getProperty("messages").getArray()) {
@@ -118,6 +136,7 @@ bool LocalHistoryStore::summaryFromVar(const juce::var& v, LocalConversationSumm
     result.title = obj->hasProperty("title") ? obj->getProperty("title").toString() : juce::String();
     result.createdAt = obj->hasProperty("createdAt") ? obj->getProperty("createdAt").toString() : juce::String();
     result.updatedAt = obj->hasProperty("updatedAt") ? obj->getProperty("updatedAt").toString() : juce::String();
+    readMetadata(*obj, result.titleSource, result.pinned, result.projectName, result.projectPath);
 
     out = std::move(result);
     return true;
@@ -160,6 +179,28 @@ bool LocalHistoryStore::summaryFromHead(const juce::String& head, LocalConversat
         return true;
     };
 
+    // Reads the literal true or false.
+    const auto readBool = [&p](bool& value) {
+        const auto matches = [&p](const char* word) {
+            auto q = p;
+            for (const char* c = word; *c != 0; ++c, ++q)
+                if (*q != (juce::juce_wchar)*c)
+                    return false;
+            return true;
+        };
+        if (matches("true")) {
+            p += 4;
+            value = true;
+            return true;
+        }
+        if (matches("false")) {
+            p += 5;
+            value = false;
+            return true;
+        }
+        return false;
+    };
+
     skipSpace();
     if (*p != '{')
         return false;
@@ -183,8 +224,20 @@ bool LocalHistoryStore::summaryFromHead(const juce::String& head, LocalConversat
             return true;
         }
         juce::String value;
-        if (!readString(value))
+        if (key == "pinned") { // the one bool before "messages"
+            bool isTrue = false;
+            if (!readBool(isTrue))
+                return false;
+            result.pinned = isTrue;
+        } else if (!readString(value)) {
             return false;
+        } else if (key == "titleSource") {
+            result.titleSource = value == "user" ? "user" : "auto";
+        } else if (key == "projectName") {
+            result.projectName = value;
+        } else if (key == "projectPath") {
+            result.projectPath = value;
+        }
         if (key == "id")
             result.id = value;
         else if (key == "title")
@@ -286,6 +339,104 @@ bool LocalHistoryStore::deleteOne(const juce::File& dir, const juce::String& id)
     return file.deleteFile();
 }
 
+// Rewrites one saved conversation with `change` applied, keeping its updatedAt and everything else. Age pruning is
+// off for this write: a rename or a pin is no reason to delete other chats.
+bool LocalHistoryStore::edit(const juce::File& dir, const juce::String& id,
+                             const std::function<void(LocalConversation&)>& change) {
+    LocalConversation conversation;
+    if (!get(dir, id, conversation))
+        return false;
+    change(conversation);
+    return save(dir, conversation, kRetainForever);
+}
+
+bool LocalHistoryStore::rename(const juce::File& dir, const juce::String& id, const juce::String& newTitle) {
+    const auto title = newTitle.trim();
+    if (title.isEmpty())
+        return false;
+    return edit(dir, id, [&title](LocalConversation& c) {
+        c.title = title;
+        c.titleSource = kTitleUser;
+    });
+}
+
+bool LocalHistoryStore::setPinned(const juce::File& dir, const juce::String& id, bool pinned) {
+    return edit(dir, id, [pinned](LocalConversation& c) { c.pinned = pinned; });
+}
+
+// ---------------------------------------------------------------------------------------
+// Cloud rows: a local overlay
+// ---------------------------------------------------------------------------------------
+
+namespace {
+// Not *.json: list() and deleteAll() work on conversation files only, and this file must never read as one.
+juce::File overlayFile(const juce::File& dir) { return dir.getChildFile("cloud-overlay.overlay"); }
+} // namespace
+
+std::map<juce::String, LocalHistoryStore::OverlayEntry> LocalHistoryStore::loadOverlay(const juce::File& dir) {
+    std::map<juce::String, OverlayEntry> overlay;
+    const auto root = juce::JSON::parse(overlayFile(dir).loadFileAsString());
+    auto* object = root.getDynamicObject();
+    if (object == nullptr)
+        return overlay;
+    for (const auto& property : object->getProperties()) {
+        auto* entry = property.value.getDynamicObject();
+        if (entry == nullptr)
+            continue;
+        OverlayEntry value;
+        value.title = entry->getProperty("title").toString();
+        value.pinned = (bool)entry->getProperty("pinned");
+        value.hidden = (bool)entry->getProperty("hidden");
+        overlay[property.name.toString()] = std::move(value);
+    }
+    return overlay;
+}
+
+bool LocalHistoryStore::saveOverlay(const juce::File& dir, const std::map<juce::String, OverlayEntry>& overlay) {
+    if (!dir.exists() && !dir.createDirectory())
+        return false;
+    juce::DynamicObject::Ptr root = new juce::DynamicObject();
+    for (const auto& [id, value] : overlay) {
+        juce::DynamicObject::Ptr entry = new juce::DynamicObject();
+        entry->setProperty("title", value.title);
+        entry->setProperty("pinned", value.pinned);
+        entry->setProperty("hidden", value.hidden);
+        root->setProperty(juce::Identifier(id), juce::var(entry.get()));
+    }
+    return overlayFile(dir).replaceWithText(juce::JSON::toString(juce::var(root.get())));
+}
+
+void LocalHistoryStore::applyOverlay(std::vector<LocalConversationSummary>& list,
+                                     const std::map<juce::String, OverlayEntry>& overlay) {
+    if (overlay.empty())
+        return;
+    for (auto& summary : list) {
+        const auto found = overlay.find(summary.id);
+        if (found == overlay.end())
+            continue;
+        if (found->second.title.isNotEmpty()) {
+            summary.title = found->second.title;
+            summary.titleSource = kTitleUser;
+        }
+        summary.pinned = found->second.pinned;
+    }
+    list.erase(std::remove_if(list.begin(), list.end(),
+                              [&overlay](const LocalConversationSummary& c) {
+                                  const auto found = overlay.find(c.id);
+                                  return found != overlay.end() && found->second.hidden;
+                              }),
+               list.end());
+}
+
+bool LocalHistoryStore::editOverlay(const juce::File& dir, const juce::String& id,
+                                    const std::function<void(OverlayEntry&)>& change) {
+    auto overlay = loadOverlay(dir);
+    change(overlay[id]);
+    return saveOverlay(dir, overlay);
+}
+
+void LocalHistoryStore::clearOverlay(const juce::File& dir) { overlayFile(dir).deleteFile(); }
+
 int LocalHistoryStore::deleteAll(const juce::File& dir) {
     if (!dir.isDirectory())
         return 0;
@@ -307,6 +458,8 @@ void LocalHistoryStore::pruneOldConversations(const juce::File& dir, int retenti
         const auto cutoff = juce::Time::getCurrentTime() - juce::RelativeTime::days((double)days);
         for (const auto& summary : list(dir)) {
             juce::Time updated;
+            if (summary.pinned)
+                continue; // a pinned chat is kept until the person deletes it
             if (!tryParseIso(summary.updatedAt, updated))
                 continue; // corrupt/unparseable timestamp: keep the file, don't treat as ancient
             if (updated < cutoff)

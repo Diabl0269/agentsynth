@@ -221,6 +221,7 @@ struct SectionPlacer {
         planned.section = sectionIndex;
         planned.when = source.when;
         planned.at = source.at;
+        planned.nudge = source.nudge;
         planned.range = source.range;
         planned.momentary = source.momentary;
         if (source.at && !section.footer)
@@ -315,7 +316,7 @@ void placeAlternate(CardBodyPlan& plan, int index, const CardParamItem& source, 
     if (source.label.has_value() && source.label->trim().isNotEmpty())
         caption = source.label->trim();
     if (kind == primary.kind && caption == primary.caption && source.range == primary.range) {
-        plan.items[(size_t)index].alsoIn.push_back({sectionIndex, source.at});
+        plan.items[(size_t)index].alsoIn.push_back({sectionIndex, source.at, source.nudge});
         section.items.push_back(index);
     } else {
         CardBodyItem twin = primary;
@@ -326,6 +327,7 @@ void placeAlternate(CardBodyPlan& plan, int index, const CardParamItem& source, 
         twin.range = source.range;
         twin.section = sectionIndex;
         twin.at = source.at;
+        twin.nudge = source.nudge;
         twin.when = source.when;
         plan.items.push_back(twin);
         section.items.push_back((int)plan.items.size() - 1);

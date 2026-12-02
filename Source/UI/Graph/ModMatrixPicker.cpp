@@ -308,6 +308,11 @@ public:
             owner_.hoverEntry(entry_);
     }
     void mouseUp(const juce::MouseEvent& e) override {
+        if (e.mods.isPopupMenu()) { // a right-click asks for the row's menu and never picks it
+            if (entry_ >= 0 && !header_)
+                owner_.requestRowMenu(entry_, std::nullopt);
+            return;
+        }
         if (entry_ >= 0 && !header_ && isEnabled() && getLocalBounds().contains(e.getPosition()))
             owner_.chooseEntry(entry_);
     }
@@ -374,6 +379,8 @@ ModMatrixPicker::ModMatrixPicker(juce::String what, std::vector<Item> items, int
         if (key == juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0) ||
             (key == juce::KeyPress::leftKey && actionSelected_))
             return selectAction(false);
+        if (handleRowKey(key))
+            return true;
         if (key == juce::KeyPress::escapeKey) { // the command palette hosts this picker in a window of its own
             dismiss();
             return true;
@@ -691,6 +698,7 @@ void ModMatrixPicker::resized() {
 }
 
 void ModMatrixPicker::setItems(std::vector<Item> items) {
+    finishRowEdit(false);
     items_ = std::move(items);
     rebuildRows();
     applyColours();

@@ -159,12 +159,16 @@ private:
     void updateLoop();
     void startLoopCycle();
     void refreshArtIfLookChanged();
+    void buildArt();
+    bool artIsStale() const;
+    std::array<juce::Colour, 7> artColoursNow() const;
 
     synth::theme::Icon icon_ = synth::theme::Icon::kCount;
     ToolbarGroup group_ = ToolbarGroup::View;
     ToolbarButtonLayout layout_ = ToolbarButtonLayout::Stacked;
     bool contentCentred_ = false;
     const juce::LookAndFeel* artLookAndFeel_ = nullptr;
+    std::array<juce::Colour, 7> artColours_{}; // the theme colours the art was built from
     ToolbarIconArt restArt_;
     ToolbarIconArt litArt_;
     std::array<ToolbarPartMotion, 2> motion_{};

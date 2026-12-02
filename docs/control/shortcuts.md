@@ -1,9 +1,9 @@
 # Keyboard Shortcuts
 
 Shortcuts are configurable in **Settings → Keyboard Shortcuts** (`Source/UI/Settings/ShortcutsSettingsTab.h/.cpp`).
-`ShortcutManager` (`Source/ShortcutManager/ShortcutManager.h`) registers **141 actions** across nine categories —
+`ShortcutManager` (`Source/ShortcutManager/ShortcutManager.h`) registers **150 actions** across nine categories —
 **General** (56, app-wide or routed per focused editor), **Graph** (15), **Timeline** (35), **Piano Roll** (14),
-**Mixer** (5), **Layout Editor** (12), **EQ** (13, [shortcuts-eq.md](shortcuts-eq.md)) and **Track Header** (1), **AI Panel** (3, [shortcuts-ai-panel.md](shortcuts-ai-panel.md)), **Sampler Map** (1, `samplerMapPlaySelected`: P plays the selected recording while the Sampler's map window has focus) — every one rebindable, including keys that used to be hardcoded: nudge/transpose/octave, note navigation, quantise, the snap toggle, the loop keys and the seven tool digits. Click a row's binding button to rebind it (button turns orange, "Press a key…"); pressing
+**Mixer** (5), **Layout Editor** (22), **EQ** (13, [shortcuts-eq.md](shortcuts-eq.md)) and **Track Header** (1), **AI Panel** (3, [shortcuts-ai-panel.md](shortcuts-ai-panel.md)), **Sampler Map** (1, `samplerMapPlaySelected`: P plays the selected recording while the Sampler's map window has focus) — every one rebindable, including keys that used to be hardcoded: nudge/transpose/octave, note navigation, quantise, the snap toggle, the loop keys and the seven tool digits. Click a row's binding button to rebind it (button turns orange, "Press a key…"); pressing
 any key except Escape commits it, swapping with whatever action in the **same category** already
 held that key. The tab groups rows into one collapsible section per category with a search box
 above them (matches against both the action's description and its current binding text — "cmd"
@@ -803,26 +803,11 @@ arrows: see [`mixer/panel.md`](../mixer/panel.md#side-pane-zones-and-visibility)
 
 ## Layout Editor
 
-The card layout editor's list ([module-card-layout.md](../layout/module-card-layout.md#editing-a-layout))
-resolves the first four itself (`CardLayoutEditorComponent`'s row keys) while one of its rows has focus,
-and the on-card editor resolves the arrow-key actions (`CardLayoutOnCardEditor`) while a control's outline
-has focus; the editor is the only thing focused while it is open, so they share keys freely with every
-other category. Up/Down between rows are fixed list keys, and Escape is left to the panel's CallOutBox,
-which closes it; in the on-card editor Escape ends a drag, else cancels the session (not an action).
-
-| Shortcut (macOS) | Windows / Linux | Action |
-|------------------|-----------------|--------|
-| Space | Space | Show or Hide the Control on the Card (`layoutEditorToggleShown`) |
-| Cmd+Up | Ctrl+Up | Move the Control Up (`layoutEditorMoveUp`), into the group above at a group's top |
-| Cmd+Down | Ctrl+Down | Move the Control Down (`layoutEditorMoveDown`), into the group below at a group's end |
-| Return | Return | Rename the Control (`layoutEditorRename`), or the focused group's title |
-| Left / Right / Up / Down | Left / Right / Up / Down | Nudge the Control 1 pixel on the card (`layoutEditorNudgeLeft`, `layoutEditorNudgeRight`, `layoutEditorNudgeUp`, `layoutEditorNudgeDown`) |
-| Shift+Left / Right / Up / Down | Shift+Left / Right / Up / Down | Nudge the Control 8 pixels (`layoutEditorNudgeLeftBig`, `layoutEditorNudgeRightBig`, `layoutEditorNudgeUpBig`, `layoutEditorNudgeDownBig`) |
-| Backspace (also Delete) | Backspace (also Delete) | Remove the Control from the Card (`layoutEditorRemoveControl`), on the on-card editor's focused control: the same as Hide from card, one undo step |
+The on-card editor's keys (22 actions: move, nudge, remove, and the lane card's slot and nudge keys) are listed in [shortcuts-layout-editor.md](shortcuts-layout-editor.md).
 
 ## Command vs surface actions
 
-The 135 actions split into two kinds, and telling them apart is the key to reasoning about "why
+The 144 actions split into two kinds, and telling them apart is the key to reasoning about "why
 doesn't this key do anything":
 
 - **Command-dispatched** (71 actions) — every General action (including the transport family
@@ -836,7 +821,7 @@ doesn't this key do anything":
   `timelineLoopSelection`, `timelineFollowPlayheadToggle`, `timelineFollowModeCycle`, the six
   `timelineTool*` digits, and the two `timelineJumpToLocator*` keys), the four track-header
   keys (`timelineMuteFocusedTrack`/`timelineSoloFocusedTrack`/`timelineArmFocusedTrack`/`timelineMonitorFocusedTrack`), the seven
-  clip-keyboard keys (`timelineClip*`), every piano roll action, the five `mixer*` actions and the thirteen `layoutEditor*` keys. `AppCommands::getCommandForAction` returns `AppCommands::kNoCommand` (`0`,
+  clip-keyboard keys (`timelineClip*`), every piano roll action, the five `mixer*` actions and the twenty-two `layoutEditor*` keys. `AppCommands::getCommandForAction` returns `AppCommands::kNoCommand` (`0`,
   `juce::ApplicationCommandManager`'s own "not a command" value) for every one of these — they are
   never dispatched through the command manager at all. Instead, the owning component's own
   `keyPressed()` calls a small `matchesAction(key, actionId, fallback)` helper that reads

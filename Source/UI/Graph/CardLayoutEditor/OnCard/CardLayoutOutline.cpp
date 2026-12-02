@@ -54,10 +54,23 @@ void CardLayoutOutline::setCaption(const juce::String& caption) {
         setTooltip("Switches between the Time and Tempo looks you are editing. Right-click for options");
         return;
     }
+    if (lane_ && !panelOnly_) {
+        setTitle(caption + ", layout: drag to move, Alt plus arrows to move, Return for options");
+        setTooltip("Drag to a lane slot (Shift+drag nudges it a few pixels, Alt+arrows move it, Shift+Alt+arrows nudge "
+                   "it, Backspace removes). Right-click for options");
+        return;
+    }
     setTitle(caption + (panelOnly_ ? ", layout: Return for options" : ", layout: drag to move, Return for options"));
     setTooltip(panelOnly_
                    ? "Backspace removes. Right-click for options"
                    : "Drag to move (arrow keys nudge, Shift for 8px, Backspace removes). Right-click for options");
+}
+
+void CardLayoutOutline::setLane(bool lane) {
+    if (lane == lane_)
+        return;
+    lane_ = lane;
+    setCaption(caption_);
 }
 
 void CardLayoutOutline::setPanelOnly(bool panelOnly) {
@@ -146,10 +159,15 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     if (panelOnly_ || passThrough_)
         return;
     const auto grip = getGripArea();
+    // The grip sits in the outline's bottom-right corner, so that corner follows the outline's own arc.
+    juce::Path gripPath;
+    const auto gripBody = grip.reduced(0.5f);
+    gripPath.addRoundedRectangle(gripBody.getX(), gripBody.getY(), gripBody.getWidth(), gripBody.getHeight(),
+                                 kCornerRadius, kCornerRadius, false, false, false, true);
     g.setColour(theme.colors.surfaceHi);
-    g.fillRect(grip);
+    g.fillPath(gripPath);
     g.setColour(accent);
-    g.drawRect(grip, 1.0f);
+    g.strokePath(gripPath, juce::PathStrokeType(1.0f));
     paintGripDots(g, grip);
 }
 

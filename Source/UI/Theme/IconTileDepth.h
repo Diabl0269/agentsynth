@@ -25,8 +25,8 @@ void paintIconTileUnder(juce::Graphics& g, juce::Rectangle<float> tile, float ra
                         const Theme& theme);
 
 /** The radial wash of the hue, the 1px hue ring and the top highlight, painted over the tile's fill; an active tile
- *  adds the inset shade along its bottom. `wash` is the strength of the radial light (0..1, 1 for a tile whose fill is
- *  faint; a solid lit tile passes 0). A no-op below Rich. */
+ *  adds the inset shade along its bottom and loses the top highlight. `wash` is the strength of the radial light (0..1,
+ * 1 for a tile whose fill is faint; a solid lit tile passes 0). A no-op below Rich. */
 void paintIconTileOver(juce::Graphics& g, juce::Rectangle<float> tile, float radius, juce::Colour hue, float active,
                        float wash, const Theme& theme);
 

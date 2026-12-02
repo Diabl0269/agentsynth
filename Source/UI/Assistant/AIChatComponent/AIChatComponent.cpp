@@ -271,6 +271,12 @@ void AIChatComponent::setAccountService(AccountService* service) {
             // is still worth calling: if the account just signed out or went Pro again, its own
             // gate (signedIn && !pro) already hides the strip even with a stale cached date.
             self->updateDowngradeStrip();
+            // A cloud list belongs to the account that fetched it: a sign-out or a switch drops it.
+            if (self->accountServicePtr == nullptr ||
+                self->accountServicePtr->getSnapshot().state != AccountState::SignedIn) {
+                self->hasCachedCloudHistory = false;
+                self->cachedCloudHistory.clear();
+            }
         }
     });
     // A request answered 401 asks the account for a new token (one refresh shared by every request that fails together,

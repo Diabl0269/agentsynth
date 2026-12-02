@@ -68,6 +68,10 @@ public:
     /** A footer or tab control: no grip, no drag; it only opens its options (Return, double-click, right-click). */
     void setPanelOnly(bool panelOnly);
     bool isPanelOnly() const noexcept { return panelOnly_; }
+    /** A control in a lane of the lane grid: the drag snaps it to a lane slot, Shift nudges it inside its cell, and the
+     *  title and tooltip name the keys that do the same. */
+    void setLane(bool lane);
+    bool isLane() const noexcept { return lane_; }
     /** The card's own Sync switch on an ADSR card: the mouse goes through to the switch under it (it picks the look
      *  being edited); the outline still takes the keyboard (Space flips the switch, Return asks for options). */
     void setPassThrough(bool passThrough);
@@ -106,6 +110,7 @@ private:
     juce::String paramId_;
     juce::String caption_;
     bool panelOnly_ = false;
+    bool lane_ = false;
     bool passThrough_ = false;
     juce::Rectangle<float> captionText_;
     juce::Rectangle<float> widgetInk_;

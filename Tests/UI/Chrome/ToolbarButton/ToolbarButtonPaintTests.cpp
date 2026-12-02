@@ -178,6 +178,26 @@ TEST_F(ToolbarButtonTest, AThemeSwitchRecoloursFromTheOriginals) {
     EXPECT_FALSE(areaContains(img, iconArea(b), synth::theme::makeNeon().colors.hueGreen, 2));
 }
 
+// Regression test for FRO2498: the app re-skins its one look and feel in place, and a button out of the window then
+// (the Mixer bar before the Mixer first shows) kept the glyph of the theme it was built in: cyan EQ in Warm.
+TEST_F(ToolbarButtonTest, AnInPlaceReskinTheButtonDidNotHearStillRecoloursItsGlyph) {
+    for (const auto& themeFn : {synth::theme::makeWarm, synth::theme::makeNeon, synth::theme::makeDaylight}) {
+        useTheme(synth::theme::makeObsidian());
+        auto& b = make(Icon::ActionNew, ToolbarGroup::View, "New");
+        lf_.applyTheme(themeFn()); // no lookAndFeelChanged and no refreshArt reach the button
+        const auto img = render(b);
+        EXPECT_TRUE(pixelNear(img, iconPixel(b, {13.0f, 14.0f}), theme().colors.accent))
+            << theme().name << ": the glyph is not in this theme's colour";
+        EXPECT_FALSE(areaContains(img, iconArea(b), synth::theme::makeObsidian().colors.accent, 2))
+            << theme().name << ": the glyph still shows Obsidian's cyan";
+        b.setToggleState(true, juce::dontSendNotification);
+        EXPECT_TRUE(
+            pixelNear(render(b), iconPixel(b, {13.0f, 14.0f}), synth::ui::toolbarLitInk(theme(), ToolbarGroup::View)))
+            << theme().name << ": the lit glyph is not in this theme's ink";
+        buttons_.clear();
+    }
+}
+
 TEST_F(ToolbarButtonTest, SplitArtDrawsExactlyTheWholeIcon) {
     for (const auto& spec : allToolbarIcons()) {
         const synth::theme::IconRoleColours roles{juce::Colours::orange, juce::Colours::orange.withAlpha(0.45f),

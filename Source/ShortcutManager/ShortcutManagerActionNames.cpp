@@ -186,6 +186,24 @@ juce::String layoutEditorActionName(const juce::String& actionId) {
         return "Nudge the Control Down by 8 Pixels";
     if (actionId == "layoutEditorRemoveControl")
         return "Remove the Control from the Card";
+    if (actionId == "layoutEditorLanePrevSlot")
+        return "Move the Control to the Previous Lane Slot";
+    if (actionId == "layoutEditorLaneNextSlot")
+        return "Move the Control to the Next Lane Slot";
+    if (actionId == "layoutEditorLaneSlotUp")
+        return "Move the Control Up a Slot in Its Lane";
+    if (actionId == "layoutEditorLaneSlotDown")
+        return "Move the Control Down a Slot in Its Lane";
+    if (actionId == "layoutEditorLaneNudgeLeft")
+        return "Nudge the Lane Control Left in Its Cell";
+    if (actionId == "layoutEditorLaneNudgeRight")
+        return "Nudge the Lane Control Right in Its Cell";
+    if (actionId == "layoutEditorLaneNudgeUp")
+        return "Nudge the Lane Control Up in Its Cell";
+    if (actionId == "layoutEditorLaneNudgeDown")
+        return "Nudge the Lane Control Down in Its Cell";
+    if (actionId == "layoutEditorLaneNudgeReset")
+        return "Put the Lane Control Back at Its Slot";
     return {};
 }
 

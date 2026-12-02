@@ -934,9 +934,11 @@ the smoothed value for a parameter the module ramps (Compressor Threshold, Choru
 The read is **once per block** (`blockCV` takes the block's first sample) for these jacks because
 every one of them lands in a per-block quantity — a `juce::dsp` setter, a smoothing target, a
 detector time constant — so a per-sample read would buy nothing and cost a branch per sample.
-Jacks that predate the rule keep their own scaling (Flanger Rate adds `cv * 2.5 Hz`, Pitch Shifter
-Pitch `cv * 24 semitones`, per sample) so no saved patch changes sound; the convention applies to
-what was added, not retroactively.
+Flanger Rate and Pitch Shifter Pitch and Shift used to add their own scaling (`cv * 2.5 Hz`,
+`cv * 24 semitones`, `cv * 1000 Hz`); they follow the rule now, so a saved patch that cables an LFO
+to one of them sweeps further or less far than before and rings exactly as far as it sounds. The
+Sampler's Pitch jack follows it too (it used to add `cv * 24 semitones`), in Sample, Granular and
+Instrument modes alike.
 
 ## Smart cables, poly-bus wires and the mod matrix
 

@@ -74,6 +74,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
     static const std::map<juce::String, TypingPolicy> policy{
         {"soundPreviewToggle", {soundSearchBoxClaimsShiftSpace, nullptr}},
         {"drumMachinePlayClip", {nullptr, kSurfaceLocal}},
+        {"layoutEditorLaneNudgeReset", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantiseLength", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantisePitches", {nullptr, kSurfaceLocal}},
         {"pianoRollToggleScaleFilter", {nullptr, kSurfaceLocal}},

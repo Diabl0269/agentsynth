@@ -339,7 +339,7 @@ TEST(SongPlanCard, ListsEachKeyChangeWithItsBarAndShowsNothingForASingleKey) {
                                                          "A minor at bar 49 (Break)"));
 }
 
-TEST(SongPlanCard, TheMelodyLineNamesTheLeadOrTheOlderServerAndIsAbsentWithoutAMelody) {
+TEST(SongPlanCard, TheMelodyLineNamesTheLeadOrSaysTheMelodyWasNotUsedAndIsAbsentWithoutAMelody) {
     auto session = makeSession();
     SongPlanCard plain(session, {});
     plain.setSize(280, plain.getRequiredHeight(280));
@@ -349,7 +349,7 @@ TEST(SongPlanCard, TheMelodyLineNamesTheLeadOrTheOlderServerAndIsAbsentWithoutAM
     SongPlanCard ignored(session, {});
     ignored.setSize(280, ignored.getRequiredHeight(280));
     EXPECT_EQ(ignored.melodyLineForTesting(),
-              juce::String("This server can't build around a melody yet, so the song ignores \"Hum melody\"."));
+              juce::String("Your melody \"Hum melody\" was not used: the server planned the song without it."));
     EXPECT_GT(ignored.getRequiredHeight(280), plain.getRequiredHeight(280)) << "the line takes its own height";
 
     session.reply.plan.melodyTrack = "Kit";

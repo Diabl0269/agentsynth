@@ -364,6 +364,18 @@ the EQ curve (`ParametricEQModule::getBandSnapshots`, the resolved band values),
 only its knob by the drag's change, so the handle stays under the pointer). The knob mod ring's tip is the live modulated
 value; its resting arc end and depth band come from the knob on purpose (how far it could move).
 
+**A live value never rescales its display's axis.** Only the thing that moves moves: an axis fitted to the modulated
+value would swim under a CV (the whole grid breathing with one cable). `DisplaysShowModulatedValue` registers every
+`Source/UI` file that reads a `getModulated...` getter with its axis rule: fixed (the filter response's 20 Hz-20 kHz, the
+wavetable's frame positions), none (the Morph cursor feeds), or fitted to the knobs, which needs a frame test holding
+the grid still under a CV. The ADSR graph is the knob-fitted one: its time axis is the knob total plus the editor's
+usual 10% headroom (`setVisibleRangeOverride`), so a cabled stage's node and the nodes after it slide on a still grid.
+A modulated envelope longer than that axis grows it once, to 1.25 times the reach, and it stays grown while the
+modulation runs; after about half a second with every stage on its knob (the cable removed, undone or silent) the axis
+fits the knobs again. A stage whose knob is zero is drawn 3% of the axis wide instead of the editor's fixed-width zero
+segment, so a CV lifting it off zero never shifts the grid (`ModuleComponentEnvelopeCardTests.cpp`). This is how Serum's
+lock-to-fit and Logic's Sculpture autozoom behave: the view fits what you set, not the modulation.
+
 ## CurveEditorComponent
 
 `Source/UI/ModuleViews/CurveEditor/`. A generic breakpoint curve editor: a curve drawn through
