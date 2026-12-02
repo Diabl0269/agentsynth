@@ -77,6 +77,9 @@ struct CardCondition {
 
 /** One parameter in a v2 section. `node` is reserved (a member uuid for a future custom module). */
 struct CardParamItem {
+    /** The most a stored nudge may be off in either axis; a file with more is refused. */
+    static constexpr int kMaxNudge = 32;
+
     juce::String paramId;
     int indexHint = -1; ///< Kept from v1 slots: the rescue key for id-less hosted parameters.
     std::optional<juce::String> node;
@@ -86,6 +89,9 @@ struct CardParamItem {
     std::optional<CardCondition> when;
     /** Top-left of the item's cell (caption and widget) from the section's content origin, in card pixels. */
     std::optional<juce::Point<int>> at;
+    /** Stored offset of a lane cell from its packed place, in px (at most kMaxNudge either way); ignored outside a lane
+     *  section, and never a position: the cell always has its lane slot. */
+    std::optional<juce::Point<int>> nudge;
     /** Narrows a knob or fader to this min..max, in the parameter's own units. */
     std::optional<juce::Range<double>> range;
     /** An `XYPad` item only: the parameter the pad's vertical axis drives (`paramId` drives the horizontal one). The
@@ -97,7 +103,8 @@ struct CardParamItem {
     bool operator==(const CardParamItem& other) const noexcept {
         return paramId == other.paramId && indexHint == other.indexHint && node == other.node &&
                widget == other.widget && label == other.label && span == other.span && when == other.when &&
-               at == other.at && range == other.range && yParamId == other.yParamId && momentary == other.momentary;
+               at == other.at && nudge == other.nudge && range == other.range && yParamId == other.yParamId &&
+               momentary == other.momentary;
     }
 };
 

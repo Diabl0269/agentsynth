@@ -16,6 +16,9 @@ set(SYNTH_UNITY_SKIP
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorDrag.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorGroupMove.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneDrag.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneKeyboard.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneNudge.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorGroups.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOutline.cpp
     Source/UI/Graph/ModDot/ModDotSourceRow.cpp

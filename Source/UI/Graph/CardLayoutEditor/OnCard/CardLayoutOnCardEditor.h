@@ -5,6 +5,7 @@
 #include "CardLayoutEditBar.h"
 #include "CardLayoutGroupHandle.h"
 #include "CardLayoutHideZone.h"
+#include "CardLayoutNudgeBadge.h"
 #include "CardLayoutOutline.h"
 #include "OnCardCells.h"
 #include "OnCardGroupMove.h"
@@ -29,6 +30,12 @@ class AppUndoManager;
 class GraphEditor;
 class ModuleComponent;
 class ShortcutManager;
+
+namespace synth::cardbody {
+struct LaneGridView;
+struct LaneCellView;
+struct LanePreview;
+} // namespace synth::cardbody
 
 namespace synth::ui {
 
@@ -63,6 +70,8 @@ public:
     static constexpr int kBarRowHeight = 26;
     static constexpr int kAddStripHeight = kAddRowHeight + kBarRowHeight;
     static constexpr int kTimeTempoWidth = 120;
+    /** A nudge written by keys waits this long after the last key, so a held arrow is one write. */
+    static constexpr int kNudgeSettleMs = 250;
 
     /** Opens an editor over node `nodeId`'s card and adds it to the card's parent; null when the card
      *  is not drawn from layout data. `shortcuts` may be null (the default keys apply). */
@@ -150,6 +159,20 @@ public:
     /** The area of the group holding `paramId`'s control, in this overlay's coordinates. */
     juce::Rectangle<int> getSectionAreaOfForTest(const juce::String& paramId) const;
     bool hasPendingNudgeForTest() const noexcept { return !nudgeKey_.isEmpty(); }
+    // ---- Lane card seams ---------------------------------------------------------------------
+    /** A lane control's keyed nudge not yet written (the control's id; empty when none), and the offset it shows. */
+    const juce::String& getPendingLaneNudgeKeyForTest() const noexcept { return laneNudge_.key; }
+    /** The badge naming a nudged lane control's offset ("+7 / -5 px"); hidden unless a nudge is on show. */
+    CardLayoutNudgeBadge& getNudgeBadgeForTest() noexcept { return laneBadge_; }
+    /** The dotted box a nudge may move the control within (card pixels); empty unless a nudge is on show. */
+    juce::Rectangle<int> getNudgeLimitForTest() const noexcept { return marksLimit_; }
+    /** The drag is a nudge (Shift held), and where a lane drop would land now (plan section and slot, -1 for none). */
+    bool isNudgingForTest() const noexcept { return drag_.moving && drag_.lane.nudging; }
+    /** The chip naming the slot a lane drop would take ("Time lane, slot 2", with ", card widens" when it grows the
+     * card). */
+    const juce::String& getLaneChipForTest() const noexcept { return drag_.lane.chip; }
+    int getLaneDropSectionForTest() const noexcept { return drag_.lane.valid ? drag_.lane.section : -1; }
+    int getLaneDropSlotForTest() const noexcept { return drag_.lane.valid ? drag_.lane.slot : -1; }
     /** Animates as if on screen (the editor is not showing in a test). */
     void setForceAnimateForTest(bool force) noexcept { forceAnimateForTest_ = force; }
     int getShrinkGhostCountForTest() const noexcept { return ghosts_.size(); }
@@ -190,6 +213,17 @@ private:
                            const ShortcutManager* shortcuts);
 
     using CellRects = std::vector<std::pair<int, juce::Rectangle<int>>>;
+    /** What a drag of a lane cell holds besides the grid drag's own state. */
+    struct LaneDrag {
+        bool nudging = false;        ///< Shift was held as it began: the pointer moves the control inside its cell.
+        bool valid = false;          ///< A drop now would put the control in lane `section` at `slot`.
+        bool widens = false;         ///< ...and the card would grow to hold the lanes.
+        int section = -1;            ///< The lane (plan section) under the pointer.
+        int slot = 0;                ///< Its place among that lane's other cells.
+        juce::Point<int> startNudge; ///< The control's nudge at the press.
+        juce::Point<int> nudge;      ///< Its nudge now, cut to what the cell allows (a nudging drag).
+        juce::String chip;           ///< The words naming the slot.
+    };
     struct Drag {
         int cell = -1;
         bool pressed = false;
@@ -207,6 +241,7 @@ private:
             shown; // where every cell is heading (its drawn rect once it has glided there)
         std::map<juce::String, juce::Rectangle<int>> keyBaseline; // every group title and view at the press
         std::map<juce::String, juce::Rectangle<int>> keyShown;    // where each of them is heading
+        LaneDrag lane;
     };
 
     // ---- Session and sync (CardLayoutOnCardEditor.cpp) -----------------------------------------
@@ -320,6 +355,29 @@ private:
     juce::Component* chromeComponentOf(const juce::String& key) const;
     void stepPreviewGlides(float elapsedMs);
     void stopPreviewGlides();
+
+    // ---- Lane cards: slots, nudge and keys (CardLayoutOnCardEditorLaneDrag.cpp, ...LaneNudge.cpp,
+    // ...LaneKeyboard.cpp)
+    cardbody::LaneGridView laneViewNow() const;
+    static const cardbody::LaneCellView* laneCellFor(const cardbody::LaneGridView& view, const juce::String& key);
+    juce::String laneName(int planSection, int lane) const;
+    juce::Rectangle<int> laneAreaOf(int planSection) const;
+    bool beginLaneDrag();
+    void dragLaneTo(juce::Point<int> pointer);
+    void previewLaneCells(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview);
+    std::optional<CardLayout> laneDropLayout() const;
+    void commitLaneDrop(int cell, const CardLayout& layout, const LaneDrag& lane);
+    void dragLaneNudge(juce::Point<int> pointer);
+    void commitLaneNudge(int cell, juce::Rectangle<int> start, juce::Point<int> nudge, bool announceIt);
+    bool handleLaneKey(const juce::String& key, const juce::KeyPress& press);
+    void moveLaneByKey(const juce::String& key, int step, bool crossLanes);
+    void nudgeLaneByKey(const juce::String& key, int dx, int dy);
+    void resetLaneNudgeOf(const juce::String& key);
+    void flushLaneNudge();
+    void showLaneMarks(const juce::String& key, std::optional<juce::Point<int>> live = std::nullopt);
+    void refreshLaneMarks();
+    void clearLaneMarks();
+    void paintLaneNudgeLimit(juce::Graphics& g) const;
 
     // ---- Groups: move (CardLayoutOnCardEditorGroupMove.cpp) and rename (...GroupRename.cpp) ---------
     /** One group of a run as it stood at the press: its strip and what is drawn in it (card pixels). */
@@ -513,6 +571,19 @@ private:
     int dropSection_ = -1; ///< A group other than the dragged control's own that a drop would move it into.
     ReorderCancelKey escapeKey_;
     juce::String nudgeKey_; ///< The control with a nudge not yet written; empty when none.
+    /** A lane control's nudge made by keys and not yet written: the control, its cell's rect and nudge when the first
+     *  key came, the nudge now, and how many keys this batch has taken. */
+    struct LaneNudgePending {
+        juce::String key;
+        juce::Rectangle<int> startRect;
+        juce::Point<int> startNudge;
+        juce::Point<int> nudge;
+        int presses = 0;
+    };
+    LaneNudgePending laneNudge_;
+    CardLayoutNudgeBadge laneBadge_;
+    juce::String marksKey_;           ///< The lane control whose offset badge and limit box are on show.
+    juce::Rectangle<int> marksLimit_; ///< The dotted box its nudge stays within (card pixels).
     juce::Rectangle<int> nudgeStart_;
     juce::String lastAnnouncement_;
 

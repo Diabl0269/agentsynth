@@ -891,6 +891,9 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyFooter.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneView.h
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp
     Source/UI/Graph/CardBody/CardBodyLayoutWalk.h
@@ -971,6 +974,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h
     Source/UI/Graph/ModuleComponent/ModuleComponentLayoutEditor.cpp
@@ -981,6 +986,7 @@ set(APPUI_SOURCES
 include(cmake/ShortcutSources.cmake) # appends the shortcut manager and its users' units to APPUI_SOURCES
 include(cmake/DrumMachineSources.cmake) # appends the drum machine editor to APPUI_SOURCES
 include(cmake/TimelinePanelSources.cmake) # appends the timeline panel to APPUI_SOURCES
+include(cmake/CardLayoutLaneSources.cmake) # appends the Edit Layout lane-card drag, nudge and keys to APPUI_SOURCES
 include(cmake/CardLayoutGroupMoveSources.cmake) # appends the Edit Layout group move and rename to APPUI_SOURCES
 list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from SoundBrowserSources.cmake
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES

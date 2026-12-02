@@ -68,6 +68,12 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoMan
     renameLabel_.onEditorHide = [this] { renameLabel_.setVisible(false); };
     renameLabel_.onTextChange = [this] { commitRename(renameLabel_.getText()); };
     addChildComponent(renameLabel_);
+    laneBadge_.setVisible(false);
+    laneBadge_.onReset = [this] {
+        if (!marksKey_.isEmpty())
+            resetLaneNudgeOf(marksKey_);
+    };
+    addChildComponent(laneBadge_);
 }
 
 // Ending the session without Done or Cancel (the owner let go of it) keeps the layout, as Done does.
@@ -165,6 +171,7 @@ void CardLayoutOnCardEditor::syncToCard() {
     watchTabs(*card);
     reconcileOutlines();
     reconcileGroupHandles();
+    refreshLaneMarks();
     toFront(false);
     repaint();
     refreshPanel();
@@ -281,6 +288,7 @@ void CardLayoutOnCardEditor::reconcileOutlines() {
             addAndMakeVisible(outline);
         }
         outline->setPanelOnly(cell.panelOnly);
+        outline->setLane(cell.lane);
         outline->setPassThrough(hasSyncLooks() && cell.key == "tempoSync");
         outline->setCaption(cell.caption);
         outline->setCaptionText(cell.captionText);
@@ -346,6 +354,7 @@ void CardLayoutOnCardEditor::close(bool keep) {
         flushNudge();
     } else {
         nudgeKey_ = {};
+        laneNudge_ = {};
         dropPendingHide();
         source_->restoreOpeningLayout();
     }
@@ -430,6 +439,7 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     g.drawRoundedRectangle(cardArea().toFloat().reduced(0.75f), theme.metrics.cornerRadius, 1.5f);
     paintEmptySlots(g);
     paintDropTarget(g);
+    paintLaneNudgeLimit(g);
     g.setColour(theme.colors.accent.withAlpha(theme.metrics.guideAlpha));
     for (const auto& guide : guides_) {
         const auto p = (float)guide.position;
