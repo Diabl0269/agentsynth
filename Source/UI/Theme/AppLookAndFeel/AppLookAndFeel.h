@@ -351,6 +351,11 @@ public:
     static constexpr const char* kTextInsetLeftProperty = "textInsetLeft";
     // A text button whose properties hold kTextFontHeightProperty = h labels in an h px font, whatever its height.
     static constexpr const char* kTextFontHeightProperty = "textFontHeight";
+    // A text button whose properties hold kStripSegmentProperty = true is one tab of a bordered strip: its owner paints
+    // the fill, border and dividers, so the button paints no background, only its label.
+    static constexpr const char* kStripSegmentProperty = "stripSegment";
+    // The rectangle `button` draws its label in (its own insets taken off), for the paint and for a test.
+    static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button);
     // True when `component` paints greyed out: disabled, or it or its parent carries kDimmedProperty.
     static bool paintsDimmed(const juce::Component& component);
     static constexpr float kTogglePillFontHeight = 12.0f;
