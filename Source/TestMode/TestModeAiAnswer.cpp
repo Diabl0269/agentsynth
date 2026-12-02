@@ -2,6 +2,7 @@
 // provider's reply takes after the network (plan extraction, preview, card), minus the network.
 
 #include "TestMode/TestModeAiAnswer.h"
+#include "AI/UsageSummary.h"
 #include "MainComponent/MainComponent.h"
 #include "TestMode/TestModeComponents.h"
 
@@ -63,11 +64,44 @@ StepResult cmdSongCard(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
+// {state: signedOut|free|pro, used?: 0, limit?: 30 (500 on pro), periodStart?: the first of a month, as the server
+// sends it}: puts the account in that state through the test gate (test-mode launches only), so the title bar's usage
+// widget can be checked in each state without a server.
+StepResult cmdAccountUsage(const juce::var& args, Scratch&, int) {
+    auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
+    auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    const auto state = args.getProperty("state", {}).toString();
+    AccountSnapshot snapshot;
+    if (state == "signedOut") {
+        snapshot.state = AccountState::SignedOut;
+    } else if (state == "free" || state == "pro") {
+        const bool pro = state == "pro";
+        snapshot.state = AccountState::SignedIn;
+        snapshot.email = AccountService::kTestAccountEmail;
+        snapshot.plan = pro ? "pro" : "free";
+        snapshot.monthlyRequestLimit =
+            (int)args.getProperty("limit", pro ? UsageSummary::kProMonthlyUses : UsageSummary::kFreeMonthlyUses);
+        snapshot.requestsUsed = (int)args.getProperty("used", 0);
+        snapshot.usagePeriodStartIso = args.getProperty("periodStart", "2026-12-01").toString();
+        snapshot.entitlementKnown = true;
+    } else {
+        return StepResult::failed("accountUsage takes {state: signedOut|free|pro, used?, limit?, periodStart?}");
+    }
+    if (!mc->getAiChatComponent().setAccountSnapshotForTesting(snapshot))
+        return StepResult::failed("accountUsage works only in a test-mode launch");
+    auto* o = new juce::DynamicObject();
+    o->setProperty("state", state);
+    return StepResult::done(juce::var(o));
+}
+
 } // namespace
 
 void registerAiAnswerCommands(CommandTable& table) {
     table.add("aiAnswer", {cmdAiAnswer});
     table.add("songCard", {cmdSongCard});
+    table.add("accountUsage", {cmdAccountUsage});
 }
 
 } // namespace synth::testmode

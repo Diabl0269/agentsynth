@@ -362,7 +362,7 @@ void AIChatComponent::resized() {
     auto b = getLocalBounds().reduced(10);
 
     // 8px-grid gap used for every row boundary in the bottom-chrome stack below, so accountRow /
-    // planBadge / upsellButton / the notice strips / the model row all sit a consistent distance
+    // upsellButton / the notice strips / the model row all sit a consistent distance
     // apart instead of the ad hoc mix of 4/5px gaps this used to be.
     constexpr int kChromeGap = 8;
     // Width every full-row chrome element below renders at — captured once, before any height
@@ -381,12 +381,6 @@ void AIChatComponent::resized() {
     // never calls setAccountService() sees byte-identical layout to before this feature.
     const int accountRowHeight = accountRow.getPreferredHeight();
     const int accountRowGap = accountRowHeight > 0 ? kChromeGap : 0;
-
-    // Plan badge: same zero-height-when-absent contract as accountRow — reserved only once an
-    // AccountService is attached AND its entitlement is known (SignedOut/SigningIn/unknown all
-    // collapse to 0, same as accountRow collapsing to 0 with no service).
-    const int planBadgeHeight = planBadge.getPreferredHeight();
-    const int planBadgeGap = planBadgeHeight > 0 ? kChromeGap : 0;
 
     // Hosted-mode privacy notice: same zero-height-when-absent contract, reserved only while the
     // active provider is hosted (see updateHostedModeNotice()). Height is MEASURED, not a fixed
@@ -425,10 +419,9 @@ void AIChatComponent::resized() {
     const int inputRowHeight = currentInputRowHeight();
     constexpr int kSendRowHeight = 40; // Send, Cancel and the dot keep their size, at the bottom of the row
     constexpr int kModelRowHeight = 24;
-    auto bottomArea =
-        b.removeFromBottom(inputRowHeight + kChromeGap + kModelRowHeight + accountRowHeight + accountRowGap +
-                           planBadgeHeight + planBadgeGap + hostedNoticeHeight + hostedNoticeGap +
-                           downgradeStripHeight + downgradeStripGap + upsellStripHeight + upsellStripGap);
+    auto bottomArea = b.removeFromBottom(inputRowHeight + kChromeGap + kModelRowHeight + accountRowHeight +
+                                         accountRowGap + hostedNoticeHeight + hostedNoticeGap + downgradeStripHeight +
+                                         downgradeStripGap + upsellStripHeight + upsellStripGap);
 
     // Bottom row: Input + Send (+ Cancel when waiting + spinner dot)
     auto inputRow = bottomArea.removeFromBottom(inputRowHeight);
@@ -475,11 +468,6 @@ void AIChatComponent::resized() {
         bottomArea.removeFromBottom(upsellStripGap);
         auto upsellArea = bottomArea.removeFromBottom(upsellStripHeight);
         upsellButton.setBounds(upsellArea.removeFromRight(110).reduced(0, 2));
-    }
-
-    if (planBadgeHeight > 0) {
-        bottomArea.removeFromBottom(planBadgeGap);
-        planBadge.setBounds(bottomArea.removeFromBottom(planBadgeHeight));
     }
 
     if (accountRowHeight > 0) {
@@ -546,8 +534,6 @@ void AIChatComponent::layoutMessageList(int listWidth) {
 
 AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
     const auto& data = messages[i];
-    if (data.song)
-        refreshUsesLeft(*data.song);
     return new MessageBubble(
         data, [this, i] { return applyEditPlan(i); }, [this] { openUpgradePage(); },
         [this, i](PatchRatingUiState newRating, const juce::String& comment) {
@@ -685,7 +671,6 @@ bool AIChatComponent::refreshSongBubble(size_t index) {
         updateChatDisplay();
         return true;
     }
-    refreshUsesLeft(*messages[index].song);
     bubble->refreshSong();
     refreshInputHint();
     resized();

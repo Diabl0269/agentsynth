@@ -218,7 +218,7 @@ TEST_F(AIChatComponentTest, RefreshModelsClearsStaleItemsBeforeSecondFetchResolv
 }
 
 // The privacy disclosure label is invisible for a local (non-hosted) provider — same
-// zero-height-when-absent contract as accountRow/planBadge.
+// zero-height-when-absent contract as accountRow.
 TEST_F(AIChatComponentTest, LocalProviderShowsNoHostedModeNotice) {
     AudioEngine engine;
     synth::AIIntegrationService service(engine.getGraph());
@@ -233,7 +233,7 @@ TEST_F(AIChatComponentTest, LocalProviderShowsNoHostedModeNotice) {
 
     synth::AIChatComponent chatComponent(service, props);
 
-    // The label exists in the tree (added via addChildComponent, same as accountRow/planBadge)
+    // The label exists in the tree (added via addChildComponent, same as accountRow)
     // but must not be visible — findDescendantWithText() matches on text/type only, not
     // visibility, so the assertion has to be on isVisible() explicitly.
     auto* notice = findDescendantWithText<juce::Label>(

@@ -43,6 +43,10 @@ public:
     // open). Called by AIChatComponent from the AccountService state listener it registers.
     void refresh();
 
+    // What the row's Sign in button does: starts the device sign-in and opens its dialog. The title bar's usage pill
+    // (signed out) runs it too, so both ask the same way. Nothing without a service.
+    void startSignIn();
+
     // 0 when no AccountService is attached (row invisible, contributes nothing to layout);
     // a small fixed height otherwise. AIChatComponent::resized() uses this to reserve space
     // above the model-picker row only when the account UI is actually active.

@@ -78,6 +78,7 @@ thread is never blocked and timers and animations run in between.
 | `midiInject` | `source` (an input identifier), `bytes` (one whole message, 0-255 each) | `{sent}`; delivers the message as if that MIDI input sent it, see [MIDI inject](#midi-inject) |
 | `aiAnswer` | `text` (a patch or edit-plan JSON), `tookMs?` (the answer's time; also saves the chat to History) | `{shown}`; puts one assistant answer into the chat as a provider's reply would be read and previewed, so its edit-plan card can be driven (a test-mode launch has no provider). The AI panel must be showing |
 | `songCard` | `phase` (`plan`, `replanning`, `building`, `built`), `plan?` (a plan reply's data JSON; default a 6-section, 5-track plan at 174 BPM in A minor), `steps?` (30), `done?` (12, steps finished while `building`) | `{shown}`; puts a song card into the chat as the build would leave it, see [aiAnswer](#aianswer). The AI panel must be showing |
+| `accountUsage` | `state` (`signedOut`, `free`, `pro`), `used?` (0), `limit?` (30 Free, 500 Pro), `periodStart?` (`2026-12-01`) | `{state, used, limit}`; sets the account the AI panel reads (`AIChatComponent::setAccountSnapshotForTesting`), so the title bar usage widget shows the signed-out pill, the pie or the full red pie, see [songCard](#songcard). Needs a test-mode launch; no network |
 | `quit` | | quits at once, without the unsaved-changes prompt |
 | `requestQuit` | | what the Quit menu item (Cmd+Q) reaches: the app's own quit request, so with unsaved changes the Save / Discard / Cancel question appears first; the native menu and the key itself are not driven |
 
@@ -329,6 +330,10 @@ gets, minus the network, so its edit-plan card can be clicked and typed into. Th
 next is running, `built` the finished card with its details and thumbs. The steps fold is `songStepsFold`, its blocks
 `songStepBlocks` and `songStep:<n>`, the thumbs `songThumbUp` and `songThumbDown`
 (`Tools/ui-verify/scenarios/song-card-steps.yaml`).
+
+`accountUsage {state, used?, limit?, periodStart?}` sets what the usage widget in the AI panel's title bar reads: `signedOut`
+gives the Sign in pill, `free` or `pro` the pie (full and red at `used` equal to `limit`), and the details card opens from it
+(`Tools/ui-verify/scenarios/ai-usage-widget.yaml`).
 
 ## Test account
 

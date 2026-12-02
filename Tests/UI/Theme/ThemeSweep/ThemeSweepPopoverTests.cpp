@@ -7,6 +7,7 @@
 #include "../../Layout/PopoverRegistry.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
+#include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -46,6 +47,13 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             synth::ui::DrumIdeasContext ctx;
                             ctx.drumStyle = static_cast<int>(synth::ui::drumideas::Style::House);
                             return std::make_unique<synth::ui::DrumIdeasPanel>([ctx] { return ctx; });
+                        },
+                        {}});
+        list.push_back({"UsageCard",
+                        [] {
+                            auto summary = synth::UsageSummary::of(true, 7, 30);
+                            summary.periodStartIso = "2026-12-01";
+                            return std::make_unique<synth::UsageCard>(summary, [] {});
                         },
                         {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one

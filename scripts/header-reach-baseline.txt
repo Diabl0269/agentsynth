@@ -312,7 +312,6 @@
 350 Source/MidiRemote/ControllerTemplates.h
 350 Source/MidiRemote/MidiLearnController.h
 349 Source/AI/PatchDiff.h
-349 Source/UI/Assistant/PlanBadge.h
 348 Source/Modules/FilterModule.h
 348 Source/UI/Assistant/AIChatComponent/SongSession.h
 347 Source/AI/ChatTranscript.h

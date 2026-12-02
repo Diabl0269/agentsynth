@@ -60,11 +60,6 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // MainComponent.
     addChildComponent(accountRow);
 
-    // Same addChildComponent (not addAndMakeVisible) rationale as accountRow just above: starts
-    // invisible/zero-height and stays that way until setAccountService() attaches a real
-    // AccountService with a known entitlement.
-    addChildComponent(planBadge);
-
     addAndMakeVisible(viewport);
     viewport.setScrollBarsShown(true, false);
     viewport.setViewedComponent(&messageList);
@@ -122,7 +117,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
         appProperties.getUserSettings()->saveIfNeeded();
     };
 
-    // Starts invisible (same contract as accountRow/planBadge) — updateHostedModeNotice(), called
+    // Starts invisible (same contract as accountRow) — updateHostedModeNotice(), called
     // from refreshModels() below, sets its real visibility once a provider is known.
     addChildComponent(hostedModeNotice);
     hostedModeNotice.setJustificationType(juce::Justification::centredLeft);
@@ -138,7 +133,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
         juce::String(synth::branding::kWebsiteUrl) + "/privacy for details.");
 
     // Upsell strip. Starts visible (see the member doc comment for why this diverges from
-    // accountRow/planBadge/hostedModeNotice's invisible-until-known default) — updateUpsellStrip()
+    // accountRow/hostedModeNotice's invisible-until-known default) — updateUpsellStrip()
     // below sets its real state, and historyButton's tooltip, from whatever AccountSnapshot is
     // available at this point (none, at construction).
     addChildComponent(upsellButton);
@@ -247,7 +242,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
     accountServicePtr = service;
     lastAuthState_ = service != nullptr ? service->getSnapshot().state : AccountState::SignedOut;
     accountRow.setAccountService(service);
-    planBadge.setAccountService(service);
+    pushUsageToTitleBar();
     updateUpsellStrip();
     updateDowngradeStrip();
 
@@ -262,7 +257,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
     stateListenerId = service->addStateListener([safeThis] {
         if (auto* self = safeThis.getComponent()) {
             self->accountRow.refresh();
-            self->planBadge.refresh();
+            self->pushUsageToTitleBar();
             self->accountChanged();
             self->updateUpsellStrip();
             // NOT self->updateDowngradeStrip() here — the date it renders is only ever learned

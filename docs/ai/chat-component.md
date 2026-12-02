@@ -16,7 +16,8 @@ The class is split by concern across that directory:
 | `AIChatComponentSending.cpp` | Routing a request, reading its answer, previewing the plan once |
 | `AIChatComponentProvider.cpp` | Model and provider selection |
 | `AIChatComponentHistory.cpp` | Local and cloud conversation history, the upsell and downgrade strips |
-| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, New chat, History, Export chat) and the panel's wiring of it |
+| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Export chat) and the panel's wiring of it |
+| `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -316,8 +317,17 @@ coverage test ([`docs/development/accessibility.md`](../development/accessibilit
 (a layout test keeps the list's top at least that far below the bar). Left: the Synthy mark (32 px, the transparent logo
 copies in `assets/brand/`, picked by pixel scale) and the name in semibold 13.5 px. Right: three icon-only `IconButton`s
 (28 px, 14 px glyphs: Plus, Clock, Export): New chat, History and Export chat, each named, Tab-reachable (Left and Right
-step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is an empty
-slot (`usageSlotBounds()`) kept for the usage widget.
+step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is the usage slot (`usageSlotBounds()`) holding the usage widget, right-aligned next to New chat; Tab
+runs widget, New chat, History, Export chat (explicit focus order, since the traverser sorts by top edge).
+
+**The usage widget** is the one place the pane shows how many uses are left (bug kind same-number-two-sources: the plan card, the
+message list and the pane bottom show none). Signed out: a "Sign in" pill with a dashed ring in every panel state (tooltip "You
+are signed out. Sign in to use Synthy; a free account has 30 uses a month."). Signed in: a 16 px pie, used part in the accent,
+tooltip "7 of 30 uses used this month, 23 left"; at the limit a full pie in the theme `error` colour (Neon and Warm `error` were
+moved off the accent hue for this). A click or Return opens `UsageCard` (uses left, plan, refill date, cost note, and on Free
+a Get Pro link); Space stays the transport, so the widget takes Return and click only. Hidden while the entitlement is
+unknown. Motion: 200 ms pill to pie cross-fade and an eased slice through `synth::ui::motionMs`, 80 ms under Reduce Motion, nothing
+when animation is off. Everything reads `UsageSummary` (`Source/AI/UsageSummary.h`); see [accounts.md](accounts.md).
 
 The keys are rebindable `ShortcutManager` actions (`aiNewChat`, `aiHistory`, `aiExportChat`, see
 [shortcuts.md](../control/shortcuts-ai-panel.md)) handled by the panel while it has focus. History opens its list as a

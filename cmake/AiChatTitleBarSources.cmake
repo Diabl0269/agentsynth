@@ -7,4 +7,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentTitleBar.cpp
     Source/UI/Assistant/AIChatComponent/AIChatTitleBar.h
     Source/UI/Assistant/AIChatComponent/AIChatTitleBar.cpp
+    Source/UI/Assistant/AIChatComponent/UsageWidget.h
+    Source/UI/Assistant/AIChatComponent/UsageWidget.cpp
+    Source/UI/Assistant/AIChatComponent/UsageCard.h
+    Source/UI/Assistant/AIChatComponent/UsageCard.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentUsage.cpp
 )

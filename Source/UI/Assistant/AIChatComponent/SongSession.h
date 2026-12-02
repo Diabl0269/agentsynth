@@ -20,17 +20,6 @@ struct SongSession {
 
     juce::String notice;        // one line under the buttons: the plan timed out, a re-plan failed
     bool noticeIsError = false; // the notice is a failure: it goes when the account signs in or out
-    // The account's use count, refreshed from the account each time the card is drawn. Plain numbers (the words come
-    // from UsageSummary where they are shown) so this widely included header needs nothing else.
-    struct Usage {
-        bool known = false;
-        int used = 0;
-        int limit = 0;
-        bool operator==(const Usage& other) const {
-            return known == other.known && used == other.used && limit == other.limit;
-        }
-    } usage;
-
     songsteps::BuildModel model;
     bool listOpen = false;
     // The built song described in plain words (SongDetailsText), kept once the build is done; "Show details" reads it.

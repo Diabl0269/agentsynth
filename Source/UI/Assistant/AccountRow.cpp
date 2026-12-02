@@ -12,12 +12,7 @@ AccountRow::AccountRow() {
     addChildComponent(signInButton);
     signInButton.setButtonText("Sign in");
     signInButton.setTooltip("Sign in to your account");
-    signInButton.onClick = [this] {
-        if (accountService == nullptr)
-            return;
-        accountService->beginSignIn();
-        launchSignInDialog();
-    };
+    signInButton.onClick = [this] { startSignIn(); };
 
     addChildComponent(signOutButton);
     signOutButton.setButtonText("Sign out");
@@ -112,6 +107,13 @@ void AccountRow::updateFromSnapshot(const AccountSnapshot& snapshot) {
     }
 
     resized();
+}
+
+void AccountRow::startSignIn() {
+    if (accountService == nullptr)
+        return;
+    accountService->beginSignIn();
+    launchSignInDialog();
 }
 
 void AccountRow::launchSignInDialog() {

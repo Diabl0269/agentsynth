@@ -13,6 +13,7 @@ void AIChatComponent::setUpTitleBar() {
     titleBar->onNewChat = [this] { startNewChat(); };
     titleBar->onHistory = [this] { historyButtonClicked(); };
     titleBar->onExport = [this] { exportChatClicked(); };
+    titleBar->usageWidget().onClick = [this] { usageWidgetClicked(); };
     updateExportButton();
 }
 

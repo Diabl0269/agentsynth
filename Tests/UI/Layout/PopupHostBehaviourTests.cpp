@@ -14,6 +14,7 @@
 #include "PressProbe.h"
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeInput.h"
+#include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -99,6 +100,13 @@ std::vector<ContentEntry> contentEntries() {
     return {
         {"ColourPickerPopup", colourPicker, nullptr},
         {"ModMatrixPicker", matrixPicker, nullptr},
+        {"UsageCard",
+         [] {
+             auto summary = synth::UsageSummary::of(true, 7, 30);
+             summary.periodStartIso = "2026-12-01";
+             return std::make_unique<synth::UsageCard>(summary, [] {});
+         },
+         nullptr},
         {"KeyPicker", keyPicker, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},

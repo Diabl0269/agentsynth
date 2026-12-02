@@ -44,7 +44,7 @@ public:
     // user touched it, would try to open hardware out from under the host.
     //
     // accountService is nullable, defaulting to nullptr — same "invisible/inert until attached"
-    // contract as AccountRow/PlanBadge::setAccountService(nullptr) — so every existing call site
+    // contract as AccountRow::setAccountService(nullptr) — so every existing call site
     // (including every SettingsWindowTests.cpp test) keeps compiling and gets the signed-out-only
     // AI tab (prompt-learning toggle disabled) rather than a required dependency.
     // audioSource is nullable: the Audio tab then reads `deviceManager` itself (no input levels, no recording latency,

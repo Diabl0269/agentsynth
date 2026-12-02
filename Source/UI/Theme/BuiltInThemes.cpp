@@ -135,7 +135,8 @@ Theme makeNeon() {
     t.colors.textDisabled = juce::Colour(0xff6A5C8C);
     t.colors.success = juce::Colour(0xff46E0A0);
     t.colors.warning = juce::Colour(0xffFFC65C);
-    t.colors.error = juce::Colour(0xffFF5C7A);
+    t.colors.error =
+        juce::Colour(0xffFF5148); // 51 degrees of hue from the magenta accent: the usage pie at the limit reads as stop
     t.colors.knobBody = juce::Colour(0xff160D2A);
     t.colors.knobPointer = juce::Colour(0xffF4ECFF);
     t.colors.knobSkirt = juce::Colour(0xff0D0818);
@@ -239,7 +240,7 @@ Theme makeWarm() {
     t.colors.textDisabled = juce::Colour(0xff7D715F);
     t.colors.success = juce::Colour(0xff9BBF6A);
     t.colors.warning = juce::Colour(0xffFF9E3D);
-    t.colors.error = juce::Colour(0xffE07A5F);
+    t.colors.error = juce::Colour(0xffF05A68); // 36 degrees of hue from the orange accent (was a coral 17 away)
     t.colors.knobBody = juce::Colour(0xff1C140E);
     t.colors.knobPointer = juce::Colour(0xffF2E8D5);
     t.colors.knobSkirt = juce::Colour(0xff120D09);

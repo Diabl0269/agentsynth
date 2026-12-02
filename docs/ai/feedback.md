@@ -136,7 +136,7 @@ checkbox reading it before the first fetch shows unchecked, never a stale opted-
 
 `AISettingsTab` reflects the checkbox's enabled and checked state from `AccountService`'s published
 snapshot: disabled with a "Sign in required" tooltip when signed out, the same gating precedent as
-`AccountRow` and `PlanBadge` reading `AccountService::getSnapshot().state`, and kept live while the
+`AccountRow` reading `AccountService::getSnapshot().state`, and kept live while the
 Settings dialog is open by registering its own state listener on `AccountService` (see
 [listeners on AccountService](accounts.md#listeners-on-accountservice)). The listener captures a
 `SafePointer` and is removed in `AISettingsTab`'s destructor; it coexists with `AIChatComponent`'s
