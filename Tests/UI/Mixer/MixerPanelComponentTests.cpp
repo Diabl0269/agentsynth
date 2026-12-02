@@ -542,6 +542,47 @@ TEST(MixerValueFieldTest, MasterColumnHasTheSameReadoutLineAsAStrip) {
         << "Master's fader starts on the same line as a strip's";
 }
 
+// A selected strip paints the focus ring on its edge: in every theme, plain and clipped, the peak field keeps at least
+// one clear pixel column off it.
+template <typename Column>
+void expectPeakClearOfRing(Column& column, const juce::String& where) {
+    const auto snapshot = [&] {
+        return column.createComponentSnapshot(column.getLocalBounds(), false, 1.0f, juce::SoftwareImageType());
+    };
+    const auto peak = column.getMeterReadoutForTest().getBounds();
+    const int y = peak.getCentreY();
+    column.setKeyboardFocused(false);
+    const auto plain = snapshot();
+    column.setKeyboardFocused(true);
+    const auto ringed = snapshot();
+    int ringLeft = column.getWidth();
+    for (int x = column.getWidth() - 1; x >= column.getWidth() / 2; --x)
+        if (plain.getPixelAt(x, y) != ringed.getPixelAt(x, y))
+            ringLeft = x;
+    ASSERT_LT(ringLeft, column.getWidth()) << "no ring painted " << where;
+    EXPECT_GE(ringLeft - peak.getRight(), 1) << "peak field touches the ring " << where;
+}
+
+TEST(MixerValueFieldTest, PeakFieldKeepsClearOfTheSelectedStripsRingInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        ThemedStrip strip;
+        ThemedMaster master;
+        strip.laf.applyTheme(theme);
+        master.laf.applyTheme(theme);
+        strip.column.setTrackSelected(true);
+        for (const bool clipped : {false, true}) {
+            if (clipped) {
+                strip.column.getMeterReadoutForTest().updatePeak(4.1f);
+                master.column.getMeterReadoutForTest().updatePeak(4.1f);
+                synth::ui::FadeAmount::stepAllForTest(1.0f);
+            }
+            const auto state = theme.id + (clipped ? " clipped" : " plain");
+            expectPeakClearOfRing(strip.column, "on a strip in " + state);
+            expectPeakClearOfRing(master.column, "on Master in " + state);
+        }
+    }
+}
+
 // The fader's field is the slider's level without a unit; the unit rides in the accessible value.
 TEST(MixerValueFieldTest, LevelFieldPaintsNoUnitAndCarriesDbToScreenReaders) {
     ThemedStrip strip;
