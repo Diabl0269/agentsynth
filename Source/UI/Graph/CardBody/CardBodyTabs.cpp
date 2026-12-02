@@ -8,6 +8,7 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include <algorithm>
 
 namespace synth {
@@ -15,6 +16,9 @@ namespace synth {
 namespace {
 
 constexpr const char* kTabStripTitle = "Control tabs";
+// A tab's title stays this far from its left edge, so a parked cable's dot there (its margin and diameter) and the
+// title keep a gap between them.
+constexpr int kTitleGapAfterDot = 6;
 constexpr const char* kTabStripTooltip = "Pages of this card's controls: Left and Right switch between them";
 
 } // namespace
@@ -32,6 +36,8 @@ void CardBody::createTabStrips() {
         widgets_.add(strip);
         strip->setComponentID("cardTabStrip");
         strip->setTooltip(kTabStripTooltip);
+        strip->setLabelClearLeft((int)(synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter) +
+                                 kTitleGapAfterDot);
         strip->setSelectedIndex(group.selected, juce::dontSendNotification);
         strip->onChange = [this, g](int tab) { selectTab(g, tab); };
         // A press on a parked cable's dot (it sits on a tab button) goes to the card, which starts the cable drag.

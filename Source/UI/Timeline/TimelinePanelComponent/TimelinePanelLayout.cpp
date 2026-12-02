@@ -481,6 +481,7 @@ void TimelinePanelComponent::resized() {
     // thing that reads as a bug); open, it also covers its toolbar row and the ruler band.
     pianoRoll_.setBounds(pianoRoll_.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
     drum_->grid.setBounds(drum_->grid.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
+    placeRollViewSwitch(); // after the grid: its toolbar says where the switch goes
     // The ruler is a SIBLING drawn inside the band the roll reserves for it, and the roll was added to
     // this panel after the ruler — so without this the roll would paint over it. Re-asserted here
     // rather than once at open time because a re-layout is the only moment the overlap can appear.

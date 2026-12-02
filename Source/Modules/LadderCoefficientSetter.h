@@ -60,18 +60,28 @@ public:
             out.copyFrom(in);
             return;
         }
+        bool silentInput = true;
         for (size_t n = 0; n < numSamples; ++n) {
             cutoffCoefficient_ = cutoffSmoother_.getNextValue();
             feedback_ = feedbackSmoother_.getNextValue();
-            for (size_t ch = 0; ch < numChannels; ++ch)
-                out.getChannelPointer(ch)[n] = processSample(in.getChannelPointer(ch)[n], ch);
+            for (size_t ch = 0; ch < numChannels; ++ch) {
+                const float x = in.getChannelPointer(ch)[n];
+                silentInput = silentInput && x == 0.0f;
+                out.getChannelPointer(ch)[n] = processSample(x, ch);
+            }
         }
+        if (silentInput)
+            settleTail();
     }
+
+    /** Stage level below which a ladder fed exact silence is put to rest (about -100 dBFS). */
+    static constexpr float kRestFloor = 1.0e-5f;
 
 private:
     static constexpr size_t kStates = 5;
 
     float processSample(float input, size_t channel) noexcept;
+    void settleTail() noexcept;
     void setSampleRate(float sampleRate) noexcept;
     void updateCutoff() noexcept;
     void updateFeedback() noexcept;

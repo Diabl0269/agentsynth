@@ -5,6 +5,7 @@
 // inside the group stay reachable. A drag moves the whole group (the editor's), a double-click or Return renames
 // it, a right-click offers Rename, Alt+Up and Alt+Down move it. docs/layout/module-card-layout.md#editing-a-layout.
 
+#include "UI/Layout/HoverTipBlock.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -75,6 +76,7 @@ private:
     float hover_ = 0.0f;
     juce::VBlankAnimatorUpdater updater_{this};
     AnimationDriver hoverAnim_;
+    HoverTipBlock dragTipBlock_; // no hover tip over a held drag
 };
 
 } // namespace synth::ui

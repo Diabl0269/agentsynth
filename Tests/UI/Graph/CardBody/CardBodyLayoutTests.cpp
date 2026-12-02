@@ -618,8 +618,9 @@ TEST(LaneGridGaps, EveryOutLaneSmallKnobKeepsTheCaptionGapAndTheLargerDial) {
 namespace {
 
 // The card's own widgets are placed in whole pixels, centred with integer division, and a knob's caption box and dial
-// are a little taller than the cell they sit in; this much of difference is rounding, not misalignment.
-constexpr int kCentreTolerance = 2;
+// are a little taller than the cell they sit in; this much of difference is rounding, not misalignment. A toggle pill
+// fills its whole 24 px row, so a column that ends in one reaches the cell's bottom edge: one more pixel of slack.
+constexpr int kCentreTolerance = 3;
 
 struct ColumnBlock {
     int lane = -1; ///< the plan section

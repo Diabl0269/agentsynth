@@ -285,9 +285,9 @@ envelope, LFO curve and threshold components plug in unchanged.
   automatable. A knob on a tab, selected or not, never binds its CV jack
   (`ModuleComponent::getModTargetKnobAnchor`, and the size estimate's same rule): the jack stays in the
   gutter, so the jack layout is the same on every tab, while a cable dropped on the knob still lands on
-  its jack. The strip is a `CardSegmentedSwitch` (the joined-button look the Wavetable's own strip
-  had): one Tab stop, Left/Right step through the tabs and stop at the ends, Home/End jump, the accent
-  focus ring, titled "Control tabs" with a tooltip naming its keys, a group of radio buttons named after
+  its jack. The strip is a `CardSegmentedSwitch`, one bordered control (1 px `border`, `pillRadius`, hairline dividers, 13 px labels,
+  a long title cut with an ellipsis and kept clear of a parked cable's dot, the chosen tab the accent mixed 16% into the surface): one Tab stop,
+  Left/Right step through the tabs and stop at the ends, Home/End jump, the accent focus ring inside the border, titled "Control tabs" with a tooltip naming its keys, a group of radio buttons named after
   the tabs to a screen reader. The strip is created after every parameter widget, so the controls' child
   and screen-reader order stay the declaration order. The selected tab is the card's own (a rebuilt card
   opens on its first tab) and is never saved, as the Wavetable's page never was. A tab section's
@@ -541,7 +541,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
 
 ## Editing a layout
 
-- **Quick path, on any control** (the edit runs in the undo bracket, `CardGlideAnimator::Scope(restore)`, so the card glides, the controls and jack rows it changed fade and the cards it pushes slide, as its Cmd+Z does): the right-click menu gains **Hide from card**, **Show as
+- **Quick path, on any control** (the edit runs in the undo bracket, `CardGlideAnimator::Scope(restore)`, so the card glides, the controls and jack rows it changed fade and the cards it pushes slide, as its Cmd+Z does): the right-click menu gains **Hide from card**, **Show as No hover tooltip shows over a held drag: a control's outline and a group's title hold the app's tips off (`HoverTipBlock`) from the first drag event to the release.
   fader / Show as knob** (for a continuous parameter) and **Edit Layout...**. On a
   control in the More row, **Show on card** puts it back where the default had it. Built: each click edits the layout the
   card draws now (the automatic layout written out as explicit items when the node has none), and Show
@@ -577,12 +577,12 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     the widest gap, down to none at all, at which they all fit the content width: three 85 px boxes of a
     3-column group (255 of 256 px) join one row flush, from an 8 px start or a drop from another group, and
     a cell wraps only when the boxes do not fit side by side with no gap. Rows the result
-    collides with move down; flush rows that are not hit stay put. So a control dragged out of a full row
+    collides with move down, and so do rows the changed row now reaches lower into; flush rows that are not hit stay put. Rows keep `kRowGap` (13 px, the card's own gap between rows) between them: each outline is drawn past its cell, so with less than that two outlines would touch. Side by side the gap is `kControlGap` (8 px). So a control dragged out of a full row
     and back leaves one row. A control that was pushed off its row (a style change wrapped it) comes back to
     that row when a drop lands there and the row has the width for it. A row the move leaves empty closes up:
     the rows under it take its place and no other row moves; a control dropped on the band it left stays where
     it stood. A control from another group is spaced with the gap on a flush row while that fits, and flush when it does not. The pointer below a group's last row (the upper half of the next group's header
-    counts, as groups stand flush), between two rows, or above the first makes a **new row** there: an accent
+    counts, as groups stand flush), between two rows, or above the first makes a **new row** there, `kRowGap` under the row above: an accent
     guide line marks it while dragging. An accent guide also appears when the control's left, centre or
     right (or top, centre, bottom) lines up with another control's of the same group, and pulls the control
     onto the line within 4 px (only while the row result leaves it there); hold Cmd to place it freely. The

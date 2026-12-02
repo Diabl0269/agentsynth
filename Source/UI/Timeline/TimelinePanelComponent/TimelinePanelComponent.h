@@ -787,8 +787,7 @@ private:
     void applyToolStripTheme();
     void announceTool(EditTool tool);
     void lookAndFeelChanged() override;
-    // See TimelinePanelStrips.cpp for why this ALSO needs its own hook, separate from
-    // lookAndFeelChanged() above.
+    // Needed beside lookAndFeelChanged(): see TimelinePanelStrips.cpp.
     void parentHierarchyChanged() override;
 
     // The Viewport's content: a plain container whose height is (track count * row height). Also
@@ -846,6 +845,7 @@ private:
     void wirePianoRollLoopRequest();
     void wireDrumMachine();
     void wireClipPreview();
+    void placeRollViewSwitch();
     bool isDrumKitClip(synth::ClipId id) const;
     void auditionClipNote(synth::ClipId clip, int pitch, float velocity01, bool on);
 

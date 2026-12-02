@@ -30,6 +30,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackCutTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackJobRunnerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackWorkerProjectTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackWorkerRestGateTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackWorkerWakeProfileTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/GraphEditor/GraphEditorDualIOOscVcaTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/GraphEditor/GraphEditorPolyRightFanTests.cpp

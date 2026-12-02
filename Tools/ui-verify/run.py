@@ -472,6 +472,8 @@ class Runner:
             reply["regionX"], reply["regionY"], reply["regionW"], reply["regionH"], reply["regionPixels"], reply["framesSeen"])
         if instant:
             return ""
+        if command == "glide" and runner_glide.watch_was_blind(self, reply):
+            return ""
         if known:
             print("ui-verify: %s: known pop after %s at step %s (%s): %s" % (self.scenario.name, command, label, known[0], known[1]))
             return ""
@@ -721,7 +723,7 @@ class Runner:
             self._record(index, command, args, None, ok, message)
             return ok, "expect %s: %s" % (json.dumps(args), message) if not ok else ""
         if command == "remember":
-            reply = {args["as"]: app.call("getState", id=args["id"]).get(args.get("field", "value"))}
+            reply = {args["as"]: runner_expect.read_remembered(app, args)}
             self.remembered.update(reply)
         elif command == "wait":
             reply = app.call("waitForIdle", **args)

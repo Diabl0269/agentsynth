@@ -58,7 +58,7 @@ inline constexpr int gapUnderBodyControls(bool somethingAbove) { return somethin
 inline constexpr int kPortLabelClearance = 15;
 inline constexpr int kFooterRowHeight = 28;  // one footer row: a horizontal fader's height
 inline constexpr int kFooterGap = 15;        // between footer items and a mode row's neighbours: 2 outline rooms + 1
-inline constexpr int kFooterRowGap = 11;     // between wrapped footer rows, and the body and the first row
+inline constexpr int kFooterRowGap = 13;     // between wrapped footer rows, and the body and the first row
 inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or combo gets
 
 // The card chrome toggles' text; the size estimate measures the footer pills from the same strings. Show Spectrum's

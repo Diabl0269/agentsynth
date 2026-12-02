@@ -351,10 +351,18 @@ public:
     static constexpr const char* kTextInsetLeftProperty = "textInsetLeft";
     // A text button whose properties hold kTextFontHeightProperty = h labels in an h px font, whatever its height.
     static constexpr const char* kTextFontHeightProperty = "textFontHeight";
+    // A text button whose properties hold kStripSegmentProperty = true is one tab of a bordered strip: its owner paints
+    // the fill, border and dividers, so the button paints no background, only its label.
+    static constexpr const char* kStripSegmentProperty = "stripSegment";
+    // The rectangle `button` draws its label in (its own insets taken off), for the paint and for a test.
+    static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button);
     // True when `component` paints greyed out: disabled, or it or its parent carries kDimmedProperty.
     static bool paintsDimmed(const juce::Component& component);
     static constexpr float kTogglePillFontHeight = 12.0f;
-    static constexpr int kTogglePillHeight = 20;
+    // Tall enough that the label's ink (about 10 px for the 12 px type, a descender included) sits inside the ring and
+    // the lit body that steps in from it on every theme: the ink, then 2 x (1 px edge + the ring + kFocusFillGap) at
+    // the light themes' thicker ring, plus a pixel of air. FocusRingTogglePillText holds it.
+    static constexpr int kTogglePillHeight = 24;
     static constexpr float kDisabledControlAlpha = 0.45f;
     // The width a pill needs for `text`; needs no theme, so a size estimate can ask it too.
     static int togglePillWidth(const juce::String& text);
