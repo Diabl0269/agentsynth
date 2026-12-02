@@ -211,8 +211,8 @@ A scenario with `motion: true` runs it around every action that can change the w
 `key`, `wheel`, `mouseUp`, `keyUp` and a `glide`'s `do`. Not checked: runner steps (`type` makes text appear per key
 by design), `hover`, `mouseDown`, `mouseMoveHeld`, `keyDown`, `openProject`, `saveProject`, `restart`, `quit`, `wait`
 and every query. Frames of a `record` video and of a `glide` are still taken before the check. A glide's frames can play
-the whole animation out first, leaving the check blind: a pop after a `glide` is ignored only when the check saw one
-presented frame or none and the glide's own frames, cropped to the changed region, hold three or more different images.
+the whole animation out first, leaving the check blind: a pop after a `glide` is ignored only when the check saw fewer
+than three presented frames and the glide's own frames, cropped to the changed region, hold three or more different images.
 
 - `pop_check: {off: "<reason>"}` turns it off for the scenario; a bare `false` is refused. A mapping may also give
   `ignore: [ids]` (components that change on their own; the toolbar's Undo and Redo buttons are always ignored), `ms` and `undo: false`.

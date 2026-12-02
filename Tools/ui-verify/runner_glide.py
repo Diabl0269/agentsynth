@@ -49,10 +49,10 @@ def run_glide(runner, args):
 
 def watch_was_blind(runner, reply):
     """Whether a pop reported after a glide is the watch's blind spot: the glide's own frames can play an animation out
-    before the check, which then sees one presented frame or none. True only when those frames, cropped to the region
+    before the check, which then sees too few presented frames to witness a motion. True only when those frames, cropped to the region
     that changed, hold the motion; a change elsewhere in the window (a readout, the pointer) does not count."""
     taken, recorder = getattr(runner, "glide_frames", None), runner.recorder
-    if reply.get("framesSeen", 0) > 1 or not taken or recorder is None or recorder.target != DEFAULT_TARGET:
+    if reply.get("framesSeen", 0) >= GLIDE_MIN_DISTINCT_FRAMES or not taken or recorder is None or recorder.target != DEFAULT_TARGET:
         return False
     region = {"x": reply["regionX"], "y": reply["regionY"], "w": reply["regionW"], "h": reply["regionH"]}
     distinct = recorder.distinct_frames(taken, crop=region)

@@ -171,7 +171,7 @@ class WatchBlindTests(unittest.TestCase):
     def test_a_pop_stays_a_pop_without_that_proof(self):
         self.assertFalse(self.verdict(2)[0])  # the region jumped: only before and after
         self.assertFalse(self.verdict(None)[0])  # no ffmpeg, no verdict
-        self.assertFalse(self.verdict(9, framesSeen=2)[0])  # the watch did see frames
+        self.assertFalse(self.verdict(9, framesSeen=3)[0])  # the watch saw enough frames to judge
         self.assertFalse(self.verdict(9, target={"id": "card:LFO", "scale": 2})[0])  # frames are not the window
 
 if __name__ == "__main__":
