@@ -69,6 +69,9 @@ public:
     /** Shows (or ends) the thinking row as a request in flight does, with no request behind it. */
     void setThinkingForTesting(bool thinking);
     void lookAndFeelChanged() override;
+    void visibilityChanged() override;
+    /** Where Down from the message box goes while a new chat shows its starters and nothing is typed; else null. */
+    juce::Component* starterBelowInput() const;
     void parentHierarchyChanged() override { applyChatColours(); }
     // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children -- the message view
     // and input field tile wall-to-wall against this panel's own edge, so an outline painted at the

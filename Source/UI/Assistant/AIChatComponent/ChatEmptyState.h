@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/UIAnimation.h"
 #include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -20,6 +21,17 @@ public:
     ChatEmptyState();
     ~ChatEmptyState() override;
 
+    static constexpr double kEntranceMs = 240.0;
+    static constexpr float kEntranceRise = 8.0f;
+
+    /** Fades the greeting in while it rises into place. Under reduced motion, Off or off screen it is simply there. */
+    void playEntrance();
+    /** Lands a running entrance (the greeting is leaving). */
+    void stopEntrance();
+    /** How far the entrance has got: 0 at its start, 1 in place. */
+    float entranceForTesting() const { return entrance_.alpha(); }
+    void stepEntranceForTesting(double ms) { entrance_.stepForTest(ms); }
+
     /** Run with the starter's text when one is pressed (click, Return or Space). */
     std::function<void(const juce::String& text)> onStarter;
 
@@ -35,9 +47,11 @@ public:
 private:
     class Starter;
     int mascotSizeFor(int height) const;
+    void applyEntrance();
 
     std::array<std::unique_ptr<Starter>, kStarters> starters_;
     juce::Rectangle<int> mascot_, greetingArea_, bodyArea_;
+    synth::ui::ShownFade entrance_{*this};
 };
 
 } // namespace synth

@@ -11,6 +11,7 @@
 #include "UI/Assistant/AIChatComponent/SpinnerDot.h"
 #include "UI/Assistant/AIChatComponent/StudioGlow.h"
 #include "UI/Assistant/AIChatComponent/ThinkingDots.h"
+#include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/TrackColour.h"
 
@@ -373,6 +374,55 @@ TEST(ChatEmptyStateTest, ANewChatGreetsAndTheStartersFillTheInputWithoutSending)
     chat.pressStarterForTesting(0);
     EXPECT_EQ(chat.getInputFieldForTesting().getText(), empty->starterForTesting(0).getButtonText());
     EXPECT_EQ(chat.getMessageCountForTesting(), 0u) << "a starter only fills the box";
+}
+
+TEST(ChatEmptyStateTest, TheGreetingRisesAsItFadesInAndNotUnderReducedMotion) {
+    synth::ui::ShownFade::setAnimateOffScreenForTest(true);
+    {
+        ReducedMotionGuard motion(false);
+        ChatEmptyState greeting;
+        greeting.setSize(360, 500);
+        greeting.playEntrance();
+        EXPECT_FLOAT_EQ(greeting.entranceForTesting(), 0.0f);
+        EXPECT_FLOAT_EQ(greeting.getTransform().getTranslationY(), ChatEmptyState::kEntranceRise);
+        greeting.stepEntranceForTesting(ChatEmptyState::kEntranceMs / 2.0);
+        EXPECT_GT(greeting.entranceForTesting(), 0.0f);
+        EXPECT_LT(greeting.entranceForTesting(), 1.0f);
+        greeting.stopEntrance();
+        EXPECT_FLOAT_EQ(greeting.entranceForTesting(), 1.0f);
+        EXPECT_FLOAT_EQ(greeting.getTransform().getTranslationY(), 0.0f);
+    }
+    {
+        ReducedMotionGuard motion(true);
+        ChatEmptyState greeting;
+        greeting.playEntrance();
+        EXPECT_FLOAT_EQ(greeting.entranceForTesting(), 1.0f) << "no entrance under reduced motion";
+        EXPECT_FLOAT_EQ(greeting.getTransform().getTranslationY(), 0.0f);
+    }
+    synth::ui::ShownFade::setAnimateOffScreenForTest(false);
+}
+
+TEST(ChatEmptyStateTest, DownFromTheEmptyMessageBoxReachesTheThreeStartersInTurn) {
+    AudioEngine engine;
+    synth::AIIntegrationService service(engine.getGraph());
+    juce::ApplicationProperties props;
+    juce::PropertiesFile::Options options;
+    options.applicationName = "StudioGlowStarterKeys";
+    options.filenameSuffix = "test";
+    options.storageFormat = juce::PropertiesFile::storeAsXML;
+    props.setStorageParameters(options);
+    synth::AIChatComponent chat(service, props);
+    chat.setSize(420, 700);
+    auto* empty = dynamic_cast<ChatEmptyState*>(chat.getEmptyStateForTesting());
+    ASSERT_NE(empty, nullptr);
+    auto* first = &empty->starterForTesting(0);
+    EXPECT_EQ(chat.starterBelowInput(), first);
+    EXPECT_TRUE(chat.pressKeyInInputForTesting(juce::KeyPress(juce::KeyPress::downKey)));
+    EXPECT_EQ(synth::ui::neighbourStop(chat, first, +1), &empty->starterForTesting(1));
+    EXPECT_EQ(synth::ui::neighbourStop(chat, &empty->starterForTesting(1), +1), &empty->starterForTesting(2));
+    EXPECT_EQ(synth::ui::neighbourStop(chat, &empty->starterForTesting(1), -1), first);
+    chat.getInputFieldForTesting().setText("typed", false);
+    EXPECT_EQ(chat.starterBelowInput(), nullptr) << "with text in the box Down keeps going to Send";
 }
 
 TEST_F(AIChatComponentTest, TheSongCardAndTheGreetingLookRightInEveryTheme) {

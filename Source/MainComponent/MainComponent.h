@@ -235,6 +235,7 @@ public:
     synth::ui::CanvasToolbar& getCanvasToolbar() { return canvasToolbar_; }
     StatusBarComponent& getStatusBar() { return statusBar; }
     synth::AIChatComponent& getAiChatComponent() { return aiChatComponent; }
+    synth::theme::ThemeManager& getThemeManager() { return *themeManager; }
     ShortcutManager& getShortcutManager() { return shortcutManager; }
     AppUndoManager& getUndoManager() { return undoManager; }
     AudioEngine& getAudioEngine() { return audioEngine; }
@@ -324,8 +325,7 @@ public:
     void simulateToggleMinimapClick();
     void simulateToggleLibraryClick();
     void simulateToggleBottomPanelClick();
-    /** Puts `view` in the main area without the shipped clamp, so the canvas sits in the dock (or, with Canvas, back
-     *  in main), and lays out. Nothing in the app does this yet. False when the dock refuses (a detached view). */
+    /** Puts `view` in main without the shipped clamp (Canvas: puts the canvas back), lays out; false if refused. */
     bool setMainViewForTest(synth::ui::BottomDockComponent::Tab view);
     juce::Component& getMainViewHolderForTest() noexcept { return mainViewHolder_; }
     synth::ui::MainViewSwapMotion& getMainViewSwapMotionForTest() noexcept { return mainViewSwapMotion_; }

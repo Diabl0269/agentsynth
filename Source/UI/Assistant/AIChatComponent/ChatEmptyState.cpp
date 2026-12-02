@@ -3,6 +3,7 @@
 #include "StepIcons.h"
 #include "StudioGlow.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/SpaceClaimingButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <BinaryData.h>
@@ -75,6 +76,8 @@ private:
 };
 
 ChatEmptyState::ChatEmptyState() {
+    entrance_.onFrame = [this] { applyEntrance(); };
+    entrance_.jumpTo(1.0f);
     setComponentID("chatEmptyState");
     setTitle("New chat");
     setDescription("Hey, I'm Synthy. Pick a starter or type your own idea.");
@@ -91,6 +94,26 @@ ChatEmptyState::ChatEmptyState() {
 }
 
 ChatEmptyState::~ChatEmptyState() = default;
+
+void ChatEmptyState::playEntrance() {
+    if (synth::ui::prefersReducedMotion()) {
+        entrance_.jumpTo(1.0f);
+        return;
+    }
+    entrance_.jumpTo(0.0f);
+    entrance_.fadeTo(1.0f, kEntranceMs, synth::ui::easeOutCubic);
+}
+
+void ChatEmptyState::stopEntrance() {
+    if (entrance_.isRunning())
+        entrance_.jumpTo(1.0f);
+}
+
+void ChatEmptyState::applyEntrance() {
+    const float shown = entrance_.alpha();
+    setAlpha(shown);
+    setTransform(juce::AffineTransform::translation(0.0f, (1.0f - shown) * kEntranceRise));
+}
 
 juce::Button& ChatEmptyState::starterForTesting(int i) { return *starters_[(size_t)i]; }
 

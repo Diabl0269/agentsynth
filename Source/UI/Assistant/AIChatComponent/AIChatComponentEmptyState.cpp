@@ -17,7 +17,25 @@ void AIChatComponent::setUpEmptyState() {
 void AIChatComponent::updateEmptyState() {
     if (emptyFade_ == nullptr)
         return;
-    emptyFade_->setShown(messages.empty() && !isWaitingForResponse);
+    if (!messages.empty() || isWaitingForResponse) {
+        emptyState->stopEntrance();
+        emptyFade_->setShown(false);
+    } else if (!emptyFade_->isShown()) {
+        emptyFade_->snapTo(true);
+        emptyState->playEntrance();
+    }
+}
+
+// The panel opening is when a waiting greeting is first seen, so it makes its entrance then.
+void AIChatComponent::visibilityChanged() {
+    if (isVisible() && emptyStateShownForTesting())
+        emptyState->playEntrance();
+}
+
+juce::Component* AIChatComponent::starterBelowInput() const {
+    if (!emptyStateShownForTesting() || !inputField.isEmpty())
+        return nullptr;
+    return &emptyState->starterForTesting(0);
 }
 
 juce::Component* AIChatComponent::getEmptyStateForTesting() const { return emptyState.get(); }

@@ -5,6 +5,9 @@
 #include "AI/UsageSummary.h"
 #include "MainComponent/MainComponent.h"
 #include "TestMode/TestModeComponents.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/DepthLevel.h"
+#include "UI/Theme/ThemeManager.h"
 
 namespace synth::testmode {
 
@@ -109,6 +112,33 @@ StepResult cmdAiThinking(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
+// {theme?: a theme id, depth?: flat|soft|rich, motion?: followSystem|full|reduced|off}: the theme, the Appearance
+// Depth level and the Animations preference, set while the app runs, for proofs of how the look follows them.
+StepResult cmdLook(const juce::var& args, Scratch&, int) {
+    auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
+    auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    const auto depth = args.getProperty("depth", {}).toString();
+    const auto motion = args.getProperty("motion", {}).toString();
+    const auto theme = args.getProperty("theme", {}).toString();
+    if (theme.isNotEmpty() && !mc->getThemeManager().setActiveTheme(theme))
+        return StepResult::failed("look knows no theme " + theme);
+    if (depth.isNotEmpty()) {
+        if (depth != "flat" && depth != "soft" && depth != "rich")
+            return StepResult::failed("look depth is flat, soft or rich");
+        mc->getThemeManager().setDepthLevel(synth::theme::depthLevelFromId(depth));
+    }
+    if (motion.isNotEmpty())
+        synth::ui::setAnimationMode(synth::ui::animationModeFromString(motion));
+    mc->repaint();
+    auto* o = new juce::DynamicObject();
+    o->setProperty("theme", theme);
+    o->setProperty("depth", depth);
+    o->setProperty("motion", motion);
+    return StepResult::done(juce::var(o));
+}
+
 } // namespace
 
 void registerAiAnswerCommands(CommandTable& table) {
@@ -116,6 +146,7 @@ void registerAiAnswerCommands(CommandTable& table) {
     table.add("songCard", {cmdSongCard});
     table.add("accountUsage", {cmdAccountUsage});
     table.add("aiThinking", {cmdAiThinking});
+    table.add("look", {cmdLook});
 }
 
 } // namespace synth::testmode
