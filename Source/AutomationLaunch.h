@@ -65,6 +65,13 @@ inline constexpr const char* kPlayAfterFlag = "--play-after";
 // such a number.
 std::optional<double> playAfterSecondsFromArgs(const juce::StringArray& commandLineArgs);
 
+// `--stop-after <seconds>` stops the transport that many seconds after launch, the way Stop does, so the same script
+// can read the app idle again after a play (the "idle after play" row).
+inline constexpr const char* kStopAfterFlag = "--stop-after";
+
+// The seconds after kStopAfterFlag, with the same rules as playAfterSecondsFromArgs.
+std::optional<double> stopAfterSecondsFromArgs(const juce::StringArray& commandLineArgs);
+
 // True if `commandLineArgs` requests automation-launch mode via kNoAudioDeviceFlag or kAutomationFlag, or if
 // `envValue` (as read from kNoAudioDeviceEnvVar) does.
 bool isNoAudioDeviceLaunch(const juce::StringArray& commandLineArgs, const juce::String& envValue);

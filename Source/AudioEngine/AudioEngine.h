@@ -335,6 +335,8 @@ public:
     // MESSAGE THREAD. Idle workers poll this long before sleeping, from the next device start or count change.
     void setTrackWorkerIdleSpinMicros(int micros) noexcept;
     int getTrackWorkerPlansBuilt() const noexcept;
+    // Any thread. How many device blocks have rendered on the workers so far (a project at rest renders on one core).
+    std::uint64_t getTrackWorkerBlocksRendered() const noexcept;
 
     // MESSAGE THREAD. Returns once every render pass that had already started has finished — the
     // handshake an owner needs before destroying anything the audio thread borrows. Bounded (a
