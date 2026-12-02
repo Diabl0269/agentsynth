@@ -69,6 +69,11 @@ void AccountRow::refresh() {
         dialog->refresh();
 }
 
+void AccountRow::refreshColours() {
+    if (accountService != nullptr)
+        updateFromSnapshot(accountService->getSnapshot());
+}
+
 void AccountRow::updateFromSnapshot(const AccountSnapshot& snapshot) {
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     const juce::Colour normalText = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;

@@ -34,6 +34,8 @@ public:
 
     void resized() override;
     void paint(juce::Graphics& g) override;
+    // A theme switch recolours the status text, which is set rather than read at each paint.
+    void lookAndFeelChanged() override { refreshColours(); }
 
     // Non-owning, nullable. Pass nullptr to detach — the row goes invisible again.
     void setAccountService(AccountService* service);
@@ -55,6 +57,7 @@ public:
 private:
     void updateFromSnapshot(const AccountSnapshot& snapshot);
     void launchSignInDialog();
+    void refreshColours();
 
     AccountService* accountService = nullptr;
 

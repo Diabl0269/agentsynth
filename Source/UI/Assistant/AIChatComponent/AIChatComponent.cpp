@@ -474,6 +474,8 @@ void AIChatComponent::setWaiting(bool waiting) {
 void AIChatComponent::applyChatColours() {
     const auto p = synth::ui::chatPaletteFor(*this);
     inputField.setTextToShowWhenEmpty(inputHint(), p.mutedText);
+    // Text already typed keeps the colour it was typed in unless told.
+    inputField.applyColourToAllText(inputField.findColour(juce::TextEditor::textColourId), true);
     cancelButton.setColour(juce::TextButton::buttonColourId, p.cancelFill);
     cancelButton.setColour(juce::TextButton::textColourOffId, p.cancelText);
     upsellButton.setColour(juce::TextButton::buttonColourId, p.upgradeFill);

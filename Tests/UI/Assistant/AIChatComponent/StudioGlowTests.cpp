@@ -425,6 +425,43 @@ TEST(ChatEmptyStateTest, DownFromTheEmptyMessageBoxReachesTheThreeStartersInTurn
     EXPECT_EQ(chat.starterBelowInput(), nullptr) << "with text in the box Down keeps going to Send";
 }
 
+// A theme switch must reach text that was typed before it: dark theme's white on a light box reads as an empty box.
+TEST(ChatEmptyStateTest, TypedTextStaysReadableAfterAThemeSwitch) {
+    const auto themes = synth::test::theme_sweep::sweepThemes();
+    AudioEngine engine;
+    synth::AIIntegrationService service(engine.getGraph());
+    juce::ApplicationProperties props;
+    juce::PropertiesFile::Options options;
+    options.applicationName = "StudioGlowTypedText";
+    options.filenameSuffix = "test";
+    options.storageFormat = juce::PropertiesFile::storeAsXML;
+    props.setStorageParameters(options);
+    for (size_t i = 0; i < themes.size(); ++i) {
+        synth::theme::AppLookAndFeel before, after;
+        before.applyTheme(themes[(i + 1) % themes.size()]);
+        after.applyTheme(themes[i]);
+        synth::AIChatComponent chat(service, props);
+        chat.setLookAndFeel(&before);
+        chat.setSize(420, 700);
+        auto& input = chat.getInputFieldForTesting();
+        input.setText("MMMMMMMM", false);
+        chat.setLookAndFeel(&after);
+        const auto image = input.createComponentSnapshot(input.getLocalBounds());
+        const auto wanted = input.findColour(juce::TextEditor::textColourId);
+        int matching = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x) {
+                const auto px = image.getPixelAt(x, y);
+                if (std::abs((int)px.getRed() - (int)wanted.getRed()) < 24 &&
+                    std::abs((int)px.getGreen() - (int)wanted.getGreen()) < 24 &&
+                    std::abs((int)px.getBlue() - (int)wanted.getBlue()) < 24)
+                    ++matching;
+            }
+        EXPECT_GT(matching, 20) << themes[i].id << ": the typed text is drawn in the new theme's text colour";
+        chat.setLookAndFeel(nullptr);
+    }
+}
+
 TEST_F(AIChatComponentTest, TheSongCardAndTheGreetingLookRightInEveryTheme) {
     using namespace synth::test::theme_sweep;
     ReducedMotionGuard motion(false);
