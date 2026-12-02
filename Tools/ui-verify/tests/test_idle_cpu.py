@@ -81,6 +81,29 @@ class IdleCpuTests(unittest.TestCase):
                       table[3])
         self.assertIn("5.2 of 27.0 (19%)", table[2])
 
+    def test_idle_after_play_more_than_a_quarter_above_idle_is_a_finding(self):
+        real = {"project": "Load test", "animations": "on", "askedBuffer": 128, "openedBuffer": 128,
+                "idle": {"median": 23.0, "split": {"audio": 15.0, "main": 6.0, "other": 2.0}},
+                "playing": {"median": 110.0, "split": {"audio": 40.0, "main": 10.0, "other": 60.0}},
+                "idle after play": {"median": 47.0, "split": {"audio": 15.0, "main": 6.0, "other": 26.0}}}
+        rows = idle_cpu.table_rows(real, None, None)
+        self.assertEqual([r["state"] for r in rows], ["idle", "playing", "idle after play"])
+        self.assertEqual(idle_cpu.after_play_flagged(rows), [rows[2]])
+        self.assertIn("FINDING: stays awake after play", idle_cpu.table_markdown(rows).splitlines()[4])
+        real["idle after play"]["median"] = 25.0
+        rows = idle_cpu.table_rows(real, None, None)
+        self.assertEqual(idle_cpu.after_play_flagged(rows), [])
+        self.assertIn("(ok)", idle_cpu.table_markdown(rows).splitlines()[4])
+
+    def test_render_cores_is_pinned_only_when_asked(self):
+        self.assertIn('name="renderCores" val="1"', idle_cpu.animations_settings_xml(True, "", 1))
+        self.assertNotIn("renderCores", idle_cpu.animations_settings_xml(True))
+
+    def test_stop_comes_after_every_playing_window(self):
+        play_at = 40.0
+        self.assertGreaterEqual(idle_cpu.stop_after_seconds(play_at, 3, 10.0, False),
+                                play_at + idle_cpu.PLAY_SETTLE_SECONDS + 3 * 10.0)
+
     def test_the_bench_share_is_block_time_over_real_time(self):
         self.assertAlmostEqual(idle_cpu.bench_share_percent(553), 5.18, places=2)
         self.assertEqual(idle_cpu.bench_line(None, 27.0), "-")

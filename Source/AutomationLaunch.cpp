@@ -33,15 +33,26 @@ std::optional<int> automationPortFromArgs(const juce::StringArray& commandLineAr
     return port <= 65535 ? std::optional<int>(port) : std::nullopt;
 }
 
-// A plain decimal only, so a typo never starts playback at some surprising time; an hour is far past any measurement.
-std::optional<double> playAfterSecondsFromArgs(const juce::StringArray& commandLineArgs) {
-    if (!commandLineArgs.contains(kPlayAfterFlag))
+namespace {
+// A plain decimal only, so a typo never starts or stops playback at some surprising time; an hour is far past any
+// measurement.
+std::optional<double> secondsAfterFlag(const juce::StringArray& commandLineArgs, const char* flag) {
+    if (!commandLineArgs.contains(flag))
         return std::nullopt;
-    const auto text = flagValueFromArgs(commandLineArgs, kPlayAfterFlag);
+    const auto text = flagValueFromArgs(commandLineArgs, flag);
     if (text.isEmpty() || !text.containsOnly("0123456789.") || text.indexOfChar('.') != text.lastIndexOfChar('.'))
         return std::nullopt;
     const double seconds = text.getDoubleValue();
     return seconds <= 3600.0 ? std::optional<double>(seconds) : std::nullopt;
+}
+} // namespace
+
+std::optional<double> playAfterSecondsFromArgs(const juce::StringArray& commandLineArgs) {
+    return secondsAfterFlag(commandLineArgs, kPlayAfterFlag);
+}
+
+std::optional<double> stopAfterSecondsFromArgs(const juce::StringArray& commandLineArgs) {
+    return secondsAfterFlag(commandLineArgs, kStopAfterFlag);
 }
 
 juce::String flagValueFromArgs(const juce::StringArray& commandLineArgs, const juce::String& flag) {

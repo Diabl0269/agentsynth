@@ -206,6 +206,62 @@ void profileProjectRender(const juce::File& original, int blocks) {
     engine.getTransport().stop();
 }
 
+// Idle before a play against idle after it: renders the stopped project, plays PROFILE_PLAY_BLOCKS blocks, stops,
+// renders PROFILE_SETTLE_BLOCKS more for the tails to die away, then the same idle window again, and prints each
+// window's mean block time and how many modules slept per block (RenderShortcuts::sleptBlocks).
+void profileIdleAfterPlay(const juce::File& original, int blocks) {
+    const ProjectCopy copy(original);
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 1000);
+    auto& engine = mc.getAudioEngine();
+    engine.suspendDeviceCallback();
+    if (copy.dir == juce::File() || !mc.openProjectForTest(copy.dir)) {
+        std::printf("[after-play] could not open %s\n", original.getFullPathName().toRawUTF8());
+        return;
+    }
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    synth::test::FakeAudioIODevice fake(2, 2, 0, 0);
+    engine.audioDeviceAboutToStart(&fake);
+    DeviceDriver driver(engine);
+    const auto window = [&](const char* label) {
+        if (const char* spin = std::getenv("PROFILE_SPIN")) { // a `sample` of each window: attach on this line
+            std::printf("[spin] %s\n", label);
+            std::fflush(stdout);
+            for (const double until = nowUs() + 1.0e6 * std::atof(spin); nowUs() < until;)
+                driver.block();
+        }
+        std::vector<double> times;
+        const unsigned slept0 = synth::RenderShortcuts::sleptBlocks();
+        double energy = 0.0;
+        for (int i = 0; i < blocks; ++i) {
+            const double t0 = nowUs();
+            driver.block();
+            times.push_back(nowUs() - t0);
+            for (float v : driver.outL)
+                energy += (double)v * v;
+        }
+        const auto s = summarise(times);
+        std::printf("[after-play] %s mean=%.1fus median=%.1fus sleeps/block=%.2f outRms=%.3g\n", label, s.meanUs,
+                    s.medianUs, (double)(synth::RenderShortcuts::sleptBlocks() - slept0) / blocks,
+                    std::sqrt(energy / (blocks * 512.0)));
+        std::fflush(stdout);
+    };
+    const auto envInt = [](const char* name, int fallback) {
+        const char* v = std::getenv(name);
+        return v != nullptr ? std::atoi(v) : fallback;
+    };
+    for (int i = 0; i < 200; ++i)
+        driver.block();
+    window("idle-before");
+    engine.getTransport().play();
+    for (int i = 0, n = envInt("PROFILE_PLAY_BLOCKS", 2800); i < n; ++i)
+        driver.block();
+    engine.getTransport().stop();
+    for (int i = 0, n = envInt("PROFILE_SETTLE_BLOCKS", 1900); i < n; ++i)
+        driver.block();
+    window("idle-after");
+}
+
 // A processor that does nothing, so a graph of them times the graph alone.
 class NullProcessor : public juce::AudioProcessor {
 public:
@@ -275,4 +331,13 @@ TEST(ModuleCpuBench, DISABLED_GraphNodeOverheadProfile) {
                     nullUs / n, attUs, attUs / n);
     }
     std::fflush(stdout);
+}
+
+TEST_F(ChannelFlowTest, DISABLED_IdleAfterPlayProfile) {
+    const char* path = std::getenv("PROFILE_PROJECT");
+    const auto project = path != nullptr ? juce::File(path)
+                                         : juce::File::getSpecialLocation(juce::File::userMusicDirectory)
+                                               .getChildFile("AgentSynth/Load test.agsproj");
+    const char* n = std::getenv("PROFILE_BLOCKS");
+    profileIdleAfterPlay(project, n != nullptr ? std::atoi(n) : 1000);
 }

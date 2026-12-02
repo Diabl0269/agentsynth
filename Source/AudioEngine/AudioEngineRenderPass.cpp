@@ -374,8 +374,13 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
 
     // A live device block may render on the track workers (the app's Render cores setting; never offline, so a
     // bounce stays byte-identical); they fall back here whenever they cannot take the block or the graph's topology
-    // changed since their plan was built.
-    if (!renderingDeviceBlock_ || !trackWorkers_->render(buffer, midiMessages, mainProcessorGraph.getPlayHead())) {
+    // changed since their plan was built. A project at rest (stopped, no MIDI, output silent for a moment) also
+    // renders here, so the workers sleep instead of waking on every device block: the output is the same bits, and
+    // Play, a note or any sound puts the next block back on the workers.
+    const bool blockPlaying = transport.getCurrentBlockInfo().playing;
+    const bool blockHasMidi = !midiMessages.isEmpty() || midiSourcedBlock_.count > 0;
+    if (!renderingDeviceBlock_ || trackWorkers_->restGate().atRest(blockPlaying, blockHasMidi) ||
+        !trackWorkers_->render(buffer, midiMessages, mainProcessorGraph.getPlayHead())) {
         // The graph's own bookkeeping is JUCE's; each module re-arms the sanitizer for its own render
         // (ModuleBase::processBlock).
         const synth::RealtimePause graphIsJuces;
@@ -393,7 +398,10 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         const int numSamples = buffer.getNumSamples();
         const float left = buffer.getMagnitude(0, 0, numSamples);
         outputMeterLatches_[0].storeBlockPeak(left);
-        outputMeterLatches_[1].storeBlockPeak(numChannels > 1 ? buffer.getMagnitude(1, 0, numSamples) : left);
+        const float right = numChannels > 1 ? buffer.getMagnitude(1, 0, numSamples) : left;
+        outputMeterLatches_[1].storeBlockPeak(right);
+        trackWorkers_->restGate().noteBlock(blockPlaying, blockHasMidi, std::max(left, right), numSamples,
+                                            transport.getCurrentBlockInfo().sampleRate);
     }
 
     transport.setDeviceInputForBlock(nullptr, 0, 0);
