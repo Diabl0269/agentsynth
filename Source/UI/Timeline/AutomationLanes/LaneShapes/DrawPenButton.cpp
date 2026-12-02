@@ -1,7 +1,6 @@
 #include "DrawPenButton.h"
 
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
-#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
@@ -65,8 +64,7 @@ void DrawPenButton::setShape(DrawShape shape) {
 // the theme's primary ink like theirs and sits centred in the whole button; the menu notch is the shared one.
 // The lit fill is the theme accent, so the theme's primary text (white in a dark theme) can almost vanish on it. The
 // lit glyph takes whichever of the theme's inks reads best on that fill, which keeps 3:1 in every theme; the notch
-// takes that same ink, eased in with the pen's on amount and softened toward the fill in a dark theme, over the fill's
-// hover and press shades.
+// takes the theme's notch ink, set against the toolbar beside the pen's edge.
 namespace {
 juce::Colour litInk(const synth::theme::Colors& colours, juce::Colour fill) {
     const juce::Colour candidates[] = {colours.iconInk, colours.iconPaper, colours.textPrimary, colours.bg0};
@@ -77,16 +75,6 @@ juce::Colour litInk(const synth::theme::Colors& colours, juce::Colour fill) {
     return best;
 }
 
-// The fill drawButtonBackground paints for `button` at its current eased amounts: the off / on colours, brighter on
-// hover and darker pressed.
-juce::Colour paintedFill(const juce::Button& button) {
-    const auto off = button.findColour(juce::TextButton::buttonColourId);
-    const auto on = button.findColour(juce::TextButton::buttonOnColourId);
-    return ButtonStateEase::blend(ButtonStateEase::current(button), [&](bool isOn, bool hot, bool down) {
-        const auto base = isOn ? on : off;
-        return down ? base.darker(0.2f) : (hot ? base.brighter(0.12f) : base);
-    });
-}
 } // namespace
 
 void DrawPenButton::paintButton(juce::Graphics& g, bool over, bool down) {
@@ -105,15 +93,9 @@ void DrawPenButton::paintButton(juce::Graphics& g, bool over, bool down) {
 
     if (lf == nullptr)
         return;
-    // The notch's ink reads on the fill drawButtonBackground just painted: the same ButtonStateEase blend at the same
-    // eased amounts, over either bar colour the button can sit on.
-    const auto& colours = lf->getTheme().colors;
-    const auto painted = paintedFill(*this);
-    const auto onAmount = ButtonStateEase::current(*this).on;
-    const auto notchInk = sideMenuNotchInk({colours.bg0.overlaidWith(painted), colours.bg1.overlaidWith(painted)},
-                                           litInk(colours, findColour(juce::TextButton::buttonOnColourId)), onAmount);
+    // The notch takes the theme's notch ink in every state: it reads against the toolbar beside the pen's edge.
     paintSideMenuNotch(g, getLocalBounds().toFloat().reduced(0.5f), lf->getTheme().metrics.pillRadius, {1.0f, 1.0f},
-                       notchInk, isEnabled());
+                       sideMenuNotchInk(lf->getTheme()), isEnabled());
 }
 
 // The gesture decides whether a press opens the flyout; any other press is a normal button press. A hold that fires

@@ -21,17 +21,10 @@ constexpr int kSideMenuCornerSize = 12;
  *  that rounds its corner never leaves only a sliver of the notch. */
 float sideMenuNotchLegFor(float chipRadius) noexcept;
 
-/** The ink of the notch on a chip filled with any of `fills` (the first is the chip's own painted fill): that colour
- *  pushed about 50% toward black on a light chip, about 45% toward white on a dark one, and further in small steps
- *  (never to pure black or white) until it holds 3.5:1 against every fill and each fill darkened by Rich depth's shade.
- */
-juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills);
-
-/** The notch ink on a chip that is lit `litAmount` of the way (0 at rest, 1 fully lit): the resting ink above, eased
- *  toward the chip's colour pushed 80% or more toward `litGlyphInk` (the lit glyph's own colour) until it holds 4.5:1
- *  against every fill and each fill darkened by Rich depth's shade, so a lit chip's notch stands apart from the chip
- *  and its border instead of reading as a tone of them. */
-juce::Colour sideMenuNotchInk(std::initializer_list<juce::Colour> fills, juce::Colour litGlyphInk, float litAmount);
+/** The notch's ink: the theme's `menuNotch` token, the same at rest, hovered, pressed and lit. The notch's two legs lie
+ * on the chip's edge, so it is set against the toolbar (the lightest theme ink on a dark theme, the text ink on a light
+ *  one), never a tone of the chip that would merge with the bar beside it and read as a cut corner. */
+juce::Colour sideMenuNotchInk(const synth::theme::Theme& theme) noexcept;
 
 /** Paints the notch clipped to the chip's rounded border; `squash` is the chip's press squash about its centre. */
 void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
