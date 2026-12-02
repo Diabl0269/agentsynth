@@ -333,7 +333,13 @@ the time the create or delete runs; the double-click is the last word either way
 `HeaderButtonId` — left to right: **"Clips"** (back), **Quantise**, **Quantise Length**, **Quantise
 Pitches**, **"Scale"**, **Show Only Scale Notes**, **"Velocity"**, **"Humanize"**. The three
 quantise verbs (position, length, pitch) are grouped together in that order. Right after
-"Humanize" sits the one real child control, the velocity value box (see **Velocity strip**).
+"Humanize" sits the velocity value box, a real child control (see **Velocity strip**).
+
+On a clip of a Drum Kit track the header also shows the **"Drum machine | Piano roll" switch** after "Clips" (a
+`CardSegmentedSwitch`, not a chip), the same one the [drum machine](drum-machine.md) has, with "Piano roll" lit. It
+takes the same x, width and height as there: the timeline panel hands the drum toolbar's rect to the roll
+(`setViewSwitchSlot`). A header too narrow for the controls after it moves the switch left, towards "Clips". Return or
+a click on "Drum machine" opens the same clip in the drum machine; other clips show no switch.
 
 Each is a `juce::Rectangle<int>` member carved in `resized()` and resolved through the single seam
 `headerButtonBoundsFor(which)`, which `updateHeaderButtonHover()` and `paintHeader()`'s hover wash
