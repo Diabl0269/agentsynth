@@ -577,12 +577,12 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     the widest gap, down to none at all, at which they all fit the content width: three 85 px boxes of a
     3-column group (255 of 256 px) join one row flush, from an 8 px start or a drop from another group, and
     a cell wraps only when the boxes do not fit side by side with no gap. Rows the result
-    collides with move down; flush rows that are not hit stay put. So a control dragged out of a full row
+    collides with move down, and so do rows the changed row now reaches lower into; flush rows that are not hit stay put. Rows keep `kRowGap` (13 px, the card's own gap between rows) between them: each outline is drawn past its cell, so with less than that two outlines would touch. Side by side the gap is `kControlGap` (8 px). So a control dragged out of a full row
     and back leaves one row. A control that was pushed off its row (a style change wrapped it) comes back to
     that row when a drop lands there and the row has the width for it. A row the move leaves empty closes up:
     the rows under it take its place and no other row moves; a control dropped on the band it left stays where
     it stood. A control from another group is spaced with the gap on a flush row while that fits, and flush when it does not. The pointer below a group's last row (the upper half of the next group's header
-    counts, as groups stand flush), between two rows, or above the first makes a **new row** there: an accent
+    counts, as groups stand flush), between two rows, or above the first makes a **new row** there, `kRowGap` under the row above: an accent
     guide line marks it while dragging. An accent guide also appears when the control's left, centre or
     right (or top, centre, bottom) lines up with another control's of the same group, and pulls the control
     onto the line within 4 px (only while the row result leaves it there); hold Cmd to place it freely. The
