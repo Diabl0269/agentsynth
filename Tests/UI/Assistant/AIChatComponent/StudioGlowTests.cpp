@@ -447,7 +447,7 @@ TEST(ChatEmptyStateTest, TypedTextStaysReadableAfterAThemeSwitch) {
         input.setText("MMMMMMMM", false);
         chat.setLookAndFeel(&after);
         const auto image = input.createComponentSnapshot(input.getLocalBounds());
-        const auto wanted = input.findColour(juce::TextEditor::textColourId);
+        const auto wanted = after.findColour(juce::TextEditor::textColourId);
         int matching = 0;
         for (int y = 0; y < image.getHeight(); ++y)
             for (int x = 0; x < image.getWidth(); ++x) {
