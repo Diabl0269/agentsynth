@@ -257,6 +257,30 @@ TEST(DrumMachineGridTest, RightAndLeftOnAHeaderStopStepAlongTheHeaderAndTheEndsR
     EXPECT_EQ(walk.focused, &f.grid) << "Left before the first stop hands focus back to the grid";
 }
 
+// The drum/piano roll switch is a mode, not a value: the arrows on it walk the header (they used to select
+// Piano roll and open it), and Return picks the other view.
+TEST(DrumMachineGridTest, RightOnTheViewSwitchStepsAlongTheHeaderAndOnlyReturnOpensThePianoRoll) {
+    DrumFixture f;
+    f.grid.setComponentID("drumMachineGrid");
+    int pianoRollRequests = 0;
+    f.grid.onPianoRollRequested = [&](synth::ClipId) { ++pianoRollRequests; };
+    HeaderWalk walk(f);
+    ASSERT_TRUE(walk.press(true));
+    ASSERT_EQ(walk.visited.strings.getLast(), "drumViewSwitch");
+    auto& sw = f.grid.getViewSwitch();
+    for (const auto code : {juce::KeyPress::rightKey, juce::KeyPress::leftKey, juce::KeyPress::downKey,
+                            juce::KeyPress::upKey, juce::KeyPress::endKey}) {
+        EXPECT_FALSE(sw.keyPressed(juce::KeyPress(code))) << "the switch leaves the arrows to the header";
+        EXPECT_EQ(sw.getSelectedIndex(), 0);
+    }
+    EXPECT_EQ(pianoRollRequests, 0);
+    ASSERT_TRUE(walk.arrow(true)) << "the arrow the switch left steps to the next stop";
+    EXPECT_EQ(walk.visited.strings.getLast(), "drumPlayClip");
+    EXPECT_TRUE(sw.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(pianoRollRequests, 1) << "Return on the switch opens the piano roll";
+    EXPECT_FALSE(sw.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))) << "Space stays the transport's";
+}
+
 TEST(DrumMachineGridTest, LeftFromAHeaderStopStepsBackAndShiftedArrowsAreNotTheHeadersKeys) {
     DrumFixture f;
     f.grid.setComponentID("drumMachineGrid");
