@@ -81,6 +81,13 @@ void TimelinePanelComponent::wireDrumMachine() {
     };
 }
 
+// Both views of a drum clip show the same switch in the same place. The drum toolbar is the reference, so its rect is
+// handed to the roll rather than worked out twice.
+void TimelinePanelComponent::placeRollViewSwitch() {
+    if (pianoRoll_.isOpen() && isDrumKitClip(pianoRoll_.getClipId()))
+        pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
+}
+
 // Play clip: the grid asks, the app's host starts the loop on the clip's Track In. The track is latched at the start
 // because the clip may already be gone when the loop stops (a delete, an undo).
 void TimelinePanelComponent::wireClipPreview() {

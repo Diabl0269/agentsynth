@@ -6,7 +6,7 @@ opens the roll. It edits the same notes the roll shows, so a clip can be viewed 
 
 ## What it shows
 
-- A header strip: the clip name, a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll), "Play clip", "Show all drums", the
+- A header strip: the clip name, a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll; the piano roll of a drum clip shows the same switch in the same place, with "Piano roll" lit), "Play clip", "Show all drums", the
   Steps per bar dropdown (8, 16, 32, 64), the Swing field, the Humanise field and the Ideas button.
   Each caption ("Steps per bar", "Swing", "Humanise") is sized from its text at the current type size and ends 6 px
   (`kCaptionGap`) before the control it names; touching counts as a collision (`DrumMachineHeaderTest`).

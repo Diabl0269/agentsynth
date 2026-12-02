@@ -55,6 +55,7 @@ namespace synth::ui {
 
 class PianoRollVelocityLane; // UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
 class PianoRollHeaderChip;   // PianoRollHeaderChip.h
+class CardSegmentedSwitch;   // UI/Graph/CardWidgets/CardSegmentedSwitch.h
 class EditorTabWalk;         // UI/Layout/EditorTabWalk.h
 class EdgeScrollTimer;       // UI/Timeline/EdgeScrollTimer.h
 
@@ -304,9 +305,10 @@ public:
     std::function<void()> onCloseRequested;
     // Fired just before requestClose() empties the roll, so the owner can picture it as it was.
     std::function<void()> onAboutToClose;
-    // The "Drum machine" chip, shown while the open clip is on a Drum Kit track (setDrumKitTrack), was pressed.
+    // "Drum machine" was picked on the view switch, shown while the open clip is on a Drum Kit track.
     std::function<void(synth::ClipId)> onDrumMachineRequested;
     void setDrumKitTrack(bool isDrumKit);
+    void setViewSwitchSlot(juce::Rectangle<int> slot); // the drum view's switch rect, so both views match
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
@@ -436,8 +438,7 @@ public:
     double getLastExtendPromptLengthForTest() const noexcept;
     synth::ClipId getLastExtendPromptClipForTest() const noexcept;
 
-    // Header chips: Back ("Clips"), DrumMachine (Drum Kit tracks only, right after Back), Quantise, QuantiseLength,
-    // QuantisePitches, Scale, ScaleFilter, Velocity, Humanize. Scale, ScaleFilter and Velocity paint lit when on.
+    // Header chips, in screen order. Scale, ScaleFilter and Velocity paint lit when on.
     enum class HeaderButtonId {
         None,
         Back,
@@ -447,8 +448,7 @@ public:
         Scale,
         ScaleFilter,
         Velocity,
-        Humanize,
-        DrumMachine
+        Humanize
     };
     HeaderButtonId getHoveredHeaderButtonForTest() const noexcept;
     /** A header chip's current bounds in this component's coordinates (empty before the first layout). */
@@ -957,7 +957,7 @@ private:
     std::vector<ClipboardNote> noteClipboard_;
 
     juce::Rectangle<int> backButtonBounds_;
-    juce::Rectangle<int> drumMachineChipBounds_; // empty unless drumKitTrack_
+    juce::Rectangle<int> viewSwitchSlot_; // empty until the panel hands it over
     bool drumKitTrack_ = false;
     // Quantise note STARTS to the grid (a drawn "blocks aligned on gridlines" glyph). An action.
     juce::Rectangle<int> quantiseButtonBounds_;
@@ -965,8 +965,7 @@ private:
     juce::Rectangle<int> quantiseLengthButtonBounds_;
     // Quantise note PITCHES into the scale (a drawn "note head snapping onto a row" glyph).
     juce::Rectangle<int> quantisePitchButtonBounds_;
-    // "Show only scale notes": the row filter's primary control (funnel glyph); a toggle sharing the scale panel's
-    // state.
+    // "Show only scale notes": the row filter's primary control (funnel glyph), sharing the scale panel's state.
     juce::Rectangle<int> scaleFilterButtonBounds_;
     juce::Rectangle<int> keysColumnBounds_;
     juce::Rectangle<int> noteGridBounds_;
@@ -987,7 +986,8 @@ private:
 
     // Which header chip (if any) the pointer is currently over — see updateHeaderButtonHover.
     HeaderButtonId hoveredHeaderButton_ = HeaderButtonId::None;
-    std::array<std::unique_ptr<PianoRollHeaderChip>, 9> headerChips_; // indexed by HeaderButtonId - 1
+    std::array<std::unique_ptr<PianoRollHeaderChip>, 8> headerChips_; // indexed by HeaderButtonId - 1
+    std::unique_ptr<CardSegmentedSwitch> viewSwitch_;
     juce::String announcedValueText_;
     bool focusRingForced_ = false;
     void addTestModeProbe();

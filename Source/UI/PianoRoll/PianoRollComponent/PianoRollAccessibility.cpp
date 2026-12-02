@@ -13,6 +13,7 @@
 #include "UI/Layout/EditorTabWalk.h"
 
 #include "PianoRollHeaderChip.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/PianoRoll/NoteAccessibilityText.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
@@ -48,7 +49,6 @@ struct ChipSpec {
 
 constexpr ChipSpec kChipSpecs[] = {
     {HeaderButtonId::Back, "Back to clips", "pianoRollBackChip", false},
-    {HeaderButtonId::DrumMachine, "Show as drum machine", "pianoRollDrumMachineChip", false},
     {HeaderButtonId::Quantise, "Quantize note starts", "pianoRollQuantiseChip", false},
     {HeaderButtonId::QuantiseLength, "Quantize note lengths", "pianoRollQuantiseLengthChip", false},
     {HeaderButtonId::QuantisePitches, "Fit notes to key", "pianoRollQuantisePitchChip", false},
@@ -140,7 +140,19 @@ void PianoRollComponent::initHeaderChips() {
         addAndMakeVisible(*chip);
         headerChips_[chipIndex(id)] = std::move(chip);
     }
-    // Tab from the grid: the header chips left to right, then the velocity Set box and strip, then the grid again.
+    // The same switch as the drum view's header, with the other value lit. A view change, not a value: the arrows walk
+    // the header and only Return (or a click) switches.
+    viewSwitch_ = std::make_unique<CardSegmentedSwitch>("View", juce::StringArray{"Drum machine", "Piano roll"});
+    viewSwitch_->setComponentID("pianoRollViewSwitch");
+    viewSwitch_->setTooltip("Show this clip as a drum grid or as a piano roll (Return switches)");
+    viewSwitch_->setArrowsSelect(false);
+    viewSwitch_->setSelectedIndex(1, juce::dontSendNotification);
+    viewSwitch_->onChange = [this](int index) {
+        if (index == 0 && onDrumMachineRequested && clipId_.isValid())
+            onDrumMachineRequested(clipId_); // the roll is closed from here on, like Back
+    };
+    addChildComponent(*viewSwitch_);
+    // Tab from the grid: the header controls left to right, then the velocity Set box and strip, then the grid again.
     // The scale-assist pane is a focus region of its own (the region cycle reaches it), so it is not on this walk.
     tabWalk_->setShortcuts([this] { return shortcuts_; });
     tabWalk_->watch(velocityBox_); // a text box: Left/Right move its caret, so Alt+Left/Right step along the header
@@ -148,6 +160,7 @@ void PianoRollComponent::initHeaderChips() {
         std::vector<juce::Component*> stops;
         for (auto& chip : headerChips_)
             stops.push_back(chip.get());
+        stops.push_back(viewSwitch_.get()); // hidden, so no stop, off a Drum Kit track
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
         stops.push_back(velocityLane_.get());
@@ -158,14 +171,24 @@ void PianoRollComponent::initHeaderChips() {
 void PianoRollComponent::layoutHeaderChips() {
     for (const auto& spec : kChipSpecs)
         headerChips_[chipIndex(spec.id)]->setBounds(headerButtonBoundsFor(spec.id));
-    headerChips_[chipIndex(HeaderButtonId::DrumMachine)]->setVisible(drumKitTrack_);
+    viewSwitch_->setVisible(drumKitTrack_);
 }
 
-// The chip exists for a clip on a Drum Kit track only; the header re-lays out so the others make room for it.
+// The switch exists for a clip on a Drum Kit track only; the header re-lays out so the chips make room for it. The
+// lit segment goes back to "Piano roll" on every open: the last visit left it on "Drum machine".
 void PianoRollComponent::setDrumKitTrack(bool isDrumKit) {
+    viewSwitch_->setSelectedIndex(1, juce::dontSendNotification);
     if (drumKitTrack_ == isDrumKit)
         return;
     drumKitTrack_ = isDrumKit;
+    resized();
+    repaint();
+}
+
+void PianoRollComponent::setViewSwitchSlot(juce::Rectangle<int> slot) {
+    if (viewSwitchSlot_ == slot)
+        return;
+    viewSwitchSlot_ = slot;
     resized();
     repaint();
 }
@@ -220,10 +243,6 @@ void PianoRollComponent::activateHeaderButton(HeaderButtonId which) {
     case HeaderButtonId::Humanize:
         showHumanizeMenu();
         break;
-    case HeaderButtonId::DrumMachine:
-        if (onDrumMachineRequested && clipId_.isValid())
-            onDrumMachineRequested(clipId_); // the roll is closed from here on, like Back
-        return;
     case HeaderButtonId::None:
         break;
     }
@@ -249,8 +268,6 @@ juce::String PianoRollComponent::headerTooltipText(HeaderButtonId which) const {
     case HeaderButtonId::Humanize:
         return juce::String::fromUTF8("Humanize velocities \xE2\x80\x94 adds a small random offset to the selected "
                                       "notes, or to every note when none is selected");
-    case HeaderButtonId::DrumMachine:
-        return "Show this clip as a drum machine step grid";
     case HeaderButtonId::None:
         break;
     }
