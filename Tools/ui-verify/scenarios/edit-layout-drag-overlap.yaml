@@ -4,7 +4,8 @@
 # Check 1 is the hover in each theme, check 2 the drop and check 3 the undo. The run fails unless Edit Layout opened,
 # the drop moved Detune's outline, and after the undo every control's outline stands exactly where it did before.
 #
-# What a user does: opens Edit Layout on the Oscillator (stored row layout, fixture fro1919-gap-opens.agsproj), grabs
+# What a user does: right-clicks the Oscillator card's title and picks Edit Layout... (there is no button; the card or a
+# control's right-click menu is the way in) on the Oscillator (stored row layout, fixture fro1919-gap-opens.agsproj), grabs
 # Detune and holds it over Octave; Esc puts it back. The Obsidian run then drops it and undoes with Cmd+Z. Then
 # switches the theme (Settings, Appearance) to Neon, Warm and Daylight and holds it over Octave the same way.
 record: true
