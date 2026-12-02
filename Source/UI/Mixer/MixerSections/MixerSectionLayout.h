@@ -27,17 +27,28 @@ public:
     static constexpr int kColumnInset = 2;
     static constexpr int kHeaderHeight = 24;
     static constexpr int kPanHeight = 28;
-    static constexpr int kMeterReadoutHeight = 14;
+    // The readout line above the fader and meter: a level field over the fader and a peak field over the meter, each
+    // kReadoutFieldHeight tall with kValueFieldTopGap above it inside the line.
+    static constexpr int kMeterReadoutHeight = 18;
+    static constexpr int kReadoutFieldHeight = 15;
+    static constexpr int kValueFieldTopGap = 1;
+    static constexpr int kLevelFieldWidth = 44;
+    static constexpr int kMeterWidth = 32;
+    static constexpr int kMeterToFaderGap = 2;
+    // The pan group: the knob and its value field, one block centred in the pan row. The knob is the row less a
+    // kPanRowGap above and below (so 24 px in the 28 px row); below kPanGroupMinHeight of room the group steps aside.
+    static constexpr int kPanKnobSize = 24;
+    static constexpr int kPanFieldWidth = 40;
+    static constexpr int kPanFieldHeight = 16;
+    static constexpr int kPanGroupGap = 6;
+    static constexpr int kPanRowGap = 2;
+    static constexpr int kPanGroupMinHeight = 12;
     static constexpr int kMsRowHeight = 20;
     static constexpr int kMinFaderHeight = 56;
-    // The space kept between neighbouring parts of a column (pixels): the least that is not touching, the inset
-    // of the mute and solo buttons inside their row, and the design system's space unit a caption keeps to its
-    // control. The fader leaves the rest of the caption gap under its readout, so the readout sits kCaptionGap
-    // above the mute button.
+    // The space kept between neighbouring parts of a column (pixels): the least that is not touching, and the inset
+    // of the mute and solo buttons inside their row.
     static constexpr int kPartGap = 1;
     static constexpr int kMsButtonInset = 2;
-    static constexpr int kCaptionGap = 6;
-    static constexpr int kFaderToButtonsGap = kCaptionGap - kMsButtonInset; // = MixerFader::kClearBelowReadout
 
     // Settings keys (the app-wide user settings file, like the bottom dock's height).
     static constexpr const char* kInsertsHeightKey = "mixerSectionInsertsHeight";

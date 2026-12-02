@@ -1,37 +1,12 @@
-// Concern: MixerMeterReadout's paint, click-to-reset and accessibility only.
+// Concern: MixerMeterReadout's running max, clip fade, click-to-reset and test-mode probe.
 #include "MixerMeterReadout.h"
 
 #include "MixerMeterScale.h"
-#include "MixerStripText.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 
 namespace synth::ui {
-
-namespace {
-
-// A read-only value interface reporting the readout's own text -- isReadOnly() true means
-// VoiceOver announces it but offers no adjust gesture (there is nothing to set; the readout only
-// ever reflects the engine's own peaks, same convention as MixerMeter's own accessibility
-// handler).
-class ReadoutValueInterface : public juce::AccessibilityValueInterface {
-public:
-    explicit ReadoutValueInterface(const MixerMeterReadout& readout)
-        : readout_(readout) {}
-
-    bool isReadOnly() const override { return true; }
-    double getCurrentValue() const override { return 0.0; }
-    juce::String getCurrentValueAsString() const override { return readout_.getDisplayTextForTest() + " dBFS"; }
-    void setValue(double) override {}
-    void setValueAsString(const juce::String&) override {}
-    AccessibleValueRange getRange() const override { return {{0.0, 1.0}, 0.1}; }
-
-private:
-    const MixerMeterReadout& readout_;
-};
-
-} // namespace
 
 // A hidden 1x1 child that reports the running max to test mode (see setTestModeId).
 class MixerMeterReadout::StateProbe
@@ -53,8 +28,11 @@ private:
     const MixerMeterReadout& readout_;
 };
 
-MixerMeterReadout::MixerMeterReadout() {
-    setWantsKeyboardFocus(false);
+MixerMeterReadout::MixerMeterReadout()
+    : clipFade_(*this) {
+    setInterceptsMouseClicks(true, false);
+    setTitle("Peak");
+    refreshDisplayText();
     stateProbe_ = std::make_unique<StateProbe>(*this);
     addChildComponent(*stateProbe_);
 }
@@ -70,22 +48,25 @@ void MixerMeterReadout::updatePeak(float peakDb) {
         maxPeakDb_ = peakDb;
     if (maxPeakDb_ > 0.0f)
         clipped_ = true; // sticky: only reset() below ever clears it
+    clipFade_.setShown(clipped_);
     refreshDisplayText();
 }
 
 void MixerMeterReadout::reset() {
     maxPeakDb_ = -std::numeric_limits<float>::infinity();
     clipped_ = false;
+    clipFade_.setShown(false);
     refreshDisplayText();
 }
 
+// The box paints the bare number; the unit lives in the tooltip and the accessible value, which the readout keeps
+// current so "Peak -12.4 dB" is what hovering or a screen reader gets.
 void MixerMeterReadout::refreshDisplayText() {
-    const juce::String next = std::isfinite(maxPeakDb_) ? (maxPeakDb_ >= 0.0f ? "+" : "") + juce::String(maxPeakDb_, 1)
-                                                        : juce::String("-inf");
-    if (next == displayText_)
-        return;
+    const juce::String next = mixerLevelDbText(maxPeakDb_);
     displayText_ = next;
-    repaint();
+    setText(next);
+    setAccessibleValue(next + " dB");
+    setTooltip("Peak " + next + " dB: click to reset it, Option-click to reset every channel");
 }
 
 void MixerMeterReadout::mouseUp(const juce::MouseEvent& event) {
@@ -95,21 +76,6 @@ void MixerMeterReadout::mouseUp(const juce::MouseEvent& event) {
         return;
     }
     reset();
-}
-
-void MixerMeterReadout::paint(juce::Graphics& g) {
-    const auto normalColour = readableOnStrip(*this, synth::theme::themeOf(*this).colors.textMuted);
-    const auto clipColour = synth::theme::themeOf(*this).colors.meterClip;
-    g.setColour(clipped_ ? clipColour : normalColour);
-    g.setFont(juce::Font(juce::FontOptions(11.0f)));
-    // The unit rides with the number so it reads as a level (a bare "-inf" under the pan knob read as its value).
-    g.drawText(getPaintedText(), getLocalBounds(), juce::Justification::centred, false);
-}
-
-std::unique_ptr<juce::AccessibilityHandler> MixerMeterReadout::createAccessibilityHandler() {
-    return std::make_unique<juce::AccessibilityHandler>(
-        *this, juce::AccessibilityRole::staticText, juce::AccessibilityActions{},
-        juce::AccessibilityHandler::Interfaces{std::make_unique<ReadoutValueInterface>(*this)});
 }
 
 } // namespace synth::ui
