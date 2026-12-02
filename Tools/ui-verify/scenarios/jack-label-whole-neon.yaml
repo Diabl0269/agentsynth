@@ -1,0 +1,16 @@
+# A jack's name beside its dot is drawn whole: the Oscillator's "Pulse Width" used to read "Pulse Widt".
+# Opens a project whose Oscillator layout hides the Pulse Width knob, so its jack gets a gutter label (neon theme).
+record: true
+save_project: fro2546 pulse width neon
+settings:
+  themeId: neon
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "card:Oscillator", showing: true, within_ms: 3000}
+  - click: {id: "card:Oscillator", x: 100, y: 10}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:Oscillator", scale: 3, name: pulse-width-neon}
+  - mark: {check: 1, name: pulse-width-neon}

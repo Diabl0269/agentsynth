@@ -10,6 +10,7 @@
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <gtest/gtest.h>
 #include <string>
@@ -157,6 +158,48 @@ TEST(JackInsetSweep, EveryCardPaintsTheSameInkAtItsLeftAndRightEdgeInEveryTheme)
                     << type << " / " << theme.id << ": painted input dot vs painted output dot, from their edges";
             }
             card->setLookAndFeel(nullptr);
+        }
+    }
+}
+
+// Fit: every jack label is drawn whole (the card paints it in the title's bold h2 font, left in effect by the panel
+// title) and an input label never reaches the output label on its row.
+TEST(JackInsetSweep, EveryJackLabelFitsItsBoxAndStaysClearOfTheOtherSideInEveryTheme) {
+    juce::MessageManager::getInstance();
+    for (const auto& type : moduleTypeNames()) {
+        std::string whyNot;
+        auto rig = buildCard(type, whyNot);
+        ASSERT_NE(rig, nullptr) << type << ": " << whyNot;
+        auto* card = dynamic_cast<ModuleComponent*>(&rig->card());
+        ASSERT_NE(card, nullptr) << type;
+        auto* module = dynamic_cast<ModuleBase*>(card->getModule());
+        if (module == nullptr || expectedInset(*card) != synth::ui::kJackInset)
+            continue; // Audio Output's "Left"/"Right" are short; a macro-port widget paints its own row
+
+        for (const auto& theme : sweepThemes()) {
+            const juce::Font font(juce::FontOptions(theme.type.h2, juce::Font::bold));
+            auto textBox = [&](int index, bool isInput) {
+                const auto label = isInput ? module->getInputPortLabel(index) : module->getOutputPortLabel(index);
+                const auto box = synth::ui::jackLabelBounds(card->getPortCenter(index, isInput), isInput);
+                const int width = (int)std::ceil(juce::GlyphArrangement::getStringWidth(font, label));
+                EXPECT_LE(width, box.getWidth()) << type << " / " << theme.id << ": \"" << label << "\" is cut";
+                return isInput ? box.withWidth(width) : box.withLeft(box.getRight() - width);
+            };
+            // Every input, not only the drawn ones: a jack bound to a knob gets a gutter label once its knob is hidden.
+            for (int i = 0; i < module->getVisibleInputPortCount(); ++i)
+                textBox(i, true);
+            std::vector<juce::Rectangle<int>> inputs;
+            for (int i = 0; i < module->getVisibleInputPortCount(); ++i) {
+                const auto centre = card->getPortCenter(i, true);
+                const auto hit = card->getPortForPoint(centre);
+                if (hit && !hit->isMidi && hit->isInput && hit->index == i)
+                    inputs.push_back(textBox(i, true));
+            }
+            for (int i = 0; i < module->getVisibleOutputPortCount(); ++i) {
+                const auto out = textBox(i, false);
+                for (const auto& in : inputs)
+                    EXPECT_FALSE(in.intersects(out)) << type << " / " << theme.id << ": two jack labels overlap";
+            }
         }
     }
 }
