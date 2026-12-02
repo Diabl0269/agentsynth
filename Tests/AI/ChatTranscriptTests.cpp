@@ -133,6 +133,22 @@ TEST(ChatTranscriptTest, TheAnswerTimeIsExportedWhenKnownAndLeftOutWhenNot) {
     EXPECT_FALSE(turnAt(json, 1).getDynamicObject()->hasProperty("durationMs"));
 }
 
+TEST(ChatTranscriptTest, TheSavedProjectPathIsExportedWhenSetAndLeftOutWhenEmpty) {
+    ChatTurn saved;
+    saved.request = "make a song";
+    saved.kind = ChatTurn::Kind::song;
+    saved.bundle = "/Users/me/Music/Acid Two-Step.agentsynth";
+    ChatTurn unsaved;
+    unsaved.request = "make another";
+    unsaved.kind = ChatTurn::Kind::song;
+    ChatTranscript transcript;
+    transcript.addTurn(saved);
+    transcript.addTurn(unsaved);
+    const auto json = parsed(transcript.toJson(info()));
+    EXPECT_EQ(turnAt(json, 0)["bundle"].toString(), "/Users/me/Music/Acid Two-Step.agentsynth");
+    EXPECT_FALSE(turnAt(json, 1).getDynamicObject()->hasProperty("bundle"));
+}
+
 TEST(ChatTranscriptTest, FailedTurnRecordsTheError) {
     ChatTurn failed;
     failed.request = "make a song";
