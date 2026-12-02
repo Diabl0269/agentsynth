@@ -277,6 +277,8 @@ public:
     /** Tab from the grid: the header's controls in screen order, then the grid again (DrumMachineAccessibility.cpp). */
     EditorTabWalk& getTabWalk() noexcept { return *tabWalk_; }
     CardSegmentedSwitch& getViewSwitch() noexcept { return viewSwitch_; }
+    /** The view switch's rect with clip `id` shown, for the piano roll to put its own in the same place. */
+    juce::Rectangle<int> viewSwitchBoundsFor(synth::ClipId id);
     juce::ComboBox& getStepsCombo() noexcept { return stepsCombo_; }
     juce::ToggleButton& getShowAllButton() noexcept { return showAllButton_; }
     DrumRowLabels& getRowLabels() noexcept { return labels_; }

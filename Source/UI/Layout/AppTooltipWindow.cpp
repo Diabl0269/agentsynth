@@ -1,6 +1,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Layout/HoverTipBlock.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -180,6 +181,13 @@ void AppTooltipWindow::blockHoverTips(bool block) noexcept {
 }
 
 bool AppTooltipWindow::hoverTipsBlocked() noexcept { return hoverTipBlocks() > 0; }
+
+void HoverTipBlock::set(bool block) noexcept {
+    if (block == held_)
+        return;
+    held_ = block;
+    AppTooltipWindow::blockHoverTips(block);
+}
 
 juce::String AppTooltipWindow::withoutDrawnName(const juce::Component& c, const juce::String& tip) {
     const auto name = c.getProperties()[kNameDrawnBeside].toString();
