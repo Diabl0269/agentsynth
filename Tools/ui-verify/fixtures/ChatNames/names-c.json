@@ -1,0 +1,22 @@
+{
+  "id": "names-c",
+  "title": "Dub chords for the intro",
+  "createdAt": "2026-11-10T12:00:00.000Z",
+  "updatedAt": "2026-11-10T12:00:00.000Z",
+  "titleSource": "user",
+  "pinned": true,
+  "projectName": "",
+  "projectPath": "",
+  "messages": [
+    {
+      "role": "user",
+      "content": "slow dub chords",
+      "createdAt": "2026-11-10T12:00:00.000Z"
+    },
+    {
+      "role": "assistant",
+      "content": "Here are dub chords.",
+      "createdAt": "2026-11-10T12:00:00.000Z"
+    }
+  ]
+}

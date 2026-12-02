@@ -1,0 +1,35 @@
+# The AI chat's History list names each chat, pins chats to the top, and renames one in place. Checks 1 and 2.
+#
+# What a user does: in a project with three saved chats (the ChatNames fixture: a pinned chat the user named, a chat
+# that built a song and so names its project under its title, and a plain one), shows the AI panel and presses
+# History. The pinned chat is first and carries a "Pinned" tag; the song chat's second line says its project before the
+# date. Check 1 is that list. The user moves down to the plain chat and presses F2
+# (the keyboard way to the row's Rename; the right-click menu is held by the unit tests, since a native menu is not
+# something test mode can drive): a text field opens over the row holding its name, the new name is typed and Return
+# saves it. Check 2 is the list after the rename.
+record: true
+motion: true
+pop_check: {off: "the list's own rise and fade are filmed by ai-chat-history-list-many-chats; here the rename field and the row text swap are the subject"}
+save_project: fro2516 names
+steps:
+  - copyFixture: {name: ChatNames, to: History}
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - click: {id: aiHistoryButton}
+  - expect: {id: aiHistoryList, showing: true, within_ms: 3000}
+  - expect: {id: "aiHistoryList > Dub chords for the intro, 10 Nov 2026, Pinned", exists: true, within_ms: 2000}
+  - expect: {id: "aiHistoryList > Acid Two-Step Psy Rush, Acid Two-Step Psy Rush, 18 Nov 2026", exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: history-pinned-first-project-line}
+  - key: {keys: down}
+  - key: {keys: f2}
+  - expect: {id: aiHistoryRename, showing: true, within_ms: 2000}
+  - type: {text: Bass idea}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - expect: {id: aiHistoryRename, exists: false, within_ms: 2000}
+  - expect: {id: "aiHistoryList > Bass idea, 19 Nov 2026", exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: history-renamed-in-place}

@@ -104,7 +104,14 @@ void AIChatComponent::recordSongOutcome(const SongSession& session,
         t.notes.clear();
         if (outcome.kind == Kind::applied || outcome.kind == Kind::rejected)
             t.envelope = outcome.done.envelope;
+        t.bundle = {};
         if (outcome.kind == Kind::applied) {
+            // Only a project that is already on disk has a path to record; an unsaved one leaves the field out.
+            if (currentProjectFile) {
+                const auto file = currentProjectFile();
+                if (file != juce::File() && file.exists())
+                    t.bundle = file.getFullPathName();
+            }
             t.notes = outcome.edit.notes;
             t.notes.addArray(outcome.done.notes);
         } else if (outcome.kind == Kind::cancelled) {

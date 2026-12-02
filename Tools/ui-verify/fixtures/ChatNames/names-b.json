@@ -1,0 +1,22 @@
+{
+  "id": "names-b",
+  "title": "Acid Two-Step Psy Rush",
+  "createdAt": "2026-11-18T12:00:00.000Z",
+  "updatedAt": "2026-11-18T12:00:00.000Z",
+  "titleSource": "auto",
+  "pinned": false,
+  "projectName": "Acid Two-Step Psy Rush",
+  "projectPath": "",
+  "messages": [
+    {
+      "role": "user",
+      "content": "a driving psytrance track with an acid line",
+      "createdAt": "2026-11-18T12:00:00.000Z"
+    },
+    {
+      "role": "assistant",
+      "content": "Built \"Acid Two-Step Psy Rush\".",
+      "createdAt": "2026-11-18T12:00:00.000Z"
+    }
+  ]
+}
