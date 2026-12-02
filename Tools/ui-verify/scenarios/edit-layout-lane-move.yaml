@@ -30,7 +30,7 @@ steps:
   - key: {keys: down, instant: "status-bar readout text"}
   - key: {keys: return, instant: "status-bar readout text"}
   - wait: {settleMs: 1500}
-  - expect: {id: "layoutOutline:feedback", exists: true, within_ms: 3000}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
   - mouseDown: {id: "layoutOutline:feedback"}
   - glide: {name: lane-hover-obsidian, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
   - mark: {check: 1, name: lane-hover-obsidian}

@@ -23,6 +23,7 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 800}
+  - expect: {id: "layoutOutline:pan", contains: {tooltip: "Drag to move"}, within_ms: 3000}
   - mouseDown: {id: "layoutOutline:pan"}
   - mouseMoveHeld: {id: window, x: 640, y: 700}
   - mouseMoveHeld: {id: window, x: 640, y: 775}

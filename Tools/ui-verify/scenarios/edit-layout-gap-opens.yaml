@@ -6,6 +6,8 @@
 # to Neon, Warm and Daylight and does the same each time.
 record: true
 motion: true
+# The status bar's CPU readout changes on its own, so a key step can catch it changing in one frame.
+pop_check: {ignore: [statusBarStrip]}
 save_project: FRO1919 gap opens
 settings:
   themeId: obsidian
@@ -16,13 +18,14 @@ steps:
   - wait: {}
   - click: {id: "card:Oscillator", x: 60, y: 10, button: right, instant: "the card menu opens"}
   - wait: {settleMs: 500}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "Edit Layout opens"}
   - wait: {settleMs: 800}
+  - expect: {id: "layoutOutline:detune", contains: {tooltip: "Drag to move"}, within_ms: 3000}
   - mouseDown: {id: "layoutOutline:detune"}
   - glide: {name: gap-obsidian, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:octave"}}}
   - mark: {check: 1, name: themes-obsidian}

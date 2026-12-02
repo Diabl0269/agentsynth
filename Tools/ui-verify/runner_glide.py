@@ -7,7 +7,7 @@ import sys
 import time
 
 from agentsynth_testmode import TestModeError
-from recording import (GLIDE_DEFAULT_FRAMES, GLIDE_HOLD_SECONDS, GLIDE_LANDED_MAX_SHARE, GLIDE_LANDED_MIN_CHANGED,
+from recording import (DEFAULT_TARGET, GLIDE_DEFAULT_FRAMES, GLIDE_HOLD_SECONDS, GLIDE_LANDED_MAX_SHARE, GLIDE_LANDED_MIN_CHANGED,
                        MARK_GLIDE_LEAD_SECONDS)
 
 GLIDE_MIN_DISTINCT_FRAMES = 3  # a glide whose crop shows fewer different frames than this filmed no motion
@@ -29,6 +29,7 @@ def run_glide(runner, args):
         recorder.frame(app, GLIDE_HOLD_SECONDS)
     taken = [path for path, _ in recorder.frames[first:]]
     note_glide(runner, args, first, taken)
+    runner.glide_frames = taken
     if len(taken) < 4:
         raise TestModeError("glide %s: only %d frames could be taken" % (args["name"], len(taken)))
     distinct = recorder.distinct_frames(taken, crop=args.get("crop"))
@@ -44,6 +45,18 @@ def run_glide(runner, args):
         print("ui-verify: %s: no strip for %s: %s" % (runner.scenario.name, args["name"], message), file=sys.stderr)
     return {"do": command, "reply": reply, "frames": len(taken), "ms": int((time.time() - started) * 1000),
             "strip": strip if ok else None}
+
+
+def watch_was_blind(runner, reply):
+    """Whether a pop reported after a glide is the watch's blind spot: the glide's own frames can play an animation out
+    before the check, which then sees one presented frame or none. True only when those frames, cropped to the region
+    that changed, hold the motion; a change elsewhere in the window (a readout, the pointer) does not count."""
+    taken, recorder = getattr(runner, "glide_frames", None), runner.recorder
+    if reply.get("framesSeen", 0) > 1 or not taken or recorder is None or recorder.target != DEFAULT_TARGET:
+        return False
+    region = {"x": reply["regionX"], "y": reply["regionY"], "w": reply["regionW"], "h": reply["regionH"]}
+    distinct = recorder.distinct_frames(taken, crop=region)
+    return distinct is not None and distinct >= GLIDE_MIN_DISTINCT_FRAMES
 
 
 def check_landed(runner, args, taken):
