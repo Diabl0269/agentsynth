@@ -15,8 +15,8 @@ landing spot is lit at every moment: the slot, or, with the pointer below the ca
 slot is the gap that opens. The dim and the slot fade in over 120 ms when the drag begins (ease out) and out when
 it ends or Esc cancels it (ease in), at once under Reduce Motion or Animations Off
 (`CardLayoutOnCardEditorDrag.cpp`; test seams `getLitSlotCountForTest`, `getDropSlotForTest`,
-`getDropSlotNameForTest`, `getDimmedSectionCountForTest`). Lane, row, mode-row, footer and tab groups are not drop
-targets and never dim.
+`getDropSlotNameForTest`, `getDimmedSectionCountForTest`). Row, mode-row, footer and tab groups are not drop
+targets and never dim; a lane card's lanes are (below).
 
 ## The groups beneath make room
 
@@ -37,6 +37,8 @@ one row of room under it, drawn in Edit Layout as a quiet dashed slot reading "D
 (`CardBodyPlan::Section::isEmptyTitled`, `getEmptySlotsForTest`); a control dropped there joins the group. A
 title no longer vanishes with its last control.
 
-A lane (the Filter's Motion lane, say) is the exemption: it is not a drop target, so it gets no "Drop a control here"
-slot. Its title and column stay when its last control leaves (checked in the app: Key Track hidden from Motion leaves
-the "Motion" title and an empty column), and the control comes back through **+ Add control** or a Cmd+Z.
+A lane (the Filter's Motion lane, say) is a drop target too, but its slots are lane slots, not group rows: the dashed slot
+sits in the lane's column at the cell the packer gives the dragged control, with a chip naming the lane and the slot
+("Motion, slot 2"), and the other lane cells dim. A lane whose last control left keeps its title and its column and
+stays a drop target (it shows no "Drop a control here" text; the dashed slot is the first cell); the Out lane may also
+end up empty and still takes small knobs. See [Layout editor](module-card-layout.md#lane-presentation) for the rules.

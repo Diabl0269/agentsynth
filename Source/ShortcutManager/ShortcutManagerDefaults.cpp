@@ -653,4 +653,17 @@ void ShortcutManager::addLayoutEditorDefaultBindings() {
     // Backspace takes the focused control off the card, as "Hide from card" does (Delete does too, unbound).
     bindings["layoutEditorRemoveControl"] =
         juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::noModifiers, 0);
+    // A control on a lane card: Alt+arrow moves it to another slot, Shift+Alt+arrow nudges it 1 px in its cell and
+    // Shift+Alt+0 puts it back at its slot.
+    const auto alt = juce::ModifierKeys::altModifier;
+    const auto shiftAlt = juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier;
+    bindings["layoutEditorLanePrevSlot"] = juce::KeyPress(juce::KeyPress::leftKey, alt, 0);
+    bindings["layoutEditorLaneNextSlot"] = juce::KeyPress(juce::KeyPress::rightKey, alt, 0);
+    bindings["layoutEditorLaneSlotUp"] = juce::KeyPress(juce::KeyPress::upKey, alt, 0);
+    bindings["layoutEditorLaneSlotDown"] = juce::KeyPress(juce::KeyPress::downKey, alt, 0);
+    bindings["layoutEditorLaneNudgeLeft"] = juce::KeyPress(juce::KeyPress::leftKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeRight"] = juce::KeyPress(juce::KeyPress::rightKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeUp"] = juce::KeyPress(juce::KeyPress::upKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeDown"] = juce::KeyPress(juce::KeyPress::downKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeReset"] = juce::KeyPress('0', shiftAlt, 0);
 }
