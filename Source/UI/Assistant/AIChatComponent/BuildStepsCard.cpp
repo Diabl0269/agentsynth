@@ -29,7 +29,7 @@ int wrappedCardHeight(const juce::Font& font, const juce::String& text, int widt
     return AIChatComponent::computeWrappedTextHeight(font, text, width);
 }
 
-void styleLabel(juce::Label& label, float size, bool bold) {
+void styleStepsLabel(juce::Label& label, float size, bool bold) {
     label.setFont(juce::Font(size, bold ? juce::Font::bold : juce::Font::plain));
     label.setBorderSize(juce::BorderSize<int>(0));
     label.setMinimumHorizontalScale(1.0f);
@@ -51,14 +51,14 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
 
     for (auto* l : {&titleLabel, &metaLabel, &headerLabel, &clockLabel, &nowLabel, &subLabel, &outcomeLabel})
         addAndMakeVisible(*l);
-    styleLabel(titleLabel, 15.0f, true);
-    styleLabel(metaLabel, 12.0f, false);
-    styleLabel(headerLabel, 12.0f, true);
-    styleLabel(clockLabel, 12.0f, false);
+    styleStepsLabel(titleLabel, 15.0f, true);
+    styleStepsLabel(metaLabel, 12.0f, false);
+    styleStepsLabel(headerLabel, 12.0f, true);
+    styleStepsLabel(clockLabel, 12.0f, false);
     clockLabel.setJustificationType(juce::Justification::topRight);
-    styleLabel(nowLabel, 14.0f, true);
-    styleLabel(subLabel, 12.0f, false);
-    styleLabel(outcomeLabel, 12.0f, false);
+    styleStepsLabel(nowLabel, 14.0f, true);
+    styleStepsLabel(subLabel, 12.0f, false);
+    styleStepsLabel(outcomeLabel, 12.0f, false);
     clockLabel.setAccessible(false);
     outcomeLabel.setVisible(false);
     titleLabel.setTitle("Song name");

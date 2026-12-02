@@ -6,7 +6,7 @@ namespace synth {
 
 namespace {
 
-constexpr int kGap = 6;
+constexpr int kUsageGap = 6;
 
 int wrappedHeight(const juce::Label& label, int width) {
     juce::AttributedString text;
@@ -67,14 +67,14 @@ int UsageCard::layoutHeight(bool apply) {
     const auto place = [&](juce::Component& c, int h) {
         if (apply)
             c.setBounds(kPad, y, inner, h);
-        y += h + kGap;
+        y += h + kUsageGap;
     };
     place(headline_, 20);
     place(detail_, wrappedHeight(detail_, inner));
     place(note_, wrappedHeight(note_, inner));
     if (getPro_ != nullptr)
         place(*getPro_, 20);
-    return y - kGap + kPad;
+    return y - kUsageGap + kPad;
 }
 
 void UsageCard::resized() { layoutHeight(true); }
