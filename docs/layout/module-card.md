@@ -239,7 +239,7 @@ layout adds it.
   Learn, Tab stop, title, tooltip), drawn differently; a footer fader is a `CardFader` with every knob
   gesture, so a cable lands on it and a knob-bound jack stays off the gutter.
 - **The pill.** `synth::ui::setTogglePillStyle` (`CardWidgets/CardTogglePill.h`) marks a
-  `juce::ToggleButton`, and `AppLookAndFeel::paintTogglePill` draws it: a 20 px rounded pill, filled
+  `juce::ToggleButton`, and `AppLookAndFeel::paintTogglePill` draws it: a 24 px rounded pill (the label with its tails, the ring and the lit body that steps in from it all fit; the lane Sync button is the same pill), filled
   with the tick colour and the text in the background colour when on, an outlined surface when off,
   the accent focus ring round the pill. Width is the text plus 10 px each side
   (`AppLookAndFeel::togglePillWidth`, which the size estimate uses too). Pill and footer-caption
@@ -351,7 +351,7 @@ out as its own run, by the same measure-and-apply walk:
   Sync flip never changes the card's height). Both write the one division parameter: the picker keeps the length, the
   fader keeps the feel, a key step stops at the ends of the feel. Nothing is saved but that parameter. A horizontal
   fader on a division has no picker and steps over all 24 values.
-- **Segmented switch.** Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
+- **Segmented switch.** (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
   bool parameter draws as two segments, its off and on texts (the ADSR's Sync reads "Free" and
   "Sync"); the switch
   is the one Tab stop and the segments take no clicks themselves (the switch hit-tests them), so a

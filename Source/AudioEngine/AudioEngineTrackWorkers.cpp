@@ -14,5 +14,7 @@ bool AudioEngine::isTrackWorkerRenderActive() const noexcept { return trackWorke
 
 void AudioEngine::setTrackWorkerIdleSpinMicros(int micros) noexcept { trackWorkers_->setIdleSpinMicros(micros); }
 
+std::uint64_t AudioEngine::getTrackWorkerBlocksRendered() const noexcept { return trackWorkers_->blocksRendered(); }
+
 // How many worker plans have been installed (device starts, count changes, graph edits); tests wait on it.
 int AudioEngine::getTrackWorkerPlansBuilt() const noexcept { return trackWorkers_->plansBuilt(); }

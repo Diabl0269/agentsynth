@@ -31,7 +31,11 @@ project, the device buffer sizes in `--buffers` (default `0,512,128`, 0 = the de
 really opened at is read back from the app's settings file and shown as `opened (asked N)`) and a **playing** row per
 launch: after the idle windows the app presses Play itself (`--play-after <seconds>`, a launch flag for measuring) and
 the same windows are measured with the transport running (the Mac's output is muted meanwhile and restored after;
-`--audible` keeps it). Every row splits the number per
+`--audible` keeps it), then an **idle after play** row: the app presses Stop (`--stop-after`), waits 20 s and the
+same windows are measured again. It must come back to the launch's own idle row: one more than 25% above it is marked
+`FINDING: stays awake after play` and the table (or a single `--real --play --stop` run) exits 1. With `--stop` the first
+idle window waits at least 30 s after the load, so a still-settling main thread never hides a rising engine.
+`--render-cores N` pins the Render cores setting for the launch (0 = Auto, 1 = one core). Every row splits the number per
 thread from `ps -M` (the audio device thread at real-time priority, the main thread, all others), and with
 `--bench-idle-us` / `--bench-playing-us` (the mean block of the engine bench,
 [audio-engine.md](../../docs/architecture/audio-engine.md#measuring-render-cost)) the `--project` rows say how many of

@@ -208,11 +208,13 @@ void CardLayoutOutline::mouseDown(const juce::MouseEvent& e) {
 }
 
 void CardLayoutOutline::mouseDrag(const juce::MouseEvent& e) {
+    dragTipBlock_.set(true);
     if (onDrag)
         onDrag(e);
 }
 
 void CardLayoutOutline::mouseUp(const juce::MouseEvent& e) {
+    dragTipBlock_.set(false);
     if (onRelease)
         onRelease(e);
 }

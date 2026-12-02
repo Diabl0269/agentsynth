@@ -62,7 +62,8 @@ DrumMachineComponent::DrumMachineComponent()
 
     addAndMakeVisible(viewSwitch_);
     viewSwitch_.setComponentID("drumViewSwitch");
-    viewSwitch_.setTooltip("Show this clip as a drum grid or as a piano roll");
+    viewSwitch_.setTooltip("Show this clip as a drum grid or as a piano roll (Return switches)");
+    viewSwitch_.setArrowsSelect(false); // Left/Right walk the header; the arrows must not open the piano roll
     viewSwitch_.setSelectedIndex(0, juce::dontSendNotification);
     viewSwitch_.onChange = [this](int index) {
         if (index == 1 && clipId_.isValid() && onPianoRollRequested)

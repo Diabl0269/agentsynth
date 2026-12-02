@@ -164,15 +164,21 @@ public:
 private:
     // `--automation <port>`: the local test-mode server (docs/development/test-mode.md). Compiled in only when
     // AGENTSYNTH_AUTOMATION is on; a packaged build says so and carries on as a normal launch.
-    // `--play-after <seconds>`: presses Play that long after launch, through the same command the Play button runs.
+    // `--play-after <seconds>` / `--stop-after <seconds>`: press Play / Stop that long after launch, through the same
+    // commands the transport buttons run.
     void schedulePlayIfRequested() {
-        const auto seconds = synth::playAfterSecondsFromArgs(getCommandLineParameterArray());
+        const auto args = getCommandLineParameterArray();
+        scheduleTransportCommand(synth::playAfterSecondsFromArgs(args), AppCommands::transportPlay);
+        scheduleTransportCommand(synth::stopAfterSecondsFromArgs(args), AppCommands::transportStop);
+    }
+
+    void scheduleTransportCommand(std::optional<double> seconds, juce::CommandID command) {
         if (!seconds)
             return;
-        juce::Timer::callAfterDelay((int)(*seconds * 1000.0), [this] {
+        juce::Timer::callAfterDelay((int)(*seconds * 1000.0), [this, command] {
             if (mainWindow != nullptr)
                 if (auto* mc = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
-                    mc->getCommandManager().invokeDirectly(AppCommands::transportPlay, false);
+                    mc->getCommandManager().invokeDirectly(command, false);
         });
     }
 

@@ -19,6 +19,17 @@ bool DrumMachineComponent::pullKitRows() {
     return changed;
 }
 
+// A closed grid takes the clip's kit before it answers: the kit words Show all, whose width moves the switch.
+juce::Rectangle<int> DrumMachineComponent::viewSwitchBoundsFor(synth::ClipId id) {
+    if (!isOpen()) {
+        clipId_ = id; // kitRowsProvider answers for the grid's clip
+        pullKitRows();
+        clipId_ = {};
+    }
+    layoutToolbar();
+    return viewSwitch_.getBounds();
+}
+
 void DrumMachineComponent::refreshKitRows() {
     if (!isOpen() || !pullKitRows())
         return;

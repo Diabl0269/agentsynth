@@ -5,10 +5,13 @@
 #include "Timeline/TimelineSnapshot.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
+
+#include <set>
 
 using synth::ui::DrumMachineComponent;
 
@@ -257,6 +260,30 @@ TEST(DrumMachineGridTest, RightAndLeftOnAHeaderStopStepAlongTheHeaderAndTheEndsR
     EXPECT_EQ(walk.focused, &f.grid) << "Left before the first stop hands focus back to the grid";
 }
 
+// The drum/piano roll switch is a mode, not a value: the arrows on it walk the header (they used to select
+// Piano roll and open it), and Return picks the other view.
+TEST(DrumMachineGridTest, RightOnTheViewSwitchStepsAlongTheHeaderAndOnlyReturnOpensThePianoRoll) {
+    DrumFixture f;
+    f.grid.setComponentID("drumMachineGrid");
+    int pianoRollRequests = 0;
+    f.grid.onPianoRollRequested = [&](synth::ClipId) { ++pianoRollRequests; };
+    HeaderWalk walk(f);
+    ASSERT_TRUE(walk.press(true));
+    ASSERT_EQ(walk.visited.strings.getLast(), "drumViewSwitch");
+    auto& sw = f.grid.getViewSwitch();
+    for (const auto code : {juce::KeyPress::rightKey, juce::KeyPress::leftKey, juce::KeyPress::downKey,
+                            juce::KeyPress::upKey, juce::KeyPress::endKey}) {
+        EXPECT_FALSE(sw.keyPressed(juce::KeyPress(code))) << "the switch leaves the arrows to the header";
+        EXPECT_EQ(sw.getSelectedIndex(), 0);
+    }
+    EXPECT_EQ(pianoRollRequests, 0);
+    ASSERT_TRUE(walk.arrow(true)) << "the arrow the switch left steps to the next stop";
+    EXPECT_EQ(walk.visited.strings.getLast(), "drumPlayClip");
+    EXPECT_TRUE(sw.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(pianoRollRequests, 1) << "Return on the switch opens the piano roll";
+    EXPECT_FALSE(sw.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))) << "Space stays the transport's";
+}
+
 TEST(DrumMachineGridTest, LeftFromAHeaderStopStepsBackAndShiftedArrowsAreNotTheHeadersKeys) {
     DrumFixture f;
     f.grid.setComponentID("drumMachineGrid");
@@ -431,6 +458,11 @@ struct PanelFixture {
         lane.mouseDoubleClick(leftClick(lane, p));
     }
 };
+
+synth::ui::CardSegmentedSwitch* rollViewSwitch(synth::ui::TimelinePanelComponent& panel) {
+    auto* found = panel.getPianoRoll().findChildWithID("pianoRollViewSwitch");
+    return dynamic_cast<synth::ui::CardSegmentedSwitch*>(found);
+}
 } // namespace
 
 TEST(DrumMachinePanelTest, DoubleClickOnADrumKitClipOpensTheGridAndOtherTracksOpenTheRoll) {
@@ -468,21 +500,106 @@ TEST(DrumMachinePanelTest, SwitchingToPianoRollAndBackKeepsTheSameClip) {
     ASSERT_TRUE(f.panel.isPianoRollOpen());
     EXPECT_EQ(f.panel.getPianoRoll().getClipId(), f.drumClip);
 
-    auto* chip = f.panel.getPianoRoll().getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::DrumMachine);
-    ASSERT_NE(chip, nullptr);
-    EXPECT_TRUE(chip->isVisible()) << "the roll offers the switch back on a Drum Kit track";
-    chip->onClick();
+    auto* sw = rollViewSwitch(f.panel);
+    ASSERT_NE(sw, nullptr);
+    EXPECT_TRUE(sw->isVisible()) << "the roll shows the same switch on a Drum Kit track";
+    EXPECT_EQ(sw->getSelectedIndex(), 1) << "with Piano roll lit";
+    EXPECT_TRUE(sw->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_FALSE(f.panel.isPianoRollOpen());
     ASSERT_TRUE(f.panel.getDrumMachine().isOpen());
     EXPECT_EQ(f.panel.getDrumMachine().getClipId(), f.drumClip);
+    EXPECT_EQ(f.panel.getDrumMachine().getViewSwitch().getSelectedIndex(), 0);
+
+    f.panel.getDrumMachine().getViewSwitch().keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
+    ASSERT_TRUE(f.panel.isPianoRollOpen());
+    EXPECT_EQ(rollViewSwitch(f.panel)->getSelectedIndex(), 1) << "every open lights Piano roll again";
 }
 
-TEST(DrumMachinePanelTest, ThePianoRollOnAnotherTrackHasNoDrumMachineChip) {
+// A drum header too narrow to give the clip name the Clips chip's width puts its switch where the roll has that chip;
+// there the roll keeps the switch just after Clips.
+TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
+    std::set<int> sharedSpots;
+    for (int width = 800; width <= 1700; width += 20) {
+        for (const bool rollFirst : {false, true}) {
+            PanelFixture f;
+            f.panel.setSize(width, 360);
+            auto& roll = f.panel.getPianoRoll();
+            auto& grid = f.panel.getDrumMachine();
+            const auto inPanel = [&](juce::Component& c) { return f.panel.getLocalArea(&c, c.getLocalBounds()); };
+            juce::Rectangle<int> inRoll, inGrid;
+            int afterClips = 0;
+            const auto readRoll = [&] {
+                inRoll = inPanel(*rollViewSwitch(f.panel));
+                afterClips = f.panel.getLocalPoint(&roll, juce::Point<int>(64, 0)).x;
+            };
+            if (rollFirst) {
+                f.panel.openPianoRoll(f.drumClip);
+                readRoll();
+                f.panel.closePianoRoll();
+                f.panel.openDrumMachine(f.drumClip);
+                inGrid = inPanel(grid.getViewSwitch());
+            } else {
+                f.panel.openDrumMachine(f.drumClip);
+                inGrid = inPanel(grid.getViewSwitch());
+                grid.getViewSwitch().keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
+                ASSERT_TRUE(roll.isOpen());
+                readRoll();
+            }
+            ASSERT_EQ(inGrid.getWidth(), 184);
+            EXPECT_EQ(inRoll, inGrid.withX(std::max(inGrid.getX(), afterClips)))
+                << "panel width " << width << (rollFirst ? ", roll opened first" : "");
+            if (inGrid.getX() >= afterClips)
+                sharedSpots.insert(inGrid.getX());
+        }
+    }
+    EXPECT_GT(sharedSpots.size(), 2u) << "the sweep covers widths where the switch's x follows the toolbar's width";
+}
+
+TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClippingTheValueBox) {
     PanelFixture f;
+    auto& roll = f.panel.getPianoRoll();
+    f.panel.openPianoRoll(f.drumClip);
+    const int trackColumn = f.panel.getWidth() - roll.getWidth();
+    f.panel.setSize(trackColumn + 610, 360); // the narrowest roll header that holds every control
+    const auto sw = rollViewSwitch(f.panel)->getBounds();
+    EXPECT_GE(sw.getX(), roll.getBackButtonBounds().getRight());
+    EXPECT_LT(sw.getRight(), roll.getQuantiseButtonBounds().getX());
+    auto* humanize = roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Humanize);
+    EXPECT_EQ(humanize->getWidth(), 60) << "the controls after the switch keep their room";
+}
+
+TEST(DrumMachinePanelTest, ArrowsOnTheRollsViewSwitchWalkTheHeaderAndNeverSwitchViews) {
+    PanelFixture f;
+    f.panel.openPianoRoll(f.drumClip);
+    auto& roll = f.panel.getPianoRoll();
+    auto* sw = rollViewSwitch(f.panel);
+    juce::Component* focused = &roll;
+    roll.getTabWalkForTest().setFocusHooksForTest(
+        {[&] { return focused; }, [&](juce::Component& to) { focused = &to; }});
+    const auto tab = juce::KeyPress(juce::KeyPress::tabKey);
+    ASSERT_TRUE(roll.getTabWalkForTest().keyPressed(tab, &roll));
+    ASSERT_TRUE(roll.getTabWalkForTest().keyPressed(tab, &roll));
+    ASSERT_EQ(focused, sw) << "Clips, then the view switch";
+
+    EXPECT_FALSE(sw->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_TRUE(roll.getTabWalkForTest().keyPressed(juce::KeyPress(juce::KeyPress::rightKey), &roll));
+    EXPECT_NE(focused, sw) << "Right stepped to the next header control";
+    EXPECT_TRUE(roll.getTabWalkForTest().keyPressed(juce::KeyPress(juce::KeyPress::leftKey), &roll));
+    EXPECT_EQ(focused, sw);
+    EXPECT_EQ(sw->getSelectedIndex(), 1);
+    EXPECT_FALSE(sw->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))) << "Space stays the transport's";
+    EXPECT_TRUE(roll.isOpen());
+    EXPECT_FALSE(f.panel.getDrumMachine().isOpen());
+}
+
+TEST(DrumMachinePanelTest, ThePianoRollOnAnotherTrackHasNoViewSwitch) {
+    PanelFixture f;
+    f.panel.openPianoRoll(f.drumClip);
+    f.panel.closePianoRoll();
     f.panel.openPianoRoll(f.keyClip);
-    auto* chip = f.panel.getPianoRoll().getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::DrumMachine);
-    ASSERT_NE(chip, nullptr);
-    EXPECT_FALSE(chip->isVisible());
+    auto* sw = rollViewSwitch(f.panel);
+    ASSERT_NE(sw, nullptr);
+    EXPECT_FALSE(sw->isVisible());
 }
 
 TEST(DrumMachinePanelTest, AuditionRoutesToTheClipsTrack) {

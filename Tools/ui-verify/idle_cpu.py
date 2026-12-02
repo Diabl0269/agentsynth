@@ -22,10 +22,14 @@ scratch --settings-dir). A test-mode launch differs in exactly those things, so 
 Activity Monitor. --buffer asks the default output device for that buffer size (0: the device's own default); the
 buffer the device really opened at is read back from the settings file the app writes and logged. --play then presses
 Play in the app (the app's own --play-after flag, so nothing drives the keyboard) and measures the same windows again
-with the transport running; the Mac's output is muted while it plays and restored after (--audible keeps it).
+with the transport running; the Mac's output is muted while it plays and restored after (--audible keeps it). --stop
+then presses Stop (--stop-after), waits STOP_SETTLE_SECONDS and measures the same windows a third time: "idle after
+play", which must come back to the first idle number (an engine, worker pool or timer that stays awake after the
+transport stops shows only here). --render-cores pins the Render cores setting (0 = Auto, 1 = one core).
 
---table runs the empty app, a new project and --project, Animations On and Off, at every --buffers size, idle and
-playing (user-style), next to an idle test-mode launch, and flags any idle gap over 25% between the two. With
+--table runs the empty app, a new project and --project, Animations On and Off, at every --buffers size, idle,
+playing and idle after play (user-style), next to an idle test-mode launch, and flags any idle gap over 25% between the
+two, and any idle-after-play row more than 25% above its own launch's idle row (exit status 1 when one is flagged). With
 --bench-idle-us / --bench-playing-us (the mean block of Tests/App/ModuleCpuProfileTests.cpp's bench, 512 samples at
 48 kHz) each --project row also says how many of its Activity Monitor points the engine bench explains."""
 
@@ -61,6 +65,11 @@ def measure(pid, window_s):
 
 
 GAP_LIMIT = 0.25
+AFTER_PLAY_LIMIT = 0.25
+STOP_SETTLE_SECONDS = 20.0
+# With --stop the first idle window must not still hold the project load (the main thread settles over ~20 s), or a
+# falling main thread hides a rising engine in the idle-after-play comparison.
+STOP_MIN_SETTLE_SECONDS = 30.0
 SETTINGS_FILE = "Agent Synth.settings"
 ROLES = ("audio", "main", "other")
 
@@ -81,14 +90,15 @@ def device_setup_xml(device, buffer):
     return '<DEVICESETUP %s/>' % attrs
 
 
-def animations_settings_xml(motion, device_setup=""):
+def animations_settings_xml(motion, device_setup="", render_cores=None):
     """A settings file that pins the Animations setting (full when `motion`, else off, never `follow`) and, when
-    given, the audio device setup."""
+    given, the audio device setup and the Render cores setting (0 = Auto)."""
     device = ""
     if device_setup:
         device = '  <VALUE name="audioDeviceState">\n    %s\n  </VALUE>\n' % device_setup
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n\n<PROPERTIES>\n  <VALUE name="animationMode" val="%s"/>\n%s'
-            '</PROPERTIES>\n' % ("full" if motion else "off", device))
+    cores = "" if render_cores is None else '  <VALUE name="renderCores" val="%d"/>\n' % render_cores
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n\n<PROPERTIES>\n  <VALUE name="animationMode" val="%s"/>\n%s%s'
+            '</PROPERTIES>\n' % ("full" if motion else "off", cores, device))
 
 
 def default_output_device(run=subprocess.run):
@@ -134,6 +144,17 @@ def bench_line(bench, real):
     return "%.1f of %.1f (%d%%)" % (bench, real, round(100.0 * bench / real))
 
 
+def after_play_excess(idle, after):
+    """How far idle after play is above the idle before it, as a fraction of the idle before it."""
+    return 0.0 if idle <= 0 else (after - idle) / idle
+
+
+def after_play_flagged(rows):
+    """The idle-after-play rows more than AFTER_PLAY_LIMIT above their own launch's idle row."""
+    return [row for row in rows if row.get("state") == "idle after play" and row.get("idle") is not None
+            and after_play_excess(row["idle"], row["real"]) > AFTER_PLAY_LIMIT]
+
+
 def table_markdown(rows):
     """rows: dicts with project, animations, buffer, state, real, split, test, bench (median CPU percents of the repeats,
     so one busy window, such as a 97% outlier seen once, never decides a row). test and bench may be None. An idle gap
@@ -147,6 +168,10 @@ def table_markdown(rows):
         if test is not None:
             gap = gap_fraction(row["real"], test)
             gap_text = "%d%% (%s)" % (round(gap * 100), "FINDING: test mode under-reports" if abs(gap) > GAP_LIMIT else "ok")
+        elif row.get("idle") is not None:
+            excess = after_play_excess(row["idle"], row["real"])
+            gap_text = "%+d%% vs idle (%s)" % (round(excess * 100), "FINDING: stays awake after play"
+                                               if excess > AFTER_PLAY_LIMIT else "ok")
         lines.append("| %s | %s | %s | %s | %.1f%% | %s | %s | %s | %s | %s | %s |" % (
             row["project"], row["animations"], row.get("buffer", "-"), row.get("state", "idle"), row["real"],
             *("%.1f%%" % split[r] if r in split else "-" for r in ROLES), "-" if test is None else "%.1f%%" % test,
@@ -216,6 +241,11 @@ def play_after_seconds(load_wait, repeats, window_s, sampled):
     return load_wait + repeats * (window_s + 0.5) + (12.0 if sampled else 0.0) + 5.0
 
 
+def stop_after_seconds(play_at, repeats, window_s, sampled):
+    """When the app should press Stop (--stop-after): after the play settle and every playing window (and its sample)."""
+    return play_at + PLAY_SETTLE_SECONDS + repeats * (window_s + 0.5) + (12.0 if sampled else 0.0) + 2.0
+
+
 def run_real(args, scratch, motion, project=None, buffer=None):
     """A user-style launch (real audio device, no test-mode server); the project opens from the command line. Idle,
     then (with --play) the same windows again while the transport runs."""
@@ -225,14 +255,18 @@ def run_real(args, scratch, motion, project=None, buffer=None):
     settings_file = os.path.join(settings, SETTINGS_FILE)
     device = args.device or default_output_device()
     with open(settings_file, "w", encoding="utf-8") as handle:
-        handle.write(animations_settings_xml(motion, device_setup_xml(device, buffer)))
+        handle.write(animations_settings_xml(motion, device_setup_xml(device, buffer), args.render_cores))
     cmd = [app_binary(args.app), "--no-keychain", "--settings-dir", settings]
     dst, name = prepare_project(project, scratch)
     load_wait = args.settle + (12.0 if dst else 4.0)
     sample_idle = sample_path_for(args, name, motion, buffer, "idle")
     play_at = play_after_seconds(load_wait, args.repeats, args.window, bool(sample_idle))
+    sample_playing = sample_path_for(args, name, motion, buffer, "playing")
+    stop_at = stop_after_seconds(play_at, args.repeats, args.window, bool(sample_playing))
     if args.play:
         cmd += ["--play-after", "%.1f" % play_at]
+        if args.stop:
+            cmd += ["--stop-after", "%.1f" % stop_at]
     if dst:
         cmd.append(dst)
     was_muted = None
@@ -242,13 +276,18 @@ def run_real(args, scratch, motion, project=None, buffer=None):
     launched = time.monotonic()
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     result = {"project": name, "launch": "real", "animations": "on" if motion else "off", "visible": True,
-              "windowSeconds": args.window, "device": device, "askedBuffer": buffer or "default"}
+              "windowSeconds": args.window, "device": device, "askedBuffer": buffer or "default",
+              "renderCores": "saved" if args.render_cores is None else args.render_cores}
     try:
         time.sleep(load_wait)
         result["idle"] = window(proc.pid, args, sample_idle)
         if args.play:
             time.sleep(max(0.0, launched + play_at + PLAY_SETTLE_SECONDS - time.monotonic()))
-            result["playing"] = window(proc.pid, args, sample_path_for(args, name, motion, buffer, "playing"))
+            result["playing"] = window(proc.pid, args, sample_playing)
+            if args.stop:
+                time.sleep(max(0.0, launched + stop_at + STOP_SETTLE_SECONDS - time.monotonic()))
+                result["idle after play"] = window(proc.pid, args,
+                                                   sample_path_for(args, name, motion, buffer, "idle_after_play"))
     finally:
         if was_muted is not None:
             set_output_muted(was_muted)
@@ -299,13 +338,14 @@ def buffer_label(real):
 def table_rows(real, test, bench):
     """One idle and (when measured) one playing row of a launch; bench is {"idle": %, "playing": %} or None."""
     rows = []
-    for state in ("idle", "playing"):
+    for state in ("idle", "playing", "idle after play"):
         if state not in real:
             continue
         rows.append({"project": real["project"], "animations": real["animations"], "buffer": buffer_label(real),
                      "state": state, "real": real[state]["median"], "split": real[state]["split"],
                      "test": test["median"] if (test and state == "idle") else None,
-                     "bench": bench.get(state) if bench else None})
+                     "idle": real["idle"]["median"] if state == "idle after play" else None,
+                     "bench": bench.get(state if state != "idle after play" else "idle") if bench else None})
     return rows
 
 
@@ -341,6 +381,7 @@ def run_table(args):
         shutil.rmtree(keep, ignore_errors=True)
     print(table_markdown(rows))
     print(json.dumps({"rows": rows, "runs": raw}))
+    return 1 if after_play_flagged(rows) else 0
 
 
 def main():
@@ -351,6 +392,8 @@ def main():
     ap.add_argument("--real", action="store_true", help="launch like a user (real audio device, no test-mode server)")
     ap.add_argument("--play", action="store_true", help="--real: after the idle windows, press Space and measure again")
     ap.add_argument("--audible", action="store_true", help="--play: leave the Mac's output unmuted")
+    ap.add_argument("--stop", action="store_true", help="--play: then press Stop and measure idle after play")
+    ap.add_argument("--render-cores", type=int, help="--real: pin the Render cores setting (0 = Auto, 1 = one core)")
     ap.add_argument("--buffer", type=int, default=0, help="--real: device buffer size to ask for (0: device default)")
     ap.add_argument("--buffers", default="0,512,128", help="--table: comma-separated buffer sizes (0: device default)")
     ap.add_argument("--device", help="--real: the output device to open (default: the Mac's default output)")
@@ -366,13 +409,23 @@ def main():
     ap.add_argument("--app", help="the Agent Synth.app to run (default: this worktree's build-ci-local)")
     args = ap.parse_args()
     if args.table:
-        args.play = True
-        run_table(args)
-        return
+        args.play = args.stop = True
+    if args.stop:
+        args.settle = max(args.settle, STOP_MIN_SETTLE_SECONDS)
+    if args.table:
+        sys.exit(run_table(args))
     scratch = tempfile.mkdtemp(prefix="agentsynth-idle-cpu-")
     try:
         if args.real:
-            print(json.dumps(run_real(args, scratch, args.motion, args.project)))
+            result = run_real(args, scratch, args.motion, args.project)
+            print(json.dumps(result))
+            if "idle after play" in result:
+                excess = after_play_excess(result["idle"]["median"], result["idle after play"]["median"])
+                print("idle %.1f%% -> idle after play %.1f%% (%+d%%, budget +%d%%)" % (
+                    result["idle"]["median"], result["idle after play"]["median"], round(excess * 100),
+                    round(AFTER_PLAY_LIMIT * 100)), file=sys.stderr)
+                if excess > AFTER_PLAY_LIMIT:
+                    sys.exit(1)
         else:
             print(json.dumps(run_test_mode(args, scratch, args.motion, args.project)))
     finally:

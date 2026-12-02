@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ReadableText.h"
 
 namespace synth::ui {
 
@@ -12,6 +13,15 @@ namespace {
 
 // Shared by every segment of one switch; JUCE's radio grouping makes each report as a radio button.
 constexpr int kSegmentRadioGroup = 0x53454731; // 'SEG1'
+
+constexpr float kLabelFontHeight = 13.0f;
+constexpr int kLabelPadding = 12;         // between a segment's edge and its label, left and right
+constexpr float kChosenAccentMix = 0.16f; // how much accent the chosen segment's fill takes from the surface
+constexpr int kLabelTextInset = 4;        // the look-and-feel's own inset on each side of a button's label
+
+float stripBorder(const juce::Component& strip) {
+    return juce::jmax(1.0f, synth::theme::themeOf(strip).metrics.borderWidth);
+}
 
 } // namespace
 
@@ -25,8 +35,8 @@ CardSegmentedSwitch::CardSegmentedSwitch(const juce::String& name, const juce::S
         segment->setRadioGroupId(kSegmentRadioGroup);
         segment->setWantsKeyboardFocus(false);
         segment->setInterceptsMouseClicks(false, false);
-        segment->getProperties().set(kFocusRingOwnerIsParentProperty,
-                                     true); // its fill steps in under the switch's ring
+        segment->getProperties().set(synth::theme::AppLookAndFeel::kStripSegmentProperty, true);
+        segment->getProperties().set(synth::theme::AppLookAndFeel::kTextFontHeightProperty, (int)kLabelFontHeight);
         int edges = 0;
         if (i > 0)
             edges |= juce::Button::ConnectedOnLeft;
@@ -37,6 +47,45 @@ CardSegmentedSwitch::CardSegmentedSwitch(const juce::String& name, const juce::S
         segment->onClick = [this, i] { setSelectedIndex(i, juce::sendNotificationSync); };
         addAndMakeVisible(segment);
     }
+    setLabelClearLeft(0);
+}
+
+void CardSegmentedSwitch::setLabelClearLeft(int px) {
+    labelClearLeft_ = px;
+    for (auto* segment : segments_) {
+        auto& props = segment->getProperties();
+        props.set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty,
+                  juce::jmax(kLabelPadding, px) - kLabelTextInset);
+        props.set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, kLabelPadding - kLabelTextInset);
+    }
+    repaint();
+}
+
+// The strip is one bordered control: the chosen segment's fill is painted here, clipped to the strip's rounded outline;
+// the segments paint their labels only (their text colours follow the theme), and the border, dividers and focus ring
+// are drawn over them.
+void CardSegmentedSwitch::paint(juce::Graphics& g) {
+    const auto& theme = synth::theme::themeOf(*this);
+    // Muted text, nudged where the theme's muted grey would fall short of readable on its card (a light theme).
+    const auto unchosenTitleColour =
+        synth::theme::nudgeToContrast(theme.colors.textMuted, {theme.colors.surface, theme.colors.surfaceHi},
+                                      synth::theme::kReadableTextContrast + 0.1);
+    for (auto* segment : segments_) {
+        segment->setColour(juce::TextButton::textColourOffId, unchosenTitleColour);
+        segment->setColour(juce::TextButton::textColourOnId, theme.colors.textPrimary);
+    }
+    if (selected_ < 0 || selected_ >= segments_.size())
+        return;
+    const float border = stripBorder(*this);
+    const auto inner = getLocalBounds().toFloat().reduced(border);
+    juce::Path outline;
+    outline.addRoundedRectangle(inner, juce::jmax(0.0f, theme.metrics.pillRadius - border));
+    g.saveState();
+    g.reduceClipRegion(outline);
+    g.setColour(theme.colors.surface.interpolatedWith(theme.colors.accent, kChosenAccentMix)
+                    .withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
+    g.fillRect(segments_[selected_]->getBounds().toFloat().getIntersection(inner));
+    g.restoreState();
 }
 
 void CardSegmentedSwitch::setSelectedIndex(int index, juce::NotificationType notification) {
@@ -67,7 +116,16 @@ void CardSegmentedSwitch::resized() {
 }
 
 void CardSegmentedSwitch::paintOverChildren(juce::Graphics& g) {
-    paintFocusRing(g, getLocalBounds().toFloat(), *this, synth::theme::themeOf(*this).metrics.pillRadius);
+    const auto& theme = synth::theme::themeOf(*this);
+    const float border = stripBorder(*this);
+    const float alpha = isEnabled() ? 1.0f : 0.5f;
+    const auto bounds = getLocalBounds().toFloat();
+    g.setColour(theme.colors.border.withMultipliedAlpha(alpha));
+    g.drawRoundedRectangle(bounds.reduced(border * 0.5f), theme.metrics.pillRadius, border);
+    for (int i = 1; i < segments_.size(); ++i) // a hairline between neighbours, none before the first
+        g.fillRect((float)segments_[i]->getX(), border, border, bounds.getHeight() - 2.0f * border);
+    // The ring stands inside the border, one radius step in, so it never spills past the strip's outline.
+    paintFocusRing(g, bounds.reduced(border), *this, juce::jmax(0.0f, theme.metrics.pillRadius - border));
 }
 
 bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {
@@ -75,6 +133,12 @@ bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {
         return false;
     const int code = key.getKeyCode();
     int next = selected_;
+    if (!arrowsSelect_) {
+        if (code != juce::KeyPress::returnKey) // Space stays the transport's
+            return false;
+        setSelectedIndex((selected_ + 1) % std::max(1, segments_.size()), juce::sendNotificationSync);
+        return true;
+    }
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::upKey)
         next = std::max(0, selected_ - 1);
     else if (code == juce::KeyPress::rightKey || code == juce::KeyPress::downKey)

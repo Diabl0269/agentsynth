@@ -5,6 +5,7 @@
 // is an accessible button (Return, a double-click or a right-click ask for the control's options through onClick); the
 // drag itself is the editor's, fed through the callbacks. docs/layout/module-card-layout.md#editing-a-layout.
 
+#include "UI/Layout/HoverTipBlock.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -118,6 +119,7 @@ private:
     float lift_ = 0.0f;
     juce::VBlankAnimatorUpdater updater_{this};
     AnimationDriver hoverAnim_;
+    HoverTipBlock dragTipBlock_; // no hover tip over a held drag
 };
 
 } // namespace synth::ui

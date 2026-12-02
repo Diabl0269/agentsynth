@@ -151,5 +151,28 @@ class ClipCutTests(unittest.TestCase):
             self.assertNotIn("-vf", runner.call_args[0][0])
 
 
+
+class WatchBlindTests(unittest.TestCase):
+    """A pop after a glide is ignored only when the glide's own frames move inside the region that popped."""
+
+    REPLY = {"framesSeen": 1, "regionX": 240, "regionY": 298, "regionW": 280, "regionH": 560}
+
+    def verdict(self, distinct, framesSeen=1, target=None):
+        recorder = mock.Mock(target=target or dict(recording.DEFAULT_TARGET))
+        recorder.distinct_frames.return_value = distinct
+        runner = mock.Mock(glide_frames=["a", "b"], recorder=recorder)
+        return runner_glide.watch_was_blind(runner, dict(self.REPLY, framesSeen=framesSeen)), recorder
+
+    def test_motion_inside_the_popped_region_means_the_watch_was_blind(self):
+        blind, recorder = self.verdict(3)
+        self.assertTrue(blind)
+        recorder.distinct_frames.assert_called_once_with(["a", "b"], crop={"x": 240, "y": 298, "w": 280, "h": 560})
+
+    def test_a_pop_stays_a_pop_without_that_proof(self):
+        self.assertFalse(self.verdict(2)[0])  # the region jumped: only before and after
+        self.assertFalse(self.verdict(None)[0])  # no ffmpeg, no verdict
+        self.assertFalse(self.verdict(9, framesSeen=3)[0])  # the watch saw enough frames to judge
+        self.assertFalse(self.verdict(9, target={"id": "card:LFO", "scale": 2})[0])  # frames are not the window
+
 if __name__ == "__main__":
     unittest.main()
