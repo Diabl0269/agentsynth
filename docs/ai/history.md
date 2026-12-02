@@ -65,7 +65,9 @@ called speculatively — only in response to an explicit user action.
 `getDefaultHistoryDirectory()` for production callers, and pure filesystem-free JSON transforms.
 
 - Location: `<userApplicationDataDirectory>/<kSettingsFolderName>/History/<id>.json`.
-- Shape: `{id, title, createdAt, updatedAt, messages: [{role, content, createdAt}]}` — the same
+- Shape: `{id, title, createdAt, updatedAt, titleSource, pinned, projectName, projectPath, messages: [{role,
+  content, createdAt}]}` (the four fields between the dates and `messages` are written ahead of the messages so the
+  list's header read finds them; a file saved before they existed reads as auto, unpinned, no project) — the same
   field names as `AuthClient::ConversationDetailResult`/`ConversationMessage`, so a UI reading either
   backend never has to translate field names. `content` carries any fenced ` ```json ` block
   **unsplit**, exactly like a stored `AIProvider::Message`.
@@ -139,6 +141,34 @@ The restored id is adopted as this session's `currentLocalConversationId`, so su
 saves — and, for a Pro cloud restore, `aiService.setConversationId(id)`-continued cloud saves — keep
 appending to that same conversation rather than starting a new one.
 
+### Names, pins and projects
+
+A chat is named by what it made, and the person can rename, pin and delete it from its row. Local only: no AI call
+makes a name, and nothing here changes the server.
+
+- **The auto name** (`titleSource` `"auto"`): the first request's words (`deriveConversationTitle()`), replaced by the
+  song plan's title as soon as a plan exists (`noteSongPlanTitle()`). When a song is built, the chat also records the
+  project it went into: the host's open project name (`AIChatComponent::currentProjectName`, the plan title when the
+  project has none) and, when that project is saved on disk, its file (`currentProjectFile`) as `projectName` and
+  `projectPath` (`noteSongBuilt()`; the chat export's per-turn `bundle` is the same path).
+- **A name the person typed** (`titleSource` `"user"`) and a **pin** are never overwritten. The open chat keeps its
+  saved title, source, pin and project in members (`currentTitle`, `currentTitleSource`, `currentPinned`,
+  `savedProjectName`, `savedProjectPath`) and every save writes them back; a restore adopts them from the record
+  (`adoptConversationMetadata()`), and a rename or pin of the open chat from History updates them too. So a restore and
+  a resave, or a later plan title, never replaces a chosen name. Guard: `LocalHistoryStoreNaming` and the
+  `AIChatComponentHistoryNamesTests` restore-and-resave test. A pinned chat is also kept past the retention age.
+- **The row**: `ChatHistoryPicker` lists pinned rows first (each group newest first) with a muted "Pinned" tag, and a
+  second line of the project name, then the date (a chat that built nothing shows the date alone). Right-click or
+  Shift+F10 (the app's open-context-menu key) on the highlighted row opens the row menu: **Rename** (a text field over
+  the row, Return saves, Escape keeps the old name; F2 on the highlighted row does the same), **Pin to top** or
+  **Unpin**, **Delete this chat**. The hooks `onRename`, `onPin` and `onDeleteOne` reach `LocalHistoryStore::rename`,
+  `setPinned` and `deleteOne` (`AIChatComponentHistoryEdit.cpp`). Deleting the open chat lets the chat go on as a new
+  saved chat. A click or Return on a row still opens that chat and does no disk work beyond what it did.
+- **A Pro cloud row** is changed on this computer only: its rename, pin and delete-one are kept in a small overlay file
+  next to the history (`cloud-overlay.overlay`, by conversation id, never read as a conversation) and laid over the
+  server's list each time it is shown (`LocalHistoryStore::applyOverlay`); the server is never told, so another device
+  still sees the server's name and the deleted row. Clear my history drops the overlay.
+
 ### Chrome
 
 `Source/UI/Assistant/AIChatComponent/AIChatComponent.h` and `AIChatComponentHistory.cpp`:
@@ -178,7 +208,10 @@ appending to that same conversation rather than starting a new one.
 - Both strips follow `hostedModeNotice`'s exact construction and visibility pattern:
   `addChildComponent` plus `set*Visible()` plus `resized()` reserving height only when visible.
 
-Tests: `Tests/AI/LocalHistoryStoreTests.cpp` (save/list/get/delete round trips; pure JSON transforms;
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentHistoryNamesTests.cpp` (auto name from the plan, the project
+record, a user name and pin surviving restore and resave, the row menu's rename, pin and delete through the real list,
+pinned order, the second line, Shift+F10 and F2) and `Tools/ui-verify/scenarios/ai-chat-history-names-pin-rename.yaml`.
+`Tests/AI/LocalHistoryStoreTests.cpp` (save/list/get/delete round trips; pure JSON transforms;
 age-based pruning at each offered retention value plus "forever"; the hard cap; out-of-range
 retention falling back to the default; an unparseable `updatedAt` being kept rather than treated as
 infinitely old). `Tests/UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp` (a thousand chats build only the rows in view, Return and a click open one chat, a 500-message restore builds only the newest bubbles and scrolling up builds older ones). `Tests/AIChatComponentTests.cpp` (upsell and downgrade strip visibility across

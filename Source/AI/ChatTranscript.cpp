@@ -59,6 +59,8 @@ juce::var turnToJson(const ChatTurn& turn) {
         object->setProperty("response", turn.response);
     if (turn.durationMs >= 0)
         object->setProperty("durationMs", turn.durationMs);
+    if (turn.bundle.isNotEmpty())
+        object->setProperty("bundle", turn.bundle);
     object->setProperty("applied", appliedToJson(turn));
     if (!turn.context.isVoid())
         object->setProperty("context", turn.context);
