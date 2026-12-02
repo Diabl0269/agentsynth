@@ -124,6 +124,18 @@ chat is waiting (Cancel, Escape, read-only input) but shows the build card inste
 timeout does not apply; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
 geometry the bubble measures and places from.
 
+## The song card
+
+A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: no role band and no `Built "<name>".` line, and replies run the full list width). Top to bottom: a round Play button (`SongPlayButton`, id `songPlay`; a click or Space plays the song from the start), the name once with a green `ok` LED before it, `Genre · m:ss` (the genre is left out when the plan has none), a pills row (`SongCardSummary`: BPM, key, track count), a strip of the sections sized by bars and filled by energy, a dot per track in the timeline's track colour (`trackPaletteColour`), the folded Steps row ("N of N done") and the thumbs. Height comes from `SongCardBase::layoutFor`, as for the other cards.
+
+## Studio glow
+
+`StudioGlow.h` is the light the pane adds, and only light: a 2 px accent to accent-2 line under the title bar, the song and result cards (border mixed 45% toward the accent, a soft band at the edge and an inner top highlight), the song-name glow, the LED and the Play button's halo. `strength(theme)` is the Depth factor (Flat 0, Soft 1, Rich 1.6) times a per-theme gain (Neon loudest, Warm and Daylight softer) and is 0 under reduced motion, so every painter draws the plain card then. `GlowPulse` is the 1.6 s breathing loop the running step (its row and its block) uses; it does not start at strength 0. While Synthy thinks, `ThinkingDots` shows three LED dots in accent that pulse 200 ms apart on a 1.2 s cycle; under reduced motion they hold lit. A pending state never shows as static text: the plan card's "Updating the plan" line keeps its pulsing dot.
+
+## The new-chat greeting
+
+`ChatEmptyState` fills the message area while the chat has no message and no request waits (`AIChatComponent::updateEmptyState`, fading with `FadeVisibility`): the Synthy mark at 128 px in an accent halo (shrunk when the panel is short), "Hey, I'm Synthy", one line of what to ask and three starters with step icons. A starter puts its text in the chat box through `prefillInput` and sends nothing; Tab reaches the starters and Return or Space presses one.
+
 ## Busy states
 
 Nothing in the pane waits as static text. The one busy indicator is `SpinnerDot` (`SpinnerDot.h`, a small accent dot

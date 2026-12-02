@@ -3,8 +3,10 @@
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "BuildStepsCard.h"
+#include "ChatEmptyState.h"
 #include "SelectableChatText.h"
 #include "SongPlanCard.h"
+#include "ThinkingDots.h"
 #include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRing.h"
@@ -108,6 +110,8 @@ public:
         // Role indicator (+ optional elapsed-wait marker on assistant bubbles). Reserved within
         // the SAME outer padding + role-band height resized() clears for textView below, so the
         // role text and the message text never overlap.
+        if (cardOnly())
+            return;
         auto content = getLocalBounds().reduced(kOuterPadding);
         auto roleBand = content.removeFromTop(kRoleBandHeight).toFloat();
         g.setColour(roleColour);
@@ -150,7 +154,8 @@ public:
         // Headroom for the role label/timestamp paint() draws above — see its matching
         // getLocalBounds().reduced(kOuterPadding) + removeFromTop(kRoleBandHeight). Without this,
         // textView started at the same y the role band paints into and clipped/overlapped it.
-        b.removeFromTop(kRoleBandHeight + kRoleContentGap);
+        if (!cardOnly())
+            b.removeFromTop(kRoleBandHeight + kRoleContentGap);
         const int contentWidth = b.getWidth();
 
         if (planCard) {
@@ -168,6 +173,12 @@ public:
             b.removeFromBottom(kRoleContentGap);
         }
 
+        if (cardOnly()) {
+            textClip.setVisible(false);
+            foldLink.setVisible(false);
+            return;
+        }
+        textClip.setVisible(true);
         const TextMetrics m = measureText(contentWidth);
         textClip.setBounds(b.removeFromTop(visibleTextHeight(m)));
         // One spare line below the measured text so the label's own line count never falls short.
@@ -180,6 +191,8 @@ public:
 
     int getRequiredHeight(int width) {
         int contentWidth = width - kOuterPadding * 2;
+        if (cardOnly())
+            return songCard->getRequiredHeight(contentWidth) + kOuterPadding * 2;
         const TextMetrics m = measureText(contentWidth);
         int textHeight = visibleTextHeight(m) + (m.foldable ? kFoldLinkHeight : 0);
         // Outer padding (top+bottom) + the role band + the gap below it, on top of the wrapped
@@ -203,6 +216,9 @@ public:
     // refreshSong().
     SongCardBase* getSongCard() const { return songCard; }
     bool showsPlanCard() const { return songPlanCard != nullptr; }
+    // A finished song is its card alone: the card carries the name, so the bubble draws no "Built ..." line and no role
+    // band above it.
+    bool cardOnly() const { return buildCard != nullptr && buildCard->isBuilt(); }
 
     // Brings the card up to date with its session. A change of phase that swaps the card (plan to build) is a rebuild
     // of the whole list, done by the caller; this only refreshes the card showing.
@@ -211,6 +227,8 @@ public:
             songPlanCard->refresh();
         if (buildCard)
             buildCard->refresh();
+        resized(); // a finished song drops the bubble's own text line
+        repaint();
     }
 
     // Whether this bubble shows an edit-plan card (test hook).
@@ -233,6 +251,7 @@ private:
             BuildStepsCard::Actions actions;
             actions.onCancel = hooks.onCancelBuild;
             actions.onFollowUp = hooks.onFollowUp;
+            actions.onPlay = hooks.onPlay;
             actions.onListToggled = [session](bool open) { session->listOpen = open; };
             actions.onRate = [session, onRate = std::move(onRate)](int rating, const juce::String& comment) {
                 session->rating = rating;
@@ -485,6 +504,8 @@ void AIChatComponent::resized() {
 #endif
 
     viewport.setBounds(b);
+    if (emptyState != nullptr)
+        emptyState->setBounds(b);
 
     // Layout message bubbles and loader. Growing the list past the viewport shows the scrollbar and
     // shrinking it hides it, which changes the width the bubbles wrap at, so a second pass runs when
@@ -499,10 +520,8 @@ void AIChatComponent::resized() {
 
 void AIChatComponent::layoutMessageList(int listWidth) {
     int y = 0;
-    // Each bubble gets a max width of ~80% of the list, with the rest left as a gutter on the
-    // OPPOSITE side from its role — user bubbles hug the right edge, assistant bubbles the left —
-    // so a conversation reads as two columns instead of every bubble spanning edge-to-edge with no
-    // visual sense of who's speaking.
+    // A user bubble gets a max width of ~80% of the list and hugs the right edge; an assistant reply runs the full
+    // width, so a song card and a long answer have the room they need.
     constexpr float kBubbleWidthFraction = 0.8f;
     const int bubbleWidth = juce::jmin(listWidth, juce::jmax(160, (int)((float)listWidth * kBubbleWidthFraction)));
     for (auto* child : messageList.getChildren()) {
@@ -510,7 +529,8 @@ void AIChatComponent::layoutMessageList(int listWidth) {
         int w = listWidth;
         int x = 0;
         if (auto* bubble = dynamic_cast<MessageBubble*>(child)) {
-            w = bubbleWidth;
+            // Replies run the full width of the list; only the user's own bubbles keep the gutter.
+            w = bubble->isUserRole() ? bubbleWidth : listWidth;
             x = bubble->isUserRole() ? listWidth - w : 0;
             h = bubble->getRequiredHeight(w);
         } else if (child == waitingSpinner) {
@@ -608,8 +628,7 @@ void AIChatComponent::updateChatDisplay() {
     if (isWaitingForResponse && songBuildIndex < 0) {
         // The thinking row: a pulsing dot and the elapsed-time line, in the chat itself. The first time a wait starts
         // it fades in; a rebuild during the same wait keeps it showing.
-        waitingSpinner = new SpinnerDot();
-        waitingSpinner->setSize(8, 8);
+        waitingSpinner = new ThinkingDots();
         waitingSpinner->setComponentID("chatThinkingDot");
         messageList.addAndMakeVisible(waitingSpinner);
         waitingStatusLabel = new juce::Label();
@@ -629,6 +648,7 @@ void AIChatComponent::updateChatDisplay() {
     }
 
     updateExportButton();
+    updateEmptyState();
     refreshInputHint();
     resized();
     scrollToBottom();
@@ -647,6 +667,10 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     hooks.onBuild = [later, i] { later([i](AIChatComponent& c) { c.buildSongAt(i); }); };
     hooks.onCancelPlan = [later, i] { later([i](AIChatComponent& c) { c.dismissSong(i); }); };
     hooks.onCancelBuild = [later] { later([](AIChatComponent& c) { c.cancelSongBuild(); }); };
+    hooks.onPlay = [safeThis] {
+        if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
+            self->onPlaySong();
+    };
     hooks.onFollowUp = [safeThis](const juce::String& text) {
         if (auto* self = safeThis.getComponent())
             self->prefillInput(text);

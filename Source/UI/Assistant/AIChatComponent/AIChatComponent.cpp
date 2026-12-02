@@ -2,7 +2,10 @@
 #include "AI/UpgradeUrl.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
+#include "ChatEmptyState.h"
 #include "SpinnerDot.h"
+#include "StudioGlow.h"
+#include "ThinkingDots.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -106,6 +109,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     addChildComponent(*spinnerDot);
 
     setUpTitleBar();
+    setUpEmptyState();
 
     addAndMakeVisible(modelPicker);
     modelPicker.setTitle("AI model");
@@ -481,7 +485,17 @@ void AIChatComponent::applyChatColours() {
 // the palette each paint, and re-skin their Upgrade button themselves).
 void AIChatComponent::lookAndFeelChanged() { applyChatColours(); }
 
-void AIChatComponent::paint(juce::Graphics& g) { g.fillAll(synth::ui::chatPaletteFor(*this).panelFill); }
+void AIChatComponent::paint(juce::Graphics& g) {
+    g.fillAll(synth::ui::chatPaletteFor(*this).panelFill);
+    // The Studio glow's line under the title bar, in the gap between it and the first message.
+    if (titleBar != nullptr)
+        synth::ui::studioglow::paintTitleLine(g, titleLineBounds().toFloat(), synth::theme::themeOf(*this));
+}
+
+juce::Rectangle<int> AIChatComponent::titleLineBounds() const {
+    const int y = titleBar != nullptr ? titleBar->getBottom() + 2 : 0;
+    return {10, y, juce::jmax(0, getWidth() - 20), 2};
+}
 
 // Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
 // comment in the header for why this can't just be tacked onto the end of paint() above.

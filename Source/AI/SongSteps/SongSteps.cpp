@@ -105,6 +105,7 @@ bool parseSongPlan(const juce::var& planVar, SongPlan& out) {
     plan.key = stringOf(planVar, "key");
     plan.bpm = intOf(planVar, "bpm");
     plan.special = stringOf(planVar, "special");
+    plan.genre = stringOf(planVar, "genre");
     if (auto* sections = planVar.getProperty("sections", {}).getArray())
         for (const auto& s : *sections)
             plan.sections.push_back({stringOf(s, "name"), intOf(s, "bars"), juce::jlimit(1, 5, intOf(s, "energy", 1)),

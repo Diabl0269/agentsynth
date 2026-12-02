@@ -848,7 +848,7 @@ still (the dots stay where they are, the outline is steady at full strength, the
 build-step icons and the toolbar AI glyph already stop under Reduce Motion. Live data (meters, scopes, the playhead) is
 never slowed. A new loop steps a phase by `loopRate()` or divides its period by it. The guard
 `MotionLoopUsers.EveryTimeDrivenLoopFollowsTheAnimationsSetting` fails for a Source/UI file that drives a loop from the
-clock or a stepped phase without asking the preference.
+clock or a stepped phase without asking the preference. The AI pane's glow loops (`GlowPulse`, `ThinkingDots`, `SpinnerDot`) hold still and lit under Reduce Motion, and the glow is 0 then and at Flat Depth (`StudioGlowMotion.*`).
 
 ## What moves, and how
 

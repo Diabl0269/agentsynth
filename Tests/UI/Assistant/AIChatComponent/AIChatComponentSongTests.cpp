@@ -362,9 +362,9 @@ TEST_F(AIChatComponentTest, ATypedChangeWhileAPlanWaitsPlansAgainFromThatPlan) {
     EXPECT_TRUE(rig.provider->capabilityCalls.empty());
 }
 
-// Regression test for FRO2182: a built song's line wraps in a narrow panel; every line the editor wraps it to must stay
-// visible, so the closing quote of Built "<name>". is never clipped away, whatever the panel width.
-TEST_F(AIChatComponentTest, TheBuiltLineShowsItsClosingQuoteWhenTheNameWrapsInANarrowPanel) {
+// A finished song is named once, on its card: the Built "<name>". line stays in the history but is not drawn, at any
+// panel width.
+TEST_F(AIChatComponentTest, ABuiltSongIsNamedOnItsCardAloneAtEveryPanelWidth) {
     SongRig rig;
     rig.provider->planAnswers.push_back(
         juce::String(kPlanData).replace("Dark drum and bass", "Neon Night Drive in C Minor"));
@@ -382,13 +382,13 @@ TEST_F(AIChatComponentTest, TheBuiltLineShowsItsClosingQuoteWhenTheNameWrapsInAN
         return findDescendantWithText<synth::SelectableChatText>(findMessageList(*rig.chat), expected) != nullptr;
     });
     ASSERT_EQ(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1), expected);
+    // A finished song's bubble is the card alone: the closing line is kept in the history but not drawn.
     for (int width = 200; width <= 420; width += 3) {
         rig.chat->setSize(width, 700); // lays the list out synchronously
         auto* view = findDescendantWithText<synth::SelectableChatText>(findMessageList(*rig.chat), expected);
-        ASSERT_NE(view, nullptr) << "the bubble shows the built line, not the plan line";
-        const int wrappedHeight = view->getTextBounds({0, view->getTotalNumChars()}).getBounds().getHeight();
-        EXPECT_GE(view->getParentComponent()->getHeight(), wrappedHeight)
-            << "panel width " << width << ": the clip is as tall as every line the editor wraps the text to";
+        ASSERT_NE(view, nullptr);
+        EXPECT_FALSE(view->isVisible() && view->getParentComponent()->isVisible())
+            << "panel width " << width << ": no second line naming the song";
     }
 }
 

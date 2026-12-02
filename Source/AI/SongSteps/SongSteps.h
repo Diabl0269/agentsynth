@@ -64,6 +64,8 @@ struct SongPlan {
     std::vector<PlanTrack> tracks;
     int laneCount = 0;
     juce::String special;
+    // The genre the server names for the song ("Drum and bass"); empty when the plan carries none.
+    juce::String genre;
     // The lead track the server built around the melody the request carried, and that melody's name and length; empty
     // and 0 when the plan is not built around one (an older server, or none was sent).
     juce::String melodyTrack, melodyName;

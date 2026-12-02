@@ -28,7 +28,7 @@ StepResult cmdAiAnswer(const juce::var& args, Scratch&, int) {
 
 // The plan every songCard shows unless one is given: 6 sections, 5 tracks, 174 BPM in A minor.
 const char* kDefaultSongPlan =
-    R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",
+    R"({"plan":{"title":"Dark drum and bass","genre":"Drum and bass","bpm":174,"key":"A minor","special":"",
     "sections":[{"name":"Intro","bars":16,"energy":1,"chords":"Am","description":"pad"},
                 {"name":"Build","bars":16,"energy":3,"chords":"Am F","description":"rising"},
                 {"name":"Drop","bars":32,"energy":5,"chords":"Am G","description":"full"},
@@ -96,12 +96,26 @@ StepResult cmdAccountUsage(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
+// {on?: true}: the chat shows Synthy thinking (the three pulsing LED dots) as a request in flight does, or stops
+// ({on: false}); the AI panel must be showing.
+StepResult cmdAiThinking(const juce::var& args, Scratch&, int) {
+    auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
+    auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    mc->getAiChatComponent().setThinkingForTesting((bool)args.getProperty("on", true));
+    auto* o = new juce::DynamicObject();
+    o->setProperty("shown", true);
+    return StepResult::done(juce::var(o));
+}
+
 } // namespace
 
 void registerAiAnswerCommands(CommandTable& table) {
     table.add("aiAnswer", {cmdAiAnswer});
     table.add("songCard", {cmdSongCard});
     table.add("accountUsage", {cmdAccountUsage});
+    table.add("aiThinking", {cmdAiThinking});
 }
 
 } // namespace synth::testmode

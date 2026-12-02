@@ -8,6 +8,8 @@ target_sources(Tests PRIVATE
     # The AI chat title bar: layout against the message list, tooltips, keys, History list and its look in every theme.
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatTitleBarTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/UsageWidgetThemeTests.cpp
+    # The Studio glow, the finished song card and the new-chat greeting: Depth scaling, reduced motion, keys, and the card in every theme.
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/StudioGlowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Theme/ThemeSweep/ThemeSweepPopoverTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Theme/ThemeSweep/ThemeSweepConfirmBoxTests.cpp
     # Bug kind long-tooltip: every card and dialog component has a tooltip of at most 90 characters.

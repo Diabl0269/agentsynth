@@ -31,6 +31,8 @@ namespace synth {
 
 class AIChatTitleBar;
 class SpinnerDot;
+class ThinkingDots;
+class ChatEmptyState;
 
 /**
  * @class AIChatComponent
@@ -58,6 +60,14 @@ public:
 
     void resized() override;
     void paint(juce::Graphics& g) override;
+    /** Where the glow line under the title bar is drawn (a test reads the pixels there). */
+    juce::Rectangle<int> titleLineBounds() const;
+    /** The new-chat greeting (null before the panel is built), for tests. */
+    juce::Component* getEmptyStateForTesting() const;
+    bool emptyStateShownForTesting() const;
+    void pressStarterForTesting(int i);
+    /** Shows (or ends) the thinking row as a request in flight does, with no request behind it. */
+    void setThinkingForTesting(bool thinking);
     void lookAndFeelChanged() override;
     void parentHierarchyChanged() override { applyChatColours(); }
     // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children -- the message view
@@ -207,6 +217,8 @@ public:
     std::function<juce::File()> currentProjectFile;
     // The open project's name; asked after onSongBuilt, so a project that song just named reports that name.
     std::function<juce::String()> currentProjectName;
+    // The finished song card's Play button: the host plays the project from the start.
+    std::function<void()> onPlaySong;
 
     // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
     // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
@@ -381,7 +393,7 @@ private:
     juce::Label* waitingStatusLabel = nullptr;
     // The pulsing dot beside that label, inside the message list (the one in the input row stays). Same lifetime and
     // null rules as the label; waitingFade_ eases both in the first time a wait starts, and is dropped before they go.
-    SpinnerDot* waitingSpinner = nullptr;
+    ThinkingDots* waitingSpinner = nullptr;
     std::unique_ptr<synth::ui::FadeVisibility> waitingFade_;
     bool waitingRowShown_ = false;
     void dropWaitingRow();
@@ -396,7 +408,7 @@ private:
     // Tick rate for the live thinking timer — updates the status label only (not a full-panel
     // repaint). Matches the AI-thinking spinner exception in the UI perf contract.
     static constexpr int kWaitingStatusIntervalMs = 500;
-    static constexpr int kWaitingDotGutter = 16; // the dot's column left of the thinking line
+    static constexpr int kWaitingDotGutter = 36; // the dot's column left of the thinking line
 
     // Non-owning; set (once, by MainComponent) via setAccountService(). Held only so the
     // destructor can clear the two callback slots it installs on the service — see
@@ -442,6 +454,9 @@ private:
     // The title bar: New chat, History (opens the history list) and Export chat (saves the conversation as a JSON
     // file, AIChatComponentExport.cpp), wired in AIChatComponentTitleBar.cpp.
     std::unique_ptr<AIChatTitleBar> titleBar;
+    // The greeting a new chat shows while it has no message (ChatEmptyState.h); built with the panel.
+    std::unique_ptr<ChatEmptyState> emptyState;
+    std::unique_ptr<synth::ui::FadeVisibility> emptyFade_;
     // The history list while it is open; the History button stays lit for as long as it is.
     std::unique_ptr<synth::ui::PopoverSlot> historySlot_;
     // The usage card while it is open, opened from the title bar's usage widget (AIChatComponentUsage.cpp).
@@ -626,6 +641,8 @@ private:
     // details card, or the sign-in while signed out.
     void pushUsageToTitleBar();
     void usageWidgetClicked();
+    void setUpEmptyState();
+    void updateEmptyState();
     // Export is disabled, with a tooltip saying why, while the conversation has no message.
     void updateExportButton();
 
@@ -649,7 +666,7 @@ private:
     // What the song cards ask of the chat, bound to one message's index (makeSongHooks, beside MessageBubble). Each
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
-        std::function<void()> onBuild, onCancelPlan, onCancelBuild;
+        std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay;
         std::function<void(const juce::String& text)> onFollowUp;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
     };

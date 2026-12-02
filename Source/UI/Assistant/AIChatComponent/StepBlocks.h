@@ -2,6 +2,7 @@
 
 #include "AI/SongSteps/SongSteps.h"
 #include "StepIcons.h"
+#include "StudioGlow.h"
 #include "UI/Layout/UIAnimation.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -70,6 +71,8 @@ public:
     juce::Rectangle<int> blockBoundsInContent(int i) const;
     int highlightedIndexForTesting() const { return highlight_; }
     juce::Rectangle<float> highlightRectForTesting() const { return hlRect_; }
+    bool breathingForTesting() const { return pulse_.isRunning(); }
+    float breathLevelForTesting() const { return pulse_.level(); }
     juce::Viewport& viewportForTesting() { return viewport_; }
 
     void scrollToShow(const juce::Component& block);
@@ -94,6 +97,7 @@ private:
     float hlAlpha_ = 0.0f, hlAlphaFrom_ = 0.0f, hlAlphaTo_ = 0.0f;
     int shownWidth_ = 0;
     synth::ui::AnimationDriver hlAnim_;
+    synth::ui::studioglow::GlowPulse pulse_; // the running step breathes on 1.6 s while the glow is on
     juce::VBlankAnimatorUpdater vblank_{this};
 };
 
