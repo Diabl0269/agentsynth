@@ -61,6 +61,7 @@
 #include "AppUndoManager.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"

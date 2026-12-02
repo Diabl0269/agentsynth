@@ -81,6 +81,10 @@ inline bool isBlackKeyPitchClass(int pitchClass) noexcept {
     }
 }
 
+// How wide the header's velocity group (Velocity, Humanize, "Set" and the value box) is, defined in
+// PianoRollVelocity.cpp.
+int velocityGroupWidth(const juce::Component& roll);
+
 // Tolerance for the "is this cut strictly inside the note" / "does this paste still fit" beat
 // comparisons. Beats are doubles that have been through a snap multiply-divide, so an exact
 // comparison would reject a cut that IS on a grid line by a few ULPs.
