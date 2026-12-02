@@ -1,7 +1,8 @@
 # In Edit Layout, hovering a control over another group never lays one control on top of another: Detune is held over
 # Octave in the Pitch group (a full row, so the group grows by a line), and every control that moves stays clear of the
 # rest, with the groups beneath moving down to make room; the drop and the undo leave nothing overlapping either.
-# Check 1 is the hover in each theme, check 2 the drop and check 3 the undo.
+# Check 1 is the hover in each theme, check 2 the drop and check 3 the undo. The run fails unless Edit Layout opened,
+# the drop moved Detune's outline, and after the undo every control's outline stands exactly where it did before.
 #
 # What a user does: opens Edit Layout on the Oscillator (stored row layout, fixture fro1919-gap-opens.agsproj), grabs
 # Detune and holds it over Octave; Esc puts it back. The Obsidian run then drops it and undoes with Cmd+Z. Then
@@ -26,15 +27,49 @@ steps:
   - key: {keys: down, instant: "status-bar readout text"}
   - key: {keys: down, instant: "status-bar readout text"}
   - key: {keys: return, instant: "status-bar readout text"}
+  - expect: {id: "layoutOutline:detune", contains: {tooltip: "Drag to move"}, within_ms: 3000}
   - wait: {settleMs: 1500}
+  # A first drop and undo: the canvas pans up once to keep the grown card on screen and stays there, so the outline
+  # bounds remembered below stay comparable.
+  - mouseDown: {id: "layoutOutline:detune"}
+  - mouseMoveHeld: {id: "layoutOutline:octave"}
+  - mouseUp: {id: "layoutOutline:detune"}
+  - wait: {settleMs: 900}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 1200}
+  - remember: {id: "layoutOutline:waveform", field: bounds, as: waveform}
+  - remember: {id: "layoutOutline:octave", field: bounds, as: octave}
+  - remember: {id: "layoutOutline:coarse", field: bounds, as: coarse}
+  - remember: {id: "layoutOutline:fine", field: bounds, as: fine}
+  - remember: {id: "layoutOutline:glide", field: bounds, as: glide}
+  - remember: {id: "layoutOutline:unison", field: bounds, as: unison}
+  - remember: {id: "layoutOutline:detune", field: bounds, as: detune}
+  - remember: {id: "layoutOutline:blend", field: bounds, as: blend}
+  - remember: {id: "layoutOutline:width", field: bounds, as: width}
+  - remember: {id: "layoutOutline:level", field: bounds, as: level}
+  - remember: {id: "layoutOutline:pan", field: bounds, as: pan}
+  - remember: {id: "layoutOutline:poly", field: bounds, as: poly}
   - mouseDown: {id: "layoutOutline:detune"}
   - glide: {name: overlap-obsidian, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:octave"}}}
   - mark: {check: 1, name: hover-obsidian}
   - mouseUp: {id: "layoutOutline:detune", instant: "the drop lands where the hover showed; the hide tray fades"}
   - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:detune", bounds: {differsFrom: detune}, within_ms: 3000}
   - mark: {check: 2, name: dropped-obsidian}
   - key: {keys: "cmd+z", instant: "undo puts every control back; the glide is proved by the tests"}
   - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:waveform", bounds: {remembered: waveform}, within_ms: 3000}
+  - expect: {id: "layoutOutline:octave", bounds: {remembered: octave}, within_ms: 3000}
+  - expect: {id: "layoutOutline:coarse", bounds: {remembered: coarse}, within_ms: 3000}
+  - expect: {id: "layoutOutline:fine", bounds: {remembered: fine}, within_ms: 3000}
+  - expect: {id: "layoutOutline:glide", bounds: {remembered: glide}, within_ms: 3000}
+  - expect: {id: "layoutOutline:unison", bounds: {remembered: unison}, within_ms: 3000}
+  - expect: {id: "layoutOutline:detune", bounds: {remembered: detune}, within_ms: 3000}
+  - expect: {id: "layoutOutline:blend", bounds: {remembered: blend}, within_ms: 3000}
+  - expect: {id: "layoutOutline:width", bounds: {remembered: width}, within_ms: 3000}
+  - expect: {id: "layoutOutline:level", bounds: {remembered: level}, within_ms: 3000}
+  - expect: {id: "layoutOutline:pan", bounds: {remembered: pan}, within_ms: 3000}
+  - expect: {id: "layoutOutline:poly", bounds: {remembered: poly}, within_ms: 3000}
   - mark: {check: 3, name: undone-obsidian}
   - key: {keys: "cmd+,", instant: "status-bar readout text"}
   - wait: {}
