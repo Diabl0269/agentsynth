@@ -213,3 +213,23 @@ TEST(CardSegmentedSwitch, TheStripIsOneBorderedControlWithHairlineDividersInEver
         s.control.setLookAndFeel(nullptr);
     }
 }
+
+// A switch that changes the view leaves the arrows to its bar; Return picks the next segment.
+TEST(CardSegmentedSwitch, ArrowsOffLeavesArrowsAndHomeEndUnusedAndReturnCyclesTheSelection) {
+    LoneSwitch s;
+    s.control.setArrowsSelect(false);
+    for (const auto code : {juce::KeyPress::rightKey, juce::KeyPress::leftKey, juce::KeyPress::upKey,
+                            juce::KeyPress::downKey, juce::KeyPress::homeKey, juce::KeyPress::endKey})
+        EXPECT_FALSE(s.control.keyPressed(juce::KeyPress(code)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 1);
+    EXPECT_TRUE(s.picks.empty());
+
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 2);
+    EXPECT_FALSE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))) << "Space is the transport's";
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 3);
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 0) << "the last segment wraps to the first";
+    EXPECT_EQ(s.picks, (std::vector<int>{2, 3, 0}));
+}

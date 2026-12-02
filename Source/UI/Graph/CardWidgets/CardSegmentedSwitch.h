@@ -30,6 +30,11 @@ public:
     int getSelectedIndex() const noexcept { return selected_; }
     /** Out-of-range indices are ignored. */
     void setSelectedIndex(int index, juce::NotificationType notification);
+    /** Default true: arrows and Home/End move the selection. False for a switch that changes the view (a mode,
+     *  not a value): the arrows are left to the bar of controls it sits in, and Return picks the next
+     *  segment (the last wraps to the first). */
+    void setArrowsSelect(bool arrowsSelect) noexcept { arrowsSelect_ = arrowsSelect; }
+    bool getArrowsSelect() const noexcept { return arrowsSelect_; }
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
@@ -53,6 +58,7 @@ private:
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
     int labelClearLeft_ = 0;
+    bool arrowsSelect_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)
 };
