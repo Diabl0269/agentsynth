@@ -173,6 +173,7 @@ static constexpr OptionalColourKey kOptionalColourKeys[] = {
     {"hueViolet", &Colors::hueViolet},
     {"iconInk", &Colors::iconInk},
     {"iconPaper", &Colors::iconPaper},
+    {"menuNotch", &Colors::menuNotch},
     {"meterFill", &Colors::meterFill},
     {"meterMid", &Colors::meterMid},
     {"meterHigh", &Colors::meterHigh},
@@ -205,6 +206,10 @@ static bool parseOptionalPaletteColours(const juce::var& colorsVar, const Colors
             return false;
         colors.*entry.member = *v;
     }
+    // The menu notch reads against the toolbar, so a theme that names no notch colour takes its text colour (dark on a
+    // light theme, light on a dark one), never Theme.h's light default.
+    if (colorsVar.getProperty("menuNotch", {}).isVoid())
+        colors.menuNotch = colors.textPrimary;
     return true;
 }
 
@@ -542,6 +547,7 @@ juce::var ThemeLoader::themeToJson(const Theme& theme) {
         colors->setProperty("hueViolet", colourToHex(c.hueViolet));
         colors->setProperty("iconInk", colourToHex(c.iconInk));
         colors->setProperty("iconPaper", colourToHex(c.iconPaper));
+        colors->setProperty("menuNotch", colourToHex(c.menuNotch));
         colors->setProperty("meterFill", colourToHex(c.meterFill));
         colors->setProperty("meterMid", colourToHex(c.meterMid));
         colors->setProperty("meterHigh", colourToHex(c.meterHigh));
