@@ -19,7 +19,6 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Settings/AccountSettingsTab.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ThemeManager.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
