@@ -35,6 +35,9 @@ public:
     static constexpr int kLevelFieldWidth = 44;
     static constexpr int kMeterWidth = 32;
     static constexpr int kMeterToFaderGap = 2;
+    // Kept free right of the meter and its peak field (on top of kColumnInset), so neither touches the column's
+    // focus ring in any theme (Daylight's is the widest).
+    static constexpr int kMeterRingClearance = 3;
     // The pan group: the knob and its value field, one block centred in the pan row. The knob is the row less a
     // kPanRowGap above and below (so 24 px in the 28 px row); below kPanGroupMinHeight of room the group steps aside.
     static constexpr int kPanKnobSize = 24;
