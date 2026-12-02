@@ -11,6 +11,7 @@
 # the theme (Settings, Appearance) and holds Feedback over Time in each.
 record: true
 motion: true
+# The hover and nudge marks set before_s: the lit slot and badge are short fades, too few frames for a mark cut at the glide.
 save_project: FRO2425 lane move
 settings:
   themeId: obsidian
@@ -33,7 +34,7 @@ steps:
   - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
   - mouseDown: {id: "layoutOutline:feedback"}
   - glide: {name: lane-hover-obsidian, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
-  - mark: {check: 1, name: lane-hover-obsidian}
+  - mark: {check: 1, name: lane-hover-obsidian, before_s: 4}
   - mouseUp: {id: "layoutOutline:time", instant: "the drop lands where the hover showed; the hide tray fades"}
   - wait: {settleMs: 900}
   - hover: {id: window, x: 400, y: 500}
@@ -47,7 +48,7 @@ steps:
   - mark: {check: 6, name: lane-alt-right}
   - mouseDown: {id: "layoutOutline:time", mods: shift}
   - glide: {name: lane-nudge, frames: 10, do: {mouseMoveHeld: {id: "layoutOutline:time", x: 40, y: 20, mods: shift}}}
-  - mark: {check: 7, name: lane-nudge-badge}
+  - mark: {check: 7, name: lane-nudge-badge, before_s: 4}
   - mouseUp: {id: "layoutOutline:time", x: 40, y: 20, mods: shift, instant: "the nudge lands where the hover showed"}
   - wait: {settleMs: 600}
   - click: {id: "layoutOutline:time", instant: "a click focuses the control so the lane keys act on it"}
@@ -78,7 +79,7 @@ steps:
   - wait: {settleMs: 800}
   - mouseDown: {id: "layoutOutline:pingPong"}
   - glide: {name: lane-hover-neon, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
-  - mark: {check: 1, name: lane-hover-neon}
+  - mark: {check: 1, name: lane-hover-neon, before_s: 4}
   - key: {keys: escape, instant: "Esc cancels the drag; covered by a test, this scenario proves the lit slot"}
   - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
   - wait: {settleMs: 600}
@@ -92,7 +93,7 @@ steps:
   - wait: {settleMs: 800}
   - mouseDown: {id: "layoutOutline:pingPong"}
   - glide: {name: lane-hover-warm, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
-  - mark: {check: 1, name: lane-hover-warm}
+  - mark: {check: 1, name: lane-hover-warm, before_s: 4}
   - key: {keys: escape, instant: "Esc cancels the drag; covered by a test, this scenario proves the lit slot"}
   - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
   - wait: {settleMs: 600}
@@ -108,7 +109,7 @@ steps:
   - wait: {settleMs: 800}
   - mouseDown: {id: "layoutOutline:pingPong"}
   - glide: {name: lane-hover-daylight, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
-  - mark: {check: 1, name: lane-hover-daylight}
+  - mark: {check: 1, name: lane-hover-daylight, before_s: 4}
   - key: {keys: escape, instant: "Esc cancels the drag; covered by a test, this scenario proves the lit slot"}
   - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
   - wait: {settleMs: 600}
