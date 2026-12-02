@@ -460,7 +460,9 @@ TimelineValidationResult validateLane(const juce::var& laneVar, const juce::Stri
                                                   " has a non-numeric \"tension\".");
         if (tension < -kMaxLaneTension || tension > kMaxLaneTension)
             return fail(Error::MalformedRoot, "The breakpoint at beat " + juce::String(beat) + " on " + laneText +
-                                                  " has tension " + juce::String(tension) + ", outside -3 to 3.");
+                                                  " has tension " + juce::String(tension) + ", outside -" +
+                                                  juce::String(kMaxLaneTension) + " to " +
+                                                  juce::String(kMaxLaneTension) + ".");
         if (!readOptionalInt(pObj->getProperty("curve"), curve))
             return fail(Error::MalformedRoot, "The breakpoint at beat " + juce::String(beat) + " on " + laneText +
                                                   " has a non-integer \"curve\".");

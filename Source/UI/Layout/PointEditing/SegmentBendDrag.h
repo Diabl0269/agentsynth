@@ -11,18 +11,16 @@
 // could not reach the end row.) The press itself never jumps the curve: `offset_` is the gap between the pointer and
 // the curve at the press, kept for the whole drag.
 //
-// Why +-3: a tension of +-1 is x^4 / x^(1/4), which never gets close to a step, so the last stretch of the drag had
-// no curve to show. +-3 (g from 1/64 to 64) lets the curve come within a pixel of the start row or the end row.
-//
-// The two ends: at or past the start row the segment is a Hold (a step at the right point, flat at the start value), at
-// or past the end row a Jump (a step at the left point, flat at the end value). What is drawn is a function of the
-// pointer's row alone: no time blend, so a pointer standing still draws a still line. Beside each end an ease, at least
-// kStepZonePx long, takes the curve's average level (its area) to the tension limit with a speed that changes evenly
-// and stays within a few times the side's even share; the limit is reached kEndRowSlackPx + kHoldExitPx before the end
-// row (+3 and the Hold differ by 1/65 of the span on average); SegmentBendDrag.cpp. A pointer within kEndRowSlackPx of
-// a row, moving toward it, is on it. Hysteresis: once a step, the pointer must come kHoldExitPx back past that slack to
-// leave it, so a jitter on the end row keeps one shape and one bubble.
+// The two ends: at or past the start row the segment is a Hold (a step at the right point), at or past the end row a
+// Jump (a step at the left point). What is drawn is a function of the pointer's row alone, so a still pointer draws a
+// still line. Every shape is placed on one scale in drawn pixels (how far the line moves, SegmentBendDrag.cpp); beside
+// each end an ease, at least kStepZonePx long, takes the curve along that scale to the tension where it is drawn as the
+// step, kEndRowSlackPx + kHoldExitPx before the row, each pixel moving the line within a few times its even share. A
+// pointer within kEndRowSlackPx of a row, moving toward it, is on it; once a step, the pointer must come kHoldExitPx
+// back past that slack to leave it, so a jitter on the end row keeps one shape and one bubble.
 #pragma once
+
+#include <vector>
 
 namespace synth::ui {
 
@@ -64,15 +62,12 @@ struct LaneBend {
 };
 
 /** One lane bend drag: feed it the pointer's y per event; Shift scales each step by kFineBendScale. The segment runs
- *  from `startY` to `endY` pixels, pressed at beat fraction `xp` and row `pressY`. What it returns is what a release
- *  commits: the curve (tension within +-kMaxLaneTension), the hold or the jump. A flat segment (under half a pixel)
- * keeps `tension` and `was`. `topY`/`bottomY` (the lane's rows) are accepted for the caller's convenience and do not
- *  limit the drag: every row inside the lane is reachable, and rows past it keep the limit. */
+ *  from `startY` to `endY` pixels and is `widthPx` wide as drawn, pressed at beat fraction `xp` and row `pressY`. What
+ *  it returns is what a release commits: the curve, the hold or the jump. A flat segment keeps `tension` and `was`. */
 class LaneBendDrag {
 public:
     LaneBendDrag() = default;
-    LaneBendDrag(double startY, double endY, float tension, LaneBendKind was, double xp, double pressY, double topY,
-                 double bottomY);
+    LaneBendDrag(double startY, double endY, float tension, LaneBendKind was, double xp, double pressY, double widthPx);
 
     /** The state after the pointer moved to `y`. */
     LaneBend moveTo(double y, bool fine);
@@ -95,8 +90,13 @@ private:
         double b = 0.0;
     };
     double span_ = 0.0;
+    double width_ = 0.0;
+    std::vector<double> scaleT_;
+    std::vector<double> scaleV_;
+    double holdV_ = 0.0;
+    double jumpV_ = 1.0;
     double pressAlong_ = 0.0;
-    double pressArea_ = 0.5;
+    double pressScale_ = 0.5;
     double startEdge_ = 0.0;
     double endEdge_ = 0.0;
     double startAnchor_ = 0.0;
@@ -106,11 +106,16 @@ private:
     double startBlend_ = 0.0;
     double endBlend_ = 0.0;
 
+    void buildScale();
+    double scaleOf(double tension) const;
+    double tensionAt(double scale) const;
+    double followScale(double along) const;
+    double followSlope(double along) const;
     void planShape();
-    double easedArea(double along) const;
-    double correctedArea(double along) const;
-    double lineArea(double along) const;
-    double drawnArea(double along) const;
+    double easedScale(double along) const;
+    double correctedScale(double along) const;
+    double lineScale(double along) const;
+    double drawnScale(double along) const;
 };
 
 } // namespace synth::ui
