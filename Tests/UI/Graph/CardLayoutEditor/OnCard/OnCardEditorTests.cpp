@@ -3,6 +3,7 @@
 // overlay following the card a write rebuilds, and leaving the canvas when it closes.
 
 #include "../../../Accessibility/AccessibilityAudit.h"
+#include "../../../Layout/TogglePillInk.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/ModuleBase.h"
@@ -465,6 +466,9 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
                 if (syncInk.isEmpty())
                     continue;
                 ++counts.syncButtons;
+                if (auto* sync = dynamic_cast<juce::ToggleButton*>(button.widget))
+                    for (const auto& finding : synth::test::toggle_pill::sharedPillFindings(*sync))
+                        ADD_FAILURE() << context << ": lane Sync button: " << finding;
                 EXPECT_TRUE(area.contains(syncInk.expanded(kClear + 1.0f)))
                     << context << ": the outline of " << item.param->paramID << " " << area.toString()
                     << " does not hold its lane Sync button's ink " << syncInk.toString() << " with " << kClear

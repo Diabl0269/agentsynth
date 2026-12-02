@@ -721,7 +721,7 @@ class Runner:
             self._record(index, command, args, None, ok, message)
             return ok, "expect %s: %s" % (json.dumps(args), message) if not ok else ""
         if command == "remember":
-            reply = {args["as"]: app.call("getState", id=args["id"]).get(args.get("field", "value"))}
+            reply = {args["as"]: runner_expect.read_remembered(app, args)}
             self.remembered.update(reply)
         elif command == "wait":
             reply = app.call("waitForIdle", **args)

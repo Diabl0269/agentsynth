@@ -8,6 +8,7 @@
 #include "Modules/OscillatorModule.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOutline.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
@@ -366,6 +367,40 @@ juce::String crowding(const Chrome& chrome, const std::map<juce::String, Rect>& 
     return {};
 }
 
+/** A segmented row as wide as the card. The rebuild after a drop can give it another width than the preview planned
+ *  once it changed group, so after the drop (only) its outline is not compared. */
+constexpr int kWideRow = 200;
+
+/** Failure text for the first pair of drawn outlines (the dashed lines, past their cells) that overlap or touch, else
+ *  empty. A control being held (`lifted`) floats over the card, so it is left out, as is a pair that stands as far
+ *  apart as it did in `rest`: that spacing is the stored layout's own (it may have moved down whole), not a drag's. */
+juce::String outlineCollision(CardLayoutOnCardEditor& editor, const std::vector<juce::String>& keys,
+                              const std::map<juce::String, Rect>& rest, const juce::String& lifted = {},
+                              bool wideRowsExempt = false) {
+    std::vector<std::pair<juce::String, juce::Rectangle<float>>> drawn;
+    for (const auto& key : keys)
+        if (auto* outline = key != lifted ? editor.getOutlineForTest(key) : nullptr)
+            drawn.emplace_back(key, outline->getOutlineArea() + outline->getPosition().toFloat());
+    const auto wide = [&editor](const juce::String& key) {
+        return editor.getCellRectForTest(key).getWidth() >= kWideRow;
+    };
+    const auto apart = [&](const juce::String& a, const juce::String& b, bool atRest) {
+        return atRest ? rest.at(a).getPosition() - rest.at(b).getPosition()
+                      : editor.getCellRectForTest(a).getPosition() - editor.getCellRectForTest(b).getPosition();
+    };
+    for (size_t a = 0; a < drawn.size(); ++a)
+        for (size_t b = a + 1; b < drawn.size(); ++b) {
+            const auto& [first, one] = drawn[a];
+            const auto& [second, two] = drawn[b];
+            if ((wideRowsExempt && (wide(first) || wide(second))) ||
+                !one.expanded(0.25f).intersects(two.expanded(0.25f)) ||
+                apart(first, second, false) == apart(first, second, true))
+                continue;
+            return "outlines of " + first + " " + one.toString() + " and " + second + " " + two.toString();
+        }
+    return {};
+}
+
 /** Where the pointer is sent for each group: the centre of each of its cells, and just below its last row. */
 std::vector<juce::Point<int>> aimsOf(const std::vector<synth::ui::OnCardCell>& cells, int section) {
     std::vector<juce::Point<int>> aims;
@@ -453,17 +488,23 @@ void sweepCard(const juce::String& context, OnCardRig& rig, NodeID id, CardLayou
                         ++counts.steps;
                         const auto bad = collision(cellRects(editor, keys, moving.key));
                         EXPECT_EQ(bad, juce::String()) << where << " while hovering (leg " << leg << ")";
+                        EXPECT_EQ(outlineCollision(editor, keys, baseline, moving.key), juce::String())
+                            << where << " while hovering (leg " << leg << ")";
                         crowded("crowded while hovering (leg " + juce::String(leg) + ")",
                                 cellRects(editor, keys, moving.key), hoveredOver());
                     }
                     pointer.moveBy({by.x - 3 * (by.x / 3), by.y - 3 * (by.y / 3)});
                     ++counts.steps;
                     EXPECT_EQ(collision(cellRects(editor, keys, moving.key)), juce::String()) << where << " hovering";
+                    EXPECT_EQ(outlineCollision(editor, keys, baseline, moving.key), juce::String())
+                        << where << " hovering";
                     crowded("crowded hovering", cellRects(editor, keys, moving.key), hoveredOver());
                     pointer.release();
                 }
                 ++counts.drags;
                 EXPECT_EQ(collision(cellRects(editor, keys)), juce::String()) << where << " after the drop";
+                EXPECT_EQ(outlineCollision(editor, keys, baseline, {}, true), juce::String())
+                    << where << " after the drop";
                 std::map<juce::String, int> droppedInto;
                 if (const auto* now = rig.card(id)) // the drop rebuilt the card
                     for (const auto& c : synth::ui::collectCells(*now))
@@ -475,6 +516,7 @@ void sweepCard(const juce::String& context, OnCardRig& rig, NodeID id, CardLayou
                 }
                 const auto back = cellRects(editor, keys);
                 EXPECT_EQ(collision(back), juce::String()) << where << " after the undo";
+                EXPECT_EQ(outlineCollision(editor, keys, baseline), juce::String()) << where << " after the undo";
                 EXPECT_TRUE(back == baseline) << where << ": the undo returns every control";
             }
     }
