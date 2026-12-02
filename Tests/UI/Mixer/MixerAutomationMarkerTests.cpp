@@ -166,8 +166,28 @@ TEST(MixerPanValueTest, StripShowsItsPanBesideTheKnobAndFollowsIt) {
     EXPECT_EQ(text.getTextForTest(), "R 100");
 }
 
+// The number is painted bare; the unit is in the tooltip and the accessible name and value.
 TEST(MixerPanValueTest, PeakReadoutCarriesItsUnit) {
     ColumnFixture f;
     f.column.refreshMeter(0.1f);
-    EXPECT_EQ(f.column.getMeterReadoutForTest().getPaintedText(), "-inf dB") << "idle readout still reads as a level";
+    auto& readout = f.column.getMeterReadoutForTest();
+    EXPECT_EQ(readout.getPaintedText(), "-inf") << "no unit painted in the field";
+    EXPECT_TRUE(readout.getTooltip().contains("Peak -inf dB")) << readout.getTooltip();
+
+    readout.updatePeak(-12.4f);
+    EXPECT_EQ(readout.getPaintedText(), "-12.4");
+    EXPECT_TRUE(readout.getTooltip().contains("Peak -12.4 dB")) << readout.getTooltip();
+    EXPECT_TRUE(readout.getTitle().containsIgnoreCase("peak"));
+    if (auto* handler = readout.getAccessibilityHandler())
+        EXPECT_EQ(handler->getValueInterface()->getCurrentValueAsString(), "-12.4 dB");
+}
+
+TEST(MixerPanValueTest, PanValueFieldIsNotAMouseTargetAndHiddenFromScreenReaders) {
+    ColumnFixture f;
+    auto& text = f.column.getPanValueTextForTest();
+    bool onSelf = true, onChildren = true;
+    text.getInterceptsMouseClicks(onSelf, onChildren);
+    EXPECT_FALSE(onSelf);
+    EXPECT_FALSE(text.isAccessible());
+    EXPECT_TRUE(f.column.getPanSliderForTest().isAccessible()) << "the knob announces the value";
 }

@@ -1,0 +1,10 @@
+# Mixer value fields
+
+The boxed numbers of a mixer strip and Master. Covers `Source/UI/Mixer/MixerValueField.{h,cpp}`, `MixerPanValueText.h` and `MixerMeterReadout.{h,cpp}`. The column they sit in is [`docs/mixer/panel.md`](panel.md).
+
+A strip's three numbers are one small component, `MixerValueField` (`Source/UI/Mixer/MixerValueField.{h,cpp}`): a rounded 3 px box (theme `bg0` fill, `border` 1 px line) with the number centred inside it in the theme's primary text colour (10.5 px, via `readableOnStrip`). The box is the component's bounds, and `paint()` draws the text into `textBounds()` (the measured text size centred in the box), which tests read as `getTextBoundsForTest()`. It is not a mouse target and is hidden from screen readers unless it is given an accessible value.
+
+- **Pan group** (`kPanHeight` = 28 px row). The 24 px knob and the 40 x 16 `MixerPanValueText` field, 6 px apart, are one group centred in the row both ways (`mixerPanGroupBounds`). The field stays hidden from screen readers (the knob announces the value). In a short column the row shrinks last (after EQ, Sends and Inserts); the knob becomes the row less 2 px above and below, the field is at most 16 px tall, and under `kPanGroupMinHeight` of room the whole group is hidden.
+- **Readout line** (`kMeterReadoutHeight` = 18 px, directly above the fader and meter, the same in Master). Two 15 px fields, 1 px below the line's top: the fader's **level field** (44 px, `MixerFader::levelField_`, centred over the slider's width) and the **peak field** (`MixerMeterReadout`, exactly the meter's 32 px). `MixerFader`'s bounds start at the line, so the slider is 18 px longer than when its readout sat under it. Neither field paints a unit: the level's accessible value ("-3.5 dB") and the peak's tooltip and accessible value ("Peak -12.4 dB") carry it. The peak field fades its fill to the `meterClip` colour on a clip and back on reset ([meters](meters.md#the-clip-readout)).
+
+Guard: `Tests/UI/Mixer/MixerPanelComponentTests.cpp` (`MixerValueFieldTest`) (text inside and centred in every field, in all four themes, at several widths and heights; bounds and non-overlap; Master's pair).
