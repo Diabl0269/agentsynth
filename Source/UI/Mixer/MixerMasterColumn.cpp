@@ -474,6 +474,7 @@ void MixerMasterColumn::resized() {
     panLawButton_.setBounds(bottomRow);
     // The same readout line as a strip's: level field over the fader (inside fader_), peak field over the meter.
     auto faderRow = row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight + geometry.faderHeight);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterRingClearance);
     auto meterColumn = faderRow.removeFromRight(MixerSectionLayout::kMeterWidth);
     meterReadout_.setBounds(mixerReadoutFieldBounds(meterColumn.removeFromTop(MixerSectionLayout::kMeterReadoutHeight),
                                                     MixerSectionLayout::kMeterWidth));
