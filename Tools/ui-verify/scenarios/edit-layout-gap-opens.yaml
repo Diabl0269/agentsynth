@@ -6,6 +6,8 @@
 # to Neon, Warm and Daylight and does the same each time.
 record: true
 motion: true
+# The status bar's CPU readout changes on its own, so a key step can catch it changing in one frame.
+pop_check: {ignore: [statusBarStrip]}
 save_project: FRO1919 gap opens
 settings:
   themeId: obsidian
@@ -13,7 +15,7 @@ settings:
 steps:
   - copyFixture: {name: "fro1919-gap-opens.agsproj"}
   - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
-  - wait: {}
+  - wait: {settleMs: 1500}   # the loaded cards finish settling before the first watched key
   - click: {id: "card:Oscillator", x: 60, y: 10, button: right, instant: "the card menu opens"}
   - wait: {settleMs: 500}
   - key: {keys: down}
@@ -23,8 +25,10 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 800}
+  - expect: {id: "layoutOutline:detune", contains: {tooltip: "Drag to move"}, within_ms: 3000}
   - mouseDown: {id: "layoutOutline:detune"}
   - glide: {name: gap-obsidian, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:octave"}}}
+  - expect: {id: tooltipWindow, tipText: ""}
   - mark: {check: 1, name: themes-obsidian}
   - key: {keys: escape, instant: "Esc cancels the drag; covered by a test, this scenario proves the lit target"}
   - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}

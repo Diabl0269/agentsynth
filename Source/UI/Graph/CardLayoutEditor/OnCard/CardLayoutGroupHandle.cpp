@@ -135,11 +135,13 @@ void CardLayoutGroupHandle::mouseDown(const juce::MouseEvent& e) {
 }
 
 void CardLayoutGroupHandle::mouseDrag(const juce::MouseEvent& e) {
+    dragTipBlock_.set(true);
     if (onDrag)
         onDrag(e);
 }
 
 void CardLayoutGroupHandle::mouseUp(const juce::MouseEvent& e) {
+    dragTipBlock_.set(false);
     if (onRelease)
         onRelease(e);
 }
