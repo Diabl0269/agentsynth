@@ -270,11 +270,11 @@ TEST(SongStepsMelody, ThePlanReadsItsMelodyOnlyWhenTheTrackIsOneOfItsOwn) {
     EXPECT_TRUE(stray.plan.melodyTrack.isEmpty());
 }
 
-TEST(SongStepsMelody, TheMelodyLineSaysWhenAnOlderServerIgnoredTheMelodySentAndIsEmptyOtherwise) {
+TEST(SongStepsMelody, TheMelodyLineSaysWhenTheServerLeftTheMelodySentOutAndIsEmptyOtherwise) {
     PlanReply reply;
     juce::String error;
     ASSERT_TRUE(parsePlanReply(kPlanData, reply, error)) << error;
     EXPECT_EQ(planMelodyText(reply.plan, "Hum"),
-              juce::String("This server can't build around a melody yet, so the song ignores \"Hum\"."));
+              juce::String("Your melody \"Hum\" was not used: the server planned the song without it."));
     EXPECT_TRUE(planMelodyText(reply.plan, {}).isEmpty());
 }
