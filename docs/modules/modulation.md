@@ -937,7 +937,8 @@ detector time constant — so a per-sample read would buy nothing and cost a bra
 Flanger Rate and Pitch Shifter Pitch and Shift used to add their own scaling (`cv * 2.5 Hz`,
 `cv * 24 semitones`, `cv * 1000 Hz`); they follow the rule now, so a saved patch that cables an LFO
 to one of them sweeps further or less far than before and rings exactly as far as it sounds. The
-Sampler's Pitch jack still adds `cv * 24 semitones`.
+Sampler's Pitch jack follows it too (it used to add `cv * 24 semitones`), in Sample, Granular and
+Instrument modes alike.
 
 ## Smart cables, poly-bus wires and the mod matrix
 
