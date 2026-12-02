@@ -32,7 +32,7 @@ public:
     float entranceForTesting() const { return entrance_.alpha(); }
     void stepEntranceForTesting(double ms) { entrance_.stepForTest(ms); }
 
-    /** Run with the starter's text when one is pressed (click, Return or Space). */
+    /** Run with the starter's text when one is pressed (click or Return; Space stays the transport). */
     std::function<void(const juce::String& text)> onStarter;
 
     void paint(juce::Graphics& g) override;

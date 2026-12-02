@@ -370,6 +370,7 @@ that should answer Space derives from `SpaceClaimingButton<Base>` (`Layout/Space
 once and is consumed, even on a disabled button. `Tests/UI/Mixer/MixerSpaceKeyTests.cpp` walks every focusable button
 of a real mixer panel, so a new one joins the check by existing. The mixer's colour dot is its one listed exception: a
 click on a strip often lands on it, so it takes Return only and Space still plays (`docs/mixer/strip-focus.md`).
+The AI panel's usage widget and new-chat starters also take Return and click only.
 
 ## Return on a focused button
 

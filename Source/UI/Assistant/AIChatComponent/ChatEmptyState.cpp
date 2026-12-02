@@ -4,7 +4,6 @@
 #include "StudioGlow.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
-#include "UI/Layout/SpaceClaimingButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <BinaryData.h>
 
@@ -41,10 +40,11 @@ juce::Image mascotFor(float pixelScale) {
 
 } // namespace
 
-class ChatEmptyState::Starter : public synth::ui::SpaceClaimingButton<juce::Button> {
+// A plain juce::Button: Return and click press it, Space stays the transport's.
+class ChatEmptyState::Starter : public juce::Button {
 public:
     explicit Starter(const StarterSpec& spec)
-        : SpaceClaimingButton<juce::Button>(spec.text)
+        : juce::Button(spec.text)
         , kind_(spec.kind) {
         setButtonText(spec.text);
         setTitle(spec.text);

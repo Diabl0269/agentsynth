@@ -19,6 +19,12 @@ float depthScale(DepthLevel level) noexcept {
     return 1.0f;
 }
 
+namespace {
+// A card's glow is faint at Soft, so the Depth factor alone barely shows at Rich: Rich also draws the band stronger and
+// deeper, the border closer to the accent and a brighter highlight. Keyed on the level, so Soft never changes.
+bool isRich(const synth::theme::Theme& theme) { return theme.treatment.depth == DepthLevel::Rich; }
+} // namespace
+
 float themeGain(const synth::theme::Theme& theme) noexcept {
     if (theme.id == "neon")
         return 1.4f;
@@ -53,12 +59,13 @@ void paintEdgeGlow(juce::Graphics& g, juce::Rectangle<float> card, float radius,
     const float s = strength(theme);
     if (s <= 0.0f)
         return;
-    constexpr int kSteps = 9;
-    constexpr float kReach = 18.0f;
+    const int kSteps = isRich(theme) ? 14 : 9;
+    const float kReach = isRich(theme) ? 28.0f : 18.0f;
+    const float peak = isRich(theme) ? 0.20f : 0.09f;
     for (int i = 0; i < kSteps; ++i) {
         const float depth = (float)i / (float)kSteps; // 0 at the border
         const float fall = (1.0f - depth) * (1.0f - depth);
-        g.setColour(theme.colors.accent.withAlpha(juce::jmin(1.0f, 0.18f * s * fall * 0.5f)));
+        g.setColour(theme.colors.accent.withAlpha(juce::jmin(1.0f, peak * s * fall)));
         const float inset = depth * kReach;
         g.drawRoundedRectangle(card.reduced(inset), juce::jmax(1.0f, radius - inset), kReach / (float)kSteps);
     }
@@ -68,11 +75,11 @@ void paintCardEdge(juce::Graphics& g, juce::Rectangle<float> body, float radius,
     const float s = strength(theme);
     if (s <= 0.0f)
         return;
-    const auto edge = theme.colors.border.interpolatedWith(theme.colors.accent, 0.45f);
+    const auto edge = theme.colors.border.interpolatedWith(theme.colors.accent, isRich(theme) ? 1.0f : 0.45f);
     g.setColour(edge);
-    g.drawRoundedRectangle(body, radius, 1.0f);
+    g.drawRoundedRectangle(body, radius, isRich(theme) ? 2.0f : 1.0f);
     const auto white = theme.isDark ? juce::Colours::white : theme.colors.accent;
-    g.setColour(white.withAlpha(juce::jmin(1.0f, 0.06f * s)));
+    g.setColour(white.withAlpha(juce::jmin(1.0f, (isRich(theme) ? 0.14f : 0.06f) * s)));
     g.drawHorizontalLine(juce::roundToInt(body.getY()) + 1, body.getX() + radius, body.getRight() - radius);
 }
 

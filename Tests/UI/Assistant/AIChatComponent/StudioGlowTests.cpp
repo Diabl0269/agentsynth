@@ -130,6 +130,25 @@ TEST(StudioGlowStrength, ScalesWithTheDepthLevelAndEachThemesLoudness) {
     EXPECT_GT(neon, loudestOther) << "Neon is the loudest";
 }
 
+TEST(StudioGlowCard, RichGlowsWellAboveSoftInEveryTheme) {
+    ReducedMotionGuard motion(false);
+    auto session = builtGlowSession();
+    double neon = 0.0, loudestOther = 0.0;
+    for (const auto& base : synth::test::theme_sweep::sweepThemes()) {
+        auto render = [&](DepthLevel level) {
+            CardInTheme rig(themeAt(base, level), session);
+            return rig.render();
+        };
+        const auto flat = render(DepthLevel::Flat);
+        const double soft = imageDistance(render(DepthLevel::Soft), flat);
+        const double rich = imageDistance(render(DepthLevel::Rich), flat);
+        EXPECT_GE(rich, 2.0 * soft) << base.id << ": soft " << soft << ", rich " << rich;
+        auto& slot = base.id == "neon" ? neon : loudestOther;
+        slot = juce::jmax(slot, rich);
+    }
+    EXPECT_GT(neon, loudestOther) << "Neon is the loudest at Rich";
+}
+
 TEST(StudioGlowStrength, ReducedMotionTurnsTheGlowOff) {
     const auto theme = themeAt(synth::test::theme_sweep::sweepThemes().front(), DepthLevel::Rich);
     {
@@ -371,6 +390,10 @@ TEST(ChatEmptyStateTest, ANewChatGreetsAndTheStartersFillTheInputWithoutSending)
         EXPECT_FALSE(empty->starterForTesting(i).getButtonText().isEmpty());
         EXPECT_FALSE(empty->starterForTesting(i).getTooltip().isEmpty());
     }
+    for (int i = 0; i < ChatEmptyState::kStarters; ++i)
+        EXPECT_FALSE(static_cast<juce::Component&>(empty->starterForTesting(i)).keyPressed(main_popover::kSpace))
+            << "Space stays the transport";
+    EXPECT_EQ(chat.getInputFieldForTesting().getText(), juce::String());
     chat.pressStarterForTesting(0);
     EXPECT_EQ(chat.getInputFieldForTesting().getText(), empty->starterForTesting(0).getButtonText());
     EXPECT_EQ(chat.getMessageCountForTesting(), 0u) << "a starter only fills the box";
