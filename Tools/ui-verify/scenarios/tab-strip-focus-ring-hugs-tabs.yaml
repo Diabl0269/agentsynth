@@ -1,6 +1,6 @@
-# The tab strip's keyboard focus ring hugs the tabs: it is concentric with the lit tab, so the band between them is
-# even all round, in every theme (FRO2220). Another stepped-in toggle with focus (the LFO's Bipolar pill, lit) keeps the
-# same even band, since the shared button fill's corner radius changed with it.
+# The tab strip's keyboard focus ring sits inside the strip's own border and never spills past it, in every theme
+# (FRO2220, FRO2528). Another stepped-in toggle with focus (the LFO's Bipolar pill, lit) keeps the same even band, since
+# the shared button fill's corner radius changed with it.
 #
 # What a user does: opens a project with a Pluck whose card layout has three tabs (the Pluck's own card is a lane grid
 # since FRO2160) and an LFO, tabs to the tab strip and steps to the Tune tab with Right (check 3, themes-<theme>), then

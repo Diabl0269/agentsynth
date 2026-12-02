@@ -20,6 +20,7 @@ namespace {
 constexpr float kCorner = 5.0f;
 constexpr float kDot = 8.0f;
 constexpr int kInset = 6;
+constexpr int kNameBottomInset = 4; // the name's box stands this far above the tile's bottom edge
 constexpr float kNameFont = 12.0f;
 
 juce::String kindWords(const DrumKitModule& kit, int index) {
@@ -444,6 +445,27 @@ bool DrumPadGrid::pickKey(const juce::KeyPress& key) {
 
 // ---- Painting ----
 
+// The tile's top band: the colour dot at its left, the kind mark at its right.
+static juce::Rectangle<float> topBand(juce::Rectangle<int> tile) {
+    return tile.reduced(kInset).removeFromTop(10).toFloat();
+}
+
+juce::Rectangle<float> DrumPadGrid::colourDotBounds(juce::Rectangle<int> tile) {
+    const auto top = topBand(tile);
+    return {top.getX(), top.getCentreY() - kDot * 0.5f, kDot, kDot};
+}
+
+juce::Rectangle<int> DrumPadGrid::nameBounds(juce::Rectangle<int> tile) {
+    return tile.reduced(kInset, 0).removeFromBottom(kNameBottomInset + 14).removeFromTop(14);
+}
+
+// Centred in the clear band between the colour dot's bottom and the name's top, so the dot touches neither. A tile too
+// short for the band (more than 16 pads) keeps the dot on the band's middle all the same.
+float DrumPadGrid::parkedDotCentreOffsetY(int tileHeight) {
+    const juce::Rectangle<int> tile(0, 0, 1, tileHeight);
+    return (colourDotBounds(tile).getBottom() + (float)nameBounds(tile).getY()) * 0.5f;
+}
+
 void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> area) const {
     const auto& c = synth::theme::themeOf(*this).colors;
     const auto& pad = kit_.pad(index);
@@ -453,9 +475,9 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     g.setColour(c.border);
     g.drawRoundedRectangle(r, kCorner, 1.0f);
 
-    const auto top = area.reduced(kInset).removeFromTop(10).toFloat();
+    const auto top = topBand(area);
     g.setColour(drumLaneForPitch(colourPitch(pad)).colour);
-    g.fillEllipse(top.getX(), top.getCentreY() - kDot * 0.5f, kDot, kDot);
+    g.fillEllipse(colourDotBounds(area));
     g.setColour(c.accent);
     if (pad.kind == PadKind::File)
         paintWaveMark(g, top.withLeft(top.getRight() - 12.0f).reduced(0.0f, 1.0f));
@@ -464,8 +486,7 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
 
     g.setColour(c.textPrimary);
     g.setFont(synth::theme::AppLookAndFeel::uiFont(kNameFont));
-    g.drawText(pad.name, area.reduced(kInset, 0).removeFromBottom(kInset + 14).removeFromTop(14),
-               juce::Justification::centredLeft, true);
+    g.drawText(pad.name, nameBounds(area), juce::Justification::centredLeft, true);
 }
 
 // The picked pad's accent ring (sliding between pads) and, while the grid holds keyboard focus, the focus ring

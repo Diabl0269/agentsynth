@@ -49,6 +49,10 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     // `backgroundColour` is one of them (a plain TextButton); a caller that passes its own colour keeps it.
     const auto offFill = button.findColour(juce::TextButton::buttonColourId);
     const auto onFill = button.findColour(juce::TextButton::buttonOnColourId);
+    if (static_cast<bool>(button.getProperties()[kStripSegmentProperty])) {
+        ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+        return; // the strip owns the fill, the border and the ring
+    }
     const bool ownsFill = backgroundColour == (button.getToggleState() ? onFill : offFill);
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
     const juce::Colour fill = ButtonStateEase::blend(amounts, [&](bool on, bool hot, bool down) {
@@ -91,10 +95,14 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
     const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
     g.setColour(ButtonStateEase::mix(textOff, textOn, ButtonStateEase::current(button).on).withMultipliedAlpha(alpha));
 
+    g.drawFittedText(button.getButtonText(), textButtonLabelArea(button), juce::Justification::centred, 1);
+}
+
+juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button) {
     auto textArea = button.getLocalBounds().reduced(4, 0);
     textArea.removeFromLeft(static_cast<int>(button.getProperties()[kTextInsetLeftProperty]));
     textArea.removeFromRight(static_cast<int>(button.getProperties()[kTextInsetRightProperty]));
-    g.drawFittedText(button.getButtonText(), textArea, juce::Justification::centred, 1);
+    return textArea;
 }
 
 void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton& button,

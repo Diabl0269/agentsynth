@@ -131,32 +131,31 @@ bool isAccentPixel(juce::Colour pixel, juce::Colour accent) {
            std::abs(pixel.getFloatBlue() - accent.getFloatBlue()) < 0.12f;
 }
 
-// Pixels between the ring and the lit fill along a ray from the switch's top-left corner (step (1,1) for the diagonal,
-// (1,0) at mid height), as a distance in px.
-float bandAlong(const juce::Image& image, juce::Colour accent, juce::Point<int> from, juce::Point<int> step) {
-    int phase = 0; // 0: before the ring, 1: in the ring, 2: in the band, 3: in the fill
-    int band = 0;
-    for (auto p = from; image.getBounds().contains(p) && phase < 3; p += step) {
-        const bool accentHere = isAccentPixel(image.getPixelAt(p.x, p.y), accent);
-        if (phase == 0 && accentHere)
-            phase = 1;
-        else if (phase == 1 && !accentHere)
-            phase = 2;
-        if (phase == 2) {
-            if (accentHere)
-                phase = 3;
-            else
-                ++band;
+// Whether every ring pixel (the accent) lies inside the strip's border: within the outline `inset` px in, with the
+// pill radius less that inset. `ringAtCorner` reports whether any ring pixel is in the top-left corner, i.e. the ring
+// curves with the border instead of being cut off.
+bool ringStaysInside(const juce::Image& image, juce::Colour accent, float inset, float radius, bool& ringAtCorner) {
+    juce::Path inside;
+    inside.addRoundedRectangle(image.getBounds().toFloat().reduced(inset), juce::jmax(0.0f, radius - inset));
+    ringAtCorner = false;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            if (!isAccentPixel(image.getPixelAt(x, y), accent))
+                continue;
+            if (x < 6 && y < 6)
+                ringAtCorner = true;
+            if (!inside.contains((float)x + 0.5f, (float)y + 0.5f, 0.3f))
+                return false;
         }
-    }
-    return (float)band * (step.x != 0 && step.y != 0 ? 1.41421356f : 1.0f);
+    return true;
 }
 
 } // namespace
 
 // Regression test for FRO2220: the focus ring was a fixed radius 4 box while the lit tab took the look-and-feel radius,
-// so the band between them was wider at the corner than along the edge.
-TEST(CardSegmentedSwitch, TheFocusRingAndTheLitTabAreConcentricInEveryTheme) {
+// so the band between them was wider at the corner than along the edge. Regression test for FRO2528: the ring now
+// stands inside the strip's own border, the same distance in from it at the corner as along the edge.
+TEST(CardSegmentedSwitch, TheFocusRingStandsInsideTheStripBorderInEveryTheme) {
     synth::ui::setFocusRingsShownForTest(true);
     for (const auto& theme : synth::theme::builtInThemes()) {
         SCOPED_TRACE(theme.name.toStdString());
@@ -171,11 +170,46 @@ TEST(CardSegmentedSwitch, TheFocusRingAndTheLitTabAreConcentricInEveryTheme) {
             juce::Graphics g(image);
             s.control.paintEntireComponent(g, false);
         }
-        const float edge = bandAlong(image, theme.colors.accent, {0, 16}, {1, 0});
-        const float corner = bandAlong(image, theme.colors.accent, {0, 0}, {1, 1});
-        EXPECT_GT(edge, 0.0f) << "a band of surface shows between the ring and the lit tab";
-        EXPECT_NEAR(corner, edge, 2.0f) << "the band is as wide at the corner as along the edge";
+        bool ringAtCorner = false;
+        EXPECT_TRUE(ringStaysInside(image, theme.colors.accent, theme.metrics.borderWidth, theme.metrics.pillRadius,
+                                    ringAtCorner))
+            << "no ring pixel is on or outside the 1 px border";
+        EXPECT_TRUE(ringAtCorner) << "the ring turns the corner with the border";
+        EXPECT_FALSE(isAccentPixel(image.getPixelAt(0, 16), theme.colors.accent)) << "the border column is not accent";
         s.control.setLookAndFeel(nullptr);
     }
     synth::ui::setFocusRingsShownForTest(false);
+}
+
+// The strip is one bordered control: a border all round, a hairline between neighbours and none before the first.
+TEST(CardSegmentedSwitch, TheStripIsOneBorderedControlWithHairlineDividersInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel lookAndFeel;
+        lookAndFeel.applyTheme(theme);
+        LoneSwitch s;
+        s.control.setLookAndFeel(&lookAndFeel);
+        s.control.setSize(240, 32);
+        s.control.setSelectedIndex(3, juce::dontSendNotification);
+        juce::Image image(juce::Image::ARGB, 240, 32, true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            s.control.paintEntireComponent(g, false);
+        }
+        const auto border = theme.colors.border;
+        const auto near = [&](juce::Point<int> p) {
+            const auto c = image.getPixelAt(p.x, p.y);
+            return std::abs(c.getFloatRed() - border.getFloatRed()) < 0.1f &&
+                   std::abs(c.getFloatGreen() - border.getFloatGreen()) < 0.1f &&
+                   std::abs(c.getFloatBlue() - border.getFloatBlue()) < 0.1f;
+        };
+        EXPECT_TRUE(near({120, 0})) << "top border";
+        EXPECT_TRUE(near({120, 31})) << "bottom border";
+        EXPECT_TRUE(near({0, 16})) << "left border";
+        EXPECT_TRUE(near({239, 16})) << "right border";
+        for (int i = 1; i < 4; ++i)
+            EXPECT_TRUE(near({s.control.getSegment(i)->getX(), 16})) << "divider before segment " << i;
+        EXPECT_FALSE(near({s.control.getSegment(0)->getX() + 1, 16})) << "no divider before the first";
+        s.control.setLookAndFeel(nullptr);
+    }
 }

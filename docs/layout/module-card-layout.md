@@ -285,9 +285,9 @@ envelope, LFO curve and threshold components plug in unchanged.
   automatable. A knob on a tab, selected or not, never binds its CV jack
   (`ModuleComponent::getModTargetKnobAnchor`, and the size estimate's same rule): the jack stays in the
   gutter, so the jack layout is the same on every tab, while a cable dropped on the knob still lands on
-  its jack. The strip is a `CardSegmentedSwitch` (the joined-button look the Wavetable's own strip
-  had): one Tab stop, Left/Right step through the tabs and stop at the ends, Home/End jump, the accent
-  focus ring, titled "Control tabs" with a tooltip naming its keys, a group of radio buttons named after
+  its jack. The strip is a `CardSegmentedSwitch`, one bordered control (1 px `border`, `pillRadius`, hairline dividers, 13 px labels,
+  a long title cut with an ellipsis and kept clear of a parked cable's dot, the chosen tab the accent mixed 16% into the surface): one Tab stop,
+  Left/Right step through the tabs and stop at the ends, Home/End jump, the accent focus ring inside the border, titled "Control tabs" with a tooltip naming its keys, a group of radio buttons named after
   the tabs to a screen reader. The strip is created after every parameter widget, so the controls' child
   and screen-reader order stay the declaration order. The selected tab is the card's own (a rebuilt card
   opens on its first tab) and is never saved, as the Wavetable's page never was. A tab section's
