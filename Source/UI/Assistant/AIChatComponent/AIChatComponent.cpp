@@ -344,9 +344,10 @@ void AIChatComponent::attachPaneKeys() {
     paneKeys_ = std::make_unique<synth::ui::PaneKeys>(*this);
     // Up and Down follow child order, so put the children in reading order (top to bottom, then left to right): none of
     // them overlaps another, so the order they are drawn in does not show.
+    // One exception: a new chat's starters follow the message box, so Down from it reaches them and then Send.
     for (juce::Component* child : std::initializer_list<juce::Component*>{
-             &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->exportButton(), &viewport,
-             emptyState.get(), &accountRow, &upsellButton, &modelPicker, &inputField, &sendButton})
+             &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->exportButton(), &viewport, &accountRow,
+             &upsellButton, &modelPicker, &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. Sign in and a reply's Upgrade to Pro show later; their keys bubble to
@@ -376,15 +377,8 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
     // Once the text spans several lines, Up and Down move the caret between them instead.
     if (owner.inputRowHeightForText() > kInputRowMinHeight)
         return false;
-    if (key.isKeyCode(juce::KeyPress::downKey)) {
-        // A new chat's starters sit above the box, and Down is how an empty box reaches them.
-        starterAsked = owner.starterBelowInput();
-        if (auto* starter = starterAsked) {
-            starter->grabKeyboardFocus();
-            return true;
-        }
+    if (key.isKeyCode(juce::KeyPress::downKey))
         return synth::ui::stepFocusWithin(owner, +1, &owner.inputField);
-    }
     if (key.isKeyCode(juce::KeyPress::upKey))
         return synth::ui::stepFocusWithin(owner, -1, &owner.inputField);
     return false;

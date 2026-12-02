@@ -435,17 +435,17 @@ TEST(ChatEmptyStateTest, DownFromTheEmptyMessageBoxReachesTheThreeStartersInTurn
     chat.setSize(420, 700);
     auto* empty = dynamic_cast<ChatEmptyState*>(chat.getEmptyStateForTesting());
     ASSERT_NE(empty, nullptr);
+    auto& input = chat.getInputFieldForTesting();
     auto* first = &empty->starterForTesting(0);
-    EXPECT_EQ(chat.starterBelowInput(), first);
-    EXPECT_EQ(chat.getStarterAskedForTesting(), nullptr);
-    chat.pressKeyInInputForTesting(juce::KeyPress(juce::KeyPress::downKey));
-    EXPECT_EQ(chat.getStarterAskedForTesting(), first) << "Down from the empty box asks for the first starter";
-    EXPECT_EQ(synth::ui::neighbourStop(chat, first, +1), &empty->starterForTesting(1));
-    EXPECT_EQ(synth::ui::neighbourStop(chat, &empty->starterForTesting(1), +1), &empty->starterForTesting(2));
-    EXPECT_EQ(synth::ui::neighbourStop(chat, &empty->starterForTesting(1), -1), first);
-    chat.getInputFieldForTesting().setText("typed", false);
-    chat.pressKeyInInputForTesting(juce::KeyPress(juce::KeyPress::downKey));
-    EXPECT_EQ(chat.getStarterAskedForTesting(), nullptr) << "with text in the box Down keeps going to Send";
+    auto* second = &empty->starterForTesting(1);
+    auto* third = &empty->starterForTesting(2);
+    EXPECT_EQ(synth::ui::neighbourStop(chat, &input, +1), first) << "Down from the box is the first starter";
+    EXPECT_EQ(synth::ui::neighbourStop(chat, first, +1), second);
+    EXPECT_EQ(synth::ui::neighbourStop(chat, second, +1), third);
+    EXPECT_EQ(synth::ui::neighbourStop(chat, first, -1), &input) << "Up goes back to the box";
+    auto* afterStarters = synth::ui::neighbourStop(chat, third, +1);
+    ASSERT_NE(afterStarters, nullptr);
+    EXPECT_EQ(afterStarters->getComponentID(), "aiSendButton") << "Send stays reachable by arrows";
 }
 
 // A theme switch must reach text that was typed before it: dark theme's white on a light box reads as an empty box.

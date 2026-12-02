@@ -32,12 +32,6 @@ void AIChatComponent::visibilityChanged() {
         emptyState->playEntrance();
 }
 
-juce::Component* AIChatComponent::starterBelowInput() const {
-    if (!emptyStateShownForTesting() || !inputField.isEmpty())
-        return nullptr;
-    return &emptyState->starterForTesting(0);
-}
-
 juce::Component* AIChatComponent::getEmptyStateForTesting() const { return emptyState.get(); }
 
 bool AIChatComponent::emptyStateShownForTesting() const { return emptyState != nullptr && emptyState->isVisible(); }

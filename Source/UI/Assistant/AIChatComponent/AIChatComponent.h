@@ -70,9 +70,6 @@ public:
     void setThinkingForTesting(bool thinking);
     void lookAndFeelChanged() override;
     void visibilityChanged() override;
-    /** Where Down from the message box goes while a new chat shows its starters and nothing is typed; else null. */
-    juce::Component* starterBelowInput() const;
-    juce::Component* getStarterAskedForTesting() const { return inputKeys_.starterAsked; }
     void parentHierarchyChanged() override { applyChatColours(); }
     // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children -- the message view
     // and input field tile wall-to-wall against this panel's own edge, so an outline painted at the
@@ -437,7 +434,6 @@ private:
             : owner(o) {}
         bool keyPressed(const juce::KeyPress& key, juce::Component* origin) override;
         AIChatComponent& owner;
-        juce::Component* starterAsked = nullptr; // where Down last sent focus among the starters (tests read it)
     };
     InputKeys inputKeys_{*this};
     void attachPaneKeys();
