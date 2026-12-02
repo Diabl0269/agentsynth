@@ -40,9 +40,15 @@ steps:
   - wait: {settleMs: 600}
   - mark: {check: 5, name: plan-card-no-second-count}
   - accountUsage: {state: signedOut}
-  - hover: {id: aiTitleBar, x: 95, y: 19}
-  - wait: {settleMs: 600}
   - expect: {id: aiUsageWidget, showing: true}
+  - hover: {id: aiTitleBar, x: 40, y: 19}
+  - wait: {settleMs: 300}
+  - hover: {id: aiTitleBar, x: 60, y: 19}
+  - wait: {settleMs: 300}
+  - hover: {id: aiTitleBar, x: 80, y: 19}
+  - wait: {settleMs: 300}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 300}
   - mark: {check: 2, name: signed-out-pill}
   - accountUsage: {state: free, used: 30}
   - hover: {id: aiTitleBar, x: 95, y: 19}
