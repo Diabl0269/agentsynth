@@ -86,7 +86,6 @@ private:
     juce::String packsPhrase(const std::vector<juce::String>& packs) const;
     void installAll(const std::vector<juce::String>& packs);
     bool downloadBusy() const;
-    juce::String usageTail() const;
     // Shows or hides one busy dot with its fade; the dot pulses from the first frame of the fade-in to the end of the
     // fade-out.
     void setBusyDot(SpinnerDot& dot, synth::ui::FadeVisibility& fade, bool busy);

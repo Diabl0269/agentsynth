@@ -11,7 +11,6 @@
 #include "SongSession.h"
 #include "UI/Assistant/AccountRow.h"
 #include "UI/Assistant/EntitlementWatcher.h"
-#include "UI/Assistant/PlanBadge.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -32,6 +31,8 @@ namespace synth {
 
 class AIChatTitleBar;
 class SpinnerDot;
+class ThinkingDots;
+class ChatEmptyState;
 
 /**
  * @class AIChatComponent
@@ -59,7 +60,16 @@ public:
 
     void resized() override;
     void paint(juce::Graphics& g) override;
+    /** Where the glow line under the title bar is drawn (a test reads the pixels there). */
+    juce::Rectangle<int> titleLineBounds() const;
+    /** The new-chat greeting (null before the panel is built), for tests. */
+    juce::Component* getEmptyStateForTesting() const;
+    bool emptyStateShownForTesting() const;
+    void pressStarterForTesting(int i);
+    /** Shows (or ends) the thinking row as a request in flight does, with no request behind it. */
+    void setThinkingForTesting(bool thinking);
     void lookAndFeelChanged() override;
+    void visibilityChanged() override;
     void parentHierarchyChanged() override { applyChatColours(); }
     // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children -- the message view
     // and input field tile wall-to-wall against this panel's own edge, so an outline painted at the
@@ -208,6 +218,8 @@ public:
     std::function<juce::File()> currentProjectFile;
     // The open project's name; asked after onSongBuilt, so a project that song just named reports that name.
     std::function<juce::String()> currentProjectName;
+    // The finished song card's Play button: the host plays the project from the start.
+    std::function<void()> onPlaySong;
 
     // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
     // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
@@ -219,6 +231,11 @@ public:
 
     // Test mode: shows `content` as one assistant answer, read and previewed as a provider's reply would be.
     // A `tookMs` of 0 or more is the answer's time, and the conversation is saved as after a real reply.
+    /** Test mode: publishes `snapshot` as the account's state (signed out, a plan and a use count) through the account
+     *  service's test gate; false outside a test-mode launch or with no account service. */
+    bool setAccountSnapshotForTesting(const AccountSnapshot& snapshot) {
+        return accountServicePtr != nullptr && accountServicePtr->setSnapshotForTesting(snapshot);
+    }
     void showAssistantAnswerForTesting(const juce::String& content, int tookMs = -1);
     // Test mode: shows a song card as the chat would at `phase` ("plan", "building" or "built") for the plan in
     // `planDataJson` (the data of a plan reply), with `stepCount` generated steps of which `stepsDone` are finished.
@@ -377,7 +394,7 @@ private:
     juce::Label* waitingStatusLabel = nullptr;
     // The pulsing dot beside that label, inside the message list (the one in the input row stays). Same lifetime and
     // null rules as the label; waitingFade_ eases both in the first time a wait starts, and is dropped before they go.
-    SpinnerDot* waitingSpinner = nullptr;
+    ThinkingDots* waitingSpinner = nullptr;
     std::unique_ptr<synth::ui::FadeVisibility> waitingFade_;
     bool waitingRowShown_ = false;
     void dropWaitingRow();
@@ -392,7 +409,7 @@ private:
     // Tick rate for the live thinking timer — updates the status label only (not a full-panel
     // repaint). Matches the AI-thinking spinner exception in the UI perf contract.
     static constexpr int kWaitingStatusIntervalMs = 500;
-    static constexpr int kWaitingDotGutter = 16; // the dot's column left of the thinking line
+    static constexpr int kWaitingDotGutter = 36; // the dot's column left of the thinking line
 
     // Non-owning; set (once, by MainComponent) via setAccountService(). Held only so the
     // destructor can clear the two callback slots it installs on the service — see
@@ -401,7 +418,6 @@ private:
     AccountService::ListenerId stateListenerId = 0;
     AccountService::ListenerId tokenListenerId = 0;
     AccountRow accountRow;
-    PlanBadge planBadge;
 
     // Handle for the request currently in flight, so cancelRequest() can tell the provider to
     // actually abandon it. Default (value 0) whenever nothing is outstanding — cleared by the
@@ -439,18 +455,24 @@ private:
     // The title bar: New chat, History (opens the history list) and Export chat (saves the conversation as a JSON
     // file, AIChatComponentExport.cpp), wired in AIChatComponentTitleBar.cpp.
     std::unique_ptr<AIChatTitleBar> titleBar;
+    // The greeting a new chat shows while it has no message (ChatEmptyState.h); built with the panel.
+    std::unique_ptr<ChatEmptyState> emptyState;
+    std::unique_ptr<synth::ui::FadeVisibility> emptyFade_;
+    std::unique_ptr<synth::ui::FadeVisibility> listFade_; // the message list, held back while the greeting leaves
     // The history list while it is open; the History button stays lit for as long as it is.
     std::unique_ptr<synth::ui::PopoverSlot> historySlot_;
+    // The usage card while it is open, opened from the title bar's usage widget (AIChatComponentUsage.cpp).
+    std::unique_ptr<synth::ui::PopoverSlot> usageSlot_;
     juce::ComboBox modelPicker;
 
     // Privacy disclosure: visible only while the active provider is hosted (RemoteProvider).
-    // Zero-height/invisible otherwise, same contract as accountRow/planBadge below it in the
+    // Zero-height/invisible otherwise, same contract as accountRow below it in the
     // bottom-chrome stack — see updateHostedModeNotice() and resized().
     juce::Label hostedModeNotice;
 
     // Upsell strip: an "Upgrade to Pro" button, shown whenever !isProPlan(snapshot) —
     // including with NO AccountService attached at all, which deliberately diverges from
-    // accountRow/planBadge/hostedModeNotice's "invisible until a service says otherwise"
+    // accountRow/hostedModeNotice's "invisible until a service says otherwise"
     // convention: those default to invisible because they have nothing true to say yet, but "not
     // Pro" is already true before any AccountService is ever attached (every caller starts on the
     // free tier, signed out). The explanatory text ("Your history is saved on this computer only.
@@ -617,6 +639,12 @@ private:
     bool writeChatExport(const juce::File& file) const;
     void exportChatClicked();
     void setUpTitleBar();
+    // The usage widget in the title bar: shows the account's UsageSummary (AIChatComponentUsage.cpp); a press opens the
+    // details card, or the sign-in while signed out.
+    void pushUsageToTitleBar();
+    void usageWidgetClicked();
+    void setUpEmptyState();
+    void updateEmptyState();
     // Export is disabled, with a tooltip saying why, while the conversation has no message.
     void updateExportButton();
 
@@ -640,7 +668,7 @@ private:
     // What the song cards ask of the chat, bound to one message's index (makeSongHooks, beside MessageBubble). Each
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
-        std::function<void()> onBuild, onCancelPlan, onCancelBuild;
+        std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay;
         std::function<void(const juce::String& text)> onFollowUp;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
     };
@@ -651,10 +679,9 @@ private:
     // The input's hint: the usual one, or an invitation to follow up while the latest message is a built song.
     juce::String inputHint() const;
     void refreshInputHint();
-    void refreshUsesLeft(SongSession& session) const;
-    // The account changed (the state listener): ready plan cards re-read the use count, and on a sign-in or sign-out
-    // their failure notices go, so the same card can be tried again. A signed-out song request waiting for a sign-in
-    // starts once the account is signed in.
+    // The account changed (the state listener): on a sign-in or sign-out ready plan cards' failure notices go, so the
+    // same card can be tried again. A signed-out song request waiting for a sign-in starts once the account is signed
+    // in.
     void accountChanged();
     // A song request typed while signed out on a hosted provider: asks to sign in instead of calling the backend, and
     // keeps the request.

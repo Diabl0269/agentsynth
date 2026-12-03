@@ -185,7 +185,7 @@ public:
         // "we do not use your prompts to
         // train AI models" promise in the privacy policy this deliberately doesn't touch).
         // Disabled + "sign in required" tooltip when signed out, same gating precedent as
-        // AccountRow/PlanBadge reading AccountService's published state.
+        // AccountRow reading AccountService's published state.
         addAndMakeVisible(promptLearningToggle);
         promptLearningToggle.setButtonText(
             juce::String::fromUTF8("Help improve AgentSynth - share my hosted-mode prompts for product learning"));

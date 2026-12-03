@@ -1,11 +1,14 @@
 #pragma once
 
 #include "SongCardBase.h"
+#include "SongCardSummary.h"
 #include "SongCardThumbs.h"
 #include "SongFollowUps.h"
+#include "SongPlayButton.h"
 #include "SongSession.h"
 #include "StepBlocks.h"
 #include "StepIcons.h"
+#include "StudioGlow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FoldSectionHeader.h"
 #include "UI/Layout/StopButton.h"
@@ -25,6 +28,8 @@ class BuildStepsCard : public SongCardBase {
 public:
     struct Actions {
         std::function<void()> onCancel;
+        // Play was pressed on the finished song: the host plays the project from the start.
+        std::function<void()> onPlay;
         std::function<void(bool open)> onListToggled;
         // A thumbs pick (1 up, 2 down, 0 none) or a sent comment on the built song.
         std::function<void(int rating, const juce::String& comment)> onRate;
@@ -40,8 +45,17 @@ public:
     // Seconds shown in the header; the chat ticks it while a build runs.
     void setElapsedMs(juce::uint32 ms);
 
+    bool isBuilt() const { return session.phase == SongSession::Phase::built; }
+
     // Test hooks.
+    SongPlayButton& playButtonForTesting() { return playButton; }
+    SongCardSummary& summaryForTesting() { return summary; }
+    bool nameLedShownForTesting() const { return nameLedShown(); }
+    bool nowRowBreathingForTesting() const { return nowPulse.isRunning(); }
+    juce::Rectangle<int> nameBoundsForTesting() const { return titleLabel.getBounds(); }
+    juce::Rectangle<int> nameLedBoundsForTesting() const { return ledBounds; }
     juce::String titleText() const { return titleLabel.getText(); }
+    juce::Colour titleColourForTesting() const { return titleLabel.findColour(juce::Label::textColourId); }
     juce::String metaText() const { return metaLabel.getText(); }
     juce::String nowText() const;
     juce::String progressText() const;
@@ -73,12 +87,15 @@ private:
     void setListOpen(bool open, bool animate);
     float heightReveal() const;
     juce::String stateLine() const;
+    bool nameLedShown() const { return isBuilt(); }
+    int layoutBuiltHeader(int inner, bool apply);
     void syncBlocks();
     void setDetailsOpen(bool open, bool animate);
     void setRating(int rating);
     void notifyRate();
     void styleFeedbackControls();
     void parentHierarchyChanged() override;
+    void lookAndFeelChanged() override;
     int feedbackHeight(int inner) const;
     std::vector<juce::Rectangle<int>> followUpPlaces(int inner) const;
     int followUpsHeight(int inner) const;
@@ -92,7 +109,10 @@ private:
     synth::ui::FoldSectionHeader stepsFold{"Steps"};
     synth::ui::StopButton cancelButton{"Cancel"};
     float progressShown = 0.0f;
-    juce::Rectangle<int> barBounds;
+    juce::Rectangle<int> barBounds, ledBounds, nowRowBounds;
+    SongPlayButton playButton;
+    SongCardSummary summary;
+    synth::ui::studioglow::GlowPulse nowPulse;
 
     // The Steps fold's openness in milliseconds along its own timeline: the box grows and fades in over it, and plays
     // it backwards to close.

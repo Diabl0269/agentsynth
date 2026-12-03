@@ -124,6 +124,16 @@ bool AccountService::signInAsTestAccount() {
     return true;
 }
 
+bool AccountService::setSnapshotForTesting(const AccountSnapshot& snapshot) {
+    const auto* keychain = dynamic_cast<const KeychainTokenStore*>(tokenStore.get());
+    const bool memoryOnly = dynamic_cast<const InMemoryTokenStore*>(tokenStore.get()) != nullptr ||
+                            (keychain != nullptr && keychain->isMemoryOnly());
+    if (!gTestAccountAllowed.load() || !memoryOnly)
+        return false;
+    publishSnapshot(snapshot);
+    return true;
+}
+
 void AccountService::beginSignIn() { startJob(PendingJob::Kind::deviceSignIn); }
 
 void AccountService::cancelSignIn() {
@@ -446,6 +456,7 @@ void AccountService::runRefreshEntitlementFlow(const juce::String& accessTokenFo
     s.entitlementKnown = true;
     s.periodEndIso = entitlement.periodEndIso;
     s.cancelAtPeriodEnd = entitlement.cancelAtPeriodEnd;
+    s.usagePeriodStartIso = entitlement.usagePeriodStartIso;
     publishSnapshot(s);
 }
 
@@ -533,6 +544,7 @@ void AccountService::completeSignIn(const juce::String& newAccessToken, const ju
     int requestsUsed = 0;
     bool entitlementKnown = false;
     juce::String periodEndIso;
+    juce::String usagePeriodStartIso;
     bool cancelAtPeriodEnd = false;
     const auto entitlement = authClient.fetchEntitlement(newAccessToken, cancelRequested);
     if (entitlement.ok) {
@@ -541,6 +553,7 @@ void AccountService::completeSignIn(const juce::String& newAccessToken, const ju
         requestsUsed = entitlement.requestsUsed;
         entitlementKnown = true;
         periodEndIso = entitlement.periodEndIso;
+        usagePeriodStartIso = entitlement.usagePeriodStartIso;
         cancelAtPeriodEnd = entitlement.cancelAtPeriodEnd;
     } else {
         juce::Logger::writeToLog("AccountService: fetchEntitlement after sign-in failed (non-fatal): " +
@@ -557,6 +570,7 @@ void AccountService::completeSignIn(const juce::String& newAccessToken, const ju
     s.requestsUsed = requestsUsed;
     s.entitlementKnown = entitlementKnown;
     s.periodEndIso = periodEndIso;
+    s.usagePeriodStartIso = usagePeriodStartIso;
     s.cancelAtPeriodEnd = cancelAtPeriodEnd;
     publishSnapshot(s);
 

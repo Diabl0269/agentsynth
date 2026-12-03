@@ -30,7 +30,7 @@ reads the response's `x-conversation-id` header (the same `result.headers` looku
 when non-empty. It has no notion of plans and never decides on its own whether to send one.
 
 `AIChatComponent` is the one plan-aware call site (`Source/AI/AccountService.h`'s free function
-`isProPlan(const AccountSnapshot&)`, also used by `PlanBadge`): right before every
+`isProPlan(const AccountSnapshot&)`, also used by the usage widget's plan reading): right before every
 `aiService.sendMessage(...)` call in `sendButtonClicked()` it clears the conversation id
 (`aiService.setConversationId({})`) whenever the attached `AccountService` is absent or its snapshot
 is not Pro. **Why, given the server already enforces it:** this is defence in depth covering a
@@ -195,7 +195,7 @@ makes a name, and nothing here changes the server.
 - **Upsell strip** (`upsellButton`): a single "Upgrade to Pro" button, using the same `urlOpener` and
   `kUpgradeUrl` mechanism as the quota-error bubble's button but as a persistent strip rather than a
   per-message one. Shown whenever `!isProPlan(snapshot)`, **including with no `AccountService`
-  attached at all**. **Why that diverges** from `accountRow`/`planBadge`/`hostedModeNotice`'s
+  attached at all**. **Why that diverges** from `accountRow`/`hostedModeNotice`'s
   invisible-until-a-service-says-otherwise convention: those default to invisible because they have
   nothing true to say yet, whereas "not Pro" is already true before any `AccountService` exists —
   every caller starts on the free tier, signed out. The explanatory copy ("Your history is saved
