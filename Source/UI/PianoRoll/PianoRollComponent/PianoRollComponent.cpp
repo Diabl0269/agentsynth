@@ -64,6 +64,7 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include <algorithm>
 #include <cmath>
@@ -100,6 +101,12 @@ PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     : viewState_(viewState)
     , autoScrollTimer_(std::make_unique<EdgeScrollTimer>(*this, kEdgeAutoScrollMaxRowsPerSec, 0.0)) {
     autoScrollTimer_->onTick = [this] { autoScrollTick(); };
+    // A held note drag reads Option from the live key state every display frame: with the pointer still, the OS does
+    // not always deliver the change to modifierKeysChanged(), and the copy/move flip must not wait for a move.
+    autoScrollTimer_->onDragFrame = [this] {
+        if (dragMode_ == DragMode::Move)
+            setCopyDrag(currentModifiers().isAltDown());
+    };
     tabWalk_ = std::make_unique<EditorTabWalk>(*this); // first: initHeaderChips and focusLost use it
     setComponentID("pianoRollComponent");
     addTestModeProbe();
