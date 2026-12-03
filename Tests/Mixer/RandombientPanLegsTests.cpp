@@ -160,6 +160,11 @@ private:
 
 using Powers = std::vector<double>; // mean square per channel
 
+/** The hand-built fixture (EQ 23 bypassed, an extra EQ 88 with its bands off) and a copy of the user's own saved
+ * Randombient project (EQ 23 active: +10.7 dB at 258 Hz, no EQ 88). */
+constexpr const char* kHandBuilt = "randombient-saw.agsproj";
+constexpr const char* kRealProject = "randombient-real.agsproj";
+
 struct Rig {
     juce::File bundle = synth::test::uniqueTempPath("randombient", ".agsproj");
     std::unique_ptr<MainComponent> mc;
@@ -170,8 +175,10 @@ struct Rig {
     std::map<int, std::vector<Bands>>
         bands; // band spectrum per channel of the last play() / playAveraged(); 0 = master
 
-    Rig() {
-        const juce::File src(juce::String(TESTS_ROOT_DIR) + "/fixtures/randombient-saw.agsproj");
+    size_t expectedProbes = 0; // chain nodes the fixture holds
+
+    explicit Rig(const char* fixture = kHandBuilt) {
+        const juce::File src(juce::String(TESTS_ROOT_DIR) + "/fixtures/" + fixture);
         if (!src.copyDirectoryTo(bundle))
             return;
         mc = std::make_unique<MainComponent>(std::make_unique<synth::test::SavedProjectFixtureProvider>());
@@ -185,6 +192,7 @@ struct Rig {
         auto& g = graph();
         for (auto& [id, uuid] : kChain)
             idByUuid[uuid] = id;
+        expectedProbes = juce::String(fixture) == kRealProject ? kChain.size() - 1 : kChain.size();
         std::vector<std::pair<Node::Ptr, int>> targets; // collected first: addNode invalidates getNodes() iteration
         for (auto* n : g.getNodes()) {
             const auto uuid = synth::AIStateMapper::ensureNodeUuid(n);
@@ -391,6 +399,9 @@ std::string describeBands(const std::vector<Bands>& bs, const Powers& p) {
     return s;
 }
 
+/** Every test runs on the hand-built fixture and on the copy of the user's saved project. */
+class RandombientPanLegs : public ::testing::TestWithParam<const char*> {};
+
 double leg(const std::map<int, Powers>& m, int node, int ch) {
     auto it = m.find(node);
     return it != m.end() && (size_t)ch < it->second.size() ? it->second[(size_t)ch] : 0.0;
@@ -400,15 +411,15 @@ constexpr int kR = ChannelStripModule::kRightBase;
 
 // Diagnostic: logs the repaired cables and the per-channel dB at every node, for unison width 1 and 0 and strip pan
 // -1/0/+1.
-TEST(RandombientPanLegs, LogsEdgesAndPerLegLevelsAtEveryNode) {
-    Rig rig;
+TEST_P(RandombientPanLegs, LogsEdgesAndPerLegLevelsAtEveryNode) {
+    Rig rig(GetParam());
     ASSERT_NE(rig.mc, nullptr);
     ASSERT_NE(rig.trackIn, nullptr);
-    if (rig.probes.size() != kChain.size())
+    if (rig.probes.size() != rig.expectedProbes)
         for (auto* n : rig.graph().getNodes())
             std::printf("  node %d '%s' uuid %s\n", (int)n->nodeID.uid, n->getProcessor()->getName().toRawUTF8(),
                         synth::AIStateMapper::ensureNodeUuid(n).toRawUTF8());
-    ASSERT_EQ(rig.probes.size(), kChain.size());
+    ASSERT_EQ(rig.probes.size(), rig.expectedProbes);
 
     std::printf("[edges after load, project ids]\n");
     for (const auto& e : rig.edges())
@@ -430,6 +441,8 @@ TEST(RandombientPanLegs, LogsEdgesAndPerLegLevelsAtEveryNode) {
                                                                                  {25, "Strip"},
                                                                                  {88, "EQ88"},
                                                                                  {27, "MacroOut"}}) {
+                    if (m.count(id) == 0)
+                        continue;
                     std::printf("  %-8s(%2d):%s\n", name, id, describe(m.at(id)).c_str());
                     std::printf("%s", describeBands(rig.bands.at(id), m.at(id)).c_str());
                 }
@@ -440,10 +453,10 @@ TEST(RandombientPanLegs, LogsEdgesAndPerLegLevelsAtEveryNode) {
 
 // Guard shape: the strip's output legs at pan -1 and +1 mirror each other (Left@-1 vs Right@+1) within 1.5 dB, at every
 // node after the strip and at the master, for unison width 1.0 (the project's own setting).
-TEST(RandombientPanLegs, HardLeftAndHardRightPanMirrorEachOther) {
-    Rig rig;
+TEST_P(RandombientPanLegs, HardLeftAndHardRightPanMirrorEachOther) {
+    Rig rig(GetParam());
     ASSERT_NE(rig.mc, nullptr);
-    ASSERT_EQ(rig.probes.size(), kChain.size());
+    ASSERT_EQ(rig.probes.size(), rig.expectedProbes);
     ASSERT_TRUE(rig.setParam(18, "width", 1.0f));
     ASSERT_TRUE(rig.setParam(25, "pan", -1.0f));
     const auto left = rig.playAveraged(4);
@@ -452,7 +465,8 @@ TEST(RandombientPanLegs, HardLeftAndHardRightPanMirrorEachOther) {
     const auto within = [](double a, double b) { return std::abs(db(a) - db(b)) <= 1.5; };
     EXPECT_TRUE(within(leg(left, 25, 0), leg(right, 25, kR)))
         << "strip: Left@-1 " << db(leg(left, 25, 0)) << " dB vs Right@+1 " << db(leg(right, 25, kR));
-    EXPECT_TRUE(within(leg(left, 88, 0), leg(right, 88, 1))) << "EQ 88";
+    if (left.count(88) > 0)
+        EXPECT_TRUE(within(leg(left, 88, 0), leg(right, 88, 1))) << "EQ 88";
     EXPECT_TRUE(within(leg(left, 27, 0), leg(right, 27, 1))) << "Macro Out";
     EXPECT_TRUE(within(left.at(0)[0], right.at(0)[1]))
         << "master: L@-1 " << db(left.at(0)[0]) << " dB vs R@+1 " << db(right.at(0)[1]);
@@ -497,10 +511,10 @@ double meanPitchCents(const std::vector<float>& leg, size_t holdEnd, double root
 
 // Guard: the mirrored pans give the same spectrum on their leg at every node, each band within 1.5 dB wherever the band
 // is within 60 dB of the leg's loudest band (below that it is the numeric floor, -100 dB and under).
-TEST(RandombientPanLegs, HardLeftAndHardRightPanHaveTheSameBandSpectrumAtEveryNode) {
-    Rig rig;
+TEST_P(RandombientPanLegs, HardLeftAndHardRightPanHaveTheSameBandSpectrumAtEveryNode) {
+    Rig rig(GetParam());
     ASSERT_NE(rig.mc, nullptr);
-    ASSERT_EQ(rig.probes.size(), kChain.size());
+    ASSERT_EQ(rig.probes.size(), rig.expectedProbes);
     ASSERT_TRUE(rig.setParam(18, "width", 1.0f));
     ASSERT_TRUE(rig.setParam(25, "pan", -1.0f));
     rig.playAveraged(4);
@@ -509,6 +523,8 @@ TEST(RandombientPanLegs, HardLeftAndHardRightPanHaveTheSameBandSpectrumAtEveryNo
     rig.playAveraged(4);
     const auto right = rig.bands;
     for (const auto& [node, lch, rch] : kLegs) {
+        if (left.count(node) == 0)
+            continue; // a chain node this project lacks
         // Upstream of the strip both legs exist at either pan; downstream only the panned-to leg does.
         const auto l = bandsOf(left, node, lch), r = bandsOf(right, node, rch);
         const double loudest =
@@ -527,8 +543,8 @@ TEST(RandombientPanLegs, HardLeftAndHardRightPanHaveTheSameBandSpectrumAtEveryNo
 // measures the power-weighted pitch of a held C4 on each leg. An LFO moves the Oscillator's pitch, so the legs are
 // compared in the same render, at strip pan 0, where the balance passes both legs as they are (the guards above show
 // pan -1 and +1 then give each leg alone, mirrored in level and spectrum).
-TEST(RandombientPanLegs, BothLegsSitAtTheSamePitch) {
-    Rig rig;
+TEST_P(RandombientPanLegs, BothLegsSitAtTheSamePitch) {
+    Rig rig(GetParam());
     ASSERT_NE(rig.mc, nullptr);
     const double rootHz = 440.0 * std::pow(2.0, (60 - 69) / 12.0);
     const double hold = 3.0;
@@ -592,10 +608,14 @@ void writeLeftThenRight(Rig& rig, const juce::File& wav, const char* label,
 }
 } // namespace
 
+INSTANTIATE_TEST_SUITE_P(Saved, RandombientPanLegs, ::testing::Values(kHandBuilt, kRealProject),
+                         [](const auto& info) { return std::string(info.param) == kHandBuilt ? "HandBuilt" : "Real"; });
+
 // Proof clip: the master at strip pan -1 then +1, once as loaded (repair on) and once with the repair undone.
 // Runs only with AGENTSYNTH_PROOF_DIR set; writes pan-left-then-right.wav (the chord), pan-left-then-right-c4.wav (one
-// held C4, the pitch guard's note) and pan-left-then-right-before-fix.wav.
-TEST(RandombientPanLegs, RendersHardLeftThenHardRightClip) {
+// held C4, the pitch guard's note), pan-left-then-right-before-fix.wav, and the chord and C4 from the copy of the
+// user's own project (real-pan-left-then-right*.wav).
+TEST(RandombientPanProof, RendersHardLeftThenHardRightClip) {
     const auto dir = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_PROOF_DIR", {});
     if (dir.isEmpty())
         GTEST_SKIP() << "AGENTSYNTH_PROOF_DIR not set";
@@ -604,17 +624,111 @@ TEST(RandombientPanLegs, RendersHardLeftThenHardRightClip) {
     {
         Rig rig;
         ASSERT_NE(rig.mc, nullptr);
-        ASSERT_EQ(rig.probes.size(), kChain.size());
+        ASSERT_EQ(rig.probes.size(), rig.expectedProbes);
         writeLeftThenRight(rig, out.getChildFile("pan-left-then-right.wav"), "after-fix");
         writeLeftThenRight(rig, out.getChildFile("pan-left-then-right-c4.wav"), "c4", {60});
     }
     {
+        Rig rig(kRealProject); // the user's own saved project
+        ASSERT_NE(rig.mc, nullptr);
+        writeLeftThenRight(rig, out.getChildFile("real-pan-left-then-right.wav"), "real");
+        writeLeftThenRight(rig, out.getChildFile("real-pan-left-then-right-c4.wav"), "real-c4", {60});
+    }
+    {
         Rig rig;
         ASSERT_NE(rig.mc, nullptr);
-        ASSERT_EQ(rig.probes.size(), kChain.size());
+        ASSERT_EQ(rig.probes.size(), rig.expectedProbes);
         const int removed = rig.removeRightVoiceCables();
         std::printf("[before-fix] removed %d right-leg voice cables\n", removed);
         ASSERT_EQ(removed, 7);
         writeLeftThenRight(rig, out.getChildFile("pan-left-then-right-before-fix.wav"), "before-fix");
+    }
+}
+
+namespace {
+/** Power spectrum (Hann, the last 2^16 samples before `holdEnd`) of one leg. */
+struct Spectrum {
+    std::vector<double> power;
+    double binHz = 0.0;
+};
+Spectrum spectrumOf(const std::vector<float>& leg, size_t holdEnd) {
+    constexpr int order = 16, size = 1 << order;
+    juce::dsp::FFT fft(order);
+    std::vector<float> buf((size_t)size * 2, 0.0f);
+    for (int i = 0; i < size; ++i)
+        buf[(size_t)i] = leg[holdEnd - (size_t)size + (size_t)i] *
+                         (0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * i / size));
+    fft.performFrequencyOnlyForwardTransform(buf.data());
+    Spectrum out{{}, synth::test::kFakeDeviceSampleRate / size};
+    for (int k = 0; k < size / 2; ++k)
+        out.power.push_back((double)buf[(size_t)k] * buf[(size_t)k]);
+    return out;
+}
+double centsOf(const Spectrum& s, size_t bin, double refHz) { return 1200.0 * std::log2(bin * s.binHz / refHz); }
+/** Power of `s` from `lo` to `hi` cents of `refHz`. */
+double powerBetween(const Spectrum& s, double refHz, double lo, double hi) {
+    double sum = 0.0;
+    for (size_t k = 1; k < s.power.size(); ++k)
+        if (const double c = centsOf(s, k, refHz); c >= lo && c <= hi)
+            sum += s.power[k];
+    return sum;
+}
+/** Power-weighted centre, in cents of `refHz`, of both legs within 150 cents of `around`. */
+double centreCents(const Spectrum& l, const Spectrum& r, double refHz, double around) {
+    double sum = 0.0, weight = 0.0;
+    for (size_t k = 1; k < l.power.size(); ++k)
+        if (const double c = centsOf(l, k, refHz); std::abs(c - around) <= 150.0) {
+            sum += (l.power[k] + r.power[k]) * c;
+            weight += l.power[k] + r.power[k];
+        }
+    return weight > 0.0 ? sum / weight : around;
+}
+/** Per leg, dB of the power a semitone above the chord's notes (80-120 cents above each note's centre) over the power
+ * a semitone below: where the stack's outermost voices sit. A leg that holds the sharp outer voices tilts up. */
+std::array<double, 2> outerTilt(const std::array<std::vector<float>, 2>& legs, size_t holdEnd,
+                                const std::vector<int>& chord) {
+    const auto l = spectrumOf(legs[0], holdEnd), r = spectrumOf(legs[1], holdEnd);
+    std::array<double, 2> above{}, below{};
+    for (int note : chord) {
+        const double hz = 440.0 * std::pow(2.0, (note - 69) / 12.0);
+        const double centre = centreCents(l, r, hz, centreCents(l, r, hz, 0.0));
+        above[0] += powerBetween(l, hz, centre + 80.0, centre + 120.0);
+        above[1] += powerBetween(r, hz, centre + 80.0, centre + 120.0);
+        below[0] += powerBetween(l, hz, centre - 120.0, centre - 80.0);
+        below[1] += powerBetween(r, hz, centre - 120.0, centre - 80.0);
+    }
+    return {db(above[0]) - db(below[0]), db(above[1]) - db(below[1])};
+}
+} // namespace
+
+// Measure: how far each leg leans sharp. A wide unison stack's legs are mirror images: at Unison 7 the left leg holds
+// the sharpest voice (+100 cents here) and the right the flattest, so the legs' mean pitch, level and band spectrum
+// match while the left sounds brighter. On the user's project the active EQ (+10.7 dB at 258 Hz) boosts the voices a
+// semitone above B3 and C4 more than those below, which makes the lean louder. Measured per leg as the power a
+// semitone above the held note over the power a semitone below. Width 0 is the control: the legs are then identical.
+// The Width 1 assertion records the lean as it stands; a layout that removes it flips that assertion.
+TEST_P(RandombientPanLegs, MeasuresWhichWayEachLegLeans) {
+    Rig rig(GetParam());
+    ASSERT_NE(rig.mc, nullptr);
+    const double hold = 3.0;
+    const size_t holdEnd = (size_t)(hold * synth::test::kFakeDeviceSampleRate);
+    for (const float width : {1.0f, 0.0f}) {
+        ASSERT_TRUE(rig.setParam(18, "width", width));
+        for (const std::vector<int> notes : {std::vector<int>{60}, std::vector<int>{48, 52, 55, 59}}) {
+            double gap = 0.0;
+            const int takes = 4;
+            for (int take = 0; take < takes; ++take) {
+                const auto tilt = outerTilt(rig.renderMaster(0.0f, hold, notes), holdEnd, notes);
+                std::printf("width %.0f, %zu note(s), take %d: tilt left %+.1f dB, right %+.1f dB\n", width,
+                            notes.size(), take, tilt[0], tilt[1]);
+                gap += (tilt[0] - tilt[1]) / takes;
+            }
+            if (width == 0.0f)
+                EXPECT_LE(std::abs(gap), 0.5)
+                    << notes.size() << " note(s): identical legs measured " << gap << " dB apart";
+            else if (notes.size() == 1)
+                EXPECT_GT(gap, 6.0) << "a held note's left leg no longer leans sharp (" << gap
+                                    << " dB): if the layout changed on purpose, assert the legs match here";
+        }
     }
 }

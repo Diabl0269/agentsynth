@@ -190,15 +190,28 @@ TEST(BuildStepsCard, ASkippedStepIsMarkedAndTheFinishedCardBecomesTheResult) {
     EXPECT_EQ(card.nowIcon().getState(), StepIconState::done);
 }
 
-TEST(BuildStepsCard, ACancelledOrFailedBuildSaysSoAndThatTheUsesCameBack) {
+// Cancel consumes the usage, so the tooltip before the click and the line after it say the same.
+TEST(BuildStepsCard, ACancelledOrFailedBuildSaysSoAndTheCancelTooltipAndTheLineAfterItAgree) {
     auto session = makeSession();
     startBuild(session);
+    BuildStepsCard building(session, {});
+    auto* tip = dynamic_cast<juce::TooltipClient*>(&building.cancelButtonForTesting());
+    ASSERT_NE(tip, nullptr);
+    EXPECT_EQ(tip->getTooltip(), juce::String("Stop building; the uses are not returned"));
+
     session.phase = SongSession::Phase::failed;
     session.cancelled = true;
-    session.model.markFailed("Cancelled", true);
+    session.model.markFailed("Cancelled", false);
     BuildStepsCard cancelled(session, {});
     EXPECT_EQ(cancelled.headerText(), juce::String("Build cancelled"));
-    EXPECT_EQ(cancelled.progressText(), juce::String("Your 5 uses were returned."));
+    EXPECT_EQ(cancelled.nowText(), juce::String("You cancelled this build."));
+    EXPECT_EQ(cancelled.progressText(), juce::String("This build used 5 uses."));
+    EXPECT_FALSE(cancelled.progressText().containsIgnoreCase("returned"))
+        << "the card never promises a refund the tooltip denies";
+
+    session.reply.units = 1;
+    BuildStepsCard single(session, {});
+    EXPECT_EQ(single.progressText(), juce::String("This build used 1 use."));
 
     auto failed = makeSession();
     startBuild(failed);
@@ -301,9 +314,6 @@ TEST(BuildStepsCard, TheBuiltCardsControlsAllHaveANameAndATooltip) {
 
 TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     auto session = makeSession();
-    session.usage.known = true;
-    session.usage.used = 88;
-    session.usage.limit = 500;
     SongPlanCard card(session, {});
     card.setSize(280, card.getRequiredHeight(280));
     EXPECT_EQ(card.buildButtonText(), juce::String::fromUTF8("Build song \xC2\xB7 5 uses"));
@@ -425,9 +435,6 @@ TEST(SongPlanCard, ReplanningDisablesBuildAndADismissedPlanOffersNothing) {
 
 TEST(SongPlanCard, EveryControlHasANameAndATooltip) {
     auto session = makeSession();
-    session.usage.known = true;
-    session.usage.used = 497;
-    session.usage.limit = 500;
     SongPlanCard card(session, {});
     card.setSize(280, card.getRequiredHeight(280));
     for (const auto& gap : synth::test::auditAccessibility(card))
@@ -752,9 +759,7 @@ TEST(BuildStepsCard, TheThumbsAreDrawnIconsRightAlignedUnderTheFinishedContent) 
     EXPECT_GT(up.getX(), card.getWidth() / 2) << "a small row at the right, not spread across the card";
     EXPECT_GE(up.getY(), card.detailsFoldForTesting().getBottom()) << "under the details";
     EXPECT_GE(up.getY(), card.stepBox().getBottom()) << "under the steps";
-    EXPECT_GT(card.followUpForTesting(0).getY(), up.getBottom()) << "the follow-ups come after the thumbs";
-    EXPECT_GE(card.getHeight() - card.followUpForTesting(2).getBottom(), SongCardBase::kPadding - 1)
-        << "the last thing in the card";
+    EXPECT_GE(card.getHeight() - up.getBottom(), SongCardBase::kPadding - 1) << "the thumbs end the card";
     for (auto* thumb : {&up, &down}) {
         EXPECT_TRUE(thumb->getButtonText().containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"))
             << "no emoji text glyph";
@@ -810,60 +815,4 @@ TEST(SongFollowUps, AreThreeShortPlainSuggestionsThatNeverReadAsANewSong) {
             EXPECT_LT(text.length(), 40) << text;
             EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text << " would start a new song";
         }
-}
-
-TEST(BuildStepsCard, FollowUpsExistOnlyOnceTheSongIsBuilt) {
-    auto session = makeSession();
-    {
-        BuildStepsCard planning(session, {});
-        planning.setSize(280, planning.getRequiredHeight(280));
-        for (int i = 0; i < planning.followUpCountForTesting(); ++i)
-            EXPECT_FALSE(planning.followUpForTesting(i).isVisible());
-    }
-    startBuild(session);
-    BuildStepsCard building(session, {});
-    building.setSize(280, building.getRequiredHeight(280));
-    for (int i = 0; i < building.followUpCountForTesting(); ++i)
-        EXPECT_FALSE(building.followUpForTesting(i).isVisible()) << "not while building";
-    auto built = builtSession();
-    BuildStepsCard card(built, {});
-    card.setSize(280, card.getRequiredHeight(280));
-    for (int i = 0; i < card.followUpCountForTesting(); ++i)
-        EXPECT_TRUE(card.followUpForTesting(i).isVisible());
-}
-
-TEST(BuildStepsCard, FollowUpsAreTabStopsAfterTheThumbsWithANameAndATooltipAndAPressSendsTheirText) {
-    auto session = builtSession();
-    juce::String got;
-    BuildStepsCard::Actions actions;
-    actions.onFollowUp = [&](const juce::String& text) { got = text; };
-    BuildStepsCard card(session, actions);
-    card.setSize(280, card.getRequiredHeight(280));
-    const auto order = card.getChildren();
-    auto indexOf = [&](juce::Component* c) { return order.indexOf(c); };
-    for (int i = 0; i < 3; ++i) {
-        auto& chip = card.followUpForTesting(i);
-        EXPECT_TRUE(chip.getWantsKeyboardFocus());
-        EXPECT_EQ(chip.getTitle(), chip.getButtonText());
-        EXPECT_EQ(chip.getTooltip(), juce::String("Put this in the chat box"));
-        EXPECT_EQ(chip.getComponentID(), "songFollowUp" + juce::String(i));
-        EXPECT_GT(indexOf(&chip), indexOf(&card.thumbForTesting(false))) << "Tab reaches the thumbs first";
-        EXPECT_GT(indexOf(&chip), indexOf(&card.commentFieldForTesting())) << "then the comment row";
-    }
-    card.followUpForTesting(1).onClick();
-    EXPECT_EQ(got, juce::String("Change the key"));
-    EXPECT_TRUE(synth::test::auditAccessibility(card).empty());
-}
-
-TEST(BuildStepsCard, FollowUpsWrapOntoASecondLineWhenNarrowAndCountInTheCardsHeight) {
-    auto session = builtSession();
-    BuildStepsCard wide(session, {});
-    wide.setSize(600, wide.getRequiredHeight(600));
-    EXPECT_EQ(wide.followUpForTesting(0).getY(), wide.followUpForTesting(2).getY()) << "one line when wide";
-    auto session2 = builtSession();
-    BuildStepsCard narrow(session2, {});
-    narrow.setSize(200, narrow.getRequiredHeight(200));
-    EXPECT_GT(narrow.followUpForTesting(2).getY(), narrow.followUpForTesting(0).getY()) << "wraps when narrow";
-    for (int i = 0; i < 3; ++i)
-        EXPECT_TRUE(narrow.getLocalBounds().contains(narrow.followUpForTesting(i).getBounds()));
 }

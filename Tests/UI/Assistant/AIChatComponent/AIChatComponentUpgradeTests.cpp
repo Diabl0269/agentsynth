@@ -1,8 +1,14 @@
-// AIChatComponentUpgradeTests.cpp -- the "Upgrade to Pro" buttons open the Polar checkout with the
+// AIChatComponentUpgradeTests.cpp -- the chat's notices (signed-out gate and resume, the use limits, Try again, what a
+// sign-in or sign-out clears) and how the "Upgrade to Pro" buttons open the Polar checkout with the
 // signed-in account's email prefilled (buildUpgradeUrl), and the upsell strip's tooltip wording.
+#include "../../../TestWait.h"
+#include "../../Settings/AccountTestFixture.h"
 #include "AI/UpgradeUrl.h"
 #include "AIChatComponentTestFixture.h"
 #include "Auth/InMemoryTokenStore.h"
+#include "Branding.h"
+#include "SongChatRig.h"
+#include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 #include <chrono>
 
 namespace {
@@ -166,4 +172,285 @@ TEST_F(AIChatComponentTest, EveryFinishedReplyRereadsTheEntitlement) {
 
     EXPECT_TRUE(waitFor([&] { return accountService.getSnapshot().requestsUsed > usedAfterSignIn; }))
         << "the used-requests count never moved after a successful reply";
+}
+
+using namespace song_chat_rig;
+
+namespace {
+
+using Kind = synth::ChatNotice::Kind;
+using ErrorKind = synth::AIProvider::AIErrorKind;
+
+struct NoticeRig : SongRig {
+    explicit NoticeRig(const juce::String& plan = "free", int used = 7, int limit = 30) {
+        server.plan = plan;
+        server.requestsUsed = used;
+        server.monthlyLimit = limit;
+        auto owned = std::make_unique<synth::InMemoryTokenStore>();
+        tokens = owned.get();
+        account =
+            std::make_unique<synth::AccountService>("http://mock-host:8787", server.performer(), std::move(owned));
+        chat->setAccountService(account.get());
+        chat->signInStarter = [this] { ++signInPresses; };
+        chat->setUrlOpenerForTesting([this](const juce::URL& url) { opened.add(url.toString(false)); });
+        chat->onLeaveFeedback = [this] { ++feedbackPresses; };
+    }
+    ~NoticeRig() { chat->setAccountService(nullptr); }
+
+    // A press posts its click, then the handler, then the provider's answer: drain the queue once for each link.
+    static void settle() {
+        for (int turn = 0; turn < 5; ++turn)
+            synth::test::flushMessageQueue();
+    }
+    void signIn() {
+        tokens->save("stored-refresh-token");
+        account->attemptSilentSignIn();
+        EXPECT_TRUE(account_test::waitUntil([this] { return account->getSnapshot().entitlementKnown; }));
+        pump();
+    }
+    void signOut() {
+        account->signOut();
+        EXPECT_TRUE(
+            account_test::waitUntil([this] { return account->getSnapshot().state == synth::AccountState::SignedOut; }));
+        settle();
+    }
+    void failWith(ErrorKind kind, int status = 0) {
+        provider->failure = {kind, "Error: the server said no"};
+        provider->failure.httpStatus = status;
+    }
+    void press(juce::Button& button) {
+        button.triggerClick();
+        settle();
+    }
+    // The newest notice of `kind`, or null.
+    synth::AIChatNotice* notice(Kind kind) {
+        for (size_t i = chat->getMessageCountForTesting(); i-- > 0;)
+            if (auto* view = chat->noticeViewForTesting(i); view != nullptr && view->notice().kind == kind)
+                return view;
+        return nullptr;
+    }
+    int buildsSent() const {
+        return (int)std::count(provider->routes.begin(), provider->routes.end(), juce::String("/v1/song/build"));
+    }
+    int userBubbles(const juce::String& text) {
+        int n = 0;
+        for (size_t i = 0; i < chat->getMessageCountForTesting(); ++i)
+            n += chat->getMessageTextForTesting(i) == text ? 1 : 0;
+        return n;
+    }
+    // A plan card made while signed in, then the account signed out.
+    void planThenSignOut() {
+        signIn();
+        send("make me a dark drum and bass song");
+        ASSERT_NE(planCard(), nullptr);
+        signOut();
+        ASSERT_NE(planCard(), nullptr);
+    }
+
+    account_test::FakeAccountServer server;
+    synth::InMemoryTokenStore* tokens = nullptr;
+    std::unique_ptr<synth::AccountService> account;
+    int signInPresses = 0, feedbackPresses = 0;
+    juce::StringArray opened;
+};
+
+const char* const kRequest = "make the bass darker";
+
+} // namespace
+
+TEST_F(AIChatComponentTest, BuildWhileSignedOutAsksToSignInAndSendsNothing) {
+    NoticeRig rig;
+    rig.planThenSignOut();
+    EXPECT_EQ(rig.planCard()->buildButtonText(), "Sign in to create");
+    EXPECT_EQ(rig.planCard()->signInCostForTesting(), "Uses 5");
+    EXPECT_TRUE(rig.planCard()->noticeTextForTesting().startsWith("Your request waits here."));
+    const auto routes = rig.provider->routes.size();
+    rig.press(rig.planCard()->buildButtonForTesting());
+    EXPECT_EQ(rig.provider->routes.size(), routes) << "nothing is sent while signed out";
+    EXPECT_EQ(rig.signInPresses, 1);
+}
+
+TEST_F(AIChatComponentTest, SigningInBuildsThePressedCardAfterASignedInLine) {
+    NoticeRig rig;
+    rig.planThenSignOut();
+    rig.press(rig.planCard()->buildButtonForTesting());
+    rig.signIn();
+    EXPECT_TRUE(synth::test::waitUntil([&] { return rig.buildCard() != nullptr; }));
+    EXPECT_EQ(rig.buildsSent(), 1);
+    ASSERT_NE(rig.notice(Kind::signedInLine), nullptr);
+    EXPECT_EQ(rig.notice(Kind::signedInLine)->allTextForTesting(), "Signed in. Picking up where you left off.");
+}
+
+TEST_F(AIChatComponentTest, SigningInLeavesACardThatWasNotPressedAlone) {
+    NoticeRig rig;
+    rig.planThenSignOut();
+    rig.signIn();
+    EXPECT_EQ(rig.buildsSent(), 0);
+    EXPECT_EQ(rig.notice(Kind::signedInLine), nullptr);
+}
+
+TEST_F(AIChatComponentTest, ANewChatForgetsTheRequestThatWaitedForASignIn) {
+    NoticeRig rig;
+    rig.send("make me a dark drum and bass song");
+    ASSERT_NE(rig.notice(Kind::signInRequest), nullptr);
+    rig.chat->simulateNewChatForTesting();
+    rig.signIn();
+    EXPECT_TRUE(rig.provider->routes.empty());
+}
+
+TEST_F(AIChatComponentTest, FreeLimitKeepsTheMessageAndSendsItOnceWhenUsesReturn) {
+    NoticeRig rig("free", 30, 30);
+    rig.signIn();
+    rig.failWith(ErrorKind::Quota, 429);
+    rig.send(kRequest);
+    auto* view = rig.notice(Kind::quotaFree);
+    ASSERT_NE(view, nullptr);
+    const auto text = view->allTextForTesting();
+    EXPECT_TRUE(text.contains("You have used this month's 30 uses")) << text;
+    EXPECT_TRUE(text.contains("They refill on 1 Jan 2027. With Pro you get 500 a month, and this message goes through "
+                              "right away."))
+        << text;
+    EXPECT_TRUE(text.contains("This try used nothing. Your message is kept.")) << text;
+    EXPECT_FALSE(view->secondaryButtonForTesting().isEnabled());
+    rig.press(view->primaryButtonForTesting());
+    EXPECT_EQ(rig.opened.size(), 1);
+
+    rig.provider->failure = {};
+    rig.server.requestsUsed = 0;
+    rig.account->refreshEntitlement();
+    ASSERT_TRUE(synth::test::waitUntil([&] {
+        auto* now = rig.notice(Kind::quotaFree);
+        return now != nullptr && now->secondaryButtonForTesting().isEnabled();
+    }));
+    const auto calls = rig.provider->capabilityCalls.size();
+    rig.press(rig.notice(Kind::quotaFree)->secondaryButtonForTesting());
+    EXPECT_EQ(rig.provider->capabilityCalls.size(), calls + 1);
+    EXPECT_EQ(rig.notice(Kind::quotaFree), nullptr);
+    EXPECT_EQ(rig.userBubbles(kRequest), 1);
+}
+
+TEST_F(AIChatComponentTest, ProLimitOffersFeedbackAndEmailAndShowsExtraUsageAsText) {
+    NoticeRig rig("pro", 500, 500);
+    rig.signIn();
+    rig.failWith(ErrorKind::Quota, 429);
+    rig.send(kRequest);
+    auto* view = rig.notice(Kind::quotaPro);
+    ASSERT_NE(view, nullptr);
+    const auto text = view->allTextForTesting();
+    EXPECT_TRUE(text.contains("You have used all 500 Pro uses this month")) << text;
+    EXPECT_TRUE(text.contains("We do not offer more than 500 yet. Tell us you need more and we will open bigger plans "
+                              "sooner. Your uses refill on 1 Jan 2027."))
+        << text;
+    EXPECT_TRUE(text.contains("Extra usage")) << text;
+    EXPECT_TRUE(text.contains("Coming soon")) << text;
+    EXPECT_FALSE(view->extraUsageForTesting().getWantsKeyboardFocus()) << "no tab stop";
+    int buttons = 0;
+    for (auto* child : view->getChildren())
+        buttons += dynamic_cast<juce::Button*>(child) != nullptr ? 1 : 0;
+    EXPECT_EQ(buttons, 2) << "Extra usage has no button";
+    EXPECT_FALSE(view->primaryButtonForTesting().getTooltip().isEmpty());
+    EXPECT_FALSE(view->secondaryButtonForTesting().getTooltip().isEmpty());
+
+    rig.press(view->primaryButtonForTesting());
+    EXPECT_EQ(rig.feedbackPresses, 1);
+    rig.press(rig.notice(Kind::quotaPro)->secondaryButtonForTesting());
+    EXPECT_EQ(rig.opened.joinIntoString(","), "mailto:" + juce::String(synth::branding::kSupportEmail));
+}
+
+TEST_F(AIChatComponentTest, ReturnOnTryAgainResendsOnceAndTheReplyReplacesTheNotice) {
+    NoticeRig rig;
+    rig.signIn();
+    rig.failWith(ErrorKind::Server, 500);
+    rig.send(kRequest);
+    auto* view = rig.notice(Kind::failed);
+    ASSERT_NE(view, nullptr);
+    const auto text = view->allTextForTesting();
+    EXPECT_TRUE(text.contains("That request did not go through")) << text;
+    EXPECT_TRUE(text.contains("Synthy could not reach the server. Nothing was spent, so try again when you are ready."))
+        << text;
+    EXPECT_TRUE(text.contains("The server answered with error 500")) << text;
+
+    rig.provider->failure = {};
+    const auto calls = rig.provider->capabilityCalls.size();
+    EXPECT_TRUE(static_cast<juce::Component&>(view->primaryButtonForTesting())
+                    .keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    synth::test::waitUntil([&] { return rig.notice(Kind::failed) == nullptr; });
+    EXPECT_EQ(rig.provider->capabilityCalls.size(), calls + 1);
+    EXPECT_EQ(rig.notice(Kind::failed), nullptr);
+    EXPECT_EQ(rig.userBubbles(kRequest), 1);
+    EXPECT_FALSE(juce::JSON::toString(rig.chat->buildChatExportForTesting()).contains("did not go through"));
+}
+
+TEST_F(AIChatComponentTest, ATryAgainThatFailsAgainLeavesOneNotice) {
+    NoticeRig rig;
+    rig.signIn();
+    rig.failWith(ErrorKind::Network);
+    rig.send(kRequest);
+    ASSERT_NE(rig.notice(Kind::failed), nullptr);
+    rig.press(rig.notice(Kind::failed)->primaryButtonForTesting());
+    ASSERT_NE(rig.notice(Kind::failed), nullptr);
+    EXPECT_TRUE(rig.notice(Kind::failed)->primaryButtonForTesting().isEnabled());
+    EXPECT_EQ(rig.chat->getMessageCountForTesting(), 2u) << "the request and one notice";
+}
+
+TEST_F(AIChatComponentTest, ASignedOutFailureSaysSignInToContinueAndResendsOnceAfterSignIn) {
+    NoticeRig rig;
+    rig.signIn();
+    rig.failWith(ErrorKind::Auth, 401);
+    rig.send(kRequest);
+    ASSERT_NE(rig.notice(Kind::signInContinue), nullptr);
+    EXPECT_TRUE(rig.notice(Kind::signInContinue)->allTextForTesting().contains("Sign in to continue"));
+    rig.signOut();
+    ASSERT_NE(rig.notice(Kind::signInContinue), nullptr) << "signing out keeps what waits for a sign-in";
+    rig.provider->failure = {};
+    const auto calls = rig.provider->capabilityCalls.size();
+    rig.signIn();
+    EXPECT_EQ(rig.provider->capabilityCalls.size(), calls + 1);
+    EXPECT_EQ(rig.notice(Kind::signInContinue), nullptr);
+}
+
+// Regression test for FRO2504: an error stayed in the chat after the account changed.
+TEST_F(AIChatComponentTest, ASignInOrSignOutClearsEveryErrorNoticeAndCardError) {
+    for (const auto kind : {ErrorKind::Network, ErrorKind::Quota}) {
+        NoticeRig rig;
+        rig.signIn();
+        rig.failWith(kind);
+        rig.send(kRequest);
+        ASSERT_EQ(rig.chat->getMessageCountForTesting(), 2u);
+        rig.signOut();
+        EXPECT_EQ(rig.chat->getMessageCountForTesting(), 1u) << "signed out: " << (int)kind;
+        // The other direction: an error met while signed out goes at the sign-in.
+        rig.send(kRequest);
+        ASSERT_EQ(rig.chat->getMessageCountForTesting(), 3u);
+        rig.signIn();
+        EXPECT_EQ(rig.chat->getMessageCountForTesting(), 2u) << "signed in: " << (int)kind;
+    }
+    NoticeRig rig;
+    rig.signIn();
+    rig.send("make me a dark drum and bass song");
+    ASSERT_NE(rig.planCard(), nullptr);
+    auto session = rig.chat->getLastSongSessionForTesting();
+    for (const bool signingOut : {true, false}) {
+        session->notice = "The plan timed out.";
+        session->noticeIsError = true;
+        signingOut ? rig.signOut() : rig.signIn();
+        EXPECT_TRUE(session->notice.isEmpty()) << "card error, signing out: " << signingOut;
+    }
+}
+
+// The keyboard's own traversal: the notice's buttons are its only stops, and Extra usage is none.
+TEST_F(AIChatComponentTest, TabGoesThroughTheNoticeButtonsAndNothingElse) {
+    for (const bool pro : {true, false}) {
+        NoticeRig rig(pro ? "pro" : "free", pro ? 500 : 30, pro ? 500 : 30);
+        rig.signIn();
+        rig.failWith(ErrorKind::Quota, 429);
+        rig.send(kRequest);
+        auto* view = rig.notice(pro ? Kind::quotaPro : Kind::quotaFree);
+        ASSERT_NE(view, nullptr);
+        std::vector<juce::Component*> expected{&view->primaryButtonForTesting()};
+        if (pro)
+            expected.push_back(&view->secondaryButtonForTesting()); // Free's Send again is off until uses return
+        const auto stops = juce::KeyboardFocusTraverser().getAllComponents(view);
+        EXPECT_EQ(stops, expected) << "pro: " << pro;
+    }
 }

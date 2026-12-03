@@ -34,12 +34,30 @@ float tensionForMidFraction(double fraction) {
 }
 
 namespace {
-// A step is left only kHoldExitPx past its row's slack, and the curve hands over to it at the limit there: the rows
-// between the end row and this distance draw the limit (or the step).
-constexpr double kPlateauPx = kEndRowSlackPx + kHoldExitPx;
+// The step edge: the row, kEndRowSlackPx before the end row, where the curve arrives on the step and the drag becomes
+// the Hold or the Jump in the same pixel, so no row draws a finished-looking line that is still a Curve. Only the way
+// out keeps a margin (kHoldExitPx, moveTo).
+constexpr double kStepEdgePx = kEndRowSlackPx;
+// A press closer than this to a step edge has no side there (the press is on the edge); any farther and that side's
+// pixels all move the line, however few: with Shift a tenth of a pixel is a whole hand pixel.
+constexpr double kMinSidePx = 0.05;
+// How much more each pixel counts while an exit's rebase is paid back (LaneBendDrag::repayExit).
+constexpr double kExitRepayRate = 0.15;
+// The shortest ease, from the step edge (a side with fewer pixels eases over all of them).
+constexpr double kMinEasePx = kStepZonePx - kStepEdgePx;
 // No pixel of a drag moves the drawn line by more than this many times the side's even share (the whole way on the
 // scale from the press's shape to the end's step over the pixels from the press to that row).
 constexpr double kMaxSpeedShare = 3.0;
+// A short segment (kShortSpanPx tall or less) holds its pixels to half that, rising to the full bound at kTallSpanPx:
+// it has only a few rows to cross the whole scale, and an ease that speeds up three times over them reads as a jump,
+// where on a tall one it keeps the curve under the pointer.
+constexpr double kShortSpeedShare = 1.5;
+constexpr double kShortSpanPx = 10.0;
+constexpr double kTallSpanPx = 40.0;
+double speedShareFor(double span) {
+    const double w = std::clamp((span - kShortSpanPx) / (kTallSpanPx - kShortSpanPx), 0.0, 1.0);
+    return kShortSpeedShare + (kMaxSpeedShare - kShortSpeedShare) * w;
+}
 constexpr double kEaseSearchStepPx = 0.25;
 constexpr int kBlendSamples = 256;
 // The scale: this many tensions, evenly spaced between the two limits, each placed by how far the drawn line moves
@@ -120,10 +138,11 @@ double drawnAsStepTension(double sign, double stepGamma, double w, double s) {
 }
 } // namespace
 
-// The scale every shape of this drag is placed on: 0 at the Hold, rising through the curves from the Hold's limit to
-// the Jump's, ending at the Jump, each step as long as the drawn line moves between its two tensions. It replaces the
-// curve's area (its average level), which barely changes while a curve's corner sharpens into the step: by area the
-// last ten pixels of a corner were one pixel of drag. Built once per press.
+// The scale every shape of this drag is placed on: 0 at the Hold's step, rising through the curves from the Hold's
+// limit to the Jump's, ending at the Jump's step (holdV_ and jumpV_, where the eases arrive), each step as long as the
+// drawn line moves between its two tensions. It replaces the curve's area (its average level), which barely changes
+// while a curve's corner sharpens into the step: by area the last ten pixels of a corner were one pixel of drag. Built
+// once per press.
 void LaneBendDrag::buildScale() {
     const double w = std::max(width_, 2.0 * kColumnPx);
     const double holdT = drawnAsStepTension(1.0, std::numeric_limits<double>::infinity(), w, span_);
@@ -141,8 +160,8 @@ void LaneBendDrag::buildScale() {
         }
         scaleV_[(size_t)k] = v;
     }
-    holdV_ = scaleV_.front();
-    jumpV_ = scaleV_.back();
+    holdV_ = 0.0;
+    jumpV_ = scaleV_.back() + drawnGap(previous, diagonalsOf(0.0, w, span_));
 }
 
 // Where a tension sits on the scale; tensions past this drag's limits sit at the limit (drawn as the step).
@@ -178,11 +197,11 @@ double LaneBendDrag::followSlope(double along) const {
 
 namespace {
 // The ease beside one end: the curve's distance on the scale from that end's limit, a*d + b*d*d at d pixels from the
-// plateau, meeting the followed curve at d = length with its value and its speed (so the speed never steps), its speed
-// changing evenly along the way. It is the shortest such ease (from the step zone's minimum) whose speed stays within
-// maxSpeed, so the curve passes under the pointer on as many rows as it can. `gap(d)` and `slope(d)` are the followed
-// curve's distance from the limit and its speed d pixels from the plateau. When no length within reach keeps the
-// bound, the whole stretch eases linearly.
+// step edge, meeting the followed curve at d = length with its value and its speed (so the speed never steps), its
+// speed changing evenly along the way. It is the shortest such ease (from the step zone's minimum) whose speed stays
+// within maxSpeed, so the curve passes under the pointer on as many rows as it can. `gap(d)` and `slope(d)` are the
+// followed curve's distance from the limit and its speed d pixels from the step edge. When no length within reach keeps
+// the bound, the whole stretch eases linearly.
 struct EaseFit {
     double length = 0.0;
     double a = 0.0;
@@ -193,7 +212,7 @@ template <class Gap, class Slope>
 EaseFit fitEase(const Gap& gap, const Slope& slope, double maxLength, double maxSpeed) {
     if (maxLength <= 0.0)
         return {};
-    for (double d = std::min(kStepZonePx - kPlateauPx, maxLength);; d = std::min(d + kEaseSearchStepPx, maxLength)) {
+    for (double d = std::min(kMinEasePx, maxLength);; d = std::min(d + kEaseSearchStepPx, maxLength)) {
         const double g = gap(d);
         const double s = slope(d);
         const double a = 2.0 * g / d - s;
@@ -223,6 +242,8 @@ LaneBendDrag::LaneBendDrag(double startY, double endY, float tension, LaneBendKi
     span_ = std::abs(endY - startY);
     width_ = widthPx;
     pressAlong_ = reached * span_;
+    holdFrom_ = kStepEdgePx;
+    jumpFrom_ = span_ - kStepEdgePx;
     if (span_ < kFlatSegmentPx)
         return;
     buildScale();
@@ -238,48 +259,51 @@ LaneBendDrag::LaneBendDrag(double startY, double endY, float tension, LaneBendKi
 // side is blended toward the straight path on the scale from the press to the step. The press itself lands exactly on
 // the shape the segment had, so the press never moves the line.
 void LaneBendDrag::planShape() {
-    startEdge_ = kPlateauPx;
-    endEdge_ = span_ - kPlateauPx;
+    startEdge_ = kStepEdgePx;
+    endEdge_ = span_ - kStepEdgePx;
     startAnchor_ = holdV_;
     endAnchor_ = jumpV_;
     if (endEdge_ <= startEdge_)
         return;
     const double holdScale = holdV_;
     const double jumpScale = jumpV_;
-    // Each side's moving stretch runs from the press to that end's plateau; a press on (or within a pixel of) a plateau
-    // has no stretch on that side, and the other side's starts at the press itself, so its first pixel moves the line.
+    // Each side's moving stretch runs from the press to that end's step edge; a press on (or within a pixel of) a step
+    // edge has no stretch on that side, and the other side's starts at the press itself, so its first pixel moves the
+    // line.
     pressAlong_ = std::clamp(pressAlong_, 0.0, span_);
-    startEdge_ = pressAlong_ - kPlateauPx >= 1.0 ? kPlateauPx : pressAlong_;
-    endEdge_ = span_ - kPlateauPx - pressAlong_ >= 1.0 ? span_ - kPlateauPx : pressAlong_;
+    startEdge_ = pressAlong_ - kStepEdgePx >= kMinSidePx ? kStepEdgePx : pressAlong_;
+    endEdge_ = span_ - kStepEdgePx - pressAlong_ >= kMinSidePx ? span_ - kStepEdgePx : pressAlong_;
     const double usable = endEdge_ - startEdge_;
+    const double maxShare = speedShareFor(span_);
     const double toStart = pressAlong_ - startEdge_;
     const double toEnd = endEdge_ - pressAlong_;
-    // A side's even share per pixel; a press on a plateau (a step) has no side there, so its ease takes the whole
+    // A side's even share per pixel; a press on a step edge (a step) has no side there, so its ease takes the whole
     // segment's share.
     const double wholeShare = (jumpScale - holdScale) / span_;
-    const double startShare = toStart >= 1.0 ? std::abs(pressScale_ - holdScale) / pressAlong_ : wholeShare;
-    const double endShare = toEnd >= 1.0 ? std::abs(jumpScale - pressScale_) / (span_ - pressAlong_) : wholeShare;
-    // An ease runs on the side it lies on: a press on a plateau puts that end's ease on the other side, held to that
+    const double startShare = toStart >= kMinSidePx ? std::abs(pressScale_ - holdScale) / pressAlong_ : wholeShare;
+    const double endShare =
+        toEnd >= kMinSidePx ? std::abs(jumpScale - pressScale_) / (span_ - pressAlong_) : wholeShare;
+    // An ease runs on the side it lies on: a press on a step edge puts that end's ease on the other side, held to that
     // side's bound (the bound the blend below checks it against).
-    const double startEaseShare = toStart >= 1.0 ? startShare : endShare;
-    const double endEaseShare = toEnd >= 1.0 ? endShare : startShare;
+    const double startEaseShare = toStart >= kMinSidePx ? startShare : endShare;
+    const double endEaseShare = toEnd >= kMinSidePx ? endShare : startShare;
     const auto fromStart = [this](double d) { return startEdge_ + d; };
     const auto fromEnd = [this](double d) { return endEdge_ - d; };
-    // An ease leaves its end's limit, or, when the press sits on that end's plateau, the press's own shape.
-    startAnchor_ = toStart >= 1.0 ? holdScale : pressScale_;
-    endAnchor_ = toEnd >= 1.0 ? jumpScale : pressScale_;
+    // An ease leaves its end's limit, or, when the press sits on that end's step edge, the press's own shape.
+    startAnchor_ = toStart >= kMinSidePx ? holdScale : pressScale_;
+    endAnchor_ = toEnd >= kMinSidePx ? jumpScale : pressScale_;
     const EaseFit startFit = fitEase([&](double d) { return followScale(fromStart(d)) - startAnchor_; },
                                      [&](double d) { return followSlope(fromStart(d)); },
-                                     toStart >= 1.0 ? toStart : usable / 2.0, kMaxSpeedShare * startEaseShare);
+                                     toStart >= kMinSidePx ? toStart : usable / 2.0, maxShare * startEaseShare);
     startEase_ = {startFit.length, startFit.a, startFit.b};
     const EaseFit endFit = fitEase([&](double d) { return endAnchor_ - followScale(fromEnd(d)); },
                                    [&](double d) { return followSlope(fromEnd(d)); },
-                                   std::min(toEnd >= 1.0 ? toEnd : usable / 2.0, usable - startEase_.length),
-                                   kMaxSpeedShare * endEaseShare);
+                                   std::min(toEnd >= kMinSidePx ? toEnd : usable / 2.0, usable - startEase_.length),
+                                   maxShare * endEaseShare);
     endEase_ = {endFit.length, endFit.a, endFit.b};
 
     // Blend each side toward the straight path just enough that its fastest pixel keeps the bound.
-    const auto blendFor = [this](double from, double to, double share) {
+    const auto blendFor = [this, maxShare](double from, double to, double share) {
         if (std::abs(to - from) < 1.0 || share <= 0.0)
             return 0.0;
         double fastest = 0.0;
@@ -292,17 +316,17 @@ void LaneBendDrag::planShape() {
         }
         const double ratio = fastest / share;
         const double lineRatio = std::abs(lineScale(to) - lineScale(from)) / std::abs(to - from) / share;
-        if (ratio <= kMaxSpeedShare)
+        if (ratio <= maxShare)
             return 0.0;
-        if (lineRatio >= kMaxSpeedShare)
+        if (lineRatio >= maxShare)
             return 1.0;
-        return std::clamp((ratio - kMaxSpeedShare) / (ratio - lineRatio), 0.0, 1.0);
+        return std::clamp((ratio - maxShare) / (ratio - lineRatio), 0.0, 1.0);
     };
     startBlend_ = blendFor(startEdge_, pressAlong_, startShare);
     endBlend_ = blendFor(pressAlong_, endEdge_, endShare);
 }
 
-// The followed curve with its two eases, their anchors on the plateaus.
+// The followed curve with its two eases, their anchors on the step edges.
 double LaneBendDrag::easedScale(double along) const {
     const double d0 = along - startEdge_;
     const double d1 = endEdge_ - along;
@@ -318,13 +342,13 @@ double LaneBendDrag::easedScale(double along) const {
 }
 
 // The eased curve scaled on each side so it runs from that end's limit exactly to the press's shape: the identity
-// unless the press sat on a plateau, in an ease or on a step. Scaling (not shifting) keeps it monotone and between the
-// limit and the press, however far the press's shape is from the followed curve; a side whose eased curve does not
+// unless the press sat on a step edge, in an ease or on a step. Scaling (not shifting) keeps it monotone and between
+// the limit and the press, however far the press's shape is from the followed curve; a side whose eased curve does not
 // move at all is the straight path.
 double LaneBendDrag::correctedScale(double along) const {
     const double eased = easedScale(along);
     const double atPress = easedScale(pressAlong_);
-    // A press on a plateau has no pixels on that side: the plateau there keeps the press's shape until the step.
+    // A press on a step edge has no pixels on that side: the side there keeps the press's shape until the step.
     if (along <= pressAlong_ && pressAlong_ - startEdge_ < 1e-9)
         return pressScale_;
     if (along >= pressAlong_ && endEdge_ - pressAlong_ < 1e-9)
@@ -339,7 +363,7 @@ double LaneBendDrag::correctedScale(double along) const {
     return reach < 1e-9 ? lineScale(along) : limit - (limit - pressScale_) * (limit - eased) / reach;
 }
 
-// The straight path on the scale: the limit on each plateau, the press's shape at the press.
+// The straight path on the scale: the step at each step edge, the press's shape at the press.
 double LaneBendDrag::lineScale(double along) const {
     if (along <= pressAlong_) {
         const double w = std::clamp((along - startEdge_) / std::max(pressAlong_ - startEdge_, 1e-9), 0.0, 1.0);
@@ -354,6 +378,24 @@ double LaneBendDrag::drawnScale(double along) const {
     return (1.0 - blend) * correctedScale(along) + blend * lineScale(along);
 }
 
+// An exit's rebase is paid back once the pointer is kExitRepayStartPx past where the step let go, moving on away from
+// it: each pixel then counts kExitRepayRate more until the drag is back on the pointer, so the far step arrives at
+// its row again (a Hold left and dragged on to the bottom jumps at the end dot, not 2 px past it). Within that
+// distance, and on the way back, nothing is repaid, so a tremor right after the exit still settles into the step.
+double LaneBendDrag::repayExit(double along, double toward) {
+    if (exitDebt_ > 0.0 && toward > 0.0 && along > repayFrom_) {
+        const double pay = std::min(exitDebt_, kExitRepayRate * toward);
+        exitDebt_ -= pay;
+        return along + pay;
+    }
+    if (exitDebt_ < 0.0 && toward < 0.0 && along < repayFrom_) {
+        const double pay = std::min(-exitDebt_, -kExitRepayRate * toward);
+        exitDebt_ += pay;
+        return along - pay;
+    }
+    return along;
+}
+
 LaneBend LaneBendDrag::moveTo(double y, bool fine) {
     const double step = (y - lastY_) * (fine ? kFineBendScale : 1.0);
     lastY_ = y;
@@ -363,20 +405,50 @@ LaneBend LaneBendDrag::moveTo(double y, bool fine) {
     // Travel past an end row counts for kHoldExitPx at most (rebased there), so a hand trembling on the row keeps the
     // step and the way back from any overshoot moves the line within kEndRowSlackPx + 2 * kHoldExitPx, never after
     // walking the whole overshoot back.
-    const double along =
-        std::clamp((pressY_ + travel_ + step + offset_ - startY_) * sign, -kHoldExitPx, span_ + kHoldExitPx);
+    const double toward = step * sign;
+    double along = std::clamp((pressY_ + travel_ + step + offset_ - startY_) * sign, -kHoldExitPx, span_ + kHoldExitPx);
     travel_ = startY_ + along * sign - pressY_ - offset_;
 
     // Within the slack, and on the row itself, a step is entered only on a move toward its row, so a press on or near a
-    // row (a curve whose press beat sits on the row) keeps the curve until the pointer moves toward that row.
-    const double toward = step * sign;
-    if (along < 0.0 || (along <= kEndRowSlackPx && toward < 0.0))
+    // row (a curve whose press beat sits on the row) keeps the curve until the pointer moves toward that row. That is
+    // the step edge, where the drawn curve has just arrived on the step, so the line never stops short of it. A step is
+    // left kHoldExitPx past the edge (a trembling hand keeps it), and the drag then rebases by kHoldExitPx, so the
+    // line leaves the step at the edge's next row instead of jumping to the row the pointer reached; the shift holds
+    // near the step, so a tremor right there settles back into it instead of flickering, and is paid back farther on
+    // (repayExit).
+    // The last stretch of an ease can lie between the curve at the limit and the step itself, where no curve is drawn:
+    // a curve there already draws as the step, so the drag is the step from there on (when moving toward it).
+    const double drawn = drawnScale(std::clamp(along, 0.0, span_));
+    const bool drawnAsHold = kind_ == LaneBendKind::Curve && drawn <= scaleV_.front();
+    const bool drawnAsJump = kind_ == LaneBendKind::Curve && drawn >= scaleV_.back();
+    // The way out is measured from where the step began (the edge, or farther out when the curve drew as the step
+    // before it), so a step entered early is not left again by the next tremor.
+    if (along < 0.0 || ((along <= kEndRowSlackPx || drawnAsHold) && toward < 0.0)) {
+        if (kind_ != LaneBendKind::Hold)
+            holdFrom_ = std::max(along, kStepEdgePx);
         kind_ = LaneBendKind::Hold;
-    else if (along > span_ || (along >= span_ - kEndRowSlackPx && toward > 0.0))
+    } else if (along > span_ || ((along >= span_ - kEndRowSlackPx || drawnAsJump) && toward > 0.0)) {
+        if (kind_ != LaneBendKind::Jump)
+            jumpFrom_ = std::min(along, span_ - kStepEdgePx);
         kind_ = LaneBendKind::Jump;
-    else if ((kind_ == LaneBendKind::Hold && along > kPlateauPx) ||
-             (kind_ == LaneBendKind::Jump && along < span_ - kPlateauPx))
+    } else if (kind_ == LaneBendKind::Hold && along > holdFrom_ + kHoldExitPx) {
         kind_ = LaneBendKind::Curve;
+        along -= kHoldExitPx;
+        exitDebt_ += kHoldExitPx;
+        repayFrom_ = along + kHoldExitPx;
+    } else if (kind_ == LaneBendKind::Jump && along < jumpFrom_ - kHoldExitPx) {
+        kind_ = LaneBendKind::Curve;
+        along += kHoldExitPx;
+        exitDebt_ -= kHoldExitPx;
+        repayFrom_ = along - kHoldExitPx;
+    } else if (kind_ == LaneBendKind::Curve) {
+        along = repayExit(along, toward);
+    }
+    if (kind_ == LaneBendKind::Jump && exitDebt_ > 0.0)
+        exitDebt_ = 0.0; // what a Hold's exit still owed is moot once the other end's step is reached
+    if (kind_ == LaneBendKind::Hold && exitDebt_ < 0.0)
+        exitDebt_ = 0.0;
+    travel_ = startY_ + along * sign - pressY_ - offset_;
 
     // A step keeps the tension the segment had when it started as that step; one reached by dragging carries the limit
     // its curve had arrived at, so leaving it again starts from where it went in.

@@ -372,7 +372,7 @@ Cmd+Backspace never fires while typing.
 
 | ← / → / ↑ / ↓ | Select the nearest card in that direction (`canvasSelectCardLeft` / `Right` / `Up` / `Down`). See [**Canvas card keys**](#canvas-card-keys) |
 | Alt+← / → / ↑ / ↓ | Move the selected cards one grid step (`canvasMoveCardLeft` / `Right` / `Up` / `Down`), one undo step |
-| Return | Enter the selected card: focus goes to its first control (`canvasEnterCard`) |
+| Return | Enter the selected card: focus goes to its first control; on a focused knob or fader, open its modulation menu (`canvasEnterCard`) |
 
 Besides the card keys, Graph holds only the seven command verbs that mean nothing on any other surface — auto-arrange,
 save-selection-as-snippet, grouping/ungrouping/collapsing/folding-and-packing a macro, and locating Master —
@@ -409,7 +409,7 @@ commands, so they appear in Settings > Keyboard Shortcuts and a rebind takes eff
 |---|---|---|
 | ← → ↑ ↓ | `canvasSelectCard{Left,Right,Up,Down}` | Selects the nearest visible card whose centre lies on that side, centre to centre, scoring distance along the arrow plus twice the distance across it (`Source/UI/Graph/CardNavigation.h`). Nothing selected picks the first card in [selection-stepping](#selection-stepping) order. No card that way: consumed, nothing changes. Pans the view only when the card is off-screen. A multi-selection moves from its last-added card. Falls through on an empty canvas |
 | Alt+← → ↑ ↓ | `canvasMoveCard{Left,Right,Up,Down}` | Moves the selected cards one 8 px grid step through the same commit a mouse drag makes (`finalizeModuleDrag`, or the group's rigid-body `finalizeSelectionDrag`), one undo step. A spot taken by another card resolves to the nearest free slot, as a drop there would. Falls through with nothing selected, and does nothing for a selected collapsed macro (the arrows only ever land on module cards) |
-| Return | `canvasEnterCard` | Moves keyboard focus to the selected card's first control. Falls through with nothing selected |
+| Return | `canvasEnterCard` | Moves keyboard focus to the selected card's first control. On a focused knob or fader it opens that control's [modulation menu](../modules/modulation.md#the-mod-dot-menu). Falls through with nothing selected |
 
 Inside a card: Tab and Shift+Tab walk its controls in reading order (body first, then the header buttons);
 Escape, Tab on the last control and Shift+Tab on the first all return focus to the canvas with the card still
@@ -862,6 +862,7 @@ find in a rebinding list. Each surface's own `keyPressed()` hardcodes them direc
 | Shortcut | Context | Action |
 |----------|---------|--------|
 | Escape | AI panel, request in flight | Cancel the in-flight AI request (same as the Cancel button — actually aborts it, see [`ai/ollama-provider.md`](../ai/ollama-provider.md#request-cancellation)) |
+| Escape | AI panel, keyboard on the follow-up suggestions | Hide the suggestions for this chat; never stops a request or a build ([`ai/chat-component.md`](../ai/chat-component.md#follow-ups)) |
 | Escape | Canvas, modules selected | Clear the selection |
 | Delete / Backspace | Canvas, modules selected | Delete every selected module (one undo step) |
 | Escape | Clip lanes, clips selected | Clear the clip selection |

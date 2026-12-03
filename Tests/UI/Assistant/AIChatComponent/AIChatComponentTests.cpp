@@ -11,6 +11,7 @@
 
 #include "../../../TestWait.h"
 #include "AIChatComponentTestFixture.h"
+#include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Theme/BuiltInThemes.h"
 
@@ -218,7 +219,7 @@ TEST_F(AIChatComponentTest, RefreshModelsClearsStaleItemsBeforeSecondFetchResolv
 }
 
 // The privacy disclosure label is invisible for a local (non-hosted) provider — same
-// zero-height-when-absent contract as accountRow/planBadge.
+// zero-height-when-absent contract as accountRow.
 TEST_F(AIChatComponentTest, LocalProviderShowsNoHostedModeNotice) {
     AudioEngine engine;
     synth::AIIntegrationService service(engine.getGraph());
@@ -233,7 +234,7 @@ TEST_F(AIChatComponentTest, LocalProviderShowsNoHostedModeNotice) {
 
     synth::AIChatComponent chatComponent(service, props);
 
-    // The label exists in the tree (added via addChildComponent, same as accountRow/planBadge)
+    // The label exists in the tree (added via addChildComponent, same as accountRow)
     // but must not be visible — findDescendantWithText() matches on text/type only, not
     // visibility, so the assertion has to be on isVisible() explicitly.
     auto* notice = findDescendantWithText<juce::Label>(
@@ -408,7 +409,7 @@ TEST_F(AIChatComponentTest, SetAccountServiceMakesAccountRowVisibleAndReflectsSn
 // Quota error -> upgrade bubble
 // ============================================================================
 
-TEST_F(AIChatComponentTest, QuotaErrorRendersUpgradeButtonWithServerMessageVerbatim) {
+TEST_F(AIChatComponentTest, QuotaErrorRendersTheLimitNoticeWithAnUpgradeButton) {
     AudioEngine engine;
     synth::AIIntegrationService service(engine.getGraph());
     service.setProvider(std::make_unique<ErrorProvider>(
@@ -448,16 +449,16 @@ TEST_F(AIChatComponentTest, QuotaErrorRendersUpgradeButtonWithServerMessageVerba
     auto* messageList = findMessageList(chatComponent);
     ASSERT_NE(messageList, nullptr);
 
-    // No "Error: " prefix — the server's message is already a complete sentence.
-    auto* messageLabel = findDescendantWithText<synth::SelectableChatText>(
-        messageList, "Your monthly request quota is used up. Upgrading to Pro raises it.");
-    EXPECT_NE(messageLabel, nullptr) << "quota error message not rendered verbatim (no 'Error: ' prefix expected)";
+    auto* notice = chatComponent.noticeViewForTesting(chatComponent.getMessageCountForTesting() - 1);
+    ASSERT_NE(notice, nullptr) << "a quota error did not render a notice";
+    EXPECT_TRUE(notice->allTextForTesting().contains("You have used this month's 30 uses"));
 
     auto* upgradeButton = findDescendantWithText<juce::TextButton>(messageList, "Upgrade to Pro");
     ASSERT_NE(upgradeButton, nullptr) << "Quota error did not render an Upgrade to Pro button";
 
     ASSERT_NE(upgradeButton->onClick, nullptr);
     upgradeButton->onClick();
+    synth::test::waitUntil([&] { return opened; }); // the press runs on the next message-loop turn
 
     EXPECT_TRUE(opened) << "clicking Upgrade to Pro never invoked the injected urlOpener";
     EXPECT_EQ(openedUrl.toString(false), juce::String(synth::branding::kUpgradeUrl));

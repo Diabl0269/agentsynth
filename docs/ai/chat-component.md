@@ -16,7 +16,9 @@ The class is split by concern across that directory:
 | `AIChatComponentSending.cpp` | Routing a request, reading its answer, previewing the plan once |
 | `AIChatComponentProvider.cpp` | Model and provider selection |
 | `AIChatComponentHistory.cpp` | Local and cloud conversation history, the upsell and downgrade strips |
-| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, New chat, History, Export chat) and the panel's wiring of it |
+| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Export chat) and the panel's wiring of it |
+| `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
+| `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -123,6 +125,18 @@ chat is waiting (Cancel, Escape, read-only input) but shows the build card inste
 timeout does not apply; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
 geometry the bubble measures and places from.
 
+## The song card
+
+A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: no role band and no `Built "<name>".` line, and replies run the full list width). Top to bottom: a round Play button (`SongPlayButton`, id `songPlay`; a click or Space plays the song from the start), the name once with a green `ok` LED before it, `Genre · m:ss` (the genre is left out when the plan has none), a pills row (`SongCardSummary`: BPM, key, track count), a strip of the sections sized by bars and filled by energy, a dot per track in the timeline's track colour (`trackPaletteColour`), the folded Steps row ("N of N done") and the thumbs. Height comes from `SongCardBase::layoutFor`, as for the other cards.
+
+## Studio glow
+
+`StudioGlow.h` is the light the pane adds, and only light: a 2 px accent to accent-2 line under the title bar, the song and result cards (border mixed 45% toward the accent, a soft band at the edge and an inner top highlight), the song-name glow, the LED and the Play button's halo. `strength(theme)` is the Depth factor (Flat 0, Soft 1, Rich 1.6) times a per-theme gain (Neon loudest, Warm and Daylight softer) and is 0 under reduced motion, so every painter draws the plain card then. At Rich the cards also draw a band 22 px deep instead of 18 and a border mixed 65% toward the accent, so Rich reads louder than Soft; the band's peak alpha and the 1 px border width stay Soft's, so the glow never washes over the card (`StudioGlowCard.RichGlowsAboveSoftButNotLoudInEveryTheme` holds Rich between 1.4 and 2.2 times Soft). `GlowPulse` is the 1.6 s breathing loop the running step (its row and its block) uses; it does not start at strength 0. While Synthy thinks, `ThinkingDots` shows three LED dots in accent that pulse 200 ms apart on a 1.2 s cycle; under reduced motion they hold lit. A pending state never shows as static text: the plan card's "Updating the plan" line keeps its pulsing dot.
+
+## The new-chat greeting
+
+`ChatEmptyState` fills the message area while the chat has no message and no request waits (`AIChatComponent::updateEmptyState`, fading with `FadeVisibility`): the Synthy mark at 128 px in an accent halo (shrunk when the panel is short), "Hey, I'm Synthy", one line of what to ask and three starters with step icons. The greeting fades in as it rises 8 px (`ChatEmptyState::playEntrance`, 240 ms; none under reduced motion or Off). While the box holds one line, Down from it goes to the first starter, on through the three and then to Send; Up goes back the same way. A starter puts its text in the chat box through `prefillInput` and sends nothing; Tab reaches the starters and Return presses one; Space stays play/stop.
+
 ## Busy states
 
 Nothing in the pane waits as static text. The one busy indicator is `SpinnerDot` (`SpinnerDot.h`, a small accent dot
@@ -132,6 +146,49 @@ checked, a pack installs or a download has no percent yet, and in the account ro
 in and out with its line (`FadeVisibility`) and pulses from the first frame of the fade-in to the end of the fade-out. A
 new pending state in the pane gets a dot and a case in the `AIPaneBusySweep` suite in `AIChatComponentWaitingTests.cpp`. The same file holds the tooltip sweep:
 every tooltip under the pane starts with a capital and has no em dash or double space.
+
+## Notices
+
+A failed song build says so in its own build card, not in a notice. When a request cannot go through, one notice stands where the reply would be (`AIChatNotice.h/.cpp`; what picks it and
+what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with no blame and no em dash.
+
+| Notice | When | Buttons |
+|---|---|---|
+| Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
+| Sign in to continue | the hosted service answers `Auth` | Sign in |
+| This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
+| All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
+| That request did not go through | hosted `Network`, `Timeout`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+
+- Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
+  pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
+- A sign-in or sign-out removes the limit and failure notices and a plan card's error line; the two sign-in notices wait
+  for the sign-in.
+- Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
+  (`ChatCrossFade.h`, through `FadeVisibility`).
+- Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
+- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
+  every provider.
+
+## Follow-ups
+
+A row of suggestion chips sits under the latest reply, 16 px below it, outside any card (`FollowUpRow.h/.cpp`; when it
+shows and what a press does is `AIChatComponentFollowUps.cpp`).
+
+- **Which replies have one.** A reply whose JSON carries a `suggestions` string list (`AIChatComponent::takeFollowUps`
+  keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
+  song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
+  `SongFollowUps.h`. Any other reply has no row: none is made up. Session-only, never saved or replayed.
+- **A press** sends the chip's text as the user's message and costs what any message costs. The chip stays lit while
+  the row fades out (120 ms); the new reply brings its own.
+- **Hiding.** The x (or Escape with the keyboard on the row) swaps the chips for "Suggestions hidden for this chat."
+  and **Never show them**. The chat stays hidden (its id is kept in the settings key `aiFollowUpsHiddenChats`); a new
+  chat shows rows again. Never show them turns off Preferences, AI, "Show follow-up suggestions"
+  (`showFollowUpSuggestions`, on by default), which the open chat follows.
+- **Keys.** Left and Right move across the chips and the x, Return presses, Up and Down step on through the panel.
+  Escape elsewhere keeps cancelling a request, and no key on the row stops a build (there is no row while one runs).
+- The row is one component the message list keeps across redraws, after every bubble, so it can fade; it fades in and
+  out with `FadeVisibility` and the list closes up as it leaves.
 
 ## Response timing marker
 
@@ -316,8 +373,17 @@ coverage test ([`docs/development/accessibility.md`](../development/accessibilit
 (a layout test keeps the list's top at least that far below the bar). Left: the Synthy mark (32 px, the transparent logo
 copies in `assets/brand/`, picked by pixel scale) and the name in semibold 13.5 px. Right: three icon-only `IconButton`s
 (28 px, 14 px glyphs: Plus, Clock, Export): New chat, History and Export chat, each named, Tab-reachable (Left and Right
-step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is an empty
-slot (`usageSlotBounds()`) kept for the usage widget.
+step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is the usage slot (`usageSlotBounds()`) holding the usage widget, right-aligned next to New chat; Tab
+runs widget, New chat, History, Export chat (explicit focus order, since the traverser sorts by top edge).
+
+**The usage widget** is the one place the pane shows how many uses are left (bug kind same-number-two-sources: the plan card, the
+message list and the pane bottom show none). Signed out: a "Sign in" pill with a dashed ring in every panel state (tooltip "You
+are signed out. Sign in to use Synthy; a free account has 30 uses a month."). Signed in: a 16 px pie, used part in the accent,
+tooltip "7 of 30 uses used this month, 23 left"; at the limit a full pie in the theme `error` colour (Neon and Warm `error` were
+moved off the accent hue for this). A click or Return opens `UsageCard` (uses left, plan, refill date, cost note, and on Free
+a Get Pro link); Space stays the transport, so the widget takes Return and click only. Hidden while the entitlement is
+unknown. Motion: 200 ms pill to pie cross-fade and an eased slice through `synth::ui::motionMs`, 80 ms under Reduce Motion, nothing
+when animation is off. Everything reads `UsageSummary` (`Source/AI/UsageSummary.h`); see [accounts.md](accounts.md).
 
 The keys are rebindable `ShortcutManager` actions (`aiNewChat`, `aiHistory`, `aiExportChat`, see
 [shortcuts.md](../control/shortcuts-ai-panel.md)) handled by the panel while it has focus. History opens its list as a

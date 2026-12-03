@@ -375,7 +375,7 @@ public:
     bool hasPlayheadPosition() const noexcept;
 
     // ---- Test hooks; each one's contract is beside its definition in the matching PianoRoll<Concern>.cpp ----
-    synth::ui::EditorTabWalk& getTabWalkForTest() noexcept { return *tabWalk_; }
+    synth::ui::EditorTabWalk& getTabWalk() noexcept { return *tabWalk_; }
     juce::Rectangle<int> getBackButtonBounds() const noexcept;
     juce::Rectangle<int> getQuantiseButtonBounds() const noexcept;
     juce::Rectangle<int> getQuantiseLengthButtonBounds() const noexcept;

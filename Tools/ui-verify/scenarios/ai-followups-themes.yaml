@@ -1,0 +1,31 @@
+# AI chat follow-up suggestions at rest in each theme.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "stills only"}
+save_project: ai follow-ups themes
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Reverb"}],"connections":[],"suggestions":["Brighten the lead","Add a second voice","Why this reverb?"]}'}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a reverb to the pad"}
+  - key: {keys: return}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: themes-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-daylight}

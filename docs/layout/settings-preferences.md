@@ -35,7 +35,7 @@ the Settings window is.
   and disables the drop-down until the filter is cleared. Esc clears it.
 - The tab opens on the category you last picked and remembers it across Settings windows and launches
   (user setting `preferencesCategory`, saved as the name "All", "Graph", "Timeline", "Files", "Mixer",
-  "Panels", "MidiRemote", "Plugins" or "Privacy"). With nothing saved, or a value that names none of them, it opens on All.
+  "Panels", "MidiRemote", "Plugins", "Privacy" or "AI"). With nothing saved, or a value that names none of them, it opens on All.
 - **Tab keys**: Cmd+1..9 switches the Settings window's tabs, also from the filter field (Left / Right on the
   focused tab strip step through them). → [`shortcuts.md`](../control/shortcuts.md#switching-tabs)
 
@@ -49,6 +49,7 @@ the Settings window is.
 | MIDI Remote | default takeover, badges |
 | Plugins | "Unload plugins while the Mac sleeps" (on by default, user setting `unloadPluginsDuringSleep`): each hosted plugin is saved and unloaded before sleep and reloaded on wake ([`plugin-layer.md`](../architecture/plugin-layer.md#when-a-plugin-takes-the-app-down)) |
 | Privacy | share anonymous usage statistics (off by default), a "What we collect" link, and while opted in "Your usage statistics ID" with a Copy ID button ([`usage-statistics.md`](../development/usage-statistics.md)) |
+| AI | "Show follow-up suggestions" (on by default, user setting `showFollowUpSuggestions`; [`chat-component.md`](../ai/chat-component.md#follow-ups)) |
 
 ## How it is built
 
@@ -122,6 +123,9 @@ A new **category** needs a `Category` enumerator (before `All`; bump `kNumSectio
 The Plugins group (`PreferencesSettingsTabPluginSleep.cpp`) sits between MIDI Remote and Privacy: its controls are built
 from the tail of `setupPatchSaveLocationControls()` and its layout is called from the tail of `layoutMidiRemoteGroup`; both then chain on to the Privacy group.
 
+The AI group (`PreferencesSettingsTabAI.cpp`) is the last category: `layoutContent` calls it after the mixer chain, and
+its control is built just before the category picker. The switch follows the settings file while the tab is open.
+
 The Privacy group (`PreferencesSettingsTabUsageStats.cpp`) is chained like the MIDI Remote one: its controls are built
 from the tail of `setupPluginSleepControls()` (which then builds the category picker) and its layout is called from
 the tail of `layoutPluginSleepGroup`. The toggle is the one writer of `shareUsageStats`; it also creates or deletes the
@@ -174,7 +178,7 @@ low-quality call mode).
 
 **Render cores.** The last Advanced row, a drop-down like Sample rate and Buffer size (same `name()` helper: caption,
 `setTitle` "Render cores", tooltip, Tab stop with the combo focus ring): how many CPU cores play the tracks, "Auto (N
-cores)" (every core but one, at most 4), "1 core (off)", then "2 cores" up to the machine's physical cores (at most 8).
+cores)" (every core but one, at most 4), "1 core (off)", then "2 cores" up to the machine's physical cores (no fixed cap).
 Saved under the user setting `renderCores` (0 Auto, n cores; default 0, Auto: a graph edit is heard from the next
 block exactly as on one core, see the engine doc) and applied at once through
 `AudioSettingsSource::setRenderCores`: the engine swaps its track workers in under the playing device, so nothing

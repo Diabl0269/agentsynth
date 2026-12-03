@@ -60,6 +60,11 @@ DrumMachineComponent::DrumMachineComponent()
         showRowMenu(pitch, juce::Rectangle<int>(p.x, p.y, 1, 1));
     };
 
+    addAndMakeVisible(backButton_);
+    backButton_.setComponentID("drumBackChip");
+    backButton_.setExplicitFocusOrder(1); // it starts a pixel lower than its neighbours, yet reads first
+    backButton_.onClick = [this] { requestClose(); };
+
     addAndMakeVisible(viewSwitch_);
     viewSwitch_.setComponentID("drumViewSwitch");
     viewSwitch_.setTooltip("Show this clip as a drum grid or as a piano roll (Return switches)");

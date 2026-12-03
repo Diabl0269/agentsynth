@@ -248,12 +248,13 @@ TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeIdThatIsALiveUidIsLeftOut) {
     EXPECT_TRUE(result.notes.joinIntoString("\n").contains("left out")) << result.notes.joinIntoString("\n");
 }
 
-TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeOnASamplerTrackIsRejectedWithItsId) {
+// the plan drops a self-enveloped instrument's envelope with a note instead of refusing the whole plan.
+TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeOnASamplerTrackIsLeftOutWithANote) {
     const auto result = service->previewProjectEdit(parse(R"({"timelineOps": [
         {"op": "addInstrumentTrack", "name": "Keys", "instrument": "Sampler", "envelope": {"id": 9}}]})"));
-    EXPECT_FALSE(result.ok);
-    EXPECT_TRUE(result.message.startsWith("timelineOps[0] (addInstrumentTrack): Sampler tracks have no envelope"))
-        << result.message;
+    ASSERT_TRUE(result.ok) << result.message;
+    EXPECT_TRUE(result.notes.joinIntoString("\n").contains("an envelope on a Sampler track was left out"))
+        << result.notes.joinIntoString("\n");
 }
 
 // An older server still writes an LFO's speed as "rate". The app has no such parameter (it is "rateHz"): the

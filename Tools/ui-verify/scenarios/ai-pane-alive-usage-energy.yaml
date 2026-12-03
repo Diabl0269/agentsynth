@@ -2,8 +2,8 @@
 # arrangement words. Checks 1 to 3.
 #
 # What a user does: signed in on the Free test account, opens the AI pane. A plan card that is being updated shows a
-# pulsing dot beside "Updating the plan" (check 1). The plan badge reads "Free · N of M left this month" and the card
-# no longer repeats the count (check 2). Resting on the last section block shows "Energy 5 of 5: everything in, like
+# pulsing dot beside "Updating the plan" (check 1). The usage count lives in the title bar's usage widget only and the card
+# does not repeat it (check 2). Resting on the last section block shows "Energy 5 of 5: everything in, like
 # the peak" (check 3).
 test_account: true
 record: true
@@ -27,7 +27,7 @@ steps:
   - songCard: {phase: plan}
   - wait: {settleMs: 600}
   - expect: {id: "Song plan", showing: true, within_ms: 3000}
-  - expect: {id: planBadgeText, contains: {text: "left this month"}}
+  - expect: {id: aiUsageWidget, showing: true, within_ms: 3000}
   - mark: {check: 2, name: usage-said-once}
   - glide: {name: pointer-onto-drop, frames: 16, do: {hover: {id: window, x: 1398, y: 270}}}   # the pointer comes in from outside the card
   - wait: {settleMs: 1500}

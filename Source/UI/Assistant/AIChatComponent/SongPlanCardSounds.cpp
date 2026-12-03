@@ -217,7 +217,7 @@ void SongPlanCard::refreshOffer() {
         buildButton.setButtonText("Download first" + juce::String::fromUTF8(" \xC2\xB7 ") + uses);
         buildButton.setTitle("Download first, then build song, " + uses);
         buildButton.setTooltip("Download " + packsPhrase(needed) + size + ", then spend " + uses +
-                               " to build this song" + usageTail());
+                               " to build this song");
     }
 }
 

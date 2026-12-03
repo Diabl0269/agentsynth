@@ -146,6 +146,7 @@ set(SYNTH_UNITY_SKIP
     Tests/Timeline/TimelineValidatorTests.cpp
     Tests/UI/Assistant/AIChatComponent/AIChatCardActionRowTests.cpp
     Tests/UI/Assistant/AIChatComponent/SongCardsTests.cpp
+    Tests/UI/Assistant/AIChatComponent/StudioGlowTests.cpp
     Tests/UI/Chrome/ShortcutHint/ShortcutHintModifierTests.cpp
     Tests/UI/Chrome/ShortcutHint/ShortcutHintOverlayTests.cpp
     Tests/UI/Chrome/ShortcutHint/ShortcutHintShiftTests.cpp

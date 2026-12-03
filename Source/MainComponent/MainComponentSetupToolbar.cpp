@@ -108,8 +108,14 @@ void MainComponent::addCanvasAndPanels() {
     // The edit-plan card's Save as preset writes into the patch folder the Open Patch dialog starts in.
     aiChatComponent.presetFolder = [this] { return patchDialogDirectory(); };
     aiChatComponent.onSongBuilt = [this](const juce::String& title) { nameProjectIfUnnamed(title); };
+    aiChatComponent.onLeaveFeedback = [this] { launchSettingsWindow("Feedback"); };
     aiChatComponent.currentProjectFile = [this] { return currentBundleDir_; };
     aiChatComponent.currentProjectName = [this] { return currentPatchName_; };
+    // The song card's Play button: from the start, like the transport's Return to Start then Play.
+    aiChatComponent.onPlaySong = [this] {
+        commandManager.invokeDirectly(AppCommands::transportReturnToStart, false);
+        commandManager.invokeDirectly(AppCommands::transportPlay, false);
+    };
     aiChatComponent.onPresetSaved = [this](const juce::String& name) {
         statusBar.showMessage("Saved preset: " + name);
         countUsage(synth::telemetry::Feature::PresetSaved);

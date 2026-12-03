@@ -14,10 +14,11 @@
 // The two ends: at or past the start row the segment is a Hold (a step at the right point), at or past the end row a
 // Jump (a step at the left point). What is drawn is a function of the pointer's row alone, so a still pointer draws a
 // still line. Every shape is placed on one scale in drawn pixels (how far the line moves, SegmentBendDrag.cpp); beside
-// each end an ease, at least kStepZonePx long, takes the curve along that scale to the tension where it is drawn as the
-// step, kEndRowSlackPx + kHoldExitPx before the row, each pixel moving the line within a few times its even share. A
-// pointer within kEndRowSlackPx of a row, moving toward it, is on it; once a step, the pointer must come kHoldExitPx
-// back past that slack to leave it, so a jitter on the end row keeps one shape and one bubble.
+// each end an ease, reaching at least kStepZonePx from the row, takes the curve along that scale onto the step itself
+// kEndRowSlackPx before the row, the same pixel the drag becomes the Hold or the Jump, each pixel moving the line
+// within a few times its even share (less on a short segment), so every pixel up to the step moves the line. A pointer
+// within kEndRowSlackPx of a row, moving toward it, is on it; once a step, the pointer must come kHoldExitPx back past
+// that slack to leave it, so a jitter on the end row keeps one shape and one bubble.
 #pragma once
 
 #include <vector>
@@ -43,8 +44,8 @@ constexpr double kHoldExitPx = 2.0;
 /** A pointer this close to an end row is on it: the end row and the press offset are fractional (up to half a pixel
  *  each) while pointer rows are whole pixels, so the pixel a user sees the dot on may sit just under 1 px short. */
 constexpr double kEndRowSlackPx = 1.0;
-/** The shortest stretch before either end row where the curve eases to its limit. */
-constexpr double kStepZonePx = 8.0;
+/** The shortest stretch before either end row where the curve eases onto the step. */
+constexpr double kStepZonePx = 6.0;
 /** The press fraction along a segment is kept inside this, so a press at an end never divides by a log of 0 or 1. */
 constexpr double kMinPressFraction = 0.02;
 constexpr double kMaxPressFraction = 0.98;
@@ -99,6 +100,10 @@ private:
     double pressScale_ = 0.5;
     double startEdge_ = 0.0;
     double endEdge_ = 0.0;
+    double holdFrom_ = 0.0;
+    double jumpFrom_ = 0.0;
+    double exitDebt_ = 0.0;
+    double repayFrom_ = 0.0;
     double startAnchor_ = 0.0;
     double endAnchor_ = 1.0;
     Ease startEase_;
@@ -116,6 +121,7 @@ private:
     double correctedScale(double along) const;
     double lineScale(double along) const;
     double drawnScale(double along) const;
+    double repayExit(double along, double toward);
 };
 
 } // namespace synth::ui

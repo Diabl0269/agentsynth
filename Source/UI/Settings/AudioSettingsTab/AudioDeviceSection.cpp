@@ -303,10 +303,9 @@ void AudioDeviceSection::populateRenderCores() {
     const int autoCores = synth::trackWorkersFor(0, machine) + 1;
     cores_.addItem("Auto (" + juce::String(autoCores) + (autoCores == 1 ? " core)" : " cores)"), 1);
     cores_.addItem("1 core (off)", 2);
-    for (int n = 2; n <= std::min(machine, synth::kMaxRenderCores); ++n)
+    for (int n = 2; n <= machine; ++n)
         cores_.addItem(juce::String(n) + " cores", n + 1);
-    cores_.setSelectedId(std::clamp(setting, 0, std::min(machine, synth::kMaxRenderCores)) + 1,
-                         juce::dontSendNotification);
+    cores_.setSelectedId(std::clamp(setting, 0, machine) + 1, juce::dontSendNotification);
 }
 
 void AudioDeviceSection::refresh() { populate(); }

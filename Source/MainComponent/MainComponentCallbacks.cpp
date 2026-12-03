@@ -133,6 +133,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         applyZoomScrollPreference();
         applyTimelineTransportPreferences();
         applyMidiRemotePreferences();
+        aiChatComponent.applyFollowUpPreference();
         applyTelemetryPreference();
         applyToolbarLabelPreference();
         // A live Preferences placement change applies immediately, no restart --

@@ -16,13 +16,9 @@ class SpinnerDot : public juce::Component {
 public:
     SpinnerDot() = default;
 
-    /** The pulse half-cycle in ms: 600 at full speed, 600 / loopRate() under Reduced. Under Off the dot is held
-     *  steady and startPulse never asks, so the full speed is the answer there. */
-    static double halfCycleMs() {
-        constexpr double kFullHalfCycleMs = 600.0;
-        const double rate = synth::ui::loopRate();
-        return rate > 0.0 ? kFullHalfCycleMs / rate : kFullHalfCycleMs;
-    }
+    /** The pulse half-cycle in ms. Under Reduced or Off the dot is held steady (lit) and never pulses, so the full
+     *  speed is the only one. */
+    static double halfCycleMs() { return 600.0; }
 
     void paint(juce::Graphics& g) override {
         using synth::theme::AppLookAndFeel;
@@ -33,9 +29,9 @@ public:
     }
 
     void startPulse(juce::VBlankAnimatorUpdater& updater) {
-        // Animations Off completes a driver at once, which would restart this pulse without end: hold the dot steady
-        // instead.
-        if (synth::ui::animationsOff()) {
+        // Reduced motion stops all pulsing (Off would also restart a completed driver without end): hold the dot
+        // steady and lit instead.
+        if (synth::ui::prefersReducedMotion()) {
             updaterPtr = nullptr;
             currentAlpha = 1.0f;
             repaint();
@@ -65,8 +61,8 @@ public:
         repaint();
     }
 
-    /** True while a pulse is running, or held steady under Animations Off (the dot is then drawn solid). */
-    bool isPulsing() const { return updaterPtr != nullptr || currentAlpha >= 1.0f; }
+    /** True while the pulse loop is running; a dot held steady under reduced motion is not pulsing. */
+    bool isPulsing() const { return updaterPtr != nullptr; }
     float alphaForTesting() const { return currentAlpha; }
 
 private:

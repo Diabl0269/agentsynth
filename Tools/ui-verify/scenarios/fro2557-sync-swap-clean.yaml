@@ -1,0 +1,33 @@
+# The ADSR Sync button changes colour while the time controls swap around it: no leaving picture covers it.
+record: true
+save_project: fro2557 adsr sync
+motion: true
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f, instant: "setup: adding the ADSR through the library search"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "setup: adding the ADSR through the library search"}
+  - type: {text: "adsr", instant: "setup: typed search text"}
+  - wait: {}
+  - key: {keys: down, instant: "setup: adding the ADSR through the library search"}
+  - key: {keys: down, instant: "setup: adding the ADSR through the library search"}
+  - key: {keys: return, instant: "setup: adding the ADSR through the library search"}
+  - wait: {settleMs: 800}
+  - key: {keys: escape, instant: "setup: the library search field clears"}
+  - expect: {id: "card:ADSR", exists: true, within_ms: 3000}
+  - drag: {from: "card:ADSR", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -200, toY: 200}
+  - wait: {settleMs: 600}
+  - slowMotion: {factor: 6}
+  - glide: {name: sync-on, do: {click: {id: "card:ADSR > Sync"}}}
+  - wait: {settleMs: 800}
+  - glide: {name: sync-off, do: {click: {id: "card:ADSR > Sync"}}}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: sync-on-and-off, before_s: 14}

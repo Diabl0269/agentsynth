@@ -442,6 +442,6 @@ juce::String StatusBarComponent::formatPatch(const juce::String& s) {
 // ---------------------------------------------------------------------------
 juce::String StatusBarComponent::formatRoundTrip(double milliseconds, bool available) {
     if (!available)
-        return juce::String::fromUTF8("RT \xe2\x80\x94"); // em dash: "there is no round trip of ours"
+        return "RT --"; // there is no round trip of ours
     return "RT " + juce::String(std::max(0.0, milliseconds), 1) + " ms";
 }

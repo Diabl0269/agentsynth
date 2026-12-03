@@ -69,6 +69,10 @@ public:
     /** True when the last request built left a track out of the patch it sent; a replace is then applied as a merge. */
     bool lastContextWasCollapsed() const { return lastContextCollapsed_; }
 
+    /** True when the last request went to a local (non-hosted) model about a patch that had modules; its plan or patch
+     *  then always runs as a merge, because a small model's "replace" would wipe the user's sound. */
+    bool lastRequestWasMergeOnly() const { return lastRequestMergeOnly_; }
+
     /** Sets (or clears) the bearer token forwarded to the active provider. Safe to call before a
      *  provider is installed — the value is re-pushed once one is (see setProvider()). */
     void setAuthToken(const juce::String& token);
@@ -391,6 +395,7 @@ private:
     const MacroSet* scopeMacros_ = nullptr;
     std::function<std::vector<juce::AudioProcessorGraph::NodeID>()> scopeSelection_;
     mutable bool lastContextCollapsed_ = false;
+    mutable bool lastRequestMergeOnly_ = false;
     juce::String currentAuthToken;
     AIProvider::AuthRefresher currentAuthRefresher;
     juce::String currentConversationId;

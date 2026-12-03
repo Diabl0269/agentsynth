@@ -14,22 +14,21 @@ using synth::ui::StepIconState;
 
 namespace {
 
-constexpr int kBarHeight = 5;
+constexpr int kCardBarHeight = 5;
 constexpr int kThumbRowHeight = ThumbButton::kSize;
 constexpr int kClockWidth = 44;
 constexpr int kNowIconSize = 34;
 constexpr float kHeightMs = 300.0f;
 constexpr int kFeedbackRowHeight = 24;
 constexpr int kDetailsPanelHeight = 160;
-constexpr int kChipPad = 10;
 
-juce::String dot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
+juce::String cardDot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
-int wrapped(const juce::Font& font, const juce::String& text, int width) {
+int wrappedCardHeight(const juce::Font& font, const juce::String& text, int width) {
     return AIChatComponent::computeWrappedTextHeight(font, text, width);
 }
 
-void styleLabel(juce::Label& label, float size, bool bold) {
+void styleStepsLabel(juce::Label& label, float size, bool bold) {
     label.setFont(juce::Font(size, bold ? juce::Font::bold : juce::Font::plain));
     label.setBorderSize(juce::BorderSize<int>(0));
     label.setMinimumHorizontalScale(1.0f);
@@ -51,14 +50,14 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
 
     for (auto* l : {&titleLabel, &metaLabel, &headerLabel, &clockLabel, &nowLabel, &subLabel, &outcomeLabel})
         addAndMakeVisible(*l);
-    styleLabel(titleLabel, 15.0f, true);
-    styleLabel(metaLabel, 12.0f, false);
-    styleLabel(headerLabel, 12.0f, true);
-    styleLabel(clockLabel, 12.0f, false);
+    styleStepsLabel(titleLabel, 15.0f, true);
+    styleStepsLabel(metaLabel, 12.0f, false);
+    styleStepsLabel(headerLabel, 12.0f, true);
+    styleStepsLabel(clockLabel, 12.0f, false);
     clockLabel.setJustificationType(juce::Justification::topRight);
-    styleLabel(nowLabel, 14.0f, true);
-    styleLabel(subLabel, 12.0f, false);
-    styleLabel(outcomeLabel, 12.0f, false);
+    styleStepsLabel(nowLabel, 14.0f, true);
+    styleStepsLabel(subLabel, 12.0f, false);
+    styleStepsLabel(outcomeLabel, 12.0f, false);
     clockLabel.setAccessible(false);
     outcomeLabel.setVisible(false);
     titleLabel.setTitle("Song name");
@@ -67,6 +66,12 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     nowLabel.setTitle("Current step");
     subLabel.setTitle("Progress");
     addAndMakeVisible(nowIconView);
+    addChildComponent(playButton);
+    playButton.onClick = [this] {
+        if (actions.onPlay)
+            actions.onPlay();
+    };
+    addChildComponent(summary);
 
     stepsFold.setComponentID("songStepsFold");
     addAndMakeVisible(stepsFold);
@@ -79,7 +84,7 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     addAndMakeVisible(box);
     addAndMakeVisible(cancelButton);
     cancelButton.setTitle("Cancel song build");
-    cancelButton.setTooltip("Stop building; the uses come back");
+    cancelButton.setTooltip("Stop building; the uses are not returned");
     cancelButton.onClick = [this] {
         if (actions.onCancel)
             actions.onCancel();
@@ -121,18 +126,6 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     detailsDisplay.setTooltip("What was built, track by track");
     synth::ui::removeHiddenTabStops(detailsDisplay);
 
-    for (int i = 0; i < kFollowUps; ++i) {
-        auto& chip = followUps[(size_t)i];
-        chip.setComponentID("songFollowUp" + juce::String(i));
-        chip.setTooltip("Put this in the chat box");
-        chip.onClick = [this, i] {
-            if (actions.onFollowUp)
-                actions.onFollowUp(followUps[(size_t)i].getButtonText());
-        };
-        addChildComponent(chip);
-    }
-    followUpsFade_.onFrame = [this] { layoutChanged(); };
-
     detailsFoldFade_.onFrame = [this] { layoutChanged(); };
     thumbsFade_.onFrame = [this] { layoutChanged(); };
     commentFade_.onFrame = [this] { layoutChanged(); };
@@ -171,7 +164,7 @@ juce::String BuildStepsCard::stateLine() const {
     const auto& m = session.model;
     const juce::String count = "step " + juce::String(m.currentNumber()) + " of " + juce::String(m.total());
     if (m.isFixing())
-        return "Checking the result and trying again" + dot() + count;
+        return "Checking the result and trying again" + cardDot() + count;
     return m.total() > 0 ? count : juce::String();
 }
 
@@ -186,7 +179,18 @@ void BuildStepsCard::refresh() {
 
     // The song's name first, then its tempo and key: the same two lines the plan card starts with.
     titleLabel.setText(plan.title.isNotEmpty() ? plan.title : juce::String("Your song"), juce::dontSendNotification);
-    metaLabel.setText(songsteps::planMetaText(plan), juce::dontSendNotification);
+    const bool built = phase == SongSession::Phase::built;
+    // A finished song says its genre and length; the build-time card keeps tempo, key and sections.
+    metaLabel.setText(built ? (plan.genre.isNotEmpty() ? plan.genre + cardDot() : juce::String()) + plan.durationText()
+                            : songsteps::planMetaText(plan),
+                      juce::dontSendNotification);
+    metaLabel.setTitle(built ? "Genre and length" : "Tempo, key and length");
+    playButton.setVisible(built);
+    summary.setVisible(built);
+    summary.setPlan(plan);
+    for (auto* l : {&headerLabel, &nowLabel, &subLabel, &clockLabel})
+        l->setVisible(!built);
+    nowIconView.setVisible(!built);
 
     if (building) {
         headerLabel.setText("Building your song", juce::dontSendNotification);
@@ -220,15 +224,19 @@ void BuildStepsCard::refresh() {
         nowLabel.setText(cancelled ? juce::String("You cancelled this build.") : session.failureText,
                          juce::dontSendNotification);
         const int units = session.reply.units;
-        subLabel.setText(m.wasRefunded() || cancelled
-                             ? "Your " + juce::String(units) + (units == 1 ? " use was" : " uses were") + " returned."
-                             : juce::String(),
-                         juce::dontSendNotification);
+        // Cancel keeps the build's uses spent (the server stops refunding when the app leaves), and the
+        // Cancel tooltip says so; a build that failed on the server's side still says its uses were returned.
+        juce::String useLine;
+        if (cancelled)
+            useLine = "This build used " + juce::String(units) + (units == 1 ? " use." : " uses.");
+        else if (m.wasRefunded())
+            useLine = "Your " + juce::String(units) + (units == 1 ? " use was" : " uses were") + " returned.";
+        subLabel.setText(useLine, juce::dontSendNotification);
         icon.setKind(songsteps::StepKind::fix);
         icon.setColour(c.warning);
         icon.setState(StepIconState::still);
     }
-    titleLabel.setColour(juce::Label::textColourId, c.textPrimary);
+    titleLabel.setColour(juce::Label::textColourId, synth::ui::studioglow::nameColour(c, c.surface));
     metaLabel.setColour(juce::Label::textColourId, c.textMuted);
     nowLabel.setColour(juce::Label::textColourId, c.textPrimary);
     headerLabel.setColour(juce::Label::textColourId, c.textMuted);
@@ -243,15 +251,11 @@ void BuildStepsCard::refresh() {
     cancelFade_.setShown(building);
     detailsFoldFade_.setShown(phase == SongSession::Phase::built);
     thumbsFade_.setShown(phase == SongSession::Phase::built);
-    followUpsFade_.setShown(phase == SongSession::Phase::built);
-    const auto suggestions = songsteps::songFollowUps(plan);
-    for (int i = 0; i < kFollowUps; ++i) {
-        auto& chip = followUps[(size_t)i];
-        const auto text = (size_t)i < suggestions.size() ? suggestions[(size_t)i] : juce::String();
-        chip.setButtonText(text);
-        chip.setTitle(text);
-    }
     styleFeedbackControls();
+    if (building)
+        nowPulse.start(vblank, synth::theme::themeOf(*this), [this] { repaint(nowRowBounds.expanded(8, 4)); });
+    else
+        nowPulse.stop();
     setElapsedMs(session.elapsedMs(juce::Time::getMillisecondCounter()));
 
     const float target = m.progress();
@@ -305,12 +309,13 @@ void BuildStepsCard::parentHierarchyChanged() {
     styleFeedbackControls();
 }
 
+// Label, icon and chip colours are set from the theme in refresh(), so a theme switch has to run it again.
+void BuildStepsCard::lookAndFeelChanged() { refresh(); }
+
 void BuildStepsCard::styleFeedbackControls() {
     const auto& c = colours();
     thumbsUpButton.setSelected(session.rating == 1);
     thumbsDownButton.setSelected(session.rating == 2);
-    for (auto& chip : followUps)
-        synth::ui::cardactions::applyOutlinedStyle(chip, c);
     commentField.setTextToShowWhenEmpty("Optional: why? (Enter to send)", c.textMuted);
     synth::detailspanel::style(detailsDisplay, c);
 }
@@ -346,82 +351,92 @@ void BuildStepsCard::setDetailsOpen(bool open, bool animate) {
 
 // The Details fold, its panel, the thumbs row and the comment row: each opens with its own fade and a height that
 // follows it.
-int BuildStepsCard::feedbackHeight(int inner) const {
+int BuildStepsCard::feedbackHeight() const {
     const float fold = detailsFoldFade_.progress();
     const float thumbs = thumbsFade_.progress();
     return juce::roundToInt((float)(synth::ui::kFoldSectionHeaderHeight + kGap) * fold) +
            juce::roundToInt((float)(kDetailsPanelHeight + kGap) * detailsFade_.progress() * fold) +
            juce::roundToInt((float)(kThumbRowHeight + kGap) * thumbs) +
-           juce::roundToInt((float)(kFeedbackRowHeight + kGap) * commentFade_.progress() * thumbs) +
-           juce::roundToInt((float)(followUpsHeight(inner) + kGap) * followUpsFade_.progress());
-}
-
-// The chips flow left to right and wrap onto the next line when the card is narrow: each one's place, then the
-// height of the rows they fill.
-std::vector<juce::Rectangle<int>> BuildStepsCard::followUpPlaces(int inner) const {
-    namespace ca = synth::ui::cardactions;
-    std::vector<juce::Rectangle<int>> places;
-    int x = 0;
-    int row = 0;
-    for (const auto& chip : followUps) {
-        const int w = juce::jmin(inner, ca::fitWidth(chip, kChipPad, 40));
-        if (x > 0 && x + w > inner) {
-            x = 0;
-            ++row;
-        }
-        places.emplace_back(x, row * (ca::kButtonHeight + ca::kButtonGap), w, ca::kButtonHeight);
-        x += w + ca::kButtonGap;
-    }
-    return places;
-}
-
-int BuildStepsCard::followUpsHeight(int inner) const {
-    int bottom = 0;
-    for (const auto& place : followUpPlaces(inner))
-        bottom = juce::jmax(bottom, place.getBottom());
-    return bottom;
+           juce::roundToInt((float)(kFeedbackRowHeight + kGap) * commentFade_.progress() * thumbs);
 }
 
 float BuildStepsCard::heightReveal() const {
     return synth::ui::easeOutCubic(juce::jlimit(0.0f, 1.0f, openMs / kHeightMs));
 }
 
+// The finished song's top: Play, the name behind its green LED, "Genre, length", then the pills, the sections strip and
+// the track dots across the card. Returns the y the next row starts at.
+int BuildStepsCard::layoutBuiltHeader(int inner, bool apply) {
+    constexpr int kLedGutter = 16;
+    const int playSize = SongPlayButton::kSize;
+    const int nameX = playSize + kGap + kLedGutter;
+    const int nameW = inner - nameX;
+    int y = kPadding;
+    const int nameH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), nameW));
+    const int metaH = juce::jmax(16, wrappedCardHeight(metaLabel.getFont(), metaLabel.getText(), nameW));
+    const int block = nameH + 2 + metaH;
+    const int rowH = juce::jmax(playSize, block);
+    if (apply) {
+        playButton.setBounds(kPadding, y + (rowH - playSize) / 2, playSize, playSize);
+        const int textY = y + (rowH - block) / 2;
+        titleLabel.setBounds(kPadding + nameX, textY, nameW, nameH);
+        metaLabel.setBounds(kPadding + nameX, textY + nameH + 2, nameW, metaH);
+        ledBounds = {kPadding + playSize + kGap, textY + (18 - 8) / 2, 8, 8};
+    }
+    y += rowH + kGap;
+    const int summaryH = summary.heightFor(inner);
+    if (apply)
+        summary.setBounds(kPadding, y, inner, summaryH);
+    y += summaryH + kGap;
+    if (apply)
+        barBounds = {};
+    return y;
+}
+
 int BuildStepsCard::layoutFor(int width, bool apply) {
     const int inner = juce::jmax(60, width - kPadding * 2);
     int y = kPadding;
 
-    // The song's name first (with the clock at the right), then tempo and key.
-    const int titleW = inner - kClockWidth - kGap;
-    const int titleH = juce::jmax(18, wrapped(titleLabel.getFont(), titleLabel.getText(), titleW));
-    if (apply) {
-        titleLabel.setBounds(kPadding, y, titleW, titleH);
-        clockLabel.setBounds(kPadding + inner - kClockWidth, y, kClockWidth, 16);
+    if (isBuilt()) {
+        y = layoutBuiltHeader(inner, apply);
+    } else {
+        if (apply)
+            ledBounds = {};
+        // The song's name first (with the clock at the right), then tempo and key.
+        const int titleW = inner - kClockWidth - kGap;
+        const int titleH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), titleW));
+        if (apply) {
+            titleLabel.setBounds(kPadding, y, titleW, titleH);
+            clockLabel.setBounds(kPadding + inner - kClockWidth, y, kClockWidth, 16);
+        }
+        y += titleH + 2;
+        const int metaH = juce::jmax(16, wrappedCardHeight(metaLabel.getFont(), metaLabel.getText(), inner));
+        if (apply)
+            metaLabel.setBounds(kPadding, y, inner, metaH);
+        y += metaH + kGap;
+
+        if (apply)
+            headerLabel.setBounds(kPadding, y, inner, 16);
+        y += 16 + kGap;
+
+        const int textX = kNowIconSize + kGap;
+        const int textW = inner - textX;
+        const int nowH = wrappedCardHeight(nowLabel.getFont(), nowLabel.getText(), textW);
+        const int subH =
+            subLabel.getText().isEmpty() ? 0 : wrappedCardHeight(subLabel.getFont(), subLabel.getText(), textW);
+        const int nowBlock = juce::jmax(kNowIconSize, nowH + (subH > 0 ? subH + 2 : 0));
+        if (apply) {
+            nowRowBounds = {kPadding, y, inner, nowBlock};
+            nowIconView.setBounds(kPadding, y + (nowBlock - kNowIconSize) / 2, kNowIconSize, kNowIconSize);
+            nowLabel.setBounds(kPadding + textX, y + (nowBlock - nowH - (subH > 0 ? subH + 2 : 0)) / 2, textW, nowH);
+            subLabel.setBounds(kPadding + textX, nowLabel.getBottom() + 2, textW, subH);
+        }
+        y += nowBlock + kGap;
+
+        if (apply)
+            barBounds = {kPadding, y, inner, kCardBarHeight};
+        y += kCardBarHeight + kGap;
     }
-    y += titleH + 2;
-    const int metaH = juce::jmax(16, wrapped(metaLabel.getFont(), metaLabel.getText(), inner));
-    if (apply)
-        metaLabel.setBounds(kPadding, y, inner, metaH);
-    y += metaH + kGap;
-
-    if (apply)
-        headerLabel.setBounds(kPadding, y, inner, 16);
-    y += 16 + kGap;
-
-    const int textX = kNowIconSize + kGap;
-    const int textW = inner - textX;
-    const int nowH = wrapped(nowLabel.getFont(), nowLabel.getText(), textW);
-    const int subH = subLabel.getText().isEmpty() ? 0 : wrapped(subLabel.getFont(), subLabel.getText(), textW);
-    const int nowBlock = juce::jmax(kNowIconSize, nowH + (subH > 0 ? subH + 2 : 0));
-    if (apply) {
-        nowIconView.setBounds(kPadding, y + (nowBlock - kNowIconSize) / 2, kNowIconSize, kNowIconSize);
-        nowLabel.setBounds(kPadding + textX, y + (nowBlock - nowH - (subH > 0 ? subH + 2 : 0)) / 2, textW, nowH);
-        subLabel.setBounds(kPadding + textX, nowLabel.getBottom() + 2, textW, subH);
-    }
-    y += nowBlock + kGap;
-
-    if (apply)
-        barBounds = {kPadding, y, inner, kBarHeight};
-    y += kBarHeight + kGap;
 
     // Fold one: Steps. The box grows and fades with the fold's timeline.
     const bool hasSteps = !session.model.steps().empty();
@@ -459,15 +474,8 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         auto commentRow = juce::Rectangle<int>(kPadding, commentY, inner, kFeedbackRowHeight);
         commentSaveButton.setBounds(commentRow.removeFromRight(55).reduced(2));
         commentField.setBounds(commentRow.reduced(2));
-        // The chips sit under the thumbs and the comment row, whose slots open with their own fades.
-        const int chipsY =
-            thumbsY + juce::roundToInt((float)(kThumbRowHeight + kGap) * thumbsFade_.progress()) +
-            juce::roundToInt((float)(kFeedbackRowHeight + kGap) * commentFade_.progress() * thumbsFade_.progress());
-        const auto places = followUpPlaces(inner);
-        for (size_t i = 0; i < places.size(); ++i)
-            followUps[i].setBounds(places[i].translated(kPadding, chipsY));
     }
-    y += feedbackHeight(inner);
+    y += feedbackHeight();
 
     // The same action row as the other AI cards (CardActionRow): Cancel is the outlined stop button at the far left.
     const int cancelH = juce::roundToInt((float)(synth::ui::cardactions::kRowHeight + kGap) * cancelFade_.progress());
@@ -483,8 +491,21 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
 
 void BuildStepsCard::paint(juce::Graphics& g) {
     SongCardBase::paint(g);
-    const auto& c = colours();
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto& c = theme.colors;
+    namespace glow = synth::ui::studioglow;
+    // The name's halo sits under the label's own text, in the colour the label draws.
+    glow::paintTextGlow(g, titleLabel.getText(), titleLabel.getBounds(), titleLabel.getFont(),
+                        juce::Justification::topLeft, glow::nameColour(c, c.surface), theme);
+    if (nameLedShown())
+        glow::paintLed(g, ledBounds.toFloat().getCentre(), 4.0f, c.success, 1.0f, theme);
+    if (nowPulse.isRunning()) {
+        g.setColour(c.accent.withAlpha(0.12f * nowPulse.level()));
+        g.fillRoundedRectangle(nowRowBounds.toFloat().expanded(6.0f, 3.0f), 8.0f);
+    }
     const auto bar = barBounds.toFloat();
+    if (bar.isEmpty())
+        return;
     g.setColour(c.border);
     g.fillRoundedRectangle(bar, bar.getHeight() / 2.0f);
     g.setColour(session.phase == SongSession::Phase::failed ? c.warning : c.accent);

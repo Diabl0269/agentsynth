@@ -425,22 +425,19 @@ public:
     void collectPickCandidates(std::vector<synth::ui::PickCandidate>& out) const;
 
     // ---- Keyboard (ModuleComponentKeyboard.cpp) ----
-    /** Moves keyboard focus to the card's first control. False when the card has none. */
-    bool enterFromKeyboard();
+    bool enterFromKeyboard();      // focuses the card's first control; false when it has none
+    bool showFocusedControlMenu(); // Shift+F10 on a knob: its right-click menu beside it
     /** The card's controls in the order Tab visits them; header buttons come last. */
     std::vector<juce::Component*> getKeyboardControls();
     bool keyPressed(const juce::KeyPress& key) override;
-    /** Headless tests: record focus moves here instead of grabbing real focus (needs a peer). */
+    // Headless tests: record focus moves instead of grabbing real focus (which needs a peer).
     void setRecordFocusForTest(bool record) noexcept { recordFocusForTest_ = record; }
     juce::Component* getRecordedFocusForTest() const noexcept { return recordedFocus_.getComponent(); }
 
     // ---- Accessibility (ModuleComponentAccessibility.cpp) ----
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
-    /** The card's controls for the accessibility tree, a rule-disabled one included. */
-    std::unique_ptr<juce::ComponentTraverser> createFocusTraverser() override;
-    /** Makes the card the tree container of its controls; the constructor calls it. */
-    void makeAccessibilityContainer();
-    /** The accessible stand-ins for the card's jacks, in jack order. */
+    std::unique_ptr<juce::ComponentTraverser> createFocusTraverser() override; // rule-disabled controls included
+    void makeAccessibilityContainer(); // the card is the tree container of its controls (constructor)
     const juce::OwnedArray<juce::Component>& getPortAccessiblesForTest() const noexcept { return portAccessibles_; }
 
 private:
@@ -791,10 +788,19 @@ private:
     void paintModulationRings(juce::Graphics& g, ModuleBase* mod, juce::Colour accent, bool overKnobs = false);
     void paintModHoverChip(juce::Graphics& g); // ModuleComponentModChip.cpp
     static juce::String knobNameForModTarget(const ModuleBase* mod, const ModulationTarget& target);
-    /** Right-click-any-knob menu: "Automate '<Param>'" plus the MIDI Learn block, through
-     *  showContextMenuHook_ so a test can capture it headlessly. mouseDown() dispatches here for a
-     *  generic slider (`sliders`, index-parallel to `sliderParams`); `screenAnchor` places the menu
-     *  beside that area instead of at the mouse. */
+    // ---- The modulation menu from the control itself (ModuleComponentModDot.cpp) ----
+    struct ModControl {
+        juce::Component* control = nullptr;
+        juce::RangedAudioParameter* param = nullptr;
+        int channel = -1;
+    };
+    static constexpr int kModulateItemId = 0x6d0d; // pre-highlighted when a menu opens from the keyboard
+    ModControl modControlFor(juce::Component* component);
+    void openModMenu(const ModControl& target);
+    bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);
+    void appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name);
+    void appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
+    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse.
     void showAutomateMenuForSlider(juce::RangedAudioParameter* param,
                                    std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
 
@@ -802,29 +808,23 @@ private:
 
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */
     void registerMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param);
-    /** `control` now drives `param` (registered on first call): a re-binding knob, the Drum Kit's pad knobs. */
+    /** `control` now drives `param` (registers on first call): the Drum Kit's re-binding pad knobs. */
     void rebindMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param);
 
-    /** Hosted-card counterpart of registerMidiLearnable(); see ModuleComponentHostedPluginCard.cpp. */
+    // The hosted-card counterpart (ModuleComponentHostedPluginCard.cpp), and its clear before a rebuild.
     void registerHostedMidiLearnable(juce::Component& control, juce::AudioProcessorParameter& param,
                                      const juce::String& paramId);
-    /** Drops every hosted registry entry; call before a hosted card rebuild tears down its widgets. */
     void clearHostedMidiLearnable();
 
-    /** mouseDown()'s right-click handler for every registered control OTHER than a generic slider.
-     *  Routes through showContextMenuHook_, same as showAutomateMenuForSlider. */
+    // Right-click on any other registered control, then on a hosted toggle or choice (no RangedAudioParameter).
     void showMidiLearnOnlyMenu(juce::RangedAudioParameter* param);
-    /** Hosted-card counterpart for a toggle/choice control (no RangedAudioParameter to key on). */
     void showMidiLearnOnlyMenu(const juce::String& paramId, const juce::String& displayName);
     bool showMacroWidgetMenu(juce::Component& widget); ///< Right-click on an XY pad or button; false for others.
     /** Right-click on a hosted-card KNOB: "Automate..." plus the shared MIDI Learn block. */
     void showHostedKnobMenu(const juce::String& paramId, const juce::String& displayName);
 
-    /** Shared by both menu builders above: appends the doc-exact MIDI Learn block
-     *  (docs/control/midi-remote-ui.md#the-learn-interaction) to `menu`. A no-op if
-     *  owner.onQueryMidiMappingsForNode isn't set. */
+    /** Appends the MIDI Learn block (docs/control/midi-remote-ui.md#the-learn-interaction); no-op with no host. */
     void appendMidiLearnMenuItems(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
-    /** The hosted-parameter overload every menu builder above funnels into. */
     void appendMidiLearnMenuItems(juce::PopupMenu& menu, const juce::String& paramId, const juce::String& displayName);
 
     /** "MIDI Learn"/"MIDI Learn again" menu action: fires owner.onMidiLearnRequested(nodeId, paramId). */

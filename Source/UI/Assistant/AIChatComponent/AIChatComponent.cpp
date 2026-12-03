@@ -1,8 +1,13 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
+#include "ChatEmptyState.h"
+#include "FollowUpRow.h"
 #include "SpinnerDot.h"
+#include "StudioGlow.h"
+#include "ThinkingDots.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -23,6 +28,7 @@ double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
     , appProperties(props) {
+    setUpFollowUps(); // first: every redraw and layout below places the row
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
     // finding a focus-wanting one (see the identical comment in ModuleLibraryComponent's ctor).
@@ -59,11 +65,6 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // so it plays correctly with AIChatComponent's own top-level setVisible() calls from
     // MainComponent.
     addChildComponent(accountRow);
-
-    // Same addChildComponent (not addAndMakeVisible) rationale as accountRow just above: starts
-    // invisible/zero-height and stays that way until setAccountService() attaches a real
-    // AccountService with a known entitlement.
-    addChildComponent(planBadge);
 
     addAndMakeVisible(viewport);
     viewport.setScrollBarsShown(true, false);
@@ -111,6 +112,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     addChildComponent(*spinnerDot);
 
     setUpTitleBar();
+    setUpEmptyState();
 
     addAndMakeVisible(modelPicker);
     modelPicker.setTitle("AI model");
@@ -122,7 +124,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
         appProperties.getUserSettings()->saveIfNeeded();
     };
 
-    // Starts invisible (same contract as accountRow/planBadge) — updateHostedModeNotice(), called
+    // Starts invisible (same contract as accountRow) — updateHostedModeNotice(), called
     // from refreshModels() below, sets its real visibility once a provider is known.
     addChildComponent(hostedModeNotice);
     hostedModeNotice.setJustificationType(juce::Justification::centredLeft);
@@ -138,7 +140,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
         juce::String(synth::branding::kWebsiteUrl) + "/privacy for details.");
 
     // Upsell strip. Starts visible (see the member doc comment for why this diverges from
-    // accountRow/planBadge/hostedModeNotice's invisible-until-known default) — updateUpsellStrip()
+    // accountRow/hostedModeNotice's invisible-until-known default) — updateUpsellStrip()
     // below sets its real state, and historyButton's tooltip, from whatever AccountSnapshot is
     // available at this point (none, at construction).
     addChildComponent(upsellButton);
@@ -193,6 +195,15 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     attachPaneKeys();
 }
 
+bool AIChatComponent::useScriptedProviderForTesting(std::unique_ptr<AIProvider> provider) {
+    if (!AccountService::isTestAccountAllowed())
+        return false;
+    aiService.setProvider(std::move(provider));
+    signInStarter = [] {};
+    refreshModels();
+    return true;
+}
+
 synth::ui::PaneKeys& AIChatComponent::getPaneKeysForTest() noexcept { return *paneKeys_; }
 
 // Opens the Pro checkout (via urlOpener) with the signed-in account's email prefilled, so the Polar
@@ -231,6 +242,7 @@ AIChatComponent::~AIChatComponent() {
     // the app as well as in tests. Same two lines updateChatDisplay() opens with, in the same order:
     // the non-owning waitingStatusLabel pointer has to be dropped BEFORE the object behind it goes.
     dropWaitingRow();
+    messageList.removeChildComponent(followUps_.get()); // owned by followUps_, not the list
     messageList.deleteAllChildren();
 
 #ifndef NDEBUG
@@ -247,7 +259,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
     accountServicePtr = service;
     lastAuthState_ = service != nullptr ? service->getSnapshot().state : AccountState::SignedOut;
     accountRow.setAccountService(service);
-    planBadge.setAccountService(service);
+    pushUsageToTitleBar();
     updateUpsellStrip();
     updateDowngradeStrip();
 
@@ -262,7 +274,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
     stateListenerId = service->addStateListener([safeThis] {
         if (auto* self = safeThis.getComponent()) {
             self->accountRow.refresh();
-            self->planBadge.refresh();
+            self->pushUsageToTitleBar();
             self->accountChanged();
             self->updateUpsellStrip();
             // NOT self->updateDowngradeStrip() here — the date it renders is only ever learned
@@ -312,11 +324,22 @@ void AIChatComponent::timerCallback() {
     // Request has timed out.
     cancelRequest();
     recordFailure(activeTurn_, "The request timed out.");
-    messages.push_back(
-        {"assistant", "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.", ""});
-    messages.back().responseMs = elapsed;
+    takeRetriedNotice();
+    AIProvider::AIError error;
+    error.kind = AIProvider::AIErrorKind::Timeout;
+    if (auto notice = noticeFor(error)) {
+        notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
+        notice->resendText = lastRequestText_;
+        pushNotice(std::move(notice), elapsed);
+    } else {
+        messages.push_back({"assistant",
+                            "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.",
+                            ""});
+        messages.back().responseMs = elapsed;
+    }
     updateChatDisplay();
     inputField.grabKeyboardFocus();
+    focusNewestRetry();
 }
 
 void AIChatComponent::dropWaitingRow() {
@@ -345,9 +368,10 @@ void AIChatComponent::attachPaneKeys() {
     paneKeys_ = std::make_unique<synth::ui::PaneKeys>(*this);
     // Up and Down follow child order, so put the children in reading order (top to bottom, then left to right): none of
     // them overlaps another, so the order they are drawn in does not show.
+    // One exception: a new chat's starters follow the message box, so Down from it reaches them and then Send.
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->exportButton(), &viewport, &accountRow,
-             &upsellButton, &modelPicker, &inputField, &sendButton})
+             &upsellButton, &modelPicker, &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. Sign in and a reply's Upgrade to Pro show later; their keys bubble to
@@ -420,6 +444,9 @@ void AIChatComponent::handleUserCancel() {
     }
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     cancelRequest();
+    for (auto& m : messages)
+        if (m.notice)
+            m.notice->busy = false;
     recordFailure(activeTurn_, "Cancelled.");
     messages.push_back({"assistant", "Cancelled.", ""});
     messages.back().responseMs = elapsed;
@@ -469,6 +496,9 @@ void AIChatComponent::setWaiting(bool waiting) {
 void AIChatComponent::applyChatColours() {
     const auto p = synth::ui::chatPaletteFor(*this);
     inputField.setTextToShowWhenEmpty(inputHint(), p.mutedText);
+    // Text already typed keeps the colour it was typed in unless told. false: true would pin that colour on the
+    // field, and it would stop following the theme.
+    inputField.applyColourToAllText(inputField.findColour(juce::TextEditor::textColourId), false);
     cancelButton.setColour(juce::TextButton::buttonColourId, p.cancelFill);
     cancelButton.setColour(juce::TextButton::textColourOffId, p.cancelText);
     upsellButton.setColour(juce::TextButton::buttonColourId, p.upgradeFill);
@@ -486,7 +516,17 @@ void AIChatComponent::applyChatColours() {
 // the palette each paint, and re-skin their Upgrade button themselves).
 void AIChatComponent::lookAndFeelChanged() { applyChatColours(); }
 
-void AIChatComponent::paint(juce::Graphics& g) { g.fillAll(synth::ui::chatPaletteFor(*this).panelFill); }
+void AIChatComponent::paint(juce::Graphics& g) {
+    g.fillAll(synth::ui::chatPaletteFor(*this).panelFill);
+    // The Studio glow's line under the title bar, in the gap between it and the first message.
+    if (titleBar != nullptr)
+        synth::ui::studioglow::paintTitleLine(g, titleLineBounds().toFloat(), synth::theme::themeOf(*this));
+}
+
+juce::Rectangle<int> AIChatComponent::titleLineBounds() const {
+    const int y = titleBar != nullptr ? titleBar->getBottom() + 2 : 0;
+    return {10, y, juce::jmax(0, getWidth() - 20), 2};
+}
 
 // Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
 // comment in the header for why this can't just be tacked onto the end of paint() above.
