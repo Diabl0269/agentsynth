@@ -223,8 +223,9 @@ struct HeaderWalk {
             &f.grid);
     }
 };
-const juce::StringArray kHeaderOrder{"drumViewSwitch", "drumPlayClip", "drumShowAll", "drumStepsPerBar",
-                                     "drumSwing",      "drumHumanise", "drumIdeas",   "drumMachineGrid"};
+const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip",
+                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",
+                                     "drumHumanise", "drumIdeas",       "drumMachineGrid"};
 } // namespace
 
 // Regression test for FRO1047: Tab from the grid jumped to the next region, so no header control was reachable.
@@ -247,7 +248,7 @@ TEST(DrumMachineGridTest, RightAndLeftOnAHeaderStopStepAlongTheHeaderAndTheEndsR
     f.grid.setComponentID("drumMachineGrid");
     HeaderWalk walk(f);
     EXPECT_FALSE(walk.arrow(true)) << "on the grid the arrows keep moving the focus cell";
-    ASSERT_TRUE(walk.press(true)); // the view switch, the first stop
+    ASSERT_TRUE(walk.press(true)); // Clips, the first stop
     for (int i = 1; i < kHeaderOrder.size() - 1; ++i) {
         ASSERT_TRUE(walk.arrow(true, i % 2 == 0 ? juce::ModifierKeys::noModifiers : juce::ModifierKeys::altModifier));
         EXPECT_EQ(walk.visited.strings.getLast(), kHeaderOrder[i]) << "Right (or Alt+Right) steps to the next stop";
@@ -255,7 +256,7 @@ TEST(DrumMachineGridTest, RightAndLeftOnAHeaderStopStepAlongTheHeaderAndTheEndsR
     ASSERT_TRUE(walk.arrow(true));
     EXPECT_EQ(walk.focused, &f.grid) << "Right past Ideas hands focus back to the grid";
     EXPECT_TRUE(walk.press(true)) << "and the next Tab enters the header again, as after a fresh visit";
-    EXPECT_EQ(walk.visited.strings.getLast(), "drumViewSwitch");
+    EXPECT_EQ(walk.visited.strings.getLast(), "drumBackChip");
     ASSERT_TRUE(walk.arrow(false));
     EXPECT_EQ(walk.focused, &f.grid) << "Left before the first stop hands focus back to the grid";
 }
@@ -268,6 +269,7 @@ TEST(DrumMachineGridTest, RightOnTheViewSwitchStepsAlongTheHeaderAndOnlyReturnOp
     int pianoRollRequests = 0;
     f.grid.onPianoRollRequested = [&](synth::ClipId) { ++pianoRollRequests; };
     HeaderWalk walk(f);
+    ASSERT_TRUE(walk.press(true)); // Clips
     ASSERT_TRUE(walk.press(true));
     ASSERT_EQ(walk.visited.strings.getLast(), "drumViewSwitch");
     auto& sw = f.grid.getViewSwitch();
@@ -333,7 +335,7 @@ TEST(DrumMachineGridTest, EveryHeaderStopHasANameAndATooltip) {
         ASSERT_NE(tip, nullptr);
         EXPECT_TRUE(tip->getTooltip().isNotEmpty());
     }
-    auto* play = stops[1];
+    auto* play = stops[2];
     EXPECT_TRUE(dynamic_cast<juce::TooltipClient*>(play)->getTooltip().contains("Space")) << "names its shortcut";
 }
 
@@ -574,17 +576,16 @@ TEST(DrumMachinePanelTest, ArrowsOnTheRollsViewSwitchWalkTheHeaderAndNeverSwitch
     auto& roll = f.panel.getPianoRoll();
     auto* sw = rollViewSwitch(f.panel);
     juce::Component* focused = &roll;
-    roll.getTabWalkForTest().setFocusHooksForTest(
-        {[&] { return focused; }, [&](juce::Component& to) { focused = &to; }});
+    roll.getTabWalk().setFocusHooksForTest({[&] { return focused; }, [&](juce::Component& to) { focused = &to; }});
     const auto tab = juce::KeyPress(juce::KeyPress::tabKey);
-    ASSERT_TRUE(roll.getTabWalkForTest().keyPressed(tab, &roll));
-    ASSERT_TRUE(roll.getTabWalkForTest().keyPressed(tab, &roll));
+    ASSERT_TRUE(roll.getTabWalk().keyPressed(tab, &roll));
+    ASSERT_TRUE(roll.getTabWalk().keyPressed(tab, &roll));
     ASSERT_EQ(focused, sw) << "Clips, then the view switch";
 
     EXPECT_FALSE(sw->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
-    EXPECT_TRUE(roll.getTabWalkForTest().keyPressed(juce::KeyPress(juce::KeyPress::rightKey), &roll));
+    EXPECT_TRUE(roll.getTabWalk().keyPressed(juce::KeyPress(juce::KeyPress::rightKey), &roll));
     EXPECT_NE(focused, sw) << "Right stepped to the next header control";
-    EXPECT_TRUE(roll.getTabWalkForTest().keyPressed(juce::KeyPress(juce::KeyPress::leftKey), &roll));
+    EXPECT_TRUE(roll.getTabWalk().keyPressed(juce::KeyPress(juce::KeyPress::leftKey), &roll));
     EXPECT_EQ(focused, sw);
     EXPECT_EQ(sw->getSelectedIndex(), 1);
     EXPECT_FALSE(sw->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))) << "Space stays the transport's";
@@ -836,4 +837,43 @@ TEST(DrumMachineHeaderTest, NarrowHeaderShrinksItsGroupGapsBeforeAnyFieldIsDropp
         EXPECT_GT(squeezed, 0) << "scale " << scale << ": the sweep reaches a header too narrow for its groups";
         f.grid.setLookAndFeel(nullptr);
     }
+}
+
+// Regression test for FRO2559: Return on the view switch changed the view and moved focus to the clips or the notes.
+TEST(DrumMachinePanelTest, ReturnOnTheViewSwitchKeepsFocusOnTheOtherViewsSwitch) {
+    PanelFixture f;
+    f.panel.openDrumMachine(f.drumClip);
+    auto& grid = f.panel.getDrumMachine();
+    auto& roll = f.panel.getPianoRoll();
+    juce::Component* focused = nullptr;
+    const synth::ui::EditorTabWalk::FocusHooks hooks{[&] { return focused; },
+                                                     [&](juce::Component& to) { focused = &to; }};
+    grid.getTabWalk().setFocusHooksForTest(hooks);
+    roll.getTabWalk().setFocusHooksForTest(hooks);
+    focused = &grid.getViewSwitch();
+    const auto enter = juce::KeyPress(juce::KeyPress::returnKey);
+
+    ASSERT_TRUE(grid.getViewSwitch().keyPressed(enter));
+    auto* sw = rollViewSwitch(f.panel);
+    ASSERT_TRUE(roll.isOpen());
+    EXPECT_EQ(focused, sw);
+
+    ASSERT_TRUE(sw->keyPressed(enter));
+    ASSERT_TRUE(grid.isOpen());
+    EXPECT_EQ(focused, &grid.getViewSwitch());
+}
+
+// Both views of a clip start with the same Clips chip, and Return on the drum one goes back to the clips.
+TEST(DrumMachinePanelTest, BothViewsStartWithTheSameClipsChipAndTheDrumOneClosesTheEditor) {
+    PanelFixture f;
+    f.panel.openPianoRoll(f.drumClip);
+    const auto inRoll = f.panel.getPianoRoll().getBackButtonBounds();
+    f.panel.closePianoRoll();
+    f.panel.openDrumMachine(f.drumClip);
+    auto* back = dynamic_cast<synth::ui::ClipsBackButton*>(f.panel.getDrumMachine().findChildWithID("drumBackChip"));
+    ASSERT_NE(back, nullptr);
+    EXPECT_EQ(back->getBounds(), inRoll);
+    EXPECT_EQ(back->getTitle(), "Back to clips");
+    EXPECT_TRUE(back->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_FALSE(f.panel.clipEditorOpen());
 }

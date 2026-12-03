@@ -74,18 +74,28 @@ void DrumMachineComponent::layoutToolbar() {
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
     // What the three groups and the Ideas button need with a given gap; the name's share (which gives way first)
     // and the four buttons' pads come off the header before them.
-    const int beforeGroups = kSwitchWidth + kPlayClipSlotWidth + showAllWidth + 4 * kToolbarPad;
+    // A header too narrow for every group with the whole Clips chip keeps the chip's triangle alone, so no field is
+    // lost to the word.
+    const bool compactBack =
+        header.getWidth() - kClipsBackSlotWidth - kSwitchWidth - kPlayClipSlotWidth - showAllWidth - 4 * kToolbarPad <
+        stepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
+            3 * kToolbarPad + kLastButtonMinWidth;
+    const int backSlot = compactBack ? kClipsBackCompactSlotWidth : kClipsBackSlotWidth;
+    const int beforeGroups = backSlot + kSwitchWidth + kPlayClipSlotWidth + showAllWidth + 4 * kToolbarPad;
     const int gap = groupGap(theme, [&](int g) {
         return header.getWidth() - beforeGroups >= stepsCaptionW + kStepsComboWidth + swingCaptionW +
                                                        swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
                                                        2 * g + kToolbarPad + kLastButtonMinWidth;
     });
     const int nameWidth =
-        std::max(0, header.getWidth() - kSwitchWidth - kPlayClipSlotWidth - showAllWidth - kStepsComboWidth -
+        std::max(0, header.getWidth() - backSlot - kSwitchWidth - kPlayClipSlotWidth - showAllWidth - kStepsComboWidth -
                         stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW - humaniseFieldWidth() -
                         kIdeasWidth - 10 * kToolbarPad - 2 * (gap - kToolbarPad));
+    backButton_.setBounds(clipsBackChipBounds(kToolbarHeight, backSlot));
+    header.removeFromLeft(backSlot - (compactBack ? kToolbarPad : 0)); // the name starts where the piano roll's does
     nameBounds_ = header.removeFromLeft(std::min(nameWidth, 220));
-    header.removeFromLeft(kToolbarPad);
+    if (!nameBounds_.isEmpty())
+        header.removeFromLeft(kToolbarPad);
     viewSwitch_.setBounds(header.removeFromLeft(kSwitchWidth));
     header.removeFromLeft(kToolbarPad);
     playClipButton_.setBounds(header.removeFromLeft(kPlayClipSlotWidth));
@@ -156,12 +166,9 @@ void DrumMachineComponent::paintToolbar(juce::Graphics& g) {
     g.fillRect(0, 0, getWidth(), kToolbarHeight);
     g.setColour(theme.colors.border);
     g.drawHorizontalLine(kToolbarHeight - 1, 0.0f, static_cast<float>(getWidth()));
-    g.setFont(captionFont(theme));
     const auto* c = clip();
-    const auto dot = juce::String(juce::CharPointer_UTF8(" \xc2\xb7 "));
-    g.setColour(theme.colors.textPrimary);
-    g.drawText("Drums" + dot + (c != nullptr ? c->name : juce::String()), nameBounds_, juce::Justification::centredLeft,
-               true);
+    paintClipEditorName(g, theme, nameBounds_.withTrimmedLeft(3), c != nullptr ? c->name : juce::String());
+    g.setFont(captionFont(theme));
     g.setColour(theme.colors.textMuted);
     // Right-justified inside the rect minus the gap, so the text ends one caption gap short of its control.
     g.drawText("Steps per bar", stepsCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),

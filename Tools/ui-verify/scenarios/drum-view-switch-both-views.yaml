@@ -3,9 +3,9 @@
 #
 # What a user does, keys only:
 #   1. Opens a project with a Drum Kit track and its clip, opens the clip's drum machine, puts focus on the View switch.
-#   2. Return: the piano roll opens with the switch in the same place and "Piano roll" lit.
-#   3. Tab from the grid to Clips, Tab to the switch. Right: the next header control, the roll stays. Left: back.
-#   4. Return: the drum machine again.
+#   2. Return: the piano roll opens with the switch in the same place, "Piano roll" lit and focus still on the switch.
+#   3. Right: the next header control, the roll stays. Left: back.
+#   4. Return: the drum machine again, focus still on the switch.
 # Proof mark: check 1, the lit segment moving between the two views.
 motion: true
 record: true
@@ -26,13 +26,9 @@ steps:
   - glide: {name: return-to-piano-roll, frames: 12, crop: {x: 240, y: 712, w: 780, h: 160}, do: {key: {keys: return}}}
   - wait: {}
   - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
-  - expect: {id: timelinePianoRoll, hasFocus: true}
+  - expect: {id: pianoRollViewSwitch, hasFocus: true}
   - screenshot: {name: 2-piano-roll}
   - mark: {check: 1, name: piano-roll-lit}
-  - key: {keys: tab}
-  - key: {keys: tab}
-  - wait: {}
-  - expect: {id: pianoRollViewSwitch, hasFocus: true}
   - key: {keys: right}
   - wait: {}
   - expect: {id: pianoRollQuantiseChip, hasFocus: true}
@@ -45,5 +41,5 @@ steps:
   - glide: {name: return-to-drum-view, frames: 12, crop: {x: 240, y: 712, w: 780, h: 160}, do: {key: {keys: return}}}
   - wait: {}
   - expect: {id: timelineDrumMachine, showing: true, within_ms: 2000}
-  - expect: {id: timelineDrumMachine, hasFocus: true}
+  - expect: {id: drumViewSwitch, hasFocus: true}
   - mark: {check: 1, name: drum-view-again}

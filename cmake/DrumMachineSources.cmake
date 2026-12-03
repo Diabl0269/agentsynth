@@ -3,6 +3,7 @@
 list(APPEND APPUI_SOURCES
     Source/UI/Layout/EditorTabWalk.h # the Tab walk of the drum machine and the piano roll
     Source/UI/Layout/EditorTabWalk.cpp
+    Source/UI/Layout/ClipEditorHeader.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelDrumMachine.cpp
     Source/MainComponent/MainComponentDrumMachine.cpp
     Source/UI/Timeline/TrackDrumMachineButton.h
