@@ -220,7 +220,7 @@ glide on undo and redo too (moves, bypass dim, send retarget, rename; [row motio
 
 When a condition on a card changes which controls show in a cell (the ADSR's Sync flipping each stage between its time and its note division, or Time look for Tempo look), the
 card keeps its size and the controls swap in two steps that never overlap in a frame: the leaving controls shrink to their centre over 190 ms (`control_motion::kSwapShrinkMs`,
-a picture of each shrinking as `ShrinkGhost`, `easeInCubic`), THEN the arriving ones grow from their centre with the 8% bounce (`kGrowMs`, `growScale`); with nothing leaving
+a picture of each shrinking as `ShrinkGhost`, `easeInCubic`; the widget and its caption are pictured apart, so a control that stays beside the caption, the ADSR's Sync button, is in no picture), THEN the arriving ones grow from their centre with the 8% bounce (`kGrowMs`, `growScale`); with nothing leaving
 there is no shrink step and the arrivals grow from the first frame. While the shrink runs the arriving controls are held hidden (`CardBody::isHeldBySwap`, honoured by
 `applyVisibility`). `SwapMotion` (`CardBodySwapMotion.cpp`) runs it from a VBlank pump on the card; `CardBody::refreshConditions` pictures what leaves before the card re-lays
 out and starts it after, and skips it when the card changed height at once (a mode switch the card makes whole). When the card glides to its new height with the change (the
