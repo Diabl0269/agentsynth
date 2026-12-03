@@ -54,8 +54,8 @@ ModDotPopover::~ModDotPopover() {
         return;
     if (auto* dot = dynamic_cast<ModDotButton*>(anchor_.getComponent()))
         dot->setMenuOpen(false);
-    // Focus goes back to the dot once the window is gone.
-    juce::Component::SafePointer<juce::Component> anchor = anchor_;
+    // Focus goes back to where the panel was opened from (the dot, or the knob) once the window is gone.
+    juce::Component::SafePointer<juce::Component> anchor = returnFocus_ != nullptr ? returnFocus_ : anchor_;
     juce::MessageManager::callAsync([anchor] {
         if (anchor != nullptr && anchor->isShowing())
             anchor->grabKeyboardFocus();
@@ -305,9 +305,15 @@ bool ModDotPopover::focusIsInside() const {
     return focused != nullptr && (focused == this || isParentOf(focused));
 }
 
+// The panel itself is only a fallback holder of the keys: the window hands them to it when it comes to the front,
+// and there Return and the arrows reach no control, so it does not count as placed.
+bool ModDotPopover::focusIsOnControl() const {
+    return focusIsInside() && juce::Component::getCurrentlyFocusedComponent() != this;
+}
+
 void ModDotPopover::ensureFocusInside() {
     auto* peer = getPeer();
-    if (peer == nullptr || !isShowing() || focusIsInside())
+    if (peer == nullptr || !isShowing() || focusIsOnControl())
         return;
     // A click on the canvas moves the keys to the app window while the panel fades out; pulling the panel's window
     // to the front now would re-show it mid-fade (the double flicker on click-away).
@@ -326,19 +332,19 @@ void ModDotPopover::ensureFocusInside() {
 
 void ModDotPopover::timerCallback() {
     ensureFocusInside();
-    if (focusIsInside() || ++focusTries_ > 60)
+    if (focusIsOnControl() || ++focusTries_ > 60)
         stopTimer();
 }
 
 // The panel's window only becomes the key window a moment after it is shown, so focus is taken as soon as it can
 // give it.
 void ModDotPopover::parentHierarchyChanged() {
-    if (getParentComponent() != nullptr && !focusIsInside())
+    if (getParentComponent() != nullptr && !focusIsOnControl())
         startTimerHz(30);
 }
 
 void ModDotPopover::visibilityChanged() {
-    if (isShowing() && !focusIsInside() && !isTimerRunning()) {
+    if (isShowing() && !focusIsOnControl() && !isTimerRunning()) {
         focusTries_ = 0;
         startTimerHz(30);
     }

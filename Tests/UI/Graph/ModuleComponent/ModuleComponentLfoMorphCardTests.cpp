@@ -335,8 +335,8 @@ TEST_F(ModuleComponentTest, LfoSliderRightClickOnTheCardAndInTheWindowOpenTheSam
             captured.items.clear();
             automated.clear();
             map->mouseDown(rightClick(*map, map->getStripBounds(axis).getCentre()));
-            ASSERT_FALSE(captured.items.empty()) << id;
-            EXPECT_EQ(captured.items.front(), expected.toStdString());
+            ASSERT_GE(captured.items.size(), 2u) << id;
+            EXPECT_EQ(captured.items[1], expected.toStdString()) << "after the Modulate item";
             ASSERT_TRUE(captured.run(expected));
             EXPECT_EQ(automated, id) << (map == &windowMap ? "window" : "card");
         }
