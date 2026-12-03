@@ -36,13 +36,14 @@
 
 namespace project_mode {
 
-enum class Shape { pluck, filterEnvelope, acid, fullTrack };
+enum class Shape { pluck, filterEnvelope, acid, wobbleExisting, fullTrack };
 
 struct Scenario {
     const char* name;
     const char* prompt;
     Shape shape;
-    const char* seedPatch; // nullptr = an empty project
+    const char* seedPatch;           // nullptr = an empty project
+    const char* seedTrack = nullptr; // a timeline MIDI track of this name, with one clip
 };
 
 // An existing patch with an envelope already modulating the VCA: Poly MIDI -> Oscillator -> Filter ->
@@ -67,6 +68,53 @@ constexpr const char* kEnvelopedPatch = R"({
   ]
 })";
 
+// The one "Bass" track of a project made in the app (Track In -> Oscillator -> VCA -> a bypassed Filter -> the
+// track's Filter -> bypassed effects -> channel). The user's Filter is 900006.
+constexpr const char* kBassPatch = R"({
+  "nodes": [
+    {"id": 900000, "type": "Audio Output"},
+    {"id": 900001, "type": "Track In"},
+    {"id": 900002, "type": "Oscillator", "params": {"waveform": "Saw"}},
+    {"id": 900003, "type": "ADSR", "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.6, "release": 0.2}},
+    {"id": 900004, "type": "VCA", "params": {"gain": 0.5}},
+    {"id": 900005, "type": "Filter", "params": {"bypassed": true, "cutoff": 440.0, "resonance": 0.1}},
+    {"id": 900006, "type": "Filter", "params": {"cutoff": 400.0, "resonance": 0.3}},
+    {"id": 900007, "type": "Gate", "params": {"bypassed": true, "attack": 2.0, "release": 150.0}},
+    {"id": 900008, "type": "Parametric EQ", "params": {"bypassed": true}},
+    {"id": 900009, "type": "Compressor", "params": {"bypassed": true, "attack": 10.0, "release": 100.0}},
+    {"id": 900010, "type": "Channel Strip", "params": {"gain": -0.0}},
+    {"id": 900011, "type": "Master", "params": {"gain": -0.0}},
+    {"id": 900012, "type": "Macro Out"}
+  ],
+  "connections": [
+    {"src": 900001, "srcPort": -1, "dst": 900002, "dstPort": -1},
+    {"src": 900001, "srcPort": -1, "dst": 900003, "dstPort": -1},
+    {"src": 900002, "srcPort": 0, "dst": 900004, "dstPort": 0},
+    {"src": 900002, "srcPort": 14, "dst": 900004, "dstPort": 16},
+    {"src": 900003, "srcPort": 0, "dst": 900004, "dstPort": 1},
+    {"src": 900004, "srcPort": 0, "dst": 900005, "dstPort": 0},
+    {"src": 900004, "srcPort": 16, "dst": 900005, "dstPort": 11},
+    {"src": 900005, "srcPort": 0, "dst": 900006, "dstPort": 0},
+    {"src": 900006, "srcPort": 0, "dst": 900007, "dstPort": 0},
+    {"src": 900006, "srcPort": 0, "dst": 900007, "dstPort": 1},
+    {"src": 900007, "srcPort": 0, "dst": 900008, "dstPort": 0},
+    {"src": 900007, "srcPort": 1, "dst": 900008, "dstPort": 1},
+    {"src": 900008, "srcPort": 0, "dst": 900009, "dstPort": 0},
+    {"src": 900008, "srcPort": 1, "dst": 900009, "dstPort": 1},
+    {"src": 900009, "srcPort": 0, "dst": 900010, "dstPort": 0},
+    {"src": 900009, "srcPort": 1, "dst": 900010, "dstPort": 4},
+    {"src": 900010, "srcPort": 0, "dst": 900012, "dstPort": 0},
+    {"src": 900010, "srcPort": 4, "dst": 900012, "dstPort": 1},
+    {"src": 900011, "srcPort": 0, "dst": 900000, "dstPort": 0},
+    {"src": 900011, "srcPort": 1, "dst": 900000, "dstPort": 1},
+    {"src": 900012, "srcPort": 0, "dst": 900011, "dstPort": 0},
+    {"src": 900012, "srcPort": 1, "dst": 900011, "dstPort": 1}
+  ],
+  "modulations": [
+    {"source": 900003, "dest": 900006, "destPort": 1, "amount": 0.6}
+  ]
+})";
+
 inline const std::vector<Scenario>& scenarios() {
     static const std::vector<Scenario> s = {
         {"plucky", "make a plucky lead track", Shape::pluck, nullptr},
@@ -75,6 +123,8 @@ inline const std::vector<Scenario>& scenarios() {
         // A new track beside one that already has an ADSR: the new Filter must use the NEW track's envelope.
         {"filter-env-beside", "add a bass track with a filter envelope", Shape::filterEnvelope, kEnvelopedPatch},
         {"acid", "make an acid bassline track", Shape::acid, nullptr},
+        // The sound already exists: the answer must move its own Filter, not add a second voice.
+        {"wobble-existing", "make the bass wobble", Shape::wobbleExisting, kBassPatch, "Bass"},
     };
     return s;
 }
@@ -190,6 +240,8 @@ inline synth::soundshape::ShapeCheck scoreShape(Shape shape, const juce::var& pl
         return synth::soundshape::checkFilterEnvelope(plan, existingPatch);
     case Shape::acid:
         return synth::soundshape::checkAcid(plan, existingPatch);
+    case Shape::wobbleExisting:
+        return synth::soundshape::checkWobbleExisting(plan, existingPatch);
     case Shape::fullTrack:
         return checkFullTrack(plan);
     }
@@ -221,6 +273,10 @@ inline Outcome runScenario(const Scenario& scenario,
         service.setRequestTimeoutMs(requestTimeoutMs);
     synth::TimelineDoc timelineDoc;
     synth::TransportService transport;
+    if (scenario.seedTrack != nullptr) {
+        const auto track = timelineDoc.addTrack(synth::TrackKind::Midi, scenario.seedTrack);
+        timelineDoc.addClip(track, 0.0, 8.0, {});
+    }
     PreviewOnlyHost host;
     service.setTimelineContext(&timelineDoc, &transport);
     service.setTimelineToolsEnabled(true);
