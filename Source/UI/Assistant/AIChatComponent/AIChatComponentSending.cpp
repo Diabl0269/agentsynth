@@ -227,10 +227,12 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     if (aiResponse.success) {
         // Parsed once: the plan's root goes to the preview here and its JSON to the card's Apply.
         juce::String prose;
-        const juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
+        juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
+        auto followUps = takeFollowUps(plan);
         const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
         messages.push_back({"assistant", prose.trim(), planJson});
         messages.back().responseMs = elapsed;
+        messages.back().followUps = std::move(followUps);
         // Only present on a Pro-plan hosted response whose persistence succeeded (see
         // AIResponse::messageId's doc comment) — empty for every other case (local Ollama, free
         // plan, no provider), which is exactly what keeps the later rating-sync check a no-op.

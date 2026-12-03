@@ -862,6 +862,7 @@ find in a rebinding list. Each surface's own `keyPressed()` hardcodes them direc
 | Shortcut | Context | Action |
 |----------|---------|--------|
 | Escape | AI panel, request in flight | Cancel the in-flight AI request (same as the Cancel button — actually aborts it, see [`ai/ollama-provider.md`](../ai/ollama-provider.md#request-cancellation)) |
+| Escape | AI panel, keyboard on the follow-up suggestions | Hide the suggestions for this chat; never stops a request or a build ([`ai/chat-component.md`](../ai/chat-component.md#follow-ups)) |
 | Escape | Canvas, modules selected | Clear the selection |
 | Delete / Backspace | Canvas, modules selected | Delete every selected module (one undo step) |
 | Escape | Clip lanes, clips selected | Clear the clip selection |

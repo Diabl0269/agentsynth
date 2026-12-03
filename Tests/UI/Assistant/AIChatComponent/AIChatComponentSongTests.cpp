@@ -9,6 +9,10 @@
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 
 #include "SongChatRig.h"
+#include "UI/Assistant/AIChatComponent/FollowUpRow.h"
+#include "UI/Assistant/AIChatComponent/SongFollowUps.h"
+#include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
+#include "UserSettings.h"
 
 using namespace song_chat_rig;
 
@@ -308,35 +312,6 @@ TEST_F(AIChatComponentTest, TheTestModeSeamShowsAPlanCardAndABuiltCard) {
     EXPECT_FALSE(rig.chat->showSongCardForTesting("not json", "plan", 30, 0));
 }
 
-TEST_F(AIChatComponentTest, AFollowUpChipFillsTheChatBoxAndFocusesItWithoutSendingAndTheHintInvitesFollowUps) {
-    SongRig rig;
-    EXPECT_TRUE(rig.chat->getInputHintForTesting().startsWith("Ask for a sound"));
-    ASSERT_TRUE(rig.chat->showSongCardForTesting(kPlanData, "built", 3, 3));
-    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
-    ASSERT_NE(rig.buildCard(), nullptr);
-    EXPECT_EQ(rig.chat->getInputHintForTesting(), juce::String("Ask for a change to this song, or ask why"));
-    const auto messages = rig.chat->getMessageCountForTesting();
-    rig.buildCard()->followUpForTesting(0).onClick();
-    auto& input = rig.chat->getInputFieldForTesting();
-    EXPECT_EQ(input.getText(), juce::String("Make it darker"));
-    EXPECT_EQ(input.getCaretPosition(), input.getTotalNumChars()) << "caret at the end";
-    EXPECT_EQ(rig.chat->getInputFocusRequestsForTesting(), 1);
-    EXPECT_EQ(rig.chat->getMessageCountForTesting(), messages) << "nothing was sent";
-    EXPECT_TRUE(rig.provider->routes.empty());
-}
-
-// A message typed after a built song goes the ordinary edit way (never a new song plan).
-TEST_F(AIChatComponentTest, AFollowUpTypedAfterABuiltSongIsAnEditRequestAndTheHintGoesBack) {
-    SongRig rig;
-    ASSERT_TRUE(rig.chat->showSongCardForTesting(kPlanData, "built", 3, 3));
-    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
-    rig.buildCard()->followUpForTesting(0).onClick();
-    rig.chat->triggerSend();
-    for (const auto& route : rig.provider->routes)
-        EXPECT_NE(route, juce::String("/v1/song/plan")) << "a follow-up never plans a new song";
-    EXPECT_TRUE(rig.chat->getInputHintForTesting().startsWith("Ask for a sound")) << "the invitation ends";
-}
-
 namespace {
 // A signed-out account service with a stored token that a silent sign-in can use.
 std::unique_ptr<synth::AccountService> signedOutService(account_test::FakeAccountServer& server) {
@@ -375,4 +350,186 @@ TEST_F(AIChatComponentTest, SigningInLetsTheSameSongRequestGoOn) {
     EXPECT_NE(rig.planCard(), nullptr) << "the card proceeds after sign-in";
     EXPECT_FALSE(rig.provider->routes.empty());
     rig.chat->setAccountService(nullptr);
+}
+
+// ---- The follow-up suggestions under the latest reply (docs/ai/chat-component.md, Follow-ups): which replies carry a
+// row, a press sending its text, hiding it for one chat or for good, its keys, and its place under the reply.
+
+namespace {
+
+using song_chat_rig::kPlanData;
+using song_chat_rig::SongRig;
+using synth::FollowUpRow;
+
+const char* const kReply =
+    R"({"mode":"merge","nodes":[],"connections":[],"suggestions":["Brighten the lead","Add a second voice"]})";
+const char* const kPlainReply = R"({"mode":"merge","nodes":[],"connections":[]})";
+
+// A rig with a settings file of its own: hiding for good writes the preference.
+struct FollowUpRig {
+    FollowUpRig()
+        : rig("FollowUpTest-" + juce::Uuid().toString()) {
+        rig.provider->capabilityContent = kReply;
+    }
+    ~FollowUpRig() {
+        const auto file = rig.props.getUserSettings()->getFile();
+        rig.chat.reset();
+        rig.props.closeFiles();
+        file.deleteFile();
+    }
+    FollowUpRow& row() { return rig.chat->followUpRowForTesting(); }
+    void send(const juce::String& text) { rig.send(text); }
+    juce::String message(size_t fromEnd) {
+        return rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1 - fromEnd);
+    }
+    SongRig rig;
+};
+
+} // namespace
+
+TEST(FollowUpSuggestions, AReplysListIsCleanedAndNeverStaysInThePlan) {
+    auto envelope = juce::JSON::parse(
+        R"({"nodes":[],"suggestions":["  Brighten the lead ","brighten the lead","Write me a new song",
+           "This one is far too long to fit on a chip, by quite a way","",7,"Why this filter?","Add a pad","Fourth"]})");
+    const auto kept = synth::AIChatComponent::takeFollowUps(envelope);
+    ASSERT_EQ(kept.size(), 3u);
+    EXPECT_EQ(kept[0], juce::String("Brighten the lead"));
+    EXPECT_EQ(kept[1], juce::String("Why this filter?"));
+    EXPECT_EQ(kept[2], juce::String("Add a pad"));
+    EXPECT_FALSE(envelope.hasProperty("suggestions"));
+}
+
+TEST_F(AIChatComponentTest, AReplyWithSuggestionsShowsARowSixteenPixelsUnderItAndOneWithoutShowsNone) {
+    FollowUpRig f;
+    f.rig.provider->capabilityContent = kPlainReply;
+    f.send("add a filter");
+    EXPECT_FALSE(f.row().isShownRow()) << "never made up for a reply that carries none";
+
+    f.rig.provider->capabilityContent = kReply;
+    f.send("add a reverb");
+    ASSERT_TRUE(f.row().isShownRow());
+    EXPECT_EQ(f.row().anchor(), (int)f.rig.chat->getMessageCountForTesting() - 1);
+    ASSERT_EQ(f.row().chipCount(), 2);
+    EXPECT_EQ(f.row().chip(0).getButtonText(), juce::String("Brighten the lead"));
+    auto* list = f.row().getParentComponent();
+    const auto* bubble = list->getChildComponent(f.row().anchor());
+    EXPECT_EQ(f.row().getY() - (bubble->getBottom() - 2), FollowUpRow::kGapAboveReply);
+    EXPECT_FALSE(f.rig.chat->getLastPlanJsonForTesting().contains("suggestions"));
+    for (int i = 0; i < f.row().chipCount(); ++i) {
+        EXPECT_TRUE(f.row().chip(i).getTitle().isNotEmpty());
+        EXPECT_TRUE(f.row().chip(i).getTooltip().isNotEmpty());
+        EXPECT_TRUE(f.row().chip(i).getWantsKeyboardFocus());
+    }
+    EXPECT_TRUE(f.row().hideButton().getTooltip().isNotEmpty());
+}
+
+TEST_F(AIChatComponentTest, PressingAChipSendsItsTextAsTheUsersMessage) {
+    FollowUpRig f;
+    f.send("add a filter");
+    ASSERT_TRUE(f.row().isShownRow());
+    const auto before = f.rig.chat->getMessageCountForTesting();
+    const auto calls = f.rig.provider->capabilityCalls.size();
+    f.row().chip(1).onClick();
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(f.rig.chat->getMessageCountForTesting(), before + 2) << "the user's message and the reply";
+    EXPECT_EQ(f.message(1), juce::String("Add a second voice"));
+    EXPECT_EQ(f.rig.provider->capabilityCalls.size(), calls + 1);
+    EXPECT_TRUE(f.row().isShownRow()) << "the new reply brings its own";
+    EXPECT_EQ(f.row().anchor(), (int)f.rig.chat->getMessageCountForTesting() - 1);
+    EXPECT_FALSE(f.row().chip(1).getToggleState()) << "not left lit";
+}
+
+TEST_F(AIChatComponentTest, AHiddenRowStaysHiddenForThatChatAndNotForANewOne) {
+    FollowUpRig f;
+    f.send("add a filter");
+    f.row().hideButton().onClick();
+    ASSERT_TRUE(f.row().isNoteShown());
+    EXPECT_EQ(f.row().noteText(), juce::String("Suggestions hidden for this chat."));
+    EXPECT_EQ(f.row().neverLink().getButtonText(), juce::String("Never show them"));
+    EXPECT_TRUE(f.row().neverLink().isVisible());
+    EXPECT_FALSE(f.row().chip(0).isVisible());
+
+    f.send("add a reverb");
+    EXPECT_FALSE(f.row().isShownRow()) << "hidden for the rest of this chat";
+
+    f.rig.chat->startNewChat();
+    f.send("add a delay");
+    EXPECT_TRUE(f.row().isShownRow());
+    EXPECT_FALSE(f.row().isNoteShown());
+}
+
+TEST_F(AIChatComponentTest, NeverShowThemTurnsThePreferenceOff) {
+    FollowUpRig f;
+    f.send("add a filter");
+    f.row().hideButton().onClick();
+    f.row().neverLink().onClick();
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(f.rig.props.getUserSettings()->getBoolValue(synth::kShowFollowUpSuggestionsSettingKey, true));
+    EXPECT_FALSE(f.row().isShownRow());
+    PreferencesSettingsTab tab(f.rig.props);
+    EXPECT_FALSE(tab.isShowFollowUpSuggestionsEnabled());
+
+    f.rig.chat->startNewChat();
+    f.send("add a delay");
+    EXPECT_FALSE(f.row().isShownRow());
+}
+
+TEST_F(AIChatComponentTest, ThePreferenceIsOnByDefaultAndTurningItBackOnBringsTheRowBack) {
+    FollowUpRig f;
+    PreferencesSettingsTab tab(f.rig.props);
+    EXPECT_TRUE(tab.isShowFollowUpSuggestionsEnabled());
+    f.send("add a filter");
+    tab.setShowFollowUpSuggestionsEnabled(false);
+    f.rig.chat->applyFollowUpPreference(); // MainComponent's settings listener calls this
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(f.row().isShownRow()) << "the open chat follows the preference";
+    tab.setShowFollowUpSuggestionsEnabled(true);
+    f.rig.chat->applyFollowUpPreference(); // MainComponent's settings listener calls this
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(f.row().isShownRow());
+}
+
+TEST_F(AIChatComponentTest, ArrowsMoveAcrossTheRowAndEscapeHidesItOnlyFromTheRow) {
+    FollowUpRig f;
+    f.send("add a filter");
+    auto& first = f.row().chip(0);
+    const juce::KeyPress right(juce::KeyPress::rightKey), left(juce::KeyPress::leftKey),
+        escape(juce::KeyPress::escapeKey);
+    EXPECT_TRUE(f.row().pressKeyForTesting(right, first));
+    EXPECT_EQ(f.row().lastKeyTargetForTesting(), &f.row().chip(1));
+    EXPECT_TRUE(f.row().pressKeyForTesting(right, f.row().chip(1)));
+    EXPECT_EQ(f.row().lastKeyTargetForTesting(), &f.row().hideButton());
+    EXPECT_TRUE(f.row().pressKeyForTesting(left, first));
+    EXPECT_EQ(f.row().lastKeyTargetForTesting(), &first) << "stops at the end";
+
+    // Escape anywhere else cancels the request in flight and leaves the row alone.
+    f.rig.provider->holdCapability = true;
+    f.rig.send("add a reverb");
+    ASSERT_TRUE(f.rig.chat->isWaiting());
+    EXPECT_FALSE(f.row().isShownRow()) << "no row while a reply is awaited";
+    f.rig.chat->simulateEscapeKey();
+    EXPECT_FALSE(f.rig.chat->isWaiting());
+
+    f.rig.provider->holdCapability = false;
+    f.send("add a delay");
+    ASSERT_TRUE(f.row().isShownRow());
+    EXPECT_FALSE(f.row().isNoteShown()) << "Escape elsewhere never hid the suggestions";
+    EXPECT_TRUE(f.row().pressKeyForTesting(escape, f.row().chip(0)));
+    EXPECT_TRUE(f.row().isNoteShown());
+    EXPECT_FALSE(f.row().pressKeyForTesting(escape, f.row().neverLink())) << "nothing left to hide";
+}
+
+TEST_F(AIChatComponentTest, ABuiltSongOffersTheAppsOwnSuggestions) {
+    FollowUpRig f;
+    ASSERT_TRUE(f.rig.chat->showSongCardForTesting(kPlanData, "built", 3, 3));
+    ASSERT_TRUE(f.row().isShownRow());
+    ASSERT_EQ(f.row().chipCount(), 3);
+    EXPECT_EQ(f.row().chip(0).getButtonText(), juce::String("Make it darker"));
+    EXPECT_EQ(f.rig.chat->getInputHintForTesting(), juce::String("Ask for a change to this song, or ask why"));
+    f.row().chip(0).onClick();
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(f.message(1), juce::String("Make it darker"));
+    for (const auto& route : f.rig.provider->routes)
+        EXPECT_NE(route, juce::String("/v1/song/plan")) << "a follow-up never plans a new song";
+    EXPECT_TRUE(f.rig.chat->getInputHintForTesting().startsWith("Ask for a sound"));
 }

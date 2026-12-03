@@ -746,9 +746,7 @@ TEST(BuildStepsCard, TheThumbsAreDrawnIconsRightAlignedUnderTheFinishedContent) 
     EXPECT_GT(up.getX(), card.getWidth() / 2) << "a small row at the right, not spread across the card";
     EXPECT_GE(up.getY(), card.detailsFoldForTesting().getBottom()) << "under the details";
     EXPECT_GE(up.getY(), card.stepBox().getBottom()) << "under the steps";
-    EXPECT_GT(card.followUpForTesting(0).getY(), up.getBottom()) << "the follow-ups come after the thumbs";
-    EXPECT_GE(card.getHeight() - card.followUpForTesting(2).getBottom(), SongCardBase::kPadding - 1)
-        << "the last thing in the card";
+    EXPECT_GE(card.getHeight() - up.getBottom(), SongCardBase::kPadding - 1) << "the thumbs end the card";
     for (auto* thumb : {&up, &down}) {
         EXPECT_TRUE(thumb->getButtonText().containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"))
             << "no emoji text glyph";
@@ -804,60 +802,4 @@ TEST(SongFollowUps, AreThreeShortPlainSuggestionsThatNeverReadAsANewSong) {
             EXPECT_LT(text.length(), 40) << text;
             EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text << " would start a new song";
         }
-}
-
-TEST(BuildStepsCard, FollowUpsExistOnlyOnceTheSongIsBuilt) {
-    auto session = makeSession();
-    {
-        BuildStepsCard planning(session, {});
-        planning.setSize(280, planning.getRequiredHeight(280));
-        for (int i = 0; i < planning.followUpCountForTesting(); ++i)
-            EXPECT_FALSE(planning.followUpForTesting(i).isVisible());
-    }
-    startBuild(session);
-    BuildStepsCard building(session, {});
-    building.setSize(280, building.getRequiredHeight(280));
-    for (int i = 0; i < building.followUpCountForTesting(); ++i)
-        EXPECT_FALSE(building.followUpForTesting(i).isVisible()) << "not while building";
-    auto built = builtSession();
-    BuildStepsCard card(built, {});
-    card.setSize(280, card.getRequiredHeight(280));
-    for (int i = 0; i < card.followUpCountForTesting(); ++i)
-        EXPECT_TRUE(card.followUpForTesting(i).isVisible());
-}
-
-TEST(BuildStepsCard, FollowUpsAreTabStopsAfterTheThumbsWithANameAndATooltipAndAPressSendsTheirText) {
-    auto session = builtSession();
-    juce::String got;
-    BuildStepsCard::Actions actions;
-    actions.onFollowUp = [&](const juce::String& text) { got = text; };
-    BuildStepsCard card(session, actions);
-    card.setSize(280, card.getRequiredHeight(280));
-    const auto order = card.getChildren();
-    auto indexOf = [&](juce::Component* c) { return order.indexOf(c); };
-    for (int i = 0; i < 3; ++i) {
-        auto& chip = card.followUpForTesting(i);
-        EXPECT_TRUE(chip.getWantsKeyboardFocus());
-        EXPECT_EQ(chip.getTitle(), chip.getButtonText());
-        EXPECT_EQ(chip.getTooltip(), juce::String("Put this in the chat box"));
-        EXPECT_EQ(chip.getComponentID(), "songFollowUp" + juce::String(i));
-        EXPECT_GT(indexOf(&chip), indexOf(&card.thumbForTesting(false))) << "Tab reaches the thumbs first";
-        EXPECT_GT(indexOf(&chip), indexOf(&card.commentFieldForTesting())) << "then the comment row";
-    }
-    card.followUpForTesting(1).onClick();
-    EXPECT_EQ(got, juce::String("Change the key"));
-    EXPECT_TRUE(synth::test::auditAccessibility(card).empty());
-}
-
-TEST(BuildStepsCard, FollowUpsWrapOntoASecondLineWhenNarrowAndCountInTheCardsHeight) {
-    auto session = builtSession();
-    BuildStepsCard wide(session, {});
-    wide.setSize(600, wide.getRequiredHeight(600));
-    EXPECT_EQ(wide.followUpForTesting(0).getY(), wide.followUpForTesting(2).getY()) << "one line when wide";
-    auto session2 = builtSession();
-    BuildStepsCard narrow(session2, {});
-    narrow.setSize(200, narrow.getRequiredHeight(200));
-    EXPECT_GT(narrow.followUpForTesting(2).getY(), narrow.followUpForTesting(0).getY()) << "wraps when narrow";
-    for (int i = 0; i < 3; ++i)
-        EXPECT_TRUE(narrow.getLocalBounds().contains(narrow.followUpForTesting(i).getBounds()));
 }

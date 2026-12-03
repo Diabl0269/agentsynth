@@ -14,6 +14,16 @@ void AIChatComponent::setUpEmptyState() {
     updateEmptyState();
 }
 
+void AIChatComponent::prefillInput(const juce::String& text) {
+    if (inputField.isReadOnly())
+        return; // a request is in flight: the box takes nothing until it ends
+    inputField.setText(text, juce::dontSendNotification);
+    updateInputRowHeight(false);
+    inputField.grabKeyboardFocus();
+    inputField.setCaretPosition(inputField.getTotalNumChars());
+    ++inputFocusRequests_;
+}
+
 void AIChatComponent::updateEmptyState() {
     if (emptyFade_ == nullptr)
         return;

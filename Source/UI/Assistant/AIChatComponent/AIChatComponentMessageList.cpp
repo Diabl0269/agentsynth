@@ -5,6 +5,7 @@
 #include "Branding.h"
 #include "BuildStepsCard.h"
 #include "ChatEmptyState.h"
+#include "FollowUpRow.h"
 #include "SelectableChatText.h"
 #include "SongPlanCard.h"
 #include "ThinkingDots.h"
@@ -202,6 +203,8 @@ public:
     // A finished song is its card alone: the card carries the name, so the bubble draws no "Built ..." line and no role
     // band above it.
     bool cardOnly() const { return notice != nullptr || (buildCard != nullptr && buildCard->isBuilt()); }
+    // The clear space under what the bubble draws, so a thing placed after it measures from the reply itself.
+    int visibleBottomInset() const { return cardOnly() ? kOuterPadding : 2; }
 
     // Brings the card up to date with its session. A change of phase that swaps the card (plan to build) is a rebuild
     // of the whole list, done by the caller; this only refreshes the card showing.
@@ -220,6 +223,9 @@ public:
     // Whether the text is longer than the fold, at this bubble width (test hook).
     bool isFoldable(int width) { return measureText(width - kOuterPadding * 2).foldable; }
 
+public:
+    static constexpr int kReplyInset = 8; // where a reply's text and cards start from the left
+
 private:
     void createSongCard(const std::shared_ptr<SongSession>& session, SongHooks hooks,
                         EditPlanCard::RateCallback onRate) {
@@ -233,7 +239,6 @@ private:
         } else {
             BuildStepsCard::Actions actions;
             actions.onCancel = hooks.onCancelBuild;
-            actions.onFollowUp = hooks.onFollowUp;
             actions.onPlay = hooks.onPlay;
             actions.onListToggled = [session](bool open) { session->listOpen = open; };
             actions.onRate = [session, onRate = std::move(onRate)](int rating, const juce::String& comment) {
@@ -502,6 +507,7 @@ void AIChatComponent::resized() {
 
 void AIChatComponent::layoutMessageList(int listWidth) {
     int y = 0;
+    int bubbleIndex = (int)firstBuiltMessage_;
     // A user bubble gets a max width of ~80% of the list and hugs the right edge; an assistant reply runs the full
     // width, so a song card and a long answer have the room they need.
     constexpr float kBubbleWidthFraction = 0.8f;
@@ -515,6 +521,8 @@ void AIChatComponent::layoutMessageList(int listWidth) {
             w = bubble->isUserRole() ? bubbleWidth : listWidth;
             x = bubble->isUserRole() ? listWidth - w : 0;
             h = bubble->getRequiredHeight(w);
+        } else if (child == followUps_.get()) {
+            continue; // placed with the reply it belongs to
         } else if (child == waitingSpinner) {
             continue; // sits inside the waiting label's row below
         } else if (dynamic_cast<juce::Label*>(child)) {
@@ -529,6 +537,19 @@ void AIChatComponent::layoutMessageList(int listWidth) {
         if (h > 0) {
             child->setBounds(x, y, w, h);
             y += h + 10;
+        }
+        if (auto* bubble = dynamic_cast<MessageBubble*>(child)) {
+            if (bubbleIndex++ == followUps_->anchor() && followUps_->isVisible()) {
+                const int bottom = bubble->getBottom();
+                const int top = bottom - bubble->visibleBottomInset() + FollowUpRow::kGapAboveReply;
+                const int inset = MessageBubble::kReplyInset;
+                const int rowWidth = juce::jmax(40, listWidth - 2 * inset);
+                const int rowHeight = followUps_->heightFor(rowWidth);
+                const int slot = juce::roundToInt((float)(top + rowHeight - bottom) * followUps_->slotAmount());
+                // A leaving row is cut to the slot it still holds, so what follows never slides over it.
+                followUps_->setBounds(inset, top, rowWidth, juce::jmax(0, bottom + slot - top));
+                y += slot;
+            }
         }
     }
     messageList.setSize(listWidth, juce::jmax(viewport.getHeight(), y));
@@ -604,12 +625,14 @@ AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
 
 void AIChatComponent::updateChatDisplay() {
     dropWaitingRow();
+    messageList.removeChildComponent(followUps_.get()); // kept across redraws, so it can fade out
     messageList.deleteAllChildren();
 
     if (firstBuiltMessage_ > messages.size())
         firstBuiltMessage_ = 0;
     for (size_t i = firstBuiltMessage_; i < messages.size(); ++i)
         messageList.addAndMakeVisible(makeBubbleAt(i));
+    messageList.addChildComponent(*followUps_); // after every bubble: a bubble's child index is its message index
 
     if (isWaitingForResponse && songBuildIndex < 0) {
         // The thinking row: a pulsing dot and the elapsed-time line, in the chat itself. The first time a wait starts
@@ -636,6 +659,7 @@ void AIChatComponent::updateChatDisplay() {
     updateExportButton();
     updateEmptyState();
     refreshInputHint();
+    syncFollowUps();
     resized();
     scrollToBottom();
 }
@@ -656,10 +680,6 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     hooks.onPlay = [safeThis] {
         if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
             self->onPlaySong();
-    };
-    hooks.onFollowUp = [safeThis](const juce::String& text) {
-        if (auto* self = safeThis.getComponent())
-            self->prefillInput(text);
     };
     hooks.onReplan = [later, i](int length, int detail) {
         later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });

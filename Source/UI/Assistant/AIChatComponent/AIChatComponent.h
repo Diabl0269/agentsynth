@@ -35,6 +35,7 @@ struct ChatNotice;
 class SpinnerDot;
 class ThinkingDots;
 class ChatEmptyState;
+class FollowUpRow;
 
 /**
  * @class AIChatComponent
@@ -128,6 +129,10 @@ public:
     static bool isSongShapedPlan(const juce::var& plan);
     static bool shouldPlanSong(const juce::String& text, const juce::StringArray& moduleTypeNames);
 
+    // The follow-up suggestions a reply's `suggestions` list offers (cleaned, at most three, none that would start a
+    // song), removed from `envelope` so it is never applied or saved.
+    static std::vector<juce::String> takeFollowUps(juce::var& envelope);
+
     // Testing hooks for the song cards: the session of the newest message that has one (null when none), and the
     // message count.
     std::shared_ptr<SongSession> getLastSongSessionForTesting() const {
@@ -139,8 +144,12 @@ public:
     int getInputRowHeightForTesting() const { return currentInputRowHeight(); }
     juce::TextEditor& getInputFieldForTesting() { return inputField; }
     juce::String getInputHintForTesting() const { return inputField.getTextToShowWhenEmpty(); }
-    // How many times a follow-up moved keyboard focus to the input (a headless window cannot hold focus to read back).
+    // How many times a starter moved keyboard focus to the input (a headless window cannot hold focus to read back).
     int getInputFocusRequestsForTesting() const { return inputFocusRequests_; }
+    // The follow-up suggestions row (FollowUpRow.h), whether or not it shows.
+    FollowUpRow& followUpRowForTesting() { return *followUps_; }
+    // The "Show follow-up suggestions" preference changed: the owner of the settings listener calls this.
+    void applyFollowUpPreference();
     /** Delivers a key to the request field the way a focused press reaches it: the panel's key listener first, then
      *  the editor. Returns whether either used it. */
     bool pressKeyInInputForTesting(const juce::KeyPress& key) {
@@ -610,6 +619,9 @@ private:
         bool planApplied = false;
         bool planPresetSaved = false; // the card's Save as preset ran; kept for this session only, not in history
 
+        // The follow-up suggestions this reply carries; session-only like the rating state.
+        std::vector<juce::String> followUps;
+
         // Long message unfolded by the reader; kept across rebuilds, never saved to history.
         bool textUnfolded = false;
 
@@ -677,12 +689,22 @@ private:
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
         std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay;
-        std::function<void(const juce::String& text)> onFollowUp;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
     };
     SongHooks makeSongHooks(size_t i);
-    // A follow-up chip was pressed: its text goes in the input box, the box takes keyboard focus with the caret at the
-    // end, and nothing is sent (an edit costs a use).
+    // Follow-up suggestions (AIChatComponentFollowUps.cpp). The row is one component the message list keeps across
+    // redraws; syncFollowUps() decides whether it shows, and resetFollowUps() starts it over for another chat.
+    std::unique_ptr<FollowUpRow> followUps_;
+    bool followUpsHidden_ = false; // for the open chat
+    void setUpFollowUps();
+    void syncFollowUps();
+    bool followUpsEnabled() const;
+    void sendFollowUp(const juce::String& text);
+    void hideFollowUps();
+    void neverShowFollowUps();
+    void resetFollowUps(const juce::String& conversationId);
+    // A starter was pressed: its text goes in the input box, the box takes keyboard focus with the caret at the end,
+    // and nothing is sent (a request costs a use).
     void prefillInput(const juce::String& text);
     // The input's hint: the usual one, or an invitation to follow up while the latest message is a built song.
     juce::String inputHint() const;

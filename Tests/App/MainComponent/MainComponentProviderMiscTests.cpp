@@ -3,10 +3,12 @@
 // the Locate Master command reached through the real Cmd+Shift+M key path, and that a
 // test-constructed MainComponent never touches the real MIDI Remote controller profiles folder.
 #include "../../TestWait.h"
+#include "../../UI/Assistant/AIChatComponent/SongChatRig.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponentTestFixture.h"
 #include "MidiRemote/ControllerProfileStore.h"
 #include "Modules/MasterModule.h"
+#include "UI/Assistant/AIChatComponent/FollowUpRow.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UserSettings.h"
 
@@ -180,4 +182,22 @@ TEST_F(MainComponentTest, ShiftSpaceIsNotTheTransportsPlayKey) {
     EXPECT_FALSE(mc.keyPressed(shiftSpace)) << "no command is bound to Shift+Space";
     EXPECT_TRUE(mc.keyPressed(plainSpace)) << "plain Space is still the play key";
     synth::test::flushMessageQueue();
+}
+
+// The open chat follows the "Show follow-up suggestions" preference through the main window's settings listener.
+TEST_F(MainComponentTest, TurningFollowUpSuggestionsOffAndOnReachesTheOpenChat) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& chat = mc.getAiChatComponent();
+    ASSERT_TRUE(chat.showSongCardForTesting(song_chat_rig::kPlanData, "built", 3, 3));
+    auto& row = chat.followUpRowForTesting();
+    ASSERT_TRUE(row.isShownRow());
+
+    auto* settings = mc.getAppPropertiesForTest().getUserSettings();
+    settings->setValue(synth::kShowFollowUpSuggestionsSettingKey, false);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return !row.isShownRow(); }));
+    settings->setValue(synth::kShowFollowUpSuggestionsSettingKey, true);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return row.isShownRow(); }));
+    settings->removeValue(synth::kShowFollowUpSuggestionsSettingKey);
 }

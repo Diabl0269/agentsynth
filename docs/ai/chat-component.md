@@ -170,6 +170,26 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 - A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
   every provider.
 
+## Follow-ups
+
+A row of suggestion chips sits under the latest reply, 16 px below it, outside any card (`FollowUpRow.h/.cpp`; when it
+shows and what a press does is `AIChatComponentFollowUps.cpp`).
+
+- **Which replies have one.** A reply whose JSON carries a `suggestions` string list (`AIChatComponent::takeFollowUps`
+  keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
+  song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
+  `SongFollowUps.h`. Any other reply has no row: none is made up. Session-only, never saved or replayed.
+- **A press** sends the chip's text as the user's message and costs what any message costs. The chip stays lit while
+  the row fades out (120 ms); the new reply brings its own.
+- **Hiding.** The x (or Escape with the keyboard on the row) swaps the chips for "Suggestions hidden for this chat."
+  and **Never show them**. The chat stays hidden (its id is kept in the settings key `aiFollowUpsHiddenChats`); a new
+  chat shows rows again. Never show them turns off Preferences, AI, "Show follow-up suggestions"
+  (`showFollowUpSuggestions`, on by default), which the open chat follows.
+- **Keys.** Left and Right move across the chips and the x, Return presses, Up and Down step on through the panel.
+  Escape elsewhere keeps cancelling a request, and no key on the row stops a build (there is no row while one runs).
+- The row is one component the message list keeps across redraws, after every bubble, so it can fade; it fades in and
+  out with `FadeVisibility` and the list closes up as it leaves.
+
 ## Response timing marker
 
 Assistant bubbles that end an in-flight wait — a successful reply, a provider error, a cancel, or

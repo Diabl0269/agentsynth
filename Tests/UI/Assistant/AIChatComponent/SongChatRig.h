@@ -35,8 +35,12 @@ public:
         capabilityCalls.push_back(capability);
         AIResponse response;
         response.success = failure.kind == AIErrorKind::None;
-        response.content = R"({"nodes":[],"connections":[]})";
+        response.content = capabilityContent;
         response.error = failure;
+        if (holdCapability) {
+            heldCapability = std::move(cb);
+            return {8};
+        }
         cb(response);
         return {};
     }
@@ -98,6 +102,9 @@ public:
 
     bool hosted = true;
     AIError failure; // set a kind and every request fails with it
+    juce::String capabilityContent = R"({"nodes":[],"connections":[]})";
+    bool holdCapability = false;
+    CompletionCallback heldCapability;
     bool holdPlans = false;
     CompletionCallback heldPlan;
     int planStatus = 200;
@@ -111,7 +118,7 @@ public:
 };
 
 struct SongRig {
-    SongRig() {
+    explicit SongRig(const juce::String& settingsName = "AIChatSongTest") {
         auto owned = std::make_unique<SongProvider>();
         provider = owned.get();
         service.setProvider(std::move(owned));
@@ -119,7 +126,7 @@ struct SongRig {
         service.setTimelineToolsEnabled(true);
         service.setTimelineOpsHost(&host);
         juce::PropertiesFile::Options options;
-        options.applicationName = "AIChatSongTest";
+        options.applicationName = settingsName;
         options.filenameSuffix = "test";
         options.storageFormat = juce::PropertiesFile::storeAsXML;
         props.setStorageParameters(options);

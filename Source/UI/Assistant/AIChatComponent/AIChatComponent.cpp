@@ -4,6 +4,7 @@
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "ChatEmptyState.h"
+#include "FollowUpRow.h"
 #include "SpinnerDot.h"
 #include "StudioGlow.h"
 #include "ThinkingDots.h"
@@ -27,6 +28,7 @@ double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
     , appProperties(props) {
+    setUpFollowUps(); // first: every redraw and layout below places the row
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
     // finding a focus-wanting one (see the identical comment in ModuleLibraryComponent's ctor).
@@ -240,6 +242,7 @@ AIChatComponent::~AIChatComponent() {
     // the app as well as in tests. Same two lines updateChatDisplay() opens with, in the same order:
     // the non-owning waitingStatusLabel pointer has to be dropped BEFORE the object behind it goes.
     dropWaitingRow();
+    messageList.removeChildComponent(followUps_.get()); // owned by followUps_, not the list
     messageList.deleteAllChildren();
 
 #ifndef NDEBUG

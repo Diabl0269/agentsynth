@@ -343,7 +343,7 @@ gives the Sign in pill, `free` or `pro` the pie (full and red at `used` equal to
 
 `aiServer {mode?, text?}` installs a scripted hosted provider (`Source/TestMode/TestModeScriptedProvider.cpp`), so a
 request typed into the chat takes its real path: `ok` answers with `text` (a plan request gets a 7-use plan, and a build
-stays running), the other modes fail every request that way, after 700 ms. A later call changes what the next request
+stays running; a `text` plan JSON with a `suggestions` list gets the follow-up row), the other modes fail every request that way, after 700 ms. A later call changes what the next request
 gets. Sign-in presses then open no window; `accountUsage` plays the sign-in (`Tools/ui-verify/scenarios/ai-notices-*.yaml`).
 
 ## Test account

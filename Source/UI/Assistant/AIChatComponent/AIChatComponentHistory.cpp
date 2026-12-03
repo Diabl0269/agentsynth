@@ -343,6 +343,7 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
             std::vector<std::pair<juce::String, juce::String>> pairs;
             for (const auto& m : conversation.messages)
                 pairs.push_back({m.role, m.content});
+            self->resetFollowUps(id);
             self->replayMessagesFrom(pairs);
             // The model never sees the saved time.
             for (auto& pair : pairs)

@@ -1,6 +1,7 @@
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "AIChatNotice.h"
+#include "SongFollowUps.h"
 #include "SpinnerDot.h"
 #include "UI/Assistant/ChatPalette.h"
 
@@ -121,18 +122,6 @@ bool AIChatComponent::isSongShapedPlan(const juce::var& plan) {
                 ++tracks;
         }
     return tracks >= 2;
-}
-
-// A message typed after a built song is an ordinary message: with a hosted provider it asks for an edit plan through
-// sendProjectMessage, and none of the suggestions names a song word, so it is never read as a request for a new song.
-void AIChatComponent::prefillInput(const juce::String& text) {
-    if (inputField.isReadOnly())
-        return; // a request is in flight: the box takes nothing until it ends
-    inputField.setText(text, juce::dontSendNotification);
-    updateInputRowHeight(false);
-    inputField.grabKeyboardFocus();
-    inputField.setCaretPosition(inputField.getTotalNumChars());
-    ++inputFocusRequests_;
 }
 
 juce::String AIChatComponent::inputHint() const {
@@ -362,7 +351,11 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         auto& data = messages[index];
         data.text = "Built \"" + session->reply.plan.title + "\".";
         data.responseMs = elapsed;
-        data.planJson = juce::JSON::toString(outcome.done.envelope);
+        juce::var envelope = outcome.done.envelope;
+        data.followUps = takeFollowUps(envelope);
+        if (data.followUps.empty())
+            data.followUps = songsteps::songFollowUps(session->reply.plan);
+        data.planJson = juce::JSON::toString(envelope);
         session->detailsText = songsteps::songOriginText(session->requestText, session->sentMelodyName,
                                                          session->reply.plan.melodyTrack.isNotEmpty());
         {
@@ -518,6 +511,7 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     done.seconds = reply.plan.seconds();
     session->model.markDone(done);
     session->phase = SongSession::Phase::built;
+    messages.back().followUps = songsteps::songFollowUps(reply.plan);
     session->buildEndMs = session->buildStartMs + 52000;
     session->detailsText =
         songsteps::songOriginText(session->requestText, session->sentMelodyName, reply.plan.melodyTrack.isNotEmpty()) +

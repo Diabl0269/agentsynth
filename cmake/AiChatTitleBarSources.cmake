@@ -17,4 +17,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatNotice.h
     Source/UI/Assistant/AIChatComponent/AIChatNotice.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentNotices.cpp
+    Source/UI/Assistant/AIChatComponent/FollowUpRow.h
+    Source/UI/Assistant/AIChatComponent/FollowUpRow.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentFollowUps.cpp
+    Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAI.cpp
 )
