@@ -1,9 +1,9 @@
 # The song plan card says which lead plays the melody the request carried. Checks 1 and 2.
 #
 # What a user does: selects the melody clip "Hum melody" and asks the AI chat for a song. A server that built around it
-# answers with a plan whose lead track plays it, and the plan card adds, under the meta line, 'Lead "Lead" plays your
-# melody Hum melody (4 bars), note for note.' (check 1). A server that does not know the field answers with a plain
-# plan; the card then says "This server can't build around a melody yet, so the song ignores "Hum melody". (check 2).
+# answers with a plan whose lead track plays it, and the plan card adds, under the meta line, 'The "Lead" track plays your
+# melody "Hum melody" (4 bars), note for note.' (check 1). A server that does not know the field answers with a plain
+# plan; the card then says 'Your melody "Hum melody" was not used: the server planned the song without it.' (check 2).
 # The chat has no provider in a test-mode launch, so `songCard` puts the plan in as the real answer would leave it, and
 # `sentMelody` is the clip name the request carried. The pointer rests on the empty part of the chat panel.
 record: true
@@ -27,7 +27,7 @@ steps:
   - songCard: {phase: plan, sentMelody: "Hum melody"}
   - wait: {settleMs: 800}
   - expect: {id: "Song plan", showing: true, within_ms: 3000}
-  - expect: {id: "Melody", showing: true, contains: {text: "This server can't build around a melody yet"}}
+  - expect: {id: "Melody", showing: true, contains: {text: "was not used: the server planned the song without it"}}
   - mark: {check: 2, name: older-server-line}
   # The built song's Details open with the request and the melody it was made from (check 3).
   - click: {id: aiNewChatButton}
