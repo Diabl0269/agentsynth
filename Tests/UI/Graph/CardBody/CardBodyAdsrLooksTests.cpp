@@ -336,6 +336,27 @@ TEST(AdsrLooksMotion, NoCvJackIsDrawnOverTheEnvelopeAtAnyPointOfASwap) {
     }
 }
 
+// Regression test for FRO2557: the Attack cell's picture held the Sync button in its old colour, shrinking over it.
+TEST(AdsrLooksMotion, NoLeavingPictureCoversTheSyncButton) {
+    for (const auto mode : {AdsrTimeTempo::Shared, AdsrTimeTempo::Separate}) {
+        MotionRig rig(mode);
+        for (const bool tempo : {true, false}) {
+            flipSync(rig.canvas, rig.id, tempo);
+            const auto sync = widgetOf(rig.canvas, rig.id, "tempoSync")->getBounds().toFloat();
+            for (const double ms : {0.0, 50.0, 95.0, 189.0}) {
+                rig.body().stepSwapMotionForTest(ms);
+                const auto ghosts = rig.body().swapGhostRectsForTest();
+                EXPECT_FALSE(ghosts.empty()) << (int)mode;
+                for (const auto& ghost : ghosts)
+                    EXPECT_FALSE(ghost.intersects(sync))
+                        << (int)mode << (tempo ? " to Tempo" : " to Time") << " at " << ms
+                        << " ms: " << ghost.toString() << " over Sync " << sync.toString();
+            }
+            rig.body().stepSwapMotionForTest(500.0);
+        }
+    }
+}
+
 TEST(AdsrLooksMotion, ASecondFlipMidSwapLandsTheFirstAndStartsTheNext) {
     MotionRig rig(AdsrTimeTempo::Separate);
     flipSync(rig.canvas, rig.id, true);

@@ -26,10 +26,12 @@ public:
         juce::Component::SafePointer<juce::Component> label;
         juce::Rectangle<int> rect;
     };
-    /** A control that leaves: the picture of its cell, taken before the swap. */
+    /** One part (widget or caption) of a control that leaves: its picture, taken before the swap, and the axis of
+     *  its cell. */
     struct Departure {
         juce::Image image;
         juce::Rectangle<int> rect;
+        ui::control_motion::Axis axis;
     };
 
     SwapMotion(juce::Component& card, std::vector<Departure> leaving, std::vector<Arrival> arriving);

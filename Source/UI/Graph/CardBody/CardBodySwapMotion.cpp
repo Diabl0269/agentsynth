@@ -24,8 +24,8 @@ struct SwapMotion::Wave {
         , hasArriving_(!arriving_.empty())
         , startMs_(start) {
         for (auto& departure : leaving) {
-            auto* ghost = ghosts_.add(
-                new cm::ShrinkGhost(std::move(departure.image), departure.rect, cm::axisFor(departure.rect), false));
+            auto* ghost =
+                ghosts_.add(new cm::ShrinkGhost(std::move(departure.image), departure.rect, departure.axis, false));
             card_.addAndMakeVisible(ghost);
         }
         for (const auto& arrival : arriving_)
@@ -320,7 +320,7 @@ CardBody::SwapSnapshot CardBody::snapshotForSwap() const {
     SwapSnapshot snapshot;
     for (int i = 0; i < (int)plan_.items.size(); ++i)
         if (isSwapGoverned(i) && plan_.items[(size_t)i].widget->isVisible())
-            snapshot.shown.push_back({i, cellOf(plan_.items[(size_t)i]), {}});
+            snapshot.shown.push_back({i, cellOf(plan_.items[(size_t)i]), {}, {}, {}, {}});
     return snapshot;
 }
 
@@ -332,7 +332,12 @@ void CardBody::pictureLeavingControls(SwapSnapshot& snapshot) const {
         const bool stays = plan_.isOnCard(part.item) && item.shown;
         if (stays && item.alsoIn.empty())
             continue;
-        part.image = card_.createComponentSnapshot(part.rect, true, 2.0f);
+        part.widgetRect = item.widget->getBounds();
+        part.image = card_.createComponentSnapshot(part.widgetRect, true, 2.0f);
+        if (item.label != nullptr && item.label->isVisible()) {
+            part.captionRect = item.label->getBounds();
+            part.captionImage = card_.createComponentSnapshot(part.captionRect, true, 2.0f);
+        }
     }
 }
 
@@ -346,9 +351,13 @@ void CardBody::startSwapMotion(SwapSnapshot& snapshot, double containerMs) {
         const auto& item = plan_.items[(size_t)part.item];
         const bool nowShown = item.widget->isVisible() && plan_.isOnCard(part.item) && item.shown;
         const auto now = cellOf(item);
-        if (!nowShown || now != part.rect)
+        if (!nowShown || now != part.rect) {
+            const auto axis = cm::axisFor(part.rect);
             if (!part.image.isNull())
-                leaving.push_back({part.image, part.rect});
+                leaving.push_back({part.image, part.widgetRect, axis});
+            if (!part.captionImage.isNull())
+                leaving.push_back({part.captionImage, part.captionRect, axis});
+        }
         if (nowShown && now != part.rect)
             arriving.push_back({item.widget, item.label, now});
     }
