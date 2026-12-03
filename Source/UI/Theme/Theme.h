@@ -64,6 +64,10 @@ struct Colors {
     // it sits on the chip's edge, so it reads against the toolbar first (4.5:1 or more), lit or not. A theme file
     // without it takes textPrimary mixed 10% toward the toolbar (bg0).
     juce::Colour menuNotch{0xffDCE0E4};
+    // The outline that fades around cells a pattern change touched (undo, redo, an idea, an AI edit): a tint of the
+    // accent, apart from the accent itself so it never reads as the focus ring. 3:1 or more on the canvas and cell
+    // surface. A theme file without it takes its accent mixed 60% toward textPrimary.
+    juce::Colour changeOutline{0xffBDF1FF};
     juce::Colour meterFill{0xff00D1FF}; // output meter LOW zone fill (below -18 dBFS)
     // The meter's remaining three level zones, mid/high/clip ascending -- meterFill above stays
     // the LOW zone for theme back-compat (it predates the zone model). See MeterColourStops.h
