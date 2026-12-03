@@ -35,6 +35,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "pianoRollTransposeDown",
         "pianoRollToggleScalePanel",
         "pianoRollToggleVelocityLane",
+        // AIChatTitleBar::handleShortcut
+        "aiNewChat",
+        "aiHistory",
+        "aiExportChat",
         // SamplerMapBlocks::keyPressed
         "samplerMapPlaySelected",
         // DrumMachineComponent::keyPressed

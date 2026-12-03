@@ -1,10 +1,12 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "SpinnerDot.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <cmath>
 
@@ -108,19 +110,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     spinnerDot->setSize(8, 8);
     addChildComponent(*spinnerDot);
 
-    addAndMakeVisible(newChatButton);
-    newChatButton.setButtonText("New Chat");
-    newChatButton.setTooltip("Start a new conversation (clears history)");
-    newChatButton.onClick = [this]() { startNewChat(); };
-
-    setUpExportButton();
-
-    // Opens the history list/restore/clear popup — see historyButtonClicked(). Tooltip is
-    // set by updateUpsellStrip() below (it varies by plan, so setting a static default here would
-    // just be overwritten), not here.
-    addAndMakeVisible(historyButton);
-    historyButton.setButtonText("History");
-    historyButton.onClick = [this]() { historyButtonClicked(); };
+    setUpTitleBar();
 
     addAndMakeVisible(modelPicker);
     modelPicker.setTitle("AI model");
@@ -352,14 +342,12 @@ void AIChatComponent::refreshWaitingStatusLabel() {
 void AIChatComponent::attachPaneKeys() {
     sendButton.setComponentID("aiSendButton");
     cancelButton.setComponentID("aiCancelButton");
-    newChatButton.setComponentID("aiNewChatButton");
-    historyButton.setComponentID("aiHistoryButton");
     paneKeys_ = std::make_unique<synth::ui::PaneKeys>(*this);
     // Up and Down follow child order, so put the children in reading order (top to bottom, then left to right): none of
     // them overlaps another, so the order they are drawn in does not show.
-    for (juce::Component* child :
-         std::initializer_list<juce::Component*>{&newChatButton, &historyButton, &exportButton, &viewport, &accountRow,
-                                                 &upsellButton, &modelPicker, &inputField, &sendButton})
+    for (juce::Component* child : std::initializer_list<juce::Component*>{
+             &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->exportButton(), &viewport, &accountRow,
+             &upsellButton, &modelPicker, &inputField, &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. Sign in and a reply's Upgrade to Pro show later; their keys bubble to
@@ -373,6 +361,9 @@ void AIChatComponent::attachPaneKeys() {
 }
 
 bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Component*) {
+    // The title bar's keys work from the message box too (a text field would otherwise take the chord).
+    if (owner.handleTitleBarShortcut(key))
+        return true;
     // Shift+Enter is a new line; plain Enter stays "send" (the editor's onReturnKey).
     if (key.isKeyCode(juce::KeyPress::returnKey) && key.getModifiers().isShiftDown() &&
         !key.getModifiers().isCommandDown() && !key.getModifiers().isAltDown()) {
@@ -394,6 +385,9 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
 }
 
 bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
+    if (handleTitleBarShortcut(key))
+        return true;
+
     // Escape only means "cancel" while something is actually in flight; otherwise let it through
     // so it keeps whatever meaning the enclosing window gives it (closing a panel).
     if (key == juce::KeyPress::escapeKey && isWaitingForResponse) {

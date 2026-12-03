@@ -1,0 +1,94 @@
+#pragma once
+
+// AIChatTitleBar.h -- the AI panel's title bar: the Synthy mark and name on the left, three icon buttons on the
+// right (New chat, History, Export chat), and an empty slot between them where the usage widget goes. The panel
+// owns the bar and wires its three callbacks; the bar owns how it looks, its keys and its tooltips.
+#include "UI/Layout/IconButton.h"
+#include <functional>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
+
+class ShortcutManager;
+
+namespace synth {
+
+class AIChatTitleBar
+    : public juce::Component
+    , private juce::ChangeListener {
+public:
+    static constexpr int kHeight = 38;
+    static constexpr int kLogoSize = 32;
+    static constexpr int kButtonSize = 28;
+    static constexpr int kGap = 4;
+
+    // The rebindable actions behind the three buttons (ShortcutCategory::AIChat).
+    static constexpr const char* kNewChatAction = "aiNewChat";
+    static constexpr const char* kHistoryAction = "aiHistory";
+    static constexpr const char* kExportAction = "aiExportChat";
+
+    AIChatTitleBar();
+    ~AIChatTitleBar() override;
+
+    /** Run when the matching button is pressed (click, Return, Space) or its shortcut fires. */
+    std::function<void()> onNewChat;
+    std::function<void()> onHistory;
+    std::function<void()> onExport;
+
+    /** The manager whose live bindings the tooltips name; null names the factory keys. Rebinding refreshes them. */
+    void setShortcutManager(ShortcutManager* shortcuts);
+
+    synth::ui::IconButton& newChatButton() { return newChat_; }
+    synth::ui::IconButton& historyButton() { return history_; }
+    synth::ui::IconButton& exportButton() { return export_; }
+
+    /** The History button stays lit while its list is open. */
+    void setHistoryLit(bool lit);
+    bool isHistoryLit() const { return history_.getToggleState(); }
+    /** Greyed with its reason in the tooltip while there is nothing to export. */
+    void setExportEnabled(bool enabled);
+    /** A sentence added to the History tooltip after its name and key (empty for none). */
+    void setHistoryNote(const juce::String& note);
+
+    /** The free stretch between the name and the icons, where the usage widget lands. Empty until the first layout. */
+    juce::Rectangle<int> usageSlotBounds() const { return usageSlot_; }
+
+    /** Runs the button's action as its shortcut would. False when `key` is none of the three bindings. */
+    bool handleShortcut(const juce::KeyPress& key);
+
+    void resized() override;
+    void paint(juce::Graphics& g) override;
+    bool keyPressed(const juce::KeyPress& key) override;
+
+    /** The tooltip text each button shows now, for tests. */
+    juce::String tooltipOf(synth::ui::IconButton& button) const { return button.getTooltip(); }
+
+private:
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { refreshTooltips(); }
+    void refreshTooltips();
+    juce::String keyText(const char* actionId) const;
+    bool moveFocusAcross(int direction);
+
+    // History opens a list, so it takes Return and a click only: Space stays the transport's key (the key standards
+    // sweep allows no popup from Space), as for the mixer's colour dot.
+    class ReturnOnlyIconButton : public synth::ui::IconButton {
+    public:
+        using synth::ui::IconButton::IconButton;
+        bool keyPressed(const juce::KeyPress& key) override {
+            return !synth::ui::isPlainSpace(key) && synth::ui::IconButton::keyPressed(key);
+        }
+    };
+
+    synth::ui::IconButton newChat_;
+    ReturnOnlyIconButton history_;
+    synth::ui::IconButton export_;
+    struct ShortcutRef; // a weak reference, kept in the .cpp so this header does not pull ShortcutManager.h in
+    ShortcutManager* shortcuts() const;
+    std::unique_ptr<ShortcutRef> shortcutsRef_; // the app's manager can be gone first at teardown
+    juce::String historyNote_;
+    bool exportEnabled_ = false;
+    juce::Rectangle<int> usageSlot_;
+    juce::Rectangle<int> logoArea_;
+    juce::Rectangle<int> nameArea_;
+};
+
+} // namespace synth
