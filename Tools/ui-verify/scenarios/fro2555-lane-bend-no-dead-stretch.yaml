@@ -103,7 +103,7 @@ steps:
   - expect: {id: automationLaneState, above: {bendTowardJump: {remembered: before}}}
   - glide: {name: bottom-123, frames: 4, instant: "one pixel of pointer travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 123, captured: true}}}
   - expect: {id: automationLaneState, dragging: true, bendShape: jump, bendBubble: Jump}
-  - mark: {check: 2, name: bottom-jump-arrives}
+  - mark: {check: 1, name: bottom-jump-arrives}
   - key: {keys: escape}
   - wait: {}
   - expect: {id: automationLaneState, dragging: false, jumpSegments: 0}
@@ -150,7 +150,7 @@ steps:
   - expect: {id: automationLaneState, above: {bendTowardJump: {remembered: before}}}
   - glide: {name: short-down-23, frames: 4, instant: "one pixel of pointer travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 193, y: 23, captured: true}}}
   - expect: {id: automationLaneState, dragging: true, bendShape: jump, bendBubble: Jump}
-  - mark: {check: 3, name: short-jump-arrives}
+  - mark: {check: 2, name: short-jump-arrives}
   # back up: the Jump holds for its exit margin (kHoldExitPx), then the line leaves it
   - mouseMoveHeld: {id: automationLaneEditor, x: 193, y: 22, captured: true}
   - mouseMoveHeld: {id: automationLaneEditor, x: 193, y: 21, captured: true}
@@ -191,7 +191,7 @@ steps:
   - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
   - glide: {name: short-up-8, frames: 4, instant: "one pixel of pointer travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 193, y: 8, captured: true}}}
   - expect: {id: automationLaneState, dragging: true, bendShape: hold, bendBubble: Hold}
-  - mark: {check: 3, name: short-hold-arrives}
+  - mark: {check: 2, name: short-hold-arrives}
   - mouseUp: {id: automationLaneEditor, x: 193, y: 8}
   - wait: {}
   - expect: {id: automationLaneState, firstBend: step, holdSegments: 2, dragging: false}
@@ -251,7 +251,7 @@ steps:
   - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
   - mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 54, captured: true, mods: shift}
   - expect: {id: automationLaneState, dragging: true, bendShape: hold, bendBubble: Hold}
-  - mark: {check: 4, name: shift-hold-arrives}
+  - mark: {check: 3, name: shift-hold-arrives}
   - mouseUp: {id: automationLaneEditor, x: 425, y: 54, mods: shift}
   - wait: {}
   - expect: {id: automationLaneState, holdSegments: 3, dragging: false}
