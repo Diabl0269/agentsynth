@@ -393,7 +393,7 @@ On by default in the app (Auto; the rule that makes that safe: the end of this s
 each live device block on `n` extra threads, one [track cut](#track-cut) job at a time, while the audio thread works
 through the same jobs. The user sets it as **Render cores** in Settings > Audio > Advanced
 ([settings](../layout/settings-preferences.md#the-audio-tab)): saved as `renderCores` (0 Auto, n cores, default 0, Auto),
-`synth::trackWorkersFor` (`RenderCores.h`) turns it into a worker count (Auto: every core but one, at most 4 cores,
+`synth::trackWorkersFor` (`RenderCores.h`) turns it into a worker count (Auto: every core but one, at most 4 cores; a number is any count up to the machine's cores, no fixed cap,
 so 3 workers on an 8-core Mac; a two-core machine stays single-thread), and `EngineSettingsSource` applies it before
 the first device start and again, at once, on every pick. The engine itself starts with none (tests and the plugin stay
 single-thread); the bench's `PROFILE_WORKERS=<n>` turns them on.
