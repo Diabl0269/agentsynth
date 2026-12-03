@@ -134,7 +134,7 @@ A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: 
 
 ## The new-chat greeting
 
-`ChatEmptyState` fills the message area while the chat has no message and no request waits (`AIChatComponent::updateEmptyState`, fading with `FadeVisibility`): the Synthy mark at 128 px in an accent halo (shrunk when the panel is short), "Hey, I'm Synthy", one line of what to ask and three starters with step icons. The greeting fades in as it rises 8 px (`ChatEmptyState::playEntrance`, 240 ms; none under reduced motion or Off). While the box holds one line, Down from it goes to the first starter, on through the three and then to Send; Up goes back the same way. A starter puts its text in the chat box through `prefillInput` and sends nothing; Tab reaches the starters and Return presses one; Space stays play/stop.
+`ChatEmptyState` fills the message area while the chat has no message and no request waits (`AIChatComponent::updateEmptyState`, fading with `FadeVisibility`): the Synthy mark at 128 px in an accent halo (shrunk when the panel is short), "Hey, I'm Synthy", one line of what to ask and three starters with step icons. The greeting is transparent, so it never shares a frame with the message list: the list is held back while the greeting fades out, then fades in. The greeting fades in as it rises 8 px (`ChatEmptyState::playEntrance`, 240 ms; none under reduced motion or Off). While the box holds one line, Down from it goes to the first starter, on through the three and then to Send; Up goes back the same way. A starter puts its text in the chat box through `prefillInput` and sends nothing; Tab reaches the starters and Return presses one; Space stays play/stop.
 
 ## Busy states
 

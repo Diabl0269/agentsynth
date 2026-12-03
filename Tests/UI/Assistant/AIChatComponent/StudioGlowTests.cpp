@@ -401,6 +401,46 @@ TEST(ChatEmptyStateTest, ANewChatGreetsAndTheStartersFillTheInputWithoutSending)
     EXPECT_EQ(chat.getMessageCountForTesting(), 0u) << "a starter only fills the box";
 }
 
+// The greeting is transparent and sits over the message list, so a bubble painted while it is still on screen draws its
+// border through the words. In no frame may both show.
+TEST(ChatEmptyStateTest, NoMessageShowsUnderTheGreetingWhileItLeaves) {
+    ReducedMotionGuard motion(false);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    {
+        AudioEngine engine;
+        synth::AIIntegrationService service(engine.getGraph());
+        juce::ApplicationProperties props;
+        juce::PropertiesFile::Options options;
+        options.applicationName = "StudioGlowHandOff";
+        options.filenameSuffix = "test";
+        options.storageFormat = juce::PropertiesFile::storeAsXML;
+        props.setStorageParameters(options);
+        synth::AIChatComponent chat(service, props);
+        chat.setSize(420, 700);
+        auto* empty = chat.getEmptyStateForTesting();
+        juce::Viewport* list = nullptr;
+        for (auto* child : chat.getChildren())
+            if (auto* v = dynamic_cast<juce::Viewport*>(child))
+                list = v;
+        ASSERT_NE(list, nullptr);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+
+        chat.setThinkingForTesting(true); // the same redraw a sent message takes
+        for (float t : {0.0f, 0.5f, 0.9f}) {
+            synth::ui::FadeVisibility::stepAllForTest(t);
+            ASSERT_TRUE(empty->isVisible()) << "the greeting fades, it does not pop";
+            EXPECT_FALSE(list->isVisible()) << "a message under the greeting at " << t;
+        }
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_FALSE(empty->isVisible());
+        EXPECT_TRUE(list->isVisible()) << "the list takes the greeting's place";
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_FLOAT_EQ(list->getAlpha(), 1.0f);
+        chat.setThinkingForTesting(false);
+    }
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+}
+
 TEST(ChatEmptyStateTest, TheHaloGrowsWithTheDepthLevelAndIsOffAtFlatAndUnderReducedMotion) {
     ReducedMotionGuard motion(false);
     const auto base = synth::test::theme_sweep::sweepThemes().front();

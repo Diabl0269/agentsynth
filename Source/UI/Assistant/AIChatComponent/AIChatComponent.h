@@ -458,6 +458,7 @@ private:
     // The greeting a new chat shows while it has no message (ChatEmptyState.h); built with the panel.
     std::unique_ptr<ChatEmptyState> emptyState;
     std::unique_ptr<synth::ui::FadeVisibility> emptyFade_;
+    std::unique_ptr<synth::ui::FadeVisibility> listFade_; // the message list, held back while the greeting leaves
     // The history list while it is open; the History button stays lit for as long as it is.
     std::unique_ptr<synth::ui::PopoverSlot> historySlot_;
     // The usage card while it is open, opened from the title bar's usage widget (AIChatComponentUsage.cpp).
