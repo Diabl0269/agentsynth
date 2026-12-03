@@ -16,6 +16,8 @@ class SideMenuGesture; // SideMenuMark.h: kept out of this header so the many fi
 // click picks the tool like any tool button. Message thread only.
 class DrawPenButton : public juce::DrawableButton {
 public:
+    /** The menu notch, painted by the button background under its border and focus ring. */
+    void paintMarkUnderBorder(juce::Graphics& g) const;
     static constexpr double kCrossfadeMs = 160.0;
     static constexpr double kCrossfadeReducedMs = 80.0;
 

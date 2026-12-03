@@ -115,7 +115,7 @@ juce::Colour pixelAt(const juce::Image& image, juce::Point<int> p, juce::Colour 
 // The notch is visible and reads on the chip: samples in the middle of its two legs and near its corner against the
 // fill beside the glyph. `right` / `bottom` are the chip's lower-right corner in the image.
 void expectNotchReads(const juce::Image& image, juce::Colour backdrop, juce::Point<int> right_bottom,
-                      juce::Point<int> fillAt, float chipRadius, const juce::String& label) {
+                      juce::Point<int> fillAt, float chipRadius, const juce::String& label, float floor = 3.0f) {
     const auto fill = pixelAt(image, fillAt, backdrop);
     // On the corner's diagonal, a third of the way from the rounded corner's arc to the notch's hypotenuse and a
     // pixel's width inside the arc: well inside the visible notch, never on an antialiased edge.
@@ -124,7 +124,7 @@ void expectNotchReads(const juce::Image& image, juce::Colour backdrop, juce::Poi
     const juce::Point<int> samples[] = {
         {right_bottom.x - (int)std::ceil(depth + 0.5f), right_bottom.y - (int)std::ceil(depth + 0.5f)}};
     for (const auto sample : samples)
-        EXPECT_GE(synth::ui::colourContrast(pixelAt(image, sample, backdrop), fill), 3.0f)
+        EXPECT_GE(synth::ui::colourContrast(pixelAt(image, sample, backdrop), fill), floor)
             << label << ": the notch at " << sample.x << "," << sample.y << " against the chip fill";
 }
 
@@ -170,8 +170,9 @@ TEST(ThemeSweepGlyphs, TheClipSizingNotchIsTwelvePixelsAndReadsInEveryThemeAndNe
     }
 }
 
-// The pen's notch is the same shared one: 3:1 against the button fill in every theme, lit and unlit, and the icon
-// (centred in the whole button) stays clear of it.
+// The pen's notch is the same shared one: 3:1 against the button fill in every theme unlit; lit, it is set against the
+// toolbar (SideMenuNotchInkSweep) and only stands apart from the bright accent (1.3:1); the icon (centred in
+// the whole button) stays clear of it.
 TEST(ThemeSweepGlyphs, ThePenNotchReadsInEveryThemeLitAndUnlitAndNeverMeetsTheIcon) {
     juce::MessageManager::getInstance();
     for (const auto& theme : synth::theme::builtInThemes()) {
@@ -188,7 +189,7 @@ TEST(ThemeSweepGlyphs, ThePenNotchReadsInEveryThemeLitAndUnlitAndNeverMeetsTheIc
 
             const auto image = renderToImage(pen);
             expectNotchReads(image, theme.colors.bg0, {pen.getWidth(), pen.getHeight()}, {3, pen.getHeight() / 2},
-                             theme.metrics.pillRadius, label);
+                             theme.metrics.pillRadius, label, lit ? 1.3f : 3.0f);
             pen.setLookAndFeel(nullptr);
         }
     }
