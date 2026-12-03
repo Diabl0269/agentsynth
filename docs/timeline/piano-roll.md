@@ -73,7 +73,8 @@ at the keys column's right edge, zoomed so the whole clip fits the grid width, c
 A drawn "◀ Clips" back button (top-left of the header strip) and Escape (when nothing is selected —
 a first Escape only clears the selection) both call the roll's own `requestClose()`, which closes
 itself immediately, so `isOpen()` is accurate even with no owner wired, and fires
-`onCloseRequested`; the panel wires that to `closePianoRoll()`, which re-shows `clipLaneArea_`.
+`onCloseRequested`; the panel wires that to `closePianoRoll()`, which re-shows `clipLaneArea_`. The chip and the
+clip name after it are shared with the drum machine's header (`UI/Layout/ClipEditorHeader.h`).
 
 If the edited clip disappears from the doc — any mutation, from any path, since
 `TimelinePanelComponent::timelineChanged()` calls `pianoRoll_.refreshFromDoc()` on every doc
@@ -339,7 +340,7 @@ On a clip of a Drum Kit track the header also shows the **"Drum machine | Piano 
 `CardSegmentedSwitch`, not a chip), the same one the [drum machine](drum-machine.md) has, with "Piano roll" lit. It
 takes the same x, width and height as there: the timeline panel hands the drum toolbar's rect to the roll
 (`setViewSwitchSlot`). A header too narrow for the controls after it moves the switch left, towards "Clips". Return or
-a click on "Drum machine" opens the same clip in the drum machine; other clips show no switch.
+a click on "Drum machine" opens the same clip in the drum machine (focus on the switch stays on the switch); other clips show no switch.
 
 Each is a `juce::Rectangle<int>` member carved in `resized()` and resolved through the single seam
 `headerButtonBoundsFor(which)`, which `updateHeaderButtonHover()` and `paintHeader()`'s hover wash
