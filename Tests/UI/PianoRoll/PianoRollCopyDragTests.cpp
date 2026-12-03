@@ -4,6 +4,7 @@
 // PianoRollFixture and mouse helpers live in PianoRollTestHelpers.h.
 
 #include "PianoRollTestHelpers.h"
+#include "UI/Layout/PointerState.h"
 
 namespace {
 
@@ -322,3 +323,34 @@ TEST(PianoRollCopyDragTest, PlainCtrlDragScrubsVelocityOnMac) {
     EXPECT_EQ(f.doc.getNote(bed.a)->pitch, 60);
 }
 #endif
+
+// Regression test for FRO2497: with the pointer still, Option pressed or released during a note drag changed nothing
+// until the mouse moved, because only modifierKeysChanged() listened and the OS did not always send it.
+TEST(PianoRollCopyDragTest, OptionHeldOrLetGoWithThePointerStillFlipsTheMoveWithNoModifierEvent) {
+    PianoRollFixture f;
+    const auto bed = makeCopyBed(f);
+    f.roll.getSelectionForTest().setSelection({bed.a});
+
+    const auto anchor = centreOf(f.roll.getNoteRect(bed.a));
+    const juce::Point<float> dragged(anchor.x + 40.0f, anchor.y);
+    f.roll.mouseDown(leftClick(f.roll, anchor));
+    f.roll.mouseDrag(leftDrag(f.roll, dragged, anchor));
+    ASSERT_FALSE(f.roll.isCopyDragForTest());
+    {
+        const synth::ui::ScopedSyntheticModifiers optionDown{juce::ModifierKeys(kAlt)};
+        f.roll.tickAutoScrollForTest(); // the display frame: no mouse event, no modifierKeysChanged
+        EXPECT_TRUE(f.roll.isCopyDragForTest());
+        EXPECT_FALSE(f.roll.getCopyGhostsForTest().empty());
+    }
+    f.roll.tickAutoScrollForTest(); // the key is up again
+    EXPECT_FALSE(f.roll.isCopyDragForTest());
+    EXPECT_TRUE(f.roll.getCopyGhostsForTest().empty());
+
+    {
+        const synth::ui::ScopedSyntheticModifiers optionDown{juce::ModifierKeys(kAlt)};
+        f.roll.tickAutoScrollForTest();
+        f.roll.mouseUp(leftDrag(f.roll, dragged, anchor)); // the release carries no Option: the live mode wins
+    }
+    EXPECT_EQ(noteCount(f, bed.clipId), 3u) << "a copy was made";
+    EXPECT_DOUBLE_EQ(f.doc.getNote(bed.a)->startBeat, 2.0);
+}
