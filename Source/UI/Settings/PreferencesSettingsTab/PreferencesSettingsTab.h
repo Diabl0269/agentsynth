@@ -55,7 +55,7 @@ public:
     // All is last in the enum (so the other ids stay put) but first in the drop-down; it is never a
     // layoutCategory, only a selection that shows every category under a collapsible header.
     enum class Category { Graph, Timeline, Files, Mixer, Panels, MidiRemote, Plugins, Privacy, AI, Knowledge, All };
-    static constexpr int kNumSections = 9; // every Category before All
+    static constexpr int kNumSections = 10; // every Category before All
     static juce::String categoryName(Category category);
     // The stable name a category is saved under (never the display text or the enum value).
     static juce::String persistedCategoryName(Category category);
