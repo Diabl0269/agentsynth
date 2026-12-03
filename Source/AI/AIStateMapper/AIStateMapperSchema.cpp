@@ -107,18 +107,21 @@ juce::var closedParamsFor(juce::AudioProcessor& processor) {
     return juce::var(params.get());
 }
 
+// Live node ids start at 900000 and a plan must be able to name them, so the integer bound sits far above them.
+constexpr int kMaxPlanInteger = 100000000;
+
 // Ollama's grammar leaves an integer's digit count and a string's length open, so a small model can fall into a
 // runaway ("nodeId": 1000000000000000000 ... digits until the timeout). Walks a local-only schema and gives every
-// integer without bounds a +-100000 range and every free string (no enum, not a base64 blob) a 256-character cap, so
-// the decoder cannot produce either. Nothing a real plan carries is near these bounds.
+// integer without bounds a +-kMaxPlanInteger range and every free string (no enum, not a base64 blob) a 256-character
+// cap, so the decoder cannot produce either.
 void boundRunawayValues(juce::var& node, const juce::String& key = {}) {
     if (auto* object = node.getDynamicObject()) {
         const auto type = object->getProperty("type").toString();
         if (type == "integer") {
             if (!object->hasProperty("minimum"))
-                object->setProperty("minimum", -100000);
+                object->setProperty("minimum", -kMaxPlanInteger);
             if (!object->hasProperty("maximum"))
-                object->setProperty("maximum", 100000);
+                object->setProperty("maximum", kMaxPlanInteger);
         } else if (type == "string" && !object->hasProperty("enum") && !object->hasProperty("maxLength") &&
                    key != "midBase64") {
             object->setProperty("maxLength", 256);
