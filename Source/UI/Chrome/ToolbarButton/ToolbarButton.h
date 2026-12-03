@@ -84,6 +84,9 @@ ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout);
 
 class ToolbarButton : public juce::DrawableButton {
 public:
+    /** A button with a side-menu notch paints it here: after the chip's fills and before its border and focus ring, so
+     *  both run unbroken over it. */
+    virtual void paintMarkUnderBorder(juce::Graphics&) const {}
     explicit ToolbarButton(const juce::String& name);
     ~ToolbarButton() override;
 
@@ -141,9 +144,6 @@ public:
     // Test seam standing in for the VBlank frames that would advance the cycle (none reach a hidden button).
     void setLoopPhaseForTest(float phase);
 
-    /** A button with a side-menu notch paints it here: after the chip's fills and before its border and focus ring, so
-     *  both run unbroken over it. */
-    virtual void paintMarkUnderBorder(juce::Graphics&) const {}
     void paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 
 protected:
