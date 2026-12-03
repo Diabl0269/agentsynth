@@ -4,6 +4,7 @@
 #include "../../Layout/ViewportDragFollow.h"
 #include "TimelineSectionStripFixture.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -83,6 +84,26 @@ TEST(TimelineSectionStripDragFollowTest, ShiftPressedMidDragFlipsThePreviewAndTh
     f.strip.modifierKeysChanged(juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | kShift));
     EXPECT_TRUE(f.strip.getBlockDragPlanForTest().isCovered(f.ids[1].value)) << "Shift shows the cover at once";
     f.strip.modifierKeysChanged(juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier));
+    EXPECT_FALSE(f.strip.getBlockDragPlanForTest().isCovered(f.ids[1].value)) << "and back on release";
+    f.strip.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+}
+
+// Regression test for FRO2497: with the pointer still, Shift pressed or released during a block drag changed nothing
+// until the mouse moved, because only modifierKeysChanged() listened and the OS did not always send it.
+TEST(TimelineSectionStripDragFollowTest, ShiftHeldOrLetGoWithThePointerStillFlipsThePreviewWithNoModifierEvent) {
+    ThreeSections f;
+    const auto from = f.grabPoint(f.ids[0]);
+    const juce::Point<float> to{f.x(8.0 + 1.0), 12.0f};
+    f.strip.mouseDown(f.event(from, from, false));
+    f.strip.mouseDrag(f.event(to, from, true));
+    ASSERT_TRUE(f.strip.isBlockDraggingForTest());
+    ASSERT_FALSE(f.strip.getBlockDragPlanForTest().isCovered(f.ids[1].value)) << "make room by default";
+    {
+        const synth::ui::ScopedSyntheticModifiers shiftDown{juce::ModifierKeys(kShift)};
+        f.strip.tickEdgeScrollForTest(); // the display frame: no mouse event, no modifierKeysChanged
+        EXPECT_TRUE(f.strip.getBlockDragPlanForTest().isCovered(f.ids[1].value)) << "Shift shows the cover";
+    }
+    f.strip.tickEdgeScrollForTest(); // the key is up again
     EXPECT_FALSE(f.strip.getBlockDragPlanForTest().isCovered(f.ids[1].value)) << "and back on release";
     f.strip.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
 }

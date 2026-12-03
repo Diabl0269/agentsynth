@@ -13,6 +13,7 @@
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
@@ -61,6 +62,21 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
     , sampleCache_(std::make_unique<WaveformSampleCache>())
     , edgeScroll_(std::make_unique<EdgeScrollTimer>(*this)) {
     edgeScroll_->onTick = [this] { autoScrollTick(); };
+    // Option flips a held drag on every display frame from the live key state: macOS does not always deliver the
+    // modifier change to the lane while the pointer is still, and modifierKeysChanged() alone left a still drag stuck.
+    edgeScroll_->onDragFrame = [this] {
+        if (dragMode_ != DragMode::Move && dragMode_ != DragMode::ResizeLeft && dragMode_ != DragMode::ResizeRight) {
+            edgeScroll_->stop();
+            return;
+        }
+        const bool optionDown = currentModifiers().isAltDown();
+        if (dragMode_ == DragMode::Move)
+            setCopyDrag(optionDown);
+        else if (stretchOnce_ != optionDown) {
+            stretchOnce_ = optionDown;
+            repaint();
+        }
+    };
     copyGhostFade_ = std::make_unique<FadeAmount>(*this);
     setComponentID("timelineClipLaneArea");
     addTestModeProbe();

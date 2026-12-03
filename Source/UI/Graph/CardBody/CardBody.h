@@ -223,7 +223,9 @@ private:
         struct Part {
             int item;
             juce::Rectangle<int> rect;
-            juce::Image image;
+            // The widget and its caption are pictured apart: the box around both can hold a neighbour (Sync).
+            juce::Image image, captionImage;
+            juce::Rectangle<int> widgetRect, captionRect;
         };
         std::vector<Part> shown;
     };
