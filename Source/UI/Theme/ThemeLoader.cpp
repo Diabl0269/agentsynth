@@ -207,9 +207,9 @@ static bool parseOptionalPaletteColours(const juce::var& colorsVar, const Colors
         colors.*entry.member = *v;
     }
     // The menu notch reads against the toolbar, so a theme that names no notch colour takes its text colour (dark on a
-    // light theme, light on a dark one), never Theme.h's light default.
+    // light theme, light on a dark one) a tenth of the way to the toolbar, never Theme.h's light default.
     if (colorsVar.getProperty("menuNotch", {}).isVoid())
-        colors.menuNotch = colors.textPrimary;
+        colors.menuNotch = colors.textPrimary.interpolatedWith(colors.bg0, 0.1f);
     return true;
 }
 

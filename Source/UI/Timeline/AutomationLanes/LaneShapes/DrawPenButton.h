@@ -39,6 +39,8 @@ public:
 
 protected:
     void paintButton(juce::Graphics& g, bool over, bool down) override;
+    /** The menu notch, painted by the button background under its border and focus ring. */
+    void paintMarkUnderBorder(juce::Graphics& g) const;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;

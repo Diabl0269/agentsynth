@@ -51,9 +51,12 @@ void paintIconTileUnder(juce::Graphics& g, juce::Rectangle<float> tile, float ra
 }
 
 void paintIconTileOver(juce::Graphics& g, juce::Rectangle<float> tile, float radius, juce::Colour hue, float active,
-                       float wash, const Theme& theme) {
-    if (theme.treatment.depth != DepthLevel::Rich)
+                       float wash, const Theme& theme, const std::function<void()>& underRing) {
+    if (theme.treatment.depth != DepthLevel::Rich) {
+        if (underRing)
+            underRing();
         return;
+    }
     const auto tones = cardDepthTones(theme);
     const auto path = tilePath(tile, radius);
     g.saveState();
@@ -77,6 +80,8 @@ void paintIconTileOver(juce::Graphics& g, juce::Rectangle<float> tile, float rad
         g.fillRect(tile.withTop(top));
     }
     g.restoreState();
+    if (underRing)
+        underRing();
     g.setColour(hue.withMultipliedAlpha(kRingAlpha + (kRingActiveAlpha - kRingAlpha) * active));
     g.drawRoundedRectangle(tile.reduced(0.5f), juce::jmax(0.0f, radius - 0.5f), 1.0f);
     // The top highlight is the light catching a faint tile's bevel. An active tile is a solid fill, where the same

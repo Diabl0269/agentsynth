@@ -62,7 +62,7 @@ are also accepted.
 | `hueViolet` | `#FFB48EF5` | Violet family hue for toolbar icons; knobs do not use it |
 | `iconInk` | `#FF0B0D10` | Dark glyph ink for icons on a light fill |
 | `iconPaper` | `#FFF4F6F8` | Light glyph paper for icons on a dark fill |
-| `menuNotch` | `#FFF4F6F8` | The side-menu notch (the corner triangle of the Sizing chip, Snap picker and Draw pen) in every state. Its legs lie on the chip's edge, so it is set against the toolbar: 4.5:1 or more against both bar colours (built-in: `iconPaper` on the dark themes, `textPrimary` on Daylight). A theme file without it takes its `textPrimary` |
+| `menuNotch` | `#FFDCE0E4` | The side-menu notch (the corner triangle of the Sizing chip, Snap picker and Draw pen) in every state. Its legs lie on the chip's edge, so it is set against the toolbar: 4.5:1 or more against both bar colours (built-in: `#DCE0E4` Obsidian, `#E4DEEC` Neon, `#E8DECC` Warm, `#2E3338` Daylight). A theme file without it takes its `textPrimary` mixed 10% toward `bg0` |
 | `meterFill` | `#FF00D1FF` | Meter LOW zone fill, below -18 dBFS — kept under this name for back-compat with themes saved before the zone model. Consumers: `synth::ui::MixerMeter` and `ChannelChipComponent` |
 | `meterMid` | `#FFFFD43B` | Meter MID zone fill, -18 to -6 dBFS (`Source/UI/Mixer/MeterColourStops.h`) |
 | `meterHigh` | `#FFFF922B` | Meter HIGH zone fill, -6 to 0 dBFS |

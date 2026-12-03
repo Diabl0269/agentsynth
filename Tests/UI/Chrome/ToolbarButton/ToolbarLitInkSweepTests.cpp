@@ -156,16 +156,16 @@ TEST_F(ToolbarButtonTest, TheNotchTokenReadsAgainstTheToolbarAndStandsApartFromE
     }
 }
 
-// A theme file that names no notch colour takes its own text colour, so a light user theme never gets the light
-// default notch on its light toolbar.
-TEST_F(ToolbarButtonTest, AThemeWithoutANotchColourTakesItsTextColour) {
+// A theme file that names no notch colour takes its own text colour a step toward its toolbar, so a light user theme
+// never gets the light default notch on its light toolbar.
+TEST_F(ToolbarButtonTest, AThemeWithoutANotchColourTakesItsTextColourTowardTheToolbar) {
     auto daylight = synth::theme::makeDaylight();
     auto json = synth::theme::ThemeLoader::themeToJson(daylight);
     if (auto* colours = json["colors"].getDynamicObject())
         colours->removeProperty("menuNotch");
     const auto parsed = synth::theme::ThemeLoader::parseTheme(json, "notchless");
     ASSERT_TRUE(parsed.has_value());
-    EXPECT_EQ(parsed->colors.menuNotch, daylight.colors.textPrimary);
+    EXPECT_EQ(parsed->colors.menuNotch, daylight.colors.textPrimary.interpolatedWith(daylight.colors.bg0, 0.1f));
     EXPECT_EQ(synth::theme::ThemeLoader::parseTheme(synth::theme::ThemeLoader::themeToJson(daylight), "with")
                   ->colors.menuNotch,
               daylight.colors.menuNotch);

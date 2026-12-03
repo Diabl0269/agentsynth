@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Theme/Theme.h"
+#include <functional>
 #include <juce_graphics/juce_graphics.h>
 
 // IconTileDepth (docs/layout/theming.md#depth-levels): the one place that says what an icon tile's light and shade are
@@ -25,9 +26,10 @@ void paintIconTileUnder(juce::Graphics& g, juce::Rectangle<float> tile, float ra
                         const Theme& theme);
 
 /** The radial wash of the hue, the 1px hue ring and the top highlight, painted over the tile's fill; an active tile
- *  adds the inset shade along its bottom and loses the top highlight. `wash` is the strength of the radial light (0..1,
- * 1 for a tile whose fill is faint; a solid lit tile passes 0). A no-op below Rich. */
+ *  adds the inset shade along its bottom and loses the top highlight. `underRing` runs before the ring (at every
+ * level), for a mark the ring must run over. `wash` is the strength of the radial light (0..1, 1 for a tile whose fill
+ * is faint; a solid lit tile passes 0). A no-op below Rich. */
 void paintIconTileOver(juce::Graphics& g, juce::Rectangle<float> tile, float radius, juce::Colour hue, float active,
-                       float wash, const Theme& theme);
+                       float wash, const Theme& theme, const std::function<void()>& underRing = {});
 
 } // namespace synth::theme

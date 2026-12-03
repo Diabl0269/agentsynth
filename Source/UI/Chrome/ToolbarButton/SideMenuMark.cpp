@@ -21,13 +21,13 @@ float sideMenuNotchLegFor(float chipRadius) noexcept {
     return std::max(kSideMenuNotchLeg, kLegPerRadius * chipRadius + kLegBase);
 }
 
-// The notch is part of the chip: clipped to the chip's rounded border (squashed with it while pressed) and sitting in
+// The notch is part of the chip: clipped to the chip inside its border (squashed with it while pressed) and sitting in
 // its lower-right corner, outside the glyph's box.
 void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
-                        juce::Colour ink, bool enabled) {
+                        juce::Colour ink, bool enabled, float borderInset) {
     const auto squashTransform = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
     juce::Path chipPath;
-    chipPath.addRoundedRectangle(chip, chipRadius);
+    chipPath.addRoundedRectangle(chip.reduced(borderInset), juce::jmax(0.0f, chipRadius - borderInset));
     chipPath.applyTransform(squashTransform);
     juce::Path notch;
     const float leg = sideMenuNotchLegFor(chipRadius);

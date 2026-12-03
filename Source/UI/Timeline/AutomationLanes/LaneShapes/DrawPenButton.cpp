@@ -90,12 +90,17 @@ void DrawPenButton::paintButton(juce::Graphics& g, bool over, bool down) {
     if (crossfade_ < 1.0f)
         paintDrawShapeIcon(g, previous_, iconArea, ink, 1.0f - crossfade_);
     paintDrawShapeIcon(g, shape_, iconArea, ink, crossfade_ < 1.0f ? crossfade_ : 1.0f);
+}
 
+// The notch takes the theme's notch ink in every state: it reads against the toolbar beside the pen's edge. The border
+// is stroked on the same 0.5 px reduced box, so the notch starts half its width inside it.
+void DrawPenButton::paintMarkUnderBorder(juce::Graphics& g) const {
+    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     if (lf == nullptr)
         return;
-    // The notch takes the theme's notch ink in every state: it reads against the toolbar beside the pen's edge.
-    paintSideMenuNotch(g, getLocalBounds().toFloat().reduced(0.5f), lf->getTheme().metrics.pillRadius, {1.0f, 1.0f},
-                       sideMenuNotchInk(lf->getTheme()), isEnabled());
+    const auto& metrics = lf->getTheme().metrics;
+    paintSideMenuNotch(g, getLocalBounds().toFloat().reduced(0.5f), metrics.pillRadius, {1.0f, 1.0f},
+                       sideMenuNotchInk(lf->getTheme()), isEnabled(), metrics.borderWidth * 0.5f);
 }
 
 // The gesture decides whether a press opens the flyout; any other press is a normal button press. A hold that fires

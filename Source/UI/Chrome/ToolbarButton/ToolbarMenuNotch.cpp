@@ -12,8 +12,10 @@ namespace synth::ui {
 // beside the chip's edge in every state.
 void paintToolbarMenuNotch(juce::Graphics& g, const ToolbarButton& button) {
     const auto& theme = synth::theme::themeOf(button);
+    // Only a Rich tile strokes a border round the chip (paintIconTileOver's 1 px ring).
+    const float border = theme.treatment.depth == synth::theme::DepthLevel::Rich ? 1.0f : 0.0f;
     paintSideMenuNotch(g, synth::theme::toolbarChipBounds(button), toolbarChipSpec(button.getLayout()).chipRadius,
-                       button.getChipSquash(), sideMenuNotchInk(theme), button.isEnabled());
+                       button.getChipSquash(), sideMenuNotchInk(theme), button.isEnabled(), border);
 }
 
 } // namespace synth::ui

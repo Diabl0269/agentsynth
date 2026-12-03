@@ -26,9 +26,10 @@ float sideMenuNotchLegFor(float chipRadius) noexcept;
  *  one), never a tone of the chip that would merge with the bar beside it and read as a cut corner. */
 juce::Colour sideMenuNotchInk(const synth::theme::Theme& theme) noexcept;
 
-/** Paints the notch clipped to the chip's rounded border; `squash` is the chip's press squash about its centre. */
+/** Paints the notch clipped to the chip's rounded rectangle, `borderInset` px inside it (the width of the border
+ *  stroked round the chip; 0 for a chip without one); `squash` is the chip's press squash about its centre. */
 void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
-                        juce::Colour ink, bool enabled);
+                        juce::Colour ink, bool enabled, float borderInset);
 
 /** True for a point (button coordinates) in the chip's lower-right press corner: kSideMenuCornerSize square, at most
  *  half the chip's smaller side less 1 px, so the centre of a small chip is never in it. */

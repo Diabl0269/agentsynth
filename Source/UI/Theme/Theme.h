@@ -62,8 +62,8 @@ struct Colors {
     juce::Colour iconPaper{0xffF4F6F8}; // light glyph paper for icons drawn on a dark fill
     // The side-menu notch (the corner triangle of the Sizing chip, Snap picker and Draw pen), the same in every state:
     // it sits on the chip's edge, so it reads against the toolbar first (4.5:1 or more), lit or not. A theme file
-    // without it takes textPrimary.
-    juce::Colour menuNotch{0xffF4F6F8};
+    // without it takes textPrimary mixed 10% toward the toolbar (bg0).
+    juce::Colour menuNotch{0xffDCE0E4};
     juce::Colour meterFill{0xff00D1FF}; // output meter LOW zone fill (below -18 dBFS)
     // The meter's remaining three level zones, mid/high/clip ascending -- meterFill above stays
     // the LOW zone for theme back-compat (it predates the zone model). See MeterColourStops.h

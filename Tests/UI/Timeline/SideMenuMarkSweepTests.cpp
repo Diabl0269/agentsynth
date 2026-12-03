@@ -169,7 +169,9 @@ namespace {
 // notch inked as a tone of a lit chip merged with the dark bar and read as a cut corner. It must also stay apart
 // from the chip beside it, which on a bright lit chip is a hue step more than a light step.
 constexpr float kGroundFloor = 4.5f;
-constexpr float kChipFloor = 1.3f;
+// 1.25: the mid ink agreed on the design board reads 1.4:1 on Obsidian's lit pen (1.33 lit and hovered, less on the
+// shape's antialiased points), accepted there for the softer tone.
+constexpr float kChipFloor = 1.25f;
 constexpr int kMargin = 4; // the bar painted round the control, so the pixels outside the chip's edge exist
 
 enum class State { Rest, Hover, Pressed };
@@ -354,8 +356,8 @@ TEST(SideMenuNotchInkSweep, TheNotchIsTheThemesNotchInkAtTwelvePixelsInEveryStat
         const auto check = [&](juce::Component& b, const NotchGeometry& n, const juce::String& what) {
             const auto img = renderOnBar(b, theme.colors.bg0);
             EXPECT_GE(synth::ui::sideMenuNotchLegFor(n.radius), 12.0f) << what;
-            // Clear of the antialiased slant and the rounded corner on every theme's radius (8-10 px).
-            const auto far = n.at(img, {n.chip.getRight() - 8.5f, n.chip.getBottom() - 1.5f});
+            // Clear of the antialiased slant, the rounded corner and its border on every theme's radius (8-10 px).
+            const auto far = n.at(img, {n.chip.getRight() - 8.5f, n.chip.getBottom() - 2.5f});
             const auto inner = n.at(img, {n.chip.getRight() - 6.0f, n.chip.getBottom() - 3.0f});
             for (const auto px : {far, inner})
                 EXPECT_LE(std::abs(px.getRed() - token.getRed()) + std::abs(px.getGreen() - token.getGreen()) +
@@ -397,74 +399,4 @@ TEST(SideMenuNotchInkSweep, TheNotchIsTheThemesNotchInkAtTwelvePixelsInEveryStat
                 }
             }
     }
-}
-
-// The notch colour design board: with AGENTSYNTH_WRITE_NOTCH_BOARD set to a folder, paints the pen (rest, hover, lit,
-// lit hover) and the Sizing chip (rest, hover) on the toolbar colour in every theme, once per candidate notch colour,
-// at 1x and 2x, through the real paint path with the theme's menuNotch set to the candidate. Writes nothing otherwise.
-TEST(SideMenuNotchBoard, WritesTheCandidateStripsWhenAskedTo) {
-    const auto dir = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_WRITE_NOTCH_BOARD", {});
-    if (dir.isEmpty())
-        GTEST_SKIP() << "set AGENTSYNTH_WRITE_NOTCH_BOARD to write the board strips";
-    // Per theme, in builtInThemes() order (Obsidian, Neon, Warm, Daylight). "light-ink": the shipped token. "balanced":
-    // the grey between bar and text with the most contrast against the weaker of the lit pen and the bar.
-    const std::vector<std::pair<juce::String, std::vector<juce::Colour>>> candidates = {
-        {"light-ink", {}},
-        {"balanced",
-         {juce::Colour(0xff5F6165), juce::Colour(0xffFBF7FF), juce::Colour(0xff68635A), juce::Colour(0xff212529)}},
-    };
-    const auto themes = synth::theme::builtInThemes();
-    for (const auto& [option, inks] : candidates)
-        for (size_t t = 0; t < themes.size(); ++t) {
-            auto theme = themes[t];
-            if (!inks.empty())
-                theme.colors.menuNotch = inks[t % inks.size()];
-            synth::theme::AppLookAndFeel lf;
-            lf.applyTheme(theme);
-            for (const float scale : {1.0f, 2.0f}) {
-                std::vector<juce::Image> tiles;
-                for (const auto& [lit, state] : std::vector<std::pair<bool, State>>{
-                         {false, State::Rest}, {false, State::Hover}, {true, State::Rest}, {true, State::Hover}}) {
-                    auto pen = makePenAt(30);
-                    pen->setLookAndFeel(&lf);
-                    pen->setVisible(true);
-                    pen->setToggleState(lit, juce::dontSendNotification);
-                    drive(*pen, state);
-                    tiles.push_back(renderOnBar(*pen, theme.colors.bg0, scale));
-                    pen->setLookAndFeel(nullptr);
-                }
-                for (const auto state : {State::Rest, State::Hover}) {
-                    synth::ui::ClipSizingButton sizing;
-                    sizing.setLookAndFeel(&lf);
-                    sizing.setSize(sizing.getFixedWidth(), 30);
-                    sizing.setVisible(true);
-                    drive(sizing, state);
-                    tiles.push_back(renderOnBar(sizing, theme.colors.bg0, scale));
-                    sizing.setLookAndFeel(nullptr);
-                }
-                int width = 0, height = 0;
-                for (const auto& tile : tiles) {
-                    width += tile.getWidth();
-                    height = std::max(height, tile.getHeight());
-                }
-                juce::Image strip(juce::Image::ARGB, width, height, true, juce::SoftwareImageType());
-                {
-                    juce::Graphics g(strip);
-                    g.fillAll(theme.colors.bg0);
-                    int x = 0;
-                    for (const auto& tile : tiles) {
-                        g.drawImageAt(tile, x, 0);
-                        x += tile.getWidth();
-                    }
-                }
-                const auto file =
-                    juce::File(dir).getChildFile(option + "-" + theme.name.toLowerCase().replace(" ", "-") + "-" +
-                                                 juce::String((int)scale) + "x.png");
-                file.getParentDirectory().createDirectory();
-                juce::FileOutputStream out(file);
-                out.setPosition(0);
-                out.truncate();
-                juce::PNGImageFormat().writeImageToStream(strip, out);
-            }
-        }
 }
