@@ -474,7 +474,7 @@ TEST_F(MainComponentTest, SavingAndReloadingAProjectPreservesTheMixerPanLaw) {
     // accident either.
     reloaded.getAudioEngine().setMixerPanLaw(synth::MixerPanLaw::Compensated);
 
-    ASSERT_TRUE(reloaded.openProjectForTest(bundleDir));
+    ASSERT_TRUE(reloaded.openProjectForTest(bundleDir)) << reloaded.getStatusBar().getTransientMessageForTest();
     EXPECT_EQ(reloaded.getAudioEngine().getMixerPanLaw(), synth::MixerPanLaw::Balance);
 }
 
