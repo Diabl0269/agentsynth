@@ -6,6 +6,7 @@
 
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipAnchor.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewState.h"
@@ -90,6 +91,9 @@ TimelineSectionStrip::TimelineSectionStrip(TimelineViewState& viewState)
     setDescription("Sections, 0 sections");
     setWantsKeyboardFocus(true); // a click focuses it (JUCE's default), Tab reaches it; its keys are in Keys.cpp
     edgeScroll_.onTick = [this] { edgeScrollTick(); };
+    // Shift (insert vs place) is read from the live key state every frame of a held drag too, since the OS does not
+    // always deliver a modifier change while the pointer is still; modifierKeysChanged() acts only on a change.
+    edgeScroll_.onDragFrame = [this] { modifierKeysChanged(currentModifiers()); };
     // The lane edge lines the panel draws through the lanes carry the section colour too: its whole area follows.
     colourGlide_.setOnDirty([this](juce::Rectangle<int>) {
         repaint();
