@@ -643,6 +643,8 @@ made the key window and focus is taken as soon as it can be (retried for about t
 that held focus goes away (a removed row, a folded list) the panel's tick moves focus to its first control, so Esc and
 the arrows keep working.
 
+**From the knob itself**, with no source yet too (`ModuleComponentModDot.cpp`): **Return** on a focused knob, fader or morph map X/Y slider (the rebindable `canvasEnterCard`: one level in, card to control, control to menu; controls that already use Return keep it); **Modulate '<Name>'**, first in the control's right-click menu, showing that key; **Shift+F10** on the knob or its dot opens that menu beside the knob with Modulate highlighted, so Return picks it. The panel opens beside the dot, or beside the knob when it has none; Esc returns the keys to the knob. A Drum Kit pad or hosted plugin knob offers it only once a cable has claimed its modulation slot. For reference, Serum 2 puts mod sources in the knob's right-click menu with no documented key; Bitwig assigns by arming a modulator and dragging the target.
+
 * **Rows** ("Cutoff · modulation"). One row per source on the knob (`synth::ui::knobModSources`, macro ports looked
   through, so a row names the LFO, not the inlet): a swatch (`modRingPositive` from 0 up, `modRingNegative` below), the
   source's name, an amount fader, the signed amount in the mono font, "Show <Source> in timeline" and "Remove <Source>".
