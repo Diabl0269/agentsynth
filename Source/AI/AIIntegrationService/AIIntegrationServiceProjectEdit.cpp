@@ -131,8 +131,9 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
                                                  timelineDoc != nullptr ? nonAutomationTrackCount(*timelineDoc) : 0);
         error.isNotEmpty())
         return rejected(error);
-    // The model saw a patch with tracks left out, so a replace would delete them: run it as a merge.
-    if (lastContextCollapsed_)
+    // The model saw a patch with tracks left out, so a replace would delete them: run it as a merge. So does a local
+    // model's plan on a patch with modules: its replace would wipe the user's sound.
+    if (lastContextCollapsed_ || lastRequestMergeOnly_)
         plan.merge = true;
     const bool carriesOps = !plan.trackOps.isVoid() || !plan.otherOps.isVoid();
     if (carriesOps && timelineDoc == nullptr)
@@ -186,7 +187,7 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) 
             projectedit::readPlan(root, uidsBefore, plan, lastUserRequest(chatHistory), nonAutomationTrackCount(*doc));
         error.isNotEmpty())
         return rejected(error);
-    if (lastContextCollapsed_)
+    if (lastContextCollapsed_ || lastRequestMergeOnly_)
         plan.merge = true; // as in the preview above, so the apply runs the mode the preview proved
 
     juce::WeakReference<AIIntegrationService> weakThis(this);
@@ -269,8 +270,13 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     // currentPatch is a typed patch the server parses, so the collapsed tracks ride in the request text.
     if (const auto collapsed = collapsedTracksSection(collapsedLines); collapsed.isNotEmpty())
         body.getDynamicObject()->setProperty("userPrompt", text + "\n\n" + collapsed);
-    if (auto* nodes = patch.getProperty("nodes", {}).getArray(); nodes != nullptr && !nodes->isEmpty())
+    const auto* nodes = patch.getProperty("nodes", {}).getArray();
+    const bool hasPatch = nodes != nullptr && !nodes->isEmpty();
+    if (hasPatch)
         body.getDynamicObject()->setProperty("currentPatch", patch);
+    // The same "is there a patch" decision gates merge-only: a local model's plan on a patch with modules runs as a
+    // merge (hosted is unchanged). Hosted song planning builds this body too, hence the provider test.
+    lastRequestMergeOnly_ = hasPatch && provider != nullptr && !provider->isHosted();
     // The project's song key, when it has one: "D Dorian (D E F G A B C)". Absent without a key.
     if (const auto key = songKeyContext(); key.isNotEmpty())
         body.getDynamicObject()->setProperty("songKey", key);
@@ -331,9 +337,11 @@ AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::Strin
         return {};
     }
 
-    if (provider->isHosted())
+    if (provider->isHosted()) {
+        lastRequestMergeOnly_ = false;
         return provider->sendCapabilityRequest("project.generate", buildProjectRequestBody(text),
                                                wrapCompletionForHistory(std::move(callback)));
+    }
 
     std::vector<AIProvider::Message> request = chatHistory;
     if (!request.empty() && request.front().role == "system")
