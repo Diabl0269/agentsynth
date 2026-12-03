@@ -1,4 +1,5 @@
 #include "SongPlanCard.h"
+#include "AI/UsageSummary.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
 #include "SongSectionTip.h"
