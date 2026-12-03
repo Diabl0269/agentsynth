@@ -1,0 +1,49 @@
+# New: a sound row in the Sounds view has a context menu (Show in Finder, Copy path, Add to favourites, Play preview).
+# A test-mode run records what Show in Finder would open instead of opening it.
+#
+# What a user does: searches the fixture folder for the loop, right-clicks its row, presses Esc, opens the same menu with
+# Shift+F10 (it opens beside the row), adds the sound to Favourites from the menu, then picks Show in Finder.
+settings:
+  librarySidebarView: sounds
+  soundBrowserFolders: "${FIXTURES}/sounds"
+record: true
+save_project: sound-row-menu-fro1772
+skip_reopen_check: "the checks are the menu, the favourites setting and the recorded reveal; none is saved in the project"
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Search sounds"}
+  - type: {text: test loop}
+  - expect: {id: soundBrowser, contains: {firstStopText: "test loop"}, within_ms: 3000}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: soundBrowser, contains: {selectedName: "test loop"}, selectedFavourite: false}
+  - click: {id: soundBrowser, x: 90, y: 74, button: right}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, soundMenuOpen: true}
+  - mark: {check: 1, name: right-click-menu, before_s: 3}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, soundMenuOpen: false, within_ms: 1500}
+  - screenshot: {name: escape-closed-the-menu}
+  - expect: {id: soundBrowser, hasFocus: true, within_ms: 1000}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, soundMenuOpen: true}
+  - mark: {check: 2, name: shift-f10-menu}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, selectedFavourite: true, soundMenuOpen: false, within_ms: 1500}
+  - mark: {check: 3, name: added-to-favourites}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: menu-offers-remove}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, contains: {lastRevealedPath: "test loop 120bpm Am.wav"}, soundMenuOpen: false, within_ms: 1500}
+  - mark: {check: 5, name: reveal-recorded}

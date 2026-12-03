@@ -18,6 +18,17 @@ bool& alertSoundsMutedFlag() {
 }
 } // namespace
 
+namespace {
+bool& automationRunFlag() {
+    static bool active = false;
+    return active;
+}
+} // namespace
+
+void setAutomationRun(bool active) { automationRunFlag() = active; }
+
+bool isAutomationRun() { return automationRunFlag(); }
+
 void muteAlertSounds() { alertSoundsMutedFlag() = true; }
 
 bool alertSoundsAreMuted() { return alertSoundsMutedFlag(); }

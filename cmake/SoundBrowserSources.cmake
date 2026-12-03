@@ -63,6 +63,7 @@ set(SOUND_BROWSER_UI_SOURCES
     Source/UI/Library/SoundBrowser/SoundBrowserPainting.cpp
     Source/UI/Library/SoundBrowser/SoundBrowserPreview.cpp
     Source/UI/Library/SoundBrowser/SoundBrowserShapeActions.cpp
+    Source/UI/Library/SoundBrowser/SoundBrowserSoundActions.cpp
     Source/UI/Library/SoundBrowser/SoundBrowserShapes.cpp
     Source/UI/Library/SoundBrowser/SoundBrowserText.cpp
     Source/UI/Library/SoundBrowser/SoundBrowserText.h
