@@ -178,7 +178,7 @@ low-quality call mode).
 
 **Render cores.** The last Advanced row, a drop-down like Sample rate and Buffer size (same `name()` helper: caption,
 `setTitle` "Render cores", tooltip, Tab stop with the combo focus ring): how many CPU cores play the tracks, "Auto (N
-cores)" (every core but one, at most 4), "1 core (off)", then "2 cores" up to the machine's physical cores (at most 8).
+cores)" (every core but one, at most 4), "1 core (off)", then "2 cores" up to the machine's physical cores (no fixed cap).
 Saved under the user setting `renderCores` (0 Auto, n cores; default 0, Auto: a graph edit is heard from the next
 block exactly as on one core, see the engine doc) and applied at once through
 `AudioSettingsSource::setRenderCores`: the engine swaps its track workers in under the playing device, so nothing

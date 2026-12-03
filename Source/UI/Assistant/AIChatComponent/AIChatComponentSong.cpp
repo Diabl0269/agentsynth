@@ -398,7 +398,7 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         messages[index].text = kSongNotBuiltLine;
         session->phase = SongSession::Phase::failed;
         session->cancelled = true;
-        session->model.markFailed("Cancelled", true);
+        session->model.markFailed("Cancelled", false);
         break;
     case Kind::rejected:
         messages[index].text = kSongNotBuiltLine;
@@ -419,7 +419,8 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
 }
 
 // The build card's Cancel, the input row's Cancel and Escape all end here: the card says so at once, the stream is
-// closed (the server aborts the remaining calls and refunds), and the provider's own Cancelled answer is then ignored.
+// closed (the server aborts the remaining calls and keeps the uses charged), and the provider's own Cancelled
+// answer is then ignored.
 void AIChatComponent::cancelSongBuild() {
     if (songBuildIndex < 0 || (size_t)songBuildIndex >= messages.size() || !messages[(size_t)songBuildIndex].song)
         return;
@@ -431,8 +432,11 @@ void AIChatComponent::cancelSongBuild() {
                           [](ChatTurn& turn) { turn.error = "Cancelled."; });
     messages[index].text = kSongNotBuiltLine;
     session->buildEndMs = juce::Time::getMillisecondCounter();
-    session->model.markFailed("Cancelled", true);
+    session->model.markFailed("Cancelled", false);
     cancelRequest();
+    // The use was spent when the build started and stays spent: re-read the count so the account row shows it.
+    if (accountServicePtr != nullptr)
+        accountServicePtr->refreshEntitlement();
     updateChatDisplay();
     inputField.grabKeyboardFocus();
 }
@@ -499,6 +503,8 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     }
     messages.back().text = "Building your song.";
     if (phase == "building") {
+        // The card's Cancel then runs the real cancelSongBuild (no request is open, so nothing reaches a provider).
+        songBuildIndex = (int)messages.size() - 1;
         updateChatDisplay();
         return true;
     }

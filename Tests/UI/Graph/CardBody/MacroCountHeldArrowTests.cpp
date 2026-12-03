@@ -97,10 +97,12 @@ TEST(MacroCountHeldArrow, HeldTheOtherWayTheKnobsOfEarlierStepsKeepShrinkingInst
         rig.arrowTo(id, top - 1 - (int)step);
         const auto ghosts = synth::cardbody_test::swapGhostRects(*rig.card(id));
         if (step > 0) {
-            ASSERT_GE(ghosts.size(), 2u) << "the knob before is still drawn at step " << step;
-            const auto& before = ghosts[ghosts.size() - 2];
+            // Each knob leaves two pictures, its widget then its caption.
+            ASSERT_GE(ghosts.size(), 4u) << "the knob before is still drawn at step " << step;
+            const auto& before = ghosts[ghosts.size() - 4];
+            const auto& latest = ghosts[ghosts.size() - 2];
             EXPECT_GT(before.getHeight(), 0.0f) << "step " << step;
-            EXPECT_LT(before.getHeight(), ghosts.back().getHeight()) << "part-shrunk, not full again, at step " << step;
+            EXPECT_LT(before.getHeight(), latest.getHeight()) << "part-shrunk, not full again, at step " << step;
         }
     }
     synth::cardbody_test::stepSwap(*rig.card(id), now + 1000.0);

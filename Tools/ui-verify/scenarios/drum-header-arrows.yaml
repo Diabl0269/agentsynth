@@ -4,7 +4,7 @@
 #
 # What a user does, keys only:
 #   1. Opens the project with a Drum Kit track and its clip, opens the clip (Cmd+T, then the track's drum machine button).
-#   2. Tab from the grid: the View switch. Right: Play clip (the drum clip stays open: FRO1915). Right: Steps per bar (Show all is greyed).
+#   2. Focus on the View switch (Clips is the stop before it). Right: Play clip (the drum clip stays open: FRO1915). Right: Steps per bar (Show all is greyed).
 #   3. Alt+Right: Swing, then Humanise. Alt+Right again: Ideas. Right from Ideas: back to the grid.
 #   4. Left from the grid side: Left on Play clip goes back to View.
 record: true
@@ -43,6 +43,7 @@ steps:
   - wait: {}
   - expect: {id: timelineDrumMachine, hasFocus: true}
   - key: {keys: tab}
+  - key: {keys: right}
   - key: {keys: right}
   - wait: {}
   - expect: {id: drumMachineState, focused: Play clip}

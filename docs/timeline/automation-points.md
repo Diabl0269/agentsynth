@@ -96,16 +96,26 @@ limit is per segment. (The scale replaced the curve's average level, its area `1
 a corner sharpens: by area the last ten pixels of a corner were one pixel of drag.) The closed form alone leaves most of the bend
 for the last few pixels before the start row (`x^g` reaches a step only as `g` grows without bound), and with a press
 near either end of the line it bends the whole curve in a few pixels. So beside each end an **ease** takes over: the
-scale's distance from the limit is `a*d + b*d^2` at `d` pixels from the plateau (the limit, reached 3 px,
-`kEndRowSlackPx` + `kHoldExitPx`, before the row), meeting the followed curve with its value and its speed, so the speed
-changes evenly and never steps. Its length is the shortest (from 5 px, the old `kStepZonePx` zone) whose speed stays within
-3 times the side's even share (`kMaxSpeedShare`: the change from the press's shape to the step over the pixels from the
-press to the row), typically 5-17 px on a lane 120 px tall, longer at the top of a tall one. On a side where even that
+scale's distance from the step itself is `a*d + b*d^2` at `d` pixels from the **step edge** (1 px, `kEndRowSlackPx`,
+before the row), meeting the followed curve with its value and its speed, so the speed changes evenly and never steps.
+The ease arrives on the step at the edge, and the drag becomes the Hold or the Jump on that same pixel (or earlier, on
+the pixel where the curve already draws as the step): there is no stretch where the line looks finished but is still a
+Curve, and every pixel up to the step moves the line, with Shift every tenth of one. (The ease used to stop at
+the limit 3 px before the row, kept for the exit's margin, so the last 2 px drew one shape, 20 px of hand travel with
+Shift, and a release there committed a Curve.) Its length is the shortest (from 5 px past the edge, `kStepZonePx`
+from the row) whose speed stays within 3 times the side's even share (`kMaxSpeedShare`: the change from the press's
+shape to the step over the pixels from the press to the row), typically 5-17 px on a lane 120 px tall, longer at the top
+of a tall one. A short segment holds its pixels to 1.5 times its share (10 px tall or less, rising to 3 times at 40
+px): it has only a few rows to cross the whole scale, and an ease that speeds up threefold over them reads as a jump. A
+press within a pixel of the edge still moves the line on every pixel on its way in. On a side where even that
 would be faster (a press near the end of the line, where the closed form bends steeply), the side is blended toward the
 straight path on the scale just enough to keep the bound. Each side is scaled to run from its limit exactly to the shape
-the segment had at the press, so the press never moves the line. The step, when it takes over, is drawn within the
-lane's 2 px column of the curve before it, so the line rests into it. To leave a step the pointer must come
-`kHoldExitPx` back past its row's slack, so a hand trembling on the row keeps one shape and one bubble (a pointer under a
+the segment had at the press, so the press never moves the line. The step arrives at the pace the line came in at (never more than half again the
+pixels before it). To leave a step the pointer must come `kHoldExitPx` back past where it began, so a hand trembling on
+the row keeps one shape and one bubble; on leaving, the drag rebases by `kHoldExitPx`, so the line leaves from the step
+instead of jumping to where the pointer got to. The rebase holds for 2 px, so a tremor right where the step let go
+settles back into it (a 1 px tremor flips back once, a 2 px one settles within three flips), and is then paid back
+0.15 px per pixel while the pointer moves on, so a Hold dragged on to the bottom still jumps at the end row (within a pixel of it on a short segment) (a pointer under a
 pixel short of the row, `kEndRowSlackPx`, is on it when it moves toward the row: the row and the press offset are fractional, pointer rows whole); a segment that already
 was a Hold or a Jump keeps its tension while it stays one. What the drag draws is exactly what a release commits
 (preview == commit): the last drawn frame, wherever the pointer is when it lets go (even outside the lane or after

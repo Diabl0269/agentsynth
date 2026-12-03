@@ -174,10 +174,9 @@ TEST(AutomationLaneBendDrag, EveryRowOfTheLaneBendsTheCurveTowardTheEndValue) {
             at = {from.x, y};
             f.dragTo(at, from);
             const float t = f.editor.getBendPreviewPointsForTest()[0].tension;
-            // The rows beside the end row draw the curve at this segment's own limit (the tension it is drawn as the
-            // step at), so they stand still until the end row turns it into the Jump.
-            const bool plateau = std::abs(y - f.endY()) <= synth::ui::kEndRowSlackPx + synth::ui::kHoldExitPx + 1.0;
-            if (last > -synth::kMaxLaneTension + 1e-4f && !plateau)
+            // Every row up to the step moves the curve: the ease reaches the step on the pixel the Jump takes over,
+            // so no row beside the end row draws a finished shape that is still a Curve.
+            if (last > -synth::kMaxLaneTension + 1e-4f)
                 EXPECT_LT(t, last) << (falling ? "falling" : "rising") << " row " << y << ": the curve stood still";
             last = t;
         }
@@ -287,8 +286,9 @@ TEST(AutomationLaneBendDrag, LetGoShortOfTheStartRowKeepsTheCurveAsDrawn) {
     EXPECT_TRUE(samePoints(f.points(), drawn));
 }
 
-// Hysteresis: 6 px past the start row counts for 2 (kHoldExitPx); 3 px back from there is still the hold (about 1 px
-// inside the row), 7 px back (about 5 px inside, past the exit margin) is a curve again.
+// Hysteresis: travel past the start row is not counted, so coming back 3 px from 6 px past it is still the hold; the
+// hold lasts until the pointer is kHoldExitPx back past where it began (the step edge, kEndRowSlackPx inside the row),
+// so a pointer back well inside the row is a curve again.
 TEST(AutomationLaneBendDrag, BackPastTheExitMarginBeforeReleaseIsNotAHold) {
     BendLane f(20.0, 80.0);
     const auto from = f.midPoint();
