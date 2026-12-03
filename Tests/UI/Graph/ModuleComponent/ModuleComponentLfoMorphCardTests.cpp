@@ -1,7 +1,7 @@
 // ModuleComponentLfoMorphCard tests: the LFO card's Custom shape with several shapes -- the morph map appearing from
-// two shapes up, its sliders and cursor driven by real mouse events, where a Morph X / Y cable lands, the Edit shapes
-// button and the double-clicks opening the shape editor, the curve editor following the shape nearest the cursor, and
-// the shared fade path. The Filter's card is covered in ModuleComponentMorphShapesCardTests.cpp.
+// two shapes up, its sliders and cursor driven by real mouse events, Morph X / Y cables landing on the knobs, the Edit
+// shapes button and the double-clicks opening the shape editor, the curve editor following the shape nearest the
+// cursor, and the shared fade path. The Filter's card is covered in ModuleComponentMorphShapesCardTests.cpp.
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
@@ -105,8 +105,8 @@ TEST_F(ModuleComponentTest, LfoMorphMapAppearsWithSeveralShapesAndNotWithOne) {
     EXPECT_TRUE(several.map().isVisible());
     EXPECT_TRUE(several.morph().getToggle().getToggleState());
     EXPECT_TRUE(several.morph().getEditButton().isVisible());
-    EXPECT_FALSE(several.knobShown("Morph X")) << "the map's sliders stand in for the knobs";
-    EXPECT_FALSE(several.knobShown("Morph Y"));
+    EXPECT_TRUE(several.knobShown("Morph X")) << "the knobs show beside the map";
+    EXPECT_TRUE(several.knobShown("Morph Y"));
     EXPECT_TRUE(several.card->getLocalBounds().contains(several.map().getBounds()));
     EXPECT_GT(several.map().getY(), several.curve()->getBottom()) << "the map sits under the curve editor";
 
@@ -135,7 +135,7 @@ TEST_F(ModuleComponentTest, LfoMorphPartsAreAbsentOutsideCustomAndTheCardKeepsIt
     EXPECT_EQ(rig.card->getHeight(), sineHeight) << "back to a built-in shape: exactly the old card";
 }
 
-TEST_F(ModuleComponentTest, LfoShowMorphMapToggleSwapsTheMapForTheKnobsAndIsRemembered) {
+TEST_F(ModuleComponentTest, LfoShowMorphMapToggleShowsAndHidesOnlyTheMapAndIsRemembered) {
     LfoCardRig rig;
     auto& toggle = rig.morph().getToggle();
     toggle.setToggleState(false, juce::sendNotificationSync);
@@ -147,7 +147,7 @@ TEST_F(ModuleComponentTest, LfoShowMorphMapToggleSwapsTheMapForTheKnobsAndIsReme
 
     toggle.setToggleState(true, juce::sendNotificationSync);
     EXPECT_TRUE(rig.map().isVisible());
-    EXPECT_FALSE(rig.knobShown("Morph X"));
+    EXPECT_TRUE(rig.knobShown("Morph X"));
 
     toggle.setToggleState(false, juce::sendNotificationSync);
     ModuleComponent rebuilt(rig.lfo, rig.node->nodeID, rig.editor, &rig.undo);
@@ -187,38 +187,27 @@ TEST_F(ModuleComponentTest, LfoDraggingTheMapCursorSetsMorphWithOneGestureAndUnd
     EXPECT_NEAR(rig.lfo->getCurrentMorphX(), 0.5f, 0.02f);
 }
 
-TEST_F(ModuleComponentTest, LfoMorphCablesLandOnTheSlidersWhileTheMapShowsAndOnTheKnobsWhileItIsHidden) {
+TEST_F(ModuleComponentTest, LfoMorphCablesLandOnTheKnobsWhetherTheMapShowsOrNot) {
     LfoCardRig rig;
-    const auto strips = {std::pair{MorphMap::Axis::X, LFOModule::kMorphXChannel},
-                         std::pair{MorphMap::Axis::Y, LFOModule::kMorphYChannel}};
-    for (const auto& [axis, channel] : strips) {
-        const auto centre =
-            (rig.map().getStripBounds(axis).getCentre() + rig.map().getPosition().toFloat()).roundToInt();
-        const auto port = rig.card->getModTargetPortForPoint(centre);
-        ASSERT_TRUE(port.has_value());
-        EXPECT_EQ(port->index, channel);
-        EXPECT_TRUE(port->isInput);
-        const auto anchor = rig.card->getModTargetKnobAnchor(channel);
-        ASSERT_TRUE(anchor.has_value());
-        const auto strip = rig.map().getStripBounds(axis).translated((float)rig.map().getX(), (float)rig.map().getY());
-        EXPECT_TRUE(strip.expanded(16.0f).contains(*anchor)) << "the cable lands on the slider, not on a hidden knob";
+    for (const bool mapShown : {true, false}) {
+        rig.morph().getToggle().setToggleState(mapShown, juce::sendNotificationSync);
+        for (const auto& [axis, channel, name] :
+             {std::tuple{MorphMap::Axis::X, LFOModule::kMorphXChannel, "Morph X"},
+              std::tuple{MorphMap::Axis::Y, LFOModule::kMorphYChannel, "Morph Y"}}) {
+            SCOPED_TRACE(juce::String(name) + (mapShown ? ", map shown" : ", map hidden"));
+            const auto onStrip =
+                (rig.map().getStripBounds(axis).getCentre() + rig.map().getPosition().toFloat()).roundToInt();
+            EXPECT_FALSE(rig.card->getModTargetPortForPoint(onStrip).has_value()) << "a slider takes no drop";
+            auto* knob = rig.knob(name);
+            ASSERT_TRUE(knob != nullptr && knob->isVisible());
+            const auto port = rig.card->getModTargetPortForPoint(knob->getBounds().getCentre());
+            ASSERT_TRUE(port.has_value());
+            EXPECT_EQ(port->index, channel);
+            const auto anchor = rig.card->getModTargetKnobAnchor(channel);
+            ASSERT_TRUE(anchor.has_value());
+            EXPECT_LT(anchor->getDistanceFrom(knob->getBounds().getCentre().toFloat()), (float)knob->getWidth());
+        }
     }
-    rig.card->setModDropTargetChannel(LFOModule::kMorphYChannel);
-    EXPECT_EQ(rig.card->getModDropTargetChannel(), LFOModule::kMorphYChannel);
-    rig.card->setModDropTargetChannel(-1);
-
-    rig.morph().getToggle().setToggleState(false, juce::sendNotificationSync);
-    const auto stripCentre =
-        (rig.map().getStripBounds(MorphMap::Axis::X).getCentre() + rig.map().getPosition().toFloat()).roundToInt();
-    EXPECT_FALSE(rig.card->getModTargetPortForPoint(stripCentre).has_value()) << "the hidden map takes no drop";
-    auto* knob = rig.knob("Morph X");
-    ASSERT_TRUE(knob != nullptr && knob->isVisible());
-    const auto knobPort = rig.card->getModTargetPortForPoint(knob->getBounds().getCentre());
-    ASSERT_TRUE(knobPort.has_value());
-    EXPECT_EQ(knobPort->index, LFOModule::kMorphXChannel);
-    const auto anchor = rig.card->getModTargetKnobAnchor(LFOModule::kMorphXChannel);
-    ASSERT_TRUE(anchor.has_value());
-    EXPECT_LT(anchor->getDistanceFrom(knob->getBounds().getCentre().toFloat()), (float)knob->getWidth());
 }
 
 TEST_F(ModuleComponentTest, LfoEditShapesButtonAndDoubleClicksOpenTheWindowOnTheNearestShape) {
@@ -300,13 +289,13 @@ TEST_F(ModuleComponentTest, LfoShowingAndHidingTheMapGoesThroughTheSharedFadePat
     EXPECT_NE(hidden, shown);
     EXPECT_NE(mid, hidden) << "the height eases through the fade, it does not jump to its end";
     EXPECT_NE(mid, atStart);
-    EXPECT_TRUE(rig.knobShown("Morph X")) << "the knobs come back as the map leaves";
+    EXPECT_TRUE(rig.knobShown("Morph X"));
 
     toggle.setToggleState(true, juce::sendNotificationSync);
     EXPECT_NEAR(rig.map().getAlpha(), 0.0f, 0.05f) << "frame 0 is the first fade frame";
     FadeVisibility::stepAllForTest(1.0f);
     EXPECT_EQ(rig.card->getHeight(), shown);
-    EXPECT_FALSE(rig.knobShown("Morph X"));
+    EXPECT_TRUE(rig.knobShown("Morph X"));
 }
 
 // A right-click on a map slider, on the card or in its window, opens the

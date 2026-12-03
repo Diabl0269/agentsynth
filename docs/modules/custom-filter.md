@@ -566,49 +566,51 @@ double-click to delete, Return to edit", "Morph cursor - drag to blend shapes". 
 
 ## Card
 
-With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 5; the logic is
-`MorphShapesCard`, `Source/UI/Graph/ModuleComponent/MorphShapesCard/`, which the LFO card reuses for its Custom shape). It is a collaborator, not `ModuleComponent` members: it owns the morph map, the Edit shapes button and the Show Morph Map pill, gets the card's hooks through its `Host`, and `ModuleComponent` holds one pointer to it (`getMorphCard()`):
+With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 9; the logic is
+`MorphShapesCard`, `Source/UI/Graph/ModuleComponent/MorphShapesCard/`, which the LFO card reuses for its Custom shape). It is a collaborator, not `ModuleComponent` members: it owns the Edit shapes and Pick shape buttons, the Show Morph Map and Show Curve pills, the morph map and the curve view, gets the card's hooks through its `Host`, and `ModuleComponent` holds one pointer to it (`getMorphCard()`):
 
-- **Tone row and Shift/Depth.** The tone row (Cutoff, Resonance, Drive) is the same in every type. A section of its
-  own, Shift, Depth and Resonance Mode, shows only in Custom (a `visibleWhen` section, so the card grows and gives the height back);
-  a cable dropped on a knob lands on its ring. Every other type has exactly its old card.
+- **Lanes.** The lanes are the same in every type: Cutoff, Shape (Resonance, Drive), Motion (Key Track), Out (Mix, Pan,
+  Output). In Custom, Shift and Depth join the Shape lane as a second column with **Resonance Mode under both columns**,
+  centred on them (the lane option `underColumns` on its item, so the card stays about 394 px wide instead of growing a
+  third column), and **Morph X and Morph Y join the Motion lane under Key Track**. Motion is a small-knob lane (the lane
+  option `smallKnobs`): its knobs are the Out lane's small dials in every type and stack from the top of the band, so
+  in Custom its three knobs fit the band the Out lane's three already set (the band is the LP24 card's) and Key Track
+  does not move when the type changes ([lane options](../layout/lane-options.md)). A cable dropped
+  on a knob lands on its ring. Every other type has exactly the lanes it had, Key Track drawn small.
 - **Response view** ("Show Response", the picture on top of the card, shown by default): draws the blended curve at the cursor with Shift, Cutoff,
   Depth and Resonance applied (`customfilter::responseGridDb`, the numbers the kernel is designed from), follows the
   cursor, the shapes, the knobs and their modulation (each control's CV as the last audio block applied it), and draws the cutoff marker (a thin vertical line) like the other types. Double-clicking it opens the shape editor on the shape nearest the cursor.
-- **Edit shapes** button (a row under the response view) opens the [shape editor window](#shape-editor-window) on the
+- **Edit shapes** button (a row under the body, with **Pick shape** beside it) opens the [shape editor window](#shape-editor-window) on the
   selected dot, else the shape nearest the cursor (`MorphShapesCard::targetShapeIndex`; a drop on the card outside its map and curve view still replaces that same dot).
-- **Curve view** (252 x 110, under the button, above the map; `MorphShapesCardCurve.cpp`): the selected dot's shape
+- **Pills.** **Show Morph Map** and **Show Curve** are a row of their own directly under Edit shapes, centred, in the
+  footer's pill style, fading with the buttons; the mode row keeps the Type menu, Poly and Show Scope. Show Morph Map
+  shows only in Custom; the choice is remembered on the module (`CardViewState::showMorphMap`, saved as
+  `"cardView"."morphMap"`); with no choice the map shows from two shapes up and is hidden with one. Show Curve is
+  remembered as `CardViewState::showCurveView` (`"cardView"."curveView"`); with no choice it shows from two shapes up.
+- **Morph map** (252 x 159, under the pills) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
+  hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
+  that one parameter (one host gesture and one undo step).
+- **Curve view** (252 x 110, under the map; `MorphShapesCardCurve.cpp`): the selected dot's shape
   (a click, Tab or an arrow walk selects it; the AX name says which dot) on log-frequency and dB axes
   (`FilterShapesAdapter::getAxisGuides`). While the cursor is the selection it follows the cursor as before: with it on a dot (within 0.06
   map units, or the only shape) it shows and edits that shape in place: a drag goes through the adapter's
   `beginEdit` / `setShapes` / `endEdit`, so it is one undo step, the sound and the Edit shapes window follow, and
   double-clicking empty space opens the window. **With the cursor selected and between dots it shows the blend the cursor hears and is read-only**
-  (no pointer or keyboard editing; its screen-reader name says so). **Show Curve** is a footer pill like Show Morph
-  Map, remembered as `CardViewState::showCurveView` (`"cardView"."curveView"`); with no choice it shows from two shapes
-  up. The LFO card keeps its own in-card editor (`ModuleComponentLfoCard.cpp`).
-- **Morph map** (252 x 159, under the button) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
-  hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
-  that one parameter (one host gesture and one undo step). **Show Morph Map** is a footer pill, shown only in Custom;
-  the choice is remembered on the module (`CardViewState::showMorphMap`, saved as `"cardView"."morphMap"`); with no
-  choice the map shows from two shapes up and is hidden with one.
-- **Morph X / Y knobs and the map.** The two knobs are the Custom section; the card hides that section while the map
-  shows (`CardBody::setSectionHidden`) and shows it again when the map is hidden, so the module's CV targets always have
-  a landing widget. A cable dropped on a slider drives that parameter and lands on the slider; with the map hidden it
-  lands on the knob's ring as before (`ModuleComponent::getModTargetPortForPoint` / `getModTargetKnobAnchor` ask
-  `MorphShapesCard` first).
-- **A slider's modulation is a fader's.** Beside each slider runs a 3 px modulation bar and, past it, the cable's landing
-  dot (`MorphMap::stripAnchor`: the dot's radius and a 2 px gap beyond the bar, so it clears both; the map's insets leave
-  room for it). While a cable lands there the bar shows the reachable range faintly (`modDepthBandRange`) and the live
-  value-to-value-plus-CV bar over it, painted with the fader's `paintCardFaderModBar`; `MorphShapesCard::poll` reads
-  them on the card's gated tick. The dot gets the same `ModDotButton` a knob's has (named "Morph X modulation, 1
-  source", tooltip, Up/Down steps the amount, Return opens the menu), on the slider's Tab stop. A press on the bar or
-  the dot is offered to `MorphMap::pressGesture` first, which runs the fader's `CardControlGestures`: a drag on the bar
-  changes the amount of the chosen source, a click or drag on the dot opens or drags it, Cmd-press picks the cable up,
-  Alt-press on the slider drags the amount; each is one undo step and never moves the cursor. A plain press on the
-  slider itself still sets the cursor.
-- **Motion.** The map and the Edit shapes row fade and take their height with the shared `CardBlockFade`; the Morph
-  knobs fade through the card body's conditional-section fade and the Shift / Depth section through the same fade;
-  the card's height eases and the neighbours make room once per direction. Reduce Motion is the short plain fade and
-  Animations: Off lands at once ([animation](../layout/animation.md#fading-things-in-and-out)).
-- **Keys.** Tab visits the map, each dot, the cursor, then the X and Y sliders; keys are in
-  [visualizers.md](../layout/visualizers.md#morphmap).
+  (no pointer or keyboard editing; its screen-reader name says so). The LFO card keeps its own in-card editor (`ModuleComponentLfoCard.cpp`).
+- **Morph X / Y knobs own the cables.** The knobs show in Custom whether or not the map does; the map's sliders move
+  the same parameters but never stand in for them. A cable for Morph X or Y lands on the knob's ring, its mod dot and
+  every modulation gesture (amount drag, dot, cable pickup) are the knob's, and a drop on a slider lands nowhere.
+- **A slider's bar is a readout.** Beside each slider runs a 3 px modulation bar showing the knob's modulation: the
+  reachable range faintly (`modDepthBandRange`) and the live value-to-value-plus-CV bar over it, painted with the
+  fader's `paintCardFaderModBar`; `MorphShapesCard::poll` reads it on the card's gated tick. It takes no gesture: a
+  press there is a press on the map. A right-click on a slider opens the Morph knob's usual menu.
+- **Motion.** The Edit shapes row and the pills fade with the shared `CardBlockFade`, and so do the map and the curve
+  view, each taking its height with its fade like the card's other panels (the bounds follow the fade, never clipped).
+  Show Morph Map changes only the map: the card's height eases in one glide, its width stays, and no knob, pill or the
+  curve view changes size or blinks (the curve view under the map slides with it); the guard is the Show Morph Map rows
+  of `PartsMoveWithContainerTests`. Switching to Custom fades Shift, Depth, Resonance Mode and the Morph knobs in
+  through the card body's conditional fade. Reduce Motion is the short plain fade and Animations: Off lands at once
+  ([animation](../layout/animation.md#fading-things-in-and-out)).
+- **Keys.** Tab walks the Shape lane (Resonance, Drive, Shift, Depth, Resonance Mode), Motion top to bottom, Out, then
+  Edit shapes, Pick shape, the two pills, the map (each dot, the cursor, the X and Y sliders) and the curve view; keys
+  are in [visualizers.md](../layout/visualizers.md#morphmap).

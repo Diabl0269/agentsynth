@@ -1,4 +1,5 @@
-// MorphShapesCard.cpp -- a card's morph-map section: what shows when, the layout, the cables and the editor window.
+// MorphShapesCard.cpp -- a card's morph-map section: what shows when, the layout, the sliders' readout and the editor
+// window.
 #include "MorphShapesCard.h"
 #include "Modules/Shapes/MorphShapes.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
@@ -13,11 +14,12 @@ namespace synth::ui {
 
 namespace {
 constexpr int kMapWidth = 252;
-// 150 plus the 9 px the landing dots and modulation bars take from the plot, so the plot keeps its height.
+// 150 plus the 9 px the modulation bars and the sliders' menu points take from the plot, so the plot keeps its height.
 constexpr int kMapHeight = 159;
 constexpr int kCurveHeight = 110;
 constexpr int kPickButtonWidth = 84; // "Pick shape", beside Edit shapes
 constexpr int kPickButtonGap = 4;
+constexpr int kPillRowGap = 6; // between the Edit shapes row and the pills under it
 
 int blockHeight(const synth::CardBlockFade& block, bool settling, int full) {
     return block.isAttached() ? block.height(full, settling) : full;
@@ -46,10 +48,6 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     };
     map_.onStripMenu = [this](MorphMap::Axis axis, juce::Rectangle<int> area) { openStripMenu(axis, area); };
     map_.setShowLabels(false);
-    map_.setLandingDotDiameter(host_.landingDotDiameter);
-    map_.pressGesture = [this](const juce::MouseEvent& e, int phase) { return routeMapPress(e, phase); };
-    map_.onStripHover = [this](MorphMap::Axis axis) { routeStripHover(axis); };
-    map_.extraTooltip = [this](juce::Point<float> point) { return stripTooltipAt(point); };
     map_.setCursorVisible(true);
     map_.dropHooks.accepts = [this](synth::shapes::ShapeKind kind) { return acceptsShapeDrop(kind); };
     map_.dropHooks.hasRoom = [this] { return getNumShapes() < adapter_->getMaxShapes(); };
@@ -110,9 +108,8 @@ bool MorphShapesCard::mapWanted() const {
     return state.showMorphMap.value_or(getNumShapes() >= 2);
 }
 
-/** In Custom the button and the pill are there and the map follows the choice; its sliders stand in for the Morph X
-    and Y knobs, which are hidden while it shows and back when it is hidden, so the module's CV targets always have a
-    landing widget. */
+/** In Custom the buttons and the pills are there and the map follows the choice. The Morph X / Y knobs show in every
+    state, so the map coming or going changes only the card's height (one glide), never its width or its knobs. */
 void MorphShapesCard::sync() {
     const bool custom = host_.customActive();
     lastCustom_ = custom;
@@ -126,7 +123,6 @@ void MorphShapesCard::sync() {
         curveFade_.setShown(custom && curveWantedNow, *host_.settling, host_.relayout, host_.makeRoom);
         syncCurveView(true);
     }
-    host_.hideMorphKnobs(custom && wanted);
 }
 
 void MorphShapesCard::poll() {
@@ -146,6 +142,9 @@ void MorphShapesCard::poll() {
     syncCurveView(false);
 }
 
+// Top to bottom: the Edit shapes / Pick shape row, the pills under it, the map, then the curve view. The buttons and
+// the pills fade with the section (editFade_); the map and the curve each fade on their own, their heights following
+// the fade like the card's other panels, so whatever sits under them slides.
 int MorphShapesCard::layout(int y, int x, int width, bool apply, int topGap) {
     if (!editButton_.isVisible())
         return y;
@@ -159,14 +158,8 @@ int MorphShapesCard::layout(int y, int x, int width, bool apply, int topGap) {
         editButton_.setBounds(left, y, w - pickW - kPickButtonGap, h);
         pickButton_.setBounds(left + w - pickW, y, pickW, h);
     }
-    y += blockHeight(editFade_, settling, synth::cardbody::kRowHeight + synth::cardbody::kBlockGap);
-    if (host_.curveView && curveFade_.isAttached() && curveView_.isVisible()) {
-        if (apply) {
-            const int w = juce::jmin(width, kMapWidth);
-            curveView_.setBounds(x + (width - w) / 2, y, w, blockHeight(curveFade_, settling, kCurveHeight));
-        }
-        y += blockHeight(curveFade_, settling, kCurveHeight + synth::cardbody::kBlockGap);
-    }
+    y += blockHeight(editFade_, settling, synth::cardbody::kRowHeight + kPillRowGap);
+    y = layoutPillRow(y, x, width, apply, settling);
     if (mapFade_.isAttached() && map_.isVisible()) {
         if (apply) {
             const int w = juce::jmin(width, kMapWidth);
@@ -174,7 +167,32 @@ int MorphShapesCard::layout(int y, int x, int width, bool apply, int topGap) {
         }
         y += blockHeight(mapFade_, settling, kMapHeight + synth::cardbody::kBlockGap);
     }
+    if (host_.curveView && curveFade_.isAttached() && curveView_.isVisible()) {
+        if (apply) {
+            const int w = juce::jmin(width, kMapWidth);
+            curveView_.setBounds(x + (width - w) / 2, y, w, blockHeight(curveFade_, settling, kCurveHeight));
+        }
+        y += blockHeight(curveFade_, settling, kCurveHeight + synth::cardbody::kBlockGap);
+    }
     return y;
+}
+
+// The Show Morph Map pill (and Show Curve beside it) as one centred row under the buttons, in the footer's pill size.
+int MorphShapesCard::layoutPillRow(int y, int x, int width, bool apply, bool settling) {
+    using Theme = synth::theme::AppLookAndFeel;
+    const int rowHeight = blockHeight(editFade_, settling, synth::cardbody::kRowHeight);
+    if (apply) {
+        const int mapW = Theme::togglePillWidth(toggle_.getButtonText());
+        const int curveW = host_.curveView ? Theme::togglePillWidth(curveToggle_.getButtonText()) : 0;
+        const int total = mapW + (host_.curveView ? synth::cardbody::kFooterGap + curveW : 0);
+        const int left = x + (width - total) / 2;
+        const int pillH = juce::jmin(rowHeight, Theme::kTogglePillHeight);
+        const int pillY = y + (rowHeight - pillH) / 2;
+        toggle_.setBounds(left, pillY, mapW, pillH);
+        if (host_.curveView)
+            curveToggle_.setBounds(left + mapW + synth::cardbody::kFooterGap, pillY, curveW, pillH);
+    }
+    return y + blockHeight(editFade_, settling, synth::cardbody::kRowHeight + synth::cardbody::kBlockGap);
 }
 
 /** One window per card; asking again selects the shape in the open one. The adapter's title follows a rename. */
@@ -219,105 +237,27 @@ int MorphShapesCard::targetShapeIndex() const {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Cables
+// Sliders
 // ---------------------------------------------------------------------------------------------------------------
 
 bool MorphShapesCard::isMapShown() const { return mapFade_.isShown() && map_.isVisible(); }
 
-std::optional<int> MorphShapesCard::channelAt(juce::Point<int> cardPoint) const {
-    if (!isMapShown())
-        return std::nullopt;
-    const auto axis = map_.stripAt((cardPoint - map_.getPosition()).toFloat());
-    if (axis == MorphMap::Axis::X)
-        return morphXChannel_;
-    if (axis == MorphMap::Axis::Y)
-        return morphYChannel_;
-    return std::nullopt;
-}
-
-MorphMap::Axis MorphShapesCard::axisForChannel(int channel) const {
-    return channel == morphXChannel_   ? MorphMap::Axis::X
-           : channel == morphYChannel_ ? MorphMap::Axis::Y
-                                       : MorphMap::Axis::None;
-}
-
 int MorphShapesCard::axisChannel(MorphMap::Axis axis) const noexcept {
     return axis == MorphMap::Axis::X ? morphXChannel_ : axis == MorphMap::Axis::Y ? morphYChannel_ : -1;
-}
-
-std::optional<juce::Point<float>> MorphShapesCard::anchorFor(int channel) const {
-    const auto axis = axisForChannel(channel);
-    if (axis == MorphMap::Axis::None || !isMapShown())
-        return std::nullopt;
-    return map_.getPosition().toFloat() + map_.stripAnchor(axis);
-}
-
-juce::Rectangle<int> MorphShapesCard::stripBoundsFor(int channel) const {
-    return map_.getStripBounds(axisForChannel(channel)).toNearestInt() + map_.getPosition();
-}
-
-void MorphShapesCard::setDropChannel(int channel) {
-    map_.setDropHighlight(isMapShown() ? axisForChannel(channel) : MorphMap::Axis::None);
-}
-
-juce::Component* MorphShapesCard::stripControlFor(int channel) const {
-    const auto axis = axisForChannel(channel);
-    return axis == MorphMap::Axis::None || !isMapShown() ? nullptr : map_.getStripStop(axis);
-}
-
-CardControlGestures& MorphShapesCard::stripGestures(int channel) {
-    return stripGestures_[channel == morphYChannel_ ? 1 : 0];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Modulation
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Offers a press to the strips' gestures in the order a fader's are asked (amount drag, dot, cable pickup); the one
-    that claims it gets the drag and the release, and the map does nothing with that press. */
-bool MorphShapesCard::routeMapPress(const juce::MouseEvent& e, int phase) {
-    if (phase == 0) {
-        pressedStrip_ = -1;
-        for (int i = 0; i < 2 && pressedStrip_ < 0; ++i)
-            if (stripGestures_[i].press(e))
-                pressedStrip_ = i;
-        return pressedStrip_ >= 0;
-    }
-    if (pressedStrip_ < 0)
-        return false;
-    stripGestures_[pressedStrip_].forward(e, phase);
-    if (phase == 2)
-        pressedStrip_ = -1;
-    return true;
-}
-
-/** Hovering a slider or its bar hovers its cable, and back, as hovering a knob does. */
-void MorphShapesCard::routeStripHover(MorphMap::Axis axis) {
-    stripGestures_[0].hover(axis == MorphMap::Axis::X);
-    stripGestures_[1].hover(axis == MorphMap::Axis::Y);
-}
-
-/** The reading is taken on the card's gated tick; the map repaints only when a bar actually changed. */
+/** The sliders' bars read the knobs' modulation (read-only: the knobs own the cables and their gestures). The reading
+    is taken on the card's gated tick; the map repaints only when a bar actually changed. */
 void MorphShapesCard::pushStripModulation() {
     const bool live = host_.stripModulation && isMapShown();
     map_.setStripModulation(MorphMap::Axis::X,
                             live ? host_.stripModulation(morphXChannel_) : std::vector<MorphMap::StripModulation>{});
     map_.setStripModulation(MorphMap::Axis::Y,
                             live ? host_.stripModulation(morphYChannel_) : std::vector<MorphMap::StripModulation>{});
-}
-
-/** The bar and the landing dot carry the mod dot's tooltip. */
-juce::String MorphShapesCard::stripTooltipAt(juce::Point<float> point) const {
-    if (!host_.modDotTooltip || !isMapShown())
-        return {};
-    for (const int channel : {morphXChannel_, morphYChannel_}) {
-        const auto axis = axisForChannel(channel);
-        const float reach = MorphMap::kModBarThickness * 0.5f + host_.landingDotDiameter;
-        if (map_.modBarAt(point) == axis || map_.stripAnchor(axis).getDistanceFrom(point) <= reach)
-            if (const auto text = host_.modDotTooltip(channel); text.isNotEmpty())
-                return text;
-    }
-    return {};
 }
 
 bool MorphShapesCard::acceptsShapeDrop(synth::shapes::ShapeKind kind) const {

@@ -109,12 +109,12 @@ TEST_F(ModuleComponentTest, CustomTypeShowsCutoffResonanceShiftAndDepthAndKeepsD
     EXPECT_FALSE(rig.knob("Depth")->getBounds().intersects(rig.knob("Resonance")->getBounds()));
 }
 
-TEST_F(ModuleComponentTest, MorphMapIsShownByDefaultWithSeveralShapesAndHidesTheMorphKnobs) {
+TEST_F(ModuleComponentTest, MorphMapIsShownByDefaultWithSeveralShapesBesideTheMorphKnobs) {
     CardRig rig;
     EXPECT_TRUE(rig.map().isVisible());
     EXPECT_TRUE(rig.custom().getToggle().getToggleState());
-    EXPECT_FALSE(rig.knobShown("Morph X"));
-    EXPECT_FALSE(rig.knobShown("Morph Y"));
+    EXPECT_TRUE(rig.knobShown("Morph X")) << "the knobs show with the map: its sliders never stand in for them";
+    EXPECT_TRUE(rig.knobShown("Morph Y"));
     EXPECT_TRUE(rig.card->getLocalBounds().contains(rig.map().getBounds()));
     EXPECT_EQ(rig.map().getWidth(), 252);
     EXPECT_EQ(rig.map().getHeight(), 159);
@@ -129,7 +129,7 @@ TEST_F(ModuleComponentTest, MorphMapIsHiddenByDefaultWithOneShapeAndTheKnobsShow
     EXPECT_TRUE(rig.custom().getEditButton().isVisible()) << "Edit shapes is there with one shape too";
 }
 
-TEST_F(ModuleComponentTest, ShowMorphMapToggleSwapsTheMapForTheKnobsAndIsRemembered) {
+TEST_F(ModuleComponentTest, ShowMorphMapToggleShowsAndHidesOnlyTheMapAndIsRemembered) {
     CardRig rig;
     auto& toggle = rig.custom().getToggle();
     toggle.setToggleState(false, juce::sendNotificationSync);
@@ -141,7 +141,7 @@ TEST_F(ModuleComponentTest, ShowMorphMapToggleSwapsTheMapForTheKnobsAndIsRemembe
 
     toggle.setToggleState(true, juce::sendNotificationSync);
     EXPECT_TRUE(rig.map().isVisible());
-    EXPECT_FALSE(rig.knobShown("Morph X"));
+    EXPECT_TRUE(rig.knobShown("Morph X"));
 
     toggle.setToggleState(false, juce::sendNotificationSync);
     ModuleComponent rebuilt(rig.filter, rig.node->nodeID, rig.editor, &rig.undo);
@@ -168,14 +168,14 @@ TEST_F(ModuleComponentTest, CableOverCustomShiftAndDepthLandsOnThem) {
     }
 }
 
-TEST_F(ModuleComponentTest, MorphMapPillIsInTheFooterOnlyInCustom) {
+TEST_F(ModuleComponentTest, MorphMapPillIsUnderEditShapesOnlyInCustom) {
     CardRig rig(false);
     EXPECT_FALSE(rig.custom().getToggle().isVisible());
     rig.setType(FilterModule::kCustomTypeIndex);
     EXPECT_TRUE(rig.custom().getToggle().isVisible());
     EXPECT_EQ(rig.custom().getToggle().getButtonText(), "Show Morph Map");
     EXPECT_FALSE(rig.custom().getToggle().getBounds().isEmpty());
-    EXPECT_FALSE(rig.custom().getToggle().getTooltip().isEmpty());
+    EXPECT_TRUE(rig.custom().getToggle().getTooltip().contains("under Edit shapes, above the curve"));
 }
 
 TEST_F(ModuleComponentTest, DraggingTheCardsCursorSetsMorphWithOneGestureAndUndoStep) {
@@ -305,47 +305,29 @@ TEST_F(ModuleComponentTest, ResponseViewDrawsTheCutoffMoveAndTheResonanceBell) {
 
 // ---- cables ------------------------------------------------------------------------------------------------
 
-TEST_F(ModuleComponentTest, MorphCablesLandOnTheMapSlidersWhileItShowsAndOnTheKnobsWhileItIsHidden) {
+// The knobs own the cables in every state: a drop on a slider lands nowhere, and the cable ends on the knob whether the
+// map shows or not.
+TEST_F(ModuleComponentTest, MorphCablesLandOnTheKnobsWhetherTheMapShowsOrNot) {
     CardRig rig;
-    const auto strips = {std::pair{MorphMap::Axis::X, FilterModule::kMorphXCVChannel},
-                         std::pair{MorphMap::Axis::Y, FilterModule::kMorphYCVChannel}};
-    for (const auto& [axis, channel] : strips) {
-        const auto centre =
-            (rig.map().getStripBounds(axis).getCentre() + rig.map().getPosition().toFloat()).roundToInt();
-        const auto port = rig.card->getModTargetPortForPoint(centre);
-        ASSERT_TRUE(port.has_value());
-        EXPECT_EQ(port->index, channel);
-        EXPECT_TRUE(port->isInput);
-        const auto anchor = rig.card->getModTargetKnobAnchor(channel);
-        ASSERT_TRUE(anchor.has_value());
-        const auto strip = rig.map().getStripBounds(axis).translated((float)rig.map().getX(), (float)rig.map().getY());
-        EXPECT_TRUE(strip.expanded(16.0f).contains(*anchor)) << "the cable lands on the slider, not on a hidden knob";
+    for (const bool mapShown : {true, false}) {
+        rig.custom().getToggle().setToggleState(mapShown, juce::sendNotificationSync);
+        for (const auto& [axis, channel, name] :
+             {std::tuple{MorphMap::Axis::X, FilterModule::kMorphXCVChannel, "Morph X"},
+              std::tuple{MorphMap::Axis::Y, FilterModule::kMorphYCVChannel, "Morph Y"}}) {
+            SCOPED_TRACE(juce::String(name) + (mapShown ? ", map shown" : ", map hidden"));
+            const auto onStrip =
+                (rig.map().getStripBounds(axis).getCentre() + rig.map().getPosition().toFloat()).roundToInt();
+            EXPECT_FALSE(rig.card->getModTargetPortForPoint(onStrip).has_value()) << "a slider takes no drop";
+            auto* knob = rig.knob(name);
+            ASSERT_TRUE(knob != nullptr && knob->isVisible());
+            const auto port = rig.card->getModTargetPortForPoint(knob->getBounds().getCentre());
+            ASSERT_TRUE(port.has_value());
+            EXPECT_EQ(port->index, channel);
+            const auto anchor = rig.card->getModTargetKnobAnchor(channel);
+            ASSERT_TRUE(anchor.has_value());
+            EXPECT_LT(anchor->getDistanceFrom(knob->getBounds().getCentre().toFloat()), (float)knob->getWidth());
+        }
     }
-    // Hiding the map hands the landing back to the knobs.
-    rig.custom().getToggle().setToggleState(false, juce::sendNotificationSync);
-    EXPECT_FALSE(rig.card
-                     ->getModTargetPortForPoint(
-                         (rig.map().getStripBounds(MorphMap::Axis::X).getCentre() + rig.map().getPosition().toFloat())
-                             .roundToInt())
-                     .has_value())
-        << "the hidden map's sliders take no drop";
-    auto* knob = rig.knob("Morph X");
-    ASSERT_TRUE(knob != nullptr && knob->isVisible());
-    const auto knobPort = rig.card->getModTargetPortForPoint(knob->getBounds().getCentre());
-    ASSERT_TRUE(knobPort.has_value());
-    EXPECT_EQ(knobPort->index, FilterModule::kMorphXCVChannel);
-    const auto anchor = rig.card->getModTargetKnobAnchor(FilterModule::kMorphXCVChannel);
-    ASSERT_TRUE(anchor.has_value());
-    EXPECT_LT(anchor->getDistanceFrom(knob->getBounds().getCentre().toFloat()), (float)knob->getWidth());
-}
-
-TEST_F(ModuleComponentTest, DroppingACableOverASliderLightsIt) {
-    CardRig rig;
-    rig.card->setModDropTargetChannel(FilterModule::kMorphYCVChannel);
-    // The slider stands in for the knob, so the highlight is on it (paint reads it); clearing removes it.
-    EXPECT_EQ(rig.card->getModDropTargetChannel(), FilterModule::kMorphYCVChannel);
-    rig.card->setModDropTargetChannel(-1);
-    EXPECT_EQ(rig.card->getModDropTargetChannel(), -1);
 }
 
 // ---- motion ------------------------------------------------------------------------------------------------
@@ -358,8 +340,7 @@ TEST_F(ModuleComponentTest, ShowingAndHidingTheMapGoesThroughTheSharedFadePathAn
 
     toggle.setToggleState(false, juce::sendNotificationSync);
     EXPECT_TRUE(rig.map().isVisible()) << "the map stays while it fades out";
-    // The returning knobs are laid out at once (the shared conditional-section rule) and fade in; the map gives its
-    // height back as it fades.
+    // The map gives its height back as it fades; the knobs never move.
     const int atStart = rig.card->getHeight();
     FadeVisibility::stepAllForTest(0.5f);
     EXPECT_NEAR(rig.map().getAlpha(), 0.5f, 0.05f);
@@ -371,7 +352,7 @@ TEST_F(ModuleComponentTest, ShowingAndHidingTheMapGoesThroughTheSharedFadePathAn
     EXPECT_NE(hidden, shown);
     EXPECT_NE(mid, hidden) << "the height eases through the fade, it does not jump to its end";
     EXPECT_NE(mid, atStart) << "and it moves while the map fades";
-    EXPECT_TRUE(rig.knobShown("Morph X")) << "the knobs come back as the map leaves";
+    EXPECT_TRUE(rig.knobShown("Morph X"));
 
     toggle.setToggleState(true, juce::sendNotificationSync);
     EXPECT_NEAR(rig.map().getAlpha(), 0.0f, 0.05f) << "frame 0 is the first fade frame";
@@ -380,7 +361,7 @@ TEST_F(ModuleComponentTest, ShowingAndHidingTheMapGoesThroughTheSharedFadePathAn
     FadeVisibility::stepAllForTest(1.0f);
     EXPECT_EQ(rig.card->getHeight(), shown);
     EXPECT_TRUE(rig.map().isVisible());
-    EXPECT_FALSE(rig.knobShown("Morph X"));
+    EXPECT_TRUE(rig.knobShown("Morph X"));
 }
 
 TEST_F(ModuleComponentTest, SwitchingToCustomFadesTheCardBodyPartsThroughTheSharedPathUnderFullMotion) {

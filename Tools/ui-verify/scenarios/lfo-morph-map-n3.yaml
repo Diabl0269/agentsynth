@@ -1,0 +1,27 @@
+# The Custom LFO card's morph section: the Show Morph Map pill is a row of its own under Edit shapes, then the map; the
+# Morph X and Morph Y knobs stay in their lane whether the map shows or not. Showing or hiding the map is one calm
+# motion: only the map comes or goes and the card's height eases; no knob or pill resizes or blinks, and the width stays.
+#
+# What a user does: opens a project with a Custom LFO of three shapes (its map shows), hides the map with the Show
+# Morph Map pill and shows it again.
+record: true
+save_project: fro2307 lfo morph map
+steps:
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}                                        # zoom out so the whole card and its map are in the window
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1 > Show Morph Map", toggleState: true, within_ms: 3000}
+  - screenshot: {id: "card:LFO 1", name: lfo-map-shown}
+  # 5. LFO Custom map toggle: shown -> hidden, then hidden -> shown.
+  - glide: {name: lfo-map-hides, frames: 14, do: {click: {id: "card:LFO 1 > Show Morph Map"}}}
+  - wait: {}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - expect: {id: "card:LFO 1 > Show Morph Map", toggleState: false}
+  - mark: {check: 1, name: lfo-map-hides}
+  - glide: {name: lfo-map-shows, frames: 14, do: {click: {id: "card:LFO 1 > Show Morph Map"}}}
+  - wait: {}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - mark: {check: 2, name: lfo-map-shows}
+  - expect: {id: "card:LFO 1 > Show Morph Map", toggleState: true}

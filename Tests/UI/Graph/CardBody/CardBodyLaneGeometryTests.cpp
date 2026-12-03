@@ -108,6 +108,77 @@ TEST(CardBodyLaneGeometry, ANeighbouringCellGivesHalfItsSpareRoomSoTwoNudgedCell
     EXPECT_EQ(first.slack.right, (gap - cb::kLaneNudgeClear) / 2);
 }
 
+namespace {
+
+cb::LaneShape smallLane(int knobs, bool out) {
+    cb::LaneShape lane;
+    lane.out = out;
+    lane.fullBand = !out;
+    for (int i = 0; i < knobs; ++i)
+        lane.cells.push_back({cb::kSmallKnobCellWidth, cb::kSmallKnobCellHeight + cb::kLaneCellGap, true, false});
+    return lane;
+}
+
+// Two columns of two knobs, then a choice cell marked to sit under them (the Custom Filter's Shape lane).
+cb::LaneShape knobsOverChoice() {
+    auto lane = knobLane(4);
+    lane.cells.push_back({96, cb::kLabelHeight + cb::kRowHeight + cb::kLaneCellGap, false, false, true});
+    return lane;
+}
+
+} // namespace
+
+TEST(CardBodyLaneGeometry, ACellMarkedUnderSitsCentredUnderTheColumnsAndTheBlockIsCentredInTheBand) {
+    const auto grid = cb::shapeLaneGrid({knobsOverChoice(), smallLane(3, true)});
+    ASSERT_EQ(grid.band, cb::kLaneBandHeight) << "the block fits the Out lane's band, so it does not grow it";
+    const auto& lane = grid.lanes[0];
+    ASSERT_EQ(lane.columns.size(), 2u) << "the under cell is not a column cell";
+    EXPECT_EQ(lane.underCells, std::vector<int>{4});
+    EXPECT_EQ(lane.content, 60 + cb::kLaneColumnGap + 60) << "as wide as the columns, not a third column";
+
+    const auto place = cb::placeLaneGrid(grid, 12, 400, 0);
+    const auto& cells = place.cells[0];
+    const auto& under = cells[4].rect;
+    const int columnsLeft = cells[0].rect.getX();
+    const int columnsRight = cells[2].rect.getRight();
+    EXPECT_EQ(under.getCentreX(), (columnsLeft + columnsRight) / 2) << "centred under both columns";
+    EXPECT_GT(under.getX(), columnsLeft);
+    EXPECT_LT(under.getRight(), columnsRight);
+    EXPECT_EQ(under.getY(), cells[1].rect.getBottom() + cb::kLaneCellGap) << "a cell gap under the columns";
+    EXPECT_EQ(cells[4].column, 2) << "it reads after the columns";
+    EXPECT_EQ(cells[4].row, 0);
+    const int block = under.getBottom() - cells[0].rect.getY();
+    EXPECT_EQ(cells[0].rect.getY(), (grid.band - block) / 2) << "the columns and the cell under them are centred";
+}
+
+TEST(CardBodyLaneGeometry, ABlockThatDoesNotFitTheBandGrowsIt) {
+    const auto grid = cb::shapeLaneGrid({knobsOverChoice()});
+    const int block = cb::kLaneStackBand + cb::kLaneCellGap + cb::kLabelHeight + cb::kRowHeight;
+    EXPECT_EQ(grid.band, block);
+    EXPECT_EQ(grid.lanes[0].columns.size(), 2u) << "the columns still pack two knobs high";
+}
+
+TEST(CardBodyLaneGeometry, AFullBandSmallLaneStacksThreeKnobsInOneColumnFromTheTop) {
+    const auto grid = cb::shapeLaneGrid({knobLane(2), smallLane(3, false), smallLane(3, true)});
+    EXPECT_EQ(grid.band, cb::kLaneBandHeight);
+    EXPECT_EQ(grid.lanes[1].columns.size(), 1u) << "packed against the whole band, like the Out lane";
+    const auto place = cb::placeLaneGrid(grid, 12, 600, 0);
+    EXPECT_EQ(place.cells[1][0].rect.getY(), 0);
+    EXPECT_EQ(place.cells[1][2].rect.getBottom(), grid.band) << "three small knobs fill the band";
+    EXPECT_LE(place.cells[1][2].rect.getBottom(), place.cells[2][2].rect.getBottom())
+        << "never lower than the Out lane";
+
+    // One knob alone stays where the first of three sits, so a mode that adds the others never moves it.
+    const auto alone = cb::shapeLaneGrid({knobLane(2), smallLane(1, false), smallLane(3, true)});
+    EXPECT_EQ(cb::placeLaneGrid(alone, 12, 600, 0).cells[1][0].rect.getY(), 0);
+}
+
+TEST(CardBodyLaneGeometry, AFullBandLaneNeverGrowsTheBand) {
+    const auto grid = cb::shapeLaneGrid({knobLane(2), smallLane(3, false)});
+    EXPECT_EQ(grid.band, cb::kLaneStackBand) << "only the Out lane and the tallest cell grow the band";
+    EXPECT_EQ(grid.lanes[1].columns.size(), 2u) << "so three small knobs wrap in a two-knob band";
+}
+
 TEST(CardBodyLaneGeometry, ANudgeIsClampedPerAxisToItsSlackAndToTheHardCap) {
     const cb::LaneNudgeSlack slack{3, 40, 0, 12};
     EXPECT_EQ(cb::clampLaneNudge(slack, {-20, 20}), juce::Point<int>(-3, 8)) << "left by slack, down by the cap";

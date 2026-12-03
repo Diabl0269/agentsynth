@@ -64,7 +64,9 @@ struct CardBodyItem {
         false; ///< A code rule that hides it also takes its cell away (the Macros above the Controllers count).
     bool dimmed = false; ///< A `dim` condition or a code dim rule greys it out now.
     bool pill = false;   ///< A footer, row, lane or mode-row toggle, drawn as the small pill.
-    bool small = false;  ///< A knob in the lane grid's Out lane: the small dial (caption above, value box below).
+    bool small =
+        false; ///< A knob in the Out lane or a small-knob lane: the small dial (caption above, value box below).
+    bool underColumns = false; ///< A lane cell placed under its lane's columns (CardParamItem::underColumns).
     /** A Sync button (CardWidget::Sync) in a lane: no cell of its own; it sits at the end of the caption of the control
      *  after it (`syncHosts`: that control's item index in each section that lists the button). */
     bool sync = false;
@@ -105,15 +107,15 @@ struct CardBodyPlan {
         juce::Component* header = nullptr;  ///< The header row; null until built, and without a title.
         juce::Component* divider = nullptr; ///< A row section's 1 px rule on its left; empty at the start of a line.
         std::optional<CardCondition> visibleWhen;
-        bool visible = true; ///< visibleWhen's current result (false while codeHidden).
-        bool codeHidden =
-            false;            ///< The card hides this section whatever its condition says (CardBody::setSectionHidden).
+        bool visible = true;  ///< visibleWhen's current result.
         bool holding = false; ///< Not visible any more but still laid out while its controls fade out.
         bool footer = false;  ///< The footer row (CardSection::kFooterId), always laid out last.
         bool row = false;     ///< A `row` presentation section: laid out beside the row sections around it.
         bool lane = false;    ///< A `lane` presentation section: one lane of the lane grid its neighbours form.
         bool outLane = false; ///< The lane grid's Out lane (CardSection::kOutLaneId): small knobs, bottom aligned.
-        bool mode = false;    ///< The mode row (CardSection::kModeRowId) of a card with a lane grid.
+        bool smallKnobs =
+            false;         ///< A lane whose knobs are small and stack in the whole band (CardSection::smallKnobs).
+        bool mode = false; ///< The mode row (CardSection::kModeRowId) of a card with a lane grid.
         juce::Component* titleRule = nullptr; ///< A titled lane's hairline under its title; null until built.
         bool freeform = false; ///< An item has a free position: the section is placed by position, not in runs.
         int tabGroup = -1;     ///< Index into CardBodyPlan::tabGroups; -1 = a grid section.
