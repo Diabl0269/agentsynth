@@ -1,7 +1,7 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
-#include "AIChatNotice.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "BuildStepsCard.h"

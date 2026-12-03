@@ -20,8 +20,7 @@ constexpr PreferencesSettingsTab::Category kSections[] = {
     PreferencesSettingsTab::Category::Files,   PreferencesSettingsTab::Category::Mixer,
     PreferencesSettingsTab::Category::Panels,  PreferencesSettingsTab::Category::MidiRemote,
     PreferencesSettingsTab::Category::Plugins, PreferencesSettingsTab::Category::Privacy,
-    PreferencesSettingsTab::Category::AI,
-    PreferencesSettingsTab::Category::Knowledge};
+    PreferencesSettingsTab::Category::AI,      PreferencesSettingsTab::Category::Knowledge};
 
 int indexOf(PreferencesSettingsTab::Category c) { return static_cast<int>(c); }
 

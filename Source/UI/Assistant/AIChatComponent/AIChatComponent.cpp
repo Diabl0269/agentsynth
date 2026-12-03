@@ -1,7 +1,7 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
-#include "AIChatNotice.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "ChatEmptyState.h"

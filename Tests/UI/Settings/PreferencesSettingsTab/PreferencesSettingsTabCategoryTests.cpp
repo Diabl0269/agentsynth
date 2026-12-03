@@ -31,11 +31,11 @@ juce::Component* privacyProbe(PreferencesSettingsTab& t) { return findToggleByTe
 juce::Component* aiProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "follow-up suggestions"); }
 juce::Component* knowledgeProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "Use my Knowledge"); }
 
-const CategoryProbe kProbes[] = {
-    {Category::Graph, graphProbe},     {Category::Timeline, timelineProbe}, {Category::Files, filesProbe},
-    {Category::Mixer, mixerProbe},     {Category::Panels, panelsProbe},     {Category::MidiRemote, midiProbe},
-    {Category::Plugins, pluginsProbe}, {Category::Privacy, privacyProbe},   {Category::AI, aiProbe},
-    {Category::Knowledge, knowledgeProbe}};
+const CategoryProbe kProbes[] = {{Category::Graph, graphProbe},     {Category::Timeline, timelineProbe},
+                                 {Category::Files, filesProbe},     {Category::Mixer, mixerProbe},
+                                 {Category::Panels, panelsProbe},   {Category::MidiRemote, midiProbe},
+                                 {Category::Plugins, pluginsProbe}, {Category::Privacy, privacyProbe},
+                                 {Category::AI, aiProbe},           {Category::Knowledge, knowledgeProbe}};
 } // namespace
 
 TEST_F(PreferencesSettingsTabTest, PickerListsEveryCategoryAndOpensOnTheRememberedOne) {
