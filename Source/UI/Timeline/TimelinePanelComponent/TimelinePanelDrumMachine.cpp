@@ -6,6 +6,7 @@
 #include "ClipEditorReach.h"
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <cmath>
 #include <limits>
@@ -51,8 +52,12 @@ void TimelinePanelComponent::wireDrumMachine() {
         ruler_.repaint();
     };
     grid.onPianoRollRequested = [this](synth::ClipId id) {
+        // Focus stays on the view switch: closing and opening would hand it to the clips, then to the notes.
+        const bool onSwitch = drum_->grid.getTabWalk().focusedStop() == &drum_->grid.getViewSwitch();
         closeDrumMachine();
         openPianoRoll(id);
+        if (auto* other = pianoRoll_.findChildWithID("pianoRollViewSwitch"); onSwitch && other != nullptr)
+            pianoRoll_.getTabWalk().focusStop(*other);
     };
     grid.onAuditionNote = [this](int pitch, float velocity01, bool on) {
         auditionClipNote(drum_->grid.getClipId(), pitch, velocity01, on);
@@ -76,8 +81,12 @@ void TimelinePanelComponent::wireDrumMachine() {
             trackHeaderHost_->setDrumKitPadsShown(track->id, pads, shown);
     };
     pianoRoll_.onDrumMachineRequested = [this](synth::ClipId id) {
+        const auto* from = pianoRoll_.findChildWithID("pianoRollViewSwitch");
+        const bool onSwitch = from != nullptr && pianoRoll_.getTabWalk().focusedStop() == from;
         closePianoRoll();
         openDrumMachine(id);
+        if (onSwitch && drum_->grid.isOpen())
+            drum_->grid.getTabWalk().focusStop(drum_->grid.getViewSwitch());
     };
 }
 
