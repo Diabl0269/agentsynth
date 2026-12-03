@@ -130,7 +130,7 @@ TEST(StudioGlowStrength, ScalesWithTheDepthLevelAndEachThemesLoudness) {
     EXPECT_GT(neon, loudestOther) << "Neon is the loudest";
 }
 
-TEST(StudioGlowCard, RichGlowsWellAboveSoftInEveryTheme) {
+TEST(StudioGlowCard, RichGlowsAboveSoftButNotLoudInEveryTheme) {
     ReducedMotionGuard motion(false);
     auto session = builtGlowSession();
     double neon = 0.0, loudestOther = 0.0;
@@ -142,7 +142,9 @@ TEST(StudioGlowCard, RichGlowsWellAboveSoftInEveryTheme) {
         const auto flat = render(DepthLevel::Flat);
         const double soft = imageDistance(render(DepthLevel::Soft), flat);
         const double rich = imageDistance(render(DepthLevel::Rich), flat);
-        EXPECT_GE(rich, 2.0 * soft) << base.id << ": soft " << soft << ", rich " << rich;
+        // Visibly stronger than Soft, yet never the wash over the card that a doubled boost drew.
+        EXPECT_GE(rich, 1.4 * soft) << base.id << ": soft " << soft << ", rich " << rich;
+        EXPECT_LE(rich, 2.2 * soft) << base.id << ": soft " << soft << ", rich " << rich;
         auto& slot = base.id == "neon" ? neon : loudestOther;
         slot = juce::jmax(slot, rich);
     }
