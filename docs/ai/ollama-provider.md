@@ -236,7 +236,7 @@ guards end it early, and both apply only to the edit-plan request (the one whose
 
 - `options.num_predict` is capped at 4096 tokens (`editPlanTokenLimit`). A plan that long is not a plan, and the
   cut-off JSON fails to read as a plain error in seconds instead of at the timeout.
-- `AIStateMapper::getProjectEditSchema()` bounds every integer to +-100000 and every free string to 256 characters
+- `AIStateMapper::getProjectEditSchema()` bounds every integer to +-100000000 (live node ids start at 900000 and must be writable) and every free string to 256 characters
   (`boundRunawayValues`), so the decoder cannot emit unbounded digits or text. The shipped patch schema
   (`getPatchSchema()`) is not changed.
 

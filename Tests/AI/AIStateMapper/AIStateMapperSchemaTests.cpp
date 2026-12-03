@@ -267,6 +267,17 @@ TEST(AIStateMapperTest, ProjectEditSchemaBoundsEveryIntegerAndFreeString) {
     EXPECT_GT(patchIntegers, 0);
 }
 
+// Regression test for FRO2569: a cap below the app's own node ids left a local model unable to name any module.
+TEST(AIStateMapperTest, ProjectEditSchemaLetsAModelNameALiveNodeId) {
+    const juce::var schema = synth::AIStateMapper::getProjectEditSchema();
+    const auto modulation = schema.getProperty("properties", {})
+                                .getProperty("modulations", {})
+                                .getProperty("items", {})
+                                .getProperty("properties", {});
+    EXPECT_GE((int)modulation.getProperty("dest", {}).getProperty("maximum", 0), 10000000);
+    EXPECT_GE((int)modulation.getProperty("source", {}).getProperty("maximum", 0), 10000000);
+}
+
 // The decoder writes keys in schema order: the modulations that name a new track's insert and envelope ids must come
 // after the timelineOps that create them, or a small local model invents a target before the track exists.
 TEST(AIStateMapperTest, ProjectEditSchemaPutsModulationsAfterTheTimelineOps) {

@@ -8,6 +8,7 @@ using synth::soundshape::checkAccents;
 using synth::soundshape::checkAcid;
 using synth::soundshape::checkFilterEnvelope;
 using synth::soundshape::checkPluck;
+using synth::soundshape::checkWobbleExisting;
 using synth::soundshape::dropDoubledClipNotes;
 using synth::soundshape::repairSequencerWiring;
 
@@ -397,4 +398,26 @@ TEST(SoundShapeChecksTest, ANonSequencerCableOrAnUnwiredSequencerIsUntouched) {
         "connections": [{"src": 7100, "srcPort": 0, "dst": 12, "dstPort": 0}], "timelineOps": []})");
     EXPECT_EQ(juce::JSON::toString(repairSequencerWiring(toExisting, notes)), juce::JSON::toString(toExisting))
         << "only a cable to a track this plan builds is repaired";
+}
+
+// -- checkWobbleExisting ----------------------------------------------------------------------------
+
+TEST(SoundShapeChecksTest, WobbleExistingPassesForAnLfoOnTheExistingFiltersCutoff) {
+    const auto check = checkWobbleExisting(parse(R"({"nodes": [{"id": 2000, "type": "LFO"}], "mode": "merge",
+        "modulations": [{"source": 2000, "dest": 1003, "destParam": "cutoff"}]})"),
+                                           parse(kExistingPatch));
+    EXPECT_TRUE(check.pass) << check.reason;
+}
+
+TEST(SoundShapeChecksTest, WobbleExistingFailsForASecondVoiceOrAPitchVibrato) {
+    const auto existing = parse(kExistingPatch);
+    EXPECT_FALSE(checkWobbleExisting(parse(R"({"nodes": [{"id": 4, "type": "LFO"}], "timelineOps":
+        [{"op": "addInstrumentTrack", "name": "Wobble Bass", "inserts": [{"type": "Filter", "id": 2}]}],
+        "modulations": [{"source": 4, "dest": 2, "destParam": "cutoff"}]})"),
+                                     existing)
+                     .pass);
+    EXPECT_FALSE(checkWobbleExisting(parse(R"({"nodes": [{"id": 4, "type": "LFO"}],
+        "modulations": [{"source": 4, "dest": 1003, "destParam": "resonance"}]})"),
+                                     existing)
+                     .pass);
 }
