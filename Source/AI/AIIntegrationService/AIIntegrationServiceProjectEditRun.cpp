@@ -350,6 +350,18 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
                 out.notes.push_back(
                     {PlanNote::Kind::Repaired, {}, "a stray module id on a " + opName + " operation was left out"});
             }
+            // A Drum Kit or Sampler shapes its own sound, so TimelineOps refuses an "envelope" on its track; a small
+            // model adds one anyway. The track is what was asked for, so the envelope is left out.
+            if (auto* op = ops->getReference(i).getDynamicObject();
+                op != nullptr && opName == "addInstrumentTrack" && op->hasProperty("envelope") &&
+                TimelineOps::instrumentOwnsItsEnvelope(op->getProperty("instrument").toString())) {
+                const auto instrument = op->getProperty("instrument").toString();
+                op->removeProperty("envelope");
+                out.notes.push_back(
+                    {PlanNote::Kind::Repaired,
+                     {},
+                     "an envelope on a " + instrument + " track was left out: it shapes its own sound"});
+            }
             // Anything malformed rides in phase 3, where TimelineOps names the problem.
             const bool trackOp = isTrackCreatingOp(opName);
             (trackOp ? trackOps : otherOps).add(ops->getReference(i));
