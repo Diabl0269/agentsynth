@@ -26,7 +26,8 @@ steps:
   - slowMotion: {factor: 6}
   - glide: {name: sync-on, do: {click: {id: "card:ADSR > Sync"}}}
   - wait: {settleMs: 800}
-  - mark: {check: 1, name: sync-on-landed}
   - glide: {name: sync-off, do: {click: {id: "card:ADSR > Sync"}}}
   - wait: {settleMs: 800}
-  - mark: {check: 1, name: sync-off-landed}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: sync-on-and-off, before_s: 14}

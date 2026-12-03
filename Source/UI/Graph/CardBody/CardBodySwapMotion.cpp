@@ -24,8 +24,8 @@ struct SwapMotion::Wave {
         , hasArriving_(!arriving_.empty())
         , startMs_(start) {
         for (auto& departure : leaving) {
-            auto* ghost =
-                ghosts_.add(new cm::ShrinkGhost(std::move(departure.image), departure.rect, departure.axis, false));
+            auto* ghost = ghosts_.add(new cm::ShrinkGhost(std::move(departure.image), departure.rect,
+                                                          departure.axis.value_or(cm::axisFor(departure.rect)), false));
             card_.addAndMakeVisible(ghost);
         }
         for (const auto& arrival : arriving_)

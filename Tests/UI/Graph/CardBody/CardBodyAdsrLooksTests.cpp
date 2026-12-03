@@ -10,6 +10,7 @@
 #include "CardBodyTestHelpers.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/Envelope/EnvelopeTempoSync.h"
+#include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
@@ -355,6 +356,28 @@ TEST(AdsrLooksMotion, NoLeavingPictureCoversTheSyncButton) {
             rig.body().stepSwapMotionForTest(500.0);
         }
     }
+}
+
+// The LFO's Rate caption carries a Sync button the same way.
+TEST(AdsrLooksMotion, NoLeavingPictureCoversTheLfosSyncButton) {
+    synth::ui::setReducedMotionForTest(false);
+    CardCanvas canvas;
+    const auto id = canvas.add(std::make_unique<LFOModule>(), 100, 100);
+    canvas.editor.updateComponents();
+    auto* body = canvas.card(id)->getCardBody();
+    body->setForceAnimateForTest(true);
+    auto* mode = findParameterByID(canvas.processor(id), "mode");
+    for (int flip = 0; flip < 2; ++flip) {
+        mode->setValueNotifyingHost(mode->getValue() > 0.5f ? 0.0f : 1.0f);
+        body->flushPendingConditionUpdate();
+        const auto sync = widgetOf(canvas, id, "mode")->getBounds().toFloat();
+        const auto ghosts = body->swapGhostRectsForTest();
+        EXPECT_FALSE(ghosts.empty()) << flip;
+        for (const auto& ghost : ghosts)
+            EXPECT_FALSE(ghost.intersects(sync)) << flip << ": " << ghost.toString() << " over " << sync.toString();
+        body->stepSwapMotionForTest(500.0);
+    }
+    synth::ui::setReducedMotionForTest(std::nullopt);
 }
 
 TEST(AdsrLooksMotion, ASecondFlipMidSwapLandsTheFirstAndStartsTheNext) {

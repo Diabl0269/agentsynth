@@ -14,6 +14,7 @@
 #include "UI/Layout/ReorderDrag/ReorderFramePump.h"
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace synth {
@@ -26,12 +27,12 @@ public:
         juce::Component::SafePointer<juce::Component> label;
         juce::Rectangle<int> rect;
     };
-    /** One part (widget or caption) of a control that leaves: its picture, taken before the swap, and the axis of
-     *  its cell. */
+    /** What leaves: a picture taken before the swap, shrinking about its centre on `axis` (none: from its own
+     *  shape). A caller with a widget beside a caption passes them apart, with the cell's axis. */
     struct Departure {
         juce::Image image;
         juce::Rectangle<int> rect;
-        ui::control_motion::Axis axis;
+        std::optional<ui::control_motion::Axis> axis = std::nullopt;
     };
 
     SwapMotion(juce::Component& card, std::vector<Departure> leaving, std::vector<Arrival> arriving);
