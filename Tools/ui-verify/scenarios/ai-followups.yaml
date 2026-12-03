@@ -1,0 +1,60 @@
+# AI chat follow-up suggestions (docs/ai/chat-component.md, Follow-ups): checks 1 to 3 (the row under a reply, a press
+# sends it, hide and Never show them with the Preferences switch off).
+#
+# `aiServer` stands in for the hosted service (no network); its answer is an edit plan with a `suggestions` list.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat is built whole by the chat redraw; the proofs are the row, the press and the hide line"}
+save_project: ai follow-ups
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Reverb"}],"connections":[],"suggestions":["Brighten the lead","Add a second voice","Why this reverb?"]}'}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a reverb to the pad"}
+  - glide: {name: row-arrives, do: {key: {keys: return}}}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: row-under-the-reply}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":902,"type":"Delay"}],"connections":[],"suggestions":["Shorten the echo","Brighten the lead","Why a delay?"]}'}
+  - hover: {id: followUpChip1}
+  - wait: {settleMs: 600}
+  - glide: {name: press-a-chip, do: {click: {id: followUpChip1}}}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: chip-sent-and-new-row, before_s: 5}
+  - hover: {id: followUpHide}
+  - wait: {settleMs: 600}
+  - glide: {name: press-x, do: {click: {id: followUpHide}}}
+  - expect: {id: followUpNever, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: hidden-line}
+  - hover: {id: followUpNever}
+  - wait: {settleMs: 600}
+  - glide: {name: never-show-them, do: {click: {id: followUpNever}}}
+  - expect: {id: followUpNever, showing: false, within_ms: 3000}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {}
+  # The category list with the keys, no popup: AI is the last of the nine after All.
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - wait: {}
+  - expect: {id: "Show follow-up suggestions", showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: preference-switch-off, before_s: 5}

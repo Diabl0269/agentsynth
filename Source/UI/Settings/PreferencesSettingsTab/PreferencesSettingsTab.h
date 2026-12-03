@@ -50,8 +50,8 @@ public:
     // one category (its rows), so a new row goes into the unit named for its category.
     // All is last in the enum (so the other ids stay put) but first in the drop-down; it is never a
     // layoutCategory, only a selection that shows every category under a collapsible header.
-    enum class Category { Graph, Timeline, Files, Mixer, Panels, MidiRemote, Plugins, Privacy, All };
-    static constexpr int kNumSections = 8; // every Category before All
+    enum class Category { Graph, Timeline, Files, Mixer, Panels, MidiRemote, Plugins, Privacy, AI, All };
+    static constexpr int kNumSections = 9; // every Category before All
     static juce::String categoryName(Category category);
     // The stable name a category is saved under (never the display text or the enum value).
     static juce::String persistedCategoryName(Category category);
@@ -209,6 +209,10 @@ public:
     void setMidiRemoteDefaultTakeover(synth::Takeover takeover);
     bool isMidiRemoteShowBadgesEnabled() const;
     void setMidiRemoteShowBadgesEnabled(bool enabled);
+
+    // AI group: the chat's follow-up suggestions, on by default; the chat follows the settings file.
+    bool isShowFollowUpSuggestionsEnabled() const;
+    void setShowFollowUpSuggestionsEnabled(bool enabled);
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
     // creates or deletes the usage statistics id and queue file; MainComponent also hears it through the settings file.
@@ -418,6 +422,10 @@ private:
     void persistMidiRemoteShowBadges(bool enabled);
     void persistPatchSaveMode(synth::PatchSaveMode mode);
     void persistShareUsageStats(bool enabled);
+    void persistShowFollowUpSuggestions(bool enabled);
+    void syncFollowUpSuggestionsFromSettings();
+    void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
+    void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
     void setupPluginSleepControls();
@@ -729,6 +737,7 @@ private:
     juce::ToggleButton unloadPluginsDuringSleepToggle{"Unload plugins while the Mac sleeps"};
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
+    juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
     juce::TextButton usageStatsLearnMoreButton{"What we collect"};

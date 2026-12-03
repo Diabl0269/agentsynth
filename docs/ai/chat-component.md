@@ -17,6 +17,7 @@ The class is split by concern across that directory:
 | `AIChatComponentProvider.cpp` | Model and provider selection |
 | `AIChatComponentHistory.cpp` | Local and cloud conversation history, the upsell and downgrade strips |
 | `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Export chat) and the panel's wiring of it |
+| `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
@@ -134,7 +135,7 @@ A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: 
 
 ## The new-chat greeting
 
-`ChatEmptyState` fills the message area while the chat has no message and no request waits (`AIChatComponent::updateEmptyState`, fading with `FadeVisibility`): the Synthy mark at 128 px in an accent halo (shrunk when the panel is short), "Hey, I'm Synthy", one line of what to ask and three starters with step icons. The greeting is transparent, so it never shares a frame with the message list: the list is held back while the greeting fades out, then fades in. The greeting fades in as it rises 8 px (`ChatEmptyState::playEntrance`, 240 ms; none under reduced motion or Off). While the box holds one line, Down from it goes to the first starter, on through the three and then to Send; Up goes back the same way. A starter puts its text in the chat box through `prefillInput` and sends nothing; Tab reaches the starters and Return presses one; Space stays play/stop.
+`ChatEmptyState` fills the message area while the chat has no message and no request waits (`AIChatComponent::updateEmptyState`, fading with `FadeVisibility`): the Synthy mark at 128 px in an accent halo (shrunk when the panel is short), "Hey, I'm Synthy", one line of what to ask and three starters with step icons. The greeting fades in as it rises 8 px (`ChatEmptyState::playEntrance`, 240 ms; none under reduced motion or Off). While the box holds one line, Down from it goes to the first starter, on through the three and then to Send; Up goes back the same way. A starter puts its text in the chat box through `prefillInput` and sends nothing; Tab reaches the starters and Return presses one; Space stays play/stop.
 
 ## Busy states
 
@@ -145,6 +146,49 @@ checked, a pack installs or a download has no percent yet, and in the account ro
 in and out with its line (`FadeVisibility`) and pulses from the first frame of the fade-in to the end of the fade-out. A
 new pending state in the pane gets a dot and a case in the `AIPaneBusySweep` suite in `AIChatComponentWaitingTests.cpp`. The same file holds the tooltip sweep:
 every tooltip under the pane starts with a capital and has no em dash or double space.
+
+## Notices
+
+A failed song build says so in its own build card, not in a notice. When a request cannot go through, one notice stands where the reply would be (`AIChatNotice.h/.cpp`; what picks it and
+what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with no blame and no em dash.
+
+| Notice | When | Buttons |
+|---|---|---|
+| Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
+| Sign in to continue | the hosted service answers `Auth` | Sign in |
+| This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
+| All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
+| That request did not go through | hosted `Network`, `Timeout`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+
+- Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
+  pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
+- A sign-in or sign-out removes the limit and failure notices and a plan card's error line; the two sign-in notices wait
+  for the sign-in.
+- Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
+  (`ChatCrossFade.h`, through `FadeVisibility`).
+- Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
+- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
+  every provider.
+
+## Follow-ups
+
+A row of suggestion chips sits under the latest reply, 16 px below it, outside any card (`FollowUpRow.h/.cpp`; when it
+shows and what a press does is `AIChatComponentFollowUps.cpp`).
+
+- **Which replies have one.** A reply whose JSON carries a `suggestions` string list (`AIChatComponent::takeFollowUps`
+  keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
+  song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
+  `SongFollowUps.h`. Any other reply has no row: none is made up. Session-only, never saved or replayed.
+- **A press** sends the chip's text as the user's message and costs what any message costs. The chip stays lit while
+  the row fades out (120 ms); the new reply brings its own.
+- **Hiding.** The x (or Escape with the keyboard on the row) swaps the chips for "Suggestions hidden for this chat."
+  and **Never show them**. The chat stays hidden (its id is kept in the settings key `aiFollowUpsHiddenChats`); a new
+  chat shows rows again. Never show them turns off Preferences, AI, "Show follow-up suggestions"
+  (`showFollowUpSuggestions`, on by default), which the open chat follows.
+- **Keys.** Left and Right move across the chips and the x, Return presses, Up and Down step on through the panel.
+  Escape elsewhere keeps cancelling a request, and no key on the row stops a build (there is no row while one runs).
+- The row is one component the message list keeps across redraws, after every bubble, so it can fade; it fades in and
+  out with `FadeVisibility` and the list closes up as it leaves.
 
 ## Response timing marker
 

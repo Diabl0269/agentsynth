@@ -647,6 +647,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {synth::kPlayScaleOnBrowseSettingsKey, "Play the scale when browsing keys", "song key piano roll hover", true,
          nullptr},
         {synth::ui::kShowToolbarLabelsKey, "Show button labels", "toolbar icons text top bar", true, nullptr},
+        {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
+         nullptr}, // MainComponent's settings listener hides or shows the chat's row
         {synth::kUnloadPluginsDuringSleepKey, "Unload plugins while the Mac sleeps", "vst au sleep wake", true,
          nullptr},
     };

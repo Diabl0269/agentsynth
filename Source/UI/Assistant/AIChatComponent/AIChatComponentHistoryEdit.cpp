@@ -16,6 +16,7 @@ void AIChatComponent::startNewChat() {
     currentLocalConversationId.clear();
     currentLocalConversationCreatedAt.clear();
     resetConversationMetadata();
+    resetFollowUps({});
     // Also clear the CLOUD conversation id (as sendButtonClicked() does on a Pro-to-Free downgrade): without this, a
     // Pro user's next message after New Chat would still carry the OLD x-conversation-id, so the server would append
     // the new chat's turns onto the previous cloud thread while a separate fresh file starts locally. The server mints

@@ -5,6 +5,7 @@
 #include "AI/UsageSummary.h"
 #include "MainComponent/MainComponent.h"
 #include "TestMode/TestModeComponents.h"
+#include "TestMode/TestModeScriptedProvider.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/DepthLevel.h"
 #include "UI/Theme/ThemeManager.h"
@@ -139,6 +140,32 @@ StepResult cmdLook(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
+// {mode?: ok|network|server|quota|auth, text?: the answer when ok}. The first call installs the provider.
+StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
+    auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
+    auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    static std::weak_ptr<ScriptedAnswers> installed;
+    const auto mode = args.getProperty("mode", "ok").toString();
+    if (!juce::StringArray{"ok", "network", "server", "quota", "auth"}.contains(mode))
+        return StepResult::failed("aiServer takes {mode?: ok|network|server|quota|auth, text?}");
+    auto script = installed.lock();
+    if (script == nullptr) {
+        script = std::make_shared<ScriptedAnswers>();
+        installed = script;
+        if (!mc->getAiChatComponent().useScriptedProviderForTesting(makeScriptedProvider(script)))
+            return StepResult::failed("aiServer works only in a test-mode launch with --test-account");
+    }
+    script->mode = mode;
+    const auto text = args.getProperty("text", {}).toString();
+    if (text.isNotEmpty())
+        script->text = text;
+    auto* o = new juce::DynamicObject();
+    o->setProperty("mode", mode);
+    return StepResult::done(juce::var(o));
+}
+
 } // namespace
 
 void registerAiAnswerCommands(CommandTable& table) {
@@ -147,6 +174,7 @@ void registerAiAnswerCommands(CommandTable& table) {
     table.add("accountUsage", {cmdAccountUsage});
     table.add("aiThinking", {cmdAiThinking});
     table.add("look", {cmdLook});
+    table.add("aiServer", {cmdAiServer});
 }
 
 } // namespace synth::testmode

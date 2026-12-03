@@ -1,4 +1,5 @@
 #include "SongPlanCard.h"
+#include "AI/UsageSummary.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
 #include "SongSectionTip.h"
@@ -290,7 +291,7 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     setTitle("Song plan");
 
     for (auto* l : {&titleLabel, &metaLabel, &keyLabel, &melodyLabel, &sectionsLabel, &specialLabel, &noticeLabel,
-                    &detailsLabel, &lengthLabel, &detailLabel})
+                    &costLabel, &detailsLabel, &lengthLabel, &detailLabel})
         addAndMakeVisible(*l);
     addChildComponent(soundsLabel);
     addChildComponent(soundsProgress);
@@ -310,6 +311,9 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     styleLabel(melodyLabel, 12.0f, false);
     styleLabel(specialLabel, 12.0f, false);
     styleLabel(noticeLabel, 12.0f, false);
+    styleLabel(costLabel, 11.0f, false, false);
+    costLabel.setJustificationType(juce::Justification::centredRight);
+    costLabel.setVisible(false);
     styleLabel(detailsLabel, 12.0f, false);
     styleLabel(lengthLabel, 12.0f, false, false);
     styleLabel(detailLabel, 12.0f, false, false);
@@ -329,9 +333,10 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
          std::initializer_list<juce::Component*>{strip.get(), chips.get(), lengthChoice.get(), detailChoice.get()})
         addAndMakeVisible(*c);
 
+    buildButton.setComponentID("planBuildButton");
     addAndMakeVisible(buildButton);
     buildButton.onClick = [this] {
-        if (offerNeeded())
+        if (offerNeeded() && !session.needsSignIn)
             startDownload();
         else if (actions.onBuild)
             actions.onBuild();
@@ -475,6 +480,16 @@ void SongPlanCard::refresh() {
     buildButton.setTitle("Build song, " + usesText(units));
     buildButton.setTooltip("Spend " + usesText(units) + " to build this song step by step");
     refreshOffer();
+    // Signed out: the same button asks to sign in, and the cost stands beside it. Nothing is sent by pressing it.
+    const bool signIn = session.needsSignIn;
+    buildButton.setGlyph(signIn ? std::optional(synth::theme::Glyph::Person) : std::nullopt);
+    if (signIn) {
+        buildButton.setButtonText("Sign in to create");
+        buildButton.setTitle("Sign in to create, " + usesText(units));
+        buildButton.setTooltip("Sign in, then this song starts building");
+    }
+    costLabel.setText("Uses " + juce::String(units), juce::dontSendNotification);
+    costLabel.setVisible(signIn);
     applyPhase();
     layoutChanged();
 }
@@ -491,6 +506,9 @@ void SongPlanCard::applyPhase() {
     buildButton.setEnabled(active && !downloadBusy());
 
     juce::String notice = session.notice;
+    if (notice.isEmpty() && session.needsSignIn)
+        notice = "Your request waits here. Nothing is sent until you sign in. A free account has " +
+                 juce::String(UsageSummary::kFreeMonthlyUses) + " uses a month.";
     if (replanning)
         notice = "Updating the plan. Nothing is spent.";
     else if (dismissed)
@@ -595,8 +613,14 @@ int SongPlanCard::layoutFor(int width, bool apply) {
             row.link = &cancelLink;
             row.linkWidth = cancelLink.getIdealWidth();
             row.primary = &buildButton;
-            row.primaryWidth = juce::jmin(synth::ui::cardactions::fitWidth(buildButton, 12, 64),
-                                          inner - row.linkWidth - synth::ui::cardactions::kButtonGap);
+            if (session.needsSignIn) {
+                row.middle = &costLabel;
+                row.middleWidth = 52;
+            }
+            row.primaryWidth =
+                juce::jmin(synth::ui::cardactions::fitWidth(buildButton, 12, 64) + buildButton.glyphWidth(),
+                           inner - row.linkWidth - synth::ui::cardactions::kButtonGap -
+                               (row.middle != nullptr ? row.middleWidth + synth::ui::cardactions::kButtonGap : 0));
             synth::ui::cardactions::layout({kPadding, by, inner, synth::ui::cardactions::kRowHeight}, row);
         }
         by += synth::ui::cardactions::kRowHeight + kGap;

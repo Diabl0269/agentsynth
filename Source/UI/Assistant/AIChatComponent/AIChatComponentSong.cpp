@@ -1,6 +1,7 @@
-#include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "AIChatNotice.h"
+#include "SongFollowUps.h"
 #include "SpinnerDot.h"
 #include "UI/Assistant/ChatPalette.h"
 
@@ -123,18 +124,6 @@ bool AIChatComponent::isSongShapedPlan(const juce::var& plan) {
     return tracks >= 2;
 }
 
-// A message typed after a built song is an ordinary message: with a hosted provider it asks for an edit plan through
-// sendProjectMessage, and none of the suggestions names a song word, so it is never read as a request for a new song.
-void AIChatComponent::prefillInput(const juce::String& text) {
-    if (inputField.isReadOnly())
-        return; // a request is in flight: the box takes nothing until it ends
-    inputField.setText(text, juce::dontSendNotification);
-    updateInputRowHeight(false);
-    inputField.grabKeyboardFocus();
-    inputField.setCaretPosition(inputField.getTotalNumChars());
-    ++inputFocusRequests_;
-}
-
 juce::String AIChatComponent::inputHint() const {
     if (!messages.empty() && messages.back().song && messages.back().song->phase == SongSession::Phase::built)
         return "Ask for a change to this song, or ask why";
@@ -150,57 +139,6 @@ int AIChatComponent::pendingSongPlanIndex() const {
         if (messages[(size_t)i].song)
             return messages[(size_t)i].song->phase == SongSession::Phase::ready ? i : -1;
     return -1;
-}
-
-void AIChatComponent::accountChanged() {
-    if (accountServicePtr == nullptr)
-        return;
-    const auto state = accountServicePtr->getSnapshot().state;
-    const bool authChanged = state != lastAuthState_;
-    lastAuthState_ = state;
-    for (size_t i = 0; i < messages.size(); ++i) {
-        auto& session = messages[i].song;
-        if (!session || session->phase != SongSession::Phase::ready)
-            continue;
-        if (authChanged && session->noticeIsError) {
-            session->notice = {};
-            session->noticeIsError = false;
-            refreshSongBubble(i);
-        }
-    }
-    if (authChanged && state == AccountState::SignedIn)
-        resumeSongAfterSignIn();
-}
-
-bool AIChatComponent::askToSignInForSong(const juce::String& text) {
-    if (accountServicePtr == nullptr || !aiService.isCurrentProviderHosted() || !aiService.canPlanSongs() ||
-        accountServicePtr->getSnapshot().state == AccountState::SignedIn)
-        return false;
-    const bool song = pendingSongPlanIndex() >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames());
-    if (!song || !aiService.hasTimelineContext())
-        return false;
-    messages.push_back({"user", text, ""});
-    messages.push_back(
-        {"assistant", "Sign in to create a song. Planning is free, and it starts as soon as you are signed in.", ""});
-    signInPendingText_ = text;
-    updateChatDisplay();
-    return true;
-}
-
-// The two bubbles of the request that waited are replaced by the request itself, sent again now that the account is
-// signed in; anything typed since (a changed chat) means the request is left alone.
-void AIChatComponent::resumeSongAfterSignIn() {
-    const auto text = signInPendingText_;
-    signInPendingText_ = {};
-    if (text.isEmpty() || isWaitingForResponse || messages.size() < 2)
-        return;
-    const auto& user = messages[messages.size() - 2];
-    if (user.role != "user" || user.text != text)
-        return;
-    messages.pop_back();
-    messages.pop_back();
-    inputField.setText(text, juce::dontSendNotification);
-    sendButtonClicked();
 }
 
 // The caller (sendButtonClicked) has added the user bubble and put the chat into its waiting state. A message sent
@@ -251,6 +189,7 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     activeRequestId = {};
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     cancelRequest();
+    const auto retried = takeRetriedNotice();
     noteSongPlanTitle(outcome.reply.plan.title);
     auto session = std::make_shared<SongSession>();
     session->requestText = text;
@@ -274,6 +213,7 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     messages.back().song = session;
     messages.back().turnIndex = session->turnIndex;
     updateChatDisplay();
+    crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
 }
 
@@ -329,6 +269,13 @@ void AIChatComponent::buildSongAt(size_t index) {
     auto session = messages[index].song;
     if (session->phase != SongSession::Phase::ready)
         return;
+    if (holdBuildForSignIn(session)) {
+        refreshSongBubble(index);
+        return;
+    }
+    removeNotices([&session](const ChatNotice& n) { return n.song == session; });
+    for (index = 0; index < messages.size() && messages[index].song != session;)
+        ++index;
     session->phase = SongSession::Phase::building;
     session->model = songsteps::BuildModel();
     session->cancelled = false;
@@ -404,7 +351,11 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         auto& data = messages[index];
         data.text = "Built \"" + session->reply.plan.title + "\".";
         data.responseMs = elapsed;
-        data.planJson = juce::JSON::toString(outcome.done.envelope);
+        juce::var envelope = outcome.done.envelope;
+        data.followUps = takeFollowUps(envelope);
+        if (data.followUps.empty())
+            data.followUps = songsteps::songFollowUps(session->reply.plan);
+        data.planJson = juce::JSON::toString(envelope);
         session->detailsText = songsteps::songOriginText(session->requestText, session->sentMelodyName,
                                                          session->reply.plan.melodyTrack.isNotEmpty());
         {
@@ -427,13 +378,14 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         saveCurrentConversationLocally();
         break;
     }
-    case Kind::quotaExceeded:
+    case Kind::quotaExceeded: {
         messages[index].text = kSongPlanLine;
         session->phase = SongSession::Phase::ready;
-        session->notice = "You have no uses left this month.";
-        session->noticeIsError = true;
-        messages.push_back({"assistant", outcome.message, "", false, /*showUpgradeAction=*/true});
+        auto notice = makeLimitNotice();
+        notice->song = session;
+        pushNotice(std::move(notice));
         break;
+    }
     case Kind::expired:
         messages[index].text = kSongPlanLine;
         session->phase = SongSession::Phase::ready;
@@ -565,6 +517,7 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     done.seconds = reply.plan.seconds();
     session->model.markDone(done);
     session->phase = SongSession::Phase::built;
+    messages.back().followUps = songsteps::songFollowUps(reply.plan);
     session->buildEndMs = session->buildStartMs + 52000;
     session->detailsText =
         songsteps::songOriginText(session->requestText, session->sentMelodyName, reply.plan.melodyTrack.isNotEmpty()) +

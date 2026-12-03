@@ -356,6 +356,19 @@ void paintSend(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+void paintRetry(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    const auto centre = f.at(8, 8);
+    const float radius = 5.2f * f.scale;
+    path.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, juce::MathConstants<float>::halfPi * 0.9f,
+                       juce::MathConstants<float>::twoPi + 0.35f, true);
+    path.startNewSubPath(f.at(13.4f, 2.6f));
+    path.lineTo(f.at(13.0f, 6.3f));
+    path.lineTo(f.at(9.4f, 5.6f));
+    g.strokePath(path, f.stroke());
+}
+
 void paintPerson(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
     juce::Path path;
@@ -523,6 +536,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Person:
         paintPerson(g, area);
+        break;
+    case Glyph::Retry:
+        paintRetry(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

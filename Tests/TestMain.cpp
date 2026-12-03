@@ -22,12 +22,16 @@
 
 // Drain pending async messages after each test to prevent cross-test pollution from callAsync/timer callbacks. It
 // runs every message already queued, not a fixed slice: a test that builds hundreds of cards (CardBodyOverlap) leaves
-// more async updates than a 10 ms slice delivers, and the next test's first click then waits behind them.
+// more async updates than a 10 ms slice delivers, and the next test's first click then waits behind them. The limit
+// only guards against a queue that never drains: on a Linux coverage build such a backlog has taken minutes, and what
+// is left after a short limit makes later tests' own waits (a socket reply, a posted callback) run out.
 class MessageQueueDrainer : public ::testing::EmptyTestEventListener {
     void OnTestEnd(const ::testing::TestInfo&) override {
         if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
-            synth::test::flushMessageQueue();
+            if (!synth::test::flushMessageQueue(kDrainLimitMs))
+                std::cout << "MessageQueueDrainer: the queue did not drain in " << kDrainLimitMs << " ms" << std::endl;
     }
+    static constexpr int kDrainLimitMs = 300000;
 };
 
 // The motion test seams are process-wide: a test that turns one on and never back off makes every later test in the
