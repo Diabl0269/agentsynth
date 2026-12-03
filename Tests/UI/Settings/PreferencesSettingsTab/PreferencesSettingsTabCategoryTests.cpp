@@ -42,7 +42,7 @@ TEST_F(PreferencesSettingsTabTest, PickerListsEveryCategoryAndOpensOnTheRemember
     PreferencesSettingsTab tab(appProperties);
     tab.setSize(500, 700);
     auto& combo = tab.getCategoryComboForTest();
-    EXPECT_EQ(combo.getNumItems(), 10); // the nine categories plus All
+    EXPECT_EQ(combo.getNumItems(), 11); // the ten categories plus All
     EXPECT_EQ(tab.getSelectedCategory(), Category::Graph) << "the fixture remembers Graph";
     EXPECT_EQ(combo.getText(), PreferencesSettingsTab::categoryName(Category::Graph));
     for (const auto& probe : kProbes)

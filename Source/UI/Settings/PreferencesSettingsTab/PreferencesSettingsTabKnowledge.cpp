@@ -92,7 +92,6 @@ void PreferencesSettingsTab::setupKnowledgeControls() {
     addChildComponent(*knowledgeToast_);
     knowledgeConfirmer_ = askWithAlert;
     syncKnowledgeFromStore();
-    setupCategorySelector(); // Chained here, the constructor is baselined
 }
 
 void PreferencesSettingsTab::setKnowledge(synth::KnowledgeStore* store) {
