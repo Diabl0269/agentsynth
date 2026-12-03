@@ -228,6 +228,7 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
     followPointUnitLabel.setText("% of the view", juce::dontSendNotification);
     followPointUnitLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
     setupDuplicatePointsControls(); // Chained here, the constructor is baselined
+    setupToolHintDurationControls();
 }
 
 bool PreferencesSettingsTab::isRecordStartsPlaybackEnabled() const {
@@ -379,7 +380,9 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
                                                            &sectionsDropHint,
                                                            &askBeforeRemovingLfoToggle,
                                                            &askBeforeDeletingTrackToggle,
-                                                           &toolHintToggle};
+                                                           &toolHintToggle,
+                                                           &toolHintDurationLabel,
+                                                           &toolHintDurationCombo};
         const bool visible = groupMatches(rows);
         setGroupVisible(rows, visible);
         beginGroup(visible);
@@ -401,6 +404,10 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             askBeforeDeletingTrackToggle.setBounds({0, y, contentWidth, 24});
             y += 34;
             toolHintToggle.setBounds({0, y, contentWidth, 24});
+            y += 30;
+            juce::Rectangle<int> hintRow(0, y, contentWidth, 24);
+            toolHintDurationLabel.setBounds(hintRow.removeFromLeft(270));
+            toolHintDurationCombo.setBounds(hintRow.removeFromLeft(200));
             y += 24;
         }
         pendingDivider = pendingDivider || visible;

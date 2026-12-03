@@ -422,6 +422,7 @@ private:
     void persistFollowPointPercent(int percent);
     void initTimelineEditingToggles();
     void setupDuplicatePointsControls();
+    void setupToolHintDurationControls(); // ...ToolHint.cpp
     void persistDuplicatePlacement(synth::ui::DuplicatePlacement placement);
     void persistNaturalScrolling(bool enabled);
     void persistZoomScrollUpZoomsIn(bool enabled);
@@ -714,6 +715,8 @@ private:
     juce::ToggleButton playScaleOnBrowseToggle{"Play the scale when browsing keys"};
     juce::Label duplicatePointsLabel;
     juce::ComboBox duplicatePointsCombo;
+    juce::Label toolHintDurationLabel;
+    juce::ComboBox toolHintDurationCombo;
     // Autosave. One single line: the toggle, then "Every: [field] min", then
     // "Keep: [field] backups" — three independent statements that read as one group, not stacked
     // rows. Both numeric fields are plain digits-only juce::TextEditors (exact-integer entry, no
