@@ -65,7 +65,9 @@ std::pair<juce::Rectangle<float>, float> toolbarBackdrop(const synth::ui::Toolba
     if (!button.isInline() || button.getButtonText().isEmpty())
         return {body, theme.metrics.pillRadius};
     const auto chip = toolbarChipBounds(button);
-    return {chip.withRight(body.getRight()), synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
+    // A centred button (Add Track) stops as far short of its right edge as its content stands in from the left.
+    return {chip.withRight(body.getRight() - button.getInlineContentOffset()),
+            synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
 }
 
 // A lit chip is filled with the group colour to the button's edge, which would swallow the ring: while the ring shows,

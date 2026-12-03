@@ -525,3 +525,27 @@ TEST(SideMenuNotchBorder, ACaptionedInlineButtonsHoverBackdropIsExactlyAsTallAsI
         sizing.setLookAndFeel(nullptr);
     }
 }
+
+TEST(SideMenuNotchBorder, ACentredCaptionedButtonsHoverBackdropStandsInEquallyOnBothSides) {
+    const auto theme = synth::theme::makeObsidian();
+    synth::theme::AppLookAndFeel lf;
+    lf.applyTheme(theme);
+    synth::ui::ToolbarButton add("centredAdd");
+    add.setLookAndFeel(&lf);
+    add.setLayout(synth::ui::ToolbarButtonLayout::Inline);
+    add.setButtonText("Add");
+    add.setContentCentred(true);
+    add.setSize(add.getPreferredWidth() + 80, 30);
+    add.setVisible(true);
+    const auto chip = synth::theme::toolbarChipBounds(add);
+    const auto rest = paintOnBar(add, theme.colors.bg0);
+    add.setState(juce::Button::buttonOver);
+    const auto hovered = paintOnBar(add, theme.colors.bg0);
+    const int y = (int)chip.getCentreY();
+    int right = -1;
+    for (int x = 0; x < hovered.getWidth(); ++x)
+        if (rest.getPixelAt(x, y) != hovered.getPixelAt(x, y))
+            right = x + 1;
+    EXPECT_NEAR(right, add.getWidth() - 1.0f - add.getInlineContentOffset(), 1.0f);
+    add.setLookAndFeel(nullptr);
+}
