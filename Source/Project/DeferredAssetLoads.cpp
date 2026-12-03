@@ -8,18 +8,23 @@ namespace {
 DeferredAssetLoads* activeLoads = nullptr; // message thread only
 } // namespace
 
-DeferredAssetLoads::DeferredAssetLoads() = default;
+DeferredAssetLoads::DeferredAssetLoads(int poolShutdownWaitMs)
+    : poolShutdownWaitMs_(poolShutdownWaitMs) {
+    shared_->owner = this;
+}
 
 // A decode already running cannot be interrupted (a reader is mid-file), so the pool is given a while to finish it;
-// its result is dropped with the rest. Queued decodes that never started are removed.
+// its result is dropped with the rest. Queued decodes that never started are removed. A decode still running when
+// the wait ends holds the shared state, finds `alive` false and returns without touching this object.
 DeferredAssetLoads::~DeferredAssetLoads() {
-    cancelPendingUpdate();
     {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        held_.clear();
+        const std::lock_guard<std::mutex> lock(shared_->mutex);
+        shared_->alive = false;
+        shared_->held.clear();
     }
+    cancelPendingUpdate();
     if (pool_ != nullptr)
-        pool_->removeAllJobs(true, 4000);
+        pool_->removeAllJobs(true, poolShutdownWaitMs_);
 }
 
 DeferredAssetLoads* DeferredAssetLoads::active() noexcept { return activeLoads; }
@@ -40,18 +45,18 @@ void DeferredAssetLoads::enqueue(Kind kind, const void* owner, Decode decode) {
     items_.push_back({kind, owner, false});
     const size_t index = items_.size() - 1;
     const int generation = generation_;
-    auto job = [this, index, generation, decode = std::move(decode)] {
+    auto job = [shared = shared_, index, generation, decode = std::move(decode)] {
         auto install = decode();
-        {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            finished_.push_back({generation, index, std::move(install)});
-        }
-        triggerAsyncUpdate();
+        const std::lock_guard<std::mutex> lock(shared->mutex);
+        if (!shared->alive)
+            return;
+        shared->finished.push_back({generation, index, std::move(install)});
+        shared->owner->triggerAsyncUpdate(); // under the lock: the destructor cannot finish while this runs
     };
     {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        if (holding_) {
-            held_.push_back(std::move(job));
+        const std::lock_guard<std::mutex> lock(shared_->mutex);
+        if (shared_->holding) {
+            shared_->held.push_back(std::move(job));
             return;
         }
     }
@@ -86,8 +91,8 @@ void DeferredAssetLoads::handleAsyncUpdate() { installFinished(); }
 void DeferredAssetLoads::installFinished() {
     std::vector<Finished> ready;
     {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        ready.swap(finished_);
+        const std::lock_guard<std::mutex> lock(shared_->mutex);
+        ready.swap(shared_->finished);
     }
     for (auto& result : ready) {
         if (result.generation != generation_ || result.index >= items_.size())
@@ -104,10 +109,10 @@ void DeferredAssetLoads::installFinished() {
 void DeferredAssetLoads::holdDecodesForTest(bool hold) {
     std::vector<std::function<void()>> released;
     {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        holding_ = hold;
+        const std::lock_guard<std::mutex> lock(shared_->mutex);
+        shared_->holding = hold;
         if (!hold)
-            released.swap(held_);
+            released.swap(shared_->held);
     }
     for (auto& job : released)
         pool_->addJob(std::move(job));
