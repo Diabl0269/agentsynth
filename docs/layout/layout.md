@@ -193,7 +193,10 @@ the window (`mouseMoveHeld`, [test-mode](../development/test-mode.md)). Each sur
   stroke, end edge and lane ramps (`DrumMachineEdgeScroll.cpp`; a stroke also scrolls the rows) each run that timer
   only while the pointer sits in a zone, and each tick re-derives the preview from the last pointer, so the dragged
   thing stays under the still pointer. The shared timer is `EdgeScrollTimer` (`Source/UI/Timeline/EdgeScrollTimer.h`:
-  `track` starts or stops it from the pointer, `scrollView` moves a `TimelineViewState` and says how far). A drag that
+  `track` starts or stops it from the pointer, `scrollView` moves a `TimelineViewState` and says how far). An owner
+  that sets `onDragFrame` gets every display frame of a live drag, the pointer still or not, without scrolling: the
+  clip lanes, the piano roll and the Sections strip read the held keys there (`currentModifiers()`), because macOS does
+  not always deliver a modifier change to the component holding a still drag. A drag that
   only changes one value (a velocity stick, a drum hit's loudness) never scrolls. The view stops at beat 0 and never
   stops to the right.
 - **Timeline, keys.** `kScrollIntoViewMargin` (`Source/UI/Timeline/ScrollIntoView.h`, a tenth of the view) is how far

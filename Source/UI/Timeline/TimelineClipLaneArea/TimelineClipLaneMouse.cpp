@@ -8,7 +8,6 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
-#include "UI/Layout/PointerState.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "AppUndoManager.h"
@@ -199,7 +198,9 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
 }
 
 // Option flips a live drag on its own, without the pointer moving: a body drag between move and copy, an edge drag
-// between the Sizing field's mode and a one-off stretch.
+// between the Sizing field's mode and a one-off stretch. This is the fast path; the drag's own frames read the live key
+// state too (edgeScroll_->onDragFrame, set in the constructor), for when the OS sends the change elsewhere or not at
+// all.
 void TimelineClipLaneArea::modifierKeysChanged(const juce::ModifierKeys& mods) {
     if (dragMode_ == DragMode::Move) {
         setCopyDrag(mods.isAltDown());
@@ -325,15 +326,6 @@ void TimelineClipLaneArea::autoScrollTick() {
     if (!dragging) {
         edgeScroll_->stop();
         return;
-    }
-    // JUCE delivers modifierKeysChanged only to the component under the pointer, so with the pointer parked in the edge
-    // zone (often outside the lane) Option is read from the live state here: the tick is the one clock a held drag has.
-    const bool optionDown = currentModifiers().isAltDown();
-    if (dragMode_ == DragMode::Move)
-        setCopyDrag(optionDown);
-    else if (stretchOnce_ != optionDown) {
-        stretchOnce_ = optionDown;
-        repaint();
     }
     if (edgeScroll_->scrollView(viewState_) == 0.0)
         return; // pinned at beat 0, or easing below a pixel: nothing moved
