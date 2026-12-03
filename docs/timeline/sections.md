@@ -59,7 +59,8 @@ open in the piano roll, and by the Settings toggle below.
     or the dragged block's far edge against one within 12 px, a result inside a block goes to its nearer edge).
   Holding Option when the drag starts makes it a copy (copy cursor; the original stays and the drop calls
   `placeSection`), otherwise it moves (`movePlacement`). The mode is make-room unless the cover setting is on;
-  Shift flips it, and the preview changes the moment Shift goes down or up (`modifierKeysChanged`); the release's
+  Shift flips it, and the preview changes the moment Shift goes down or up (`modifierKeysChanged`, and the drag's
+  own frames read the held keys too, so a still pointer needs no event); the release's
   own Shift decides the drop. Esc, or releasing above the strip, cancels with nothing written and eases the blocks
   back. One drop is one undo step; the ghost settles over 140 ms onto the drop line while the real block stays
   hidden, so it never shows in two places. Clip lanes redraw at the drop (they do not preview the move).

@@ -59,7 +59,9 @@ const char* waveformSourceName(WaveformSource source) {
 // checking Fit to key needs to see that notes moved, and which way. `clipDrawn`, "Clip 1:80,10,160,50;...": every
 // clip's rectangle as drawn right now (x,y,width,height; it trails the clip's place while a snapped drag step or a
 // restore glides), and `clipGliding`: whether a clip glide runs. `selectedClips`, "Clip 1;Clip 2": the selected clips
-// by name in track order, and `keyboardClip`: the name of the keyboard-mode clip, empty when none.
+// by name in track order, and `keyboardClip`: the name of the keyboard-mode clip, empty when none. `copyDrag`: a
+// held clip drag is a copy now, and `copyGhostFade`: how far the copy ghosts are faded in (0 to 1), so a scenario can
+// see Option flip a held drag.
 void TimelineClipLaneArea::addTestModeProbe() {
     testModeProbe_ = std::make_unique<ClipPitchesProbe>([this](juce::DynamicObject& into) {
         juce::StringArray clips;
@@ -93,6 +95,8 @@ void TimelineClipLaneArea::addTestModeProbe() {
         into.setProperty("clipWaveform", shapes.joinIntoString(";"));
         into.setProperty("waveformSource", waveformSourceName(lastWaveformSource_));
         into.setProperty("sizingReadout", sizingReadout());
+        into.setProperty("copyDrag", copyDrag_);
+        into.setProperty("copyGhostFade", static_cast<double>(getCopyGhostFadeForTest()));
         juce::StringArray selected;
         if (doc_ != nullptr)
             for (const auto& track : doc_->getTracks())

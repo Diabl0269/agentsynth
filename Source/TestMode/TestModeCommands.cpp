@@ -16,6 +16,7 @@
 #include "TestMode/TestModePresentedFrame.h"
 #include "TestMode/TestModeScreenFrame.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <cmath>
 #if JUCE_WINDOWS
@@ -321,6 +322,21 @@ StepResult cmdKeyDown(const juce::var& args, Scratch&, int) {
     return StepResult::done(object({{"handled", handled}}));
 }
 
+// Changes only the keyboard modifiers the app reads as held, as a key the OS holds but never delivered to the
+// component: no event is sent and no modifierKeysChanged runs. The last pointer position and any held mouse button
+// stay.
+StepResult cmdHoldModifiers(const juce::var& args, Scratch&, int) {
+    juce::String error;
+    const auto keys = modifiersArg(args, error);
+    if (error.isNotEmpty())
+        return StepResult::failed(error);
+    const auto point = lastPointerScreenPoint();
+    if (!point)
+        return StepResult::failed("holdModifiers needs a pointer position: move or press the mouse first");
+    ui::setSyntheticPointer(*point, ui::currentModifiers().withOnlyMouseButtons().withFlags(keys.getRawFlags()));
+    return StepResult::done(object({{"mods", args.getProperty("mods", juce::var())}}));
+}
+
 // A key-up as the OS sends one: the focused component hears that the keys changed, so a hold ends now even with
 // animations off (it would otherwise wait for a frame that never comes).
 void sendKeyUp() {
@@ -599,6 +615,7 @@ CommandTable CommandTable::standard() {
     table.add("key", {cmdKey});
     table.add("keyDown", {cmdKeyDown});
     table.add("keyUp", {cmdKeyUp});
+    table.add("holdModifiers", {cmdHoldModifiers});
     table.add("getState", {cmdGetState});
     table.add("screenshot", {cmdScreenshot});
     table.add("openProject", {cmdOpenProject});
