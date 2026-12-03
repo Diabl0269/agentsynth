@@ -251,7 +251,7 @@ TEST_F(AIChatComponentTest, BuildStreamsTheStepsCardThenAppliesTheEnvelopeAsTheS
         << "the built song's details open with the words it was asked with";
 }
 
-TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesCameBack) {
+TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesWereSpent) {
     SongRig rig;
     rig.send("dark drum and bass");
     rig.planCard()->pressBuildForTesting();
@@ -269,6 +269,9 @@ TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUses
               juce::String("The song was not built."));
     ASSERT_NE(rig.buildCard(), nullptr);
     EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build cancelled"));
+    // Cancel keeps the use spent; the card says what the Cancel tooltip said, never "returned".
+    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("This build used 5 uses."));
+    EXPECT_FALSE(rig.chat->getLastSongSessionForTesting()->model.wasRefunded());
     EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->phase, synth::SongSession::Phase::failed);
     EXPECT_EQ(rig.engine.getGraph().getNumNodes(), 0);
 }
