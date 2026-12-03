@@ -246,7 +246,8 @@ TEST(AudioDeviceSectionTest, AdvancedWithNoDeviceOpenShowsAHint) {
 }
 
 namespace {
-// A source that renders on several cores, on an eight-core machine, and records what the row asks of it.
+// A source that renders on several cores, on a machine of `machine` cores (eight by default), and records what the row
+// asks of it.
 struct CoresSource : DeviceManagerSettingsSource {
     using DeviceManagerSettingsSource::DeviceManagerSettingsSource;
     int renderCores() override { return setting; }
@@ -254,7 +255,8 @@ struct CoresSource : DeviceManagerSettingsSource {
         setting = cores;
         asked.push_back(cores);
     }
-    int machineCores() override { return 8; }
+    int machineCores() override { return machine; }
+    int machine = 8;
     int setting = 1;
     std::vector<int> asked;
 };
@@ -270,7 +272,27 @@ TEST(RenderCoresTest, TheSettingMapsToWorkerThreads) {
     EXPECT_EQ(synth::trackWorkersFor(1, 8), 0);
     EXPECT_EQ(synth::trackWorkersFor(3, 8), 2);
     EXPECT_EQ(synth::trackWorkersFor(8, 4), 3);
-    EXPECT_EQ(synth::trackWorkersFor(20, 16), synth::kMaxRenderCores - 1);
+    EXPECT_EQ(synth::trackWorkersFor(20, 16), 15);
+    EXPECT_EQ(synth::trackWorkersFor(16, 16), 15);
+    EXPECT_EQ(synth::trackWorkersFor(0, 16), 3) << "Auto stays at four cores on a big machine";
+}
+
+// Bug kind arbitrary-hardware-cap: the list ends at the machine's own core count for any machine, so a constant
+// ceiling written for one Mac fails here.
+TEST(AudioDeviceSectionTest, RenderCoresListEndsAtTheMachinesCoreCount) {
+    for (const int machine : {2, 4, 8, 12, 16, 24}) {
+        Rig rig;
+        CoresSource source{rig.manager};
+        source.machine = machine;
+        source.setting = machine; // the top entry, picked
+        AudioDeviceSection section(rig.manager, source);
+        section.setAdvancedOpen(true, false);
+        auto& cores = section.getRenderCoresBoxForTest();
+        ASSERT_EQ(cores.getNumItems(), machine + 1) << machine << " cores";
+        EXPECT_EQ(cores.getItemText(machine), juce::String(machine) + " cores");
+        EXPECT_EQ(cores.getText(), juce::String(machine) + " cores") << "the saved top pick stays selected";
+        EXPECT_EQ(synth::trackWorkersFor(machine, machine), machine - 1);
+    }
 }
 
 // Render cores is one more Advanced row, a drop-down like the sample rate and buffer size above it, named for a
