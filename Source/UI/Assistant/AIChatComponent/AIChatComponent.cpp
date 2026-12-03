@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "ChatEmptyState.h"
@@ -192,6 +193,15 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     attachPaneKeys();
 }
 
+bool AIChatComponent::useScriptedProviderForTesting(std::unique_ptr<AIProvider> provider) {
+    if (!AccountService::isTestAccountAllowed())
+        return false;
+    aiService.setProvider(std::move(provider));
+    signInStarter = [] {};
+    refreshModels();
+    return true;
+}
+
 synth::ui::PaneKeys& AIChatComponent::getPaneKeysForTest() noexcept { return *paneKeys_; }
 
 // Opens the Pro checkout (via urlOpener) with the signed-in account's email prefilled, so the Polar
@@ -311,11 +321,22 @@ void AIChatComponent::timerCallback() {
     // Request has timed out.
     cancelRequest();
     recordFailure(activeTurn_, "The request timed out.");
-    messages.push_back(
-        {"assistant", "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.", ""});
-    messages.back().responseMs = elapsed;
+    takeRetriedNotice();
+    AIProvider::AIError error;
+    error.kind = AIProvider::AIErrorKind::Timeout;
+    if (auto notice = noticeFor(error)) {
+        notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
+        notice->resendText = lastRequestText_;
+        pushNotice(std::move(notice), elapsed);
+    } else {
+        messages.push_back({"assistant",
+                            "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.",
+                            ""});
+        messages.back().responseMs = elapsed;
+    }
     updateChatDisplay();
     inputField.grabKeyboardFocus();
+    focusNewestRetry();
 }
 
 void AIChatComponent::dropWaitingRow() {
@@ -420,6 +441,9 @@ void AIChatComponent::handleUserCancel() {
     }
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     cancelRequest();
+    for (auto& m : messages)
+        if (m.notice)
+            m.notice->busy = false;
     recordFailure(activeTurn_, "Cancelled.");
     messages.push_back({"assistant", "Cancelled.", ""});
     messages.back().responseMs = elapsed;

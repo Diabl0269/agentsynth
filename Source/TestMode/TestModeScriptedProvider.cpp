@@ -1,0 +1,102 @@
+#include "TestMode/TestModeScriptedProvider.h"
+#include <juce_events/juce_events.h>
+#include <set>
+
+namespace synth::testmode {
+
+namespace {
+
+constexpr int kAnswerDelayMs = 700; // long enough to see the thinking row
+
+// What the plan route answers: a 7-use song.
+const char* const kPlan =
+    R"({"plan":{"title":"Night Shift","genre":"Dark techno","bpm":132,"key":"F minor","special":"",
+    "sections":[{"name":"Intro","bars":16,"energy":1,"chords":"Fm","description":"pad"},
+                {"name":"Drop","bars":32,"energy":5,"chords":"Fm","description":"full"}],
+    "tracks":[{"name":"Kick","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Intro","Drop"]},
+              {"name":"Bass","role":"bass","instrument":"Synth","sound":"sub","sections":["Drop"]}],"lanes":[]},
+    "price":{"units":7,"estimatedUsd":0.02},"steps":[{"id":"track:Kick","kind":"track","label":"Kick sound"}],
+    "token":"tok"})";
+
+class ScriptedProvider : public AIProvider {
+public:
+    explicit ScriptedProvider(std::shared_ptr<ScriptedAnswers> script)
+        : script_(std::move(script)) {}
+
+    juce::String getProviderName() const override { return "Scripted server"; }
+    bool isHosted() const override { return true; }
+    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
+        callback({}, true);
+    }
+    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&,
+                         std::function<void(const juce::String&)>) override {
+        return answer(std::move(callback), script_->text);
+    }
+    RequestId sendCapabilityRequest(const juce::String&, const juce::var&, CompletionCallback callback) override {
+        return answer(std::move(callback), script_->text);
+    }
+    RequestId sendRouteRequest(const juce::String&, const juce::var&, CompletionCallback callback) override {
+        return answer(std::move(callback), kPlan);
+    }
+    // A build that works streams nothing and stays open: the card shows it building.
+    RequestId streamRouteRequest(const juce::String&, const juce::var&, StreamLineCallback,
+                                 CompletionCallback finished) override {
+        if (script_->mode == "ok") {
+            held_ = std::move(finished);
+            return {++lastId_};
+        }
+        return answer(std::move(finished), {});
+    }
+    void cancel(RequestId id) override {
+        cancelled_->insert(id.value);
+        held_ = nullptr;
+    }
+    void setModel(const juce::String&) override {}
+    juce::String getCurrentModel() const override { return {}; }
+    void setRequestTimeoutMs(int ms) override { timeoutMs_ = ms; }
+    int getRequestTimeoutMs() const override { return timeoutMs_; }
+
+private:
+    RequestId answer(CompletionCallback callback, const juce::String& content) {
+        const RequestId id{++lastId_};
+        auto script = script_;
+        auto cancelled = cancelled_;
+        juce::Timer::callAfterDelay(kAnswerDelayMs, [script, cancelled, callback, content, id] {
+            if (cancelled->count(id.value) != 0)
+                return;
+            AIResponse response;
+            const auto& mode = script->mode;
+            response.success = mode == "ok";
+            if (response.success) {
+                response.content = content;
+            } else if (mode == "quota") {
+                response.error = {AIErrorKind::Quota, "Your monthly request quota is used up."};
+                response.error.httpStatus = 429;
+            } else if (mode == "auth") {
+                response.error = {AIErrorKind::Auth, "Your session ended."};
+                response.error.httpStatus = 401;
+            } else if (mode == "server") {
+                response.error = {AIErrorKind::Server, "The server failed the request."};
+                response.error.httpStatus = 500;
+            } else {
+                response.error = {AIErrorKind::Network, "Could not reach the server."};
+            }
+            callback(response);
+        });
+        return id;
+    }
+
+    std::shared_ptr<ScriptedAnswers> script_;
+    std::shared_ptr<std::set<uint64_t>> cancelled_ = std::make_shared<std::set<uint64_t>>();
+    CompletionCallback held_;
+    uint64_t lastId_ = 0;
+    int timeoutMs_ = 240000;
+};
+
+} // namespace
+
+std::unique_ptr<AIProvider> makeScriptedProvider(std::shared_ptr<ScriptedAnswers> answers) {
+    return std::make_unique<ScriptedProvider>(std::move(answers));
+}
+
+} // namespace synth::testmode

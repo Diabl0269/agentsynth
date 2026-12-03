@@ -12,4 +12,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/UsageCard.h
     Source/UI/Assistant/AIChatComponent/UsageCard.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentUsage.cpp
+    Source/UI/Assistant/AIChatComponent/GlyphTextButton.h
+    Source/UI/Assistant/AIChatComponent/ChatCrossFade.h
+    Source/UI/Assistant/AIChatComponent/AIChatNotice.h
+    Source/UI/Assistant/AIChatComponent/AIChatNotice.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentNotices.cpp
 )

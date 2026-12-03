@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "BuildStepsCard.h"
@@ -23,7 +24,7 @@ namespace synth {
 //==============================================================================
 class AIChatComponent::MessageBubble : public juce::Component {
 public:
-    MessageBubble(const MessageData& data, std::function<bool()> applyPlan, std::function<void()> onUpgrade,
+    MessageBubble(const MessageData& data, std::function<bool()> applyPlan, AIChatNotice::Actions noticeActions,
                   EditPlanCard::RateCallback onRate, std::function<void(bool)> onFoldChanged, SongHooks songHooks = {})
         : onFoldChangedCallback(std::move(onFoldChanged)) {
         role = data.role;
@@ -57,19 +58,14 @@ public:
         // both); a refused plan still gets its card, showing why, with no Apply. A song message
         // has its song card instead: the built song is already applied, and that card carries the
         // details and the thumbs the edit-plan card would.
-        if (data.song)
+        if (data.notice) {
+            notice = std::make_unique<AIChatNotice>(data.notice, std::move(noticeActions));
+            addAndMakeVisible(*notice);
+        } else if (data.song)
             createSongCard(data.song, std::move(songHooks), std::move(onRate));
         else if (data.planJson.isNotEmpty()) {
             planCard = std::make_unique<EditPlanCard>(data, std::move(applyPlan), std::move(onRate));
             addAndMakeVisible(*planCard);
-        }
-
-        if (data.showUpgradeAction) {
-            upgradeButton = std::make_unique<juce::TextButton>();
-            upgradeButton->setButtonText("Upgrade to Pro");
-            applyUpgradeColours();
-            upgradeButton->onClick = std::move(onUpgrade);
-            addAndMakeVisible(*upgradeButton);
         }
     }
 
@@ -87,6 +83,8 @@ public:
     void parentHierarchyChanged() override { applyThemeColours(); }
 
     void paint(juce::Graphics& g) override {
+        if (notice)
+            return; // the notice paints its own panel
         auto b = getLocalBounds().reduced(2).toFloat();
         bool isUser = (role == "user");
 
@@ -124,22 +122,11 @@ public:
         }
     }
 
-    void applyThemeColours() {
-        textView.setTextColour(themeColors().textPrimary);
-        applyUpgradeColours();
-    }
+    void applyThemeColours() { textView.setTextColour(themeColors().textPrimary); }
 
     void paintOverChildren(juce::Graphics& g) override {
         if (textView.focusedByKeyboard())
             synth::ui::paintFocusRingAlways(g, getLocalBounds().reduced(2).toFloat(), *this, 10.0f);
-    }
-
-    void applyUpgradeColours() {
-        if (upgradeButton == nullptr)
-            return;
-        const auto palette = synth::ui::chatPaletteFor(*this);
-        upgradeButton->setColour(juce::TextButton::buttonColourId, palette.upgradeFill);
-        upgradeButton->setColour(juce::TextButton::textColourOffId, palette.upgradeText);
     }
 
     const synth::theme::Colors& themeColors() const {
@@ -168,10 +155,8 @@ public:
             b.removeFromBottom(kRoleContentGap);
         }
 
-        if (upgradeButton) {
-            upgradeButton->setBounds(b.removeFromBottom(kUpgradeButtonHeight));
-            b.removeFromBottom(kRoleContentGap);
-        }
+        if (notice)
+            notice->setBounds(b.removeFromBottom(notice->getRequiredHeight(contentWidth)));
 
         if (cardOnly()) {
             textClip.setVisible(false);
@@ -191,6 +176,8 @@ public:
 
     int getRequiredHeight(int width) {
         int contentWidth = width - kOuterPadding * 2;
+        if (notice)
+            return notice->getRequiredHeight(contentWidth) + kOuterPadding * 2;
         if (cardOnly())
             return songCard->getRequiredHeight(contentWidth) + kOuterPadding * 2;
         const TextMetrics m = measureText(contentWidth);
@@ -205,10 +192,6 @@ public:
         if (songCard)
             height += kRoleContentGap + songCard->getRequiredHeight(contentWidth);
 
-        if (upgradeButton) {
-            height += kRoleContentGap + kUpgradeButtonHeight;
-        }
-
         return juce::jmax(40, height);
     }
 
@@ -218,7 +201,7 @@ public:
     bool showsPlanCard() const { return songPlanCard != nullptr; }
     // A finished song is its card alone: the card carries the name, so the bubble draws no "Built ..." line and no role
     // band above it.
-    bool cardOnly() const { return buildCard != nullptr && buildCard->isBuilt(); }
+    bool cardOnly() const { return notice != nullptr || (buildCard != nullptr && buildCard->isBuilt()); }
 
     // Brings the card up to date with its session. A change of phase that swaps the card (plan to build) is a rebuild
     // of the whole list, done by the caller; this only refreshes the card showing.
@@ -343,7 +326,6 @@ private:
         }
     }
 
-    static constexpr int kUpgradeButtonHeight = 28;
     // 8px-grid outer padding (replaces the old ad hoc reduced(10)/reduced(2) mismatch between
     // paint() and resized() that let the role label overlap the message text).
     static constexpr int kOuterPadding = 8;
@@ -358,7 +340,7 @@ private:
     std::unique_ptr<SongPlanCard> songPlanCard;
     std::unique_ptr<BuildStepsCard> buildCard;
     SongCardBase* songCard = nullptr;
-    std::unique_ptr<juce::TextButton> upgradeButton;
+    std::unique_ptr<AIChatNotice> notice;
 
     std::function<void(bool)> onFoldChangedCallback;
     bool unfolded = false;
@@ -554,8 +536,12 @@ void AIChatComponent::layoutMessageList(int listWidth) {
 
 AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
     const auto& data = messages[i];
+    if (data.song)
+        data.song->needsSignIn = needsSignIn();
     return new MessageBubble(
-        data, [this, i] { return applyEditPlan(i); }, [this] { openUpgradePage(); },
+        data, [this, i] { return applyEditPlan(i); },
+        AIChatNotice::Actions{[this, n = data.notice] { noticePressed(n, true); },
+                              [this, n = data.notice] { noticePressed(n, false); }},
         [this, i](PatchRatingUiState newRating, const juce::String& comment) {
             if (i >= messages.size())
                 return;
@@ -712,6 +698,8 @@ juce::Component* AIChatComponent::getSongCardForTesting(size_t index) const {
     auto* bubble = bubbleForMessage(index);
     return bubble != nullptr ? bubble->getSongCard() : nullptr;
 }
+
+juce::Component* AIChatComponent::bubbleComponent(size_t index) const { return bubbleForMessage(index); }
 
 AIChatComponent::MessageBubble* AIChatComponent::bubbleForMessage(size_t index) const {
     if (index < firstBuiltMessage_ || index >= messages.size())

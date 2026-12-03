@@ -287,7 +287,7 @@ void PianoRollComponent::syncVelocityValueBox() {
                 mixed = true;
         }
         if (mixed)
-            text = juce::String::fromUTF8("\xE2\x80\x94");
+            text = juce::String::fromUTF8("--");
         else if (common)
             text = juce::String(*common);
     }
@@ -352,7 +352,7 @@ juce::String PianoRollComponent::velocityTooltipText() const {
     juce::String text = "Velocity strip";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(" \xE2\x80\x94 show or hide the velocity sticks under the notes");
+    text += juce::String::fromUTF8(": show or hide the velocity sticks under the notes");
     return text;
 }
 

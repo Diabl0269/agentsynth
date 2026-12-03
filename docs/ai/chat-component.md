@@ -17,6 +17,7 @@ The class is split by concern across that directory:
 | `AIChatComponentProvider.cpp` | Model and provider selection |
 | `AIChatComponentHistory.cpp` | Local and cloud conversation history, the upsell and downgrade strips |
 | `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Export chat) and the panel's wiring of it |
+| `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
@@ -145,6 +146,29 @@ checked, a pack installs or a download has no percent yet, and in the account ro
 in and out with its line (`FadeVisibility`) and pulses from the first frame of the fade-in to the end of the fade-out. A
 new pending state in the pane gets a dot and a case in the `AIPaneBusySweep` suite in `AIChatComponentWaitingTests.cpp`. The same file holds the tooltip sweep:
 every tooltip under the pane starts with a capital and has no em dash or double space.
+
+## Notices
+
+A failed song build says so in its own build card, not in a notice. When a request cannot go through, one notice stands where the reply would be (`AIChatNotice.h/.cpp`; what picks it and
+what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with no blame and no em dash.
+
+| Notice | When | Buttons |
+|---|---|---|
+| Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
+| Sign in to continue | the hosted service answers `Auth` | Sign in |
+| This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
+| All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
+| That request did not go through | hosted `Network`, `Timeout`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+
+- Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
+  pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
+- A sign-in or sign-out removes the limit and failure notices and a plan card's error line; the two sign-in notices wait
+  for the sign-in.
+- Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
+  (`ChatCrossFade.h`, through `FadeVisibility`).
+- Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
+- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
+  every provider.
 
 ## Response timing marker
 

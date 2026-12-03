@@ -73,7 +73,7 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         const juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
                                                /*wholeResponseIsJson=*/role == "assistant", cleanText);
         const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
-        // showUpgradeAction deliberately left at its default false: a replayed turn never
+        // notice deliberately left empty: a replayed turn never
         // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
         messages.push_back({role, cleanText.trim(), planJson});
         messages.back().planApplied = applied && !planJson.isEmpty();
@@ -144,7 +144,7 @@ void AIChatComponent::saveCurrentConversationLocally() {
     conversation.projectPath = savedProjectPath;
 
     for (const auto& m : messages) {
-        if (m.role != "user" && m.role != "assistant")
+        if ((m.role != "user" && m.role != "assistant") || m.notice)
             continue;
         conversation.messages.push_back({m.role, reconstructMessageContent(m), conversation.updatedAt});
     }

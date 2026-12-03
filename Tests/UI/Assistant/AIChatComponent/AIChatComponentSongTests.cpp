@@ -1,7 +1,6 @@
 // The song path through the chat: a song request becomes a plan card with nothing built, Length and Detail re-plan,
 // Build streams the steps card and applies the envelope, Cancel closes the stream, and a service without the routes
 // falls back to the single project request without a word about it.
-#include "../../../AI/AIIntegrationService/PlanFakeHost.h"
 #include "../../../SoundPacks/SoundPackTestKit.h"
 #include "../../../TestWait.h"
 #include "../../Settings/AccountTestFixture.h"
@@ -9,155 +8,9 @@
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 
-namespace {
+#include "SongChatRig.h"
 
-const char* kPlanData = R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",
-    "sections":[{"name":"Intro","bars":16,"energy":1,"chords":"Am","description":"pad"},
-                {"name":"Drop","bars":32,"energy":5,"chords":"Am","description":"full"}],
-    "tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"x","sections":["Intro","Drop"]}],"lanes":[]},
-    "price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}],"token":"tok"})";
-
-const char* kRePlanData = R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",
-    "sections":[{"name":"Intro","bars":16,"energy":1,"chords":"Am","description":"pad"},
-                {"name":"Drop","bars":64,"energy":5,"chords":"Am","description":"full"}],
-    "tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"x","sections":["Intro","Drop"]}],"lanes":[]},
-    "price":{"units":8,"estimatedUsd":0.03},"steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}],"token":"tok2"})";
-
-const char* kEnvelope = R"({"mode":"merge","nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],
-    "connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
-
-class SongProvider : public synth::AIProvider {
-public:
-    juce::String getProviderName() const override { return "SongProvider"; }
-    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> cb) override { cb({}, true); }
-    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback, const juce::var&,
-                         std::function<void(const juce::String&)> = {}) override {
-        return {};
-    }
-    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var&, CompletionCallback cb) override {
-        capabilityCalls.push_back(capability);
-        AIResponse response;
-        response.success = true;
-        response.content = R"({"nodes":[],"connections":[]})";
-        cb(response);
-        return {};
-    }
-    RequestId sendRouteRequest(const juce::String& route, const juce::var& body, CompletionCallback cb) override {
-        routes.push_back(route);
-        planBodies.push_back(body);
-        if (holdPlans) { // the network is slow: the answer arrives when the test says
-            heldPlan = std::move(cb);
-            return {7};
-        }
-        AIResponse response;
-        if (planStatus == 200) {
-            response.success = true;
-            response.content = planAnswers.empty() ? kPlanData : planAnswers.front();
-            if (!planAnswers.empty())
-                planAnswers.erase(planAnswers.begin());
-        } else {
-            response.error.kind = AIErrorKind::Schema;
-            response.error.httpStatus = planStatus;
-            response.error.message = "Error: nope";
-        }
-        cb(response);
-        return {7};
-    }
-    RequestId streamRouteRequest(const juce::String& route, const juce::var& body, StreamLineCallback onLine,
-                                 CompletionCallback onFinished) override {
-        routes.push_back(route);
-        buildBody = body;
-        this->onLine = std::move(onLine);
-        this->onFinished = std::move(onFinished);
-        return {9};
-    }
-    void cancel(RequestId id) override {
-        cancelled.push_back(id.value);
-        if (id.value == 9 && onFinished) {
-            AIResponse response;
-            response.error.kind = AIErrorKind::Cancelled;
-            auto cb = std::move(onFinished);
-            onFinished = nullptr;
-            cb(response);
-        }
-    }
-    void setModel(const juce::String&) override {}
-    juce::String getCurrentModel() const override { return {}; }
-    void setRequestTimeoutMs(int) override {}
-    int getRequestTimeoutMs() const override { return 240000; }
-    bool isHosted() const override { return hosted; }
-
-    void line(const juce::String& json) { onLine(json); }
-    void end(bool ok = true) {
-        synth::AIProvider::AIResponse response;
-        response.success = ok;
-        auto cb = std::move(onFinished);
-        onFinished = nullptr;
-        cb(response);
-    }
-
-    bool hosted = true;
-    bool holdPlans = false;
-    CompletionCallback heldPlan;
-    int planStatus = 200;
-    std::vector<juce::String> planAnswers;
-    std::vector<juce::String> routes, capabilityCalls;
-    std::vector<juce::var> planBodies;
-    juce::var buildBody;
-    std::vector<uint64_t> cancelled;
-    StreamLineCallback onLine;
-    CompletionCallback onFinished;
-};
-
-struct SongRig {
-    SongRig() {
-        auto owned = std::make_unique<SongProvider>();
-        provider = owned.get();
-        service.setProvider(std::move(owned));
-        service.setTimelineContext(&doc, &transport);
-        service.setTimelineToolsEnabled(true);
-        service.setTimelineOpsHost(&host);
-        juce::PropertiesFile::Options options;
-        options.applicationName = "AIChatSongTest";
-        options.filenameSuffix = "test";
-        options.storageFormat = juce::PropertiesFile::storeAsXML;
-        props.setStorageParameters(options);
-        chat = std::make_unique<synth::AIChatComponent>(service, props);
-        historyDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("chat-song-" + juce::Uuid().toString());
-        chat->setLocalHistoryDirectoryForTesting(historyDir);
-        chat->setSize(400, 700);
-        chat->refreshModels();
-    }
-
-    void send(const juce::String& text) {
-        for (auto* child : chat->getChildren())
-            if (auto* editor = dynamic_cast<juce::TextEditor*>(child); editor != nullptr && editor->isVisible())
-                editor->setText(text);
-        chat->triggerSend();
-        pump();
-    }
-    static void pump() { juce::MessageManager::getInstance()->runDispatchLoopUntil(100); }
-
-    synth::SongPlanCard* planCard() {
-        return dynamic_cast<synth::SongPlanCard*>(chat->getSongCardForTesting(chat->getMessageCountForTesting() - 1));
-    }
-    synth::BuildStepsCard* buildCard() {
-        return dynamic_cast<synth::BuildStepsCard*>(chat->getSongCardForTesting(chat->getMessageCountForTesting() - 1));
-    }
-
-    AudioEngine engine;
-    synth::AIIntegrationService service{engine.getGraph()};
-    synth::TimelineDoc doc;
-    synth::TransportService transport;
-    synth::PlanFakeHost host{doc, engine.getGraph()};
-    juce::ApplicationProperties props;
-    juce::File historyDir;
-    SongProvider* provider = nullptr;
-    std::unique_ptr<synth::AIChatComponent> chat;
-};
-
-} // namespace
+using namespace song_chat_rig;
 
 TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
     const juce::StringArray modules{"Filter", "Reverb", "Delay"};

@@ -1,0 +1,71 @@
+#pragma once
+
+#include "GlyphTextButton.h"
+#include "SongCardBase.h"
+#include "SongSession.h"
+#include <functional>
+#include <memory>
+
+namespace synth {
+
+// What one notice in the chat says (docs/ai/chat-component.md, Notices). Session-only: never saved, exported or
+// replayed, so a restored chat can neither show one nor send anything because of one.
+struct ChatNotice {
+    enum class Kind { signInRequest, signInContinue, quotaFree, quotaPro, failed, signedInLine };
+    Kind kind = Kind::failed;
+    juce::String refillDate;           // the quota kinds: "1 Jan 2027", empty when the server sent none
+    juce::String reason;               // failed and signInContinue: the small line
+    juce::String resendText;           // the kept request; empty when `song` is rebuilt instead
+    std::shared_ptr<SongSession> song; // the song card whose build this notice stands for, or null
+    bool canSendAgain = false;         // quotaFree: the account has uses again
+    bool busy = false;                 // its request is out again
+    bool fadeInPending = true;
+
+    bool isLimit() const { return kind == Kind::quotaFree || kind == Kind::quotaPro; }
+    /** Goes when the account signs in or out; the two sign-in kinds wait for it instead. */
+    bool isError() const { return isLimit() || kind == Kind::failed; }
+    bool waitsForSignIn() const { return kind == Kind::signInRequest || kind == Kind::signInContinue; }
+
+    juce::String headline() const;
+    juce::String body() const;
+    juce::String smallText() const;
+};
+
+// A notice where the reply would be: a headline, a few plain words and what to do next. The signed-in line is a
+// centred line with no panel.
+class AIChatNotice : public SongCardBase {
+public:
+    /** `primary` is Sign in, Upgrade to Pro, Leave feedback or Try again; `secondary` Send again or Email us. */
+    struct Actions {
+        std::function<void()> primary, secondary;
+    };
+
+    AIChatNotice(std::shared_ptr<ChatNotice> notice, Actions actions);
+
+    void paint(juce::Graphics& g) override;
+    void parentHierarchyChanged() override;
+    void lookAndFeelChanged() override { applyColours(); }
+
+    /** Gives Try again the keyboard, so Return retries at once. Nothing for the other kinds. */
+    void focusRetry();
+
+    const ChatNotice& notice() const { return *notice_; }
+    GlyphTextButton& primaryButtonForTesting() { return primary_; }
+    GlyphTextButton& secondaryButtonForTesting() { return secondary_; }
+    juce::Component& extraUsageForTesting() { return extraTitle_; }
+    juce::String allTextForTesting() const;
+
+private:
+    int layoutFor(int width, bool apply) override;
+    void setUpButtons();
+    void applyColours();
+    juce::Colour stateColour() const;
+
+    std::shared_ptr<ChatNotice> notice_;
+    Actions actions_;
+    juce::Label headline_, body_, meta_, small_, extraTitle_, extraBody_, extraTag_;
+    GlyphTextButton primary_, secondary_;
+    juce::Rectangle<int> extraBox_;
+};
+
+} // namespace synth

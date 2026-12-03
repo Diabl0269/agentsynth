@@ -628,7 +628,7 @@ TEST(StatusBarRoundTripTest, FormatsAndGatesOnTheStringItWouldDraw) {
     EXPECT_EQ(StatusBarComponent::formatRoundTrip(4.0, true), "RT 4.0 ms");
     EXPECT_EQ(StatusBarComponent::formatRoundTrip(12.34, true), "RT 12.3 ms");
     EXPECT_EQ(StatusBarComponent::formatRoundTrip(-1.0, true), "RT 0.0 ms") << "never print a negative latency";
-    EXPECT_EQ(StatusBarComponent::formatRoundTrip(4.0, false), juce::String::fromUTF8("RT \xe2\x80\x94"))
+    EXPECT_EQ(StatusBarComponent::formatRoundTrip(4.0, false), "RT --")
         << "hosted / no device: a placeholder, not a made-up number";
 
     StatusBarComponent bar;

@@ -138,7 +138,7 @@ std::vector<ChatTurn> AIChatComponent::collectExportTurns() const {
         turn.request = message.text;
         const MessageData* answer = nullptr;
         for (size_t j = i + 1; j < messages.size() && messages[j].role != "user"; ++j)
-            if (messages[j].role == "assistant") {
+            if (messages[j].role == "assistant" && !messages[j].notice) {
                 answer = &messages[j];
                 break;
             }

@@ -1,5 +1,6 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
+#include "AIChatNotice.h"
 #include "SpinnerDot.h"
 
 namespace synth {
@@ -97,7 +98,11 @@ void AIChatComponent::sendButtonClicked() {
 
     inputField.clear();
     updateInputRowHeight(false); // back to one line, eased
+    sendRequest(text, true);
+}
 
+void AIChatComponent::sendRequest(const juce::String& text, bool addBubble) {
+    lastRequestText_ = text;
     // One input, one kind of answer. With a timeline wired in, a message that asks for a change
     // (the classifier below; always on a hosted provider, which has no free-text chat) asks for an
     // edit plan through sendProjectMessage: hosted project.generate, or the local model with the
@@ -115,7 +120,9 @@ void AIChatComponent::sendButtonClicked() {
         onMessageSent();
 
     // Add user message to local state immediately
-    messages.push_back({"user", text, ""});
+    removeNotices([](const ChatNotice& n) { return !n.busy && n.kind != ChatNotice::Kind::signedInLine; });
+    if (addBubble)
+        messages.push_back({"user", text, ""});
     setWaiting(true);
     requestStartMs = juce::Time::getMillisecondCounter();
     updateChatDisplay();
@@ -215,6 +222,8 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     const size_t turn = activeTurn_;
     activeTurn_ = kNoTurn;
 
+    // A retried request's notice leaves as its outcome arrives, whatever that is.
+    const auto retried = takeRetriedNotice();
     if (aiResponse.success) {
         // Parsed once: the plan's root goes to the preview here and its JSON to the card's Apply.
         juce::String prose;
@@ -239,13 +248,10 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // that one can run on a provider worker thread and only has aiService.chatHistory
         // (unsplit text+plan), not this component's own text/planJson-split `messages`.
         saveCurrentConversationLocally();
-    } else if (aiResponse.error.kind == AIProvider::AIErrorKind::Quota) {
-        // The server's message is already a complete, user-facing sentence — no "Error: " prefix,
-        // same precedent as TrialExhausted/ServiceCapacityExceeded. showUpgradeAction=true adds the
-        // Upgrade-to-Pro button (see MessageBubble).
+    } else if (auto notice = noticeFor(aiResponse.error)) {
         recordFailure(turn, aiResponse.error.message);
-        messages.push_back({"assistant", aiResponse.error.message, "", false, /*showUpgradeAction=*/true});
-        messages.back().responseMs = elapsed;
+        notice->resendText = lastRequestText_;
+        pushNotice(std::move(notice), elapsed);
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);
         // prefixing those again read "Error: Error: ..." in the bubble.
@@ -256,7 +262,10 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     }
 
     updateChatDisplay();
+    if (aiResponse.success)
+        crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
+    focusNewestRetry();
 }
 
 void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan) {

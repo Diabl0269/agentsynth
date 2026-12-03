@@ -81,6 +81,7 @@ thread is never blocked and timers and animations run in between.
 | `aiThinking` | `on?` (true) | `{shown}`; the chat shows Synthy thinking (three LED dots pulsing in turn) as a request in flight does, with no request behind it; `{on: false}` ends it. The AI panel must be showing |
 | `songCard` | `phase` (`plan`, `replanning`, `building`, `built`), `plan?` (a plan reply's data JSON; default a 6-section, 5-track plan at 174 BPM in A minor), `steps?` (30), `done?` (12, steps finished while `building`) | `{shown}`; puts a song card into the chat as the build would leave it, see [aiAnswer](#aianswer). The AI panel must be showing |
 | `accountUsage` | `state` (`signedOut`, `free`, `pro`), `used?` (0), `limit?` (30 Free, 500 Pro), `periodStart?` (`2026-12-01`) | `{state, used, limit}`; sets the account the AI panel reads (`AIChatComponent::setAccountSnapshotForTesting`), so the title bar usage widget shows the signed-out pill, the pie or the full red pie, see [songCard](#songcard). Needs a test-mode launch; no network |
+| `aiServer` | `mode?` (`ok`, `network`, `server`, `quota`, `auth`), `text?` (the answer when ok) | `{mode}`; stands in for the hosted AI service with no network, see [songCard](#songcard). Needs `--test-account` |
 | `look` | `theme?` (a theme id), `depth?` (`flat`, `soft`, `rich`), `motion?` (`followSystem`, `full`, `reduced`, `off`) | `{theme, depth, motion}`; sets the theme, the Appearance Depth level and the Animations preference while the app runs. Send it before the state to prove: a pulse reads them when it starts |
 | `quit` | | quits at once, without the unsaved-changes prompt |
 | `requestQuit` | | what the Quit menu item (Cmd+Q) reaches: the app's own quit request, so with unsaved changes the Save / Discard / Cancel question appears first; the native menu and the key itself are not driven |
@@ -339,6 +340,11 @@ next is running, `built` the finished card with its details and thumbs. The step
 `accountUsage {state, used?, limit?, periodStart?}` sets what the usage widget in the AI panel's title bar reads: `signedOut`
 gives the Sign in pill, `free` or `pro` the pie (full and red at `used` equal to `limit`), and the details card opens from it
 (`Tools/ui-verify/scenarios/ai-usage-widget.yaml`).
+
+`aiServer {mode?, text?}` installs a scripted hosted provider (`Source/TestMode/TestModeScriptedProvider.cpp`), so a
+request typed into the chat takes its real path: `ok` answers with `text` (a plan request gets a 7-use plan, and a build
+stays running), the other modes fail every request that way, after 700 ms. A later call changes what the next request
+gets. Sign-in presses then open no window; `accountUsage` plays the sign-in (`Tools/ui-verify/scenarios/ai-notices-*.yaml`).
 
 ## Test account
 

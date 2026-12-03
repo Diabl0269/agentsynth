@@ -214,17 +214,12 @@ message carried through unchanged. Unlike `TrialExhausted`, this *is* the "you a
 are over your plan, upgrading raises it" moment, so `AIChatComponent` gives it a distinct treatment
 instead of the flat error bubble every other kind gets:
 
-- The assistant bubble carries the server's message verbatim, with no `"Error: "` prefix, the same
-  as `TrialExhausted` and `ServiceCapacityExceeded`, plus an **"Upgrade to Pro"** button opening
-  `synth::branding::kUpgradeUrl` (`Source/Branding.h`, a static checkout link) via the injected
-  `urlOpener`, with the signed-in account's email appended as `?customer_email=` by
-  `buildUpgradeUrl()` (`Source/AI/UpgradeUrl.h`), because the server activates Pro by matching the
-  Polar customer's email to the account's. The bare link is used when no email is known. `AIChatComponent::setUrlOpenerForTesting()` swaps that for a non-browser-launching
-  fake in tests.
-- The button is carried on `MessageData::showUpgradeAction`, which is deliberately **not**
-  reconstructed by the history-replay loop in `AIChatComponent`'s constructor: a New Chat or an app
-  restart drops it along with the rest of that turn's transient UI state, the same way Cancel-button
-  and spinner state never survive a reload.
+- The chat shows a limit notice where the reply would be ([chat-component.md](chat-component.md#notices)): Free gets
+  **Upgrade to Pro**, opening `synth::branding::kUpgradeUrl` (`Source/Branding.h`, a static checkout link) via the
+  injected `urlOpener`, with the signed-in account's email appended as `?customer_email=` by `buildUpgradeUrl()`
+  (`Source/AI/UpgradeUrl.h`), because the server activates Pro by matching the Polar customer's email to the account's.
+  The bare link is used when no email is known. `AIChatComponent::setUrlOpenerForTesting()` swaps in a fake in tests.
+- The notice is session-only: a new chat or a restart drops it.
 - A `Quota` error also triggers `AccountService::refreshEntitlement()`, a fire-and-forget re-fetch of
   `GET /v1/entitlement` that updates the account's cached plan, limit and usage without touching
   sign-in state, so a user who upgrades mid-session and immediately retries sees their new plan
