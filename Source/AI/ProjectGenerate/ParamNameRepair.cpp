@@ -131,12 +131,14 @@ void repairParams(const juce::var& params, const juce::String& type, ParamIds& i
     }
     for (const auto& key : dropped) {
         object->removeProperty(key);
-        notes.add("the parameter \"" + key + "\" was left out: a " + type + " has no parameter of that name");
+        notes.add("the parameter \"" + key + "\" was left out: " + type + " has no parameter of that name");
     }
     for (const auto& [key, id] : renames) {
         if (object->hasProperty(id))
             continue; // two invented spellings of one parameter: the first wins, the validator names the other
-        object->setProperty(id, object->getProperty(key));
+        // A copy: getProperty returns a reference into the object's own storage, which adding a property may move.
+        const juce::var value = object->getProperty(key);
+        object->setProperty(id, value);
         object->removeProperty(key);
         notes.add("the parameter \"" + key + "\" was read as \"" + id + "\" on a " + type);
     }

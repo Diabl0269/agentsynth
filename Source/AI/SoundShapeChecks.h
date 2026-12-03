@@ -23,6 +23,10 @@ ShapeCheck checkPluck(const juce::var& response);
  * Filter's cutoff. */
 ShapeCheck checkFilterEnvelope(const juce::var& response, const juce::var& existingPatch = {});
 
+/** "make the bass wobble" on a patch that already has the sound: the response adds no track and an LFO modulates the
+ * cutoff of a Filter that is already in `existingPatch`. */
+ShapeCheck checkWobbleExisting(const juce::var& response, const juce::var& existingPatch);
+
 /** checkFilterEnvelope plus: the Filter is the 24 dB low-pass with resonance >= 60% of its range and the envelope's
  * sustain <= 0.3. */
 ShapeCheck checkAcid(const juce::var& response, const juce::var& existingPatch = {});

@@ -482,6 +482,34 @@ ShapeCheck checkFilterEnvelope(const juce::var& response, const juce::var& exist
     return {true, "an envelope modulates a Filter's cutoff"};
 }
 
+ShapeCheck checkWobbleExisting(const juce::var& response, const juce::var& existingPatch) {
+    if (auto* ops = response.getProperty("timelineOps", {}).getArray())
+        for (const auto& op : *ops) {
+            const auto kind = op.getProperty("op", {}).toString();
+            if (kind == "addInstrumentTrack" || kind == "addTrack")
+                return {false, "a track was added beside the one asked about"};
+        }
+    Nodes existing;
+    collectPatchNodes(existingPatch, existing);
+    std::set<juce::int64> lfos;
+    for (const auto& root : {existingPatch, response})
+        if (auto* nodes = root.getProperty("nodes", {}).getArray())
+            for (const auto& node : *nodes) {
+                juce::int64 id = 0;
+                if (node.getProperty("type", {}).toString() == "LFO" && readId(node.getProperty("id", {}), id))
+                    lfos.insert(id);
+            }
+    if (auto* modulations = response.getProperty("modulations", {}).getArray())
+        for (const auto& modulation : *modulations) {
+            juce::int64 source = 0, dest = 0;
+            if (readId(modulation.getProperty("source", {}), source) &&
+                readId(modulation.getProperty("dest", {}), dest) && lfos.count(source) > 0 &&
+                existing.filters.count(dest) > 0 && targetsCutoff(modulation))
+                return {true, "an LFO modulates the existing Filter's cutoff"};
+        }
+    return {false, "no LFO moves the cutoff of a Filter already in the patch"};
+}
+
 ShapeCheck checkAcid(const juce::var& response, const juce::var& existingPatch) {
     std::vector<CutoffModulation> found;
     if (const auto problem = findCutoffModulations(response, existingPatch, found); problem.isNotEmpty())
