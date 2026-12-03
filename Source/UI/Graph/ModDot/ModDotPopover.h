@@ -32,6 +32,8 @@ public:
     juce::AudioProcessorGraph::NodeID card() const noexcept { return card_; }
     int destChannel() const noexcept { return destChannel_; }
     juce::Component* anchor() const noexcept { return anchor_.getComponent(); }
+    /** Where focus goes when the panel closes, if not the anchor (the knob it was opened from by key or menu). */
+    void setReturnFocus(juce::Component& target) { returnFocus_ = &target; }
     /** Milliseconds since the panel was made. */
     juce::uint32 ageMs() const noexcept { return juce::Time::getMillisecondCounter() - createdMs_; }
     /** Highlight mode: every remove button drawn in the negative colour with a pulse, and "Choose a source to
@@ -89,12 +91,14 @@ private:
     bool focusIsInside() const;
     /** Moves keyboard focus into the panel when it is on screen and focus is not already in it. */
     void ensureFocusInside();
+    bool focusIsOnControl() const;
 
     GraphEditor& editor_;
     ModDotController& controller_;
     juce::AudioProcessorGraph::NodeID card_;
     int destChannel_;
     juce::Component::SafePointer<juce::Component> anchor_;
+    juce::Component::SafePointer<juce::Component> returnFocus_;
     KnobModTarget target_;
     ModDotSourcesPage sourcesPage_;
     ModDotAddSourcePage addPage_;

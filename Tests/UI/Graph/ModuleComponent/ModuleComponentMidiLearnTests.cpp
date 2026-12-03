@@ -122,9 +122,10 @@ TEST_F(ModuleComponentTest, RightClickFloatSliderShowsAutomateThenUnmappedMidiLe
 
     const auto menu = rightClickChild(card, *slider);
     const auto texts = menuItemTexts(menu);
-    ASSERT_GE(texts.size(), 2u);
-    EXPECT_EQ(texts[0], "Automate 'Cutoff'");
-    EXPECT_EQ(texts[1], "MIDI Learn 'Cutoff'...");
+    ASSERT_GE(texts.size(), 3u);
+    EXPECT_EQ(texts[0], "Modulate 'Cutoff'");
+    EXPECT_EQ(texts[1], "Automate 'Cutoff'");
+    EXPECT_EQ(texts[2], "MIDI Learn 'Cutoff'...");
 }
 
 TEST_F(ModuleComponentTest, NoMidiLearnItemsWhenTheHostNeverWiredTheCallback) {
@@ -139,8 +140,8 @@ TEST_F(ModuleComponentTest, NoMidiLearnItemsWhenTheHostNeverWiredTheCallback) {
 
     const auto menu = rightClickChild(card, *slider);
     const auto texts = menuItemTexts(menu);
-    ASSERT_FALSE(texts.empty());
-    EXPECT_EQ(texts.front(), "Automate 'Cutoff'");
+    ASSERT_GE(texts.size(), 2u);
+    EXPECT_EQ(texts[1], "Automate 'Cutoff'");
     for (const auto& text : texts)
         EXPECT_FALSE(text.contains("MIDI")) << "no MIDI Learn item without a host: " << text;
 }
