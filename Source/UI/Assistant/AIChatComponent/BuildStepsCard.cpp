@@ -14,7 +14,7 @@ using synth::ui::StepIconState;
 
 namespace {
 
-constexpr int kBarHeight = 5;
+constexpr int kCardBarHeight = 5;
 constexpr int kThumbRowHeight = ThumbButton::kSize;
 constexpr int kClockWidth = 44;
 constexpr int kNowIconSize = 34;
@@ -23,13 +23,13 @@ constexpr int kFeedbackRowHeight = 24;
 constexpr int kDetailsPanelHeight = 160;
 constexpr int kChipPad = 10;
 
-juce::String dot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
+juce::String cardDot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
-int wrapped(const juce::Font& font, const juce::String& text, int width) {
+int wrappedCardHeight(const juce::Font& font, const juce::String& text, int width) {
     return AIChatComponent::computeWrappedTextHeight(font, text, width);
 }
 
-void styleLabel(juce::Label& label, float size, bool bold) {
+void styleStepsLabel(juce::Label& label, float size, bool bold) {
     label.setFont(juce::Font(size, bold ? juce::Font::bold : juce::Font::plain));
     label.setBorderSize(juce::BorderSize<int>(0));
     label.setMinimumHorizontalScale(1.0f);
@@ -51,14 +51,14 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
 
     for (auto* l : {&titleLabel, &metaLabel, &headerLabel, &clockLabel, &nowLabel, &subLabel, &outcomeLabel})
         addAndMakeVisible(*l);
-    styleLabel(titleLabel, 15.0f, true);
-    styleLabel(metaLabel, 12.0f, false);
-    styleLabel(headerLabel, 12.0f, true);
-    styleLabel(clockLabel, 12.0f, false);
+    styleStepsLabel(titleLabel, 15.0f, true);
+    styleStepsLabel(metaLabel, 12.0f, false);
+    styleStepsLabel(headerLabel, 12.0f, true);
+    styleStepsLabel(clockLabel, 12.0f, false);
     clockLabel.setJustificationType(juce::Justification::topRight);
-    styleLabel(nowLabel, 14.0f, true);
-    styleLabel(subLabel, 12.0f, false);
-    styleLabel(outcomeLabel, 12.0f, false);
+    styleStepsLabel(nowLabel, 14.0f, true);
+    styleStepsLabel(subLabel, 12.0f, false);
+    styleStepsLabel(outcomeLabel, 12.0f, false);
     clockLabel.setAccessible(false);
     outcomeLabel.setVisible(false);
     titleLabel.setTitle("Song name");
@@ -67,6 +67,12 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     nowLabel.setTitle("Current step");
     subLabel.setTitle("Progress");
     addAndMakeVisible(nowIconView);
+    addChildComponent(playButton);
+    playButton.onClick = [this] {
+        if (actions.onPlay)
+            actions.onPlay();
+    };
+    addChildComponent(summary);
 
     stepsFold.setComponentID("songStepsFold");
     addAndMakeVisible(stepsFold);
@@ -171,7 +177,7 @@ juce::String BuildStepsCard::stateLine() const {
     const auto& m = session.model;
     const juce::String count = "step " + juce::String(m.currentNumber()) + " of " + juce::String(m.total());
     if (m.isFixing())
-        return "Checking the result and trying again" + dot() + count;
+        return "Checking the result and trying again" + cardDot() + count;
     return m.total() > 0 ? count : juce::String();
 }
 
@@ -186,7 +192,18 @@ void BuildStepsCard::refresh() {
 
     // The song's name first, then its tempo and key: the same two lines the plan card starts with.
     titleLabel.setText(plan.title.isNotEmpty() ? plan.title : juce::String("Your song"), juce::dontSendNotification);
-    metaLabel.setText(songsteps::planMetaText(plan), juce::dontSendNotification);
+    const bool built = phase == SongSession::Phase::built;
+    // A finished song says its genre and length; the build-time card keeps tempo, key and sections.
+    metaLabel.setText(built ? (plan.genre.isNotEmpty() ? plan.genre + cardDot() : juce::String()) + plan.durationText()
+                            : songsteps::planMetaText(plan),
+                      juce::dontSendNotification);
+    metaLabel.setTitle(built ? "Genre and length" : "Tempo, key and length");
+    playButton.setVisible(built);
+    summary.setVisible(built);
+    summary.setPlan(plan);
+    for (auto* l : {&headerLabel, &nowLabel, &subLabel, &clockLabel})
+        l->setVisible(!built);
+    nowIconView.setVisible(!built);
 
     if (building) {
         headerLabel.setText("Building your song", juce::dontSendNotification);
@@ -232,7 +249,7 @@ void BuildStepsCard::refresh() {
         icon.setColour(c.warning);
         icon.setState(StepIconState::still);
     }
-    titleLabel.setColour(juce::Label::textColourId, c.textPrimary);
+    titleLabel.setColour(juce::Label::textColourId, synth::ui::studioglow::nameColour(c, c.surface));
     metaLabel.setColour(juce::Label::textColourId, c.textMuted);
     nowLabel.setColour(juce::Label::textColourId, c.textPrimary);
     headerLabel.setColour(juce::Label::textColourId, c.textMuted);
@@ -256,6 +273,10 @@ void BuildStepsCard::refresh() {
         chip.setTitle(text);
     }
     styleFeedbackControls();
+    if (building)
+        nowPulse.start(vblank, synth::theme::themeOf(*this), [this] { repaint(nowRowBounds.expanded(8, 4)); });
+    else
+        nowPulse.stop();
     setElapsedMs(session.elapsedMs(juce::Time::getMillisecondCounter()));
 
     const float target = m.progress();
@@ -308,6 +329,9 @@ void BuildStepsCard::parentHierarchyChanged() {
     SongCardBase::parentHierarchyChanged();
     styleFeedbackControls();
 }
+
+// Label, icon and chip colours are set from the theme in refresh(), so a theme switch has to run it again.
+void BuildStepsCard::lookAndFeelChanged() { refresh(); }
 
 void BuildStepsCard::styleFeedbackControls() {
     const auto& c = colours();
@@ -390,42 +414,79 @@ float BuildStepsCard::heightReveal() const {
     return synth::ui::easeOutCubic(juce::jlimit(0.0f, 1.0f, openMs / kHeightMs));
 }
 
+// The finished song's top: Play, the name behind its green LED, "Genre, length", then the pills, the sections strip and
+// the track dots across the card. Returns the y the next row starts at.
+int BuildStepsCard::layoutBuiltHeader(int inner, bool apply) {
+    constexpr int kLedGutter = 16;
+    const int playSize = SongPlayButton::kSize;
+    const int nameX = playSize + kGap + kLedGutter;
+    const int nameW = inner - nameX;
+    int y = kPadding;
+    const int nameH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), nameW));
+    const int metaH = juce::jmax(16, wrappedCardHeight(metaLabel.getFont(), metaLabel.getText(), nameW));
+    const int block = nameH + 2 + metaH;
+    const int rowH = juce::jmax(playSize, block);
+    if (apply) {
+        playButton.setBounds(kPadding, y + (rowH - playSize) / 2, playSize, playSize);
+        const int textY = y + (rowH - block) / 2;
+        titleLabel.setBounds(kPadding + nameX, textY, nameW, nameH);
+        metaLabel.setBounds(kPadding + nameX, textY + nameH + 2, nameW, metaH);
+        ledBounds = {kPadding + playSize + kGap, textY + (18 - 8) / 2, 8, 8};
+    }
+    y += rowH + kGap;
+    const int summaryH = summary.heightFor(inner);
+    if (apply)
+        summary.setBounds(kPadding, y, inner, summaryH);
+    y += summaryH + kGap;
+    if (apply)
+        barBounds = {};
+    return y;
+}
+
 int BuildStepsCard::layoutFor(int width, bool apply) {
     const int inner = juce::jmax(60, width - kPadding * 2);
     int y = kPadding;
 
-    // The song's name first (with the clock at the right), then tempo and key.
-    const int titleW = inner - kClockWidth - kGap;
-    const int titleH = juce::jmax(18, wrapped(titleLabel.getFont(), titleLabel.getText(), titleW));
-    if (apply) {
-        titleLabel.setBounds(kPadding, y, titleW, titleH);
-        clockLabel.setBounds(kPadding + inner - kClockWidth, y, kClockWidth, 16);
+    if (isBuilt()) {
+        y = layoutBuiltHeader(inner, apply);
+    } else {
+        if (apply)
+            ledBounds = {};
+        // The song's name first (with the clock at the right), then tempo and key.
+        const int titleW = inner - kClockWidth - kGap;
+        const int titleH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), titleW));
+        if (apply) {
+            titleLabel.setBounds(kPadding, y, titleW, titleH);
+            clockLabel.setBounds(kPadding + inner - kClockWidth, y, kClockWidth, 16);
+        }
+        y += titleH + 2;
+        const int metaH = juce::jmax(16, wrappedCardHeight(metaLabel.getFont(), metaLabel.getText(), inner));
+        if (apply)
+            metaLabel.setBounds(kPadding, y, inner, metaH);
+        y += metaH + kGap;
+
+        if (apply)
+            headerLabel.setBounds(kPadding, y, inner, 16);
+        y += 16 + kGap;
+
+        const int textX = kNowIconSize + kGap;
+        const int textW = inner - textX;
+        const int nowH = wrappedCardHeight(nowLabel.getFont(), nowLabel.getText(), textW);
+        const int subH =
+            subLabel.getText().isEmpty() ? 0 : wrappedCardHeight(subLabel.getFont(), subLabel.getText(), textW);
+        const int nowBlock = juce::jmax(kNowIconSize, nowH + (subH > 0 ? subH + 2 : 0));
+        if (apply) {
+            nowRowBounds = {kPadding, y, inner, nowBlock};
+            nowIconView.setBounds(kPadding, y + (nowBlock - kNowIconSize) / 2, kNowIconSize, kNowIconSize);
+            nowLabel.setBounds(kPadding + textX, y + (nowBlock - nowH - (subH > 0 ? subH + 2 : 0)) / 2, textW, nowH);
+            subLabel.setBounds(kPadding + textX, nowLabel.getBottom() + 2, textW, subH);
+        }
+        y += nowBlock + kGap;
+
+        if (apply)
+            barBounds = {kPadding, y, inner, kCardBarHeight};
+        y += kCardBarHeight + kGap;
     }
-    y += titleH + 2;
-    const int metaH = juce::jmax(16, wrapped(metaLabel.getFont(), metaLabel.getText(), inner));
-    if (apply)
-        metaLabel.setBounds(kPadding, y, inner, metaH);
-    y += metaH + kGap;
-
-    if (apply)
-        headerLabel.setBounds(kPadding, y, inner, 16);
-    y += 16 + kGap;
-
-    const int textX = kNowIconSize + kGap;
-    const int textW = inner - textX;
-    const int nowH = wrapped(nowLabel.getFont(), nowLabel.getText(), textW);
-    const int subH = subLabel.getText().isEmpty() ? 0 : wrapped(subLabel.getFont(), subLabel.getText(), textW);
-    const int nowBlock = juce::jmax(kNowIconSize, nowH + (subH > 0 ? subH + 2 : 0));
-    if (apply) {
-        nowIconView.setBounds(kPadding, y + (nowBlock - kNowIconSize) / 2, kNowIconSize, kNowIconSize);
-        nowLabel.setBounds(kPadding + textX, y + (nowBlock - nowH - (subH > 0 ? subH + 2 : 0)) / 2, textW, nowH);
-        subLabel.setBounds(kPadding + textX, nowLabel.getBottom() + 2, textW, subH);
-    }
-    y += nowBlock + kGap;
-
-    if (apply)
-        barBounds = {kPadding, y, inner, kBarHeight};
-    y += kBarHeight + kGap;
 
     // Fold one: Steps. The box grows and fades with the fold's timeline.
     const bool hasSteps = !session.model.steps().empty();
@@ -487,8 +548,21 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
 
 void BuildStepsCard::paint(juce::Graphics& g) {
     SongCardBase::paint(g);
-    const auto& c = colours();
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto& c = theme.colors;
+    namespace glow = synth::ui::studioglow;
+    // The name's halo sits under the label's own text, in the colour the label draws.
+    glow::paintTextGlow(g, titleLabel.getText(), titleLabel.getBounds(), titleLabel.getFont(),
+                        juce::Justification::topLeft, glow::nameColour(c, c.surface), theme);
+    if (nameLedShown())
+        glow::paintLed(g, ledBounds.toFloat().getCentre(), 4.0f, c.success, 1.0f, theme);
+    if (nowPulse.isRunning()) {
+        g.setColour(c.accent.withAlpha(0.12f * nowPulse.level()));
+        g.fillRoundedRectangle(nowRowBounds.toFloat().expanded(6.0f, 3.0f), 8.0f);
+    }
     const auto bar = barBounds.toFloat();
+    if (bar.isEmpty())
+        return;
     g.setColour(c.border);
     g.fillRoundedRectangle(bar, bar.getHeight() / 2.0f);
     g.setColour(session.phase == SongSession::Phase::failed ? c.warning : c.accent);

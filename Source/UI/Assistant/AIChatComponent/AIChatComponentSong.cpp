@@ -1,5 +1,4 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
-#include "AI/AccountUsage.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "SpinnerDot.h"
@@ -153,11 +152,6 @@ int AIChatComponent::pendingSongPlanIndex() const {
     return -1;
 }
 
-void AIChatComponent::refreshUsesLeft(SongSession& session) const {
-    const auto usage = accountServicePtr != nullptr ? usageSummaryOf(accountServicePtr->getSnapshot()) : UsageSummary();
-    session.usage = {usage.known, usage.used, usage.limit};
-}
-
 void AIChatComponent::accountChanged() {
     if (accountServicePtr == nullptr)
         return;
@@ -168,15 +162,11 @@ void AIChatComponent::accountChanged() {
         auto& session = messages[i].song;
         if (!session || session->phase != SongSession::Phase::ready)
             continue;
-        const auto before = session->usage;
-        refreshUsesLeft(*session);
-        const bool clearError = authChanged && session->noticeIsError;
-        if (clearError) {
+        if (authChanged && session->noticeIsError) {
             session->notice = {};
             session->noticeIsError = false;
-        }
-        if (clearError || !(before == session->usage))
             refreshSongBubble(i);
+        }
     }
     if (authChanged && state == AccountState::SignedIn)
         resumeSongAfterSignIn();
@@ -279,7 +269,6 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
         old->notice = "Replaced by a newer plan.";
         old->fadeInPending = false;
     }
-    refreshUsesLeft(*session);
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().responseMs = elapsed;
     messages.back().song = session;

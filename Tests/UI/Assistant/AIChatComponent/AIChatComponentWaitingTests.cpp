@@ -5,6 +5,7 @@
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 #include "UI/Assistant/AIChatComponent/SpinnerDot.h"
+#include "UI/Assistant/AIChatComponent/ThinkingDots.h"
 
 namespace {
 juce::TextEditor* findInput(synth::AIChatComponent& chat) {
@@ -466,9 +467,10 @@ TEST(AIPaneBusySweep, ARequestInFlightShowsAPulsingDotBesideTheThinkingLine) {
             editor->setText("hello");
     chat.triggerSend();
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
-    auto* dot = dynamic_cast<SpinnerDot*>(chat.getWaitingSpinnerForTesting());
-    ASSERT_NE(dot, nullptr);
-    expectPulsingInPane(*dot, "waiting for an answer");
+    auto* dots = dynamic_cast<synth::ThinkingDots*>(chat.getWaitingSpinnerForTesting());
+    ASSERT_NE(dots, nullptr);
+    EXPECT_TRUE(dots->isVisible());
+    EXPECT_TRUE(dots->isPulsing()) << "waiting for an answer: the LED dots are pulsing, not a still picture";
 }
 
 TEST(AIPaneBusySweep, EveryTooltipInThePaneIsInPlainWords) {
