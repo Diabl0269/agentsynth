@@ -1,6 +1,7 @@
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 
 // Concern: the "Show info tooltips" row (docs/layout/animation.md#tooltips; Panels & Windows). Off hides the tooltips
 // that explain a control; helper tips keep showing. Nothing is pushed from here: every synth::ui::AppTooltipWindow
@@ -59,7 +60,8 @@ void PreferencesSettingsTab::layoutInfoTooltipsGroup(
         }
         showInfoTooltipsToggle.setBounds({0, y, contentWidth, 24});
         y += 24;
-        showInfoTooltipsHint.setBounds({24, y, contentWidth - 24, kHintHeight});
+        showInfoTooltipsHint.setBounds(
+            {synth::ui::kSwitchToggleTextX, y, contentWidth - synth::ui::kSwitchToggleTextX, kHintHeight});
         y += kHintHeight;
     }
     layoutToolbarLabelsGroup(y, contentWidth, visible || previousGroupWasVisible, groupMatches, setGroupVisible);

@@ -357,13 +357,16 @@ void AppLookAndFeel::paintToggleButton(juce::Graphics& g, juce::ToggleButton& bu
     // A disabled or dimmed toggle paints whole at reduced alpha; a dimmed one (still focusable) keeps
     // its focus ring at full strength, outside the layer.
     const bool dimmed = paintsDimmed(button);
+    const auto paintMark = (bool)button.getProperties()[synth::ui::kSwitchToggleProperty]
+                               ? &AppLookAndFeel::paintSwitchToggle
+                               : &AppLookAndFeel::paintTickToggle;
     if (dimmed)
         g.beginTransparencyLayer(kDisabledControlAlpha);
-    paintTickToggle(g, button, shouldDrawButtonAsHighlighted, keyboardFocused && !dimmed);
+    (this->*paintMark)(g, button, shouldDrawButtonAsHighlighted, keyboardFocused && !dimmed, false);
     if (dimmed) {
         g.endTransparencyLayer();
         if (keyboardFocused)
-            paintTickToggle(g, button, false, true, /*focusRingOnly*/ true);
+            (this->*paintMark)(g, button, false, true, /*focusRingOnly*/ true);
     }
 }
 

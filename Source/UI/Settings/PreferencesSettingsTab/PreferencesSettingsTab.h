@@ -10,6 +10,7 @@
 #include "UI/Layout/FoldAllButton.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -639,7 +640,7 @@ private:
     // shows snap guides while dragging), the same family as the two toggles above it, not an
     // appearance/theme setting. Persistence key ("alignmentGuidesEnabled") is unchanged.
     juce::ToggleButton showCurvesOnCablesToggle{"Show curves on cables"};
-    juce::ToggleButton alignmentGuideToggle{"Show Alignment Guides"};
+    juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
     // and read as a mode picker rather than the on/off it actually is. The per-module override
@@ -793,6 +794,12 @@ private:
             setWantsKeyboardFocus(false);
         }
         void paint(juce::Graphics& g) override { owner.paintContent(g); }
+        // Every on/off row is a switch, not a tick box (a tick means "selected" in a menu): marked as it is added.
+        void childrenChanged() override {
+            for (auto* child : getChildren())
+                if (dynamic_cast<juce::ToggleButton*>(child) != nullptr)
+                    child->getProperties().set(synth::ui::kSwitchToggleProperty, true);
+        }
         PreferencesSettingsTab& owner;
     };
 

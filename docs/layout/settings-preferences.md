@@ -27,8 +27,11 @@ the Settings window is.
   with the drop-down's own font plus the look-and-feel's text insets, `AppLookAndFeel::comboBoxWidthToFitItems`),
   so the filter field gets the rest. The Settings window cannot be dragged narrower than
   `SettingsWindow::kMinWidth`, where the field still shows its whole hint.
-- **Keyboard**: Tab reaches every control; Up / Down also walk them (clamped at the ends), Right / Left tick
-  or untick a focused check box, and Left / Right fold or unfold a focused section header in the All view.
+- **On/off rows are switches** (`AppLookAndFeel::kSwitchToggleProperty`, set on every toggle the moment it joins the
+  rows), the same pill and glide as the Cmd+K setting rows ([theming](theming.md#themed-widgets)). A tick box means
+  "selected", so no preference uses one. A caption under a switch row indents by `synth::ui::kSwitchToggleTextX`.
+- **Keyboard**: Tab reaches every control; Up / Down also walk them (clamped at the ends), Right / Left switch
+  a focused on/off row on or off, and Left / Right fold or unfold a focused section header in the All view.
   Down onto a drop-down, then Down again changes its selection (Tab moves on). The keys are fixed, not
   rebindable. → [`accessibility.md`](../development/accessibility.md#arrow-keys-in-lists-of-controls)
 - Typing in the filter searches **every** category (a row matches on its label, button text or tooltip)

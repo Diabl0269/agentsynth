@@ -5,6 +5,7 @@
 #include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Chrome/UsageStatsCardSlot.h"
 #include "UI/Layout/SearchPillField.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UI/Timeline/FollowPlayhead.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
@@ -438,11 +439,13 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             naturalScrollingToggle.setBounds({0, y, contentWidth, 24});
             y += 24;
             // Indented under the toggle it explains, so the hint reads as a caption.
-            naturalScrollingHint.setBounds({24, y, contentWidth - 24, kHintHeight});
+            naturalScrollingHint.setBounds(
+                {synth::ui::kSwitchToggleTextX, y, contentWidth - synth::ui::kSwitchToggleTextX, kHintHeight});
             y += kHintHeight + 10;
             zoomScrollUpZoomsInToggle.setBounds({0, y, contentWidth, 24});
             y += 24;
-            zoomScrollUpZoomsInHint.setBounds({24, y, contentWidth - 24, kHintHeight});
+            zoomScrollUpZoomsInHint.setBounds(
+                {synth::ui::kSwitchToggleTextX, y, contentWidth - synth::ui::kSwitchToggleTextX, kHintHeight});
             y += kHintHeight;
         }
         pendingDivider = pendingDivider || visible;
