@@ -1,0 +1,12 @@
+# The Sync swap on a saved project with macros: an ADSR inside an open macro flips to Tempo and back.
+pop_check: {off: "setup opens a project; the swap itself is filmed by fro2557-sync-swap-clean"}
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:ADSR 3 > Sync"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: macros-adsr-tempo}
+  - click: {id: "card:ADSR 3 > Sync"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: macros-adsr-time}
