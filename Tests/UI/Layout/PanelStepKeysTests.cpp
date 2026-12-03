@@ -46,7 +46,7 @@ TEST_F(AIChatComponentTest, UpAndDownStepThroughTheAIPanelControlsAndEscapeRetur
     for (auto* stop : synth::ui::focusableDescendants(chat))
         if (stop != editor)
             stops.push_back(stop);
-    for (const char* name : {"AI model", "History", "New Chat", "Send"}) {
+    for (const char* name : {"AI model", "History", "New chat", "Send"}) {
         bool found = false;
         for (auto* stop : stops)
             found = found || stop->getTitle() == name ||
