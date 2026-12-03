@@ -1,8 +1,10 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "ChatEmptyState.h"
+#include "FollowUpRow.h"
 #include "SpinnerDot.h"
 #include "StudioGlow.h"
 #include "ThinkingDots.h"
@@ -26,6 +28,7 @@ double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
     , appProperties(props) {
+    setUpFollowUps(); // first: every redraw and layout below places the row
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
     // finding a focus-wanting one (see the identical comment in ModuleLibraryComponent's ctor).
@@ -192,6 +195,15 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     attachPaneKeys();
 }
 
+bool AIChatComponent::useScriptedProviderForTesting(std::unique_ptr<AIProvider> provider) {
+    if (!AccountService::isTestAccountAllowed())
+        return false;
+    aiService.setProvider(std::move(provider));
+    signInStarter = [] {};
+    refreshModels();
+    return true;
+}
+
 synth::ui::PaneKeys& AIChatComponent::getPaneKeysForTest() noexcept { return *paneKeys_; }
 
 // Opens the Pro checkout (via urlOpener) with the signed-in account's email prefilled, so the Polar
@@ -230,6 +242,7 @@ AIChatComponent::~AIChatComponent() {
     // the app as well as in tests. Same two lines updateChatDisplay() opens with, in the same order:
     // the non-owning waitingStatusLabel pointer has to be dropped BEFORE the object behind it goes.
     dropWaitingRow();
+    messageList.removeChildComponent(followUps_.get()); // owned by followUps_, not the list
     messageList.deleteAllChildren();
 
 #ifndef NDEBUG
@@ -311,11 +324,22 @@ void AIChatComponent::timerCallback() {
     // Request has timed out.
     cancelRequest();
     recordFailure(activeTurn_, "The request timed out.");
-    messages.push_back(
-        {"assistant", "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.", ""});
-    messages.back().responseMs = elapsed;
+    takeRetriedNotice();
+    AIProvider::AIError error;
+    error.kind = AIProvider::AIErrorKind::Timeout;
+    if (auto notice = noticeFor(error)) {
+        notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
+        notice->resendText = lastRequestText_;
+        pushNotice(std::move(notice), elapsed);
+    } else {
+        messages.push_back({"assistant",
+                            "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.",
+                            ""});
+        messages.back().responseMs = elapsed;
+    }
     updateChatDisplay();
     inputField.grabKeyboardFocus();
+    focusNewestRetry();
 }
 
 void AIChatComponent::dropWaitingRow() {
@@ -420,6 +444,9 @@ void AIChatComponent::handleUserCancel() {
     }
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     cancelRequest();
+    for (auto& m : messages)
+        if (m.notice)
+            m.notice->busy = false;
     recordFailure(activeTurn_, "Cancelled.");
     messages.push_back({"assistant", "Cancelled.", ""});
     messages.back().responseMs = elapsed;

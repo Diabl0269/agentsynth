@@ -382,6 +382,7 @@ MainComponent::~MainComponent() {
     aiChatComponent.presetFolder = nullptr;
     aiChatComponent.onPresetSaved = nullptr;
     aiChatComponent.onSongBuilt = nullptr;
+    aiChatComponent.onLeaveFeedback = nullptr;
     aiChatComponent.currentProjectFile = nullptr;
     aiChatComponent.currentProjectName = nullptr;
     aiChatComponent.onPlaySong = nullptr;

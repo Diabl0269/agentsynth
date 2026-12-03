@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GlyphTextButton.h"
 #include "SongCardBase.h"
 #include "SongSession.h"
 #include "SoundPacks/SoundPackInstaller.h"
@@ -38,6 +39,9 @@ public:
 
     // Test hooks.
     juce::String buildButtonText() const;
+    juce::Button& buildButtonForTesting() { return buildButton; }
+    juce::String signInCostForTesting() const { return costLabel.isVisible() ? costLabel.getText() : juce::String(); }
+    juce::String noticeTextForTesting() const { return noticeLabel.getText(); }
     juce::String buildTooltipForTesting() { return buildButton.getTooltip(); }
     juce::Component* sectionSegment(int index) const;
     int sectionSegmentCount() const;
@@ -114,11 +118,11 @@ private:
     SongSession& session;
     Actions actions;
 
-    juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, specialLabel, noticeLabel;
+    juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, specialLabel, noticeLabel, costLabel;
     std::unique_ptr<Strip> strip;
     std::unique_ptr<Chips> chips;
     std::unique_ptr<Choice> lengthChoice, detailChoice;
-    juce::TextButton buildButton;
+    GlyphTextButton buildButton;
     synth::ui::StopButton cancelLink{"Cancel"};
     synth::ui::FoldSectionHeader detailsLink{"Details"};
     juce::Label detailsLabel;

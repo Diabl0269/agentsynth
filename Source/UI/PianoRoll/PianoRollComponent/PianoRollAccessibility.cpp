@@ -266,7 +266,7 @@ juce::String PianoRollComponent::headerTooltipText(HeaderButtonId which) const {
     case HeaderButtonId::Velocity:
         return velocityTooltipText();
     case HeaderButtonId::Humanize:
-        return juce::String::fromUTF8("Humanize velocities \xE2\x80\x94 adds a small random offset to the selected "
+        return juce::String::fromUTF8("Humanize velocities: adds a small random offset to the selected "
                                       "notes, or to every note when none is selected");
     case HeaderButtonId::None:
         break;

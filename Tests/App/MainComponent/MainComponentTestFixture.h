@@ -97,8 +97,10 @@ protected:
             // dir. Forced OFF here (not just reset to the app default) so every pre-existing test's
             // behavior is unaffected; AutosaveTests.cpp turns it back on explicitly per test.
             s->setValue("autosaveEnabled", "0");
-            s->removeValue("autosaveIntervalMinutes"); // default: 2
-            s->removeValue("autosaveBackupCount");     // default: 5
+            s->removeValue("autosaveIntervalMinutes");                 // default: 2
+            s->removeValue("autosaveBackupCount");                     // default: 5
+            s->removeValue(synth::kShowFollowUpSuggestionsSettingKey); // default: on
+            s->removeValue("aiFollowUpsHiddenChats");
             s->saveIfNeeded();
         }
     }

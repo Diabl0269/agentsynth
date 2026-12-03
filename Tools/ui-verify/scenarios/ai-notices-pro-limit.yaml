@@ -1,0 +1,36 @@
+# AI chat notices (docs/ai/chat-component.md, Notices): check 4: a Pro account at 500.
+#
+# `aiServer` stands in for the hosted service (no network); `accountUsage` sets the account.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the notice and its buttons"}
+save_project: ai notices pro-limit
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: quota}
+  - accountUsage: {state: pro, used: 500}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the bass darker"}
+  - glide: {name: notice-arrives, do: {key: {keys: return}}}
+  - expect: {id: chatNotice, showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: pro-limit}
+  - mark: {check: 4, name: themes-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: themes-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: themes-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: themes-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}

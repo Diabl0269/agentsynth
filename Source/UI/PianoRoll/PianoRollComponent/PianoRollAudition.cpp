@@ -247,7 +247,7 @@ juce::String PianoRollComponent::quantiseTooltipText() const {
     juce::String text = "Quantize note starts to the grid";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(" \xE2\x80\x94 the selected notes, or all notes when nothing is selected. "
+    text += juce::String::fromUTF8(": the selected notes, or all notes when nothing is selected. "
                                    "Works even while snap is off");
     return text;
 }
@@ -258,7 +258,7 @@ juce::String PianoRollComponent::quantiseLengthTooltipText() const {
     juce::String text = "Quantize note lengths to the grid";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(" \xE2\x80\x94 the selected notes, or all notes when nothing is selected. "
+    text += juce::String::fromUTF8(": the selected notes, or all notes when nothing is selected. "
                                    "Works even while snap is off");
     return text;
 }
@@ -270,7 +270,7 @@ juce::String PianoRollComponent::quantisePitchTooltipText() const {
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
     text += juce::String::fromUTF8(
-        " \xE2\x80\x94 the selected notes, or all notes when nothing is selected, "
+        ": the selected notes, or all notes when nothing is selected, "
         "move to the nearest note of the clip's key. Needs a key: the song key or the clip's own");
     return text;
 }
@@ -281,7 +281,7 @@ juce::String PianoRollComponent::scaleTooltipText() const {
     juce::String text = "Scale assist";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(" \xE2\x80\x94 pick a scale, or generate random notes");
+    text += juce::String::fromUTF8(": pick a scale, or generate random notes");
     return text;
 }
 
@@ -291,7 +291,7 @@ juce::String PianoRollComponent::scaleFilterTooltipText() const {
     juce::String text = "Show only scale notes";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(" \xE2\x80\x94 collapses the out-of-scale rows, and makes Up/Down step by scale "
+    text += juce::String::fromUTF8(": collapses the out-of-scale rows, and makes Up/Down step by scale "
                                    "degree. Needs a scale picked in Scale Assist");
     return text;
 }
