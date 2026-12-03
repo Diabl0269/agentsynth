@@ -59,6 +59,7 @@ enum class PatchValidationError {
     MixerPanLawNotAllowed,
     MixerViewNotAllowed,
     ViewNotAllowed,
+    KnowledgeNotAllowed,
 };
 
 /**

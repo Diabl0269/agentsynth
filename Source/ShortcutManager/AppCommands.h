@@ -26,6 +26,8 @@ enum CommandIDs {
     toggleModMatrix,
     toggleMinimap,
     toggleAiPanel,
+    // Switches the AI Knowledge notes on or off for the open song (the AI panel's "Use Knowledge" switch).
+    toggleKnowledge,
     autoArrange,
     // Group (smart: groups, or toggles already-grouped macros) / dissolve the selection's macro.
     groupSelection,

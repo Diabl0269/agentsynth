@@ -29,11 +29,13 @@ juce::Component* midiProbe(PreferencesSettingsTab& t) { return findToggleByText(
 juce::Component* pluginsProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "Unload plugins"); }
 juce::Component* privacyProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "usage statistics"); }
 juce::Component* aiProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "follow-up suggestions"); }
+juce::Component* knowledgeProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "Use my Knowledge"); }
 
 const CategoryProbe kProbes[] = {
     {Category::Graph, graphProbe},     {Category::Timeline, timelineProbe}, {Category::Files, filesProbe},
     {Category::Mixer, mixerProbe},     {Category::Panels, panelsProbe},     {Category::MidiRemote, midiProbe},
-    {Category::Plugins, pluginsProbe}, {Category::Privacy, privacyProbe},   {Category::AI, aiProbe}};
+    {Category::Plugins, pluginsProbe}, {Category::Privacy, privacyProbe},   {Category::AI, aiProbe},
+    {Category::Knowledge, knowledgeProbe}};
 } // namespace
 
 TEST_F(PreferencesSettingsTabTest, PickerListsEveryCategoryAndOpensOnTheRememberedOne) {
@@ -62,7 +64,8 @@ TEST_F(PreferencesSettingsTabTest, SelectedCategoryIsRememberedByNameAcrossTabs)
                  {Category::MidiRemote, "MidiRemote"},
                  {Category::Plugins, "Plugins"},
                  {Category::Privacy, "Privacy"},
-                 {Category::AI, "AI"}};
+                 {Category::AI, "AI"},
+                 {Category::Knowledge, "Knowledge"}};
     for (const auto& entry : names) {
         {
             PreferencesSettingsTab tab(appProperties);

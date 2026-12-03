@@ -471,6 +471,16 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildGeneralCommandRows()
              m.guardUnsavedChanges("New Patch", [&m] { m.newPatch(); });
              return true;
          }},
+        {AppCommands::toggleKnowledge,
+         "Toggle Knowledge for this song",
+         "Switch the AI Knowledge notes on or off for this song",
+         "View",
+         "toggleKnowledge",
+         {},
+         [](MainComponent& m) {
+             m.aiChatComponent.toggleKnowledgeForSong();
+             return true;
+         }},
     };
 }
 

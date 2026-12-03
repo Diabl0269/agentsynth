@@ -5,11 +5,11 @@
 # Never add a NEW header here -- relocate its comments beside their out-of-line definitions
 # instead. Adding a member with its own short one-line caller-facing contract in the header
 # (+1 comment, +1 code) never moves excess, so it never trips this ratchet.
-12 Source/AI/AIIntegrationService/AIIntegrationService.h
+11 Source/AI/AIIntegrationService/AIIntegrationService.h
 9 Source/AI/AIProvider.h
-86 Source/AI/AIStateMapper/AIStateMapper.h
+85 Source/AI/AIStateMapper/AIStateMapper.h
 30 Source/AI/PatchDiff.h
-10 Source/AI/RemoteProvider.h
+9 Source/AI/RemoteProvider.h
 86 Source/AppUndoManager.h
 57 Source/AudioEngine/AudioEngine.h
 45 Source/MacroSet.h
@@ -20,7 +20,7 @@
 27 Source/Plugin/Hosting/HostedPluginBackend.h
 36 Source/Plugin/Hosting/HostedPluginModule.h
 147 Source/Plugin/Hosting/PluginScanService.h
-56 Source/ProjectBundle.h
+54 Source/ProjectBundle.h
 54 Source/SnippetManager.h
 52 Source/Timeline/AssetManager.h
 102 Source/Timeline/AudioClipStreamer.h

@@ -896,7 +896,6 @@ if(APPLE)
     set_source_files_properties(../Source/Update/SparkleUpdateManager.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
     target_compile_options(Tests PRIVATE "-F${sparkle_SOURCE_DIR}")
     target_link_libraries(Tests PRIVATE "-F${sparkle_SOURCE_DIR}" "-framework Sparkle")
-
     # Tests is a plain executable (not a .app bundle), always run from the build tree, so — unlike
     # AgentSynth — there's no Contents/Frameworks to embed into; just point rpath straight at
     # Sparkle.framework's fetched location.
@@ -964,6 +963,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/ClickAuditTests.cmake) # the headless click 
 include(${CMAKE_CURRENT_SOURCE_DIR}/TimelineTests.cmake) # the timeline UI tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SongLayoutTests.cmake) # the song-layout expansion and sequencer repair tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/RecordingTests.cmake) # MIDI and audio recording, each track's input
+include(${CMAKE_CURRENT_SOURCE_DIR}/KnowledgeTests.cmake) # the AI Knowledge notes: store, request, project file, card
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutFoldTests.cmake) # the Keyboard Shortcuts fold motion tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/WelcomeScreenTests.cmake) # the Welcome screen and its Help build strip tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundPackRowGlideTests.cmake) # the Sound packs row glide tests

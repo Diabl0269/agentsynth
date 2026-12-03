@@ -230,6 +230,9 @@ std::vector<Case> makeCases() {
 
         {PatchValidationError::ViewNotAllowed, "patch carries a root 'view' key",
          [] { return juce::JSON::parse(R"({"nodes":[],"connections":[],"view":{"zoom":1,"panX":0,"panY":0}})"); }},
+
+        {PatchValidationError::KnowledgeNotAllowed, "patch carries a root 'knowledge' key",
+         [] { return juce::JSON::parse(R"({"nodes":[],"connections":[],"knowledge":{"songOn":false,"notes":[]}})"); }},
     };
 }
 

@@ -280,6 +280,13 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     // The project's song key, when it has one: "D Dorian (D E F G A B C)". Absent without a key.
     if (const auto key = songKeyContext(); key.isNotEmpty())
         body.getDynamicObject()->setProperty("songKey", key);
+    // The user's Knowledge notes (docs/ai/knowledge.md): up to 8 lines, omitted when there are none.
+    if (const auto lines = knowledgeLines(); !lines.isEmpty()) {
+        juce::Array<juce::var> list;
+        for (const auto& line : lines)
+            list.add(line);
+        body.getDynamicObject()->setProperty("tasteProfile", juce::var(list));
+    }
     // Pins the server prompt this build understands: version 2 teaches addInstrumentTrack's "envelope" and
     // "instrumentParams", 3 adds the whole-track rules, 4 the song layout the server expands into ordinary
     // clips, 5 the tempo and markers (setTempo and addMarker ops), 6 the Drum Kit track, 7 a sequencer's

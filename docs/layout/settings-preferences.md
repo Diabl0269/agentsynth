@@ -35,7 +35,7 @@ the Settings window is.
   and disables the drop-down until the filter is cleared. Esc clears it.
 - The tab opens on the category you last picked and remembers it across Settings windows and launches
   (user setting `preferencesCategory`, saved as the name "All", "Graph", "Timeline", "Files", "Mixer",
-  "Panels", "MidiRemote", "Plugins", "Privacy" or "AI"). With nothing saved, or a value that names none of them, it opens on All.
+  "Panels", "MidiRemote", "Plugins", "Privacy", "AI" or "Knowledge"). With nothing saved, or a value that names none of them, it opens on All.
 - **Tab keys**: Cmd+1..9 switches the Settings window's tabs, also from the filter field (Left / Right on the
   focused tab strip step through them). → [`shortcuts.md`](../control/shortcuts.md#switching-tabs)
 
@@ -50,6 +50,7 @@ the Settings window is.
 | Plugins | "Unload plugins while the Mac sleeps" (on by default, user setting `unloadPluginsDuringSleep`): each hosted plugin is saved and unloaded before sleep and reloaded on wake ([`plugin-layer.md`](../architecture/plugin-layer.md#when-a-plugin-takes-the-app-down)) |
 | Privacy | share anonymous usage statistics (off by default), a "What we collect" link, and while opted in "Your usage statistics ID" with a Copy ID button ([`usage-statistics.md`](../development/usage-statistics.md)) |
 | AI | "Show follow-up suggestions" (on by default, user setting `showFollowUpSuggestions`; [`chat-component.md`](../ai/chat-component.md#follow-ups)) |
+| Knowledge | "Use my Knowledge" (the AI Knowledge card's master switch, the same state), "Learn from my edits" (default on; only the switch exists), "Learned notes" with a Delete learned notes button, "Everything" with a Delete all Knowledge button (both ask first; Delete all offers Undo in a toast), and a footer saying what is read ([`knowledge.md`](../ai/knowledge.md#preferences--knowledge)) |
 
 ## How it is built
 
@@ -126,8 +127,14 @@ from the tail of `setupPatchSaveLocationControls()` and its layout is called fro
 The AI group (`PreferencesSettingsTabAI.cpp`) is the last category: `layoutContent` calls it after the mixer chain, and
 its control is built just before the category picker. The switch follows the settings file while the tab is open.
 
+The Knowledge group (`PreferencesSettingsTabKnowledge.cpp`) is the last category: its controls are built from the tail
+of `setupUsageStatsControls()` (just before the category picker, after the AI controls) and `layoutContent` lays it out
+right after the AI group. `SettingsWindow` gives the tab the app's `KnowledgeStore`
+(`setKnowledge`) and the app's undo (`setKnowledgeUndo`); the tab listens to the store, so the rows follow the card.
+Its two toggles are in the Cmd+K palette (`TabSetting` rows in `MainComponentCommandPalette.cpp`).
+
 The Privacy group (`PreferencesSettingsTabUsageStats.cpp`) is chained like the MIDI Remote one: its controls are built
-from the tail of `setupPluginSleepControls()` (which then builds the category picker) and its layout is called from
+from the tail of `setupPluginSleepControls()` and its layout is called from
 the tail of `layoutPluginSleepGroup`. The toggle is the one writer of `shareUsageStats`; it also creates or deletes the
 usage statistics id and queue file at once, so the id row is accurate even where no service is running. The id row (label
 and Copy ID) is never shown while sharing is off, whatever the filter says. "What we collect" opens the privacy page

@@ -1,0 +1,70 @@
+#include "AIChatComponentKnowledgeParts.h"
+#include "AIChatTitleBar.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
+
+namespace synth {
+
+// Concern: the Knowledge notes in the AI panel -- the button that opens the card, the per-song switch, and where the
+// request path reads the notes (docs/ai/knowledge.md).
+
+std::unique_ptr<AIChatComponent::KnowledgeParts> AIChatComponent::makeKnowledgeParts(AIChatComponent&) {
+    return std::make_unique<KnowledgeParts>();
+}
+
+KnowledgeStore& AIChatComponent::getKnowledgeStore() noexcept { return knowledge_->store; }
+
+bool AIChatComponent::isKnowledgeCardOpen() const { return knowledge_->slot.isOpen(); }
+
+void AIChatComponent::setKnowledgeSwitchTooltip(const juce::String& text) { knowledge_->songSwitch.setTooltip(text); }
+
+synth::ui::KnowledgeSwitch& AIChatComponent::getSongKnowledgeSwitchForTesting() { return knowledge_->songSwitch; }
+
+void AIChatComponent::setUpKnowledge() {
+    knowledge_->store.setGlobalFile(KnowledgeStore::defaultGlobalFile());
+    aiService.setKnowledgeSource([this] { return knowledge_->store.linesToSend(); });
+
+    addAndMakeVisible(knowledge_->songSwitch);
+    knowledge_->songSwitch.setLabel("Use Knowledge", synth::ui::KnowledgeSwitch::LabelSide::Right);
+    knowledge_->songSwitch.setTitle("Use Knowledge for this song");
+    knowledge_->songSwitch.setTooltip("Use Knowledge for this song");
+    knowledge_->songSwitch.setIsTabStop(true);
+    knowledge_->songSwitch.onClick = [this] { knowledge_->store.setSongOn(knowledge_->songSwitch.getToggleState()); };
+    knowledge_->songSwitch.setOn(knowledge_->store.songOn(), false);
+
+    knowledge_->listener = std::make_unique<KnowledgeParts::Listener>(*this);
+    knowledge_->store.addChangeListener(knowledge_->listener.get());
+}
+
+void AIChatComponent::syncSongKnowledgeSwitch(bool animate) {
+    knowledge_->songSwitch.setOn(knowledge_->store.songOn(), animate);
+}
+
+void AIChatComponent::toggleKnowledgeForSong() { knowledge_->store.setSongOn(!knowledge_->store.songOn()); }
+
+void AIChatComponent::showKnowledgeCard() {
+    synth::ui::PopoverOptions options;
+    options.trigger = &titleBar->knowledgeButton();
+    synth::ui::KnowledgeCard* raw = nullptr;
+    knowledge_->slot.open(
+        [this, &raw] {
+            auto card = std::make_unique<synth::ui::KnowledgeCard>(knowledge_->store);
+            raw = card.get();
+            return card;
+        },
+        titleBar->knowledgeButton().getScreenBounds(), this, options);
+    if (raw != nullptr) {
+        juce::Component::SafePointer<synth::ui::KnowledgeCard> safe(raw);
+        juce::MessageManager::callAsync([safe] {
+            if (safe != nullptr)
+                safe->focusFirstControl();
+        });
+    }
+}
+
+synth::ui::KnowledgeCard* AIChatComponent::getKnowledgeCardForTesting() const {
+    return dynamic_cast<synth::ui::KnowledgeCard*>(knowledge_->slot.content());
+}
+
+synth::ui::IconButton& AIChatComponent::getKnowledgeButtonForTesting() { return titleBar->knowledgeButton(); }
+
+} // namespace synth

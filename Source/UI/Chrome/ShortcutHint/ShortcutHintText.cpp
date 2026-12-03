@@ -17,7 +17,7 @@ juce::String keyName(const juce::KeyPress& key, bool macGlyphs) {
     if (code == juce::KeyPress::spaceKey)
         return "Space";
     if (code == juce::KeyPress::returnKey)
-        return "Return";
+        return macGlyphs ? juce::String(juce::CharPointer_UTF8("\xe2\x86\xb5")) : juce::String("Return");
     if (code == juce::KeyPress::escapeKey)
         return "Esc";
     if (code == juce::KeyPress::tabKey)

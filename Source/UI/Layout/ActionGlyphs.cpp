@@ -133,6 +133,52 @@ void paintWindowGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colo
     g.drawLine({frame.getX(), frame.getY() + 2.6f * unit, frame.getRight(), frame.getY() + 2.6f * unit}, thickness);
 }
 
+// A pencil: a slanted body ending in a point, with a short line under the tip.
+void paintPencilGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    juce::Path body;
+    body.startNewSubPath(at(8.4f, 1.6f));
+    body.lineTo(at(10.4f, 3.6f));
+    body.lineTo(at(4.4f, 9.6f));
+    body.lineTo(at(1.8f, 10.2f));
+    body.lineTo(at(2.4f, 7.6f));
+    body.closeSubPath();
+    g.setColour(ink);
+    g.strokePath(body, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.drawLine({at(7.0f, 3.0f), at(9.0f, 5.0f)}, thickness);
+}
+
+// A cross of two diagonals with rounded ends.
+void paintCrossGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    g.setColour(ink);
+    g.drawLine({at(2.8f, 2.8f), at(9.2f, 9.2f)}, thickness);
+    g.drawLine({at(9.2f, 2.8f), at(2.8f, 9.2f)}, thickness);
+}
+
+// A plus.
+void paintPlusGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    g.setColour(ink);
+    g.drawLine({at(6.0f, 2.2f), at(6.0f, 9.8f)}, thickness);
+    g.drawLine({at(2.2f, 6.0f), at(9.8f, 6.0f)}, thickness);
+}
+
 // The lit disc: a radial light from the top left (38% to 10% of `ink`), a 1 px rim at
 // 45%, and the glyph at 52% of the disc with a small soft shadow. At Flat it is a plain disc (one fill, no rim, no
 // shadow); at Rich the shared tile painter adds its drop shadow, ring and top highlight (IconTileDepth.h). The glyphs

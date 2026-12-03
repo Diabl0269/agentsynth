@@ -151,6 +151,9 @@ public:
         to call this, this class just sends whatever it's given (or nothing at all). */
     void setConversationId(const juce::String& id) override;
 
+    /** The next sendPrompt() (patch.generate) carries these lines as `tasteProfile`; empty adds no field. */
+    void setTasteProfile(const juce::StringArray& lines) override { pendingTasteProfile = lines; }
+
     void setTestMode(bool testMode) { isTestMode = testMode; }
 
     // Test-only accessor so a test can confirm which host a provider ended up constructed with
@@ -167,6 +170,7 @@ private:
     AuthRefresher authRefresher; // guarded by authLock
     mutable juce::CriticalSection authLock;
     juce::String conversationId;
+    juce::StringArray pendingTasteProfile; // message thread only; moved into the Request by sendPrompt()
     // A stable per-install identifier (Source/Auth/DeviceIdStore.h), sent as the X-Device-Id
     // header on every capability request whether or not authToken is set — used for an anonymous
     // free-trial tier when there's no bearer token, and as anti-abuse signal once there is one.
@@ -220,6 +224,8 @@ private:
         // comment for why a string crosses the thread boundary rather than a juce::var.
         juce::String capability;
         juce::String capabilityBodyJson;
+        // patch.generate only: the Knowledge lines of this one request (empty = no `tasteProfile` field).
+        juce::StringArray tasteProfile;
 
         // A service route outside /v1/capability/ ("/v1/song/plan"), with its final body in capabilityBodyJson. When
         // `onLine` is set the response is streamed: each line goes to it and the callback fires once at the end.

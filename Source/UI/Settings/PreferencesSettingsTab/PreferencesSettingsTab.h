@@ -17,7 +17,11 @@
 #include <optional>
 #include <vector>
 
+namespace synth {
+class KnowledgeStore;
+}
 namespace synth::ui {
+class ToastComponent;
 class SearchPillField;
 class UsageStatsCardSlot;
 class UsageStatsPromptComponent;
@@ -50,7 +54,7 @@ public:
     // one category (its rows), so a new row goes into the unit named for its category.
     // All is last in the enum (so the other ids stay put) but first in the drop-down; it is never a
     // layoutCategory, only a selection that shows every category under a collapsible header.
-    enum class Category { Graph, Timeline, Files, Mixer, Panels, MidiRemote, Plugins, Privacy, AI, All };
+    enum class Category { Graph, Timeline, Files, Mixer, Panels, MidiRemote, Plugins, Privacy, AI, Knowledge, All };
     static constexpr int kNumSections = 9; // every Category before All
     static juce::String categoryName(Category category);
     // The stable name a category is saved under (never the display text or the enum value).
@@ -221,6 +225,21 @@ public:
     // The same one-time question the Welcome screen asks, pinned above the category picker while it is unanswered
     // (standalone only: the owner allows it, a plugin never does). Answering it or the toggle answers both.
     void setUsageStatsCardAllowed(bool allowed);
+
+    // The Knowledge category (...Knowledge.cpp): the store whose switches and counts the rows show (null = the rows are
+    // inert), what the toast's Undo calls (the app's undo), and how a delete asks first (a test replaces the dialog).
+    using KnowledgeConfirmFn = std::function<void(const juce::String& title, const juce::String& message,
+                                                  const juce::String& confirmLabel, std::function<void()> onConfirm)>;
+    void setKnowledge(synth::KnowledgeStore* store);
+    void setKnowledgeUndo(std::function<void()> undo) { knowledgeUndo_ = std::move(undo); }
+    void setKnowledgeConfirmerForTest(KnowledgeConfirmFn confirmer) { knowledgeConfirmer_ = std::move(confirmer); }
+    juce::ToggleButton& knowledgeUseToggleForTest() { return knowledgeUseToggle; }
+    juce::ToggleButton& knowledgeLearnToggleForTest() { return knowledgeLearnToggle; }
+    juce::TextButton& knowledgeDeleteLearnedButtonForTest() { return knowledgeDeleteLearnedButton; }
+    juce::TextButton& knowledgeDeleteAllButtonForTest() { return knowledgeDeleteAllButton; }
+    juce::Label& knowledgeLearnedHintForTest() { return knowledgeLearnedHint; }
+    juce::Label& knowledgeAllHintForTest() { return knowledgeAllHint; }
+    synth::ui::ToastComponent& knowledgeToastForTest();
     bool isUsageStatsCardShown() const;
     synth::ui::UsageStatsPromptComponent& getUsageStatsCardForTest();
     int getUsageStatsCardSlotHeightForTest() const;
@@ -440,6 +459,12 @@ private:
     void setupUsageStatsControls(); // chained from setupPatchSaveLocationControls(); the constructor is baselined
     void layoutUsageStatsGroup(int& y, int contentWidth, bool previousGroupWasVisible, const GroupMatchFn& groupMatches,
                                const SetVisibleFn& setGroupVisible);
+    // The Knowledge category (...Knowledge.cpp), chained after the Privacy group the same way.
+    void setupKnowledgeControls();
+    void layoutKnowledgeGroup(int& y, int contentWidth, bool previousGroupWasVisible, const GroupMatchFn& groupMatches,
+                              const SetVisibleFn& setGroupVisible);
+    void syncKnowledgeFromStore();
+    void askKnowledgeDelete(bool everything);
     // The patch-save-location row: constructs its controls (chained from setupMidiRemoteControls(),
     // the constructor is baselined), refreshes the hint for the current mode, and lays it out.
     void setupPatchSaveLocationControls();
@@ -776,6 +801,23 @@ private:
     // The usage statistics question above the picker; its slot is the first thing resized() takes under the title.
     std::unique_ptr<synth::ui::UsageStatsCardSlot> usageStatsSlot_;
     bool usageStatsCardAllowed_ = false;
+
+    // Knowledge category.
+    synth::KnowledgeStore* knowledge_ = nullptr;
+    std::function<void()> knowledgeUndo_;
+    KnowledgeConfirmFn knowledgeConfirmer_;
+    juce::ToggleButton knowledgeUseToggle{"Use my Knowledge"};
+    juce::Label knowledgeUseHint;
+    juce::ToggleButton knowledgeLearnToggle{"Learn from my edits"};
+    juce::Label knowledgeLearnHint;
+    juce::Label knowledgeLearnedLabel;
+    juce::Label knowledgeLearnedHint;
+    juce::TextButton knowledgeDeleteLearnedButton{"Delete learned notes"};
+    juce::Label knowledgeAllLabel;
+    juce::Label knowledgeAllHint;
+    juce::TextButton knowledgeDeleteAllButton{"Delete all Knowledge"};
+    juce::Label knowledgeFooter;
+    std::unique_ptr<synth::ui::ToastComponent> knowledgeToast_;
 
     // One fade per group, made on the group's first layout (which lands at once: what was there from the start does
     // not fade). The key is the group's first component. `laidOutGroups_` is the groups the last pass walked, in
