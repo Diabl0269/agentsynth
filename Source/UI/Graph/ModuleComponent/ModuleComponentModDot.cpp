@@ -1,7 +1,9 @@
 // ModuleComponentModDot.cpp -- a card's side of the mod dot (docs/modules/modulation.md#drag-to-knob-modulation):
 // the press claim that routes the dot's mouse events to the canvas' ModDotController, and the transparent
 // Tab-stop button each modulated knob or fader gets, centred on the dot (docs/layout/module-card.md#modulation-dot),
-// and the Drum Kit's pad knobs as cable targets (a cable on one binds to the picked pad through a ModSlotHost slot).
+// the Drum Kit's pad knobs as cable targets (a cable on one binds to the picked pad through a ModSlotHost slot), and
+// opening the dot's panel from the control itself: Return, "Modulate '<Name>'" and Shift+F10
+// (docs/modules/modulation.md#the-mod-dot-menu).
 
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
@@ -10,9 +12,12 @@
 #include "Modules/ModSlotHost.h"
 #include "Modules/ModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
+#include "UI/Graph/ModDot/ModDotPopover.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include <set>
 
@@ -193,4 +198,110 @@ std::optional<ModuleComponent::Port> ModuleComponent::padSlotPortForPoint(juce::
                     /*isMidi*/ false};
     }
     return std::nullopt;
+}
+
+// ---- The modulation menu from the control itself ----
+
+namespace {
+// The key that steps into the selected card opens a focused knob's menu: Return goes one level in, either way.
+constexpr const char* kStepInAction = "canvasEnterCard";
+} // namespace
+
+// The knob, fader or morph map slider `component` is (or, for a mod dot's Tab stop, belongs to), with the parameter
+// it drives and the CV channel that modulates it (-1 when nothing can). Hosted and Drum Kit pad knobs have a channel
+// only once a cable claimed their slot.
+ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* component) {
+    if (auto* dot = dynamic_cast<synth::ui::ModDotButton*>(component))
+        component = dot->getKnob();
+    if (component == nullptr || !isParentOf(component))
+        return {};
+    if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && morphCard_ != nullptr)
+        for (const auto& target : mb->getModulationTargets())
+            if (morphCard_->stripControlFor(target.channelIndex) == component)
+                return {component, const_cast<juce::RangedAudioParameter*>(mb->parameterForModTarget(target)),
+                        target.channelIndex};
+    auto* slider = dynamic_cast<juce::Slider*>(component);
+    if (slider == nullptr)
+        return {};
+    const int index = sliders.indexOf(slider);
+    auto* param = index >= 0 ? sliderParams[index] : nullptr;
+    return {slider, param, destChannelForKnob(param, *slider)};
+}
+
+void ModuleComponent::openModMenu(const ModControl& target) {
+    if (target.control == nullptr || target.channel < 0)
+        return;
+    auto* dot = getModDotButton(target.channel);
+    auto& controller = owner.getModDot();
+    // Beside the dot as a click on it opens it; a knob with no source yet has no dot, so beside the knob itself.
+    controller.openPopover(nodeId, target.channel,
+                           dot != nullptr ? static_cast<juce::Component&>(*dot) : *target.control);
+    if (auto* panel = controller.getPopover())
+        panel->setReturnFocus(*target.control); // Esc goes back to where the keyboard was
+}
+
+bool ModuleComponent::openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused) {
+    const auto* shortcuts = owner.getCardKeyboard().getShortcutManager();
+    const bool matches = shortcuts != nullptr
+                             ? ShortcutManager::keyPressMatches(shortcuts->getBinding(kStepInAction), key) &&
+                                   shortcuts->getBinding(kStepInAction).isValid()
+                             : key == juce::KeyPress(juce::KeyPress::returnKey);
+    // A mod dot answers its own Return; a part of a control (a value box being typed in) is not the control.
+    if (!matches || dynamic_cast<synth::ui::ModDotButton*>(&focused) != nullptr)
+        return false;
+    const auto target = modControlFor(&focused);
+    if (target.channel < 0)
+        return false;
+    openModMenu(target);
+    return true;
+}
+
+void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name) {
+    if (target.control == nullptr || target.channel < 0)
+        return;
+    juce::PopupMenu::Item item("Modulate '" + name + "'");
+    item.itemID = kModulateItemId;
+    if (const auto* shortcuts = owner.getCardKeyboard().getShortcutManager())
+        if (const auto key = shortcuts->getBinding(kStepInAction); key.isValid())
+            item.shortcutKeyDescription = key.getTextDescriptionWithIcons();
+    juce::Component::SafePointer<ModuleComponent> safeThis(this);
+    juce::Component::SafePointer<juce::Component> control(target.control);
+    item.action = [safeThis, control] {
+        if (safeThis != nullptr && control != nullptr)
+            safeThis->openModMenu(safeThis->modControlFor(control));
+    };
+    menu.addItem(std::move(item));
+}
+
+// The control a parameter's menu stands for: its morph map slider while the map shows (the hidden Morph knobs), else
+// its knob or fader.
+void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
+    const int channel = destChannelForBoundParam(param);
+    auto* control = channel >= 0 && morphCard_ != nullptr ? morphCard_->stripControlFor(channel) : nullptr;
+    if (control == nullptr)
+        control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
+    appendModulateItem(menu, ModControl{control, param, channel}, param->getName(100));
+}
+
+// Shift+F10 with a knob (or its dot) focused: that knob's right-click menu beside it, not the card's.
+bool ModuleComponent::showFocusedControlMenu() {
+    auto target = modControlFor(currentKeyboardFocus());
+    auto* slider = dynamic_cast<juce::Slider*>(target.control);
+    if (slider == nullptr)
+        return false;
+    const auto area = slider->getScreenBounds();
+    if (target.param != nullptr) {
+        showAutomateMenuForSlider(target.param, area);
+        return true;
+    }
+    const auto* entry = midiLearnableRegistry_.find(slider);
+    if (entry == nullptr || entry->param == nullptr)
+        return false;
+    menuAnchor_ = area;
+    if (sliders.contains(slider) && entry->hosted)
+        showHostedKnobMenu(entry->paramId, entry->param->getName(100));
+    else if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(entry->param))
+        showMidiLearnOnlyMenu(ranged);
+    menuAnchor_.reset();
+    return true;
 }

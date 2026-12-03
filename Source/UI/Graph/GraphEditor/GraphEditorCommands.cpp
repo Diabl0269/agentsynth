@@ -261,6 +261,10 @@ bool GraphEditor::showContextMenuForKeyboardFocus() {
     if (modMatrix.hasKeyboardFocus(true))
         return false;
 
+    for (auto* card : getModuleComponents()) // a focused knob has its own menu
+        if (card->isVisible() && card->showFocusedControlMenu())
+            return true;
+
     if (selection.size() == 1) {
         const auto selectedId = selection.getSelected().front();
         for (auto* card : getModuleComponents()) {

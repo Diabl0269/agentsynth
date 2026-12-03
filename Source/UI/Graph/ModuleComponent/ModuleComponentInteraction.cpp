@@ -94,6 +94,7 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
     const juce::String paramId = param->paramID;
 
     juce::PopupMenu menu;
+    appendModulateItem(menu, param);
     menu.addItem("Automate '" + param->getName(100) + "'", [safeThis, nodeIdCopy, paramId] {
         if (safeThis == nullptr)
             return;
@@ -103,8 +104,7 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
     appendMidiLearnMenuItems(menu, param);
     synth::ui::cutoffsnap::appendMenuItems(menu, module, param, sliders[sliderParams.indexOf(param)]);
     synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), paramId);
-    // Through showContextMenuHook_ (not a direct showMenuAsync) so a test can capture the built menu headlessly, the
-    // same seam buildModuleContextMenu()/buildMacroPortContextMenu() use.
+    // Through showContextMenuHook_, not showMenuAsync, so a test can capture the built menu headlessly.
     menuAnchor_ = screenAnchor;
     showContextMenuHook_(menu);
     menuAnchor_.reset();
@@ -880,7 +880,7 @@ void ModuleComponent::showContextMenu(std::optional<juce::Rectangle<int>> screen
 
 void ModuleComponent::showRealContextMenu(juce::PopupMenu& menu) {
     const auto options = synth::ui::contextMenuOptions(menuAnchor_);
-    menu.showMenuAsync(options);
+    menu.showMenuAsync(menuAnchor_ ? options.withInitiallySelectedItem(kModulateItemId) : options);
 }
 
 void ModuleComponent::mouseUp(const juce::MouseEvent& e) {

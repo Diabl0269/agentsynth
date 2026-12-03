@@ -126,6 +126,9 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
 
+    if (openModMenuFromKey(key, *focused))
+        return true;
+
     const bool tab = key.getKeyCode() == juce::KeyPress::tabKey;
     const auto mods = key.getModifiers();
     if (!tab || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
