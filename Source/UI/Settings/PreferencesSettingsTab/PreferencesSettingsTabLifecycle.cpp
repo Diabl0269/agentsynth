@@ -450,6 +450,7 @@ void PreferencesSettingsTab::layoutContent(int contentWidth) {
     layoutAutosaveGroup(y, contentWidth, pendingDivider, groupMatches, setGroupVisible, beginGroup);
     // Mixer rows, then the chain they head (placement, panel-detach mode, MIDI Remote).
     layoutMixerGroups(y, contentWidth, pendingDivider, groupMatches, setGroupVisible, beginGroup);
+    layoutAiGroup(y, contentWidth, groupMatches, setGroupVisible); // the last category
     // Size the content host to whatever the visible groups consumed; the viewport scrolls it.
     // Width spans the full viewport so the dividers reach the edges; the scrollbar
     // gutter is already excluded from contentWidth.

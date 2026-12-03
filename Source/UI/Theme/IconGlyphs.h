@@ -43,6 +43,7 @@ enum class Glyph {
     Export, // an arrow leaving a tray: save a copy out of the app (not Detach, which opens a window)
     Send,   // a paper plane: send the message
     Person, // a head over shoulders: the account, signed in or out
+    Retry,  // a circle arrow: send the same request again
     // The brand marks of the welcome screen's social links, the same drawings as the website's.
     SocialDiscord,  // a chat bubble with two eyes
     SocialYouTube,  // a rounded screen with a play triangle

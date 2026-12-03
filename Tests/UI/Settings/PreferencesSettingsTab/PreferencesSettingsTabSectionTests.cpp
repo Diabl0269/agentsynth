@@ -8,8 +8,9 @@
 
 namespace {
 using Category = PreferencesSettingsTab::Category;
-constexpr Category kSections[] = {Category::Graph,  Category::Timeline,   Category::Files,   Category::Mixer,
-                                  Category::Panels, Category::MidiRemote, Category::Plugins, Category::Privacy};
+constexpr Category kSections[] = {Category::Graph,   Category::Timeline, Category::Files,
+                                  Category::Mixer,   Category::Panels,   Category::MidiRemote,
+                                  Category::Plugins, Category::Privacy,  Category::AI};
 
 juce::Component* mixerRow(PreferencesSettingsTab& t) {
     for (auto* child : descendantsOf(t))

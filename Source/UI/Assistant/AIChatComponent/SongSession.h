@@ -18,8 +18,10 @@ struct SongSession {
     int detailIndex = 1;         // 0 light, 1 full, 2 rich
     Phase phase = Phase::ready;
 
-    juce::String notice;        // one line under the buttons: the plan timed out, a re-plan failed
-    bool noticeIsError = false; // the notice is a failure: it goes when the account signs in or out
+    juce::String notice;           // one line under the buttons: the plan timed out, a re-plan failed
+    bool noticeIsError = false;    // the notice is a failure: it goes when the account signs in or out
+    bool needsSignIn = false;      // the account is signed out on a hosted provider: the card asks to sign in
+    bool waitingForSignIn = false; // Build was pressed while signed out: a sign-in builds this card
     songsteps::BuildModel model;
     bool listOpen = false;
     // The built song described in plain words (SongDetailsText), kept once the build is done; "Show details" reads it.
