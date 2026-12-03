@@ -5,7 +5,7 @@
 # What a user does: opens the saved project whose Cutoff lane holds a short, shallow first segment (15 px tall, rows 8
 # to 23) and a lane-sized last one (rows 68 to 123). On the last one, presses the middle of the line and drags a pixel
 # at a time up into the Hold, then down into the Jump; then on the short one, from its middle down into the Jump and
-# back up into the Hold. Every pixel the scenario asserts that the shape went further toward the step it is heading
+# back up into the Hold; last, the lane-sized one again into the Hold with Shift held (a tenth of a pixel per pixel). Every pixel the scenario asserts that the shape went further toward the step it is heading
 # for (bendTowardHold / bendTowardJump rises), the arrival included.
 record: true
 motion: true
@@ -195,3 +195,63 @@ steps:
   - mouseUp: {id: automationLaneEditor, x: 193, y: 8}
   - wait: {}
   - expect: {id: automationLaneState, firstBend: step, holdSegments: 2, dragging: false}
+  # Shift: the lane-sized segment again, plain to 3 px short of the start row, then with Shift held every pixel of
+  # pointer travel is a tenth of one: the line still moves on every event and becomes the Hold where it arrives
+  - mouseDown: {id: automationLaneEditor, x: 425, y: 96}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 88, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 80, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 71, captured: true}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-70, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 70, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-69, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 69, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-68, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 68, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-67, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 67, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-66, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 66, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-65, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 65, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-64, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 64, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-63, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 63, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-62, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 62, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-61, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 61, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-60, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 60, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-59, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 59, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-58, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 58, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-57, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 57, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-56, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 56, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - remember: {id: automationLaneState, field: bendTowardHold, as: before}
+  - glide: {name: shift-up-55, frames: 4, instant: "a tenth of a pixel of drawn travel: the line moves with it and stands still", crop: {x: 240, y: 460, w: 640, h: 170}, do: {mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 55, captured: true, mods: shift}}}
+  - expect: {id: automationLaneState, above: {bendTowardHold: {remembered: before}}}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 425, y: 54, captured: true, mods: shift}
+  - expect: {id: automationLaneState, dragging: true, bendShape: hold, bendBubble: Hold}
+  - mark: {check: 4, name: shift-hold-arrives}
+  - mouseUp: {id: automationLaneEditor, x: 425, y: 54, mods: shift}
+  - wait: {}
+  - expect: {id: automationLaneState, holdSegments: 3, dragging: false}
