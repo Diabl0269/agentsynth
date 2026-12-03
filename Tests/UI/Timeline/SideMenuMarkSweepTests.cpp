@@ -437,8 +437,13 @@ std::unique_ptr<juce::Button> make(Kind kind) {
     return b;
 }
 
-// The button painted with the notch in the theme's ink, or in a clear ink (everything but the notch).
-juce::Image paint(Kind kind, synth::theme::Theme theme, bool notch, bool lit, bool hover) {
+const juce::Button::ButtonState kStates[] = {juce::Button::buttonNormal, juce::Button::buttonOver,
+                                             juce::Button::buttonDown};
+
+// The button painted with the notch in the theme's ink, or in a clear ink (everything but the notch). `squash`
+// receives the press squash the chip was painted with.
+juce::Image paint(Kind kind, synth::theme::Theme theme, bool notch, bool lit, juce::Button::ButtonState state,
+                  juce::Point<float>* squash = nullptr) {
     if (!notch)
         theme.colors.menuNotch = juce::Colours::transparentBlack;
     synth::theme::AppLookAndFeel lf;
@@ -446,7 +451,9 @@ juce::Image paint(Kind kind, synth::theme::Theme theme, bool notch, bool lit, bo
     auto b = make(kind);
     b->setLookAndFeel(&lf);
     b->setToggleState(lit, juce::dontSendNotification);
-    b->setState(hover ? juce::Button::buttonOver : juce::Button::buttonNormal);
+    b->setState(state);
+    if (squash != nullptr && kind != Kind::Pen)
+        *squash = static_cast<synth::ui::ToolbarButton&>(*b).getChipSquash();
     auto img = paintOnBar(*b, theme.colors.bg0);
     b->setLookAndFeel(nullptr);
     return img;
@@ -456,74 +463,104 @@ juce::Image paint(Kind kind, synth::theme::Theme theme, bool notch, bool lit, bo
 
 using notchborder::distanceOutside;
 using notchborder::Kind;
+using notchborder::kStates;
 using notchborder::make;
 using notchborder::paint;
 using notchborder::paintOnBar;
 
 // Bug kind painted-ignores-own-shape: a notch never paints on or past the button's border (the Draw pen's outline, a
-// Rich chip's ring), and a captioned inline button's hover backdrop is exactly as tall as its icon square.
+// Rich chip's ring), and a captioned inline button's backdrop is exactly as tall as its icon square.
 TEST(SideMenuNotchBorder, TheNotchStaysInsideTheBorderOfEveryNotchedButton) {
     for (auto theme : synth::theme::builtInThemes())
         for (const auto depth : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich})
             for (const auto kind : {Kind::Pen, Kind::Sizing, Kind::Snap})
-                for (const bool hover : {false, true}) {
-                    theme.treatment.depth = depth;
-                    // A Soft or Flat chip has no border.
-                    if (kind != Kind::Pen && depth != synth::theme::DepthLevel::Rich)
-                        continue;
-                    juce::Rectangle<float> inner;
-                    float radius = 0.0f;
-                    {
-                        auto b = make(kind);
-                        if (kind == Kind::Pen) {
-                            inner = b->getLocalBounds().toFloat().reduced(1.0f);
-                            radius = theme.metrics.pillRadius - 0.5f;
-                        } else {
-                            auto& toolbar = static_cast<synth::ui::ToolbarButton&>(*b);
-                            inner = synth::theme::toolbarChipBounds(toolbar).reduced(1.0f);
-                            radius = synth::ui::toolbarChipSpec(toolbar.getLayout()).chipRadius - 1.0f;
+                for (const bool lit : {false, true})
+                    for (const auto state : kStates) {
+                        theme.treatment.depth = depth;
+                        // A Soft or Flat chip has no border.
+                        if (kind != Kind::Pen && depth != synth::theme::DepthLevel::Rich)
+                            continue;
+                        juce::Point<float> squash{1.0f, 1.0f};
+                        const auto with = paint(kind, theme, true, lit, state, &squash);
+                        const auto without = paint(kind, theme, false, lit, state);
+                        juce::Rectangle<float> inner;
+                        float radius = 0.0f;
+                        {
+                            auto b = make(kind);
+                            if (kind == Kind::Pen) {
+                                inner = b->getLocalBounds().toFloat().reduced(1.0f);
+                                radius = theme.metrics.pillRadius - 0.5f;
+                            } else {
+                                auto& toolbar = static_cast<synth::ui::ToolbarButton&>(*b);
+                                const auto chip = synth::theme::toolbarChipBounds(toolbar);
+                                inner = chip.reduced(1.0f).transformedBy(juce::AffineTransform::scale(
+                                    squash.x, squash.y, chip.getCentreX(), chip.getCentreY()));
+                                radius = synth::ui::toolbarChipSpec(toolbar.getLayout()).chipRadius - 1.0f;
+                            }
                         }
+                        int inside = 0, outside = 0;
+                        for (int y = 0; y < with.getHeight(); ++y)
+                            for (int x = 0; x < with.getWidth(); ++x) {
+                                if (with.getPixelAt(x, y) == without.getPixelAt(x, y))
+                                    continue;
+                                const float d = distanceOutside({(float)x + 0.5f, (float)y + 0.5f}, inner, radius);
+                                (d < 0.8f ? inside : outside) += 1;
+                            }
+                        const auto what = theme.name + " kind " + juce::String((int)kind) +
+                                          (depth == synth::theme::DepthLevel::Rich ? " rich" : " soft") +
+                                          (lit ? " lit" : " unlit") + " state " + juce::String((int)state);
+                        EXPECT_GT(inside, 20) << what << ": no notch painted";
+                        EXPECT_EQ(outside, 0) << what << ": the notch paints over or past the border";
                     }
-                    const auto with = paint(kind, theme, true, false, hover);
-                    const auto without = paint(kind, theme, false, false, hover);
-                    int inside = 0, outside = 0;
-                    for (int y = 0; y < with.getHeight(); ++y)
-                        for (int x = 0; x < with.getWidth(); ++x) {
-                            if (with.getPixelAt(x, y) == without.getPixelAt(x, y))
-                                continue;
-                            const float d = distanceOutside({(float)x + 0.5f, (float)y + 0.5f}, inner, radius);
-                            (d < 0.8f ? inside : outside) += 1;
-                        }
-                    const auto what = theme.name + " kind " + juce::String((int)kind) + (hover ? " hover" : " rest");
-                    EXPECT_GT(inside, 20) << what << ": no notch painted";
-                    EXPECT_EQ(outside, 0) << what << ": the notch paints over or past the border";
-                }
 }
 
-TEST(SideMenuNotchBorder, ACaptionedInlineButtonsHoverBackdropIsExactlyAsTallAsItsIconSquare) {
-    for (const auto& theme : synth::theme::builtInThemes()) {
-        synth::theme::AppLookAndFeel lf;
-        lf.applyTheme(theme);
-        synth::ui::ClipSizingButton sizing;
-        sizing.setLookAndFeel(&lf);
-        sizing.setSize(sizing.getFixedWidth(), 30);
-        sizing.setVisible(true);
-        const auto chip = synth::theme::toolbarChipBounds(sizing);
-        const auto rest = paintOnBar(sizing, theme.colors.bg0);
-        sizing.setState(juce::Button::buttonOver);
-        EXPECT_EQ(synth::theme::toolbarChipBounds(sizing), chip) << theme.name;
-        const auto hovered = paintOnBar(sizing, theme.colors.bg0);
-        const int x = (int)chip.getRight() + 2; // between the square and the caption
-        int top = -1, bottom = -1;
-        for (int y = 0; y < hovered.getHeight(); ++y)
-            if (rest.getPixelAt(x, y) != hovered.getPixelAt(x, y)) {
-                top = top < 0 ? y : top;
-                bottom = y + 1;
-            }
-        EXPECT_EQ(top, (int)std::floor(chip.getY())) << theme.name;
-        EXPECT_EQ(bottom, (int)std::ceil(chip.getBottom())) << theme.name;
-        sizing.setLookAndFeel(nullptr);
-    }
+// Every captioned inline button's hover, pressed and lit backdrop (the notched Sizing chip and a plain one) spans
+// exactly its icon square's rows, and the square stays put.
+TEST(SideMenuNotchBorder, ACaptionedInlineButtonsBackdropIsExactlyAsTallAsItsIconSquare) {
+    const auto makeSizingChip = []() -> std::unique_ptr<synth::ui::ToolbarButton> {
+        return std::make_unique<synth::ui::ClipSizingButton>();
+    };
+    const auto makeCaptioned = []() -> std::unique_ptr<synth::ui::ToolbarButton> {
+        auto b = std::make_unique<synth::ui::ToolbarButton>("captioned");
+        b->setLayout(synth::ui::ToolbarButtonLayout::Inline);
+        b->setButtonText("Add");
+        return b;
+    };
+    std::unique_ptr<synth::ui::ToolbarButton> (*const makers[])() = {makeSizingChip, makeCaptioned};
+    for (auto theme : synth::theme::builtInThemes())
+        for (const auto depth : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich})
+            for (const auto maker : makers)
+                for (const bool lit : {false, true})
+                    for (const auto state : kStates) {
+                        if (!lit && state == juce::Button::buttonNormal)
+                            continue; // no backdrop at rest
+                        theme.treatment.depth = depth;
+                        synth::theme::AppLookAndFeel lf;
+                        lf.applyTheme(theme);
+                        auto b = maker();
+                        b->setLookAndFeel(&lf);
+                        b->setSize(b->getPreferredWidth(), 30);
+                        b->setVisible(true);
+                        const auto chip = synth::theme::toolbarChipBounds(*b);
+                        const auto rest = paintOnBar(*b, theme.colors.bg0);
+                        b->setToggleState(lit, juce::dontSendNotification);
+                        b->setState(state);
+                        const auto what = theme.name + " " + b->getName() +
+                                          (depth == synth::theme::DepthLevel::Rich ? " rich" : " soft") +
+                                          (lit ? " lit" : " unlit") + " state " + juce::String((int)state);
+                        EXPECT_EQ(synth::theme::toolbarChipBounds(*b), chip) << what;
+                        const auto painted = paintOnBar(*b, theme.colors.bg0);
+                        const int x = (int)chip.getRight() + 2; // between the square and the caption
+                        int top = -1, bottom = -1;
+                        for (int y = 0; y < painted.getHeight(); ++y)
+                            if (rest.getPixelAt(x, y) != painted.getPixelAt(x, y)) {
+                                top = top < 0 ? y : top;
+                                bottom = y + 1;
+                            }
+                        EXPECT_EQ(top, (int)std::floor(chip.getY())) << what;
+                        EXPECT_EQ(bottom, (int)std::ceil(chip.getBottom())) << what;
+                        b->setLookAndFeel(nullptr);
+                    }
 }
 
 TEST(SideMenuNotchBorder, ACentredCaptionedButtonsHoverBackdropStandsInEquallyOnBothSides) {
