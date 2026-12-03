@@ -21,7 +21,9 @@ public:
     /** Runs on a worker thread and must touch no module: it reads the file and returns what installs the result. */
     using Decode = std::function<Install()>;
 
-    DeferredAssetLoads();
+    /** `poolShutdownWaitMs` is how long the destructor waits for a running decode (a test seam; a decode still
+     *  running afterwards finishes harmlessly and its result is dropped). */
+    explicit DeferredAssetLoads(int poolShutdownWaitMs = 4000);
     ~DeferredAssetLoads() override;
     DeferredAssetLoads(const DeferredAssetLoads&) = delete;
     DeferredAssetLoads& operator=(const DeferredAssetLoads&) = delete;
@@ -77,13 +79,21 @@ private:
     void handleAsyncUpdate() override;
     void installFinished();
 
+    // Everything a worker job touches, kept alive by the job itself so one that outlives this object is harmless.
+    struct Shared {
+        std::mutex mutex; // guards every member below
+        std::vector<Finished> finished;
+        std::vector<std::function<void()>> held;
+        bool holding = false;
+        bool alive = true;
+        DeferredAssetLoads* owner = nullptr;
+    };
+
+    std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
+    int poolShutdownWaitMs_;
     std::unique_ptr<juce::ThreadPool> pool_;
     std::vector<Item> items_;
     int generation_ = 0;
-    std::mutex mutex_; // guards finished_ and held_
-    std::vector<Finished> finished_;
-    std::vector<std::function<void()>> held_;
-    bool holding_ = false;
 };
 
 } // namespace synth

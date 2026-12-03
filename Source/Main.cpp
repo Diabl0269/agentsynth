@@ -148,9 +148,11 @@ public:
     }
 
     // Reached through JUCE_CATCH_UNHANDLED_EXCEPTIONS (CMakeLists.txt) when an exception escapes a posted message,
-    // a callAsync or the dispatch loop. Writes what() to the log and to <user data>/logs/unhandled-exceptions.log,
-    // then aborts exactly as an uncaught exception did before: carrying on could hide a corrupt document, and the
-    // run sentinel left behind lets the next launch say the last run ended unexpectedly.
+    // a callAsync or the dispatch loop. Writes what() and the throw-site stack (recorded by the interposing
+    // libAgentSynthThrowSite dylib, since this stack has already unwound) to the log and to
+    // <user data>/logs/unhandled-exceptions.log, then aborts exactly as an uncaught exception did before: carrying on
+    // could hide a corrupt document, and the run sentinel left behind lets the next launch say the last run ended
+    // unexpectedly.
     void unhandledException(const std::exception* e, const juce::String& sourceFile, int lineNumber) override {
         synth::recordUnhandledException(synth::unhandledExceptionLogFile(), e, sourceFile, lineNumber);
         std::abort();
