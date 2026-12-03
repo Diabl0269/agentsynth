@@ -73,8 +73,16 @@ AIChatTitleBar::AIChatTitleBar()
         if (onExport)
             onExport();
     };
+    addChildComponent(usage_); // the usage widget shows itself once the account says something
+    usage_.onLayoutChange = [this] { placeUsage(); };
     for (auto* button : std::initializer_list<synth::ui::IconButton*>{&newChat_, &history_, &export_})
         addAndMakeVisible(*button);
+    // Tab runs left to right: the widget, then the buttons. The traverser sorts by top edge, and the 24 px widget sits
+    // lower than the icon buttons, so the order is set outright rather than left to the positions.
+    usage_.setExplicitFocusOrder(1);
+    newChat_.setExplicitFocusOrder(2);
+    history_.setExplicitFocusOrder(3);
+    export_.setExplicitFocusOrder(4);
     refreshTooltips();
 }
 
@@ -164,6 +172,15 @@ void AIChatTitleBar::resized() {
     bar.removeFromLeft(kLogoNameGap);
     bar.removeFromRight(kLogoNameGap);
     usageSlot_ = bar;
+    placeUsage();
+}
+
+// The widget sits at the right end of its slot, next to New chat, as wide as it wants now (pie, pill, or between while
+// it cross-fades) and never wider than the slot.
+void AIChatTitleBar::placeUsage() {
+    const int width = juce::jmax(0, juce::jmin(usage_.preferredWidth(), usageSlot_.getWidth()));
+    usage_.setBounds(juce::Rectangle<int>(width, UsageWidget::kHeight)
+                         .withCentre({usageSlot_.getRight() - width / 2, getHeight() / 2}));
 }
 
 void AIChatTitleBar::paint(juce::Graphics& g) {
@@ -181,6 +198,8 @@ void AIChatTitleBar::paint(juce::Graphics& g) {
 
 bool AIChatTitleBar::moveFocusAcross(int direction) {
     std::vector<juce::Component*> stops;
+    if (usage_.isVisible())
+        stops.push_back(&usage_);
     for (auto* button : std::initializer_list<synth::ui::IconButton*>{&newChat_, &history_, &export_})
         if (button->isEnabled())
             stops.push_back(button);

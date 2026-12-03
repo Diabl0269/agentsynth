@@ -383,13 +383,13 @@ add_executable(Tests
     UI/Assistant/AIChatComponent/AIChatAccessibilityTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentExportTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentFoldTests.cpp
+    UI/Assistant/UsageWidgetTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentUpgradeTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentWaitingTests.cpp
     UI/Assistant/AIChatComponent/SongCardsTests.cpp
     UI/Assistant/AIChatComponent/SongPlanCardSoundsTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentSongTests.cpp
     UI/Assistant/EntitlementWatcherTests.cpp
-    UI/Assistant/PlanBadgeTests.cpp
     Modules/PolyMidiModuleTests.cpp
     AI/AIIntegrationService/AIIntegrationServiceProviderConfigTests.cpp
     AI/AIIntegrationService/AIIntegrationServiceHistoryTests.cpp

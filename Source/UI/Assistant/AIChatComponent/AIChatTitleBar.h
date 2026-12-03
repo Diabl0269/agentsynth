@@ -1,8 +1,9 @@
 #pragma once
 
 // AIChatTitleBar.h -- the AI panel's title bar: the Synthy mark and name on the left, three icon buttons on the
-// right (New chat, History, Export chat), and an empty slot between them where the usage widget goes. The panel
+// right (New chat, History, Export chat), and the usage widget between them, right-aligned in its slot. The panel
 // owns the bar and wires its three callbacks; the bar owns how it looks, its keys and its tooltips.
+#include "UI/Assistant/AIChatComponent/UsageWidget.h"
 #include "UI/Layout/IconButton.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -41,6 +42,9 @@ public:
     synth::ui::IconButton& historyButton() { return history_; }
     synth::ui::IconButton& exportButton() { return export_; }
 
+    /** The usage widget in the slot; the panel gives it the account's UsageSummary and opens its card or sign-in. */
+    UsageWidget& usageWidget() { return usage_; }
+
     /** The History button stays lit while its list is open. */
     void setHistoryLit(bool lit);
     bool isHistoryLit() const { return history_.getToggleState(); }
@@ -67,6 +71,7 @@ private:
     void refreshTooltips();
     juce::String keyText(const char* actionId) const;
     bool moveFocusAcross(int direction);
+    void placeUsage();
 
     // History opens a list, so it takes Return and a click only: Space stays the transport's key (the key standards
     // sweep allows no popup from Space), as for the mixer's colour dot.
@@ -78,6 +83,7 @@ private:
         }
     };
 
+    UsageWidget usage_;
     synth::ui::IconButton newChat_;
     ReturnOnlyIconButton history_;
     synth::ui::IconButton export_;

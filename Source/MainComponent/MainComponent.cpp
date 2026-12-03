@@ -384,6 +384,7 @@ MainComponent::~MainComponent() {
     aiChatComponent.onSongBuilt = nullptr;
     aiChatComponent.currentProjectFile = nullptr;
     aiChatComponent.currentProjectName = nullptr;
+    aiChatComponent.onPlaySong = nullptr;
     telemetry_.reset();
     aiService.removeListener(this);
     // Order matters: stop listening to the doc first (nothing may republish while we tear down),

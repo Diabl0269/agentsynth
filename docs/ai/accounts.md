@@ -109,7 +109,7 @@ after they asked not to be.
 remove itself; listeners run in registration order. Any number of subscribers may register.
 
 `AIChatComponent::setAccountService(AccountService*)` registers the chat's two listeners: the state
-listener calls `accountRow.refresh()` and `planBadge.refresh()`, the token listener calls
+listener calls `accountRow.refresh()` and `pushUsageToTitleBar()`, the token listener calls
 `aiService.setAuthToken(token)`. `AISettingsTab` registers its own state listener while the Settings
 window is open. `AccountRow` and `SignInDialog` never subscribe themselves.
 
@@ -141,8 +141,8 @@ no-op, which is why every `MainComponent`-constructing test runs at its normal s
 Settings > Account (`Source/UI/Settings/AccountSettingsTab`), next to the AI tab; it exists only when the
 window was given an `AccountService`. Signed out it shows one line and a Sign in button (the same
 `launchSignInDialog` the AI panel's row uses). Signed in it shows the email, the plan line
-(`PlanBadge::formatText`, "Pro · 458 of 500 left this month"), "Renews <date>" or, once the
-subscription is set to stop, "Ends <date>" (`PlanBadge::formatPeriodLine`, from the snapshot's
+(`planUsageText`, `Source/AI/AccountUsage.h`, "Pro · 458 of 500 left this month"), "Renews <date>" or, once the
+subscription is set to stop, "Ends <date>" (`planPeriodLine`, from the snapshot's
 `periodEndIso` / `cancelAtPeriodEnd`), Sign out, and:
 
 - **Manage subscription** (Pro) opens a popover (`AccountFlowPanel`, a call-out growing out of the button) with
@@ -230,16 +230,20 @@ instead of the flat error bubble every other kind gets:
   sign-in state, so a user who upgrades mid-session and immediately retries sees their new plan
   reflected without restarting the app.
 
-**`PlanBadge`** (`Source/UI/Assistant/PlanBadge.h/.cpp`) is a small usage indicator in the same
-bottom-chrome stack as `AccountRow` and the model picker, showing `"Free - 760 of 1000 left this month"`
-or `"Pro - 8,797 of 10,000 left this month"`. It follows `AccountRow`'s exact zero-height-when-absent
-contract (`setAccountService()`, `refresh()`, `getPreferredHeight()`): invisible and contributing
-nothing to layout until an `AccountService` is attached *and* has a known entitlement
-(`AccountSnapshot::entitlementKnown`).
+**The usage widget** (`UsageWidget`, `Source/UI/Assistant/AIChatComponent/UsageWidget.h/.cpp`) is the one place the pane shows
+the usage count, at the right end of the title bar's usage slot. Signed out it is a "Sign in" pill with a dashed empty
+ring (a click starts the sign-in); signed in with a known entitlement it is a 16 px pie, the used part in the accent
+(tooltip "7 of 30 uses used this month, 23 left"); at the limit (30/30 Free, 500/500 Pro) it is a full pie in the theme
+`error` colour. Signed in with the entitlement not yet fetched it stays hidden. Click or Return opens `UsageCard`
+(a popover growing out of the widget): "N of T uses left", "X used so far. <Plan> plan, refills on <date>." (the first of
+the month after the server's `usage.period_start`, held in `AccountSnapshot::usagePeriodStartIso`), what a song and a
+reply cost, and on Free a "Get Pro: 500 a month" link to the upgrade page. Space is left to the transport, so the
+widget takes Return and a click only. The pill cross-fades into the pie in 200 ms and the slice eases to its size
+(`synth::ui::motionMs`, 80 ms under Reduce Motion). `AIChatComponent::pushUsageToTitleBar()` gives it the summary on every
+account change, including the re-read after each reply or build. The plan card, the message list and the pane bottom show
+no usage count.
 
-Every surface that shows the usage count reads one model, `UsageSummary` (`Source/AI/UsageSummary.h`, built from a snapshot by `usageSummaryOf` in `Source/AI/AccountUsage.h`): always how many
-are left of the monthly limit. The badge, the Account tab and the song plan card's Build tooltip take their numbers and
-words from it, so they cannot disagree (the `UsageSurfaces` tests hold one snapshot to all three).
+Every surface that shows the usage count reads one model, `UsageSummary` (`Source/AI/UsageSummary.h`, built from a snapshot by `usageSummaryOf` in `Source/AI/AccountUsage.h`): the widget, its card and the Account tab take their numbers and words from it, so they cannot disagree (`AIChatComponentTest.EveryUsageSurfaceReadsTheSameModel` holds one snapshot to all of them and walks the pane for any second count).
 
 `entitlementKnown` is false until the first successful fetch, and a fetch failure is non-fatal — it
 mirrors how a failed `fetchMe()` leaves `email` empty rather than failing sign-in — so callers must

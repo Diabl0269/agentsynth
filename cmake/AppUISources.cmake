@@ -442,8 +442,6 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AccountRow.h
     Source/UI/Assistant/EntitlementWatcher.cpp
     Source/UI/Assistant/EntitlementWatcher.h
-    Source/UI/Assistant/PlanBadge.cpp
-    Source/UI/Assistant/PlanBadge.h
     Source/UI/Assistant/SignInDialog.cpp
     Source/UI/Assistant/SignInDialog.h
     Source/UI/Chrome/ConfirmDontAskDialog.cpp
