@@ -84,6 +84,9 @@ ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout);
 
 class ToolbarButton : public juce::DrawableButton {
 public:
+    /** A button with a side-menu notch paints it here: after the chip's fills and before its border and focus ring, so
+     *  both run unbroken over it. */
+    virtual void paintMarkUnderBorder(juce::Graphics&) const {}
     explicit ToolbarButton(const juce::String& name);
     ~ToolbarButton() override;
 
