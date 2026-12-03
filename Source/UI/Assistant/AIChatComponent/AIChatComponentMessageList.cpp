@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "BuildStepsCard.h"
 #include "SelectableChatText.h"
@@ -371,13 +372,9 @@ void AIChatComponent::resized() {
     // height for it.
     const int chromeWidth = b.getWidth();
 
-    // Top row: New Chat, History
-    auto topArea = b.removeFromTop(40);
-    newChatButton.setBounds(topArea.removeFromLeft(100));
-    topArea.removeFromLeft(kChromeGap);
-    historyButton.setBounds(topArea.removeFromLeft(80));
-    topArea.removeFromLeft(kChromeGap);
-    exportButton.setBounds(topArea.removeFromLeft(100));
+    // Title bar, then the gap that keeps the first message off it.
+    titleBar->setBounds(b.removeFromTop(AIChatTitleBar::kHeight));
+    b.removeFromTop(kChromeGap);
 
     // Account row: reserved directly above the model-picker row, inside the bottom chrome.
     // Zero height (and invisible) when no AccountService is attached, so every panel/test that
