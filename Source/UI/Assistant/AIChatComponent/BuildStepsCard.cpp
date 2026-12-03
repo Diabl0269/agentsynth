@@ -79,7 +79,7 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     addAndMakeVisible(box);
     addAndMakeVisible(cancelButton);
     cancelButton.setTitle("Cancel song build");
-    cancelButton.setTooltip("Stop building; the uses come back");
+    cancelButton.setTooltip("Stop building; the uses are not returned");
     cancelButton.onClick = [this] {
         if (actions.onCancel)
             actions.onCancel();
@@ -220,10 +220,14 @@ void BuildStepsCard::refresh() {
         nowLabel.setText(cancelled ? juce::String("You cancelled this build.") : session.failureText,
                          juce::dontSendNotification);
         const int units = session.reply.units;
-        subLabel.setText(m.wasRefunded() || cancelled
-                             ? "Your " + juce::String(units) + (units == 1 ? " use was" : " uses were") + " returned."
-                             : juce::String(),
-                         juce::dontSendNotification);
+        // Cancel keeps the build's uses spent (the server stops refunding when the app leaves), and the
+        // Cancel tooltip says so; a build that failed on the server's side still says its uses were returned.
+        juce::String useLine;
+        if (cancelled)
+            useLine = "This build used " + juce::String(units) + (units == 1 ? " use." : " uses.");
+        else if (m.wasRefunded())
+            useLine = "Your " + juce::String(units) + (units == 1 ? " use was" : " uses were") + " returned.";
+        subLabel.setText(useLine, juce::dontSendNotification);
         icon.setKind(songsteps::StepKind::fix);
         icon.setColour(c.warning);
         icon.setState(StepIconState::still);
