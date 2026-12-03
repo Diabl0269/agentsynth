@@ -5,6 +5,7 @@
 #include "UI/Layout/IconButton.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
 #include "UI/Timeline/TrackColour.h"
 
 namespace synth::theme {
@@ -75,6 +76,9 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     // "accent outline when focused, same border weight" convention rather than inventing a new
     // style, so every plain TextButton in the app shows focus. The focused ring is the shared one
     // (thicker on a light theme, where a 1 px accent line beside the grey border read as no ring).
+    if (auto* pen = dynamic_cast<const synth::ui::DrawPenButton*>(&button))
+        pen->paintMarkUnderBorder(g);
+
     g.setColour(c.border.withMultipliedAlpha(dim));
     g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, m.pillRadius);

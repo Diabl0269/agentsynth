@@ -127,10 +127,8 @@ void SnapModeButton::showMenu() {
 
 void SnapModeButton::clicked() { showMenu(); }
 
-void SnapModeButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
-    ToolbarButton::paintButton(g, highlighted, down);
-    paintToolbarMenuNotch(g, *this);
-}
+// The notch (ToolbarMenuNotch.cpp, the shared side-menu notch) marks that a click opens a menu.
+void SnapModeButton::paintMarkUnderBorder(juce::Graphics& g) const { paintToolbarMenuNotch(g, *this); }
 
 // A plain click still opens the menu (clicked); a right-click, a corner press and a held press open it too and never
 // pick a mode.
