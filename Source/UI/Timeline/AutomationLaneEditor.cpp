@@ -58,7 +58,10 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
     // segments are Hold and Jump; `dotsOutsideView` how many dots are drawn outside the lane; `firstBend` how the first
     // segment bends (`up`, `down`, `straight`, `step` (Hold) or `jump`) and `firstSegmentRows` its start and end rows;
     // `bendHold` and `bendJump` whether a segment bend drag is showing a Hold or a Jump now, `bendShape` what it draws
-    // (`curve`, `hold`, `jump`, or `none` outside a bend drag) and `bendBubble` the bubble's text (empty when hidden).
+    // (`curve`, `hold`, `jump`, or `none` outside a bend drag) and `bendBubble` the bubble's text (empty when hidden);
+    // `dots` each point's x,y in the lane; `bendTowardHold` and `bendTowardJump` how far the drawn shape has gone
+    // toward each step (the tension and its negation, the step itself one past the limit), so a scenario can check
+    // every row moves the line.
     testModeProbe_ = makeLaneStateProbe("automationLaneState", [this](juce::DynamicObject& into) {
         into.setProperty("cursor", laneCursorKind(getMouseCursor()));
         into.setProperty("selectedPoints", selection_.size());
@@ -81,11 +84,15 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
                 jumps += i + 1 < points->size() && p.curve == static_cast<int>(synth::BreakpointCurve::Jump) ? 1 : 0;
             }
         }
-        juce::StringArray beats;
+        juce::StringArray beats, dots;
         if (const auto* points = lanePoints())
-            for (const auto& p : *points)
+            for (const auto& p : *points) {
                 beats.add(juce::String(p.beat, 4));
+                dots.add(juce::String((int)std::lround(viewState_.beatToX(p.beat))) + "," +
+                         juce::String((int)std::lround(valueToY(p.value))));
+            }
         into.setProperty("beats", beats.joinIntoString(" "));
+        into.setProperty("dots", dots.joinIntoString(" "));
         into.setProperty("selectedInView", inView);
         into.setProperty("holdSegments", holds);
         into.setProperty("jumpSegments", jumps);
@@ -98,6 +105,11 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
                                       : previewJump_                      ? "jump"
                                                                           : "curve");
         into.setProperty("bendBubble", bubble_.isShown() ? bubble_.getText() : juce::String());
+        const double towardHold = previewHold_   ? (double)synth::kMaxLaneTension + 1.0
+                                  : previewJump_ ? -(double)synth::kMaxLaneTension - 1.0
+                                                 : (double)previewTension_;
+        into.setProperty("bendTowardHold", dragMode_ == DragMode::TensionScrub ? towardHold : 0.0);
+        into.setProperty("bendTowardJump", dragMode_ == DragMode::TensionScrub ? -towardHold : 0.0);
         into.setProperty("firstSegmentRows", firstSegmentRows());
     });
     addChildComponent(*testModeProbe_);
