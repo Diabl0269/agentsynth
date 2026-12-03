@@ -1,6 +1,7 @@
 // Patch apply: JSON extraction, the structural gate, merge-regression gating, listener-callback
 // ordering, and error-passthrough from the provider.
 #include "../../UniqueTempDir.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "AIIntegrationServiceTestFixture.h"
 
 namespace synth {
@@ -292,6 +293,127 @@ TEST_F(AIIntegrationServiceTest, ValidPatchFiresBothCallbacksInOrder) {
     EXPECT_LT(listener.aboutToApplyOrder, listener.appliedOrder);
 
     service->removeListener(&listener);
+}
+
+// A local (non-hosted) model's plan on a patch that has modules always runs as a merge: a small model writes
+// "replace" (or no mode) for "make the bass wobble" and applying it deleted the whole Bass. Hosted is unchanged, and an
+// empty patch keeps replace.
+namespace {
+
+class HostedMockAIProvider : public MockAIProvider {
+public:
+    bool isHosted() const override { return true; }
+};
+
+} // namespace
+
+class AIIntegrationServiceLocalMergeOnlyTest : public AIIntegrationServiceTest {
+protected:
+    // Oscillator -> Audio Output, the sound a request is about.
+    void addSound() {
+        auto osc = graph->addNode(AIStateMapper::createModule("Oscillator"));
+        auto out = graph->addNode(AIStateMapper::createModule("Audio Output"));
+        AIStateMapper::ensureNodeUuid(osc.get());
+        AIStateMapper::ensureNodeUuid(out.get());
+        graph->addConnection({{osc->nodeID, 0}, {out->nodeID, 0}});
+        oscId = static_cast<int>(osc->nodeID.uid);
+        outId = static_cast<int>(out->nodeID.uid);
+    }
+
+    // A request is built (as sendProjectMessage does) so the service knows what the model saw.
+    void ask(std::unique_ptr<AIProvider> provider) {
+        service->setProvider(std::move(provider));
+        service->buildProjectRequestBody("make the bass wobble");
+    }
+
+    // The model's answer: its own words for the mode, restating the live oscillator and adding an LFO.
+    juce::var wobblePlan(const juce::String& modeField) const {
+        return juce::JSON::parse(
+            "{" + modeField + R"("nodes": [{"id": )" + juce::String(oscId) + R"(, "type": "Oscillator"}, {"id": )" +
+            juce::String(outId) +
+            R"(, "type": "Audio Output"}, {"id": 9001, "type": "LFO"}], "connections": [{"src": )" +
+            juce::String(oscId) + R"(, "srcPort": 0, "dst": )" + juce::String(outId) + R"(, "dstPort": 0}]})");
+    }
+
+    int oscId = 0, outId = 0;
+};
+
+TEST_F(AIIntegrationServiceLocalMergeOnlyTest, ALocalReplaceOnAPatchWithModulesPreviewsAsAMergeAndKeepsEveryNode) {
+    addSound();
+    ask(std::make_unique<MockAIProvider>());
+    ASSERT_TRUE(service->lastRequestWasMergeOnly());
+    const int before = graph->getNumNodes();
+
+    const auto plan = wobblePlan(R"("mode": "replace", )");
+    const auto preview = service->previewProjectEdit(plan);
+    ASSERT_TRUE(preview.ok) << preview.message;
+    EXPECT_TRUE(preview.merge);
+
+    const auto applied = service->applyProjectEdit(plan);
+    ASSERT_TRUE(applied.ok) << applied.message;
+    EXPECT_EQ(graph->getNumNodes(), before + 1);
+}
+
+TEST_F(AIIntegrationServiceLocalMergeOnlyTest, ALocalPlanWithNoModeOnAPatchWithModulesRunsAsAMerge) {
+    addSound();
+    ask(std::make_unique<MockAIProvider>());
+    const int before = graph->getNumNodes();
+
+    const auto plan = wobblePlan({});
+    const auto preview = service->previewProjectEdit(plan);
+    ASSERT_TRUE(preview.ok) << preview.message;
+    EXPECT_TRUE(preview.merge);
+    ASSERT_TRUE(service->applyProjectEdit(plan).ok);
+    EXPECT_EQ(graph->getNumNodes(), before + 1);
+}
+
+TEST_F(AIIntegrationServiceLocalMergeOnlyTest, ALocalReplaceThatWouldDropEveryModuleKeepsThemAll) {
+    addSound();
+    ask(std::make_unique<MockAIProvider>());
+    const int before = graph->getNumNodes();
+
+    const auto plan = juce::JSON::parse(R"({"mode": "replace", "nodes": [{"id": 9001, "type": "LFO"}]})");
+    ASSERT_TRUE(service->applyProjectEdit(plan).ok);
+    EXPECT_EQ(graph->getNumNodes(), before + 1);
+}
+
+TEST_F(AIIntegrationServiceLocalMergeOnlyTest, AHostedReplaceStillReplaces) {
+    addSound();
+    ask(std::make_unique<HostedMockAIProvider>());
+    EXPECT_FALSE(service->lastRequestWasMergeOnly());
+
+    const auto preview = service->previewProjectEdit(wobblePlan(R"("mode": "replace", )"));
+    ASSERT_TRUE(preview.ok) << preview.message;
+    EXPECT_FALSE(preview.merge);
+}
+
+TEST_F(AIIntegrationServiceLocalMergeOnlyTest, ALocalReplaceOnAnEmptyPatchIsUntouched) {
+    ask(std::make_unique<MockAIProvider>());
+    EXPECT_FALSE(service->lastRequestWasMergeOnly());
+
+    const auto preview = service->previewProjectEdit(juce::JSON::parse(
+        R"({"mode": "replace", "nodes": [{"id": 1, "type": "Oscillator"}, {"id": 2, "type": "Audio Output"}],
+            "connections": [{"src": 1, "srcPort": 0, "dst": 2, "dstPort": 0}]})"));
+    ASSERT_TRUE(preview.ok) << preview.message;
+    EXPECT_FALSE(preview.merge);
+}
+
+TEST_F(AIIntegrationServiceLocalMergeOnlyTest, ThePlainPatchPathMarksALocalRequestOnAPatchWithModulesToo) {
+    addSound();
+    service->setProvider(std::make_unique<MockAIProvider>());
+    service->sendMessage("make the bass wobble", nullptr, /*useStructuredOutput=*/true);
+    EXPECT_TRUE(service->lastRequestWasMergeOnly());
+    service->sendMessage("hi", nullptr, /*useStructuredOutput=*/false);
+    EXPECT_FALSE(service->lastRequestWasMergeOnly());
+}
+
+TEST_F(AIIntegrationServiceLocalMergeOnlyTest, ALocalPatchReplaceOnAPatchWithModulesAppliesAsAMerge) {
+    addSound();
+    service->setProvider(std::make_unique<MockAIProvider>());
+    service->sendMessage("make the bass wobble", nullptr, /*useStructuredOutput=*/true);
+    const int before = graph->getNumNodes();
+    ASSERT_TRUE(service->applyPatch(R"({"mode":"replace","nodes":[{"id":9001,"type":"LFO"}]})"));
+    EXPECT_EQ(graph->getNumNodes(), before + 1);
 }
 
 } // namespace synth

@@ -222,6 +222,33 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, AStrayNodeIdOnAnInstrumentTrackI
     EXPECT_EQ(doc.getTracks().size(), 1u);
 }
 
+// a local model adds an "envelope" to a Drum Kit or Sampler track, which shapes its own sound; the plan drops
+// it with a note instead of TimelineOps refusing the whole plan. An Oscillator track keeps its envelope.
+TEST_F(AIIntegrationServiceProjectEditSkipTest, AnEnvelopeOnADrumKitOrSamplerTrackIsLeftOut) {
+    for (const juce::String instrument : {"Drum Kit", "Sampler"}) {
+        const auto plan = parse(R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [
+            {"op": "addInstrumentTrack", "name": "Kick", "instrument": ")" +
+                                instrument + R"(", "instrumentId": 7001,
+             "envelope": {"id": 7002, "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.8, "release": 0.2}}}]})");
+        const auto preview = service->previewProjectEdit(plan);
+        ASSERT_TRUE(preview.ok) << instrument << ": " << preview.message;
+        EXPECT_TRUE(preview.notes.joinIntoString("\n").contains("an envelope on a " + instrument +
+                                                                " track was left out: it shapes its own sound"))
+            << preview.notes.joinIntoString("\n");
+        EXPECT_FALSE(plan["timelineOps"][0].getDynamicObject()->hasProperty("envelope")) << instrument;
+    }
+}
+
+TEST_F(AIIntegrationServiceProjectEditSkipTest, AnEnvelopeOnAnOscillatorTrackIsKept) {
+    const auto plan = parse(R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [
+        {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 7001,
+         "envelope": {"id": 7002, "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.8, "release": 0.2}}}]})");
+    const auto preview = service->previewProjectEdit(plan);
+    ASSERT_TRUE(preview.ok) << preview.message;
+    EXPECT_FALSE(preview.notes.joinIntoString("\n").contains("envelope on a"));
+    EXPECT_TRUE(plan["timelineOps"][0].getDynamicObject()->hasProperty("envelope"));
+}
+
 // Regression test for FRO2098: three refusals a local model's real answers hit (eval run levers123-project-e4b).
 // A filter envelope aimed at an id nothing defines (the id the model also wrote as the track's "nodeId") is pointed at
 // the new track's Filter.
