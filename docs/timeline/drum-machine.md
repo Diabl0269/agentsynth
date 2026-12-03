@@ -6,7 +6,7 @@ opens the roll. It edits the same notes the roll shows, so a clip can be viewed 
 
 ## What it shows
 
-- A header strip: the clip name, a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll; the piano roll of a drum clip shows the same switch in the same place, with "Piano roll" lit), "Play clip", "Show all drums", the
+- A header strip: a "◀ Clips" back button and the clip name (the same left end as the piano roll, `UI/Layout/ClipEditorHeader.h`), a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll, with focus staying on the switch; the piano roll of a drum clip shows the same switch in the same place, with "Piano roll" lit), "Play clip", "Show all drums", the
   Steps per bar dropdown (8, 16, 32, 64), the Swing field, the Humanise field and the Ideas button.
   Each caption ("Steps per bar", "Swing", "Humanise") is sized from its text at the current type size and ends 6 px
   (`kCaptionGap`) before the control it names; touching counts as a collision (`DrumMachineHeaderTest`).
@@ -333,7 +333,7 @@ The grid is one Tab stop titled "Drum machine grid". Arrow keys, Home and End mo
 focus ring); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Shift+Up and Shift+Down change loudness
 by 10, Delete removes the hit (Cmd+Z puts it back and moves the focus cell onto it; a redo leaves the focus where it is), Escape closes. Return, Shift+Space (Play clip), Shift+Return, Shift+Up/Down and Alt(+Shift)+Left/Right (a drum's
 [length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent" or
-"Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: View switch, Play
+"Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
 clip, Show all drums (skipped while it is greyed), Steps per bar, Swing, Humanise and Ideas, each with a name and a
 tooltip, then back to the grid; the next Tab leaves for the next region, and Shift+Tab walks backwards
 ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)). Each row's name, M and S and the lanes are not on the walk:

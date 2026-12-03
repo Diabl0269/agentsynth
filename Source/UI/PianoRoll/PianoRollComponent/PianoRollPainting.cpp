@@ -9,6 +9,7 @@
 
 #include "PianoRollInternal.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include <algorithm>
@@ -386,21 +387,15 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
         return paintChip(g, bounds.toFloat(), theme, state);
     };
 
-    // Back button: chip background first, then the arrow triangle + "Clips" text on top (never a
-    // Unicode glyph through a themed font — the same "draw it, don't asset it" rule
-    // TimelineTransportBar's GlyphButton follows for its own one-off shapes). No active state: it
-    // is an action, not a toggle.
-    const auto backFill =
-        paintHeaderChip(backButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Back);
-    const auto backTextCol = backFill.contrasting(0.9f);
-    auto arrowArea = backButtonBounds_.withWidth(9).reduced(0, 4);
-    juce::Path arrow;
-    arrow.addTriangle((float)arrowArea.getRight(), (float)arrowArea.getY(), (float)arrowArea.getRight(),
-                      (float)arrowArea.getBottom(), (float)arrowArea.getX(), (float)arrowArea.getCentreY());
-    g.setColour(backTextCol);
-    g.fillPath(arrow);
-    g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), buttonFontPx, juce::Font::plain));
-    g.drawText("Clips", backButtonBounds_.withTrimmedLeft(12), juce::Justification::centredLeft, false);
+    // The shared left end of both clip editors: the Clips chip, then the clip's name (up to the view switch or, off a
+    // Drum Kit track, the first chip).
+    paintClipsBackChip(g, theme, backButtonBounds_, hoveredHeaderButton_ == HeaderButtonId::Back);
+    if (const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr) {
+        const int left = backButtonBounds_.getRight() + 7;
+        const bool switchShown = drumKitTrack_ && viewSwitch_->getWidth() > 0;
+        const int right = (switchShown ? viewSwitch_->getX() : quantiseButtonBounds_.getX()) - 4;
+        paintClipEditorName(g, theme, {left, 0, right - left, kToolbarHeight}, clip->name);
+    }
 
     // QUANTISE (note starts -> grid): an ACTION, never lit, but dimmed when it would do nothing (no
     // division chosen, or an empty clip). The momentary press flash — ended by the one-shot timer in
@@ -763,17 +758,20 @@ void PianoRollComponent::resized() {
     auto bounds = getLocalBounds();
     auto header = bounds.removeFromTop(kToolbarHeight);
     bounds.removeFromTop(rulerBandHeight_);
-    backButtonBounds_ = header.removeFromLeft(60).reduced(3, 2);
-    header.removeFromLeft(4);
+    backButtonBounds_ = clipsBackChipBounds(kToolbarHeight);
+    header.removeFromLeft(kClipsBackSlotWidth + 4);
     // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
     // Clips, before any control is clipped.
+    constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 4 + 50 + 2 + 24; // the carve below
+    const int rest = 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
     juce::Rectangle<int> viewSwitchBounds;
     if (drumKitTrack_ && !viewSwitchSlot_.isEmpty()) {
-        constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 4 + 50 + 2 + 24; // the carve below
-        const int rest = 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
         const int x = std::min(viewSwitchSlot_.getX(), header.getRight() - viewSwitchSlot_.getWidth() - rest);
         viewSwitchBounds = viewSwitchSlot_.withX(std::max(header.getX(), x));
         header.removeFromLeft(viewSwitchBounds.getRight() + 4 - header.getX());
+    } else {
+        // No switch for the name to sit before: it takes a fixed slot, which a narrow header gives up.
+        header.removeFromLeft(juce::jlimit(0, 124, header.getWidth() - rest));
     }
     viewSwitch_->setBounds(viewSwitchBounds);
     // Six chips. The GAPS carry meaning: 4 px separates groups, 2 px separates members of one

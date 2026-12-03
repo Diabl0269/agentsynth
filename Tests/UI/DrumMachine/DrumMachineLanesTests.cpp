@@ -580,4 +580,5 @@ TEST(DrumMachineLanesTest, ANarrowHeaderKeepsTheFieldsAndTheIdeasButton) {
                           static_cast<juce::Component*>(&f.grid.getIdeasButton())})
         EXPECT_GE(c->getWidth(), 18) << c->getTitle() << " keeps room at 800 px";
     EXPECT_LE(f.grid.getIdeasButton().getRight(), 800);
+    EXPECT_GE(f.grid.findChildWithID("drumPlayClip")->getWidth(), 56) << "Play clip gives up only the chip's room";
 }
