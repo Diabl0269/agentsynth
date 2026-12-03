@@ -1,0 +1,10 @@
+# The AI panel's title bar (New chat, History, Export chat), the history list and export it opens, and their wiring,
+# appended to APPUI_SOURCES (cmake/AppUISources.cmake is at the file-size cap).
+list(APPEND APPUI_SOURCES
+    Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp
+    Source/UI/Assistant/AIChatComponent/ChatHistoryPicker.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentExport.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentTitleBar.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatTitleBar.h
+    Source/UI/Assistant/AIChatComponent/AIChatTitleBar.cpp
+)

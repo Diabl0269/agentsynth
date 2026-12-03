@@ -436,9 +436,6 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/StepIcons.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSending.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentProvider.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp
-    Source/UI/Assistant/AIChatComponent/ChatHistoryPicker.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentExport.cpp
     Source/UI/Assistant/AIChatComponent/ChatMessageViewport.h
     Source/UI/Assistant/ChatMessageAccessibilityText.h
     Source/UI/Assistant/AccountRow.cpp
@@ -998,3 +995,4 @@ include(cmake/MorphMapSources.cmake) # appends the morph map parts to APPUI_SOUR
 include(cmake/SharedPaintersSources.cmake) # appends the shared painters (action glyphs, centred labels) to APPUI_SOURCES
 include(cmake/CardJackSources.cmake) # appends a card's jack layout and the Dual I/O jack glide to APPUI_SOURCES
 include(cmake/WelcomeScreenSources.cmake) # appends the Welcome screen, its Help build strip and the usage statistics card to APPUI_SOURCES
+include(cmake/AiChatTitleBarSources.cmake) # appends the AI panel's title bar and its wiring to APPUI_SOURCES

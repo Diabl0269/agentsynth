@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "UI/Assistant/AIChatComponent/ChatHistoryPicker.h"
 #include "UI/Layout/PopupHost.h"
@@ -29,13 +30,12 @@ juce::String formatReadableDate(const juce::String& iso) {
 // ============================================================================
 
 void AIChatComponent::updateUpsellStrip() {
-    static const juce::String kHistoryTooltipBase = "View, restore, or clear saved conversations";
     static const juce::String kUpsellText =
         "Your history is saved on this computer only. Subscribers get automatic cloud backup across devices.";
 
     const bool showUpsell = accountServicePtr == nullptr || !isProPlan(accountServicePtr->getSnapshot());
     upsellFade_.setShown(showUpsell);
-    historyButton.setTooltip(showUpsell ? kHistoryTooltipBase + ". " + kUpsellText : kHistoryTooltipBase);
+    titleBar->setHistoryNote(showUpsell ? kUpsellText : juce::String());
     resized();
 }
 
@@ -178,6 +178,13 @@ AIChatComponent::resolveCloudHistorySource(std::unique_ptr<ConversationHistorySo
 }
 
 void AIChatComponent::historyButtonClicked() {
+    // The button toggles: a press while the list is open closes it (it shrinks back into the button).
+    if (historySlot_ == nullptr)
+        historySlot_ = std::make_unique<synth::ui::PopoverSlot>();
+    if (historySlot_->isOpen()) {
+        historySlot_->close();
+        return;
+    }
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
 
     // The local list, shown at once. Shared by every path below: not signed in; signed in with no usable token;
@@ -294,11 +301,24 @@ void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> lis
         return;
     }
 
-    auto picker = chat_history::makePicker(entries, hooks);
-    openHistoryPicker = picker.get();
+    // The list opens under the History button (the call-out points at it, so it never covers it) and grows out of it;
+    // the button stays lit for as long as the list is on screen, whichever way it closes.
+    hooks.onClosed = [safeThis] {
+        if (auto* self = safeThis.getComponent())
+            self->titleBar->setHistoryLit(false);
+    };
     synth::ui::PopoverOptions options;
-    options.trigger = &historyButton;
-    synth::ui::launchPopover(std::move(picker), historyButton.getScreenBounds(), this, options);
+    options.trigger = &titleBar->historyButton();
+    titleBar->setHistoryLit(true);
+    const auto opened = historySlot_->open(
+        [&] {
+            auto picker = chat_history::makePicker(entries, hooks);
+            openHistoryPicker = picker.get();
+            return picker;
+        },
+        titleBar->historyButton().getScreenBounds(), this, options);
+    if (opened == synth::ui::PopoverSlot::Result::Ignored)
+        titleBar->setHistoryLit(historySlot_->isOpen());
 }
 
 void AIChatComponent::refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
