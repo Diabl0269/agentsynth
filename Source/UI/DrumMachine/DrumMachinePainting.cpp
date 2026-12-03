@@ -74,21 +74,23 @@ void DrumMachineComponent::layoutToolbar() {
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
     // What the three groups and the Ideas button need with a given gap; the name's share (which gives way first)
     // and the four buttons' pads come off the header before them.
-    // A header too narrow for every group with the whole Clips chip keeps the chip's triangle alone, so no field is
-    // lost to the word.
-    const bool compactBack =
-        header.getWidth() - kClipsBackSlotWidth - kSwitchWidth - kPlayClipSlotWidth - showAllWidth - 4 * kToolbarPad <
-        stepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
-            3 * kToolbarPad + kLastButtonMinWidth;
+    // A header too narrow for every group with the whole Clips chip keeps the chip's triangle alone; one still too
+    // narrow (wider system fonts) takes the chip's remaining room from Play clip, so no field is lost to the chip.
+    const int groupsNeeded = stepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() + humaniseCaptionW +
+                             humaniseFieldWidth() + 3 * kToolbarPad + kLastButtonMinWidth;
+    const int fixedWidth = kSwitchWidth + kPlayClipSlotWidth + showAllWidth + 4 * kToolbarPad;
+    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < groupsNeeded;
     const int backSlot = compactBack ? kClipsBackCompactSlotWidth : kClipsBackSlotWidth;
-    const int beforeGroups = backSlot + kSwitchWidth + kPlayClipSlotWidth + showAllWidth + 4 * kToolbarPad;
+    const bool tight = header.getWidth() - backSlot - fixedWidth < groupsNeeded;
+    const int playWidth = kPlayClipSlotWidth - (tight ? kClipsBackCompactSlotWidth - 2 * kToolbarPad : 0);
+    const int beforeGroups = backSlot + kSwitchWidth + playWidth + showAllWidth + 4 * kToolbarPad;
     const int gap = groupGap(theme, [&](int g) {
         return header.getWidth() - beforeGroups >= stepsCaptionW + kStepsComboWidth + swingCaptionW +
                                                        swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
                                                        2 * g + kToolbarPad + kLastButtonMinWidth;
     });
     const int nameWidth =
-        std::max(0, header.getWidth() - backSlot - kSwitchWidth - kPlayClipSlotWidth - showAllWidth - kStepsComboWidth -
+        std::max(0, header.getWidth() - backSlot - kSwitchWidth - playWidth - showAllWidth - kStepsComboWidth -
                         stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW - humaniseFieldWidth() -
                         kIdeasWidth - 10 * kToolbarPad - 2 * (gap - kToolbarPad));
     backButton_.setBounds(clipsBackChipBounds(kToolbarHeight, backSlot));
@@ -98,7 +100,7 @@ void DrumMachineComponent::layoutToolbar() {
         header.removeFromLeft(kToolbarPad);
     viewSwitch_.setBounds(header.removeFromLeft(kSwitchWidth));
     header.removeFromLeft(kToolbarPad);
-    playClipButton_.setBounds(header.removeFromLeft(kPlayClipSlotWidth));
+    playClipButton_.setBounds(header.removeFromLeft(playWidth));
     header.removeFromLeft(kToolbarPad);
     showAllButton_.setBounds(header.removeFromLeft(showAllWidth));
     header.removeFromLeft(kToolbarPad);
