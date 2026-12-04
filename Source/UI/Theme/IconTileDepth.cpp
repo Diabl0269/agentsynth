@@ -84,13 +84,6 @@ void paintIconTileOver(juce::Graphics& g, juce::Rectangle<float> tile, float rad
         underRing();
     g.setColour(hue.withMultipliedAlpha(kRingAlpha + (kRingActiveAlpha - kRingAlpha) * active));
     g.drawRoundedRectangle(tile.reduced(0.5f), juce::jmax(0.0f, radius - 0.5f), 1.0f);
-    // The top highlight is the light catching a faint tile's bevel. An active tile is a solid fill, where the same
-    // white line reads as a stray stroke over the fill, so it fades out as the tile lights.
-    const float rimAmount = 1.0f - juce::jlimit(0.0f, 1.0f, active);
-    if (rimAmount <= 0.0f)
-        return;
-    g.setColour(tones.rimTop.withMultipliedAlpha(rimAmount));
-    g.drawHorizontalLine((int)tile.getY() + 1, tile.getX() + radius, tile.getRight() - radius);
 }
 
 } // namespace synth::theme

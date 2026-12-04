@@ -202,7 +202,7 @@ TEST_F(ToolbarButtonTest, FlatChipIsAPlainFillLikeSoft) {
     }
 }
 
-TEST_F(ToolbarButtonTest, RichChipIsLitWithARingAHighlightAndAShadow) {
+TEST_F(ToolbarButtonTest, RichChipIsLitWithARingAndAShadow) {
     for (const auto& base : synth::theme::builtInThemes()) {
         useTheme(themeAt(base, DepthLevel::Soft));
         auto& b = make(Icon::ActionNew, ToolbarGroup::File, "New");
@@ -211,8 +211,6 @@ TEST_F(ToolbarButtonTest, RichChipIsLitWithARingAHighlightAndAShadow) {
         const auto rich = render(b);
         const auto chip = synth::theme::toolbarChipBounds(b);
         const int cx = (int)chip.getCentreX();
-        EXPECT_NE(rich.getPixelAt(cx, (int)chip.getY() + 1), soft.getPixelAt(cx, (int)chip.getY() + 1))
-            << base.id << ": top highlight";
         EXPECT_NE(rich.getPixelAt((int)chip.getX(), (int)chip.getCentreY()),
                   soft.getPixelAt((int)chip.getX(), (int)chip.getCentreY()))
             << base.id << ": hue ring";
@@ -222,19 +220,61 @@ TEST_F(ToolbarButtonTest, RichChipIsLitWithARingAHighlightAndAShadow) {
     }
 }
 
-// Regression test for FRO2498: a lit chip at Rich kept the top highlight, a thin white line across its solid fill.
-TEST_F(ToolbarButtonTest, ALitRichChipHasNoTopHighlightOnItsFill) {
+// Regression test for FRO2597: a Rich chip kept a thin white line under its top edge while unlit.
+TEST_F(ToolbarButtonTest, ARichChipHasNoTopHighlightUnlitOrLit) {
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const auto& [lit, state] :
+             {std::pair{false, juce::Button::buttonNormal}, std::pair{false, juce::Button::buttonOver},
+              std::pair{true, juce::Button::buttonNormal}}) {
+            useTheme(themeAt(base, DepthLevel::Rich));
+            auto& b = make(Icon::ActionNew, ToolbarGroup::File, "New");
+            b.setToggleState(lit, juce::dontSendNotification);
+            b.setState(state);
+            const auto img = render(b);
+            const auto chip = synth::theme::toolbarChipBounds(b);
+            // Clear of the glyph (it starts 2.5 px down) and of the corner: the row under the ring against the next.
+            const int x = (int)chip.getX() + 9, y = (int)chip.getY() + 1;
+            EXPECT_TRUE(near(img.getPixelAt(x, y), img.getPixelAt(x, y + 1), 4))
+                << base.id << (lit ? " lit: " : " unlit: ") << img.getPixelAt(x, y).toDisplayString(true) << " over "
+                << img.getPixelAt(x, y + 1).toDisplayString(true);
+            buttons_.clear();
+        }
+}
+
+// The shared painter, which every tile goes through: no row of its own under the top edge at any lit amount.
+TEST(IconTileDepthTest, TheTilePainterDrawsNoTopHighlightInAnyThemeOrState) {
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const float active : {0.0f, 0.5f, 1.0f}) {
+            const auto theme = themeAt(base, DepthLevel::Rich);
+            juce::Image image(juce::Image::ARGB, 40, 40, true, juce::SoftwareImageType());
+            juce::Graphics g(image);
+            g.fillAll(theme.colors.bg0);
+            synth::theme::paintIconTileOver(g, {8.0f, 8.0f, 24.0f, 24.0f}, 6.0f, theme.colors.accent, active, 0.0f,
+                                            theme);
+            // The rows under the ring: the framed button, the lit tool button and the chips all pass through here.
+            EXPECT_EQ(image.getPixelAt(20, 9), image.getPixelAt(20, 10)) << base.id << " active " << active;
+        }
+}
+
+// An inline chip stands on its button's left edge: its left corners are cut no rounder than its right ones.
+TEST_F(ToolbarButtonTest, AnInlineChipsLeftCornersMatchItsRightOnes) {
     for (const auto& base : synth::theme::builtInThemes()) {
-        useTheme(themeAt(base, DepthLevel::Rich));
+        useTheme(themeAt(base, DepthLevel::Soft));
         auto& b = make(Icon::ActionNew, ToolbarGroup::File, "New");
+        b.setLayout(synth::ui::ToolbarButtonLayout::InlineStrip);
+        b.setSize(80, 19);
         b.setToggleState(true, juce::dontSendNotification);
         const auto img = render(b);
-        const auto chip = synth::theme::toolbarChipBounds(b);
-        // Clear of the glyph (it starts 2.5 px down) and of the corner: the highlight's row against the fill under it.
-        const int x = (int)chip.getX() + 9, y = (int)chip.getY() + 1;
-        EXPECT_TRUE(near(img.getPixelAt(x, y), img.getPixelAt(x, y + 1), 4))
-            << base.id << ": the row under the chip's top edge is " << img.getPixelAt(x, y).toDisplayString(true)
-            << ", the fill " << img.getPixelAt(x, y + 1).toDisplayString(true);
+        const auto chip = synth::theme::toolbarChipBounds(b).toNearestInt();
+        for (int dy = 0; dy < 4; ++dy)
+            for (int dx = 0; dx < 4; ++dx)
+                for (const int y : {chip.getY() + dy, chip.getBottom() - 1 - dy}) {
+                    // The inline pill sits behind the right side only, so compare coverage by the chip's solid fill.
+                    const auto fill = img.getPixelAt(chip.getX() + 6, chip.getY() + 1);
+                    EXPECT_EQ(near(img.getPixelAt(chip.getX() + dx, y), fill, 24),
+                              near(img.getPixelAt(chip.getRight() - 1 - dx, y), fill, 24))
+                        << base.id << " at " << dx << "," << y;
+                }
         buttons_.clear();
     }
 }
@@ -361,6 +401,31 @@ TEST(IconTileDepthTest, EveryIconTilePainterUsesTheSharedTilePainter) {
     }
     EXPECT_EQ(tilePainters, 2);
     EXPECT_GE(discCallers, 1) << "the toast";
+}
+
+TEST(IconTileDepthTest, FramedAndLitIconButtonsHaveNoTopHighlightAtRich) {
+    using Style = synth::ui::IconButton::Style;
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const Style style : {Style::Framed, Style::Bare})
+            for (const auto state : {juce::Button::buttonNormal, juce::Button::buttonOver})
+                for (const bool on : {false, true}) {
+                    if (style == Style::Bare && !on)
+                        continue; // a bare button has no tile until it is on
+                    synth::theme::AppLookAndFeel lf;
+                    synth::ui::IconButton button("b", synth::theme::Glyph::Close, style);
+                    button.setLookAndFeel(&lf);
+                    button.setClickingTogglesState(true);
+                    if (style == Style::Framed)
+                        button.setOnColour(base.colors.accent);
+                    button.setToggleState(on, juce::dontSendNotification);
+                    button.setState(state);
+                    const auto rich = renderIconButton(button, themeAt(base, DepthLevel::Rich), lf);
+                    // The tile spans 8..31; the two rows under its ring, clear of the glyph.
+                    EXPECT_TRUE(near(rich.getPixelAt(20, 10), rich.getPixelAt(20, 11), 4))
+                        << base.id << (on ? " on" : " off") << " " << rich.getPixelAt(20, 10).toDisplayString(true)
+                        << " over " << rich.getPixelAt(20, 11).toDisplayString(true);
+                    button.setLookAndFeel(nullptr);
+                }
 }
 
 // ---- Rich keeps every tile's shape (kind look-level-reshapes) ----

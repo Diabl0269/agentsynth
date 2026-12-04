@@ -97,7 +97,7 @@ other `DrawableButton`s in the app (the mixer's icon buttons, detach buttons) ke
 - **Ground.** Nothing at rest, `surfaceHi` at 60 percent on hover and 85 percent pressed (radius
   `pillRadius`).
 - **Body box.** The ground, a lit inline button's pill and the focus ring share one rounded box (the bounds less 1 px,
-  at `pillRadius`), and everything the button paints is clipped to it, so no chip corner, glow or pill shows outside the
+  at `pillRadius`; a captioned inline button takes a radius inside its chip's, so its chip's left corners are not cut), and everything the button paints is clipped to it, so no chip corner, glow or pill shows outside the
   ring. `ToolbarFocusRingBoxTests` holds every layout, state, theme and depth to it.
 - **Disabled.** No chip; the glyph at 40 percent.
 - **Motion.** Hover, press and lit each ease (see
@@ -188,7 +188,7 @@ no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: th
 strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 24 px bar). The look-and-feel paints them
 with the same chip, glyph roles, hover, press and lit tweens as the top bar; a lit toggle with a caption also sits on a
 faint pill of its group colour. A captioned inline button's pill and hover ground are exactly as tall as its chip, with the
-chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
+chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box, with corners no rounder than the chip's. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
 full name) and the caption (the name, or empty when labels are off); `getPreferredWidth()` is the width the caption
 needs, and `setContentCentred(true)` (Add Track) centres chip and caption in a wider button.
 
