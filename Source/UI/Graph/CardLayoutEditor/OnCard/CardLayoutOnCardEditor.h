@@ -346,7 +346,7 @@ private:
      *  forth never jumps. Runs on the same pump and frame hook as startGlide, which absorbs it when it takes over. */
     struct PreviewGlide {
         Move move;
-        double startedMs = 0.0; ///< On previewClock_.
+        double startedMs = 0.0; ///< On the preview pump's clock.
     };
     void glideNeighbourTo(int cell, juce::Rectangle<int> want);
     /** Everything under the target group moves down by what the drop grows the target by, so a row that wraps or a
@@ -426,6 +426,27 @@ private:
     void cancelRename();
     juce::Rectangle<int> groupBlockOf(int planSection) const;
     void moveKeyTo(const juce::String& key, juce::Rectangle<int> rect);
+    // ---- A lane card's own parts and its edge (CardLayoutOnCardEditorLaneDrag.cpp) --------------
+    bool isLaneCard() const;
+    static bool isLaneKey(const juce::String& key);
+    juce::Component* laneComponentOf(const juce::String& key) const;
+    juce::Rectangle<int> laneKeyRect(const juce::String& key) const;
+    void moveLaneKeyTo(const juce::String& key, juce::Rectangle<int> rect);
+    /** Every lane title, divider and rule, view, loose widget and the card's own bounds, as drawn now. */
+    void readLaneShapes(std::map<juce::String, juce::Rectangle<int>>& into) const;
+    /** The card drawn at `bounds` with its layout held (its content is placed by the glide keys). */
+    void drawCardAt(juce::Rectangle<int> bounds);
+    /** Ends the hold: the card is back at its laid-out bounds and lays itself out. */
+    void settleCard();
+    /** settleCard, once the card is drawn at its laid-out bounds again. */
+    void settleCardIfHome();
+    /** The width the card is laid out at, whatever it is drawn at now. */
+    int laidOutContentWidth() const;
+    /** A glide key sent towards `want` during a drag, from where it is drawn. */
+    void glideKeyTo(const juce::String& key, juce::Rectangle<int> want);
+    void previewLaneChrome(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview);
+    juce::Rectangle<int> laneContentRect(juce::Rectangle<int> stood, int widthChange, int heightChange,
+                                         int gridBottom) const;
     bool hasMoveTarget(const juce::String& key) const;
 
     // ---- The per-control panel (CardLayoutOnCardEditorPanel.cpp) ---------------------------------
@@ -615,7 +636,7 @@ private:
     ReorderFramePump glidePump_{*this};
     std::function<void()> finishGlide_;       ///< Lands the glide in flight at once; empty when none.
     std::vector<PreviewGlide> previewGlides_; ///< The drag preview's neighbours in flight (see glideNeighbourTo).
-    double previewClock_ = 0.0;               ///< When the first of them began (ms, hi-res counter).
+    double previewNow_ = 0.0;                 ///< How far their pump has run (ms).
     std::function<void(float)> glideFrame_;   ///< The glide in flight at `elapsedMs`; empty when none.
     ReorderFramePump followPump_{*this};
     std::function<void(float)> followFrame_; ///< The view's pan after the card at `elapsedMs`; empty when none runs.
@@ -638,6 +659,9 @@ private:
     std::map<juce::String, juce::Point<int>> hiddenFrom_;
     std::vector<juce::Component::SafePointer<juce::Component>> pendingHideParts_; ///< Its widget and caption.
     bool forceAnimateForTest_ = false;
+    juce::Rectangle<int> cardRest_; ///< The card's laid-out bounds while it is drawn at others (drawCardAt).
+    bool cardHeld_ = false;
+    bool sizingCard_ = false; ///< Our own setBounds on the card is running.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardLayoutOnCardEditor)
 };

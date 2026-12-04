@@ -349,18 +349,23 @@ void CardLayoutOnCardEditor::glidePreviewTo(const juce::String& key, juce::Recta
         moveKeyTo(key, want);
         return;
     }
-    const auto now = juce::Time::getMillisecondCounterHiRes();
-    if (previewGlides_.empty())
-        previewClock_ = now;
-    previewGlides_.push_back({{key, from, want, kPushMs, false}, now - previewClock_});
+    // The pump restarts for the new one: those already in flight carry on from where they are on the new clock.
+    for (auto& g : previewGlides_)
+        g.startedMs -= previewNow_;
+    previewNow_ = 0.0;
+    previewGlides_.push_back({{key, from, want, kPushMs, false}, 0.0});
     glideFrame_ = [this](float elapsedMs) { stepPreviewGlides(elapsedMs); };
     finishGlide_ = [this] {
         glidePump_.stop();
         glideFrame_ = nullptr;
         stepPreviewGlides(1.0e9f);
     };
-    glidePump_.run(
-        kPushMs, [this] { stepPreviewGlides((float)(juce::Time::getMillisecondCounterHiRes() - previewClock_)); },
+    glidePump_.runElapsed(
+        kPushMs,
+        [this](double elapsed) {
+            previewNow_ = elapsed;
+            stepPreviewGlides((float)elapsed);
+        },
         [this] {
             finishGlide_ = nullptr;
             glideFrame_ = nullptr;
@@ -470,12 +475,10 @@ void CardLayoutOnCardEditor::setHideZoneShown(bool shown) {
         hideZone_.setVisible(shown);
         return;
     }
-    const auto start = juce::Time::getMillisecondCounterHiRes();
-    hideZonePump_.run(
+    hideZonePump_.runElapsed(
         kHideZoneFadeMs,
-        [this, from, to, start] {
-            const auto t =
-                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kHideZoneFadeMs);
+        [this, from, to](double elapsed) {
+            const auto t = (float)juce::jlimit(0.0, 1.0, elapsed / kHideZoneFadeMs);
             hideZone_.setAlpha(from + (to - from) * easeOutCubic(t));
         },
         [this, shown] { hideZone_.setVisible(shown); });
@@ -531,6 +534,8 @@ void CardLayoutOnCardEditor::cancelDrag() {
                 moveCellTo(i, baseline[(size_t)i]);
     moveCellTo(cell, start);
     startGlide(std::move(moves));
+    if (!finishGlide_)
+        settleCardIfHome();
     // A picture still on the hide zone glides back with the control, then goes.
     if (hideProxy_ != nullptr) {
         proxyReturning_ = finishGlide_ != nullptr;
@@ -698,6 +703,7 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     const auto cellsBefore = cells_;
     const auto shapesBefore = groupShapes_;
     const auto imageBefore = cardImage_;
+    settleCard(); // the write sees the card as laid out; the glide starts from what was drawn, remembered above
     std::optional<CardGlideAnimator::Scope> scope;
     if (auto* graph = graphEditor_.getComponent())
         scope.emplace(graph->getCardGlide(), /*restore=*/true);
@@ -729,7 +735,6 @@ void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
         longest = std::max(longest, m.ms);
         moveKeyTo(m.key, m.from);
     }
-    const auto start = juce::Time::getMillisecondCounterHiRes();
     const auto place = [this, moves](float elapsedMs) {
         for (const auto& m : moves)
             if (hasMoveTarget(m.key)) {
@@ -742,14 +747,16 @@ void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
         glidePump_.stop();
         glideFrame_ = nullptr;
         place(1.0e9f);
+        settleCardIfHome();
         if (proxyReturning_)
             dropHideProxy();
     };
-    glidePump_.run(
-        longest, [place, start] { place((float)(juce::Time::getMillisecondCounterHiRes() - start)); },
+    glidePump_.runElapsed(
+        longest, [place](double elapsed) { place((float)elapsed); },
         [this] {
             finishGlide_ = nullptr;
             glideFrame_ = nullptr;
+            settleCardIfHome();
             if (proxyReturning_)
                 dropHideProxy();
         });

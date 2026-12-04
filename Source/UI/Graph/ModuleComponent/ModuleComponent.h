@@ -118,7 +118,8 @@ public:
 
     /** Re-measures the card after its visible port count changed outside a parameter gesture. */
     void refreshPortLayout();
-    synth::CardHeightGlide& heightGlideForTest();                                   // creates it on first use
+    void setLayoutHeld(bool held) noexcept { layoutHeld_ = held; } // resized() leaves the body; updateLayout() ends it
+    synth::CardHeightGlide& heightGlideForTest();                  // creates it on first use
     DualIOJackGlide* getDualIOGlide() const noexcept { return dualIOGlide_.get(); } // null until first painted
 
     /** Audio Output card only: sets the muted destination line under its title (empty hides it); a no-op on
@@ -596,11 +597,11 @@ private:
     synth::CardBlockFade responseFade_;
     std::unique_ptr<synth::ui::MorphShapesCard> morphCard_; // Filter, LFO: the Custom map and button
     bool settlingFootprint_ = false;                      // measuring at the final footprint (CardBlockFade::setShown)
+    bool layoutHeld_ = false;                             // see setLayoutHeld
     std::unique_ptr<synth::CardHeightGlide> heightGlide_; // the Macros bank's height, drawn gliding to its count
     std::unique_ptr<DualIOJackGlide> dualIOGlide_;        // the jacks a Dual I/O change moves, drawn gliding
     friend class DualIOJackGlide;
-    // Pop-out EQ editor. The dialog self-deletes when closed, so we only hold a SafePointer and
-    // must close it in detachFromProcessor() — it references the module by reference.
+    // Pop-out EQ editor: it self-deletes, so a SafePointer, closed in detachFromProcessor() (it references the module).
     std::unique_ptr<juce::ToggleButton> eqPopOutButton; // a synth::ui::CardIconToggle (Open EQ Window)
     juce::Component::SafePointer<juce::DialogWindow> eqWindow;
     // Hosted Plugin only: fires owner.onOpenPluginEditorRequested, routed to MainComponent's

@@ -17,6 +17,11 @@ namespace synth::ui {
 
 namespace {
 
+const juce::String kCardKey = "card";
+const juce::String kLanePrefix = "lane:"; // lane:<section id>:<d|h|r>
+
+juce::String laneKey(const CardBodyPlan::Section& s, const char* part) { return kLanePrefix + s.id + ":" + part; }
+
 // How far x is from `range` (0 inside it).
 int distanceToRange(int x, int from, int to) { return x < from ? from - x : x > to ? x - to : 0; }
 
@@ -71,8 +76,7 @@ juce::Point<int> gridOrigin(const CardBodyPlan& plan, const cardbody::LaneGridVi
 
 cardbody::LaneGridView CardLayoutOnCardEditor::laneViewNow() const {
     const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
-    return body != nullptr ? cardbody::laneGridView(body->getPlan(), card_->bodyGeometry().contentW)
-                           : cardbody::LaneGridView();
+    return body != nullptr ? cardbody::laneGridView(body->getPlan(), laidOutContentWidth()) : cardbody::LaneGridView();
 }
 
 const cardbody::LaneCellView* CardLayoutOnCardEditor::laneCellFor(const cardbody::LaneGridView& view,
@@ -105,7 +109,15 @@ juce::Rectangle<int> CardLayoutOnCardEditor::laneAreaOf(int planSection) const {
         return {};
     const auto slot = view.slots[(size_t)(at - view.laneSections.begin())];
     const auto origin = gridOrigin(body->getPlan(), view, planSection);
-    return {slot.getX(), origin.y, slot.getWidth(), view.titleBand + view.band};
+    juce::Rectangle<int> area{slot.getX(), origin.y, slot.getWidth(), view.titleBand + view.band};
+    // A previewed or gliding lane is lit and dimmed where its title is drawn now, not where the layout has it.
+    if (const auto* header = body->getPlan().sections[(size_t)planSection].header;
+        header != nullptr && cardHeld_ && !header->getBounds().isEmpty()) {
+        const auto rest = view.chrome[(size_t)(at - view.laneSections.begin())].header;
+        area.setX(area.getX() + header->getX() - rest.getX());
+        area.setWidth(area.getWidth() + header->getWidth() - rest.getWidth());
+    }
+    return area;
 }
 
 // A drag of a lane control that begins with Shift held moves it inside its cell instead (LaneNudge.cpp).
@@ -139,7 +151,7 @@ void CardLayoutOnCardEditor::dragLaneTo(juce::Point<int> pointer) {
     const int lane = laneAtX(now, inGrid.x);
     const int section = now.laneSections[(size_t)lane];
     const int slot = slotAt(now, lane, key, inGrid);
-    const auto preview = cardbody::previewLaneMove(plan, key, section, slot, card_->bodyGeometry().contentW);
+    const auto preview = cardbody::previewLaneMove(plan, key, section, slot, laidOutContentWidth());
     drag_.lane.valid = preview.valid;
     drag_.lane.widens = preview.valid && preview.widens;
     drag_.lane.section = section;
@@ -170,12 +182,23 @@ void CardLayoutOnCardEditor::previewLaneCells(const cardbody::LaneGridView& now,
         return was != nullptr && will != nullptr ? will->rect.getPosition() - was->rect.getPosition()
                                                  : juce::Point<int>();
     };
+    // Where cell `i` goes: its lane's repack, or (a mode row or footer control) with the card's new edge.
+    const auto target = [&](int i) {
+        const auto& stood = drag_.baseline[(size_t)i];
+        if (laneCellFor(now, cells_[(size_t)i].key) != nullptr)
+            return stood.translated(movedBy(i).x, movedBy(i).y);
+        const auto* body = card_->getCardBody();
+        const int gridBottom = body->getPlan().sections[(size_t)cells_[(size_t)drag_.cell].section].cellBottom;
+        return laneContentRect(stood, preview.view.cardWidth - now.cardWidth,
+                               preview.view.titleBand + preview.view.band - now.titleBand - now.band, gridBottom);
+    };
     for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)
         if (i != drag_.cell)
-            glideNeighbourTo(i, drag_.baseline[(size_t)i].translated(movedBy(i).x, movedBy(i).y));
+            glideNeighbourTo(i, target(i));
     const auto dropped = drag_.baseline[(size_t)drag_.cell].translated(movedBy(drag_.cell).x, movedBy(drag_.cell).y);
     drag_.droppedRect = dropped;
     moveCellTo(drag_.cell, dropped);
+    previewLaneChrome(now, preview);
 }
 
 // The layout the release would write: the control moved to the slot the preview shows. Nothing when the preview is not
@@ -198,6 +221,176 @@ void CardLayoutOnCardEditor::commitLaneDrop(int cell, const CardLayout& layout, 
     clearLaneMarks();
     writeLayout(layout);
     announce(caption + " moved to " + slotName);
+}
+
+// ---- The lane card's own parts and its edge ------------------------------------------------------------------
+//
+// Each lane's title, divider and rule, the views and loose widgets, and the card's edge move on the same frames as the
+// controls: in the drag preview, on Esc, and from where they were drawn to where a drop, an Alt+arrow, an undo or a
+// redo puts them. While the card is drawn at a size other than its laid-out one its layout is held, so the glide alone
+// places its content.
+
+bool CardLayoutOnCardEditor::isLaneCard() const {
+    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    if (body == nullptr)
+        return false;
+    const auto& sections = body->getPlan().sections;
+    return std::any_of(sections.begin(), sections.end(), [](const auto& s) { return s.lane; });
+}
+
+bool CardLayoutOnCardEditor::isLaneKey(const juce::String& key) {
+    return key == kCardKey || key.startsWith(kLanePrefix);
+}
+
+// Looked up by section id on every move: a write rebuilds the card and its parts.
+juce::Component* CardLayoutOnCardEditor::laneComponentOf(const juce::String& key) const {
+    if (key == kCardKey)
+        return card_.getComponent();
+    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    if (body == nullptr)
+        return nullptr;
+    for (const auto& s : body->getPlan().sections) {
+        if (!s.lane)
+            continue;
+        if (key == laneKey(s, "d"))
+            return s.divider;
+        if (key == laneKey(s, "h"))
+            return s.header;
+        if (key == laneKey(s, "r"))
+            return s.titleRule;
+    }
+    return nullptr;
+}
+
+juce::Rectangle<int> CardLayoutOnCardEditor::laneKeyRect(const juce::String& key) const {
+    const auto* component = laneComponentOf(key);
+    return component != nullptr ? component->getBounds() : juce::Rectangle<int>();
+}
+
+void CardLayoutOnCardEditor::moveLaneKeyTo(const juce::String& key, juce::Rectangle<int> rect) {
+    if (key == kCardKey)
+        drawCardAt(rect);
+    else if (auto* component = laneComponentOf(key))
+        component->setBounds(rect);
+    else
+        return;
+    groupShapes_[key] = rect;
+    repaint(); // the lane marks are painted from where the lanes are drawn
+}
+
+void CardLayoutOnCardEditor::readLaneShapes(std::map<juce::String, juce::Rectangle<int>>& into) const {
+    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    if (body == nullptr)
+        return;
+    into[kCardKey] = card_->getBounds();
+    const auto& sections = body->getPlan().sections;
+    for (int i = 0; i < (int)sections.size(); ++i) {
+        const auto& s = sections[(size_t)i];
+        if (s.lane)
+            for (const auto* part : {"d", "h", "r"})
+                if (const auto rect = laneKeyRect(laneKey(s, part)); !rect.isEmpty())
+                    into[laneKey(s, part)] = rect;
+        if (s.visible)
+            for (const auto& view : collectViews(*card_, i))
+                into["view:" + juce::String((int)view.view)] = view.rect;
+    }
+    for (const auto& [key, component, section] : chromeOf())
+        into[key] = component->getBounds();
+}
+
+void CardLayoutOnCardEditor::drawCardAt(juce::Rectangle<int> bounds) {
+    if (card_ == nullptr || card_->getBounds() == bounds)
+        return;
+    if (!cardHeld_) {
+        cardHeld_ = true;
+        cardRest_ = card_->getBounds();
+    }
+    if (bounds.getWidth() > card_->getWidth()) { // a card growing over its neighbour is drawn above it
+        card_->toFront(false);
+        toFront(false);
+    }
+    card_->setLayoutHeld(true);
+    const juce::ScopedValueSetter<bool> sizing(sizingCard_, true);
+    card_->setBounds(bounds);
+}
+
+void CardLayoutOnCardEditor::settleCard() {
+    if (!cardHeld_)
+        return;
+    cardHeld_ = false;
+    if (card_ == nullptr)
+        return;
+    card_->setLayoutHeld(false);
+    const juce::ScopedValueSetter<bool> sizing(sizingCard_, true);
+    card_->setBounds(cardRest_);
+    card_->resized();
+}
+
+void CardLayoutOnCardEditor::settleCardIfHome() {
+    if (cardHeld_ && card_ != nullptr && card_->getBounds() == cardRest_)
+        settleCard();
+}
+
+int CardLayoutOnCardEditor::laidOutContentWidth() const {
+    if (card_ == nullptr)
+        return 0;
+    return card_->bodyGeometry().contentW - (cardHeld_ ? card_->getWidth() - cardRest_.getWidth() : 0);
+}
+
+void CardLayoutOnCardEditor::glideKeyTo(const juce::String& key, juce::Rectangle<int> want) {
+    auto& shown = drag_.keyShown[key];
+    if (shown == want || want.isEmpty())
+        return;
+    shown = want;
+    const auto from = keyRectOf(key);
+    glidePreviewTo(key, from.isEmpty() ? want : from, want);
+}
+
+// What the mode row, a view or a footer part does when the card's right edge moves: a part on the right goes with
+// the edge, one spanning the card stretches, and anything under the lane grid moves down with its bottom.
+juce::Rectangle<int> CardLayoutOnCardEditor::laneContentRect(juce::Rectangle<int> stood, int widthChange,
+                                                             int heightChange, int gridBottom) const {
+    const int half = (card_->getWidth() - (cardHeld_ ? card_->getWidth() - cardRest_.getWidth() : 0)) / 2;
+    if (stood.getWidth() > half)
+        stood.setWidth(stood.getWidth() + widthChange);
+    else if (stood.getCentreX() > half)
+        stood.translate(widthChange, 0);
+    if (stood.getY() >= gridBottom)
+        stood.translate(0, heightChange);
+    return stood;
+}
+
+// The drag preview of everything that is not a cell: each lane's parts where the packer will draw them, the card as
+// wide as the lanes will need, and what else follows its edge.
+void CardLayoutOnCardEditor::previewLaneChrome(const cardbody::LaneGridView& now,
+                                               const cardbody::LanePreview& preview) {
+    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    if (body == nullptr || drag_.cell < 0)
+        return;
+    const auto& sections = body->getPlan().sections;
+    const auto& own = sections[(size_t)cells_[(size_t)drag_.cell].section];
+    const int gridTop = own.cellTop - now.titleBand;
+    const int gridBottom = own.cellBottom;
+    const int dw = preview.view.cardWidth - now.cardWidth;
+    const int dh = preview.view.titleBand + preview.view.band - now.titleBand - now.band;
+    std::map<juce::String, juce::Rectangle<int>> wanted;
+    for (size_t lane = 0; lane < preview.view.chrome.size(); ++lane) {
+        const auto& s = sections[(size_t)preview.view.laneSections[lane]];
+        const auto& rects = preview.view.chrome[lane];
+        wanted[laneKey(s, "d")] = rects.divider.translated(0, gridTop);
+        wanted[laneKey(s, "h")] = rects.header.translated(0, gridTop);
+        wanted[laneKey(s, "r")] = rects.titleRule.translated(0, gridTop);
+    }
+    for (const auto& [key, stood] : drag_.keyBaseline) {
+        if (key.startsWith(kLanePrefix)) {
+            if (const auto at = wanted.find(key); at != wanted.end())
+                glideKeyTo(key, at->second);
+        } else if (key == kCardKey) {
+            glideKeyTo(key, stood.withSize(stood.getWidth() + dw, stood.getHeight() + dh));
+        } else {
+            glideKeyTo(key, laneContentRect(stood, dw, dh, gridBottom));
+        }
+    }
 }
 
 } // namespace synth::ui

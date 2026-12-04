@@ -167,17 +167,13 @@ void CardLayoutOnCardEditor::fadeInControl(const juce::String& paramId, std::opt
     apply(0.0f);
     addFrame_ = apply;
     const double ms = reduced ? kReducedMs : kGrowMs;
-    const auto start = juce::Time::getMillisecondCounterHiRes();
     finishAddFade_ = [this, land] {
         addFadePump_.stop();
         addFrame_ = nullptr;
         land();
     };
-    addFadePump_.run(
-        ms,
-        [apply, start, ms] {
-            apply((float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / ms));
-        },
+    addFadePump_.runElapsed(
+        ms, [apply, ms](double elapsed) { apply((float)juce::jlimit(0.0, 1.0, elapsed / ms)); },
         [this, land] {
             land();
             finishAddFade_ = nullptr;
