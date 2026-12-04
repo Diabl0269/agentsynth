@@ -76,6 +76,58 @@ private:
     }
 };
 
+// The Mixer's section hide flags are saved in the settings file every MainComponent in the process loads, and in the
+// one a shard's re-run starts from: a test that leaves one changed makes later mixers open with no insert or send rows
+// (MixerRowsMotion then sees nothing move). After each test this names a test that changed one, puts it back and fails
+// the run. The file is only parsed when its time or size changed.
+class MixerSectionSettingsLeakCheck : public ::testing::EmptyTestEventListener {
+public:
+    static std::vector<std::string>& leakers() {
+        static std::vector<std::string> names;
+        return names;
+    }
+
+private:
+    static constexpr const char* kKeys[] = {"mixerSectionInsertsHidden", "mixerSectionSendsHidden",
+                                            "mixerSectionEqHidden"};
+
+    void OnTestStart(const ::testing::TestInfo&) override { before_ = read(); }
+
+    void OnTestEnd(const ::testing::TestInfo& info) override {
+        const auto after = read();
+        if (after == before_)
+            return;
+        leakers().push_back(std::string(info.test_suite_name()) + "." + info.name());
+        juce::ApplicationProperties props;
+        props.setStorageParameters(synth::userSettingsOptions());
+        if (auto* settings = props.getUserSettings()) {
+            for (int i = 0; i < before_.size(); ++i)
+                settings->setValue(kKeys[i], before_[i]);
+            settings->saveIfNeeded();
+        }
+    }
+
+    // One "0" or "1" per key; a missing key reads as "0" (shown).
+    juce::StringArray read() {
+        const auto file = synth::userSettingsOptions().getDefaultFile();
+        const auto time = file.getLastModificationTime();
+        const auto size = file.getSize();
+        if (!cached_.isEmpty() && time == time_ && size == size_)
+            return cached_;
+        time_ = time;
+        size_ = size;
+        juce::PropertiesFile settings(file, synth::userSettingsOptions());
+        cached_.clear();
+        for (const auto* key : kKeys)
+            cached_.add(settings.getBoolValue(key, false) ? "1" : "0");
+        return cached_;
+    }
+
+    juce::StringArray before_, cached_;
+    juce::Time time_;
+    juce::int64 size_ = 0;
+};
+
 // A dialog still on the desktop when its test ends outlives the test's own objects it shows (a module, a rig): JUCE
 // deletes a closed dialog on a later message-loop turn, here in MessageQueueDrainer, and its destructor then reads
 // freed memory, crashing some later test at random. Listeners end in reverse order, so this runs before the drain. It
@@ -189,6 +241,7 @@ int main(int argc, char** argv) {
     ::testing::UnitTest::GetInstance()->listeners().Append(new MessageQueueDrainer());
     ::testing::UnitTest::GetInstance()->listeners().Append(new MotionSeamLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new RealAudioDeviceLeakCheck());
+    ::testing::UnitTest::GetInstance()->listeners().Append(new MixerSectionSettingsLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new DialogLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new CallOutLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new SyntheticPointerReset());
@@ -250,6 +303,13 @@ int main(int argc, char** argv) {
     for (const auto& name : RealAudioDeviceLeakCheck::leakers()) {
         std::cerr << "[  LEAKED  ] " << name
                   << " left the real audio device switch on; turn it back off before the test returns" << std::endl;
+        result = 1;
+    }
+    for (const auto& name : MixerSectionSettingsLeakCheck::leakers()) {
+        std::cerr << "[  LEAKED  ] " << name
+                  << " left a Mixer section hidden or shown in the settings file; restore it with "
+                     "synth::test::PersistedKeysGuard"
+                  << std::endl;
         result = 1;
     }
     for (const auto& name : DialogLeakCheck::leakers()) {
