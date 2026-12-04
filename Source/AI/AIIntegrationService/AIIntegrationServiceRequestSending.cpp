@@ -42,6 +42,8 @@ AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text
                                                                : AIStateMapper::getPatchSchema())
                                       : juce::var();
 
+    // Set before every send, empty included: the provider uses it for this one request and forgets it.
+    provider->setTasteProfile(knowledgeLines());
     return provider->sendPrompt(request, wrapCompletionForHistory(std::move(callback)), schema);
 }
 

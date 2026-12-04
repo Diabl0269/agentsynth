@@ -16,7 +16,7 @@ The class is split by concern across that directory:
 | `AIChatComponentSending.cpp` | Routing a request, reading its answer, previewing the plan once |
 | `AIChatComponentProvider.cpp` | Model and provider selection |
 | `AIChatComponentHistory.cpp` | Local and cloud conversation history, the upsell and downgrade strips |
-| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Export chat) and the panel's wiring of it |
+| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Knowledge, Export chat) and the panel's wiring of it |
 | `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
@@ -346,6 +346,10 @@ Appends to the debug console are coalesced and the console is length-bounded. Ho
 > multi-second UI freeze; this is guarded by `AIStateMapperTest.PresetLoadDoesNotSpamLogger`. Keep
 > logging to errors and rare events only.
 
+## Knowledge button and song switch
+
+The title bar carries a **Knowledge** icon button right after History (the Pin glyph, the closest existing one; Return or a click opens the card, no rebindable key), and a strip under the bar carries the per-song "Use Knowledge" pill switch, right-aligned (`AIChatComponentKnowledge.cpp`). Both are Tab stops; the button opens the Knowledge card in place. The same master switch and the delete rows are also in Settings > Preferences > Knowledge. Notes may have several lines (Cmd+Enter saves, Enter is a new line). See [knowledge](knowledge.md).
+
 ## Screen reader
 
 The message list is a `ChatMessageViewport` (a `juce::Viewport`): a Tab stop with the accent focus
@@ -371,10 +375,10 @@ coverage test ([`docs/development/accessibility.md`](../development/accessibilit
 
 `AIChatTitleBar` is 38 px tall and sits at the top of the panel, with `kChromeGap` (8 px) between it and the message list
 (a layout test keeps the list's top at least that far below the bar). Left: the Synthy mark (32 px, the transparent logo
-copies in `assets/brand/`, picked by pixel scale) and the name in semibold 13.5 px. Right: three icon-only `IconButton`s
-(28 px, 14 px glyphs: Plus, Clock, Export): New chat, History and Export chat, each named, Tab-reachable (Left and Right
+copies in `assets/brand/`, picked by pixel scale) and the name in semibold 13.5 px. Right: four icon-only `IconButton`s
+(28 px, 14 px glyphs: Plus, Clock, Pin, Export): New chat, History, Knowledge and Export chat, each named, Tab-reachable (Left and Right
 step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is the usage slot (`usageSlotBounds()`) holding the usage widget, right-aligned next to New chat; Tab
-runs widget, New chat, History, Export chat (explicit focus order, since the traverser sorts by top edge).
+runs widget, New chat, History, Knowledge, Export chat (explicit focus order, since the traverser sorts by top edge).
 
 **The usage widget** is the one place the pane shows how many uses are left (bug kind same-number-two-sources: the plan card, the
 message list and the pane bottom show none). Signed out: a "Sign in" pill with a dashed ring in every panel state (tooltip "You

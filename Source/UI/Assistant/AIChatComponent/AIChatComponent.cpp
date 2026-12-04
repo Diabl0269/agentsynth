@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatComponentKnowledgeParts.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
@@ -29,6 +30,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     : aiService(service)
     , appProperties(props) {
     setUpFollowUps(); // first: every redraw and layout below places the row
+    knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
     // finding a focus-wanting one (see the identical comment in ModuleLibraryComponent's ctor).
@@ -113,6 +115,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
 
     setUpTitleBar();
     setUpEmptyState();
+    setUpKnowledge();
 
     addAndMakeVisible(modelPicker);
     modelPicker.setTitle("AI model");
@@ -218,6 +221,9 @@ void AIChatComponent::openUpgradePage() {
 }
 
 AIChatComponent::~AIChatComponent() {
+    knowledge_->slot.close();
+    knowledge_->store.removeChangeListener(knowledge_->listener.get());
+    aiService.setKnowledgeSource({}); // the source reads this component's store
     inputField.removeKeyListener(&inputKeys_);
     // Deregister from the AccountService (it may outlive this component), so a later notification
     // can't copy a callback that captures this half-destroyed object. The SafePointer inside each
@@ -365,13 +371,15 @@ void AIChatComponent::refreshWaitingStatusLabel() {
 void AIChatComponent::attachPaneKeys() {
     sendButton.setComponentID("aiSendButton");
     cancelButton.setComponentID("aiCancelButton");
+    knowledge_->songSwitch.setComponentID("aiKnowledgeSongSwitch");
     paneKeys_ = std::make_unique<synth::ui::PaneKeys>(*this);
     // Up and Down follow child order, so put the children in reading order (top to bottom, then left to right): none of
     // them overlaps another, so the order they are drawn in does not show.
     // One exception: a new chat's starters follow the message box, so Down from it reaches them and then Send.
     for (juce::Component* child : std::initializer_list<juce::Component*>{
-             &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->exportButton(), &viewport, &accountRow,
-             &upsellButton, &modelPicker, &inputField, emptyState.get(), &sendButton})
+             &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
+             &titleBar->exportButton(), &knowledge_->songSwitch, &viewport, &accountRow, &upsellButton, &modelPicker,
+             &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. Sign in and a reply's Upgrade to Pro show later; their keys bubble to

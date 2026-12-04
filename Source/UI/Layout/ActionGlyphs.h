@@ -48,6 +48,15 @@ void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
 
 void paintWindowGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 
+/** "Edit this" -- a pencil on the diagonal. A Knowledge note's edit button draws it. */
+void paintPencilGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
+/** "Remove this" -- a cross. A Knowledge note's delete button draws it. */
+void paintCrossGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
+/** "Add" -- a plus. The Knowledge card's Add button draws it. */
+void paintPlusGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
 /** The lit disc: a round-cornered glyph (warning triangle, info, question, error) on a disc lit from the top left, in
     `ink`, with a fine rim and a soft shadow under the glyph. `cut` is the surface behind it: the mark inside the glyph
     is drawn in it, so it reads as a hole. Alert boxes (64 px) and toasts (22 px) both draw it. `theme` supplies the

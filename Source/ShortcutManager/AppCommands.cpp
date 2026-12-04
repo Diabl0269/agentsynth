@@ -163,6 +163,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return toggleMinimap;
     if (actionId == "toggleAiPanel")
         return toggleAiPanel;
+    if (actionId == "toggleKnowledge")
+        return toggleKnowledge;
     if (actionId == "autoArrange")
         return autoArrange;
     if (actionId == "groupSelection")

@@ -71,6 +71,8 @@ public:
     // Lets the Preferences tab pin the usage statistics question above its picker while it is unanswered (the
     // standalone app only: a hosted plugin records nothing, so it never asks).
     void setUsageStatsCardAllowed(bool allowed);
+    // What the Preferences Knowledge rows call to undo "Delete all Knowledge" (the app's undo).
+    void setKnowledgeUndo(std::function<void()> undo);
 
     // Escape closes the window, from any control inside it (a text field passes it up). Fires
     // onRequestClose when set; otherwise closes the juce::DialogWindow hosting this content.

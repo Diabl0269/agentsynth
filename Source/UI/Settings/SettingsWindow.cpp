@@ -587,6 +587,7 @@ SettingsWindow::SettingsWindow(juce::AudioDeviceManager& deviceManager, juce::Ap
 
     auto* preferencesSettingsTab = new PreferencesSettingsTab(appProperties);
     preferencesSettingsTab->setGraphEditor(graphEditor);
+    preferencesSettingsTab->setKnowledge(&aiChatComponent.getKnowledgeStore());
     preferencesTab = preferencesSettingsTab;
     tabs.addTab("Preferences", juce::Colours::transparentBlack, preferencesSettingsTab, true);
 
@@ -683,6 +684,11 @@ void SettingsWindow::setUrlOpener(std::function<void(const juce::URL&)> opener) 
 void SettingsWindow::setUsageStatsCardAllowed(bool allowed) {
     if (preferencesTab != nullptr)
         preferencesTab->setUsageStatsCardAllowed(allowed);
+}
+
+void SettingsWindow::setKnowledgeUndo(std::function<void()> undo) {
+    if (preferencesTab != nullptr)
+        preferencesTab->setKnowledgeUndo(std::move(undo));
 }
 
 SettingsWindow::~SettingsWindow() {

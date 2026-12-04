@@ -586,6 +586,8 @@ void MainComponent::applyToolbarIcons() {
     const juce::String aiBase = isAiPanelVisible ? "Hide AI Panel" : "Show AI Panel";
     toggleAiPanelButton.setTooltip(hint(aiBase, "toggleAiPanel"));
 
+    aiChatComponent.setKnowledgeSwitchTooltip(hint("Use Knowledge for this song", "toggleKnowledge"));
+
     const juce::String bottomPanelBase = isBottomDockVisible ? "Hide Panel" : "Show Panel";
     toggleBottomPanelButton.setTooltip(hint(bottomPanelBase, "toggleBottomPanel"));
     const auto sidePaneKey = ShortcutManager::keyPressToDisplayString(shortcutManager.getBinding("toggleSidePane"));

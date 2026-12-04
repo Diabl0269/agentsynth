@@ -10,7 +10,7 @@ constexpr PreferencesSettingsTab::Category kCategoriesInOrder[] = {
     PreferencesSettingsTab::Category::Files,   PreferencesSettingsTab::Category::Mixer,
     PreferencesSettingsTab::Category::Panels,  PreferencesSettingsTab::Category::MidiRemote,
     PreferencesSettingsTab::Category::Plugins, PreferencesSettingsTab::Category::Privacy,
-    PreferencesSettingsTab::Category::AI};
+    PreferencesSettingsTab::Category::AI,      PreferencesSettingsTab::Category::Knowledge};
 // "All" leads the drop-down even though it is the last enumerator.
 constexpr PreferencesSettingsTab::Category kAllCategory = PreferencesSettingsTab::Category::All;
 
@@ -50,6 +50,8 @@ juce::String PreferencesSettingsTab::persistedCategoryName(Category category) {
         return "Privacy";
     case Category::AI:
         return "AI";
+    case Category::Knowledge:
+        return "Knowledge";
     case Category::All:
         break;
     }
@@ -76,6 +78,8 @@ juce::String PreferencesSettingsTab::categoryName(Category category) {
         return "Privacy";
     case Category::AI:
         return "AI";
+    case Category::Knowledge:
+        return "Knowledge";
     case Category::All:
         return "All";
     }
