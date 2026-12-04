@@ -28,6 +28,7 @@ case "$*" in *--gtest_filter=*)
     exit "${FAKE_EARLY_RC:-0}" ;;
 esac
 echo "$GTEST_TOTAL_SHARDS $AGENTSYNTH_SETTINGS_DIR $LLVM_PROFILE_FILE" >"$FAKE_OUT/shard-$GTEST_SHARD_INDEX"
+echo "$GTEST_SHARD_INDEX" >>"$FAKE_OUT/ran"
 [ "$GTEST_SHARD_INDEX" = "${FAKE_FAIL:-}" ] && exit 3
 [ "$GTEST_SHARD_INDEX" = "${FAKE_EMPTY:-}" ] && exit 0
 [ "$GTEST_SHARD_INDEX" = "${FAKE_HANG:-}" ] && sleep 30
@@ -49,6 +50,13 @@ check "each worker writes one merged profile" grep -qE 'default-[01]-%m.profraw'
 check "shards have their own settings folder" grep -q 'agentsynth-settings-2' "$WORK/out/shard-2"
 
 check "the early suites ran once, with the listed filter" grep -q 'KeyStandards\*.\*' "$WORK/out/early"
+
+# A mkdir that succeeds on an existing folder must not let two workers run the same shard.
+mkdir -p "$WORK/shim"
+printf '#!/bin/sh\nexec %s -p "$@"\n' "$(command -v mkdir)" >"$WORK/shim/mkdir"
+chmod +x "$WORK/shim/mkdir"
+run PATH="$WORK/shim:$PATH" >/dev/null
+check "each shard runs exactly once" [ "$(sort "$WORK/out/ran" | tr '\n' ' ')" = "0 1 2 " ]
 
 out="$(run FAKE_EARLY_RC=1)"
 check "a failing early suite fails the step" [ $? -ne 0 ]

@@ -84,6 +84,7 @@ minimum `"name"` and, optionally, `"id"`:
     "iconInk": "#FF0B0D10",
     "iconPaper": "#FFF4F6F8",
     "menuNotch": "#FFDCE0E4",
+    "changeOutline": "#FFBDF1FF",
     "meterFill": "#FF7B61FF",
     "modRingPositive": "#FF7B61FF",
     "modRingNegative": "#FFFF6E00",
