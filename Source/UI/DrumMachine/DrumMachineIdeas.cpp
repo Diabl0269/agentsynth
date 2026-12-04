@@ -164,8 +164,9 @@ void DrumMachineComponent::pickTake(const std::vector<synth::MidiNote>& notes) {
 }
 
 //==============================================================================
-// The cells a pattern change touched keep an orange outline that fades over 0.8 s. It is information, not decoration,
-// so it follows Reduce Motion with the same fade; Animations Off, or a grid not on screen, lands without it.
+// The cells a pattern change touched keep an outline in the change colour that fades over 0.8 s. It is information, not
+// decoration, so it follows Reduce Motion with the same fade; Animations Off, or a grid not on screen, lands without
+// it.
 void DrumMachineComponent::markChanged(const std::vector<drumideas::ChangedCell>& cells) {
     if (cells.empty() || !motionAllowed() || animationsOff())
         return;
@@ -202,6 +203,8 @@ float DrumMachineComponent::changedAmount(drumgrid::CellKey key) const {
     const auto it = changed_.find(key);
     if (it == changed_.end())
         return 0.0f;
+    if (holdChangedForTest_)
+        return 1.0f;
     return 1.0f - juce::jlimit(0.0f, 1.0f, static_cast<float>((nowMs() - it->second) / kChangedOutlineMs));
 }
 

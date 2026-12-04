@@ -18,7 +18,6 @@ constexpr int kStepsComboWidth = 56;
 constexpr int kLastButtonMinWidth = 18;
 constexpr int kSwingFieldHeight = 18;
 constexpr int kIdeasWidth = 56;
-constexpr juce::uint32 kChangedOutlineArgb = 0xffFFB454;
 constexpr int kToolbarPad = 4;
 constexpr float kRestingAlpha = 0.55f;
 constexpr float kSilencedAlpha = 0.35f;
@@ -280,9 +279,19 @@ void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, in
     }
     if (gesture_.kind == Gesture::Kind::Stroke && gesture_.strokeKeys.count(cell.key) > 0)
         paintStrokeOutline(g, cell.area, cell.radius);
-    // A cell an idea just changed keeps an orange outline that fades out.
+    // A cell a pattern change just touched keeps an outline in the theme's change colour that fades out. A line in the
+    // canvas colour inside it parts it from a hit's lane colour, which no single outline colour contrasts with
+    // everywhere; it leaves a gap for an accented hit's tick.
     if (const float amount = changedAmount(cell.key); amount > 0.0f) {
-        g.setColour(juce::Colour(kChangedOutlineArgb).withAlpha(amount));
+        if (!cell.dense) {
+            juce::Graphics::ScopedSaveState state(g);
+            if (velocity > 0 && drumgrid::isAccent(velocity))
+                g.excludeClipRegion(
+                    rect.withTrimmedTop(1).withHeight(static_cast<int>(kAccentTickHeight)).reduced(2, 0));
+            g.setColour(theme.colors.bg1.withMultipliedAlpha(amount));
+            g.drawRoundedRectangle(cell.area.reduced(2.25f), cell.radius, 1.5f); // covers 1.5..3 px in
+        }
+        g.setColour(theme.colors.changeOutline.withMultipliedAlpha(amount));
         g.drawRoundedRectangle(cell.area.reduced(0.75f), cell.radius, 1.5f);
     }
 }

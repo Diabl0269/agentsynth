@@ -270,6 +270,8 @@ public:
      */
     void pickTake(const std::vector<synth::MidiNote>& notes);
     bool isChangedOutlineActive(int row, int step) const;
+    /** Tests: a marked outline paints at full strength, however long ago it was marked. */
+    void holdChangedOutlineForTest() noexcept { holdChangedForTest_ = true; }
     /** Gives the Ideas button the keyboard focus (the popover closed). */
     void focusIdeasButton();
     int getIdeasFocusReturns() const noexcept { return ideasFocusReturns_; }
@@ -607,7 +609,8 @@ private:
     std::set<drumgrid::CellKey> settledKeys_;     ///< cells a stroke just wrote: their preview motion carries on
     std::unordered_map<drumgrid::CellKey, double> flashes_;
     std::unordered_map<drumgrid::CellKey, double>
-        changed_;                            ///< cells a pattern change touched, by the time they were marked
+        changed_; ///< cells a pattern change touched, by the time they were marked
+    bool holdChangedForTest_ = false;
     std::vector<synth::MidiNote> seenNotes_; ///< the clip's notes at the last refresh
     RestoreWatch restoreWatch_;              ///< tells a refresh inside or after an undo or redo
     bool ownEditPending_ = false;            ///< the next refresh follows this grid's own click or stroke

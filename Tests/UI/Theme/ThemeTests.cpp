@@ -928,6 +928,8 @@ TEST(ThemeLoaderTest, NoteAndTrackButtonTokensAbsentFallBackToObsidianDefaults) 
     EXPECT_EQ(parsed->colors.noteBorder, defaults.noteBorder);
     EXPECT_EQ(parsed->colors.noteSelected, defaults.noteSelected);
     EXPECT_EQ(parsed->colors.noteOutOfScale, defaults.noteOutOfScale);
+    // A theme file without a change outline takes its own accent toward its text colour, never another theme's.
+    EXPECT_EQ(parsed->colors.changeOutline, parsed->colors.accent.interpolatedWith(parsed->colors.textPrimary, 0.6f));
     EXPECT_EQ(parsed->colors.pianoKeyWhite, defaults.pianoKeyWhite);
     EXPECT_EQ(parsed->colors.pianoKeyBlack, defaults.pianoKeyBlack);
     EXPECT_EQ(parsed->colors.trackMuteOn, defaults.trackMuteOn);
@@ -960,6 +962,7 @@ TEST(ThemeLoaderTest, NoteAndTrackButtonTokensSurviveAJsonRoundTrip) {
     EXPECT_EQ(reparsed->colors.noteBorder, original.colors.noteBorder);
     EXPECT_EQ(reparsed->colors.noteSelected, original.colors.noteSelected);
     EXPECT_EQ(reparsed->colors.noteOutOfScale, original.colors.noteOutOfScale);
+    EXPECT_EQ(reparsed->colors.changeOutline, original.colors.changeOutline);
     EXPECT_EQ(reparsed->colors.pianoKeyWhite, original.colors.pianoKeyWhite);
     EXPECT_EQ(reparsed->colors.pianoKeyBlack, original.colors.pianoKeyBlack);
     EXPECT_EQ(reparsed->colors.trackMuteOn, original.colors.trackMuteOn);
