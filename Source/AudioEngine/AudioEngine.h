@@ -27,6 +27,8 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <vector>
 
 namespace synth {
@@ -633,6 +635,7 @@ private:
     void timerCallback() override;
     // What refreshNormalling last saw of the sources' silence. Message thread only.
     std::uint64_t silentSourcesSignature_ = 0;
+    mutable std::optional<std::set<juce::uint32>> heardVoiceNodes_; // message thread; empty after a graph change
 
     // Whether Audio Output's Right currently borrows Left. Message-thread writes
     // (refreshNormalling), audio-thread reads (renderNextBlock, right after the render pass). See
