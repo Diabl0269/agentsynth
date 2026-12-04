@@ -163,6 +163,19 @@ protected:
         mc_->addToDesktop(juce::ComponentPeer::windowIsTemporary);
         mc_->setVisible(true);
         mc_->resized();
+        // Undo is switched on by MainComponent's 10 Hz timer, not by the edits above: until a tick it is not a stop, so
+        // a sweep that walks the toolbar first misses it and then reports it as never reached.
+        auto* undo = findById(*mc_, "undoButton");
+        ASSERT_NE(undo, nullptr);
+        ASSERT_TRUE(synth::test::waitUntil([&] { return undo->isEnabled() == mc_->getUndoManager().canUndo(); }));
+    }
+    static juce::Component* findById(juce::Component& root, const juce::String& id) {
+        if (root.getComponentID() == id)
+            return &root;
+        for (auto* child : root.getChildren())
+            if (auto* found = findById(*child, id))
+                return found;
+        return nullptr;
     }
     void TearDown() override {
         if (mc_ == nullptr)

@@ -511,7 +511,10 @@ implemented in `AppLookAndFeel`:
   look. Frames run only while a tween runs and repaint only that button. A `DrawableButton`'s icon image is a
   child the owner tints itself (`setImages`), so it still swaps instantly with the state.
 - **On/off switch** — `synth::ui::SwitchGlide` (`Source/UI/Layout/SwitchGlide.h`) is the one hand-painted switch (a
-  pill with a round knob; the Cmd+K rows use it). The owner holds one, calls `retarget(on, animate)` when its state
+  pill with a round knob; the Cmd+K rows and every switch-styled toggle use it). A `juce::ToggleButton` marked
+  `AppLookAndFeel::kSwitchToggleProperty` (the Preferences rows and the Appearance family toggle) is drawn by
+  `paintSwitchToggle` through the static `SwitchGlide::paintAt`, eased by its button state, with the label after the
+  pill, a focus ring round the pill and 3:1 contrast against the window (`ThemeSweepSwitchToggleTests`). The owner holds one, calls `retarget(on, animate)` when its state
   changes and `paint(g, pill, colours)` from its own paint, with the colours passed in. The knob slides and the fill
   fades with the same timing as button states (110 ms in, 90 ms out, 80 ms under Reduce Motion, none under
   Animations: Off); `animate` false (a first bind, another entry on a recycled row) or an owner off screen lands at

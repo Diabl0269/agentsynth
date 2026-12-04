@@ -616,3 +616,27 @@ TEST_F(TimelineAppWiringTest, PickingAToolShowsItsNameInTheStatusBarUnlessTheSet
     settings->removeValue("timelineToolHint");
     settings->saveIfNeeded();
 }
+
+// The "Timeline: tool hint duration" setting sets how long the hint stays; other status messages keep their 2.5 s.
+TEST_F(TimelineAppWiringTest, TheToolHintStaysForTheChosenDuration) {
+    MainComponent mc(std::make_unique<MockProviderTL>());
+    mc.setSize(1600, 900);
+    quiesceEngine(mc);
+    auto* settings = mc.getAppPropertiesForTest().getUserSettings();
+    ASSERT_NE(settings, nullptr);
+    settings->removeValue("timelineToolHint");
+
+    const std::pair<const char*, int> cases[] = {
+        {"", 1200}, {"short", 800}, {"normal", 1200}, {"long", 2500}, {"nonsense", 1200}};
+    int digit = 2;
+    for (const auto& [value, expected] : cases) {
+        settings->setValue("timelineToolHintDuration", juce::String(value));
+        mc.getTimelinePanel().keyPressed(juce::KeyPress('0' + digit));
+        EXPECT_EQ(mc.getStatusBar().getMessageDurationForTest(), expected) << "\"" << value << "\"";
+        digit = digit == 2 ? 3 : 2;
+    }
+    mc.getStatusBar().showMessage("Saved");
+    EXPECT_EQ(mc.getStatusBar().getMessageDurationForTest(), 2500);
+    settings->removeValue("timelineToolHintDuration");
+    settings->saveIfNeeded();
+}

@@ -344,8 +344,8 @@ public:
     // one: a switch's segments, a stepper's buttons, a combo's text), which stays enabled.
     static constexpr const char* kTogglePillProperty = "togglePill";
     static constexpr const char* kDimmedProperty = "dimmed";
-    // A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of the n px at its
-    // right edge (a child icon there); the label is centred and ellipsised in what is left.
+    // role are unchanged. A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of
+    // the n px at its right edge (a child icon there); the label is centred and ellipsised in what is left.
     static constexpr const char* kTextInsetRightProperty = "textInsetRight";
     // The same for the left edge (a focus ring drawn on the button's own edge), in px.
     static constexpr const char* kTextInsetLeftProperty = "textInsetLeft";
@@ -374,6 +374,8 @@ public:
     // The embedded Inter semi-bold at `height` (the default bold font when font assets are absent).
     static juce::Font uiSemiBoldFont(float height);
     static int uiTextWidth(const juce::String& text, float height);
+    void paintSwitchToggle(juce::Graphics&, juce::ToggleButton&, bool shouldDrawButtonAsHighlighted,
+                           bool keyboardFocused, bool focusRingOnly = false);
     void paintTogglePill(juce::Graphics&, juce::ToggleButton&, bool shouldDrawButtonAsHighlighted,
                          bool keyboardFocused);
 
