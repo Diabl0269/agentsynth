@@ -582,7 +582,8 @@ jobs:
 
       # A build that pins a system-prompt version the live service has not deployed yet cannot answer AI requests
       # until the deploy lands, so it must not become a release. Fails here, before any tag or release exists. A
-      # service that cannot be reached or read only warns (the script prints ::warning::); never blocks on the network.
+      # service that cannot be reached, or answers with passing trouble, only warns (the script prints ::warning::); an
+      # answer the script cannot read fails, so the check is never skipped unnoticed.
       - name: Check prompt pins against the live service
         run: bash scripts/check-prompt-pins.sh
 

@@ -16,6 +16,10 @@ namespace synth {
 bool isUnknownPromptVersionMessage(const juce::String& message);
 /** The highest version that error lists, or nullopt when it is not that error or lists none. */
 std::optional<int> parseHighestKnownPromptVersion(const juce::String& message);
+/** True when an error response body rejects the request's prompt version, in either of the service's two forms. */
+bool isPromptVersionSkew(const juce::String& body);
+/** The highest version such a body names, or nullopt when it names none. */
+std::optional<int> highestServedPromptVersion(const juce::String& body);
 /** `jsonBody` with its top-level "promptVersion" set to `version`. */
 juce::String withPromptVersion(const juce::String& jsonBody, int version);
 /** The plain-words error shown instead of the server's raw text. */
