@@ -448,10 +448,9 @@ std::vector<std::tuple<juce::String, juce::Component*, int>> CardLayoutOnCardEdi
     if (body == nullptr)
         return out;
     std::vector<const juce::Component*> owned;
-    for (const auto& c : cells_) {
-        owned.push_back(c.widget.getComponent());
-        owned.push_back(c.label.getComponent());
-    }
+    for (const auto& c : cells_)
+        for (auto* part : c.parts())
+            owned.push_back(part);
     const auto& items = body->getPlan().items;
     for (int i = 0; i < (int)items.size(); ++i) {
         if (items[(size_t)i].kind == CardBodyItem::Kind::View)

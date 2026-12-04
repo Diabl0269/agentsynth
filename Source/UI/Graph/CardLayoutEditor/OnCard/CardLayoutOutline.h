@@ -74,11 +74,15 @@ public:
     void setLane(bool lane);
     bool isLane() const noexcept { return lane_; }
     /** The card's own Sync switch on an ADSR card: the mouse goes through to the switch under it (it picks the look
-     *  being edited); the outline still takes the keyboard (Space flips the switch, Return asks for options). */
+     *  being edited); the outline still takes the keyboard (Space flips the switch, Return asks for options) and draws
+     *  nothing until it has focus. */
     void setPassThrough(bool passThrough);
     bool isPassThrough() const noexcept { return passThrough_; }
     /** 0..1: how far the control is lifted off the card while it is dragged. */
     void setLift(float lift);
+    /** 0..1: how far the drop target's dashed frame has taken over from this outline while its control is dragged onto
+     *  it. At 1 the outline draws only its lifted shadow, so one frame is on screen, not two. */
+    void setFrameCover(float cover);
 
     std::function<void(const juce::MouseEvent&)> onPress;
     std::function<void(const juce::MouseEvent&)> onDrag;
@@ -107,6 +111,8 @@ public:
 
 private:
     void animateHover(bool over);
+    /** The wash, border, focus ring and grip (everything but the lifted shadow). */
+    void paintFrame(juce::Graphics&, juce::Rectangle<float> area, bool focused, float solid);
 
     juce::String paramId_;
     juce::String caption_;
@@ -117,6 +123,7 @@ private:
     juce::Rectangle<float> widgetInk_;
     float hover_ = 0.0f;
     float lift_ = 0.0f;
+    float frameCover_ = 0.0f;
     juce::VBlankAnimatorUpdater updater_{this};
     AnimationDriver hoverAnim_;
     HoverTipBlock dragTipBlock_; // no hover tip over a held drag
