@@ -2,9 +2,8 @@
 # control takes, kept in their own list so Tests/CMakeLists.txt stays under the file-size cap.
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerSpaceKeyTests.cpp
-    # a stereo strip's pan mode (docs/mixer/mixer.md#stereo-pan-mode): the render and the menu
+    # a stereo strip's pan mode (docs/mixer/mixer.md#stereo-pan-mode): the render (its menu is in MixerColumnMidiLearnTests.cpp)
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/StereoPanModeTests.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerColumnPanModeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/MixerModel/MixerModelDanglingBranchTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/MixerModel/MixerModelNotConnectedTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerInsertListNotConnectedTests.cpp

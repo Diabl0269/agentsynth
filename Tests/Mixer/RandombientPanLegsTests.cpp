@@ -15,6 +15,7 @@
 #include "../UniqueTempDir.h"
 #include "../fixtures/saved-project/SavedProjectFixture.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/TimelineMidiSourceModule.h"

@@ -2,7 +2,6 @@
 
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/PeakMeterLatch.h"
-#include "Mixer/StereoPanMode.h"
 #include "MixerColumnHeader.h"
 #include "MixerEqThumbnail.h"
 #include "MixerFader.h"
@@ -33,6 +32,9 @@ class GraphEditor;
 class AudioEngine;
 class ModuleBase;
 class ChannelStripModule;
+namespace synth {
+enum class StereoPanMode; // Mixer/StereoPanMode.h
+}
 
 // MixerColumnComponent.h (docs/mixer/panel.md#what-the-mixer-shows): one ChannelStrip's column --
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and

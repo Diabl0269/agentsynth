@@ -8,6 +8,7 @@
 // ChannelStripTests.cpp covers the balance law itself (default state, no playhead installed) and
 // every other Channel Strip behaviour; this file is deliberately narrow to the law choice.
 
+#include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/ModuleBase.h"
 #include "Transport/TransportService.h"
