@@ -25,4 +25,5 @@ target_sources(Core PRIVATE
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleUnison.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleLiveDisplay.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleVoicing.cpp
+    Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleFm.cpp
 )

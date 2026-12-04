@@ -282,6 +282,8 @@ TEST_F(ModuleComponentTest, EveryModuleTypeKnobAcceptsADroppedModulationCable) {
                 for (const auto& knobParamName : continuousKnobParamNames(*mb, card)) {
                     if (typeName == "Oscillator" && kOscillatorKnobsWithoutJack.count(knobParamName) > 0)
                         continue;
+                    if (typeName == "Wavetable" && knobParamName == "FM Ratio")
+                        continue; // a whole multiple that picks the modulator; the FM knob takes the cable
                     EXPECT_TRUE(targetedParamNames.count(knobParamName) > 0)
                         << "knob \"" << knobParamName << "\" has a continuous parameter but no CV jack "
                         << "targets it -- it refuses a dropped modulation cable";

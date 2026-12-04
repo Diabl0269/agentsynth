@@ -435,8 +435,10 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         int revision = 2;
         if (type == "Sampler" || type == "Drum Kit" || type == "Oscillator")
             revision = 4;
-        else if (type == "LFO" || type == "Wavetable")
+        else if (type == "LFO")
             revision = 3; // the first lane is titled by its control, not "Hero"
+        else if (type == "Wavetable")
+            revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);
         auto module = synth::AIStateMapper::createModule(type);
         for (const auto& section : entry->layout.sections)

@@ -19,7 +19,20 @@ WavetableOscillatorModule::renderStackSample(StackState& st, const BlockSettings
             const float uniDt = p.dt * bs.uniRatio[u] * subStep;
             const int mip = bs.pitchModulated ? selectMip(p.dt * bs.uniRatio[u] * p.mipRateScale) : p.uniMip[u];
 
-            const float v = readWarped(*p.wt, mip, p.posFrames, st.masterPhase[u], bs.warp, p.warpAmount, p.hermite);
+            float readPhase = st.masterPhase[u];
+            if (bs.fm) {
+                // Phase modulation: the modulator only offsets the read, so the carrier's own phase (and Sync's reset
+                // and Formant's window, which follow it) keeps running clean. The offset swings both ways.
+                const float twoPi = juce::MathConstants<float>::twoPi;
+                const float mod =
+                    -juce::dsp::FastMathApproximations::sin(twoPi * st.fmPhase[u] - juce::MathConstants<float>::pi);
+                readPhase += p.fmIndex * mod;
+                readPhase -= std::floor(readPhase);
+                st.fmPhase[u] += uniDt * (float)bs.fmRatio;
+                while (st.fmPhase[u] >= 1.0f)
+                    st.fmPhase[u] -= 1.0f;
+            }
+            const float v = readWarped(*p.wt, mip, p.posFrames, readPhase, bs.warp, p.warpAmount, p.hermite);
             subL += v * p.gainL[u];
             subR += v * p.gainR[u];
 
@@ -96,7 +109,11 @@ void WavetableOscillatorModule::renderVoice(const Wavetable& wt, VoiceState& voi
     // Worst-case warp rate over the block, so the mip is chosen for the fastest read the
     // warp will ever perform rather than for its value at sample 0.
     const float blockDt = juce::jlimit(20.0f, 20000.0f, mipFreq) * invSampleRate;
-    const float warpRate = warpRateFactor(bs.warp, clampWarpAmount(bs.warp, blockPeakWarpAmount, blockDt));
+    // FM speeds the read up the same way, and the warp is clamped for the read FM leaves it.
+    const float fmRate =
+        bs.fm ? fmRateFactor(fmDeviationAt(fmDeviationFor(blockPeakFmAmount), bs.fmRatio, blockDt), bs.fmRatio, blockDt)
+              : 1.0f;
+    const float warpRate = warpRateFactor(bs.warp, clampWarpAmount(bs.warp, blockPeakWarpAmount, blockDt * fmRate));
 
     // Dividing by the oversample factor targets the OVERSAMPLED Nyquist: those extra
     // harmonics are representable while we render at kOversample x, and the decimator
@@ -105,7 +122,7 @@ void WavetableOscillatorModule::renderVoice(const Wavetable& wt, VoiceState& voi
     SampleParams p;
     p.wt = &wt;
     p.subTable = builtInTables()[0].get();
-    p.mipRateScale = warpRate / (float)oversample;
+    p.mipRateScale = warpRate * fmRate / (float)oversample;
     p.hermite = bs.interpolation == Interpolation::Hermite;
     p.subPosFrames = bs.subPosition * (float)(p.subTable->numFrames - 1);
     int uniMip[MAX_UNISON];
@@ -138,8 +155,11 @@ void WavetableOscillatorModule::renderVoice(const Wavetable& wt, VoiceState& voi
         const float position = juce::jlimit(0.0f, 1.0f, positionRamp[(size_t)idx] + cvAt(kJackPosition, idx));
         p.posFrames = position * lastFrame;
         const float level = juce::jlimit(0.0f, 1.0f, levelRamp[(size_t)idx] + cvAt(kJackLevel, idx));
-        p.warpAmount =
-            clampWarpAmount(bs.warp, juce::jlimit(0.0f, 1.0f, warpRamp[(size_t)idx] + cvAt(kJackWarp, idx)), p.dt);
+        p.warpAmount = clampWarpAmount(bs.warp, juce::jlimit(0.0f, 1.0f, warpRamp[(size_t)idx] + cvAt(kJackWarp, idx)),
+                                       p.dt * fmRate);
+        if (bs.fm)
+            p.fmIndex = fmDeviationAt(fmDeviationFor(fmRamp[(size_t)idx]), bs.fmRatio, p.dt) /
+                        ((float)bs.fmRatio * juce::MathConstants<float>::twoPi);
         p.subLevel = juce::jlimit(0.0f, 1.0f, subRamp[(size_t)idx] + cvAt(kJackSub, idx));
 
         float panL, panR;

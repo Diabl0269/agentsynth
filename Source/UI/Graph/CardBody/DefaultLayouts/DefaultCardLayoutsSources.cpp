@@ -24,7 +24,7 @@ constexpr int kLaneRevision = 2;
 constexpr int kOscillatorRevision = 4;
 constexpr int kSamplerRevision = 4;
 constexpr int kDrumKitRevision = 4;
-constexpr int kWavetableRevision = 3; // earlier 2: the first lane was titled "Hero"
+constexpr int kWavetableRevision = 4; // earlier 3: no FM, FM Ratio; 2: the first lane was titled "Hero"
 constexpr int kLfoRevision = 3;       // earlier: the old grid with a Free/Sync switch
 
 CardLayout layoutOf(std::vector<CardSection> sections) {
@@ -158,17 +158,27 @@ CardLayout lfoLayout() {
          morphLane(), outLane({param("level")})});
 }
 
+// FM Ratio does nothing while FM is at zero; the rule is numeric, so it lives in code.
+CardDimRule dimWithoutFm() {
+    return CardDimRule{"fmRatio", {"fmAmount"}, [](juce::AudioProcessor& module) {
+                           auto* fm = findParameterByID(&module, "fmAmount");
+                           return fm != nullptr && fm->getValue() <= 0.0f;
+                       }};
+}
+
 // The Warp choice is the mode row's switch, with Sync In, Sub Oct and Sub Wave as inline choices at its right end
-// (then Poly). Position is the hero; Warp Amount, Phase and Rand Phase are the shape; Octave, Coarse
-// and Fine the pitch; Unison, Detune, Width, Blend, Spread and the Sub level the voice. Stack and the File settings
-// (Import, Interp) wait in the More row. The scanned frame view, Table selector and load row stay card chrome.
+// (then Poly). Position is the hero; Warp Amount, Phase, Rand Phase and FM are the shape (a 2 x 2 block, so FM costs
+// no width); Octave, Coarse and Fine the pitch; Unison, Detune, Width, Blend, Spread and the Sub level the voice. FM
+// Ratio, Stack and the File settings (Import, Interp) wait in the More row. The scanned frame view, Table selector and
+// load row stay card chrome.
 CardLayout wavetableLayout() {
     return layoutOf(
         {modeRow({param("warp", CardWidget::Choice), param("syncMode"), param("subOctave"), param("subShape"),
                   param("poly")}),
          lane("hero", "Position", {param("position", CardWidget::KnobLarge)}),
          lane("pitch", "Pitch", {param("octave"), param("coarse"), param("fine")}),
-         lane("shape", "Shape", {param("warpAmount"), param("phase"), labelled(param("randomPhase"), "Rand")}),
+         lane("shape", "Shape",
+              {param("warpAmount"), param("phase"), labelled(param("randomPhase"), "Rand"), param("fmAmount")}),
          lane("voice", "Voice",
               {param("unison"), param("detune"), param("width"), param("blend"), param("spread"), param("subLevel")}),
          outLane({param("pan"), param("level")})});
@@ -186,7 +196,7 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     defaults.add("Pluck", pluckLayout(), kLaneRevision);
     defaults.add("Mallet", malletLayout(), kLaneRevision);
     defaults.add("LFO", lfoLayout(), kLfoRevision);
-    defaults.add("Wavetable", wavetableLayout(), kWavetableRevision);
+    defaults.add("Wavetable", wavetableLayout(), kWavetableRevision, {dimWithoutFm()});
 }
 
 } // namespace synth

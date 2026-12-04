@@ -19,6 +19,8 @@ WavetableOscillatorModule::BlockSettings WavetableOscillatorModule::gatherBlockS
     bs.interpolation = (Interpolation)juce::jlimit(0, (int)Interpolation::Count - 1, interpolationParam->getIndex());
     bs.pitchModulated = hasCV(kJackOctave) || hasCV(kJackCoarse) || hasCV(kJackFine);
     bs.oversample = warpNeedsOversampling(bs.warp, blockPeakWarpAmount);
+    bs.fm = blockPeakFmAmount > 0.0f;
+    bs.fmRatio = juce::jlimit(1, kFmMaxRatio, fmRatioParam->get());
     bs.subOctaveRatio = (subOctaveParam->getIndex() == 1) ? 0.25f : 0.5f;
     bs.subPosition = (subShapeParam->getIndex() == 1) ? 1.0f : 0.0f; // Basic Shapes: sine .. square
 
