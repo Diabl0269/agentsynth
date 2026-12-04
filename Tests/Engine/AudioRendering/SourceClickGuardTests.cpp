@@ -83,6 +83,7 @@ const std::set<std::string>& notNoteSources() {
         "Math",
         "Midi Input",
         "Mod Slot",
+        "Multiband Compressor",
         "Parametric EQ",
         "Phaser",
         "Pitch Shifter",

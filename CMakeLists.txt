@@ -571,6 +571,7 @@ include(cmake/SoundPackSources.cmake)
 include(cmake/SoundBrowserSources.cmake)
 include(cmake/FilterSources.cmake)
 include(cmake/ParametricEQSources.cmake)
+include(cmake/MultibandCompressorSources.cmake)
 include(cmake/SequencerSources.cmake)
 include(cmake/UndoSources.cmake)
 # Hosting third-party plugins uses JUCE's built-in hosting only — no new dependency pins, and therefore no new
@@ -579,7 +580,6 @@ include(cmake/UndoSources.cmake)
 # dependency this decision avoids. The JUCE_PLUGINHOST_* switches are set PUBLIC on JuceModules
 # (cmake/JuceModules.cmake), which Core links PUBLIC: the module code must be compiled with them, and every consumer
 # (AppUI, Tests, the plugin wrapper) must agree on these values or DefaultHostedPluginBackend's format list differs.
-
 if(UNIX AND NOT APPLE)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK3 REQUIRED gtk+-3.0)

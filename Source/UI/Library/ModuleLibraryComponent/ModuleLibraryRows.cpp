@@ -76,6 +76,9 @@ juce::String ModuleLibraryComponent::descriptionFor(const juce::String& moduleNa
         return "Algorithmic reverb for adding space and depth.";
     if (moduleName.equalsIgnoreCase("Compressor"))
         return "Dynamic range compressor with threshold, ratio, attack and release.";
+    if (moduleName.equalsIgnoreCase("Multiband Compressor"))
+        return "Splits the sound into low, mid and high and squashes each one hard from both sides: denser, "
+               "brighter and louder, with quiet details brought up. Depth sets how much.";
     if (moduleName.equalsIgnoreCase("Limiter"))
         return "Brickwall limiter that prevents the signal from exceeding 0 dBFS.";
     if (moduleName.equalsIgnoreCase("Gate"))
@@ -423,6 +426,7 @@ void ModuleLibraryComponent::rebuildEntries() {
         }},
         {"Dynamics", {
             "Compressor",
+            "Multiband Compressor",
             "Limiter",
             "Gate",
         }},
