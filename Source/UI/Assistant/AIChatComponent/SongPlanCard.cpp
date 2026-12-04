@@ -55,6 +55,7 @@ public:
         : name(section.name)
         , bars(section.bars)
         , energy(section.energy) {
+        setComponentID("songSection:" + section.name); // test mode hovers a block by name
         setTitle(section.name + ", " + juce::String(section.bars) + " bars");
         setDescription(tip);
         setTooltip(tip);
@@ -131,7 +132,8 @@ public:
         setTooltip(
             "The song's sections in order; a block's width is its length in bars. Hover one to see what plays in it.");
         for (const auto& section : plan.sections) {
-            // What goes into the section: its energy, the tracks that play in it and what the plan says it does.
+            // What goes into the section: how full it is planned, the tracks that play in it and what the plan says it
+            // does.
             const auto tip = songsteps::sectionTipText(plan, section);
             segments.push_back(std::make_unique<Segment>(section, tip));
             bars.push_back(juce::jmax(1, section.bars));

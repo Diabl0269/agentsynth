@@ -320,9 +320,8 @@ TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     EXPECT_EQ(card.sectionSegmentCount(), 3);
     auto* tip = dynamic_cast<juce::TooltipClient*>(card.sectionSegment(2));
     ASSERT_NE(tip, nullptr);
-    EXPECT_EQ(
-        tip->getTooltip(),
-        juce::String::fromUTF8("Break \xC2\xB7 16 bars\nEnergy 2 of 5: light, like a verse\nPad and a slow lead"));
+    EXPECT_EQ(tip->getTooltip(),
+              juce::String::fromUTF8("Break \xC2\xB7 16 bars\nPlanned light, like a verse\nPad and a slow lead"));
     EXPECT_TRUE(card.sectionSegment(2)->getWantsKeyboardFocus());
     EXPECT_EQ(session.lengthIndex, 0) << "1:50 opens on 2 min";
 }
@@ -630,14 +629,13 @@ TEST(SongPlanCard, EachSectionIsLabelledAndItsTooltipSaysWhatGoesIntoIt) {
     for (int i = 0; i < card.sectionSegmentCount(); ++i)
         EXPECT_TRUE(card.sectionSegmentLabelForTesting(i).isNotEmpty()) << "section " << i << " shows its name";
     auto tip = [&](int i) { return dynamic_cast<juce::TooltipClient*>(card.sectionSegment(i))->getTooltip(); };
-    EXPECT_EQ(tip(0),
-              juce::String::fromUTF8("Intro \xC2\xB7 16 bars\nEnergy 1 of 5: sparse and quiet, like a breakdown\n"
-                                     "Plays: Drum kit\nPad and filtered drums"));
-    EXPECT_EQ(tip(1), juce::String::fromUTF8("Drop \xC2\xB7 32 bars\nEnergy 5 of 5: everything in, like the peak\n"
+    EXPECT_EQ(tip(0), juce::String::fromUTF8("Intro \xC2\xB7 16 bars\nPlanned sparse and quiet, like a breakdown\n"
+                                             "Plays: Drum kit\nPad and filtered drums"));
+    EXPECT_EQ(tip(1), juce::String::fromUTF8("Drop \xC2\xB7 32 bars\nPlanned as full as it gets, like the peak\n"
                                              "Plays: Reese bass\nFull break"));
 }
 
-TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingUpperCase) {
+TEST(SongPlanCard, TheSectionTipSaysHowFullEachSectionIsPlannedOnItsOwnLinesAllStartingUpperCase) {
     songsteps::SongPlan plan;
     plan.tracks.push_back({});
     plan.tracks.back().name = "Pad";
@@ -649,10 +647,9 @@ TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingU
         plan.tracks.back().sections.add(section.name);
         plan.sections.push_back(section);
     }
-    const juce::String expected[] = {
-        "Energy 1 of 5: sparse and quiet, like a breakdown", "Energy 2 of 5: light, like a verse",
-        "Energy 3 of 5: rising, like a build or pre-chorus", "Energy 4 of 5: full, like a chorus or drop",
-        "Energy 5 of 5: everything in, like the peak"};
+    const juce::String expected[] = {"Planned sparse and quiet, like a breakdown", "Planned light, like a verse",
+                                     "Planned to build up, like a pre-chorus", "Planned full, like a chorus or drop",
+                                     "Planned as full as it gets, like the peak"};
     for (int i = 0; i < 5; ++i) {
         const auto lines = juce::StringArray::fromLines(songsteps::sectionTipText(plan, plan.sections[(size_t)i]));
         ASSERT_EQ(lines.size(), 3) << "no description line when the plan has none";
@@ -666,7 +663,7 @@ TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingU
 }
 
 // Bug kind wording-informal: the energy words are one table, every level has its own term and its own section to
-// compare with, and a tip line fits the tooltip window.
+// compare with, and a tip line fits the tooltip window and reads as the plan's intent, never a score.
 TEST(SongPlanCard, EveryEnergyLevelHasItsOwnProducerWords) {
     std::set<std::string> terms, sections, lines;
     for (int level = 1; level <= songsteps::EnergyWords::kLevels; ++level) {
@@ -674,15 +671,52 @@ TEST(SongPlanCard, EveryEnergyLevelHasItsOwnProducerWords) {
         EXPECT_TRUE(songsteps::EnergyWords::likeA(level).isNotEmpty());
         terms.insert(songsteps::EnergyWords::term(level).toStdString());
         sections.insert(songsteps::EnergyWords::likeA(level).toStdString());
-        lines.insert(songsteps::EnergyWords::tipLine(level).toStdString());
-        EXPECT_LE(songsteps::EnergyWords::tipLine(level).length(), 60);
-        EXPECT_FALSE(songsteps::EnergyWords::tipLine(level).containsChar(juce::juce_wchar(0x2014))) << "no em dash";
+        lines.insert(songsteps::EnergyWords::planLine(level).toStdString());
+        EXPECT_LE(songsteps::EnergyWords::planLine(level).length(), 60);
+        EXPECT_FALSE(songsteps::EnergyWords::planLine(level).containsChar(juce::juce_wchar(0x2014))) << "no em dash";
     }
     EXPECT_EQ(terms.size(), 5u);
     EXPECT_EQ(sections.size(), 5u);
     EXPECT_EQ(lines.size(), 5u);
     EXPECT_EQ(songsteps::EnergyWords::term(0), songsteps::EnergyWords::term(1)) << "clamped low";
     EXPECT_EQ(songsteps::EnergyWords::term(9), songsteps::EnergyWords::term(5)) << "clamped high";
+}
+
+// Bug kind wording-informal: the energy level is the AI's own plan, not a measurement, so no surface of a
+// section block shows it as a score. Checks every text a block carries (tooltip, accessible name and description):
+// no "of 5", no "Energy" followed by a number and no bare level digit beside the bars, and the level line is the one
+// EnergyWords writes. Takes any strip's blocks, so the finished card's strip can run it too.
+static void expectNoEnergyScore(const std::vector<juce::Component*>& blocks, const std::vector<int>& levels) {
+    ASSERT_EQ(blocks.size(), levels.size());
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        auto* tip = dynamic_cast<juce::TooltipClient*>(blocks[i]);
+        ASSERT_NE(tip, nullptr);
+        for (const auto& text : {tip->getTooltip(), blocks[i]->getTitle(), blocks[i]->getDescription()}) {
+            EXPECT_FALSE(text.containsIgnoreCase("of 5")) << text;
+            EXPECT_FALSE(text.containsIgnoreCase("energy")) << text;
+            EXPECT_FALSE(text.containsIgnoreCase("/5")) << text;
+            EXPECT_FALSE(text.containsIgnoreCase("level")) << text;
+        }
+        const auto lines = juce::StringArray::fromLines(tip->getTooltip());
+        ASSERT_GE(lines.size(), 2);
+        EXPECT_EQ(lines[1], songsteps::EnergyWords::planLine(levels[i]));
+        EXPECT_FALSE(lines[1].containsAnyOf("0123456789")) << lines[1];
+    }
+}
+
+TEST(SongPlanCard, NoSectionBlockShowsTheEnergyAsAScore) {
+    auto session = makeSession();
+    SongPlanCard card(session, {});
+    card.setSize(400, card.getRequiredHeight(400));
+    std::vector<juce::Component*> blocks;
+    std::vector<int> levels;
+    for (int i = 0; i < card.sectionSegmentCount(); ++i) {
+        blocks.push_back(card.sectionSegment(i));
+        levels.push_back(session.reply.plan.sections[(size_t)i].energy);
+    }
+    expectNoEnergyScore(blocks, levels);
+    for (int level = 1; level <= songsteps::EnergyWords::kLevels; ++level)
+        EXPECT_TRUE(songsteps::EnergyWords::planLine(level).startsWith("Planned ")) << "said as the plan's intent";
 }
 
 TEST(SongPlanCard, ThirtySectionsGiveThirtyShortTipsThatFitTheTooltipWindow) {
