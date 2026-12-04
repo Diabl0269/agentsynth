@@ -174,7 +174,11 @@ TEST(VoiceCountSources, AnOscillatorFedOnlyByGateAndPitchCvCountsNothing) {
 
 TEST(VoiceCountSources, EngineSumShowsAShortOscillatorNote) {
     AudioEngine engine;
+    engine.getGraph().setPlayConfigDetails(0, 2, 44100.0, 512);
+    using IO = juce::AudioProcessorGraph::AudioGraphIOProcessor;
+    auto output = engine.getGraph().addNode(std::make_unique<IO>(IO::audioOutputNode));
     auto node = engine.getGraph().addNode(std::make_unique<OscillatorModule>());
+    ASSERT_TRUE(engine.getGraph().addConnection({{node->nodeID, 0}, {output->nodeID, 0}}));
     auto* osc = dynamic_cast<OscillatorModule*>(node->getProcessor());
     ASSERT_NE(osc, nullptr);
     osc->prepareToPlay(kRate, kBlock);
