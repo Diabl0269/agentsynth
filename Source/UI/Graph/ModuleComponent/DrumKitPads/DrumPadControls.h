@@ -144,6 +144,8 @@ private:
         /** The user moved the knob (drag, keys, typing): whatever glide was running gives way. */
         std::function<void()> onUserValue;
         bool keyPressed(const juce::KeyPress& key) override;
+        void mouseDown(const juce::MouseEvent& e) override;
+        void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
         void valueChanged() override;
         /** The parameter this knob drives now. */
         void setModelParam(juce::RangedAudioParameter* param) noexcept { param_ = param; }
@@ -152,6 +154,8 @@ private:
         double shownProportion() const noexcept { return shown_; }
 
     private:
+        /** Ends any glide on the parameter's own value, so a gesture never starts from an in-between one. */
+        void takeHold();
         juce::RangedAudioParameter* param_ = nullptr;
         double shown_ = 0.0;
     };
