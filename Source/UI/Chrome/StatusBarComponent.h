@@ -56,7 +56,7 @@ public:
 
     // Display a transient message (e.g. "Saving...", "Loaded: Bright Pad") for ~2.5 s,
     // then auto-clear and restore normal status. Safe to call from any message-thread code.
-    void showMessage(const juce::String& msg);
+    void showMessage(const juce::String& msg, int durationMs = 2500);
 
     // Stays up until clearMessage()/another message -- for MIDI Learn's armed/settling text, which
     // can outlive showMessage()'s 2.5 s auto-clear.
@@ -105,6 +105,7 @@ public:
     // Test-only: the currently-displayed transient message ("" when none is active). Production
     // code never reads this back — showMessage() is fire-and-forget.
     const juce::String& getTransientMessageForTest() const noexcept { return transientMessage_; }
+    int getMessageDurationForTest() const noexcept { return getTimerInterval(); }
 
     // Test-only: how far the message has faded in (0 normal status, 1 message), the text painted as the
     // message (kept while it fades out), and a hand step of a running fade (1 finishes it) for tests that

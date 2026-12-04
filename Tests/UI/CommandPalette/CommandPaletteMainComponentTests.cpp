@@ -63,6 +63,7 @@ protected:
                                          "smartConnectionSideBySide",
                                          "autosaveIntervalMinutes",
                                          "themeMode",
+                                         "themeId",
                                          "defaultDarkThemeId",
                                          "defaultLightThemeId",
                                          "depthLevel",

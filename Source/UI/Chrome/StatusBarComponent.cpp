@@ -192,14 +192,14 @@ juce::String StatusBarComponent::getTooltipForPosition(juce::Point<int> localPos
 }
 
 // ---------------------------------------------------------------------------
-void StatusBarComponent::showMessage(const juce::String& msg) {
+void StatusBarComponent::showMessage(const juce::String& msg, int durationMs) {
     const juce::String previous = displayedMessage_;
     transientMessage_ = msg;
     displayedMessage_ = msg;
     messageIsSticky_ = false;
     fadeMessageTo(true, previous);
-    // (Re-)start the single-shot auto-clear timer: 2500 ms, fires once.
-    startTimer(2500);
+    // (Re-)start the single-shot auto-clear timer: fires once.
+    startTimer(durationMs);
 }
 
 // ---------------------------------------------------------------------------

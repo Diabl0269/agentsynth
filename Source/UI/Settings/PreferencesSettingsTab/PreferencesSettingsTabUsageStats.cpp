@@ -3,6 +3,7 @@
 #include "Telemetry/TelemetryIdStore.h"
 #include "Telemetry/UsageStatsChoice.h"
 #include "UI/Chrome/UsageStatsCardSlot.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UserSettings.h"
 
 // Concern: the Privacy group -- the opt-in "Share anonymous usage statistics" toggle, the "What we collect" link
@@ -112,9 +113,9 @@ void PreferencesSettingsTab::layoutUsageStatsGroup(int& y, int contentWidth, boo
     shareUsageStatsToggle.setBounds(0, y, contentWidth, 24);
     y += 24;
     // The line wraps to the row's width, so its height is whatever the text needs there (never squeezed or cut).
-    const int lineWidth = contentWidth - 24;
+    const int lineWidth = contentWidth - synth::ui::kSwitchToggleTextX;
     const int lineHeight = juce::jmax(kHintHeight, wrappedTextHeight(usageStatsPlainLine, lineWidth));
-    usageStatsPlainLine.setBounds(24, y, lineWidth, lineHeight);
+    usageStatsPlainLine.setBounds(synth::ui::kSwitchToggleTextX, y, lineWidth, lineHeight);
     y += lineHeight + 4;
     usageStatsLearnMoreButton.setBounds(0, y, 120, 24);
     y += 24;
