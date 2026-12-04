@@ -259,6 +259,14 @@ inline juce::AudioParameterIntAttributes octaveStepAttributes() {
             [](const juce::String& t) { return t.trim().upToFirstOccurrenceOf("oct", false, true).getIntValue(); });
 }
 
+/** A whole-number frequency ratio: "2:1". */
+inline juce::AudioParameterIntAttributes ratioStepAttributes() {
+    return juce::AudioParameterIntAttributes()
+        .withLabel(":1")
+        .withStringFromValueFunction([](int v, int) { return juce::String(v) + ":1"; })
+        .withValueFromStringFunction([](const juce::String& t) { return (int)ratioFromText(t); });
+}
+
 /** A bit depth: "16 bit". */
 inline juce::AudioParameterFloatAttributes bitsAttributes() {
     return juce::AudioParameterFloatAttributes()

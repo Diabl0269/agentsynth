@@ -1,0 +1,62 @@
+# The Wavetable's FM knob (a pitch-tracked phase modulation of the oscillator by itself) turns up with the mouse while a
+# low note holds, and an LFO cabled to the knob moves its mod ring.
+#
+# What a user does: adds a Wavetable and an LFO from the library (Cmd+F), sets Position to the saw, holds a low note,
+# turns the FM knob up from 0 to about 60 %, then drags the LFO's output onto the FM knob and watches the ring around
+# it swing. A test-mode launch renders on a silent device, so nothing is heard and a lone Wavetable has no Master meter
+# to read; the sound itself (FM changes the spectrum, stays bounded and musical across the range) is covered by the
+# WavetableFm offline render tests.
+# Needs the app to be the active application (the library search field must have keyboard focus).
+record: true
+save_project: fro2578 wavetable fm
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "wavetable"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "lfo"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: Hide Panel}
+  - wait: {}
+  - expect: {id: "card:Wavetable > FM", showing: true, within_ms: 3000}
+  - expect: {id: "card:LFO", showing: true, within_ms: 3000}
+  - expect: {id: "card:Wavetable > FM", value: 0.0}
+  - drag: {from: "card:Wavetable > Position", to: "card:Wavetable > Position", fromY: 30, toY: -135}   # the saw, about 0.66
+  - wait: {settleMs: 400}
+  - expect: {id: "card:Wavetable > Position", above: {value: 0.5}}
+  - getState: {id: "card:Wavetable > Position"}
+  - audioPump: {run: true}
+  - audioPump: {note: 36, down: true}
+  - drag: {from: "card:Wavetable > FM", to: "card:Wavetable > FM", fromY: 29, toY: -125}   # FM from 0 up to about 0.6
+  - wait: {settleMs: 400}
+  - expect: {id: "card:Wavetable > FM", above: {value: 0.3}, within_ms: 2000}
+  - getState: {id: "card:Wavetable > FM"}
+  - hover: {id: "card:Wavetable", x: 20, y: 100}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: fm-knob}
+  - mouseDown: {id: "card:LFO", x: 304, y: 58}                  # the LFO's CV output jack
+  - mouseMoveHeld: {id: "card:Wavetable > FM"}
+  - mouseMoveHeld: {id: "card:Wavetable > FM"}
+  - mouseUp: {id: "card:Wavetable > FM"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable", contains: {cabledTargets: FM}, within_ms: 3000}
+  - hover: {id: "card:Wavetable", x: 20, y: 100}
+  - glide: {name: fm-ring-moves, frames: 24, crop: {x: 1130, y: 720, w: 300, h: 156}, do: {getState: {id: "card:Wavetable > FM"}}}
+  - mark: {check: 2, name: fm-lfo}
+  - audioPump: {note: 36, down: false}

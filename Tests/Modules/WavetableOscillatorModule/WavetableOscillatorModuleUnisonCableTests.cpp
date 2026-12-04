@@ -57,7 +57,7 @@ TEST_F(WavetableOscillatorModuleTest, UnisonIsAKnobOnlyTargetOnAChannelAfterEver
     EXPECT_TRUE(it->knobOnly);
     EXPECT_EQ(it->channelIndex, 31);
     EXPECT_EQ(WavetableOscillatorModule::kUnisonCvChannel, 31);
-    EXPECT_EQ(module->getTotalNumInputChannels(), 32);
+    EXPECT_EQ(module->getTotalNumInputChannels(), WavetableOscillatorModule::kNumInputs);
     EXPECT_EQ(module->getInputPortLabel(31), "Unison");
     EXPECT_EQ(module->getVisibleInputPortCount(), WavetableOscillatorModule::kNumJacks) << "no jack on the card";
     EXPECT_EQ(module->mapInputChannel(31).role, PortRole::ModCV);
@@ -71,7 +71,7 @@ TEST_F(WavetableOscillatorModuleTest, UnisonIsAKnobOnlyTargetOnAChannelAfterEver
     EXPECT_EQ(module->modulationChannelForParam("position"), 1);
     EXPECT_EQ(module->modulationChannelForParam("pan"), 14);
     for (const auto& t : targets)
-        if (t.paramId != "unison")
+        if (t.paramId != "unison" && t.paramId != "fmAmount")
             EXPECT_LT(t.channelIndex, 31) << t.paramId;
 }
 
