@@ -70,6 +70,16 @@ std::pair<juce::Rectangle<float>, float> toolbarBackdrop(const synth::ui::Toolba
             synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
 }
 
+// The corner radius of the focus ring and the clip. A captioned inline chip stands on the body's left edge, where the
+// pill radius would cut its left corners rounder than its right ones: there the clip's outer corner (radius plus half
+// the ring) stays inside the chip's own.
+float toolbarBodyRadius(const synth::ui::ToolbarButton& button, const Theme& theme) {
+    if (!button.isInline() || button.getButtonText().isEmpty())
+        return theme.metrics.pillRadius;
+    const float chipRadius = synth::ui::toolbarChipSpec(button.getLayout()).chipRadius;
+    return juce::jmax(0.0f, chipRadius - synth::ui::focusRingThickness(theme));
+}
+
 // A lit chip is filled with the group colour to the button's edge, which would swallow the ring: while the ring shows,
 // the fill steps in from it by the ring's stroke and the shared gap, in step with the chip lighting (the glyph keeps
 // its size and place).
@@ -157,11 +167,12 @@ void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& butto
     // thickness. While the ring shows, the clip is the stroke's centre line instead: a fill ends under the ring, so
     // its antialiased edge never mixes into the ring's outermost pixels as a fringe of the chip's colour.
     const float halfRing = synth::ui::focusRingThickness(theme) * 0.5f;
+    const float radius = toolbarBodyRadius(button, theme);
     juce::Path body;
     if (synth::ui::showsFocusRing(button))
-        body.addRoundedRectangle(toolbarBodyRect(button).reduced(halfRing), theme.metrics.pillRadius);
+        body.addRoundedRectangle(toolbarBodyRect(button).reduced(halfRing), radius);
     else
-        body.addRoundedRectangle(toolbarBodyRect(button), theme.metrics.pillRadius + halfRing);
+        body.addRoundedRectangle(toolbarBodyRect(button), radius + halfRing);
     {
         juce::Graphics::ScopedSaveState clipToBody(g);
         g.reduceClipRegion(body);
@@ -179,21 +190,21 @@ void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& butto
         const auto paintMark = [&g, &button] { button.paintMarkUnderBorder(g); };
 
         if (enabled) {
-            // The Rich layers (shadow and glow under, wash, ring and highlight over) come from the shared tile painter;
+            // The Rich layers (shadow and glow under, wash and ring over) come from the shared tile painter;
             // at Soft and Flat the chip is the plain fill it always was.
             const auto hue = synth::ui::toolbarGroupHue(theme, button.getGroup());
             const float lit = button.getLitAmount();
             const auto fillChip = steppedInChip(button, chip, lit, theme);
-            const float radius = juce::jmin(synth::ui::toolbarChipSpec(button.getLayout()).chipRadius,
-                                            fillChip.getWidth() * 0.5f, fillChip.getHeight() * 0.5f);
+            const float chipRadius = juce::jmin(synth::ui::toolbarChipSpec(button.getLayout()).chipRadius,
+                                                fillChip.getWidth() * 0.5f, fillChip.getHeight() * 0.5f);
             const auto tile = fillChip.transformedBy(squashTransform);
-            paintIconTileUnder(g, tile, radius, hue, lit, theme);
+            paintIconTileUnder(g, tile, chipRadius, hue, lit, theme);
             juce::Path chipPath;
-            chipPath.addRoundedRectangle(fillChip, radius);
+            chipPath.addRoundedRectangle(fillChip, chipRadius);
             chipPath.applyTransform(squashTransform);
             g.setColour(toolbarChipColour(button, theme));
             g.fillPath(chipPath);
-            paintIconTileOver(g, tile, radius, hue, lit, 1.0f - lit, theme, paintMark);
+            paintIconTileOver(g, tile, chipRadius, hue, lit, 1.0f - lit, theme, paintMark);
         } else {
             paintMark();
         }
@@ -223,7 +234,7 @@ void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& butto
 
         paintToolbarCaption(g, button, theme, chip);
     }
-    synth::ui::paintFocusRing(g, toolbarBodyRect(button), button, theme.metrics.pillRadius);
+    synth::ui::paintFocusRing(g, toolbarBodyRect(button), button, toolbarBodyRadius(button, theme));
 }
 
 void AppLookAndFeel::drawToolbarButton(juce::Graphics& g, synth::ui::ToolbarButton& button,
