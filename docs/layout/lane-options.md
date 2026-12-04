@@ -17,4 +17,4 @@ estimate and the Edit Layout preview alike through `shapeLaneGrid` / `placeLaneG
   when the block does not fit it. Its Tab and keyboard place is after the columns (column = their count). The Filter's
   Resonance Mode sits so under Resonance / Drive and Shift / Depth in Custom, so Custom widens the card by one Shape column only (412 px against LP24's 336).
 
-`CardBodyLaneGeometry` tests both on hand-built grids; `FilterCustomCardLayoutTests` holds the Filter card to them.
+`CardBodyLaneGeometry` tests both on hand-built grids; `ModuleComponentLfoMorphCardTests` (its Custom Filter layout cases) holds the Filter card to them.

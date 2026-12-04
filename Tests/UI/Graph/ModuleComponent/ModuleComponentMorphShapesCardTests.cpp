@@ -2,10 +2,12 @@
 // and its sliders driven by real mouse events, the Show Morph Map pill and its remembered choice, where a cable for
 // Morph X / Y lands, the editor window opening, the response view and the fades through the shared animation path.
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "../../Layout/PartsMoveSurface.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "ModuleComponentTestFixture.h"
 #include "Modules/Filter/CustomFilterCutoff.h"
 #include "Modules/FilterModule.h"
+#include "Modules/LFOModule.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -450,3 +452,119 @@ TEST_F(ModuleComponentTest, ADotMenuOpenedByReturnOnTheCardAnchorsToTheDotAndARi
     EXPECT_EQ(shown, 4);
     EXPECT_FALSE(anchor.has_value()) << "a right-click opens the menu at the pointer";
 }
+
+namespace parts_move_test {
+
+namespace {
+
+// curve view hold still ----
+
+class MorphMapToggle : public parts_move_test::Surface {
+public:
+    MorphMapToggle(bool filter, bool show)
+        : filter_(filter)
+        , show_(show) {
+        // A new card's own entrance (its Custom sections and blocks fading in) is not part of the change: land it
+        // first.
+        const auto landedCard = makeCard(show);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        finalHeight_ = landedCard->getHeight();
+        card_ = makeCard(!show);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    }
+
+    void start() override {
+        for (auto* part : steadyParts())
+            held_.push_back({part, part->getBounds()});
+        morph().getToggle().setToggleState(show_, juce::sendNotificationSync);
+    }
+    void stepTo(double ms) override {
+        const float t = (float)(ms / containerMs());
+        synth::ui::FadeVisibility::stepAllForTest(t >= 1.0f ? 1.0f : t);
+    }
+    double containerMs() const override {
+        return show_ ? synth::ui::FadeVisibility::kFadeInMs : synth::ui::FadeVisibility::kFadeOutMs;
+    }
+    std::vector<parts_move_test::PartDrawn> parts() override {
+        auto& map = morph().getMap();
+        return {{"morph map", show_, map.isVisible() ? map.getAlpha() : 0.0f}};
+    }
+    bool landed() override {
+        auto& map = morph().getMap();
+        return map.isVisible() == show_ && map.getAlpha() == 1.0f && card_->getHeight() == finalHeight_;
+    }
+    std::vector<std::string> steadyPartsMoved() override {
+        std::vector<std::string> moved;
+        for (const auto& [part, bounds] : held_) {
+            // The curve view under the map slides with it (its size holds); everything else holds its place.
+            const bool slides = part == &morph().getCurveView();
+            const bool same = slides ? part->getBounds().getWidth() == bounds.getWidth() &&
+                                           part->getBounds().getHeight() == bounds.getHeight()
+                                     : part->getBounds() == bounds;
+            if (!same || !part->isVisible() || part->getAlpha() < 1.0f)
+                moved.push_back(
+                    (part->getTitle().isNotEmpty() ? part->getTitle() : part->getComponentID()).toStdString());
+        }
+        return moved;
+    }
+
+private:
+    std::unique_ptr<ModuleComponent> makeCard(bool mapShown) {
+        auto* module = filter_ ? static_cast<juce::AudioProcessor*>(new FilterModule())
+                               : static_cast<juce::AudioProcessor*>(new LFOModule());
+        if (!filter_) {
+            synth::LfoCustomShapes list;
+            for (int i = 0; i < 3; ++i)
+                list.shapes.push_back({"s" + juce::String(i),
+                                       synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle),
+                                       {0.1f + 0.4f * (float)i, 0.1f + 0.4f * (float)i}});
+            static_cast<LFOModule*>(module)->setCustomShapes(list);
+        }
+        auto& choice =
+            *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, filter_ ? "filterType" : "shape"));
+        choice = filter_ ? FilterModule::kCustomTypeIndex : LFOModule::kCustomShapeIndex;
+        synth::CardViewState state;
+        state.showMorphMap = mapShown;
+        dynamic_cast<ModuleBase*>(module)->setCardViewState(state);
+        auto node = engine_.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(module));
+        auto card = std::make_unique<ModuleComponent>(module, node->nodeID, editor_, &undo_);
+        card->timerCallback();
+        card->getCardBody()->flushPendingConditionUpdate();
+        return card;
+    }
+    synth::ui::MorphShapesCard& morph() { return *card_->getMorphCard(); }
+    // Every body control, the buttons and pills of the morph section, and the curve view.
+    std::vector<juce::Component*> steadyParts() {
+        std::vector<juce::Component*> parts;
+        for (const auto& item : card_->getCardBody()->getPlan().items)
+            if (item.widget != nullptr && item.widget->isVisible())
+                parts.push_back(item.widget);
+        for (juce::Component* part : {static_cast<juce::Component*>(&morph().getEditButton()),
+                                      static_cast<juce::Component*>(&morph().getPickButton()),
+                                      static_cast<juce::Component*>(&morph().getToggle())})
+            parts.push_back(part);
+        if (morph().hasCurveView()) {
+            parts.push_back(&morph().getCurveToggle());
+            parts.push_back(&morph().getCurveView());
+        }
+        return parts;
+    }
+
+    FadeAnimateGuard guard_;
+    AudioEngine engine_;
+    GraphEditor editor_{engine_};
+    AppUndoManager undo_;
+    bool filter_;
+    bool show_;
+    std::unique_ptr<ModuleComponent> card_;
+    int finalHeight_ = 0;
+    std::vector<std::pair<juce::Component*, juce::Rectangle<int>>> held_;
+};
+
+} // namespace
+
+std::unique_ptr<Surface> makeMorphMapToggleSurface(bool filter, bool show) {
+    return std::make_unique<MorphMapToggle>(filter, show);
+}
+
+} // namespace parts_move_test

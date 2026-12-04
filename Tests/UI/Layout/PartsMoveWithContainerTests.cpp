@@ -11,42 +11,16 @@
 // curve view); one that moves, resizes or blinks fails.
 
 #include "../Graph/CardBody/MacroCountRideRig.h"
-#include "Modules/FilterModule.h"
-#include "Modules/LFOModule.h"
-#include "UI/Graph/CardBody/CardBody.h"
-#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "PartsMoveSurface.h"
 #include <functional>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
 
 using namespace macro_ride_test;
+using namespace parts_move_test;
 
 namespace {
-
-struct PartDrawn {
-    std::string name;
-    bool arriving; // else leaving
-    float amount;  // 0 not drawn .. 1 fully drawn
-};
-
-class Surface {
-public:
-    virtual ~Surface() = default;
-    /** Triggers the container change (animation forced on); the container and its parts are at their first frame. */
-    virtual void start() = 0;
-    /** Both the container and its parts, `ms` into the change. */
-    virtual void stepTo(double ms) = 0;
-    /** The container's own duration. */
-    virtual double containerMs() const = 0;
-    /** How much of every arriving and leaving part is drawn now. */
-    virtual std::vector<PartDrawn> parts() = 0;
-    /** True when the container has landed on its final size and nothing of the change still runs. */
-    virtual bool landed() = 0;
-    /** The parts that must hold still through the change (neither move nor resize nor blink) and did not; empty when
-     *  every one held. A surface whose other parts may all move returns nothing. */
-    virtual std::vector<std::string> steadyPartsMoved() { return {}; }
-};
 
 // ---- Macros count: the knobs (swap motion) and the jacks (jack fade) ride the card's height glide ----
 
@@ -107,110 +81,6 @@ private:
     int finalHeight_;
 };
 
-// ---- Show Morph Map: only the map comes or goes; the knobs, the pills and the curve view hold still ----
-
-class MorphMapToggle : public Surface {
-public:
-    MorphMapToggle(bool filter, bool show)
-        : filter_(filter)
-        , show_(show) {
-        // A new card's own entrance (its Custom sections and blocks fading in) is not part of the change: land it
-        // first.
-        const auto landedCard = makeCard(show);
-        synth::ui::FadeVisibility::stepAllForTest(1.0f);
-        finalHeight_ = landedCard->getHeight();
-        card_ = makeCard(!show);
-        synth::ui::FadeVisibility::stepAllForTest(1.0f);
-    }
-
-    void start() override {
-        for (auto* part : steadyParts())
-            held_.push_back({part, part->getBounds()});
-        morph().getToggle().setToggleState(show_, juce::sendNotificationSync);
-    }
-    void stepTo(double ms) override {
-        const float t = (float)(ms / containerMs());
-        synth::ui::FadeVisibility::stepAllForTest(t >= 1.0f ? 1.0f : t);
-    }
-    double containerMs() const override {
-        return show_ ? synth::ui::FadeVisibility::kFadeInMs : synth::ui::FadeVisibility::kFadeOutMs;
-    }
-    std::vector<PartDrawn> parts() override {
-        auto& map = morph().getMap();
-        return {{"morph map", show_, map.isVisible() ? map.getAlpha() : 0.0f}};
-    }
-    bool landed() override {
-        auto& map = morph().getMap();
-        return map.isVisible() == show_ && map.getAlpha() == 1.0f && card_->getHeight() == finalHeight_;
-    }
-    std::vector<std::string> steadyPartsMoved() override {
-        std::vector<std::string> moved;
-        for (const auto& [part, bounds] : held_) {
-            // The curve view under the map slides with it (its size holds); everything else holds its place.
-            const bool slides = part == &morph().getCurveView();
-            const bool same = slides ? part->getBounds().getWidth() == bounds.getWidth() &&
-                                           part->getBounds().getHeight() == bounds.getHeight()
-                                     : part->getBounds() == bounds;
-            if (!same || !part->isVisible() || part->getAlpha() < 1.0f)
-                moved.push_back(
-                    (part->getTitle().isNotEmpty() ? part->getTitle() : part->getComponentID()).toStdString());
-        }
-        return moved;
-    }
-
-private:
-    std::unique_ptr<ModuleComponent> makeCard(bool mapShown) {
-        auto* module = filter_ ? static_cast<juce::AudioProcessor*>(new FilterModule())
-                               : static_cast<juce::AudioProcessor*>(new LFOModule());
-        if (!filter_) {
-            synth::LfoCustomShapes list;
-            for (int i = 0; i < 3; ++i)
-                list.shapes.push_back({"s" + juce::String(i),
-                                       synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle),
-                                       {0.1f + 0.4f * (float)i, 0.1f + 0.4f * (float)i}});
-            static_cast<LFOModule*>(module)->setCustomShapes(list);
-        }
-        auto& choice =
-            *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, filter_ ? "filterType" : "shape"));
-        choice = filter_ ? FilterModule::kCustomTypeIndex : LFOModule::kCustomShapeIndex;
-        synth::CardViewState state;
-        state.showMorphMap = mapShown;
-        dynamic_cast<ModuleBase*>(module)->setCardViewState(state);
-        auto node = engine_.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(module));
-        auto card = std::make_unique<ModuleComponent>(module, node->nodeID, editor_, &undo_);
-        card->timerCallback();
-        card->getCardBody()->flushPendingConditionUpdate();
-        return card;
-    }
-    synth::ui::MorphShapesCard& morph() { return *card_->getMorphCard(); }
-    // Every body control, the buttons and pills of the morph section, and the curve view.
-    std::vector<juce::Component*> steadyParts() {
-        std::vector<juce::Component*> parts;
-        for (const auto& item : card_->getCardBody()->getPlan().items)
-            if (item.widget != nullptr && item.widget->isVisible())
-                parts.push_back(item.widget);
-        for (juce::Component* part : {static_cast<juce::Component*>(&morph().getEditButton()),
-                                      static_cast<juce::Component*>(&morph().getPickButton()),
-                                      static_cast<juce::Component*>(&morph().getToggle())})
-            parts.push_back(part);
-        if (morph().hasCurveView()) {
-            parts.push_back(&morph().getCurveToggle());
-            parts.push_back(&morph().getCurveView());
-        }
-        return parts;
-    }
-
-    FadeAnimateGuard guard_;
-    AudioEngine engine_;
-    GraphEditor editor_{engine_};
-    AppUndoManager undo_;
-    bool filter_;
-    bool show_;
-    std::unique_ptr<ModuleComponent> card_;
-    int finalHeight_ = 0;
-    std::vector<std::pair<juce::Component*, juce::Rectangle<int>>> held_;
-};
-
 struct Entry {
     const char* name;
     std::function<std::unique_ptr<Surface>()> make;
@@ -223,10 +93,10 @@ const std::vector<Entry>& partsWithContainer() {
         {"Macros count: knobs leave (count down)", [] { return std::make_unique<MacrosCount>(P::Knobs, false); }},
         {"Macros count: jacks arrive (count up)", [] { return std::make_unique<MacrosCount>(P::Jacks, true); }},
         {"Macros count: jacks leave (count down)", [] { return std::make_unique<MacrosCount>(P::Jacks, false); }},
-        {"Filter Show Morph Map: map arrives", [] { return std::make_unique<MorphMapToggle>(true, true); }},
-        {"Filter Show Morph Map: map leaves", [] { return std::make_unique<MorphMapToggle>(true, false); }},
-        {"LFO Show Morph Map: map arrives", [] { return std::make_unique<MorphMapToggle>(false, true); }},
-        {"LFO Show Morph Map: map leaves", [] { return std::make_unique<MorphMapToggle>(false, false); }},
+        {"Filter Show Morph Map: map arrives", [] { return makeMorphMapToggleSurface(true, true); }},
+        {"Filter Show Morph Map: map leaves", [] { return makeMorphMapToggleSurface(true, false); }},
+        {"LFO Show Morph Map: map arrives", [] { return makeMorphMapToggleSurface(false, true); }},
+        {"LFO Show Morph Map: map leaves", [] { return makeMorphMapToggleSurface(false, false); }},
     };
     return entries;
 }

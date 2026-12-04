@@ -22,5 +22,4 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Filter/FilterPerNoteMonoRenderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/ChannelFlow/ChannelFlowDefaultFilterTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Filter/CustomFilterDriveTests.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/FilterCustomCardLayoutTests.cpp
 )
