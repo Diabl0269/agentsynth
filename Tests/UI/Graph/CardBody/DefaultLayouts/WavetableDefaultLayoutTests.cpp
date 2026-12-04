@@ -67,13 +67,13 @@ TEST(WavetableDefaultLayout, EachControlSitsInItsLane) {
     EXPECT_EQ(sectionOf(w, "position"), "hero");
     for (const auto* id : {"octave", "coarse", "fine"})
         EXPECT_EQ(sectionOf(w, id), "pitch") << id;
-    for (const auto* id : {"warpAmount", "phase", "randomPhase", "fmAmount", "fmRatio"})
+    for (const auto* id : {"warpAmount", "phase", "randomPhase", "fmAmount"})
         EXPECT_EQ(sectionOf(w, id), "shape") << id;
     for (const auto* id : {"unison", "detune", "width", "blend", "spread", "subLevel"})
         EXPECT_EQ(sectionOf(w, id), "voice") << id;
     EXPECT_EQ(sectionOf(w, "pan"), "out");
     EXPECT_EQ(sectionOf(w, "level"), "out");
-    for (const auto* id : {"stack", "importMode", "interpolation"})
+    for (const auto* id : {"fmRatio", "stack", "importMode", "interpolation"})
         EXPECT_EQ(sectionOf(w, id), "<more>") << id << " stays reachable in the More row";
     EXPECT_TRUE(w.body->hasMoreRow());
     EXPECT_EQ(w.body->findWidget("table"), nullptr) << "Table is the chrome's, beside the display";
