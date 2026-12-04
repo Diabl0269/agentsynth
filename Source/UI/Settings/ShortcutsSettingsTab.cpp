@@ -56,6 +56,8 @@ const char* persistedName(ShortcutCategory category) {
         return "SamplerMap";
     case ShortcutCategory::AIChat:
         return "AIChat";
+    case ShortcutCategory::ShapeEditor:
+        return "ShapeEditor";
     }
     return "";
 }

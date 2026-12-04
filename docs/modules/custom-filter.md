@@ -502,7 +502,11 @@ slider drag is one undo step (the settings are part of the module's extra state)
   typed in the usual alert prompt (it starts from the shape's name, is cut to 24 characters and refuses an empty
   name by asking again). A name already saved asks "Replace it?" first. A Tab stop named "Save shape" with a tooltip.
 - **Draw** works like the timeline's Draw tool: pick a pen, then drag on the curve. The button opens the automation lane's own
-  shape flyout (`DrawShapeFlyout`); a pick turns draw mode on and the button shows that pen's icon (`DrawShapeIcons`),
+  shape flyout (`DrawShapeFlyout`) with one more row on top, **Select** (the plain arrow cursor, draw mode off; the
+  lane's flyout has no such row). Keys **1** Select, **2** Free, **3** Line, **4** Sine, **5** Triangle, **6** Saw and
+  **7** Square pick a tool anywhere in the window but a text field, also while the list is open (rebindable,
+  [shortcuts](../control/shortcuts-shape-editor.md); `ShapeToolKeys`); the rows and the button's tooltip (while no pen is on) name them. With
+  a pen on, right-click or hold the button to open the list instead of switching off. A pick turns draw mode on and the button shows that pen's icon (`DrawShapeIcons`),
   centred together with the word, and lights; pressing it again leaves draw mode. While a pen is on, a press on the curve starts a stroke instead of moving a
   point: **Sine, Triangle, Saw and Square** grow a dashed preview and a chip ("2 cycles") with the drag and fill only the
   dragged stretch with whole cycles (three across the full width with Grid Off; fewer when more would not fit the

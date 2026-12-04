@@ -2,8 +2,10 @@
 // focus stops and do what the doc says, delivered in the order a real key takes (the focused component, then each
 // parent up to the window content) rather than by calling one control's keyPressed.
 #include "ShapeEditorTestHelpers.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorGeometry.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 
 using namespace synth::ui;
 using namespace synth::ui::test;
@@ -257,4 +259,165 @@ TEST(ShapeEditorKeyboardReach, PickShapeIsATabStopWithANameATooltipAFocusOrderAn
     EXPECT_TRUE(dispatchKey(pick, plain(juce::KeyPress::returnKey)) || true); // Return on a focused button presses it
     pick.onClick();
     EXPECT_FALSE(captured.items.empty()) << "the button opens the picker";
+}
+
+namespace {
+
+juce::KeyPress typed(juce::juce_wchar c, int mods = 0) { return juce::KeyPress((int)c, juce::ModifierKeys(mods), c); }
+
+const std::vector<ShapeTool> kToolsByDigit{ShapeTool{},         DrawShape::Free, DrawShape::Line,  DrawShape::Sine,
+                                           DrawShape::Triangle, DrawShape::Saw,  DrawShape::Square};
+
+std::unique_ptr<DrawShapeFlyout> openFlyout(ShapeListEditor& editor) {
+    std::unique_ptr<DrawShapeFlyout> flyout;
+    test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
+    editor.getDrawPenButton().onOpenMenu();
+    test_hooks::drawShapeFlyoutHookForTest() = nullptr;
+    return flyout;
+}
+
+} // namespace
+
+TEST(ShapeEditorToolKeys, EachDigitPicksItsToolFromTheCurveAMapDotAndAButton) {
+    Rig rig;
+    int reached = 0;
+    rig.editor.onAppShortcut = [&](const juce::KeyPress&) {
+        ++reached;
+        return true;
+    };
+    for (auto* origin : {static_cast<juce::Component*>(&rig.curve()), &rig.dot(0),
+                         static_cast<juce::Component*>(&rig.editor.getAddButton())}) {
+        // Select is pressed last, so every press has something to change.
+        for (const int digit : {2, 3, 4, 5, 6, 7, 1}) {
+            EXPECT_TRUE(dispatchKey(*origin, typed((juce::juce_wchar)('0' + digit)))) << digit;
+            EXPECT_EQ(rig.editor.getPen(), kToolsByDigit[(size_t)digit - 1]) << digit;
+            EXPECT_EQ(rig.curve().getDrawPen(), kToolsByDigit[(size_t)digit - 1]) << digit;
+        }
+    }
+    EXPECT_EQ(reached, 0) << "a tool digit never reaches the app, so the timeline's tool cannot change";
+}
+
+TEST(ShapeEditorToolKeys, SelectKeepsTheLastPenAndTheButtonStillShowsIt) {
+    Rig rig;
+    dispatchKey(rig.curve(), typed('6'));
+    dispatchKey(rig.curve(), typed('1'));
+    EXPECT_FALSE(rig.editor.getPen().has_value());
+    EXPECT_FALSE(rig.editor.getDrawButton().getToggleState());
+    EXPECT_EQ(rig.editor.getDrawPenButton().getShownShape(), DrawShape::Saw);
+}
+
+TEST(ShapeEditorToolKeys, ModifiedDigitsStillReachTheApp) {
+    Rig rig;
+    int reached = 0;
+    rig.editor.onAppShortcut = [&](const juce::KeyPress&) {
+        ++reached;
+        return true;
+    };
+    dispatchKey(rig.curve(), typed('1', juce::ModifierKeys::commandModifier));
+    dispatchKey(rig.curve(), typed('2', juce::ModifierKeys::altModifier));
+    dispatchKey(rig.curve(), typed('3', juce::ModifierKeys::shiftModifier));
+    EXPECT_EQ(reached, 3);
+    EXPECT_FALSE(rig.editor.getPen().has_value());
+}
+
+// Bug kind text-field-types-the-chord: a tool digit typed into the Rename field is text.
+TEST(ShapeEditorToolKeys, DigitsTypedIntoTheRenameFieldTypeAndKeepTheTool) {
+    Rig rig;
+    rig.editor.getMap().beginRename(0);
+    juce::TextEditor* field = nullptr;
+    for (auto* child : rig.editor.getMap().getChildren())
+        if (auto* text = dynamic_cast<juce::TextEditor*>(child))
+            field = text;
+    ASSERT_NE(field, nullptr);
+    field->clear();
+    for (const char c : juce::String("1234567").toStdString())
+        EXPECT_TRUE(dispatchKey(*field, typed((juce::juce_wchar)c)));
+    EXPECT_EQ(field->getText(), "1234567");
+    EXPECT_FALSE(rig.editor.getPen().has_value());
+}
+
+TEST(ShapeEditorToolKeys, ARebindIsFollowedByTheKeyTheTooltipAndTheRow) {
+    Rig rig;
+    ShortcutManager shortcuts;
+    shortcuts.setBinding("shapeEditorToolSine", juce::KeyPress('q', juce::ModifierKeys(), 0));
+    rig.editor.setToolShortcutsForTest(&shortcuts);
+
+    EXPECT_TRUE(rig.editor.getDrawButton().getTooltip().contains("Sine q")) << rig.editor.getDrawButton().getTooltip();
+    EXPECT_FALSE(dispatchKey(rig.curve(), typed('4')));
+    EXPECT_TRUE(dispatchKey(rig.curve(), typed('q')));
+    EXPECT_EQ(rig.editor.getPen(), DrawShape::Sine);
+    const auto flyout = openFlyout(rig.editor);
+    EXPECT_TRUE(flyout->getRowTooltip(DrawShape::Sine).contains("q")) << flyout->getRowTooltip(DrawShape::Sine);
+}
+
+TEST(ShapeEditorToolKeys, TheDrawTooltipNamesEveryToolsKeyAndSelectMatchesTheTimelinesSelectKey) {
+    Rig rig;
+    const auto tip = rig.editor.getDrawButton().getTooltip();
+    for (const auto* part : {"Select 1", "Free 2", "Line 3", "Sine 4", "Triangle 5", "Saw 6", "Square 7"})
+        EXPECT_TRUE(tip.contains(part)) << part << " in " << tip;
+    // Bug kind action-drift: Select is one verb on both surfaces. The shapes differ on purpose (no Shift here).
+    ShortcutManager shortcuts;
+    EXPECT_EQ(shortcuts.getBinding("shapeEditorToolSelect"), shortcuts.getBinding("timelineToolSelect"));
+    for (const auto shape : kAllDrawShapes)
+        EXPECT_EQ(shortcuts.getBinding(ShapeToolKeys::actionId(shape)), ShapeToolKeys::defaultKey(shape));
+}
+
+TEST(ShapeEditorToolKeys, TheFlyoutListsSelectFirstLitWhileThePenIsOffAndFocusStaysOnTheLastPen) {
+    Rig rig;
+    dispatchKey(rig.curve(), typed('4'));
+    dispatchKey(rig.curve(), typed('1'));
+    const auto flyout = openFlyout(rig.editor);
+    ASSERT_NE(flyout, nullptr);
+    auto* select = flyout->getSelectRow();
+    ASSERT_NE(select, nullptr);
+    flyout->setSize(flyout->getWidth(), flyout->getHeight());
+    EXPECT_EQ(select->getY(), 0);
+    EXPECT_EQ(select->getTitle(), "Select tool");
+    EXPECT_EQ(flyout->getHeight(), DrawShapeFlyout::kRowHeight * 7);
+    EXPECT_EQ(flyout->getRow(DrawShape::Free)->getY(), DrawShapeFlyout::kRowHeight);
+    EXPECT_EQ(flyout->getFocusedShape(), DrawShape::Sine) << "Return still brings the last pen back";
+}
+
+TEST(ShapeEditorToolKeys, TheOpenFlyoutPicksByArrowsReturnAndDigits) {
+    Rig rig;
+    dispatchKey(rig.curve(), typed('2')); // Free
+    auto flyout = openFlyout(rig.editor);
+    flyout->keyPressed(plain(juce::KeyPress::homeKey));
+    EXPECT_TRUE(flyout->isSelectRowFocused());
+    flyout->keyPressed(plain(juce::KeyPress::returnKey));
+    EXPECT_FALSE(rig.editor.getPen().has_value());
+
+    flyout = openFlyout(rig.editor);
+    EXPECT_TRUE(flyout->keyPressed(typed('7')));
+    EXPECT_EQ(rig.editor.getPen(), DrawShape::Square);
+    flyout = openFlyout(rig.editor);
+    EXPECT_TRUE(flyout->keyPressed(typed('1')));
+    EXPECT_FALSE(rig.editor.getPen().has_value());
+}
+
+TEST(ShapeEditorToolKeys, TheTimelineFlyoutHasNoSelectRow) {
+    DrawShapeFlyout flyout(DrawShape::Free, nullptr, [](DrawShape) {});
+    EXPECT_EQ(flyout.getSelectRow(), nullptr);
+    EXPECT_EQ(flyout.getNumChildComponents(), 6);
+    EXPECT_EQ(flyout.getHeight(), DrawShapeFlyout::kRowHeight * 6);
+}
+
+TEST(ShapeEditorToolKeys, ARightClickOnTheLitDrawButtonOpensTheListAndAClickStillLeavesDrawMode) {
+    Rig rig;
+    dispatchKey(rig.curve(), typed('4'));
+    auto& button = rig.editor.getDrawPenButton();
+    std::unique_ptr<DrawShapeFlyout> flyout;
+    test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
+    const auto at = button.getLocalBounds().getCentre().toFloat();
+    const juce::MouseEvent right(juce::Desktop::getInstance().getMainMouseSource(), at,
+                                 juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), 1.0f, 0.0f, 0.0f, 0.0f,
+                                 0.0f, &button, &button, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(),
+                                 1, false);
+    button.mouseDown(right);
+    button.mouseUp(right);
+    test_hooks::drawShapeFlyoutHookForTest() = nullptr;
+    ASSERT_NE(flyout, nullptr);
+    EXPECT_EQ(rig.editor.getPen(), DrawShape::Sine) << "opening the list changes nothing";
+    button.onClick();
+    EXPECT_FALSE(rig.editor.getPen().has_value());
 }

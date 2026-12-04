@@ -9,6 +9,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorToolbar.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorLibrary.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorDraw.cpp
+    Source/UI/ModuleViews/ShapeEditor/ShapeDrawPenButton.cpp
+    Source/UI/ModuleViews/ShapeEditor/ShapeToolKeys.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeDrawPenButton.h
     Source/UI/ModuleViews/ShapeEditor/ShapeDrawStroke.h
     Source/UI/ModuleViews/ShapeEditor/CycleCountStepper.h

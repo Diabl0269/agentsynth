@@ -299,6 +299,14 @@ juce::String drawShapeActionName(const juce::String& actionId) {
     return {};
 }
 
+// The shape window's tool keys, named apart from the timeline's tools and shapes in a filtered list.
+juce::String shapeEditorToolActionName(const juce::String& actionId) {
+    if (!actionId.startsWith("shapeEditorTool"))
+        return {};
+    const auto tool = actionId.fromFirstOccurrenceOf("shapeEditorTool", false, false);
+    return "Shape Editor " + tool + (tool == "Select" ? " Cursor" : " Pen");
+}
+
 // The four views' own "show" actions (the three bottom-panel tabs and the canvas) and their "show in the main area"
 // twins.
 juce::String dockViewActionName(const juce::String& actionId) {
@@ -517,6 +525,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Mute Tool";
     if (actionId == "timelineToolDraw")
         return "Draw Tool";
+    if (const auto name = shapeEditorToolActionName(actionId); name.isNotEmpty())
+        return name;
     if (const auto name = drawShapeActionName(actionId); name.isNotEmpty())
         return name;
     // "Locator 1"/"Locator 2" rather than "loop start"/"loop end": the two are the same pair of
