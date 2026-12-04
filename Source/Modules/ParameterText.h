@@ -41,11 +41,15 @@ inline float percentFromText(const juce::String& text) {
     return text.trim().upToFirstOccurrenceOf("%", false, false).getFloatValue();
 }
 
-/** Below 1000 ms in milliseconds ("0 ms", "7.5 ms", "120 ms"), from 1000 ms in seconds ("1.50 s"). */
+/** Below 10 ms with one decimal ("7.5 ms"), then whole milliseconds ("120 ms"), then seconds ("1.50 s"). */
 inline juce::String millisecondsToText(float ms) {
-    if (ms >= 1000.0f)
+    if (ms < 10.0f)
+        return juce::String(ms, 1) + " ms";
+    // juce::String(value, 0) does not round, so the whole number is made here.
+    const int whole = juce::roundToInt(ms);
+    if (whole >= 1000)
         return juce::String(ms / 1000.0f, 2) + " s";
-    return juce::String(ms, ms < 10.0f ? 1 : 0) + " ms";
+    return juce::String(whole) + " ms";
 }
 
 /** Reads "120 ms", "1.5 s" and a bare "120" (milliseconds) back as milliseconds. */

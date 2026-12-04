@@ -32,7 +32,31 @@ bool DrumPadControls::PadKnob::keyPressed(const juce::KeyPress& key) {
         onEscape();
         return true;
     }
+    if (valueForKey(key).has_value())
+        takeHold();
     return CardKnobSlider::keyPressed(key);
+}
+
+// juce::Slider reads where a drag starts from before it reports the drag, so the knob has to be on the real value
+// before the base class sees the press; onDragStart is too late.
+void DrumPadControls::PadKnob::mouseDown(const juce::MouseEvent& e) {
+    takeHold();
+    CardKnobSlider::mouseDown(e);
+}
+
+void DrumPadControls::PadKnob::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    takeHold();
+    CardKnobSlider::mouseWheelMove(e, wheel);
+}
+
+// The glide is dropped first (onUserValue), then the knob is drawn on the parameter without writing to it.
+void DrumPadControls::PadKnob::takeHold() {
+    if (param_ == nullptr)
+        return;
+    if (onUserValue)
+        onUserValue();
+    showProportion(valueToProportionOfLength(param_->convertFrom0to1(param_->getValue())));
+    setAlpha(1.0f);
 }
 
 bool DrumPadControls::ShownSwitch::keyPressed(const juce::KeyPress& key) {
