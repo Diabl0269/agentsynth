@@ -1,8 +1,8 @@
 // SectionLimitHintTests.cpp -- the hint beside the pointer while a drag is held by its section's end: its fade, and a
 // guard on every place that still says the same thing with a toast.
+#include "../../TestWait.h"
 #include "../Layout/NativeWindowTestGuard.h"
 #include "TestPaths.h"
-#include "TestWait.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include <gtest/gtest.h>
