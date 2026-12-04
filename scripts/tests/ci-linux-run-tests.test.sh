@@ -27,6 +27,7 @@ case "$*" in *--gtest_filter=*)
     echo "[==========] 3 tests from 1 test suite ran. (1 ms total)"
     exit "${FAKE_EARLY_RC:-0}" ;;
 esac
+echo "$GTEST_SHARD_INDEX" >>"$FAKE_OUT/runs"
 echo "$GTEST_TOTAL_SHARDS $AGENTSYNTH_SETTINGS_DIR $LLVM_PROFILE_FILE" >"$FAKE_OUT/shard-$GTEST_SHARD_INDEX"
 [ "$GTEST_SHARD_INDEX" = "${FAKE_FAIL:-}" ] && exit 3
 [ "$GTEST_SHARD_INDEX" = "${FAKE_EMPTY:-}" ] && exit 0
@@ -70,6 +71,15 @@ check "a shard left unstarted at the deadline fails the step" grep -q 'Shard 2 f
 
 run FAKE_HANG=0 LINUX_TEST_SHARD_SECONDS=4 >/dev/null
 check "a hung shard does not hold back the other shards" grep -q '5 tests' "$WORK/tmp/agentsynth-tests-shard-2.log"
+
+# Regression test (shard-shared-path): the uutils mkdir on ubuntu-26.04 exits 0 when it loses a race
+# for a folder, so two workers ran one shard. This mkdir always behaves like that loser.
+mkdir -p "$WORK/racy-bin"
+printf '#!/bin/sh\nexec %s -p "$@"\n' "$(command -v mkdir)" >"$WORK/racy-bin/mkdir"
+chmod +x "$WORK/racy-bin/mkdir"
+run PATH="$WORK/racy-bin:$PATH" >/dev/null
+check "each shard runs once even if mkdir lets two workers win" \
+    [ "$(sort "$WORK/out/runs" | tr '\n' ' ')" = "0 1 2 " ]
 
 # Regression test: the early-suites list was a .txt, which .gitignore drops, so CI saw no list.
 check "the early-suites list is not git-ignored" bash -c '! git check-ignore -q scripts/ci-early-suites.list'

@@ -36,7 +36,9 @@ mkdir -p "$base/agentsynth-shard-claims"
 run_worker() { # run_worker <worker>
   local worker="$1" i dir left rc started="$SECONDS" ran=""
   for i in $(seq 0 $((total - 1))); do
-    mkdir "$base/agentsynth-shard-claims/$i" 2>/dev/null || continue # another worker has it
+    # noclobber creates the file with O_EXCL, so one worker wins. Not mkdir: the uutils mkdir on
+    # ubuntu-26.04 exits 0 for the loser of a race, so two workers ran the same shard.
+    (set -o noclobber; : >"$base/agentsynth-shard-claims/$i") 2>/dev/null || continue
     dir="$base/agentsynth-settings-$i"
     mkdir -p "$dir"
     left=$((deadline - SECONDS))
@@ -50,7 +52,7 @@ run_worker() { # run_worker <worker>
     else
       echo "not started: the ${limit}s run budget was already spent" >"$base/agentsynth-tests-shard-$i.log"
     fi
-    echo "$rc" >"$base/agentsynth-shard-claims/$i/rc"
+    echo "$rc" >"$base/agentsynth-shard-claims/$i.rc"
     ran="$ran $i"
   done
   echo "Worker $worker: $((SECONDS - started)) s, shards$ran"
@@ -67,7 +69,7 @@ done
 
 failed=0
 for i in $(seq 0 $((total - 1))); do
-  rc="$(cat "$base/agentsynth-shard-claims/$i/rc" 2>/dev/null || echo 1)"
+  rc="$(cat "$base/agentsynth-shard-claims/$i.rc" 2>/dev/null || echo 1)"
   log="$base/agentsynth-tests-shard-$i.log"
   echo "::group::Shard $i (exit $rc)"
   cat "$log"
