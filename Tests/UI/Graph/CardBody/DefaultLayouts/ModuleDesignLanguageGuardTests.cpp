@@ -112,6 +112,24 @@ std::vector<const synth::CardBodyItem*> shownLaneItems(const synth::CardBodyPlan
 
 } // namespace
 
+// An empty mode row would be a blank band of height under the header: a layout either puts something in its mode row or
+// has none.
+TEST(ModuleDesignLanguage, NoDefaultLayoutHasAnEmptyModeRow) {
+    const auto& defaults = synth::DefaultCardLayouts::builtIn();
+    int withModeRow = 0;
+    for (const auto& type : libraryTypes()) {
+        const auto* entry = defaults.find(type);
+        if (entry == nullptr)
+            continue;
+        for (const auto& section : entry->layout.sections)
+            if (section.id == synth::CardSection::kModeRowId) {
+                ++withModeRow;
+                EXPECT_FALSE(section.items.empty()) << type << " has a mode row with nothing in it";
+            }
+    }
+    EXPECT_GT(withModeRow, 5) << "the guard is reaching the layouts that have a mode row";
+}
+
 TEST(ModuleDesignLanguage, EveryDefaultLayoutIsALaneGridInTheOneOrder) {
     const auto& defaults = synth::DefaultCardLayouts::builtIn();
     for (const auto& [type, reason] : exemptFromLanes())
