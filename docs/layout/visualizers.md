@@ -76,6 +76,7 @@ above a dot shows while the pointer is over the dot or its chip, while it is dra
 |---|---|
 | Double-click empty space | Adds a point: slots 1-4 by home frequency (`findBandForNewPoint`), then the lowest free slot as a Bell parked at the click (`findFreeBand`), up to 24 |
 | Double-click a point | Removes it (disables that band; its settings are kept) |
+| Overlapping points | The band touched last (press, drag, key or wheel edit, selection by mouse, keys or chip) is drawn on top, with its halo and readout; bands never touched keep slot order. A press grabs the topmost dot drawn under the pointer (`getStackOrder`, `hitTestBand`). The order belongs to the view: the card and the window each keep their own, and it is not saved |
 | Drag a point | Sets frequency (x) and gain (y); dragging one of several selected bands moves them all by the same octaves and dB (each stops at its own limit) |
 | Drag a box on empty space | Selects the bands inside it (Shift, Cmd or Ctrl adds); a bare click on empty space clears the selection; Shift- or Cmd-click on a dot adds or removes it |
 | Scroll over a point | Widens or narrows it (Q), multiplicatively |
