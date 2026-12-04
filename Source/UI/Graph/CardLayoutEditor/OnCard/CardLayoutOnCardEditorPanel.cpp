@@ -304,15 +304,14 @@ bool CardLayoutOnCardEditor::startShrinkGhost(const juce::String& paramId) {
     if (cell < 0 || card_ == nullptr || !canAnimate() || animationsOff())
         return false;
     const auto& c = cells_[(size_t)cell];
-    auto image = card_->createComponentSnapshot(c.rect, true, 2.0f);
+    auto image = card_->createComponentSnapshot(c.drawnRect(), true, 2.0f);
     if (image.isNull())
         return false;
-    for (auto* part : {c.widget.getComponent(), c.label.getComponent()})
-        if (part != nullptr) {
-            part->setAlpha(0.0f);
-            pendingHideParts_.emplace_back(part);
-        }
-    startShrinkGhostOf(std::move(image), c.rect);
+    for (auto* part : c.parts()) {
+        part->setAlpha(0.0f);
+        pendingHideParts_.emplace_back(part);
+    }
+    startShrinkGhostOf(std::move(image), c.drawnRect());
     return true;
 }
 

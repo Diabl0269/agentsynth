@@ -2,6 +2,7 @@
 
 #include "CardLayoutAddPanel.h"
 #include "CardLayoutControlPanel.h"
+#include "CardLayoutDropChip.h"
 #include "CardLayoutEditBar.h"
 #include "CardLayoutGroupHandle.h"
 #include "CardLayoutHideZone.h"
@@ -146,6 +147,8 @@ public:
     /** Where a drop would land now: the dashed slot the target group has opened (overlay pixels); empty when no drag is
      *  live or the pointer is below the card (then only the hide area is lit). */
     juce::Rectangle<int> getDropSlotForTest() const noexcept { return slot_; }
+    /** The dashed landing frame as painted (card pixels). */
+    juce::Rectangle<int> getDropFrameForTest() const noexcept { return fadingSlot_; }
     /** The chip's words naming the slot ("Stages, line 2"). */
     const juce::String& getDropSlotNameForTest() const noexcept { return slotName_; }
     /** How many landing spots are lit now: the slot, or the hide area below the card; 0 outside a drag, never 2. */
@@ -156,6 +159,9 @@ public:
     std::vector<juce::Rectangle<int>> getEmptySlotsForTest() const;
     /** How far the drag's dim and slot have faded in (0..1). */
     float getDragFadeForTest() const noexcept { return dragFade_; }
+    /** Puts the nudge marks' fade / the drag's dim, slot and chip fade at progress `t` (0..1), as a frame would. */
+    void applyMarksFadeFrameForTest(float t) { applyMarksFadeFrame(t); }
+    void applyDragFadeFrameForTest(float t) { applyDragFadeFrame(t); }
     /** The area of the group holding `paramId`'s control, in this overlay's coordinates. */
     juce::Rectangle<int> getSectionAreaOfForTest(const juce::String& paramId) const;
     bool hasPendingNudgeForTest() const noexcept { return !nudgeKey_.isEmpty(); }
@@ -292,6 +298,9 @@ private:
     // ---- The drop target while dragging (CardLayoutOnCardEditorDropTarget.cpp) --------------------
     void showDropTarget(bool shown);
     void updateDropSlot();
+    void placeDropChip();
+    juce::Rectangle<int> dropFrameFor(juce::Rectangle<int> slot) const;
+    void applyDropFade();
     bool sectionTakesDims(int section) const;
     int sectionCount() const;
     int litSection() const;
@@ -377,6 +386,11 @@ private:
     void showLaneMarks(const juce::String& key, std::optional<juce::Point<int>> live = std::nullopt);
     void refreshLaneMarks();
     void clearLaneMarks();
+    /** Fades the badge and limit box to `target` (0 or 1) over 120 ms, at once when nothing may move. */
+    void fadeLaneMarks(float target);
+    void applyMarksFade(float fade);
+    void applyMarksFadeFrame(float t);
+    void applyDragFadeFrame(float t);
     void paintLaneNudgeLimit(juce::Graphics& g) const;
 
     // ---- Groups: move (CardLayoutOnCardEditorGroupMove.cpp) and rename (...GroupRename.cpp) ---------
@@ -567,6 +581,9 @@ private:
     float dragFade_ = 0.0f;     ///< How far the drag's dim and slot have faded in.
     juce::Rectangle<int> slot_; ///< The slot a drop would fill, lit while a control is dragged inside the card.
     juce::String slotName_;     ///< The chip naming the slot.
+    CardLayoutDropChip dropChip_;
+    juce::Rectangle<int> fadingSlot_; ///< The dashed frame as painted; it stays while it fades out.
+    juce::String coverKey_;           ///< The dragged control whose own outline the frame stands in for.
     ReorderFramePump dragFadePump_{*this};
     int dropSection_ = -1; ///< A group other than the dragged control's own that a drop would move it into.
     ReorderCancelKey escapeKey_;
@@ -582,8 +599,15 @@ private:
     };
     LaneNudgePending laneNudge_;
     CardLayoutNudgeBadge laneBadge_;
-    juce::String marksKey_;           ///< The lane control whose offset badge and limit box are on show.
-    juce::Rectangle<int> marksLimit_; ///< The dotted box its nudge stays within (card pixels).
+    juce::String marksKey_;             ///< The lane control whose offset badge and limit box are on show.
+    juce::Rectangle<int> marksLimit_;   ///< The dotted box its nudge stays within (card pixels).
+    juce::Rectangle<int> paintedLimit_; ///< The box as painted: marksLimit_, or the last one while it fades out.
+    float marksFade_ = 0.0f;            ///< How far the badge and the box have faded in.
+    float marksTarget_ = 0.0f;
+    float marksFrom_ = 0.0f;
+    float dragFadeFrom_ = 0.0f;
+    float dragFadeTo_ = 0.0f;
+    ReorderFramePump marksPump_{*this};
     juce::Rectangle<int> nudgeStart_;
     juce::String lastAnnouncement_;
 

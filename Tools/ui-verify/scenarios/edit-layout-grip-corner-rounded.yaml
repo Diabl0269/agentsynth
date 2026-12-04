@@ -2,7 +2,7 @@
 # follows the outline's arc instead of sitting square against it. Check 1, one still per theme (the ADSR's Velocity outline,
 # zoomed on its bottom-right corner).
 #
-# What a user does: opens Edit Layout on the ADSR (fixture fro1919-gap-opens.agsproj) and looks at the corners of the
+# What a user does: opens Edit Layout on an ADSR (fixture adsr-lane-card.agsproj) and looks at the corners of the
 # outlines, then switches the theme (Settings, Appearance) to Neon, Warm and Daylight.
 record: true
 record_target: {id: "layoutOutline:velocity", scale: 8}   # the Velocity outline and its grip, zoomed
@@ -11,9 +11,9 @@ settings:
   themeId: obsidian
   themeMode: Dark
 steps:
-  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
-  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
-  - wait: {}
+  - copyFixture: {name: "adsr-lane-card.agsproj"}
+  - openProject: {path: "${SCRATCH}/adsr-lane-card.agsproj"}
+  - wait: {settleMs: 600}
   - click: {id: "card:ADSR", x: 60, y: 10, button: right}
   - wait: {settleMs: 500}
   - key: {keys: down}

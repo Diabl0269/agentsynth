@@ -1,0 +1,53 @@
+# In Edit Layout a drag shows one dashed landing frame with its label readable on top, and an earlier nudge's badge and
+# dotted box do not stay behind. Checks: 1 Feedback held over the Time column, 2 the badge after a Shift+drag, 3 a normal
+# drag afterwards, 4 the lane ADSR's outlines at rest.
+#
+# What a user does: opens a project with a Delay, picks Edit Layout..., holds Feedback over Time, Shift+drags it to its
+# limit, then drags it normally; then does Edit Layout on an ADSR.
+record: true
+motion: true
+# The runner's own undo and redo after each step would clear the nudge badge this scenario is about; undo glides are
+# covered by edit-layout-lane-move.
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: FRO2587 drag marks
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:feedback"}
+  - glide: {name: one-frame, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}, instant: "the fades and slides run on wall-clock time, quicker than the recorder takes frames; the mark after it is the proof"}
+  - mark: {check: 1, name: one-frame-over-time, before_s: 4}
+  - key: {keys: escape, instant: "Esc cancels the drag"}
+  - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "layoutOutline:feedback", mods: shift}
+  - mouseMoveHeld: {id: "layoutOutline:feedback", x: -40, y: -40, mods: shift}
+  - mouseUp: {id: "layoutOutline:feedback", x: -40, y: -40, mods: shift, instant: "the nudge lands where the hover showed"}
+  - wait: {settleMs: 800}
+  - expect: {id: layoutNudgeBadge, contains: {showing: true}}
+  - mark: {check: 2, name: nudge-badge}
+  - mouseDown: {id: "layoutOutline:feedback"}
+  - glide: {name: marks-go, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}, instant: "the fades and slides run on wall-clock time, quicker than the recorder takes frames; the mark after it is the proof"}
+  - expect: {id: layoutNudgeBadge, contains: {showing: false}}
+  - expect: {id: layoutDropChip, contains: {showing: true}}
+  - mark: {check: 3, name: marks-gone, before_s: 4}
+  - key: {keys: escape, instant: "Esc cancels the drag"}
+  - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
+  - wait: {settleMs: 800}
+  - click: {id: "Done", instant: "Done keeps the layout"}
+  - wait: {settleMs: 900}

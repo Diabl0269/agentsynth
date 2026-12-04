@@ -138,9 +138,8 @@ void CardLayoutOnCardEditor::fadeInControl(const juce::String& paramId, std::opt
         juce::Rectangle<int> bounds;
     };
     std::vector<Part> parts;
-    for (auto* c : {cells_[(size_t)cell].widget.getComponent(), cells_[(size_t)cell].label.getComponent()})
-        if (c != nullptr)
-            parts.push_back({c, c->getBounds()});
+    for (auto* c : cells_[(size_t)cell].parts())
+        parts.push_back({c, c->getBounds()});
     const auto axis = axisFor(cells_[(size_t)cell].rect);
     const bool reduced = prefersReducedMotion();
     // A control an undo brings back from the hide zone rises out of it: the grow also travels from the zone's centre.
