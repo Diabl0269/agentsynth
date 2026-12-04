@@ -63,8 +63,14 @@ void AIChatComponent::applySongAgain(size_t index) {
         juce::Logger::writeToLog("Song apply again: " + (result.ok ? juce::String("applied") : result.message));
         recordApplied(messages[index], result);
         session->noticeIsError = !result.ok;
-        session->notice = result.ok ? juce::String("Added to the project again. One Undo takes it back.")
-                                    : "Could not apply this song: " + result.message;
+        // The usual refusal is the song still being there (the engine will not make a second track of one name); its
+        // own wording is for the model, so the card says what to do instead.
+        if (result.ok)
+            session->notice = "Added to the project again. One Undo takes it back.";
+        else if (result.message.contains("already has a track with that name"))
+            session->notice = "This song's tracks are still in the project. Undo it or delete them, then apply again.";
+        else
+            session->notice = "Could not apply this song: " + result.message;
     }
     refreshSongBubble(index);
 }

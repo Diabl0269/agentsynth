@@ -67,8 +67,9 @@ animated once in order on Apply.
 
 A built card offers **Apply again** (`songApplyAgain`): the song's edit plan goes through `applyProjectEdit` once more,
 as one undo step, with no request and no uses spent. The plan applied is the one kept (the plan's `setSongKey` included).
-It adds the song again, so pressing it with the song still in the project gives a second copy, which one Undo removes.
-The line under the button says what happened, or why it could not be applied.
+It works after an Undo or after the song's tracks are deleted. While a track of the same name is still there the plan
+is refused, as any plan would be, and the line under the button says to undo or delete them first. That line says what
+happened on the last press.
 
 The saved chat keeps what the card shows (plan and details) in a `<!-- built-song:... -->` marker after the edit plan
 (`AIChatComponentSongReapply.cpp`), so a chat reopened from local history shows the song card with its button, without

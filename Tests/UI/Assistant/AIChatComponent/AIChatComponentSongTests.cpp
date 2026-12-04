@@ -616,3 +616,22 @@ TEST_F(AIChatComponentTest, AReopenedChatShowsTheSongCardAndItsApplyAgainStillWo
     synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
     EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
 }
+
+TEST_F(AIChatComponentTest, ApplyAgainRefusesInPlainWordsWhileTheSongIsStillThereAndWorksOnceItsTracksAreDeleted) {
+    SongRig rig;
+    build(rig);
+    const int batches = rig.host.batches;
+
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.buildCard()->applyAgainNoteForTesting().isNotEmpty(); });
+    EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(),
+              juce::String("This song's tracks are still in the project. Undo it or delete them, then apply again."));
+    EXPECT_EQ(rig.doc.getTracks().size(), 2u) << "no second copy";
+    EXPECT_EQ(rig.host.batches, batches);
+
+    while (!rig.doc.getTracks().empty())
+        ASSERT_TRUE(rig.doc.removeTrack(rig.doc.getTracks().front().id));
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
+    EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+}
