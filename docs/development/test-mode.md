@@ -23,7 +23,9 @@ Scripts for it live in [`Tools/ui-verify/`](../../Tools/ui-verify/README.md).
 On start the app prints exactly one line to stdout: `AGENTSYNTH_AUTOMATION_PORT <port> <pid>`.
 
 An automation launch also stays off the network and off shared machine state: no update check, no usage statistics, no
-eager plugin scan, no MIDI device opened.
+eager plugin scan, no MIDI device opened. In the Sounds view, Show in Finder and Copy path are recorded, not performed:
+`getState` of `soundBrowser` has `lastRevealedPath` and `lastCopiedText` (with `soundMenuOpen` and `selectedFavourite`
+for a sound row's menu), and the file manager and the clipboard are never touched (`synth::testmode::isAutomationRun`).
 
 `AGENTSYNTH_AUTOMATION` defaults to OFF: a build nobody asked test mode for (packaged builds also pass it explicitly in
 `.github/workflows/build-artifacts.yml`) only logs that `--automation` is unavailable. `scripts/ci-local.sh` configures it

@@ -47,6 +47,59 @@ int wordRank(const juce::String& text, const juce::String& word) {
     return best;
 }
 
+// The matched letters are bold in `highlightText`; only the first `length` characters of `text` are appended.
+juce::AttributedString highlightedRuns(const juce::String& text, const std::vector<SearchSpan>& spans, int length,
+                                       const juce::Font& font, juce::Colour normal, juce::Colour highlightText) {
+    const auto boldFont = font.boldened();
+    juce::AttributedString as;
+    as.setWordWrap(juce::AttributedString::none);
+    int pos = 0;
+    for (const auto& span : spans) {
+        if (span.start >= length)
+            break;
+        const int end = std::min(span.start + span.length, length);
+        if (span.start > pos)
+            as.append(text.substring(pos, span.start), font, normal);
+        as.append(text.substring(span.start, end), boldFont, highlightText);
+        pos = end;
+    }
+    if (pos < length)
+        as.append(text.substring(pos, length), font, normal);
+    return as;
+}
+
+float runsWidth(const juce::AttributedString& as) {
+    float width = 0.0f;
+    for (int i = 0; i < as.getNumAttributes(); ++i) {
+        const auto& run = as.getAttribute(i);
+        width += juce::GlyphArrangement::getStringWidth(
+            run.font, as.getText().substring(run.range.getStart(), run.range.getEnd()));
+    }
+    return width;
+}
+
+// AttributedString neither clips nor truncates, so the longest prefix that leaves room for the ellipsis is found here.
+juce::AttributedString fittedRuns(const juce::String& text, const std::vector<SearchSpan>& spans, float maxWidth,
+                                  const juce::Font& font, juce::Colour normal, juce::Colour highlightText) {
+    auto as = highlightedRuns(text, spans, text.length(), font, normal, highlightText);
+    if (runsWidth(as) <= maxWidth)
+        return as;
+    const auto ellipsis = juce::String::charToString((juce::juce_wchar)0x2026);
+    const auto cut = [&](int length) {
+        auto runs = highlightedRuns(text, spans, length, font, normal, highlightText);
+        runs.append(ellipsis, font, normal);
+        return runs;
+    };
+    // Width only grows with the prefix, so binary search: this runs for every cut-off row on every paint.
+    int fits = 0;
+    int tooLong = text.length();
+    while (tooLong - fits > 1) {
+        const int mid = (fits + tooLong) / 2;
+        (runsWidth(cut(mid)) <= maxWidth ? fits : tooLong) = mid;
+    }
+    return cut(fits);
+}
+
 } // namespace
 
 juce::String moduleSearchAliases(const juce::String& moduleName) {
@@ -133,20 +186,11 @@ void drawSearchHighlightedText(juce::Graphics& g, const juce::String& text, cons
     }
 
     // JUCE has no semi-bold: matched letters are bold and in the accent colour, with nothing drawn behind them.
-    const auto boldFont = font.boldened();
-    juce::AttributedString as;
+    auto as = fittedRuns(text, spans, (float)bounds.getWidth(), font, normal, highlightText);
     as.setJustification(justification);
-    as.setWordWrap(juce::AttributedString::none);
-    int pos = 0;
-    for (const auto& span : spans) {
-        if (span.start > pos)
-            as.append(text.substring(pos, span.start), font, normal);
-        as.append(text.substring(span.start, span.start + span.length), boldFont, highlightText);
-        pos = span.start + span.length;
-    }
-    if (pos < text.length())
-        as.append(text.substring(pos), font, normal);
-    as.draw(g, bounds.toFloat());
+    const juce::Graphics::ScopedSaveState state(g);
+    if (g.reduceClipRegion(bounds))
+        as.draw(g, bounds.toFloat());
 }
 
 } // namespace synth::ui

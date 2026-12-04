@@ -10,6 +10,7 @@
 //      so each surface's existing menu test seam captures the built menu instead.
 //   3. Rebinding the action moves the behaviour.
 //   4. The clip lane and the detached panel window.
+#include "../../SoundBrowser/SoundBrowserTestKit.h"
 #include "../../TestSettingsHelpers.h"
 #include "../../TestWait.h"
 #include "../Mixer/MixerZonesTestRig.h"
@@ -24,6 +25,7 @@
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
+#include "UI/Library/SoundBrowser/SoundBrowserComponent.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
@@ -254,6 +256,39 @@ TEST(KeyboardContextMenuKeyPath, LibraryRowWithoutAMenuOpensNothing) {
     library.setKeyboardFocusedIndexForTest(0); // a section header: no right-click menu
     pressShiftF10(r.mc, &library);
     EXPECT_EQ(menus, 0);
+}
+
+TEST(KeyboardContextMenuKeyPath, SoundsViewOpensTheSelectedSoundsMenuBesideItsRow) {
+    MixerZonesRig r(0);
+    hideWelcome(r.mc);
+    sound_browser_test::TempTree tree;
+    tree.fill();
+    auto index = sound_browser_test::makeIndex(tree);
+    sound_browser_test::scanAndWait(*index);
+    synth::soundbrowser::SoundLists lists;
+    synth::ui::SoundBrowserComponent view(*index, lists);
+    view.setSize(300, 900);
+    view.showLocation("core", "Drums");
+    view.completeListAnimationForTest();
+    int row = -1;
+    for (size_t i = 0; i < view.getRows().size(); ++i)
+        if (view.getRows()[i].text == "snare_tight")
+            row = (int)i;
+    ASSERT_GE(row, 0);
+    view.selectRow(row);
+    int menus = 0;
+    std::optional<juce::Rectangle<int>> anchor;
+    view.setSoundMenuHookForTest(
+        [&](juce::PopupMenu&, std::optional<juce::Rectangle<int>> a, std::function<void(int)>) {
+            ++menus;
+            anchor = a;
+        });
+
+    pressShiftF10(r.mc, &view);
+    EXPECT_EQ(menus, 1);
+    ASSERT_TRUE(anchor.has_value());
+    EXPECT_EQ(*anchor, view.localAreaToGlobal(view.getRowBounds(row)));
+    r.mc.setFocusedComponentOverrideForTest(nullptr);
 }
 
 TEST(KeyboardContextMenuKeyPath, WelcomeScreenSuppressesTheAction) {
