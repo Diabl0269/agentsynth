@@ -121,7 +121,8 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - Switching pads never fades the panel. The name, note and Sound row change at once, and each of the four knobs
     glides its drawn value (the arc and the value box) from the old pad's value to the new pad's over 160 ms
     `easeOutCubic`; the parameter itself is final at once. A second pick or an undo mid-glide goes on from the value
-    drawn, and a drag or key press on a knob takes it where it is. Level, Tune and Decay slide sideways when the new
+    drawn. No in-between or old value is ever written to a parameter: a press, wheel turn or value key on a knob
+    mid-glide first lands it on the parameter's value, so the gesture works from the real value. Level, Tune and Decay slide sideways when the new
     pad's kind changes the column widths (a file pad has a fourth column); Start, Plays pitch and Open fade in and out
     in place (160 ms in, 110 ms out). The picked pad's mod ring fades in as the old pad's fades out and follows the
     glide. Under Reduce Motion the values land at once and the knobs fade in over 80 ms from a floor of 20%; with
