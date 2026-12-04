@@ -100,6 +100,13 @@ static_assert((float)synth::cardbody::kCaptionSideInset - (float)CardLayoutOutli
                   CardLayoutOutline::kCaptionRoom,
               "a caption's side inset must hold the outline's caption room");
 
+void CardLayoutOutline::setFrameCover(float cover) {
+    if (frameCover_ == cover)
+        return;
+    frameCover_ = cover;
+    repaint();
+}
+
 // The control's own pixels, not its cell: a cell is as wide as its column, so an outline drawn on it left a wide knob
 // cell's sides far from the dial while its value box ran across the bottom line.
 juce::Rectangle<float> CardLayoutOutline::getOutlineArea() const {
@@ -135,6 +142,22 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     if (lift_ > 0.0f)
         juce::DropShadow(juce::Colours::black.withAlpha(0.35f * lift_), 8, {0, 2})
             .drawForRectangle(g, area.getSmallestIntegerContainer());
+    // The Sync switch of an ADSR card sits inside Atk's outline: a frame of its own there would be a second line over
+    // the first, so it draws one only to show the mouse or the keyboard on it.
+    if (frameCover_ >= 1.0f || (passThrough_ && solid <= 0.0f))
+        return;
+    const juce::Graphics::ScopedSaveState state(g);
+    const bool fading = frameCover_ > 0.0f;
+    if (fading)
+        g.beginTransparencyLayer(1.0f - frameCover_);
+    paintFrame(g, area, focused, solid);
+    if (fading)
+        g.endTransparencyLayer();
+}
+
+void CardLayoutOutline::paintFrame(juce::Graphics& g, juce::Rectangle<float> area, bool focused, float solid) {
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto accent = theme.colors.accent;
     if (solid > 0.0f) {
         g.setColour(accent.withAlpha(kHoverWash * solid));
         g.fillRoundedRectangle(area, kCornerRadius);

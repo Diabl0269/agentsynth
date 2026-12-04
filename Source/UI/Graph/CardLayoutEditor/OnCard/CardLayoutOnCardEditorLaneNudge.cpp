@@ -7,6 +7,8 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cstdlib>
@@ -19,6 +21,7 @@ namespace {
 constexpr int kBigStep = 4; // a key of a batch nudges this much once the batch has taken kFineKeys presses
 constexpr int kFineKeys = 3;
 constexpr int kBadgeGap = 2;
+constexpr double kMarksFadeMs = 120.0;
 
 // "3 px right, 1 px up", or "" for no offset.
 juce::String sentenceOf(juce::Point<int> nudge) {
@@ -161,8 +164,9 @@ void CardLayoutOnCardEditor::showLaneMarks(const juce::String& key, std::optiona
         y = marksLimit_.getBottom() + kBadgeGap;
     const int x = juce::jlimit(0, std::max(0, getWidth() - width), cells_[(size_t)index].rect.getCentreX() - width / 2);
     laneBadge_.setBounds(x, y, width, CardLayoutNudgeBadge::kHeight);
-    laneBadge_.setVisible(true);
+    paintedLimit_ = marksLimit_;
     laneBadge_.toFront(false);
+    fadeLaneMarks(1.0f);
     repaint();
 }
 
@@ -174,19 +178,51 @@ void CardLayoutOnCardEditor::refreshLaneMarks() {
 void CardLayoutOnCardEditor::clearLaneMarks() {
     marksKey_ = {};
     marksLimit_ = {};
-    laneBadge_.setVisible(false);
+    fadeLaneMarks(0.0f);
     repaint();
 }
 
+void CardLayoutOnCardEditor::fadeLaneMarks(float target) {
+    const bool still = prefersReducedMotion() || animationsOff() || !canAnimate() || closing_ || closed_;
+    if (marksTarget_ == target && !still)
+        return; // already there, or on its way
+    marksTarget_ = target;
+    marksPump_.stop();
+    const float from = marksFade_;
+    const auto apply = [this](float fade) {
+        marksFade_ = fade;
+        laneBadge_.setAlpha(fade);
+        laneBadge_.setVisible(fade > 0.0f);
+        if (fade <= 0.0f)
+            paintedLimit_ = {};
+        repaint();
+    };
+    if (still || from == target) {
+        apply(target);
+        return;
+    }
+    laneBadge_.setVisible(true);
+    laneBadge_.setAlpha(from);
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    marksPump_.run(
+        kMarksFadeMs,
+        [apply, from, target, start] {
+            const auto t =
+                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kMarksFadeMs);
+            apply(from + (target - from) * (target > from ? easeOutCubic(t) : easeInCubic(t)));
+        },
+        [apply, target] { apply(target); });
+}
+
 void CardLayoutOnCardEditor::paintLaneNudgeLimit(juce::Graphics& g) const {
-    if (marksLimit_.isEmpty())
+    if (paintedLimit_.isEmpty() || marksFade_ <= 0.0f)
         return;
     const auto& theme = synth::theme::themeOf(*this);
     juce::Path box, dotted;
-    box.addRoundedRectangle(marksLimit_.toFloat().reduced(0.5f), 2.0f);
+    box.addRoundedRectangle(paintedLimit_.toFloat().reduced(0.5f), 2.0f);
     const float dots[] = {1.5f, 2.5f};
     juce::PathStrokeType(1.0f).createDashedStroke(dotted, box, dots, 2);
-    g.setColour(theme.colors.accent.withAlpha(0.85f));
+    g.setColour(theme.colors.accent.withAlpha(0.85f * marksFade_));
     g.fillPath(dotted);
 }
 

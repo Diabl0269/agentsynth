@@ -74,6 +74,7 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoMan
             resetLaneNudgeOf(marksKey_);
     };
     addChildComponent(laneBadge_);
+    addChildComponent(dropChip_);
 }
 
 // Ending the session without Done or Cancel (the owner let go of it) keeps the layout, as Done does.
