@@ -84,17 +84,18 @@ TEST(FilterDynamicsDefaultLayout, EveryTypeHasADesignedDefaultWithNoDimRules) {
         const auto* entry = defaults.find(type);
         ASSERT_NE(entry, nullptr) << type;
         // The Filter was at revision 7: the lane grid with the picture on top replaced its sections, then Resonance
-        // Mode joined the Custom-only items, then the first lane took the title Cutoff (8); the others are at 3 (their
-        // first lane is titled Threshold, not "Hero").
-        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 8 : 3) << type;
+        // Mode joined the Custom-only items, then the first lane took the title Cutoff (8), then Morph X and Y joined
+        // the Motion lane and Resonance Mode went under the Shape columns (9); the others are at 3 (their first lane is
+        // titled Threshold, not "Hero").
+        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 9 : 3) << type;
         EXPECT_TRUE(entry->dimRules.empty()) << type << ": nothing in this family dims";
         for (const auto& section : entry->layout.sections)
             if (section.title.has_value())
                 EXPECT_FALSE(section.title->containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZ ")) << "sentence case";
     }
     using Ids = std::vector<juce::String>;
-    EXPECT_EQ(sectionOrder(*defaults.find("Filter")), (Ids{synth::CardSection::kModeRowId, "hero", "shape", "motion",
-                                                           "custom", synth::CardSection::kOutLaneId}));
+    EXPECT_EQ(sectionOrder(*defaults.find("Filter")),
+              (Ids{synth::CardSection::kModeRowId, "hero", "shape", "motion", synth::CardSection::kOutLaneId}));
     EXPECT_EQ(sectionOrder(*defaults.find("Compressor")),
               (Ids{"meter", "hero", "shape", "time", synth::CardSection::kOutLaneId}));
     EXPECT_EQ(sectionOrder(*defaults.find("Limiter")),
@@ -405,19 +406,31 @@ TEST(FilterDynamicsDefaultLayout, TheEstimateEqualsTheRealCardForEveryTypeInTheF
     }
 }
 
-TEST(FilterDynamicsDefaultLayout, TheFilterMorphLaneShowsOnlyWhileCustomIsTheType) {
+TEST(FilterDynamicsDefaultLayout, TheFilterMotionLaneIsSmallKnobsWithTheMorphKnobsOnlyInCustom) {
     const auto* entry = synth::DefaultCardLayouts::builtIn().find("Filter");
     ASSERT_NE(entry, nullptr);
-    const synth::CardSection* custom = nullptr;
-    for (const auto& section : entry->layout.sections)
-        if (section.id == "custom")
-            custom = &section;
-    ASSERT_NE(custom, nullptr);
-    ASSERT_TRUE(custom->visibleWhen.has_value());
-    EXPECT_EQ(custom->visibleWhen->param, "filterType");
-    EXPECT_EQ(custom->visibleWhen->is, juce::StringArray({"Custom"}));
-    EXPECT_EQ(custom->visibleWhen->effect, synth::CardConditionEffect::Show);
-    EXPECT_EQ(custom->items.size(), 2u) << "Morph X and Morph Y; the card hides them while the morph map shows";
+    const synth::CardSection* motion = nullptr;
+    for (const auto& section : entry->layout.sections) {
+        EXPECT_NE(section.id, "custom") << "no Morph lane of its own: the knobs live in Motion";
+        if (section.id == "motion")
+            motion = &section;
+    }
+    ASSERT_NE(motion, nullptr);
+    EXPECT_TRUE(motion->smallKnobs) << "packed small against the whole band, so three knobs fit";
+    EXPECT_FALSE(motion->visibleWhen.has_value());
+    ASSERT_EQ(motion->items.size(), 3u);
+    const auto param = [&](size_t i) -> const synth::CardParamItem& {
+        return std::get<synth::CardParamItem>(motion->items[i]);
+    };
+    EXPECT_EQ(param(0).paramId, "keyTrack");
+    EXPECT_FALSE(param(0).when.has_value()) << "Key Track shows in every type";
+    for (size_t i = 1; i < 3; ++i) {
+        EXPECT_EQ(param(i).paramId, i == 1 ? "morphX" : "morphY");
+        ASSERT_TRUE(param(i).when.has_value());
+        EXPECT_EQ(param(i).when->param, "filterType");
+        EXPECT_EQ(param(i).when->is, juce::StringArray({"Custom"}));
+        EXPECT_EQ(param(i).when->effect, synth::CardConditionEffect::Show);
+    }
 }
 
 // Regression test for FRO964: Custom uses Cutoff and Resonance, so they no longer swap out for Shift and Depth.
@@ -450,5 +463,6 @@ TEST(FilterDynamicsDefaultLayout, CustomKeepsCutoffResonanceAndDriveAndAddsShift
     for (size_t i = 2; i < 5; ++i) {
         ASSERT_TRUE(param(shape, i).when.has_value());
         EXPECT_EQ(param(shape, i).when->is, juce::StringArray({"Custom"}));
+        EXPECT_EQ(param(shape, i).underColumns, i == 4) << "only Resonance Mode sits under the columns";
     }
 }

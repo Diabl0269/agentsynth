@@ -114,9 +114,13 @@ public:
     MorphMapToggle(bool filter, bool show)
         : filter_(filter)
         , show_(show) {
+        // A new card's own entrance (its Custom sections and blocks fading in) is not part of the change: land it
+        // first.
+        const auto landedCard = makeCard(show);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        finalHeight_ = landedCard->getHeight();
         card_ = makeCard(!show);
-        finalHeight_ = makeCard(show)->getHeight();
-        synth::ui::FadeVisibility::stepAllForTest(1.0f); // a new card's own entrance is not part of the change
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
     }
 
     void start() override {

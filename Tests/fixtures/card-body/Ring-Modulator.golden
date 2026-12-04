@@ -11,7 +11,7 @@ type Ring Modulator size 280x394
   child 9 label id="" at 210,152 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 10 knob id="Character" at 117,248 66x58 visible=1 title="Character" tip="Character" focusOrder=0 wantsFocus=1
   child 11 label id="" at 115,227 70x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 combo id="" at 102,93 72x24 visible=1 title="Oversampling" tip="Oversampling" focusOrder=0 wantsFocus=1
+  child 12 combo id="Oversampling" at 102,93 72x24 visible=1 title="Oversampling" tip="Oversampling" focusOrder=0 wantsFocus=1
   child 13 label id="" at 27,93 75x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 14 knob id="Level" at 210,332 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 15 label id="" at 210,314 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0

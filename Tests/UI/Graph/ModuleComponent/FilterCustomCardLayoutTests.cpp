@@ -11,6 +11,7 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyLanes.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
@@ -53,6 +54,13 @@ struct Rig {
         const auto& plan = card->getCardBody()->getPlan();
         const int index = plan.findParam(paramId);
         return index >= 0 ? plan.items[(size_t)index].widget : nullptr;
+    }
+    // The caption over `paramId`'s widget, which spans its lane cell.
+    juce::Rectangle<int> caption(const juce::String& paramId) {
+        const auto& plan = card->getCardBody()->getPlan();
+        const int index = plan.findParam(paramId);
+        auto* label = index >= 0 ? plan.items[(size_t)index].label : nullptr;
+        return label != nullptr ? label->getBounds() : juce::Rectangle<int>();
     }
     juce::Rectangle<int> bounds(const juce::String& paramId) {
         auto* w = widget(paramId);
@@ -121,11 +129,13 @@ TEST_F(ModuleComponentTest, CustomFilterResonanceModeSitsUnderTheShapeColumnsBet
     ASSERT_FALSE(mode.isEmpty());
     EXPECT_GT(mode.getY(), rig.bounds("drive").getBottom()) << "under the first column";
     EXPECT_GT(mode.getY(), rig.bounds("depth").getBottom()) << "under the second column";
-    const int left = rig.bounds("resonance").getCentreX();
-    const int right = rig.bounds("shift").getCentreX();
-    EXPECT_GT(mode.getCentreX(), left);
-    EXPECT_LT(mode.getCentreX(), right);
-    EXPECT_NEAR(mode.getCentreX(), (left + right) / 2, 2) << "centred under both columns";
+    EXPECT_GT(mode.getCentreX(), rig.bounds("resonance").getCentreX()) << "between the columns";
+    EXPECT_LT(mode.getCentreX(), rig.bounds("shift").getCentreX());
+    // The columns' cells are as wide as their captions, so the block runs from the first column's caption to the
+    // second's.
+    const int left = std::min(rig.caption("resonance").getX(), rig.caption("drive").getX());
+    const int right = std::max(rig.caption("shift").getRight(), rig.caption("depth").getRight());
+    EXPECT_NEAR(mode.getCentreX(), (left + right) / 2, 1) << "centred under both columns";
 }
 
 // Key Track and the whole lane grid stay put when the type changes: the band is the LP24 card's, and Key Track sits at
@@ -134,8 +144,14 @@ TEST_F(ModuleComponentTest, CustomFilterLaneGridKeepsTheLadderBandAndKeyTrackSta
     FilterRig rig(0);
     const auto keyLadder = rig.bounds("keyTrack");
     const auto outLadder = rig.bounds("outputLevel");
+    // In LP24 the Morph knobs take no cell, so a Morph cable has no knob to land on (it goes to the gutter), never
+    // the hidden knob's stale corner.
+    EXPECT_FALSE(rig.card->getModTargetKnobAnchor(FilterModule::kMorphXCVChannel).has_value());
     rig.setType(FilterModule::kCustomTypeIndex);
     EXPECT_EQ(rig.bounds("keyTrack").getY(), keyLadder.getY()) << "Key Track does not jump on a type switch";
+    const auto anchor = rig.card->getModTargetKnobAnchor(FilterModule::kMorphXCVChannel);
+    ASSERT_TRUE(anchor.has_value());
+    EXPECT_TRUE(rig.bounds("morphX").expanded(12).contains(anchor->roundToInt())) << "in Custom it lands on the knob";
     EXPECT_EQ(rig.bounds("outputLevel").getY(), outLadder.getY()) << "the band is the LP24 card's";
 }
 
@@ -144,7 +160,12 @@ TEST_F(ModuleComponentTest, CustomFilterCardKeepsItsWidthAndItsKnobsWhenTheMapOr
     auto* response = rig.toggleNamed("Show Response");
     ASSERT_NE(response, nullptr);
     const int width = rig.card->getWidth();
-    EXPECT_LE(width, 400) << "Resonance Mode under the columns keeps the card narrow";
+    {
+        FilterRig ladder(0);
+        const int column = std::max(rig.caption("shift").getWidth(), rig.caption("depth").getWidth());
+        EXPECT_LE(width - ladder.card->getWidth(), column + synth::cardbody::kLaneColumnGap + 4)
+            << "Custom adds one Shape column and nothing else: Resonance Mode sits under the columns";
+    }
     std::map<juce::String, int> knobX;
     for (const auto& id : kBodyParams)
         knobX[id] = rig.bounds(id).getX();
@@ -191,8 +212,11 @@ TEST_F(ModuleComponentTest, CustomFilterTabWalksShapeMotionOutThenTheMorphSectio
     for (juce::Component* c :
          {static_cast<juce::Component*>(&morph.getEditButton()), static_cast<juce::Component*>(&morph.getPickButton()),
           static_cast<juce::Component*>(&morph.getToggle()), static_cast<juce::Component*>(&morph.getCurveToggle()),
-          static_cast<juce::Component*>(&morph.getMap()), static_cast<juce::Component*>(&morph.getCurveView())})
+          static_cast<juce::Component*>(&morph.getMap())})
         expected.push_back(c);
+    // The curve view is a stop while it can edit (the cursor on a dot); between dots it is read-only and skipped.
+    if (morph.getCurveView().getWantsKeyboardFocus())
+        expected.push_back(&morph.getCurveView());
     const auto stops = rig.card->getKeyboardControls();
     int last = -1;
     for (auto* want : expected) {

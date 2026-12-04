@@ -19,7 +19,6 @@ constexpr int kMapHeight = 159;
 constexpr int kCurveHeight = 110;
 constexpr int kPickButtonWidth = 84; // "Pick shape", beside Edit shapes
 constexpr int kPickButtonGap = 4;
-constexpr int kPillRowGap = 6; // between the Edit shapes row and the pills under it
 
 int blockHeight(const synth::CardBlockFade& block, bool settling, int full) {
     return block.isAttached() ? block.height(full, settling) : full;
@@ -158,7 +157,7 @@ int MorphShapesCard::layout(int y, int x, int width, bool apply, int topGap) {
         editButton_.setBounds(left, y, w - pickW - kPickButtonGap, h);
         pickButton_.setBounds(left + w - pickW, y, pickW, h);
     }
-    y += blockHeight(editFade_, settling, synth::cardbody::kRowHeight + kPillRowGap);
+    y += blockHeight(editFade_, settling, synth::cardbody::kRowHeight + synth::cardbody::kBlockGap);
     y = layoutPillRow(y, x, width, apply, settling);
     if (mapFade_.isAttached() && map_.isVisible()) {
         if (apply) {

@@ -295,13 +295,22 @@ void CardBody::applyDimHints() {
     applyVisibility();
 }
 
+// A swap group whose members are all hidden (a lone `show` control off in this mode, the Filter's Morph knobs in LP24)
+// takes no cell, so its jack goes to the gutter like any hidden knob's; only a member beside a shown one keeps the
+// cell.
 bool CardBody::isSwappedOut(const juce::Component& widget) const {
+    const auto groupShows = [this](int group) {
+        for (int member : plan_.swapGroups[(size_t)group].members)
+            if (plan_.items[(size_t)member].shown)
+                return true;
+        return false;
+    };
     for (int i = 0; i < (int)plan_.items.size(); ++i) {
         const auto& item = plan_.items[(size_t)i];
         if (item.widget == &widget)
             // An arriving control the swap motion still holds hidden keeps its cell (and its CV jack on it) too:
             // its jack must not drop to the gutter, over the graph, for the length of the shrink.
-            return (item.swapGroup >= 0 && !item.shown && plan_.isOnCard(i)) ||
+            return (item.swapGroup >= 0 && !item.shown && groupShows(item.swapGroup) && plan_.isOnCard(i)) ||
                    (plan_.isInAltGroup(i) && !plan_.isOnCard(i)) || (plan_.isOnCard(i) && isHeldBySwap(widget));
     }
     return false;

@@ -4,13 +4,13 @@ type LFO size 364x315
   child 2 drawableButton id="" at 314,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 290,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 338,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 5 combo id="" at 55,73 72x24 visible=1 title="Shape" tip="Shape" focusOrder=0 wantsFocus=1
+  child 5 combo id="Shape" at 55,73 72x24 visible=1 title="Shape" tip="Shape" focusOrder=0 wantsFocus=1
   child 6 label id="" at 15,73 40x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 7 toggle id="Sync" at 61,163 36x24 visible=1 title="Sync" tip="Sync to tempo" focusOrder=0 wantsFocus=1
   child 8 toggle id="Bipolar" at 142,73 53x24 visible=1 title="Bipolar" tip="Bipolar" focusOrder=0 wantsFocus=1
   child 9 knob id="Rate" at 20,188 77x80 visible=0 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
   child 10 label id="" at 20,167 39x15 visible=0 title="" tip="Rate" focusOrder=0 wantsFocus=0
-  child 11 combo id="" at 20,216 77x24 visible=1 title="Sync Rate" tip="Sync Rate" focusOrder=0 wantsFocus=1
+  child 11 combo id="Sync Rate" at 20,216 77x24 visible=1 title="Sync Rate" tip="Sync Rate" focusOrder=0 wantsFocus=1
   child 12 label id="" at 20,167 39x15 visible=1 title="" tip="Sync Rate" focusOrder=0 wantsFocus=0
   child 13 toggle id="Retrig" at 210,73 48x24 visible=1 title="Retrig" tip="Retrig" focusOrder=0 wantsFocus=1
   child 14 knob id="Level" at 292,201 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
@@ -46,7 +46,7 @@ type LFO size 364x315
   child 44 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
   child 45 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window" focusOrder=0 wantsFocus=1
   child 46 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
-  child 47 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under the curve editor" focusOrder=0 wantsFocus=1
+  child 47 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes" focusOrder=0 wantsFocus=1
   in 0 34, 243
   in 1 303, 235
   in 2 215, 235

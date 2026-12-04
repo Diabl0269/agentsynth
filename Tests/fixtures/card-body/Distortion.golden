@@ -11,7 +11,7 @@ type Distortion size 432x395
   child 9 label id="" at 300,153 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 10 component id="Type" at 12,94 152x24 visible=1 title="Type" tip="Type" focusOrder=0 wantsFocus=1
   child 11 label id="" at 12,73 152x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 combo id="" at 254,94 72x24 visible=1 title="Oversampling" tip="Oversampling" focusOrder=0 wantsFocus=1
+  child 12 combo id="Oversampling" at 254,94 72x24 visible=1 title="Oversampling" tip="Oversampling" focusOrder=0 wantsFocus=1
   child 13 label id="" at 179,94 75x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 14 knob id="Level" at 300,333 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 15 label id="" at 300,315 52x15 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
