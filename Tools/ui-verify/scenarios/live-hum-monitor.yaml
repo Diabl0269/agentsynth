@@ -1,0 +1,77 @@
+# Feature: a MIDI track can take a voice input. It follows a hummed melody live (monitor), and Notes can snap what is
+# sung to the song key; with no song key and Snap on, the pane offers the key the hum suggests.
+#
+# What a user does: opens the side pane on a synth track, picks Voice in -> Turn on its inputs -> In 1, arms the track and
+# hums (test mode plays the hum fixture into input 1). The track plays the melody; Notes -> Snap to key with the song key
+# D natural minor (the hum is C major) keeps every sounding pitch in the scale; with no song key the pane says so and
+# offers "Use <key>".
+# Proof marks: 1 voice-follows (hum playing, the synth following), 2 snap-to-key (right after the click), 3 key-suggestion
+# (right after the suggestion appears).
+record: true
+motion: true
+save_project: live hum monitor
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}                                        # the bottom panel
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: window, x: 14, y: 700}                        # the side pane button
+  - wait: {}
+  - click: {id: trackNameLabel}
+  - wait: {}
+  - expect: {id: timelineRoutingPane, showing: true, within_ms: 2000}
+  - drag: {from: dockResizeHandle, to: window, fromX: 800, fromY: 2, toX: 800, toY: 300}
+  - wait: {}
+  - click: {id: window, x: 95, y: 594}                        # the Voice in select
+  - wait: {settleMs: 500}
+  - screenshot: {name: 0-menu}
+  - key: {keys: down}                                         # No input
+  - key: {keys: down}                                         # Turn on its inputs
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: window, x: 95, y: 594}
+  - wait: {settleMs: 500}
+  - key: {keys: down}                                         # No input
+  - key: {keys: down}                                         # In 1: Test input 1
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - screenshot: {name: 0-picked}
+  - click: {id: trackArmButton}
+  - wait: {settleMs: 300}
+  - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
+  - expect: {id: voiceMonitorState, above: {noteOns: 2}, within_ms: 6000}
+  - mark: {check: 1, name: voice-follows}
+  - wait: {settleMs: 800}
+  - expect: {id: voiceMonitorState, snap: false}
+  - testInput: {wait: finished}
+  # Song key D natural minor (the hum is C major), Notes -> Snap to key, hum again: every sounding pitch is a scale note.
+  - click: {id: timelineTransportSongKey}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - type: {text: d natural minor, target: keyPickerSearch}
+  - wait: {settleMs: 300}
+  - click: {id: "D Natural Minor, D E F G A A# C"}
+  - expect: {id: timelineTransportSongKey, text: D Natural Minor, within_ms: 2000}
+  - click: {id: "Snap to key"}
+  - screenshot: {name: snap-clicked}
+  - expect: {id: voiceMonitorState, snap: true, within_ms: 2000}
+  - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
+  - mark: {check: 2, name: snap-to-key}
+  - wait: {settleMs: 1500}
+  - testInput: {wait: finished}
+  # No song key: the pane says it plays as sung and offers the key the hum suggests.
+  - click: {id: timelineTransportSongKey}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - click: {id: "No key"}
+  - expect: {id: timelineTransportSongKey, text: No key, within_ms: 2000}
+  - expect: {id: voiceKeyCaption, showing: true, within_ms: 2000}
+  - expect: {id: voiceKeySuggestion, showing: true, within_ms: 4000}
+  - expect: {id: voiceKeySuggestion, text: Use C Major}
+  - mark: {check: 3, name: key-suggestion}
+  - wait: {settleMs: 800}
+  - click: {id: voiceKeySuggestion}
+  - expect: {id: timelineTransportSongKey, text: C Major, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - testInput: {stop: true}

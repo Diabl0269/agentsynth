@@ -214,7 +214,8 @@ TimelineSnapshot::TimelineSnapshot() { liveInstanceCount().fetch_add(1, std::mem
 TimelineSnapshot::~TimelineSnapshot() { liveInstanceCount().fetch_sub(1, std::memory_order_relaxed); }
 
 std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc& doc, double beatsPerBar,
-                                                              const InputStatusProvider& inputStatus) {
+                                                              const InputStatusProvider& inputStatus,
+                                                              const VoiceLaneProvider& voiceLane) {
     auto snapshot = std::make_unique<TimelineSnapshot>();
     snapshot->revision = doc.getRevision();
 
@@ -229,7 +230,7 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
         info.soloed = track.soloed;
         info.armed = track.armed;
         copyFixedString(info.bindingUuid, track.bindingUuid);
-        if (track.kind == TrackKind::Audio) {
+        if (track.kind == TrackKind::Audio || track.hasVoiceInput()) {
             info.monitorMode = static_cast<int>(track.monitorMode);
             if (track.audioInput.kind == AudioInputChoice::Kind::Device) {
                 info.inputFirstChannel = track.audioInput.firstChannel;
@@ -243,6 +244,11 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                     info.inputDeviceHash = 0;
                 }
             }
+        }
+        if (track.hasVoiceInput()) {
+            info.voiceSnap = track.voiceSnapToKey;
+            if (voiceLane)
+                info.voiceSourceLane = voiceLane(track.id);
         }
 
         // Audio tracks render now (TimelineAudioSourceModule), so a soloed one is part of the

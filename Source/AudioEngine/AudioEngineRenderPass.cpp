@@ -2,6 +2,7 @@
 // slicing, the device-input snapshot and the feedback guard.
 
 #include "AudioEngine.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "AudioEngine/TrackWorkerRender.h"
 #include "RealtimeScope.h"
 #include "Timeline/MidiRecorder.h"
@@ -320,23 +321,6 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // the snapshot, so the two always arrive together and a node never sees one without the other.
     transport.setAudioClipStreamer(&clipStreamer_);
 
-    // The single MIDI-recording capture point. `midiMessages` here is already the buffer
-    // that BOTH standalone (collector drain, see audioDeviceIOCallbackWithContext) and hosted
-    // (delivered directly by the host into processHostBlock) modes converge on before the graph
-    // ever sees it — the one place every external MIDI message is guaranteed to appear exactly
-    // once. This must never read the ExternalMidiModule pushMidiMessage() copies
-    // handleIncomingMidiMessage also makes (those flow only inside that module's own processing,
-    // never through this buffer) — recording from both paths would double-record any note whose
-    // source also has an ExternalMidi node bound to it.
-    // Loaded ONCE into a local, here, and used only within this pass — the pointer is borrowed, and
-    // the in-flight guard in renderNextBlock is what makes that borrow safe against an owner
-    // destroying the recorder (acquire pairs with the setter's publish).
-    // The per-device notes ride along, windowed to this pass's slice of the callback.
-    if (auto* recorder = midiCaptureSink_.load(std::memory_order_acquire))
-        recorder->captureBlock(
-            midiMessages, transport.getCurrentBlockInfo(),
-            {midiSourcedBlock_.events.data(), midiSourcedBlock_.count, inputSampleOffset, buffer.getNumSamples()});
-
     // Push this pass's automation values into their bound parameters, after the tick (so the
     // beat position is this pass's) and before the graph (so every node reads the automated value
     // in the same pass it was written).
@@ -355,6 +339,28 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // This pass's slice of the same snapshot goes to every input take, anchored where the tap anchors.
     pushInputTakes(inputSampleOffset, buffer.getNumSamples());
     publishInputMonitorContext();
+
+    // A MIDI track with a voice input plays notes from it. After the device input and its monitor context are
+    // published (it reads both) and BEFORE the MIDI capture below, which must see the notes it appends.
+    liveHum_->runPass(transport, midiSourcedBlock_, inputSampleOffset, buffer.getNumSamples());
+    transport.setVoiceNotesForBlock(&liveHum_->table());
+
+    // The single MIDI-recording capture point. `midiMessages` here is already the buffer
+    // that BOTH standalone (collector drain, see audioDeviceIOCallbackWithContext) and hosted
+    // (delivered directly by the host into processHostBlock) modes converge on before the graph
+    // ever sees it — the one place every external MIDI message is guaranteed to appear exactly
+    // once. This must never read the ExternalMidiModule pushMidiMessage() copies
+    // handleIncomingMidiMessage also makes (those flow only inside that module's own processing,
+    // never through this buffer) — recording from both paths would double-record any note whose
+    // source also has an ExternalMidi node bound to it.
+    // Loaded ONCE into a local, here, and used only within this pass — the pointer is borrowed, and
+    // the in-flight guard in renderNextBlock is what makes that borrow safe against an owner
+    // destroying the recorder (acquire pairs with the setter's publish).
+    // The per-device notes ride along, windowed to this pass's slice of the callback.
+    if (auto* recorder = midiCaptureSink_.load(std::memory_order_acquire))
+        recorder->captureBlock(
+            midiMessages, transport.getCurrentBlockInfo(),
+            {midiSourcedBlock_.events.data(), midiSourcedBlock_.count, inputSampleOffset, buffer.getNumSamples()});
 
     // Deliberately OUTSIDE the timeline flag for the same reason as the device-input
     // publish above: whether Audio Input's graph output is gated is an input-path property, not a

@@ -143,8 +143,9 @@ std::map<juce::String, juce::AudioProcessor*> indexGraphByUuid(const juce::Audio
 // later build must not start honouring unvalidated. Add a key here only together with the writer
 // that emits it. Lanes and breakpoints keep the open rule for now.
 constexpr std::initializer_list<const char*> kTrackKeys = {
-    "id",          "kind",        "name",          "colourArgb",       "muted",      "soloed",  "armed", "heightScale",
-    "bindingUuid", "midiInputId", "midiInputName", "midiInputChannel", "audioInput", "monitor", "clips", "lanes"};
+    "id",         "kind",        "name",        "colourArgb",  "muted",         "soloed",
+    "armed",      "heightScale", "bindingUuid", "midiInputId", "midiInputName", "midiInputChannel",
+    "audioInput", "monitor",     "voiceSnap",   "clips",       "lanes"};
 constexpr std::initializer_list<const char*> kClipKeys = {
     "id",          "name",   "linkGroup",    "startBeat",    "lengthBeats",        "muted",
     "assetRef",    "gainDb", "fadeInBeats",  "fadeOutBeats", "sourceStartSeconds", "sourceBpm",

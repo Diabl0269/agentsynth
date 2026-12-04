@@ -237,9 +237,17 @@ struct Track {
     juce::String midiInputId;   // the device's stable identifier; empty = all MIDI inputs
     juce::String midiInputName; // the device's display name, kept to name it while it is not connected
     int midiInputChannel = 0;   // 0 = any channel, else 1..kMaxMidiInputChannel
-    bool recordsEveryMidiInput() const noexcept { return midiInputId.isEmpty() && midiInputChannel == 0; }
-    AudioInputChoice audioInput;                 // Audio tracks only; None records nothing
-    MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks only
+    bool recordsEveryMidiInput() const noexcept {
+        return !hasVoiceInput() && midiInputId.isEmpty() && midiInputChannel == 0;
+    }
+    AudioInputChoice audioInput; // Audio tracks: what a take records (None records nothing). MIDI tracks: a Device
+                                 // choice is the voice input
+    MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks and MIDI tracks with a voice input
+    bool voiceSnapToKey = false;                 // voice input: notes snap to the song key (false = as sung)
+    /** A MIDI track hearing a device input follows the voice: its instrument plays the notes hummed into it. */
+    bool hasVoiceInput() const noexcept {
+        return kind == TrackKind::Midi && audioInput.kind == AudioInputChoice::Kind::Device;
+    }
     std::vector<Clip> clips;
     std::vector<AutomationLane> lanes;
 
@@ -389,10 +397,13 @@ public:
     bool resetTrackHeightScales();
     // MIDI tracks only; `channel` in [0, Track::kMaxMidiInputChannel]. An empty `deviceId` means all inputs.
     bool setTrackMidiInput(TrackId id, const juce::String& deviceId, const juce::String& deviceName, int channel);
-    // Audio tracks only; refuses an invalid choice. A non-Device choice drops the channels and device name.
+    // Audio tracks, and MIDI tracks for a Device or None choice (the voice input); refuses an invalid choice. A
+    // non-Device choice drops the channels and device name.
     bool setTrackAudioInput(TrackId id, const AudioInputChoice& choice);
-    // Audio tracks only.
+    // Audio tracks and MIDI tracks.
     bool setTrackMonitorMode(TrackId id, MonitorMode mode);
+    // MIDI tracks only: whether the voice input's notes snap to the song key.
+    bool setTrackVoiceSnap(TrackId id, bool snapToKey);
     // Binds the track to a graph node by its "uuid" property. Pass an empty string to unbind.
     bool setTrackBinding(TrackId id, const juce::String& nodeUuid);
     // Copies `source` directly below it with fresh ids; `uuidRemap` rebinds the copy (see the definition).

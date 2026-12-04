@@ -13,7 +13,7 @@ import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from agentsynth_testmode import TestModeApp, TestModeError  # noqa: E402
+from agentsynth_testmode import TestModeApp, TestModeError, stale_library  # noqa: E402
 
 
 def fake_app(folder, body):
@@ -59,6 +59,25 @@ class LaunchTests(unittest.TestCase):
         with self.assertRaisesRegex(TestModeError, "signature is probably stale"):
             app.start()
         self.assertLess(time.time() - started, 10, "a killed launch is reported at once, not after the startup timeout")
+
+    def test_an_app_older_than_its_libraries_is_refused_before_it_runs(self):
+        # Regression test for FRO2392: a scenario passed against an app built before the fix, because the fast gate
+        # rebuilt only the tests.
+        build = self.tmp.name
+        bundle = os.path.join(build, "AgentSynth_artefacts", "Release")
+        os.makedirs(bundle)
+        ran = os.path.join(build, "ran")
+        app_path = fake_app(bundle, "# AGENTSYNTH_AUTOMATION_PORT\ntouch '%s'" % ran)
+        library = os.path.join(build, "libAppUI.a")
+        open(library, "w").close()
+        now = time.time()
+        os.utime(app_path, (now - 60, now - 60))
+        with unittest.mock.patch.dict(os.environ, {"AGENTSYNTH_ALLOW_STALE_APP": ""}):
+            with self.assertRaisesRegex(TestModeError, "older than .*libAppUI.a"):
+                TestModeApp(app_path=app_path, settings_dir=build).start()
+            self.assertFalse(os.path.exists(ran))
+            os.utime(app_path, (now + 60, now + 60))
+            self.assertIsNone(stale_library(app_path), "a relinked app is fine")
 
     def launched_words(self, **options):
         seen = os.path.join(self.tmp.name, "seen")
