@@ -20,7 +20,7 @@ struct CategoryProbe {
     juce::Component* (*find)(PreferencesSettingsTab&);
 };
 
-juce::Component* graphProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "Show Alignment Guides"); }
+juce::Component* graphProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "Show alignment guides"); }
 juce::Component* timelineProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "Label every key"); }
 juce::Component* filesProbe(PreferencesSettingsTab& t) { return findToggleByText(t, "Autosave"); }
 juce::Component* mixerProbe(PreferencesSettingsTab& t) { return findLabelByText(t, "Mixer placement"); }
@@ -101,7 +101,7 @@ TEST_F(PreferencesSettingsTabTest, RememberedCategoryIsLaidOutBeforeTheFirstPain
     PreferencesSettingsTab tab(appProperties);
     tab.setSize(500, 900);
     EXPECT_TRUE(findToggleByText(tab, "Label every key")->isVisible());
-    EXPECT_FALSE(findToggleByText(tab, "Show Alignment Guides")->isVisible());
+    EXPECT_FALSE(findToggleByText(tab, "Show alignment guides")->isVisible());
 }
 
 // Each category shows only its own panel: selecting it through the real combo's change path shows
@@ -217,11 +217,11 @@ TEST_F(PreferencesSettingsTabTest, SearchCrossesCategoriesAndDisablesThePickerUn
 
     tab.setSearchFilterForTest("midi badges");
     EXPECT_TRUE(findToggleByText(tab, "MIDI badges")->isVisible()) << "found although Graph is selected";
-    EXPECT_FALSE(findToggleByText(tab, "Show Alignment Guides")->isVisible());
+    EXPECT_FALSE(findToggleByText(tab, "Show alignment guides")->isVisible());
     EXPECT_FALSE(tab.getCategoryComboForTest().isEnabled());
 
     tab.setSearchFilterForTest("");
     EXPECT_TRUE(tab.getCategoryComboForTest().isEnabled());
     EXPECT_FALSE(findToggleByText(tab, "MIDI badges")->isVisible());
-    EXPECT_TRUE(findToggleByText(tab, "Show Alignment Guides")->isVisible());
+    EXPECT_TRUE(findToggleByText(tab, "Show alignment guides")->isVisible());
 }

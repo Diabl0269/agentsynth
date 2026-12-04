@@ -49,6 +49,8 @@ struct SwitchSpec {
     bool defaultOn;
     void (*apply)(MainComponent&, bool);
     std::vector<const char*> forgetOnEnable{}; // answers the Preferences checkbox forgets when it is turned on
+    const char* onValue = "1";                 // what the key holds when on and off, where it is not a boolean
+    const char* offValue = "0";
 };
 
 } // namespace
@@ -225,7 +227,7 @@ void MainComponentCommandPalette::flipSetting(size_t entryIndex) {
     for (const auto& spec : switchSpecs())
         if (entry.key == juce::String("setting:") + spec.key) {
             auto* settings = mc_.appProperties.getUserSettings();
-            settings->setValue(spec.key, on ? "1" : "0");
+            settings->setValue(spec.key, on ? spec.onValue : spec.offValue);
             if (on)
                 for (const char* key : spec.forgetOnEnable)
                     settings->removeValue(key);
@@ -506,7 +508,9 @@ void MainComponentCommandPalette::addSettingEntries() {
         entry.key = juce::String("setting:") + spec.key;
         entry.text = spec.label;
         entry.keywords = juce::String(spec.keywords) + " on off toggle preference";
-        entry.switchOn = settings->getBoolValue(spec.key, spec.defaultOn);
+        const auto stored = settings->getValue(spec.key, spec.defaultOn ? spec.onValue : spec.offValue);
+        entry.switchOn =
+            stored.equalsIgnoreCase(spec.onValue) || (stored != spec.offValue && stored.getIntValue() != 0);
         entries_.push_back(entry);
         runners_.push_back({});
     }
@@ -523,9 +527,6 @@ void MainComponentCommandPalette::addSettingEntries() {
           TabSetting{"AI model", "assistant provider key", "AI"},
           // The Preferences rows with no in-bar form: a number field, a per-type list, a folder, or a
           // choice that asks for consent. They open Settings > Preferences.
-          TabSetting{"Split Left/Right jacks on new modules", "dual io stereo per-module defaults override",
-                     "Preferences"},
-          TabSetting{"Label every key", "piano roll keys column c notes", "Preferences"},
           TabSetting{"Follow playhead point", "timeline smooth follow percent", "Preferences"},
           TabSetting{"Autosave backups to keep", "autosave history snapshots", "Preferences"},
           TabSetting{"Default Audio track preset", "mixer new track chain", "Preferences"},
@@ -651,6 +652,13 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {synth::ui::kShowToolbarLabelsKey, "Show button labels", "toolbar icons text top bar", true, nullptr},
         {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
          nullptr}, // MainComponent's settings listener hides or shows the chat's row
+        // Flipping it re-lays the modules already on the canvas too, as the Preferences switch does.
+        {"defaultDualIOForNewModules", "Split Left/Right jacks on new modules", "dual io stereo ports", false,
+         [](MainComponent& m, bool on) {
+             m.getGraphEditor().setDefaultDualIOForNewModules(on);
+             m.getGraphEditor().applyDualIOToExistingModules(on);
+         }},
+        {"pianoRollKeyLabels", "Label every key", "piano roll keys column c notes", true, nullptr, {}, "all", "c"},
         {synth::kUnloadPluginsDuringSleepKey, "Unload plugins while the Mac sleeps", "vst au sleep wake", true,
          nullptr},
     };

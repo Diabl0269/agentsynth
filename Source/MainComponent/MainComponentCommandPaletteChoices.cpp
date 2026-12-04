@@ -14,6 +14,7 @@
 #include "UI/Theme/ThemeManager.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
+#include "UI/Timeline/ToolHintDuration.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <iterator>
@@ -297,6 +298,18 @@ std::vector<ChoiceSetting> MainComponentCommandPalette::buildChoiceSettings(Main
     settings.push_back(makeStringSetting(env, "Mixer placement", "mixer tab panel window dock", "mixerPlacement", "tab",
                                          {"Tab beside the Timeline", "Own panel", "Window"},
                                          {"tab", "ownPanel", "window"}));
+    {
+        juce::StringArray labels;
+        std::vector<const char*> values;
+        for (const auto& choice : synth::ui::kToolHintDurations) {
+            labels.add(choice.label);
+            values.push_back(choice.value);
+        }
+        settings.push_back(makeStringSetting(
+            env, synth::ui::kToolHintDurationName, "status bar tool name message time seconds",
+            synth::ui::kToolHintDurationKey, synth::ui::kToolHintDurations[synth::ui::kDefaultToolHintDuration].value,
+            labels, values));
+    }
     for (auto& s : settings)
         s.key = "settingChoice:" + s.name;
     return settings;
