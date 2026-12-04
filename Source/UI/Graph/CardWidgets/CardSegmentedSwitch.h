@@ -60,6 +60,7 @@ private:
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
     int labelClearLeft_ = 0;
+    bool tight_ = false; ///< Too narrow to pad its words: the focus ring moves out over the border.
     bool arrowsSelect_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)

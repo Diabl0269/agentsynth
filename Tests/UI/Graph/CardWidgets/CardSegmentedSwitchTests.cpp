@@ -266,7 +266,7 @@ struct Seen {
 void checkCard(ModuleComponent& card, Seen& seen) {
     for (auto* strip : segment_label::switchesUnder(card)) {
         ++seen.switches;
-        seen.pickers += strip->getTitle() == "Feel" ? 1 : 0;
+        seen.pickers += strip->getTitle().endsWith(" feel") ? 1 : 0;
         seen.tabStrips += strip->getComponentID() == "cardTabStrip" ? 1 : 0;
         segment_label::expectLabels(*strip);
     }
@@ -378,7 +378,7 @@ TEST(CardSegmentedSwitchLabels, AWideStripKeepsItsPaddingAndATightOneGivesItToTh
 
     CardSegmentedSwitch tight("Feel", {"S", "T", "D"});
     tight.setSize(40, 24);
-    EXPECT_GE(areaOf(tight).getWidth(), synth::theme::AppLookAndFeel::uiTextWidth("D", 13.0f));
+    EXPECT_GE(areaOf(tight).getWidth(), synth::theme::AppLookAndFeel::uiTextWidth("S", 13.0f));
     EXPECT_LE(areaOf(tight).getRight(), tight.getSegment(0)->getWidth()) << "inside its own segment";
     tight.setSize(200, 24);
     EXPECT_EQ(areaOf(tight).getX(), 12) << "the padding comes back with the room";
@@ -402,5 +402,51 @@ TEST(CardSegmentedSwitch, TabReachesEveryNoteDivisionPickerRightAfterItsFader) {
         ASSERT_NE(at + 1, stops.end()) << paramId;
         EXPECT_EQ(*(at + 1), &fader->getPicker()) << paramId;
     }
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+// Regression test for FRO2588: the fader rang its cap while the keys were on the picker inside it, a second ring. Each
+// picker is also named after its stage, so a screen reader can tell them apart.
+TEST(CardSegmentedSwitch, AFocusedNoteDivisionPickerIsNamedAndRingsAloneWithoutItsFader) {
+    synth::ui::setReducedMotionForTest(true);
+    synth::theme::AppLookAndFeel lookAndFeel;
+    lookAndFeel.applyTheme(synth::theme::builtInThemes().front());
+    cardbody_test::CardCanvas canvas;
+    canvas.editor.setLookAndFeel(&lookAndFeel);
+    const auto id = canvas.add(std::make_unique<ADSRModule>(), 100, 100);
+    canvas.editor.updateComponents();
+    setSync(*canvas.processor(id), true);
+    auto* card = canvas.card(id);
+    card->getCardBody()->flushPendingConditionUpdate();
+    synth::ui::NoteLengthFader* fader = nullptr;
+    for (const auto& [paramId, name] : {std::pair{"holdDiv", "Hold feel"}, std::pair{"attackDiv", "Attack feel"}}) {
+        fader = dynamic_cast<synth::ui::NoteLengthFader*>(card->getCardBody()->findWidget(paramId));
+        ASSERT_NE(fader, nullptr);
+        EXPECT_EQ(fader->getPicker().getTitle(), name);
+    }
+
+    const auto travel = [&] {
+        const auto whole = segment_label::paintOf(*fader);
+        return whole.getClippedImage(whole.getBounds().withTrimmedBottom(synth::ui::NoteLengthFader::kPickerHeight));
+    };
+    const auto same = [](const juce::Image& a, const juce::Image& b) {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                    return false;
+        return true;
+    };
+    const auto rest = travel();
+    canvas.editor.addToDesktop(0);
+    canvas.editor.setVisible(true);
+    fader->grabKeyboardFocus();
+    if (!synth::test::waitUntil([&] { return fader->hasKeyboardFocus(false); }, 1000, 20))
+        GTEST_SKIP() << "this platform gives the test window no keyboard focus";
+    EXPECT_FALSE(same(travel(), rest)) << "the fader itself still rings its cap";
+    fader->getPicker().grabKeyboardFocus();
+    ASSERT_TRUE(synth::test::waitUntil([&] { return fader->getPicker().hasKeyboardFocus(false); }, 1000, 20));
+    EXPECT_TRUE(same(travel(), rest)) << "no ring on the cap while the picker has the keys";
+    canvas.editor.removeFromDesktop();
+    canvas.editor.setLookAndFeel(nullptr);
     synth::ui::setReducedMotionForTest(std::nullopt);
 }

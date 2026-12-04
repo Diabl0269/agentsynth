@@ -350,7 +350,7 @@ out as its own run, by the same measure-and-apply walk:
   S | T | D picker (Straight, Triplet, Dotted) sits under it, inside the fader's own cell (the value box keeps the
   top of the space under the travel, the picker its bottom 18 px, so the cell is the size of any vertical fader and a
   Sync flip never changes the card's height). Both write the one division parameter: the picker keeps the length, the
-  fader keeps the feel, a key step stops at the ends of the feel. The picker is its own Tab stop, right after its fader. Nothing is saved but that parameter. A horizontal
+  fader keeps the feel, a key step stops at the ends of the feel. The picker is its own Tab stop, right after its fader, named after its stage to a screen reader ("Attack feel"). Nothing is saved but that parameter. A horizontal
   fader on a division has no picker and steps over all 24 values.
 - **Segmented switch.** (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
   bool parameter draws as two segments, its off and on texts (the ADSR's Sync reads "Free" and
@@ -359,7 +359,9 @@ out as its own run, by the same measure-and-apply walk:
   right click reaches the card as the switch's.
   A segment's label has 12 px of padding each side only while the widest label of the strip still fits; in a tighter
   strip (the note-division picker's 13 px segments) the padding takes what is left, down to none, so every word is
-  drawn (`CardSegmentedSwitch::fitLabelPadding`). A tab strip's room for a parked cable's dot is never given up.
+  drawn (`CardSegmentedSwitch::fitLabelPadding`). A tab strip's room for a parked cable's dot is never given up. In such a
+  tight strip the outer words keep 4 px from the ends and the focus ring lies over the border, so it never crosses a
+  word.
 - **Stepper.** `CardStepper` is the one number field (the sequencer's Steps, the MIDI Keyboard octave, the Drum Kit
   Pads counts, the drum machine's Swing). It is ONE component and ONE Tab stop with a focus ring, drawn as a bar with
   a range fill (when the owner gives a range), `<` and `>` arrows at the ends and the value centred, vertically,

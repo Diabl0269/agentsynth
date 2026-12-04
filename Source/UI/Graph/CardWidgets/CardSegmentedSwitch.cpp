@@ -17,9 +17,12 @@ namespace {
 constexpr int kSegmentRadioGroup = 0x53454731; // 'SEG1'
 
 constexpr float kLabelFontHeight = 13.0f;
-constexpr int kLabelPadding = 12;         // between a segment's edge and its label, left and right
-constexpr float kChosenAccentMix = 0.16f; // how much accent the chosen segment's fill takes from the surface
-constexpr int kLabelTextInset = 4;        // the look-and-feel's own inset on each side of a button's label
+constexpr int kLabelPadding = 12;          // between a segment's edge and its label, left and right
+constexpr float kChosenAccentMix = 0.16f;  // how much accent the chosen segment's fill takes from the surface
+constexpr int kLabelTextInset = 4;         // the look-and-feel's own inset on each side of a button's label
+constexpr int kRingClear = 4;              // from a tight strip's end to its outer words, clear of its ring
+constexpr int kTightPadding = 6;           // less padding than this and a stepped-in ring's corner can reach a word
+constexpr float kTightRingRounding = 2.0f; // how much less than the pill radius a tight strip's ring curves
 
 float stripBorder(const juce::Component& strip) {
     return juce::jmax(1.0f, synth::theme::themeOf(strip).metrics.borderWidth);
@@ -73,10 +76,26 @@ void CardSegmentedSwitch::fitLabelPadding() {
     const int spare = juce::jmax(0, narrowest - widest);
     const int left = juce::jmax(labelClearLeft_, juce::jmin(kLabelPadding, spare / 2));
     const int right = juce::jlimit(0, kLabelPadding, spare - left);
-    for (auto* segment : segments_) {
+    tight_ = juce::jmin(left, right) < kTightPadding;
+    for (int i = 0; i < segments_.size(); ++i) {
+        auto* segment = segments_[i];
+        int segmentLeft = left;
+        int segmentRight = right;
+        // An outer segment of a tight strip keeps its word off the end the ring runs round, as far as it has room.
+        if (tight_) {
+            const int room = juce::jmax(0, segment->getWidth() - synth::theme::AppLookAndFeel::uiTextWidth(
+                                                                     segment->getButtonText(), kLabelFontHeight));
+            if (i == 0) {
+                segmentLeft = juce::jmax(left, juce::jmin(kRingClear, room));
+                segmentRight = juce::jlimit(0, right, room - segmentLeft);
+            } else if (i == segments_.size() - 1) {
+                segmentRight = juce::jmax(right, juce::jmin(kRingClear, room));
+                segmentLeft = juce::jlimit(labelClearLeft_, juce::jmax(labelClearLeft_, left), room - segmentRight);
+            }
+        }
         auto& props = segment->getProperties();
-        props.set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty, left - kLabelTextInset);
-        props.set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, right - kLabelTextInset);
+        props.set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty, segmentLeft - kLabelTextInset);
+        props.set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, segmentRight - kLabelTextInset);
     }
 }
 
@@ -144,8 +163,12 @@ void CardSegmentedSwitch::paintOverChildren(juce::Graphics& g) {
     g.drawRoundedRectangle(bounds.reduced(border * 0.5f), theme.metrics.pillRadius, border);
     for (int i = 1; i < segments_.size(); ++i) // a hairline between neighbours, none before the first
         g.fillRect((float)segments_[i]->getX(), border, border, bounds.getHeight() - 2.0f * border);
-    // The ring stands inside the border, one radius step in, so it never spills past the strip's outline.
-    paintFocusRing(g, bounds.reduced(border), *this, juce::jmax(0.0f, theme.metrics.pillRadius - border));
+    // The ring stands inside the border, one radius step in, so it never spills past the strip's outline. A strip too
+    // narrow to pad its words has no room for that step: its ring lies over the border instead, curving a little less.
+    if (tight_)
+        paintFocusRing(g, bounds, *this, juce::jmax(0.0f, theme.metrics.pillRadius - kTightRingRounding));
+    else
+        paintFocusRing(g, bounds.reduced(border), *this, juce::jmax(0.0f, theme.metrics.pillRadius - border));
 }
 
 bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {
