@@ -535,6 +535,7 @@ TEST(MasterModuleTest, FourLabelledInputJacksByDefault) {
 
 TEST(ChannelStripLiveTapTest, CapturesTheOutputAfterFaderAndPan) {
     ChannelStripModule strip;
+    strip.setStereoPanMode(synth::StereoPanMode::Balance); // a hard pan that keeps one leg only
     strip.prepareToPlay(kSampleRate, kBlockSize);
     setParam(strip, "pan", -1.0f);
     setParam(strip, "gain", -6.0f);

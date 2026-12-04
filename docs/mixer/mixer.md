@@ -400,7 +400,7 @@ Shift+F10 on the focused strip) both show a **Stereo pan** section with "Move th
 other side down)", ticked on the current mode, on Stereo strips only. A choice is one undo step
 (`AppUndoManager::recordNodeExtraStateChange`, as a rename). The knob's tooltip names the mode ("Pan (moves the whole
 sound)" / "Pan (balance)") and its screen-reader description says the same; a Mono strip's tooltip stays "Pan".
-Guards: `MixerColumnPanModeTests.cpp`, `Tools/ui-verify/scenarios/mixer-stereo-pan-mode.yaml`.
+Guards: `StereoPanModeTests.cpp`, the `MixerColumnPanMode` tests in `MixerColumnMidiLearnTests.cpp`, `Tools/ui-verify/scenarios/mixer-stereo-pan-mode.yaml`.
 
 ## Bypass and mute
 
