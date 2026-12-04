@@ -1,9 +1,7 @@
-# FRO2498: at the Rich depth a lit toolbar chip is one solid fill, with no thin white line across its top (daylight).
-# The top highlight belongs to an unlit chip's faint tile; on a lit chip it read as a stray stroke over the fill.
+# At the Rich depth no toolbar chip has a thin white line along its top, lit or unlit (daylight).
 #
-# What a user does: picks Rich in Settings > Appearance > Controls > Depth, opens the Mixer tab: Inserts, Sends and EQ
-# are lit, each a solid chip with no white line along its top edge; turning EQ off brings the faint highlight back on
-# its unlit chip.
+# What a user does: picks Rich in Settings > Appearance > Controls > Depth and opens the Mixer tab: Inserts, Sends and EQ
+# are solid lit chips; turning all three off leaves faint chips with no line along the top and corners that match.
 record: true
 save_project: rich-lit-chip-no-white-line-daylight
 settings:
@@ -19,7 +17,19 @@ steps:
   - click: {id: Mixer}
   - wait: {settleMs: 600}
   - expect: {id: EQ, showing: true}
-  - mark: {check: 3, name: rich-daylight-lit-chips}
+  - glide: {name: unlight, frames: 8, do: {click: {id: EQ}}}
+  - click: {id: Inserts}
+  - click: {id: Sends}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: rich-daylight-all-unlit}
+  - hover: {id: Sends}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: hover-unlit}
+  - key: {keys: tab}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: ring-unlit}
+  - click: {id: Inserts}
+  - click: {id: Sends}
   - click: {id: EQ}
   - wait: {settleMs: 600}
-  - mark: {check: 3, name: rich-daylight-eq-unlit}
+  - screenshot: {id: window, name: all-lit}

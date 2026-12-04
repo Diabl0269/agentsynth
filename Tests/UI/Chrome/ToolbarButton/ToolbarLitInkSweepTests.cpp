@@ -238,8 +238,12 @@ TEST_F(ToolbarButtonTest, NothingAToolbarButtonPaintsLiesOutsideItsFocusRing) {
                             int stray = 0;
                             int fringe = 0;
                             juce::Point<int> first;
-                            const float outerRadius =
-                                theme.metrics.pillRadius + synth::ui::focusRingThickness(theme) * 0.5f;
+                            // A captioned inline button's ring follows its chip's corners.
+                            float ringRadius = theme.metrics.pillRadius;
+                            if (captioned && layout != ToolbarButtonLayout::Stacked)
+                                ringRadius = synth::ui::toolbarChipSpec(layout).chipRadius -
+                                             synth::ui::focusRingThickness(theme);
+                            const float outerRadius = ringRadius + synth::ui::focusRingThickness(theme) * 0.5f;
                             const auto accent = theme.colors.accent;
                             auto near = [](juce::uint8 a, juce::uint8 c) { return std::abs(int(a) - int(c)) <= 6; };
                             for (int y = 0; y < img.getHeight(); ++y)
