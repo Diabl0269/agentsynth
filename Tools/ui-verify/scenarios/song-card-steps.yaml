@@ -1,6 +1,6 @@
 # The song cards show a plan, a build in progress and a built song with 30 steps. Checks 1, 2, 3, 5 and 6.
 #
-# What a user does: asks for a song and gets the plan card (hover a section block: its tooltip names the energy, who
+# What a user does: asks for a song and gets the plan card (hover a section block: its tooltip says how full it is planned, who
 # plays and what it does); presses Build and sees the build card with its steps folded; opens Steps to see one block
 # per step (30 here); when the build ends the card shows the thumbs row, and a closed card keeps the song's name and
 # numbers. The chat has no provider in a test-mode launch, so `songCard` puts each card in as the real build would

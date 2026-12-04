@@ -3,7 +3,7 @@
 # Checks 1, 2 and 3. The row itself is walked in ai-followups.yaml (docs/ai/chat-component.md, Follow-ups).
 #
 # What a user does: asks for a song and gets the plan card (hovers a section block: the tooltip has the name and bars,
-# "Energy N of 5: <producer words>", "Plays: ..." and what the section does, each on its own line); when the song is
+# "Planned <how full>, like <a part of a song>", "Plays: ..." and what the section does, each on its own line); when the song is
 # built the card ends with the thumbs at the right, under it are three suggestion chips, and the chat box's hint
 # invites a follow-up; pressing a chip sends its text as the user's next message and the reply brings a new row.
 # `songCard` puts each card in as the real build would leave it, and `aiServer` stands in for the hosted service (no
@@ -28,10 +28,10 @@ steps:
   - songCard: {phase: plan}
   - wait: {settleMs: 600}
   - expect: {id: "Song plan", showing: true, within_ms: 3000}
-  - hover: {id: window, x: 1398, y: 270}
+  - hover: {id: "songSection:Drop"}   # by name: a fixed point drifts when the pane layout changes
   - wait: {settleMs: 1500}
   - expect: {id: tooltipWindow, contains: {tipText: "Plays:"}}
-  - expect: {id: tooltipWindow, contains: {tipText: "Energy 5 of 5"}}
+  - expect: {id: tooltipWindow, contains: {tipText: "Planned as full as it gets"}}
   - mark: {check: 3, name: plan-section-tooltip-lines}
   - hover: {id: window, x: 1420, y: 640}
   - click: {id: aiNewChatButton}
