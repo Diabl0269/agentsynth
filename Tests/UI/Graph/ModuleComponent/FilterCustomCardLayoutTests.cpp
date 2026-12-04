@@ -214,9 +214,12 @@ TEST_F(ModuleComponentTest, CustomFilterTabWalksShapeMotionOutThenTheMorphSectio
           static_cast<juce::Component*>(&morph.getToggle()), static_cast<juce::Component*>(&morph.getCurveToggle()),
           static_cast<juce::Component*>(&morph.getMap())})
         expected.push_back(c);
-    // The curve view is a stop while it can edit (the cursor on a dot); between dots it is read-only and skipped.
-    if (morph.getCurveView().getWantsKeyboardFocus())
-        expected.push_back(&morph.getCurveView());
+    // The curve view is a stop while it can edit: put the cursor on the "ah" dot (X 0.20, Y 0.25).
+    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.module, "morphX")) = 0.20f;
+    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.module, "morphY")) = 0.25f;
+    rig.card->timerCallback();
+    ASSERT_TRUE(morph.getCurveView().getWantsKeyboardFocus()) << "on a dot the curve view edits";
+    expected.push_back(&morph.getCurveView());
     const auto stops = rig.card->getKeyboardControls();
     int last = -1;
     for (auto* want : expected) {

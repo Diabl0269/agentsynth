@@ -15,6 +15,6 @@ estimate and the Edit Layout preview alike through `shapeLaneGrid` / `placeLaneG
   column cell; it sits a cell gap under the lane's columns, centred on them. The lane is as wide as the wider of its
   columns and that cell; the columns and the cells under them are one block centred in the band, and the band grows only
   when the block does not fit it. Its Tab and keyboard place is after the columns (column = their count). The Filter's
-  Resonance Mode sits so under Resonance / Drive and Shift / Depth in Custom, keeping the card about 394 px wide.
+  Resonance Mode sits so under Resonance / Drive and Shift / Depth in Custom, so Custom widens the card by one Shape column only (412 px against LP24's 336).
 
 `CardBodyLaneGeometry` tests both on hand-built grids; `FilterCustomCardLayoutTests` holds the Filter card to them.

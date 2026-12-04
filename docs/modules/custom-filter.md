@@ -571,8 +571,8 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
 
 - **Lanes.** The lanes are the same in every type: Cutoff, Shape (Resonance, Drive), Motion (Key Track), Out (Mix, Pan,
   Output). In Custom, Shift and Depth join the Shape lane as a second column with **Resonance Mode under both columns**,
-  centred on them (the lane option `underColumns` on its item, so the card stays about 394 px wide instead of growing a
-  third column), and **Morph X and Morph Y join the Motion lane under Key Track**. Motion is a small-knob lane (the lane
+  centred on them (the lane option `underColumns` on its item, so the card is 412 px wide, LP24's 336 plus one
+  column, instead of growing a third), and **Morph X and Morph Y join the Motion lane under Key Track**. Motion is a small-knob lane (the lane
   option `smallKnobs`): its knobs are the Out lane's small dials in every type and stack from the top of the band, so
   in Custom its three knobs fit the band the Out lane's three already set (the band is the LP24 card's) and Key Track
   does not move when the type changes ([lane options](../layout/lane-options.md)). A cable dropped
