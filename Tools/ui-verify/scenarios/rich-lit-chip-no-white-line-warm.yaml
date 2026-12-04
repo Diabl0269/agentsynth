@@ -1,7 +1,7 @@
 # At the Rich depth no toolbar chip has a thin white line along its top, lit or unlit (warm).
 #
 # What a user does: picks Rich in Settings > Appearance > Controls > Depth and opens the Mixer tab: Inserts, Sends and EQ
-# are solid lit chips; turning EQ off leaves its faint chip with no line along the top and corners that match.
+# are solid lit chips; turning all three off leaves faint chips with no line along the top and corners that match.
 record: true
 save_project: rich-lit-chip-no-white-line-warm
 settings:
@@ -17,7 +17,19 @@ steps:
   - click: {id: Mixer}
   - wait: {settleMs: 600}
   - expect: {id: EQ, showing: true}
-  - mark: {check: 3, name: rich-warm-lit-chips}
+  - glide: {name: unlight, frames: 8, do: {click: {id: EQ}}}
+  - click: {id: Inserts}
+  - click: {id: Sends}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: rich-warm-all-unlit}
+  - hover: {id: Sends}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: hover-unlit}
+  - key: {keys: tab}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: ring-unlit}
+  - click: {id: Inserts}
+  - click: {id: Sends}
   - click: {id: EQ}
   - wait: {settleMs: 600}
-  - mark: {check: 3, name: rich-warm-eq-unlit}
+  - screenshot: {id: window, name: all-lit}
