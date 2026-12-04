@@ -1,6 +1,8 @@
+#include "AI/KnowledgeStore.h"
 #include "Music/SongKey.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Chrome/UsageStatsCardSlot.h"
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Timeline/FollowPlayhead.h"
@@ -83,13 +85,18 @@ void PreferencesSettingsTab::setAskBeforeDeletingTrackEnabled(bool enabled) {
 // The toggles after the loop-selection one: double-click-spans-locators and the LFO-removal question, each
 // DEFAULT TRUE like the rows around them and read at use time (TimelineClipLaneArea, MainComponent::removeModulator).
 PreferencesSettingsTab::~PreferencesSettingsTab() {
+    setKnowledge(nullptr);
     if (auto* settings = appProperties.getUserSettings())
         settings->removeChangeListener(this);
 }
 
 // The settings file broadcasts every write: the key menus' play-scale row writes the key this checkbox shows, so the
 // checkbox re-reads it here instead of waiting for the tab to be rebuilt.
-void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster*) {
+void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster* source) {
+    if (knowledge_ != nullptr && source == static_cast<juce::ChangeBroadcaster*>(knowledge_)) {
+        syncKnowledgeFromStore();
+        return;
+    }
     syncUsageStatsFromSettings();
     syncFollowUpSuggestionsFromSettings();
     playScaleOnBrowseToggle.setToggleState(

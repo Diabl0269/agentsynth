@@ -361,6 +361,8 @@ RemoteProvider::RequestId RemoteProvider::sendPrompt(const std::vector<Message>&
     juce::ignoreUnused(onDelta);
 
     Request request{RequestId{}, conversation, std::move(callback), responseSchema, nullptr};
+    request.tasteProfile = std::move(pendingTasteProfile);
+    pendingTasteProfile.clear(); // used once: the next request starts with none
 
     AIErrorKind validationKind = AIErrorKind::None;
     juce::String validationMessage;
@@ -869,6 +871,12 @@ void RemoteProvider::processRequest(const Request& req) {
         // node's "state". A build that sends no version keeps getting version 1, so a server deploy
         // never hands an older app a pattern shape it would drop.
         body->setProperty("promptVersion", kPatchGeneratePromptVersion);
+        if (!req.tasteProfile.isEmpty()) {
+            juce::Array<juce::var> lines;
+            for (const auto& line : req.tasteProfile)
+                lines.add(line);
+            body->setProperty("tasteProfile", juce::var(lines));
+        }
 
         jsonBody = juce::JSON::toString(juce::var(body.get()));
     }

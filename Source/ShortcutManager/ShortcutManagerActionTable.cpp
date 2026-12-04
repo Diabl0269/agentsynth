@@ -76,6 +76,14 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"setSongKey", ShortcutCategory::General});
 }
 
+// Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.
+template <class Entry>
+void spliceKnowledgeRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "toggleAiPanel"; });
+    rows.insert(at + 1, Entry{"toggleKnowledge", ShortcutCategory::General});
+}
+
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
 template <class Entry>
 void spliceFocusTransportRow(std::vector<Entry>& rows) {
@@ -155,6 +163,7 @@ void spliceRows(std::vector<Entry>& rows) {
     spliceTimelineRows(rows);
     spliceDockKeyRows(rows);
     spliceSongKeyRow(rows);
+    spliceKnowledgeRow(rows);
     appendEqRows(rows);
     spliceTrackHeaderRow(rows);
     spliceSamplerMapRow(rows);

@@ -6,6 +6,16 @@
 #include "ShortcutManager.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 
+namespace {
+// A real Ctrl+Shift+K on the Mac; off the Mac Cmd is Ctrl, where Cmd+Shift+K is taken, so the chord adds Alt.
+juce::KeyPress knowledgeDefaultBinding(bool isMac) {
+    const auto mods = isMac ? juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier
+                            : juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier |
+                                  juce::ModifierKeys::altModifier;
+    return juce::KeyPress('k', mods, 0);
+}
+} // namespace
+
 void ShortcutManager::addGeneralDefaultBindings() {
     const bool isMac = defaultsPlatform == DefaultsPlatform::Mac;
     // ---- General ----
@@ -52,6 +62,7 @@ void ShortcutManager::addGeneralDefaultBindings() {
     bindings["toggleAiPanel"] =
         isMac ? juce::KeyPress('a', juce::ModifierKeys::ctrlModifier, 0)
               : juce::KeyPress('a', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+    bindings["toggleKnowledge"] = knowledgeDefaultBinding(isMac);
     bindings["toggleLibrary"] = juce::KeyPress('b', juce::ModifierKeys::commandModifier, 0);
     // Cmd+Alt+B: the Sounds view's own toggle, paired with Cmd+B (Modules) on the same letter. Alt+letter alone
     // types characters into the search field, Cmd+Shift+B is the side pane and L is taken by Auto-arrange and Loop,

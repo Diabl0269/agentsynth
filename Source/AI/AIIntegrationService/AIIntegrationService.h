@@ -231,6 +231,10 @@ public:
     AIProvider::RequestId buildSong(const juce::String& requestText, const songsteps::PlanReply& reply,
                                     SongBuildCallbacks callbacks);
 
+    /** Where the Knowledge lines of a request come from (the store's `linesToSend`); empty source = none. Read at each
+     *  hosted `patch.generate` and `project.generate` request, never cached. */
+    void setKnowledgeSource(std::function<juce::StringArray()> source) { knowledgeSource = std::move(source); }
+
     /** The `project.generate` request body for `text`; public so tests reproduce the real request. */
     juce::var buildProjectRequestBody(const juce::String& text) const;
     juce::String buildProjectAugmentedContent(const juce::String& text) const;
@@ -423,6 +427,8 @@ private:
     // section, schema extension and targets context only exist once the app explicitly opts in.
     bool timelineToolsEnabled = false;
     int projectPromptVersionOverride = 0;
+    std::function<juce::StringArray()> knowledgeSource;
+    juce::StringArray knowledgeLines() const { return knowledgeSource ? knowledgeSource() : juce::StringArray(); }
     LocalPromptStyle localPromptStyle = LocalPromptStyle::minimal;
     bool localSongRequest = false;
 

@@ -25,6 +25,8 @@ namespace synth::ui {
 class PaneKeys;
 class IconButton;
 class PopoverSlot;
+class KnowledgeCard;
+class KnowledgeSwitch;
 } // namespace synth::ui
 
 namespace synth {
@@ -32,6 +34,8 @@ namespace synth {
 class AIChatTitleBar;
 class AIChatNotice;
 struct ChatNotice;
+class KnowledgeStore;
+
 class SpinnerDot;
 class ThinkingDots;
 class ChatEmptyState;
@@ -367,6 +371,20 @@ public:
     // Button::getTooltip() (via SettableTooltipClient) isn't a const member function.
     juce::String getHistoryButtonTooltipForTesting();
 
+    // The notes the assistant reads with each request (docs/ai/knowledge.md). The app reads and saves the global ones
+    // under the user settings folder; a test points setGlobalFile at a temporary file first.
+    KnowledgeStore& getKnowledgeStore() noexcept;
+    /** Flips "Use Knowledge" for the open song (the rebindable shortcut and the panel's switch). */
+    void toggleKnowledgeForSong();
+    /** Opens the Knowledge card out of its button; a second call closes it. */
+    void showKnowledgeCard();
+    bool isKnowledgeCardOpen() const;
+    /** The words the "Use Knowledge" switch shows on hover, with its shortcut. */
+    void setKnowledgeSwitchTooltip(const juce::String& text);
+    synth::ui::IconButton& getKnowledgeButtonForTesting();
+    synth::ui::KnowledgeSwitch& getSongKnowledgeSwitchForTesting();
+    synth::ui::KnowledgeCard* getKnowledgeCardForTesting() const;
+
     // Testing hook: the "Clear my history" confirmation-menu-item handler, exposed synchronously.
     void simulateClearHistoryConfirmed() { performClearHistory(); }
 
@@ -483,6 +501,14 @@ private:
     std::unique_ptr<synth::ui::PopoverSlot> historySlot_;
     // The usage card while it is open, opened from the title bar's usage widget (AIChatComponentUsage.cpp).
     std::unique_ptr<synth::ui::PopoverSlot> usageSlot_;
+    // The store, the per-song switch and the card's popover slot (AIChatComponentKnowledgeParts.h).
+    struct KnowledgeParts;
+    static std::unique_ptr<KnowledgeParts> makeKnowledgeParts(AIChatComponent& owner);
+    // Filled in the constructor (AIChatComponent.cpp), where KnowledgeParts is complete: a default member initializer
+    // here would make GCC build the unique_ptr's destructor in this header, against the incomplete type.
+    std::unique_ptr<KnowledgeParts> knowledge_;
+    void setUpKnowledge();
+    void syncSongKnowledgeSwitch(bool animate);
     juce::ComboBox modelPicker;
 
     // Privacy disclosure: visible only while the active provider is hosted (RemoteProvider).

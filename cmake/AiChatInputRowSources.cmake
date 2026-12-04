@@ -5,3 +5,15 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentInputRow.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentHistoryEdit.cpp
 )
+
+# The AI Knowledge notes UI (docs/ai/knowledge.md): the card, its chat and main-window wiring, and its Preferences
+# category.
+list(APPEND APPUI_SOURCES
+    Source/MainComponent/MainComponentKnowledge.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentKnowledge.cpp
+    Source/UI/Assistant/KnowledgeCard/KnowledgeCard.cpp
+    Source/UI/Assistant/KnowledgeCard/KnowledgeCardRow.cpp
+    Source/UI/Assistant/KnowledgeCard/KnowledgeSwitch.cpp
+    Source/UI/Assistant/KnowledgeCard/NoteTextEditor.cpp
+    Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabKnowledge.cpp
+)

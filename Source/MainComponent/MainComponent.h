@@ -110,7 +110,6 @@ public:
     /** Primary ctor: ThemeManager/LookAndFeel injected; provider nullptr = the saved pref. Owns its AudioEngine. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
-
     /** Plugin ctor: `externalEngine` is owned by the processor, must outlive this, and its lifecycle is untouched. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf, AudioEngine& externalEngine,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
@@ -945,6 +944,7 @@ private:
     void restoreCanvasMainView();
     // Applies a loaded project's canvas view; while the canvas sits in the panel it becomes the main-area view.
     void applyLoadedCanvasView(const synth::ViewDoc& view);
+    void wireKnowledge();                 // makes each Knowledge edit an undo step (MainComponentKnowledge.cpp)
     juce::Rectangle<int> mainAreaBounds_; // where layoutMainView last put the main view
     bool canvasInDockLayout_ = false;     // the canvas was last laid into the dock (not the main area)
     bool canvasRecentrePending_ = false;  // it just moved there: fit its view once it is showing and settled

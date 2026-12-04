@@ -420,6 +420,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Toggle Minimap";
     if (actionId == "toggleAiPanel")
         return "Toggle AI Panel";
+    if (actionId == "toggleKnowledge")
+        return "Toggle Knowledge for this song";
     if (actionId == "autoArrange")
         return "Auto Arrange";
     if (actionId == "groupSelection")

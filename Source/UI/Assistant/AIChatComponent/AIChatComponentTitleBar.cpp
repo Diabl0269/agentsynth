@@ -3,7 +3,7 @@
 
 namespace synth {
 
-// Concern: the title bar's three actions (New chat, History, Export chat) wired to the panel. Starting a new
+// Concern: the title bar's four actions (New chat, History, Knowledge, Export chat) wired to the panel. Starting a new
 // conversation is AIChatComponentHistoryEdit.cpp. How the bar looks and what its keys are is AIChatTitleBar; the
 // history list is AIChatComponentHistory.cpp and the export file is AIChatComponentExport.cpp.
 
@@ -12,6 +12,7 @@ void AIChatComponent::setUpTitleBar() {
     addAndMakeVisible(*titleBar);
     titleBar->onNewChat = [this] { startNewChat(); };
     titleBar->onHistory = [this] { historyButtonClicked(); };
+    titleBar->onKnowledge = [this] { showKnowledgeCard(); };
     titleBar->onExport = [this] { exportChatClicked(); };
     titleBar->usageWidget().onClick = [this] { usageWidgetClicked(); };
     updateExportButton();

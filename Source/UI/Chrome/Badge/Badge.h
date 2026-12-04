@@ -8,7 +8,16 @@
 
 namespace synth::ui {
 
-enum class BadgeKind { Yours, Factory, Pack, Marketplace };
+enum class BadgeKind {
+    Yours,
+    Factory,
+    Pack,
+    Marketplace,
+    FromYou,    ///< a Knowledge note the user wrote (accent)
+    Learned,    ///< a Knowledge note the assistant learned (green)
+    Everywhere, ///< a Knowledge note that applies to every song (muted)
+    ThisSong    ///< a Knowledge note that applies to one song (violet)
+};
 
 /** The badge's text and its spoken name: "Yours", "Factory", "Pack", "Marketplace". */
 const char* badgeText(BadgeKind kind);

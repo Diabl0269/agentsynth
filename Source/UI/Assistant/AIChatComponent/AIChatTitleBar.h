@@ -1,8 +1,8 @@
 #pragma once
 
-// AIChatTitleBar.h -- the AI panel's title bar: the Synthy mark and name on the left, three icon buttons on the
-// right (New chat, History, Export chat), and the usage widget between them, right-aligned in its slot. The panel
-// owns the bar and wires its three callbacks; the bar owns how it looks, its keys and its tooltips.
+// AIChatTitleBar.h -- the AI panel's title bar: the Synthy mark and name on the left, four icon buttons on the
+// right (New chat, History, Knowledge, Export chat), and the usage widget between them, right-aligned in its slot. The
+// panel owns the bar and wires its callbacks; the bar owns how it looks, its keys and its tooltips.
 #include "UI/Assistant/AIChatComponent/UsageWidget.h"
 #include "UI/Layout/IconButton.h"
 #include <functional>
@@ -33,6 +33,7 @@ public:
     /** Run when the matching button is pressed (click, Return, Space) or its shortcut fires. */
     std::function<void()> onNewChat;
     std::function<void()> onHistory;
+    std::function<void()> onKnowledge; // opens the Knowledge card; it has no rebindable key
     std::function<void()> onExport;
 
     /** The manager whose live bindings the tooltips name; null names the factory keys. Rebinding refreshes them. */
@@ -40,6 +41,7 @@ public:
 
     synth::ui::IconButton& newChatButton() { return newChat_; }
     synth::ui::IconButton& historyButton() { return history_; }
+    synth::ui::IconButton& knowledgeButton() { return knowledge_; }
     synth::ui::IconButton& exportButton() { return export_; }
 
     /** The usage widget in the slot; the panel gives it the account's UsageSummary and opens its card or sign-in. */
@@ -86,6 +88,7 @@ private:
     UsageWidget usage_;
     synth::ui::IconButton newChat_;
     ReturnOnlyIconButton history_;
+    ReturnOnlyIconButton knowledge_; // opens a card, so Return and a click only, as History
     synth::ui::IconButton export_;
     struct ShortcutRef; // a weak reference, kept in the .cpp so this header does not pull ShortcutManager.h in
     ShortcutManager* shortcuts() const;

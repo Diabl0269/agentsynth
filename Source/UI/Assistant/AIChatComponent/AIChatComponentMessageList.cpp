@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatComponentKnowledgeParts.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
@@ -381,6 +382,10 @@ void AIChatComponent::resized() {
     // Title bar, then the gap that keeps the first message off it.
     titleBar->setBounds(b.removeFromTop(AIChatTitleBar::kHeight));
     b.removeFromTop(kChromeGap);
+    // Under it, the row with the "Use Knowledge" switch for this song.
+    auto toolsArea = b.removeFromTop(28);
+    knowledge_->songSwitch.setBounds(
+        toolsArea.removeFromRight(juce::jmin(toolsArea.getWidth(), knowledge_->songSwitch.idealWidth())));
 
     // Account row: reserved directly above the model-picker row, inside the bottom chrome.
     // Zero height (and invisible) when no AccountService is attached, so every panel/test that

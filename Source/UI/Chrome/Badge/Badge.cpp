@@ -23,7 +23,14 @@ juce::Colour hueOf(const synth::theme::Colors& c, BadgeKind kind) {
         return c.hueGreen;
     case BadgeKind::Marketplace:
         return c.hueAmber;
+    case BadgeKind::FromYou:
+        return c.accent;
+    case BadgeKind::Learned:
+        return c.success;
+    case BadgeKind::ThisSong:
+        return c.hueViolet;
     case BadgeKind::Factory:
+    case BadgeKind::Everywhere:
         break;
     }
     return c.textMuted;
@@ -40,6 +47,14 @@ const char* badgeText(BadgeKind kind) {
         return "Pack";
     case BadgeKind::Marketplace:
         return "Marketplace";
+    case BadgeKind::FromYou:
+        return "From you";
+    case BadgeKind::Learned:
+        return "Learned";
+    case BadgeKind::Everywhere:
+        return "Everywhere";
+    case BadgeKind::ThisSong:
+        return "This song";
     }
     return "";
 }

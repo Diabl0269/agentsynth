@@ -231,6 +231,9 @@ public:
      */
     virtual void setConversationId(const juce::String&) {}
 
+    /** The Knowledge lines the next sendPrompt() carries; no-op by default. */
+    virtual void setTasteProfile(const juce::StringArray&) {}
+
     /**
      * @brief True when this provider sends the prompt and current patch to a remote/hosted
      *        server for processing (RemoteProvider); false for a purely local provider (Ollama)

@@ -55,11 +55,18 @@ ShortcutManager* AIChatTitleBar::shortcuts() const {
 AIChatTitleBar::AIChatTitleBar()
     : newChat_("New chat", synth::theme::Glyph::Plus)
     , history_("History", synth::theme::Glyph::Clock)
+    , knowledge_("Knowledge", synth::theme::Glyph::Pin)
     , export_("Export chat", synth::theme::Glyph::Export) {
     setComponentID("aiTitleBar");
     setUpButton(newChat_, "New chat", "aiNewChatButton");
     setUpButton(history_, "History", "aiHistoryButton");
+    setUpButton(knowledge_, "Knowledge", "aiKnowledgeButton");
     setUpButton(export_, "Export chat", "aiExportButton");
+    knowledge_.setClickingTogglesState(false);
+    knowledge_.onClick = [this] {
+        if (onKnowledge)
+            onKnowledge();
+    };
     history_.setClickingTogglesState(false); // lit only while the list is open, set by its owner
     newChat_.onClick = [this] {
         if (onNewChat)
@@ -75,14 +82,15 @@ AIChatTitleBar::AIChatTitleBar()
     };
     addChildComponent(usage_); // the usage widget shows itself once the account says something
     usage_.onLayoutChange = [this] { placeUsage(); };
-    for (auto* button : std::initializer_list<synth::ui::IconButton*>{&newChat_, &history_, &export_})
+    for (auto* button : std::initializer_list<synth::ui::IconButton*>{&newChat_, &history_, &knowledge_, &export_})
         addAndMakeVisible(*button);
     // Tab runs left to right: the widget, then the buttons. The traverser sorts by top edge, and the 24 px widget sits
     // lower than the icon buttons, so the order is set outright rather than left to the positions.
     usage_.setExplicitFocusOrder(1);
     newChat_.setExplicitFocusOrder(2);
     history_.setExplicitFocusOrder(3);
-    export_.setExplicitFocusOrder(4);
+    knowledge_.setExplicitFocusOrder(4);
+    export_.setExplicitFocusOrder(5);
     refreshTooltips();
 }
 
@@ -115,6 +123,7 @@ void AIChatTitleBar::refreshTooltips() {
     newChat_.setTooltip(hint("New chat", kNewChatAction));
     const auto historyTip = hint("History", kHistoryAction);
     history_.setTooltip(historyNote_.isEmpty() ? historyTip : historyTip + ". " + historyNote_);
+    knowledge_.setTooltip("Knowledge: short notes the assistant reads with each request");
     const auto exportTip = hint("Export chat", kExportAction);
     export_.setTooltip(exportEnabled_ ? exportTip : exportTip + ": nothing to export yet, send a message first");
 }
@@ -155,14 +164,15 @@ bool AIChatTitleBar::handleShortcut(const juce::KeyPress& key) {
 void AIChatTitleBar::resized() {
     auto bar = getLocalBounds().reduced(kEdgeInset, 0);
     // Right: the icons, Export last. Left: the mark and the name. Between: the slot the usage widget takes.
-    auto icons = bar.removeFromRight(kButtonSize * 3 + kGap * 2);
+    auto icons = bar.removeFromRight(kButtonSize * 4 + kGap * 3);
     const auto at = [&](int index) {
         return juce::Rectangle<int>(icons.getX() + index * (kButtonSize + kGap), 0, kButtonSize, kButtonSize)
             .withCentre({icons.getX() + index * (kButtonSize + kGap) + kButtonSize / 2, getHeight() / 2});
     };
     newChat_.setBounds(at(0));
     history_.setBounds(at(1));
-    export_.setBounds(at(2));
+    knowledge_.setBounds(at(2));
+    export_.setBounds(at(3));
 
     logoArea_ = bar.removeFromLeft(kLogoSize).withSizeKeepingCentre(kLogoSize, kLogoSize);
     bar.removeFromLeft(kLogoNameGap);
@@ -200,7 +210,7 @@ bool AIChatTitleBar::moveFocusAcross(int direction) {
     std::vector<juce::Component*> stops;
     if (usage_.isVisible())
         stops.push_back(&usage_);
-    for (auto* button : std::initializer_list<synth::ui::IconButton*>{&newChat_, &history_, &export_})
+    for (auto* button : std::initializer_list<synth::ui::IconButton*>{&newChat_, &history_, &knowledge_, &export_})
         if (button->isEnabled())
             stops.push_back(button);
     const auto* focused = juce::Component::getCurrentlyFocusedComponent();
