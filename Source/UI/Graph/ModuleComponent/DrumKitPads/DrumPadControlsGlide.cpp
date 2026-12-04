@@ -80,8 +80,9 @@ void DrumPadControls::addTestModeState(juce::DynamicObject& into) const {
     for (const auto& row : rows) {
         const auto& knob = knobs_[(size_t)row.which];
         into.setProperty(juce::String(row.name) + "DrawnPercent", juce::roundToInt(knob.shownProportion() * 100.0));
+        const juce::AudioProcessorParameter* param = bound_ >= 0 ? kit_.padParameter(bound_, row.which) : nullptr;
         into.setProperty(juce::String(row.name) + "ParamPercent",
-                         juce::roundToInt(resting_[(size_t)row.which] * 100.0));
+                         param != nullptr ? juce::roundToInt(param->getValue() * 100.0f) : 0);
     }
 }
 
