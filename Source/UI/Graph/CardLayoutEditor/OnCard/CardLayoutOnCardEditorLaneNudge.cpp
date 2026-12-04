@@ -188,30 +188,36 @@ void CardLayoutOnCardEditor::fadeLaneMarks(float target) {
         return; // already there, or on its way
     marksTarget_ = target;
     marksPump_.stop();
-    const float from = marksFade_;
-    const auto apply = [this](float fade) {
-        marksFade_ = fade;
-        laneBadge_.setAlpha(fade);
-        laneBadge_.setVisible(fade > 0.0f);
-        if (fade <= 0.0f)
-            paintedLimit_ = {};
-        repaint();
-    };
-    if (still || from == target) {
-        apply(target);
+    marksFrom_ = marksFade_;
+    if (still || marksFrom_ == target) {
+        applyMarksFade(target);
         return;
     }
     laneBadge_.setVisible(true);
-    laneBadge_.setAlpha(from);
+    laneBadge_.setAlpha(marksFrom_);
     const auto start = juce::Time::getMillisecondCounterHiRes();
     marksPump_.run(
         kMarksFadeMs,
-        [apply, from, target, start] {
-            const auto t =
-                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kMarksFadeMs);
-            apply(from + (target - from) * (target > from ? easeOutCubic(t) : easeInCubic(t)));
+        [this, start] {
+            applyMarksFadeFrame(
+                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kMarksFadeMs));
         },
-        [apply, target] { apply(target); });
+        [this] { applyMarksFade(marksTarget_); });
+}
+
+// The marks at progress `t` (0..1) of the fade in flight.
+void CardLayoutOnCardEditor::applyMarksFadeFrame(float t) {
+    const float eased = marksTarget_ > marksFrom_ ? easeOutCubic(t) : easeInCubic(t);
+    applyMarksFade(marksFrom_ + (marksTarget_ - marksFrom_) * eased);
+}
+
+void CardLayoutOnCardEditor::applyMarksFade(float fade) {
+    marksFade_ = fade;
+    laneBadge_.setAlpha(fade);
+    laneBadge_.setVisible(fade > 0.0f);
+    if (fade <= 0.0f)
+        paintedLimit_ = {};
+    repaint();
 }
 
 void CardLayoutOnCardEditor::paintLaneNudgeLimit(juce::Graphics& g) const {

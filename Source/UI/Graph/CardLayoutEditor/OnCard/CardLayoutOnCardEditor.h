@@ -159,6 +159,9 @@ public:
     std::vector<juce::Rectangle<int>> getEmptySlotsForTest() const;
     /** How far the drag's dim and slot have faded in (0..1). */
     float getDragFadeForTest() const noexcept { return dragFade_; }
+    /** Puts the nudge marks' fade / the drag's dim, slot and chip fade at progress `t` (0..1), as a frame would. */
+    void applyMarksFadeFrameForTest(float t) { applyMarksFadeFrame(t); }
+    void applyDragFadeFrameForTest(float t) { applyDragFadeFrame(t); }
     /** The area of the group holding `paramId`'s control, in this overlay's coordinates. */
     juce::Rectangle<int> getSectionAreaOfForTest(const juce::String& paramId) const;
     bool hasPendingNudgeForTest() const noexcept { return !nudgeKey_.isEmpty(); }
@@ -385,6 +388,9 @@ private:
     void clearLaneMarks();
     /** Fades the badge and limit box to `target` (0 or 1) over 120 ms, at once when nothing may move. */
     void fadeLaneMarks(float target);
+    void applyMarksFade(float fade);
+    void applyMarksFadeFrame(float t);
+    void applyDragFadeFrame(float t);
     void paintLaneNudgeLimit(juce::Graphics& g) const;
 
     // ---- Groups: move (CardLayoutOnCardEditorGroupMove.cpp) and rename (...GroupRename.cpp) ---------
@@ -598,6 +604,9 @@ private:
     juce::Rectangle<int> paintedLimit_; ///< The box as painted: marksLimit_, or the last one while it fades out.
     float marksFade_ = 0.0f;            ///< How far the badge and the box have faded in.
     float marksTarget_ = 0.0f;
+    float marksFrom_ = 0.0f;
+    float dragFadeFrom_ = 0.0f;
+    float dragFadeTo_ = 0.0f;
     ReorderFramePump marksPump_{*this};
     juce::Rectangle<int> nudgeStart_;
     juce::String lastAnnouncement_;

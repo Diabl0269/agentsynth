@@ -6,6 +6,7 @@
 #include "OnCardTestHelpers.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
@@ -181,4 +182,61 @@ TEST(OnCardDragMarks, AShiftDragsBadgeAndLimitBoxDoNotStayWhenTheControlIsThenDr
     EXPECT_FALSE(shown(editor->findChildWithID("layoutNudgeBadge")));
     EXPECT_TRUE(editor->getNudgeLimitForTest().isEmpty());
     p.release();
+}
+
+TEST(OnCardDragMarks, TheMarksFadeOutAndTheLandingLabelFadesInAndBothLandAtOnceWithoutMotion) {
+    using synth::ui::AnimationMode;
+    struct ModeScope {
+        const AnimationMode before = synth::ui::animationMode();
+        ~ModeScope() { synth::ui::setAnimationMode(before); }
+    } restore;
+    for (const auto mode : {AnimationMode::full, AnimationMode::reduced, AnimationMode::off}) {
+        const bool moves = mode == AnimationMode::full;
+        const auto context = synth::ui::animationModeToString(mode);
+        synth::ui::setAnimationMode(AnimationMode::off); // the nudge's own fade-in lands before the drag
+        OnCardRig rig;
+        const auto id = rig.add(synth::AIStateMapper::createModule("Delay"), 200, 200);
+        auto* editor = rig.openOnCard(id);
+        ASSERT_NE(editor, nullptr);
+        editor->getOutlineForTest("feedback")
+            ->keyPressed(juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys(kShiftAlt), 0));
+        editor->flushNudgeForTest();
+        editor->runQueuedSyncForTest();
+        auto* badge = editor->findChildWithID("layoutNudgeBadge");
+        ASSERT_TRUE(shown(badge)) << context;
+
+        synth::ui::setAnimationMode(mode);
+        editor->setForceAnimateForTest(true);
+        Pointer p(*editor, "feedback");
+        p.moveBy({-editor->getCellRectForTest("feedback").getWidth(), 0});
+        auto* chip = editor->findChildWithID("layoutDropChip");
+        ASSERT_NE(chip, nullptr);
+        ASSERT_FALSE(editor->getDropSlotForTest().isEmpty()) << context;
+        if (moves) {
+            EXPECT_TRUE(shown(badge)) << "the badge does not pop away";
+            EXPECT_FLOAT_EQ(badge->getAlpha(), 1.0f);
+            editor->applyMarksFadeFrameForTest(0.5f);
+            editor->applyDragFadeFrameForTest(0.5f);
+            EXPECT_GT(badge->getAlpha(), 0.0f);
+            EXPECT_LT(badge->getAlpha(), 1.0f);
+            EXPECT_TRUE(shown(chip));
+            EXPECT_LT(chip->getAlpha(), 1.0f) << "the label fades in";
+            editor->applyMarksFadeFrameForTest(1.0f);
+            editor->applyDragFadeFrameForTest(1.0f);
+        }
+        EXPECT_FALSE(shown(badge)) << context;
+        EXPECT_TRUE(shown(chip)) << context;
+        EXPECT_FLOAT_EQ(chip->getAlpha(), 1.0f) << context;
+
+        editor->getOutlineForTest("feedback")->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+        if (moves) {
+            editor->applyDragFadeFrameForTest(0.5f);
+            EXPECT_TRUE(shown(chip)) << "the label does not pop away";
+            EXPECT_GT(chip->getAlpha(), 0.0f);
+            EXPECT_LT(chip->getAlpha(), 1.0f);
+            editor->applyDragFadeFrameForTest(1.0f);
+        }
+        EXPECT_FALSE(shown(chip)) << context;
+        p.release();
+    }
 }

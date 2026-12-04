@@ -163,34 +163,36 @@ void CardLayoutOnCardEditor::applyDropFade() {
 // came. Reduce Motion, Animations Off and an editor not on screen land at once.
 void CardLayoutOnCardEditor::showDropTarget(bool shown) {
     dragFadePump_.stop();
-    const float from = dragFade_;
+    dragFadeFrom_ = dragFade_;
     const float to = shown ? 1.0f : 0.0f;
     // The frame and chip stay where they were while they fade out (fadingSlot_); a new drag starts with neither.
     slot_ = {};
     slotName_ = {};
     if (shown)
         fadingSlot_ = {};
-    if (prefersReducedMotion() || animationsOff() || !canAnimate() || from == to) {
+    if (prefersReducedMotion() || animationsOff() || !canAnimate() || dragFadeFrom_ == to) {
         dragFade_ = to;
         applyDropFade();
         repaint();
         return;
     }
+    dragFadeTo_ = to;
     const auto start = juce::Time::getMillisecondCounterHiRes();
     dragFadePump_.run(
         kDropFadeMs,
-        [this, from, to, start, shown] {
-            const auto t =
-                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kDropFadeMs);
-            dragFade_ = from + (to - from) * (shown ? easeOutCubic(t) : easeInCubic(t));
-            applyDropFade();
-            repaint();
+        [this, start] {
+            applyDragFadeFrame(
+                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kDropFadeMs));
         },
-        [this, to] {
-            dragFade_ = to;
-            applyDropFade();
-            repaint();
-        });
+        [this] { applyDragFadeFrame(1.0f); });
+}
+
+// The dim, the slot and its chip at progress `t` (0..1) of the fade in flight.
+void CardLayoutOnCardEditor::applyDragFadeFrame(float t) {
+    const float eased = dragFadeTo_ > dragFadeFrom_ ? easeOutCubic(t) : easeInCubic(t);
+    dragFade_ = dragFadeFrom_ + (dragFadeTo_ - dragFadeFrom_) * eased;
+    applyDropFade();
+    repaint();
 }
 
 // The room a group that lost its last control keeps under its title, drawn as a quiet dashed slot with a hint.
