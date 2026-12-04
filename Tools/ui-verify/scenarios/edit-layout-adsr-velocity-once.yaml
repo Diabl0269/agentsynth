@@ -1,17 +1,17 @@
-# In Edit Layout the ADSR's Velocity group says the word once (its title), keeps a clear gap above that title and its
-# fader's border has no words to run through. Check B, one still per theme.
+# In Edit Layout the ADSR (its lane card) says Velocity once above its fader and no outline runs through a word.
+# Check B, one still per theme.
 #
-# What a user does: opens Edit Layout on the ADSR (groups Stages and Velocity, fixture fro1919-gap-opens.agsproj) and
-# reads the Velocity group, then switches the theme (Settings, Appearance) to Neon, Warm and Daylight.
+# What a user does: opens a project with an ADSR, opens Edit Layout on it and reads the Voice lane, then switches the theme (Settings,
+# Appearance) to Neon, Warm and Daylight.
 record: true
 save_project: FRO1919 adsr velocity
 settings:
   themeId: obsidian
   themeMode: Dark
 steps:
-  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
-  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
-  - wait: {}
+  - copyFixture: {name: "adsr-lane-card.agsproj"}
+  - openProject: {path: "${SCRATCH}/adsr-lane-card.agsproj"}
+  - wait: {settleMs: 600}
   - click: {id: "card:ADSR", x: 60, y: 10, button: right}
   - wait: {settleMs: 500}
   - key: {keys: down}

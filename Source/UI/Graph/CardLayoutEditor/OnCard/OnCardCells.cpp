@@ -33,6 +33,7 @@ std::vector<int> membersAt(const CardBodyPlan& plan, const CardBodyPlan::Section
 bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>& members,
               const cardbody::BodyGeometry& geometry, bool widen, OnCardCell& cell) {
     const auto& section = plan.sections[(size_t)sectionIndex];
+    cell = {}; // a cell rebuilt narrower starts clean
     cell.panelOnly = section.footer || section.tabGroup >= 0 || section.mode;
     cell.lane = section.lane && !cell.panelOnly;
     const CardBodyItem* shown = nullptr;
@@ -70,6 +71,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
         });
         if (!hosted)
             continue;
+        cell.riders.push_back({item.widget, item.widget->getBounds().translated(-rect.getX(), -rect.getY())});
         const auto ink = widgetInkRect(*item.widget).translated((float)-rect.getX(), (float)-rect.getY());
         if (!ink.isEmpty())
             cell.widgetInk = cell.widgetInk.isEmpty() ? ink : cell.widgetInk.getUnion(ink);
@@ -195,6 +197,27 @@ void placeCell(const OnCardCell& cell, juce::Point<int> topLeft) {
         cell.widget->setBounds(cell.widgetRel.translated(topLeft.x, topLeft.y));
     if (cell.label != nullptr)
         cell.label->setBounds(cell.labelRel.translated(topLeft.x, topLeft.y));
+    for (const auto& rider : cell.riders)
+        if (rider.comp != nullptr)
+            rider.comp->setBounds(rider.rel.translated(topLeft.x, topLeft.y));
+}
+
+std::vector<juce::Component*> OnCardCell::parts() const {
+    std::vector<juce::Component*> out;
+    for (auto* part : {widget.getComponent(), label.getComponent()})
+        if (part != nullptr)
+            out.push_back(part);
+    for (const auto& rider : riders)
+        if (rider.comp != nullptr)
+            out.push_back(rider.comp.getComponent());
+    return out;
+}
+
+juce::Rectangle<int> OnCardCell::drawnRect() const {
+    auto area = rect;
+    for (const auto& rider : riders)
+        area = area.getUnion(rider.rel.translated(rect.getX(), rect.getY()));
+    return area;
 }
 
 CardLayout withCellPositions(CardLayout layout, const std::vector<OnCardCell>& cells,

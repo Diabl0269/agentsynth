@@ -74,6 +74,7 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoMan
             resetLaneNudgeOf(marksKey_);
     };
     addChildComponent(laneBadge_);
+    addChildComponent(dropChip_);
 }
 
 // Ending the session without Done or Cancel (the owner let go of it) keeps the layout, as Done does.
@@ -249,9 +250,7 @@ void CardLayoutOnCardEditor::animateRestore(const std::vector<OnCardCell>& befor
         fadeInControl(key, zoneOf(key));
     for (const auto& was : before)
         if (indexOfCell(was.key) < 0)
-            startShrinkGhostOf(beforeImage.getClippedImage({was.rect.getX() * 2, was.rect.getY() * 2,
-                                                            was.rect.getWidth() * 2, was.rect.getHeight() * 2}),
-                               was.rect, zoneOf(was.key));
+            startShrinkGhostOf(beforeImage.getClippedImage(was.drawnRect() * 2), was.drawnRect(), zoneOf(was.key));
 }
 
 // A tab switch or a Sync flip changes which controls are on the card without resizing it: the card says so,

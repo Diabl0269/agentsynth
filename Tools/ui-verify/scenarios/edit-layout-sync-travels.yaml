@@ -1,0 +1,50 @@
+# In Edit Layout a control with a Sync button is one piece: dragging the Delay's Time takes Sync with it, Esc sends both
+# back, and the key moves (Alt+arrows) and nudges (Shift+Alt+arrows) carry it too. Check 1 mid-drag and after Esc.
+#
+# What a user does: opens a project with a Delay, right-clicks its title, picks Edit Layout..., holds Time over another
+# column, presses Esc, then moves and nudges Time with the keys.
+record: true
+motion: true
+# The runner's own undo and redo after each step would clear the nudge badge this scenario is about; undo glides are
+# covered by edit-layout-lane-move.
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: FRO2585 sync travels
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:time", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:time"}
+  - glide: {name: sync-rides, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:feedback"}}, instant: "the fades and slides run on wall-clock time, quicker than the recorder takes frames; the mark after it is the proof"}
+  - mark: {check: 1, name: sync-mid-drag, before_s: 4}
+  - key: {keys: escape, instant: "Esc sends the control home; the still after it is the proof"}
+  - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
+  - hover: {id: window, x: 400, y: 700}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: sync-after-esc}
+  - click: {id: "layoutOutline:time", instant: "a click focuses the control so the lane keys act on it"}
+  - key: {keys: "alt+right", instant: "the focused control moves one slot; Sync goes with it"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: sync-alt-right}
+  - click: {id: "layoutOutline:time", instant: "a click focuses the control so the lane keys act on it"}
+  - key: {keys: "shift+alt+down", instant: "a 1 px nudge"}
+  - key: {keys: "shift+alt+down", instant: "a 1 px nudge"}
+  - key: {keys: "shift+alt+down", instant: "a 1 px nudge"}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: sync-nudged}
