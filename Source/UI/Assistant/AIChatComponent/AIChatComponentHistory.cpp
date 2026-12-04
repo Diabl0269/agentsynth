@@ -64,6 +64,7 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         if (role == "system")
             continue;
         const int tookMs = takeDurationMarker(content);
+        const auto savedSong = takeSongMarker(content);
 
         // The same reading a live answer gets: a plan becomes the card (an old patch-only answer is a
         // plan with no timeline ops), anything else stays the bubble's text. The service's own
@@ -79,6 +80,8 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         messages.back().planApplied = applied && !planJson.isEmpty();
         messages.back().responseMs = role == "assistant" ? tookMs : -1;
         attachPlanPreview(messages.back(), plan);
+        if (role == "assistant")
+            restoreBuiltSong(messages.back(), savedSong);
     }
     showOnlyNewestMessages();
 }
@@ -90,7 +93,7 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
     if (data.planJson.isEmpty())
         return data.text + took;
     return data.text + "\n```json\n" + data.planJson + "\n```" +
-           (data.planApplied ? kPlanAppliedMarker : juce::String()) + took;
+           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + took;
 }
 
 int AIChatComponent::takeDurationMarker(juce::String& content) {
@@ -345,9 +348,11 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
                 pairs.push_back({m.role, m.content});
             self->resetFollowUps(id);
             self->replayMessagesFrom(pairs);
-            // The model never sees the saved time.
-            for (auto& pair : pairs)
+            // The model never sees the saved time or the saved song card.
+            for (auto& pair : pairs) {
                 takeDurationMarker(pair.second);
+                takeSongMarker(pair.second);
+            }
 
             // The model gets the restored turns back, verbatim: a stored assistant answer keeps
             // its fenced json block unsplit, exactly as the service's own history holds it.

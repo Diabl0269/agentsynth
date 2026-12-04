@@ -128,6 +128,23 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
 
     detailsFoldFade_.onFrame = [this] { layoutChanged(); };
     thumbsFade_.onFrame = [this] { layoutChanged(); };
+    // Added after the thumbs so Tab reaches it in the order the card shows it.
+    applyAgainButton.setComponentID("songApplyAgain");
+    applyAgainButton.setTitle("Apply this song again");
+    applyAgainButton.setTooltip("Add this song to the project again. One Undo takes it back. No uses are spent.");
+    applyAgainButton.onClick = [this] {
+        if (this->actions.onApplyAgain)
+            this->actions.onApplyAgain();
+    };
+    addChildComponent(applyAgainButton);
+    applyAgainNote.setComponentID("songApplyAgainNote");
+    applyAgainNote.setFont(juce::Font(12.0f));
+    applyAgainNote.setJustificationType(juce::Justification::topLeft);
+    applyAgainNote.setBorderSize({});
+    applyAgainNote.setMinimumHorizontalScale(1.0f);
+    addChildComponent(applyAgainNote);
+    applyAgainFade_.onFrame = [this] { layoutChanged(); };
+    applyAgainNoteFade_.onFrame = [this] { layoutChanged(); };
     commentFade_.onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
 
@@ -251,6 +268,12 @@ void BuildStepsCard::refresh() {
     cancelFade_.setShown(building);
     detailsFoldFade_.setShown(phase == SongSession::Phase::built);
     thumbsFade_.setShown(phase == SongSession::Phase::built);
+    applyAgainFade_.setShown(built && session.canApplyAgain);
+    if (built && session.notice.isNotEmpty())
+        applyAgainNote.setText(session.notice, juce::dontSendNotification);
+    applyAgainNote.setColour(juce::Label::textColourId, session.noticeIsError ? c.warning : c.textMuted);
+    synth::ui::cardactions::applyOutlinedStyle(applyAgainButton, c);
+    applyAgainNoteFade_.setShown(built && session.notice.isNotEmpty());
     styleFeedbackControls();
     if (building)
         nowPulse.start(vblank, synth::theme::themeOf(*this), [this] { repaint(nowRowBounds.expanded(8, 4)); });
@@ -478,14 +501,24 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
     y += feedbackHeight();
 
     // The same action row as the other AI cards (CardActionRow): Cancel is the outlined stop button at the far left.
-    const int cancelH = juce::roundToInt((float)(synth::ui::cardactions::kRowHeight + kGap) * cancelFade_.progress());
+    // Cancel while building, Apply again once built: one row, whichever is showing.
+    const float rowShown = juce::jmax(cancelFade_.progress(), applyAgainFade_.progress());
+    const int actionH = juce::roundToInt((float)(synth::ui::cardactions::kRowHeight + kGap) * rowShown);
     if (apply) {
         synth::ui::cardactions::Row row;
         row.link = &cancelButton;
         row.linkWidth = cancelButton.getIdealWidth();
+        row.middle = &applyAgainButton;
+        row.middleWidth = synth::ui::cardactions::fitWidth(applyAgainButton, 10, 64);
         synth::ui::cardactions::layout({kPadding, y, inner, synth::ui::cardactions::kRowHeight}, row);
     }
-    y += cancelH;
+    y += actionH;
+    const int noteFull = applyAgainNote.getText().isEmpty()
+                             ? 0
+                             : wrappedCardHeight(applyAgainNote.getFont(), applyAgainNote.getText(), inner);
+    if (apply)
+        applyAgainNote.setBounds(kPadding, y, inner, noteFull);
+    y += juce::roundToInt((float)(noteFull + kGap) * applyAgainNoteFade_.progress());
     return y - kGap + kPadding;
 }
 

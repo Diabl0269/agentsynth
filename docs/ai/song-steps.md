@@ -63,6 +63,18 @@ the chat rebuilds its bubbles on a redraw. Step icons (`StepIcons.h`) move only 
 [animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetailsText`, `SongDetailsText.h`: a line per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::detailsText`) and the thumbs feedback. Undo is the project's own (one step, as the card says). The edit-plan card's rows carry the same kind icons, still before Apply,
 animated once in order on Apply.
 
+## Apply again
+
+A built card offers **Apply again** (`songApplyAgain`): the song's edit plan goes through `applyProjectEdit` once more,
+as one undo step, with no request and no uses spent. The plan applied is the one kept (the plan's `setSongKey` included).
+It adds the song again, so pressing it with the song still in the project gives a second copy, which one Undo removes.
+The line under the button says what happened, or why it could not be applied.
+
+The saved chat keeps what the card shows (plan and details) in a `<!-- built-song:... -->` marker after the edit plan
+(`AIChatComponentSongReapply.cpp`), so a chat reopened from local history shows the song card with its button, without
+the steps list or follow-up suggestions. The marker is removed before the turns go back to the model. A chat saved
+without it still shows the applied edit-plan card.
+
 ## The song card
 
 ### A given melody

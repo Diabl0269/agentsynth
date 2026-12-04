@@ -1,0 +1,39 @@
+# A built song can be put in again. Check 1: after Undo, "Apply again" on the song card brings the same tracks back
+# and says so under the button. Check 2: the same button is on the card after the chat is reopened from History.
+# `songCard` with an `envelope` applies and saves the song as a real build leaves it (docs/ai/song-steps.md#apply-again).
+record: true
+motion: true
+test_account: true
+save_project: song-apply-again
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the chat as shown"
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the button, the tracks and the line under it"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show Panel"}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - songCard:
+      phase: built
+      steps: 6
+      envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Song Bass","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Song Lead","instrument":"Oscillator"}]}'
+  - wait: {settleMs: 1500}
+  - expect: {id: songApplyAgain, showing: true, within_ms: 3000}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 800}
+  - hover: {id: songApplyAgain}
+  - wait: {settleMs: 600}
+  - glide: {name: apply-again, do: {click: {id: songApplyAgain}}}
+  - expect: {id: songApplyAgainNote, showing: true, within_ms: 3000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: song-applied-again, before_s: 5}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - click: {id: aiHistoryButton}
+  - expect: {id: aiHistoryList, showing: true, within_ms: 3000}
+  - key: {keys: down}
+  - glide: {name: reopen-chat, do: {key: {keys: return}}}
+  - expect: {id: songApplyAgain, showing: true, within_ms: 5000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: reopened-chat-keeps-apply-again, before_s: 5}
