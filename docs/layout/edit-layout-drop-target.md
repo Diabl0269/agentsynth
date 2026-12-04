@@ -22,7 +22,7 @@ targets and never dim; a lane card's lanes are (below).
 
 A drop that grows the target (a full row wraps its last control into a new line, or the pointer is under the last row)
 makes the group taller (its title gap included), so everything under it moves down in the preview by the same amount:
-their cells, titles, views, the footer buttons (Poly, Show Scope) and the More controls row glide on the same 160 ms
+their cells, titles, views, the footer buttons (Poly) and the More controls row glide on the same 160 ms
 clock as the other neighbours (`CardLayoutOnCardEditorGroupMove.cpp`, `roomForDrop`, `chromeOf`), and back up when the
 pointer leaves or the drag is cancelled. At no frame of a hover, and not after the drop or its undo, do two controls' cells
 share any area; the groups' titles keep their rows too. The group a control leaves keeps its hole until the drop, as

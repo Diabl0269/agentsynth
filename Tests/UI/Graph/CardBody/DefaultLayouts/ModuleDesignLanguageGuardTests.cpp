@@ -12,6 +12,8 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -109,6 +111,24 @@ std::vector<const synth::CardBodyItem*> shownLaneItems(const synth::CardBodyPlan
 }
 
 } // namespace
+
+// An empty mode row would be a blank band of height under the header: a layout either puts something in its mode row or
+// has none.
+TEST(ModuleDesignLanguage, NoDefaultLayoutHasAnEmptyModeRow) {
+    const auto& defaults = synth::DefaultCardLayouts::builtIn();
+    int withModeRow = 0;
+    for (const auto& type : libraryTypes()) {
+        const auto* entry = defaults.find(type);
+        if (entry == nullptr)
+            continue;
+        for (const auto& section : entry->layout.sections)
+            if (section.id == synth::CardSection::kModeRowId) {
+                ++withModeRow;
+                EXPECT_FALSE(section.items.empty()) << type << " has a mode row with nothing in it";
+            }
+    }
+    EXPECT_GT(withModeRow, 5) << "the guard is reaching the layouts that have a mode row";
+}
 
 TEST(ModuleDesignLanguage, EveryDefaultLayoutIsALaneGridInTheOneOrder) {
     const auto& defaults = synth::DefaultCardLayouts::builtIn();
@@ -306,17 +326,91 @@ TEST(ModuleDesignLanguage, TabGoesDownAColumnThenAcrossTheLanesAndTheModeRowCome
                         sawLane = true;
                     order.push_back({spot.lane, spot.column, spot.row});
                 }
-        // A chrome pill in the mode row (Show Scope) is a stop of the mode row: before every lane stop.
-        for (size_t at = 0; at < stops.size(); ++at)
-            if (plan.hasModeRow() && stops[at]->getTitle() == synth::cardbody::kShowScopeText)
-                for (size_t later = 0; later < at; ++later)
-                    for (const auto& item : plan.items)
-                        if (item.param != nullptr && item.widget == stops[later])
-                            EXPECT_LT(item.laneSpot.lane, 0) << "Show Scope comes before the lane stops";
         ASSERT_FALSE(order.empty());
         for (size_t i = 0; i + 1 < order.size(); ++i)
             EXPECT_LE(order[i], order[i + 1]) << "stop " << i << " breaks column-first order";
     }
+}
+
+namespace {
+
+// Every component under `root` (not only its direct children) that names itself Show Scope, by title or text.
+void collectShowScope(juce::Component& root, std::vector<juce::Component*>& found) {
+    for (auto* child : root.getChildren()) {
+        const auto* button = dynamic_cast<juce::Button*>(child);
+        if (child->getTitle() == synth::ui::actiontext::kShowScope ||
+            (button != nullptr && button->getButtonText() == synth::ui::actiontext::kShowScope))
+            found.push_back(child);
+        collectShowScope(*child, found);
+    }
+}
+
+juce::Component* headerButton(ModuleComponent& card, const juce::String& name) {
+    for (auto* child : card.getChildren())
+        if (child->getName() == name && dynamic_cast<juce::DrawableButton*>(child) != nullptr)
+            return child;
+    return nullptr;
+}
+
+} // namespace
+
+// Show Scope is one icon chip in the card header on every module that has a scope, packed in 24 px steps from the
+// right: delete, bypass, mute (when the module has one), then the chip, then Dual I/O (when present). Nothing else on
+// the card (body, footer, mode row) carries Show Scope.
+TEST(ModuleDesignLanguage, ShowScopeIsOneHeaderChipOnEveryModuleWithAScopeNextToMute) {
+    int withScope = 0;
+    int withoutMute = 0;
+    int withDualIO = 0;
+    for (const auto& type : libraryTypes()) {
+        SCOPED_TRACE(type.toStdString());
+        CardCanvas canvas;
+        const auto id = canvas.add(synth::AIStateMapper::createModule(type), 0, 0);
+        canvas.editor.updateComponents();
+        auto* card = canvas.card(id);
+        ASSERT_NE(card, nullptr);
+        std::vector<juce::Component*> named;
+        collectShowScope(*card, named);
+        auto* chip = card->findChildWithID("scopeToggle");
+        if (chip == nullptr) {
+            EXPECT_TRUE(named.empty()) << "a card with no scope has no Show Scope anywhere";
+            continue;
+        }
+        ++withScope;
+        ASSERT_EQ(named.size(), 1u) << "exactly one Show Scope, and it is the chip";
+        EXPECT_EQ(named.front(), chip);
+        EXPECT_EQ(chip->getParentComponent(), card) << "a child of the card, in the header";
+
+        auto* mute = headerButton(*card, "Mute");
+        auto* dualIO = headerButton(*card, "Dual I/O");
+        auto* bypass = headerButton(*card, "Bypass");
+        auto* del = headerButton(*card, "Delete");
+        ASSERT_NE(bypass, nullptr);
+        ASSERT_NE(del, nullptr);
+        const int width = card->getWidth();
+        EXPECT_EQ(del->getX(), width - 26);
+        EXPECT_EQ(bypass->getX(), width - 50);
+        int slotX = width - 74;
+        if (mute != nullptr) {
+            EXPECT_EQ(mute->getX(), slotX) << "mute is next to bypass";
+            slotX -= 24;
+        } else {
+            ++withoutMute;
+        }
+        const juce::Rectangle<int> slot(slotX, 2, 22, 20);
+        EXPECT_EQ(chip->getBounds(),
+                  slot.withSizeKeepingCentre(synth::ui::CardIconToggle::kSize, synth::ui::CardIconToggle::kSize))
+            << "the chip sits in the slot left of " << (mute != nullptr ? "mute" : "bypass");
+        if (dualIO != nullptr) {
+            ++withDualIO;
+            EXPECT_EQ(dualIO->getX(), slotX - 24) << "Dual I/O is one slot further left";
+        }
+        EXPECT_TRUE(chip->getWantsKeyboardFocus());
+        EXPECT_EQ(chip->getTitle(), synth::ui::actiontext::kShowScope);
+        EXPECT_TRUE(dynamic_cast<juce::Button*>(chip)->getTooltip().isNotEmpty());
+    }
+    EXPECT_GT(withScope, 10) << "the guard is reaching the cards that have a scope";
+    EXPECT_GT(withoutMute, 0) << "it covers a card with no Mute (the chip then sits left of Bypass)";
+    EXPECT_GT(withDualIO, 0) << "it covers a card with Dual I/O";
 }
 
 // The lane grid's pure steps (CardBodyLanes.h): packing columns, sharing spare width, the card width.

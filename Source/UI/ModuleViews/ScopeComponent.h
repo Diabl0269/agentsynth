@@ -25,7 +25,7 @@ public:
 
     ~ScopeComponent() override { stopTimer(); }
 
-    // A card's scope is hidden until its Show scope toggle is on, and most cards never show it: a hidden scope runs no
+    // A card's scope is hidden until its Show Scope chip is on, and most cards never show it: a hidden scope runs no
     // timer at all, and a shown one repaints only when the waveform changed (a silent module's flat line is drawn
     // once).
     void visibilityChanged() override { syncTimer(); }

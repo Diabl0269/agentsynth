@@ -653,7 +653,7 @@ TEST(FocusRingTogglePillText, LabelWithADescenderStaysInsideTheRingAndTheLitBody
     for (const auto& theme : synth::theme::builtInThemes()) {
         synth::theme::AppLookAndFeel lnf;
         lnf.applyTheme(theme);
-        for (const char* text : {"Sync", "Gy", "Poly", "Show Scope"}) {
+        for (const char* text : {"Sync", "Gy", "Poly", "Show Envelope Graph"}) {
             // The footer row's width and the narrower one of a lane's Sync button (the words and 6 px each side).
             const int footer = synth::theme::AppLookAndFeel::togglePillWidth(text);
             for (const int width : {footer, footer - 8}) {

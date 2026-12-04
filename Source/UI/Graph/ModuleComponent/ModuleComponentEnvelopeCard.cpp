@@ -209,7 +209,7 @@ void ModuleComponent::createEnvelopeCardControls() {
 
     // Same pattern as the scope/frequency-response toggles: opens and closes the view, NOT persisted --
     // every construction starts with the layout's own `open` (docs/modules/modules.md#adsr-envelope-module).
-    // On a card with a footer it is a pill in that row, like Show Scope.
+    // On a card with a footer it is a pill in that row.
     envelopeGraphToggle = std::make_unique<juce::ToggleButton>(synth::cardbody::kShowEnvelopeText);
     envelopeGraphToggle->setToggleState(cardBody_->isViewOpen(synth::CardView::Envelope), juce::dontSendNotification);
     envelopeGraphToggle->onClick = [this] {
