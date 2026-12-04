@@ -21,6 +21,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Mixer/MixerSends/MixerSends.h"
+#include "Mixer/StereoPanMode.h"
 #include "Modules/MasterModule.h"
 #include "Transport/BounceExporter.h"
 #include "Transport/LameLocator.h"
@@ -164,6 +165,9 @@ struct StemRig {
         auto* m = masterAt(graph, master);
         if (a == nullptr || b == nullptr || m == nullptr)
             return false;
+        // The expected stems use the balance law (a hard-panned leg is silent), so these strips pan in Balance mode.
+        a->setStereoPanMode(synth::StereoPanMode::Balance);
+        b->setStereoPanMode(synth::StereoPanMode::Balance);
         setParam(*a, "gain", kGainADb);
         setParam(*a, "pan", kPanA);
         setParam(*b, "gain", kGainBDb);
@@ -668,6 +672,7 @@ TEST(StemExportTest, TapCapturesTheNormalPostFaderOutput) {
     ChannelStripModule strip;
     strip.prepareToPlay(kSampleRate, kBlockSize);
     setParam(strip, "gain", 6.0f);
+    strip.setStereoPanMode(synth::StereoPanMode::Balance);
     setParam(strip, "pan", -1.0f); // hard left: right leg silenced
 
     juce::AudioBuffer<float> tap(2, kBlockSize);
@@ -777,6 +782,7 @@ struct SendStemRig {
             return false;
         sourceStrip->setSendPreFader(0, preFader);
 
+        sourceStrip->setStereoPanMode(synth::StereoPanMode::Balance); // the expected stems use the balance law
         setParam(*sourceStrip, "gain", kGainADb);
         setParam(*sourceStrip, "pan", kPanA);
         setParam(*masterAt(graph, master), "gain", kMasterGainDb);

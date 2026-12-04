@@ -331,7 +331,7 @@ bool MixerColumnComponent::nudgePan(float delta) {
 
 void MixerColumnComponent::setPanShortcutText(const juce::String& keys) {
     panShortcutText_ = keys;
-    panSlider_->setTooltip(formatShortcutHint("Pan: drag to change (Shift for fine)", keys));
+    refreshPanTooltip();
 }
 
 void MixerColumnComponent::rebindControls() {
@@ -486,6 +486,7 @@ void MixerColumnComponent::refreshMeter(float elapsedSeconds) {
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     refreshSwitchedOffPlugins(false, false);
+    refreshPanTooltipIfModeChanged();
     // Same tick also keeps the armed breathing outline animating -- see that method's own
     // comment for why nothing did before this.
     repaintArmedMidiLearnOutline();
