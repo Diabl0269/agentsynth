@@ -7,10 +7,12 @@
 // this registry when a layout first places them.
 #include "CardBodyViews.h"
 #include "Modules/ADSRModule.h"
+#include "Modules/BandMeterSource.h"
 #include "Modules/GainReductionMeterSource.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Modules/ThresholdMeterSource.h"
+#include "UI/ModuleViews/BandMeterComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/GainReductionMeterComponent.h"
 #include "UI/ModuleViews/StepGrid/StepGridComponent.h"
@@ -67,14 +69,20 @@ juce::String noOwnedParam(juce::AudioProcessor&) { return {}; }
 
 const CardViewFactory kEnvelope{createEnvelope, envelopeHeight, noOwnedParam};
 
+// A multiband module's gain view is its band meters (each band's cut and lift); every other dynamics card's is one bar.
 std::unique_ptr<juce::Component> createGainReduction(juce::AudioProcessor& module) {
+    if (auto* bands = dynamic_cast<BandMeterSource*>(&module))
+        return std::make_unique<BandMeterComponent>(*bands);
     auto* src = dynamic_cast<GainReductionMeterSource*>(&module);
     if (src == nullptr)
         return nullptr;
     return std::make_unique<GainReductionMeterComponent>(*src);
 }
 
-int gainReductionHeight(juce::AudioProcessor&) { return GainReductionMeterComponent::getHeight(); }
+int gainReductionHeight(juce::AudioProcessor& module) {
+    return dynamic_cast<BandMeterSource*>(&module) != nullptr ? BandMeterComponent::getHeight()
+                                                              : GainReductionMeterComponent::getHeight();
+}
 
 const CardViewFactory kGainReduction{createGainReduction, gainReductionHeight, noOwnedParam};
 

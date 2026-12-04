@@ -76,10 +76,11 @@ enum class ModuleType {
     SampleHold,
     EnvelopeFollower,
     Comparator,
-    // Instruments added after the first release. Types are saved by NAME (the module factory), never by
+    // Added after the first release. Types are saved by NAME (the module factory), never by
     // number, so inserting here renumbers nothing that is persisted.
     Pluck,
     Mallet,
+    MultibandCompressor,
     // The device-input tap. A singleton in the patch (GraphEditor::isSingletonIOModule),
     // paired with the "Audio Output" node, which is still a juce::AudioGraphIOProcessor.
     AudioInput,
@@ -119,8 +120,7 @@ enum class ModuleType {
     // count invariant makes awkward. A MIDI port carries no channel shape at all (no Mono/Stereo/
     // Poly-N), just acceptsMidi()/producesMidi(), like ExternalMidi/PolyMidi.
     MacroMidiInlet,
-    // Internal-only: a Macro's MIDI outlet jack. Same reasoning as MacroMidiInlet, mirrored.
-    MacroMidiOutlet,
+    MacroMidiOutlet, // Internal-only: a Macro's MIDI outlet jack. Same reasoning as MacroMidiInlet, mirrored.
     // Internal-only: the end of one mixer channel — gain, balance pan, mute, and a solo flag the
     // engine counts (docs/mixer/mixer.md#node-types). Created by the channel-creation flows, never offered by
     // the library or the replace menu, never authorable by a model (kNonAuthorableModuleTypes).

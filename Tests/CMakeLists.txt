@@ -421,6 +421,7 @@ add_executable(Tests
     FX/FXModule/FXModuleCVJackTests.cpp
     FX/FXModule/FXModuleReverbTests.cpp
     FX/GateModuleTests.cpp
+    FX/MultibandCompressor/MultibandCompressorModuleTests.cpp
     FX/PitchShifterModuleTests.cpp
     Modules/VoiceMixerModuleTests.cpp
     FX/BitcrusherModuleTests.cpp
@@ -942,8 +943,7 @@ synth_enable_unity(Tests)
 
 target_include_directories(Tests PRIVATE
     ${CMAKE_SOURCE_DIR}/Source
-    # WhatsNewData.h (generated at configure time by the root CMakeLists.txt's "What's New"
-    # block), which UI/Chrome/WelcomeScreenTests.cpp includes directly.
+    # WhatsNewData.h (generated at configure time by the root "What's New" block), for UI/Chrome/WelcomeScreenTests.cpp.
     ${SYNTH_WHATSNEW_GENERATED_DIR}
 )
 

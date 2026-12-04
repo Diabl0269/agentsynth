@@ -65,7 +65,8 @@ constexpr int kKnobCell = 60; // the widest spare block a lane may leave beside 
 // The lane roles in their order down the card's lanes; a lane's id names its roles joined by "-".
 int roleRank(const juce::String& role) {
     // "custom" is a lane a type shows only in its Custom mode (the Filter's Morph X / Y).
-    static const juce::StringArray order = {"hero", "pitch", "shape", "time", "motion", "custom", "voice"};
+    // "bands" is a multiband module's per-band controls (the Multiband Compressor's gains and split points).
+    static const juce::StringArray order = {"hero", "pitch", "shape", "time", "motion", "custom", "bands", "voice"};
     return order.indexOf(role);
 }
 

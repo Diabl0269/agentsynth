@@ -1,8 +1,8 @@
 // FilterDynamicsDefaultLayoutTests.cpp
 //
 // Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFilterDynamics.cpp: the designed default cards
-// of Filter, Compressor, Limiter and Gate, built from the code defaults the way the app builds them. Each
-// card has its designed sections in order and its named widgets; the gain-reduction view is placed on the
+// of Filter, Compressor, Multiband Compressor, Limiter and Gate, built from the code defaults the way the app builds
+// them. Each card has its designed sections in order and its named widgets; the gain-reduction view is placed on the
 // Compressor and Limiter; Key Track never dims; every control is a Tab stop with a title and tooltip; the
 // size estimate equals the real card. The Filter has its response picture on top with two icon toggles on its
 // top-right corner, exactly 8 px above the mode row (Type, Poly), then the lanes; Show Scope is a chip in the card
@@ -21,6 +21,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Layout/ActionTexts.h"
+#include "UI/ModuleViews/BandMeterComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/ModuleViews/GainReductionMeterComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -317,6 +318,40 @@ TEST(FilterDynamicsDefaultLayout, TheCompressorShowsTheGainReductionViewThenAThr
     EXPECT_FALSE(built.body->hasMoreRow());
     for (const char* id : {"threshold", "ratio", "knee", "attack", "release", "mix", "pan", "makeupGain"})
         expectReachable(built, id);
+}
+
+TEST(FilterDynamicsDefaultLayout, TheMultibandCompressorShowsBandMetersThenDepthShapeTimeBandsAndOut) {
+    Built built("Multiband Compressor");
+    ASSERT_NE(built.body, nullptr);
+    EXPECT_FALSE(built.body->hasModeRow());
+    EXPECT_FALSE(built.body->hasFooter());
+    auto* meter = dynamic_cast<BandMeterComponent*>(viewWidget(*built.body, synth::CardView::GainReduction));
+    ASSERT_NE(meter, nullptr) << "a module with bands shows the band meters in the gain-reduction view";
+    EXPECT_TRUE(meter->isVisible());
+    EXPECT_EQ(meter->getHeight(), BandMeterComponent::getHeight()) << "the view is sized for its three rows";
+    EXPECT_FALSE(meter->getWantsKeyboardFocus()) << "read-only, not a Tab stop";
+    EXPECT_TRUE(meter->getTitle().isNotEmpty());
+    EXPECT_TRUE(meter->getTooltip().isNotEmpty());
+
+    const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
+    const auto y = [&](const char* id) { return built.body->findWidget(id)->getY(); };
+    const char* ids[] = {"depth",    "threshold", "upward",    "downward", "time", "lowGain",
+                         "lowSplit", "midGain",   "highSplit", "highGain", "pan",  "outputLevel"};
+    const auto inside = built.card->getLocalBounds();
+    for (const char* id : ids) {
+        ASSERT_NE(built.body->findWidget(id), nullptr) << id;
+        EXPECT_GE(y(id), meter->getBottom()) << id;
+        EXPECT_TRUE(inside.contains(built.body->findWidget(id)->getBounds())) << id;
+        expectReachable(built, id);
+    }
+    // Lanes left to right in signal order: Depth, Shape, Time, Bands, Out.
+    EXPECT_LT(x("depth"), x("threshold"));
+    EXPECT_LT(x("threshold"), x("time"));
+    EXPECT_LT(x("time"), x("lowGain"));
+    EXPECT_LT(x("highGain"), x("outputLevel"));
+    EXPECT_EQ(x("pan"), x("outputLevel"));
+    EXPECT_LT(y("pan"), y("outputLevel"));
+    EXPECT_EQ(built.body->findWidget("mix"), nullptr) << "Depth is the amount; a dry mix would comb at the splits";
 }
 
 TEST(FilterDynamicsDefaultLayout, TheLimiterReadsAsMeterThenThresholdInputGainReleaseAndPanWithCeilingInOut) {

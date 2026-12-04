@@ -302,6 +302,20 @@ reading changes by a tenth of a dB, so a card buffered to an image is not invali
 [`../modules/fx-modules.md#compressor-module`](../modules/fx-modules.md#compressor-module) and
 [`../modules/fx-modules.md#limiter-module`](../modules/fx-modules.md#limiter-module).
 
+## Band meters
+
+`Source/Modules/BandMeterSource.h`. The multiband counterpart of the gain-reduction meter: a module with bands (the
+Multiband Compressor) implements `BandMeterSource` (`getNumMeterBands`, `getMeterBandName`, and per band
+`getBandCutDb` and `getBandLiftDb`, positive decibels, lock-free atomic loads) and feeds it once per block through
+`synth::BandMeters`, one `synth::GainReductionMeter` per band and direction, so each reading takes a deeper value at
+once and falls at 40 dB/s. The card shows it in the same `gainReduction` view: `CardBodyViews.cpp` builds a
+`BandMeterComponent` instead of the single bar when the module is a `BandMeterSource` (and sizes the view to match). It
+draws a caption ("Band gain") and one row per band whose bar is centred on 0 dB: the cut fills left in the
+gain-reduction colour, the lift fills right in the accent, each full at 24 dB, with both readings at the bar's ends.
+Read-only (not a Tab stop) with a title, description and tooltip; the same own 20 Hz timer, gated on showing and
+`isScrolledOutOfView`, repainting only when a reading changes by a tenth of a dB. See
+[`../modules/fx-modules.md#multiband-compressor-module`](../modules/fx-modules.md#multiband-compressor-module).
+
 ## WavetableDisplayComponent
 
 `Source/UI/ModuleViews/WavetableDisplayComponent.h`. The wavetable frame view on the `Wavetable`
