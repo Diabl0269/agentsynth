@@ -5,6 +5,7 @@
 // PianoRollEditTools.cpp and is shared with a plain move.
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "PianoRollInternal.h"
 #include "UI/Layout/DragCursor.h"
@@ -112,6 +113,7 @@ void PianoRollComponent::commitCopyDrag() {
 bool PianoRollComponent::cancelNoteDrag() {
     if (dragMode_ == DragMode::None)
         return false;
+    limitHint_->hide();
 
     if (dragMode_ == DragMode::Marquee) {
         selection_.setSelection(marqueeBaseSelection_);

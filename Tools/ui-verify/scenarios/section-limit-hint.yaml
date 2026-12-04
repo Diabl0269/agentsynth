@@ -1,0 +1,71 @@
+# A drag held back by its section's end says so in a small text beside the pointer, while it is held, instead of a
+# toast after the drop.
+#
+# What a user does: with a section over bar 1 played twice and a three-beat clip in it, drags the clip so it would run
+# past the section ("Hold Option to grow the section"), drags its right edge past the end ("Make the section longer
+# first"), then opens it and drags a note's right edge past the clip's end (same text). Each text goes on release and
+# no toast follows.
+record: true
+save_project: "fro1977 section limit hint"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  # A section over bar 1 (x 0..96), named "starter", played twice back to back with Cmd+D.
+  - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: timelineSectionStrip, x: 40, y: 12}
+  - key: {keys: cmd+d}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/2;Section 1:4.000:4.000:2/2", within_ms: 2000}
+  # A short clip near the start of repeat 1 (x 12..60, three beats), mirrored into repeat 2.
+  - click: {id: timelineToolDraw}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 12, fromY: 28, toX: 60, toY: 28, steps: 20}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  - expect: {id: timelineClipPitches, clipLengths: "Clip 1:3.000;Clip 1:3.000", within_ms: 2000}
+  # Check 2: move the clip (x 30 to x 80): its end would be trimmed.
+  - mouseDown: {id: timelineClipLaneArea, x: 30, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 45, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 65, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 80, y: 28}
+  - expect: {id: timelineClipPitches, limitHint: "Hold Option to grow the section", within_ms: 2000}
+  - mark: {check: 2, name: move-hint-beside-pointer, before_s: 2.4}
+  - mouseUp: {id: timelineClipLaneArea, x: 80, y: 28}
+  - expect: {id: timelineClipPitches, limitHint: "", clipLengths: "Clip 1:2.000;Clip 1:2.000", within_ms: 2000}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipLengths: "Clip 1:3.000;Clip 1:3.000", within_ms: 2000}
+  # Check 1: drag the right edge (x 70, the three-beat clip ends at x 72) well into repeat 2 (x 150): held at the end of repeat 1.
+  - mouseDown: {id: timelineClipLaneArea, x: 70, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 90, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 120, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 150, y: 28}
+  - expect: {id: timelineClipPitches, limitHint: "Make the section longer first", within_ms: 2000}
+  - mark: {check: 1, name: edge-hint-beside-pointer, before_s: 2.4}
+  - mouseUp: {id: timelineClipLaneArea, x: 150, y: 28}
+  - expect: {id: timelineClipPitches, limitHint: "", clipLengths: "Clip 1:4.000;Clip 1:4.000", within_ms: 2000}
+  # Check 3: the same for a note's right edge in the piano roll, on a clip that fills its section.
+  - click: {id: timelineClipLaneArea, x: 50, y: 30, clicks: 2}
+  - wait: {}
+  - wheel: {id: timelinePianoRoll, x: 600, y: 85, dy: -0.7, mods: cmd}
+  - wait: {}
+  - click: {id: timelinePianoRoll, x: 300, y: 85, clicks: 2}
+  - wait: {}
+  - mouseDown: {id: timelinePianoRoll, x: 368, y: 85}
+  - mouseMoveHeld: {id: timelinePianoRoll, x: 400, y: 85}
+  - mouseMoveHeld: {id: timelinePianoRoll, x: 435, y: 85}
+  - mouseMoveHeld: {id: timelinePianoRoll, x: 470, y: 85}
+  - expect: {id: pianoRollZoomState, limitHint: "Make the section longer first", within_ms: 2000}
+  - mark: {check: 3, name: note-hint-beside-pointer, before_s: 2.4}
+  - mouseUp: {id: timelinePianoRoll, x: 470, y: 85}
+  - expect: {id: pianoRollZoomState, limitHint: ""}
+  - screenshot: {name: after-release}

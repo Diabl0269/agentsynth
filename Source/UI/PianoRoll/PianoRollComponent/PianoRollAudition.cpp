@@ -5,6 +5,7 @@
 // assist, painting, edit tools, clipboard, mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -143,7 +144,26 @@ double PianoRollComponent::maxNoteEndAmong(const std::vector<synth::NoteId>& ids
     return maxEnd;
 }
 
-bool PianoRollComponent::extendClipTo(synth::ClipId clipId, double lengthBeats) {
+const synth::ui::SectionLimitHint& PianoRollComponent::getLimitHint() const noexcept { return *limitHint_; }
+
+// Only an edge resize can run a note past the clip: Move and draw-new previews are clamped to the clip's length. Shown
+// while the previewed end is past the clip and Extend would be held short of it.
+void PianoRollComponent::refreshLimitHint() {
+    const char* text = nullptr;
+    const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;
+    if (clip != nullptr && dragMode_ == DragMode::Resize) {
+        double needed = 0.0;
+        for (const auto& origin : resizeNotes_)
+            needed = std::max(needed, origin.startBeat + resizePreviewLengthFor(origin));
+        const double end = clip->startBeat + needed;
+        if (needed > clip->lengthBeats + kBeatEpsilon &&
+            doc_->capToPlacementEnd(clip->startBeat, end) < end - kBeatEpsilon)
+            text = synth::ui::kSectionLimitEdgeHint;
+    }
+    limitHint_->update(text, lastDragPointer_.toFloat());
+}
+
+bool PianoRollComponent::extendClipTo(synth::ClipId clipId, double lengthBeats, bool hintShown) {
     // `clipId` is a PARAMETER, never clipId_ — see the declaration. The lookup below is also what
     // makes "the clip was deleted while the alert was open" a silent no-op rather than a crash.
     if (doc_ == nullptr || !clipId.isValid() || !std::isfinite(lengthBeats) || lengthBeats <= 0.0)
@@ -152,11 +172,11 @@ bool PianoRollComponent::extendClipTo(synth::ClipId clipId, double lengthBeats) 
     if (clip == nullptr)
         return false; // gone — nothing to do
     // A clip never grows past the end of its section's placement (same cap as every other clip gesture):
-    // Extend stops there and says why.
+    // Extend stops there and says why, unless the drag that asked already showed the hint.
     const double cappedEnd = doc_->capToPlacementEnd(clip->startBeat, clip->startBeat + lengthBeats);
     const bool held = cappedEnd < clip->startBeat + lengthBeats - kBeatEpsilon;
     lengthBeats = cappedEnd - clip->startBeat;
-    if (held && onClipHeldBySection)
+    if (held && !hintShown && onClipHeldBySection)
         onClipHeldBySection(synth::ui::kClipEdgeHeldBySectionToast);
     if (clip->lengthBeats >= lengthBeats - kBeatEpsilon)
         return false; // already long enough — nothing to do, and no undo step to push
@@ -183,19 +203,20 @@ void PianoRollComponent::askToExtendClipToFitNotes(synth::ClipId clipId, double 
     // The clip already ends at its section's end: Extend could not grow it, so don't ask, just say why.
     if (doc_->capToPlacementEnd(clip->startBeat, clip->startBeat + requiredLengthBeats) <=
         clip->startBeat + clip->lengthBeats + kBeatEpsilon) {
-        if (onClipHeldBySection)
+        if (!limitHint_->wasShown() && onClipHeldBySection)
             onClipHeldBySection(synth::ui::kClipEdgeHeldBySectionToast);
         return;
     }
     promptExtendClipToFitNotes(clipId, requiredLengthBeats);
 }
 
-void PianoRollComponent::applyExtendPromptAnswer(synth::ClipId clipId, double requiredLengthBeats, bool extend) {
+void PianoRollComponent::applyExtendPromptAnswer(synth::ClipId clipId, double requiredLengthBeats, bool extend,
+                                                 bool hintShown) {
     if (!extend)
         return; // "Keep": the notes stay overrunning, and playback simply truncates them at the clip
                 // boundary (TimelineSnapshot clamps every event end to the clip's end and drops notes
                 // starting past it), so the overrun is inaudible rather than wrong.
-    extendClipTo(clipId, requiredLengthBeats);
+    extendClipTo(clipId, requiredLengthBeats, hintShown);
 }
 
 void PianoRollComponent::promptExtendClipToFitNotes(synth::ClipId clipId, double requiredLengthBeats) {
@@ -220,9 +241,11 @@ void PianoRollComponent::promptExtendClipToFitNotes(synth::ClipId clipId, double
     // nothing here reads lastExtendPromptClip_ — that member is a test hook, and a second prompt
     // would overwrite it before the first was answered.
     juce::Component::SafePointer<PianoRollComponent> safeThis(this);
-    juce::AlertWindow::showAsync(options, [safeThis, clipId, requiredLengthBeats](int result) {
+    // Read now: a later press forgets it while the alert is still up.
+    const bool hintShown = limitHint_->wasShown();
+    juce::AlertWindow::showAsync(options, [safeThis, clipId, requiredLengthBeats, hintShown](int result) {
         if (auto* self = safeThis.getComponent())
-            self->applyExtendPromptAnswer(clipId, requiredLengthBeats, result == 1);
+            self->applyExtendPromptAnswer(clipId, requiredLengthBeats, result == 1, hintShown);
     });
 }
 

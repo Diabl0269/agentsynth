@@ -66,6 +66,7 @@
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
+#include "UI/Timeline/SectionLimitHint.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -100,6 +101,7 @@ bool noteRangeShownDiffers(const ScaleAssistPanel& panel, const synth::Clip& cli
 PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     : viewState_(viewState)
     , autoScrollTimer_(std::make_unique<EdgeScrollTimer>(*this, kEdgeAutoScrollMaxRowsPerSec, 0.0)) {
+    limitHint_ = std::make_unique<synth::ui::SectionLimitHint>(*this);
     autoScrollTimer_->onTick = [this] { autoScrollTick(); };
     // A held note drag reads Option from the live key state every display frame: with the pointer still, the OS does
     // not always deliver the change to modifierKeysChanged(), and the copy/move flip must not wait for a move.
@@ -200,6 +202,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     stopAudition();
     endKeysColumnPress();
     autoScrollTimer_->stop(); // a drag from the PREVIOUS clip cannot still be scrolling this one
+    limitHint_->press();
     selection_.clear();
     // The line has to be re-announced against the new framing before it is drawn again.
     hasPlayheadX_ = false;
@@ -283,6 +286,7 @@ void PianoRollComponent::closeRoll() {
     scaleFade_.clip = {};
     cmdToggleNote_ = {};
     autoScrollTimer_->stop(); // no clip left for a drag to be scrolling
+    limitHint_->press();
 
     hasPlayheadX_ = false;
     hasSplitPreview_ = false;

@@ -5,6 +5,7 @@
 // mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -240,6 +241,7 @@ void PianoRollComponent::setActiveTool(EditTool tool) {
     drawLengthBeats_ = 0.0;
     clearSplitPreview();
     autoScrollTimer_->stop(); // the auto-scroll timer's drag just got cancelled too
+    limitHint_->hide();
     // The cancelled gesture's preview note goes with it — this is a drag that will never see a
     // mouseUp, which is exactly the no-stuck-note case stopAudition exists for.
     stopAudition();

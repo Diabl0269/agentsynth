@@ -8,6 +8,7 @@
 
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeAmount.h"
@@ -61,6 +62,7 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
     , clipColours_(std::make_unique<ClipColourGlide>(*this))
     , sampleCache_(std::make_unique<WaveformSampleCache>())
     , edgeScroll_(std::make_unique<EdgeScrollTimer>(*this)) {
+    limitHint_ = std::make_unique<SectionLimitHint>(*this);
     edgeScroll_->onTick = [this] { autoScrollTick(); };
     // Option flips a held drag on every display frame from the live key state: macOS does not always deliver the
     // modifier change to the lane while the pointer is still, and modifierKeysChanged() alone left a still drag stuck.
@@ -498,6 +500,7 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
 
     if (dragMode_ == DragMode::Marquee)
         paintMarquee(g);
+    limitHint_->paint(g);
 }
 
 void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
