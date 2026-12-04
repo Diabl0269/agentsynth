@@ -75,6 +75,7 @@ class KeyedTween;
 using KeyedRectTween = KeyedTween<juce::Rectangle<float>>;
 class ClipLaneEnterExit;
 class EdgeScrollTimer;
+class SectionLimitHint;
 class FadeAmount;
 class RestoreWatch;
 struct ClipColourGlide;
@@ -194,19 +195,15 @@ public:
     // falls through like any other unhandled key.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
 
-    // Fired whenever an edge-scroll tick (see below) or any other in-drag mechanism moves the
-    // SHARED TimelineViewState out from under a drag. Non-owning; may be unset. The owner
-    // (TimelinePanelComponent) wires this to its ruler_.repaint() + repaint() pair — the same two
-    // repaints every other viewState_ scroll/zoom writer in that class already issues — because
-    // this component has no reference to the ruler and no business repainting it directly.
+    // Fired when an in-drag mechanism (edge scroll) moves the shared TimelineViewState; may be unset. The owner
+    // repaints the ruler and panel: this component has no reference to the ruler.
     std::function<void()> onViewScrolledByDrag;
     /** Fired at the start of every mouse press on the clip lanes; may be unset. */
     std::function<void()> onPressed;
 
-    // Whether a Move/Resize(-Left/-Right) drag is currently in flight — the panel's follow-playhead
-    // guard reads this so a drag in progress and an auto-scroll page-flip never fight over
-    // firstVisibleBeat in the same 100ms. Marquee/Draw/Range are deliberately excluded: none drags
-    // an EXISTING clip's position, so none is what follow-playhead needs to stay clear of.
+    // Whether a Move/Resize drag is in flight (follow-playhead must not page under it; Marquee, Draw and Range drag
+    // no existing clip, so they do not count).
+    const SectionLimitHint& getLimitHint() const noexcept;
     bool isDragInProgress() const noexcept {
         return dragMode_ == DragMode::Move || dragMode_ == DragMode::ResizeLeft || dragMode_ == DragMode::ResizeRight;
     }
@@ -905,6 +902,8 @@ private:
     // pointer move share), easing the drawn clips onto each new snapped step.
     void updateDragPreviewFromLastPointer();
     void stepDragPreview();
+    void refreshLimitHint();
+    std::unique_ptr<SectionLimitHint> limitHint_;
     // Arms/disarms the edge-scroll timer for the CURRENT lastDragPointer_/dragMode_. Called after
     // every mouseDrag update and once from mouseUp.
     void updateAutoScrollArming();

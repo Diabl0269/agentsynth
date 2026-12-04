@@ -6,6 +6,7 @@
 // clipboard, mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "PianoRollInternal.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -44,6 +45,7 @@ void PianoRollComponent::paint(juce::Graphics& g) {
 
     if (dragMode_ == DragMode::Marquee)
         paintMarquee(g);
+    limitHint_->paint(g);
 }
 
 PianoRollComponent::LineRange PianoRollComponent::visibleLineRange(double spacingBeats) const noexcept {

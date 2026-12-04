@@ -57,6 +57,7 @@ class PianoRollVelocityLane; // UI/PianoRoll/VelocityLane/PianoRollVelocityLane.
 class PianoRollHeaderChip;   // PianoRollHeaderChip.h
 class CardSegmentedSwitch;   // UI/Graph/CardWidgets/CardSegmentedSwitch.h
 class EditorTabWalk;         // UI/Layout/EditorTabWalk.h
+class SectionLimitHint;      // UI/Timeline/SectionLimitHint.h
 class EdgeScrollTimer;       // UI/Timeline/EdgeScrollTimer.h
 
 class PianoRollComponent
@@ -234,12 +235,12 @@ public:
     bool quantisePitchesToActiveScale();
     bool isPitchQuantiseEnabled() const;
 
-    // extendClipTo/applyExtendPromptAnswer — see PianoRollAudition.cpp for the full contract
-    // (why the clip id is captured explicitly, what each overrun-prompt arm does).
-    bool extendClipTo(synth::ClipId clipId, double lengthBeats);
+    const synth::ui::SectionLimitHint& getLimitHint() const noexcept;
+    // `hintShown`: the drag that asked already showed the section-limit hint, so a held Extend adds no toast.
+    bool extendClipTo(synth::ClipId clipId, double lengthBeats, bool hintShown = false);
     // The mouse-up entry: prompts to extend, or just toasts when the clip already ends at its section's end.
     void askToExtendClipToFitNotes(synth::ClipId clipId, double requiredLengthBeats);
-    void applyExtendPromptAnswer(synth::ClipId clipId, double requiredLengthBeats, bool extend);
+    void applyExtendPromptAnswer(synth::ClipId clipId, double requiredLengthBeats, bool extend, bool hintShown = false);
 
     // Fills the open clip with a fresh random pattern — see PianoRollScaleAssist.cpp for the full
     // contract (addToExisting replace-vs-overlay semantics, grid-step/scale resolution).
@@ -799,10 +800,7 @@ private:
     // after mouseDown's "select what you grabbed" step, it always is), otherwise just the grabbed
     // note. Separate from dragNotes_ so a Resize and a Move can never read each other's snapshot.
     std::vector<NoteOrigin> resizeNotes_;
-    // Cmd+drag on a right edge: the grid is bypassed entirely for this gesture (11.2), so the note's
-    // end follows the raw beat under the pointer and the length floor drops to kMinNoteLengthBeats.
-    // Latched at mouse-down and never re-read from the live modifiers — a gesture must not change
-    // meaning half way through because the user let go of Cmd.
+    // Cmd+drag on a right edge: no grid, floor kMinNoteLengthBeats. Latched at mouse-down, never re-read mid-gesture.
     bool resizeUnquantized_ = false;
     // Cmd+drag on a note BODY: the move ignores the grid, the same way Cmd+drag on the right EDGE
     // ignores it for a resize (one modifier, one meaning — "do this smoothly"). Latched at mouse-down
@@ -936,6 +934,8 @@ private:
 
     // The edge scroll's clock and the drag's edge intent; each tick runs autoScrollTick(), the seam a test overrides.
     std::unique_ptr<EdgeScrollTimer> autoScrollTimer_;
+    void refreshLimitHint();
+    std::unique_ptr<synth::ui::SectionLimitHint> limitHint_;
 
     // ---- Edit tool + its cursor cache ----
     EditTool activeTool_ = EditTool::Select;
