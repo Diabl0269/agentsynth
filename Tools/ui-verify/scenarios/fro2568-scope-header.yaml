@@ -3,13 +3,14 @@
 # the footer pill and the lane card's mode-row pill are gone. The scope panel it opens stays under the controls.
 #
 # What a user does:
-#   1. Starts an empty project and adds an Oscillator, a Bitcrusher, a Comparator and a Rec Tap (no Mute).
+#   1. Starts an empty project and adds an Oscillator, a Bitcrusher, a Comparator and a Poly MIDI (no Mute).
 #   2. Clicks each card's scope chip in its header: the waveform panel fades in under the controls and the chip lights.
 #      Check 1 = Oscillator (Mute and Dual I/O), 2 = Bitcrusher (Mute and Dual I/O), 3 = Comparator (Mute, no Dual I/O),
-#      4 = Rec Tap (no Mute: the chip sits left of Bypass).
+#      4 = Poly MIDI (no Mute: the chip sits left of Bypass).
 # Needs the app to be the active application (the library search field must have keyboard focus).
 record: true
 motion: true
+pop_check: {off: "the proof is where the header chip sits and the panel it opens; the library steps that add the cards are not under test"}
 save_project: fro2568 scope header
 settings:
   themeId: obsidian
@@ -59,16 +60,17 @@ steps:
   - key: {keys: cmd+f}
   - wait: {}
   - key: {keys: cmd+a}
-  - type: {text: "rec tap"}
+  - type: {text: "poly midi"}
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 800}
-  - expect: {id: "card:Rec Tap", exists: true, within_ms: 3000}
+  - expect: {id: "card:Poly MIDI", exists: true, within_ms: 3000}
   - key: {keys: escape}
   - click: {id: Hide Library}
   - wait: {settleMs: 400}
+  - mark: {check: 1, name: scope-chip-unlit-oscillator}
   - hover: {id: "card:Oscillator > Show Scope"}
   - wait: {settleMs: 300}
   - glide: {name: open-oscillator, do: {click: {id: "card:Oscillator > Show Scope"}}}
@@ -90,10 +92,10 @@ steps:
   - wait: {settleMs: 400}
   - hover: {id: window, x: 1500, y: 760}
   - mark: {check: 3, name: scope-open-comparator}
-  - hover: {id: "card:Rec Tap > Show Scope"}
+  - hover: {id: "card:Poly MIDI > Show Scope"}
   - wait: {settleMs: 300}
-  - glide: {name: open-rec-tap, do: {click: {id: "card:Rec Tap > Show Scope"}}}
-  - expect: {id: "card:Rec Tap > Show Scope", toggleState: true, within_ms: 3000}
+  - glide: {name: open-poly-midi, do: {click: {id: "card:Poly MIDI > Show Scope"}}}
+  - expect: {id: "card:Poly MIDI > Show Scope", toggleState: true, within_ms: 3000}
   - wait: {settleMs: 400}
   - hover: {id: window, x: 1500, y: 760}
-  - mark: {check: 4, name: scope-open-rec-tap}
+  - mark: {check: 4, name: scope-open-poly-midi}
