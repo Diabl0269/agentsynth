@@ -72,6 +72,17 @@ juce::AudioProcessorGraph::Node::Ptr addNodeDeferred(juce::AudioProcessorGraph& 
     return graph.addNode(std::move(processor), id, juce::AudioProcessorGraph::UpdateKind::none);
 }
 
+// Types that produce audio, so a new node of one auto-connects to the Audio Output.
+bool producesAutoConnectedAudio(const juce::String& typeName) {
+    static const std::set<juce::String> audioNodeTypes = {
+        "Oscillator",    "Noise",         "Sampler",        "Drum Kit",   "Pluck",
+        "Mallet",        "Wavetable",     "Filter",         "VCA",        "Distortion",
+        "Delay",         "Reverb",        "Amp Env",        "Filter Env", "Chorus",
+        "Phaser",        "Compressor",    "Flanger",        "Limiter",    "Bitcrusher",
+        "Pitch Shifter", "Parametric EQ", "Ring Modulator", "Gate",       "Multiband Compressor"};
+    return audioNodeTypes.count(typeName) > 0;
+}
+
 } // namespace
 
 std::unique_ptr<juce::AudioProcessor> AIStateMapper::createModule(const juce::String& type) {
@@ -189,6 +200,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Limiter";
         case ModuleType::Gate:
             return "Gate";
+        case ModuleType::MultibandCompressor:
+            return "Multiband Compressor";
         case ModuleType::ParametricEQ:
             return "Parametric EQ";
         case ModuleType::VoiceMixer:
@@ -840,12 +853,6 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
         // graph would.
         const ConnectionIndex cables(graph);
         if (audioOutputNode != nullptr) {
-            // Types that produce audio and should auto-connect to output
-            static const std::set<juce::String> audioNodeTypes = {
-                "Oscillator", "Noise",      "Sampler",       "Drum Kit",      "Pluck",          "Mallet",
-                "Wavetable",  "Filter",     "VCA",           "Distortion",    "Delay",          "Reverb",
-                "Amp Env",    "Filter Env", "Chorus",        "Phaser",        "Compressor",     "Flanger",
-                "Limiter",    "Bitcrusher", "Pitch Shifter", "Parametric EQ", "Ring Modulator", "Gate"};
 
             for (auto newNodeId : newlyCreatedNodes) {
                 auto* node = graph.getNodeForId(newNodeId);
@@ -853,7 +860,7 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
                     continue;
 
                 juce::String typeName = node->getProcessor()->getName();
-                if (audioNodeTypes.find(typeName) == audioNodeTypes.end())
+                if (!producesAutoConnectedAudio(typeName))
                     continue;
 
                 bool hasOutgoing = false;

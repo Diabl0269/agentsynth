@@ -78,6 +78,22 @@ CardLayout gateLayout() {
     return layout;
 }
 
+// The Multiband Compressor: the three band meters on top (each band's cut and lift), Depth as the hero, the gain law in
+// Shape, Time alone, then the Bands lane (each band's gain, with the two split points under the gains they divide).
+CardLayout multibandCompressorLayout() {
+    CardLayout layout;
+    layout.sections = {
+        section("meter", std::nullopt, {view(CardView::GainReduction)}),
+        lane("hero", "Depth", {param("depth", CardWidget::KnobLarge)}),
+        lane("shape", "Shape", {param("threshold"), param("upward"), param("downward")}),
+        lane("time", "Time", {param("time")}),
+        lane("bands", "Bands",
+             {param("lowGain"), param("lowSplit"), param("midGain"), param("highSplit"), param("highGain")}),
+        outLane({param("pan"), labelled(param("outputLevel"), "Output")}),
+    };
+    return layout;
+}
+
 } // namespace
 
 void registerFilterDynamicsCardLayouts(DefaultCardLayouts& defaults) {
@@ -85,6 +101,7 @@ void registerFilterDynamicsCardLayouts(DefaultCardLayouts& defaults) {
     defaults.add("Compressor", compressorLayout(), 3);
     defaults.add("Limiter", limiterLayout(), 3);
     defaults.add("Gate", gateLayout(), 3);
+    defaults.add("Multiband Compressor", multibandCompressorLayout(), 1);
 }
 
 } // namespace synth

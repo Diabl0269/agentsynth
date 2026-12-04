@@ -4,7 +4,7 @@
 # the entry must be removed (--update does that).
 # Never add a NEW function here -- extract a named step / collaborator instead.
 245 Source/AI/AIIntegrationService/AIIntegrationServiceSystemPrompt.cpp::AIIntegrationService::buildSystemPrompt
-288 Source/AI/AIStateMapper/AIStateMapper.cpp::AIStateMapper::applyJSONToGraph
+282 Source/AI/AIStateMapper/AIStateMapper.cpp::AIStateMapper::applyJSONToGraph
 231 Source/AI/AIStateMapper/AIStateMapperSnapshots.cpp::AIStateMapper::applySnapshotPreservingNodes
 209 Source/AI/AIStateMapper/AIStateMapperValidation.cpp::AIStateMapper::validatePatch
 204 Source/AudioEngine/AudioEngineModRouting.cpp::AudioEngine::getModulationRoutings

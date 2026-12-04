@@ -56,6 +56,7 @@ int arrangeRoleRank(ModuleType t) {
     case ModuleType::Flanger:
     case ModuleType::Limiter:
     case ModuleType::Gate:
+    case ModuleType::MultibandCompressor:
     case ModuleType::PitchShifter:
     case ModuleType::RingModulator:
         return 2;

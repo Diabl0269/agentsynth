@@ -295,7 +295,8 @@ TEST_F(E2EWorkflowTest, DropAllModuleTypes_NoCrash) {
                                            "Envelope Follower",
                                            "Comparator",
                                            "Ring Modulator",
-                                           "Gate"};
+                                           "Gate",
+                                           "Multiband Compressor"};
 
     for (const auto& type : moduleTypes) {
         auto nodeBefore = nodeCount();

@@ -52,10 +52,13 @@ const char* const kCoreModules[] = {"Oscillator", "Filter", "LFO", "Distortion"}
 // The only modules a request's wording can pull in. A track already has its envelope, filter and voice built by
 // addInstrumentTrack, so "Filter Env", "Amp Env", "Pluck" and the I/O modules stay out: a small model that sees them
 // in the table writes them as nodes instead of using the track's own.
-const char* const kNameable[] = {"Bitcrusher", "Chorus",        "Compressor",     "Delay",  "Distortion",
-                                 "Drum Kit",   "Flanger",       "Limiter",        "Noise",  "Parametric EQ",
-                                 "Phaser",     "Pitch Shifter", "Poly Sequencer", "Reverb", "Ring Modulator",
-                                 "Sampler",    "Sequencer",     "Wavetable"};
+const char* const kNameable[] = {"Bitcrusher",     "Chorus",         "Compressor",
+                                 "Delay",          "Distortion",     "Drum Kit",
+                                 "Flanger",        "Limiter",        "Multiband Compressor",
+                                 "Noise",          "Parametric EQ",  "Phaser",
+                                 "Pitch Shifter",  "Poly Sequencer", "Reverb",
+                                 "Ring Modulator", "Sampler",        "Sequencer",
+                                 "Wavetable"};
 
 struct Hint {
     const char* word;
@@ -64,13 +67,33 @@ struct Hint {
 
 // A word in the request that points at a module its name does not contain.
 const Hint kHints[] = {
-    {"echo", "Delay"},        {"space", "Reverb"},         {"hall", "Reverb"},         {"room", "Reverb"},
-    {"wide", "Chorus"},       {"thick", "Chorus"},         {"dirty", "Distortion"},    {"grit", "Distortion"},
-    {"crunch", "Distortion"}, {"overdrive", "Distortion"}, {"wobble", "LFO"},          {"vibrato", "LFO"},
-    {"tremolo", "LFO"},       {"kick", "Drum Kit"},        {"snare", "Drum Kit"},      {"hat", "Drum Kit"},
-    {"drum", "Drum Kit"},     {"beat", "Drum Kit"},        {"compress", "Compressor"}, {"punch", "Compressor"},
-    {"eq", "Parametric EQ"},  {"sample", "Sampler"},       {"wavetable", "Wavetable"}, {"arp", "Sequencer"},
+    {"echo", "Delay"},
+    {"space", "Reverb"},
+    {"hall", "Reverb"},
+    {"room", "Reverb"},
+    {"wide", "Chorus"},
+    {"thick", "Chorus"},
+    {"dirty", "Distortion"},
+    {"grit", "Distortion"},
+    {"crunch", "Distortion"},
+    {"overdrive", "Distortion"},
+    {"wobble", "LFO"},
+    {"vibrato", "LFO"},
+    {"tremolo", "LFO"},
+    {"kick", "Drum Kit"},
+    {"snare", "Drum Kit"},
+    {"hat", "Drum Kit"},
+    {"drum", "Drum Kit"},
+    {"beat", "Drum Kit"},
+    {"compress", "Compressor"},
+    {"punch", "Compressor"},
+    {"eq", "Parametric EQ"},
+    {"sample", "Sampler"},
+    {"wavetable", "Wavetable"},
+    {"arp", "Sequencer"},
     {"sequenc", "Sequencer"},
+    {"multiband", "Multiband Compressor"},
+    {"ott", "Multiband Compressor"},
 };
 
 // True when `word` starts a word of `text`; a word of three letters or fewer must also end one ("hat" is not "that"

@@ -47,6 +47,7 @@ const std::vector<ModuleLevelPolicy>& levelPolicies() {
         {"Pitch Shifter", LevelPolicy::SharedStage, nullptr, nullptr},
         {"Ring Modulator", LevelPolicy::SharedStage, nullptr, nullptr},
         {"Gate", LevelPolicy::SharedStage, nullptr, nullptr},
+        {"Multiband Compressor", LevelPolicy::SharedStage, nullptr, nullptr},
 
         // --- Own level/gain parameter, predating the shared stage ---
         // These must NOT also adopt the shared stage: two knobs doing the same job on one panel.
