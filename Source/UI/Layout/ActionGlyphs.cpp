@@ -182,7 +182,7 @@ void paintPlusGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour
 
 // The lit disc: a radial light from the top left (38% to 10% of `ink`), a 1 px rim at
 // 45%, and the glyph at 52% of the disc with a small soft shadow. At Flat it is a plain disc (one fill, no rim, no
-// shadow); at Rich the shared tile painter adds its drop shadow, ring and top highlight (IconTileDepth.h). The glyphs
+// shadow); at Rich the shared tile painter adds its drop shadow and ring (IconTileDepth.h). The glyphs
 // are drawn on a 24-unit grid with rounded joins; the warning triangle is nudged up 1.3 units so it sits optically
 // centred in the circle.
 void paintSeverityDisc(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, SeverityGlyph severity,
