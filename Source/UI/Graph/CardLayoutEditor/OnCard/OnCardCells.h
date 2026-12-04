@@ -36,6 +36,18 @@ struct OnCardCell {
                                       ///< at the end of its caption, relative to rect's top-left.
     juce::Component::SafePointer<juce::Component> widget;
     juce::Component::SafePointer<juce::Component> label;
+    /** A component the card draws as part of this control though it is neither its widget nor its caption (a lane's
+     *  Sync button), with its bounds relative to rect's top-left. It travels with the control. */
+    struct Rider {
+        juce::Component::SafePointer<juce::Component> comp;
+        juce::Rectangle<int> rel;
+    };
+    std::vector<Rider> riders;
+
+    /** Every component the control is made of that is still alive: widget, caption and riders. */
+    std::vector<juce::Component*> parts() const;
+    /** rect grown to hold the riders (card pixels): what a picture of the whole control covers. */
+    juce::Rectangle<int> drawnRect() const;
 };
 
 /** The ink of `label`'s words (the bounds of the glyph outlines it draws), in the label's parent's coordinates;

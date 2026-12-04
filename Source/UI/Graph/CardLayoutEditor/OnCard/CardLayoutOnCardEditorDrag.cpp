@@ -398,8 +398,17 @@ void CardLayoutOnCardEditor::moveCellTo(int cell, juce::Rectangle<int> rect) {
     placeCell(c, rect.getPosition());
     if (auto* outline = getOutlineForTest(c.key))
         outline->setCell(rect);
-    if (hideProxy_ != nullptr && c.key == hideProxyKey_)
-        hideProxy_->setBounds(rect.withPosition(getLocalPoint(card_, rect.getPosition())));
+    // A rider with an outline of its own (the ADSR's Sync while it picks the edited look) takes that outline along.
+    for (const auto& rider : c.riders)
+        for (const auto& other : cells_)
+            if (&other != &c && rider.comp != nullptr && other.widget == rider.comp)
+                if (auto* outline = getOutlineForTest(other.key))
+                    outline->setCell(
+                        other.rect.withPosition(rider.comp->getPosition() - other.widgetRel.getPosition()));
+    if (hideProxy_ != nullptr && c.key == hideProxyKey_) {
+        const auto drawn = c.drawnRect();
+        hideProxy_->setBounds(drawn.withPosition(getLocalPoint(card_, drawn.getPosition())));
+    }
 }
 
 void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
