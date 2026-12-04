@@ -1,0 +1,91 @@
+# The S | T | D picker under each ADSR stage fader (Sync on) shows its three letters, in every theme; a click or
+# Left/Right moves the lit part and the letters stay, through the Sync swap too.
+#
+# What a user does: adds an ADSR, clicks Sync, reads S, T, D under Atk, Hold, Dec and Rel, clicks T then D, Tabs onto
+# the picker and presses Left and Right, then repeats the click in the other themes.
+record: true
+motion: true
+# The undo and redo the pop check presses are toolbar clicks, which would take the keys off the picker.
+pop_check: {undo: false}
+save_project: fro2588-adsr-sync-letters
+steps:
+  - look: {theme: obsidian}
+  - generateProject: {module: ADSR}
+  - wait: {settleMs: 600}
+  - glide: {name: sync-on, frames: 14, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > Sync"}}}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:ADSR > feel:attackDiv", showing: true}
+  - expect: {id: "card:ADSR > feel:holdDiv", showing: true}
+  - expect: {id: "card:ADSR > feel:decayDiv", showing: true}
+  - expect: {id: "card:ADSR > feel:releaseDiv", showing: true}
+  - mark: {check: 1, name: letters-under-all-four-stages}
+  - screenshot: {id: screen, name: sync-on}
+  - glide: {name: click-t, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 20, y: 9}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > T", toggleState: true}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: t-lit}
+  - glide: {name: click-d, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 33, y: 9}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > D", toggleState: true}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: d-lit}
+  - key: {keys: tab, target: "card:ADSR > Attack Div", instant: "the focus ring moves to the next stop"}
+  - expect: {id: "card:ADSR > feel:attackDiv", hasFocus: true}
+  - glide: {name: left-key, crop: {x: 712, y: 455, w: 306, h: 145}, do: {key: {keys: left}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > T", toggleState: true}
+  - mark: {check: 2, name: keyboard-left-key}
+  - expect: {id: "card:ADSR > feel:attackDiv", hasFocus: true}
+  - glide: {name: right-key, crop: {x: 712, y: 455, w: 306, h: 145}, do: {key: {keys: right}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > D", toggleState: true}
+  - mark: {check: 2, name: keyboard-right-key}
+  - glide: {name: sync-off, frames: 14, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > Sync"}}}
+  - wait: {settleMs: 600}
+  - glide: {name: sync-back, frames: 14, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > Sync"}}}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: letters-after-the-swap}
+  - look: {theme: neon}
+  - glide: {name: neon-s, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 6, y: 9}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > S", toggleState: true}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - glide: {name: neon-t, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 20, y: 9}}}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: letters-neon}
+  - screenshot: {id: screen, name: theme-neon}
+  - look: {theme: warm}
+  - glide: {name: warm-s, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 6, y: 9}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > S", toggleState: true}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - glide: {name: warm-t, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 20, y: 9}}}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: letters-warm}
+  - screenshot: {id: screen, name: theme-warm}
+  - look: {theme: daylight}
+  - glide: {name: daylight-s, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 6, y: 9}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > S", toggleState: true}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - glide: {name: daylight-t, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 20, y: 9}}}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: letters-daylight}
+  - screenshot: {id: screen, name: theme-daylight}
+  - look: {theme: obsidian}
+  - glide: {name: obsidian-s, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 6, y: 9}}}
+  - expect: {id: "card:ADSR > feel:attackDiv > S", toggleState: true}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - glide: {name: obsidian-t, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 20, y: 9}}}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: letters-obsidian}
+  - screenshot: {id: screen, name: theme-obsidian}
+  - glide: {name: rest-s, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > feel:attackDiv", x: 6, y: 9}}}
+  - hover: {id: window, x: 500, y: 300}
+  - wait: {settleMs: 500}

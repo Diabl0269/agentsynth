@@ -4,12 +4,26 @@
 // Left/Right/Home/End move; a click picks the segment under it; a right click picks nothing; a screen
 // reader sees a group of titled radio buttons with the selected one checked. On a card it drives its
 // choice parameter as one undo step and follows the parameter back.
+//
+// The label guard sweeps every switch on every module card (each tab, Sync off and on), the Depth picker and Edit
+// Layout's, in every theme: each segment's label area holds its word and the word leaves ink there.
+// Regression test for FRO2588: the note-division picker's 13 px segments were all padding, so S, T and D drew nothing.
 
 #include "../../../TestWait.h"
 #include "../CardBody/CardBodyTestHelpers.h"
+#include "../CardBody/TabbedCardLayouts.h"
+#include "../CardLayoutEditor/OnCard/OnCardTestHelpers.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
+#include "Modules/ADSRModule.h"
+#include "Modules/ModuleBase.h"
 #include "Modules/OscillatorModule.h"
+#include "SegmentLabelCheck.h"
+#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
+#include "UI/Settings/DepthPicker.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 using namespace cardbody_test;
@@ -232,4 +246,161 @@ TEST(CardSegmentedSwitch, ArrowsOffLeavesArrowsAndHomeEndUnusedAndReturnCyclesTh
     EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_EQ(s.control.getSelectedIndex(), 0) << "the last segment wraps to the first";
     EXPECT_EQ(s.picks, (std::vector<int>{2, 3, 0}));
+}
+
+using oncard_test::OnCardRig;
+
+namespace {
+
+void setSync(juce::AudioProcessor& processor, bool on) {
+    for (auto* p : processor.getParameters())
+        if (auto* toggle = dynamic_cast<juce::AudioParameterBool*>(p))
+            if (toggle->paramID.containsIgnoreCase("sync"))
+                toggle->setValueNotifyingHost(on ? 1.0f : 0.0f);
+}
+
+struct Seen {
+    int switches = 0, pickers = 0, tabStrips = 0;
+};
+
+void checkCard(ModuleComponent& card, Seen& seen) {
+    for (auto* strip : segment_label::switchesUnder(card)) {
+        ++seen.switches;
+        seen.pickers += strip->getTitle() == "Feel" ? 1 : 0;
+        seen.tabStrips += strip->getComponentID() == "cardTabStrip" ? 1 : 0;
+        segment_label::expectLabels(*strip);
+    }
+}
+
+} // namespace
+
+TEST(CardSegmentedSwitchLabels, EverySwitchOnEveryModuleCardShowsItsWordsInEveryTheme) {
+    synth::ui::setReducedMotionForTest(true);
+    ModuleLibraryComponent library;
+    auto types = library.getDraggableModuleNames();
+    for (const char* extra : {"Track In", "Rec Tap", "Track Audio", "Channel Strip", "Master", "Amp Env", "Filter Env"})
+        types.addIfNotAlreadyThere(extra);
+
+    // Every module's own card, then the tabbed layouts a saved card may still carry (no default uses tabs).
+    std::vector<std::pair<juce::String, std::optional<synth::CardLayout>>> cards;
+    for (const auto& type : types)
+        cards.emplace_back(type, std::nullopt);
+    for (const char* type : {"Pluck", "Mallet", "Wavetable"})
+        cards.emplace_back(type, cardbody_test::tabbedLayout(type));
+
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel lookAndFeel;
+        lookAndFeel.applyTheme(theme);
+        Seen seen;
+        for (const auto& [type, layout] : cards) {
+            SCOPED_TRACE(type.toStdString());
+            auto processor = synth::AIStateMapper::createModule(type);
+            if (dynamic_cast<ModuleBase*>(processor.get()) == nullptr)
+                continue;
+            cardbody_test::CardCanvas canvas;
+            canvas.editor.setLookAndFeel(&lookAndFeel);
+            const auto id = canvas.add(std::move(processor), 100, 100, layout);
+            canvas.editor.updateComponents();
+            for (const bool sync : {false, true}) {
+                SCOPED_TRACE(sync ? "Sync on" : "Sync off");
+                setSync(*canvas.processor(id), sync);
+                auto* card = canvas.card(id);
+                ASSERT_NE(card, nullptr);
+                auto* body = card->getCardBody();
+                if (body != nullptr)
+                    body->flushPendingConditionUpdate();
+                const int tabs = body != nullptr && body->getTabStrip(0) != nullptr
+                                     ? dynamic_cast<CardSegmentedSwitch*>(body->getTabStrip(0))->getNumSegments()
+                                     : 1;
+                for (int tab = 0; tab < tabs; ++tab) {
+                    if (tabs > 1)
+                        body->selectTab(0, tab);
+                    checkCard(*card, seen);
+                }
+            }
+            canvas.editor.setLookAndFeel(nullptr);
+        }
+        EXPECT_GE(seen.pickers, 4) << "the ADSR's four division pickers were swept";
+        EXPECT_GE(seen.tabStrips, 1);
+        EXPECT_GT(seen.switches, seen.pickers + seen.tabStrips);
+    }
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+TEST(CardSegmentedSwitchLabels, DepthPickerAndEditLayoutSwitchesShowTheirWordsInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel lookAndFeel;
+        lookAndFeel.applyTheme(theme);
+
+        synth::ui::DepthPicker depth;
+        depth.setLookAndFeel(&lookAndFeel);
+        depth.setBounds(0, 0, 320, synth::ui::DepthPicker::kPreferredHeight);
+        segment_label::expectLabels(depth.getSwitchForTest());
+        depth.setLookAndFeel(nullptr);
+
+        OnCardRig rig;
+        const auto id = rig.add(std::make_unique<ADSRModule>());
+        auto* editor = rig.openOnCard(id);
+        ASSERT_NE(editor, nullptr);
+        editor->setLookAndFeel(&lookAndFeel);
+        segment_label::expectLabels(editor->getTimeTempoSwitchForTest());
+        int panelSwitches = 0;
+        for (const auto* key : {"attack", "sustain"}) {
+            auto* outline = editor->getOutlineForTest(key);
+            ASSERT_NE(outline, nullptr) << key;
+            rig.panelLaunched.reset();
+            outline->keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
+            ASSERT_NE(rig.panelLaunched, nullptr);
+            rig.panelLaunched->setLookAndFeel(&lookAndFeel);
+            for (auto* strip : segment_label::switchesUnder(*rig.panelLaunched)) {
+                ++panelSwitches;
+                segment_label::expectLabels(*strip);
+            }
+            rig.panelLaunched->setLookAndFeel(nullptr);
+        }
+        EXPECT_GE(panelSwitches, 2) << "the control panel's pair switches were swept";
+        editor->setLookAndFeel(nullptr);
+    }
+}
+
+// A strip with room keeps the tab look: 12 px each side of a label, and the parked dot's 23 px on a card's tabs.
+TEST(CardSegmentedSwitchLabels, AWideStripKeepsItsPaddingAndATightOneGivesItToTheWords) {
+    const auto areaOf = [](CardSegmentedSwitch& s) {
+        return synth::theme::AppLookAndFeel::textButtonLabelArea(*dynamic_cast<juce::TextButton*>(s.getSegment(0)));
+    };
+    CardSegmentedSwitch wide("Waveform", {"Sine", "Saw"});
+    wide.setSize(200, 24);
+    EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(12, 0, 76, 24));
+    wide.setLabelClearLeft(23);
+    EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(23, 0, 65, 24));
+
+    CardSegmentedSwitch tight("Feel", {"S", "T", "D"});
+    tight.setSize(40, 24);
+    EXPECT_GE(areaOf(tight).getWidth(), synth::theme::AppLookAndFeel::uiTextWidth("D", 13.0f));
+    EXPECT_LE(areaOf(tight).getRight(), tight.getSegment(0)->getWidth()) << "inside its own segment";
+    tight.setSize(200, 24);
+    EXPECT_EQ(areaOf(tight).getX(), 12) << "the padding comes back with the room";
+}
+
+// Regression test for FRO2588: Tab skipped the S | T | D picker, taking the fader around it as one stop.
+TEST(CardSegmentedSwitch, TabReachesEveryNoteDivisionPickerRightAfterItsFader) {
+    synth::ui::setReducedMotionForTest(true);
+    cardbody_test::CardCanvas canvas;
+    const auto id = canvas.add(std::make_unique<ADSRModule>(), 100, 100);
+    canvas.editor.updateComponents();
+    setSync(*canvas.processor(id), true);
+    auto* card = canvas.card(id);
+    card->getCardBody()->flushPendingConditionUpdate();
+    const auto stops = card->getKeyboardControls();
+    for (const auto* paramId : {"attackDiv", "holdDiv", "decayDiv", "releaseDiv"}) {
+        auto* fader = dynamic_cast<synth::ui::NoteLengthFader*>(card->getCardBody()->findWidget(paramId));
+        ASSERT_NE(fader, nullptr) << paramId;
+        const auto at = std::find(stops.begin(), stops.end(), fader);
+        ASSERT_NE(at, stops.end()) << paramId;
+        ASSERT_NE(at + 1, stops.end()) << paramId;
+        EXPECT_EQ(*(at + 1), &fader->getPicker()) << paramId;
+    }
+    synth::ui::setReducedMotionForTest(std::nullopt);
 }

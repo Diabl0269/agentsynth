@@ -103,10 +103,10 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
 }
 
 juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button) {
-    auto textArea = button.getLocalBounds().reduced(4, 0);
-    textArea.removeFromLeft(static_cast<int>(button.getProperties()[kTextInsetLeftProperty]));
-    textArea.removeFromRight(static_cast<int>(button.getProperties()[kTextInsetRightProperty]));
-    return textArea;
+    // A negative inset gives back some of the 4 px each side (a segment too narrow to spare them).
+    const int left = 4 + static_cast<int>(button.getProperties()[kTextInsetLeftProperty]);
+    const int right = 4 + static_cast<int>(button.getProperties()[kTextInsetRightProperty]);
+    return {left, 0, juce::jmax(0, button.getWidth() - left - right), button.getHeight()};
 }
 
 void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton& button,

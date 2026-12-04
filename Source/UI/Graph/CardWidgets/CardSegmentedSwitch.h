@@ -39,7 +39,8 @@ public:
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
     /** Keeps every label at least `px` from its segment's left edge (room for a parked cable's dot); 0 keeps the
-     *  usual padding. A label that does not fit is cut with an ellipsis. */
+     *  usual padding, which gives way in a strip too narrow for its words. A label that still does not fit is cut
+     *  with an ellipsis. */
     void setLabelClearLeft(int px);
     int getLabelClearLeft() const noexcept { return labelClearLeft_; }
 
@@ -54,6 +55,7 @@ public:
 
 private:
     int segmentAt(juce::Point<int> local) const;
+    void fitLabelPadding();
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;

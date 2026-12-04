@@ -49,6 +49,7 @@ std::unique_ptr<juce::ParameterAttachment> NoteLengthFader::bindTo(juce::AudioPa
     setNormalisableRange(steps);
     setValue(double(param.getIndex()), juce::dontSendNotification);
 
+    picker_.setComponentID("feel:" + param.paramID);
     picker_.onChange = [this](int feel) {
         if (alive_ != nullptr && *alive_ && attachment_ != nullptr && param_ != nullptr)
             attachment_->setValueAsCompleteGesture(float(feel * kLengths + param_->getIndex() % kLengths));

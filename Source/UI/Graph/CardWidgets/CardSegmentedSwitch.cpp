@@ -7,6 +7,8 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ReadableText.h"
 
+#include <limits>
+
 namespace synth::ui {
 
 namespace {
@@ -52,13 +54,30 @@ CardSegmentedSwitch::CardSegmentedSwitch(const juce::String& name, const juce::S
 
 void CardSegmentedSwitch::setLabelClearLeft(int px) {
     labelClearLeft_ = px;
+    fitLabelPadding();
+    repaint();
+}
+
+// Padding is what is left once the widest label fits its segment: the full 12 px each side where there is room, shared
+// out (down to none) where there is not, as in the note-division picker's 13 px segments. Room kept clear on the left
+// for a parked cable's dot is never given up. The inset properties are added to the look-and-feel's own inset, so a
+// padding smaller than that is written as a negative inset.
+void CardSegmentedSwitch::fitLabelPadding() {
+    int widest = 0;
+    int narrowest = std::numeric_limits<int>::max();
+    for (auto* segment : segments_) {
+        widest = juce::jmax(widest,
+                            synth::theme::AppLookAndFeel::uiTextWidth(segment->getButtonText(), kLabelFontHeight) + 1);
+        narrowest = juce::jmin(narrowest, segment->getWidth());
+    }
+    const int spare = juce::jmax(0, narrowest - widest);
+    const int left = juce::jmax(labelClearLeft_, juce::jmin(kLabelPadding, spare / 2));
+    const int right = juce::jlimit(0, kLabelPadding, spare - left);
     for (auto* segment : segments_) {
         auto& props = segment->getProperties();
-        props.set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty,
-                  juce::jmax(kLabelPadding, px) - kLabelTextInset);
-        props.set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, kLabelPadding - kLabelTextInset);
+        props.set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty, left - kLabelTextInset);
+        props.set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, right - kLabelTextInset);
     }
-    repaint();
 }
 
 // The strip is one bordered control: the chosen segment's fill is painted here, clipped to the strip's rounded outline;
@@ -113,6 +132,7 @@ void CardSegmentedSwitch::resized() {
         const int right = width * (i + 1) / count;
         segments_[i]->setBounds(left, 0, right - left, getHeight());
     }
+    fitLabelPadding();
 }
 
 void CardSegmentedSwitch::paintOverChildren(juce::Graphics& g) {
