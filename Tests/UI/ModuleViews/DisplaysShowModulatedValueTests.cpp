@@ -46,6 +46,7 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/FrequencyResponseComponent.h", {Shows::LiveValue, "getCurrentCutoff and friends"}},
         {"Source/UI/ModuleViews/ScopeComponent.h", {Shows::LiveSignal, "the module's output buffer"}},
         {"Source/UI/ModuleViews/GainReductionMeterComponent.h", {Shows::LiveSignal, "the gain-reduction meter"}},
+        {"Source/UI/ModuleViews/BandMeterComponent.h", {Shows::LiveSignal, "the per-band cut and lift meters"}},
         {"Source/UI/ModuleViews/ThresholdControlComponent.h",
          {Shows::EditorData, "the threshold the user sets, beside the live level"}},
         {"Source/UI/ModuleViews/CurveEditor/CurveDrawGesture.cpp", {Shows::EditorData, "the stroke being drawn"}},

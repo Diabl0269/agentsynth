@@ -167,6 +167,7 @@ inline ModuleCategory categoryFor(ModuleType t) noexcept {
     case ModuleType::Compressor:
     case ModuleType::Limiter:
     case ModuleType::Gate:
+    case ModuleType::MultibandCompressor:
         return ModuleCategory::Dynamics;
 
     case ModuleType::MacroControl:

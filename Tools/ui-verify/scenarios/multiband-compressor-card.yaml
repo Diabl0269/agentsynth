@@ -1,0 +1,60 @@
+# Feature: the Multiband Compressor card (the "OTT" kind): band meters over the lanes Depth, Shape, Time, Bands and Out.
+#
+# What a user does: opens a patch where a saw Oscillator plays through a Multiband Compressor into the Audio Output and
+# the audio runs (`audioPump`: a test-mode launch renders on a silent device with its own audio thread, nothing is
+# heard). The band meters move: the loud mid band (the saw's fundamental) is cut (left, orange), the quiet low band lifted
+# (right, accent).
+# Clicks the Depth knob, presses Home (Depth 0): every bar empties, the module is the flat band sum; End brings it back.
+# Tab from Depth walks the lanes (Threshold next). Then the same card in the neon, warm and daylight themes.
+# Proof marks: check 1 the card with live meters (card-live), check 2 Depth 0 (depth-zero) and back at 100 % (depth-back),
+# check 3 Tab reaches Threshold (tab-threshold), check 4 one still per theme (theme-*).
+record: true
+record_target: {id: "card:Multiband Compressor", scale: 2}
+save_project: fro2579 multiband compressor
+steps:
+  - copyFixture: {name: fro2579-multiband.agsproj}
+  - openProject: {path: "${SCRATCH}/fro2579-multiband.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {count: {prefix: "card:Multiband Compressor", equals: 1}, within_ms: 3000}
+  - audioPump: {run: true}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: card-live-a}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: card-live-b}
+  - mark: {check: 1, name: card-live}
+  - click: {id: "card:Multiband Compressor > Depth"}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Multiband Compressor > Depth", value: 1.0}
+  - key: {keys: home}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Multiband Compressor > Depth", value: 0.0, within_ms: 1000}
+  - wait: {settleMs: 1500}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: depth-zero}
+  - mark: {check: 2, name: depth-zero}
+  - key: {keys: end}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Multiband Compressor > Depth", value: 1.0, within_ms: 1000}
+  - wait: {settleMs: 1000}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: depth-back}
+  - mark: {check: 2, name: depth-back}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Multiband Compressor > Threshold", hasFocus: true, within_ms: 1000}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: tab-threshold}
+  - mark: {check: 3, name: tab-threshold}
+  - mark: {check: 4, name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: theme-neon}
+  - mark: {check: 4, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: theme-warm}
+  - mark: {check: 4, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "card:Multiband Compressor", scale: 2, name: theme-daylight}
+  - mark: {check: 4, name: theme-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - audioPump: {run: false}
