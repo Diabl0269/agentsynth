@@ -7,6 +7,7 @@
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
+#include "UI/Layout/FocusStepWithin.h"
 
 #include "SongChatRig.h"
 #include "UI/Assistant/AIChatComponent/FollowUpRow.h"
@@ -537,4 +538,100 @@ TEST_F(AIChatComponentTest, ABuiltSongOffersTheAppsOwnSuggestions) {
     for (const auto& route : f.rig.provider->routes)
         EXPECT_NE(route, juce::String("/v1/song/plan")) << "a follow-up never plans a new song";
     EXPECT_TRUE(f.rig.chat->getInputHintForTesting().startsWith("Ask for a sound"));
+}
+
+namespace {
+
+// "Apply again" on a built song: the same tracks as one undo step, and still there after reopening the chat.
+const char* kSongEnvelope = R"({"mode":"merge","nodes":[],"connections":[],
+    "timelineOps":[{"op":"addInstrumentTrack","name":"Bass","instrument":"Oscillator"},
+                   {"op":"addInstrumentTrack","name":"Lead","instrument":"Oscillator"}]})";
+
+void build(SongRig& rig) {
+    rig.send("dark drum and bass");
+    rig.planCard()->pressBuildForTesting();
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    rig.provider->line(juce::String(R"({"type":"done","envelope":)") +
+                       juce::String(kSongEnvelope).removeCharacters("\n") +
+                       R"(,"notes":[],"summary":{"tracks":2,"sections":2,"bars":48,"seconds":66}})");
+    rig.provider->end();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2 && rig.buildCard() != nullptr; });
+}
+
+juce::StringArray trackNames(SongRig& rig) {
+    juce::StringArray names;
+    for (const auto& track : rig.doc.getTracks())
+        names.add(track.name);
+    return names;
+}
+
+} // namespace
+
+TEST_F(AIChatComponentTest, ApplyAgainPutsTheSameSongBackAsOneUndoStepAndAsksNothing) {
+    SongRig rig;
+    build(rig);
+    const auto first = trackNames(rig);
+    const auto nodes = rig.engine.getGraph().getNumNodes();
+    ASSERT_TRUE(rig.host.undo.canUndo());
+    rig.host.undo.undo();
+    ASSERT_EQ(rig.doc.getTracks().size(), 0u);
+
+    const auto routes = rig.provider->routes.size();
+    const int batches = rig.host.batches;
+    auto& button = rig.buildCard()->applyAgainButtonForTesting();
+    const auto stops = synth::ui::focusableDescendants(*rig.chat);
+    EXPECT_NE(std::find(stops.begin(), stops.end(), &button), stops.end()) << "the keyboard reaches the button";
+    EXPECT_TRUE(static_cast<juce::Component&>(button).keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
+
+    EXPECT_EQ(trackNames(rig), first);
+    EXPECT_EQ(rig.engine.getGraph().getNumNodes(), nodes);
+    EXPECT_EQ(rig.host.batches, batches + 1) << "one undo step";
+    EXPECT_EQ(rig.provider->routes.size(), routes) << "no request, so no uses";
+    EXPECT_TRUE(rig.provider->capabilityCalls.empty());
+    EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(),
+              juce::String("Added to the project again. One Undo takes it back."));
+    rig.host.undo.undo();
+    EXPECT_EQ(rig.doc.getTracks().size(), 0u);
+}
+
+TEST_F(AIChatComponentTest, AReopenedChatShowsTheSongCardAndItsApplyAgainStillWorks) {
+    SongRig rig;
+    build(rig);
+    const auto details = rig.chat->getLastSongSessionForTesting()->detailsText;
+    rig.host.undo.undo();
+    const auto saved = synth::LocalHistoryStore::list(rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+
+    rig.chat->simulateRestoreConversationForTesting(saved.front().id, false);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.buildCard()->titleText(), juce::String("Dark drum and bass"));
+    EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->detailsText, details);
+    for (const auto& turn : rig.service.getHistory())
+        EXPECT_FALSE(turn.content.contains("built-song:")) << "the model never sees the saved card";
+
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
+    EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+}
+
+TEST_F(AIChatComponentTest, ApplyAgainRefusesInPlainWordsWhileTheSongIsStillThereAndWorksOnceItsTracksAreDeleted) {
+    SongRig rig;
+    build(rig);
+    const int batches = rig.host.batches;
+
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.buildCard()->applyAgainNoteForTesting().isNotEmpty(); });
+    EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(),
+              juce::String("This song's tracks are still in the project. Undo it or delete them, then apply again."));
+    EXPECT_EQ(rig.doc.getTracks().size(), 2u) << "no second copy";
+    EXPECT_EQ(rig.host.batches, batches);
+
+    while (!rig.doc.getTracks().empty())
+        ASSERT_TRUE(rig.doc.removeTrack(rig.doc.getTracks().front().id));
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
+    EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
 }

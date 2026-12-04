@@ -424,6 +424,7 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.cpp Source/UI/Assistant/AIChatComponent/AIChatComponentPresetSave.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSong.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSongReapply.cpp
     Source/UI/Assistant/AIChatComponent/SongCardBase.h
     Source/UI/Assistant/AIChatComponent/SongCardBase.cpp
     Source/UI/Assistant/AIChatComponent/SongPlanCard.h
