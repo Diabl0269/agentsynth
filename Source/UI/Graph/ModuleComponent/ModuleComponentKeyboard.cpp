@@ -9,6 +9,7 @@
 
 #include "ModuleComponent.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
+#include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include <algorithm>
 #include <tuple>
@@ -20,12 +21,16 @@ bool isKeyboardStop(const juce::Component& c) {
            dynamic_cast<const juce::Button*>(&c) != nullptr || c.getWantsKeyboardFocus();
 }
 
-// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not.
+// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not. The note-division
+// fader's S | T | D picker is a control of its own inside it, so it is a stop too.
 void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
     for (auto* child : parent.getChildren()) {
         if (!child->isVisible() || !child->isEnabled() || child->getBounds().isEmpty())
             continue;
-        if (isKeyboardStop(*child))
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(child)) {
+            out.push_back(lengths);
+            out.push_back(&lengths->getPicker());
+        } else if (isKeyboardStop(*child))
             out.push_back(child);
         else
             collectStops(*child, out);
@@ -47,6 +52,11 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
         int afterOwner = 0;
         if (auto* dot = dynamic_cast<synth::ui::ModDotButton*>(c); dot != nullptr && dot->getKnob() != nullptr) {
             c = dot->getKnob();
+            afterOwner = 1;
+        }
+        // A note-division picker sorts as its fader, just after it.
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(c->getParentComponent())) {
+            c = lengths;
             afterOwner = 1;
         }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
