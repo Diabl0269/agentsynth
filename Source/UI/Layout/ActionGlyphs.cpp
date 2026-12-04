@@ -3,6 +3,7 @@
 #include "UI/Theme/IconTileDepth.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
@@ -357,6 +358,26 @@ void paintEqBandTypeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::
     g.setColour(ink);
     g.strokePath(path, juce::PathStrokeType(1.3f * unit * strokeScale, juce::PathStrokeType::curved,
                                             juce::PathStrokeType::rounded));
+}
+
+void paintScopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+    const float midY = area.getCentreY();
+    g.setColour(ink.withAlpha(0.45f));
+    g.drawLine(area.getX(), midY, area.getRight(), midY, 0.8f);
+    const float amplitude = area.getHeight() * 0.5f * 0.4f; // 0.4 of the half height
+    juce::Path wave;
+    constexpr int kSteps = 24;
+    for (int i = 0; i <= kSteps; ++i) {
+        const float t = (float)i / (float)kSteps;
+        const float x = area.getX() + t * area.getWidth();
+        const float y = midY - std::sin(t * juce::MathConstants<float>::twoPi) * amplitude;
+        if (i == 0)
+            wave.startNewSubPath(x, y);
+        else
+            wave.lineTo(x, y);
+    }
+    g.setColour(ink);
+    g.strokePath(wave, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 } // namespace synth::ui

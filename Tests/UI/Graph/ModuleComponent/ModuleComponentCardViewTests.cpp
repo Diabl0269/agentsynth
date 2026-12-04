@@ -102,6 +102,37 @@ TEST_F(ModuleComponentTest, ClickingTheScopeToggleIsRememberedOnTheModule) {
     EXPECT_TRUE(osc.getCardViewState().isDefault()) << "closing it again returns to the default, which saves nothing";
 }
 
+// The chip is a header child of the card: a real press and release on it (enter, down, up as a pointer sends them)
+// opens the panel, and a second one closes it.
+TEST_F(ModuleComponentTest, ARealMouseClickOnTheHeaderScopeChipOpensAndClosesTheScope) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    OscillatorModule osc;
+    ModuleComponent card(&osc, juce::AudioProcessorGraph::NodeID(1), editor);
+    auto* chip = dynamic_cast<juce::ToggleButton*>(card.findChildWithID("scopeToggle"));
+    auto* scope = findChildOfType<ScopeComponent>(card);
+    ASSERT_NE(chip, nullptr);
+    ASSERT_NE(scope, nullptr);
+    ASSERT_LT(chip->getBottom(), ModuleComponent::kHeaderHeight) << "the chip lives in the header";
+
+    const auto centre = chip->getLocalBounds().getCentre().toFloat();
+    const auto now = juce::Time::getCurrentTime();
+    const juce::MouseInputSource source = juce::Desktop::getInstance().getMainMouseSource();
+    const auto make = [&](juce::ModifierKeys mods) {
+        return juce::MouseEvent(source, centre, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, chip, chip, now, centre, now, 1,
+                                false);
+    };
+    juce::Component& asComponent = *chip;
+    for (const bool open : {true, false}) {
+        asComponent.mouseEnter(make(juce::ModifierKeys()));
+        asComponent.mouseDown(make(juce::ModifierKeys::leftButtonModifier));
+        asComponent.mouseUp(make(juce::ModifierKeys()));
+        synth::test::flushMessageQueue();
+        EXPECT_EQ(chip->getToggleState(), open);
+        EXPECT_EQ(osc.getCardViewState().showScope, open);
+    }
+}
+
 TEST_F(ModuleComponentTest, RebuildingACardKeepsItsOpenScope) {
     AudioEngine engine;
     GraphEditor editor(engine);

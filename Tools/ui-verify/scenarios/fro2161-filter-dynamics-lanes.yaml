@@ -1,6 +1,6 @@
 # Feature: Filter, Compressor, Limiter and Gate lay their controls out in lanes like the effect and source cards. The
 # Filter has its response picture on top with Show Response and Show Spectrum as two small icon toggles on its
-# top-right corner, exactly 8 px above a mode row (Type, Poly, Show Scope), then the lanes (Cutoff; Resonance and Drive;
+# top-right corner, exactly 8 px above a mode row (Type, Poly), then the lanes (Cutoff; Resonance and Drive;
 # Key Track) and the Out lane (Mix, Pan, Output) last at the bottom right. The Compressor and Limiter start with their
 # gain-reduction meter and a tall Threshold fader; the Gate has a Threshold knob. Every Out control says the same thing
 # in its tooltip.
@@ -96,13 +96,12 @@ steps:
   - hover: {id: window, x: 1500, y: 760}
   - wait: {settleMs: 300}
   - mark: {check: 2, name: picture-shown-with-the-spectrum}
-  # Return focuses the first control; the ring then walks the picture's icons, the mode row (Type, Poly, Show Scope),
+  # Return focuses the first control; the ring then walks the picture's icons, the mode row (Type, Poly),
   # down each lane's column and last the Out lane. The Tab order itself is guarded by a unit test.
   - click: {id: "card:Filter", x: 20, y: 10}
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter", selected: true}
   - key: {keys: return}
-  - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}

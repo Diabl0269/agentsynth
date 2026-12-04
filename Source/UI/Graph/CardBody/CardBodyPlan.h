@@ -179,9 +179,9 @@ struct CardBodyPlan {
     std::vector<AltGroup> altGroups;
     std::vector<DimRule> dimRules;
 
-    /** A card chrome toggle (Show Scope) that takes a pill at the right end of the mode row, after the layout's own
-     *  controls: `widget` is the card's button (null when only measuring) and `text` its label. Set by the card
-     *  (CardBody::setModeRowChromeToggles) or by the size estimate; used only by a plan that has a mode row. */
+    /** A card chrome toggle (Show Envelope Graph) that takes a pill at the right end of the mode row, after the
+     * layout's own controls: `widget` is the card's button (null when only measuring) and `text` its label. Set by the
+     * card (CardBody::setModeRowChromeToggles) or by the size estimate; used only by a plan that has a mode row. */
     struct ModeRowPill {
         juce::Component* widget = nullptr;
         juce::String text;

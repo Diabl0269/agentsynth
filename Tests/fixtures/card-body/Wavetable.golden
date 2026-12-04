@@ -1,10 +1,10 @@
 type Wavetable size 692x550
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="" at 601,269 79x24 visible=1 title="Show Scope" tip="Show Scope" focusOrder=0 wantsFocus=1
+  child 1 toggle id="scopeToggle" at 596,3 18x18 visible=1 title="Show Scope" tip="Show Scope: Show this module's output as a waveform under its controls" focusOrder=0 wantsFocus=1
   child 2 drawableButton id="" at 642,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 618,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 666,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 5 drawableButton id="" at 594,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
+  child 5 drawableButton id="" at 570,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
   child 6 component id="wavetableDisplay" at 100,60 492x72 visible=1 title="Wavetable display" tip="Wavetable display: the frame the oscillator plays now" focusOrder=0 wantsFocus=0
   child 7 textButton id="" at 100,191 210x24 visible=1 title="Load Wavetable..." tip="Load an audio file as a wavetable, or drop one on this card" focusOrder=0 wantsFocus=1
   child 8 textButton id="" at 314,191 214x24 visible=1 title="Folder..." tip="Pick a wavetable folder, then step through it with < and >" focusOrder=0 wantsFocus=1
@@ -23,13 +23,13 @@ type Wavetable size 692x550
   child 21 label id="" at 173,374 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 knob id="Level" at 628,438 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
   child 23 label id="" at 628,420 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 toggle id="Poly" at 545,269 41x24 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
+  child 24 toggle id="Poly" at 639,269 41x24 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
   child 25 knob id="Unison" at 407,349 56x58 visible=1 title="Unison" tip="Unison" focusOrder=0 wantsFocus=1
   child 26 label id="" at 405,328 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 27 knob id="Detune" at 407,441 56x58 visible=1 title="Detune" tip="Detune" focusOrder=0 wantsFocus=1
   child 28 label id="" at 405,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 combo id="Warp" at 12,269 107x24 visible=1 title="Warp" tip="Warp" focusOrder=0 wantsFocus=1
-  child 30 label id="" at 12,248 107x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 29 combo id="Warp" at 12,269 201x24 visible=1 title="Warp" tip="Warp" focusOrder=0 wantsFocus=1
+  child 30 label id="" at 12,248 201x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 31 knob id="Warp Amt" at 249,349 66x58 visible=1 title="Warp Amt" tip="Warp Amt" focusOrder=0 wantsFocus=1
   child 32 label id="" at 247,328 70x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 33 knob id="Phase" at 254,441 56x58 visible=1 title="Phase" tip="Phase. Where each new note starts the wave, in degrees; a sounding note is unchanged" focusOrder=0 wantsFocus=1
@@ -46,14 +46,14 @@ type Wavetable size 692x550
   child 44 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 45 knob id="Sub" at 557,441 56x58 visible=1 title="Sub" tip="Sub" focusOrder=0 wantsFocus=1
   child 46 label id="" at 555,420 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 47 combo id="Sub Oct" at 314,269 72x24 visible=1 title="Sub Oct" tip="Sub Oct" focusOrder=0 wantsFocus=1
-  child 48 label id="" at 266,269 48x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 49 combo id="Sub Wave" at 458,269 72x24 visible=1 title="Sub Wave" tip="Sub Wave" focusOrder=0 wantsFocus=1
-  child 50 label id="" at 401,269 57x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 47 combo id="Sub Oct" at 408,269 72x24 visible=1 title="Sub Oct" tip="Sub Oct" focusOrder=0 wantsFocus=1
+  child 48 label id="" at 360,269 48x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 49 combo id="Sub Wave" at 552,269 72x24 visible=1 title="Sub Wave" tip="Sub Wave" focusOrder=0 wantsFocus=1
+  child 50 label id="" at 495,269 57x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 51 knob id="Pan" at 628,357 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
   child 52 label id="" at 628,339 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 53 combo id="Sync In" at 179,269 72x24 visible=1 title="Sync In" tip="Sync In" focusOrder=0 wantsFocus=1
-  child 54 label id="" at 134,269 45x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 53 combo id="Sync In" at 273,269 72x24 visible=1 title="Sync In" tip="Sync In" focusOrder=0 wantsFocus=1
+  child 54 label id="" at 228,269 45x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 55 combo id="Import" at 0,0 0x0 visible=0 title="Import" tip="Import" focusOrder=0 wantsFocus=1
   child 56 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 57 combo id="Interp" at 0,0 0x0 visible=0 title="Interp" tip="Interp" focusOrder=0 wantsFocus=1
