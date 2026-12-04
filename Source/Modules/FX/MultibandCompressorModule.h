@@ -87,7 +87,10 @@ private:
     synth::multiband::CrossoverCoefficients lowSplitCoefficients, highSplitCoefficients;
     std::array<synth::multiband::CrossoverLegState, 2> legs;
     std::array<float, kNumBands> envelope{};
+    std::array<int, kNumBands> wakeSamplesLeft{}; // > 0 while a band that woke from rest uses the fast attack
+    std::array<int, kNumBands> restSamples{};     // how long each band has sat at rest, in samples
     std::array<float, kNumBands> attackCoefficient{}, releaseCoefficient{};
+    std::array<float, kNumBands> wakeAttackCoefficient{};
     double sampleRate_ = 44100.0;
     synth::BandMeters meters;
 };

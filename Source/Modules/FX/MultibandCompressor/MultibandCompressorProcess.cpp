@@ -10,6 +10,12 @@ constexpr float kDbToNeper = 0.115129255f; // ln(10) / 20
 constexpr float kSilentEnvelope = 1.0e-12f;
 // The crossover coefficients follow the gliding split frequencies every this many samples (a tan per update).
 constexpr int kCoefficientStride = 16;
+// A band whose detector has sat this far under Threshold for kRestMs is at rest; when its input then rises, its attack
+// runs kWakeAttackSpeedup times faster for kWakeMs (a quarter cycle of 40 Hz and more), so the onset is not left uncut.
+constexpr float kRestBelowThresholdDb = 24.0f;
+constexpr double kWakeMs = 8.0;
+constexpr double kRestMs = 100.0; // long enough that a dip inside a sounding note never counts as rest
+constexpr float kWakeAttackSpeedup = 8.0f;
 
 float ballisticCoefficient(float ms, double sampleRate) {
     return (float)std::exp(-1.0 / (0.001 * (double)ms * sampleRate));
@@ -54,6 +60,8 @@ void MultibandCompressorModule::resetDsp() noexcept {
     for (auto& leg : legs)
         leg.reset();
     envelope.fill(0.0f);
+    wakeSamplesLeft.fill(0);
+    restSamples.fill((int)(0.001 * kRestMs * sampleRate_));
 }
 
 void MultibandCompressorModule::updateCrossover(float lowHz, float highHz) noexcept {
@@ -65,6 +73,7 @@ void MultibandCompressorModule::updateCrossover(float lowHz, float highHz) noexc
 void MultibandCompressorModule::setBandTimes(float time) noexcept {
     for (int b = 0; b < kNumBands; ++b) {
         attackCoefficient[(size_t)b] = ballisticCoefficient(attackMs(b, time), sampleRate_);
+        wakeAttackCoefficient[(size_t)b] = ballisticCoefficient(attackMs(b, time) / kWakeAttackSpeedup, sampleRate_);
         releaseCoefficient[(size_t)b] = ballisticCoefficient(releaseMs(b, time), sampleRate_);
     }
 }
@@ -133,6 +142,11 @@ void MultibandCompressorModule::renderBands(juce::AudioBuffer<float>& buffer, co
     float* left = buffer.getWritePointer(0);
     float* right = buffer.getWritePointer(1);
     std::array<float, kNumBands> deepestCut{}, highestLift{};
+    const float restLevel = juce::Decibels::decibelsToGain(
+        modulateNormalised(*thresholdParam, smoothedThreshold.getCurrentValue(), c.thresholdCv) - kRestBelowThresholdDb,
+        -200.0f);
+    const int wakeSamples = (int)(0.001 * kWakeMs * sampleRate_);
+    const int samplesToRest = (int)(0.001 * kRestMs * sampleRate_);
     for (int i = 0; i < numSamples; ++i) {
         if (i % kCoefficientStride == 0 && (smoothedLowSplit.isSmoothing() || smoothedHighSplit.isSmoothing()))
             updateCrossover(smoothedLowSplit.getCurrentValue(), smoothedHighSplit.getCurrentValue());
@@ -151,13 +165,27 @@ void MultibandCompressorModule::renderBands(juce::AudioBuffer<float>& buffer, co
         for (int b = 0; b < kNumBands; ++b) {
             const auto bi = (size_t)b;
             const float in = std::max(std::abs(bandL[b]), std::abs(bandR[b]));
-            const float coefficient = in > envelope[bi] ? attackCoefficient[bi] : releaseCoefficient[bi];
+            if (envelope[bi] >= restLevel) {
+                restSamples[bi] = 0;
+            } else if (in >= restLevel && restSamples[bi] >= samplesToRest) {
+                wakeSamplesLeft[bi] = wakeSamples;
+                restSamples[bi] = 0;
+            } else if (restSamples[bi] < samplesToRest) {
+                ++restSamples[bi];
+            }
+            float coefficient = in > envelope[bi] ? attackCoefficient[bi] : releaseCoefficient[bi];
+            if (wakeSamplesLeft[bi] > 0) {
+                --wakeSamplesLeft[bi];
+                if (in > envelope[bi])
+                    coefficient = wakeAttackCoefficient[bi];
+            }
             envelope[bi] = in + coefficient * (envelope[bi] - in);
             const float levelDb = juce::Decibels::gainToDecibels(envelope[bi], -200.0f);
             float lawDb = bandGainDb(levelDb, thresholdDb, upward, downward);
             // The lift never waits for the attack: a note after silence would otherwise get the whole lift (up to
             // kMaxLiftDb) on its first cycle, a pop on every note start. So the lift follows the band's peak at once,
-            // while the cut keeps the attack time (a transient still passes before the band is pulled down).
+            // while the cut keeps the attack time (a transient in a sounding band still passes before it is pulled
+            // down; only a band waking from rest, above, is caught faster).
             if (lawDb > 0.0f && in > envelope[bi])
                 lawDb = std::min(lawDb, std::max(0.0f, bandGainDb(juce::Decibels::gainToDecibels(in, -200.0f),
                                                                   thresholdDb, upward, downward)));

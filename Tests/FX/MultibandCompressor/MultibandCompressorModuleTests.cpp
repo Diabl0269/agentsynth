@@ -206,6 +206,54 @@ TEST(MultibandCompressor, ANoteAfterSilenceIsNotLiftedBeforeTheDetectorCatchesIt
     }
 }
 
+TEST(MultibandCompressor, TheFirstNoteAfterSilenceStartsNoHotterThanItSettles) {
+    for (double rate : kRates) {
+        for (double hz : {60.0, 1000.0, 6000.0}) { // one tone per band
+            MultibandCompressorModule m;
+            setParam(m, "threshold", -19.0f);
+            setParam(m, "upward", 0.95f);
+            setParam(m, "downward", 0.95f);
+            prepare(m, rate);
+            const size_t silence = (size_t)(rate * 0.5);
+            std::vector<float> in(silence, 0.0f);
+            for (float x : sine(hz, rate, 0.5f, (int)(rate * 0.4)))
+                in.push_back(x);
+            const auto out = render(m, in);
+            const auto peak = [&](double fromSeconds, double toSeconds) {
+                float p = 0.0f;
+                for (size_t i = silence + (size_t)(rate * fromSeconds); i < silence + (size_t)(rate * toSeconds); ++i)
+                    p = std::max(p, std::abs(out[i]));
+                return juce::Decibels::gainToDecibels(p, -200.0f);
+            };
+            EXPECT_LT(peak(0.0, 0.02) - peak(0.2, 0.39), 3.0f) << "rate " << rate << " tone " << hz << " Hz (a pop)";
+        }
+    }
+}
+
+TEST(MultibandCompressor, AShortDipInsideANoteKeepsTheNormalAttack) {
+    const double rate = 48000.0;
+    // The peak of the 10 ms after a tone returns from a gap, relative to the first onset's (which is caught faster).
+    const auto onsetAfterGap = [rate](double gapSeconds) {
+        MultibandCompressorModule m;
+        setParam(m, "threshold", -19.0f);
+        setParam(m, "downward", 0.95f);
+        setParam(m, "time", 0.1f); // short releases, so even the short gap falls under the rest level
+        prepare(m, rate);
+        const auto tone = sine(6000.0, rate, 0.5f, (int)(rate * 0.1));
+        std::vector<float> in = tone;
+        in.insert(in.end(), (size_t)(rate * gapSeconds), 0.0f);
+        const size_t back = in.size();
+        in.insert(in.end(), tone.begin(), tone.end());
+        const auto out = render(m, in);
+        float first = 0.0f, second = 0.0f;
+        for (size_t i = 0; i < (size_t)(rate * 0.01); ++i)
+            first = std::max(first, std::abs(out[i])), second = std::max(second, std::abs(out[back + i]));
+        return juce::Decibels::gainToDecibels(second) - juce::Decibels::gainToDecibels(first);
+    };
+    EXPECT_GT(onsetAfterGap(0.03), 1.0f);        // 30 ms: still sounding, the transient passes as usual
+    EXPECT_NEAR(onsetAfterGap(0.5), 0.0f, 1.0f); // long silence: caught like the first note
+}
+
 TEST(MultibandCompressor, DepthTurnsTheEffectUpSmoothlyAndTheMetersShowEachDirection) {
     const double rate = 48000.0;
     MultibandCompressorModule m;
