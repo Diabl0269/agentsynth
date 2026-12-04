@@ -17,6 +17,12 @@ using namespace detail;
 MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     : owner(owner)
     , macroId(std::move(macroId)) {
+    portGlide_ = std::make_unique<synth::ui::MacroCardPortGlide>(*this);
+    portGlide_->onFrame = [this] {
+        setSize(getWidth(), portGlide_->height());
+        repaint();
+        this->owner.notifyModuleContentChanged(); // the cable ends move with the jacks
+    };
     setInterceptsMouseClicks(true, false);
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
     showContextMenuHook_ = [](juce::PopupMenu& menu) { menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer()); };
