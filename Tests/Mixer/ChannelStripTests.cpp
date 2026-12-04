@@ -120,6 +120,7 @@ TEST(ChannelStripTest, MonoCentrePanFeedsBothLegsAtUnity) {
 
 TEST(ChannelStripTest, PanIsABalanceLawThatOnlyAttenuatesTheFarLeg) {
     ChannelStripModule strip;
+    strip.setStereoPanMode(synth::StereoPanMode::Balance); // Whole, the default, is StereoPanModeTests.cpp
     strip.prepareToPlay(kSampleRate, kBlockSize);
 
     setParam(strip, "pan", -1.0f);

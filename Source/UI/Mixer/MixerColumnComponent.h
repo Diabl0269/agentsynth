@@ -2,6 +2,7 @@
 
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/PeakMeterLatch.h"
+#include "Mixer/StereoPanMode.h"
 #include "MixerColumnHeader.h"
 #include "MixerEqThumbnail.h"
 #include "MixerFader.h"
@@ -122,6 +123,10 @@ public:
     /** The pan keys' text for the pan knob's tooltip, e.g. "Option+Shift+Left / Option+Shift+Right"; empty names none.
      */
     void setPanShortcutText(const juce::String& keys);
+    /** Adds the Stereo pan mode items (ticked on the current mode) when this column is a Stereo strip; else nothing. */
+    void appendStereoPanModeItems(juce::PopupMenu& menu);
+    /** Sets the strip's synth::StereoPanMode as one undo step; false when unchanged, Mono, or unbound. */
+    bool setStereoPanMode(synth::StereoPanMode mode);
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -339,6 +344,8 @@ public:
     void setLift(float lift);
 
 private:
+    ChannelStripModule* stereoStrip() const;
+    void refreshPanTooltip();
     void rebindControls();
     void refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq);
     void layoutSections(const MixerSectionLayout::Geometry& geometry, juce::Rectangle<int> inner);

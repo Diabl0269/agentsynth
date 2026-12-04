@@ -4,7 +4,7 @@
 
 // MixerPanLaw.h (docs/mixer/mixer.md#pan-law): the mixer's pan law, chosen PER PROJECT,
 // for a MONO-shaped ChannelStripModule's own "pan" parameter and its sends' "sendNPan" parameters
-// only -- never a Stereo-shaped strip's balance control, and never any other
+// only -- never a Stereo-shaped strip's pan (that follows the strip's own StereoPanMode.h), and never any other
 // ModuleBase::panGains caller (a module card's own pan knob). Balance is ModuleBase::panGains
 // (unchanged); Compensated is ModuleBase::panGainsCompensated (new). Persisted in the project file
 // as a top-level "mixerPanLaw" string ("balance"/"compensated"); absent means Balance (an existing

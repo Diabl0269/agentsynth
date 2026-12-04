@@ -246,6 +246,7 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerColumnComponent.h
     Source/UI/Mixer/MixerColumnComponent.cpp
     Source/UI/Mixer/MixerColumnMidiLearn.cpp
+    Source/UI/Mixer/MixerColumnPanMode.cpp
     Source/UI/Mixer/MixerColumnAutomationMarker.cpp
     Source/UI/Mixer/MixerMasterColumnAutomationMarker.cpp
     Source/UI/Mixer/MixerDirectColumn.h

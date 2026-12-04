@@ -137,6 +137,7 @@ TEST(MixerPanLawTest, StereoStripStaysBalanceLawEvenWhenProjectIsCompensated) {
     transport.setMixerPanLawCompensatedForBlock(true);
 
     ChannelStripModule strip; // default shape is Stereo
+    strip.setStereoPanMode(synth::StereoPanMode::Balance);
     strip.setPlayHead(&transport);
     strip.prepareToPlay(kSampleRate, kBlockSize);
 

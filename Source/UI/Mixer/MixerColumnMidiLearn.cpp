@@ -128,6 +128,10 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
         return; // headless build: nothing is wired
     juce::PopupMenu menu;
     appendAutomateMenuItem(menu, param);
+    if (param.paramID == "pan" && stereoStrip() != nullptr) {
+        appendStereoPanModeItems(menu);
+        menu.addSeparator();
+    }
     if (!graphEditor_->onMidiLearnRequested) {
         if (menu.getNumItems() > 0)
             showContextMenuHook_(menu);

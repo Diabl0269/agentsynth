@@ -145,6 +145,7 @@ it are in [`../mixer/meters.md#test-coverage`](../mixer/meters.md#test-coverage)
 | Case | What it covers |
 |-------|-------|
 | `ChannelStripTest.*Pan*` / `Gain*` | balance-law pan (unity centre, mono feeds both legs, only the far leg attenuates); gain in dB with the -60 dB floor as true silence |
+| `StereoPanMode.*` | a Stereo strip's pan mode: Whole by default and when absent from saved state, centre bit-identical to Balance, hard left plays both legs on the left and mirrors hard right sample for sample, Balance still drops the other leg, a Mono strip ignores the mode, a mode change glides |
 | `ReservedChannelsAreClearedEveryBlock` | ch1..3 between the legs never leak |
 | `Bypass*` / `MuteClears` | bypass is dry (a bypassed mono strip still feeds both legs), mute clears — two branches |
 | `MeterReportsTheLastBlocksPostFaderPeakWithoutConsumingIt` | the meter is a plain per-block store, readable twice |

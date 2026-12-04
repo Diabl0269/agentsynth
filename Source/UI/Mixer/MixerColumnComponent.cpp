@@ -331,7 +331,7 @@ bool MixerColumnComponent::nudgePan(float delta) {
 
 void MixerColumnComponent::setPanShortcutText(const juce::String& keys) {
     panShortcutText_ = keys;
-    panSlider_->setTooltip(formatShortcutHint("Pan: drag to change (Shift for fine)", keys));
+    refreshPanTooltip();
 }
 
 void MixerColumnComponent::rebindControls() {
