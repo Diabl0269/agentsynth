@@ -5,7 +5,7 @@ type Mallet size 484x356
   child 3 drawableButton id="" at 410,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 458,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 5 drawableButton id="" at 386,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
-  child 6 combo id="" at 12,114 366x24 visible=1 title="Material" tip="Material" focusOrder=0 wantsFocus=1
+  child 6 combo id="Material" at 12,114 366x24 visible=1 title="Material" tip="Material" focusOrder=0 wantsFocus=1
   child 7 label id="" at 12,93 366x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 8 knob id="Tune" at 14,194 56x58 visible=1 title="Tune" tip="Tune" focusOrder=0 wantsFocus=1
   child 9 label id="" at 12,173 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

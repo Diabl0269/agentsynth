@@ -18,7 +18,6 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
-#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include <set>
 
 // Wires the third card-control claim: a plain press on the landing dot of a knob that has at least one
@@ -63,12 +62,9 @@ void ModuleComponent::syncModDotButtons() {
     std::set<int> live;
     std::vector<ModulationTarget> fresh;
     for (const auto& target : modulationTargetsForPass(fresh)) {
-        // The control the dot belongs to: the knob or fader, else (the Filter's and LFO's hidden Morph knobs) the
-        // map slider that stands in for it.
+        // The control the dot belongs to: the knob or fader.
         const int si = sliderIndexForModTarget(target);
         juce::Component* control = si >= 0 ? static_cast<juce::Component*>(sliders[si]) : nullptr;
-        if (control == nullptr && morphCard_ != nullptr)
-            control = morphCard_->stripControlFor(target.channelIndex);
         bool onPadKnob = false;
         if (control == nullptr) {
             control = padKnobForTarget(target).slider; // a pad cable's dot sits on the picked pad's knob only
@@ -207,7 +203,7 @@ namespace {
 constexpr const char* kStepInAction = "canvasEnterCard";
 } // namespace
 
-// The knob, fader or morph map slider `component` is (or, for a mod dot's Tab stop, belongs to), with the parameter
+// The knob or fader `component` is (or, for a mod dot's Tab stop, belongs to), with the parameter
 // it drives and the CV channel that modulates it (-1 when nothing can). Hosted and Drum Kit pad knobs have a channel
 // only once a cable claimed their slot.
 ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* component) {
@@ -215,11 +211,6 @@ ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* comp
         component = dot->getKnob();
     if (component == nullptr || !isParentOf(component))
         return {};
-    if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && morphCard_ != nullptr)
-        for (const auto& target : mb->getModulationTargets())
-            if (morphCard_->stripControlFor(target.channelIndex) == component)
-                return {component, const_cast<juce::RangedAudioParameter*>(mb->parameterForModTarget(target)),
-                        target.channelIndex};
     auto* slider = dynamic_cast<juce::Slider*>(component);
     if (slider == nullptr)
         return {};
@@ -273,13 +264,10 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
     menu.addItem(std::move(item));
 }
 
-// The control a parameter's menu stands for: its morph map slider while the map shows (the hidden Morph knobs), else
-// its knob or fader.
+// The control a parameter's menu stands for: its knob or fader.
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     const int channel = destChannelForBoundParam(param);
-    auto* control = channel >= 0 && morphCard_ != nullptr ? morphCard_->stripControlFor(channel) : nullptr;
-    if (control == nullptr)
-        control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
+    auto* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
     appendModulateItem(menu, ModControl{control, param, channel}, param->getName(100));
 }
 

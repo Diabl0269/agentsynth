@@ -478,11 +478,6 @@ std::optional<ModuleComponent::Port> ModuleComponent::getModTargetPortForPoint(j
         }
     }
 
-    // The Filter's morph map shows its Morph X / Y sliders in place of those knobs: a drop on one lands on it.
-    if (morphCard_ != nullptr)
-        if (const auto channel = morphCard_->channelAt(localPoint))
-            return Port{morphCard_->stripBoundsFor(*channel), *channel, /*isInput*/ true, /*isMidi*/ false};
-
     if (thresholdControl != nullptr && thresholdControl->getSlider() != nullptr &&
         thresholdControl->getBounds().contains(localPoint)) {
         for (const auto& t : targets) {
@@ -547,9 +542,6 @@ float ModuleComponent::knobLandingRadiusOffset() const {
 }
 
 std::optional<juce::Point<float>> ModuleComponent::getModTargetKnobAnchor(int destChannel) const {
-    if (morphCard_ != nullptr)
-        if (const auto anchor = morphCard_->anchorFor(destChannel))
-            return anchor;
     if (dynamic_cast<ModuleBase*>(module) == nullptr)
         return std::nullopt;
     std::vector<ModulationTarget> fresh;
@@ -589,8 +581,6 @@ bool ModuleComponent::setModDropTargetChannel(int channelIndex) {
     if (modDropTargetChannel == channelIndex)
         return false;
     modDropTargetChannel = channelIndex;
-    if (morphCard_ != nullptr)
-        morphCard_->setDropChannel(channelIndex);
     repaint();
     return true;
 }

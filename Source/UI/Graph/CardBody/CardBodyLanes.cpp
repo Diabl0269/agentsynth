@@ -106,6 +106,7 @@ struct LaneCell {
     int height = 0;
     bool small = false;
     bool pill = false;
+    bool under = false;   // placed under the lane's columns (CardBodyItem::underColumns)
     int sync = -1;        // the Sync button (an item index) at the end of this cell's caption, or -1
     int captionWidth = 0; // that caption's box, sized to its words
     int syncWidth = 0;    // and the button
@@ -199,13 +200,28 @@ int horizontalFaderInkOffset(const juce::Component& fader) {
 // and the live card agree.
 int captionWordsWidth(const CardBodyItem& item) { return Theme::uiTextWidth(item.captionText(), kCaptionFontHeight); }
 
-// `asSmall`: the cell is to stand in the Out lane, whose knobs are drawn small.
+// True when every member of `cell` is a small knob: a single one, or a swap group of them (Morph X, shown only in
+// Custom, in the Filter's small-knob Motion lane).
+bool cellIsSmall(const CardBodyPlan& plan, const Cell& cell) {
+    const auto members = cellMembers(plan, cell);
+    return !members.empty() && std::all_of(members.begin(), members.end(),
+                                           [&plan](int member) { return plan.items[(size_t)member].small; });
+}
+
+bool cellIsUnder(const CardBodyPlan& plan, const Cell& cell) {
+    const auto members = cellMembers(plan, cell);
+    return !members.empty() && std::all_of(members.begin(), members.end(),
+                                           [&plan](int member) { return plan.items[(size_t)member].underColumns; });
+}
+
+// `asSmall`: the cell is to stand in a lane whose knobs are drawn small (the Out lane, a small-knob lane).
 LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = false, bool notSmall = false) {
     LaneCell out;
     out.cell = cell;
     const auto* item = cell.item >= 0 ? &plan.items[(size_t)cell.item] : nullptr;
     out.pill = item != nullptr && item->pill && cell.group < 0;
-    out.small = !notSmall && (asSmall || (item != nullptr && item->small && cell.group < 0));
+    out.small = !notSmall && (asSmall || cellIsSmall(plan, cell));
+    out.under = cellIsUnder(plan, cell);
     out.height = laneCellHeight(cell.runKind);
     out.width = laneCellWidth(cell.runKind);
     if (out.small) {
@@ -242,6 +258,7 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = f
 struct Lane {
     int section = -1;
     bool out = false;
+    bool smallKnobs = false;
     std::vector<LaneCell> cells;
     bool titled = false;
     int titleWidth = 0;
@@ -269,10 +286,11 @@ void shapeGrid(LaneGrid& grid) {
     for (const auto& lane : grid.lanes) {
         LaneShape shape;
         shape.out = lane.out;
+        shape.fullBand = lane.smallKnobs;
         shape.titled = lane.titled;
         shape.titleWidth = lane.titleWidth;
         for (const auto& cell : lane.cells)
-            shape.cells.push_back({cell.width, cell.height, cell.small, cell.pill});
+            shape.cells.push_back({cell.width, cell.height, cell.small, cell.pill, cell.under});
         shapes.push_back(std::move(shape));
     }
     grid.shape = shapeLaneGrid(std::move(shapes));
@@ -313,12 +331,13 @@ LaneGrid laneGridFrom(const CardBodyPlan& plan, int first) {
     LaneGrid grid;
     for (int s = first; s < (int)plan.sections.size() && plan.sections[(size_t)s].lane; ++s) {
         const auto& section = plan.sections[(size_t)s];
-        // A lane a condition hides (the Filter's Morph lane outside Custom) takes no room; one fading out still does.
+        // A lane a condition hides (the LFO's Morph lane outside Custom) takes no room; one fading out still does.
         if (!section.visible && !section.holding)
             continue;
         Lane lane;
         lane.section = s;
         lane.out = section.outLane;
+        lane.smallKnobs = section.smallKnobs;
         for (const auto& cell : packedCellsOf(plan, s))
             lane.cells.push_back(laneCellOf(plan, cell));
         lane.titled = section.hasHeader();
@@ -672,10 +691,14 @@ CellAt findCell(const CardBodyPlan& plan, const LaneGrid& grid, const juce::Stri
     return {};
 }
 
-// True when the cell can stand in the Out lane: a single knob, drawn small, with no Sync button.
+// True when the cell can stand in a lane that draws its knobs small: a single knob with no Sync button.
 bool fitsOutLane(const LaneCell& cell) {
     return cell.cell.group < 0 && cell.cell.runKind == Kind::Knob && !cell.pill && cell.sync < 0;
 }
+
+// The Out lane and a small-knob lane draw their knobs small: a knob dropped in one is previewed at the size it lands
+// at.
+bool drawsSmall(const Lane& lane) { return lane.out || lane.smallKnobs; }
 
 } // namespace
 
@@ -706,12 +729,13 @@ LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedP
     if (from.lane < 0 || to < 0)
         return preview;
     auto cell = grid.lanes[(size_t)from.lane].cells[(size_t)from.index];
-    if (from.lane != to && grid.lanes[(size_t)to].out) {
-        if (!fitsOutLane(cell))
-            return preview;
+    const bool toSmall = drawsSmall(grid.lanes[(size_t)to]);
+    if (from.lane != to && grid.lanes[(size_t)to].out && !fitsOutLane(cell))
+        return preview;
+    if (from.lane != to && toSmall && fitsOutLane(cell)) {
         cell = laneCellOf(plan, cell.cell, true);
-    } else if (from.lane != to && grid.lanes[(size_t)from.lane].out) {
-        cell = laneCellOf(plan, cell.cell, false, true); // leaving the Out lane: drawn at its own kind's size again
+    } else if (from.lane != to && drawsSmall(grid.lanes[(size_t)from.lane]) && !toSmall) {
+        cell = laneCellOf(plan, cell.cell, false, true); // leaving a small lane: drawn at its own kind's size again
     }
     auto& source = grid.lanes[(size_t)from.lane].cells;
     source.erase(source.begin() + from.index);

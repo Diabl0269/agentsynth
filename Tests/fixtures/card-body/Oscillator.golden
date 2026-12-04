@@ -34,12 +34,12 @@ type Oscillator size 448x415
   child 32 label id="" at 236,285 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 33 knob id="Width" at 313,260 56x58 visible=1 title="Width" tip="Width (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 34 label id="" at 311,239 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 35 combo id="" at 0,0 0x0 visible=0 title="Glide Mode" tip="Glide Mode" focusOrder=0 wantsFocus=1
+  child 35 combo id="Glide Mode" at 0,0 0x0 visible=0 title="Glide Mode" tip="Glide Mode" focusOrder=0 wantsFocus=1
   child 36 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 37 combo id="" at 0,0 0x0 visible=0 title="Glide Curve" tip="Glide Curve" focusOrder=0 wantsFocus=1
+  child 37 combo id="Glide Curve" at 0,0 0x0 visible=0 title="Glide Curve" tip="Glide Curve" focusOrder=0 wantsFocus=1
   child 38 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 39 toggle id="Legato" at 0,0 0x0 visible=0 title="Legato" tip="Legato" focusOrder=0 wantsFocus=1
-  child 40 combo id="" at 0,0 0x0 visible=0 title="Rate" tip="Rate. Follow notes: the note's pitch. Fixed: the Fixed rate in Hz, whatever note plays." focusOrder=0 wantsFocus=1
+  child 40 combo id="Rate" at 0,0 0x0 visible=0 title="Rate" tip="Rate. Follow notes: the note's pitch. Fixed: the Fixed rate in Hz, whatever note plays." focusOrder=0 wantsFocus=1
   child 41 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 42 knob id="Fixed Rate" at 87,306 60x58 visible=0 title="Fixed Rate" tip="Fixed Rate" focusOrder=0 wantsFocus=1
   child 43 label id="" at 87,285 60x15 visible=0 title="" tip="Fixed Rate" focusOrder=0 wantsFocus=0

@@ -67,8 +67,6 @@ public:
     bool isSwappedOut(const juce::Component& widget) const;
     /** True for a More-row control that is still fading out after the row was folded: it no longer takes a cable. */
     bool isFoldingAway(const juce::Component& widget) const;
-    /** Hides (or restores) the section with this id regardless of its condition; unknown ids are ignored. */
-    void setSectionHidden(const juce::String& sectionId, bool hidden);
     /** Re-reads every condition now; on a change, re-lays out the card (and makes room if it grew). */
     void refreshConditions();
     /** The Macros card: puts each knob's own name on its caption and screen-reader title (a rename, an undo, a load).

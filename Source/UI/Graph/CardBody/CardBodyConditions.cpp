@@ -109,8 +109,7 @@ juce::String CardBodyPlan::disabledHint(int item, juce::AudioProcessor& module) 
 CardBodyPlan::ConditionChange CardBodyPlan::evaluateConditions(juce::AudioProcessor& module) {
     ConditionChange change;
     for (auto& section : sections) {
-        const bool visible = !section.codeHidden &&
-                             (!section.visibleWhen.has_value() || cardConditionHolds(*section.visibleWhen, module));
+        const bool visible = !section.visibleWhen.has_value() || cardConditionHolds(*section.visibleWhen, module);
         change.sections |= assign(section.visible, visible);
     }
     for (int i = 0; i < (int)items.size(); ++i) {
@@ -296,13 +295,22 @@ void CardBody::applyDimHints() {
     applyVisibility();
 }
 
+// A swap group whose members are all hidden (a lone `show` control off in this mode, the Filter's Morph knobs in LP24)
+// takes no cell, so its jack goes to the gutter like any hidden knob's; only a member beside a shown one keeps the
+// cell.
 bool CardBody::isSwappedOut(const juce::Component& widget) const {
+    const auto groupShows = [this](int group) {
+        for (int member : plan_.swapGroups[(size_t)group].members)
+            if (plan_.items[(size_t)member].shown)
+                return true;
+        return false;
+    };
     for (int i = 0; i < (int)plan_.items.size(); ++i) {
         const auto& item = plan_.items[(size_t)i];
         if (item.widget == &widget)
             // An arriving control the swap motion still holds hidden keeps its cell (and its CV jack on it) too:
             // its jack must not drop to the gutter, over the graph, for the length of the shrink.
-            return (item.swapGroup >= 0 && !item.shown && plan_.isOnCard(i)) ||
+            return (item.swapGroup >= 0 && !item.shown && groupShows(item.swapGroup) && plan_.isOnCard(i)) ||
                    (plan_.isInAltGroup(i) && !plan_.isOnCard(i)) || (plan_.isOnCard(i) && isHeldBySwap(widget));
     }
     return false;
@@ -330,17 +338,6 @@ void CardBody::parameterValueChanged(int, float) { triggerAsyncUpdate(); }
 void CardBody::parameterGestureChanged(int, bool) {}
 
 void CardBody::handleAsyncUpdate() { refreshConditions(); }
-
-// The card hides or restores a section by id (the Filter's morph knobs while its morph map stands in for them).
-// The section goes through the same fade as a condition flipping.
-void CardBody::setSectionHidden(const juce::String& sectionId, bool hidden) {
-    for (auto& section : plan_.sections)
-        if (section.id == sectionId && section.codeHidden != hidden) {
-            section.codeHidden = hidden;
-            refreshConditions();
-            return;
-        }
-}
 
 // A renamed Macros knob: the caption and the screen-reader title follow the module's name for it.
 void CardBody::refreshMacroNames() {

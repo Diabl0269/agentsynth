@@ -44,6 +44,7 @@ steps:
   - click: {id: morphDot0}
   - expect: {id: morphDot0, hasFocus: true, within_ms: 2000}
   - screenshot: {id: window, name: 1-first-dot-focused}
+  - wait: {settleMs: 600}                                     # two quick clicks on a dot are a double-click, which deletes it
   - click: {id: morphDot0}                                    # selects and focuses: white selection ring inside the orange focus ring
   - expect: {id: morphDot0, hasFocus: true, within_ms: 2000}
   - screenshot: {id: morphMap, name: ring-dot1-zoomed, scale: 8}
