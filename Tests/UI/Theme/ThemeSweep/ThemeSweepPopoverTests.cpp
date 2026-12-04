@@ -82,6 +82,16 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
               "EQBandTypeMenu", "ShapeStackPanel", "StepGridChordPicker", "StepGridRandomizePanel",
               "juce::ColourSelector", "DualIOPerModulePopupContent", "AccountFlowPanel", "MidiDestinationPicker"})
             list.push_back({name, {}, "needs a fixture the sweep does not build yet"});
+        // The shape window's variant: a Select row above the shapes, lit.
+        list.push_back({"DrawShapeFlyout",
+                        [] {
+                            auto flyout = std::make_unique<DrawShapeFlyout>(
+                                DrawShape::Sine, [](DrawShape shape) { return juce::String((int)shape + 2); },
+                                [](DrawShape) {});
+                            flyout->setSelectRow({"1", true, [] {}, {}});
+                            return flyout;
+                        },
+                        {}});
         return list;
     }();
     return surfaces;

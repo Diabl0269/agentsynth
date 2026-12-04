@@ -1,0 +1,26 @@
+# The shape window's Draw list in the warm theme: Select first and lit, the six pens below, each with its key.
+settings:
+  themeId: warm
+record: true
+save_project: fro2304 draw list warm
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 910, y: 526}                       # the Filter Type combo
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: Draw}
+  - wait: {settleMs: 800}
+  - expect: {id: shapeToolRowSelect, exists: true}
+  - mark: {check: 1, name: themes-warm}

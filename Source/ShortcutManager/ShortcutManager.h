@@ -17,7 +17,8 @@ enum class ShortcutCategory {
     EQ,
     TrackHeader,
     SamplerMap,
-    AIChat
+    AIChat,
+    ShapeEditor
 };
 
 // Broadcasts every binding change, so several surfaces can each react. onBindingsChanged has one slot,
@@ -89,6 +90,7 @@ public:
     void addTrackHeaderDefaultBindings();
     void addSamplerMapDefaultBindings();
     void addAIChatDefaultBindings();
+    void addShapeEditorDefaultBindings();
 
     /** How a binding reads on screen. On macOS each modifier is its Mac symbol (Command, Control, Option, Shift),
      *  never "Alt"; elsewhere it is Ctrl / Alt / Shift spelled out. */

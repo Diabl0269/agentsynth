@@ -35,6 +35,12 @@ const std::map<std::string, std::string>& registry() {
          "exempt: declares the notch painter ClipSizingButton and SnapModeButton share (the buttons are listed)"},
         {"Source/UI/Chrome/ToolbarButton/ToolbarMenuNotch.cpp",
          "exempt: the notch painter ClipSizingButton and SnapModeButton share (the buttons are listed)"},
+        {"Source/UI/ModuleViews/ShapeEditor/ShapeDrawPenButton.h",
+         "exempt: right-click and hold open the list through SideMenuGesture; no notch, a click opens it with no pen "
+         "on"},
+        {"Source/UI/ModuleViews/ShapeEditor/ShapeDrawPenButton.cpp",
+         "exempt: right-click and hold open the list through SideMenuGesture; no notch, a click opens it with no pen "
+         "on"},
         {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h", "adopted: the pen"},
         {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp", "adopted: the pen"},
         {"Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.cpp",

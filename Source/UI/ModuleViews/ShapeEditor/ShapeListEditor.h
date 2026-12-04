@@ -7,6 +7,7 @@
 #include "ShapeListAdapter.h"
 #include "ShapeMapController.h"
 #include "ShapeRingHelpers.h"
+#include "ShapeToolKeys.h"
 #include "ShapeWindowMap.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ActionTexts.h"
@@ -24,7 +25,9 @@
 
 namespace synth::ui {
 
+class DrawShapeFlyout;
 class PitchGridRows;
+class PopoverSlot;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
  *  curve editor for the selected shape and the buttons that act on it (Add shape, Duplicate, Delete, Rename,
@@ -37,7 +40,8 @@ class PitchGridRows;
  *  LFO, octaves for the Filter) and, for the Filter, a "Show spectrum" toggle that draws the live spectrum behind
  *  the curve. Both choices are remembered per kind of list in the adapter's settings.
  *
- *  Keyboard: Tab visits the map and its dots and cursor, the chips, the grid choice, the spectrum toggle, the curve
+ *  Keyboard: 1 picks the plain cursor and 2..7 the six Draw pens from anywhere in the window but a text field.
+ *  Tab visits the map and its dots and cursor, the chips, the grid choice, the spectrum toggle, the curve
  *  editor, the buttons, the per-note controls and Done, in that order. Escape closes the window (`onDone`, else the
  *  hosting window) from any of them. Ctrl+T inserts a point on the curve or a dot on the map; when it cannot, a line
  *  under the map says why for a few seconds and is announced to screen readers.
@@ -78,6 +82,9 @@ public:
     std::function<bool(const juce::KeyPress&)> onAppShortcut;
     /** The window's Snap key (the app's Snap binding), looked up through the anchor the window opened from. */
     WindowSnapKey& snapKey() noexcept { return snapKey_; }
+    /** Where the tool keys' bindings are read from (see ShapeToolKeys). */
+    void setToolKeysAnchor(juce::Component* anchor);
+    void setToolShortcutsForTest(const ShortcutManager* shortcuts);
     /** Names the Snap key in the Snap buttons' tooltips; again once the anchor is known. */
     void refreshSnapTooltips();
 
@@ -195,6 +202,8 @@ private:
     void writeShape(const juce::String& name, const LfoCustomWave& curve, bool replace);
     void openPickShapeMenu();
     void openDrawFlyout();
+    std::unique_ptr<DrawShapeFlyout> makeDrawFlyout();
+    bool pickToolFromKey(const juce::KeyPress& key);
     void restorePen();
     void restoreCycleWidth();
     void updatePenButton();
@@ -231,6 +240,9 @@ private:
     bool curveGestureOpen_ = false;
     std::optional<DrawShape> pen_;
     DrawShape lastPen_ = DrawShape::Free;
+    ShapeToolKeys toolKeys_;
+    juce::Component::SafePointer<juce::Component> drawFlyout_;
+    std::unique_ptr<PopoverSlot> drawFlyoutSlot_;
 
     ShapeWindowMap map_;
     ShapeMapController controller_;

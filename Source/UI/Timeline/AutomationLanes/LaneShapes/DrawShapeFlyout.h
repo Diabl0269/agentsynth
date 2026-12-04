@@ -10,7 +10,8 @@
 
 namespace synth::ui {
 
-// The pen's shape flyout: a vertical list of the six Draw shapes (icon, name, shortcut hint) in a juce::CallOutBox
+// The pen's shape flyout: a vertical list of the six Draw shapes (icon, name, shortcut hint; optionally a Select row
+// above them, see setSelectRow) in a juce::CallOutBox
 // under the Draw button, on an opaque themed panel (the window colour and the theme's border). The current shape's row
 // is lit. Click, Enter or Space picks a row; Up/Down (wrapping), Home/End move; Escape closes (the box that hosts it,
 // see launchPopover). A shape's own chord (Shift+<n>, or its rebinding) picks it; any other Shift+digit closes the
@@ -29,6 +30,22 @@ public:
     /** Which shape a key chord picks (the panel's own shape-key bindings), or none. Optional. */
     using ShapeForKeyFn = std::function<std::optional<DrawShape>(const juce::KeyPress&)>;
     void setShapeForKey(ShapeForKeyFn fn) { shapeForKey_ = std::move(fn); }
+
+    /** An optional "Select" (plain cursor) row above the shapes, for a host whose pen can be put down from the list.
+     *  `current` lights it instead of a shape row; keyboard focus still starts on the shape given as current. */
+    struct SelectRow {
+        juce::String hint;
+        bool current = false;
+        std::function<void()> onPick;
+        std::function<bool(const juce::KeyPress&)> matches; ///< the key chord that picks Select; may be empty
+    };
+    /** Call once, before the flyout is shown: it grows by one row. */
+    void setSelectRow(SelectRow row);
+    /** Closes the flyout, then reports Select. Does nothing without a Select row. */
+    void pickSelect();
+    /** The Select row, or null without one. */
+    juce::Component* getSelectRow() const noexcept;
+    bool isSelectRowFocused() const noexcept { return selectFocused_; }
 
     /** Picks `shape`: closes the flyout, then reports it. */
     void pick(DrawShape shape);
@@ -49,12 +66,19 @@ public:
 private:
     class Row;
     void moveFocus(int index);
+    int numRows() const noexcept;
+    int focusedIndex() const noexcept;
+    Row* rowAt(int index) const noexcept;
+    void pickFocused();
 
     DrawShape current_;
     DrawShape focused_;
     std::function<void(DrawShape)> onPick_;
     ShapeForKeyFn shapeForKey_;
     std::array<std::unique_ptr<Row>, kAllDrawShapes.size()> rows_;
+    SelectRow select_;
+    std::unique_ptr<Row> selectRow_;
+    bool selectFocused_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrawShapeFlyout)
 };

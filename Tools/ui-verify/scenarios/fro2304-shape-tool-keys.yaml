@@ -1,0 +1,66 @@
+# Feature: the shape window's Draw list has a Select (arrow) row first, and the digits 1 to 7 pick Select, Free, Line,
+# Sine, Triangle, Saw and Square. The pointer over the curve follows, and the timeline's tool never changes.
+#
+# What a user does: opens a Filter's Edit shapes, opens the Draw list (Select is first, lit, each row names its key),
+# presses Escape, presses 4 (Sine) and then 1 (Select) with the pointer on the curve, right-clicks Draw with a pen on and
+# picks Select from the list, then closes the window: the timeline still has its Select tool.
+record: true
+motion: true
+save_project: FRO2304 shape tool keys
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 910, y: 526}                       # the Filter Type combo
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - glide: {name: list-opens, do: {click: {id: Draw}}}
+  - wait: {settleMs: 600}
+  - expect: {id: shapeToolRowSelect, exists: true}
+  - mark: {check: 1, name: flyout-select-first}
+  - key: {keys: escape, target: shapeToolRowSelect}
+  - wait: {settleMs: 600}
+  - hover: {id: Shape curve, x: 150, y: 100}
+  - expect: {id: "Shape curve > curveEditorCursor", cursor: arrow, drawPen: ""}
+  - slow_motion: {factor: 3}
+  - glide: {name: digit-sine, frames: 20, do: {key: {keys: "4", target: Shape curve}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: "Shape curve > curveEditorCursor", cursor: "tool:sine", drawPen: Sine}
+  - mark: {check: 2, name: digit-picks-sine}
+  - key: {keys: "7", target: Shape curve}
+  - expect: {id: "Shape curve > curveEditorCursor", cursor: "tool:square", drawPen: Square}
+  - slow_motion: {factor: 3}
+  - glide: {name: digit-select, frames: 20, do: {key: {keys: "1", target: Shape curve}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: "Shape curve > curveEditorCursor", cursor: arrow, drawPen: ""}
+  - mark: {check: 3, name: select-brings-arrow}
+  - key: {keys: "2", target: Shape curve}
+  - expect: {id: "Shape curve > curveEditorCursor", cursor: tool, drawPen: Free}
+  - wait: {settleMs: 300}
+  - click: {id: Draw, button: right}                            # a pen is on: right-click opens the list
+  - wait: {settleMs: 600}
+  - expect: {id: shapeToolRowSelect, exists: true}
+  - mark: {check: 4, name: right-click-list}
+  - click: {id: shapeToolRowSelect}
+  - wait: {settleMs: 600}
+  - expect: {id: "Shape curve > curveEditorCursor", cursor: arrow, drawPen: ""}
+  - key: {keys: "3", target: Shape curve}                       # in the timeline 3 is Split
+  - expect: {id: "Shape curve > curveEditorCursor", drawPen: Line}
+  - key: {keys: escape, target: Shape curve}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineToolSelect, toggleState: true}
+  - expect: {id: timelineToolSplit, toggleState: false}
