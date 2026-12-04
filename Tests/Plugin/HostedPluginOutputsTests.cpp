@@ -7,6 +7,7 @@
 
 #include "../StubPluginInstance.h"
 #include "../TestWait.h"
+#include "../UI/Graph/CardWidgets/SegmentLabelCheck.h"
 #include "../UI/Layout/MainPopoverKeys.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -25,6 +26,11 @@
 using synth::HostedPluginBackend;
 using synth::HostedPluginModule;
 using synth::test::StubHostedParameter;
+
+// Declared here, not included: BuiltInThemes.h is at the header-reach cap.
+namespace synth::theme {
+std::vector<Theme> builtInThemes();
+}
 
 namespace {
 
@@ -765,4 +771,24 @@ TEST(HostedPluginOutputsPanelTest, ASixteenRowPanelOpenedByAClickAtTheTopOfTheCa
     EXPECT_EQ(panel->getNumRowsForTest(), 16);
     EXPECT_TRUE(rig.editor.getLocalBounds().contains(rig.capture.box()->getBounds()))
         << "the tall panel is clipped by the top of the screen";
+}
+
+TEST(HostedPluginOutputsPanelTest, TheJoinedSwitchesShowTheirWordsInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel lookAndFeel;
+        lookAndFeel.applyTheme(theme);
+        CardRig rig([] {
+            return std::make_unique<FakeMultiOut>(
+                0, std::vector<OutBus>{{"Main", 2, true}, {"Aux 1", 2, true}, {"Aux 2", 2, false}});
+        });
+        auto* panel = rig.openPanel();
+        ASSERT_NE(panel, nullptr);
+        panel->setLookAndFeel(&lookAndFeel);
+        const auto switches = segment_label::switchesUnder(*panel);
+        EXPECT_FALSE(switches.empty());
+        for (auto* strip : switches)
+            segment_label::expectLabels(*strip);
+        panel->setLookAndFeel(nullptr);
+    }
 }
