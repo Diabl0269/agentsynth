@@ -18,11 +18,14 @@ steps:
   - expect: {id: "Disconnect all connections", within_ms: 3000}
   - click: {id: "Disconnect all connections"}
   - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - wait: {settleMs: 1000}
+  - expect: {id: statusBar, voices: 0}                          # it stays at 0, not a gap between notes
   - wait: {settleMs: 600}
   - mark: {check: 1, name: disconnected-zero-voices}
   - key: {keys: escape}
   - wait: {}
   - key: {keys: cmd+z}
   - expect: {id: statusBar, voices: 1, within_ms: 8000}
-  - wait: {settleMs: 600}
+  - wait: {settleMs: 1000}
+  - expect: {id: statusBar, voices: 1}
   - mark: {check: 1, name: reconnected-one-voice}
