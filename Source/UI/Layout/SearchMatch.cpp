@@ -85,13 +85,19 @@ juce::AttributedString fittedRuns(const juce::String& text, const std::vector<Se
     if (runsWidth(as) <= maxWidth)
         return as;
     const auto ellipsis = juce::String::charToString((juce::juce_wchar)0x2026);
-    for (int length = text.length() - 1; length >= 0; --length) {
-        as = highlightedRuns(text, spans, length, font, normal, highlightText);
-        as.append(ellipsis, font, normal);
-        if (runsWidth(as) <= maxWidth)
-            break;
+    const auto cut = [&](int length) {
+        auto runs = highlightedRuns(text, spans, length, font, normal, highlightText);
+        runs.append(ellipsis, font, normal);
+        return runs;
+    };
+    // Width only grows with the prefix, so binary search: this runs for every cut-off row on every paint.
+    int fits = 0;
+    int tooLong = text.length();
+    while (tooLong - fits > 1) {
+        const int mid = (fits + tooLong) / 2;
+        (runsWidth(cut(mid)) <= maxWidth ? fits : tooLong) = mid;
     }
-    return as;
+    return cut(fits);
 }
 
 } // namespace
