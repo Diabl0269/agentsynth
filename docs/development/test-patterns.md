@@ -166,6 +166,9 @@ re-hardcoded copy (FRO58 replaced seven byte-identical private copies with that 
   PNG-snapshot test's Mixer-tab switch cannot leak into a later test's "Timeline is the default"
   assumption.
 
+The Mixer's section hide flags have a leak check in `Tests/TestMain.cpp`
+(`MixerSectionSettingsLeakCheck`): a test that changes one without restoring it fails the run.
+
 These guards are about tests inside ONE run. Across runs there is nothing to share:
 `Tests/TestMain.cpp` gives every run a private settings folder (`AGENTSYNTH_SETTINGS_DIR` when set,
 otherwise a fresh `agentsynth-tests-settings-<uuid>` temp folder deleted when the run ends), so no run
