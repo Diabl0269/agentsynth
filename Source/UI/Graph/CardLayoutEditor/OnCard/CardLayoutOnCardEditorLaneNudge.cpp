@@ -195,13 +195,9 @@ void CardLayoutOnCardEditor::fadeLaneMarks(float target) {
     }
     laneBadge_.setVisible(true);
     laneBadge_.setAlpha(marksFrom_);
-    const auto start = juce::Time::getMillisecondCounterHiRes();
-    marksPump_.run(
+    marksPump_.runElapsed(
         kMarksFadeMs,
-        [this, start] {
-            applyMarksFadeFrame(
-                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kMarksFadeMs));
-        },
+        [this](double elapsed) { applyMarksFadeFrame((float)juce::jlimit(0.0, 1.0, elapsed / kMarksFadeMs)); },
         [this] { applyMarksFade(marksTarget_); });
 }
 

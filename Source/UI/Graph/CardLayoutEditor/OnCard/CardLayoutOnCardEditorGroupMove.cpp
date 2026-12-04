@@ -375,11 +375,15 @@ void CardLayoutOnCardEditor::rememberGroupShapes() {
         for (const auto& view : collectViews(*card_, i))
             groupShapes_[kViewKey + juce::String((int)view.view)] = view.rect;
     }
+    if (isLaneCard())
+        readLaneShapes(groupShapes_);
 }
 
 // ---- Moving what is drawn ----------------------------------------------------------------------------------
 
 bool CardLayoutOnCardEditor::hasMoveTarget(const juce::String& key) const {
+    if (isLaneKey(key))
+        return laneComponentOf(key) != nullptr;
     if (key.startsWith(kGroupKey))
         return planSectionOfGroup(key.substring(kGroupKey.length())) >= 0;
     if (key.startsWith(kViewKey))
@@ -395,7 +399,9 @@ void CardLayoutOnCardEditor::moveKeyTo(const juce::String& key, juce::Rectangle<
     const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
     if (body == nullptr)
         return;
-    if (key.startsWith(kGroupKey)) {
+    if (isLaneKey(key)) {
+        moveLaneKeyTo(key, rect);
+    } else if (key.startsWith(kGroupKey)) {
         const auto id = key.substring(kGroupKey.length());
         const int section = planSectionOfGroup(id);
         if (section < 0)
@@ -411,8 +417,11 @@ void CardLayoutOnCardEditor::moveKeyTo(const juce::String& key, juce::Rectangle<
             groupShapes_[key] = rect;
         }
     } else if (key.startsWith(kItemKey) || key == kMoreKey) {
-        if (auto* component = chromeComponentOf(key))
+        if (auto* component = chromeComponentOf(key)) {
             component->setBounds(rect);
+            if (groupShapes_.count(key) != 0)
+                groupShapes_[key] = rect;
+        }
     } else if (const int cell = indexOfCell(key); cell >= 0) {
         moveCellTo(cell, rect);
     }
@@ -436,6 +445,8 @@ void CardLayoutOnCardEditor::readKeyBaseline() {
     }
     for (const auto& [key, component, section] : chromeOf())
         drag_.keyBaseline[key] = component->getBounds();
+    if (isLaneCard())
+        readLaneShapes(drag_.keyBaseline);
     drag_.keyShown = drag_.keyBaseline;
 }
 
@@ -509,6 +520,8 @@ juce::Rectangle<int> CardLayoutOnCardEditor::keyRectOf(const juce::String& key) 
     const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
     if (body == nullptr)
         return {};
+    if (isLaneKey(key))
+        return laneKeyRect(key);
     if (key.startsWith(kGroupKey)) {
         const int section = planSectionOfGroup(key.substring(kGroupKey.length()));
         const auto* header = section >= 0 ? body->getPlan().sections[(size_t)section].header : nullptr;

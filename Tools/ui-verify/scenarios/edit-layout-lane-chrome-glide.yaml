@@ -1,0 +1,50 @@
+# In Edit Layout a lane card's titles, dividers, rules and edge glide with its controls, in both directions. Dragging
+# the Delay's Feedback into the Time lane widens the card as it is held; the drop, Cmd+Z, Shift+Cmd+Z, Alt+Right and
+# Alt+Left glide the same way. Slowed twice so the 160 ms glide has frames. Check 1.
+#
+# What a user does: opens a project with a Delay, right-clicks its title, picks Edit Layout..., drags Feedback into
+# the Time column, lets go, presses Cmd+Z, Shift+Cmd+Z, then Alt+Right and Alt+Left with Feedback focused.
+record: true
+motion: true
+# The runner's own undo and redo would undo the steps this scenario films; it drives them itself.
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: FRO2584 lane glide
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mark: {check: 1, name: lane-rest}
+  - slow_motion: {factor: 2}
+  - mouseDown: {id: "layoutOutline:feedback"}
+  - glide: {name: lane-hover-widens, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - mark: {check: 1, name: lane-hover, before_s: 4}
+  - mouseUp: {id: "layoutOutline:time", instant: "the drop lands where the hover drew it; the hide tray fades"}
+  - wait: {settleMs: 1500}
+  - hover: {id: window, x: 400, y: 700}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: lane-dropped}
+  - glide: {name: lane-undo, frames: 30, do: {key: {keys: "cmd+z"}}}
+  - mark: {check: 1, name: lane-undone, before_s: 4}
+  - glide: {name: lane-redo, frames: 30, do: {key: {keys: "cmd+shift+z"}}}
+  - mark: {check: 1, name: lane-redone, before_s: 4}
+  - click: {id: "layoutOutline:feedback", instant: "a click focuses the control so the lane keys act on it"}
+  - wait: {settleMs: 900}
+  - glide: {name: lane-alt-right, frames: 30, do: {key: {keys: "alt+right"}}}
+  - mark: {check: 1, name: lane-alt-right-landed, before_s: 4}
+  - glide: {name: lane-alt-left, frames: 30, do: {key: {keys: "alt+left"}}}
+  - mark: {check: 1, name: lane-alt-left-landed, before_s: 4}

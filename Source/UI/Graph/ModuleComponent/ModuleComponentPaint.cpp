@@ -852,6 +852,13 @@ void ModuleComponent::resized() {
                       {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()},
                       scopeToggle.get());
 
+    // Edit Layout is drawing the card at another size on its way to the laid-out one: the body stays where its glide
+    // puts it (setLayoutHeld).
+    if (layoutHeld_) {
+        syncModDotButtons();
+        return;
+    }
+
     if (getType(module) == ModuleType::ParametricEQ) {
         layoutParametricEQ();
         return;
