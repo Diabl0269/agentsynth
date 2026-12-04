@@ -264,13 +264,10 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
     menu.addItem(std::move(item));
 }
 
-// The control a parameter's menu stands for: its morph map slider while the map shows (the hidden Morph knobs), else
-// its knob or fader.
+// The control a parameter's menu stands for: its knob or fader.
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     const int channel = destChannelForBoundParam(param);
-    auto* control = channel >= 0 && morphCard_ != nullptr ? morphCard_->stripControlFor(channel) : nullptr;
-    if (control == nullptr)
-        control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
+    auto* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
     appendModulateItem(menu, ModControl{control, param, channel}, param->getName(100));
 }
 
