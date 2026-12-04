@@ -9,6 +9,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
@@ -82,7 +83,8 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
 
     curve_.setTitle("Shape curve");
     curve_.setDescription("Frequency response of the selected shape; drag points to reshape it");
-    curve_.setTooltip("Shape curve: Left/Right pick a point, Alt+arrows move it, double-click adds or removes");
+    curve_.setTooltip("Shape curve: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
+                      ": finely)");
     curve_.setVisibleRangeOverride(1.0);
     curve_.setZeroSegmentPx(0.0f);
     curve_.setTimeLabelFormatter([](double) { return juce::String(); });

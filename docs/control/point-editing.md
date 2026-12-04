@@ -55,6 +55,12 @@ The shared test of the map is one typed suite run against both editors through a
 select (plain, additive, bare click, marquee painted, move after it) runs on both editors, so a gesture added to one
 editor and not the other fails there.
 
+**Every point editor's tooltip shows the fine move**, built by `fineChordLabel()` in `PointEditorKeys.h` (the Mac's
+modifier glyphs, words elsewhere; `moveChordLabel()` beside it spells Alt+arrows the same way). The chord is fixed, so
+the label is too. A tip that a host sets over a curve editor's own (the shape window, the Filter card's curve) includes
+it as well (while a Draw pen is on, the tip describes the pen instead). `PointEditorTooltipTests.cpp` walks the rows of the behaviour matrix below and fails one whose tooltip
+lacks it; the morph map, which has no fine move, is exempt.
+
 ## The shared model
 
 Both editors run on one pure model in `Source/UI/Layout/PointEditing/` (no components, no doc), so a fix or a new key
@@ -144,7 +150,8 @@ spot at the start of the stroke, the other pens the pen icon; the same cursor as
    `isInsertPointKey` keeps the Mac and
    non-Mac Control rules in one place).
 3. One press is one undo step; open no gesture for a press that changes nothing.
-4. Make it a Tab stop with `paintFocusRing` (around the cursor dot where it is drawn), a `setTitle` name, a tooltip and a screen-reader description that list the
+4. Make it a Tab stop with `paintFocusRing` (around the cursor dot where it is drawn), a `setTitle` name, a tooltip (with
+   `fineChordLabel()`) and a screen-reader description that list the
    keys ([`development/accessibility.md`](../development/accessibility.md)), and read the cursor dot aloud.
 5. Run on the shared model (selection, group move, clipboard) with its own `PointSelectionRules`, add the editor to
    the tables above, an adapter to the shared suite's `PointEditorTypes` and an entry to `pointSurfaces()` in
