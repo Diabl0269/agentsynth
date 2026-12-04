@@ -1,0 +1,41 @@
+# A local model's kick plan did not play: four 1-beat clips, each with one kick at pitch 0, which no drum plays.
+# The app now moves the notes to the kick (36) and joins the clips into one bar. The answer below is a real one
+# (gemma4:e4b-mlx, "add a four-on-the-floor kick on a new track").
+#
+# What a user does: opens the AI panel, gets that answer, presses Apply, opens the clip in the drum machine and
+# presses Play clip.
+# Proof marks: check 1, the one-bar clip with its four kicks while it loops.
+record: true
+motion: true
+pop_check: {off: "the card and the editor are existing UI; the proof is the notes in the clip"}
+save_project: fro2603 joined kick clip
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiAnswer: {text: '{"nodes":[],"connections":[],"mode":"merge","timelineOps":[{"op":"addInstrumentTrack","name":"Kick","instrument":"Drum Kit","instrumentId":1,"inserts":[],"instrumentParams":{},"envelope":{}},{"op":"placeClips","track":"Kick","clips":[{"startBeat":0,"lengthBeats":1,"notes":[{"startBeat":0,"lengthBeats":1,"pitch":0,"velocity":120}]},{"startBeat":1,"lengthBeats":1,"notes":[{"startBeat":1,"lengthBeats":1,"pitch":0,"velocity":120}]},{"startBeat":2,"lengthBeats":1,"notes":[{"startBeat":2,"lengthBeats":1,"pitch":0,"velocity":120}]},{"startBeat":3,"lengthBeats":1,"notes":[{"startBeat":3,"lengthBeats":1,"pitch":0,"velocity":120}]}]}]}', tookMs: 9000}
+  - wait: {}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 1-plan-card}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 2-applied}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - getState: {id: timelineClipPitches}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12", hitCount: 4}
+  - screenshot: {name: 3-drum-machine}
+  - click: {id: drumPlayClip}
+  - expect: {id: drumPlayClip, contains: {text: Stop clip}, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: kick-clip}
+  - key: {keys: cmd+2}                                          # the mixer: the looping kick moves the Master meter
+  - wait: {}
+  - expect: {id: masterMeterReadout, above: {peakDb: -59}, within_ms: 8000}
+  - screenshot: {name: 4-mixer-meter}
+  - expect: {id: timelineClipPitches, clipPitches: ":36,36,36,36", clipLengths: ":4.000"}

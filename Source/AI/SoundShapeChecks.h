@@ -45,9 +45,21 @@ juce::var repairSequencerWiring(const juce::var& response, juce::StringArray& no
  * plain-words line per track fixed is appended to `notes`; a response that doubles no part comes back unchanged. */
 juce::var dropDoubledClipNotes(const juce::var& response, juce::StringArray& notes, int existingTrackCount = 0);
 
+/** Makes short patterns play, on a response with any "song" already expanded: a pitch no drum plays on an added Drum
+ * Kit track moves to the drum named by the track or `request` (else the kick), and back-to-back sub-bar clips of one
+ * placeClips are joined. Returns a copy with one plain-words `notes` line per repair, or `response` unchanged. */
+juce::var repairNotePatterns(const juce::var& response, const juce::String& request, juce::StringArray& notes,
+                             int existingTrackCount = 0);
+
 /** When `request` asks for accents (accent, accented, accents, punchy, groove), every Sequencer or Poly Sequencer in
  * `response` that carries step `state` must have step velocities spanning at least 20. Fails with a plain-words
  * reason (the plan note) when one is flatter; passes when accents were not asked for or the spread is there. */
 ShapeCheck checkAccents(const juce::var& response, const juce::String& request);
+
+/** Whether a drum or bass pattern would play: the response adds at least one track, and each added track gets clip
+ * notes in clips of at least one bar (4 beats) each, at least 4 notes in all, and only kit pitches on a Drum Kit
+ * track. With `fourOnTheFloor`, a Drum Kit clip must also have a kick on beats 0, 1, 2 and 3. Pass the response with
+ * any "song" already expanded. */
+ShapeCheck checkPattern(const juce::var& response, bool fourOnTheFloor = false);
 
 } // namespace synth::soundshape

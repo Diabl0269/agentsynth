@@ -321,7 +321,9 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
         out.notes.push_back({PlanNote::Kind::Repaired, {}, line});
     juce::StringArray doubled;
     const juce::var rewired = soundshape::repairSequencerWiring(named, doubled);
-    const juce::var root = soundshape::dropDoubledClipNotes(rewired, doubled, existingTrackCount);
+    const juce::var deduped = soundshape::dropDoubledClipNotes(rewired, doubled, existingTrackCount);
+    // Then notes that would not play: a pitch no drum has, a pattern cut into one clip per beat.
+    const juce::var root = soundshape::repairNotePatterns(deduped, request, doubled, existingTrackCount);
     for (const auto& line : doubled)
         out.notes.push_back({PlanNote::Kind::Repaired, {}, line});
     if (const auto accents = soundshape::checkAccents(expanded, request); !accents.pass)
