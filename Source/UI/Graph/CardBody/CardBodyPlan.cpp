@@ -230,7 +230,8 @@ struct SectionPlacer {
             applyFooterKind(planned);
         else if ((section.row || section.lane || section.mode) && planned.kind == CardBodyItem::Kind::Toggle)
             planned.pill = true;
-        planned.small = section.outLane && planned.kind == CardBodyItem::Kind::Knob;
+        planned.small = (section.outLane || section.smallKnobs) && planned.kind == CardBodyItem::Kind::Knob;
+        planned.underColumns = section.lane && !section.outLane && source.underColumns;
         section.items.push_back(index);
         if (!source.when.has_value() || source.when->effect != CardConditionEffect::Show) {
             openGroupParam.clear();
@@ -509,6 +510,7 @@ void placeFromLayout(juce::AudioProcessor& module, const CardLayout& layout, Car
         section.row = source->presentation == CardPresentation::Row && !section.footer;
         section.lane = source->presentation == CardPresentation::Lane && !section.footer;
         section.outLane = section.lane && source->id == CardSection::kOutLaneId;
+        section.smallKnobs = section.lane && !section.outLane && source->smallKnobs;
         section.mode =
             hasLanes && source->id == CardSection::kModeRowId && source->presentation == CardPresentation::Grid;
         plan.sections.push_back(std::move(section));

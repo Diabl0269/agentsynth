@@ -147,10 +147,16 @@ bool isBlock(const juce::Component& c, const std::set<const juce::Component*>& p
     return !isBodyControl(c, parts) && !hasOwnSpacing(c);
 }
 
-// The stacked blocks of a Custom card: the button rows (Edit shapes and Pick shape; Grid, Shapes and Tools), the
-// curve editors, the morph map and the response view.
+// The stacked blocks of a Custom card: the button rows (Edit shapes and Pick shape; Grid, Shapes and Tools), the row of
+// the Show Morph Map and Show Curve pills, the curve editors, the morph map and the response view.
+bool isMorphPill(const juce::Component& c) {
+    const auto* toggle = dynamic_cast<const juce::ToggleButton*>(&c);
+    return toggle != nullptr &&
+           (toggle->getButtonText() == "Show Morph Map" || toggle->getButtonText() == "Show Curve");
+}
+
 bool isStackedBlock(const juce::Component& c, const std::set<const juce::Component*>& parts) {
-    if (dynamic_cast<const juce::TextButton*>(&c) != nullptr ||
+    if (dynamic_cast<const juce::TextButton*>(&c) != nullptr || isMorphPill(c) ||
         dynamic_cast<const synth::ui::CurveEditorComponent*>(&c) || dynamic_cast<const synth::ui::MorphMap*>(&c) ||
         dynamic_cast<const FrequencyResponseComponent*>(&c))
         return true;

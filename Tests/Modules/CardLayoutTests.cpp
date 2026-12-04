@@ -618,6 +618,8 @@ TEST(CardLayoutV2Test, UsesV2FeaturesNamesEachFeature) {
     EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).at = juce::Point<int>(0, 0); }).usesV2Features());
     EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).range = juce::Range<double>(0.0, 1.0); }).usesV2Features());
     EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).nudge = juce::Point<int>(0, 0); }).usesV2Features());
+    EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).underColumns = true; }).usesV2Features());
+    EXPECT_TRUE(with([](CardLayout& l) { l.sections[0].smallKnobs = true; }).usesV2Features());
 }
 
 TEST(CardLayoutV2Test, AViewsPositionRoundTripsAsBothOrNeitherAndFlowsWithout) {
@@ -688,6 +690,29 @@ TEST(CardLayoutV2Test, ANudgeRoundTripsAsAPairCountsInEqualityAndIsRefusedOutOfR
     for (const char* bad : {R"(,"nudge":[33,0])", R"(,"nudge":[0,-33])", R"(,"nudge":[1])", R"(,"nudge":[1,2,3])",
                             R"(,"nudge":[1.5,0])", R"(,"nudge":"a")", R"(,"nudge":["a","b"])", R"(,"nudge":{"x":1})"})
         EXPECT_EQ(item(bad).status, CardLayout::ParseStatus::Malformed) << bad;
+}
+
+TEST(CardLayoutV2Test, TheLaneOptionsRoundTripAreWrittenOnlyWhenOnAndMustBeBools) {
+    const auto layout = [](const juce::String& section, const juce::String& item) {
+        return CardLayout::fromVar(juce::JSON::parse(R"({"version":2,"sections":[{"id":"s","presentation":"lane")" +
+                                                     section + R"(,"items":[{"paramId":"a")" + item + "}]}]}"));
+    };
+    const auto on = layout(R"(,"smallKnobs":true)", R"(,"underColumns":true)");
+    ASSERT_EQ(on.status, CardLayout::ParseStatus::Ok);
+    EXPECT_TRUE(on.layout.sections[0].smallKnobs);
+    EXPECT_TRUE(std::get<CardParamItem>(on.layout.sections[0].items[0]).underColumns);
+    EXPECT_NE(on.layout, layout("", "").layout);
+    EXPECT_EQ(CardLayout::fromVar(on.layout.toVar()).layout, on.layout);
+
+    const auto off = layout(R"(,"smallKnobs":false)", R"(,"underColumns":false)");
+    ASSERT_EQ(off.status, CardLayout::ParseStatus::Ok);
+    EXPECT_EQ(off.layout, layout("", "").layout) << "false is the same as absent";
+    const auto text = juce::JSON::toString(off.layout.toVar());
+    EXPECT_FALSE(text.contains("smallKnobs"));
+    EXPECT_FALSE(text.contains("underColumns"));
+
+    EXPECT_EQ(layout(R"(,"smallKnobs":1)", "").status, CardLayout::ParseStatus::Malformed);
+    EXPECT_EQ(layout("", R"(,"underColumns":"yes")").status, CardLayout::ParseStatus::Malformed);
 }
 
 TEST(CardLayoutTest, EveryUntitledSectionHasADisplayNameFromItsId) {

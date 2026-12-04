@@ -133,8 +133,9 @@ CardLayout malletLayout() {
 }
 
 // The Custom wave's morph cursor: Morph X and Y show only while the shape is Custom (the Custom lane, between the
-// roles and Out), so every other shape keeps the old card. Where the shapes' map and its Edit shapes button sit is
-// decided separately.
+// roles and Out), so every other shape keeps the old card. They show whether or not the morph map does: the map's
+// sliders move the same parameters but never stand in for the knobs, so the cables and mod dots stay on them. The map,
+// its Edit shapes button and its pill are card chrome under the curve editor (MorphShapesCard).
 CardSection morphLane() {
     auto morph = lane("custom", "Morph", {param("morphX"), param("morphY")});
     morph.visibleWhen = CardCondition{"shape", {"Custom"}, CardConditionEffect::Show};

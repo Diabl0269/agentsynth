@@ -95,10 +95,6 @@ void MorphMap::paintStrips(juce::Graphics& g) const {
                                : juce::Point<float>(strip.getCentreX(), strip.getY() + strip.getHeight() * value);
         g.setColour(colors.textPrimary);
         g.fillEllipse(thumb.x - 5.0f, thumb.y - 5.0f, 10.0f, 10.0f);
-        if (dropAxis_ == axis) {
-            g.setColour(colors.modWire);
-            g.drawRoundedRectangle(strip.expanded(2.0f), 4.0f, 2.0f);
-        }
         paintStripModulation(g, axis);
     }
 }

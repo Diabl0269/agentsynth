@@ -364,6 +364,7 @@ void CardBody::createChoice(CardBodyItem& item, juce::AudioParameterChoice& para
     else
         combo = new juce::ComboBox();
     widgets_.add(combo);
+    combo->setComponentID(param.getName(100)); // test mode finds a choice by its name, like a knob
     card_.comboBoxes.add(combo);
     if (auto* noteLength = dynamic_cast<synth::ui::NoteLengthBox*>(combo)) {
         noteLength->setChoices(param.choices);

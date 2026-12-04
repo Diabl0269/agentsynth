@@ -720,7 +720,8 @@ TEST(CardLaneTitles, TheFirstLaneOfTheMainEffectsNamesWhatItsControlDoes) {
 
 // Every column's block sits in the middle of its lane's band: a lane whose second column has one knob and whose first
 // has two (the Chorus), a partial Out column (the Mallet's lone Level, the Limiter's two knobs) and the Sequencer's
-// Time lane all share one centre line.
+// Time lane all share one centre line. A small-knob lane (the Filter's Motion) is the one exception: it starts at the
+// band's top.
 TEST(CardLaneGrid, EveryColumnOfEveryLaneIsCentredVerticallyInTheBand) {
     int columns = 0;
     juce::StringArray partial;
@@ -739,6 +740,14 @@ TEST(CardLaneGrid, EveryColumnOfEveryLaneIsCentredVerticallyInTheBand) {
             const auto& section = plan.sections[(size_t)block.lane];
             const int bandCentre = (section.cellTop + section.cellBottom) / 2;
             ++columns;
+            if (section.smallKnobs) {
+                // A small-knob lane (the Filter's Motion) stacks from the band's top, so a knob a mode adds under the
+                // first never moves it.
+                EXPECT_LE(std::abs(block.bounds.getY() - section.cellTop), kCentreTolerance)
+                    << type << " lane \"" << section.id << "\" column " << block.column << " " << describe(block)
+                    << " does not start at the band's top " << section.cellTop;
+                continue;
+            }
             EXPECT_LE(std::abs(block.bounds.getCentreY() - bandCentre), kCentreTolerance)
                 << type << " lane \"" << section.id << "\" column " << block.column << " " << describe(block)
                 << " is not centred in the band " << section.cellTop << ".." << section.cellBottom;

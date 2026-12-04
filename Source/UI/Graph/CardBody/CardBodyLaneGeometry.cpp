@@ -13,9 +13,10 @@ namespace synth::cardbody {
 namespace {
 
 // The height a lane's cells are packed against: the band, but for a lane of ordinary cells never more than two knob
-// cells (or its tallest cell) need, so the Out lane's taller band does not make a fader stack under a knob.
+// cells (or its tallest cell) need, so the Out lane's taller band does not make a fader stack under a knob. A full-band
+// lane (small knobs, as the Out lane's) packs against the whole band.
 int packBandOf(const LaneShape& lane, int band) {
-    if (lane.out)
+    if (lane.out || lane.fullBand)
         return band;
     int tallest = kLaneStackBand;
     for (const auto& cell : lane.cells)
@@ -23,11 +24,41 @@ int packBandOf(const LaneShape& lane, int band) {
     return std::min(band, tallest);
 }
 
-std::vector<int> heightsOf(const LaneShape& lane) {
+// The cells that pack into columns, by index into the lane's cells.
+std::vector<int> columnCellsOf(const LaneShape& lane) {
+    std::vector<int> indices;
+    for (int i = 0; i < (int)lane.cells.size(); ++i)
+        if (!lane.cells[(size_t)i].under)
+            indices.push_back(i);
+    return indices;
+}
+
+std::vector<int> heightsOf(const LaneShape& lane, const std::vector<int>& indices) {
     std::vector<int> heights;
-    for (const auto& cell : lane.cells)
-        heights.push_back(cell.height);
+    for (int i : indices)
+        heights.push_back(lane.cells[(size_t)i].height);
     return heights;
+}
+
+// A column's cells stacked, without the gap under the last one.
+int stackHeight(const LaneShape& lane, const std::vector<int>& indices) {
+    int height = 0;
+    for (int i : indices)
+        height += lane.cells[(size_t)i].height;
+    return indices.empty() ? 0 : height - kLaneCellGap;
+}
+
+int tallestColumn(const LaneShape& lane) {
+    int tallest = 0;
+    for (const auto& column : lane.columns)
+        tallest = std::max(tallest, stackHeight(lane, column));
+    return tallest;
+}
+
+// The columns and the cells under them as one block: the columns, a gap, then the under cells stacked.
+int blockHeight(const LaneShape& lane) {
+    const int under = stackHeight(lane, lane.underCells);
+    return tallestColumn(lane) + (under > 0 ? kLaneCellGap + under : 0);
 }
 
 void growBand(LaneGridShape& grid) {
@@ -44,15 +75,17 @@ void growBand(LaneGridShape& grid) {
     }
 }
 
-// A grid whose lanes stack nothing (every column holds one cell) has no use for the two-knob band: it is as high as its
-// tallest cell, so a lone Level knob leaves no empty block under its title.
+// A grid whose lanes stack nothing (every column holds one cell, nothing under the columns) has no use for the two-knob
+// band: it is as high as its tallest cell, so a lone Level knob leaves no empty block under its title.
 void shrinkUnstackedBand(LaneGridShape& grid) {
     bool stacked = false;
     int tallest = 0;
     for (const auto& lane : grid.lanes) {
         for (const auto& cell : lane.cells)
             tallest = std::max(tallest, cell.height - kLaneCellGap);
-        for (const auto& column : packLaneColumns(heightsOf(lane), packBandOf(lane, grid.band) + kLaneCellGap))
+        const auto indices = columnCellsOf(lane);
+        stacked = stacked || indices.size() < lane.cells.size();
+        for (const auto& column : packLaneColumns(heightsOf(lane, indices), packBandOf(lane, grid.band) + kLaneCellGap))
             stacked = stacked || column.size() > 1;
     }
     if (!stacked && tallest > 0)
@@ -60,7 +93,15 @@ void shrinkUnstackedBand(LaneGridShape& grid) {
 }
 
 void packLane(LaneShape& lane, int band) {
-    lane.columns = packLaneColumns(heightsOf(lane), packBandOf(lane, band) + kLaneCellGap);
+    const auto indices = columnCellsOf(lane);
+    lane.columns = packLaneColumns(heightsOf(lane, indices), packBandOf(lane, band) + kLaneCellGap);
+    for (auto& column : lane.columns)
+        for (auto& index : column)
+            index = indices[(size_t)index];
+    lane.underCells.clear();
+    for (int i = 0; i < (int)lane.cells.size(); ++i)
+        if (lane.cells[(size_t)i].under)
+            lane.underCells.push_back(i);
     lane.columnWidths.clear();
     lane.content = 0;
     for (const auto& column : lane.columns) {
@@ -70,43 +111,68 @@ void packLane(LaneShape& lane, int band) {
         lane.columnWidths.push_back(width);
         lane.content += (lane.columnWidths.size() > 1 ? kLaneColumnGap : 0) + width;
     }
+    for (int index : lane.underCells)
+        lane.content = std::max(lane.content, lane.cells[(size_t)index].width);
     if (lane.titled)
         lane.content = std::max(lane.content, lane.titleWidth);
 }
 
+int columnsWidthOf(const LaneShape& lane) {
+    int width = 0;
+    for (size_t c = 0; c < lane.columns.size(); ++c)
+        width += (c > 0 ? kLaneColumnGap : 0) + lane.columnWidths[c];
+    return width;
+}
+
+// The top of a column `height` px high in a band: centred, so a short column (a lone knob, a partial Out column as on
+// the Mallet) shares its centre line with the full ones and a column that fills the band (the Out lane's three small
+// knobs) sits on both edges. A full-band lane stacks from the top instead, so its first knob stays put while cells a
+// mode shows join under it. A lane with under cells centres the whole block (`blockTop`, `blockColumns` high) and its
+// columns in the columns' part of it.
+int columnTop(const LaneShape& lane, int height, int bandTop, int band, int blockTop, int blockColumns) {
+    if (!lane.underCells.empty())
+        return blockTop + (blockColumns - height) / 2;
+    if (lane.fullBand)
+        return bandTop;
+    return bandTop + std::max(0, (band - height) / 2);
+}
+
 // Where each cell of `lane` goes: columns centred in `usable` (a title wider than the columns leaves them centred under
-// it), each column's block centred in the band.
+// it), each column's block placed in the band by columnTop, the under cells stacked under the columns and centred on
+// them.
 void placeLaneCells(const LaneShape& lane, int laneIndex, juce::Rectangle<int> usable, int bandTop, int band,
                     std::vector<LaneCellPlace>& out) {
     out.assign(lane.cells.size(), {});
-    int columnX = usable.getX() + (usable.getWidth() - lane.content) / 2;
-    int columnsWidth = 0;
-    for (size_t c = 0; c < lane.columns.size(); ++c)
-        columnsWidth += (c > 0 ? kLaneColumnGap : 0) + lane.columnWidths[c];
-    columnX += (lane.content - columnsWidth) / 2;
+    const int columnsWidth = columnsWidthOf(lane);
+    const int columnsLeft = usable.getX() + (usable.getWidth() - lane.content) / 2 + (lane.content - columnsWidth) / 2;
+    const int blockColumns = tallestColumn(lane);
+    const int blockTop = bandTop + std::max(0, (band - blockHeight(lane)) / 2);
+    const auto place = [&](int i, int column, int row, int x, int y) {
+        const auto& cell = lane.cells[(size_t)i];
+        auto& spot = out[(size_t)i];
+        spot.lane = laneIndex;
+        spot.index = i;
+        spot.column = column;
+        spot.row = row;
+        spot.rect = {x, y, cell.width, cell.height - kLaneCellGap};
+    };
+    int columnX = columnsLeft;
     for (size_t c = 0; c < lane.columns.size(); ++c) {
         const auto& column = lane.columns[c];
-        int height = 0;
-        for (int i : column)
-            height += lane.cells[(size_t)i].height;
-        height -= kLaneCellGap; // no gap after a column's last cell
-        // Every column's block is centred in the band, so a short column (a lone knob, a partial Out column as on the
-        // Mallet) shares its centre line with the full ones; a column that fills the band (the Out lane's three small
-        // knobs) sits on both edges.
-        int cellY = bandTop + std::max(0, (band - height) / 2);
+        int cellY = columnTop(lane, stackHeight(lane, column), bandTop, band, blockTop, blockColumns);
         int row = 0;
         for (int i : column) {
-            const auto& cell = lane.cells[(size_t)i];
-            auto& place = out[(size_t)i];
-            place.lane = laneIndex;
-            place.index = i;
-            place.column = (int)c;
-            place.row = row++;
-            place.rect = {columnX + (lane.columnWidths[c] - cell.width) / 2, cellY, cell.width,
-                          cell.height - kLaneCellGap};
-            cellY += cell.height;
+            place(i, (int)c, row++, columnX + (lane.columnWidths[c] - lane.cells[(size_t)i].width) / 2, cellY);
+            cellY += lane.cells[(size_t)i].height;
         }
         columnX += lane.columnWidths[c] + kLaneColumnGap;
+    }
+    int underY = blockTop + blockColumns + (blockColumns > 0 ? kLaneCellGap : 0);
+    int row = 0;
+    for (int i : lane.underCells) {
+        const int width = lane.cells[(size_t)i].width;
+        place(i, (int)lane.columns.size(), row++, columnsLeft + (columnsWidth - width) / 2, underY);
+        underY += lane.cells[(size_t)i].height;
     }
 }
 
@@ -162,6 +228,17 @@ LaneGridShape shapeLaneGrid(std::vector<LaneShape> lanes) {
     shrinkUnstackedBand(grid);
     for (auto& lane : grid.lanes)
         packLane(lane, grid.band);
+    // The band grows only when a lane's columns and the cells under them do not fit it; the lanes are packed again
+    // against the grown band, so a full-band lane stacks into it.
+    int needed = grid.band;
+    for (const auto& lane : grid.lanes)
+        if (!lane.underCells.empty())
+            needed = std::max(needed, blockHeight(lane));
+    if (needed > grid.band) {
+        grid.band = needed;
+        for (auto& lane : grid.lanes)
+            packLane(lane, grid.band);
+    }
     return grid;
 }
 

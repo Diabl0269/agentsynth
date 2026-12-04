@@ -75,7 +75,7 @@ void ModuleComponent::updateLayout() {
     // (doubled knob columns, paired combos). At single width the same content would run past 1150px.
     const auto type = getType(module);
     // A lane grid that needs more than the single width widens its card (CardBodyMeasure asks the same function).
-    // The mode row's pills are the chrome toggles showing now (the Filter's morph pills only in Custom).
+    // The mode row's pills are the chrome toggles showing now (the morph pills have their own row, MorphShapesCard).
     if (cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow())
         cardBody_->setModeRowChromeToggles(footerChromeToggles(/*visibleOnly*/ true));
     const int lanesWidth = cardBody_ != nullptr ? synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()) : 0;
@@ -304,15 +304,13 @@ int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool ap
     return y;
 }
 
+// The Show Morph Map and Show Curve pills are not here: they sit in their own row under Edit shapes (MorphShapesCard).
 std::vector<juce::ToggleButton*> ModuleComponent::footerChromeToggles(bool visibleOnly) const {
     std::vector<juce::ToggleButton*> toggles;
-    juce::ToggleButton* morphToggle = morphCard_ != nullptr ? &morphCard_->getToggle() : nullptr;
-    juce::ToggleButton* curveToggle =
-        morphCard_ != nullptr && morphCard_->hasCurveView() ? &morphCard_->getCurveToggle() : nullptr;
     // The Filter's Show Response and Show Spectrum are icons on its picture, not pills.
     const bool pictureIcons = freqResponseComponent != nullptr;
     for (auto* toggle : {envelopeGraphToggle.get(), pictureIcons ? nullptr : freqResponseToggle.get(),
-                         pictureIcons ? nullptr : spectrumToggle.get(), morphToggle, curveToggle, scopeToggle.get()})
+                         pictureIcons ? nullptr : spectrumToggle.get(), scopeToggle.get()})
         if (toggle != nullptr && (!visibleOnly || toggle->isVisible()))
             toggles.push_back(toggle);
     return toggles;

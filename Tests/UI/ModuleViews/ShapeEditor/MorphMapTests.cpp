@@ -326,8 +326,6 @@ TEST(MorphMap, SlidersHugTheBottomAndLeftEdgesAndTheRightEdgeStaysFree) {
     EXPECT_GT(rig.map.stripAnchor(MorphMap::Axis::X).y, x.getBottom() - 1.0f);
     EXPECT_LT(rig.map.stripAnchor(MorphMap::Axis::Y).x, y.getX() + 1.0f);
     EXPECT_EQ(rig.map.getStripBounds(MorphMap::Axis::None), juce::Rectangle<float>());
-    EXPECT_TRUE(rig.map.setDropHighlight(MorphMap::Axis::Y));
-    EXPECT_FALSE(rig.map.setDropHighlight(MorphMap::Axis::Y));
 }
 
 TEST(MorphMap, DraggingTheMorphXSliderSetsOnlyMorphXInOneHostGestureAndUndoStep) {

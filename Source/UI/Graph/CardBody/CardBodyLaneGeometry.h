@@ -23,17 +23,23 @@ struct LaneCellShape {
     int height = 0; ///< Its slot in a column: the cell and the kLaneCellGap under it.
     bool small = false;
     bool pill = false;
+    /** Kept out of the columns: placed under them, centred, the block of both centred in the band. */
+    bool under = false;
 };
 
 /** One lane: its cells in order, then (filled by shapeLaneGrid) the columns they pack into. */
 struct LaneShape {
     std::vector<LaneCellShape> cells;
     bool out = false;
+    /** Packs against the whole band (as the Out lane does) and stacks each column from the band's top, but never grows
+     *  the band. */
+    bool fullBand = false;
     bool titled = false;
     int titleWidth = 0;
     std::vector<std::vector<int>> columns; ///< Cell indices per column, top to bottom.
     std::vector<int> columnWidths;
-    int content = 0; ///< The columns, or the title when that is wider.
+    std::vector<int> underCells; ///< Indices of the `under` cells, top to bottom.
+    int content = 0;             ///< The columns, the under cells or the title, whichever is widest.
 };
 
 /** A grid's lanes in their final left-to-right order (the Out lane last) and the band they share. */
@@ -44,7 +50,8 @@ struct LaneGridShape {
 };
 
 /** Packs `lanes` (already in left-to-right order) into a grid: the band is two knob cells high, grown by the tallest
- *  control or by the Out lane's stacked small knobs, and shrunk to the tallest cell when no column stacks two. */
+ *  control, by the Out lane's stacked small knobs or by a lane's columns and the cells under them, and shrunk to the
+ *  tallest cell when no column stacks two. */
 LaneGridShape shapeLaneGrid(std::vector<LaneShape> lanes);
 
 /** What each lane needs: its content and kLaneClear beside each hairline it has. */
@@ -64,7 +71,7 @@ struct LaneNudgeSlack {
 struct LaneCellPlace {
     int lane = 0;   ///< Index into the grid's lanes.
     int index = 0;  ///< Index into that lane's cells.
-    int column = 0; ///< Its column, and its place in it from the top.
+    int column = 0; ///< Its column (an under cell: one past the last), and its place in it from the top.
     int row = 0;
     juce::Rectangle<int> rect; ///< The cell's box (the slot less the gap under it), packed, before any nudge.
     LaneNudgeSlack slack;
@@ -80,7 +87,8 @@ struct LaneGridPlace {
 };
 
 /** The one placement of a lane grid: spare width is shared evenly among the lanes, each lane's columns are centred in
- *  its usable width and each column's block is centred in the band. A nudge is not applied here. */
+ *  its usable width and each column's block is centred in the band (a full-band lane's starts at its top; a lane with
+ *  under cells centres the columns and those cells as one block). A nudge is not applied here. */
 LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y);
 
 /** `nudge` clamped per axis to `slack` and to +-`cap`. */

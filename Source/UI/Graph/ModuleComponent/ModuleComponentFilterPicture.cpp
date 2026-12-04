@@ -2,7 +2,7 @@
 // Spectrum and Show Response icon toggles on its top-right corner. Hiding the picture folds it to a thin strip that
 // keeps the icons (so it can be shown again), fading with the card's block fade and height. The picture is card
 // chrome, not a layout item: its choice is the module's CardViewState (ModuleComponentCardView.cpp).
-// docs/layout/module-card-layout.md#the-filter-picture.
+// docs/layout/filter-picture.md.
 #include "ModuleComponent.h"
 #include "Modules/FilterModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"

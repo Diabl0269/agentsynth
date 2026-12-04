@@ -59,17 +59,14 @@ void MorphMap::refreshStopNames() {
     cursorStop_->setTooltip("Morph cursor - drag to blend shapes");
     stripStops_[0]->setTitle("Morph X, " + juce::String(cursor_.x, 2));
     stripStops_[0]->setDescription("Slider for the cursor's horizontal position");
-    stripStops_[0]->setTooltip("Morph X - drag to move the cursor sideways, or drop a cable to modulate it");
+    stripStops_[0]->setTooltip("Morph X - drag to move the cursor sideways");
     stripStops_[1]->setTitle("Morph Y, " + juce::String(cursor_.y, 2));
     stripStops_[1]->setDescription("Slider for the cursor's vertical position");
-    stripStops_[1]->setTooltip("Morph Y - drag to move the cursor up and down, or drop a cable to modulate it");
+    stripStops_[1]->setTooltip("Morph Y - drag to move the cursor up and down");
 }
 
 juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
     const auto p = point.toFloat();
-    if (extraTooltip)
-        if (const auto text = extraTooltip(p); text.isNotEmpty())
-            return text;
     if (cursorAt(p))
         return cursorStop_->getTooltip();
     if (const Axis strip = stripAt(p); strip != Axis::None && cursorVisible_)
@@ -289,7 +286,7 @@ juce::Rectangle<int> MorphMap::dotAnchorArea(int index) const {
 /** The area of a slider's menu: its landing dot, so the menu opens beside the slider. */
 void MorphMap::showStripMenu(Axis axis) {
     if (onStripMenu)
-        onStripMenu(axis, menuAreaAt(stripAnchor(axis), landingDot_ * 0.5f + 4.0f));
+        onStripMenu(axis, menuAreaAt(stripAnchor(axis), kStripMenuRoom * 0.5f + 4.0f));
 }
 
 bool MorphMap::showContextMenuForKeyboardFocus() {

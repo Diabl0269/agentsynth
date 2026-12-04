@@ -99,12 +99,14 @@ struct CardParamItem {
     std::optional<juce::String> yParamId;
     /** A `Button` item only: the button is held (on while pressed, back off on release) instead of toggling. */
     bool momentary = false;
+    /** A lane item only: its cell sits under the lane's columns, centred on them, instead of being a column cell. */
+    bool underColumns = false;
 
     bool operator==(const CardParamItem& other) const noexcept {
         return paramId == other.paramId && indexHint == other.indexHint && node == other.node &&
                widget == other.widget && label == other.label && span == other.span && when == other.when &&
                at == other.at && nudge == other.nudge && range == other.range && yParamId == other.yParamId &&
-               momentary == other.momentary;
+               momentary == other.momentary && underColumns == other.underColumns;
     }
 };
 
@@ -140,10 +142,14 @@ struct CardSection {
     CardPresentation presentation = CardPresentation::Grid;
     std::optional<CardCondition> visibleWhen;
     std::vector<CardItem> items;
+    /** A lane only (not the Out lane, which always has it): its knobs are drawn small and stack in the whole band, as
+     *  the Out lane's do, from its top. */
+    bool smallKnobs = false;
 
     bool operator==(const CardSection& other) const noexcept {
         return id == other.id && title == other.title && columns == other.columns &&
-               presentation == other.presentation && visibleWhen == other.visibleWhen && items == other.items;
+               presentation == other.presentation && visibleWhen == other.visibleWhen && items == other.items &&
+               smallKnobs == other.smallKnobs;
     }
 };
 
