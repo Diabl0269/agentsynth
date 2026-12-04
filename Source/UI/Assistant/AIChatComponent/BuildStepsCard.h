@@ -28,6 +28,8 @@ public:
         std::function<void()> onCancel;
         // Play was pressed on the finished song: the host plays the project from the start.
         std::function<void()> onPlay;
+        // "Apply again" on a built song whose result is kept.
+        std::function<void()> onApplyAgain;
         std::function<void(bool open)> onListToggled;
         // A thumbs pick (1 up, 2 down, 0 none) or a sent comment on the built song.
         std::function<void(int rating, const juce::String& comment)> onRate;
@@ -63,6 +65,8 @@ public:
     bool listOpenForTesting() const { return openMs > 0.0f; }
     void toggleListForTesting() { stepsFold.onClick(); }
     void pressCancelForTesting() { cancelButton.onClick(); }
+    juce::TextButton& applyAgainButtonForTesting() { return applyAgainButton; }
+    juce::String applyAgainNoteForTesting() const { return applyAgainNote.getText(); }
     synth::ui::StepIconView& nowIcon() { return nowIconView; }
     bool detailsButtonShownForTesting() const { return detailsFold.isVisible(); }
     bool detailsOpenForTesting() const { return session.detailsOpen; }
@@ -100,6 +104,9 @@ private:
     StepBlockBox box;
     synth::ui::FoldSectionHeader stepsFold{"Steps"};
     synth::ui::StopButton cancelButton{"Cancel"};
+    // Once built: the song can go in again; the line under it says what that did.
+    juce::TextButton applyAgainButton{"Apply again"};
+    juce::Label applyAgainNote;
     float progressShown = 0.0f;
     juce::Rectangle<int> barBounds, ledBounds, nowRowBounds;
     SongPlayButton playButton;
@@ -113,6 +120,8 @@ private:
     synth::ui::AnimationDriver listAnim;
     synth::ui::AnimationDriver barAnim;
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
+    synth::ui::FadeVisibility applyAgainFade_{&applyAgainButton};
+    synth::ui::FadeVisibility applyAgainNoteFade_{&applyAgainNote};
 
     // Once built: the Details fold, and under it the thumbs row, which fades in when the build ends; the comment row
     // and the details panel open with a fade and a height tween, like the edit-plan card's.

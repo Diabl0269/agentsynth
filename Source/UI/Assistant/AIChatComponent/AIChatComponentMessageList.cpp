@@ -241,6 +241,7 @@ private:
             BuildStepsCard::Actions actions;
             actions.onCancel = hooks.onCancelBuild;
             actions.onPlay = hooks.onPlay;
+            actions.onApplyAgain = hooks.onApplyAgain;
             actions.onListToggled = [session](bool open) { session->listOpen = open; };
             actions.onRate = [session, onRate = std::move(onRate)](int rating, const juce::String& comment) {
                 session->rating = rating;
@@ -682,6 +683,7 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     hooks.onBuild = [later, i] { later([i](AIChatComponent& c) { c.buildSongAt(i); }); };
     hooks.onCancelPlan = [later, i] { later([i](AIChatComponent& c) { c.dismissSong(i); }); };
     hooks.onCancelBuild = [later] { later([](AIChatComponent& c) { c.cancelSongBuild(); }); };
+    hooks.onApplyAgain = [later, i] { later([i](AIChatComponent& c) { c.applySongAgain(i); }); };
     hooks.onPlay = [safeThis] {
         if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
             self->onPlaySong();
