@@ -38,6 +38,7 @@ void ModuleComponent::childBoundsChanged(juce::Component* child) {
 }
 
 void ModuleComponent::updateLayout() {
+    layoutHeld_ = false; // a real measure always wins over a drawn-size hold
     if (isMacroPortType(getType(module))) {
         layoutMacroPortWidget();
         return;
