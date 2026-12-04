@@ -40,6 +40,10 @@ anything 100 px or more apart is the plain half-run curve, a near-vertical cable
 sideways, and a short hop (a macro's interior jack to a member) doesn't overshoot into a kink. Backward
 cables use a handle of the full backward run clamped to 50 to 300 px (`kCableMaxBackHandle`), which keeps
 the loop out of the output visibly to the right of its card, so a cable never leaves over its own card or arrives from below.
+**The wall.** The canvas clips what is left of x = 0, so `cableEndHandle` shortens the input-end handle just enough
+that a loop into a card near the wall stays `kCableWallInset` inside it (continuously, so nothing jumps while a card
+is dragged). Next to the wall there is no room beside the card, so that cable enters from above, behind the card.
+Guard: `CablePathWall.*`.
 
 `buildVisibleCables()` returns a **memoized `const&`**: it is rebuilt only when
 `GraphEditor::repaintCanvas()` invalidates the memo or the routing set changes (see

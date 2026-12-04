@@ -529,8 +529,10 @@ TEST_F(AIChatComponentTest, ABuiltSongOffersTheAppsOwnSuggestions) {
     ASSERT_EQ(f.row().chipCount(), 3);
     EXPECT_EQ(f.row().chip(0).getButtonText(), juce::String("Make it darker"));
     EXPECT_EQ(f.rig.chat->getInputHintForTesting(), juce::String("Ask for a change to this song, or ask why"));
+    const auto before = f.rig.chat->getMessageCountForTesting();
     f.row().chip(0).onClick();
-    synth::test::flushMessageQueue();
+    // The reply arrives asynchronously: one queue flush is not enough on a busy runner.
+    ASSERT_TRUE(synth::test::waitUntil([&] { return f.rig.chat->getMessageCountForTesting() >= before + 2; }));
     EXPECT_EQ(f.message(1), juce::String("Make it darker"));
     for (const auto& route : f.rig.provider->routes)
         EXPECT_NE(route, juce::String("/v1/song/plan")) << "a follow-up never plans a new song";
