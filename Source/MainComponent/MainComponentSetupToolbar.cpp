@@ -105,6 +105,7 @@ void MainComponent::addCanvasAndPanels() {
     };
     addAndMakeVisible(aiChatComponent);
     aiChatComponent.setVisible(isAiPanelVisible);
+    wireKnowledge();
     // The edit-plan card's Save as preset writes into the patch folder the Open Patch dialog starts in.
     aiChatComponent.presetFolder = [this] { return patchDialogDirectory(); };
     aiChatComponent.onSongBuilt = [this](const juce::String& title) { nameProjectIfUnnamed(title); };
@@ -377,6 +378,7 @@ void MainComponent::launchSettingsWindow(const juce::String& initialTabName) {
     // The Welcome screen's usage statistics question also sits at the top of Preferences while unanswered; a hosted
     // plugin records nothing and never shows the Welcome screen, so it never asks there either.
     settingsComp->setUsageStatsCardAllowed(!audioEngine.isHosted());
+    settingsComp->setKnowledgeUndo([this] { undoManager.undo(); });
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned(settingsComp);

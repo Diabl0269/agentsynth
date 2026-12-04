@@ -84,6 +84,7 @@ void PreferencesSettingsTab::setupUsageStatsControls() {
     refreshUsageStatsIdRow();
     setupUsageStatsCard();
     setupAiControls();
+    setupKnowledgeControls();
     setupCategorySelector(); // Chained here, the constructor is baselined
 }
 

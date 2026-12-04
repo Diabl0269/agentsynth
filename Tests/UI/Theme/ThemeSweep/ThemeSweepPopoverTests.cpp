@@ -8,6 +8,7 @@
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -24,6 +25,10 @@ using synth::ui::DrawShape;
 using synth::ui::DrawShapeFlyout;
 
 namespace {
+
+struct KnowledgeSweepStore {
+    synth::KnowledgeStore store;
+};
 
 struct PopoverSurface {
     std::string content;                                    // the class name PopoverRegistry.h gives
@@ -54,6 +59,19 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             auto summary = synth::UsageSummary::of(true, 7, 30);
                             summary.periodStartIso = "2026-12-01";
                             return std::make_unique<synth::UsageCard>(summary, [] {});
+                        },
+                        {}});
+        list.push_back({"KnowledgeCard",
+                        [] {
+                            struct Owned
+                                : private KnowledgeSweepStore
+                                , public synth::ui::KnowledgeCard {
+                                Owned()
+                                    : synth::ui::KnowledgeCard(store) {}
+                            };
+                            auto card = std::make_unique<Owned>();
+                            card->setSize(synth::ui::KnowledgeCard::kWidth, 320);
+                            return card;
                         },
                         {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one

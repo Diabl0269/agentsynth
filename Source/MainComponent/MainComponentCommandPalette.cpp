@@ -532,7 +532,9 @@ void MainComponentCommandPalette::addSettingEntries() {
           TabSetting{"Default Instrument track preset", "mixer new track chain", "Preferences"},
           TabSetting{"Controllers default takeover", "midi remote knob jump pick-up scale", "Preferences"},
           TabSetting{"Patch save location", "patches folder project open dialog", "Preferences"},
-          TabSetting{"Share anonymous usage statistics", "telemetry privacy analytics", "Preferences"}}) {
+          TabSetting{"Share anonymous usage statistics", "telemetry privacy analytics", "Preferences"},
+          TabSetting{"Use my Knowledge", "ai assistant notes taste master switch", "Preferences"},
+          TabSetting{"Learn from my edits", "ai assistant notes learned learning", "Preferences"}}) {
         PaletteEntry entry;
         entry.kind = PaletteKind::Setting;
         entry.key = juce::String("settingTab:") + s.text;

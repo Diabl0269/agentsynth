@@ -3,6 +3,7 @@
 // Audio node creation, asset relinking, and parameter automation lane creation.
 // MainComponent is declared in MainComponent.h; the rest of its implementation lives in the
 // sibling MainComponent*.cpp units next to this one.
+#include "AI/KnowledgeStore.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
@@ -307,6 +308,8 @@ void MainComponent::newPatch() {
     pendingTransport_.songKey.reset();
     // ...and starts with Master pinned right and nothing hidden; the reconcile below rebuilds the mixer.
     bottomDock.getMixerPanel().getViewDoc() = synth::MixerViewDoc::forNewProject();
+    aiChatComponent.getKnowledgeStore().loadProjectDoc(
+        {}); // a new song has no notes of its own and Knowledge is on for it
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory();
     markDocumentClean();

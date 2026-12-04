@@ -1,0 +1,134 @@
+# The AI panel's Knowledge button opens a card of short notes the assistant reads with each request.
+#
+# What a user does: shows the AI panel, presses Knowledge (the card opens out of the button; check 1 is the open card),
+# types "Slow, dark pads" in the add field and presses Add (a row appears, with its switch lit; check 2), turns the
+# row's switch off and on again, closes the card, turns the panel's "Use Knowledge" switch off (check 3), reopens the card,
+# edits the note with the pencil (Cmd+Enter saves, Enter is a new line), removes it with the cross and undoes the removal (the row glides open),
+# then closes the card by Esc and, reopened, by a click on the panel. Last, for each theme in turn (Obsidian, Neon, Warm,
+# Daylight) the card is opened and filmed (check 4, one still per theme: knowledge-card-obsidian, -neon, -warm, -daylight).
+record: true
+motion: true
+pop_check: {undo: false, ignore: [statusBarStrip]}   # undo off: the probe's click on Undo would close the card, and the scenario does its own; the status bar's CPU readout ticks on its own
+save_project: knowledge
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}   # Send lights up when the project load ends; filming starts after that
+  - glide: {name: knowledge-opens, frames: 12, do: {click: {id: aiKnowledgeButton}}}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: knowledge-card-open}
+  - click: {id: knowledgeAddField}
+  - type: {text: "Slow, dark pads"}
+  - slow_motion: {factor: 2}   # a 110 ms glide is easy to miss between two screen frames
+  - glide: {name: row-added, frames: 30, do: {click: {id: knowledgeAdd}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: knowledgeRowText, text: "Slow, dark pads", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: row-switch-lit}
+  - glide: {name: row-switch-off, frames: 8, do: {click: {id: knowledgeRowSwitch}}}
+  - click: {id: knowledgeRowSwitch}
+  - wait: {settleMs: 400}
+  - key: {keys: escape}
+  - expect: {id: knowledgeCard, exists: false, within_ms: 3000}
+  - slow_motion: {factor: 3}   # a 110 ms glide is easy to miss between two screen frames
+  - glide: {name: song-switch-off, frames: 30, do: {click: {id: aiKnowledgeSongSwitch}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: per-song-switch-off}
+  - slow_motion: {factor: 3}   # a 110 ms glide is easy to miss between two screen frames
+  - glide: {name: song-switch-on, frames: 30, do: {click: {id: aiKnowledgeSongSwitch}}}
+  - slow_motion: {factor: 1}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - click: {id: knowledgeRowEdit}
+  - expect: {id: knowledgeRowEditor, showing: true, within_ms: 3000}
+  - key: {keys: "cmd+a"}
+  - type: {text: "Slow, dark, wide pads"}
+  - key: {keys: "cmd+return"}
+  - expect: {id: knowledgeRowText, text: "Slow, dark, wide pads", within_ms: 3000}
+  - glide: {name: row-removed, frames: 12, do: {click: {id: knowledgeRowDelete}}}
+  - expect: {id: knowledgeRowText, exists: false, within_ms: 3000}
+  - glide: {name: row-restored, frames: 12, do: {key: {keys: "cmd+z"}}}
+  - expect: {id: knowledgeRowText, text: "Slow, dark, wide pads", within_ms: 3000}
+  # FRO2466: a note of two lines. Enter is a new line (the editor grows, the row glides taller), Cmd+Enter saves, Esc keeps.
+  - click: {id: knowledgeRowEdit}
+  - expect: {id: knowledgeRowEditor, showing: true, within_ms: 3000}
+  - key: {keys: "cmd+a"}
+  - type: {text: "Slow, dark, wide pads"}
+  - glide: {name: editor-grows-a-line, frames: 12, do: {key: {keys: return}}}
+  - type: {text: "with a long tail"}
+  - hover: {id: knowledgeCard, x: 180, y: 300}   # the pointer rests on empty card, not on Save, so no tooltip covers the hint line
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: editor-two-lines}
+  - glide: {name: two-line-note-saved, frames: 12, do: {key: {keys: "cmd+return"}}}
+  - expect: {id: knowledgeRowEditor, showing: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: row-two-lines}
+  - click: {id: knowledgeRowEdit}
+  - expect: {id: knowledgeRowEditor, showing: true, within_ms: 3000}
+  - type: {text: " and more"}
+  - glide: {name: edit-cancelled-on-escape, frames: 12, do: {key: {keys: escape}}}
+  - expect: {id: knowledgeRowEditor, showing: false, within_ms: 3000}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 1000}
+  - wait: {settleMs: 600}
+  - mark: {check: 7, name: escape-kept-the-old-text}
+  - glide: {name: card-closes-on-escape, frames: 12, do: {key: {keys: escape}}}
+  - expect: {id: knowledgeCard, exists: false, within_ms: 3000}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - glide: {name: card-closes-on-click-away, frames: 12, do: {click: {id: "Message to the AI assistant"}}, instant: "the message box takes keyboard focus: its ring, the panel outline and the placeholder change the moment the click lands (a focus indicator, never eased)"}
+  - expect: {id: knowledgeCard, exists: false, within_ms: 3000}
+  - click: {id: aiKnowledgeButton, instant: "keyboard focus leaves the message box for the button: its ring, the panel outline and the placeholder change the moment the click lands"}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: knowledge-card-obsidian}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}   # the card has finished closing before Settings opens
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: knowledge-card-neon}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}   # the card has finished closing before Settings opens
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: knowledge-card-warm}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}   # the card has finished closing before Settings opens
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - key: {keys: down}
+  - key: {keys: return, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: knowledge-card-daylight}

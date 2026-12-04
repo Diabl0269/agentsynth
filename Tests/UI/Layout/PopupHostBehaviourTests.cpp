@@ -15,6 +15,7 @@
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeInput.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -77,6 +78,17 @@ struct OwnedOutputsPanel
     , public synth::ui::HostedOutputsPanel {
     OwnedOutputsPanel()
         : synth::ui::HostedOutputsPanel(editor, juce::AudioProcessorGraph::NodeID()) {}
+};
+
+// The Knowledge card with the store it lists.
+struct KnowledgeStoreRig {
+    synth::KnowledgeStore store;
+};
+struct OwnedKnowledgeCard
+    : private KnowledgeStoreRig
+    , public synth::ui::KnowledgeCard {
+    OwnedKnowledgeCard()
+        : synth::ui::KnowledgeCard(store) {}
 };
 
 std::vector<ContentEntry> contentEntries() {
@@ -151,6 +163,7 @@ std::vector<ContentEntry> contentEntries() {
         {"CardLayoutControlPanel", {}, "exempt: built from a live card's control options inside an editing session"},
         {"CardLayoutOnCardEditor", {}, "exempt: opens a session on a card of a live graph with an undo manager"},
         {"ControlStylePanel", {}, "exempt: needs a GraphEditor and one of its cards"},
+        {"KnowledgeCard", [] { return std::make_unique<OwnedKnowledgeCard>(); }, nullptr},
         {"HostedOutputsPanel", [] { return std::make_unique<OwnedOutputsPanel>(); }, nullptr},
         {"AccountFlowPanel", {}, "exempt: needs the account service and its sign-in state"},
         {"DualIOPerModulePopupContent", {}, "exempt: the class is private to PreferencesSettingsTabGraphBehaviour.cpp"},

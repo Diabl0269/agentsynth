@@ -15,7 +15,7 @@ steps:
   - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
   - hover: {id: aiTitleBar, x: 95, y: 19}
   - wait: {settleMs: 1200}
-  - slow_motion: {factor: 4}
+  - slow_motion: {factor: 3}
   - glide: {name: hand-off, frames: 40, do: {songCard: {phase: building, steps: 12, done: 4}}}
   - slow_motion: {factor: 1}
   - wait: {settleMs: 800}
