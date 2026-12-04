@@ -617,6 +617,9 @@ TEST(MixerColumnPanMode, ChoosingBalanceIsOneUndoStepAndTheTooltipFollows) {
 
     ASSERT_TRUE(rig.undoManager.undo());
     EXPECT_EQ(rig.strip->getStereoPanMode(), synth::StereoPanMode::Whole) << "one Cmd+Z restores the mode";
+    rig.column.refreshMeter(0.1f); // the column's 10 Hz tick
+    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (moves the whole sound)"))
+        << "the tooltip follows an undo, which the column did not choose";
 }
 
 TEST(MixerColumnPanMode, ChoosingTheCurrentModeRecordsNothing) {

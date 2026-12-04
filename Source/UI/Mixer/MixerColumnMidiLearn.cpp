@@ -414,13 +414,24 @@ bool MixerColumnComponent::setStereoPanMode(synth::StereoPanMode mode) {
 void MixerColumnComponent::refreshPanTooltip() {
     juce::String lead = "Pan";
     juce::String description;
+    shownStereoPanMode_ = -1;
     if (const auto* strip = stereoStrip()) {
+        shownStereoPanMode_ = static_cast<int>(strip->getStereoPanMode());
         const bool whole = strip->getStereoPanMode() == synth::StereoPanMode::Whole;
         lead = whole ? "Pan (moves the whole sound)" : "Pan (balance)";
         description = whole ? "Moves the whole sound" : "Balance: turns the other side down";
     }
     panSlider_->setTooltip(formatShortcutHint(lead + ": drag to change (Shift for fine)", panShortcutText_));
     panSlider_->setDescription(description);
+}
+
+// The mode also changes without this column choosing it (Cmd+Z, a project load, another column's menu for the same
+// strip), so the 10 Hz column tick re-reads it; the tooltip is rebuilt only when it differs from what it names.
+void MixerColumnComponent::refreshPanTooltipIfModeChanged() {
+    const auto* strip = stereoStrip();
+    const int mode = strip != nullptr ? static_cast<int>(strip->getStereoPanMode()) : -1;
+    if (mode != shownStereoPanMode_)
+        refreshPanTooltip();
 }
 
 } // namespace synth::ui

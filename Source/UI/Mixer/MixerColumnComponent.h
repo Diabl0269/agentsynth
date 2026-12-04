@@ -348,6 +348,7 @@ public:
 private:
     ChannelStripModule* stereoStrip() const;
     void refreshPanTooltip();
+    void refreshPanTooltipIfModeChanged();
     void rebindControls();
     void refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq);
     void layoutSections(const MixerSectionLayout::Geometry& geometry, juce::Rectangle<int> inner);
@@ -459,6 +460,7 @@ private:
     MixerPanValueText panValueText_;          // "L 100" / "Center" / "R 100" beside the knob
     std::unique_ptr<juce::SliderParameterAttachment> panAttachment_;
     juce::String panShortcutText_;
+    int shownStereoPanMode_ = -1; // the mode the pan tooltip names; -1 = none (a Mono strip, or not built yet)
     MixerFader fader_;
     MixerMeter meter_;
     MixerMeterReadout meterReadout_;

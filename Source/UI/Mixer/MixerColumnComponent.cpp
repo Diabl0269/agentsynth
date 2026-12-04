@@ -486,6 +486,7 @@ void MixerColumnComponent::refreshMeter(float elapsedSeconds) {
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     refreshSwitchedOffPlugins(false, false);
+    refreshPanTooltipIfModeChanged();
     // Same tick also keeps the armed breathing outline animating -- see that method's own
     // comment for why nothing did before this.
     repaintArmedMidiLearnOutline();
