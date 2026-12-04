@@ -63,7 +63,6 @@ inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or 
 
 // The card chrome toggles' text; the size estimate measures the footer pills from the same strings. Show Spectrum's
 // words are synth::ui::actiontext::kShowSpectrum (UI/Layout/ActionTexts.h), shared with the windows.
-inline constexpr const char* kShowScopeText = "Show Scope";
 inline constexpr const char* kShowEnvelopeText = "Show Envelope Graph";
 inline constexpr const char* kShowResponseText = "Show Response";
 

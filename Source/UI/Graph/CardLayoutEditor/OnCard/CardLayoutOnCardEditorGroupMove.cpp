@@ -463,7 +463,7 @@ std::vector<std::tuple<juce::String, juce::Component*, int>> CardLayoutOnCardEdi
                 std::find(owned.begin(), owned.end(), component) == owned.end())
                 out.emplace_back(kItemKey + juce::String(i) + suffix, component, items[(size_t)i].section);
     }
-    // The chrome toggles (Show Scope, Show Envelope Graph...) a footer row holds belong to the card, not to a plan
+    // The chrome toggles (Show Envelope Graph...) a footer row holds belong to the card, not to a plan
     // item.
     int footerSection = -1;
     for (int i = 0; i < (int)body->getPlan().sections.size(); ++i)

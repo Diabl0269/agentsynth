@@ -2,7 +2,7 @@
 // Mallet, LFO and Wavetable. Each type registers with defaults.add(type, layout, revision, dimRules), built with the
 // cardlayout:: helpers (DefaultCardLayoutsFamilies.h); a type left out draws the automatic layout.
 // All are lane grids (docs/layout/module-card-layout.md#lane-presentation): a mode row (a switch or choice
-// on the left; Poly and the card's Show Scope are pills at its right end), lanes by role (hero, pitch, shape, time,
+// on the left; Poly is a pill at its right end), lanes by role (hero, pitch, shape, time,
 // motion, voice) and the Out lane last (Pan, Level: a source has no Mix).
 // No view is placed in any of these: the Sampler's waveform and load row, the Wavetable's display, Table
 // selector and load row, the Drum Kit's pads and the LFO's custom-wave editor are card chrome (ModuleComponent)
@@ -69,7 +69,7 @@ CardLayout noiseLayout() {
 
 // The Sampler's three modes share one card. The waveform (or the Instrument picker and key strip) and the load row
 // are chrome drawn above the body. Each mode's controls fill the same cells, so a mode switch never resizes the card:
-// Loop and Reverse swap with Release Sound and Mono in the mode row's right end (before Show Scope), Start and End
+// Loop and Reverse swap with Release Sound and Mono in the mode row's right end, Start and End
 // swap with Attack and Release in the time lane, the three grain controls with Tone, Feel and Voices in the shape
 // lane, and Root Note's cell holds Glide in Instrument mode. The grain controls stay on the card in Sample mode (their
 // CV jacks are bound to them) and dim until the mode is Granular (a code rule: a swap member carries no second
@@ -103,11 +103,11 @@ CardDimRule dimUnlessGranular(const juce::String& paramId) {
 }
 
 // Only the master Level is a body control: the pads area above it (DrumKitPadsSection) edits every pad, and the group
-// parameters stay for automation and the AI. The mode row holds only the card's Show Scope pill.
+// parameters stay for automation and the AI. The mode row is empty.
 CardLayout drumKitLayout() { return layoutOf({modeRow({}), outLane({param("level")})}); }
 
 // The string (how long and how bright it rings), the pick (how it is struck) and the tuning with the body of the
-// instrument, one lane each; the mode row holds only the card's Show Scope pill.
+// instrument, one lane each; the mode row is empty.
 CardLayout pluckLayout() {
     return layoutOf({modeRow({}),
                      lane("pitch", "Pitch",
@@ -160,7 +160,7 @@ CardLayout lfoLayout() {
 }
 
 // The Warp choice is the mode row's switch, with Sync In, Sub Oct and Sub Wave as inline choices at its right end
-// (then Poly and Show Scope). Position is the hero; Warp Amount, Phase and Rand Phase are the shape; Octave, Coarse
+// (then Poly). Position is the hero; Warp Amount, Phase and Rand Phase are the shape; Octave, Coarse
 // and Fine the pitch; Unison, Detune, Width, Blend, Spread and the Sub level the voice. Stack and the File settings
 // (Import, Interp) wait in the More row. The scanned frame view, Table selector and load row stay card chrome.
 CardLayout wavetableLayout() {

@@ -99,31 +99,22 @@ bool hasEnvelopeToggle(const CardBodyPlan& plan, ModuleBase& module) {
     return false;
 }
 
-bool hasScopeToggle(ModuleBase& module) {
-    const auto type = module.getModuleType();
-    return module.getVisualBuffer() != nullptr && type != ModuleType::ExternalMidi && type != ModuleType::ParametricEQ;
-}
-
 // The chrome toggles a fresh card shows, in footerChromeToggles' order (the Filter's Show Response and Show Spectrum
 // are icons on its picture, not pills).
 std::vector<CardFooterExtra> freshChromeToggles(const CardBodyPlan& plan, ModuleBase& module) {
     std::vector<CardFooterExtra> toggles;
     if (hasEnvelopeToggle(plan, module))
         toggles.push_back({nullptr, kShowEnvelopeText});
-    if (hasScopeToggle(module))
-        toggles.push_back({nullptr, kShowScopeText});
     return toggles;
 }
 
-// The rows layoutDefaultContent adds below the body: the ADSR's Show Envelope Graph row and Show Scope (or, on a card
-// with a footer, the footer row holding them), then the folded More row.
+// The rows layoutDefaultContent adds below the body: the ADSR's Show Envelope Graph row (or, on a card
+// with a footer, the footer row holding it), then the folded More row.
 int measureRowsBelowBody(const CardBodyPlan& plan, ModuleBase& module, int y, const BodyGeometry& g) {
     if (plan.hasFooter()) {
         y = layoutCardBodyFooter(plan, freshChromeToggles(plan, module), y, g, /*apply*/ false);
     } else {
         if (hasEnvelopeToggle(plan, module) && !plan.hasModeRow()) // on a lane card it is a pill in the mode row
-            y += kRowHeight + 2;
-        if (hasScopeToggle(module) && !plan.hasModeRow()) // a lane card's Show Scope is a pill in its mode row
             y += kRowHeight + 2;
     }
     if (!plan.more.empty())

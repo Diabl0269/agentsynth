@@ -584,7 +584,7 @@ private:
     int midiLearnArmedRepaintCount_ = 0;
 
     std::unique_ptr<ScopeComponent> scopeComponent;
-    std::unique_ptr<juce::ToggleButton> scopeToggle;
+    std::unique_ptr<juce::ToggleButton> scopeToggle; // a synth::ui::CardIconToggle in the header, next to Mute
     std::unique_ptr<FrequencyResponseComponent> freqResponseComponent;
     std::unique_ptr<juce::ToggleButton> freqResponseToggle;
     std::unique_ptr<EQCurveComponent> eqCurveComponent;

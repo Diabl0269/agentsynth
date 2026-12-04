@@ -265,8 +265,8 @@ int ModuleComponent::layoutDefaultContent(bool apply) {
     return y + kBottomPadding;
 }
 
-// The Show Scope row and the panel it opens (the Filter's Show Response / Spectrum are icons on its picture). On a card
-// whose layout has a footer row, the toggles are pills in that row instead, under the open panels.
+// The panel Show Scope opens (the toggle is a chip in the card header; the Filter's Show Response / Spectrum are icons
+// on its picture). On a card whose layout has a footer row, the toggles are pills in that row, under the open panels.
 int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply) {
     // The toggles are pills in the footer row, or (a lane card) at the right end of the mode row.
     const bool inModeRow = cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow();
@@ -285,14 +285,12 @@ int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool ap
     if (morphCard_ != nullptr)
         y = morphCard_->layout(y, contentX, contentW, apply, gapAfterControls());
 
-    if (scopeToggle && !footer) {
-        if (apply)
-            scopeToggle->setBounds(contentX, y, contentW, kRowHeight);
-        y += kRowHeight + 2;
-    }
-
     if (scopeComponent && scopeComponent->isVisible()) {
-        y += blockHeight(scopeFade_, gapAfterControls());
+        // The panel is the first thing under the controls unless a toggle row (the ADSR's graph row, the morph card's
+        // edit row) or another block already sits above it.
+        const bool rowAbove = blockAbove || (envelopeGraphToggle && !footer) ||
+                              (morphCard_ != nullptr && morphCard_->getEditButton().isVisible());
+        y += blockHeight(scopeFade_, synth::cardbody::gapUnderBodyControls(rowAbove));
         if (apply)
             scopeComponent->setBounds(contentX, y, contentW, blockHeight(scopeFade_, 100));
         y += blockHeight(scopeFade_, 100);
@@ -310,7 +308,7 @@ std::vector<juce::ToggleButton*> ModuleComponent::footerChromeToggles(bool visib
     // The Filter's Show Response and Show Spectrum are icons on its picture, not pills.
     const bool pictureIcons = freqResponseComponent != nullptr;
     for (auto* toggle : {envelopeGraphToggle.get(), pictureIcons ? nullptr : freqResponseToggle.get(),
-                         pictureIcons ? nullptr : spectrumToggle.get(), scopeToggle.get()})
+                         pictureIcons ? nullptr : spectrumToggle.get()})
         if (toggle != nullptr && (!visibleOnly || toggle->isVisible()))
             toggles.push_back(toggle);
     return toggles;

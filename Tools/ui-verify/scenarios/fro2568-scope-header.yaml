@@ -1,0 +1,99 @@
+# Feature: Show Scope is one small icon chip in the card header on every module that has a scope, packed next to Mute
+# (left of it; left of Bypass on a card with no Mute; Dual I/O one slot further left). The full-width Show Scope row,
+# the footer pill and the lane card's mode-row pill are gone. The scope panel it opens stays under the controls.
+#
+# What a user does:
+#   1. Starts an empty project and adds an Oscillator, a Bitcrusher, a Comparator and a Rec Tap (no Mute).
+#   2. Clicks each card's scope chip in its header: the waveform panel fades in under the controls and the chip lights.
+#      Check 1 = Oscillator (Mute and Dual I/O), 2 = Bitcrusher (Mute and Dual I/O), 3 = Comparator (Mute, no Dual I/O),
+#      4 = Rec Tap (no Mute: the chip sits left of Bypass).
+# Needs the app to be the active application (the library search field must have keyboard focus).
+record: true
+motion: true
+save_project: fro2568 scope header
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "oscillator"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Oscillator", exists: true, within_ms: 3000}
+  - key: {keys: escape}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "bitcrusher"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Bitcrusher", exists: true, within_ms: 3000}
+  - key: {keys: escape}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "comparator"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Comparator", exists: true, within_ms: 3000}
+  - key: {keys: escape}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "rec tap"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Rec Tap", exists: true, within_ms: 3000}
+  - key: {keys: escape}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 400}
+  - hover: {id: "card:Oscillator > Show Scope"}
+  - wait: {settleMs: 300}
+  - glide: {name: open-oscillator, do: {click: {id: "card:Oscillator > Show Scope"}}}
+  - expect: {id: "card:Oscillator > Show Scope", toggleState: true, within_ms: 3000}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 1500, y: 760}
+  - mark: {check: 1, name: scope-open-oscillator}
+  - hover: {id: "card:Bitcrusher > Show Scope"}
+  - wait: {settleMs: 300}
+  - glide: {name: open-bitcrusher, do: {click: {id: "card:Bitcrusher > Show Scope"}}}
+  - expect: {id: "card:Bitcrusher > Show Scope", toggleState: true, within_ms: 3000}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 1500, y: 760}
+  - mark: {check: 2, name: scope-open-bitcrusher}
+  - hover: {id: "card:Comparator > Show Scope"}
+  - wait: {settleMs: 300}
+  - glide: {name: open-comparator, do: {click: {id: "card:Comparator > Show Scope"}}}
+  - expect: {id: "card:Comparator > Show Scope", toggleState: true, within_ms: 3000}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 1500, y: 760}
+  - mark: {check: 3, name: scope-open-comparator}
+  - hover: {id: "card:Rec Tap > Show Scope"}
+  - wait: {settleMs: 300}
+  - glide: {name: open-rec-tap, do: {click: {id: "card:Rec Tap > Show Scope"}}}
+  - expect: {id: "card:Rec Tap > Show Scope", toggleState: true, within_ms: 3000}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 1500, y: 760}
+  - mark: {check: 4, name: scope-open-rec-tap}

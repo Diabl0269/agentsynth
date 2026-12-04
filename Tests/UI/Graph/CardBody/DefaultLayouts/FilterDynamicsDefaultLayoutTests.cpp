@@ -5,7 +5,8 @@
 // card has its designed sections in order and its named widgets; the gain-reduction view is placed on the
 // Compressor and Limiter; Key Track never dims; every control is a Tab stop with a title and tooltip; the
 // size estimate equals the real card. The Filter has its response picture on top with two icon toggles on its
-// top-right corner, exactly 8 px above the mode row (Type, Poly, Show Scope), then the lanes.
+// top-right corner, exactly 8 px above the mode row (Type, Poly), then the lanes; Show Scope is a chip in the card
+// header.
 
 #include "../../GraphEditor/GraphEditorTestHelpers.h"
 #include "../CardBodyTestHelpers.h"
@@ -137,15 +138,15 @@ TEST(FilterDynamicsDefaultLayout, TheFilterHasThePictureOnTopThenTheModeRowThenT
     const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
     EXPECT_GE(y("cutoff"), band->getEnd());
 
-    // Type on the left of the mode row, Poly and Show Scope at its right end.
+    // Type on the left of the mode row, Poly at its right end; Show Scope is the header chip, not in the row.
     auto* type = built.body->findWidget("filterType");
     auto* poly = built.body->findWidget("poly");
-    auto* scope = iconToggle(*built.card, "Show Scope");
-    ASSERT_NE(scope, nullptr) << "Show Scope is a pill of the mode row";
+    auto* scope = iconToggle(*built.card, synth::ui::actiontext::kShowScope);
+    ASSERT_NE(scope, nullptr) << "Show Scope is a chip in the card header";
     EXPECT_LT(type->getRight(), poly->getX());
-    EXPECT_LT(poly->getRight(), scope->getX());
-    EXPECT_EQ(scope->getRight(), built.card->getWidth() - synth::cardbody::kContentMargin) << "the right end";
-    EXPECT_TRUE((bool)scope->getProperties()[synth::theme::AppLookAndFeel::kTogglePillProperty]);
+    EXPECT_EQ(poly->getRight(), built.card->getWidth() - synth::cardbody::kContentMargin) << "the right end";
+    EXPECT_LT(scope->getBottom(), ModuleComponent::kHeaderHeight);
+    EXPECT_FALSE((bool)scope->getProperties()[synth::theme::AppLookAndFeel::kTogglePillProperty]);
 
     // The lanes, left to right: Hero (Cutoff), Shape (Resonance over Drive), Motion (Key Track), Out (Mix, Pan,
     // Output).
@@ -276,7 +277,7 @@ TEST(FilterDynamicsDefaultLayout, TheCustomTypeAddsShiftAndDepthToTheShapeLaneAn
 TEST(FilterDynamicsDefaultLayout, TheCompressorShowsTheGainReductionViewThenAThresholdFaderAndTheLanesWithMakeupInOut) {
     Built built("Compressor");
     ASSERT_NE(built.body, nullptr);
-    EXPECT_FALSE(built.body->hasModeRow()) << "no mode switch and no Show Scope: nothing would stand in a mode row";
+    EXPECT_FALSE(built.body->hasModeRow()) << "no mode switch and no mode-row pills: nothing would stand in a mode row";
     EXPECT_FALSE(built.body->hasFooter());
     auto* meter = dynamic_cast<GainReductionMeterComponent*>(viewWidget(*built.body, synth::CardView::GainReduction));
     ASSERT_NE(meter, nullptr) << "the gain-reduction view is registered and placed";

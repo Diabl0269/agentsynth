@@ -13,7 +13,7 @@ namespace {
 using namespace cardlayout;
 
 // The Filter. The response picture above the mode row is card chrome (ModuleComponentFilterPicture.cpp) with its Show
-// Response and Show Spectrum icons; the mode row holds the Type menu on the left and Poly (then Show Scope) at its
+// Response and Show Spectrum icons; the mode row holds the Type menu on the left and Poly at its
 // right end. Key Track never dims: the card knows no cable, so it cannot tell an unplugged Pitch input. The Custom type
 // uses Cutoff and Resonance too, so the lanes are the same in every type: in Custom, Shift and Depth join the Shape
 // lane (a second column) with Resonance Mode under both columns, and Morph X and Morph Y join Key Track in the Motion
@@ -39,7 +39,7 @@ CardLayout filterLayout() {
 
 // The meter first, so the reduction reads at a glance above the controls that cause it, then the lanes. Threshold is a
 // tall fader that spans both rows of the Hero lane; "Makeup Gain (dB)" is relabelled Makeup, the output control's name
-// on a compressor. No mode row: the card has no mode switch and no Show Scope, so nothing would stand in it.
+// on a compressor. No mode row: the card has no mode switch and no mode-row pills, so nothing would stand in it.
 CardLayout compressorLayout() {
     CardLayout layout;
     layout.sections = {

@@ -89,10 +89,12 @@ TEST(MacroHullDisplacement, ExpandingPushesANeighbourOutOfTheGrownHull) {
 // the canvas or teleported across the hull; it keeps its x and drops down.
 TEST(MacroHullDisplacement, LeftEdgeNeighbourKeepsItsColumnAndMovesDown) {
     Canvas c;
-    const auto m1 = c.osc(460, 400); // clear of the 40 px neighbour's card, however wide the LFO card is
-    const auto m2 = c.osc(820, 400);
     const auto neighbour = c.osc(40, 400);
     const auto start = c.rect(neighbour);
+    // Just clear of the neighbour's card, however wide it is: the hull then grows 110 px over it, more than the 40 px
+    // it could slide left.
+    const auto m1 = c.osc(start.getRight() + 20, 400);
+    const auto m2 = c.osc(start.getRight() + 380, 400);
     const auto macroId = c.group({m1, m2});
     ASSERT_FALSE(macroId.isEmpty());
     ASSERT_EQ(c.rect(neighbour), start) << "grouping alone does not touch it";

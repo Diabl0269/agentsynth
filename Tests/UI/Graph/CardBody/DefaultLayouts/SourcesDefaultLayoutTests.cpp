@@ -133,7 +133,7 @@ TEST(SourcesDefaultLayout, OscillatorHasItsDesignedLanesAndWidgets) {
     expectInSection(osc, "shape-voice", {"pulseWidth", "unison", "detune", "blend", "width"});
     expectInSection(osc, "out", {"pan", "level"});
     EXPECT_TRUE(osc.body->hasMoreRow()) << "Phase and Rand wait in the More controls row";
-    EXPECT_FALSE(osc.body->hasFooter()) << "Poly and Show Scope sit in the mode row";
+    EXPECT_FALSE(osc.body->hasFooter()) << "Poly sits in the mode row";
     expectModeRowPill(osc, "waveform", "poly");
     EXPECT_GT(widget(osc, "poly")->getX(), widget(osc, "waveform")->getRight());
     EXPECT_GT(widget(osc, "level")->getX(), widget(osc, "unison")->getX()) << "the Out lane is the last, at the right";

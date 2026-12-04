@@ -55,11 +55,7 @@ TEST_F(ModuleComponentTest, ScopeDoesNotOverlapPortColumn) {
     MathModule math;
     ModuleComponent moduleComponent(&math, juce::AudioProcessorGraph::NodeID(4), editor);
 
-    juce::ToggleButton* scopeToggle = nullptr;
-    for (int i = 0; i < moduleComponent.getNumChildComponents(); ++i)
-        if (auto* tb = dynamic_cast<juce::ToggleButton*>(moduleComponent.getChildComponent(i)))
-            if (tb->getButtonText() == "Show Scope")
-                scopeToggle = tb;
+    auto* scopeToggle = dynamic_cast<juce::ToggleButton*>(moduleComponent.findChildWithID("scopeToggle"));
     ASSERT_NE(scopeToggle, nullptr) << "Math should expose a Show Scope toggle";
 
     const int heightBefore = moduleComponent.getHeight();
@@ -132,7 +128,8 @@ TEST_F(ModuleComponentTest, BodyContentClearsEveryPortLabel) {
     int checked = 0;
     for (auto* child : moduleComponent.getChildren()) {
         // Header buttons live in the title bar by design; everything else is body content.
-        if (dynamic_cast<juce::DrawableButton*>(child) != nullptr)
+        if (dynamic_cast<juce::DrawableButton*>(child) != nullptr ||
+            child == moduleComponent.findChildWithID("scopeToggle"))
             continue;
         // A jack's accessible stand-in sits on the jack on purpose; it paints nothing.
         if (moduleComponent.getPortAccessiblesForTest().contains(child))
