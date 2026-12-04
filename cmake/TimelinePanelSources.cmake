@@ -41,6 +41,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStripEdgeScroll.cpp
     Source/UI/Timeline/EdgeScrollTimer.h
     Source/UI/Timeline/EdgeScrollTimer.cpp
+    Source/UI/Timeline/SectionLimitHint.h
+    Source/UI/Timeline/SectionLimitHint.cpp
     Source/UI/Timeline/TimelineRulerEdgeScroll.cpp
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStripKeys.cpp
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStripSelection.cpp
