@@ -358,7 +358,7 @@ fi
 echo "ci-local: formatting OK."
 
 # --- 2-6. Guards against the real tree, together: they only read the tree -----------------------
-step "Guards: UTF-8 literals, file sizes, cache budget, function sizes, header comments, comment provenance, fixed waits, header reach, docs"
+step "Guards: UTF-8 literals, file sizes, cache budget, function sizes, header comments, comment provenance, fixed waits, header reach, incomplete unique_ptr, docs"
 fast_skip "the guards" || run_parallel "$CORES" \
     "utf8-literal-check::bash scripts/utf8-literal-check.sh" \
     "check-file-sizes::bash scripts/check-file-sizes.sh" \
@@ -369,6 +369,7 @@ fast_skip "the guards" || run_parallel "$CORES" \
     "check-comment-provenance::bash scripts/check-comment-provenance.sh" \
     "check-fixed-waits::bash scripts/check-fixed-waits.sh" \
     "check-header-reach::bash scripts/check-header-reach.sh" \
+    "check-incomplete-unique-ptr::bash scripts/check-incomplete-unique-ptr.sh" \
     "check-wording::bash scripts/check-wording.sh" \
     "check-docs::bash scripts/check-docs.sh" || fail "a guard failed (see above)."
 
