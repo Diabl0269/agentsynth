@@ -38,6 +38,7 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelColour.cpp", {"ColourPickerPopup"}},
         {"Source/UI/ModuleViews/EQCurveTypeMenu.cpp", {"EQBandTypeMenu"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditor.h", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorDraw.cpp", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorRing.cpp", {"ShapeStackPanel"}},
         {"Source/UI/ModuleViews/StepGrid/StepGridChordActions.cpp", {"StepGridChordPicker"}},

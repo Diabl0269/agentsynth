@@ -41,6 +41,14 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "aiExportChat",
         // SamplerMapBlocks::keyPressed
         "samplerMapPlaySelected",
+        // ShapeListEditor::keyPressed (ShapeToolKeys)
+        "shapeEditorToolSelect",
+        "shapeEditorToolFree",
+        "shapeEditorToolLine",
+        "shapeEditorToolSine",
+        "shapeEditorToolTriangle",
+        "shapeEditorToolSaw",
+        "shapeEditorToolSquare",
         // DrumMachineComponent::keyPressed
         "drumMachineToggleHit",
         "drumMachineToggleAccent",

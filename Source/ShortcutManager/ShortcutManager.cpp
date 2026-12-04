@@ -191,6 +191,7 @@ void ShortcutManager::resetToDefaults() {
     addTrackHeaderDefaultBindings();
     addSamplerMapDefaultBindings();
     addAIChatDefaultBindings();
+    addShapeEditorDefaultBindings();
 }
 
 // The non-character keys named in words: their key codes are control characters (Return is 13, Escape 27) or sit
@@ -353,6 +354,8 @@ juce::String ShortcutManager::getCategoryName(ShortcutCategory category) {
         return "Sampler Map";
     case ShortcutCategory::AIChat:
         return "AI Panel";
+    case ShortcutCategory::ShapeEditor:
+        return "Shape Editor";
     case ShortcutCategory::General:
         break;
     }
@@ -366,7 +369,7 @@ const std::vector<ShortcutCategory>& ShortcutManager::getCategoryOrder() {
         ShortcutCategory::General,      ShortcutCategory::Graph,       ShortcutCategory::Timeline,
         ShortcutCategory::PianoRoll,    ShortcutCategory::DrumMachine, ShortcutCategory::Mixer,
         ShortcutCategory::LayoutEditor, ShortcutCategory::EQ,          ShortcutCategory::TrackHeader,
-        ShortcutCategory::SamplerMap,   ShortcutCategory::AIChat};
+        ShortcutCategory::SamplerMap,   ShortcutCategory::AIChat,      ShortcutCategory::ShapeEditor};
     return order;
 }
 

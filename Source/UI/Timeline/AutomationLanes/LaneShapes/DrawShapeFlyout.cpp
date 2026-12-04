@@ -15,14 +15,17 @@ class DrawShapeFlyout::Row
     : public juce::Component
     , public juce::SettableTooltipClient {
 public:
-    Row(DrawShape shape, bool isCurrent, juce::String hint, std::function<void()> onPick, std::function<void()> onFocus)
+    /** No shape is the Select row: the plain cursor, with the toolbar's Select glyph. */
+    Row(std::optional<DrawShape> shape, bool isCurrent, juce::String hint, std::function<void()> onPick,
+        std::function<void()> onFocus)
         : shape_(shape)
         , current_(isCurrent)
         , hint_(std::move(hint))
         , onPick_(std::move(onPick))
         , onFocus_(std::move(onFocus)) {
-        const juce::String title = juce::String(drawShapeName(shape)) + " shape";
-        setComponentID("timelineShapeRow" + juce::String(drawShapeName(shape)));
+        const juce::String title = shape ? juce::String(drawShapeName(*shape)) + " shape" : juce::String("Select tool");
+        setComponentID(shape ? "timelineShapeRow" + juce::String(drawShapeName(*shape))
+                             : juce::String("shapeToolRowSelect"));
         setTitle(title);
         setTooltip(formatShortcutHint(title, hint_));
         setWantsKeyboardFocus(true);
@@ -31,6 +34,10 @@ public:
     }
 
     const juce::String& getHint() const noexcept { return hint_; }
+    void setCurrent(bool current) {
+        current_ = current;
+        repaint();
+    }
     float getHoverForTest() const noexcept { return hover_.value(); }
 
     void paint(juce::Graphics& g) override {
@@ -48,11 +55,11 @@ public:
             g.fillRoundedRectangle(bounds, 4.0f);
         }
         auto inner = getLocalBounds().reduced(10, 0);
-        paintDrawShapeIcon(g, shape_, inner.removeFromLeft(20).toFloat().withSizeKeepingCentre(20.0f, 20.0f), ink);
+        paintIcon(g, inner.removeFromLeft(20).toFloat(), ink);
         inner.removeFromLeft(8);
         g.setFont(juce::Font(juce::FontOptions(theme.type.uiFamily, theme.type.label + 1.0f, juce::Font::plain)));
         g.setColour(ink);
-        g.drawText(drawShapeName(shape_), inner, juce::Justification::centredLeft, false);
+        g.drawText(shape_ ? drawShapeName(*shape_) : "Select", inner, juce::Justification::centredLeft, false);
         g.setColour(current_ ? ink : muted); // muted ink on the lit row's tint falls under 4.5:1
         g.drawText(hint_, inner, juce::Justification::centredRight, false);
         paintFocusRing(g, getLocalBounds().toFloat().reduced(1.0f), *this, 4.0f);
@@ -72,7 +79,18 @@ public:
     void focusLost(FocusChangeType) override { repaint(); }
 
 private:
-    DrawShape shape_;
+    void paintIcon(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+        if (shape_) {
+            paintDrawShapeIcon(g, *shape_, area.withSizeKeepingCentre(20.0f, 20.0f), ink);
+            return;
+        }
+        // The arrow the timeline's Select button draws, already tinted for the theme.
+        if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
+            if (auto icon = lf->getIcon(synth::theme::Icon::ToolSelect))
+                icon->drawWithin(g, area.withSizeKeepingCentre(16.0f, 16.0f), juce::RectanglePlacement::centred, 1.0f);
+    }
+
+    std::optional<DrawShape> shape_;
     bool current_;
     juce::String hint_;
     std::function<void()> onPick_;
@@ -89,7 +107,10 @@ DrawShapeFlyout::DrawShapeFlyout(DrawShape current, HintFn hintFor, std::functio
     for (auto shape : kAllDrawShapes) {
         auto row = std::make_unique<Row>(
             shape, shape == current, hintFor ? hintFor(shape) : juce::String(), [this, shape] { pick(shape); },
-            [this, shape] { focused_ = shape; });
+            [this, shape] {
+                focused_ = shape;
+                selectFocused_ = false;
+            });
         addAndMakeVisible(*row);
         rows_[(std::size_t)shape] = std::move(row);
     }
@@ -97,6 +118,32 @@ DrawShapeFlyout::DrawShapeFlyout(DrawShape current, HintFn hintFor, std::functio
 }
 
 DrawShapeFlyout::~DrawShapeFlyout() = default;
+
+void DrawShapeFlyout::setSelectRow(SelectRow row) {
+    select_ = std::move(row);
+    selectRow_ = std::make_unique<Row>(
+        std::nullopt, select_.current, select_.hint, [this] { pickSelect(); }, [this] { selectFocused_ = true; });
+    addAndMakeVisible(*selectRow_);
+    if (select_.current) // only one row is lit, and Select is it
+        rows_[(std::size_t)current_]->setCurrent(false);
+    setSize(kWidth, kRowHeight * numRows());
+}
+
+juce::Component* DrawShapeFlyout::getSelectRow() const noexcept { return selectRow_.get(); }
+
+int DrawShapeFlyout::numRows() const noexcept { return (int)kAllDrawShapes.size() + (selectRow_ != nullptr ? 1 : 0); }
+
+int DrawShapeFlyout::focusedIndex() const noexcept {
+    if (selectRow_ == nullptr)
+        return (int)focused_;
+    return selectFocused_ ? 0 : (int)focused_ + 1;
+}
+
+DrawShapeFlyout::Row* DrawShapeFlyout::rowAt(int index) const noexcept {
+    if (selectRow_ != nullptr && index-- == 0)
+        return selectRow_.get();
+    return rows_[(std::size_t)index].get();
+}
 
 juce::Component* DrawShapeFlyout::getRow(DrawShape shape) const noexcept { return rows_[(std::size_t)shape].get(); }
 
@@ -117,6 +164,8 @@ void DrawShapeFlyout::paint(juce::Graphics& g) {
 
 void DrawShapeFlyout::resized() {
     auto area = getLocalBounds();
+    if (selectRow_ != nullptr)
+        selectRow_->setBounds(area.removeFromTop(kRowHeight));
     for (auto shape : kAllDrawShapes)
         rows_[(std::size_t)shape]->setBounds(area.removeFromTop(kRowHeight));
 }
@@ -130,7 +179,27 @@ void DrawShapeFlyout::pick(DrawShape shape) {
         callback(shape);
 }
 
+void DrawShapeFlyout::pickSelect() {
+    if (selectRow_ == nullptr)
+        return;
+    auto callback = select_.onPick;
+    closeHostingWindow(*this);
+    if (callback)
+        callback();
+}
+
+void DrawShapeFlyout::pickFocused() {
+    if (selectFocused_)
+        pickSelect();
+    else
+        pick(focused_);
+}
+
 bool DrawShapeFlyout::pickAtScreenPoint(juce::Point<int> screenPoint) {
+    if (selectRow_ != nullptr && selectRow_->getScreenBounds().contains(screenPoint)) {
+        pickSelect();
+        return true;
+    }
     for (auto shape : kAllDrawShapes) {
         if (rows_[(std::size_t)shape]->getScreenBounds().contains(screenPoint)) {
             pick(shape);
@@ -141,10 +210,13 @@ bool DrawShapeFlyout::pickAtScreenPoint(juce::Point<int> screenPoint) {
 }
 
 void DrawShapeFlyout::moveFocus(int index) {
-    const int count = (int)kAllDrawShapes.size();
+    const int count = numRows();
     index = (index % count + count) % count;
-    focused_ = kAllDrawShapes[(std::size_t)index];
-    rows_[(std::size_t)index]->grabKeyboardFocus();
+    const int offset = selectRow_ != nullptr ? 1 : 0;
+    selectFocused_ = index < offset;
+    if (!selectFocused_)
+        focused_ = kAllDrawShapes[(std::size_t)(index - offset)];
+    rowAt(index)->grabKeyboardFocus();
     repaint();
 }
 
@@ -164,7 +236,7 @@ static bool isShiftDigitChord(const juce::KeyPress& key) {
 // closeHostingWindow, so the menu is never left open ignoring keys, and the panel's bare-digit tool change never also
 // runs.
 bool DrawShapeFlyout::keyPressed(const juce::KeyPress& key) {
-    const int index = (int)focused_;
+    const int index = focusedIndex();
     if (key == juce::KeyPress::downKey)
         moveFocus(index + 1);
     else if (key == juce::KeyPress::upKey)
@@ -172,9 +244,11 @@ bool DrawShapeFlyout::keyPressed(const juce::KeyPress& key) {
     else if (key == juce::KeyPress::homeKey)
         moveFocus(0);
     else if (key == juce::KeyPress::endKey)
-        moveFocus((int)kAllDrawShapes.size() - 1);
+        moveFocus(numRows() - 1);
     else if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey)
-        pick(focused_);
+        pickFocused();
+    else if (selectRow_ != nullptr && select_.matches && select_.matches(key))
+        pickSelect();
     else if (const auto shape = shapeForKey_ ? shapeForKey_(key) : std::nullopt; shape.has_value())
         pick(*shape);
     else if (isShiftDigitChord(key))
@@ -192,7 +266,7 @@ void DrawShapeFlyout::parentHierarchyChanged() {
     juce::Component::SafePointer<DrawShapeFlyout> safe(this);
     juce::MessageManager::callAsync([safe] {
         if (safe != nullptr)
-            safe->moveFocus((int)safe->current_);
+            safe->moveFocus((int)safe->current_ + (safe->selectRow_ != nullptr ? 1 : 0));
     });
 }
 

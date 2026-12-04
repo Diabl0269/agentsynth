@@ -148,11 +148,19 @@ void spliceLaneRows(std::vector<Entry>& rows) {
     rows.insert(at + 1, lane.begin(), lane.end());
 }
 
-// AI Panel -- keys read only while keyboard focus is inside the AI panel (AIChatComponent); last section.
+// AI Panel -- keys read only while keyboard focus is inside the AI panel (AIChatComponent).
 template <class Entry>
 void appendAIChatRows(std::vector<Entry>& rows) {
     for (const char* id : {"aiNewChat", "aiHistory", "aiExportChat"})
         rows.push_back(Entry{id, ShortcutCategory::AIChat});
+}
+
+// Shape Editor -- the tool keys read only by the shape window (ShapeToolKeys); last section.
+template <class Entry>
+void appendShapeEditorRows(std::vector<Entry>& rows) {
+    for (const char* id : {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
+                           "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare"})
+        rows.push_back(Entry{id, ShortcutCategory::ShapeEditor});
 }
 
 template <class Entry>
@@ -169,6 +177,7 @@ void spliceRows(std::vector<Entry>& rows) {
     spliceSamplerMapRow(rows);
     spliceLaneRows(rows);
     appendAIChatRows(rows);
+    appendShapeEditorRows(rows);
 }
 
 } // namespace

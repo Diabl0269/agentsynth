@@ -9,6 +9,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include "UI/Settings/AccountButtonStyle.h"
@@ -135,6 +136,11 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
             setPen(std::nullopt); // pressing it again leaves draw mode
         else
             openDrawFlyout();
+    };
+    drawButton_.onOpenMenu = [this] { openDrawFlyout(); };
+    drawButton_.onHoldReleased = [this](juce::Point<int> screenPoint) {
+        if (auto* flyout = dynamic_cast<DrawShapeFlyout*>(drawFlyout_.getComponent()))
+            flyout->pickAtScreenPoint(screenPoint);
     };
     curve_.onDrawRefused = [this](const juce::String& why) { showStatus(why); };
     curve_.onPenApply = [this] { return applyPenToSelection(); };
@@ -387,6 +393,8 @@ bool ShapeListEditor::flipSnapFromKey() {
 
 bool ShapeListEditor::keyPressed(const juce::KeyPress& key) {
     if (snapKey_.matches(key) && flipSnapFromKey())
+        return true;
+    if (pickToolFromKey(key))
         return true;
     if (key != juce::KeyPress::escapeKey)
         return onAppShortcut && onAppShortcut(key);
