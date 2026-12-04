@@ -45,10 +45,10 @@ TEST_F(ModuleComponentTest, WavetableCardBuildsDisplayAndLoadButton) {
 
     // Table/Warp/Stack/Sub Oct/Sub Wave/Sync In/Import/Interp -> 8 combos;
     // Position/Octave/Coarse/Fine/Level/Unison/Detune/Warp Amt/Phase/Rand Phase/Spread/
-    // Width/Blend/Sub/Pan -> 15 sliders; Poly -> 1 toggle, plus the always-present
+    // Width/Blend/Sub/Pan/FM/FM Ratio -> 17 sliders; Poly -> 1 toggle, plus the always-present
     // Show Scope chip (a toggle in the header).
     EXPECT_EQ(comboCount, 8);
-    EXPECT_EQ(sliderCount, 15);
+    EXPECT_EQ(sliderCount, 17);
     EXPECT_EQ(toggleCount, 2);
 
     // Both bespoke children must be laid out inside the card.

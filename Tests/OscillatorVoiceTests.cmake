@@ -14,6 +14,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleUnisonCableTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleRestartFadeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleSyncTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleFmTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/ADSRLegatoTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/SoftLimitTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/UnisonConstantPowerTests.cpp

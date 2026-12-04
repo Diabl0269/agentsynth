@@ -67,7 +67,7 @@ TEST(WavetableDefaultLayout, EachControlSitsInItsLane) {
     EXPECT_EQ(sectionOf(w, "position"), "hero");
     for (const auto* id : {"octave", "coarse", "fine"})
         EXPECT_EQ(sectionOf(w, id), "pitch") << id;
-    for (const auto* id : {"warpAmount", "phase", "randomPhase"})
+    for (const auto* id : {"warpAmount", "phase", "randomPhase", "fmAmount", "fmRatio"})
         EXPECT_EQ(sectionOf(w, id), "shape") << id;
     for (const auto* id : {"unison", "detune", "width", "blend", "spread", "subLevel"})
         EXPECT_EQ(sectionOf(w, id), "voice") << id;
@@ -128,4 +128,27 @@ TEST(WavetableDefaultLayout, NothingAboutTheCardReachesThePatch) {
     auto* module = dynamic_cast<ModuleBase*>(canvas.processor(w.id));
     EXPECT_TRUE(module->getCardViewState().isDefault());
     EXPECT_TRUE(synth::test::auditAccessibility(*w.card).empty()) << "every control on the card is named";
+}
+
+// FM Ratio does nothing while FM is at zero, so it dims there and wakes with the first bit of FM.
+TEST(WavetableDefaultLayout, FmRatioDimsWhileFmIsZeroAndNotAtAThirdOfIt) {
+    const auto* entry = synth::DefaultCardLayouts::builtIn().find("Wavetable");
+    ASSERT_NE(entry, nullptr);
+    EXPECT_EQ(entry->defaultRevision, 4);
+    ASSERT_EQ(entry->dimRules.size(), 1u);
+    const auto& rule = entry->dimRules.front();
+    EXPECT_EQ(rule.paramId, "fmRatio");
+
+    auto module = synth::AIStateMapper::createModule("Wavetable");
+    EXPECT_TRUE(rule.dims(*module));
+    auto* fm = dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(module.get(), "fmAmount"));
+    ASSERT_NE(fm, nullptr);
+    fm->setValueNotifyingHost(0.3f);
+    EXPECT_FALSE(rule.dims(*module));
+
+    CardCanvas canvas;
+    const auto w = build(canvas);
+    const auto& plan = w.body->getPlan();
+    EXPECT_TRUE(plan.items[(size_t)plan.findParam("fmRatio")].dimmed) << "dimmed at FM 0 on the real card";
+    EXPECT_FALSE(plan.items[(size_t)plan.findParam("fmAmount")].dimmed);
 }
