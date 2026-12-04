@@ -442,15 +442,47 @@ juce::String trackLabel(const juce::var& selector, const std::vector<NewTrack>& 
     return selector.isString() ? selector.toString() : "at index " + selector.getProperty("index", {}).toString();
 }
 
+// Whether repairNotePatterns would change anything: a note no drum plays on a new kit track, or two back-to-back
+// sub-bar clips. Read-only, so a plan that needs nothing (a full song is megabytes) is never copied.
+bool needsPatternRepair(const juce::var& response, const std::vector<NewTrack>& tracks, int existingTrackCount) {
+    auto* ops = response.getProperty("timelineOps", {}).getArray();
+    if (ops == nullptr)
+        return false;
+    for (const auto& op : *ops) {
+        auto* clips = op.getProperty("clips", {}).getArray();
+        if (op.getProperty("op", {}).toString() != "placeClips" || clips == nullptr)
+            continue;
+        const int at = newTrackFor(op.getProperty("track", {}), tracks, existingTrackCount);
+        const bool kit = at >= 0 && tracks[static_cast<size_t>(at)].drumKit;
+        std::vector<std::pair<double, double>> spans; // start, length of every clip
+        for (const auto& clip : *clips) {
+            spans.emplace_back(beatsOf(clip, "startBeat"), beatsOf(clip, "lengthBeats"));
+            if (auto* notes = clip.getProperty("notes", {}).getArray(); notes != nullptr && kit)
+                for (const auto& note : *notes)
+                    if (note.hasProperty("pitch") && !isKitPitch(static_cast<int>(note.getProperty("pitch", -1))))
+                        return true;
+        }
+        std::stable_sort(spans.begin(), spans.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        const auto isShort = [](double length) { return length > 0.0 && length < kBarBeats - kBeatTolerance; };
+        for (size_t i = 1; i < spans.size(); ++i)
+            if (isShort(spans[i - 1].second) && isShort(spans[i].second) &&
+                std::abs(spans[i - 1].first + spans[i - 1].second - spans[i].first) < kBeatTolerance)
+                return true;
+    }
+    return false;
+}
+
 } // namespace
 
 juce::var repairNotePatterns(const juce::var& response, const juce::String& request, juce::StringArray& notes,
                              int existingTrackCount) {
+    const auto tracks = newTracks(response);
+    if (!needsPatternRepair(response, tracks, existingTrackCount))
+        return response;
     juce::var fixed = juce::JSON::parse(juce::JSON::toString(response));
     auto* ops = fixed.getProperty("timelineOps", {}).getArray();
     if (ops == nullptr)
         return response;
-    const auto tracks = newTracks(fixed);
     bool repaired = false;
     for (auto& op : *ops) {
         auto* clips = op.getProperty("clips", {}).getArray();
