@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -89,6 +90,7 @@ void TimelineClipLaneArea::setActiveTool(EditTool tool) {
     if (tool != EditTool::Range)
         clearRange();
     edgeScroll_->stop(); // the auto-scroll timer's drag just got cancelled too
+    limitHint_->hide();
 
     applyToolCursor();
     repaint();
@@ -217,13 +219,17 @@ void TimelineClipLaneArea::updateDrawGesture(const juce::MouseEvent& e) {
     // floored at one division so the smallest possible drag still makes a usable clip.
     const double raw = viewState_.xToBeat((double)e.getPosition().x);
     const double end = std::max(ceilSnappedBeatAt(raw), drawAnchorBeat_ + minDrawLengthBeats());
-    if (drawDragged_ && std::abs(end - drawEndBeat_) < 1e-9)
-        return; // same cell: no state change, so no repaint (the ghost is already correct)
+    lastDragPointer_ = e.getPosition();
+    if (drawDragged_ && std::abs(end - drawEndBeat_) < 1e-9) {
+        refreshLimitHint(); // same cell: the ghost is already correct, only the hint follows the pointer
+        return;
+    }
 
     const auto before = getDrawGhostRectForTest();
     drawEndBeat_ = end;
     drawDragged_ = true;
     requestToolPreviewRepaint(before.getUnion(getDrawGhostRectForTest()));
+    refreshLimitHint();
 }
 
 void TimelineClipLaneArea::cancelDrawGesture() {

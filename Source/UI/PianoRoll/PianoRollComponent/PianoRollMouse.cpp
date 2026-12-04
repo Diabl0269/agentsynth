@@ -5,6 +5,7 @@
 // audition, clipboard, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -30,6 +31,7 @@ bool velocityLaneFollows(const std::unique_ptr<PianoRollVelocityLane>& lane) {
 // ---- Mouse ----
 
 void PianoRollComponent::mouseDown(const juce::MouseEvent& e) {
+    limitHint_->press();
     wheel_.stop();
     autoScrollTimer_->press(e.getPosition());
     grabKeyboardFocus();
@@ -358,6 +360,7 @@ void PianoRollComponent::updateDragPreviewFromLastPointer() {
         previewDeltaVelocity_ = mouseDownPos_.y - pos.y;
     }
 
+    refreshLimitHint();
     repaint();
 }
 
@@ -427,6 +430,7 @@ void PianoRollComponent::mouseUp(const juce::MouseEvent&) {
     // outlives it — stopped unconditionally rather than only from the branches below, since a
     // marquee/pendingEmptyClick release reaches this point too and the timer must not care which.
     autoScrollTimer_->stop();
+    limitHint_->hide();
     // Same "unconditional, before any branch returns" reasoning, and for a sharper reason: EVERY
     // early return below is a path a note-on must not survive. A no-op when nothing is sounding.
     stopAudition();

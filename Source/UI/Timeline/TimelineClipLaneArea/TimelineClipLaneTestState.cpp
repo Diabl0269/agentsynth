@@ -1,5 +1,6 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h"
 
@@ -60,8 +61,9 @@ const char* waveformSourceName(WaveformSource source) {
 // clip's rectangle as drawn right now (x,y,width,height; it trails the clip's place while a snapped drag step or a
 // restore glides), and `clipGliding`: whether a clip glide runs. `selectedClips`, "Clip 1;Clip 2": the selected clips
 // by name in track order, and `keyboardClip`: the name of the keyboard-mode clip, empty when none. `copyDrag`: a
-// held clip drag is a copy now, and `copyGhostFade`: how far the copy ghosts are faded in (0 to 1), so a scenario can
-// see Option flip a held drag.
+// held clip drag is a copy now, `limitHint` the section-limit text beside the pointer (empty
+// when hidden), and `copyGhostFade` how far the copy ghosts are faded in (0 to 1), so a scenario can see Option flip a
+// held drag.
 void TimelineClipLaneArea::addTestModeProbe() {
     testModeProbe_ = std::make_unique<ClipPitchesProbe>([this](juce::DynamicObject& into) {
         juce::StringArray clips;
@@ -95,6 +97,7 @@ void TimelineClipLaneArea::addTestModeProbe() {
         into.setProperty("clipWaveform", shapes.joinIntoString(";"));
         into.setProperty("waveformSource", waveformSourceName(lastWaveformSource_));
         into.setProperty("sizingReadout", sizingReadout());
+        into.setProperty("limitHint", limitHint_->getShownText());
         into.setProperty("copyDrag", copyDrag_);
         into.setProperty("copyGhostFade", static_cast<double>(getCopyGhostFadeForTest()));
         juce::StringArray selected;
