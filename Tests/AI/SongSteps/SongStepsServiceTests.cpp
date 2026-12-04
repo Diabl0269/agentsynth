@@ -125,6 +125,7 @@ TEST_F(SongStepsServiceTest, PlanThenBuildHappyPathAppliesTheEnvelopeAndKeepsThe
     EXPECT_TRUE(provider->lastPlanBody["instruments"].getArray()->contains(juce::var("Noise")));
     EXPECT_TRUE((bool)provider->lastPlanBody["sounds"]) << "the plan may name core pack instruments";
     EXPECT_TRUE((bool)provider->lastPlanBody["sections"]) << "the song may arrive as real sections";
+    EXPECT_TRUE((bool)provider->lastPlanBody["fmGrowl"]) << "the plan may use the FM growl modules";
 
     provider->lines = {R"({"type":"steps","steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}]})",
                        R"({"type":"step","id":"track:Kit","status":"running"})",
@@ -143,6 +144,7 @@ TEST_F(SongStepsServiceTest, PlanThenBuildHappyPathAppliesTheEnvelopeAndKeepsThe
     EXPECT_TRUE(provider->lastBuildBody["instruments"].getArray()->contains(juce::var("Noise")));
     EXPECT_TRUE((bool)provider->lastBuildBody["sounds"]) << "the build may carry a sound per instrument track";
     EXPECT_TRUE((bool)provider->lastBuildBody["sections"]) << "the build may make and place sections";
+    EXPECT_TRUE((bool)provider->lastBuildBody["fmGrowl"]) << "the build may use the FM growl modules";
     EXPECT_EQ(provider->lastBuildBody["token"].toString(), juce::String("tok"));
     EXPECT_EQ(provider->lastBuildBody["plan"]["title"].toString(), juce::String("Dark drum and bass"));
     EXPECT_EQ(graph->getNumNodes(), 2) << "the envelope went through the ordinary apply path";
