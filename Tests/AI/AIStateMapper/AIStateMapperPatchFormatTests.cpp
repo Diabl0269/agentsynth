@@ -281,9 +281,10 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Track In", "bypassed"},
         {"VCA", "bypassed, dualIO, gain, muted, poly"},
         {"Voice Mixer", "bypassed, dualIO, level"},
-        {"Wavetable", "blend, bypassed, coarse, detune, dualIO, fine, importMode, interpolation, level, muted, "
-                      "octave, pan, phase, poly, position, randomPhase, spread, stack, subLevel, subOctave, "
-                      "subShape, syncMode, table, unison, warp, warpAmount, width"},
+        {"Wavetable",
+         "blend, bypassed, coarse, detune, dualIO, fine, fmAmount, fmRatio, importMode, interpolation, "
+         "level, muted, octave, pan, phase, poly, position, randomPhase, spread, stack, subLevel, subOctave, "
+         "subShape, syncMode, table, unison, warp, warpAmount, width"},
     };
 
     const auto keys = synth::AIStateMapper::moduleFactoryTypeNames();

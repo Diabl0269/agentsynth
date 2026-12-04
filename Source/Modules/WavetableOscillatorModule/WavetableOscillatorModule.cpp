@@ -133,6 +133,9 @@ WavetableOscillatorModule::buildBuiltInTables() {
     return out;
 }
 
+// `mode` cuts the file: Auto takes whole kFrameSize blocks when the file is long enough, else one cycle; Fixed256..2048
+// whole blocks of that size, analysed at their own size; SingleCycle the whole file resampled to one cycle; PitchDetect
+// blocks of the autocorrelated period; Spectral as Auto, every frame resynthesised zero-phase.
 WavetableOscillatorModule::TablePtr
 WavetableOscillatorModule::buildTableFromSamples(const float* samples, int numSamples, const juce::String& name,
                                                  const juce::String& sourcePath, ImportMode mode) {
@@ -206,6 +209,8 @@ void WavetableOscillatorModule::resample(const float* samples, int srcLen, float
     }
 }
 
+// Only the first few thousand samples are searched: a wavetable source is periodic from the start, and the bound keeps
+// the O(n*lag) scan cheap. The kFrameSize fallback lets a non-periodic file still import.
 int WavetableOscillatorModule::detectPeriod(const float* samples, int numSamples) {
     constexpr int kMinPeriod = 16;
     constexpr int kMaxPeriod = 4096;
@@ -319,6 +324,10 @@ WavetableOscillatorModule::WavetableOscillatorModule()
                      new juce::AudioParameterChoice("interpolation", "Interp", {"Linear", "Hermite"}, 0));
 
     addMuteParameter();
+    // FM comes after Mute so every earlier parameter keeps its index.
+    addParameter(fmAmountParam = synth::newFractionParameter("fmAmount", "FM", 0.0f));
+    addParameter(fmRatioParam = new juce::AudioParameterInt("fmRatio", "FM Ratio", 1, kFmMaxRatio, 1,
+                                                            synth::ratioStepAttributes()));
     mods_.bind(*this);
     enableVisualBuffer(true);
 
@@ -348,6 +357,8 @@ void WavetableOscillatorModule::prepareToPlay(double sampleRate, int samplesPerB
     smoothedSub.setCurrentAndTargetValue(subLevelParam->get());
     smoothedPan.reset(currentSampleRate, 0.02);
     smoothedPan.setCurrentAndTargetValue(panParam->get());
+    smoothedFm.reset(currentSampleRate, 0.02);
+    smoothedFm.setCurrentAndTargetValue(fmAmountParam->get());
 
     for (int v = 0; v < MAX_VOICES; ++v) {
         voices[v].stack.decimator[0].reset();
@@ -365,6 +376,7 @@ void WavetableOscillatorModule::prepareToPlay(double sampleRate, int samplesPerB
     publishLiveDisplayValues(0);
     lastSyncSample = 0.0f;
     blockPeakWarpAmount = 0.0f;
+    blockPeakFmAmount = 0.0f;
 }
 
 void WavetableOscillatorModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -588,6 +600,8 @@ juce::File WavetableOscillatorModule::getWavetableFile() const {
     return messageLoadedTable != nullptr ? juce::File(messageLoadedTable->sourcePath) : juce::File();
 }
 
+// A file of whole kFrameSize frames splits into them (the Serum convention), anything shorter is one cycle resampled to
+// kFrameSize; at most kMaxFrames evenly spaced frames are kept, so a 256-frame file still spans the whole morph range.
 bool WavetableOscillatorModule::loadWavetableFile(const juce::File& file) {
     ++fileLoadSerial; // a decode still pending for an earlier file no longer applies
     pendingFile = juce::File();
@@ -804,6 +818,7 @@ void WavetableOscillatorModule::fillParameterRamps(int numSamples) {
     // Mip selection is per block, so it has to see the block's HIGHEST warp amount — a
     // ramp that ends at full warp must not be band-limited for where it started.
     blockPeakWarpAmount = peakWarp;
+    fillFmRamp(numSamples);
 }
 
 void WavetableOscillatorModule::buildSyncResets(int cacheLen, SyncMode mode) {
@@ -834,6 +849,7 @@ void WavetableOscillatorModule::processMonoMode(juce::AudioBuffer<float>& buffer
     // Mono jack 0 (Pitch) shares channel 0 with Audio L, so — exactly as in
     // OscillatorModule — pitch CV is ignored in mono mode; MIDI drives the pitch.
     cacheModCV(buffer, /*poly*/ false, cacheLen, numSamples);
+    cacheFmCable(buffer, cacheLen, numSamples);
     scanGateEdges(buffer, /*poly*/ false, numSamples);
     holdUnisonCable(buffer, /*poly*/ false, numSamples);
 
@@ -875,6 +891,7 @@ void WavetableOscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer
         pitchCV[(size_t)v] = (v < numCh) ? buffer.getReadPointer(v)[0] : 0.0f;
 
     cacheModCV(buffer, /*poly*/ true, cacheLen, numSamples);
+    cacheFmCable(buffer, cacheLen, numSamples);
     scanGateEdges(buffer, /*poly*/ true, numSamples);
     holdUnisonCable(buffer, /*poly*/ true, numSamples);
 
