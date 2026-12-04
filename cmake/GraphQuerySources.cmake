@@ -18,6 +18,8 @@ target_sources(Core PRIVATE
     Source/Mixer/ChannelFlows/UpstreamPitchSource.h
     Source/Mixer/ChannelFlows/UpstreamPitchSource.cpp
     Source/Mixer/MixerModel/MixerModel.h
+    Source/Mixer/StereoPanMode.h
+    Source/Modules/ChannelStripModulePan.cpp
     Source/Mixer/MixerModel/MixerModelInternal.h
     Source/Mixer/MixerModel/MixerModelColumns.cpp
     Source/Mixer/MixerModel/MixerModelGraphView.cpp

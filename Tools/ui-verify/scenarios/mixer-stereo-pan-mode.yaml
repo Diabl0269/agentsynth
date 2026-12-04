@@ -1,0 +1,45 @@
+# A stereo strip's pan moves the whole sound by default, and the pan knob's right-click menu chooses between that and
+# Balance; the strip's channel menu (Shift+F10 on the focused strip) offers the same choice.
+#
+# What a user does: opens a copy of a user's saved Randombient project, shows the Mixer and right-clicks the Saw strip's
+# pan knob: a "Stereo pan" section shows "Move the whole sound" ticked. Choosing "Balance (turn the other side down)"
+# changes the knob's tooltip to "Pan (balance)" and the menu then ticks Balance; Cmd+Z puts the mode back. Focusing the
+# Saw strip and pressing Shift+F10 opens its channel menu with the same section.
+record: true
+save_project: age341 stereo pan
+steps:
+  - copyFixture: {name: randombient-real.agsproj, from: "${FIXTURES}/../../../Tests/fixtures/randombient-real.agsproj"}
+  - openProject: {path: "${SCRATCH}/randombient-real.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 800}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - expect: {id: "Saw pan", contains: {tooltip: "Pan (moves the whole sound)"}}
+  - glide: {name: pan-menu-whole, frames: 12, do: {click: {id: "Saw pan", button: right}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: pan-menu-whole}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: "Saw pan", contains: {tooltip: "Pan (balance)"}, within_ms: 2000}
+  - click: {id: "Saw pan", button: right}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: pan-menu-balance}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - expect: {id: "Saw pan", contains: {tooltip: "Pan (moves the whole sound)"}, within_ms: 2000}
+  - click: {id: "Saw pan"}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Saw"}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: channel-menu-keys}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - expect: {id: "Saw pan", contains: {tooltip: "Pan (moves the whole sound)"}}

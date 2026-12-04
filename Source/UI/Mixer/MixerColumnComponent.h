@@ -32,6 +32,9 @@ class GraphEditor;
 class AudioEngine;
 class ModuleBase;
 class ChannelStripModule;
+namespace synth {
+enum class StereoPanMode; // Mixer/StereoPanMode.h
+}
 
 // MixerColumnComponent.h (docs/mixer/panel.md#what-the-mixer-shows): one ChannelStrip's column --
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and
@@ -122,6 +125,10 @@ public:
     /** The pan keys' text for the pan knob's tooltip, e.g. "Option+Shift+Left / Option+Shift+Right"; empty names none.
      */
     void setPanShortcutText(const juce::String& keys);
+    /** Adds the Stereo pan mode items (ticked on the current mode) when this column is a Stereo strip; else nothing. */
+    void appendStereoPanModeItems(juce::PopupMenu& menu);
+    /** Sets the strip's synth::StereoPanMode as one undo step; false when unchanged, Mono, or unbound. */
+    bool setStereoPanMode(synth::StereoPanMode mode);
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -339,6 +346,9 @@ public:
     void setLift(float lift);
 
 private:
+    ChannelStripModule* stereoStrip() const;
+    void refreshPanTooltip();
+    void refreshPanTooltipIfModeChanged();
     void rebindControls();
     void refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq);
     void layoutSections(const MixerSectionLayout::Geometry& geometry, juce::Rectangle<int> inner);
@@ -450,6 +460,7 @@ private:
     MixerPanValueText panValueText_;          // "L 100" / "Center" / "R 100" beside the knob
     std::unique_ptr<juce::SliderParameterAttachment> panAttachment_;
     juce::String panShortcutText_;
+    int shownStereoPanMode_ = -1; // the mode the pan tooltip names; -1 = none (a Mono strip, or not built yet)
     MixerFader fader_;
     MixerMeter meter_;
     MixerMeterReadout meterReadout_;

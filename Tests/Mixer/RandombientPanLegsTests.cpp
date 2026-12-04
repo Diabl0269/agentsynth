@@ -15,6 +15,7 @@
 #include "../UniqueTempDir.h"
 #include "../fixtures/saved-project/SavedProjectFixture.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/TimelineMidiSourceModule.h"
@@ -730,5 +731,72 @@ TEST_P(RandombientPanLegs, MeasuresWhichWayEachLegLeans) {
                 EXPECT_GT(gap, 6.0) << "a held note's left leg no longer leans sharp (" << gap
                                     << " dB): if the layout changed on purpose, assert the legs match here";
         }
+    }
+}
+
+// Guard: on the copy of the user's saved project, which loads with the strip in its default Whole pan mode, a held C4
+// panned hard left and hard right leans the same way on the side it plays: the power a semitone above the note over the
+// power a semitone below matches within 1.5 dB. Balance is the control: there a hard pan plays one leg's voices, so the
+// left side leans sharp by more than 6 dB (what the user heard as "the right sounds darker").
+TEST_P(RandombientPanLegs, HardLeftAndHardRightSoundTheSameInWholePanMode) {
+    Rig rig(GetParam());
+    ASSERT_NE(rig.mc, nullptr);
+    auto* stripNode = rig.byProjectId(25);
+    auto* strip = stripNode != nullptr ? dynamic_cast<ChannelStripModule*>(stripNode->getProcessor()) : nullptr;
+    ASSERT_NE(strip, nullptr);
+    EXPECT_EQ(strip->getStereoPanMode(), synth::StereoPanMode::Whole) << "the saved project loads in the default mode";
+    ASSERT_TRUE(rig.setParam(18, "width", 1.0f));
+    const double hold = 3.0;
+    const size_t holdEnd = (size_t)(hold * synth::test::kFakeDeviceSampleRate);
+    const std::vector<int> c4 = {60};
+    for (const auto mode : {synth::StereoPanMode::Balance, synth::StereoPanMode::Whole}) {
+        strip->setStereoPanMode(mode);
+        double gap = 0.0, sideDb = 0.0, centreDb = 0.0;
+        const int takes = 4;
+        for (int take = 0; take < takes; ++take) {
+            const auto left = rig.renderMaster(-1.0f, hold, c4);
+            const auto right = rig.renderMaster(1.0f, hold, c4);
+            const auto centre = rig.renderMaster(0.0f, hold, c4);
+            const double leftTilt = outerTilt(left, holdEnd, c4)[0], rightTilt = outerTilt(right, holdEnd, c4)[1];
+            std::printf("%s, take %d: hard left leans %+.1f dB, hard right %+.1f dB\n",
+                        synth::stereoPanModeToString(mode).toRawUTF8(), take, leftTilt, rightTilt);
+            gap += (leftTilt - rightTilt) / takes;
+            const auto meanSquare = [&](const std::vector<float>& leg) {
+                double sum = 0.0;
+                for (size_t i = holdEnd / 2; i < holdEnd; ++i)
+                    sum += (double)leg[i] * leg[i];
+                return sum / (double)(holdEnd - holdEnd / 2);
+            };
+            sideDb += db(meanSquare(left[0])) / takes;
+            centreDb += db(meanSquare(centre[0]) + meanSquare(centre[1])) / takes;
+        }
+        std::printf("%s: lean gap %+.1f dB; hard left side %.1f dB vs centre (both sides) %.1f dB\n",
+                    synth::stereoPanModeToString(mode).toRawUTF8(), gap, sideDb, centreDb);
+        if (mode == synth::StereoPanMode::Balance)
+            EXPECT_GT(gap, 6.0) << "control: a balance pan plays one leg, and the left leg leans sharp";
+        else
+            EXPECT_LE(std::abs(gap), 1.5) << "Whole: hard left and hard right lean " << gap << " dB apart";
+    }
+}
+
+// Proof clips for the stereo pan mode, from the copy of the user's own project: the held C4 and the chord, hard left
+// then hard right, once in Balance (one leg per side) and once in the default Whole mode (both legs on the side).
+// Runs only with AGENTSYNTH_PROOF_DIR set.
+TEST(RandombientPanProof, RendersBalanceAndWholePanModeClips) {
+    const auto dir = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_PROOF_DIR", {});
+    if (dir.isEmpty())
+        GTEST_SKIP() << "AGENTSYNTH_PROOF_DIR not set";
+    const juce::File out(dir);
+    ASSERT_TRUE(out.createDirectory());
+    Rig rig(kRealProject);
+    ASSERT_NE(rig.mc, nullptr);
+    auto* strip = dynamic_cast<ChannelStripModule*>(rig.byProjectId(25)->getProcessor());
+    ASSERT_NE(strip, nullptr);
+    for (const auto mode : {synth::StereoPanMode::Balance, synth::StereoPanMode::Whole}) {
+        strip->setStereoPanMode(mode);
+        const auto name = synth::stereoPanModeToString(mode);
+        writeLeftThenRight(rig, out.getChildFile("real-" + name + "-c4.wav"), ("real-" + name + "-c4").toRawUTF8(),
+                           {60});
+        writeLeftThenRight(rig, out.getChildFile("real-" + name + "-chord.wav"), ("real-" + name).toRawUTF8());
     }
 }

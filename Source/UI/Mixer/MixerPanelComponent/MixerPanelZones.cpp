@@ -344,6 +344,20 @@ void MixerPanelComponent::showChannelMenu(const juce::String& channelId, std::op
                 ShortcutManager::keyPressToDisplayString(shortcuts_->getBinding("timelineDeleteFocusedTrack"));
         menu.addItem(std::move(remove));
     }
+    // A Stereo strip's pan mode, so the keyboard (Shift+F10 on the focused strip) reaches it as the knob's right-click
+    // does.
+    const auto strip = std::find_if(columnEntries_.begin(), columnEntries_.end(), [&](const ColumnEntry& entry) {
+        return entry.channelId == channelId && entry.kind == ColumnEntry::Kind::Strip;
+    });
+    if (auto* column =
+            strip != columnEntries_.end() ? dynamic_cast<MixerColumnComponent*>(strip->component) : nullptr) {
+        juce::PopupMenu panItems;
+        column->appendStereoPanModeItems(panItems);
+        if (panItems.getNumItems() > 0) {
+            menu.addSeparator();
+            column->appendStereoPanModeItems(menu);
+        }
+    }
     if (showZoneMenuHook_) {
         showZoneMenuHook_(menu);
         return;
