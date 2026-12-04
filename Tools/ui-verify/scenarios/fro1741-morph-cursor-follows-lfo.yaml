@@ -2,7 +2,7 @@
 # sweeps across the map while it plays (the knob stays at 0.5), and with the cable undone it settles on the knob.
 #
 # What a user does: opens a project with a Custom LFO of three shapes (its card shows the Morph Map) and a second,
-# slow LFO; drags the slow LFO's output onto the map's Morph X strip and watches the cursor, then undoes the cable
+# slow LFO; drags the slow LFO's output onto the Morph X knob and watches the cursor, then undoes the cable
 # (Cmd+Z) and the cursor rests at the knob's value. A test-mode launch renders on a silent device (`audioPump` makes
 # sure it runs); the values themselves are covered by FrequencyResponseModulationTests (offline render) and the guard
 # DisplaysShowModulatedValue.
@@ -19,9 +19,9 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: morphCursor, bounds: {remembered: rest0}}      # no cable yet: the cursor stays on the knob
   - mouseDown: {id: "card:LFO 2", x: 351, y: 56}                # the slow LFO's output jack
-  - mouseMoveHeld: {id: morphStripX}
-  - mouseMoveHeld: {id: morphStripX}
-  - mouseUp: {id: morphStripX}
+  - mouseMoveHeld: {id: "Morph X"}                             # the LFO card's Morph X knob
+  - mouseMoveHeld: {id: "Morph X"}
+  - mouseUp: {id: "Morph X"}
   - wait: {settleMs: 600}
   - expect: {id: "card:LFO 1", contains: {cabledTargets: Morph X}, within_ms: 3000}
   - remember: {id: morphCursor, field: bounds, as: before}

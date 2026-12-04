@@ -6,38 +6,21 @@
 // partsWithContainer() is the registry, one row per surface. A new surface that grows or shrinks with its parts
 // adds its row in the same change; a row that fails is fixed (the parts ride the container's duration), never skipped.
 // Each row names the surface, starts the container change with the animated paths forced on, steps the container and
-// its parts to the same elapsed time, and reports how much of each arriving and leaving part is drawn.
+// its parts to the same elapsed time, and reports how much of each arriving and leaving part is drawn. A row may also
+// name the parts that must hold still through the change (the Show Morph Map rows: every body knob, the pills and the
+// curve view); one that moves, resizes or blinks fails.
 
 #include "../Graph/CardBody/MacroCountRideRig.h"
+#include "PartsMoveSurface.h"
 #include <functional>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
 
 using namespace macro_ride_test;
+using namespace parts_move_test;
 
 namespace {
-
-struct PartDrawn {
-    std::string name;
-    bool arriving; // else leaving
-    float amount;  // 0 not drawn .. 1 fully drawn
-};
-
-class Surface {
-public:
-    virtual ~Surface() = default;
-    /** Triggers the container change (animation forced on); the container and its parts are at their first frame. */
-    virtual void start() = 0;
-    /** Both the container and its parts, `ms` into the change. */
-    virtual void stepTo(double ms) = 0;
-    /** The container's own duration. */
-    virtual double containerMs() const = 0;
-    /** How much of every arriving and leaving part is drawn now. */
-    virtual std::vector<PartDrawn> parts() = 0;
-    /** True when the container has landed on its final size and nothing of the change still runs. */
-    virtual bool landed() = 0;
-};
 
 // ---- Macros count: the knobs (swap motion) and the jacks (jack fade) ride the card's height glide ----
 
@@ -110,6 +93,10 @@ const std::vector<Entry>& partsWithContainer() {
         {"Macros count: knobs leave (count down)", [] { return std::make_unique<MacrosCount>(P::Knobs, false); }},
         {"Macros count: jacks arrive (count up)", [] { return std::make_unique<MacrosCount>(P::Jacks, true); }},
         {"Macros count: jacks leave (count down)", [] { return std::make_unique<MacrosCount>(P::Jacks, false); }},
+        {"Filter Show Morph Map: map arrives", [] { return makeMorphMapToggleSurface(true, true); }},
+        {"Filter Show Morph Map: map leaves", [] { return makeMorphMapToggleSurface(true, false); }},
+        {"LFO Show Morph Map: map arrives", [] { return makeMorphMapToggleSurface(false, true); }},
+        {"LFO Show Morph Map: map leaves", [] { return makeMorphMapToggleSurface(false, false); }},
     };
     return entries;
 }
@@ -125,6 +112,10 @@ TEST(PartsMoveWithContainer, EverySurfaceStartsItsPartsWithTheContainerAndLandsT
         const double ms = surface->containerMs();
         ASSERT_GT(ms, 0.0);
 
+        const auto holdsStill = [&surface](const char* when) {
+            for (const auto& part : surface->steadyPartsMoved())
+                ADD_FAILURE() << part << " moved, resized or blinked " << when;
+        };
         surface->stepTo(0.0);
         EXPECT_FALSE(surface->parts().empty()) << "the registry row reports parts";
 
@@ -132,8 +123,10 @@ TEST(PartsMoveWithContainer, EverySurfaceStartsItsPartsWithTheContainerAndLandsT
         for (const auto& part : surface->parts())
             EXPECT_GT(part.amount, 0.0f) << part.name << (part.arriving ? " (arriving)" : " (leaving)")
                                          << ": a quarter into the container's glide it has to be drawn already";
+        holdsStill("a quarter into the change");
 
         surface->stepTo(ms);
+        holdsStill("at the end of the change");
         EXPECT_TRUE(surface->landed()) << "on the container's last frame the container and every part have landed";
         for (const auto& part : surface->parts())
             EXPECT_FLOAT_EQ(part.amount, part.arriving ? 1.0f : 0.0f) << part.name << " at the container's end";

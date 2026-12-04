@@ -757,9 +757,8 @@ private:
     void setResponseShown(bool show, bool remember = true); // `remember`: write it to the module (false on restore)
     void setSpectrumShown(bool show);
     void restoreCardView();
-    void createMorphShapesCard();  // ModuleComponentMorphCard.cpp
-    void createFilterPicture();    // ModuleComponentFilterPicture.cpp
-    void wireMorphStripGestures(); // the map sliders' modulation gestures, same file
+    void createMorphShapesCard(); // ModuleComponentMorphCard.cpp
+    void createFilterPicture();   // ModuleComponentFilterPicture.cpp
     int blockHeight(const synth::CardBlockFade& block, int full) const;
     void fadeBlock(synth::CardBlockFade& block, bool show);
     void attachBlockFade(synth::CardBlockFade& block, std::vector<juce::Component*> targets);

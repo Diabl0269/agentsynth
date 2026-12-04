@@ -8,7 +8,7 @@ type Poly Sequencer size 560x585
   child 6 toggle id="Follow Transport" at 452,343 96x24 visible=1 title="Follow transport" tip="Follow transport" focusOrder=0 wantsFocus=1
   child 7 component id="Steps" at 449,515 96x24 visible=1 title="Steps" tip="Steps: click an arrow or Up/Down to step, double-click types, Cmd-click resets" focusOrder=0 wantsFocus=1
   child 8 label id="" at 449,494 96x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 9 combo id="" at 449,457 96x24 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
+  child 9 combo id="Rate" at 449,457 96x24 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
   child 10 label id="" at 449,436 96x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 11 knob id="Transpose" at 72,498 70x58 visible=1 title="Transpose" tip="Transpose" focusOrder=0 wantsFocus=1
   child 12 label id="" at 70,477 74x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

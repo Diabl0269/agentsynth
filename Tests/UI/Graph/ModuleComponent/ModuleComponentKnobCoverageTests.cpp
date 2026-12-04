@@ -21,7 +21,6 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
@@ -193,14 +192,10 @@ bool knobHiddenInThisMode(const ModuleBase& mb, ModuleComponent& card, const Mod
     return false;
 }
 
-// Whether a cable dropped on `target` finds a knob to ring: a bound knob, or a slider strip of the Filter's morph map
-// (it stands in place of the Morph X / Y knobs). A knob on a tab that is not shown has no ring, so each tab is shown in
-// turn.
+// Whether a cable dropped on `target` finds a knob to ring (the morph map's sliders never take one: the Morph X / Y
+// knobs show in every state). A knob on a tab that is not shown has no ring, so each tab is shown in turn.
 bool landsOnAKnob(ModuleComponent& card, const ModulationTarget& target) {
-    const auto lands = [&] {
-        return card.sliderIndexForModTarget(target) >= 0 ||
-               (card.getMorphCard() != nullptr && card.getMorphCard()->anchorFor(target.channelIndex).has_value());
-    };
+    const auto lands = [&] { return card.sliderIndexForModTarget(target) >= 0; };
     if (lands())
         return true;
     auto* body = card.getCardBody();

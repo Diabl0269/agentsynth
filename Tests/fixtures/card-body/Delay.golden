@@ -10,7 +10,7 @@ type Delay size 280x337
   child 8 knob id="Mix" at 211,113 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
   child 9 label id="" at 211,95 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 10 toggle id="Sync" at 61,155 36x24 visible=1 title="Sync" tip="Sync to tempo" focusOrder=0 wantsFocus=1
-  child 11 combo id="" at 17,208 80x24 visible=0 title="Time Div" tip="Time Div" focusOrder=0 wantsFocus=1
+  child 11 combo id="Time Div" at 17,208 80x24 visible=0 title="Time Div" tip="Time Div" focusOrder=0 wantsFocus=1
   child 12 label id="" at 17,159 42x15 visible=0 title="" tip="Time Div" focusOrder=0 wantsFocus=0
   child 13 toggle id="Ping-Pong" at 119,250 70x24 visible=1 title="Ping-Pong" tip="Ping-Pong" focusOrder=0 wantsFocus=1
   child 14 knob id="Level" at 211,275 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
