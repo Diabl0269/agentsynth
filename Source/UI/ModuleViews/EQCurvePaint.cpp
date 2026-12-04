@@ -73,12 +73,6 @@ void EQCurveComponent::paint(juce::Graphics& g) {
     }
     paintDots(g, plot);
 
-    if (getWidth() >= 150) {
-        for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
-            if (const float look = getReadoutLook(b); look > 0.0f && lastBands[(size_t)b].enabled)
-                paintReadout(g, b, plot, look);
-    }
-
     hold_->box.paintMarquee(g);
     synth::ui::paintFocusRing(g, getLocalBounds().toFloat(), *this);
 }
@@ -148,12 +142,13 @@ void EQCurveComponent::paintCurve(juce::Graphics& g, float w, float h) const {
     g.strokePath(curvePath, juce::PathStrokeType(2.0f));
 }
 
-// One numbered dot per ENABLED band: the ring takes the band's kind colour, the selected or hovered dot a halo in the
-// accent, the soloed one a bright outer ring while the others dim. A dot that is arriving or leaving (alpha below 1) is
-// smaller, so it grows from or shrinks into the curve.
+// One numbered dot per ENABLED band, bottom to top in getStackOrder(), each with its halo and value readout, so a dot
+// higher in the stack covers all of a lower one. The ring takes the band's kind colour, the selected or hovered dot a
+// halo in the accent, the soloed one a bright outer ring while the others dim. A dot that is arriving or leaving (alpha
+// below 1) is smaller, so it grows from or shrinks into the curve.
 void EQCurveComponent::paintDots(juce::Graphics& g, juce::Rectangle<float> plot) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
-    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
+    for (const int b : getStackOrder()) {
         const auto& band = dotBands_[(size_t)b];
         if (!band.enabled)
             continue;
@@ -186,6 +181,9 @@ void EQCurveComponent::paintDots(juce::Graphics& g, juce::Rectangle<float> plot)
 
         g.setColour(colors.textPrimary.withMultipliedAlpha(dotAlpha));
         synth::ui::drawLabelCentredOn(g, juce::String(b + 1), juce::Font(kDotNumberPt), {bx, by});
+
+        if (const float look = getReadoutLook(b); look > 0.0f && getWidth() >= 150 && lastBands[(size_t)b].enabled)
+            paintReadout(g, b, plot, look);
     }
 }
 
