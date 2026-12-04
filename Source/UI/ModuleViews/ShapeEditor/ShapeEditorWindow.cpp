@@ -160,6 +160,7 @@ juce::DialogWindow* openShapeEditorWindow(std::shared_ptr<ShapeListAdapter> adap
     content->onStripMenu = std::move(onStripMenu);
     content->onAppShortcut = makeAppShortcutRelay(anchor);
     content->snapKey().setAnchor(anchor);
+    content->setToolKeysAnchor(anchor);
     content->refreshSnapTooltips();
     if (auto& hook = test_hooks::shapeEditorWindowHookForTest()) {
         hook(std::move(content));
