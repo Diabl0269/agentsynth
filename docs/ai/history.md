@@ -141,6 +141,9 @@ The restored id is adopted as this session's `currentLocalConversationId`, so su
 saves — and, for a Pro cloud restore, `aiService.setConversationId(id)`-continued cloud saves — keep
 appending to that same conversation rather than starting a new one.
 
+A built song comes back as its song card, with Apply again
+([song steps](song-steps.md#apply-again)).
+
 ### Names, pins and projects
 
 A chat is named by what it made, and the person can rename, pin and delete it from its row. Local only: no AI call

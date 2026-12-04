@@ -171,7 +171,9 @@ AIProvider::RequestId AIIntegrationService::buildSong(const juce::String& reques
         } else if (event->type == EventType::done) {
             SongBuildOutcome outcome;
             outcome.done = *event;
-            outcome.edit = self->applyProjectEdit(withPlanKey(event->envelope, planKey, self->timelineOpsHost));
+            // The envelope the chat keeps is the one applied, key included, so "Apply again" puts in the same song.
+            outcome.done.envelope = withPlanKey(event->envelope, planKey, self->timelineOpsHost);
+            outcome.edit = self->applyProjectEdit(outcome.done.envelope);
             outcome.kind = outcome.edit.ok ? SongBuildOutcome::Kind::applied : SongBuildOutcome::Kind::rejected;
             outcome.message = outcome.edit.message;
             if (outcome.edit.ok) {

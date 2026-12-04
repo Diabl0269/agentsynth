@@ -31,6 +31,8 @@ struct SongSession {
     int rating = 0;
     juce::String ratingComment;
     bool cancelled = false;
+    // The built song's edit plan is kept with the message, so the card offers "Apply again".
+    bool canApplyAgain = false;
     juce::String failureText;
     juce::uint32 buildStartMs = 0;
     juce::uint32 buildEndMs = 0;

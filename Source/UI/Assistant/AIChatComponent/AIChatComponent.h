@@ -257,7 +257,8 @@ public:
     // `sentMelodyName` is the melody the request carried, for the plan card's melody line.
     // False, with nothing shown, when the plan or the phase is not usable.
     bool showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
-                                int stepsDone, const juce::String& sentMelodyName = {});
+                                int stepsDone, const juce::String& sentMelodyName = {},
+                                const juce::String& envelopeJson = {});
 
     // Testing hook: returns the currently configured request timeout, in milliseconds.
     int getRequestTimeoutMsForTesting() const { return requestTimeoutMs; }
@@ -707,6 +708,15 @@ private:
     void handleSongFinished(size_t index, const std::shared_ptr<SongSession>& session,
                             const AIIntegrationService::SongBuildOutcome& outcome);
     void dismissSong(size_t index);
+    // Saving a built song with the chat and putting it in again (AIChatComponentSongReapply.cpp).
+    // The marker saved after a built song's plan, so a reopened chat shows its song card; "" for anything else.
+    static juce::String songMarkerFor(const MessageData& data);
+    // Removes the marker from `content`; the saved song as JSON, or void.
+    static juce::var takeSongMarker(juce::String& content);
+    // Turns a replayed message back into its built song card; leaves it alone when `saved` holds no readable song.
+    static void restoreBuiltSong(MessageData& data, const juce::var& saved);
+    // "Apply again": the built song goes into the project once more, as one undo step, with no request.
+    void applySongAgain(size_t index);
     void cancelSongBuild();
     // Index of the newest message whose song card is waiting to be built; -1 when none.
     int pendingSongPlanIndex() const;
@@ -714,7 +724,7 @@ private:
     // What the song cards ask of the chat, bound to one message's index (makeSongHooks, beside MessageBubble). Each
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
-        std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay;
+        std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay, onApplyAgain;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
     };
     SongHooks makeSongHooks(size_t i);

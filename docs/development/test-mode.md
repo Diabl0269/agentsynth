@@ -336,7 +336,7 @@ gets, minus the network, so its edit-plan card can be clicked and typed into. Th
 
 `songCard {phase, plan?, steps?, done?}` does the same for the song cards (`AIChatComponent::showSongCardForTesting`):
 `plan` shows the plan card, `building` the build card with `steps` generated steps of which `done` are finished and the
-next is running, `built` the finished card with its details and thumbs. The steps fold is `songStepsFold`, its blocks
+next is running, `built` the finished card with its details and thumbs; `envelope` (an edit-plan JSON) is then applied to the project and saved with the chat as a built song, so the card has Apply again. The steps fold is `songStepsFold`, its blocks
 `songStepBlocks` and `songStep:<n>`, the thumbs `songThumbUp` and `songThumbDown`
 (`Tools/ui-verify/scenarios/song-card-steps.yaml`).
 

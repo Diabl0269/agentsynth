@@ -356,6 +356,7 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         if (data.followUps.empty())
             data.followUps = songsteps::songFollowUps(session->reply.plan);
         data.planJson = juce::JSON::toString(envelope);
+        session->canApplyAgain = true;
         session->detailsText = songsteps::songOriginText(session->requestText, session->sentMelodyName,
                                                          session->reply.plan.melodyTrack.isNotEmpty());
         {
@@ -466,7 +467,8 @@ std::vector<songsteps::StepInfo> generatedSteps(int count) {
 // Mirrors what handleSongPlan and handleSongFinished leave in the chat, with the build's events fed straight into the
 // model: no provider, no network, no graph change.
 bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
-                                             int stepsDone, const juce::String& sentMelodyName) {
+                                             int stepsDone, const juce::String& sentMelodyName,
+                                             const juce::String& envelopeJson) {
     songsteps::PlanReply reply;
     juce::String error;
     if (!songsteps::parsePlanReply(planDataJson, reply, error) ||
@@ -528,6 +530,14 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     data.responseMs = 52000;
     data.planOk = true;
     data.planApplied = true;
+    if (envelopeJson.isNotEmpty()) {
+        const auto result = aiService.applyProjectEdit(juce::JSON::parse(envelopeJson));
+        if (!result.ok)
+            return false;
+        data.planJson = juce::JSON::toString(juce::JSON::parse(envelopeJson));
+        session->canApplyAgain = true;
+        saveCurrentConversationLocally();
+    }
     updateChatDisplay();
     return true;
 }
