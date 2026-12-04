@@ -2,13 +2,19 @@
 // and the feedback guard's one-shot trip report.
 
 #include "AudioEngine.h"
+#include "AudioEngine/HeardVoiceSources.h"
 #include "Modules/PolyMidiModule.h"
 #include "Modules/VoiceCountSource.h"
 #include <bit>
 
 AudioEngine::VoiceInfo AudioEngine::getActiveVoiceInfo() const {
     VoiceInfo info;
+    // The cast: isSignalEdge takes a mutable graph; the walk only reads it.
+    if (!heardVoiceNodes_)
+        heardVoiceNodes_ = synth::findHeardVoiceNodes(const_cast<juce::AudioProcessorGraph&>(mainProcessorGraph));
     for (auto* node : mainProcessorGraph.getNodes()) {
+        if (heardVoiceNodes_->count(node->nodeID.uid) == 0)
+            continue;
         if (auto* pm = dynamic_cast<PolyMidiModule*>(node->getProcessor())) {
             info.maxVoices += 8;
             info.activeVoices += static_cast<int>(std::popcount(static_cast<unsigned>(pm->getActiveVoiceMask())));
