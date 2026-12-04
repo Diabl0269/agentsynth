@@ -18,6 +18,7 @@
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
@@ -822,6 +823,30 @@ juce::String ModuleComponent::getTooltip() {
     return {};
 }
 
+// The header's icon buttons, packed from the right edge with no gaps: delete, bypass, mute (when the module has one),
+// Show Scope (when the card has a scope), Dual I/O (when present). A button the card lacks takes no slot; a hidden Dual
+// I/O keeps its slot. Attenuverter path: all are null, nothing to place.
+static void packHeaderButtons(int cardWidth, std::initializer_list<juce::Component*> buttons,
+                              const juce::Component* chip) {
+    constexpr int kStep = 24;
+    constexpr int kButtonW = 22;
+    constexpr int kButtonH = 20;
+    constexpr int kButtonY = 2;
+    int right = cardWidth - 4;
+    for (juce::Component* button : buttons) {
+        if (button == nullptr)
+            continue;
+        const juce::Rectangle<int> slot(right - kButtonW, kButtonY, kButtonW, kButtonH);
+        if (button == chip) { // the chip is smaller than the slot: centred in it
+            const int side = synth::ui::CardIconToggle::kSize;
+            button->setBounds(slot.withSizeKeepingCentre(side, side));
+        } else {
+            button->setBounds(slot);
+        }
+        right -= kStep;
+    }
+}
+
 void ModuleComponent::resized() {
     if (module == nullptr)
         return;
@@ -833,19 +858,9 @@ void ModuleComponent::resized() {
         return;
     syncPortAccessibility();
 
-    // Header icon buttons: delete (rightmost) → bypass → mute (when the module has one) → Dual I/O (when present).
-    // Attenuverter path: all four are null → no-op.
-    if (deleteButton)
-        deleteButton->setBounds(getWidth() - 26, 2, 22, 20);
-
-    if (bypassButton)
-        bypassButton->setBounds(getWidth() - 50, 2, 22, 20);
-
-    if (muteButton)
-        muteButton->setBounds(getWidth() - 74, 2, 22, 20);
-
-    if (dualIOButton)
-        dualIOButton->setBounds(getWidth() - (muteButton ? 98 : 74), 2, 22, 20);
+    packHeaderButtons(getWidth(),
+                      {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()},
+                      scopeToggle.get());
 
     if (getType(module) == ModuleType::ParametricEQ) {
         layoutParametricEQ();

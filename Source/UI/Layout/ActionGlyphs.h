@@ -86,4 +86,7 @@ juce::Path severityBodyPath(SeverityGlyph severity, juce::Point<float> centre, f
 void paintEqBandTypeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, synth::eq::BandType type,
                           float strokeScale = 1.0f);
 
+/** Show Scope: a faint centre line with one cycle of a sine across `area`, the shape of the waveform panel it opens. */
+void paintScopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink);
+
 } // namespace synth::ui

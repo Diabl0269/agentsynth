@@ -248,11 +248,11 @@ TEST(EnvelopesDefaultLayout, TheEnvelopeToggleClosesAndReopensTheViewAndTheFoote
     canvas.editor.updateComponents();
     auto* card = canvas.card(id);
     auto* toggle = chromeToggle(*card, "Show Envelope Graph");
-    auto* scope = chromeToggle(*card, "Show Scope");
+    auto* scope = dynamic_cast<juce::ToggleButton*>(card->findChildWithID("scopeToggle"));
     ASSERT_NE(toggle, nullptr);
     ASSERT_NE(scope, nullptr);
     EXPECT_TRUE(isPill(*toggle));
-    EXPECT_TRUE(isPill(*scope));
+    EXPECT_FALSE(isPill(*scope)) << "Show Scope is the header chip";
     EXPECT_TRUE(isPill(*card->getCardBody()->findWidget("poly")));
     EXPECT_LE(toggle->getBottom(), card->getCardBody()->findWidget("attack")->getY())
         << "the pills are in the mode row";

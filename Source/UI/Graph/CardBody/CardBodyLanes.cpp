@@ -463,7 +463,8 @@ int inlineCaptionWidth(const juce::String& text) {
 }
 
 // One entry at the mode row's right end: a control, a swap group of pills sharing one cell (`members`, each as wide as
-// its own text, the cell as wide as the widest), or a card chrome toggle (Show Scope: `chrome`, its text in `text`).
+// its own text, the cell as wide as the widest), or a card chrome toggle (Show Envelope Graph: `chrome`, its text in
+// `text`).
 struct ModeItem {
     int item = -1;
     std::vector<int> members;
@@ -515,7 +516,8 @@ ModeRow modeRowOf(const CardBodyPlan& plan, int sectionIndex) {
         row.rightWidth += (row.right.empty() ? 0 : kFooterGap) + entry.width;
         row.right.push_back(entry);
     }
-    // The card's chrome toggles (Show Scope) are pills after the layout's own, in the order the card gives them.
+    // The card's chrome toggles (Show Envelope Graph) are pills after the layout's own, in the order the card gives
+    // them.
     for (const auto& pill : plan.modeRowPills) {
         ModeItem entry;
         entry.chrome = pill.widget;
