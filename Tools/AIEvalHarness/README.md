@@ -67,7 +67,7 @@ corrupted choice value shows up there as `"Invalid value for choice parameter â€
 ## Scoring sound shape (`--mode project`)
 
 `validatePatch` and the plan validator say a response is *legal*; they cannot say it is a pluck.
-`--mode project` sends six requests through `AIIntegrationService::sendProjectMessage` (the path the
+`--mode project` sends eight requests through `AIIntegrationService::sendProjectMessage` (the path the
 chat takes: the local model with the timeline prompt and the widened schema, or the hosted
 `project.generate` capability with `--provider remote`), previews each answer with
 `previewProjectEdit`, and scores it with `Source/AI/SoundShapeChecks.h`:
@@ -80,6 +80,11 @@ chat takes: the local model with the timeline prompt and the widened schema, or 
 | `filter-env-beside` | add a bass track with a filter envelope | the `filter-env-existing` patch | the new track's Filter is moved by the new track's own envelope, not the existing ADSR (which follows another track's notes) |
 | `acid` | make an acid bassline track | empty | that, plus the 24 dB low-pass (`LPF24`), resonance >= 60% of its range, envelope sustain <= 0.3 |
 | `wobble-existing` | make the bass wobble | a real one-track "Bass" project (patch and timeline track) | no new track; an LFO modulates the existing Filter's cutoff |
+| `kick-four` | add a four-on-the-floor kick on a new track | empty | clips of at least a bar, 4+ notes, only kit pitches, a kick on beats 0, 1, 2, 3 |
+| `kick-then-bass` | add a wobbly bass with some cool pattern (sent after the `kick-four` prompt, same chat; the first answer is not applied) | empty | every added track gets clips of at least a bar with 4+ notes |
+
+The last two are scored as the app places the notes (after `repairNotePatterns`); the reason says when a repair was
+needed. A model's failures can vary a lot with `--temperature`: leave it out to see what the app's users get.
 
 ```bash
 ./build/Tools/AIEvalHarness/AIEvalHarness --mode project --model gpt-oss:20b --runs 3 --json out.json
