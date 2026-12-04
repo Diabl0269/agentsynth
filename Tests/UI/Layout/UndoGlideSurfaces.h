@@ -113,6 +113,8 @@ std::unique_ptr<Surface> makeSectionMoveClips();
 std::unique_ptr<Surface> makeSectionStripBlock();
 /** A toggle that changes a card's jack layout: Dual I/O splitting a Channel Strip's Audio jack into Left and Right. */
 std::unique_ptr<Surface> makeDualIOSplit();
+/** A folded macro card's stereo port joining and splitting its Left and Right rows (MacroCardPortGlideTests.cpp). */
+std::unique_ptr<Surface> makeMacroPortSplit();
 
 /** The Controllers tab: a controller cell dragged to another grid place (UndoGlideSurfacesController.cpp). */
 std::unique_ptr<Surface> makeControllerSurfaceCellMove();

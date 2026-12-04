@@ -107,6 +107,15 @@ swaps the node as above and, for this one pair of shapes, remaps the PORT-side r
 on both sides of the port (`Stereo`'s right leg is raw `kRightBase`, `StereoCollapsed`'s is raw 1), so
 both legs stay wired; the other end of each cable is unchanged. One undo step.
 
+**On a folded macro's card the change glides** (`MacroCardPortGlide`, owned by `MacroCardComponent`), forward and on
+undo and redo. A split eases the Right jack out of the shared row while the rows below move down and the card grows by
+what they need; a join slides the Right jack back into the Left one, fading. The cables on the port follow their jacks
+every frame, and the retract/grow diff skips them (the port's node, so each cable's id, is new). A port is matched across
+the swap by its side, kind and order. 160 ms `easeOutCubic`; Reduce Motion puts everything in place and fades the changed
+rows in (80 ms); Animations Off and a card not on screen land at once; a second step mid-glide starts from what is drawn.
+The card's height is set per frame, since the cable anchors and footer buttons follow its live bounds. A change from the
+dialog that removes a cable's channel retracts that cable.
+
 There is deliberately **no shape inheritance**. Inheritance is the right rule for Dual I/O on a real
 DSP module (`ModuleBase::hasStereoOutputPairShape` derives it from channel counts, never from a
 per-module registration) and the wrong frame for a node constructed on demand: a port is created

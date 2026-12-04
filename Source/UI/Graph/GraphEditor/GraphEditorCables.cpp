@@ -242,7 +242,8 @@ std::vector<GraphEditor::VisibleCable> GraphEditor::rebuildVisibleCables() {
         if (!srcHead && isSummedFanFollower(graph, node1->getProcessor(), connection))
             continue; // one cable per summed poly fan: its head edge
         if (!srcHead && !dstHead &&
-            !DualIOJackGlide::carriesEdge(compFor(node1->nodeID), compFor(node2->nodeID), connection))
+            !MacroCardComponent::followerIsCarried(compFor(node1->nodeID), compFor(node2->nodeID),
+                                                   content.getMacroCards(), connection))
             continue;
 
         if (!srcIsMidi && !dstIsMidi) {
@@ -309,9 +310,8 @@ std::vector<GraphEditor::VisibleCable> GraphEditor::rebuildVisibleCables() {
         cable.kind = VisibleCable::Kind::Direct;
         cable.id = {node1->nodeID.uid, connection.source.channelIndex, node2->nodeID.uid,
                     connection.destination.channelIndex, 0};
-        // MIDI ports are fixed anchors (top-right/top-left), not part of the audio jack stack —
-        // portPos(..., 0, ...) would land on audio jack 0 instead, which paint() offsets downward
-        // to avoid colliding with the MIDI Out dot.
+        // MIDI ports are fixed anchors (top-right/top-left): portPos(..., 0, ...) would land on audio jack 0, which
+        // paint() offsets downward to avoid colliding with the MIDI Out dot.
         cable.p1 = srcIsMidi ? (srcComp->getBounds().getPosition() + srcComp->getMidiPortCenter(true)).toFloat()
                              : portPos(*srcComp, srcJack, false);
         cable.p2 = dstIsMidi ? (dstComp->getBounds().getPosition() + dstComp->getMidiPortCenter(false)).toFloat()

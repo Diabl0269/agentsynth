@@ -584,6 +584,7 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
             port.name = name;
             port.row = row++;
             port.visibleJack = visibleJack;
+            port.order = p.order;
             port.jackPos = {x, rowTop + kMacroPortRowHeight / 2};
             if (isInputSide)
                 port.labelArea = {kMacroPortStripInset, rowTop, widths.first - kMacroPortStripInset,

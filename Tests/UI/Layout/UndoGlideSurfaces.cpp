@@ -290,6 +290,7 @@ const std::vector<Entry>& surfaces() {
         {"Sequencer key bars", false, [] { return makeSequencerKey(); }, true},
         {"Sequencer step bars", false, [] { return makeStepGridBars(); }, true},
         {"Dual I/O jack split", false, [] { return makeDualIOSplit(); }},
+        {"Macro port stereo split", true, [] { return makeMacroPortSplit(); }},
         {"Timeline track row", false, [] { return makeTimelineTrackRows(); }},
         {"Automation lane row", false, [] { return makeAutomationLaneReorder(); }},
         {"Mixer insert row", true, [] { return makeMixerInsertRowMove(); }},
