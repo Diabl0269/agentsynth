@@ -686,6 +686,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelHandshake.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardComponent.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardComponentPorts.cpp
+    Source/UI/Macros/MacroCardComponent/MacroCardPortGlide.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogLifecycle.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogRowOrdering.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogTestSeams.cpp

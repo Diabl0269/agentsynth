@@ -94,6 +94,7 @@ public:
         juce::Point<int> jackPos;           // card-local
         int row = 0;                        // index within its side, 0 = topmost
         int visibleJack = -1;               // -1 = the whole port; 0/1 = the Left/Right row of a Stereo port
+        int order = 0;                      // the MacroPort's order, kept across a shape change
         juce::Rectangle<int> labelArea;     // card-local; where the name is painted when names are visible
         std::optional<juce::Colour> colour; // unset -> kind tint fallback
     };
