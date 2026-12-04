@@ -7,9 +7,9 @@ type Sample & Hold size 372x356
   child 5 drawableButton id="" at 346,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 6 component id="Source" at 12,114 100x24 visible=1 title="Source" tip="Source" focusOrder=0 wantsFocus=1
   child 7 label id="" at 12,93 100x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 8 combo id="" at 164,114 72x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
+  child 8 combo id="Mode" at 164,114 72x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
   child 9 label id="" at 127,114 37x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 10 combo id="" at 288,114 72x24 visible=1 title="Clock" tip="Clock" focusOrder=0 wantsFocus=1
+  child 10 combo id="Clock" at 288,114 72x24 visible=1 title="Clock" tip="Clock" focusOrder=0 wantsFocus=1
   child 11 label id="" at 251,114 37x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 12 knob id="Threshold" at 35,229 72x80 visible=0 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
   child 13 label id="" at 35,208 72x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
