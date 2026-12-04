@@ -227,8 +227,8 @@ layout adds it.
   12 px text; the pills keep their width and the rest share what is left. Items that do not fit wrap
   onto another row, 28 px tall each.
 - **Chrome toggles join it.** On a lane card with a mode row they are pills at that row's right end instead
-  ([lane presentation](module-card-layout.md#lane-presentation)). On a card whose layout has a footer, Show Envelope Graph (the ADSR),
-  Show Scope and the Filter's morph pills are pills at the end
+  ([lane presentation](module-card-layout.md#lane-presentation)). On a card whose layout has a footer, Show Envelope Graph (the ADSR)
+  and the Filter's morph pills are pills at the end
   of the row instead of full-width
   rows; the panels they open sit above the row. **Poly** is card chrome too: a footer card puts the
   `poly` toggle in the footer unless the layout places it elsewhere or hides it, so a default layout
@@ -426,7 +426,7 @@ Undo/redo, Auto Arrange, a project load and deleting the card drop the records. 
 | Dual I/O toggle (and the stereo-pair sweep) | `applyDualIOLayoutChange` |
 | Audio Input device channel count, Hosted Plugin port re-measure | `refreshPortLayout` |
 | LFO shape set to Custom (Draw section) | `ModuleComponentLfoCard.cpp` |
-| Show Scope toggle, and the Filter's Show Response icon (the panels fade and the card's height follows, `ModuleComponentCardView.cpp`) | `setScopeShown` / `setResponseShown` |
+| Show Scope chip (in the header), and the Filter's Show Response icon (the panels fade and the card's height follows, `ModuleComponentCardView.cpp`) | `setScopeShown` / `setResponseShown` |
 | A layout section shown or hidden by its condition (`visibleWhen`) | `CardBody::refreshConditions` |
 | ADSR Show Envelope Graph (opens or closes the card body's `envelope` view) | the toggle's `onClick`, `CardBody::setViewOpen` |
 
@@ -468,15 +468,18 @@ with..." rows show the live binding. Plain Cmd+R is Repeat and Ctrl+R is Record,
 
 ## Header buttons
 
-The header area holds `DrawableButton` instances, not `TextButton`s, positioned in `resized()`
-(`ModuleComponentPaint.cpp`):
+The header area holds `DrawableButton` instances, not `TextButton`s, and the Show Scope chip, positioned by
+`packHeaderButtons()` (`ModuleComponentPaint.cpp`, called from `resized()`): one helper packs them from the right edge in
+24 px steps (delete, bypass, mute, scope chip, Dual I/O); a button the card lacks takes no slot, and a hidden Dual I/O keeps
+its slot.
 
 | Button | Bounds | Action |
 |---|---|---|
 | `deleteButton` | `(w-26, 2, 22, 20)` | Calls `owner.requestDeleteModule(nodeId)` — tooltip "Delete module" |
 | `bypassButton` | `(w-50, 2, 22, 20)` | Toggles bypass state — tooltip "Bypass" |
 | `muteButton` | `(w-74, 2, 22, 20)` | Toggles mute state — tooltip "Mute" |
-| `dualIOButton` | `(w-98, 2, 22, 20)` | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
+| `scopeToggle` | `(w-98, 2)`, or `(w-74, 2)` with no mute; an 18 px `CardIconToggle` centred in its 22x20 slot | Every card with a scope (not the Parametric EQ, External MIDI or the macro ports): Show Scope, a chip with the scope glyph that lights while the panel under the controls is open and fades between unlit and lit. A Tab stop with the shared focus ring, named Show Scope, tooltip "Show this module's output as a waveform under its controls". |
+| `dualIOButton` | `(w-122, 2, 22, 20)` with the scope chip and mute, one slot left of whatever precedes it otherwise | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
 
 `requestDeleteModule(NodeID)` is the canonical delete entry point; `deleteButton.onClick` delegates
 to it.
@@ -768,7 +771,7 @@ the lowest.
 
 **The controls are a lane grid.** The card body's controls are placed by the Wavetable's code default
 (`DefaultCardLayoutsSources.cpp`, [lane presentation](module-card-layout.md#lane-presentation)): a mode row (the Warp
-choice on the left; Sync In, Sub Oct and Sub Wave as inline choices, then the Poly and Show Scope pills), the lanes
+choice on the left; Sync In, Sub Oct and Sub Wave as inline choices, then the Poly pill), the lanes
 Position (Position), Pitch (Octave, Coarse, Fine), Shape (Warp Amt, Phase, Rand Phase) and Voice (Unison, Detune, Width,
 Blend, Spread, Sub) and the Out lane (Pan, Level). Stack and the File settings (Import, Interp) wait in the More row.
 The card is at least double width and widens when the lanes need more. Edit Layout can hide and move within it.

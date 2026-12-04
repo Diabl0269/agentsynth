@@ -1,7 +1,7 @@
 // WavetableDefaultLayoutTests.cpp
 //
 // The Wavetable's designed default card layout drawn by a real card on a canvas with no override: the lane
-// grid (a mode row with Warp, Sync, the Sub switches and the Poly and Show Scope pills; Position as the hero; Pitch,
+// grid (a mode row with Warp, Sync, the Sub switches and the Poly pill; Position as the hero; Pitch,
 // Shape, Voice and the Out lane with Pan and Level), every control placed where its lane says, the jacks of the lane
 // knobs bound to them, the size estimate against the real card, and no tab strip left.
 // Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSources.cpp, docs/layout/module-card-layout.md.

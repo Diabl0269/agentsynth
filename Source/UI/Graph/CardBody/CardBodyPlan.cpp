@@ -391,7 +391,7 @@ void placeItem(juce::AudioProcessor& module, const CardLayout& layout, const Car
 }
 
 // The Poly toggle is card chrome on a card with a footer: unless the layout places or hides it, it
-// joins the footer row (as Show Scope does) instead of the More row.
+// joins the footer row instead of the More row.
 void placePolyInFooter(const CardLayout& layout, CardBodyPlan& plan, const std::set<int>& named) {
     const int poly = plan.findParam("poly");
     if (poly < 0 || named.count(poly) > 0 || layout.hidden.contains("poly"))

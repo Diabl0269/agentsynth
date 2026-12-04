@@ -56,8 +56,8 @@ void ModuleComponent::fadeBlock(synth::CardBlockFade& block, bool show) {
     block.setShown(show, settlingFootprint_, [this] { updateLayout(); }, [this] { owner.handleModuleResized(this); });
 }
 
-// The body of a click on "Show Scope", and of restoring it: one path, so a restored scope opens exactly as
-// a clicked one does.
+// The body of a click on the header's Show Scope chip, and of restoring it: one path, so a restored scope opens exactly
+// as a clicked one does.
 void ModuleComponent::setScopeShown(bool show) {
     rememberCardView([show](synth::CardViewState& state) { state.showScope = show; });
     fadeBlock(scopeFade_, show); // the card's height changed: neighbours make room (a restore is ignored)
