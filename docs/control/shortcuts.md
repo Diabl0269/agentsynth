@@ -132,6 +132,7 @@ and the key share one function), never a second copy of the menu:
 | Mixer panel | The focused column's header menu (Pin left / Pin right / Unpin, and Duplicate Track on a track's strip), at the column. Nothing with no column focused |
 | Graph canvas | The selected card's menu when exactly one module is selected, at the card; otherwise the canvas menu at the middle of the view. Nothing while focus is in the Mod Matrix |
 | Module library | The keyboard-focused row's menu, at the row. Only snippet rows have one (Delete Snippet) |
+| Sounds view | The selected row's menu, beside the row: a sound's ([Sound menu](../layout/sound-browser.md)), a saved shape's or your own folder's |
 | MIDI Remote panel | The selected controller's menu (Rename, Export, Delete, feedback output), at its row in the Controllers list |
 
 A new surface opts in by implementing the provider on the component that is, or contains, the focused one; no per-surface key handling is needed.

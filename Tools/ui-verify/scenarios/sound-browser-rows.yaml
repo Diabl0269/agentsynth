@@ -17,8 +17,8 @@ steps:
   - screenshot: {id: soundBrowser, name: places-with-icons}
   - click: {id: "Search sounds"}
   - type: {text: test loop}
-  - wait: {}
-  - key: {keys: down}
+  - expect: {id: soundBrowser, contains: {firstStopText: "test loop"}, within_ms: 3000}
+  - key: {keys: return}
   - wait: {}
   - screenshot: {id: soundBrowser, name: loop-row-selected}
   - expect: {id: soundBrowser, contains: {selectedName: "test loop"}}

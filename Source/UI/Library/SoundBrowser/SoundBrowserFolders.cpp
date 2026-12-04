@@ -178,6 +178,11 @@ void SoundBrowserComponent::showFolderMenu(int rowIndex, std::optional<juce::Rec
 }
 
 bool SoundBrowserComponent::showContextMenuForKeyboardFocus() {
+    if (buildSoundMenu(selected_).getNumItems() > 0) {
+        scrollSelectionIntoView(); // the menu opens beside the row, so the row must be on screen
+        showSoundMenu(selected_, localAreaToGlobal(getRowBounds(selected_)));
+        return true;
+    }
     if (selected_ >= 0 && selected_ < (int)rows_.size() && buildShapeMenu(selected_).getNumItems() > 0) {
         showShapeMenu(selected_, localAreaToGlobal(getRowBounds(selected_)));
         return true;
@@ -197,10 +202,7 @@ bool SoundBrowserComponent::applyFolderAction(int rowIndex, FolderAction action)
     case FolderAction::Rename:
         return beginRename(rowIndex);
     case FolderAction::ShowInFinder:
-        if (reveal_)
-            reveal_(folder);
-        else
-            folder.revealToUser();
+        revealFile(folder);
         return true;
     case FolderAction::ScanAgain:
         index_.rescan();

@@ -21,8 +21,8 @@ steps:
   - expect: {id: soundBrowser, showing: true, within_ms: 3000}
   - click: {id: "Search sounds"}
   - type: {text: test loop}
-  - wait: {}
-  - key: {keys: down}
+  - expect: {id: soundBrowser, contains: {firstStopText: "test loop"}, within_ms: 3000}
+  - key: {keys: return}
   - wait: {}
   - expect: {id: soundBrowser, contains: {selectedName: "test loop"}}
   - expect: {id: soundBrowser, hasFocus: true, within_ms: 1000}

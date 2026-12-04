@@ -731,7 +731,8 @@ connections panel's Add destination page (`PortTargetSearchPage`: jacks, knobs a
   the text starts with it, `1` it starts a word, `2` it sits inside a word; the worst word sets the score.
   Pickers use it to pre-highlight the best row.
 - `searchHighlightSpans` + `drawSearchHighlightedText`: every hit of every word, sorted and overlap-merged,
-  drawn bold in the accent colour with nothing behind them. Static, so Reduce Motion needs nothing. A
+  drawn bold in the accent colour with nothing behind them. A text too long for its bounds ends in an
+  ellipsis and never paints outside them. Static, so Reduce Motion needs nothing. A
   box that paints its own rows (library, pickers, action picker, mixer rows) uses the painter; one that only
   hides components (Preferences, Shortcuts) shares just the matcher.
 
