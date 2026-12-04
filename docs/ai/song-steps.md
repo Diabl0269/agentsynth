@@ -105,9 +105,11 @@ its own. `StepKindColour.EveryKindHasItsOwnColourInEveryTheme` keeps the eleven 
 **The sections strip** (plan card) has a caption, "Sections", a tooltip saying that a block's width is its length in bars,
 and each block shows its name and bars (shortened, never one letter). Hovering a block says what goes into it, one
 short line each (`songsteps::sectionTipText`, `SongSectionTip.h`; the shared tooltip window shows the newlines): the
-name and bars, then what the energy sounds like in arrangement words ("Energy 2 of 5: light, like a verse"; one
-vocabulary, `EnergyWords.h`: 1 sparse and quiet like a breakdown, 2 light like a verse, 3 rising like a build or
-pre-chorus, 4 full like a chorus or drop, 5 everything in like the peak; the server's plan prompt means the same scale),
+name and bars, then how full the plan means the section to be, in plain words ("Planned light, like a verse"; one
+vocabulary, `EnergyWords.h`: 1 sparse and quiet like a breakdown, 2 light like a verse, 3 to build up like a pre-chorus,
+4 full like a chorus or drop, 5 as full as it gets like the peak). The energy number is the AI's own plan (the server's
+plan prompt asks for 1 quiet to 5 full); nothing measures the audio, so no surface shows it as a score ("N of 5") or
+compares it with the other sections, and the line says nothing about which tracks play. Then
 "Plays: " and the tracks, and what the plan says the section does. Every line
 starts with a capital.
 
