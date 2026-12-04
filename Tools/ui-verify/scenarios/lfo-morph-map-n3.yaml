@@ -7,6 +7,7 @@
 record: true
 save_project: fro2307 lfo morph map
 steps:
+  - look: {motion: full}                                       # a test-mode launch lands changes at once otherwise
   - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
   - wait: {settleMs: 800}
   - key: {keys: "cmd+-"}                                        # zoom out so the whole card and its map are in the window
@@ -15,12 +16,12 @@ steps:
   - expect: {id: "card:LFO 1 > Show Morph Map", toggleState: true, within_ms: 3000}
   - screenshot: {id: "card:LFO 1", name: lfo-map-shown}
   # 5. LFO Custom map toggle: shown -> hidden, then hidden -> shown.
-  - glide: {name: lfo-map-hides, frames: 14, do: {click: {id: "card:LFO 1 > Show Morph Map"}}}
+  - glide: {name: lfo-map-hides, frames: 14, crop: {x: 770, y: 230, w: 280, h: 500}, do: {click: {id: "card:LFO 1 > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - expect: {id: "card:LFO 1 > Show Morph Map", toggleState: false}
   - mark: {check: 1, name: lfo-map-hides}
-  - glide: {name: lfo-map-shows, frames: 14, do: {click: {id: "card:LFO 1 > Show Morph Map"}}}
+  - glide: {name: lfo-map-shows, frames: 14, crop: {x: 770, y: 230, w: 280, h: 500}, do: {click: {id: "card:LFO 1 > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - mark: {check: 2, name: lfo-map-shows}

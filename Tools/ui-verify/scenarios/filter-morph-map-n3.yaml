@@ -8,6 +8,7 @@
 record: true
 save_project: fro2307 morph map
 steps:
+  - look: {motion: full}                                       # a test-mode launch lands changes at once otherwise
   - click: {id: New empty project}
   - wait: {}
   - key: {keys: cmd+f}
@@ -20,7 +21,8 @@ steps:
   - key: {keys: return}
   - wait: {}
   - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
-  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Filter", x: 138, y: 238}               # the Filter Type menu (its caption shares the name)
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -30,24 +32,24 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: return}
-  - wait: {}
-  - expect: {id: Edit shapes, exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
   - key: {keys: cmd+-}                                         # zoom out so the whole Custom card fits
   - key: {keys: cmd+-}
   - wait: {}
   - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 750, toX: 300, toY: 380}   # pan the card's foot into view
   - wait: {}
+  - expect: {id: Edit shapes, showing: true, within_ms: 3000}
   - expect: {id: "card:Filter > Show Morph Map", toggleState: true, within_ms: 3000}
   - expect: {id: "card:Filter > Show Response", toggleState: true}
   - screenshot: {id: "card:Filter", name: custom-map-shown}
   # 1. Map shown -> hidden.
-  - glide: {name: map-hides, frames: 14, do: {click: {id: "card:Filter > Show Morph Map"}}}
+  - glide: {name: map-hides, frames: 14, crop: {x: 890, y: 100, w: 290, h: 620}, do: {click: {id: "card:Filter > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - expect: {id: "card:Filter > Show Morph Map", toggleState: false}
   - mark: {check: 1, name: map-hides}
   # 2. Hidden -> shown.
-  - glide: {name: map-shows, frames: 14, do: {click: {id: "card:Filter > Show Morph Map"}}}
+  - glide: {name: map-shows, frames: 14, crop: {x: 890, y: 100, w: 290, h: 620}, do: {click: {id: "card:Filter > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - expect: {id: "card:Filter > Show Morph Map", toggleState: true}
@@ -56,11 +58,11 @@ steps:
   - click: {id: "card:Filter > Show Response"}
   - wait: {settleMs: 600}
   - expect: {id: "card:Filter > Show Response", toggleState: false}
-  - glide: {name: map-hides-response-off, frames: 14, do: {click: {id: "card:Filter > Show Morph Map"}}}
+  - glide: {name: map-hides-response-off, frames: 14, crop: {x: 890, y: 100, w: 290, h: 620}, do: {click: {id: "card:Filter > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - mark: {check: 3, name: map-hides-response-off}
-  - glide: {name: map-shows-response-off, frames: 14, do: {click: {id: "card:Filter > Show Morph Map"}}}
+  - glide: {name: map-shows-response-off, frames: 14, crop: {x: 890, y: 100, w: 290, h: 620}, do: {click: {id: "card:Filter > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - mark: {check: 4, name: map-shows-response-off}
@@ -70,11 +72,11 @@ steps:
   - click: {id: "card:Filter > Show Curve"}
   - wait: {settleMs: 600}
   - expect: {id: "card:Filter > Show Curve", toggleState: false}
-  - glide: {name: map-hides-curve-off, frames: 14, do: {click: {id: "card:Filter > Show Morph Map"}}}
+  - glide: {name: map-hides-curve-off, frames: 14, crop: {x: 890, y: 100, w: 290, h: 620}, do: {click: {id: "card:Filter > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - mark: {check: 5, name: map-hides-curve-off}
-  - glide: {name: map-shows-curve-off, frames: 14, do: {click: {id: "card:Filter > Show Morph Map"}}}
+  - glide: {name: map-shows-curve-off, frames: 14, crop: {x: 890, y: 100, w: 290, h: 620}, do: {click: {id: "card:Filter > Show Morph Map"}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - mark: {check: 6, name: map-shows-curve-off}
@@ -118,7 +120,8 @@ steps:
   - wait: {settleMs: 600}
   # 6. Custom -> LP24: the Morph knobs, Shift, Depth and Resonance Mode leave; Key Track does not jump.
   - screenshot: {id: "card:Filter", name: custom-before-lp24}
-  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 1200}
+  - click: {id: window, x: 1040, y: 263}                     # the Filter Type menu on the zoomed-out card
   - wait: {settleMs: 600}
   - key: {keys: up}
   - key: {keys: up}
@@ -127,9 +130,9 @@ steps:
   - key: {keys: up}
   - key: {keys: up}
   - key: {keys: up}
-  - glide: {name: custom-to-lp24, frames: 14, do: {key: {keys: return}}}
+  - glide: {name: custom-to-lp24, frames: 14, crop: {x: 890, y: 100, w: 290, h: 620}, do: {key: {keys: return}}}
   - wait: {}
   - hover: {id: Patch canvas, x: 40, y: 40}
-  - expect: {id: Edit shapes, exists: false, within_ms: 3000}
+  - expect: {id: Edit shapes, showing: false, within_ms: 3000}
   - mark: {check: 7, name: custom-to-lp24}
   - expect: {count: {prefix: "card:Filter", equals: 1}}
