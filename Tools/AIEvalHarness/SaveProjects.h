@@ -240,7 +240,8 @@ inline SaveOutcome applyAndSave(const Environment& env, const char* seedPatch, c
 
     // Read it back and compare with what the plan asked for.
     juce::String error;
-    auto want = planCounts(plan);
+    juce::StringArray repairs;
+    auto want = planCounts(project_mode::asPlayed(plan, {}, repairs));
     // A skipped op was a lane (the plan's other bad details leave the counts alone), so the bundle holds that many
     // fewer.
     want.lanes = std::max(0, want.lanes - applied.skippedCount);

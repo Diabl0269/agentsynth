@@ -36,7 +36,7 @@
 
 namespace project_mode {
 
-enum class Shape { pluck, filterEnvelope, acid, wobbleExisting, fullTrack };
+enum class Shape { pluck, filterEnvelope, acid, wobbleExisting, fullTrack, pattern, kickFour };
 
 struct Scenario {
     const char* name;
@@ -44,6 +44,7 @@ struct Scenario {
     Shape shape;
     const char* seedPatch;           // nullptr = an empty project
     const char* seedTrack = nullptr; // a timeline MIDI track of this name, with one clip
+    const char* earlier = nullptr;   // a first message in the same chat; only the answer to `prompt` is scored
 };
 
 // An existing patch with an envelope already modulating the VCA: Poly MIDI -> Oscillator -> Filter ->
@@ -125,6 +126,10 @@ inline const std::vector<Scenario>& scenarios() {
         {"acid", "make an acid bassline track", Shape::acid, nullptr},
         // The sound already exists: the answer must move its own Filter, not add a second voice.
         {"wobble-existing", "make the bass wobble", Shape::wobbleExisting, kBassPatch, "Bass"},
+        // A short pattern request must give notes that play: whole bars, several notes, real drums.
+        {"kick-four", "add a four-on-the-floor kick on a new track", Shape::kickFour, nullptr},
+        {"kick-then-bass", "add a wobbly bass with some cool pattern", Shape::pattern, nullptr, nullptr,
+         "add a four-on-the-floor kick on a new track"},
     };
     return s;
 }
@@ -232,7 +237,13 @@ inline double median(std::vector<double> values) {
     return values[(values.size() - 1) / 2];
 }
 
-inline synth::soundshape::ShapeCheck scoreShape(Shape shape, const juce::var& plan, const juce::var& existingPatch) {
+// The plan's notes as the app places them: a "song" expanded, then the app's note repairs.
+inline juce::var asPlayed(const juce::var& plan, const juce::String& request, juce::StringArray& repairs) {
+    return synth::soundshape::repairNotePatterns(synth::projectgenerate::expandSong(plan, nullptr), request, repairs);
+}
+
+inline synth::soundshape::ShapeCheck scoreShape(Shape shape, const juce::var& plan, const juce::var& existingPatch,
+                                                const juce::String& request) {
     switch (shape) {
     case Shape::pluck:
         return synth::soundshape::checkPluck(plan);
@@ -244,6 +255,14 @@ inline synth::soundshape::ShapeCheck scoreShape(Shape shape, const juce::var& pl
         return synth::soundshape::checkWobbleExisting(plan, existingPatch);
     case Shape::fullTrack:
         return checkFullTrack(plan);
+    case Shape::pattern:
+    case Shape::kickFour: {
+        juce::StringArray repairs;
+        auto check = synth::soundshape::checkPattern(asPlayed(plan, request, repairs), shape == Shape::kickFour);
+        if (!repairs.isEmpty())
+            check.reason << " (after repair: " << repairs.joinIntoString("; ") << ")";
+        return check;
+    }
     }
     return {};
 }
@@ -289,14 +308,20 @@ inline Outcome runScenario(const Scenario& scenario,
     juce::WaitableEvent done;
     juce::String responseText;
     bool success = false;
-    service.sendProjectMessage(scenario.prompt, [&](const synth::AIProvider::AIResponse& response) {
-        responseText = response.success ? response.content : response.error.message;
-        success = response.success;
-        outcome.usage = response.usage;
-        done.signal();
-    });
-    // Longer than the provider's own request timeout, so its message is the one reported.
-    if (!done.wait(outerWaitMs)) {
+    // False when no answer came; the wait is longer than the provider's own timeout, so its message is the one
+    // reported.
+    const auto send = [&](const char* prompt) {
+        done.reset();
+        service.sendProjectMessage(prompt, [&](const synth::AIProvider::AIResponse& response) {
+            responseText = response.success ? response.content : response.error.message;
+            success = response.success;
+            outcome.usage = response.usage;
+            done.signal();
+        });
+        return done.wait(outerWaitMs);
+    };
+    // An earlier message stays in the service's chat history, as in the app.
+    if ((scenario.earlier != nullptr && !send(scenario.earlier)) || !send(scenario.prompt)) {
         outcome.error = "timed out waiting for model";
         return outcome;
     }
@@ -316,7 +341,7 @@ inline Outcome runScenario(const Scenario& scenario,
     const auto preview = service.previewProjectEdit(plan);
     outcome.valid = preview.ok;
     outcome.error = preview.ok ? juce::String() : preview.message;
-    const auto shape = scoreShape(scenario.shape, plan, existingPatch);
+    const auto shape = scoreShape(scenario.shape, plan, existingPatch, scenario.prompt);
     outcome.shapeOk = shape.pass;
     outcome.shapeReason = shape.reason;
     return outcome;

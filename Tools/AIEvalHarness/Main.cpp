@@ -44,11 +44,12 @@
     verify structured-output corruption fixes (P6-13) against BOTH schemas the client actually
     sends locally, not just the plain patch one — they are not separate decoding surfaces.
 
-    --mode project asks the edit-plan path (sendProjectMessage) for four sound-design requests
+    --mode project asks the edit-plan path (sendProjectMessage) for eight sound-design and pattern requests
     ("a plucky lead track", "a bass track with a filter envelope", "add a filter envelope" to an
-    existing patch, "an acid bassline track") and scores two things per answer: does the plan preview
-    as valid, and does it have the right SHAPE (an envelope that plucks, an envelope on a filter's
-    cutoff, an acid filter). See ProjectMode.h and Source/AI/SoundShapeChecks.h.
+    existing patch, "an acid bassline track", a four-on-the-floor kick, ...) and scores two things per
+    answer: does the plan preview as valid, and does it have the right SHAPE (an envelope that plucks,
+    an envelope on a filter's cutoff, a kick on every beat). See ProjectMode.h and
+    Source/AI/SoundShapeChecks.h.
 
     --mode track sends ten whole-track requests ("an upbeat dark techno track with sparkling
     sounds", ...) through the same path and checks only that a track came back (3+ tracks, notes on
