@@ -9,6 +9,10 @@
 #include <atomic>
 #include <juce_audio_basics/juce_audio_basics.h>
 
+namespace synth {
+enum class StereoPanMode; // Mixer/StereoPanMode.h
+}
+
 /**
  * @brief "Channel Strip" — the end of one mixer channel (docs/mixer/mixer.md#node-types).
  *
@@ -213,12 +217,9 @@ public:
         // Live in a graph from here on: the shape can no longer change (see the class comment).
         shapeLocked_.store(true, std::memory_order_relaxed);
 
-        float targetL = 0.0f, targetR = 0.0f;
-        computeTargetGains(targetL, targetR);
-        smoothedGainL_.reset(sampleRate, kSmoothingSeconds);
-        smoothedGainR_.reset(sampleRate, kSmoothingSeconds);
-        smoothedGainL_.setCurrentAndTargetValue(targetL);
-        smoothedGainR_.setCurrentAndTargetValue(targetR);
+        for (auto* smoothed : {&smoothedLL_, &smoothedRL_, &smoothedLR_, &smoothedRR_})
+            smoothed->reset(sampleRate, kSmoothingSeconds);
+        retargetGainAndPan(true);
         for (int slot = 0; slot < kMaxSends; ++slot) {
             smoothedSend_[slot].reset(sampleRate, kSmoothingSeconds);
             // A send restored as bypassed starts silent rather than ramping down from its level.
@@ -276,19 +277,10 @@ public:
             return;
         }
 
-        float targetL = 0.0f, targetR = 0.0f;
-        computeTargetGains(targetL, targetR);
-        smoothedGainL_.setTargetValue(targetL);
-        smoothedGainR_.setTargetValue(targetR);
+        retargetGainAndPan(false);
 
         juce::uint32 advanced = writeSendLegs(buffer, numSamples, SendPhase::Pre, audible);
-
-        auto* left = buffer.getWritePointer(0);
-        auto* right = buffer.getWritePointer(kRightBase);
-        for (int i = 0; i < numSamples; ++i) {
-            left[i] *= smoothedGainL_.getNextValue();
-            right[i] *= smoothedGainR_.getNextValue();
-        }
+        applyGainAndPan(buffer.getWritePointer(0), buffer.getWritePointer(kRightBase), numSamples);
 
         advanced |= writeSendLegs(buffer, numSamples, SendPhase::Post, audible);
         skipSendSmoothers(numSamples, advanced);
@@ -387,6 +379,10 @@ public:
         return true;
     }
     Shape getShape() const { return shape_.load(std::memory_order_relaxed); }
+
+    /** What a Stereo strip's pan does (synth::StereoPanMode); a Mono strip ignores it. Message thread writes. */
+    void setStereoPanMode(synth::StereoPanMode mode) noexcept { stereoPanMode_.store(mode, std::memory_order_relaxed); }
+    synth::StereoPanMode getStereoPanMode() const noexcept { return stereoPanMode_.load(std::memory_order_relaxed); }
 
     // ---- Sends (message thread writes, audio thread reads) ----
     //
@@ -582,6 +578,7 @@ public:
         obj->setProperty("solo", isSoloed());
         obj->setProperty("isBus", isBus());
         obj->setProperty("name", stripName_);
+        obj->setProperty("panMode", stereoPanModeText());
         juce::Array<juce::var> sends;
         for (int slot = 0; slot < kMaxSends; ++slot) {
             if (!isSendActive(slot))
@@ -610,6 +607,7 @@ public:
                 setStripName(obj->getProperty("name").toString());
             if (obj->hasProperty("sends"))
                 readSendsState(obj->getProperty("sends"));
+            readStereoPanMode(obj->getProperty("panMode"));
         }
     }
 
@@ -684,20 +682,37 @@ private:
     }
     float sendPanNow(int slot) const noexcept { return knobNow(*sendPanParams_[slot], 2 + kMaxSends + slot); }
 
-    void computeTargetGains(float& targetL, float& targetR) const {
-        const float gain = juce::Decibels::decibelsToGain(knobNow(*gainParam_, 0), kMinGainDb);
-        float panL = 1.0f, panR = 1.0f;
-        applyPanLaw(knobNow(*panParam_, 1), panL, panR);
-        targetL = gain * panL;
-        targetR = gain * panR;
+    /** Points the four gain-and-pan smoothers at this block's fader and pan (jumping there when `snap`). */
+    void retargetGainAndPan(bool snap);
+    juce::String stereoPanModeText() const;
+    void readStereoPanMode(const juce::var& text);
+
+    /** Applies the smoothed matrix in place. While neither cross term is in play (Balance, a Mono strip, or Whole at
+     *  centre with nothing gliding) each leg is only scaled, bit for bit what a balance strip always did. */
+    void applyGainAndPan(float* left, float* right, int numSamples) noexcept {
+        const bool crossing = smoothedRL_.isSmoothing() || smoothedLR_.isSmoothing() ||
+                              smoothedRL_.getCurrentValue() != 0.0f || smoothedLR_.getCurrentValue() != 0.0f;
+        if (!crossing) {
+            smoothedRL_.skip(numSamples);
+            smoothedLR_.skip(numSamples);
+            for (int i = 0; i < numSamples; ++i) {
+                left[i] *= smoothedLL_.getNextValue();
+                right[i] *= smoothedRR_.getNextValue();
+            }
+            return;
+        }
+        for (int i = 0; i < numSamples; ++i) {
+            const float l = left[i], r = right[i];
+            left[i] = l * smoothedLL_.getNextValue() + r * smoothedRL_.getNextValue();
+            right[i] = l * smoothedLR_.getNextValue() + r * smoothedRR_.getNextValue();
+        }
     }
 
     /** The strip's OWN pan and a send's pan both route through this -- the project's pan law (read off
      *  the transport carrier a MONO strip's playhead already has, same downcast as
-     *  audibleLegsThisBlock()) applies ONLY while this strip is Mono-shaped; a Stereo strip's "pan" stays
-     *  the balance control it always was (docs/mixer/mixer.md#mono-and-stereo, industry convention: pan
-     *  pot on mono, balance on stereo). No transport, or Stereo, falls back to panGains unchanged
-     *  (see docs/mixer/mixer.md#pan-law). */
+     *  audibleLegsThisBlock()) applies ONLY while this strip is Mono-shaped. A Stereo strip's own pan reaches here
+     *  only in Balance mode (retargetGainAndPan; docs/mixer/mixer.md#stereo-pan-mode), and its sends' pan always.
+     *  No transport, or Stereo, falls back to panGains unchanged (see docs/mixer/mixer.md#pan-law). */
     void applyPanLaw(float pan, float& gainL, float& gainR) const {
         if (getShape() == Shape::Mono) {
             auto* transport = dynamic_cast<synth::TransportService*>(getPlayHead());
@@ -846,8 +861,11 @@ private:
     synth::ModTargetList mods_{kModTargets, kFirstCvChannel};
     std::array<float, kModTargets.size()> cableCv_{}; ///< each knob's cable at this block's first sample
 
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedGainL_{1.0f};
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedGainR_{1.0f};
+    // The gain-and-pan matrix (synth::StereoPanMatrix), one smoother per term so a pan move or a mode change glides.
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLL_{1.0f};
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedRL_{0.0f};
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLR_{0.0f};
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedRR_{1.0f};
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedSend_[kMaxSends];
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedSendPan_[kMaxSends];
 
@@ -857,6 +875,7 @@ private:
     std::atomic<bool> shapeLocked_{false};
     std::atomic<bool> soloed_{false};
     std::atomic<bool> isBus_{false};
+    std::atomic<synth::StereoPanMode> stereoPanMode_{}; // value-initialised: Whole, the enum's first value
 
     juce::String stripName_; // message thread only -- see setStripName()'s own comment above
 
