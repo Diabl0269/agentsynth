@@ -3,6 +3,7 @@
 // handle instead of leaving over their own card or arriving from below.
 
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Layout/CableCurve.h"
 #include <gtest/gtest.h>
 
@@ -58,9 +59,9 @@ TEST(CablePathDirection, ShortForwardHopDoesNotOvershootIntoAKink) {
 }
 
 TEST(CablePathDirection, VeryFarBackwardCableIsBounded) {
-    const auto c = readCubic(GraphEditor::buildCablePath({5000.0f, 0.0f}, {0.0f, 0.0f}));
-    EXPECT_FLOAT_EQ(c.c1.x, 5000.0f + synth::ui::kCableMaxBackHandle);
-    EXPECT_FLOAT_EQ(c.c2.x, -synth::ui::kCableMaxBackHandle);
+    const auto c = readCubic(GraphEditor::buildCablePath({6000.0f, 0.0f}, {1000.0f, 0.0f}));
+    EXPECT_FLOAT_EQ(c.c1.x, 6000.0f + synth::ui::kCableMaxBackHandle);
+    EXPECT_FLOAT_EQ(c.c2.x, 1000.0f - synth::ui::kCableMaxBackHandle);
 }
 
 TEST(CablePathDirection, NearVerticalCableStillLeavesAndEntersHorizontally) {
@@ -111,4 +112,29 @@ TEST(CablePaintBounds, HoldsTheWholeDrawnPathOfEveryCable) {
         EXPECT_TRUE(box.contains(drawn.expanded(synth::ui::kCablePaintMargin - 0.5f)))
             << p1.toString() << " -> " << p2.toString() << ": box " << box.toString() << ", path " << drawn.toString();
     }
+}
+
+// Regression test for FRO2390: the canvas clipped a backward cable into a card at the wall; its loop must stay
+// inside. Sweeps input jacks near the wall against many outputs, and checks the shape never jumps as a card moves.
+TEST(CablePathWall, NoCableIsDrawnLeftOfTheCanvasWall) {
+    // A card at the wall puts its input jack synth::ui::kJackInset from it; nothing rests closer.
+    for (float endX = static_cast<float>(synth::ui::kJackInset); endX <= 400.0f; endX += 2.0f) {
+        for (float startX = 0.0f; startX <= 900.0f; startX += 30.0f) {
+            const juce::Point<float> p1(std::max(startX, synth::ui::kCableWallInset), 100.0f), p2(endX, 420.0f);
+            const auto path = synth::ui::makeCablePath(p1, p2);
+            juce::PathFlatteningIterator it(path, {}, 0.1f);
+            float left = p1.x;
+            while (it.next())
+                left = std::min({left, it.x1, it.x2});
+            ASSERT_GE(left, synth::ui::kCableWallInset - 0.5f) << p1.toString() << " -> " << p2.toString();
+            const float moved = synth::ui::cableEndHandle(p1, p2.translated(1.0f, 0.0f));
+            ASSERT_LT(std::abs(moved - synth::ui::cableEndHandle(p1, p2)), 12.0f)
+                << "handle jumps at " << p1.toString() << " -> " << p2.toString();
+        }
+    }
+}
+
+TEST(CablePathWall, ACableAwayFromTheWallKeepsItsShape) {
+    const juce::Point<float> p1(900.0f, 100.0f), p2(600.0f, 400.0f);
+    EXPECT_FLOAT_EQ(synth::ui::cableEndHandle(p1, p2), synth::ui::cableHandle(p1, p2));
 }
