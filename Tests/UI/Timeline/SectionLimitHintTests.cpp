@@ -1,6 +1,8 @@
 // SectionLimitHintTests.cpp -- the hint beside the pointer while a drag is held by its section's end: its fade, and a
 // guard on every place that still says the same thing with a toast.
+#include "../Layout/NativeWindowTestGuard.h"
 #include "TestPaths.h"
+#include "TestWait.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include <gtest/gtest.h>
@@ -44,6 +46,8 @@ namespace {
 
 // Opacities the hint takes over 400 ms in a real window; empty when this environment has no window.
 std::vector<float> opacitiesAfterShowing(bool reduceMotion) {
+    if (nativeWindowsAbortHere())
+        return {};
     juce::Component owner;
     owner.setBounds(200, 200, 240, 80);
     owner.addToDesktop(juce::ComponentPeer::windowIsTemporary);
@@ -54,11 +58,12 @@ std::vector<float> opacitiesAfterShowing(bool reduceMotion) {
     SectionLimitHint hint(owner);
     hint.update("Held", {50.0f, 50.0f});
     std::vector<float> seen{hint.getOpacity()};
-    const auto until = juce::Time::getMillisecondCounter() + 400;
-    while (juce::Time::getMillisecondCounter() < until && seen.back() < 1.0f) {
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
-        seen.push_back(hint.getOpacity());
-    }
+    synth::test::waitUntil(
+        [&] {
+            seen.push_back(hint.getOpacity());
+            return seen.back() >= 1.0f;
+        },
+        400, 5);
     synth::ui::setReducedMotionForTest({});
     return seen;
 }

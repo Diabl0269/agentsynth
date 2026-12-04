@@ -2,7 +2,7 @@
 
 namespace synth::ui {
 
-// Toast when a clip moved, pasted or duplicated past the end of its section placement was trimmed to it.
+// Toast when a clip nudged by keyboard, pasted or duplicated past the end of its section placement was trimmed to it.
 inline constexpr const char* kClipEndTrimmedBySectionToast =
     "This clip now ends at its section's end. Hold Option to make the section longer instead.";
 // Toast when an Option copy-drag or an Option paste made the section longer so the whole clip fits.
