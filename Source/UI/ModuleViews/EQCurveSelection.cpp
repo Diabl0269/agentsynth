@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <optional>
 
 namespace {
@@ -33,10 +34,31 @@ std::vector<int> EQCurveComponent::bandsByFrequency() const {
     return bands;
 }
 
+std::array<int, Module::kMaxBands> EQCurveComponent::getStackOrder() const {
+    std::array<int, Module::kMaxBands> order{};
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(),
+                     [this](int a, int b) { return raisedAt_[(size_t)a] < raisedAt_[(size_t)b]; });
+    return order;
+}
+
+void EQCurveComponent::raiseBands(std::vector<int> bands, int top) {
+    const auto before = getStackOrder();
+    std::stable_sort(bands.begin(), bands.end(),
+                     [this](int a, int b) { return raisedAt_[(size_t)a] < raisedAt_[(size_t)b]; });
+    bands.push_back(top);
+    for (const int band : bands)
+        if (band >= 0 && band < Module::kMaxBands)
+            raisedAt_[(size_t)band] = ++raiseClock_;
+    if (getStackOrder() != before)
+        repaint();
+}
+
 void EQCurveComponent::setSelection(std::vector<int> bands, int cursor, int anchor) {
     cursor = juce::jlimit(-1, Module::kMaxBands - 1, cursor);
     const auto optional = [](int band) { return band < 0 ? std::optional<int>() : std::optional<int>(band); };
     const bool changed = hold_->selection.assign(std::move(bands), optional(cursor), optional(anchor));
+    raiseBands(hold_->selection.selected(), cursor); // also when unchanged: picking it again brings it back on top
     if (!changed && cursor == selectedBand)
         return;
     selectedBand = cursor;
@@ -195,6 +217,7 @@ void EQCurveComponent::dragSelectionTo(juce::Point<float> position) {
 bool EQCurveComponent::moveBandsFrom(const std::vector<std::pair<int, juce::Point<float>>>& start, float octaves,
                                      float db) {
     bool moved = false;
+    std::vector<int> movedBands;
     for (const auto& [band, place] : start) {
         const float freq = juce::jlimit(Module::kMinFreq, Module::kMaxFreq, place.x * std::pow(2.0f, octaves));
         const float gain = juce::jlimit(-Module::kMaxGainDb, Module::kMaxGainDb, place.y + db);
@@ -204,7 +227,10 @@ bool EQCurveComponent::moveBandsFrom(const std::vector<std::pair<int, juce::Poin
         eqModule.setBandFreq(band, freq);
         eqModule.setBandGain(band, gain);
         moved = true;
+        movedBands.push_back(band);
     }
+    if (moved) // the dragged or cursor band stays above the rest of its group
+        raiseBands(std::move(movedBands), dragBand >= 0 ? dragBand : selectedBand);
     if (moved && start.size() == 1)
         holdReadout(start.front().first); // one band moved: its value shows; a group shows none
     return moved;
