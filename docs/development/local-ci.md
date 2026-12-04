@@ -259,7 +259,8 @@ audio device, which a stuck run can wedge for everyone.
   with a distinct message and exit status `75`, never conflated with a red suite.
 - **A red shard runs once more, alone, after the others finish.** A test that only fails on a fully
   loaded machine doesn't cost the whole gate. It is printed as `FLAKY` with the test names either way,
-  and those tests need fixing. CI doesn't retry.
+  and those tests need fixing. CI doesn't retry. The re-run starts with empty settings and TMPDIR
+  folders (the old ones are kept as `*.first`), so what the red attempt saved can't fail it.
 - **A shard that goes silent is killed.** Every test prints when it starts and ends, so a test process
   that printed nothing for `CI_LOCAL_TEST_STALL_SECONDS` (default 600, `0` turns it off) is stuck: a
   shard once sat at 0% CPU for 1.5 h inside `juce::Thread::startThread`. The watchdog (`test_shard_watch`)
