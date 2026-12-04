@@ -33,10 +33,18 @@ struct LaneCellView {
     LaneNudgeSlack slack;
 };
 
+/** A lane's own drawn parts, from the grid's top down; empty for the ones it has not (lane 0's divider). */
+struct LaneChromeRects {
+    juce::Rectangle<int> divider;
+    juce::Rectangle<int> header;
+    juce::Rectangle<int> titleRule;
+};
+
 struct LaneGridView {
     std::vector<LaneCellView> cells;
     std::vector<juce::Rectangle<int>> slots; ///< Each lane's slot, in grid order.
     std::vector<int> laneSections;           ///< The plan section of each lane, in grid order (empty lanes too).
+    std::vector<LaneChromeRects> chrome;     ///< Each lane's divider, title and rule, in grid order.
     int titleBand = 0;
     int band = 0;
     int cardWidth = 0;

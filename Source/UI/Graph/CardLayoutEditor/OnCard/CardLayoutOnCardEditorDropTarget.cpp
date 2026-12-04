@@ -177,13 +177,9 @@ void CardLayoutOnCardEditor::showDropTarget(bool shown) {
         return;
     }
     dragFadeTo_ = to;
-    const auto start = juce::Time::getMillisecondCounterHiRes();
-    dragFadePump_.run(
+    dragFadePump_.runElapsed(
         kDropFadeMs,
-        [this, start] {
-            applyDragFadeFrame(
-                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kDropFadeMs));
-        },
+        [this](double elapsed) { applyDragFadeFrame((float)juce::jlimit(0.0, 1.0, elapsed / kDropFadeMs)); },
         [this] { applyDragFadeFrame(1.0f); });
 }
 

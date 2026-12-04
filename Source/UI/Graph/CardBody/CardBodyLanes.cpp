@@ -446,22 +446,33 @@ juce::Rectangle<int> nudgedRect(const CardBodyPlan& plan, const LaneCell& cell, 
     return place.rect.translated(moved.x, moved.y);
 }
 
+// Where lane `index` draws its divider, title and the rule under it: the one place both the live card and the Edit
+// Layout preview read them from.
+cardbody::LaneChromeRects chromeRectsOf(const LaneGridPlace& place, int index, bool titled) {
+    const auto slot = place.slots[(size_t)index];
+    const auto usable = place.usable[(size_t)index];
+    const int y = slot.getY();
+    cardbody::LaneChromeRects out;
+    if (index > 0)
+        out.divider = {slot.getX() - kLaneRuleWidth, y, kLaneRuleWidth, slot.getHeight()};
+    out.header = {usable.getX(), y, usable.getWidth(), kLaneTitleHeight};
+    if (titled)
+        out.titleRule = {usable.getX(), y + kLaneTitleHeight, usable.getWidth(), kLaneRuleWidth};
+    return out;
+}
+
 void placeLane(const CardBodyPlan& plan, juce::AudioProcessor& module, const Lane& lane, int index,
                const LaneGridPlace& place, const cardbody::BodyGeometry& g) {
     const auto& section = plan.sections[(size_t)lane.section];
     const auto slot = place.slots[(size_t)index];
-    const auto usable = place.usable[(size_t)index];
     const int y = slot.getY();
+    const auto chrome = chromeRectsOf(place, index, lane.titled);
     if (section.divider != nullptr)
-        section.divider->setBounds(
-            index > 0 ? juce::Rectangle<int>(slot.getX() - kLaneRuleWidth, y, kLaneRuleWidth, slot.getHeight())
-                      : juce::Rectangle<int>());
+        section.divider->setBounds(chrome.divider);
     if (section.header != nullptr)
-        section.header->setBounds(usable.getX(), y, usable.getWidth(), kLaneTitleHeight);
+        section.header->setBounds(chrome.header);
     if (section.titleRule != nullptr)
-        section.titleRule->setBounds(
-            lane.titled ? juce::Rectangle<int>(usable.getX(), y + kLaneTitleHeight, usable.getWidth(), kLaneRuleWidth)
-                        : juce::Rectangle<int>());
+        section.titleRule->setBounds(chrome.titleRule);
     section.cellTop = y + place.titleBand;
     section.cellBottom = section.cellTop + place.band;
     for (size_t c = 0; c < lane.cells.size(); ++c) {
@@ -671,8 +682,10 @@ LaneGridView viewOf(const CardBodyPlan& plan, const LaneGrid& grid, int contentW
     view.titleBand = place.titleBand;
     view.band = place.band;
     view.slots = place.slots;
-    for (const auto& lane : grid.lanes)
-        view.laneSections.push_back(lane.section);
+    for (int i = 0; i < (int)grid.lanes.size(); ++i) {
+        view.laneSections.push_back(grid.lanes[(size_t)i].section);
+        view.chrome.push_back(chromeRectsOf(place, i, grid.lanes[(size_t)i].titled));
+    }
     for (int lane = 0; lane < (int)grid.lanes.size(); ++lane)
         for (int c = 0; c < (int)grid.lanes[(size_t)lane].cells.size(); ++c)
             view.cells.push_back(cellViewOf(plan, grid, place, lane, c, unnudged));

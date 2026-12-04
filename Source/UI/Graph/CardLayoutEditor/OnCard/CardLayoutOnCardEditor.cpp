@@ -143,6 +143,7 @@ void CardLayoutOnCardEditor::attachTo(ModuleComponent& card) {
     card_ = &card;
     cardIdentity_ = &card;
     card.addComponentListener(this);
+    cardHeld_ = false;
     if (auto* parent = card.getParentComponent(); parent != nullptr && getParentComponent() != parent)
         parent->addChildComponent(this);
     setVisible(true);
@@ -337,6 +338,8 @@ void CardLayoutOnCardEditor::close(bool keep) {
         std::exchange(finishGlide_, nullptr)();
     if (finishAddFade_)
         std::exchange(finishAddFade_, nullptr)();
+    previewGlides_.clear();
+    settleCard();
     ghostPump_.stop();
     ghosts_.clear();
     cancelPendingUpdate();
@@ -386,12 +389,11 @@ void CardLayoutOnCardEditor::fadeTo(float target, std::function<void()> done) {
             done();
         return;
     }
-    const auto start = juce::Time::getMillisecondCounterHiRes();
     const auto ease = target > from ? easeOutCubic : easeInCubic;
-    fadePump_.run(
+    fadePump_.runElapsed(
         ms,
-        [this, from, target, start, ms, ease] {
-            const auto t = (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / ms);
+        [this, from, target, ms, ease](double elapsed) {
+            const auto t = (float)juce::jlimit(0.0, 1.0, elapsed / ms);
             setAlpha(from + (target - from) * ease(t));
         },
         std::move(done));
@@ -410,6 +412,8 @@ void CardLayoutOnCardEditor::componentMovedOrResized(juce::Component& component,
     if (&component != cardIdentity_ || writing_ || closed_)
         return;
     setBounds(overlayBoundsFor(component.getBounds()));
+    if (sizingCard_)
+        return;
     followCard();
     if (wasResized && !drag_.pressed && !finishGlide_)
         triggerAsyncUpdate();

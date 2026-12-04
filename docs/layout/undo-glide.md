@@ -223,7 +223,7 @@ Both scan through `Tests/UI/SourceScan.h`, which the theme sweep uses too.
 Every write of the on-card editor (`CardLayoutOnCardEditor::writeLayout`) runs in the card glide's restore
 `CardGlideAnimator::Scope`, exactly as the right-click quick path and an undo do, so the cards a bigger or smaller card
 pushes slide and its jack rows fade. The editor's own card is exempt from that slide (`setCardExempt`), so its controls
-glide through the editor instead: `writeLayout` keeps the cells, group titles and views as they were drawn and, once the
+glide through the editor instead: `writeLayout` keeps the cells, group titles and views (on a lane card also every lane title, divider and rule and the card's edge) as they were drawn and, once the
 card has rebuilt, `animateRestore` glides each from there to its new rect (160 ms, `easeOutCubic`). That covers a size
 change (Show as Fader, Size, Direction: the control grows or shrinks in place and the row it repacks follows, one glide
 for the one undo step), a Preset, the Shared | Separate switch, a control added from the strip and every write that
