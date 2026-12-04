@@ -81,14 +81,16 @@ void CardSegmentedSwitch::fitLabelPadding() {
         auto* segment = segments_[i];
         int segmentLeft = left;
         int segmentRight = right;
-        // An outer segment of a tight strip keeps its word off the end the ring runs round, as far as it has room.
+        // An outer segment of a tight strip keeps its word off the end the ring runs round, as far as it has room. A
+        // word that stands clear when centred stays centred.
         if (tight_) {
             const int room = juce::jmax(0, segment->getWidth() - synth::theme::AppLookAndFeel::uiTextWidth(
                                                                      segment->getButtonText(), kLabelFontHeight));
-            if (i == 0) {
+            const bool crowded = room < 2 * kRingClear;
+            if (crowded && i == 0) {
                 segmentLeft = juce::jmax(left, juce::jmin(kRingClear, room));
                 segmentRight = juce::jlimit(0, right, room - segmentLeft);
-            } else if (i == segments_.size() - 1) {
+            } else if (crowded && i == segments_.size() - 1) {
                 segmentRight = juce::jmax(right, juce::jmin(kRingClear, room));
                 segmentLeft = juce::jlimit(labelClearLeft_, juce::jmax(labelClearLeft_, left), room - segmentRight);
             }

@@ -33,6 +33,8 @@ steps:
   - mark: {check: 2, name: d-lit}
   - key: {keys: tab, target: "card:ADSR > Attack Div", instant: "the focus ring moves to the next stop"}
   - expect: {id: "card:ADSR > feel:attackDiv", hasFocus: true}
+  # Slowed so a loaded machine still films the in-between frames.
+  - slow_motion: {factor: 4}
   - glide: {name: left-key, crop: {x: 712, y: 455, w: 306, h: 145}, do: {key: {keys: left}}}
   - expect: {id: "card:ADSR > feel:attackDiv > T", toggleState: true}
   - mark: {check: 2, name: keyboard-left-key}
@@ -40,6 +42,7 @@ steps:
   - glide: {name: right-key, crop: {x: 712, y: 455, w: 306, h: 145}, do: {key: {keys: right}}}
   - expect: {id: "card:ADSR > feel:attackDiv > D", toggleState: true}
   - mark: {check: 2, name: keyboard-right-key}
+  - slow_motion: {factor: 1}
   - glide: {name: sync-off, frames: 14, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > Sync"}}}
   - wait: {settleMs: 600}
   - glide: {name: sync-back, frames: 14, crop: {x: 712, y: 455, w: 306, h: 145}, do: {click: {id: "card:ADSR > Sync"}}}
