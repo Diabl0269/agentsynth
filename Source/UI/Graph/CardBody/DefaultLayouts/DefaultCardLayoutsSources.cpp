@@ -103,14 +103,13 @@ CardDimRule dimUnlessGranular(const juce::String& paramId) {
 }
 
 // Only the master Level is a body control: the pads area above it (DrumKitPadsSection) edits every pad, and the group
-// parameters stay for automation and the AI. The mode row is empty.
-CardLayout drumKitLayout() { return layoutOf({modeRow({}), outLane({param("level")})}); }
+// parameters stay for automation and the AI. It has no mode row: nothing would stand in it.
+CardLayout drumKitLayout() { return layoutOf({outLane({param("level")})}); }
 
 // The string (how long and how bright it rings), the pick (how it is struck) and the tuning with the body of the
-// instrument, one lane each; the mode row is empty.
+// instrument, one lane each; no mode row, nothing would stand in it.
 CardLayout pluckLayout() {
-    return layoutOf({modeRow({}),
-                     lane("pitch", "Pitch",
+    return layoutOf({lane("pitch", "Pitch",
                           {param("tune"), param("fine"), param("body"), labelled(param("decayTrack"), "Decay Trk")}),
                      lane("shape-time", joined("Shape", "Time"),
                           {param("brightness"), param("stiffness"), param("decay"), param("release")}),
