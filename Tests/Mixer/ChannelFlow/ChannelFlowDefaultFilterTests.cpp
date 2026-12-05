@@ -191,3 +191,144 @@ TEST_F(ChannelFlowTest, AnAiCreatedOscillatorTrackGetsTheSameBypassedFilter) {
         expectFilterBetweenVcaAndGate(mc, poly, /*splitJacks=*/true);
     }
 }
+
+namespace {
+
+// Applies `plan` (AI timeline ops, optionally with a patch) to a fresh app and returns the apply's own result.
+bool applyPlan(MainComponent& mc, const juce::String& plan) {
+    const auto applied = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(plan));
+    EXPECT_TRUE(applied.ok) << applied.message;
+    return applied.ok;
+}
+
+juce::String instrumentTrack(const juce::String& instrument, bool poly, const juce::String& inserts) {
+    return "{\"timelineOps\": [{\"op\": \"addInstrumentTrack\", \"name\": \"Bass\", \"instrument\": \"" + instrument +
+           "\", \"poly\": " + (poly ? "true" : "false") + ", \"inserts\": [" + inserts + "]}]}";
+}
+
+} // namespace
+
+// Bug kind duplicate-default-stage: for every default stage of an instrument track, an insert of that type leaves
+// one module of it, on. ADSR and VCA are left out: they are the envelope itself, not an effect an op inserts.
+TEST_F(ChannelFlowTest, AnInsertOfADefaultStageTypeLeavesOneModuleOfItSwitchedOn) {
+    const std::pair<const char*, ModuleType> stages[] = {{"Filter", ModuleType::Filter},
+                                                         {"Gate", ModuleType::Gate},
+                                                         {"Parametric EQ", ModuleType::ParametricEQ},
+                                                         {"Compressor", ModuleType::Compressor}};
+    for (const auto& [type, moduleType] : stages)
+        for (const juce::String instrument : {"Oscillator", "Wavetable"})
+            for (const bool poly : {false, true}) {
+                SCOPED_TRACE(juce::String(type) + " " + instrument + (poly ? " poly" : " mono"));
+                MainComponent mc(std::make_unique<MockProviderCFT>());
+                mc.setSize(1600, 900);
+                mc.getAudioEngine().suspendDeviceCallback();
+                ASSERT_TRUE(
+                    applyPlan(mc, instrumentTrack(instrument, poly, juce::String("{\"type\": \"") + type + "\"}")));
+                auto& graph = mc.getAudioEngine().getGraph();
+                const auto& macro = mc.getGraphEditor().getMacros().getAll().front();
+                ASSERT_EQ(countMembersOfType(graph, macro, moduleType), 1);
+                auto* node = findMacroMemberOfTypeCFT(graph, macro, moduleType);
+                EXPECT_FALSE(dynamic_cast<ModuleBase*>(node->getProcessor())->isBypassed());
+            }
+}
+
+// A Filter the op puts after another effect stays there; two Filter inserts are a deliberate chain.
+TEST_F(ChannelFlowTest, ThePlansFiltersKeepTheirPlaceAndNumber) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    ASSERT_TRUE(
+        applyPlan(mc, instrumentTrack("Oscillator", false, "{\"type\": \"Distortion\"}, {\"type\": \"Filter\"}")));
+    auto& graph = mc.getAudioEngine().getGraph();
+    const auto& macro = mc.getGraphEditor().getMacros().getAll().front();
+    auto* vca = findMacroMemberOfTypeCFT(graph, macro, ModuleType::VCA);
+    auto* distortion = findMacroMemberOfTypeCFT(graph, macro, ModuleType::Distortion);
+    auto* filter = findMacroMemberOfTypeCFT(graph, macro, ModuleType::Filter);
+    EXPECT_TRUE(graph.isConnected({{vca->nodeID, 0}, {distortion->nodeID, 0}}));
+    EXPECT_TRUE(graph.isConnected({{distortion->nodeID, 0}, {filter->nodeID, 0}}));
+
+    MainComponent two(std::make_unique<MockProviderCFT>());
+    two.setSize(1600, 900);
+    two.getAudioEngine().suspendDeviceCallback();
+    ASSERT_TRUE(applyPlan(two, instrumentTrack("Oscillator", false, "{\"type\": \"Filter\"}, {\"type\": \"Filter\"}")));
+    EXPECT_EQ(countMembersOfType(two.getAudioEngine().getGraph(), two.getGraphEditor().getMacros().getAll().front(),
+                                 ModuleType::Filter),
+              2);
+}
+
+// A channel stage that is not at the end of the inserts cannot take the insert over without moving it.
+TEST_F(ChannelFlowTest, AMidChainEqInsertStaysItsOwnModule) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    ASSERT_TRUE(applyPlan(
+        mc, instrumentTrack("Oscillator", false, "{\"type\": \"Parametric EQ\"}, {\"type\": \"Distortion\"}")));
+    EXPECT_EQ(countMembersOfType(mc.getAudioEngine().getGraph(), mc.getGraphEditor().getMacros().getAll().front(),
+                                 ModuleType::ParametricEQ),
+              2);
+}
+
+// A filter envelope aimed at the plan's Filter, or at an id nothing defines (repaired into a Filter insert), lands
+// on the track's only Filter.
+TEST_F(ChannelFlowTest, AFilterEnvelopeLandsOnTheTracksOnlyFilter) {
+    for (const juce::String inserts : {"{\"type\": \"Filter\", \"id\": 50}", ""}) {
+        MainComponent mc(std::make_unique<MockProviderCFT>());
+        mc.setSize(1600, 900);
+        mc.getAudioEngine().suspendDeviceCallback();
+        const juce::String plan =
+            "{\"mode\": \"merge\", \"nodes\": [], \"timelineOps\": [{\"op\": \"addInstrumentTrack\", \"name\": "
+            "\"Bass\", "
+            "\"instrument\": \"Oscillator\", \"envelope\": {\"id\": 40}, \"inserts\": [" +
+            inserts +
+            "]}], \"modulations\": [{\"source\": 40, \"dest\": 50, \"destParam\": \"cutoff\", \"amount\": 0.5}]}";
+        const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(plan));
+        ASSERT_TRUE(applied.ok) << applied.message;
+        auto& graph = mc.getAudioEngine().getGraph();
+        const auto& macro = mc.getGraphEditor().getMacros().getAll().front();
+        ASSERT_EQ(countMembersOfType(graph, macro, ModuleType::Filter), 1);
+        auto* filter = findMacroMemberOfTypeCFT(graph, macro, ModuleType::Filter);
+        EXPECT_FALSE(dynamic_cast<ModuleBase*>(filter->getProcessor())->isBypassed());
+        EXPECT_TRUE(std::any_of(graph.getConnections().begin(), graph.getConnections().end(), [&](const auto& c) {
+            return c.destination.nodeID == filter->nodeID && c.destination.channelIndex == 1;
+        })) << "the envelope reaches the cutoff";
+    }
+}
+
+// On an existing track the default Filter is reused: an edit that moves it turns it on, unless it says otherwise.
+TEST_F(ChannelFlowTest, AnEditThatMovesTheBypassedFilterTurnsItOn) {
+    for (const bool saysBypassed : {false, true}) {
+        MainComponent mc(std::make_unique<MockProviderCFT>());
+        mc.setSize(1600, 900);
+        mc.getAudioEngine().suspendDeviceCallback();
+        addInstrumentTrack(mc, "Oscillator");
+        auto& graph = mc.getAudioEngine().getGraph();
+        auto* filter =
+            findMacroMemberOfTypeCFT(graph, mc.getGraphEditor().getMacros().getAll().front(), ModuleType::Filter);
+        ASSERT_NE(filter, nullptr);
+        const auto id = juce::String(static_cast<juce::int64>(filter->nodeID.uid));
+        const juce::String params = saysBypassed ? "{\"cutoff\": 600, \"bypassed\": true}" : "{\"cutoff\": 600}";
+        const auto applied = mc.getAiServiceForTest().applyProjectEdit(
+            juce::JSON::parse("{\"mode\": \"merge\", \"nodes\": [{\"id\": " + id +
+                              ", \"type\": \"Filter\", \"params\": " + params + "}]}"));
+        ASSERT_TRUE(applied.ok) << applied.message;
+        EXPECT_EQ(dynamic_cast<ModuleBase*>(filter->getProcessor())->isBypassed(), saysBypassed);
+        EXPECT_EQ(countMembersOfType(graph, mc.getGraphEditor().getMacros().getAll().front(), ModuleType::Filter), 1);
+    }
+}
+
+// An automation sweep onto the bypassed default Filter turns it on too.
+TEST_F(ChannelFlowTest, ALaneOnTheBypassedFilterTurnsItOn) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    addInstrumentTrack(mc, "Oscillator");
+    auto& graph = mc.getAudioEngine().getGraph();
+    auto* filter =
+        findMacroMemberOfTypeCFT(graph, mc.getGraphEditor().getMacros().getAll().front(), ModuleType::Filter);
+    ASSERT_NE(filter, nullptr);
+    const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(
+        "{\"timelineOps\": [{\"op\": \"writeLane\", \"nodeUuid\": \"" + filter->properties["uuid"].toString() +
+        "\", \"paramId\": \"cutoff\", \"points\": [{\"beat\": 0, \"value\": 300}, {\"beat\": 8, \"value\": 4000}]}]}"));
+    ASSERT_TRUE(applied.ok) << applied.message;
+    EXPECT_FALSE(dynamic_cast<ModuleBase*>(filter->getProcessor())->isBypassed());
+}

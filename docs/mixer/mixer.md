@@ -758,7 +758,8 @@ An Oscillator or Wavetable track (mono or poly) carries one **Filter, bypassed**
 equals the chain without it. It is wired stereo (`ch0` and `FilterModule::kRightBase`, never `ch1`, which is Cutoff CV);
 a poly VCA has already summed its voices, so the Filter is the non-poly one in both modes. It is a macro member and is
 built by `MainComponent::buildInstrumentEnvelopeChain`, the one builder behind the menu and the AI's `addTrack` op, so
-both get the same chain. Noise, Sampler and plugin tracks do not get it, and a saved project is never migrated.
+both get the same chain. An AI op whose `inserts` name a Filter gets
+that Filter instead of this one ([default stages](../ai/timeline-ops.md#default-stages-and-inserts)). Noise, Sampler and plugin tracks do not get it, and a saved project is never migrated.
 
 ### A hosted plugin as the instrument
 
