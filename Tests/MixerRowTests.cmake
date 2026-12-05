@@ -1,6 +1,7 @@
 # Mixer insert and send rows (docs/mixer/mixer.md#reordering-inserts, docs/mixer/sends-and-buses.md) and the keys a focused mixer
 # control takes, kept in their own list so Tests/CMakeLists.txt stays under the file-size cap.
 target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/ChannelGainStagingTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerSpaceKeyTests.cpp
     # a stereo strip's pan mode (docs/mixer/mixer.md#stereo-pan-mode): the render (its menu is in MixerColumnMidiLearnTests.cpp)
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/StereoPanModeTests.cpp
