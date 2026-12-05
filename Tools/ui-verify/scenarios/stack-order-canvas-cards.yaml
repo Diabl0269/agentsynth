@@ -38,10 +38,10 @@ steps:
   - expect: {id: "card:Delay", selected: true}
   - click: {id: "card:Filter", x: 40, y: 12}
   - wait: {settleMs: 800}
-  - mouseDown: {id: "card:Delay", x: 200, y: 12}
-  - mouseMoveHeld: {id: "card:Delay", x: 60, y: 40}
+  - mouseDown: {id: "card:Delay", x: 160, y: 12}
+  - mouseMoveHeld: {id: "card:Delay", x: 40, y: 90}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: card-in-hand-on-top}
-  - mouseUp: {id: "card:Delay", x: 200, y: 12}
+  - mouseUp: {id: "card:Delay", x: 160, y: 12}
   - wait: {settleMs: 800}
   - expect: {id: "card:Delay", exists: true}
