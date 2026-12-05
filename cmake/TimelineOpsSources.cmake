@@ -24,3 +24,8 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineValidatorSections.cpp
     Source/Timeline/TimelineValidatorSections.h
 )
+# The app half of addInstrumentTrack: how its inserts meet the track's default stages.
+target_sources(AppUI PRIVATE
+    Source/MainComponent/MainComponentTrackDefaultStages.cpp
+    Source/MainComponent/MainComponentTrackDefaultStages.h
+)

@@ -680,6 +680,50 @@ juce::String runPatch(const Plan& plan, const juce::var& root, juce::AudioProces
     return {};
 }
 
+// A track's default Filter sits bypassed, so a patch that moves it (cutoff or resonance, set or modulated) without
+// saying anything about "bypassed" would change nothing audible. Such a Filter is turned on.
+void turnOnMovedFilters(const juce::var& root, juce::AudioProcessorGraph& graph, const PatchIdScope& scope,
+                        const std::map<int, juce::AudioProcessorGraph::NodeID>& idMap, std::vector<PlanNote>& notes) {
+    const auto filterFor = [&](const juce::var& idVar) -> ModuleBase* {
+        juce::uint32 id = 0;
+        if (!readPlanId(idVar, id))
+            return nullptr;
+        juce::AudioProcessorGraph::NodeID nodeId{id};
+        if (auto bound = scope.boundIds.find(id); bound != scope.boundIds.end())
+            nodeId = bound->second;
+        else if (auto mapped = idMap.find((int)id); mapped != idMap.end())
+            nodeId = mapped->second;
+        auto* node = graph.getNodeForId(nodeId);
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        return module != nullptr && module->getName().startsWith("Filter") ? module : nullptr;
+    };
+    std::set<ModuleBase*> moved, stated;
+    if (auto* nodes = root.getProperty("nodes", {}).getArray())
+        for (const auto& entry : *nodes)
+            if (auto* module = filterFor(entry.getProperty("id", {}))) {
+                const auto params = entry.getProperty("params", {});
+                if (params.hasProperty("bypassed"))
+                    stated.insert(module);
+                else if (params.hasProperty("cutoff") || params.hasProperty("resonance"))
+                    moved.insert(module);
+            }
+    if (auto* modulations = root.getProperty("modulations", {}).getArray())
+        for (const auto& entry : *modulations)
+            if (auto* module = filterFor(entry.getProperty("dest", {}))) {
+                const auto param = entry.getProperty("destParam", {}).toString();
+                const int port = entry.getProperty("destPort", -1);
+                if (param == "cutoff" || param == "resonance" ||
+                    (port >= 0 && (port == module->modulationChannelForParam("cutoff") ||
+                                   port == module->modulationChannelForParam("resonance"))))
+                    moved.insert(module);
+            }
+    for (auto* module : moved)
+        if (module->isBypassed() && stated.count(module) == 0) {
+            module->setBypassed(false);
+            notes.push_back({PlanNote::Kind::Repaired, {}, "the Filter it changes was off, so it was turned on"});
+        }
+}
+
 // Phase 3's preparation of the writeLane ops, on a fresh copy in every run (the preview's uuids are the scratch
 // graph's, never the live one's). A "nodeId" becomes the "nodeUuid" of the node that id now denotes, so TimelineOps
 // only ever sees uuids; then each lane is checked against the graph and its values clamped into the parameter's
@@ -782,6 +826,8 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
         if (const auto error = runPatch(plan, patchRoot, graph, scope, checkStructure, idMap, out, router);
             error.isNotEmpty())
             return fail(error);
+    if (plan.hasPatch && out.merge)
+        turnOnMovedFilters(patchRoot, graph, scope, idMap, out.notes);
 
     // 3. Every other op, in list order, with nodeId references resolved to uuids.
     if (!plan.otherOps.isVoid()) {

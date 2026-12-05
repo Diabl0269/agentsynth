@@ -1,0 +1,18 @@
+# An AI plan that names a Filter builds a track with that one Filter, on, and no bypassed default beside it; one
+# undo takes the whole track away. The plan is a recorded local-model answer to "add a bass track with a filter
+# envelope" (instrument track with a Filter insert and an envelope on its cutoff).
+record: true
+motion: true
+pop_check: {off: "no Source/UI change: the proof is which cards the built macro holds"}
+save_project: age377 one filter
+steps:
+  - newProject: {}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - aiAnswer: {text: '{"nodes": [], "connections": [], "mode": "merge", "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 1, "inserts": [{"type": "Filter", "id": 2, "params": {"cutoff": 400, "resonance": 0.4}}], "instrumentParams": {"waveform": "Saw"}, "envelope": {"id": 3, "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.6, "release": 0.2}}}, {"op": "placeClips", "track": "Bass", "clips": [{"startBeat": 0, "lengthBeats": 4, "notes": [{"startBeat": 0, "lengthBeats": 1, "pitch": 36, "velocity": 100}, {"startBeat": 1, "lengthBeats": 1, "pitch": 43, "velocity": 90}, {"startBeat": 2, "lengthBeats": 1, "pitch": 36, "velocity": 100}, {"startBeat": 3, "lengthBeats": 1, "pitch": 47, "velocity": 90}]}]}], "modulations": [{"source": 3, "dest": 2, "amount": 0.7, "destParam": "cutoff"}]}'}
+  - wait: {}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: bass-added}

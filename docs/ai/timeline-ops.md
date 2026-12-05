@@ -50,7 +50,7 @@ Nothing here trusts that schema: an envelope is re-validated locally whatever pr
 | Op | What it does | What it deliberately does not do |
 | --- | --- | --- |
 | `addTrack` | Creates the **doc** track. `kind` is `"midi"` or `"automation"`. | No graph node, no Track In wiring — binding a track to a module is a routing decision about the user's own patch, so it stays a user gesture. The new track is unbound and the preview says so. `"audio"` is not offered: an audio track needs an asset, and assets are trusted-only. |
-| `addInstrumentTrack` | Builds a **bound, playing** MIDI track exactly like "Add Track -> Instrument": `Track In -> instrument -> [Voice Mixer / ADSR+VCA as that flow decides] -> inserts -> Gate -> EQ -> Compressor -> Channel Strip -> Master`, boxed into one macro named after the track, palette colour. `name` (required, `addTrack`'s rules, and **new** — no existing track may have it, since later ops address it by name); `instrument` (required: `kAuthorableInstrumentTypes` = Oscillator, Wavetable, Sampler, Drum Kit, Pluck, Mallet, Noise); `poly` (optional bool, Oscillator/Wavetable only; a Noise track is always mono, so `poly: true` on Noise is rejected); `sound` (optional string: one of the sound pack instrument ids in `CoreSounds.h`, honoured only when `instrument` is that sound's stand-in, else ignored and the track is built from the stand-in alone; see [song steps](song-steps.md#real-instruments)); `instrumentId` (optional int: inert to `TimelineOps` itself, an in-response node reference inside an [edit plan](#one-edit-plan)); `inserts` (optional, at most `kMaxInstrumentInserts` = 8, each `{type, id?, params?, state?}`, `id` likewise: an authorable module that is not a MIDI instrument or MIDI source and takes audio in and out, its `params` checked by `validatePatch`'s own `validateNodeParams` and applied through the untrusted apply path; `state` is accepted on a **Filter** insert only (its Custom shapes, the same untrusted `state` a patch node takes, sanitised by `FilterModule::setUntrustedExtraState`) and any other type with `state` is rejected);
+| `addInstrumentTrack` | Builds a **bound, playing** MIDI track exactly like "Add Track -> Instrument": `Track In -> instrument -> [Voice Mixer / ADSR+VCA as that flow decides] -> inserts ([default stages](#default-stages-and-inserts)) -> Gate -> EQ -> Compressor -> Channel Strip -> Master`, boxed into one macro named after the track, palette colour. `name` (required, `addTrack`'s rules, and **new** — no existing track may have it, since later ops address it by name); `instrument` (required: `kAuthorableInstrumentTypes` = Oscillator, Wavetable, Sampler, Drum Kit, Pluck, Mallet, Noise); `poly` (optional bool, Oscillator/Wavetable only; a Noise track is always mono, so `poly: true` on Noise is rejected); `sound` (optional string: one of the sound pack instrument ids in `CoreSounds.h`, honoured only when `instrument` is that sound's stand-in, else ignored and the track is built from the stand-in alone; see [song steps](song-steps.md#real-instruments)); `instrumentId` (optional int: inert to `TimelineOps` itself, an in-response node reference inside an [edit plan](#one-edit-plan)); `inserts` (optional, at most `kMaxInstrumentInserts` = 8, each `{type, id?, params?, state?}`, `id` likewise: an authorable module that is not a MIDI instrument or MIDI source and takes audio in and out, its `params` checked by `validatePatch`'s own `validateNodeParams` and applied through the untrusted apply path; `state` is accepted on a **Filter** insert only (its Custom shapes, the same untrusted `state` a patch node takes, sanitised by `FilterModule::setUntrustedExtraState`) and any other type with `state` is rejected);
 `instrumentParams` (
     optional object : the instrument 's own params, e.g. `{"waveform": "Saw"}`, checked against the instrument type' s real params and applied to the built instrument; `poly` is
         refused there); `envelope` (optional object `{
@@ -163,6 +163,17 @@ release in that order, then any other by name; no suffix when it set none).
 (`validateNodeParams` on a probe of the instrument type), applied by the real host with
 `applyUntrustedParams` before the build wires anything, and by the preview's stand-in instrument. The
 preview adds `, instrument: waveform Saw` after the type.
+
+### Default stages and inserts
+
+An insert never stands beside an identical default stage (`MainComponentTrackDefaultStages`):
+
+- **Filter:** when `inserts` names one, the build leaves its bypassed default Filter out; the op's Filter is the
+  track's only one and keeps its place in the order. Two Filter inserts stay two.
+- **Gate, Parametric EQ, Compressor:** a trailing run of inserts in that order is the channel's own stages, which
+  take the params and are turned on. One placed earlier stays its own module: moving it would change the order.
+- **An edit on an existing track** that sets or modulates a bypassed Filter's cutoff or resonance without naming
+  `bypassed` turns that Filter on.
 
 ### The track's own envelope
 
