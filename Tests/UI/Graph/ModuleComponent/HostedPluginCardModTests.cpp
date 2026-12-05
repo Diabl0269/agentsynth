@@ -6,6 +6,7 @@
 
 #include "../../../StubPluginInstance.h"
 #include "../CardBody/CardBodyTestHelpers.h"
+#include "../ModDot/SlotKnobPanel.h"
 #include "../ModMatrixPickerFirstRow.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/ModuleTitle.h"
@@ -678,4 +679,73 @@ TEST(HostedPluginCardModTest, TheReconciledKnobIsThisInstancesAndAKnobHiddenLate
     source.apply(layout, /*allOfType*/ false);
     loaded.editor.updateComponents();
     EXPECT_FALSE(loaded.hasKnob("p9"));
+}
+
+namespace {
+
+juce::Slider& hostedKnob(PluginCanvas& canvas, const juce::String& paramId) {
+    for (auto* child : canvas.card(canvas.pluginId)->getChildren())
+        if (child->getComponentID() == "hostedKnob:" + paramId)
+            return *dynamic_cast<juce::Slider*>(child);
+    jassertfalse;
+    static juce::Slider missing;
+    return missing;
+}
+
+} // namespace
+
+TEST(HostedPluginCardModTest, ReturnOnAnUnmodulatedPluginKnobOpensItsMenuAndEscLeavesNoSlotAndNoUndoStep) {
+    PluginCanvas canvas;
+    slot_knob_test::Panel panel(canvas);
+    const bool couldUndo = canvas.undo.canUndo();
+    auto& card = *canvas.card(canvas.pluginId);
+    ASSERT_TRUE(slot_knob_test::focusByTab(card, hostedKnob(canvas, "p2")));
+
+    EXPECT_TRUE(card.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    ASSERT_NE(panel.get(), nullptr);
+    EXPECT_EQ(canvas.hosted->modChannelForParam("p2"), -1) << "opening claims nothing";
+    panel.get()->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+    panel.held.reset();
+
+    EXPECT_EQ(canvas.hosted->modChannelForParam("p2"), -1);
+    EXPECT_EQ(canvas.undo.canUndo(), couldUndo);
+    EXPECT_TRUE(slot_knob_test::shiftF10FirstItem(canvas, card).startsWith("Modulate '"));
+}
+
+TEST(HostedPluginCardModTest, AFirstSourceFromThePluginKnobsMenuClaimsTheSlotAndUndoFreesIt) {
+    PluginCanvas canvas;
+    slot_knob_test::Panel panel(canvas);
+    auto& card = *canvas.card(canvas.pluginId);
+    const auto menu = rightClickOnCard(card, hostedKnob(canvas, "p2"));
+    juce::PopupMenu::MenuItemIterator it(menu);
+    ASSERT_TRUE(it.next());
+    ASSERT_TRUE(it.getItem().text.startsWith("Modulate '"));
+    it.getItem().action();
+    ASSERT_NE(panel.get(), nullptr);
+
+    panel.addSource(canvas.lfoId);
+
+    const int channel = canvas.hosted->modChannelForParam("p2");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(canvas.routedTo(channel));
+    EXPECT_EQ(panel.get()->destChannel(), channel);
+
+    canvas.undo.undo();
+    panel.get()->syncFromGraph();
+    EXPECT_EQ(canvas.hosted->modChannelForParam("p2"), -1);
+    EXPECT_FALSE(canvas.routedTo(channel));
+}
+
+TEST(HostedPluginCardModTest, ANewModuleAsAPluginKnobsFirstSourceKeepsTheClaimedSlot) {
+    PluginCanvas canvas;
+    slot_knob_test::Panel panel(canvas);
+    auto& card = *canvas.card(canvas.pluginId);
+    ASSERT_TRUE(slot_knob_test::focusByTab(card, hostedKnob(canvas, "p2")));
+    ASSERT_TRUE(card.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+
+    panel.get()->pickNewModule("LFO", 0);
+
+    const int channel = canvas.hosted->modChannelForParam("p2");
+    ASSERT_GE(channel, 0);
+    EXPECT_EQ(canvas.engine.getModulationRoutings().size(), 1u);
 }

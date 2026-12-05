@@ -793,6 +793,8 @@ private:
         juce::Component* control = nullptr;
         juce::RangedAudioParameter* param = nullptr;
         int channel = -1;
+        juce::String slotParamId, slotParamName; // a slot knob's parameter; `channel` is -1 until it holds a slot
+        bool canOpen() const { return control != nullptr && (channel >= 0 || slotParamId.isNotEmpty()); }
     };
     static constexpr int kModulateItemId = 0x6d0d; // pre-highlighted when a menu opens from the keyboard
     ModControl modControlFor(juce::Component* component);
@@ -805,7 +807,6 @@ private:
                                    std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp) ----
-
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */
     void registerMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param);
     /** `control` now drives `param` (registers on first call): the Drum Kit's re-binding pad knobs. */
@@ -815,7 +816,6 @@ private:
     void registerHostedMidiLearnable(juce::Component& control, juce::AudioProcessorParameter& param,
                                      const juce::String& paramId);
     void clearHostedMidiLearnable();
-
     // Right-click on any other registered control, then on a hosted toggle or choice (no RangedAudioParameter).
     void showMidiLearnOnlyMenu(juce::RangedAudioParameter* param);
     void showMidiLearnOnlyMenu(const juce::String& paramId, const juce::String& displayName);

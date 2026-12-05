@@ -52,15 +52,16 @@ ModDotController::~ModDotController() {
     }
 }
 
-void ModDotController::openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor) {
+void ModDotController::openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor,
+                                   const KnobModTarget& slotKnob) {
     // A dot clicked again while its panel is still fading out: the fade is cut short, the new panel takes the spot.
     if (auto* old = dynamic_cast<ModDotPanelFrame*>(frame_.getComponent()); old != nullptr && old->isClosing())
         old->finishClosingNow();
     frame_ = nullptr;
     closePopover();
-    if (!knobModTarget(editor_, card, destChannel).valid())
+    if (!slotKnob.valid() && !knobModTarget(editor_, card, destChannel).valid())
         return;
-    auto content = std::make_unique<ModDotPopover>(editor_, *this, card, destChannel, anchor);
+    auto content = std::make_unique<ModDotPopover>(editor_, *this, card, destChannel, anchor, slotKnob);
     popover_ = content.get();
     if (popoverLauncher)
         popoverLauncher(std::move(content), anchor);
@@ -157,7 +158,7 @@ void ModDotController::popoverClosed(ModDotPopover* popover) {
     // the knob's mouse-exit while it was open and no mouse-enter follows until the pointer moves, so the hovered knob
     // is restored from where the pointer rests.
     if (const auto* anchor = popover->anchor();
-        anchor != nullptr && anchor->getScreenBounds().contains(pointerPosition()))
+        anchor != nullptr && popover->destChannel() >= 0 && anchor->getScreenBounds().contains(pointerPosition()))
         editor_.setHoveredModTarget(GraphEditor::HoveredModTarget{popover->card(), popover->destChannel()});
     repaintCard(popover->card());
 }
