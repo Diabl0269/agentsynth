@@ -1,0 +1,47 @@
+# Overlapping canvas cards stack by what was touched last, not by the order they were made in.
+#
+# What a user does: opens a project whose Delay sits partly under the Filter (small overlaps are kept on load), presses
+# the Delay's showing side (it comes on top and takes a press on the
+# shared part), presses the Filter's own side (it comes back), presses a knob on the Delay's showing side (it comes up
+# without being selected first), then carries the Delay across the Filter.
+motion: true
+pop_check: {off: "a stacking change swaps which card covers the other; nothing appears or leaves"}
+record: true
+save_project: stack-order-canvas-cards
+skip_reopen_check: "which card is on top is view state and is not saved"
+steps:
+  - copyFixture: {name: overlapping-cards.agsproj}
+  - openProject: {path: "${SCRATCH}/overlapping-cards.agsproj"}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: filter-over-delay}
+  - click: {id: "card:Delay", x: 200, y: 40}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: pressed-delay-on-top}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 870, y: 500}            # a point both cards cover
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Delay", selected: true}
+  - expect: {id: "card:Filter", selected: false}
+  - click: {id: "card:Filter", x: 40, y: 12}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: pressed-filter-on-top}
+  - click: {id: window, x: 870, y: 500}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter", selected: true}
+  - expect: {id: "card:Delay", selected: false}
+  - click: {id: window, x: 1037, y: 500}           # the Delay's Output knob, beside the Filter
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: knob-press-raises-card}
+  - click: {id: window, x: 870, y: 500}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Delay", selected: true}
+  - click: {id: "card:Filter", x: 40, y: 12}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "card:Delay", x: 200, y: 12}
+  - mouseMoveHeld: {id: "card:Delay", x: 60, y: 40}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: card-in-hand-on-top}
+  - mouseUp: {id: "card:Delay", x: 200, y: 12}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Delay", exists: true}

@@ -8,6 +8,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
 #include "GraphEditorInternal.h" // GraphEditor::HealSplice's full definition (captureHealSplices)
+#include "UI/Graph/CardStack.h"
 
 #include "CanvasAccessibilityClip.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
@@ -77,6 +78,11 @@ void GraphEditor::applySelectionChange(const std::vector<juce::AudioProcessorGra
         if ((before.count(id) > 0) != (after.count(id) > 0))
             comp->repaint();
     }
+    // A card that just became selected, by mouse or keys, comes on top.
+    synth::ui::raiseCards(content, [&before, &after](const juce::Component& c) {
+        const auto* card = dynamic_cast<const ModuleComponent*>(&c);
+        return card != nullptr && before.count(card->getNodeId()) == 0 && after.count(card->getNodeId()) > 0;
+    });
     // A folded macro's card shows whether its members are selected; there are few of them and they are not buffered.
     for (auto* card : content.getMacroCards())
         if (card != nullptr)
