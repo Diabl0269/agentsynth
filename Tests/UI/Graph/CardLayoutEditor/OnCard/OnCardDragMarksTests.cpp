@@ -10,6 +10,7 @@
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
+#include <set>
 
 using namespace oncard_test;
 
@@ -61,7 +62,7 @@ void expectOutlinesApart(CardLayoutOnCardEditor& editor, const CardLayoutOutline
                 continue;
             EXPECT_FALSE(drawnArea(*outlines[i]).intersects(drawnArea(*outlines[k])))
                 << when << ": the outlines of " << outlines[i]->getParamId() << " and " << outlines[k]->getParamId()
-                << " touch";
+                << " touch: " << drawnArea(*outlines[i]).toString() << " and " << drawnArea(*outlines[k]).toString();
         }
 }
 
@@ -162,6 +163,105 @@ TEST(CardBodyOverlap, EveryLaneCardKeepsOneLandingFrameAndNoLeftoverMarksWhileAC
     EXPECT_GT(placed, 100);
     EXPECT_GT(adsrDrags, 20) << "the lane ADSR is swept";
     EXPECT_GT(passThroughs, 0) << "the ADSR's Sync outline is swept";
+}
+
+// A committed move, not only the hover: every lane card, control and the slots the pointer reaches in every lane, then
+// Alt+arrows. Shift-placed controls may overlap on purpose and are not swept here. Every card is swept in the first
+// theme; the other themes sweep the cards with a captionless control (a pill), whose outline is the odd one out.
+TEST(CardBodyOverlap, EveryLaneCardKeepsItsOutlinesApartAfterADropUndoRedoAndAltArrows) {
+    ModuleLibraryComponent library;
+    auto types = library.getDraggableModuleNames();
+    for (const char* extra : {"Amp Env", "Filter Env"})
+        types.addIfNotAlreadyThere(extra);
+    int drops = 0;
+    int keyMoves = 0;
+    const synth::theme::ThemeManager themes;
+    for (const auto& theme : themes.getThemes()) {
+        ThemeScope scope(theme);
+        for (const auto& type : types) {
+            OnCardRig rig;
+            auto processor = synth::AIStateMapper::createModule(type);
+            if (processor == nullptr)
+                continue;
+            const auto id = rig.add(std::move(processor), 200, 200);
+            auto* editor = rig.openOnCard(id);
+            if (editor == nullptr)
+                continue;
+            const auto settle = [&] {
+                editor->finishMotionForTest();
+                editor->runQueuedSyncForTest();
+            };
+            const auto outlines = outlinesOf(*editor);
+            if (theme.name != themes.getThemes().front().name &&
+                std::none_of(outlines.begin(), outlines.end(), [](const CardLayoutOutline* o) {
+                    return o->isLane() && !o->isPassThrough() && o->getCaptionText().isEmpty();
+                }))
+                continue;
+            juce::StringArray keys;
+            for (auto* outline : outlinesOf(*editor))
+                if (outline->isLane() && !outline->isPanelOnly() && !outline->isPassThrough())
+                    keys.add(outline->getParamId());
+            for (const auto& key : keys) {
+                const auto context = theme.name + " / " + type + " / " + key;
+                std::set<std::pair<int, int>> seen;
+                const int width = editor->getWidth();
+                for (int x = 20; x < width; x += 60) {
+                    for (int y = 40; y < editor->getHeight(); y += 40) {
+                        auto* outline = editor->getOutlineForTest(key);
+                        if (outline == nullptr)
+                            break;
+                        const auto from = outline->getBounds().getCentre();
+                        Pointer p(*editor, key);
+                        p.moveBy(juce::Point<int>(x, y) - from);
+                        const std::pair<int, int> spot{editor->getLaneDropSectionForTest(),
+                                                       editor->getLaneDropSlotForTest()};
+                        if (spot.first < 0 || !seen.insert(spot).second) {
+                            outline->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+                            editor->finishMotionForTest();
+                            p.release();
+                            continue;
+                        }
+                        const auto where =
+                            context + " to " + juce::String(spot.first) + "/" + juce::String(spot.second);
+                        expectOutlinesApart(*editor, outline, where + " hover");
+                        const bool couldUndo = rig.canvas.undo.canUndo();
+                        p.release();
+                        settle();
+                        expectOutlinesApart(*editor, nullptr, where + " dropped");
+                        ++drops;
+                        if (!couldUndo && rig.canvas.undo.canUndo()) {
+                            rig.canvas.undo.undo();
+                            settle();
+                            expectOutlinesApart(*editor, nullptr, where + " undone");
+                            rig.canvas.undo.redo();
+                            settle();
+                            expectOutlinesApart(*editor, nullptr, where + " redone");
+                            rig.canvas.undo.undo();
+                            settle();
+                        }
+                    }
+                }
+                for (const int code : {juce::KeyPress::rightKey, juce::KeyPress::downKey, juce::KeyPress::leftKey,
+                                       juce::KeyPress::upKey})
+                    for (int step = 0; step < 3; ++step) {
+                        auto* outline = editor->getOutlineForTest(key);
+                        if (outline == nullptr)
+                            break;
+                        outline->keyPressed(
+                            juce::KeyPress(code, juce::ModifierKeys(juce::ModifierKeys::altModifier), 0));
+                        settle();
+                        expectOutlinesApart(*editor, nullptr, context + " after Alt+arrow " + juce::String(code));
+                        ++keyMoves;
+                    }
+                while (rig.canvas.undo.canUndo()) {
+                    rig.canvas.undo.undo();
+                    settle();
+                }
+            }
+        }
+    }
+    EXPECT_GT(drops, 200);
+    EXPECT_GT(keyMoves, 100);
 }
 
 TEST(OnCardDragMarks, TheLandingLabelFadesInAndOutAndLandsAtOnceWithoutMotion) {
