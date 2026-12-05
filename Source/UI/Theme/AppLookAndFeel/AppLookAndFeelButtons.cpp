@@ -261,6 +261,7 @@ juce::Colour washColour(const Theme& theme, const synth::ui::IconButton& button,
     case IconStyle::Danger:
         return hot ? c.error.withAlpha(down ? kDangerPressAlpha : kDangerHoverAlpha) : juce::Colours::transparentBlack;
     case IconStyle::Framed:
+    case IconStyle::Pill: // painted by paintGlyphPill
         break;
     }
     return juce::Colours::transparentBlack;

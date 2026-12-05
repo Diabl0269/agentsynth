@@ -2,7 +2,7 @@
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/ActionTexts.h"
-#include "UI/Theme/IconGlyphs.h"
+#include "UI/Layout/IconButton.h"
 #include <cmath>
 #include <limits>
 
@@ -17,12 +17,8 @@ void ClipLoopButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
         juce::TextButton::paintButton(g, highlighted, down);
         return;
     }
-    const bool on = getToggleState();
-    getLookAndFeel().drawButtonBackground(g, *this, findColour(on ? buttonOnColourId : buttonColourId), highlighted,
-                                          down);
-    synth::theme::paintGlyph(g, on ? synth::theme::Glyph::Stop : synth::theme::Glyph::Play,
-                             getLocalBounds().toFloat().reduced(6.0f, 3.0f),
-                             findColour(on ? textColourOnId : textColourOffId));
+    paintGlyphPill(g, *this, getToggleState() ? synth::theme::Glyph::Stop : synth::theme::Glyph::Play, highlighted,
+                   down);
 }
 
 juce::String ClipLoopButton::getTooltip() {

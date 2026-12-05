@@ -21,7 +21,8 @@ void setHearNotesEnabledIn(juce::PropertiesFile* settings, bool enabled) {
 }
 
 HearNotes::HearNotes(const juce::String& componentId)
-    : button_(std::make_unique<IconButton>(actiontext::kHearNotes, synth::theme::Glyph::Speaker)) {
+    : button_(
+          std::make_unique<IconButton>(actiontext::kHearNotes, synth::theme::Glyph::Speaker, IconButton::Style::Pill)) {
     button_->setComponentID(componentId);
     button_->setTitle(actiontext::kHearNotes);
     button_->setTooltip(actiontext::kHearNotesTip);

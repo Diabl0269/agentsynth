@@ -54,7 +54,6 @@ const std::vector<KnownGap> kKnownGaps = {
     {"drum machine open / timeline / TextButton 'Mute Snare': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Mute Tom': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / ClipLoopButton 'Play clip': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / IconButton 'Hear notes while editing': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Clap': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Closed hat': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Cowbell': not reached by keys", "FRO1549"},
