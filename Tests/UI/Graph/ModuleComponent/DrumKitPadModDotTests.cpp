@@ -106,11 +106,12 @@ void expectPicked(PadDotScene& scene, int shown) {
     EXPECT_TRUE(cables.at(scene.channel[other]).parkedEnd);
     const auto tile = scene.tile(other);
     const float radius = ModuleComponent::kKnobLandingDotDiameter * 0.5f;
-    EXPECT_NEAR(scene.end(other).x, tile.getX() + synth::ui::kParkedEdgeMargin + radius, 0.5f)
-        << "the dot stands 10 px in from the pad tile's left edge";
-    // Regression test for FRO2221: the 7 px dot crossed the tile's left border.
-    EXPECT_GE(scene.end(other).x - radius, tile.getX() + synth::ui::kParkedEdgeMargin - 0.01f)
-        << "the dot clears the tile's border on the left";
+    EXPECT_NEAR(scene.end(other).x, tile.getRight() - synth::ui::kParkedEdgeMargin - radius, 0.5f)
+        << "the dot stands 10 px in from the pad tile's right edge";
+    EXPECT_NEAR(scene.end(other).y, tile.getCentreY(), 0.5f) << "level with the tile's middle";
+    // Regression test for FRO2221: the 7 px dot crossed the tile's border.
+    EXPECT_LE(scene.end(other).x + radius, tile.getRight() - synth::ui::kParkedEdgeMargin + 0.01f)
+        << "the dot clears the tile's border on the right";
     const auto parked =
         juce::Rectangle<float>(scene.end(other).x - radius, scene.end(other).y - radius, radius * 2.0f, radius * 2.0f);
     const auto tileLocal = tile.toNearestInt().withZeroOrigin();
@@ -202,11 +203,11 @@ TEST(DrumKitPadModDot, WithAnimationsOffTheEndsLandAtOnce) {
 }
 
 // Regression test for FRO1797: a cable to a pad not picked parked at the top of the pad panel, naming no pad.
-TEST(DrumKitPadModDot, AnLFOOnKicksLevelWithSnarePickedEndsOnTheKickTilesLeftEdge) {
+TEST(DrumKitPadModDot, AnLFOOnKicksLevelWithSnarePickedEndsOnTheKickTilesRightEdge) {
     PadDotScene scene;
     scene.pick(1);
     const auto tile = scene.tile(0);
-    EXPECT_NEAR(scene.end(0).x, tile.getX() + 13.5f, 0.5f);
+    EXPECT_NEAR(scene.end(0).x, tile.getRight() - 13.5f, 0.5f);
     EXPECT_GE(scene.end(0).y, tile.getY());
     EXPECT_LE(scene.end(0).y, tile.getBottom());
     EXPECT_NE(scene.tile(1), tile);
