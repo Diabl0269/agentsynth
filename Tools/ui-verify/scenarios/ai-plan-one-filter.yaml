@@ -17,6 +17,12 @@ steps:
   - click: {id: "Apply edit plan"}
   - wait: {settleMs: 800}
   - expect: {id: "macroCard:Bass", exists: true}
+  - key: {keys: cmd+z}                           # one undo takes the whole track away
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Bass", exists: false}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Bass", exists: true}
   - click: {id: toggleAiPanel}
   - key: {keys: cmd+-}
   - key: {keys: cmd+-}
@@ -26,10 +32,4 @@ steps:
   - wait: {settleMs: 800}
   - mark: {check: 1, name: one-filter}
   - screenshot: {id: window, name: opened}
-  - expect: {id: "card:Filter", exists: true}
-  - key: {keys: cmd+z}
-  - wait: {settleMs: 800}
-  - expect: {id: "card:Filter", exists: false}   # one undo takes the whole track away
-  - key: {keys: cmd+shift+z}                     # redo, so the saved project holds the track
-  - wait: {settleMs: 800}
   - expect: {id: "card:Filter", exists: true}
