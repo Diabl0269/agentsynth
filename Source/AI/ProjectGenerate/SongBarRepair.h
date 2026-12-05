@@ -1,0 +1,18 @@
+#pragma once
+
+// A repair of a "song" before expandSong reads it, for a small local model's habit: a pattern declares 4 bars,
+// writes notes in the first one or two and goes silent for the rest. App-only: hosted answers reach the app
+// already expanded, so this is deliberately not part of the port in SongLayout.
+
+#include <juce_core/juce_core.h>
+
+namespace synth::projectgenerate {
+
+/** `envelope` with every song pattern that stops early repeating its written bars up to its "bars" count, and with
+ * notes written past that count left out (expandSong would skip the whole pattern, a silent track). A silent gap
+ * between written bars is kept, as is a pattern of a single note (one hit, one impact). A pattern whose notes do not
+ * parse is left for expandSong to report. Returns `envelope` itself, uncopied, when nothing needs repair; otherwise
+ * adds a line per kind of repair to `notes`. */
+juce::var repairSongBars(const juce::var& envelope, juce::StringArray& notes);
+
+} // namespace synth::projectgenerate
