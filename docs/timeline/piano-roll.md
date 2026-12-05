@@ -484,6 +484,14 @@ shown), restored by `setPropertiesFile`; with no properties file it is session-o
 
 ## Note audition
 
+**Hear notes while editing** (`Source/UI/Layout/HearNotes`, user setting `hearNotesWhileEditing`, on by default, one
+setting for every project and every note editor) is a lit speaker toggle in the piano roll's header, the drum machine's
+header and the step grid's tools row; it is also a Preferences switch and a Cmd+K entry. With it on, every edit that
+adds or moves a note sounds it: here a double-click or Draw-tool add, a press or drag on a note, an arrow-key move, and
+a paste or duplicate; an edit with no button held releases the note after 300 ms. With it off none of these sound. Only
+note-ons are gated, never note-offs. The keys column always plays: pressing a key edits nothing.
+`Tests/UI/NoteEditing/HearNotesTests.cpp` lists every editor's gestures; a new one adds a row there.
+
 "Clicking a note plays it." `PianoRollComponent::onAuditionNote(int pitch, float velocity01, bool
 on)` fires `true` on a mouse-down that hits a note (Select tool only — an Erase, Mute, Split or
 Glue click is not a request to hear the note it is about to change), `false` on the release, and a

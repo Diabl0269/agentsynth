@@ -1,0 +1,18 @@
+# The step sequencer card's pattern tools row starts with the same "Hear notes while editing" toggle.
+#
+# What a user does:
+#   1. Opens a project with a Sequencer card and turns the speaker toggle off, then on.
+motion: true
+record: true
+save_project: step-grid-hear-notes
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - expect: {id: stepGridHearNotes, toggleState: true, within_ms: 3000}
+  - glide: {name: toggle-unlights, frames: 14, do: {click: {id: stepGridHearNotes}}}
+  - expect: {id: stepGridHearNotes, toggleState: false}
+  - screenshot: {name: unlit}
+  - glide: {name: toggle-lights, frames: 14, do: {click: {id: stepGridHearNotes}}}
+  - expect: {id: stepGridHearNotes, toggleState: true}
+  - mark: {check: 1, name: lit}
+  - screenshot: {name: lit}

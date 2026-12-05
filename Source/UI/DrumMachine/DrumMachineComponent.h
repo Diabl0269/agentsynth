@@ -10,7 +10,6 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/ClipEditorHeader.h"
-#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
@@ -46,6 +45,9 @@ class TransportService;
 // the clip lanes (the same rect the piano roll uses) when such a clip is double-clicked. It reads and writes the same
 // notes the piano roll shows; docs/timeline/drum-machine.md has the cell mapping and the gesture table.
 namespace synth::ui {
+
+class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
+class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
 
 class DrumMachineComponent
@@ -100,7 +102,7 @@ public:
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
         shortcuts_ = manager;
-        clipLoop_.setShortcutManager(manager);
+        refreshClipLoopShortcut();
     }
     void setScrollInverted(bool inverted) noexcept { scrollInverted_ = inverted; }
     void setZoomScrollInverted(bool inverted) noexcept { zoomScrollInverted_ = inverted; }
@@ -128,11 +130,12 @@ public:
     std::function<void(int pitch, float velocity01, bool on)> onAuditionNote;
 
     // ---- Play clip: loops the open clip, even with the song stopped (the hooks are ClipLoopHooks) ----
-    ClipLoopPreview& getClipLoop() noexcept { return clipLoop_; }
-    bool isClipPreviewing() const noexcept { return clipLoop_.isPlaying(); }
-    void startClipPreview() { clipLoop_.start(); }
-    void stopClipPreview() { clipLoop_.stop(); }
-    juce::Button& getPlayClipButton() noexcept { return clipLoop_.button(); }
+    ClipLoopPreview& getClipLoop() noexcept { return *clipLoop_; }
+    HearNotes& getHearNotes() noexcept { return *hearNotes_; }
+    bool isClipPreviewing() const noexcept;
+    void startClipPreview();
+    void stopClipPreview();
+    juce::Button& getPlayClipButton() noexcept;
 
     // ---- Geometry: the grid's own horizontal mapping ----
     /** Pixels the ruler band keeps blank below the toolbar for the panel's ruler. */
@@ -422,6 +425,7 @@ private:
     void setMuted(int pitch, bool muted);
     void setSoloed(int pitch, bool soloed);
     void audition(int pitch, int velocity);
+    void hearEdit(int pitch, int velocity); ///< audition, when Hear notes while editing is on
     bool isPastRowEnd(int pitch, int step) const;
     void rebuildCells(bool animate = true);
 
@@ -544,7 +548,8 @@ private:
 
     // DrumMachinePreview.cpp
     void flashSkippedSteps(int previous, int step);
-    bool showsPlayhead() const noexcept { return playing_ || clipLoop_.isPlaying(); }
+    bool showsPlayhead() const noexcept { return playing_ || isClipPreviewing(); }
+    void refreshClipLoopShortcut();
 
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
@@ -619,7 +624,8 @@ private:
     juce::ComboBox stepsCombo_;
     juce::ToggleButton showAllButton_{"Show all drums"}; // a toggle pill, like the card's Show all chip
     juce::TextButton ideasButton_{"Ideas"};
-    ClipLoopPreview clipLoop_{*this, *this, "drumPlayClip"};
+    std::unique_ptr<ClipLoopPreview> clipLoop_;
+    std::unique_ptr<HearNotes> hearNotes_;
     CardStepper swingField_{"Swing"};
     CardStepper humaniseField_{"Humanise"};
     LaneChipRow chips_;

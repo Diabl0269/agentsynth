@@ -9,7 +9,9 @@
 #include "DrumMachineComponent.h"
 #include "AppUndoManager.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HearNotes.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -88,7 +90,15 @@ DrumMachineComponent::DrumMachineComponent()
             setStepsPerBar(kStepChoices[id - 1]);
     };
 
-    clipLoop_.clipRange = [this](double& start, double& end) {
+    clipLoop_ = std::make_unique<ClipLoopPreview>(*this, *this, "drumPlayClip");
+    hearNotes_ = std::make_unique<HearNotes>("drumHearNotes");
+    addAndMakeVisible(hearNotes_->button());
+    clipLoop_->lineStrip = [this](double beat) {
+        return juce::Rectangle<int>(juce::roundToInt(beatToX(beat)) - TimelinePlayheadOverlay::kStripHalfWidth,
+                                    canvasTop(), 2 * TimelinePlayheadOverlay::kStripHalfWidth + 1,
+                                    gridRegion().getHeight());
+    };
+    clipLoop_->clipRange = [this](double& start, double& end) {
         const auto* c = clip();
         if (c == nullptr)
             return false;
@@ -241,7 +251,7 @@ void DrumMachineComponent::refreshFromDoc() {
         requestClose();
         return;
     }
-    clipLoop_.clipMayHaveMoved();
+    clipLoop_->clipMayHaveMoved();
     syncLanes(true);
     const bool restored =
         undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());

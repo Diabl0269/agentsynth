@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Timeline/TimelinePlayheadOverlay.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -11,15 +12,13 @@ class ShortcutManager;
 // runs on the audio thread; the owner starts and stops it through ClipLoopHooks. Message thread only.
 namespace synth::ui {
 
-/** What a clip editor's owner wires so Play clip can loop the open clip. An editor derives from it. */
-struct ClipLoopHooks {
-    /** Asks the owner to loop [startBeat, endBeat) (absolute beats) on the clip's track; false when nothing can. */
-    std::function<bool(double startBeat, double endBeat)> onStartClipPreview;
-    std::function<void()> onStopClipPreview;
-    /** The loop's current absolute beat, NaN once it has ended. */
-    std::function<double()> clipPreviewBeat;
-    /** The loop started or stopped; the owner keeps the playhead's frames running while it plays. */
-    std::function<void(bool playing)> onClipPreviewChanged;
+/** The Play clip button: its words, or the play / stop icon when a header is too narrow for them. */
+class ClipLoopButton : public juce::TextButton {
+public:
+    static constexpr int kMinTextWidth = 40;
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+    /** Icon only, the tooltip starts with the name. */
+    juce::String getTooltip() override;
 };
 
 class ClipLoopPreview {
@@ -45,6 +44,9 @@ public:
     /** Call with each song playhead beat; while looping, replaces it with the loop's. Ends a loop that ended itself. */
     void follow(double& beat);
 
+    /** The editor's area of the playhead line at `beat`; a fade frame repaints only the two lines' strips. */
+    std::function<juce::Rectangle<int>(double beat)> lineStrip;
+
     /** Draws the playhead: one line at `lineX`, or while the loop's line is fading, the two lines cross-faded. */
     void paintPlayhead(juce::Graphics& g, juce::Rectangle<int> grid, float width, juce::Colour colour, int lineX,
                        const std::function<double(double beat)>& beatToX) const;
@@ -57,7 +59,7 @@ private:
     juce::Component& editor_;
     ClipLoopHooks& hooks_;
     const ShortcutManager* shortcuts_ = nullptr;
-    juce::TextButton button_;
+    ClipLoopButton button_;
     FadeAmount fade_;
     bool playing_ = false;
     double start_ = 0.0;

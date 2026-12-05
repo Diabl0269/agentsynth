@@ -4,4 +4,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/ClipLoopPreview.cpp
     Source/UI/Layout/ClipLoopPreview.h
     Source/UI/PianoRoll/PianoRollComponent/PianoRollClipPreview.cpp
+    Source/UI/Layout/HearNotes.cpp
+    Source/UI/Layout/HearNotes.h
 )

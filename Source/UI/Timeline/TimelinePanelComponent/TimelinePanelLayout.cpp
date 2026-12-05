@@ -7,6 +7,7 @@
 
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyRing.h"
 
 #include "UI/Layout/FocusRegion.h"
@@ -73,6 +74,8 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     // otherwise leave them holding a stale pointer.
     clipLaneArea_.setApplicationProperties(props);
     clipSizingButton_->setApplicationProperties(props); // the clip edge sizing mode, kept across projects
+    pianoRoll_.getHearNotes().setSettings(props);
+    drum_->grid.getHearNotes().setSettings(props);
     if (appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr) {
         ruler_.setPropertiesFile(nullptr);
         sectionStrip_->setPropertiesFile(nullptr);

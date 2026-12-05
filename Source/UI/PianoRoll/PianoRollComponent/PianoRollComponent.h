@@ -4,7 +4,6 @@
 #include "PianoRollTypes.h"
 #include "Timeline/ClipKey.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
-#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
@@ -58,6 +57,8 @@ class CardSegmentedSwitch;   // UI/Graph/CardWidgets/CardSegmentedSwitch.h
 class EditorTabWalk;         // UI/Layout/EditorTabWalk.h
 class SectionLimitHint;      // UI/Timeline/SectionLimitHint.h
 class EdgeScrollTimer;       // UI/Timeline/EdgeScrollTimer.h
+class ClipLoopPreview;       // UI/Layout/ClipLoopPreview.h
+class HearNotes;             // UI/Layout/HearNotes.h
 
 class PianoRollComponent
     : public juce::Component
@@ -370,6 +371,8 @@ public:
     bool isLocalPlayheadActive() const override { return isOpen(); }
     /** Play clip: the button and the running loop; the hooks to wire are ClipLoopHooks. */
     ClipLoopPreview& getClipLoop() noexcept { return *clipLoop_; }
+    HearNotes& getHearNotes() noexcept { return *hearNotes_; }
+    int getHearNotesCount() const noexcept;
     void setPlayheadBeat(double absoluteBeat) override;
 
     double getPlayheadBeat() const noexcept;
@@ -660,14 +663,17 @@ private:
 
     // ---- Velocity strip plumbing ---- see PianoRollVelocity.cpp.
     void initVelocityControls();
-    void initClipLoop();                       // PianoRollClipPreview.cpp
+    void initClipLoop();  // PianoRollClipPreview.cpp
+    void initHearNotes(); // PianoRollAudition.cpp, with hearNote
+    void hearNote(int pitch, int velocity);
+    void hearNote(synth::NoteId id);
     int velocityLaneHeightPx() const noexcept; // the animated band the grid gives up
     int velocityLaneFullHeightPx() const noexcept;
     void setVelocityLaneHeight(int height);
     int clampedVelocityLaneHeight(int desiredHeight) const noexcept;
     void onVelocityLaneResized(int desiredHeight);
     void onVelocityLaneResizeCommitted(int desiredHeight);
-    void layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas);
+    void layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas, bool showCaption);
     void commitVelocities(const std::vector<std::pair<synth::NoteId, int>>& targets);
     std::vector<synth::NoteId> velocityTargetIds() const;
     void syncVelocityValueBox();
@@ -754,25 +760,13 @@ private:
     DragMode dragMode_ = DragMode::None;
     synth::NoteId activeNote_;
     juce::Point<int> mouseDownPos_;
-    // The BEAT under the pointer at mouseDown (xToBeat(mouseDownPos_.x)), captured alongside the
-    // pixel position — every Move/DrawNew drag computes its delta as xToBeat(currentX) -
-    // mouseDownBeat_ rather than xToBeat(currentX) - xToBeat(mouseDownPos_.x). The pixel form only
-    // agrees with the beat form while the view is static; a mid-drag edge-scroll (or, in
-    // principle, any other scroll/zoom) moves rollView_'s firstVisibleBeat, and re-deriving
-    // xToBeat(mouseDownPos_.x) at that point would silently reinterpret the anchor at the NEW
-    // scroll position instead of the one the gesture actually started at. Same reasoning as
-    // TimelineClipLaneArea::mouseDownBeat_.
+    // The BEAT under the pointer at mouseDown: drags measure from it, not from the press pixel, which a mid-drag
+    // scroll would reinterpret (as TimelineClipLaneArea::mouseDownBeat_).
     double mouseDownBeat_ = 0.0;
-    // The pitch under the pointer at mouseDown (pitchForY(mouseDownPos_.y)) — the Move drag's
-    // vertical anchor, expressed as a PITCH (not a row index) so it survives rebuildVisiblePitches
-    // rebuilding the row set mid-gesture; every read of it goes back through
-    // nearestVisibleRowIndex to recover its row. See previewDeltaPitch_ for why the anchor has to
-    // be row-space at all.
+    // The pitch under the pointer at mouseDown, kept as a PITCH so it survives a mid-gesture row rebuild; read it
+    // through nearestVisibleRowIndex.
     int mouseDownPitch_ = 60;
-    // The last pointer position mouseDrag() saw, in this component's local coordinates. An
-    // auto-scroll tick has no MouseEvent of its own — the pointer isn't moving, the view is — so
-    // updateDragPreviewFromLastPointer() re-derives the in-flight preview from this instead of
-    // from a synthesized event.
+    // The last pointer position mouseDrag() saw: an auto-scroll tick has no MouseEvent of its own.
     juce::Point<int> lastDragPointer_;
 
     // ---- Move preview (one or many notes, one shared snapped beat delta + ROW delta) ----
@@ -978,6 +972,7 @@ private:
     std::map<synth::NoteId, int> velocityPreview_;
     juce::TextEditor velocityBox_;
     std::unique_ptr<ClipLoopPreview> clipLoop_; // Play clip (PianoRollClipPreview.cpp)
+    std::unique_ptr<HearNotes> hearNotes_;
     juce::Rectangle<int> velocityChipBounds_;
     juce::Rectangle<int> humanizeChipBounds_;
     juce::Rectangle<int> velocityGroupBounds_, velocityCaptionBounds_;

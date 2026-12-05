@@ -6,6 +6,7 @@
 // (construction/geometry, scale assist, painting, edit tools, audition, clipboard, mouse).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"

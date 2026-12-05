@@ -4,6 +4,7 @@
 #include "PianoRollTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 
 #include <limits>
 

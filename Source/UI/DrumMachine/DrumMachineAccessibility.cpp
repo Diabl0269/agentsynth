@@ -2,7 +2,9 @@
 // speaks "Kick, step 5, hit, loudness 100, accent" or "Kick, step 5, empty".
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HearNotes.h"
 
 #include "TestMode/TestModeStateSource.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
@@ -74,8 +76,9 @@ void DrumMachineComponent::focusLost(FocusChangeType) {
 void DrumMachineComponent::setupTabWalk() {
     tabWalk_->setShortcuts([this] { return shortcuts_; });
     tabWalk_->setStops([this] {
-        return std::vector<juce::Component*>{&backButton_, &viewSwitch_, &clipLoop_.button(), &showAllButton_,
-                                             &stepsCombo_, &swingField_, &humaniseField_,     &ideasButton_};
+        return std::vector<juce::Component*>{&backButton_,          &viewSwitch_,    &clipLoop_->button(),
+                                             &hearNotes_->button(), &showAllButton_, &stepsCombo_,
+                                             &swingField_,          &humaniseField_, &ideasButton_};
     });
 }
 
@@ -116,6 +119,7 @@ public:
                 list.add(juce::String(step));
             rows.add(juce::String(pitch) + ":" + list.joinIntoString(","));
         }
+        into.setProperty("heard", owner_.hearNotes_->heardCount());
         into.setProperty("hitCount", static_cast<int>(owner_.cells_.size()));
         into.setProperty("stackedCells",
                          static_cast<int>(std::count_if(owner_.cells_.begin(), owner_.cells_.end(),

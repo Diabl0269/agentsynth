@@ -2,6 +2,7 @@
 // time it opens (a module added since shows up), ranked by CommandPaletteRows, and every pick runs the code the same
 // thing runs elsewhere: an action its command, a view its toggle, a "+" row the Add list's own pick.
 #include "MainComponentCommandPalette.h"
+#include "UI/Layout/HearNotes.h"
 
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
@@ -650,6 +651,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
          {"timelineRemoveLastSourceChoice"}},
         {synth::kPlayScaleOnBrowseSettingsKey, "Play the scale when browsing keys", "song key piano roll hover", true,
          nullptr},
+        {synth::ui::kHearNotesSettingsKey, "Hear notes while editing", "piano roll drum step grid audition preview",
+         true, nullptr},
         {synth::ui::kShowToolbarLabelsKey, "Show button labels", "toolbar icons text top bar", true, nullptr},
         // MainComponent's settings listener cross-fades the Sounds view's rows.
         {synth::ui::kSoundRowShowBpmKey, "Sound list: show BPM", "sounds browser loop tempo row", true, nullptr},

@@ -5,6 +5,7 @@
 // audition, clipboard, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
@@ -97,7 +98,7 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e) {
     // "clicking a note plays it" must not depend on which modifier happened to be down. Confined to
     // the Select tool — an Erase/Mute/Split/Glue click is not a request to hear anything, and those
     // tools returned above. The velocity is the note's OWN, so a quiet note previews quiet.
-    if (hit) {
+    if (hit && hearNotes_->shouldHear()) {
         if (const auto* note = doc_->getNote(hit->id))
             startAudition(note->pitch, note->velocity);
     }
@@ -433,7 +434,9 @@ void PianoRollComponent::mouseUp(const juce::MouseEvent&) {
     limitHint_->hide();
     // Same "unconditional, before any branch returns" reasoning, and for a sharper reason: EVERY
     // early return below is a path a note-on must not survive. A no-op when nothing is sounding.
-    stopAudition();
+    // The release after a double-click add must not cut the note it just started.
+    if (!hearNotes_->isReleasePending())
+        stopAudition();
     endKeysColumnPress(); // releases the virtual key's pressed paint; the note-off came from above
 
     if (dragMode_ == DragMode::Marquee) {

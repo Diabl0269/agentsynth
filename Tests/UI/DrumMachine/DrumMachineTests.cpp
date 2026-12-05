@@ -223,9 +223,9 @@ struct HeaderWalk {
             &f.grid);
     }
 };
-const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip",
-                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",
-                                     "drumHumanise", "drumIdeas",       "drumMachineGrid"};
+const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip", "drumHearNotes",
+                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",    "drumHumanise",
+                                     "drumIdeas",    "drumMachineGrid"};
 } // namespace
 
 // Regression test for FRO1047: Tab from the grid jumped to the next region, so no header control was reachable.
@@ -327,7 +327,7 @@ TEST(DrumMachineGridTest, ShiftTabFromTheGridWalksTheHeaderBackwards) {
 TEST(DrumMachineGridTest, EveryHeaderStopHasANameAndATooltip) {
     DrumFixture f;
     const auto stops = f.grid.getTabWalk().getStops();
-    ASSERT_EQ((int)stops.size(), kHeaderOrder.size() - 1);
+    ASSERT_EQ((int)stops.size(), kHeaderOrder.size() - 1) << "the grid is the walk's last entry";
     for (auto* stop : stops) {
         SCOPED_TRACE(stop->getComponentID().toStdString());
         EXPECT_TRUE(stop->getTitle().isNotEmpty());
@@ -562,7 +562,7 @@ TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClipping
     auto& roll = f.panel.getPianoRoll();
     f.panel.openPianoRoll(f.drumClip);
     const int trackColumn = f.panel.getWidth() - roll.getWidth();
-    f.panel.setSize(trackColumn + 686, 360); // the narrowest roll header that holds every control
+    f.panel.setSize(trackColumn + 638, 360); // the narrowest roll header that holds every control
     const auto sw = rollViewSwitch(f.panel)->getBounds();
     EXPECT_GE(sw.getX(), roll.getBackButtonBounds().getRight());
     EXPECT_LT(sw.getRight(), roll.getQuantiseButtonBounds().getX());

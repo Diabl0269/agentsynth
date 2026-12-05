@@ -97,7 +97,7 @@ an empty cell it only adds, started on a hit it only removes, so crossing a hit 
 the first 3 px decide: more sideways than up or down is an erase, otherwise it is a loudness drag. The pointer is
 sampled every half cell between two mouse events, so a fast drag skips no cell. Nothing is written while the button is
 down: added hits show in their row, growing in with a faint accent outline, and removed ones shrink out. Release writes
-the whole stroke as ONE undo step and the hits keep the size they had (the previewed motions carry on into the written cells: no second grow-in, no flash back for erased ones); Escape drops it. Each new hit sounds once, at most one every 40 ms. Under Reduce
+the whole stroke as ONE undo step and the hits keep the size they had (the previewed motions carry on into the written cells: no second grow-in, no flash back for erased ones); Escape drops it. Each new hit sounds once, at most one every 40 ms (with [Hear notes while editing](piano-roll.md#note-audition) on). Under Reduce
 Motion they fade in instead of growing. A stroke is announced ("Added 8 hits", "Removed 3 hits"); the keyboard form is one undo
 step per key press. The shortcuts are the rebindable actions `drumMachineCarryRight` and `drumMachineCarryLeft`.
 

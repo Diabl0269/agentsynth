@@ -2,6 +2,7 @@
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/ActionTexts.h"
+#include "UI/Theme/IconGlyphs.h"
 #include <cmath>
 #include <limits>
 
@@ -11,11 +12,33 @@ namespace {
 const juce::KeyPress kPlayClipDefaultKey(juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0);
 } // namespace
 
+void ClipLoopButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
+    if (getWidth() >= kMinTextWidth) {
+        juce::TextButton::paintButton(g, highlighted, down);
+        return;
+    }
+    const bool on = getToggleState();
+    getLookAndFeel().drawButtonBackground(g, *this, findColour(on ? buttonOnColourId : buttonColourId), highlighted,
+                                          down);
+    synth::theme::paintGlyph(g, on ? synth::theme::Glyph::Stop : synth::theme::Glyph::Play,
+                             getLocalBounds().toFloat().reduced(6.0f, 3.0f),
+                             findColour(on ? textColourOnId : textColourOffId));
+}
+
+juce::String ClipLoopButton::getTooltip() {
+    const auto tip = juce::TextButton::getTooltip();
+    const bool iconOnly = getWidth() > 0 && getWidth() < kMinTextWidth; // not before layout
+    return !iconOnly ? tip : getTitle() + ": " + tip;
+}
+
 ClipLoopPreview::ClipLoopPreview(juce::Component& editor, ClipLoopHooks& hooks, const juce::String& buttonId)
     : editor_(editor)
     , hooks_(hooks)
     , fade_(editor) {
     editor.addAndMakeVisible(button_);
+    fade_.repaintArea = [this] {
+        return lineStrip ? lineStrip(songBeat_).getUnion(lineStrip(loopBeat_)) : editor_.getLocalBounds();
+    };
     button_.setComponentID(buttonId);
     button_.setClickingTogglesState(false);
     button_.setMouseClickGrabsKeyboardFocus(false); // the grid keeps its keys after a click

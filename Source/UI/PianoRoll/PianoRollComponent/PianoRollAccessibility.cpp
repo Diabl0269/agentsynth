@@ -10,7 +10,9 @@
 // ends it without this file being told, and every selection-based verb acts on it unchanged.
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HearNotes.h"
 
 #include "PianoRollHeaderChip.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -162,6 +164,7 @@ void PianoRollComponent::initHeaderChips() {
             stops.push_back(chip.get());
         stops.push_back(viewSwitch_.get()); // hidden, so no stop, off a Drum Kit track
         stops.push_back(&clipLoop_->button());
+        stops.push_back(&hearNotes_->button());
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
         stops.push_back(velocityLane_.get());

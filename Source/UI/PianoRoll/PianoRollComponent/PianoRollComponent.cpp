@@ -62,7 +62,9 @@
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
@@ -116,6 +118,7 @@ PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     setInterceptsMouseClicks(true, false);
     setWantsKeyboardFocus(true);
     initClipLoop();
+    initHearNotes();
     initHeaderChips();
     setOpaque(true); // paint() starts with an opaque g.fillAll(bg0), so the parent need not repaint behind us
     // No scale context yet, so this just fills visiblePitches_ with every pitch — see the class

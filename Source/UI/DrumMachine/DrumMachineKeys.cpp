@@ -3,6 +3,7 @@
 // matchesAction. Delete/Backspace, the arrows, Home/End and Escape are fixed conventions.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
 
 #include "ShortcutManager/ShortcutManager.h"
@@ -56,7 +57,7 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
             requestClose();
             return true;
         }
-        return clipLoop_.handleKey(key);
+        return clipLoop_->handleKey(key);
     }
 
     // The length actions carry Alt, so they go before the "any modifier" bail below.
@@ -69,7 +70,7 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
         announceFocus();
         return true;
     }
-    if (clipLoop_.handleKey(key))
+    if (clipLoop_->handleKey(key))
         return true;
     if (matchesAction(key, "drumMachineToggleHit", juce::KeyPress(juce::KeyPress::returnKey, none, 0))) {
         if (pitch >= 0)

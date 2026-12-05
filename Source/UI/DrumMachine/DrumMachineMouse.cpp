@@ -133,7 +133,7 @@ void DrumMachineComponent::endGesture(bool commit) {
     }
     if (gesture.previewVelocity != gesture.startVelocity) {
         setCellVelocity(gesture.pitch, gesture.cell.step, gesture.previewVelocity);
-        audition(gesture.pitch, gesture.previewVelocity);
+        hearEdit(gesture.pitch, gesture.previewVelocity);
     } else {
         repaint();
     }

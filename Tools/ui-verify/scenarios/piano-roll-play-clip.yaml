@@ -1,0 +1,38 @@
+# The piano roll has the drum machine's Play clip button (Shift+Space), which loops the open clip with the song stopped.
+#
+# What a user does:
+#   1. Opens a Drum Kit track's clip, adds two hits and switches to the piano roll.
+#   2. Presses Play clip: it lights, reads Stop clip and the loop's playhead runs.
+#   3. Presses Shift+Space: the loop stops. Shift+Space again starts it, and once more stops it.
+motion: true
+record: true
+save_project: piano-roll-play-clip
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 251, y: 62}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - click: {id: drumViewSwitch, x: 140, y: 9}
+  - wait: {}
+  - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - audioPump: {run: true}
+  - expect: {id: pianoRollPlayClip, text: "Play clip", toggleState: false}
+  - glide: {name: play-lights, frames: 14, crop: {x: 240, y: 718, w: 1360, h: 106}, do: {click: {id: pianoRollPlayClip}}}
+  - expect: {id: pianoRollPlayClip, toggleState: true, within_ms: 1500}
+  - mark: {check: 1, name: looping}
+  - screenshot: {name: looping}
+  - slow_motion: {factor: 4}
+  - glide: {name: stop-fades, frames: 14, crop: {x: 240, y: 718, w: 1360, h: 106}, do: {key: {keys: shift+space, target: timelinePianoRoll}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: pianoRollPlayClip, text: "Play clip", toggleState: false, within_ms: 1500}
+  - mark: {check: 1, name: stopped}
+  - key: {keys: shift+space, target: timelinePianoRoll}
+  - expect: {id: pianoRollPlayClip, toggleState: true, within_ms: 1500}
+  - key: {keys: shift+space, target: timelinePianoRoll}
+  - expect: {id: pianoRollPlayClip, toggleState: false, within_ms: 1500}
