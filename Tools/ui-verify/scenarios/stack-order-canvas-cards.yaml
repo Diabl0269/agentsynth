@@ -13,10 +13,12 @@ steps:
   - copyFixture: {name: overlapping-cards.agsproj}
   - openProject: {path: "${SCRATCH}/overlapping-cards.agsproj"}
   - wait: {settleMs: 800}
+  - expect: {id: undoButton, enabled: false}
   - mark: {check: 1, name: filter-over-delay}
   - click: {id: "card:Delay", x: 200, y: 40}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: pressed-delay-on-top}
+  - expect: {id: undoButton, enabled: false}
   - key: {keys: escape}
   - wait: {settleMs: 600}
   - click: {id: window, x: 870, y: 500}            # a point both cards cover
@@ -36,6 +38,7 @@ steps:
   - click: {id: window, x: 870, y: 500}
   - wait: {settleMs: 800}
   - expect: {id: "card:Delay", selected: true}
+  - expect: {id: undoButton, enabled: false}   # raising is not an edit
   - click: {id: "card:Filter", x: 40, y: 12}
   - wait: {settleMs: 800}
   - mouseDown: {id: "card:Delay", x: 160, y: 12}

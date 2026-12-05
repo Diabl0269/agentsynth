@@ -9,6 +9,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FilterModule.h"
+#include "UI/Graph/CardOrder.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
@@ -334,6 +335,8 @@ TEST(StackOrderSurfaces, TheCanvasCardTouchedLastIsOnTop) {
     EXPECT_TRUE(onTop(first, second));
     editor.selectModule(second->getNodeId(), true);
     EXPECT_TRUE(onTop(second, first));
+    // Walks that ask which card is under the pointer see the drawn order, not the order the cards were made in.
+    EXPECT_EQ(cardsTopDown(editor.getModuleComponents()).front(), second);
     first->mouseDown(curveLeftClick(*first, {40.0f, 8.0f}));
     first->mouseUp(curveLeftClick(*first, {40.0f, 8.0f}));
     EXPECT_FALSE(undo.canUndo()); // which card is on top is view state
