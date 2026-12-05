@@ -144,9 +144,9 @@ Shape is therefore an **input to port creation**, supplied one of these ways:
   (the `EveryModuleType*` and `ATracksChannelStrip*` tests) drops a cable from every output jack, and onto every input
   jack, of every factory module type, bare, inside an open macro and with the other Dual I/O layout, and from a real
   track's strip, asserting a port was minted and a cable path exists. A new module type needs
-  no entry: the sweep picks it up from the factory. A cable is never *started* from a collapsed card's port jack
-  (that press opens the port connections panel), so the reverse direction is a drag from the other module's
-  jack onto the card (or onto the existing port's jack, which reuses that port).
+  no entry: the sweep picks it up from the factory. The reverse direction is a drag *out of* an existing port's jack
+  on the card (below, "Dragging a cable out of a card's port"), or a drag from the other module's jack onto that jack,
+  which reuses the port.
 - **From a cable dragged across an expanded macro's hull** — same inference (Mono/`StereoCollapsed`/
   `Poly`, never the two-jack `Stereo`), and it wires both sides. See
   [`docs/macros/auto-ports.md`](auto-ports.md#ports-on-a-cable-drag).
@@ -274,8 +274,16 @@ start below the chip row) are painted under it by `paintMacroPortStrips` from
   removal is the strip's '-', the port's right-click Delete Port, or the "Delete port" button in its connections panel.
 - **Clicking a card's port.** A plain click on a port dot of the collapsed card opens the
   [port connections panel](../layout/cables.md#port-connections-panel) for that port (`MacroCardComponent::portReleased`).
-  Hovering a dot draws a ring round it (no delete on the press). The '+', '-' and chevron take the press first; a drag
-  still moves the card. The panel of a macro port (on the card or an expanded macro's boundary port node) ends with a
+  Hovering a dot draws a ring round it (no delete on the press). The '+', '-' and chevron take the press first.
+- **Dragging a cable out of a card's port.** A press on a port dot that moves past the click threshold
+  (`PortPanelController::kClickThresholdPx`, 3 px) pulls a cable out of it, the same as from a module's jack:
+  `MacroCardComponent::dragPortPress` calls `GraphEditor::beginConnectionDrag` with the port's own hidden node (the
+  `MacroOutlet` or `MacroInlet`), on its OUTSIDE jack, so the drop follows every module-jack rule: an output lands on a
+  module's input or on a knob (a modulation), an input on a module's output. The drag wire starts at the card's dot
+  (`MacroGroupController::collapsedCardJackAnchor`, the same layout `reanchorCablesAroundCollapsedMacros` anchors the
+  finished cable on), and a release back over the same card is refused (`cardCableDropAt`): a port never feeds its own
+  macro. A release under the threshold is a click and opens the panel; a press on the card body still moves the card.
+  The keyboard route to connect a port stays its panel. The panel of a macro port (on the card or an expanded macro's boundary port node) ends with a
   **Delete port** button: `deleteMacroPortManually`, one undo step, the cables retract, then the panel closes.
 - **The '+' and '-'.** '+' opens the kind/shape menu (`MacroGroupController::buildAddPortMenu`, one
   menu for the card and the hull). '-' removes the **bottom** port on that side
