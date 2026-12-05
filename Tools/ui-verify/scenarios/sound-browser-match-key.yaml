@@ -15,7 +15,8 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: test loop}
   - wait: {}
-  - key: {keys: down}
+  - expect: {id: soundBrowser, contains: {firstStopText: "test loop"}, within_ms: 3000}
+  - key: {keys: return}
   - wait: {}
   - screenshot: {id: soundBrowser, name: loop-selected-match-key-off}
   # The row reads tempo, bars and length, and nothing reads "?".

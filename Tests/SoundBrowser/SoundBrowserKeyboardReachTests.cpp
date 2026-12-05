@@ -305,7 +305,7 @@ TEST(SoundBrowserKeyboardReachTest, AMenuStepsWithUpAndDownAndOpensWithReturnBut
     EXPECT_TRUE(dispatchKey(v, length, key(juce::KeyPress::downKey)));
     EXPECT_EQ(f.landed(), &panel.placeBox());
     EXPECT_TRUE(dispatchKey(v, length, key(juce::KeyPress::upKey)));
-    EXPECT_EQ(f.landed(), &panel.keyBox());
+    EXPECT_EQ(f.landed(), &panel.keyField());
     EXPECT_EQ(length.getSelectedId(), chosen) << "Up and Down no longer change a menu";
 
     // A popup menu places itself on a display; a headless CI runner has none, and opening one there crashes.

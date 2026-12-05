@@ -1,6 +1,10 @@
 // SoundFilterPanel.cpp -- the controls of the Filters panel, how they are laid out one group under another, and how
 // each one writes to the SoundFilterModel.
 #include "UI/Library/SoundBrowser/SoundFilterPanel.h"
+#include "Music/SongKey.h"
+#include "UI/Layout/KeyPicker/KeyAuditioner.h"
+#include "UI/Layout/KeyPicker/KeyPicker.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -14,12 +18,13 @@ constexpr int kLabelHeight = 16;
 constexpr int kControlHeight = 26;
 constexpr int kGroupGap = 8;
 constexpr int kAnyId = 1;
-constexpr const char* kKeyNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
 } // namespace
 
 SoundFilterPanel::SoundFilterPanel(SoundFilterModel& model)
-    : model_(model) {
+    : model_(model)
+    , auditioner_(std::make_unique<KeyAuditioner>())
+    , keyPopover_(std::make_unique<PopoverSlot>()) {
     setTitle("Filters");
     kind_.setItems({{"0", SoundFilterModel::kindWord(SoundKind::OneShot), false},
                     {"1", SoundFilterModel::kindWord(SoundKind::Loop), false},
@@ -58,14 +63,11 @@ SoundFilterPanel::SoundFilterPanel(SoundFilterModel& model)
     tempo_.setValues(SoundFilterModel::kMinTempo, SoundFilterModel::kMaxTempo);
     tempo_.onChange = [this](double lo, double hi) { tempoChanged(lo, hi); };
 
-    keyBox_.setTitle("Key filter");
-    keyBox_.setTooltip("Only sounds in this key");
-    keyBox_.addItem("Any key", kAnyId);
-    for (int minor = 0; minor < 2; ++minor)
-        for (int pc = 0; pc < 12; ++pc)
-            keyBox_.addItem(juce::String(kKeyNames[pc]) + (minor ? " minor" : " major"), 2 + minor * 12 + pc);
-    keyBox_.setSelectedId(kAnyId, juce::dontSendNotification);
-    keyBox_.onChange = [this] { keyChosen(); };
+    keyField_.setComponentID("soundKeyFilter");
+    keyField_.setNoKeyText("Any key");
+    keyField_.setTitle("Key filter");
+    keyField_.setTooltip("Only sounds in this key");
+    keyField_.onOpen = [this] { openKeyPicker(); };
 
     lengthBox_.setTitle("Length filter");
     lengthBox_.setTooltip("Only sounds of this length");
@@ -81,7 +83,7 @@ SoundFilterPanel::SoundFilterPanel(SoundFilterModel& model)
     placeBox_.onChange = [this] { placeChosen(); };
 
     for (juce::Component* c : std::initializer_list<juce::Component*>{&kind_, &sound_, &tempo_, &nearTempo_, &songKey_,
-                                                                      &keyBox_, &lengthBox_, &placeBox_})
+                                                                      &keyField_, &lengthBox_, &placeBox_})
         addAndMakeVisible(*c);
     syncFromModel();
 }
@@ -105,14 +107,46 @@ void SoundFilterPanel::updateTempoReadout() {
     repaint(tempoReadout_);
 }
 
-void SoundFilterPanel::keyChosen() {
-    const int id = keyBox_.getSelectedId();
-    if (id <= kAnyId) {
-        model_.setPickedKey({});
-    } else {
-        const int index = id - 2;
-        model_.setPickedKey(juce::String(kKeyNames[index % 12]) + (index >= 12 ? " minor" : " major"));
+SoundFilterPanel::~SoundFilterPanel() {
+    if (auto* picker = dynamic_cast<KeyPicker*>(keyPopover_->content()))
+        picker->onPick = nullptr;
+}
+
+void SoundFilterPanel::closeKeyPicker() { keyPopover_->close(); }
+
+// Loop files are labelled major or minor only, so the shared key picker offers just those two; a second request while
+// it is open closes it, and a press on the field does not re-open it.
+void SoundFilterPanel::openKeyPicker() {
+    KeyPicker::Options options;
+    options.current = keyField_.getKey();
+    options.what = "Key filter";
+    options.onlyScales = {"Major", "Natural Minor"};
+    options.noKeyText = "Any key";
+    options.noKeyTooltip = "Show sounds in every key";
+    juce::Component::SafePointer<SoundFilterPanel> self(this);
+    const auto make = [self, options, this]() -> std::unique_ptr<juce::Component> {
+        auto picker = std::make_unique<KeyPicker>(options, [self](std::optional<MusicalScale> key) {
+            if (self != nullptr)
+                self->keyChosen(key);
+        });
+        auditioner_->wire(*picker);
+        return picker;
+    };
+    if (keyPickerLauncher) {
+        keyPickerLauncher(make(), keyField_.getScreenBounds());
+        return;
     }
+    PopoverOptions popover;
+    popover.trigger = &keyField_;
+    keyPopover_->open(make, keyField_.getScreenBounds(), &keyField_, popover);
+}
+
+// The model keeps the words a sound's own key is matched by ("A minor"); the key must match exactly, so A minor does
+// not list C major loops.
+void SoundFilterPanel::keyChosen(const std::optional<MusicalScale>& key) {
+    model_.setPickedKey(key.has_value()
+                            ? keyRootName(key->rootPitchClass) + (key->name == "Major" ? " major" : " minor")
+                            : juce::String());
     syncFromModel();
     changed();
 }
@@ -158,12 +192,7 @@ void SoundFilterPanel::syncFromModel() {
     const bool haveSongKey = model_.songKey().isNotEmpty();
     songKey_.setItems({{"song", "Song key, " + model_.songKey(), model_.useSongKey()}});
     songKey_.setVisible(haveSongKey);
-    int keyId = kAnyId;
-    if (model_.pickedKey().isNotEmpty())
-        for (int i = 0; i < keyBox_.getNumItems(); ++i)
-            if (keyBox_.getItemText(i) == model_.pickedKey())
-                keyId = keyBox_.getItemId(i);
-    keyBox_.setSelectedId(keyId, juce::dontSendNotification);
+    keyField_.setKey(parseKeyText(model_.pickedKey()));
     lengthBox_.setSelectedId(1 + (int)model_.length(), juce::dontSendNotification);
     int placeId = kAnyId;
     for (int i = 0; i < (int)places_.size(); ++i)
@@ -205,7 +234,7 @@ void SoundFilterPanel::layoutRows(int width, bool apply) {
         place(songKey_, songKey_.heightForWidth(inner));
         y -= kGroupGap - 2;
     }
-    place(keyBox_, kControlHeight);
+    place(keyField_, kControlHeight);
     const int half = (inner - kGroupGap) / 2;
     if (apply) {
         labels_.push_back({"Length", {kPad, y, half, kLabelHeight}});

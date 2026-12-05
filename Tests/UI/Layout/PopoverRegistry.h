@@ -31,6 +31,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Graph/PluginKnobPicker/HostedModTargetPicker.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Layout/FollowKeyField.cpp", {"KeyPicker"}},
+        {"Source/UI/Library/SoundBrowser/SoundFilterPanel.cpp", {"KeyPicker"}},
+        {"Source/UI/Library/SoundBrowser/SoundFilterPanel.h", {"KeyPicker"}},
         {"Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogInternal.h", {"ColourPickerPopup"}},
         {"Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelAssign.cpp", {"ActionPickerComponent"}},
         {"Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp", {"AddControllerPopover"}},

@@ -1,0 +1,55 @@
+# The Sounds view's Key filter is the shared key picker, offering major and minor only, and matches the exact key.
+#
+# What a user does: searches two loops (one in A minor, one in C major), opens Filters, clicks the Key field, closes the
+# picker with Escape, opens it again with Return, types "a min" and picks A minor (only the A minor loop stays), then
+# picks C Major (only the C loop stays).
+motion: true
+record: true
+save_project: sound-key-filter
+settings:
+  librarySidebarView: sounds
+  soundBrowserFolders: "${FIXTURES}/sounds-keys"
+  soundBrowserWidth: 360
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Search sounds", instant: "setup: the focus ring moves to the search box"}
+  - type: {text: keys loop}
+  - expect: {id: soundBrowser, contains: {firstStopText: "keys loop 120bpm Am"}, within_ms: 3000}
+  - click: {id: "Filters, 0 on, collapsed"}
+  - wait: {settleMs: 600}
+  - expect: {id: soundKeyFilter, showing: true, within_ms: 2000}
+  - slow_motion: {factor: 6}
+  - glide: {name: picker-open, frames: 14, do: {click: {id: soundKeyFilter}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: keyPicker, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - expect: {id: "C Natural Minor, C D D# F G G# A#", exists: true}
+  - expect: {id: "C Major, C D E F G A B", exists: true}
+  - mark: {check: 1, name: major-and-minor-only}
+  - screenshot: {id: keyPickerPanel, name: picker-major-minor}
+  - key: {keys: escape, instant: "the focus ring moves to or from the Key field as the picker closes or opens"}
+  - expect: {id: keyPicker, exists: false, within_ms: 3000}
+  - expect: {id: soundKeyFilter, hasFocus: true, within_ms: 2000}
+  - key: {keys: return, instant: "the focus ring moves to or from the Key field as the picker closes or opens"}
+  - expect: {id: keyPicker, showing: true, within_ms: 3000}
+  - type: {text: a min}
+  - wait: {settleMs: 600}
+  - screenshot: {id: keyPickerPanel, name: picker-typed-a-min}
+  - key: {keys: return}
+  - expect: {id: keyPicker, exists: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, contains: {firstStopText: "keys loop 120bpm Am"}}
+  - mark: {check: 2, name: a-minor-picked}
+  - screenshot: {id: soundBrowser, name: a-minor-picked}
+  - click: {id: soundKeyFilter}
+  - expect: {id: keyPicker, showing: true, within_ms: 3000}
+  - type: {text: c maj}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - expect: {id: keyPicker, exists: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, contains: {firstStopText: "keys loop 120bpm Cmaj"}}
+  - mark: {check: 3, name: c-major-picked}
+  - screenshot: {id: soundBrowser, name: c-major-picked}
