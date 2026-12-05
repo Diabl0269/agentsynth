@@ -9,7 +9,8 @@
 #   3. Drags a point with the mouse: the chips follow the pointer with no lag (not morphing while the button is held).
 #   4. Switches Animations to Off and clicks Exp: the chips land on the new curve at once.
 # The cable chip has no component of its own; it reads the same curve key as the Mod Matrix chip, whose `morphing`
-# field (modCurve > curveChipState) the checks read, and the glides film both chips (slowed 6 times).
+# field (modCurve > curveChipState) the checks read. The window covers the cable chip, so the glides film the window
+# and the Mod Matrix chip together (slowed 6 times).
 # Proof marks: 1 presets-morph, 2 add-delete-undo-redo-morph, 3 drag-follows, 4 off-lands.
 record: true
 motion: true
@@ -28,21 +29,21 @@ steps:
   - expect: {id: modCurveWindow, showing: true, within_ms: 2000}
   - slowMotion: {factor: 6}
   # 1. Presets.
-  - glide: {name: preset-exp, frames: 30, do: {click: {id: "modCurveWindow > Exp curve"}}}
+  - glide: {name: preset-exp, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: "modCurveWindow > Exp curve"}}}
   - wait: {}
-  - glide: {name: preset-s-curve, frames: 30, do: {click: {id: "modCurveWindow > S-curve curve"}}}
+  - glide: {name: preset-s-curve, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: "modCurveWindow > S-curve curve"}}}
   - wait: {}
-  - glide: {name: preset-linear, frames: 30, do: {click: {id: "modCurveWindow > Linear curve"}}}
+  - glide: {name: preset-linear, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: "modCurveWindow > Linear curve"}}}
   - mark: {check: 1, name: presets-morph}
   - wait: {}
   # 2. Add, delete, undo, redo.
-  - glide: {name: add-point, frames: 30, do: {click: {id: modCurveWindowEditor, x: 300, y: 120, clicks: 2}}}
+  - glide: {name: add-point, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: modCurveWindowEditor, x: 300, y: 120, clicks: 2}}}
   - wait: {}
-  - glide: {name: delete-point, frames: 30, do: {click: {id: modCurveWindowEditor, x: 300, y: 120, clicks: 2}}}
+  - glide: {name: delete-point, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: modCurveWindowEditor, x: 300, y: 120, clicks: 2}}}
   - wait: {}
-  - glide: {name: undo-delete, frames: 30, do: {key: {keys: "cmd+z", target: modCurveWindow}}}
+  - glide: {name: undo-delete, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {key: {keys: "cmd+z", target: modCurveWindow}}}
   - wait: {}
-  - glide: {name: redo-delete, frames: 30, do: {key: {keys: "cmd+shift+z", target: modCurveWindow}}}
+  - glide: {name: redo-delete, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {key: {keys: "cmd+shift+z", target: modCurveWindow}}}
   - mark: {check: 2, name: add-delete-undo-redo-morph}
   - wait: {}
   # 3. A drag follows the pointer.
