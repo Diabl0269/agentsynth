@@ -3,12 +3,14 @@
 // The audio-import helpers and the Sounds view's load, split out of MainComponent to keep its header under the
 // file-size cap. A friend of MainComponent, so each takes the component as its first parameter. Message thread only.
 
-#include "Modules/Shapes/ShapeLibrary.h"
 #include "SoundBrowser/LoopStretch.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <juce_core/juce_core.h>
 
 class MainComponent;
+namespace synth::shapes {
+struct LibraryShape; // Modules/Shapes/ShapeLibrary.h, kept out of this header's eight includers
+}
 
 struct MainComponentAudioImport {
     /** `file`'s duration in beats at `sourceBpm` (a loop's own tempo), or at the transport's current bpm when that

@@ -2,6 +2,7 @@
 #include "AppShortcutRelay.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "ShortcutManager/ShortcutScope.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/UIAnimation.h"
@@ -103,7 +104,10 @@ bool isUndoRedoShortcut(const ShortcutManager& shortcuts, const juce::KeyPress& 
     return false;
 }
 
-/** The same resolution MainComponent::keyPressed uses: the first action bound to the key that has a command. */
+/** The same resolution MainComponent::keyPressed uses: the first action bound to the key that has a command, else a
+    global surface action (a timeline tool digit, J, P, F ...), which the main window runs on its owner from any focus,
+    a tool window's included (docs/control/shortcuts-key-scope.md). A key the window uses itself (the shape
+    window's digits, its Snap key, the sampler map's P) never gets here. */
 bool isWindowForwardableShortcut(const ShortcutManager& shortcuts, const juce::KeyPress& key) {
     for (const auto& action : shortcuts.getActionsForKeyPress(key)) {
         const auto command = AppCommands::getCommandForAction(action);
@@ -111,7 +115,7 @@ bool isWindowForwardableShortcut(const ShortcutManager& shortcuts, const juce::K
             continue;
         return !actsOnTheMainWindowOnly(command);
     }
-    return false;
+    return !synth::globalActionsForKey(shortcuts, key).isEmpty();
 }
 
 /** The target is the main component, found from the anchor when the key arrives (the card may have moved windows or
