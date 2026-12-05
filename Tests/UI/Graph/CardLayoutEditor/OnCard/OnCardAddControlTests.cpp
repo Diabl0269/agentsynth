@@ -128,7 +128,8 @@ TEST(OnCardAddControl, TheStripUnderTheCardHoldsAButtonThatIsOnOnlyWhileSomethin
     auto* editor = rig.openOnCard(id);
     ASSERT_NE(editor, nullptr);
     auto& button = editor->getAddButtonForTest();
-    EXPECT_EQ(editor->getHeight(), rig.card(id)->getHeight() + CardLayoutOnCardEditor::kAddStripHeight)
+    EXPECT_EQ(editor->getHeight(),
+              rig.card(id)->getHeight() + CardLayoutOnCardEditor::kTabRoom + CardLayoutOnCardEditor::kAddStripHeight)
         << "the overlay reaches below the card, so the card keeps its size";
     EXPECT_EQ(editor->getWidth(), rig.card(id)->getWidth());
     EXPECT_EQ(button.getButtonText(), "+ Add control");
@@ -138,7 +139,8 @@ TEST(OnCardAddControl, TheStripUnderTheCardHoldsAButtonThatIsOnOnlyWhileSomethin
 
     hideThroughPanel(rig, *editor, "drive");
     EXPECT_TRUE(button.isEnabled());
-    EXPECT_EQ(editor->getBounds().getHeight(), rig.card(id)->getHeight() + CardLayoutOnCardEditor::kAddStripHeight);
+    EXPECT_EQ(editor->getBounds().getHeight(),
+              rig.card(id)->getHeight() + CardLayoutOnCardEditor::kTabRoom + CardLayoutOnCardEditor::kAddStripHeight);
 }
 
 TEST(OnCardAddControl, ThePanelListsExactlyTheHiddenAndTheUnplacedControls) {
@@ -358,10 +360,11 @@ TEST(OnCardAddControl, TheGhostFollowsThePointerWhileARowIsDragged) {
     const auto from = row.localPointToGlobal(row.getLocalBounds().getCentre());
     const auto at = editor->getCellRectForTest("cutoff").getCentre();
     row.mouseDown(eventAtScreen(row, from, juce::ModifierKeys::leftButtonModifier));
-    row.mouseDrag(eventAtScreen(row, editor->localPointToGlobal(at), juce::ModifierKeys::leftButtonModifier));
+    row.mouseDrag(eventAtScreen(row, editor->localPointToGlobal(at + CardLayoutOnCardEditor::cardOffset()),
+                                juce::ModifierKeys::leftButtonModifier));
     EXPECT_FALSE(editor->getAddGhostForTest().isEmpty());
     EXPECT_NEAR(editor->getAddGhostForTest().getCentreX(), at.x, 3);
-    row.mouseUp(eventAtScreen(row, editor->localPointToGlobal(at), 0));
+    row.mouseUp(eventAtScreen(row, editor->localPointToGlobal(at + CardLayoutOnCardEditor::cardOffset()), 0));
     EXPECT_TRUE(editor->getAddGhostForTest().isEmpty());
 }
 

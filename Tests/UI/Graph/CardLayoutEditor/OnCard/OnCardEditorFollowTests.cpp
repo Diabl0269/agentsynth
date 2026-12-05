@@ -78,7 +78,8 @@ TEST(OnCardEditorFollow, AnUndoThatMovesTheEditedCardKeepsTheEditorOpenAndPansTh
     EXPECT_EQ(far.editor->getOutlineCountForTest(), outlines);
     EXPECT_TRUE(shows(far, far.id)) << "and the view follows the card";
     EXPECT_FLOAT_EQ(far.canvas.editor.getViewDoc().zoom, zoom) << "only a pan, never a zoom";
-    EXPECT_EQ(far.editor->getBounds().getPosition(), far.card(far.id)->getBounds().getPosition())
+    EXPECT_EQ(far.editor->getBounds().getPosition() + CardLayoutOnCardEditor::cardOffset(),
+              far.card(far.id)->getBounds().getPosition())
         << "the overlay is still over the card";
 }
 
@@ -162,10 +163,11 @@ TEST(OnCardEditorFollow, StartingAnEditOnASecondModuleEndsTheFirstAndKeepsItsCha
     const auto editorOver = [&rig](NodeID id) -> CardLayoutOnCardEditor* {
         for (auto* comp : rig.canvas.editor.getModuleComponents())
             if (comp != nullptr && comp->getNodeId() == id)
-                if (auto* parent = comp->getParentComponent())
+                if (auto* parent = &rig.canvas.editor)
                     for (auto* sibling : parent->getChildren())
                         if (auto* e = dynamic_cast<CardLayoutOnCardEditor*>(sibling))
-                            if (!e->isClosed() && e->getBounds().getPosition() == comp->getPosition())
+                            if (!e->isClosed() && e->getBounds().getPosition() + CardLayoutOnCardEditor::cardOffset() ==
+                                                      comp->getPosition())
                                 return e;
         return nullptr;
     };
@@ -325,7 +327,8 @@ TEST(OnCardEditorEdgeScroll, AControlHeldAtTheViewEdgeScrollsTheCanvasDownToTheH
          },
          [&] { past->tick(1); }, [&] { return (double)past->panY(); },
          [&] { return past->startsInView(past->editor->getCellRectForTest("cutoff")); },
-         [&] { pastOutline->mouseUp(past->atEdge(*pastOutline, 0)); }});
+         [&] { pastOutline->mouseUp(past->atEdge(*pastOutline, 0)); }},
+        8); // only the card's foot and its short strip are out of sight: a few frames of scroll
 }
 
 // Regression test for FRO1688: held at the edge, the canvas scrolled on past the card and its hide strip until the

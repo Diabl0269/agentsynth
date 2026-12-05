@@ -28,7 +28,8 @@ struct ThemeScope {
 };
 
 juce::Rectangle<float> drawnArea(const CardLayoutOutline& outline) {
-    return outline.getOutlineArea().translated((float)outline.getX(), (float)outline.getY());
+    return outline.getOutlineArea().translated((float)outline.getX(),
+                                               (float)(outline.getY() - CardLayoutOnCardEditor::kTabRoom));
 }
 
 std::vector<CardLayoutOutline*> outlinesOf(CardLayoutOnCardEditor& editor) {
