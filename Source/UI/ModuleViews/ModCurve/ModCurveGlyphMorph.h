@@ -39,6 +39,10 @@ bool anyNeedsFrame();
 void setLiveDrag(GlyphKey key, bool live);
 bool isLiveDrag(GlyphKey key);
 
+/** A new document is open: every glyph lands, and each key's next change lands too (the curves a rebuilt owner shows
+ *  now belong to this document, not a later edit). */
+void forgetDocument();
+
 /** Tests: a clock in ms in place of the real one (null restores it), and a store emptied of every key. */
 void setClockForTest(std::function<double()> clock);
 void resetForTest();

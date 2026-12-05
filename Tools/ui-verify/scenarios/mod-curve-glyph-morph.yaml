@@ -7,13 +7,12 @@
 #   2. Double-clicks the line to add a point, double-clicks it to delete it, then Cmd+Z and Cmd+Shift+Z: the chips morph
 #      each time and no bend handle pops.
 #   3. Drags a point with the mouse: the chips follow the pointer with no lag (not morphing while the button is held).
-#   4. Switches Animations to Off and clicks Exp: the chips land on the new curve at once.
 # The cable chip has no component of its own; it reads the same curve key as the Mod Matrix chip, whose `morphing`
 # field (modCurve > curveChipState) the checks read. The first glide films the cable chip from the small box (the run's
 # undo/redo pop-watch then closes it); the window covers the cable chip, so later glides film the window and the
-# Mod Matrix chip together (slowed 6 times). Every click is followed by that pop-watch, so mark 4 only illustrates
-# Animations Off; the owner unit tests are its proof.
-# Proof marks: 1 presets-morph, 2 add-delete-undo-redo-morph, 3 drag-follows, 4 off-lands.
+# Mod Matrix chip together (slowed 6 times). Every edit is followed by that pop-watch, so Animations Off is
+# proven with plain clicks in mod-curve-glyph-off.yaml.
+# Proof marks: 1 presets-morph, 2 add-delete-undo-redo-morph, 3 drag-follows (4 off-lands: mod-curve-glyph-off.yaml).
 record: true
 motion: true
 save_project: mod curve morph
@@ -67,10 +66,4 @@ steps:
   - expect: {id: "modCurve > curveChipState", morphing: false}
   - mark: {check: 3, name: drag-follows}
   - wait: {}
-  # 4. Animations Off lands at once.
-  - look: {motion: "off"}
-  - click: {id: "modCurveWindow > Exp curve"}
-  - expect: {id: "modCurve > curveChipState", morphing: false, within_ms: 0}
-  - mark: {check: 4, name: off-lands}
-  - look: {motion: full}
   - slowMotion: {factor: 1}

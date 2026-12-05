@@ -444,6 +444,8 @@ private:
     /** The bend handles travel from, or fade out at, `before` (the handles drawn before the change); `topology`: the
      *  point count or the mode changed, so no handle keeps its segment. */
     void glideHandlesFrom(std::vector<DrawnHandle> before, bool topology);
+    /** glideHandlesFrom(before, false) when the edit made a handle appear or vanish; else nothing. */
+    void glideHandlesIfTheyChange(std::vector<DrawnHandle> before);
     float handleWeight() const;
     /** The morph an add or a delete would have built, when `after` is `before` with exactly one dot more or less and
      *  every other dot and every other segment's bend is the same; nullopt for any other change (an undo or redo

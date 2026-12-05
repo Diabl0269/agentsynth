@@ -29,6 +29,13 @@ std::vector<DrawnDot> curveEditorHandles(const synth::ui::CurveEditorComponent& 
 /** Makes every glide of `curve` run off screen, and steps them all to `elapsedMs` (UndoGlideSurfacesLfo.cpp). */
 void forceCurveGlides(synth::ui::CurveEditorComponent& curve);
 void stepCurveGlides(synth::ui::CurveEditorComponent& curve, double elapsedMs);
+/** The bend handles drawn every `frameMs` (the settled frame before each press first) while an arrow-key nudge
+    flattens a sloping segment and while the next nudge makes it slope again (UndoGlideSurfacesLfo.cpp). */
+struct KeyNudgeFilm {
+    std::vector<std::vector<DrawnDot>> flatten;
+    std::vector<std::vector<DrawnDot>> slope;
+};
+KeyNudgeFilm filmCurveKeyNudges(double frameMs);
 
 class Surface {
 public:

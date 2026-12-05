@@ -99,6 +99,23 @@ void CurveEditorComponent::glideHandlesFrom(std::vector<DrawnHandle> before, boo
     handleTween_.retarget(0, {0.0f, 1.0f}, {0.0f, 0.0f}, true);
 }
 
+// A same-count edit (a key nudge, a hold's step, a scale) moves the handles with their segments through the point
+// glide; only a segment that stops or starts sloping needs the handles' own glide. Restarting it on every step of a key
+// hold would hold a fading-in handle near hidden, so it starts only when the set of handled segments changes.
+void CurveEditorComponent::glideHandlesIfTheyChange(std::vector<DrawnHandle> before) {
+    const auto geometry = currentGeometry();
+    std::vector<int> now;
+    for (int seg = 0; seg < model_.getNumSegments(); ++seg)
+        if (geometry.bendHandlePosition(seg).has_value())
+            now.push_back(seg);
+    std::vector<int> drawn;
+    for (const auto& h : before)
+        if (h.segment >= 0 && h.alpha > 0.01f)
+            drawn.push_back(h.segment);
+    if (drawn != now)
+        glideHandlesFrom(std::move(before), false);
+}
+
 float CurveEditorComponent::handleWeight() const { return juce::jlimit(0.0f, 1.0f, handleTween_.offsetFor(0).y); }
 
 // `bigger` has one dot more than `smaller`: the index of the extra dot when dropping it leaves `smaller` (same dots,
@@ -204,8 +221,10 @@ float CurveEditorComponent::dotMorphScale(int node) const {
 // - the point count or mode changed: each handle travels from the nearest old one by x (so a split segment's handle
 //   becomes two, and an unchanged one stays put), an old handle nothing claimed fades out where it was, and with no
 //   old handle at all the new ones fade in;
-// - the same count: a handle on both sides is the restore glide's alone; one that appears (its segment stopped being
-//   flat) fades in at its place, and one that vanishes fades out at the drawn segment's middle.
+// - the same count (an undo or redo, a key nudge, a scale): a handle on both sides moves with the point glide (one
+// still
+//   fading in goes on from its alpha); one that appears (its segment stopped being flat) fades in at its place, and one
+//   that vanishes fades out at the drawn segment's middle.
 std::vector<CurveEditorComponent::DrawnHandle>
 CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) const {
     std::vector<DrawnHandle> handles;
@@ -245,16 +264,17 @@ CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) cons
                 handles.push_back({handlesBefore_[i].at, handlesBefore_[i].alpha * w, -1});
         return handles;
     }
-    const auto hadHandle = [this](int seg) {
-        return std::any_of(handlesBefore_.begin(), handlesBefore_.end(),
-                           [seg](const DrawnHandle& b) { return b.segment == seg; });
-    };
     const auto hasHandle = [&handles](int seg) {
         return std::any_of(handles.begin(), handles.end(), [seg](const DrawnHandle& h) { return h.segment == seg; });
     };
-    for (auto& h : handles)
-        if (!hadHandle(h.segment))
+    for (auto& h : handles) {
+        const auto from = std::find_if(handlesBefore_.begin(), handlesBefore_.end(),
+                                       [&h](const DrawnHandle& b) { return b.segment == h.segment; });
+        if (from == handlesBefore_.end())
             h.alpha *= (1.0f - w) * fadeIn;
+        else // one still fading in when this glide began goes on from the alpha it had
+            h.alpha *= from->alpha + (1.0f - from->alpha) * (1.0f - w);
+    }
     for (const auto& b : handlesBefore_) {
         if (b.segment >= 0 && b.segment < model_.getNumSegments() && !hasHandle(b.segment)) {
             const int seg = b.segment;

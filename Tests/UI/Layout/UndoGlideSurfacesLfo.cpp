@@ -223,6 +223,35 @@ void stepCurveGlides(CurveEditorComponent& curve, double elapsedMs) {
     curve.getHandleTweenForTest().stepForTest(elapsedMs);
 }
 
+// Three free points at levels 0, 0.25 and 0.5 (exact in float): a nudge of 0.25 levels the middle one with an end,
+// which flattens one segment, and the nudge back slopes it again. Snap is bypassed so the step is exact.
+KeyNudgeFilm filmCurveKeyNudges(double frameMs) {
+    CurveEditorComponent curve;
+    curve.setSize(300, 200);
+    curve.setVisibleRangeOverride(1.0);
+    forceCurveGlides(curve);
+    using synth::ui::CurveNode;
+    synth::ui::CurveModel model(synth::ui::CurveMode::Free);
+    model.setNodes(
+        {CurveNode{0.0, 0.0f, false, true}, CurveNode{0.5, 0.25f, true, true}, CurveNode{1.0, 0.5f, false, true}});
+    curve.setModel(std::move(model));
+    curve.selectNodeRelative(1); // the middle point, the only movable one
+    const auto film = [&](float dy) {
+        std::vector<std::vector<DrawnDot>> frames{curveEditorHandles(curve)};
+        if (!curve.nudgeSelectedNode(0.0, dy, true))
+            return frames;
+        for (double ms = 0.0; ms <= 1000.0; ms += frameMs) {
+            stepCurveGlides(curve, ms);
+            frames.push_back(curveEditorHandles(curve));
+        }
+        return frames;
+    };
+    KeyNudgeFilm result;
+    result.flatten = film(0.25f);
+    result.slope = film(-0.25f);
+    return result;
+}
+
 std::vector<DrawnDot> curveEditorDots(const CurveEditorComponent& curve) {
     std::vector<DrawnDot> dots;
     for (const auto& dot : curve.getDrawnDotsForTest())

@@ -20,6 +20,9 @@ draws what its predecessor drew and carries on.
   thread before it paints still shows the whole morph. A morph nobody paints within a second lands.
 - Animations Off and Reduce Motion land at once.
 - The store drops settled keys past 256; a dropped key lands on its next change.
+- New and Open forget the old document (`forgetDocument`, from `MainComponent::startFreshUndoHistory`): every glyph
+  lands, and each key's next change lands too, since node ids restart and a key can name a card of the old project.
+  A key observed unchanged after that morphs its next edit as usual.
 
 ## A drag follows
 
@@ -39,20 +42,24 @@ time-bounded by the morph.
 
 ## Bend handles in the curve editor
 
-The bend handles of `CurveEditorComponent` travel or fade on undo, redo, presets, adds and deletes, never pop
+The bend handles of `CurveEditorComponent` travel or fade on undo, redo, presets, adds, deletes, pastes, key steps and
+scales, never pop
 (`drawnBendHandles`, the `handleTween_` weight running 1 to 0). On a change of point count or mode each new handle
 travels from the nearest old one by x, an old handle nothing claimed fades out where it was, and with no old handle the
 new ones fade in. On a same-count glide a handle on both sides glides with its segment, one that appears (its segment
 stops being flat) fades in at its place, and one that vanishes fades out at the drawn segment's midpoint. Reduce Motion
-lands them and fades the moved ones in; Animations Off lands them. A key step that flattens a segment still pops its
-handle.
+lands them and fades the moved ones in; Animations Off lands them. A key step or a scale starts the handles' glide only
+when a handle appears or vanishes (`glideHandlesIfTheyChange`), so a held key does not keep restarting a fade.
 
 ## Tests and test mode
 
 `ModCurveGlyphMorphTests.cpp` holds the store's rules, every owner through each edit, and the source scan
 (`EveryModCurveGlyphIsPaintedThroughTheMorphStore`): a file that calls `paintGlyphLevels`, or reads a curve's table in
 the UI, must be registered there. `UndoGlideSurfaces.EveryCurveSurfaceKeepsItsBendHandlesFromPopping` steps every curve
-surface's undo and redo in 2 ms frames (a travelling handle moves under 12 px a frame) and fails when a handle's alpha at one place jumps by more than 0.6.
+surface's undo and redo in 2 ms frames (a travelling handle moves under 12 px a frame) and fails when a handle's alpha at
+one place jumps by more than 0.6; `AKeyNudgeThatFlattensOrSlopesASegmentKeepsItsBendHandleFromPopping` holds a key nudge
+to the same rule.
 
 In test mode the chip answers `getState` on `curveChipState` (`bent`, `morphing`, `glyphMid`: the middle sample as last
-painted) and a Macros glyph on `macroCurveGlyphState`. The scenario `mod-curve-glyph-morph.yaml` films all of it.
+painted) and a Macros glyph on `macroCurveGlyphState`. The scenario `mod-curve-glyph-morph.yaml` films the morphs and
+`mod-curve-glyph-off.yaml` proves Animations Off with plain clicks (no undo/redo pop-watch between a click and its check).

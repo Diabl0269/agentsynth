@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <utility>
 
 namespace synth::ui {
 
@@ -55,6 +56,7 @@ struct Entry {
     std::optional<double> startedAt; // the first painted frame
     double durationMs = 0.0;
     bool lastDrawnMid = false;
+    bool adopt = false; // the next change lands: the key's owner shows a newly opened document
 };
 
 struct Store {
@@ -120,8 +122,15 @@ void observe(GlyphKey key, const synth::ModCurve& curve) {
         return;
     }
     auto& e = found->second;
+    const bool adopt = std::exchange(e.adopt, false);
     if (e.target == curve)
         return;
+    if (adopt) {
+        e.target = curve;
+        e.to = glyphLevels(curve);
+        land(e);
+        return;
+    }
     const double at = now();
     e.from = levelsAt(e, progressOf(e, at));
     e.to = glyphLevels(curve);
@@ -181,6 +190,17 @@ void setLiveDrag(GlyphKey key, bool live) {
 bool isLiveDrag(GlyphKey key) { return store().live.count(key) > 0; }
 
 void setClockForTest(std::function<double()> clock) { store().clock = std::move(clock); }
+
+// Node ids restart in a newly opened document, so a key can name a card of the old one; its owner's first change after
+// the load is that document's curve, never an edit to morph. The first observe of an unchanged curve clears the mark
+// too, so the next real edit morphs as usual.
+void forgetDocument() {
+    for (auto& [key, e] : store().entries) {
+        land(e);
+        e.adopt = true;
+    }
+    store().live.clear();
+}
 
 void resetForTest() {
     store().entries.clear();

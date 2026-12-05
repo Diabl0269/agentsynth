@@ -304,6 +304,19 @@ TEST(UndoGlideSurfaces, EveryCurveSurfaceKeepsItsBendHandlesFromPopping) {
     EXPECT_GE(covered, 6) << "the shape window (point and stretch), LFO card and mod curve box (add, delete, presets)";
 }
 
+// The keyboard path too: an arrow-key nudge that flattens a sloping segment fades its bend handle out, and the nudge
+// that slopes it again fades the handle in, never popping.
+TEST(UndoGlideSurfaces, AKeyNudgeThatFlattensOrSlopesASegmentKeepsItsBendHandleFromPopping) {
+    FullMotion motion;
+    const auto film = filmCurveKeyNudges(kHandleFrameMs);
+    for (const auto* frames : {&film.flatten, &film.slope}) {
+        const std::string step = frames == &film.flatten ? "a nudge that flattens" : "a nudge that slopes";
+        ASSERT_NE(frames->front().size(), frames->back().size()) << step << " changes the handle count";
+        for (size_t f = 1; f < frames->size(); ++f)
+            expectNoHandlePops((*frames)[f - 1], (*frames)[f], step + " at frame " + std::to_string(f));
+    }
+}
+
 // A snapped drag step eases: dragging a thing across a grid line with the button down draws it gliding from the old
 // line to the new one, never popping, and Reduce Motion lands it at once. Surfaces with a snapped drag opt in through
 // Surface::dragStep.

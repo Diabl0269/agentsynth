@@ -63,6 +63,34 @@ TEST(ModCurveGlyphMorph, ALiveDragLandsAtOnceAndCutsAMorphShort) {
     EXPECT_TRUE(morph::isMorphing(key)) << "after the drag, changes morph again";
 }
 
+// Opening a project never morphs its glyphs from the previous project's curves: node ids restart, so a key of the new
+// document can name a card of the old one. A morph in flight lands, a key's first curve in the new document lands, and
+// an edit after that morphs again.
+TEST(ModCurveGlyphMorph, OpeningADocumentNeverMorphsFromThePreviousOnesCurves) {
+    GlyphClock clock;
+    const GlyphKey running = 7;
+    const GlyphKey reused = 8;
+    const GlyphKey unchanged = 9;
+    for (const GlyphKey key : {running, reused, unchanged})
+        morph::observe(key, ModCurve::linear());
+    morph::observe(running, preset("Exp"));
+    (void)morph::drawn(running);
+    ASSERT_TRUE(morph::isMorphing(running));
+
+    morph::forgetDocument();
+    EXPECT_FALSE(morph::isMorphing(running)) << "a morph in flight lands";
+    EXPECT_TRUE(sameLevels(morph::drawn(running), glyphLevels(preset("Exp"))));
+    morph::observe(reused, preset("S-curve"));
+    EXPECT_FALSE(morph::isMorphing(reused)) << "the new document's curve on a reused key lands";
+    EXPECT_TRUE(sameLevels(morph::drawn(reused), glyphLevels(preset("S-curve"))));
+
+    morph::observe(reused, preset("Log"));
+    EXPECT_TRUE(morph::isMorphing(reused)) << "an edit after the load morphs";
+    morph::observe(unchanged, ModCurve::linear());
+    morph::observe(unchanged, preset("Exp"));
+    EXPECT_TRUE(morph::isMorphing(unchanged)) << "a key that kept its curve through the load morphs its next edit";
+}
+
 TEST(ModCurveGlyphMorph, AnimationsOffAndReduceMotionLandAtOnce) {
     for (const bool off : {true, false}) {
         GlyphClock clock;
