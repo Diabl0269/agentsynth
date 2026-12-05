@@ -120,16 +120,15 @@ juce::Rectangle<int> CardLayoutOnCardEditor::laneAreaOf(int planSection) const {
     return area;
 }
 
-// A drag of a lane control that begins with Shift held moves it inside its cell instead (LaneNudge.cpp).
+// A drag of a lane control that begins with Shift held places it freely instead (LaneNudge.cpp).
 bool CardLayoutOnCardEditor::beginLaneDrag() {
     if (!cells_[(size_t)drag_.cell].lane || !currentModifiers().isShiftDown())
         return false;
-    const auto view = laneViewNow();
-    const auto* cell = laneCellFor(view, cells_[(size_t)drag_.cell].key);
-    if (cell == nullptr)
+    const auto spot = laneFreeSpotOf(cells_[(size_t)drag_.cell].key);
+    if (!spot)
         return false;
-    drag_.lane.startNudge = cell->rect.getPosition() - cell->packed.getPosition();
-    drag_.lane.nudge = drag_.lane.startNudge;
+    drag_.lane.startNudge = spot->shown;
+    drag_.lane.nudge = spot->shown;
     return true;
 }
 
@@ -176,11 +175,26 @@ void CardLayoutOnCardEditor::dragLaneTo(juce::Point<int> pointer) {
 
 // Every cell of the lane grid to where the preview has it: its place at the press moved by what the preview moved it.
 void CardLayoutOnCardEditor::previewLaneCells(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview) {
+    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    if (body == nullptr)
+        return;
+    const int gridTop = body->getPlan().sections[(size_t)cells_[(size_t)drag_.cell].section].cellTop - now.titleBand;
+    const auto area = card_->freePlaceArea();
+    // A freely placed cell is drawn cut to the card, as it will be on the card as the drop leaves it.
+    const auto drawn = [&](const cardbody::LaneCellView& cell, int widthBy, int heightBy) {
+        const auto packed = cell.packed.translated(0, gridTop);
+        const auto room = area.withSize(area.getWidth() + widthBy, area.getHeight() + heightBy);
+        return cell.packed.getPosition() +
+               cardbody::clampFreeNudge(packed, room, cell.rect.getPosition() - cell.packed.getPosition());
+    };
     const auto movedBy = [&](int i) {
         const auto* was = laneCellFor(now, cells_[(size_t)i].key);
         const auto* will = laneCellFor(preview.view, cells_[(size_t)i].key);
-        return was != nullptr && will != nullptr ? will->rect.getPosition() - was->rect.getPosition()
-                                                 : juce::Point<int>();
+        if (was == nullptr || will == nullptr)
+            return juce::Point<int>();
+        return drawn(*will, preview.view.cardWidth - now.cardWidth,
+                     preview.view.titleBand + preview.view.band - now.titleBand - now.band) -
+               drawn(*was, 0, 0);
     };
     // Where cell `i` goes: its lane's repack, or (a mode row or footer control) with the card's new edge.
     const auto target = [&](int i) {
@@ -218,7 +232,6 @@ void CardLayoutOnCardEditor::commitLaneDrop(int cell, const CardLayout& layout, 
         return;
     const auto caption = cells_[(size_t)cell].caption;
     const auto slotName = lane.chip.upToFirstOccurrenceOf(", card widens", false, false);
-    clearLaneMarks();
     writeLayout(layout);
     announce(caption + " moved to " + slotName);
 }
@@ -275,7 +288,7 @@ void CardLayoutOnCardEditor::moveLaneKeyTo(const juce::String& key, juce::Rectan
     else
         return;
     groupShapes_[key] = rect;
-    repaint(); // the lane marks are painted from where the lanes are drawn
+    repaint(); // the drop marks are painted from where the lanes are drawn
 }
 
 void CardLayoutOnCardEditor::readLaneShapes(std::map<juce::String, juce::Rectangle<int>>& into) const {

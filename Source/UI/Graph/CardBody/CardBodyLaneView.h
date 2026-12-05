@@ -29,8 +29,7 @@ struct LaneCellView {
     int column = 0;
     int row = 0;
     juce::Rectangle<int> packed; ///< Before its nudge.
-    juce::Rectangle<int> rect;   ///< After its stored nudge, clamped to its slack.
-    LaneNudgeSlack slack;
+    juce::Rectangle<int> rect;   ///< After its stored nudge as written; the card cuts it with clampFreeNudge.
 };
 
 /** A lane's own drawn parts, from the grid's top down; empty for the ones it has not (lane 0's divider). */

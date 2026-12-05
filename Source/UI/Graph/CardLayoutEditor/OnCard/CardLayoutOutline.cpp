@@ -56,8 +56,8 @@ void CardLayoutOutline::setCaption(const juce::String& caption) {
     }
     if (lane_ && !panelOnly_) {
         setTitle(caption + ", layout: drag to move, Alt plus arrows to move, Return for options");
-        setTooltip("Drag to a lane slot (Shift+drag nudges it a few pixels, Alt+arrows move it, Shift+Alt+arrows nudge "
-                   "it, Backspace removes). Right-click for options");
+        setTooltip("Drag to a lane slot (Shift+drag places it anywhere on the card, Alt+arrows move it by slot, "
+                   "Shift+Alt+arrows place it freely, Backspace removes). Right-click for options");
         return;
     }
     setTitle(caption + (panelOnly_ ? ", layout: Return for options" : ", layout: drag to move, Return for options"));
