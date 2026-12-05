@@ -1,6 +1,8 @@
 #pragma once
 
 #include "AI/SongSteps/SongSteps.h"
+#include "SongSectionStrip.h"
+#include "SongTrackDots.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
 
@@ -13,17 +15,20 @@ class SongCardSummary : public juce::Component {
 public:
     static constexpr int kPillHeight = 20;
     static constexpr int kPillGap = 6;
-    static constexpr int kStripHeight = 8;
-    static constexpr int kDotSize = 9;
+    /** The clear room on each side inside the component, so a ringed dot is not clipped; the owner widens it by this.
+     */
+    static constexpr int kSideRoom = (SongTrackDots::kCell - SongTrackDots::kDotSize) / 2;
 
     SongCardSummary();
 
     void setPlan(const songsteps::SongPlan& plan);
+    void setTrackColourLookup(SongTrackDots::ColourLookup lookup) { trackDots_.setColourLookup(std::move(lookup)); }
 
-    /** The height this needs at `width`: the pills wrap onto a second row when they do not fit. */
+    /** The height this needs for content `width` wide: the pills wrap onto a second row when they do not fit. */
     int heightFor(int width) const;
 
     void paint(juce::Graphics& g) override;
+    void resized() override;
 
     // Test hooks.
     juce::StringArray pillTexts() const { return pills_; }
@@ -31,7 +36,9 @@ public:
     std::vector<float> sectionStrengths() const;
     /** Each section's share of the strip width, in order (they add up to 1). */
     std::vector<float> sectionShares() const;
-    std::vector<juce::Colour> trackDotColours() const { return dots_; }
+    std::vector<juce::Colour> trackDotColours() const;
+    SongSectionStrip& sectionStrip() { return strip_; }
+    SongTrackDots& trackDots() { return trackDots_; }
 
 private:
     struct Section {
@@ -44,7 +51,8 @@ private:
 
     juce::StringArray pills_;
     std::vector<Section> sections_;
-    std::vector<juce::Colour> dots_;
+    SongSectionStrip strip_{SongSectionStrip::Look::Bar};
+    SongTrackDots trackDots_;
 };
 
 } // namespace synth

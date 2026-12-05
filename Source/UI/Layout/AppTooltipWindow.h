@@ -53,6 +53,16 @@ public:
      *  getMouseXYRelative reads the OS cursor, which test-mode input never moves. */
     static juce::Point<float> pointerIn(const juce::Component& c);
 
+    /** The keyboard's tip (UI/Layout/KeyboardTip.h): `text` for `mark`, placed beside `row`, with the hover tip's look
+     *  and fades. It is drawn apart from juce's own tip, which juce hides as soon as the mouse is over no component.
+     *  False, showing nothing, when the preference hides info tips. A hover tip appearing replaces it, and none appears
+     *  until the mouse has moved. */
+    bool showFocusTip(juce::Component& row, juce::Component& mark, const juce::String& text);
+    /** False when no tip of `row` was showing. */
+    bool hideFocusTip(const juce::Component& row);
+    /** The keyboard's tip now, empty when none. */
+    juce::String focusTipText() const;
+
     /** Test mode: `tipText` (empty when no tip shows) and `tipAtPointer` (true when no tip shows, else whether the tip
      *  sits within a short reach of the synthetic pointer, as a tip beside the control under it does). */
     void addTestModeState(juce::DynamicObject& into) const;
@@ -106,6 +116,9 @@ private:
     std::unique_ptr<Ghost> ghost_;
     std::unique_ptr<StateChild>
         stateChild_; // the id test mode reads (a sibling, so this header stays free of test mode)
+    std::unique_ptr<Ghost> focusTip_;
+    const juce::Component* focusRow_ = nullptr; // the row focusTip_ belongs to, null once it is leaving
+    juce::Point<int> focusPointer_;             // where the mouse rested when it went up
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppTooltipWindow)
 };
