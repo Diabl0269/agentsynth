@@ -26,7 +26,7 @@ public:
     static constexpr double kCloseMs = 110.0;
 
     ModDotPopover(GraphEditor& editor, ModDotController& controller, juce::AudioProcessorGraph::NodeID card,
-                  int destChannel, juce::Component& anchor);
+                  int destChannel, juce::Component& anchor, const KnobModTarget& slotKnob = {});
     ~ModDotPopover() override;
 
     juce::AudioProcessorGraph::NodeID card() const noexcept { return card_; }
@@ -82,6 +82,8 @@ private:
     void pickSource(const ModSourceItem& item);
     void pickNode(juce::AudioProcessorGraph::NodeID node);
     void finishPick(juce::AudioProcessorGraph::NodeID attenuverter);
+    void followSlot();
+    int claimDestChannel();
     std::vector<ModDotAddSourcePage::Choice> buildChoices(bool fresh) const;
     void refreshChoicesIfChanged(bool fresh);
     void setListTarget(bool open);
@@ -97,6 +99,7 @@ private:
     ModDotController& controller_;
     juce::AudioProcessorGraph::NodeID card_;
     int destChannel_;
+    juce::String slotParamId_; // set for a slot knob: destChannel_ follows the slot that parameter holds
     juce::Component::SafePointer<juce::Component> anchor_;
     juce::Component::SafePointer<juce::Component> returnFocus_;
     KnobModTarget target_;
