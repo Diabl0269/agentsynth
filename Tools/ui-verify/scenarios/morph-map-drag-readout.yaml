@@ -5,7 +5,7 @@
 # each. The readout follows the pointer's value while held and is gone after the release. The box is the mod dot
 # readout's tooltip box, beside the map and never over it; the sliders and knobs elsewhere show their value in their own text box.
 record: true
-save_project: fro2482 morph readout
+save_project: fro2637 morph readout
 steps:
   - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
   - wait: {settleMs: 800}
@@ -57,3 +57,14 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
   - screenshot: {id: window, name: shapes-window-open}
+  - mouseDown: {id: "LFO shapes: LFO 1 > morphCursor"}                  # the cursor on the window's larger map
+  - mouseMoveHeld: {id: "LFO shapes: LFO 1 > morphCursor", x: 40, y: 20}
+  - expect: {id: "LFO shapes: LFO 1 > morphMapState", contains: {dragReadout: "X: "}, dragReadoutOverMap: false, within_ms: 1000}
+  - screenshot: {id: "LFO shapes: LFO 1", name: window-cursor-readout}
+  - mark: {check: 5, name: window-cursor-readout}
+  - mouseUp: {id: "LFO shapes: LFO 1 > morphCursor", x: 40, y: 20}
+  - expect: {id: "LFO shapes: LFO 1 > morphMapState", dragReadout: "", within_ms: 1500}
+  - mouseDown: {id: "LFO shapes: LFO 1 > morphStripY"}
+  - expect: {id: "LFO shapes: LFO 1 > morphMapState", dragReadoutOverMap: false, dragReadoutAlpha: 1, within_ms: 1000}
+  - screenshot: {id: "LFO shapes: LFO 1", name: window-slider-readout}
+  - mouseUp: {id: "LFO shapes: LFO 1 > morphStripY"}
