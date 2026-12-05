@@ -68,7 +68,7 @@ void SoundBrowserComponent::appendSoundRows(const std::vector<SoundEntry>& entri
         Row row;
         row.kind = RowKind::Sound;
         row.text = e.name;
-        row.detail = soundDetailText(e);
+        row.detail = soundDetailText(e, detailFields_);
         row.entry = e;
         rows_.push_back(std::move(row));
     }

@@ -1,6 +1,8 @@
 #include "UI/Library/SoundBrowser/SoundBrowserText.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "Music/SongKey.h"
 #include "SoundBrowser/SoundSearch.h"
+#include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
@@ -21,21 +23,6 @@ juce::String shortKeyName(const juce::String& key) {
 }
 
 juce::String plural(int n, const char* one, const char* many) { return juce::String(n) + " " + (n == 1 ? one : many); }
-
-// The fields a loop's row and spoken description share; 0 means unknown (bpm) or under half a bar (bars).
-struct LoopFields {
-    int bpm = 0;
-    int bars = 0;
-};
-
-LoopFields loopFields(const SoundEntry& entry) {
-    LoopFields fields;
-    if (entry.tempo > 0.0) {
-        fields.bpm = (int)std::lround(entry.tempo);
-        fields.bars = soundBarCount(entry.tempo, entry.lengthSeconds);
-    }
-    return fields;
-}
 
 } // namespace
 
@@ -64,29 +51,65 @@ int soundBarCount(double tempo, double seconds) {
     return (int)std::lround(seconds * tempo / 60.0 / 4.0);
 }
 
-juce::String soundDetailText(const SoundEntry& entry, int maxParts) {
+std::vector<SoundDetailPart> soundDetailParts(const SoundEntry& entry, const SoundDetailFields& fields,
+                                              const juce::String& songKey) {
+    using Field = SoundDetailPart::Field;
+    std::vector<SoundDetailPart> parts;
+    if (entry.kind == SoundKind::Instrument)
+        return parts;
+    const auto add = [&parts](Field field, const juce::String& row, const juce::String& spoken,
+                              const juce::String& footer) { parts.push_back({field, row, spoken, footer}); };
+    const bool loop = entry.kind == SoundKind::Loop;
+    if (loop && fields.bpm && entry.tempo > 0.0) {
+        const auto bpm = juce::String((int)std::lround(entry.tempo)) + " BPM";
+        add(Field::Bpm, bpm, bpm, bpm);
+    }
+    if (const int bars = loop && fields.bars ? soundBarCount(entry.tempo, entry.lengthSeconds) : 0; bars > 0) {
+        const auto text = plural(bars, "bar", "bars");
+        add(Field::Bars, text, text, text);
+    }
+    if (fields.length) {
+        const auto text = formatSoundLength(entry.lengthSeconds);
+        add(Field::Length, text, juce::String(entry.lengthSeconds, 1) + " seconds", text);
+    }
+    if (const auto own = shortKeyName(entry.key); loop && fields.key && own.isNotEmpty())
+        add(Field::Key, own, entry.key, soundKeyMetaText(entry, songKey));
+    return parts;
+}
+
+juce::String soundDetailText(const SoundEntry& entry, const SoundDetailFields& fields, int maxParts) {
     if (entry.kind == SoundKind::Instrument)
         return "instrument";
-    juce::StringArray parts;
-    if (entry.kind == SoundKind::Loop) {
-        const auto fields = loopFields(entry);
-        if (fields.bpm > 0)
-            parts.add(juce::String(fields.bpm) + " BPM");
-        if (fields.bars > 0)
-            parts.add(plural(fields.bars, "bar", "bars"));
+    auto parts = soundDetailParts(entry, fields);
+    using Field = SoundDetailPart::Field;
+    for (const auto field : {Field::Length, Field::Bars, Field::Bpm}) {
+        if ((int)parts.size() <= juce::jmax(1, maxParts))
+            break;
+        parts.erase(
+            std::remove_if(parts.begin(), parts.end(), [field](const SoundDetailPart& p) { return p.field == field; }),
+            parts.end());
     }
-    parts.add(formatSoundLength(entry.lengthSeconds));
-    while (parts.size() > juce::jmax(1, maxParts))
-        parts.remove(0);
-    return parts.joinIntoString(" " + middleDot() + " ");
+    juce::StringArray texts;
+    for (const auto& part : parts)
+        texts.add(part.row);
+    return texts.joinIntoString(" " + middleDot() + " ");
+}
+
+juce::String soundFooterFieldsText(const SoundEntry& entry, const SoundDetailFields& fields,
+                                   const juce::String& songKey) {
+    juce::StringArray texts;
+    for (const auto& part : soundDetailParts(entry, fields, songKey))
+        texts.add(part.footer);
+    return texts.joinIntoString(" " + middleDot() + " ");
 }
 
 float soundDetailMaxWidth(int rowWidth) { return 0.6f * (float)(rowWidth - 2 * kSoundRowSideMargin); }
 
-juce::String soundDetailTextFitting(const SoundEntry& entry, const juce::Font& font, float maxWidth) {
+juce::String soundDetailTextFitting(const SoundEntry& entry, const juce::Font& font, float maxWidth,
+                                    const SoundDetailFields& fields) {
     juce::String text;
-    for (int parts = 3; parts >= 1; --parts) {
-        text = soundDetailText(entry, parts);
+    for (int parts = 4; parts >= 1; --parts) {
+        text = soundDetailText(entry, fields, parts);
         if (juce::GlyphArrangement::getStringWidth(font, text) <= maxWidth)
             break;
     }
@@ -149,26 +172,15 @@ juce::String matchKeyNotLoopFooterText(synth::soundbrowser::SoundKind kind) {
     return "Not a loop, plays as recorded";
 }
 
-juce::String describeSoundForAccessibility(const SoundEntry& entry, int position, int count) {
-    juce::String text = displayName(entry.name) + ", ";
-    if (entry.kind == SoundKind::Instrument) {
-        text += "instrument";
-    } else {
-        if (entry.kind == SoundKind::Loop) {
-            const auto fields = loopFields(entry);
-            text += "loop, ";
-            if (fields.bpm > 0)
-                text += juce::String(fields.bpm) + " BPM, ";
-            if (fields.bars > 0)
-                text += plural(fields.bars, "bar", "bars") + ", ";
-        } else {
-            text += "one-shot, ";
-        }
-        text += juce::String(entry.lengthSeconds, 1) + " seconds";
-        if (entry.kind == SoundKind::Loop && entry.key.isNotEmpty())
-            text += ", " + entry.key;
-    }
-    return text + ", " + juce::String(position) + " of " + juce::String(count);
+juce::String describeSoundForAccessibility(const SoundEntry& entry, int position, int count,
+                                           const SoundDetailFields& fields) {
+    juce::StringArray words{displayName(entry.name)};
+    words.add(entry.kind == SoundKind::Instrument ? "instrument"
+                                                  : (entry.kind == SoundKind::Loop ? "loop" : "one-shot"));
+    for (const auto& part : soundDetailParts(entry, fields))
+        words.add(part.spoken);
+    words.add(juce::String(position) + " of " + juce::String(count));
+    return words.joinIntoString(", ");
 }
 
 juce::String describeFolderForAccessibility(const juce::String& name, int soundCount, int position, int count) {

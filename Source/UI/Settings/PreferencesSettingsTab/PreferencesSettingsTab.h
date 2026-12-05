@@ -11,6 +11,7 @@
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
+#include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -492,6 +493,10 @@ private:
     void setupInfoTooltipsControls();
     // The "Show button labels" row, chained from the tail of setupInfoTooltipsControls() before the MIDI Remote group.
     void setupToolbarLabelsControls();
+    // The "Sound list: show ..." rows (...SoundRows.cpp), chained between the button labels row and MIDI Remote.
+    void setupSoundRowControls();
+    void layoutSoundRowGroup(int& y, int contentWidth, bool previousGroupWasVisible, const GroupMatchFn& groupMatches,
+                             const SetVisibleFn& setGroupVisible);
     // The MIDI Remote group, chained from the tail of setupPanelDetachModeControls() for the
     // same baselined-constructor reason.
     void setupMidiRemoteControls();
@@ -751,6 +756,7 @@ private:
     juce::Label showInfoTooltipsHint;
     // "Show button labels" (default on).
     juce::ToggleButton showToolbarLabelsToggle{"Show button labels"};
+    std::array<juce::ToggleButton, 4> soundRowToggles; // "Sound list: show ..."
     // Default takeover (Jump / Pick-up / Scale) and the badge switch.
     juce::Label midiRemoteTakeoverLabel;
     juce::ComboBox midiRemoteTakeoverCombo;

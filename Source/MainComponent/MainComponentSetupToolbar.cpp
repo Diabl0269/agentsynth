@@ -9,11 +9,13 @@
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
 #include "ShortcutManager/AppCommands.h"
+#include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretch.h"
 #include "Telemetry/UsageStatsChoice.h"
 #include "UI/AddList/AddList.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
+#include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/SettingsWindow.h"
@@ -21,6 +23,22 @@
 // "What's New" block. ${CMAKE_BINARY_DIR}/generated is on AppUI's private include path.
 #include "UI/Library/LibrarySidebarViews.h"
 #include "WhatsNewData.h"
+
+namespace {
+
+// The Key filter's picker plays a hovered key like every other key picker: through the sound preview, never in a
+// bounce.
+void wireSoundKeyFilterAudition(synth::ui::KeyAuditioner& auditioner, AudioEngine& engine,
+                                juce::PropertiesFile* settings) {
+    auditioner.setSettings(settings);
+    auditioner.playDefaultSound = [&engine](const std::vector<int>& pitches) {
+        synth::soundbrowser::playKeyAuditionSound(engine.getSoundPreview(), pitches);
+    };
+    auditioner.stopDefaultSound = [&engine] { engine.getSoundPreview().stop(); };
+    auditioner.isPlaybackRunning = [&engine] { return engine.getTransport().getPositionSnapshot().playing; };
+}
+
+} // namespace
 
 void MainComponent::addCanvasAndPanels() {
     addAndMakeVisible(graphEditor);
@@ -34,6 +52,8 @@ void MainComponent::addCanvasAndPanels() {
     // The Sounds view previews through the engine, after the master; Near song tempo reads the transport's tempo.
     librarySidebar_->getSounds().setPreviewPlayer(&audioEngine.getSoundPreview());
     librarySidebar_->getSounds().setShortcutManager(&shortcutManager); // the preview key (Shift+Space) is rebindable
+    wireSoundKeyFilterAudition(librarySidebar_->getSounds().getFilterPanel().getKeyAuditioner(), audioEngine,
+                               appProperties.getUserSettings());
     librarySidebar_->getSounds().onSoundActivated = [this](const synth::soundbrowser::SoundEntry& sound) {
         auto& sounds = librarySidebar_->getSounds();
         MainComponentAudioImport::loadSoundFromBrowser(*this, juce::File(sound.path),

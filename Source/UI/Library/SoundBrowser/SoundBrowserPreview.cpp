@@ -134,7 +134,9 @@ void SoundBrowserComponent::addTestModeState(juce::DynamicObject& into) const {
     const auto stop = std::find_if(rows_.begin(), rows_.end(), [](const Row& r) { return r.navigable(); });
     into.setProperty("firstStopText", stop == rows_.end() ? juce::String() : stop->text);
     into.setProperty("firstStopIsGetPack", stop != rows_.end() && stop->kind == RowKind::GetPack);
-    into.setProperty("footerLine", sound ? soundFooterLine(*rows_[(size_t)selected_].entry) : juce::String());
+    into.setProperty("footerLine", footerLineForTest(selected_));
+    into.setProperty("selectedShownDetail", shownDetailText(selected_));
+    into.setProperty("selectedSpoken", sound ? spokenRowForTest() : juce::String());
 }
 
 juce::String SoundBrowserComponent::selectedMatchKeyText() const {

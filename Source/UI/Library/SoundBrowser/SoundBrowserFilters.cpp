@@ -156,7 +156,7 @@ void SoundBrowserComponent::layoutTop() {
 
     const int chipHeight = chipRowHeight();
     chipRow_.setBounds(0, kSearchHeight, w, chipHeight);
-    chipRow_.setVisible(chipHeight > 0);
+    chipRow_.setVisible(chipHeight > 0 || chipRow_.visibleChipCount() > 0); // still 0 tall on its first frame
 
     const auto stack = chooseStack(kSearchHeight + chipHeight + kPathHeight);
     footerMode_ = stack.footer;
@@ -193,6 +193,8 @@ void SoundBrowserComponent::setFiltersOpen(bool open, bool animate) {
     if (open == filtersOpen_)
         return;
     filtersOpen_ = open;
+    if (!open)
+        filterPanel_.closeKeyPicker();
     if (open) {
         refreshPlaces();
         filterPanel_.syncFromModel();

@@ -3,12 +3,12 @@
 # filter chip was cut off at the top and bottom.
 #
 # What a user does: opens the Sounds view (nothing selected: the box says what to do), selects the one fixture sound
-# and presses the button twice, focuses a filter chip with the
-# keys, drags the divider wider and double-clicks it (the column glides back to 280 px). Test mode has no audio device, so the preview never sounds here: the button
-# stays on Play (the Stop state is covered by the unit tests, which render the player).
+# and presses the button twice (Stop while it plays, then Play), focuses a filter chip with the
+# keys, drags the divider wider and double-clicks it (the column glides back to 280 px). Test mode renders on a silent audio device, so the preview really plays.
 settings:
   librarySidebarView: sounds
   soundBrowserFolders: "${FIXTURES}/sounds"
+  soundBrowserAutoPlay: false   # so selecting does not play, and the button's two states follow the clicks alone
 record: true
 save_project: sound-browser-footer
 steps:
@@ -20,16 +20,18 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: test loop}
   - wait: {}
-  - key: {keys: down}
+  - expect: {id: soundBrowser, contains: {firstStopText: "test loop"}, within_ms: 3000}
+  - key: {keys: return}
   - wait: {}
   - expect: {id: soundBrowser, contains: {selectedName: "test loop"}}
   - expect: {id: soundPreviewPlay, text: "Play"}
   - expect: {id: soundPreviewPlay, title: "Play preview"}
   - screenshot: {id: soundBrowser, name: selected-play-button}
   - click: {id: soundPreviewPlay}
-  - wait: {}
-  - expect: {id: soundPreviewPlay, text: "Play"}
-  - screenshot: {id: soundBrowser, name: after-click-no-device}
+  - expect: {id: soundPreviewPlay, text: "Stop", within_ms: 2000}
+  - screenshot: {id: soundBrowser, name: playing-stop-button}
+  - click: {id: soundPreviewPlay}
+  - expect: {id: soundPreviewPlay, text: "Play", within_ms: 2000}
   # A focused filter chip shows its whole ring.
   - click: {id: Filters}
   - wait: {}
