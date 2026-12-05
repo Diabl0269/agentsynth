@@ -2,6 +2,7 @@
 // the list down, chips staying in step with the panel in both directions, Clear all, and the list narrowing.
 #include "../App/MainComponent/MainComponentTestFixture.h"
 #include "SoundBrowserTestKit.h"
+#include "UI/Layout/KeyPicker/KeyPicker.h"
 #include "UI/Library/SoundBrowser/SoundBrowserComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
@@ -9,6 +10,7 @@
 
 using namespace sound_browser_test;
 using synth::soundbrowser::SoundKind;
+using synth::ui::KeyPicker;
 using synth::ui::SoundBrowserComponent;
 using synth::ui::SoundFilterChipRow;
 
@@ -269,4 +271,79 @@ TEST(SoundFiltersViewTest, TheGroupLabelsStayPaintedAfterThePanelIsMeasured) {
             inked += std::abs(p.getBrightness() - surface.getBrightness()) > 0.15f ? 1 : 0;
         }
     EXPECT_GT(inked, 10) << "the Kind label is not painted";
+}
+
+// ---- The Key filter is the shared key picker, major and minor only ----
+
+namespace {
+
+struct KeyFilterFixture {
+    TempTree tree;
+    synth::soundbrowser::SoundLists lists;
+    std::unique_ptr<synth::soundbrowser::SoundIndex> index;
+    std::unique_ptr<SoundBrowserComponent> view;
+    std::unique_ptr<juce::Component> held;
+    KeyFilterFixture() {
+        tree.fill(); // one loop, in A minor
+        index = makeIndex(tree);
+        index->setUserFolders({tree.user});
+        scanAndWait(*index);
+        view = std::make_unique<SoundBrowserComponent>(*index, lists);
+        view->setSize(300, 900);
+        view->setFiltersOpen(true, false);
+        view->getFilterPanel().keyPickerLauncher = [this](std::unique_ptr<juce::Component> picker,
+                                                          juce::Rectangle<int>) { held = std::move(picker); };
+    }
+    KeyPicker* open() {
+        view->getFilterPanel().keyField().keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
+        return dynamic_cast<KeyPicker*>(held.get());
+    }
+    int soundRows() {
+        view->completeListAnimationForTest();
+        int n = 0;
+        for (const auto& r : view->getRows())
+            n += r.kind == SoundBrowserComponent::RowKind::Sound ? 1 : 0;
+        return n;
+    }
+};
+
+} // namespace
+
+TEST(SoundKeyFilterPickerTest, TheKeyFieldOpensTheSharedPickerWithMajorAndMinorOnly) {
+    KeyFilterFixture f;
+    auto& field = f.view->getFilterPanel().keyField();
+    EXPECT_EQ(field.getTitle(), "Key filter");
+    EXPECT_EQ(field.getText(), "Any key");
+    EXPECT_TRUE(field.getWantsKeyboardFocus());
+    EXPECT_FALSE(field.getTooltip().isEmpty());
+    auto* picker = f.open();
+    ASSERT_NE(picker, nullptr) << "Return opens the picker";
+    juce::StringArray names;
+    for (const auto& key : picker->visibleKeys())
+        names.add(key.name);
+    EXPECT_EQ(names, juce::StringArray({"Major", "Natural Minor"}));
+    EXPECT_EQ(picker->visibleGroupTitles(), std::vector<juce::String>{"Common"});
+}
+
+TEST(SoundKeyFilterPickerTest, APickFiltersByTheExactKeyAndAnyKeyClearsIt) {
+    KeyFilterFixture f;
+    auto* picker = f.open();
+    ASSERT_NE(picker, nullptr);
+    picker->setQuery("a min");
+    picker->pickHighlighted();
+    EXPECT_EQ(f.view->getFilters().pickedKey(), "A minor");
+    EXPECT_EQ(f.view->getFilterPanel().keyField().getText(), "A Natural Minor");
+    EXPECT_EQ(f.view->getFilters().chips().front().text, "A Natural Minor");
+    EXPECT_EQ(f.soundRows(), 1);
+
+    picker = f.open();
+    picker->setQuery("c maj"); // the relative major: no relative matching
+    picker->pickHighlighted();
+    EXPECT_EQ(f.view->getFilters().pickedKey(), "C major");
+    EXPECT_EQ(f.soundRows(), 0);
+
+    picker = f.open();
+    picker->clickNoKey();
+    EXPECT_TRUE(f.view->getFilters().pickedKey().isEmpty());
+    EXPECT_EQ(f.view->getFilterPanel().keyField().getText(), "Any key");
 }

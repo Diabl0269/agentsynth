@@ -193,6 +193,8 @@ void SoundBrowserComponent::setFiltersOpen(bool open, bool animate) {
     if (open == filtersOpen_)
         return;
     filtersOpen_ = open;
+    if (!open)
+        filterPanel_.closeKeyPicker();
     if (open) {
         refreshPlaces();
         filterPanel_.syncFromModel();

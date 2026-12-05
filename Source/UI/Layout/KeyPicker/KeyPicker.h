@@ -31,13 +31,16 @@ class KeyPicker
     , private juce::Timer {
 public:
     struct Options {
-        std::optional<MusicalScale> current;     // the key shown ticked; nullopt = no key
-        bool showFollowRow = false;              // a "Follow song key" row at the top
-        bool following = false;                  // that row is on (ticked) instead of a key
-        juce::String followDetail;               // muted text at the right of the follow row
-        bool showNoKey = true;                   // the "No key" button
-        std::vector<UserScale> userScales;       // a "Your scales" group at the end, each at the picker's root
-        juce::String what = "Song key";          // accessible title prefix
+        std::optional<MusicalScale> current; // the key shown ticked; nullopt = no key
+        bool showFollowRow = false;          // a "Follow song key" row at the top
+        bool following = false;              // that row is on (ticked) instead of a key
+        juce::String followDetail;           // muted text at the right of the follow row
+        bool showNoKey = true;               // the "No key" button
+        std::vector<UserScale> userScales;   // a "Your scales" group at the end, each at the picker's root
+        juce::String what = "Song key";      // accessible title prefix
+        juce::StringArray onlyScales;        // preset names offered (empty = every key scale)
+        juce::String noKeyText = "No key";   // the "No key" button's words and tooltip
+        juce::String noKeyTooltip = "Turn the song key off";
         bool showPreviewSound = false;           // a "Preview sound" combo above the buttons
         std::vector<juce::String> previewTracks; // its choices after "Default sound", one per instrument track
         int previewSelected = 0;                 // 0 = Default sound, n = previewTracks[n - 1]
@@ -144,7 +147,8 @@ private:
     std::vector<KeyPickerRow*> visibleItemRows() const;
     void timerCallback() override;
     void endAudition();
-    static int preferredHeight(bool followRow, bool previewRow, bool fitRow);
+    static int preferredHeight(bool followRow, bool previewRow, bool fitRow, int listHeight);
+    int listHeightForRows() const;
 
     Options options_;
     int root_ = 0;
