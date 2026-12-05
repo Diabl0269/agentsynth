@@ -158,13 +158,16 @@ open in the piano roll, and by the Settings toggle below.
   component) that exists only while the hint shows. A make-room move of a group with unselected blocks between its
   members adds ", the section between comes too" (or ", the N sections between come too"). The words are true for
   earlier and later drops and for groups. The pill is sized by the longest phrase the drag can show, so the Shift
-  cross-fade never resizes it. Hidden when the pointer is above the strip or after Esc. Its opacity follows the lift;
+  cross-fade never resizes it. A notch (5 px tall) on the
+  pill's strip-facing edge (flipped when the pill is above) points at the drop line's x (`dropHintShape`, one path with
+  the pill, so it moves and fades with it). Near a strip end the pill stays inside the strip: the corner beside the line
+  squares off as far as the notch needs and the notch's base is cut at the pill's side, so the tip stays exact. Hidden when the pointer is above the strip or after Esc. Its opacity follows the lift;
   when Shift flips the mode the old words fade into the new over 120 ms (`SectionStripMotion::startHintSwap`). While a
   block is carried, the original keeps no selection outline or focus ring (its ghost wears them), so Shift's cover
   mode, which leaves the dimmed original in place, shows no stray box there. Test seam `getDropHintTextForTest`;
   guards `TimelineSectionStripDropHintTest.TheWordsNeverIntersectASectionTheGhostOrTheDropLine` and
   `SectionDropHintLook.*` (every line position and window edge; contrast against the strip, the lane and every grey
-  section in all four themes).
+  section in all four themes; the notch's tip on the line within 0.5 px for every drag kind, both strip ends included).
 - **After a delete:** the section after the deleted one (else the one before it) is selected and carries the focus
   ring, so the keys keep working from where they were (`SectionDeleteSurvivor`); a delete of several picks one
   survivor, and only when the strip is empty does the whole-strip ring show. Undo restores the old selection.
