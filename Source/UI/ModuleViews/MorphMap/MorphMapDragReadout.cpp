@@ -1,35 +1,85 @@
-// MorphMapDragReadout.cpp -- the value readout of a press on the morph map: "Morph X 0.42" while a slider is held or
-// stepped, "Morph X 0.40, Morph Y 0.62" for the cursor and "<shape> X 0.30, Y 0.25" for a dot. It is the shared drag
-// readout (UI/Layout/PointerChip/DragReadout.h) painted on the map, and it holds the app's hover
-// tips off while it is up so one gesture never shows two readouts (docs/layout/animation.md#tooltips).
+// MorphMapDragReadout.cpp -- the value readout of a press on the morph map: "0.42" while a slider is held or stepped,
+// "X: 0.40, Y: 0.62" for the cursor and a dot. It is the shared drag readout (UI/Layout/PointerChip) placed beside the
+// map, never over it, and it holds the app's hover tips off while it is up so one gesture never shows two readouts
+// (docs/layout/animation.md#tooltips).
 #include "MorphMap.h"
 #include "TestMode/TestModeStateSource.h"
-#include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/PointerChip/DragReadout.h"
+#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <array>
 #include <cmath>
 
 namespace synth::ui {
 
 namespace {
 constexpr int kKeyStepHoldMs = 1200; // a key step has no release, so the readout lingers this long
-constexpr float kBoxGap = 8.0f;
+constexpr int kBoxGap = 8;           // between the map and the box
+
+enum class Side { Left, Right, Above, Below };
+
+/** How many of nine points of `box` (in `top`'s coordinates) land on another control: anything hit that is neither
+    `map` nor one of the surfaces it sits on. The readout itself takes no clicks, so it never counts. */
+int controlsUnder(juce::Component& top, const juce::Component& map, juce::Rectangle<int> box) {
+    int hits = 0;
+    for (const int x : {box.getX(), box.getCentreX(), box.getRight() - 1})
+        for (const int y : {box.getY(), box.getCentreY(), box.getBottom() - 1}) {
+            const auto* hit = top.getComponentAt(x, y);
+            if (hit != nullptr && hit != &map && !hit->isParentOf(&map))
+                ++hits;
+        }
+    return hits;
+}
+
+/** The first side of `map` (in `order`) with room for a box of `size` inside the window `top`, level with `level` along
+    that side, over no other control; failing that, the side that covers the map least, then the fewest controls.
+    `spot` is the side taken. */
+PointerChipPlacement placeBesideMap(juce::Component& top, const juce::Component& mapComponent, juce::Point<int> size,
+                                    juce::Point<int> level, const std::array<Side, 4>& order) {
+    const auto map = top.getLocalArea(&mapComponent, mapComponent.getLocalBounds());
+    const auto area = top.getLocalBounds();
+    const int w = size.x, h = size.y;
+    PointerChipPlacement best;
+    long long bestCovered = -1;
+    for (const auto side : order) {
+        juce::Rectangle<int> box(level.x - w / 2, level.y - h / 2, w, h);
+        if (side == Side::Left)
+            box.setX(map.getX() - kBoxGap - w);
+        else if (side == Side::Right)
+            box.setX(map.getRight() + kBoxGap);
+        else if (side == Side::Above)
+            box.setY(map.getY() - kBoxGap - h);
+        else
+            box.setY(map.getBottom() + kBoxGap);
+        const auto held = box.constrainedWithin(area);
+        const auto over = held.getIntersection(map);
+        // The map outweighs everything: one covered pixel of it is worse than any number of controls.
+        const long long covered =
+            (long long)over.getWidth() * (long long)over.getHeight() * 10 + controlsUnder(top, mapComponent, held);
+        if (bestCovered < 0 || covered < bestCovered) {
+            best = {held, (int)side};
+            bestCovered = covered;
+        }
+        if (covered == 0)
+            break;
+    }
+    return best;
+}
 } // namespace
 
 juce::String MorphMap::readoutTextFor() const {
     const auto number = [](float v) { return juce::String(v, 2); }; // the XY pad's formatting
     switch (readoutFor_) {
     case ReadoutFor::StripX:
-        return "Morph X " + number(cursor_.x);
+        return number(cursor_.x);
     case ReadoutFor::StripY:
-        return "Morph Y " + number(cursor_.y);
+        return number(cursor_.y);
     case ReadoutFor::Cursor:
-        return "Morph X " + number(cursor_.x) + ", Morph Y " + number(cursor_.y);
+        return "X: " + number(cursor_.x) + ", Y: " + number(cursor_.y);
     case ReadoutFor::Dot:
         if (readoutDot_ >= 0 && readoutDot_ < (int)dots_.size()) {
             const auto& dot = dots_[(size_t)readoutDot_];
-            const auto name = dot.name.isEmpty() ? "Shape " + juce::String(readoutDot_ + 1) : dot.name;
-            return name + " X " + number(dot.x) + ", Y " + number(dot.y);
+            return "X: " + number(dot.x) + ", Y: " + number(dot.y);
         }
         return {};
     case ReadoutFor::None:
@@ -38,44 +88,45 @@ juce::String MorphMap::readoutTextFor() const {
     return {};
 }
 
-/** Beside what is being moved, inside the map: above the slider's thumb for X, right of it for Y, above a dot or the
-    cursor (below it when there is no room above). */
-juce::Rectangle<float> MorphMap::readoutBox() const {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto size = drag_readout::boxSize(theme, readoutText_);
-    const float w = (float)size.x;
-    const float h = (float)size.y;
-    const auto bounds = getLocalBounds().toFloat().reduced(1.0f);
-    juce::Rectangle<float> box(w, h);
-    switch (readoutFor_) {
-    case ReadoutFor::StripX: {
+/** Below the map under the X slider's thumb, left of it level with the Y slider's, right of it level with a dot or the
+    cursor; the opposite side, then the others, when the window has no room there. */
+void MorphMap::placeReadout() {
+    juce::Component* top = getTopLevelComponent();
+    juce::Point<float> level;
+    std::array<Side, 4> order{Side::Right, Side::Left, Side::Below, Side::Above};
+    if (readoutFor_ == ReadoutFor::StripX) {
         const auto strip = getStripBounds(Axis::X);
-        box.setCentre(strip.getX() + strip.getWidth() * getDrawnCursor().x, strip.getY() - kBoxGap - h * 0.5f);
-        break;
-    }
-    case ReadoutFor::StripY: {
+        level = {strip.getX() + strip.getWidth() * getDrawnCursor().x, strip.getCentreY()};
+        order = {Side::Below, Side::Above, Side::Right, Side::Left};
+    } else if (readoutFor_ == ReadoutFor::StripY) {
         const auto strip = getStripBounds(Axis::Y);
-        box.setPosition(strip.getRight() + kBoxGap, strip.getY() + strip.getHeight() * getDrawnCursor().y - h * 0.5f);
-        break;
+        level = {strip.getCentreX(), strip.getY() + strip.getHeight() * getDrawnCursor().y};
+        order = {Side::Left, Side::Right, Side::Below, Side::Above};
+    } else {
+        level = readoutFor_ == ReadoutFor::Cursor ? getCursorCentre() : getDotCentre(readoutDot_);
     }
-    default: {
-        const auto at = readoutFor_ == ReadoutFor::Cursor ? getCursorCentre() : getDotCentre(readoutDot_);
-        const float above = at.y - kDotRadius - kBoxGap - h;
-        box.setPosition(at.x - w * 0.5f, above >= bounds.getY() ? above : at.y + kDotRadius + kBoxGap);
-        break;
-    }
-    }
-    return box.constrainedWithin(bounds);
+    const auto size = drag_readout::boxSize(synth::theme::themeOf(*this), readoutText_);
+    readoutChip_->showAt(readoutText_,
+                         placeBesideMap(*top, *this, size, top->getLocalPoint(this, level).roundToInt(), order));
 }
 
-void MorphMap::paintDragReadout(juce::Graphics& g) const {
-    const float alpha = readoutFade_.alpha();
-    if (alpha <= 0.0f || readoutText_.isEmpty())
-        return;
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto box = readoutBox();
-    drag_readout::paint(g, theme, box, readoutText_, alpha);
+juce::Rectangle<float> MorphMap::getDragReadoutBounds() const {
+    const auto* chip = readoutChip_->getComponent();
+    if (chip == nullptr || chip->getParentComponent() == nullptr)
+        return {};
+    return getLocalArea(chip->getParentComponent(), chip->getBounds()).toFloat();
 }
+
+juce::String MorphMap::getDragReadoutText() const { return readoutChip_->getText(); }
+float MorphMap::getDragReadoutAlpha() const noexcept { return readoutChip_->getAlpha(); }
+void MorphMap::stepReadoutForTest(double ms) { readoutChip_->stepFadeForTest(ms); }
+
+void MorphMap::visibilityChanged() {
+    if (!isVisible())
+        hideReadout();
+}
+
+void MorphMap::parentHierarchyChanged() { hideReadout(); }
 
 /** Shows what is being set (or re-texts the readout already up): the first call fades it in and takes one count of the
     app's hover-tip block, which `hideReadout` and the destructor give back. */
@@ -90,10 +141,9 @@ void MorphMap::showReadout(ReadoutFor what, int dot) {
     }
     if (!readoutShown_) {
         readoutShown_ = true;
-        AppTooltipWindow::blockHoverTips(true);
-        drag_readout::fadeTo(readoutFade_, true);
+        readoutChip_->beginDrag();
     }
-    repaint();
+    placeReadout();
 }
 
 void MorphMap::hideReadout() {
@@ -101,8 +151,7 @@ void MorphMap::hideReadout() {
     if (!readoutShown_)
         return;
     readoutShown_ = false;
-    AppTooltipWindow::blockHoverTips(false);
-    drag_readout::fadeTo(readoutFade_, false);
+    readoutChip_->endDrag();
 }
 
 /** After a key step: there is no release to end it, so it fades out a moment after the last step. */
@@ -120,7 +169,7 @@ void MorphMap::refreshReadoutText() {
     if (!readoutShown_)
         return;
     readoutText_ = readoutTextFor();
-    repaint();
+    placeReadout();
 }
 
 namespace {
@@ -138,6 +187,8 @@ public:
     void addTestModeState(juce::DynamicObject& into) const override {
         into.setProperty("dragReadout", map_.getDragReadoutText());
         into.setProperty("dragReadoutAlpha", map_.getDragReadoutAlpha());
+        const auto box = map_.getDragReadoutBounds();
+        into.setProperty("dragReadoutOverMap", box.intersects(map_.getLocalBounds().toFloat()));
     }
 
 private:
@@ -146,6 +197,7 @@ private:
 } // namespace
 
 void MorphMap::addReadoutStateProbe() {
+    readoutChip_ = std::make_unique<PointerChip>(*this, "morphReadoutChip");
     readoutStateProbe_ = std::make_unique<ReadoutStateProbe>(*this);
     addChildComponent(*readoutStateProbe_);
     readoutStateProbe_->setVisible(true);
