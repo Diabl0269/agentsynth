@@ -515,7 +515,7 @@ TEST(EQShortcuts, EveryTooltipThatNamesAKeyReadsTheLiveBindingAfterARebind) {
     EXPECT_EQ(window.getSoloButton().getTooltip(), "Solo the selected band (s)");
     EXPECT_TRUE(window.getTypePill().getTooltip().contains("(t)"));
     EXPECT_TRUE(window.getStrip().getAddChip()->getTooltip().contains("(+)"));
-    EXPECT_TRUE(window.getCurve().getTooltip().contains("pick a band"));
+    EXPECT_TRUE(window.getCurve().getTooltip().contains("pick"));
     EXPECT_TRUE(window.getHintForTest().getTooltip().contains("s solos"));
 
     shortcuts.setBinding("eqSolo", key('h', kAlt));

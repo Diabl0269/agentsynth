@@ -97,9 +97,9 @@ bool EQCurveComponent::matchesStepAction(const juce::KeyPress& key, const char* 
     return fine;
 }
 
-// The name and the two keys that matter most; the rest of the keys (the rebindable EQ actions in Settings, EQ) and the
-// mouse gestures are in the module help (docs/modules/fx-modules.md, "Parametric EQ curve keys"), not in a hover tip
-// that covers the plot.
+// The name, the keys to pick and move a band and the fine move chord; the rest of the keys (the rebindable EQ actions
+// in Settings, EQ) and the mouse gestures are in the module help (docs/modules/fx-modules.md, "Parametric EQ curve
+// keys"), not in a hover tip that covers the plot.
 juce::String EQCurveComponent::getTooltip() {
     juce::StringArray parts;
     const auto add = [&](const char* a, const char* b, const char* what) {
@@ -107,9 +107,10 @@ juce::String EQCurveComponent::getTooltip() {
         if (first.isNotEmpty() && second.isNotEmpty())
             parts.add(first + " / " + second + " " + what);
     };
-    add("eqSelectPrev", "eqSelectNext", "pick a band");
-    add("eqMoveLeft", "eqMoveRight", "its frequency");
-    return parts.isEmpty() ? juce::String("EQ curve") : "EQ curve: " + parts.joinIntoString(", ");
+    add("eqSelectPrev", "eqSelectNext", "pick");
+    add("eqMoveLeft", "eqMoveRight", "move");
+    parts.add(synth::ui::fineChordLabel() + " finely"); // fixed, not an action: shown whatever is rebound
+    return "EQ curve: " + parts.joinIntoString(", ");
 }
 
 // The order the chips show, so the keys walk what the eye sees (the slot number is only an identity).

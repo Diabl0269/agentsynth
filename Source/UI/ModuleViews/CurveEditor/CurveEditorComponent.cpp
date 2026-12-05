@@ -2,6 +2,7 @@
 
 #include "CurveEditorStateProbe.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
@@ -21,9 +22,10 @@ CurveEditorComponent::CurveEditorComponent() {
         "moves the selection and stops at a neighbour, Alt and Shift with Left or Right moves one point past it, "
         "Control Shift with an arrow moves it finely, Up and Down change its level, Control "
         "T inserts a point after the current one, Delete removes it.");
-    // The tip is the name and the keys to start with; the full list is the description above and the module help
-    // (docs/modules/modulation.md "Curve editor keys"). A long how-to hid the whole editor on a recording.
-    setTooltip("Curve editor: Left/Right pick a point, Alt+arrows move it, double-click adds or removes");
+    // The tip is the name, the mouse add and the two move chords; the full list is the description above and the module
+    // help (docs/modules/modulation.md "Curve editor keys"). A long how-to hid the whole editor on a recording.
+    setTooltip("Curve editor: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
+               ": finely)");
     keyHold_.speedFactor = [this](KeyAxis) { return keyDragSpeedFactor(); };
     keyHold_.onFrame = [this] { applyKeyDrag(false); };
     keyHold_.onEnd = [this] { endKeyDrag(); };

@@ -1,0 +1,33 @@
+# Every point editor's hover tip shows the fine move chord. The expected text is the Mac spelling.
+#
+# What a user does: rests the pointer on an automation lane, an ADSR card's envelope curve, a Parametric EQ card's curve; each tip names Ctrl+Shift+arrows
+# (the shape window: shape-window-tooltip-fine-chord.yaml).
+# Proof marks: 1 lane-tip, 2 envelope-curve-tip, 3 eq-curve-tip.
+record: true
+pop_check: {off: "no edit is made: the proof is each tip's text"}
+save_project: fro2303-tooltips
+steps:
+  - openProject: {path: "${FIXTURES}/lane-two-points.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 600}
+  - hover: {id: automationLaneEditor, x: 200, y: 20}
+  - wait: {settleMs: 800}
+  - hover: {id: automationLaneEditor, x: 204, y: 22}
+  - expect: {id: tooltipWindow, contains: {tipText: "⌃ + ⇧ + arrows"}, within_ms: 4000}
+  - mark: {check: 1, name: lane-tip}
+  - openProject: {path: "${FIXTURES}/adsr-lane-card.agsproj"}
+  - wait: {settleMs: 600}
+  - hover: {id: "card:ADSR > Envelope curve", x: 150, y: 70}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:ADSR > Envelope curve", x: 154, y: 72}
+  - expect: {id: tooltipWindow, contains: {tipText: "⌃ + ⇧ + arrows"}, within_ms: 4000}
+  - mark: {check: 2, name: envelope-curve-tip}
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 600}
+  - hover: {id: eqCardCurve, x: 150, y: 70}
+  - wait: {settleMs: 800}
+  - hover: {id: eqCardCurve, x: 154, y: 72}
+  - expect: {id: tooltipWindow, contains: {tipText: "⌃ + ⇧ + arrows finely"}, within_ms: 4000}
+  - mark: {check: 3, name: eq-curve-tip}
