@@ -6,6 +6,7 @@
 #include "MorphPlot.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
+#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderFramePump.h"
 #include <algorithm>
@@ -41,11 +42,6 @@ MorphMap::MorphMap() {
         addAndMakeVisible(*stripStops_[a]);
     }
     refreshStopNames();
-    readoutFade_.onFrame = [this] {
-        if (!readoutShown_ && readoutFade_.alpha() <= 0.0f)
-            readoutText_.clear();
-        repaint();
-    };
     // An undo or redo glide moves the drawn dots: their keyboard stops (and focus rings) ride with them every frame.
     moveTween_.onDirty = [this](juce::Rectangle<int>) {
         layoutStops();
