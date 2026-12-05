@@ -115,6 +115,7 @@ PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     setTitle("Piano roll");
     setInterceptsMouseClicks(true, false);
     setWantsKeyboardFocus(true);
+    initClipLoop();
     initHeaderChips();
     setOpaque(true); // paint() starts with an opaque g.fillAll(bg0), so the parent need not repaint behind us
     // No scale context yet, so this just fills visiblePitches_ with every pitch — see the class
@@ -185,6 +186,7 @@ PianoRollComponent::~PianoRollComponent() {
 // ---- Entry/exit ----
 
 void PianoRollComponent::openClip(synth::ClipId id) {
+    clipLoop_->stop(); // a loop belongs to the clip it was started on
     wheel_.stop();
     tabWalk_->reset();
     clearVelocityPreview(); // a strip gesture on the OLD clip commits nothing
@@ -264,6 +266,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
 }
 
 void PianoRollComponent::closeRoll() {
+    clipLoop_->stop(); // a loop belongs to the clip it was started on
     wheel_.stop();
     // BEFORE clipId_ is cleared, exactly like openClip's ordering — and load-bearing, not just
     // symmetry: stopAudition() calls out to the owner, and the owner resolves which track to send the
@@ -310,6 +313,7 @@ void PianoRollComponent::requestClose() {
 }
 
 void PianoRollComponent::refreshFromDoc() {
+    clipLoop_->clipMayHaveMoved();
     if (!clipId_.isValid())
         return;
     const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;

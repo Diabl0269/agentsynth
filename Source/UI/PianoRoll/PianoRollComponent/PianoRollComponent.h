@@ -4,6 +4,7 @@
 #include "PianoRollTypes.h"
 #include "Timeline/ClipKey.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
@@ -27,7 +28,6 @@
 
 class AppUndoManager;  // Forward declaration (Source/AppUndoManager.h)
 class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutManager.h)
-
 namespace synth {
 class TransportService; // Forward declaration (Source/Transport/TransportService.h)
 }
@@ -49,8 +49,7 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // PianoRollComponent.cpp for the full coordinate-system contract every unit in this directory
 // shares. Notes are clip-relative in the doc (MidiNote::startBeat); every doc read/write here
 // converts to absolute beats via clip->startBeat and back.
-//
-// See docs/timeline/piano-roll.md#select-tool-gestures for the gesture table.
+// Gesture table: docs/timeline/piano-roll.md#select-tool-gestures.
 namespace synth::ui {
 
 class PianoRollVelocityLane; // UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
@@ -64,9 +63,9 @@ class PianoRollComponent
     : public juce::Component
     , public juce::TooltipClient
     , public TimelinePlayheadOverlay::LocalPlayheadClient
-    , private juce::Timer {
+    , private juce::Timer
+    , public ClipLoopHooks {
 public:
-    // Piano-roll-only constants; not shared with Theme::Metrics.
     static constexpr int kKeysColumnWidth = 44;
     // The scale-assist panel's fixed width when open, carved from the LEFT of the keys column —
     // see leftGutterWidth() and PianoRollComponent.cpp's coordinate-system contract.
@@ -369,6 +368,8 @@ public:
     // While open, the panel overlay hands the drawn beat here instead of drawing inside this rect
     // — see PianoRollPainting.cpp (setPlayheadBeat) for the full contract.
     bool isLocalPlayheadActive() const override { return isOpen(); }
+    /** Play clip: the button and the running loop; the hooks to wire are ClipLoopHooks. */
+    ClipLoopPreview& getClipLoop() noexcept { return *clipLoop_; }
     void setPlayheadBeat(double absoluteBeat) override;
 
     double getPlayheadBeat() const noexcept;
@@ -438,7 +439,6 @@ public:
     bool isResizeUnquantizedForTest() const noexcept;
     double getLastExtendPromptLengthForTest() const noexcept;
     synth::ClipId getLastExtendPromptClipForTest() const noexcept;
-
     // Header chips, in screen order. Scale, ScaleFilter and Velocity paint lit when on.
     enum class HeaderButtonId {
         None,
@@ -660,6 +660,7 @@ private:
 
     // ---- Velocity strip plumbing ---- see PianoRollVelocity.cpp.
     void initVelocityControls();
+    void initClipLoop();                       // PianoRollClipPreview.cpp
     int velocityLaneHeightPx() const noexcept; // the animated band the grid gives up
     int velocityLaneFullHeightPx() const noexcept;
     void setVelocityLaneHeight(int height);
@@ -848,7 +849,7 @@ private:
     // dependent on the doc still holding the note.
     int auditionVelocity_ = 100;
 
-    // ---- Velocity-scrub preview (one or many notes, one shared delta) ----
+    // Velocity-scrub preview (one or many notes, one shared delta).
     int previewDeltaVelocity_ = 0;
 
     // ---- Draw-tool preview (a note that does not exist in the doc yet) ----
@@ -928,8 +929,7 @@ private:
     synth::ui::WheelScrollRouter wheel_;
     void scrollByWheel(int axis, double amount, bool eased);
     void applyWheelScroll(int axis, double amount);
-    // Within the house 160-220 ms spec (docs/layout/animation.md), matching MainComponent's own
-    // kPanelSlideMs (~190 ms) feel for the app's other show/hide sidebars.
+    // Within the house 160-220 ms spec (docs/layout/animation.md), like MainComponent's kPanelSlideMs.
     static constexpr double kScalePanelAnimMs = 200.0;
 
     // The edge scroll's clock and the drag's edge intent; each tick runs autoScrollTick(), the seam a test overrides.
@@ -944,8 +944,7 @@ private:
     // per-frame work the repaint invariant exists to prevent.
     std::array<juce::MouseCursor, kAllEditTools.size()> toolCursors_;
     bool toolCursorsBuilt_ = false;
-    // Select-tool only: whether the resize-zone cursor is the one currently installed, so a hover
-    // that stays inside (or outside) the zone does no work at all.
+    // Select-tool only: the resize-zone cursor is installed, so a hover inside the zone does no work.
     bool showingResizeCursor_ = false;
 
     // ---- Split-tool hover preview (the cut line drawn on the hovered note) ----
@@ -953,13 +952,13 @@ private:
     double splitPreviewBeat_ = 0.0; // clip-relative
     bool hasSplitPreview_ = false;
 
-    // ---- Note clipboard: a MEMBER, so a copy survives switching clips (see copySelectedNotes) ----
+    // Note clipboard: a MEMBER, so a copy survives switching clips (see copySelectedNotes).
     std::vector<ClipboardNote> noteClipboard_;
 
     juce::Rectangle<int> backButtonBounds_;
     juce::Rectangle<int> viewSwitchSlot_; // empty until the panel hands it over
     bool drumKitTrack_ = false;
-    // Quantise note STARTS to the grid (a drawn "blocks aligned on gridlines" glyph). An action.
+    // Quantise note STARTS to the grid ("blocks on gridlines" glyph). An action.
     juce::Rectangle<int> quantiseButtonBounds_;
     // Quantise note LENGTHS to the grid (a drawn trailing-edge glyph). An action; Alt+Q's visible twin.
     juce::Rectangle<int> quantiseLengthButtonBounds_;
@@ -978,6 +977,7 @@ private:
     // The strip gesture's live values, read by effectiveGeometryFor; empty outside a gesture.
     std::map<synth::NoteId, int> velocityPreview_;
     juce::TextEditor velocityBox_;
+    std::unique_ptr<ClipLoopPreview> clipLoop_; // Play clip (PianoRollClipPreview.cpp)
     juce::Rectangle<int> velocityChipBounds_;
     juce::Rectangle<int> humanizeChipBounds_;
     juce::Rectangle<int> velocityGroupBounds_, velocityCaptionBounds_;

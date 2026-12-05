@@ -56,11 +56,7 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
             requestClose();
             return true;
         }
-        if (matchesAction(key, "drumMachinePlayClip", juce::KeyPress(juce::KeyPress::spaceKey, shift, 0))) {
-            toggleClipPreview();
-            return true;
-        }
-        return false;
+        return clipLoop_.handleKey(key);
     }
 
     // The length actions carry Alt, so they go before the "any modifier" bail below.
@@ -73,10 +69,8 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
         announceFocus();
         return true;
     }
-    if (matchesAction(key, "drumMachinePlayClip", juce::KeyPress(juce::KeyPress::spaceKey, shift, 0))) {
-        toggleClipPreview();
+    if (clipLoop_.handleKey(key))
         return true;
-    }
     if (matchesAction(key, "drumMachineToggleHit", juce::KeyPress(juce::KeyPress::returnKey, none, 0))) {
         if (pitch >= 0)
             toggleHit(pitch, focus_.step, false);

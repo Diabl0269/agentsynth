@@ -74,8 +74,8 @@ void DrumMachineComponent::focusLost(FocusChangeType) {
 void DrumMachineComponent::setupTabWalk() {
     tabWalk_->setShortcuts([this] { return shortcuts_; });
     tabWalk_->setStops([this] {
-        return std::vector<juce::Component*>{&backButton_, &viewSwitch_, &playClipButton_, &showAllButton_,
-                                             &stepsCombo_, &swingField_, &humaniseField_,  &ideasButton_};
+        return std::vector<juce::Component*>{&backButton_, &viewSwitch_, &clipLoop_.button(), &showAllButton_,
+                                             &stepsCombo_, &swingField_, &humaniseField_,     &ideasButton_};
     });
 }
 

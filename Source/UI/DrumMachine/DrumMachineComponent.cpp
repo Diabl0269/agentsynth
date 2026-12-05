@@ -88,11 +88,14 @@ DrumMachineComponent::DrumMachineComponent()
             setStepsPerBar(kStepChoices[id - 1]);
     };
 
-    addAndMakeVisible(playClipButton_);
-    playClipButton_.setComponentID("drumPlayClip");
-    playClipButton_.setClickingTogglesState(false);
-    playClipButton_.onClick = [this] { toggleClipPreview(); };
-    refreshPlayClipTexts();
+    clipLoop_.clipRange = [this](double& start, double& end) {
+        const auto* c = clip();
+        if (c == nullptr)
+            return false;
+        start = c->startBeat;
+        end = c->startBeat + c->lengthBeats;
+        return true;
+    };
 
     addAndMakeVisible(showAllButton_);
     showAllButton_.setComponentID("drumShowAll");
@@ -238,9 +241,7 @@ void DrumMachineComponent::refreshFromDoc() {
         requestClose();
         return;
     }
-    if (previewing_ && (c->startBeat != previewStart_ || c->startBeat + c->lengthBeats != previewEnd_)) {
-        startClipPreview(); // the clip moved or was resized: loop its new range
-    }
+    clipLoop_.clipMayHaveMoved();
     syncLanes(true);
     const bool restored =
         undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());

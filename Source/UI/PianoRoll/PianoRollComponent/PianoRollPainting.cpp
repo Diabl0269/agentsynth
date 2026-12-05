@@ -237,15 +237,8 @@ void PianoRollComponent::paintPlayhead(juce::Graphics& g) {
     if (!hasPlayheadX_)
         return; // nothing has told us where the transport is yet
 
-    const auto grid = gridRegion();
-    const int x = getPlayheadLineX();
-    if (grid.isEmpty() || x < grid.getX() || x > grid.getRight())
-        return;
-
-    const auto accent = synth::theme::themeOf(*this).colors.accent;
-
-    g.setColour(accent);
-    g.fillRect((float)x - kPlayheadLineWidth * 0.5f, (float)grid.getY(), kPlayheadLineWidth, (float)grid.getHeight());
+    clipLoop_->paintPlayhead(g, gridRegion(), kPlayheadLineWidth, synth::theme::themeOf(*this).colors.accent,
+                             getPlayheadLineX(), [this](double beat) { return beatToX(beat); });
 }
 
 void PianoRollComponent::paintKeysColumn(juce::Graphics& g) {
@@ -687,6 +680,7 @@ void PianoRollComponent::updateHeaderButtonHover(juce::Point<int> pos) {
 }
 
 void PianoRollComponent::setPlayheadBeat(double absoluteBeat) {
+    clipLoop_->follow(absoluteBeat);
     if (!std::isfinite(absoluteBeat))
         return;
     playheadBeat_ = absoluteBeat;
@@ -765,7 +759,8 @@ void PianoRollComponent::resized() {
     // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
     // Clips, before any control is clipped.
     constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 4 + 50 + 2 + 24; // the carve below
-    const int rest = 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
+    constexpr int kPlayClipWidth = 72;                                             // the drum toolbar's Play clip slot
+    const int rest = kPlayClipWidth + 4 + 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
     juce::Rectangle<int> viewSwitchBounds;
     if (drumKitTrack_ && !viewSwitchSlot_.isEmpty()) {
         const int x = std::min(viewSwitchSlot_.getX(), header.getRight() - viewSwitchSlot_.getWidth() - rest);
@@ -776,6 +771,8 @@ void PianoRollComponent::resized() {
         header.removeFromLeft(juce::jlimit(0, 124, header.getWidth() - rest));
     }
     viewSwitch_->setBounds(viewSwitchBounds);
+    clipLoop_->button().setBounds(header.removeFromLeft(kPlayClipWidth).reduced(0, 2));
+    header.removeFromLeft(4);
     // Six chips. The GAPS carry meaning: 4 px separates groups, 2 px separates members of one
     // group, so "the three quantise verbs" (position, length, pitch — the order the feature was
     // designed in) read as one cluster and "scale + its row filter" as another. Every glyph chip is

@@ -161,6 +161,7 @@ void PianoRollComponent::initHeaderChips() {
         for (auto& chip : headerChips_)
             stops.push_back(chip.get());
         stops.push_back(viewSwitch_.get()); // hidden, so no stop, off a Drum Kit track
+        stops.push_back(&clipLoop_->button());
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
         stops.push_back(velocityLane_.get());

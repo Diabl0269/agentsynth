@@ -59,6 +59,10 @@ track plays that kit; it opens the timeline tab and the first track playing the 
 loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space stays the song's play key from every control of the grid; the rebindable
 `drumMachinePlayClip` action, Drum Machine category). Edits are heard on the next pass of the loop.
 
+The [piano roll](piano-roll.md#play-clip) has the same control (`Source/UI/Layout/ClipLoopPreview`); a new clip editor
+uses it too: it derives from `ClipLoopHooks`, and `TimelinePanelComponent::wireClipPreview` wires it. The playhead line
+cross-fades between the song's position and the loop's when the loop starts and stops.
+
 It stops on its own when the transport plays, the grid closes or switches to the piano roll, the clip is deleted, or
 the project changes. A change to the clip's start or length restarts the loop on the new range.
 

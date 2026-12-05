@@ -10,6 +10,7 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/ClipEditorHeader.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
@@ -51,7 +52,8 @@ class DrumMachineComponent
     : public juce::Component
     , public juce::SettableTooltipClient
     , public TimelinePlayheadOverlay::LocalPlayheadClient
-    , public KeyboardContextMenuProvider {
+    , public KeyboardContextMenuProvider
+    , public ClipLoopHooks {
 public:
     static constexpr int kToolbarHeight = 20;
     static constexpr int kLabelColumnWidth = 132;
@@ -98,7 +100,7 @@ public:
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
         shortcuts_ = manager;
-        refreshPlayClipTexts();
+        clipLoop_.setShortcutManager(manager);
     }
     void setScrollInverted(bool inverted) noexcept { scrollInverted_ = inverted; }
     void setZoomScrollInverted(bool inverted) noexcept { zoomScrollInverted_ = inverted; }
@@ -125,19 +127,12 @@ public:
     /** A preview note on (`on` true) then off for the same pitch; the owner routes it to the track. */
     std::function<void(int pitch, float velocity01, bool on)> onAuditionNote;
 
-    // ---- Play clip: loops the open clip, even with the song stopped ----
-    /** Asks the owner to loop [startBeat, endBeat) (absolute beats) on the clip's track; false when nothing can. */
-    std::function<bool(double startBeat, double endBeat)> onStartClipPreview;
-    std::function<void()> onStopClipPreview;
-    /** The loop's current absolute beat, NaN once it has ended. */
-    std::function<double()> clipPreviewBeat;
-    /** The loop started or stopped; the owner keeps the playhead's frames running while it plays. */
-    std::function<void(bool playing)> onClipPreviewChanged;
-    bool isClipPreviewing() const noexcept { return previewing_; }
-    void startClipPreview();
-    /** Stops the loop; every way the grid stops showing its clip ends it too. */
-    void stopClipPreview();
-    juce::Button& getPlayClipButton() noexcept { return playClipButton_; }
+    // ---- Play clip: loops the open clip, even with the song stopped (the hooks are ClipLoopHooks) ----
+    ClipLoopPreview& getClipLoop() noexcept { return clipLoop_; }
+    bool isClipPreviewing() const noexcept { return clipLoop_.isPlaying(); }
+    void startClipPreview() { clipLoop_.start(); }
+    void stopClipPreview() { clipLoop_.stop(); }
+    juce::Button& getPlayClipButton() noexcept { return clipLoop_.button(); }
 
     // ---- Geometry: the grid's own horizontal mapping ----
     /** Pixels the ruler band keeps blank below the toolbar for the panel's ruler. */
@@ -548,11 +543,8 @@ private:
     void announceFocus();
 
     // DrumMachinePreview.cpp
-    void toggleClipPreview();
-    void refreshPlayClipTexts();
-    void followPreviewBeat(double& beat);
     void flashSkippedSteps(int previous, int step);
-    bool showsPlayhead() const noexcept { return playing_ || previewing_; }
+    bool showsPlayhead() const noexcept { return playing_ || clipLoop_.isPlaying(); }
 
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
@@ -599,9 +591,6 @@ private:
     bool hasPlayheadX_ = false;
     int playStep_ = -1;
     bool playing_ = false;
-    bool previewing_ = false;
-    double previewStart_ = 0.0;
-    double previewEnd_ = 0.0;
 
     std::unordered_map<drumgrid::CellKey, HitMotion> hitMotions_;
     std::vector<LeavingHit> leavingHits_;
@@ -629,8 +618,8 @@ private:
     CardSegmentedSwitch viewSwitch_;
     juce::ComboBox stepsCombo_;
     juce::ToggleButton showAllButton_{"Show all drums"}; // a toggle pill, like the card's Show all chip
-    juce::TextButton playClipButton_{"Play clip"};
     juce::TextButton ideasButton_{"Ideas"};
+    ClipLoopPreview clipLoop_{*this, *this, "drumPlayClip"};
     CardStepper swingField_{"Swing"};
     CardStepper humaniseField_{"Humanise"};
     LaneChipRow chips_;

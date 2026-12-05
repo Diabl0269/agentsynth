@@ -25,6 +25,7 @@ to absolute beats via `clip->startBeat` and back.
 | `PianoRollEditTools.cpp` | Editing gestures, the edit-tool verbs, split-tool hover preview, tool cursors |
 | `PianoRollAccessibility.cpp` | The focused note and its ring, the grid's screen-reader value, the keyboard buttons over the header chips (`PianoRollHeaderChip.h`) |
 | `PianoRollAudition.cpp` | Keys-column audition, note audition, clip-overrun after resize, tooltips |
+| `PianoRollClipPreview.cpp` | Play clip: gives the shared `ClipLoopPreview` this clip's range |
 | `PianoRollClipboardAndKeys.cpp` | The note clipboard and arrow-key editing (nudge/transpose/navigate) |
 | `PianoRollMouse.cpp` | Mouse handling and edge-auto-scroll |
 | `PianoRollCopyDrag.cpp` | Option+drag note copy: live copy/move toggle, ghost painting and settle tween, commit, Esc cancel |
@@ -327,6 +328,14 @@ plain drag from empty grid does nothing at all; the marquee is reached only thro
 entirely at `mouseDown`. JUCE dispatches `mouseDoubleClick` from `internalMouseUp` — i.e. AFTER the
 second `mouseDown`/`mouseUp` pair — so the deselect, or the select-a-note, has already happened by
 the time the create or delete runs; the double-click is the last word either way.
+
+## Play clip
+
+The header has the same "Play clip" button as the [drum machine](drum-machine.md#play-clip), after the view switch and
+before the chips, at the same x on a Drum Kit track. Both are one control (`Source/UI/Layout/ClipLoopPreview`): words,
+shortcut (`drumMachinePlayClip`, ⇧Space on a Mac, from the grid and from every header control), lit state, and the
+cross-fade between the song's playhead line and the loop's. Plain Space stays the song's play key. The loop stops when
+the roll closes, opens another clip, switches to the drum machine or the project changes.
 
 ## Header chips
 

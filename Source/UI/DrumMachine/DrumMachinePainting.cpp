@@ -99,7 +99,7 @@ void DrumMachineComponent::layoutToolbar() {
         header.removeFromLeft(kToolbarPad);
     viewSwitch_.setBounds(header.removeFromLeft(kSwitchWidth));
     header.removeFromLeft(kToolbarPad);
-    playClipButton_.setBounds(header.removeFromLeft(playWidth));
+    clipLoop_.button().setBounds(header.removeFromLeft(playWidth));
     header.removeFromLeft(kToolbarPad);
     showAllButton_.setBounds(header.removeFromLeft(showAllWidth));
     header.removeFromLeft(kToolbarPad);
@@ -394,14 +394,9 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
 
 //==============================================================================
 void DrumMachineComponent::paintPlayhead(juce::Graphics& g) {
-    if (!hasPlayheadX_)
-        return;
-    const auto grid = gridRegion();
-    if (playheadLineX_ < grid.getX() || playheadLineX_ > grid.getRight())
-        return;
-    g.setColour(synth::theme::themeOf(*this).colors.accent);
-    g.fillRect(static_cast<float>(playheadLineX_) - kPlayheadLineWidth * 0.5f, static_cast<float>(grid.getY()),
-               kPlayheadLineWidth, static_cast<float>(grid.getHeight()));
+    if (hasPlayheadX_)
+        clipLoop_.paintPlayhead(g, gridRegion(), kPlayheadLineWidth, synth::theme::themeOf(*this).colors.accent,
+                                playheadLineX_, [this](double beat) { return beatToX(beat); });
 }
 
 void DrumMachineComponent::paintOverChildren(juce::Graphics& g) {
@@ -428,7 +423,7 @@ void DrumMachineComponent::setTransportPlaying(bool playing) {
 }
 
 void DrumMachineComponent::setPlayheadBeat(double absoluteBeat) {
-    followPreviewBeat(absoluteBeat);
+    clipLoop_.follow(absoluteBeat);
     if (!std::isfinite(absoluteBeat))
         return;
     playheadBeat_ = absoluteBeat;
