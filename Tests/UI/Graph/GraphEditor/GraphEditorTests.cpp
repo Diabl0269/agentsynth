@@ -34,7 +34,6 @@
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "PresetManager.h"
 #include "UI/Layout/LayoutUtil.h"
-#include "UI/Theme/BuiltInThemes.h"
 
 TEST_F(GraphEditorTest, InitializationAndResizing) {
     AudioEngine engine;

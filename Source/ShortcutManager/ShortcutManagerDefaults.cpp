@@ -312,8 +312,8 @@ void ShortcutManager::addTimelineDefaultBindings() {
     // whichever surface has focus.
     bindings["timelineSnapToggle"] = juce::KeyPress('j', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineLoopSelection"] = juce::KeyPress('p', juce::ModifierKeys::noModifiers, 0);
-    // F mirrors the transport strip's follow-playhead button, panel-scoped like J/P. Bare L is not here: Loop is the
-    // General transportToggleLoop, which works from every focus region.
+    // F mirrors the transport strip's follow-playhead button; global like J/P (ShortcutScope.cpp). Bare L is not here:
+    // Loop is the General transportToggleLoop, which works from every focus region.
     bindings["timelineFollowPlayheadToggle"] = juce::KeyPress('f', juce::ModifierKeys::noModifiers, 0);
     // Ctrl+F cycles the follow mode (Page / Smooth). A REAL ctrlModifier on the Mac; off the Mac Cmd IS Ctrl, so that
     // chord would be Cmd+F (focusLibrarySearch) and the key takes Ctrl+Alt+F.
@@ -370,9 +370,9 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineJumpToLocator1"] = juce::KeyPress('1', juce::ModifierKeys::altModifier, 0);
     bindings["timelineJumpToLocator2"] = juce::KeyPress('2', juce::ModifierKeys::altModifier, 0);
     // Bare m/s/r toggle Mute/Solo/Arm on whichever track header row currently holds
-    // keyboard focus (TimelineTrackHeaderComponent::keyPressed) — the same J/L/P/F "bare letter,
-    // panel-scoped surface action" convention as the block above, just resolved one component
-    // deeper (the row itself, not the panel). Free on all three: no other binding in this table
+    // keyboard focus (TimelineTrackHeaderComponent::keyPressed) — a "bare letter surface action"
+    // like J/P/F above, but panel-scoped: it acts on the focused row, so it never leaves the timeline
+    // (ShortcutScope.cpp). Free on all three: no other binding in this table
     // uses a BARE (unmodified) m/s/r — 'm' elsewhere is always Cmd+M (toggleModMatrix), 's'
     // elsewhere is always Cmd/Cmd+Alt/Cmd+Shift/Alt/Ctrl+S, and 'r' elsewhere is always Cmd+R
     // (repeatSelection) — and modifier equality is exact, so none of those can ever match a bare

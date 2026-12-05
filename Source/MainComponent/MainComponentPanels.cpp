@@ -370,16 +370,15 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
     }
 
     // The LAST stop for a key: JUCE bubbles an unhandled keyPressed up the parent chain, so
-    // everything the focused surface wanted has already had its turn. Only COMMAND actions are
-    // dispatched from here.
+    // everything the focused surface wanted has already had its turn. Commands first, then the
+    // global surface actions (below).
     //
-    // The shortcut table now also holds SURFACE actions — bare arrows, J/P/F, the tool digits —
-    // which the components resolve themselves. Those must fall through this handler untouched: a
-    // bare Left arrow that reached us means no surface claimed it, and turning it into a command
-    // invocation (there is none) or swallowing it (returning true) would both be wrong. So the
-    // resolution is "the first action bound to this key that HAS a command", not "the first action
-    // bound to this key" — otherwise a surface id sharing a key with a command in another category
-    // would shadow it, silently, in whichever order the table happened to list them.
+    // The shortcut table also holds SURFACE actions — bare arrows, J/P/F, the tool digits — which
+    // the components resolve themselves. A bare Left arrow that reached us means no surface claimed
+    // it; it is not global, so it falls through untouched. The command resolution is "the first
+    // action bound to this key that HAS a command", not "the first action bound to this key" —
+    // otherwise a surface id sharing a key with a command in another category would shadow it,
+    // silently, in whichever order the table happened to list them.
     for (const auto& action : shortcutManager.getActionsForKeyPress(key)) {
         const auto cmdId = AppCommands::getCommandForAction(action);
         if (cmdId == AppCommands::kNoCommand)
@@ -389,30 +388,9 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
         return commandManager.invokeDirectly(cmdId, true);
     }
 
-    // LAST-CHANCE FORWARD for a short, explicit list of timeline-panel surface actions.
-    //
-    // The bug this fixes: a surface action only runs if the focused component is inside the owning
-    // panel's subtree, because that is how JUCE bubbles an unhandled key. Under the timeline panel
-    // the ONLY things that take keyboard focus are the clip lane area and the piano roll — the
-    // ruler, the track headers and the transport bar do not. So setting the loop locators by
-    // dragging the ruler (the obvious way to do it) leaves focus on the canvas, and
-    // TimelinePanelComponent::keyPressed never saw the locator-jump keystroke at all: it died here,
-    // silently, because a surface action has no command to dispatch.
-    //
-    // Deliberately a WHITELIST of ids rather than a blanket forward. Forwarding everything the
-    // panel resolves would make its bare letters and tool digits (J/P/F, 1/2/3/4/5/7/8) fire while
-    // the graph canvas has focus: they act on the timeline's own view and grid, so they stay scoped to it
-    // (a transport verb such as Loop is a General command instead and needs no forward). These
-    // act on the transport or the timeline's own sections (Make Section from the loop), are chorded,
-    // and mean nothing on any other surface.
-    if (isTimelineReachable()) {
-        static const juce::StringArray forwardsToTimelinePanel{"timelineJumpToLocator1", "timelineJumpToLocator2",
-                                                               "timelineMakeSection"};
-        for (const auto& action : shortcutManager.getActionsForKeyPress(key))
-            if (forwardsToTimelinePanel.contains(action))
-                return timelinePanel.keyPressed(key);
-    }
-    return false;
+    // Not a command: a global surface action of another area (the timeline's tool digits, J, P and F, ...) runs on
+    // its owner, since the focused area passed the key on (MainComponentCommands.cpp).
+    return forwardGlobalSurfaceKey(key);
 }
 
 void MainComponent::resized() {
@@ -940,3 +918,7 @@ void MainComponent::applyMidiRemotePreferences() {
     bottomDock.getMixerPanel().repaint();
     timelinePanel.repaint();
 }
+
+namespace synth::ui {
+juce::Component& asComponent(MixerPanelComponent& mixer) { return mixer; } // for MainComponentCommands.cpp
+} // namespace synth::ui

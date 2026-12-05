@@ -200,12 +200,12 @@ public:
     void swapDockTabAtPositionToMain(int position);       // Opt+Cmd+N: the same tab, swapped into the main area
     void focusMainView();                                 // Cmd+0: raises the main window, focuses the main-area view
     static int getMainWindowRaiseCountForTest() noexcept; // all windows; tests compare before and after
-    /** Cmd+J: toggles the pane; an opened pane takes focus on its tab strip, a closing one hands it on. */
-    void toggleBottomPanelFromShortcut();
+    void toggleBottomPanelFromShortcut(); // Cmd+J: an opened pane takes its strip's focus, a closing one hands it on
     /** The open half of showBottomDockTab(), for sites that open without switching tabs. */
     void ensureBottomDockOpen();
     void toastHiddenTimeline(const juce::String& message);   // a closed timeline says so ("Show timeline" opens it)
     bool announceClosedTimelineKey(juce::CommandID command); // a timeline-only key on a closed timeline: toasts, true
+    bool forwardGlobalSurfaceKey(const juce::KeyPress& key); // a global surface action on its owner; true if one ran
     void ensureCanvasShowing(); // before a card is selected or framed: raises its window, or opens the Canvas tab
     void setCanvasDetached(bool detached); // its own window or back; refused while no view could fill the main area
     synth::ui::CanvasWindowController& getCanvasWindow() { return *canvasWindow_; }
