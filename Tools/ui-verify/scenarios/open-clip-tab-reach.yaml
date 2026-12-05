@@ -11,6 +11,8 @@ steps:
   - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
   - wait: {}
   - key: {keys: cmd+shift+t}
+  - key: {keys: tab}                                              # the Sections lane
+  - key: {keys: tab}                                              # the header column divider
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: return}
@@ -18,6 +20,7 @@ steps:
   - expect: {id: timelineDrumMachine, showing: true, within_ms: 1500}
   - key: {keys: cmd+shift+t}
   - wait: {}
+  - key: {keys: tab}                                              # the header column divider
   - key: {keys: tab}
   - wait: {}
   - expect: {id: timelineDrumMachine, hasFocus: false}

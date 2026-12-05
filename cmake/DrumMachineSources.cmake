@@ -44,3 +44,4 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineEdges.cpp
     Source/UI/DrumMachine/DrumMachineRowMenu.cpp
 )
+include(cmake/NoteEditingSources.cmake)

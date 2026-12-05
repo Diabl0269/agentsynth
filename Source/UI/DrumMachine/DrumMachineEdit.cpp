@@ -2,6 +2,7 @@
 // direct call when there is no undo manager), and goes through TimelineDoc's mutators only.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/HearNotes.h"
 
 #include "AppUndoManager.h"
 #include <algorithm>
@@ -61,6 +62,11 @@ bool DrumMachineComponent::isPastRowEnd(int pitch, int step) const {
     return length > 0 && step >= length;
 }
 
+void DrumMachineComponent::hearEdit(int pitch, int velocity) {
+    if (hearNotes_->shouldHear())
+        audition(pitch, velocity);
+}
+
 void DrumMachineComponent::audition(int pitch, int velocity) {
     if (!onAuditionNote)
         return;
@@ -80,7 +86,7 @@ void DrumMachineComponent::addHit(int pitch, int step, int velocity) {
     note.velocity = juce::jlimit(1, 127, velocity);
     const auto id = clipId_;
     record([this, id, note] { doc_->addNote(id, note); });
-    audition(pitch, note.velocity);
+    hearEdit(pitch, note.velocity);
     refreshFromDoc();
 }
 

@@ -3,6 +3,7 @@
 // StepGridChords.cpp; the 120 ms cross-fade of a changed label is started here and drawn by StepGridPaint.cpp.
 #include "StepGridComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 
@@ -105,6 +106,12 @@ void StepGridComponent::auditionChord(int step, std::optional<SequencerChord> ch
     }
     const auto notes = sequencerChordNotes(*chord, playedPitchOf(step), scale_, module_.getPattern().seed, step);
     module_.previewNotes(notes.notes.data(), notes.count, kAuditionVelocity);
+}
+
+void StepGridComponent::hearStep(int step) {
+    const auto& entry = module_.getPattern().steps[(size_t)step];
+    if (entry.on && tools_.getHearNotes().shouldHear())
+        auditionChord(step, entry.chord);
 }
 
 void StepGridComponent::pickChord(int step, SequencerChord chord) {

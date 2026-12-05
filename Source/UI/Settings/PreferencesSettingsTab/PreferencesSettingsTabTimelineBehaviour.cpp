@@ -4,6 +4,8 @@
 #include "PreferencesSettingsTabInternal.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Chrome/UsageStatsCardSlot.h"
+#include "UI/Layout/ActionTexts.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UI/Timeline/FollowPlayhead.h"
@@ -103,6 +105,8 @@ void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster* sou
     playScaleOnBrowseToggle.setToggleState(
         appProperties.getUserSettings()->getBoolValue(synth::kPlayScaleOnBrowseSettingsKey, true),
         juce::dontSendNotification);
+    hearNotesToggle.setToggleState(synth::ui::hearNotesEnabledIn(appProperties.getUserSettings()),
+                                   juce::dontSendNotification);
 }
 
 void PreferencesSettingsTab::initTimelineEditingToggles() {
@@ -202,6 +206,11 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
         "When on (the default), hovering a key in a key picker (the transport bar's Song key, the piano roll's Key, "
         "a sequencer's Key) plays its scale. Turn it off to browse in silence; picking a key still works.");
     playScaleOnBrowseToggle.onClick = [this] { persistPlayScaleOnBrowse(playScaleOnBrowseToggle.getToggleState()); };
+    contentHost.addAndMakeVisible(hearNotesToggle);
+    hearNotesToggle.setToggleState(synth::ui::hearNotesEnabledIn(appProperties.getUserSettings()),
+                                   juce::dontSendNotification);
+    hearNotesToggle.setTooltip(synth::ui::actiontext::kHearNotesTip);
+    hearNotesToggle.onClick = [this] { persistHearNotes(hearNotesToggle.getToggleState()); };
     appProperties.getUserSettings()->addChangeListener(this);
 
     contentHost.addAndMakeVisible(followPointLabel);
@@ -354,6 +363,18 @@ void PreferencesSettingsTab::persistPlayScaleOnBrowse(bool enabled) {
     appProperties.getUserSettings()->saveIfNeeded();
 }
 
+bool PreferencesSettingsTab::isHearNotesEnabled() const { return hearNotesToggle.getToggleState(); }
+
+void PreferencesSettingsTab::setHearNotesEnabled(bool enabled) {
+    hearNotesToggle.setToggleState(enabled, juce::dontSendNotification);
+    persistHearNotes(enabled);
+}
+
+// Nothing live to push: the note editors read this key at each edit and their toggles follow the settings file.
+void PreferencesSettingsTab::persistHearNotes(bool enabled) {
+    synth::ui::setHearNotesEnabledIn(appProperties.getUserSettings(), enabled);
+}
+
 void PreferencesSettingsTab::styleMutedHintLabel(juce::Label& hint) {
     hint.setFont(juce::Font(juce::FontOptions(11.5f)));
     hint.setColour(juce::Label::textColourId, findColour(juce::Label::textColourId).withAlpha(0.65f));
@@ -458,9 +479,10 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
         pendingDivider = pendingDivider || visible;
     }
 
-    // Group 7: piano roll key labels, and the scale the key pickers play
+    // Group 7: piano roll key labels, the scale the key pickers play, and the note editors' audition
     {
-        const std::initializer_list<juce::Component*> rows{&pianoRollKeyLabelsToggle, &playScaleOnBrowseToggle};
+        const std::initializer_list<juce::Component*> rows{&pianoRollKeyLabelsToggle, &playScaleOnBrowseToggle,
+                                                           &hearNotesToggle};
         const bool visible = groupMatches(rows);
         setGroupVisible(rows, visible);
         beginGroup(visible);
@@ -468,6 +490,8 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             pianoRollKeyLabelsToggle.setBounds({0, y, contentWidth, 24});
             y += 34;
             playScaleOnBrowseToggle.setBounds({0, y, contentWidth, 24});
+            y += 34;
+            hearNotesToggle.setBounds({0, y, contentWidth, 24});
             y += 24;
         }
         pendingDivider = pendingDivider || visible;

@@ -261,6 +261,9 @@ public:
     // the same key; this checkbox follows it while the tab is open.
     bool isPlayScaleOnBrowseEnabled() const;
     void setPlayScaleOnBrowseEnabled(bool enabled);
+    // "Hear notes while editing" (default ON): the note editors' toggle, the same setting.
+    bool isHearNotesEnabled() const;
+    void setHearNotesEnabled(bool enabled);
     bool isPianoRollKeyLabelModeAll() const;
     void setPianoRollKeyLabelModeAll(bool labelEveryKey);
 
@@ -440,6 +443,7 @@ private:
     void persistAnimationMode(synth::ui::AnimationMode mode);
     void persistPianoRollKeyLabelMode(bool labelEveryKey);
     void persistPlayScaleOnBrowse(bool enabled);
+    void persistHearNotes(bool enabled);
     void persistDualIOPerModuleOverrides();
     void persistMidiRemoteDefaultTakeover(synth::Takeover takeover);
     void persistMidiRemoteShowBadges(bool enabled);
@@ -719,6 +723,7 @@ private:
     // PianoRollComponent::KeyLabelMode::AllNotes / OctavesOnly.
     juce::ToggleButton pianoRollKeyLabelsToggle{"Label every key"};
     juce::ToggleButton playScaleOnBrowseToggle{"Play the scale when browsing keys"};
+    juce::ToggleButton hearNotesToggle{"Hear notes while editing"};
     juce::Label duplicatePointsLabel;
     juce::ComboBox duplicatePointsCombo;
     juce::Label toolHintDurationLabel;

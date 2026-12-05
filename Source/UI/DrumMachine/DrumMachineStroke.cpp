@@ -65,7 +65,7 @@ void DrumMachineComponent::visitStrokeCell(const Cell& cell) {
     const double now = strokeNowMs();
     if (!gesture_.erase && now - gesture_.lastAuditionMs >= kStrokeAuditionGapMs) {
         gesture_.lastAuditionMs = now;
-        audition(pitch, gesture_.strokeVelocity);
+        hearEdit(pitch, gesture_.strokeVelocity);
     }
 }
 

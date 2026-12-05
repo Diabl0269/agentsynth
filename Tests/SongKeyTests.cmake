@@ -17,3 +17,4 @@ target_sources(Tests PRIVATE
 )
 include(${CMAKE_CURRENT_SOURCE_DIR}/SequencerKeyTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/MelodyTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/NoteEditingTests.cmake)

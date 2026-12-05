@@ -3,6 +3,8 @@
 // repaints just the old and new column strips and the line, so a stopped transport costs nothing.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
+#include "UI/Layout/HearNotes.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -14,6 +16,7 @@ namespace synth::ui {
 namespace {
 constexpr int kSwitchWidth = 184;
 constexpr int kPlayClipSlotWidth = 72;
+constexpr int kDrumHearNotesWidth = 24;
 constexpr int kStepsComboWidth = 56;
 constexpr int kLastButtonMinWidth = 18;
 constexpr int kSwingFieldHeight = 18;
@@ -31,6 +34,8 @@ constexpr int kDenseStepPx = 3;
 constexpr float kPlayheadLineWidth = TimelinePlayheadOverlay::kLineWidth;
 constexpr int kPlayheadStripHalfWidth = TimelinePlayheadOverlay::kStripHalfWidth;
 constexpr double kMaxLineXMagnitude = 1.0e6;
+constexpr const char* kStepsCaption = "Steps per bar";
+constexpr const char* kShortStepsCaption = "Steps"; // the dropdown's title and tooltip still say it in full
 
 // The font the toolbar captions are drawn in; their rects are measured with it so no caption touches its field at any
 // type size.
@@ -60,6 +65,10 @@ int groupGap(const synth::theme::Theme& theme, Fits groupsFit) {
 static_assert(DrumMachineComponent::kToolbarHeight == 20, "the toolbar matches the piano roll's header height");
 
 //==============================================================================
+const char* DrumMachineComponent::stepsCaption() const {
+    return shortStepsCaption_ ? kShortStepsCaption : kStepsCaption;
+}
+
 int DrumMachineComponent::swingFieldWidth() const { return swingField_.getIdealWidth(kSwingFieldHeight); }
 
 int DrumMachineComponent::humaniseFieldWidth() const { return humaniseField_.getIdealWidth(kSwingFieldHeight); }
@@ -67,31 +76,39 @@ int DrumMachineComponent::humaniseFieldWidth() const { return humaniseField_.get
 void DrumMachineComponent::layoutToolbar() {
     auto header = getLocalBounds().removeFromTop(kToolbarHeight).reduced(kToolbarPad, 1);
     const auto& theme = synth::theme::themeOf(*this);
-    const int stepsCaptionW = captionWidth(theme, "Steps per bar");
+    const int fullStepsCaptionW = captionWidth(theme, kStepsCaption);
     const int swingCaptionW = captionWidth(theme, "Swing");
     const int humaniseCaptionW = captionWidth(theme, "Humanise");
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
+    // A header without room for every group at its full gap shortens the first caption before anything else gives
+    // way. The caption font is the platform's own where no theme face resolves, so its width differs by system.
+    const int fullHeader = header.getWidth() - kClipsBackSlotWidth - kSwitchWidth - kPlayClipSlotWidth -
+                           kDrumHearNotesWidth - showAllWidth - 5 * kToolbarPad;
+    shortStepsCaption_ = fullHeader < fullStepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() +
+                                          humaniseCaptionW + humaniseFieldWidth() + 4 * theme.metrics.spacingUnit +
+                                          kToolbarPad + kLastButtonMinWidth;
+    const int stepsCaptionW = shortStepsCaption_ ? captionWidth(theme, kShortStepsCaption) : fullStepsCaptionW;
     // What the three groups and the Ideas button need with a given gap; the name's share (which gives way first)
     // and the four buttons' pads come off the header before them.
     // A header too narrow for every group with the whole Clips chip keeps the chip's triangle alone; one still too
     // narrow (wider system fonts) takes the chip's remaining room from Play clip, so no field is lost to the chip.
     const int groupsNeeded = stepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() + humaniseCaptionW +
                              humaniseFieldWidth() + 3 * kToolbarPad + kLastButtonMinWidth;
-    const int fixedWidth = kSwitchWidth + kPlayClipSlotWidth + showAllWidth + 4 * kToolbarPad;
+    const int fixedWidth = kSwitchWidth + kPlayClipSlotWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
     const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < groupsNeeded;
     const int backSlot = compactBack ? kClipsBackCompactSlotWidth : kClipsBackSlotWidth;
     const bool tight = header.getWidth() - backSlot - fixedWidth < groupsNeeded;
     const int playWidth = kPlayClipSlotWidth - (tight ? kClipsBackCompactSlotWidth - 2 * kToolbarPad : 0);
-    const int beforeGroups = backSlot + kSwitchWidth + playWidth + showAllWidth + 4 * kToolbarPad;
+    const int beforeGroups = backSlot + kSwitchWidth + playWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
     const int gap = groupGap(theme, [&](int g) {
         return header.getWidth() - beforeGroups >= stepsCaptionW + kStepsComboWidth + swingCaptionW +
                                                        swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
                                                        2 * g + kToolbarPad + kLastButtonMinWidth;
     });
     const int nameWidth =
-        std::max(0, header.getWidth() - backSlot - kSwitchWidth - playWidth - showAllWidth - kStepsComboWidth -
-                        stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW - humaniseFieldWidth() -
-                        kIdeasWidth - 10 * kToolbarPad - 2 * (gap - kToolbarPad));
+        std::max(0, header.getWidth() - backSlot - kSwitchWidth - playWidth - kDrumHearNotesWidth - showAllWidth -
+                        kStepsComboWidth - stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW -
+                        humaniseFieldWidth() - kIdeasWidth - 11 * kToolbarPad - 2 * (gap - kToolbarPad));
     backButton_.setBounds(clipsBackChipBounds(kToolbarHeight, backSlot));
     header.removeFromLeft(backSlot - (compactBack ? kToolbarPad : 0)); // the name starts where the piano roll's does
     nameBounds_ = header.removeFromLeft(std::min(nameWidth, 220));
@@ -99,7 +116,12 @@ void DrumMachineComponent::layoutToolbar() {
         header.removeFromLeft(kToolbarPad);
     viewSwitch_.setBounds(header.removeFromLeft(kSwitchWidth));
     header.removeFromLeft(kToolbarPad);
-    playClipButton_.setBounds(header.removeFromLeft(playWidth));
+    clipLoop_->button().setBounds(header.removeFromLeft(playWidth));
+    header.removeFromLeft(kToolbarPad);
+    // Play clip's own top and height: Tab sorts by y before x.
+    hearNotes_->button().setBounds(header.removeFromLeft(kDrumHearNotesWidth)
+                                       .withY(clipLoop_->button().getY())
+                                       .withHeight(clipLoop_->button().getHeight()));
     header.removeFromLeft(kToolbarPad);
     showAllButton_.setBounds(header.removeFromLeft(showAllWidth));
     header.removeFromLeft(kToolbarPad);
@@ -142,7 +164,7 @@ void DrumMachineComponent::layoutToolbar() {
 std::vector<DrumMachineComponent::HeaderCaptionForTest> DrumMachineComponent::headerCaptionsForTest() const {
     const auto& theme = synth::theme::themeOf(*this);
     std::vector<HeaderCaptionForTest> out;
-    for (const auto& [text, rect] : {std::pair<const char*, juce::Rectangle<int>>{"Steps per bar", stepsCaptionBounds_},
+    for (const auto& [text, rect] : {std::pair<const char*, juce::Rectangle<int>>{stepsCaption(), stepsCaptionBounds_},
                                      {"Swing", swingCaptionBounds_},
                                      {"Humanise", humaniseCaptionBounds_}}) {
         HeaderCaptionForTest c{text, rect};
@@ -172,7 +194,7 @@ void DrumMachineComponent::paintToolbar(juce::Graphics& g) {
     g.setFont(captionFont(theme));
     g.setColour(theme.colors.textMuted);
     // Right-justified inside the rect minus the gap, so the text ends one caption gap short of its control.
-    g.drawText("Steps per bar", stepsCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
+    g.drawText(stepsCaption(), stepsCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
                juce::Justification::centredRight, true);
     g.drawText("Swing", swingCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
                juce::Justification::centredRight, true);
@@ -394,14 +416,9 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
 
 //==============================================================================
 void DrumMachineComponent::paintPlayhead(juce::Graphics& g) {
-    if (!hasPlayheadX_)
-        return;
-    const auto grid = gridRegion();
-    if (playheadLineX_ < grid.getX() || playheadLineX_ > grid.getRight())
-        return;
-    g.setColour(synth::theme::themeOf(*this).colors.accent);
-    g.fillRect(static_cast<float>(playheadLineX_) - kPlayheadLineWidth * 0.5f, static_cast<float>(grid.getY()),
-               kPlayheadLineWidth, static_cast<float>(grid.getHeight()));
+    if (hasPlayheadX_)
+        clipLoop_->paintPlayhead(g, gridRegion(), kPlayheadLineWidth, synth::theme::themeOf(*this).colors.accent,
+                                 playheadLineX_, [this](double beat) { return beatToX(beat); });
 }
 
 void DrumMachineComponent::paintOverChildren(juce::Graphics& g) {
@@ -428,7 +445,7 @@ void DrumMachineComponent::setTransportPlaying(bool playing) {
 }
 
 void DrumMachineComponent::setPlayheadBeat(double absoluteBeat) {
-    followPreviewBeat(absoluteBeat);
+    clipLoop_->follow(absoluteBeat);
     if (!std::isfinite(absoluteBeat))
         return;
     playheadBeat_ = absoluteBeat;
