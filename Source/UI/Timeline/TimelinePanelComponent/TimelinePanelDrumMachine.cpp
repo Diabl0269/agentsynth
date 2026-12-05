@@ -97,33 +97,37 @@ void TimelinePanelComponent::placeRollViewSwitch() {
         pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
 }
 
-// Play clip: the grid asks, the app's host starts the loop on the clip's Track In. The track is latched at the start
-// because the clip may already be gone when the loop stops (a delete, an undo).
+// Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
+// is latched at the start because the clip may already be gone when the loop stops (a delete, an undo). Only one editor
+// shows at a time, so they share the latched track.
 void TimelinePanelComponent::wireClipPreview() {
-    auto& grid = drum_->grid;
-    grid.onStartClipPreview = [this](double startBeat, double endBeat) {
-        const auto* track = doc_ != nullptr ? doc_->getTrackForClip(drum_->grid.getClipId()) : nullptr;
-        if (track == nullptr || trackHeaderHost_ == nullptr)
-            return false;
-        const auto id = track->id;
-        if (drum_->previewTrack.isValid() && !(drum_->previewTrack == id))
-            trackHeaderHost_->stopClipPreview(drum_->previewTrack);
-        if (!trackHeaderHost_->startClipPreview(id, startBeat, endBeat))
-            return false;
-        drum_->previewTrack = id;
-        return true;
+    const auto wire = [this](ClipLoopHooks& editor, std::function<synth::ClipId()> openClip) {
+        editor.onStartClipPreview = [this, openClip](double startBeat, double endBeat) {
+            const auto* track = doc_ != nullptr ? doc_->getTrackForClip(openClip()) : nullptr;
+            if (track == nullptr || trackHeaderHost_ == nullptr)
+                return false;
+            const auto id = track->id;
+            if (drum_->previewTrack.isValid() && !(drum_->previewTrack == id))
+                trackHeaderHost_->stopClipPreview(drum_->previewTrack);
+            if (!trackHeaderHost_->startClipPreview(id, startBeat, endBeat))
+                return false;
+            drum_->previewTrack = id;
+            return true;
+        };
+        editor.onStopClipPreview = [this] {
+            if (trackHeaderHost_ != nullptr && drum_->previewTrack.isValid())
+                trackHeaderHost_->stopClipPreview(drum_->previewTrack);
+            drum_->previewTrack = {};
+        };
+        editor.clipPreviewBeat = [this] {
+            return trackHeaderHost_ != nullptr && drum_->previewTrack.isValid()
+                       ? trackHeaderHost_->clipPreviewBeat(drum_->previewTrack)
+                       : std::numeric_limits<double>::quiet_NaN();
+        };
+        editor.onClipPreviewChanged = [this](bool playing) { playhead_.setClipPreviewActive(playing); };
     };
-    grid.onStopClipPreview = [this] {
-        if (trackHeaderHost_ != nullptr && drum_->previewTrack.isValid())
-            trackHeaderHost_->stopClipPreview(drum_->previewTrack);
-        drum_->previewTrack = {};
-    };
-    grid.clipPreviewBeat = [this] {
-        return trackHeaderHost_ != nullptr && drum_->previewTrack.isValid()
-                   ? trackHeaderHost_->clipPreviewBeat(drum_->previewTrack)
-                   : std::numeric_limits<double>::quiet_NaN();
-    };
-    grid.onClipPreviewChanged = [this](bool playing) { playhead_.setClipPreviewActive(playing); };
+    wire(drum_->grid, [this] { return drum_->grid.getClipId(); });
+    wire(pianoRoll_, [this] { return pianoRoll_.getClipId(); });
 }
 
 // The clip under the playhead on `trackId`, else a new one-bar "Beat N" starting at the bar the playhead is in. The

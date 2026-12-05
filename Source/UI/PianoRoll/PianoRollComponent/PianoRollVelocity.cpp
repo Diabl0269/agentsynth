@@ -41,6 +41,8 @@ int setCaptionWidth(const juce::Component& roll) {
 }
 } // namespace
 
+int detail::velocityCaptionSlot(const juce::Component& roll) { return setCaptionWidth(roll); }
+
 int detail::velocityGroupWidth(const juce::Component& roll) {
     return kGroupPad + kVelocityChipWidth + 2 + kHumanizeChipWidth + 2 + setCaptionWidth(roll) + kValueBoxWidth +
            kGroupPad;
@@ -183,10 +185,11 @@ void PianoRollComponent::onVelocityLaneResizeCommitted(int desiredHeight) {
 // frame, so the three velocity controls read as one group. The strip is carved from the canvas
 // band's BOTTOM before the scale panel, keys column and grid are laid out from what is left, so all
 // three stop above it.
-void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas) {
+void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas,
+                                                bool showCaption) {
     header.removeFromLeft(4);
-    const int captionWidth = setCaptionWidth(*this);
-    auto group = header.removeFromLeft(velocityGroupWidth(*this));
+    const int captionWidth = showCaption ? setCaptionWidth(*this) : 0;
+    auto group = header.removeFromLeft(velocityGroupWidth(*this) - (showCaption ? 0 : setCaptionWidth(*this)));
     velocityGroupBounds_ = group.reduced(0, kGroupInsetY);
     auto inner = velocityGroupBounds_.reduced(kGroupPad, kGroupContentInsetY - kGroupInsetY);
     velocityChipBounds_ = inner.removeFromLeft(kVelocityChipWidth);

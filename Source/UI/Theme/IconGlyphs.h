@@ -37,6 +37,7 @@ enum class Glyph {
     Swap,           // two opposite arrows: two views trade places
     Detach,         // a window with an arrow leaving its corner: a view opens in its own window
     Link,           // two linked chain rings: two things joined into one (a stereo pair)
+    Speaker,        // a loudspeaker with two sound waves: hear it
     // The AI panel's line icons, drawn on a 16 px grid at 14 px in the style of Swap.
     Plus,   // a plus: add or start a new one (a new chat)
     Clock,  // a clock face: what came before (the chat history)

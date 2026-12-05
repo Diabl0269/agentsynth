@@ -45,7 +45,10 @@ bool StepGridComponent::changeFocusedValue(int direction, bool shift) {
     switch (focusLane_) {
     case SequencerLane::Pitch: {
         const int amount = shift ? scale_.notesPerOctave() : 1;
+        const int pitchBefore = entry.pitch;
         setPlayedPitch(step, scale_.stepBy(playedPitchOf(step), direction * amount));
+        if (module_.getPattern().steps[(size_t)step].pitch != pitchBefore)
+            hearStep(step);
         break;
     }
     case SequencerLane::Slide:
@@ -133,6 +136,8 @@ bool StepGridComponent::keyPressed(const juce::KeyPress& key) {
         else
             editStep(focusStep_, [](SequencerStep& s) { s.on = !s.on; });
         commit(before);
+        if (focusLane_ != SequencerLane::Slide)
+            hearStep(focusStep_);
         if (auto* handler = getAccessibilityHandler())
             handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
         return true;

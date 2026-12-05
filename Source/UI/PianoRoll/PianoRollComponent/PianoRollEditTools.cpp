@@ -5,6 +5,7 @@
 // mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
@@ -123,6 +124,7 @@ void PianoRollComponent::createNoteAt(juce::Point<int> pos) {
     if (!computeNewNoteAnchor(pos, start, length, pitch))
         return;
     commitNewNote(start, length, pitch);
+    hearNote(pitch, 100);
 }
 
 void PianoRollComponent::beginMoveOrResize(const NoteHit& hit, juce::Point<int> pos) {
@@ -285,6 +287,8 @@ void PianoRollComponent::handleToolMouseDown(juce::Point<int> pos) {
         drawStartBeat_ = start;
         drawLengthBeats_ = length;
         drawPitch_ = pitch;
+        if (hearNotes_->shouldHear())
+            startAudition(pitch, 100);
         repaint();
         return;
     }

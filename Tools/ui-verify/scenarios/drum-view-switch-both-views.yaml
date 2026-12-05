@@ -31,7 +31,7 @@ steps:
   - mark: {check: 1, name: piano-roll-lit}
   - key: {keys: right}
   - wait: {}
-  - expect: {id: pianoRollQuantiseChip, hasFocus: true}
+  - expect: {id: pianoRollPlayClip, hasFocus: true}
   - expect: {id: pianoRollViewSwitch, showing: true}
   - screenshot: {name: 3-right-stays-in-roll}
   - key: {keys: left}
