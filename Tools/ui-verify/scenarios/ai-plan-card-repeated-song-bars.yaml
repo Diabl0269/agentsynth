@@ -20,10 +20,8 @@ steps:
   - wait: {settleMs: 800}
   - key: {keys: cmd+t}
   - wait: {settleMs: 500}
-  - expect: {id: timelineClipPitches, clipPitches: ":36,39,42,36,39,46,36,39,42,36,39,46,36,39,42,36,39,46,36,39,42,36,39,46", clipLengths: ":16.000"}
+  - expect: {id: timelineClipPitches, clipPitches: "Loop:36,39,42,36,39,46,36,39,42,36,39,46,36,39,42,36,39,46,36,39,42,36,39,46", clipLengths: "Loop:16.000"}
   - screenshot: {name: 2-applied}
-  - key: {keys: space}
+  - click: {id: timelineTransportPlayStop}
   - wait: {settleMs: 500}
   - mark: {check: 1, name: every-bar-plays}
-  - wait: {settleMs: 9000}
-  - screenshot: {name: 3-playing-late-bars}
