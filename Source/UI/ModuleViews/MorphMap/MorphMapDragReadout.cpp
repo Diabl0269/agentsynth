@@ -5,6 +5,7 @@
 #include "MorphMap.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/PointerChip/DragReadout.h"
+#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <array>
 #include <cmath>
@@ -87,17 +88,21 @@ void MorphMap::placeReadout() {
         level = readoutFor_ == ReadoutFor::Cursor ? getCursorCentre() : getDotCentre(readoutDot_);
     }
     const auto size = drag_readout::boxSize(synth::theme::themeOf(*this), readoutText_);
-    readoutChip_.showAt(readoutText_,
-                        placeBesideMap(size, top->getLocalPoint(this, level).roundToInt(),
-                                       top->getLocalArea(this, getLocalBounds()), top->getLocalBounds(), order));
+    readoutChip_->showAt(readoutText_,
+                         placeBesideMap(size, top->getLocalPoint(this, level).roundToInt(),
+                                        top->getLocalArea(this, getLocalBounds()), top->getLocalBounds(), order));
 }
 
 juce::Rectangle<float> MorphMap::getDragReadoutBounds() const {
-    const auto* chip = readoutChip_.getComponent();
+    const auto* chip = readoutChip_->getComponent();
     if (chip == nullptr || chip->getParentComponent() == nullptr)
         return {};
     return getLocalArea(chip->getParentComponent(), chip->getBounds()).toFloat();
 }
+
+juce::String MorphMap::getDragReadoutText() const { return readoutChip_->getText(); }
+float MorphMap::getDragReadoutAlpha() const noexcept { return readoutChip_->getAlpha(); }
+void MorphMap::stepReadoutForTest(double ms) { readoutChip_->stepFadeForTest(ms); }
 
 void MorphMap::visibilityChanged() {
     if (!isVisible())
@@ -119,7 +124,7 @@ void MorphMap::showReadout(ReadoutFor what, int dot) {
     }
     if (!readoutShown_) {
         readoutShown_ = true;
-        readoutChip_.beginDrag();
+        readoutChip_->beginDrag();
     }
     placeReadout();
 }
@@ -129,7 +134,7 @@ void MorphMap::hideReadout() {
     if (!readoutShown_)
         return;
     readoutShown_ = false;
-    readoutChip_.endDrag();
+    readoutChip_->endDrag();
 }
 
 /** After a key step: there is no release to end it, so it fades out a moment after the last step. */
@@ -175,6 +180,7 @@ private:
 } // namespace
 
 void MorphMap::addReadoutStateProbe() {
+    readoutChip_ = std::make_unique<PointerChip>(*this, "morphReadoutChip");
     readoutStateProbe_ = std::make_unique<ReadoutStateProbe>(*this);
     addChildComponent(*readoutStateProbe_);
     readoutStateProbe_->setVisible(true);

@@ -6,6 +6,7 @@
 #include "MorphPlot.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
+#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderFramePump.h"
 #include <algorithm>

@@ -5,7 +5,6 @@
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyboardContextMenu.h"
-#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -17,6 +16,7 @@ class ShortcutManager;
 
 namespace synth::ui {
 
+class PointerChip;
 class ReorderFramePump;
 
 /** The Filter's morph map: one coloured dot per shape and a dark cursor dot, all on a square map whose
@@ -218,8 +218,8 @@ public:
     /** The box that says the value being set while a dot, the cursor or a slider is pressed or stepped by key ("0.42"
      *  for a slider, "X: 0.40, Y: 0.62" for the cursor or a dot): a `PointerChip` placed beside the map, never over
      *  it. Empty once it has gone. */
-    juce::String getDragReadoutText() const { return readoutChip_.getText(); }
-    float getDragReadoutAlpha() const noexcept { return readoutChip_.getAlpha(); }
+    juce::String getDragReadoutText() const;
+    float getDragReadoutAlpha() const noexcept;
     /** True from the press (or key step) until the readout starts to fade out. */
     bool isDragReadoutShown() const noexcept { return readoutShown_; }
     /** Test mode reports `dragReadout` (its text, empty when none) and `dragReadoutAlpha` on a hidden child (id
@@ -228,7 +228,7 @@ public:
     /** Where the readout box is (this component's coordinates); empty before it has first shown. */
     juce::Rectangle<float> getDragReadoutBounds() const;
     /** Test seam: advances the readout's fade to `ms` after its start. */
-    void stepReadoutForTest(double ms) { readoutChip_.stepFadeForTest(ms); }
+    void stepReadoutForTest(double ms);
 
     // ---------- inspection ----------
     /** The text a tooltip shows with the pointer at `point`. */
@@ -374,7 +374,7 @@ private:
     int readoutDot_ = -1;
     bool readoutShown_ = false; ///< wanted: the chip also holds the app's hover tips off
     juce::String readoutText_;
-    PointerChip readoutChip_{*this, "morphReadoutChip"};
+    std::unique_ptr<PointerChip> readoutChip_;
     int readoutHideToken_ = 0; ///< a pending delayed hide only acts while this is the token it was started with
 
     MorphMapGlide glide_;
