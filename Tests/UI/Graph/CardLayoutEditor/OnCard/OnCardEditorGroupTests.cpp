@@ -380,7 +380,8 @@ juce::String outlineCollision(CardLayoutOnCardEditor& editor, const std::vector<
     std::vector<std::pair<juce::String, juce::Rectangle<float>>> drawn;
     for (const auto& key : keys)
         if (auto* outline = key != lifted ? editor.getOutlineForTest(key) : nullptr)
-            drawn.emplace_back(key, outline->getOutlineArea() + outline->getPosition().toFloat());
+            drawn.emplace_back(key, outline->getOutlineArea() +
+                                        (outline->getPosition() - CardLayoutOnCardEditor::cardOffset()).toFloat());
     const auto wide = [&editor](const juce::String& key) {
         return editor.getCellRectForTest(key).getWidth() >= kWideRow;
     };

@@ -39,9 +39,10 @@ float shiftToHold(float lo, float hi, float from, float to, float margin) {
 
 } // namespace
 
-// Pans the view so the overlay (the card and the strip under it) is on screen. A mouse button down means the user is
-// dragging the card themselves, and the canvas's own edge scroll owns that.
-void CardLayoutOnCardEditor::followCard() {
+// Pans the view so the tab, the card and the strip under it are on screen. `tabOnly` (opening) pans only down to a tab
+// cut off at the view's top, and moves nothing else. A mouse button down means the user is dragging the card
+// themselves, and the canvas's own edge scroll owns that.
+void CardLayoutOnCardEditor::followCard(bool tabOnly) {
     auto* graph = graphEditor_.getComponent();
     if (graph == nullptr || closed_ || getParentComponent() == nullptr ||
         juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
@@ -49,10 +50,14 @@ void CardLayoutOnCardEditor::followCard() {
     const auto visible = graph->getVisibleCanvasRect();
     const auto view = graph->getViewDoc();
     const auto zoom = std::max(view.zoom, 0.01f);
-    const auto area = getBounds().toFloat();
+    const auto area = getBounds().withTrimmedTop(kTabRoom - CardLayoutEditBar::kTabHeight).toFloat();
     const float margin = kFollowMarginPx / zoom;
-    const float dx = shiftToHold(visible.getX(), visible.getRight(), area.getX(), area.getRight(), margin);
-    const float dy = shiftToHold(visible.getY(), visible.getBottom(), area.getY(), area.getBottom(), margin);
+    float dx = shiftToHold(visible.getX(), visible.getRight(), area.getX(), area.getRight(), margin);
+    float dy = shiftToHold(visible.getY(), visible.getBottom(), area.getY(), area.getBottom(), margin);
+    if (tabOnly) {
+        dx = 0.0f;
+        dy = area.getY() < visible.getY() ? area.getY() - margin - visible.getY() : 0.0f;
+    }
     followPump_.stop();
     followFrame_ = nullptr;
     if (dx == 0.0f && dy == 0.0f)
@@ -125,7 +130,10 @@ void CardLayoutOnCardEditor::followDragAt(juce::Point<int> screenPos, std::funct
             return true;
         },
         // The card and the strip under it (Add control, Drop to hide) are all a drag here can land on.
-        [self] { return self != nullptr ? self->getScreenBounds() : juce::Rectangle<int>(); });
+        [self] {
+            return self != nullptr ? self->localAreaToGlobal(self->getLocalBounds().withTrimmedTop(kTabRoom))
+                                   : juce::Rectangle<int>();
+        });
 }
 
 // A real pointer can leave the window mid-drag: what a drag draws (a control, an add ghost) is placed at the pointer
@@ -134,7 +142,8 @@ juce::Point<int> CardLayoutOnCardEditor::keptInCanvasView(juce::Point<int> local
     auto* graph = graphEditor_.getComponent();
     if (graph == nullptr)
         return local;
-    return getLocalPoint(graph, graph->getEdgeScroll().keepInView(graph->getLocalPoint(this, local)));
+    const auto inGraph = graph->getLocalPoint(this, local + cardOffset());
+    return getLocalPoint(graph, graph->getEdgeScroll().keepInView(inGraph)) - cardOffset();
 }
 
 void CardLayoutOnCardEditor::followControlDrag(const juce::MouseEvent& e) {

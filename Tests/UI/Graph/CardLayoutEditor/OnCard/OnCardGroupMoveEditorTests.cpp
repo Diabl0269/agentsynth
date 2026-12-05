@@ -118,10 +118,12 @@ TEST(OnCardGroupMoveEditor, OnlyTheTitleRowTakesTheMouseAndHoverOutlinesTheWhole
     auto* handle = osc.editor->getGroupHandleForTest("unison");
     ASSERT_NE(handle, nullptr);
     const auto block = osc.editor->getGroupBlockForTest("unison");
-    EXPECT_EQ(handle->getBounds(), block.expanded(synth::ui::CardLayoutGroupHandle::kPad))
+    EXPECT_EQ(handle->getBounds(),
+              block.expanded(synth::ui::CardLayoutGroupHandle::kPad) + CardLayoutOnCardEditor::cardOffset())
         << "spans the group with room round it, so the outline can surround it";
     EXPECT_TRUE(handle->hitTest(handle->getWidth() / 2, synth::ui::CardLayoutGroupHandle::kPad + 2));
-    const auto control = osc.editor->getCellRectForTest("detune").getCentre() - handle->getPosition();
+    const auto control = osc.editor->getCellRectForTest("detune").getCentre() + CardLayoutOnCardEditor::cardOffset() -
+                         handle->getPosition();
     EXPECT_FALSE(handle->hitTest(control.x, control.y)) << "a control's cell stays the control's";
     EXPECT_EQ(handle->getMouseCursor(), synth::ui::dragGrabCursor());
 
@@ -390,8 +392,9 @@ struct TitleAt {
 TitleAt unisonTitle(Oscillator& osc) {
     for (const auto& section : osc.card().getCardBody()->getPlan().sections)
         if (section.id == "unison")
-            return {section.header->getY(),
-                    osc.editor->getGroupHandleForTest("unison")->getY() + synth::ui::CardLayoutGroupHandle::kPad};
+            return {section.header->getY(), osc.editor->getGroupHandleForTest("unison")->getY() +
+                                                synth::ui::CardLayoutGroupHandle::kPad -
+                                                CardLayoutOnCardEditor::kTabRoom};
     return {};
 }
 

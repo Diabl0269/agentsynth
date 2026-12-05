@@ -112,7 +112,8 @@ TEST(OnCardPanelOnly, SwitchingTheTabResyncsTheOutlinesToTheNewTab) {
     ASSERT_NE(editor->getOutlineForTest(second), nullptr);
     EXPECT_TRUE(editor->getOutlineForTest(second)->isPanelOnly());
     EXPECT_EQ(editor->getOutlineForTest(second)->getBounds(),
-              editor->getCellRectForTest(second).expanded(CardLayoutOutline::kPad));
+              editor->getCellRectForTest(second).expanded(CardLayoutOutline::kPad) +
+                  CardLayoutOnCardEditor::cardOffset());
     EXPECT_FALSE(editor->isClosed());
 }
 

@@ -1,7 +1,8 @@
 #pragma once
 
-// OnCardEditBarTitleCheck.h -- the edit bar against the card's title: the overlay's bar never covers the title's ink,
-// whether it sits in the header or on its own row. Called by CardBodyOverlap.EveryCardsEditLayoutOutlinesClear...
+// OnCardEditBarTitleCheck.h -- the edit bar's tab against the card's title: it stands on the card's top edge, joined to
+// it, and neither the bar nor its glow and outline come near the title's ink. Called by
+// CardBodyOverlap.EveryCardsEditLayoutOutlinesClear...
 
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutEditBar.h"
@@ -35,14 +36,21 @@ inline juce::Rectangle<float> cardTitleInk(ModuleComponent& card, float scale) {
     return ink.toFloat() / scale;
 }
 
-/** Fails when the edit bar's bounds, or any pixel the bar draws, lies within kCaptionClear of the card title's ink,
- *  at 1x and 2x. Returns whether the title had ink to check. */
+/** Fails when the tab is not joined to the card's top edge, or when the bar's bounds above that edge, or any pixel the
+ *  tab draws, lie within kCaptionClear of the card title's ink, at 1x and 2x. Returns whether the title had ink. */
 inline bool checkEditBarClearOfTitle(const juce::String& context, ModuleComponent& card,
                                      synth::ui::CardLayoutOnCardEditor& editor) {
+    using synth::ui::CardLayoutEditBar;
     const float clear = (float)synth::ui::CardLayoutOutline::kCaptionClear;
     const auto cardInEditor = card.getPosition() - editor.getPosition();
-    auto& bar = editor.getEditBarForTest();
-    const auto barBounds = bar.getBounds().toFloat();
+    auto& tab = editor.getEditTabForTest();
+    const auto bar = editor.getEditBarForTest().getBounds() + tab.getPosition();
+    EXPECT_EQ(bar.getBottom() - CardLayoutEditBar::kJoin, cardInEditor.y)
+        << context << ": the tab's foot meets the card's top edge";
+    EXPECT_LT(bar.getY(), cardInEditor.y) << context << ": the tab stands above the card";
+    EXPECT_GE(bar.getX(), cardInEditor.x) << context;
+    EXPECT_LE(bar.getRight(), cardInEditor.x + card.getWidth()) << context;
+    EXPECT_LE(std::abs(bar.getCentreX() - (cardInEditor.x + card.getWidth() / 2)), 1) << context << ": centred";
     bool checked = false;
     for (const float scale : {1.0f, 2.0f}) {
         const auto ink = cardTitleInk(card, scale);
@@ -51,25 +59,24 @@ inline bool checkEditBarClearOfTitle(const juce::String& context, ModuleComponen
         checked = true;
         const auto inkInEditor = ink.translated((float)cardInEditor.x, (float)cardInEditor.y);
         const auto zone = inkInEditor.expanded(clear);
-        EXPECT_FALSE(barBounds.intersects(zone))
-            << context << " scale " << scale << ": the edit bar " << barBounds.toString() << " lies within " << clear
-            << " px of the card title \"" << card.cardTitle() << "\" ink " << inkInEditor.toString() << " (card "
-            << card.getWidth() << " px wide)";
+        EXPECT_FALSE(bar.toFloat().intersects(zone))
+            << context << " scale " << scale << ": the edit bar " << bar.toString() << " lies within " << clear
+            << " px of the card title \"" << card.cardTitle() << "\" ink " << inkInEditor.toString();
         juce::Image image(juce::Image::ARGB, (int)std::ceil((float)editor.getWidth() * scale),
                           (int)std::ceil((float)editor.getHeight() * scale), true, juce::SoftwareImageType());
         {
             juce::Graphics g(image);
             g.addTransform(juce::AffineTransform::scale(scale));
-            g.setOrigin(bar.getPosition());
-            bar.paintEntireComponent(g, true);
+            g.setOrigin(tab.getPosition());
+            tab.paintEntireComponent(g, true);
         }
         const auto px = (zone * scale).getSmallestIntegerContainer().getIntersection(image.getBounds());
         std::optional<juce::Point<int>> hit;
         for (int y = px.getY(); y < px.getBottom() && !hit; ++y)
             for (int x = px.getX(); x < px.getRight() && !hit; ++x)
-                if (image.getPixelAt(x, y).getAlpha() >= 64)
+                if (image.getPixelAt(x, y).getAlpha() >= 16)
                     hit = juce::Point<int>(x, y);
-        EXPECT_FALSE(hit.has_value()) << context << " scale " << scale << ": a pixel of the edit bar at "
+        EXPECT_FALSE(hit.has_value()) << context << " scale " << scale << ": a pixel of the tab at "
                                       << (hit ? hit->toString() : juce::String()) << " lies within " << clear
                                       << " px of the card title ink " << inkInEditor.toString();
     }

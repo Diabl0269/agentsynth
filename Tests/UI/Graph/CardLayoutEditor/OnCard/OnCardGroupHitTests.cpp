@@ -93,7 +93,9 @@ TEST(OnCardGroupHit, AControlCellBelowTheTitleStaysTheControlsOwn) {
         auto* outline = osc.editor->getOutlineForTest(key);
         if (outline == nullptr)
             continue;
-        EXPECT_EQ(osc.under(osc.editor->getCellRectForTest(key).getCentre()), outline) << key;
+        EXPECT_EQ(osc.under(osc.editor->getCellRectForTest(key).getCentre() + CardLayoutOnCardEditor::cardOffset()),
+                  outline)
+            << key;
     }
 }
 

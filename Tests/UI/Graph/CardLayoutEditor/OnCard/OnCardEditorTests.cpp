@@ -48,8 +48,9 @@ TEST(OnCardEditor, EditLayoutFromTheModuleMenuOpensOverTheCardWithAnOutlinePerCo
 
     auto* editor = rig.openOnCard(id);
     ASSERT_NE(editor, nullptr);
-    EXPECT_EQ(editor->getParentComponent(), card->getParentComponent()) << "a sibling of the card, not its child";
-    EXPECT_EQ(editor->getBounds().withHeight(card->getHeight()), card->getBounds())
+    EXPECT_EQ(editor->getParentComponent(), &rig.canvas.editor) << "over the canvas, not a child of the card";
+    EXPECT_EQ(editor->getBounds().withTrimmedTop(CardLayoutOnCardEditor::kTabRoom).withHeight(card->getHeight()),
+              card->getBounds())
         << "over the card, and the strip with its Add control under it";
     EXPECT_EQ(editor->getOutlineCountForTest(), expected.size());
     for (const auto& paramId : expected) {
@@ -86,7 +87,8 @@ TEST(OnCardEditor, EveryOutlineLiesInsideTheCard) {
             auto* outline = editor->getOutlineForTest(cell.key);
             ASSERT_NE(outline, nullptr);
             // What is drawn lies inside the card; the component's transparent padding may reach past it.
-            const auto drawn = outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY());
+            const auto drawn = outline->getOutlineArea().translated(
+                (float)outline->getX(), (float)(outline->getY() - CardLayoutOnCardEditor::kTabRoom));
             EXPECT_TRUE(card->getLocalBounds().toFloat().contains(drawn)) << drawn.toString();
         }
     };
@@ -179,15 +181,17 @@ TEST(OnCardEditor, AfterAWriteTheOverlayFollowsTheRebuiltCardAndKeepsItsOutlines
     auto* cardAfter = rig.card(id);
     ASSERT_NE(cardAfter, nullptr);
     EXPECT_NE(cardAfter, cardBefore) << "the write rebuilt the card";
-    EXPECT_EQ(editor->getBounds().withHeight(cardAfter->getHeight()), cardAfter->getBounds());
+    EXPECT_EQ(editor->getBounds().withTrimmedTop(CardLayoutOnCardEditor::kTabRoom).withHeight(cardAfter->getHeight()),
+              cardAfter->getBounds());
     EXPECT_EQ(editor->getOutlineCountForTest(), count);
     EXPECT_EQ(editor->getOutlineForTest("cutoff"), outlineBefore) << "an outline survives a write";
-    EXPECT_EQ(editor->getParentComponent(), cardAfter->getParentComponent());
+    EXPECT_EQ(editor->getParentComponent(), &rig.canvas.editor);
     const auto cell = editor->getCellRectForTest("cutoff");
     for (const auto& onCard : synth::ui::collectCells(*cardAfter))
         if (onCard.key == "cutoff")
             EXPECT_EQ(onCard.rect, cell) << "the overlay's cell is where the rebuilt card draws the knob";
-    EXPECT_EQ(outlineBefore->getBounds(), cell.expanded(CardLayoutOutline::kPad));
+    EXPECT_EQ(outlineBefore->getBounds(),
+              cell.expanded(CardLayoutOutline::kPad) + CardLayoutOnCardEditor::cardOffset());
 }
 
 TEST(OnCardEditor, ClosingTakesTheOverlayOffTheCanvas) {
@@ -810,7 +814,8 @@ TEST(OnCardEditor, TheVelocityOutlineHasNoCaptionWordsToCollideWithAndSitsUnderI
             auto* outline = param != nullptr ? editor->getOutlineForTest(param->paramID) : nullptr;
             if (outline == nullptr)
                 continue;
-            EXPECT_GE(outline->getBounds().getY(), section.header->getY()) << param->paramID;
+            EXPECT_GE(outline->getBounds().getY() - CardLayoutOnCardEditor::kTabRoom, section.header->getY())
+                << param->paramID;
             ++checked;
         }
     }

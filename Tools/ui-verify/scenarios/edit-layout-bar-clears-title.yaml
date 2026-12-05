@@ -1,4 +1,4 @@
-# In Edit Layout the edit bar (Preset, Apply to, Cancel, Done) sits on its own row under the card and never covers the
+# In Edit Layout the edit bar (Preset, Apply to, Cancel, Done) is a tab on the card's top edge and never covers the
 # card's title: the Filter's "Filter" shows whole in the header, in every theme.
 #
 # What a user does: opens Edit Layout on the Filter (fixture fro2396-lfo-filter.agsproj), reads the header, then switches

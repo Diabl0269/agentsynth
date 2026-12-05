@@ -1,0 +1,68 @@
+# In Edit Layout the edit bar (Preset, Apply to, Cancel, Done) is a tab joined to the card's top edge: it slides out
+# from behind the card on entering and back on Done, and never covers the card's title.
+#
+# What a user does: opens Edit Layout on the Filter (fixture fro2396-lfo-filter.agsproj), presses Done, then looks at it
+# again in the light theme; last, pans the card to the top of the view and opens Edit Layout there.
+record: true
+motion: true
+save_project: FRO2604 edit bar
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2396-lfo-filter.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2396-lfo-filter.agsproj"}
+  - wait: {}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 3}
+  - glide: {name: tab-slides-in-strip, frames: 40, do: {key: {keys: return}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: tab-slides-in, before_s: 5}
+  - slow_motion: {factor: 2}
+  - glide: {name: tab-slides-out-strip, frames: 40, do: {click: {id: "Done"}}}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1300, y: 600}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: tab-slides-out, before_s: 5}
+  - slow_motion: {factor: 1}
+  # The same in the light theme.
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - hover: {id: window, x: 1300, y: 600}   # off the card, so no tooltip covers the tab
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: tab-daylight, before_s: 3}
+  - click: {id: "Done"}
+  - wait: {settleMs: 800}
+  # Near the top of the view: the canvas is panned until the card's title is at the very top, and Edit Layout pans
+  # back down just far enough to show the tab.
+  - look: {theme: obsidian}
+  - wheel: {id: window, x: 800, y: 450, dx: 0, dy: -0.35}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: near-top-before, before_s: 2}
+  - click: {id: "card:Filter", x: 120, y: 60, button: right}   # below the header, which is above the view
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 3}
+  - glide: {name: near-top-pan-strip, frames: 40, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
+  - hover: {id: window, x: 1300, y: 600}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: near-top-tab, before_s: 4}
