@@ -74,7 +74,8 @@ happened on the last press.
 The saved chat keeps what the card shows (plan and details) in a `<!-- built-song:... -->` marker after the edit plan
 (`AIChatComponentSongReapply.cpp`), so a chat reopened from local history shows the song card with its button, without
 the steps list or follow-up suggestions. The marker is removed before the turns go back to the model. A chat saved
-without it still shows the applied edit-plan card.
+without it still shows the applied edit-plan card. On Pro, whose History is the server's, such chats are taken from this
+computer: [history.md](history.md#pro-songs).
 
 ## The song card
 

@@ -145,10 +145,12 @@ void AIChatComponent::saveCurrentConversationLocally() {
     conversation.pinned = currentPinned;
     conversation.projectName = savedProjectName;
     conversation.projectPath = savedProjectPath;
+    conversation.cloudId = aiService.getConversationId();
 
     for (const auto& m : messages) {
         if ((m.role != "user" && m.role != "assistant") || m.notice)
             continue;
+        conversation.hasSong = conversation.hasSong || songMarkerFor(m).isNotEmpty();
         conversation.messages.push_back({m.role, reconstructMessageContent(m), conversation.updatedAt});
     }
 
@@ -167,6 +169,8 @@ AIChatComponent::resolveLocalHistorySource(std::unique_ptr<ConversationHistorySo
 
 ConversationHistorySource*
 AIChatComponent::resolveCloudHistorySource(std::unique_ptr<ConversationHistorySource>& fallbackStorage) {
+    if (scriptedCloudHistory_)
+        return scriptedCloudHistory_.get();
     if (testCloudHistorySource)
         return testCloudHistorySource.get();
     if (accountServicePtr == nullptr)
@@ -262,9 +266,24 @@ std::vector<chat_history::Entry> historyEntriesFor(const std::vector<LocalConver
 
 } // namespace
 
+// The server keeps no song builds, so a Pro list takes those chats from this computer (docs/ai/history.md#pro-songs).
+std::vector<LocalConversationSummary> AIChatComponent::mergedCloudList(std::vector<LocalConversationSummary> list) {
+    const auto dir = resolveLocalHistoryDirectory();
+    list = LocalHistoryStore::mergeSongChats(std::move(list), LocalHistoryStore::list(dir));
+    LocalHistoryStore::applyOverlay(list, LocalHistoryStore::loadOverlay(dir));
+    return list;
+}
+
+LocalConversationSummary AIChatComponent::listedRow(const juce::String& id) const {
+    for (const auto& row : lastHistoryList)
+        if (row.id == id)
+            return row;
+    return {};
+}
+
 void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
     if (isCloud)
-        LocalHistoryStore::applyOverlay(list, LocalHistoryStore::loadOverlay(resolveLocalHistoryDirectory()));
+        list = mergedCloudList(std::move(list));
     lastHistoryPopupShown = true;
     lastHistoryPopupWasCloud = isCloud;
     lastHistoryList = list;
@@ -328,7 +347,7 @@ void AIChatComponent::refreshHistoryPopup(std::vector<LocalConversationSummary> 
     if (openHistoryPicker == nullptr)
         return; // closed while the answer was on its way: the cache is already updated for the next click
     if (isCloud)
-        LocalHistoryStore::applyOverlay(list, LocalHistoryStore::loadOverlay(resolveLocalHistoryDirectory()));
+        list = mergedCloudList(std::move(list));
     lastHistoryPopupWasCloud = isCloud;
     lastHistoryList = list;
     chat_history::setEntries(*openHistoryPicker, historyEntriesFor(list));
@@ -336,9 +355,13 @@ void AIChatComponent::refreshHistoryPopup(std::vector<LocalConversationSummary> 
 
 void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) {
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
+    const auto row = isCloud ? listedRow(id) : LocalConversationSummary{};
+    const bool fromServer = isCloud && row.localId.isEmpty();
+    const bool serverThread = isCloud && !row.localOnly;
+    const auto localId = row.localId.isNotEmpty() ? row.localId : id;
 
-    auto onLoaded = [safeThis, id, isCloud](bool ok, LocalConversation conversation) {
-        juce::MessageManager::callAsync([safeThis, ok, conversation, id, isCloud]() {
+    auto onLoaded = [safeThis, id, localId, serverThread](bool ok, LocalConversation conversation) {
+        juce::MessageManager::callAsync([safeThis, ok, conversation, id, localId, serverThread]() {
             auto* self = safeThis.getComponent();
             if (self == nullptr || !ok)
                 return;
@@ -346,7 +369,7 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
             std::vector<std::pair<juce::String, juce::String>> pairs;
             for (const auto& m : conversation.messages)
                 pairs.push_back({m.role, m.content});
-            self->resetFollowUps(id);
+            self->resetFollowUps(localId);
             self->replayMessagesFrom(pairs);
             // The model never sees the saved time or the saved song card.
             for (auto& pair : pairs) {
@@ -363,25 +386,25 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
 
             // Adopt the restored id so subsequent local (and, for a Pro restore, cloud) saves
             // continue THIS conversation instead of starting a new one.
-            self->currentLocalConversationId = id;
+            self->currentLocalConversationId = localId;
             self->currentLocalConversationCreatedAt = conversation.createdAt.isNotEmpty()
                                                           ? conversation.createdAt
                                                           : juce::Time::getCurrentTime().toISO8601(true);
             self->adoptConversationMetadata(conversation);
-            if (isCloud) // a cloud chat's own name and pin live in the local overlay
+            if (serverThread) // a cloud chat's own name and pin live in the local overlay
                 self->adoptCloudOverlay(id);
-            if (isCloud)
-                self->aiService.setConversationId(id);
+            // Always set: the previous chat's thread must not take this one's next turns.
+            self->aiService.setConversationId(serverThread ? id : conversation.cloudId);
 
             self->updateChatDisplay();
         });
     };
 
     std::unique_ptr<ConversationHistorySource> fallback;
-    auto* source = isCloud ? resolveCloudHistorySource(fallback) : resolveLocalHistorySource(fallback);
+    auto* source = fromServer ? resolveCloudHistorySource(fallback) : resolveLocalHistorySource(fallback);
     if (source == nullptr)
         return;
-    source->get(id, onLoaded);
+    source->get(fromServer ? id : localId, onLoaded);
 }
 
 void AIChatComponent::confirmAndClearHistory() {
@@ -409,8 +432,14 @@ void AIChatComponent::performClearHistory() {
         return;
     hasCachedCloudHistory = false;
     cachedCloudHistory.clear();
-    if (pro)
+    if (pro) {
         LocalHistoryStore::clearOverlay(resolveLocalHistoryDirectory());
+        // This computer's song chats too, or they would stay in the list.
+        const auto dir = resolveLocalHistoryDirectory();
+        for (const auto& record : LocalHistoryStore::list(dir))
+            if (record.hasSong)
+                LocalHistoryStore::deleteOne(dir, record.id);
+    }
     source->deleteAll([](bool, int) {});
 }
 

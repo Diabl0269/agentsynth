@@ -42,6 +42,9 @@ void readMetadata(const juce::DynamicObject& obj, juce::String& titleSource, boo
     projectPath = obj.getProperty("projectPath").toString();
 }
 
+// How much newer a server thread may be than this computer's record (clock difference) and still lose to it.
+constexpr double kClockSlackSeconds = 120.0;
+
 } // namespace
 
 const juce::String LocalHistoryStore::kTitleAuto = "auto";
@@ -73,6 +76,8 @@ juce::var LocalHistoryStore::conversationToVar(const LocalConversation& conversa
     root->setProperty("pinned", conversation.pinned);
     root->setProperty("projectName", conversation.projectName);
     root->setProperty("projectPath", conversation.projectPath);
+    root->setProperty("cloudId", conversation.cloudId);
+    root->setProperty("hasSong", conversation.hasSong);
 
     juce::Array<juce::var> messages;
     for (const auto& m : conversation.messages) {
@@ -102,6 +107,8 @@ bool LocalHistoryStore::conversationFromVar(const juce::var& v, LocalConversatio
     result.createdAt = obj->hasProperty("createdAt") ? obj->getProperty("createdAt").toString() : juce::String();
     result.updatedAt = obj->hasProperty("updatedAt") ? obj->getProperty("updatedAt").toString() : juce::String();
     readMetadata(*obj, result.titleSource, result.pinned, result.projectName, result.projectPath);
+    result.cloudId = obj->getProperty("cloudId").toString();
+    result.hasSong = (bool)obj->getProperty("hasSong");
 
     if (obj->hasProperty("messages")) {
         if (auto* arr = obj->getProperty("messages").getArray()) {
@@ -137,6 +144,8 @@ bool LocalHistoryStore::summaryFromVar(const juce::var& v, LocalConversationSumm
     result.createdAt = obj->hasProperty("createdAt") ? obj->getProperty("createdAt").toString() : juce::String();
     result.updatedAt = obj->hasProperty("updatedAt") ? obj->getProperty("updatedAt").toString() : juce::String();
     readMetadata(*obj, result.titleSource, result.pinned, result.projectName, result.projectPath);
+    result.cloudId = obj->getProperty("cloudId").toString();
+    result.hasSong = (bool)obj->getProperty("hasSong");
 
     out = std::move(result);
     return true;
@@ -224,11 +233,11 @@ bool LocalHistoryStore::summaryFromHead(const juce::String& head, LocalConversat
             return true;
         }
         juce::String value;
-        if (key == "pinned") { // the one bool before "messages"
+        if (key == "pinned" || key == "hasSong") { // the bools before "messages"
             bool isTrue = false;
             if (!readBool(isTrue))
                 return false;
-            result.pinned = isTrue;
+            (key == "pinned" ? result.pinned : result.hasSong) = isTrue;
         } else if (!readString(value)) {
             return false;
         } else if (key == "titleSource") {
@@ -237,6 +246,8 @@ bool LocalHistoryStore::summaryFromHead(const juce::String& head, LocalConversat
             result.projectName = value;
         } else if (key == "projectPath") {
             result.projectPath = value;
+        } else if (key == "cloudId") {
+            result.cloudId = value;
         }
         if (key == "id")
             result.id = value;
@@ -433,6 +444,42 @@ bool LocalHistoryStore::editOverlay(const juce::File& dir, const juce::String& i
     auto overlay = loadOverlay(dir);
     change(overlay[id]);
     return saveOverlay(dir, overlay);
+}
+
+std::vector<LocalConversationSummary>
+LocalHistoryStore::mergeSongChats(std::vector<LocalConversationSummary> cloud,
+                                  const std::vector<LocalConversationSummary>& local) {
+    std::vector<LocalConversationSummary> onlyHere;
+    for (const auto& record : local) { // newest first, so the newest record of a thread wins
+        if (!record.hasSong)
+            continue;
+        const auto row = std::find_if(cloud.begin(), cloud.end(), [&record](const LocalConversationSummary& c) {
+            return c.id == record.id || (record.cloudId.isNotEmpty() && c.id == record.cloudId);
+        });
+        if (row != cloud.end()) {
+            juce::Time here, server;
+            const bool serverNewer = tryParseIso(record.updatedAt, here) && tryParseIso(row->updatedAt, server) &&
+                                     (server - here).inSeconds() > kClockSlackSeconds;
+            if (!serverNewer && row->localId.isEmpty()) {
+                row->localId = record.id;
+                row->projectName = record.projectName;
+                row->projectPath = record.projectPath;
+            }
+        } else if (record.cloudId.isEmpty()) { // a thread the server no longer lists stays gone
+            onlyHere.push_back(record);
+            onlyHere.back().localId = record.id;
+            onlyHere.back().localOnly = true;
+        }
+    }
+    if (onlyHere.empty())
+        return cloud;
+    cloud.insert(cloud.end(), onlyHere.begin(), onlyHere.end());
+    // The two sides write their times in different zones: compare instants, not text.
+    std::stable_sort(cloud.begin(), cloud.end(),
+                     [](const LocalConversationSummary& a, const LocalConversationSummary& b) {
+                         return juce::Time::fromISO8601(a.updatedAt) > juce::Time::fromISO8601(b.updatedAt);
+                     });
+    return cloud;
 }
 
 void LocalHistoryStore::clearOverlay(const juce::File& dir) { overlayFile(dir).deleteFile(); }

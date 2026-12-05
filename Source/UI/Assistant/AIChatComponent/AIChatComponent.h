@@ -347,6 +347,13 @@ public:
         testCloudHistorySource = std::move(cloud);
     }
 
+    // Test mode: a scripted server history behind the real History list. False outside a test-account launch.
+    bool useScriptedCloudHistoryForTesting(std::unique_ptr<ConversationHistorySource> cloud) {
+        if (AccountService::isTestAccountAllowed())
+            scriptedCloudHistory_ = std::move(cloud);
+        return scriptedCloudHistory_ != nullptr;
+    }
+
     // Testing hook: the History button's click handler, exposed synchronously (mirrors
     // simulateCancelClick()/triggerSend()) so tests can drive the real list/restore/downgrade-date
     // path without a real click event.
@@ -814,6 +821,12 @@ private:
     juce::File localHistoryDirOverride; // invalid File() = use LocalHistoryStore::getDefaultHistoryDirectory()
     std::unique_ptr<ConversationHistorySource> testLocalHistorySource;
     std::unique_ptr<ConversationHistorySource> testCloudHistorySource;
+    std::unique_ptr<ConversationHistorySource> scriptedCloudHistory_;
+    // A server list with this computer's song chats and the row overlay laid over it.
+    std::vector<LocalConversationSummary> mergedCloudList(std::vector<LocalConversationSummary> list);
+    // The row `id` of the list last shown; default-constructed when it has none.
+    LocalConversationSummary listedRow(const juce::String& id) const;
+    bool isOpenChat(const juce::String& rowId, const LocalConversationSummary& row) const;
 
     // Testing observation hooks for historyButtonClicked() — see didShowHistoryPopupForTesting().
     bool lastHistoryPopupShown = false;

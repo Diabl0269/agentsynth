@@ -30,6 +30,12 @@ struct LocalConversationSummary {
     bool pinned = false;      // pinned chats list first
     juce::String projectName; // the project the chat's song built; empty = none
     juce::String projectPath; // that project's file or folder when it was saved on disk; empty = none
+    juce::String cloudId;     // the server thread this chat's turns went to (Pro); empty = the server has none
+    bool hasSong = false;     // the chat holds a built song, which only this record keeps
+    // Set only on a Pro list's rows by mergeSongChats(), never saved: the local record to open instead of the
+    // server's copy, and whether the row exists on this computer only.
+    juce::String localId;
+    bool localOnly = false;
 };
 
 /** Full conversation: header fields flattened alongside `messages`, same shape as
@@ -44,6 +50,8 @@ struct LocalConversation {
     juce::String projectName;
     juce::String projectPath;
     std::vector<LocalConversationMessage> messages;
+    juce::String cloudId; // see LocalConversationSummary
+    bool hasSong = false;
 };
 
 /**
@@ -157,6 +165,12 @@ public:
     /** Edits one id's overlay entry through `change` and writes the file. */
     static bool editOverlay(const juce::File& dir, const juce::String& id,
                             const std::function<void(OverlayEntry&)>& change);
+    /** A Pro list with the built songs the server does not keep. A local record with a song marks the server row of
+     *  its thread to open from this computer (unless the server's copy is clearly newer, written elsewhere); one the
+     *  server has no thread for is added as a local-only row. Newest first. */
+    static std::vector<LocalConversationSummary> mergeSongChats(std::vector<LocalConversationSummary> cloud,
+                                                                const std::vector<LocalConversationSummary>& local);
+
     /** Forgets every overlay entry (the cloud history was cleared). */
     static void clearOverlay(const juce::File& dir);
 

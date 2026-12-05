@@ -501,3 +501,43 @@ TEST_F(LocalHistoryStorePersistence, ACloudRowsOverlayLaysNamePinAndDeleteOverTh
     LocalHistoryStore::clearOverlay(dir);
     EXPECT_TRUE(LocalHistoryStore::loadOverlay(dir).empty());
 }
+
+TEST(LocalHistoryStoreSongMerge, MarksServerRowsAddsLocalOnlyOnesAndLeavesNewerServerThreadsAlone) {
+    const auto record = [](const char* id, const char* cloudId, bool hasSong, const char* updated) {
+        synth::LocalConversationSummary s;
+        s.id = id;
+        s.cloudId = cloudId;
+        s.hasSong = hasSong;
+        s.updatedAt = updated;
+        return s;
+    };
+    const std::vector<synth::LocalConversationSummary> cloud{
+        {"t1", "one", {}, "2026-12-01T10:00:00.000Z"},
+        {"t2", "two", {}, "2026-12-03T10:00:00.000Z"},
+    };
+    const auto merged = synth::LocalHistoryStore::mergeSongChats(
+        cloud,
+        {record("a", "t1", true, "2026-12-01T10:00:05.000Z"), record("b", "t2", true, "2026-12-01T10:00:00.000Z"),
+         record("c", "", true, "2026-12-02T10:00:00.000Z"), record("d", "", false, "2026-12-04T10:00:00.000Z"),
+         record("e", "gone", true, "2026-12-04T10:00:00.000Z")});
+    ASSERT_EQ(merged.size(), 3u);
+    EXPECT_EQ(merged[0].id, "t2");
+    EXPECT_TRUE(merged[0].localId.isEmpty()) << "written later elsewhere: the server's copy stands";
+    EXPECT_EQ(merged[1].id, "c");
+    EXPECT_TRUE(merged[1].localOnly);
+    EXPECT_EQ(merged[2].id, "t1");
+    EXPECT_EQ(merged[2].localId, "a");
+    EXPECT_FALSE(merged[2].localOnly);
+}
+
+TEST(LocalHistoryStoreSongMerge, TheServerThreadAndSongFlagAreReadFromAFilesHead) {
+    synth::LocalConversation conversation;
+    conversation.id = "x";
+    conversation.cloudId = "thread";
+    conversation.hasSong = true;
+    synth::LocalConversationSummary head;
+    ASSERT_TRUE(synth::LocalHistoryStore::summaryFromHead(
+        juce::JSON::toString(synth::LocalHistoryStore::conversationToVar(conversation)), head));
+    EXPECT_EQ(head.cloudId, "thread");
+    EXPECT_TRUE(head.hasSong);
+}
