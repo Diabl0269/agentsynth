@@ -77,8 +77,9 @@ struct CardCondition {
 
 /** One parameter in a v2 section. `node` is reserved (a member uuid for a future custom module). */
 struct CardParamItem {
-    /** The most a stored nudge may be off in either axis; a file with more is refused. */
-    static constexpr int kMaxNudge = 32;
+    /** The most a stored nudge may be off in either axis, a sanity bound far past any card; a file with more is
+     *  refused. The card keeps the control on itself when it lays out. */
+    static constexpr int kMaxNudge = 2000;
 
     juce::String paramId;
     int indexHint = -1; ///< Kept from v1 slots: the rescue key for id-less hosted parameters.

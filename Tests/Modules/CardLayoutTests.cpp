@@ -670,10 +670,10 @@ TEST(CardLayoutV2Test, ANudgeRoundTripsAsAPairCountsInEqualityAndIsRefusedOutOfR
         return CardLayout::fromVar(
             juce::JSON::parse(R"({"version":2,"sections":[{"id":"s","items":[{"paramId":"a")" + body + "}]}]}"));
     };
-    const auto ok = item(R"(,"nudge":[-4,32])");
+    const auto ok = item(R"(,"nudge":[-4,1999])");
     ASSERT_EQ(ok.status, CardLayout::ParseStatus::Ok);
     const auto& read = std::get<CardParamItem>(ok.layout.sections[0].items[0]);
-    EXPECT_EQ(read.nudge, juce::Point<int>(-4, 32));
+    EXPECT_EQ(read.nudge, juce::Point<int>(-4, 1999));
     EXPECT_NE(read, CardParamItem{.paramId = "a"});
     EXPECT_TRUE(juce::JSON::toString(ok.layout.toVar()).contains("\"nudge\""));
     EXPECT_EQ(CardLayout::fromVar(reparsed(ok.layout)).layout, ok.layout);
@@ -687,8 +687,9 @@ TEST(CardLayoutV2Test, ANudgeRoundTripsAsAPairCountsInEqualityAndIsRefusedOutOfR
     EXPECT_FALSE(std::get<CardParamItem>(plain.layout.sections[0].items[0]).nudge.has_value());
     EXPECT_FALSE(juce::JSON::toString(plain.layout.toVar()).contains("nudge"));
 
-    for (const char* bad : {R"(,"nudge":[33,0])", R"(,"nudge":[0,-33])", R"(,"nudge":[1])", R"(,"nudge":[1,2,3])",
-                            R"(,"nudge":[1.5,0])", R"(,"nudge":"a")", R"(,"nudge":["a","b"])", R"(,"nudge":{"x":1})"})
+    for (const char* bad : {R"(,"nudge":[2001,0])", R"(,"nudge":[0,-2001])", R"(,"nudge":[1e300,0])", R"(,"nudge":[1])",
+                            R"(,"nudge":[1,2,3])", R"(,"nudge":[1.5,0])", R"(,"nudge":"a")", R"(,"nudge":["a","b"])",
+                            R"(,"nudge":{"x":1})"})
         EXPECT_EQ(item(bad).status, CardLayout::ParseStatus::Malformed) << bad;
 }
 

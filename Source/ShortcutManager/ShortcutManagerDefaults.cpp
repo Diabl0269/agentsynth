@@ -682,7 +682,7 @@ void ShortcutManager::addLayoutEditorDefaultBindings() {
     // Backspace takes the focused control off the card, as "Hide from card" does (Delete does too, unbound).
     bindings["layoutEditorRemoveControl"] =
         juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::noModifiers, 0);
-    // A control on a lane card: Alt+arrow moves it to another slot, Shift+Alt+arrow nudges it 1 px in its cell and
+    // A control on a lane card: Alt+arrow moves it to another slot, Shift+Alt+arrow places it freely (1 px, 4 held) and
     // Shift+Alt+0 puts it back at its slot.
     const auto alt = juce::ModifierKeys::altModifier;
     const auto shiftAlt = juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier;

@@ -163,8 +163,6 @@ void CardLayoutOnCardEditor::pressOn(const juce::String& key, const juce::MouseE
     const int cell = indexOfCell(key);
     if (cell < 0 || closed_ || cells_[(size_t)cell].panelOnly)
         return;
-    if (marksKey_ != key)
-        clearLaneMarks();
     drag_ = {};
     drag_.cell = cell;
     drag_.pressed = true;
@@ -191,7 +189,6 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
         escapeKey_.arm(*this, [this] { cancelDrag(); });
         drag_.lane.nudging = beginLaneDrag();
         if (!drag_.lane.nudging) {
-            clearLaneMarks(); // an earlier nudge's badge and limit box would stay where the control was
             setHideZoneShown(true);
             showDropTarget(true);
         }
@@ -200,7 +197,7 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
             showDragCursor(*outline);
         }
     }
-    if (drag_.lane.nudging) { // Shift: the control moves inside its own cell, never to another slot
+    if (drag_.lane.nudging) { // Shift: the control is placed freely on the card, never in another slot
         dragLaneNudge(pointer);
         return;
     }
@@ -500,7 +497,7 @@ void CardLayoutOnCardEditor::endDrag() {
             endDragCursor(*outline);
         }
     drag_ = {};
-    refreshLaneMarks();
+    raisePlacedOutlines();
     repaint();
 }
 
@@ -513,6 +510,7 @@ void CardLayoutOnCardEditor::cancelDrag() {
     const auto start = drag_.startRect;
     const auto here = cells_[(size_t)cell].rect;
     const auto key = cells_[(size_t)cell].key;
+    liftedParts_.restore();
     // The neighbours go home with it, from where they are drawn now.
     std::vector<Move> moves{{key, here, start, kSettleMs, true}};
     for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)

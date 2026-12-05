@@ -2,7 +2,7 @@
 
 // The lane grid's geometry as pure functions over cell sizes, so the live card, the Edit Layout drag preview and the
 // tests all read one set of numbers: the shape of a grid (its band, each lane's columns and width), where every cell
-// sits, and how far a cell may be nudged from its packed place. The plan-aware side is in CardBodyLanes.cpp.
+// sits, and where a freely placed cell may go. The plan-aware side is in CardBodyLanes.cpp.
 // docs/layout/module-card-layout.md#lane-presentation.
 
 #include "UI/Graph/CardBody/CardBodyLanes.h"
@@ -10,12 +10,6 @@
 #include <vector>
 
 namespace synth::cardbody {
-
-/** The most a stored nudge moves a cell off its packed place, in px either way. */
-inline constexpr int kLaneNudgeMax = 8;
-/** What a nudged cell keeps clear of its neighbours' content, a lane hairline, a lane title and the card edge: two
- *  outline rooms (7 px each) and a pixel. */
-inline constexpr int kLaneNudgeClear = 15;
 
 /** One cell as the packer sees it. */
 struct LaneCellShape {
@@ -59,14 +53,6 @@ std::vector<int> laneNeeds(const LaneGridShape& grid);
 /** The width the lanes, their clear space and their hairlines take together. */
 int laneGridWidthNeeded(const LaneGridShape& grid);
 
-/** Px a cell may move each way from its packed place before it comes within kLaneNudgeClear of something. */
-struct LaneNudgeSlack {
-    int left = 0;
-    int right = 0;
-    int up = 0;
-    int down = 0;
-};
-
 /** Where one cell sits. */
 struct LaneCellPlace {
     int lane = 0;   ///< Index into the grid's lanes.
@@ -74,7 +60,6 @@ struct LaneCellPlace {
     int column = 0; ///< Its column (an under cell: one past the last), and its place in it from the top.
     int row = 0;
     juce::Rectangle<int> rect; ///< The cell's box (the slot less the gap under it), packed, before any nudge.
-    LaneNudgeSlack slack;
 };
 
 /** Every lane's slot and every cell's place for a grid whose top-left is (contentX, y) in `contentW`. */
@@ -91,7 +76,8 @@ struct LaneGridPlace {
  *  under cells centres the columns and those cells as one block). A nudge is not applied here. */
 LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y);
 
-/** `nudge` clamped per axis to `slack` and to +-`cap`. */
-juce::Point<int> clampLaneNudge(const LaneNudgeSlack& slack, juce::Point<int> nudge, int cap = kLaneNudgeMax);
+/** `nudge` cut so that `packed`, moved by it, stays inside `area` (a cell larger than `area` sits at its left or top);
+ *  unchanged for a zero nudge or an empty area. */
+juce::Point<int> clampFreeNudge(juce::Rectangle<int> packed, juce::Rectangle<int> area, juce::Point<int> nudge);
 
 } // namespace synth::cardbody
