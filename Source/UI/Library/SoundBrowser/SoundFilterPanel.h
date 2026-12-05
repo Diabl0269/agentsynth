@@ -1,7 +1,7 @@
 #pragma once
 
+#include "Music/MusicalScale.h"
 #include "UI/Controls/RangeSlider/RangeSlider.h"
-#include "UI/Layout/KeyField.h"
 #include "UI/Library/SoundBrowser/SoundFilterChipGroup.h"
 #include "UI/Library/SoundBrowser/SoundFilterModel.h"
 #include <functional>
@@ -12,6 +12,7 @@
 
 namespace synth::ui {
 
+class KeyField;
 class KeyAuditioner; // UI/Layout/KeyPicker/KeyAuditioner.h
 class PopoverSlot;   // UI/Layout/PopupHost.h
 
@@ -43,7 +44,7 @@ public:
     SoundFilterChipGroup& nearTempoGroup() { return nearTempo_; }
     SoundFilterChipGroup& songKeyGroup() { return songKey_; }
     RangeSlider& tempoSlider() { return tempo_; }
-    KeyField& keyField() { return keyField_; }
+    KeyField& keyField() { return *keyField_; }
     /** Plays the scale of a key hovered in the Key filter's picker; the app wires its default sound. */
     KeyAuditioner& getKeyAuditioner() { return *auditioner_; }
     /** Opens the key picker, major and minor only, under the Key field. */
@@ -74,7 +75,7 @@ private:
     RangeSlider tempo_;
     SoundFilterChipGroup nearTempo_{"Near song tempo", "sounds near the song's tempo"};
     SoundFilterChipGroup songKey_{"Song key", "sounds in the song's key"};
-    KeyField keyField_;
+    std::unique_ptr<KeyField> keyField_;
     std::unique_ptr<KeyAuditioner> auditioner_;
     std::unique_ptr<PopoverSlot> keyPopover_;
     juce::ComboBox lengthBox_, placeBox_;

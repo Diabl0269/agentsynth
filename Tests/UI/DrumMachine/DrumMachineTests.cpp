@@ -223,9 +223,9 @@ struct HeaderWalk {
             &f.grid);
     }
 };
-const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip",
-                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",
-                                     "drumHumanise", "drumIdeas",       "drumMachineGrid"};
+const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip", "drumHearNotes",
+                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",    "drumHumanise",
+                                     "drumIdeas",    "drumMachineGrid"};
 } // namespace
 
 // Regression test for FRO1047: Tab from the grid jumped to the next region, so no header control was reachable.
@@ -327,7 +327,7 @@ TEST(DrumMachineGridTest, ShiftTabFromTheGridWalksTheHeaderBackwards) {
 TEST(DrumMachineGridTest, EveryHeaderStopHasANameAndATooltip) {
     DrumFixture f;
     const auto stops = f.grid.getTabWalk().getStops();
-    ASSERT_EQ((int)stops.size(), kHeaderOrder.size() - 1);
+    ASSERT_EQ((int)stops.size(), kHeaderOrder.size() - 1) << "the grid is the walk's last entry";
     for (auto* stop : stops) {
         SCOPED_TRACE(stop->getComponentID().toStdString());
         EXPECT_TRUE(stop->getTitle().isNotEmpty());
@@ -562,7 +562,7 @@ TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClipping
     auto& roll = f.panel.getPianoRoll();
     f.panel.openPianoRoll(f.drumClip);
     const int trackColumn = f.panel.getWidth() - roll.getWidth();
-    f.panel.setSize(trackColumn + 610, 360); // the narrowest roll header that holds every control
+    f.panel.setSize(trackColumn + 638, 360); // the narrowest roll header that holds every control
     const auto sw = rollViewSwitch(f.panel)->getBounds();
     EXPECT_GE(sw.getX(), roll.getBackButtonBounds().getRight());
     EXPECT_LT(sw.getRight(), roll.getQuantiseButtonBounds().getX());
@@ -797,6 +797,30 @@ TEST(DrumMachineHeaderTest, ASwitchToAnyOtherThemeLaysTheCaptionsOutAgain) {
             }
             f.grid.setLookAndFeel(nullptr);
         }
+    }
+}
+
+// Platform-font guard: the captions use the system's own monospaced face where no theme face resolves, and some are a
+// fifth wider (Windows). With larger type standing in for them, an 800 px header still keeps every field and the Ideas
+// button: the first caption shortens to "Steps" to make the room, and keeps its full wording in a wide header.
+TEST(DrumMachineHeaderTest, WiderFontsShortenTheStepsCaptionBeforeAnyFieldIsLost) {
+    juce::MessageManager::getInstance();
+    for (auto theme : synth::theme::builtInThemes()) {
+        theme.type.value *= 1.1f;
+        synth::theme::AppLookAndFeel laf;
+        laf.applyTheme(theme);
+        DrumFixture f;
+        f.grid.setLookAndFeel(&laf);
+        f.grid.setSize(800, 320);
+        const auto what = theme.name.toStdString();
+        EXPECT_GE(f.grid.getSwingField().getWidth(), 18) << what;
+        EXPECT_GE(f.grid.getHumaniseField().getWidth(), 18) << what;
+        EXPECT_GE(f.grid.getIdeasButton().getWidth(), 18) << what;
+        EXPECT_LE(f.grid.getIdeasButton().getRight(), 800) << what;
+        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps") << what;
+        f.grid.setSize(1400, 320);
+        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps per bar") << what;
+        f.grid.setLookAndFeel(nullptr);
     }
 }
 

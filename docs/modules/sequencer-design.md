@@ -166,6 +166,10 @@ juce::String romanNumeral(const MusicalScale&, const ScaleChord&);  // "ii", "vi
 
 ---
 
+**Hear notes while editing.** The toggle at the left end of the tools row is the [note editors' one
+setting](../timeline/piano-roll.md#note-audition). With it on, turning a step on (pad or Space) and changing an on
+step's pitch (Pitch lane or Up/Down) plays that step through the preview path.
+
 ## Pattern tools
 
 Built. Pure functions in `Source/Modules/Sequencer/SequencerPatternOps.{h,cpp}` (namespace `synth::sequencer_ops`) take a

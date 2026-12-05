@@ -3,6 +3,7 @@
 
 #include "PianoRollComponent.h"
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 namespace synth::ui {
@@ -24,6 +25,7 @@ public:
     // selected; `focusedNote`: whether one note holds the focus.
     // `limitHint`: the section-limit text beside the pointer, empty when hidden.
     void addTestModeState(juce::DynamicObject& into) const override {
+        into.setProperty("heard", roll_.getHearNotesCount());
         into.setProperty("limitHint", roll_.getLimitHint().getShownText());
         into.setProperty("pixelsPerBeat", roll_.getPixelsPerBeat());
         into.setProperty("pixelsPerSemitone", roll_.getPixelsPerSemitone());

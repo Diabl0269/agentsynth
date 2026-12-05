@@ -483,9 +483,10 @@ implemented in `AppLookAndFeel`:
 - **IconButton** — `synth::ui::IconButton` (`Source/UI/Layout/IconButton.h`) is the one icon-only
   button: transport, play/stop in the status bar, the mixer-zones eye, the macro-port delete X, the
   help popup's pin and close, and the lane/modulator "..." menus all use it. It is a `juce::Button`
-  holding a `synth::theme::Glyph`, with four styles: `Framed` (surface fill and border), `Bare`
-  (nothing until hovered, then a faint wash), `Round` (circular accent wash) and `Danger` (error wash
-  and glyph on hover). `AppLookAndFeel::drawIconButton` paints all of them with ONE colour ladder,
+  holding a `synth::theme::Glyph`, with five styles: `Framed` (surface fill and border), `Bare`
+  (nothing until hovered, then a faint wash), `Round` (circular accent wash), `Danger` (error wash
+  and glyph on hover) and `Pill` (the text button's pill, solid when on, for a toggle among text toggles,
+  painted by `paintGlyphPill`, as the icon-only Play clip is). `AppLookAndFeel::drawIconButton` paints the first four with ONE colour ladder,
   the same one `drawDrawableButton` uses for its icons: disabled `textDisabled`, on
   `setOnColour(...)` or `accent`, hover/press `textPrimary` (`error` for `Danger`), rest `textMuted`;
   `IconButton::glyphColour()` exposes it. `setGlyphWhenOn` swaps the glyph with the toggle state

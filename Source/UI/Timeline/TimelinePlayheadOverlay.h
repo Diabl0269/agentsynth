@@ -47,6 +47,17 @@
 // path here needs a peer, a device or a message loop.
 namespace synth::ui {
 
+/** What a clip editor's owner wires so Play clip can loop the open clip. An editor derives from it. */
+struct ClipLoopHooks {
+    /** Asks the owner to loop [startBeat, endBeat) (absolute beats) on the clip's track; false when nothing can. */
+    std::function<bool(double startBeat, double endBeat)> onStartClipPreview;
+    std::function<void()> onStopClipPreview;
+    /** The loop's current absolute beat, NaN once it has ended. */
+    std::function<double()> clipPreviewBeat;
+    /** The loop started or stopped; the owner keeps the playhead's frames running while it plays. */
+    std::function<void(bool playing)> onClipPreviewChanged;
+};
+
 class PlayheadExtrapolator;
 class PlayheadLocateGlide;
 

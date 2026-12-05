@@ -29,13 +29,7 @@ namespace {
 
 // A gap that is known and has a ticket. Key: "<scene> / <region id> / <control>: <what>" as a finding prints it.
 const std::vector<KnownGap> kKnownGaps = {
-    // Drum machine header controls the sweep's walker does not reach yet (Tab and Left/Right walk them in the editor).
-    // The walk closes the editor with Escape before it can step past the first header stop (Clips); DrumMachineTests
-    // and Tools/ui-verify/scenarios/drum-header-arrows.yaml walk on to View by keys.
-    {"drum machine open / timeline / CardSegmentedSwitch 'View': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / CardStepper 'Humanise': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / CardStepper 'Swing': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / ComboBox 'Steps per bar': not reached by keys", "FRO1549"},
+    // The drum machine's rows and lane chips are not on its Tab walk: the grid's own keys reach a row.
     {"drum machine open / timeline / LaneChipRow 'Lanes': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / NameButton 'Clap row': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / NameButton 'Closed hat row': not reached by keys", "FRO1549"},
@@ -53,7 +47,6 @@ const std::vector<KnownGap> kKnownGaps = {
     {"drum machine open / timeline / TextButton 'Mute Open hat': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Mute Snare': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Mute Tom': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Play clip': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Clap': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Closed hat': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Cowbell': not reached by keys", "FRO1549"},
@@ -62,7 +55,6 @@ const std::vector<KnownGap> kKnownGaps = {
     {"drum machine open / timeline / TextButton 'Solo Open hat': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Snare': not reached by keys", "FRO1549"},
     {"drum machine open / timeline / TextButton 'Solo Tom': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / ToggleButton 'Show all drums': not reached by keys", "FRO1549"},
     // Seen on the CI runner only, so marked `varies`: its smaller screen changes the piano roll's layout and the
     // timing of the mixer's column fade and the dock's closing.
     {"piano roll open / timeline / TimelineClipLaneArea 'Clips': not reached by keys", "FRO1818", true},

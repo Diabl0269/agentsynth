@@ -6,6 +6,8 @@
 // clipboard, mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "PianoRollInternal.h"
@@ -237,15 +239,8 @@ void PianoRollComponent::paintPlayhead(juce::Graphics& g) {
     if (!hasPlayheadX_)
         return; // nothing has told us where the transport is yet
 
-    const auto grid = gridRegion();
-    const int x = getPlayheadLineX();
-    if (grid.isEmpty() || x < grid.getX() || x > grid.getRight())
-        return;
-
-    const auto accent = synth::theme::themeOf(*this).colors.accent;
-
-    g.setColour(accent);
-    g.fillRect((float)x - kPlayheadLineWidth * 0.5f, (float)grid.getY(), kPlayheadLineWidth, (float)grid.getHeight());
+    clipLoop_->paintPlayhead(g, gridRegion(), kPlayheadLineWidth, synth::theme::themeOf(*this).colors.accent,
+                             getPlayheadLineX(), [this](double beat) { return beatToX(beat); });
 }
 
 void PianoRollComponent::paintKeysColumn(juce::Graphics& g) {
@@ -687,6 +682,7 @@ void PianoRollComponent::updateHeaderButtonHover(juce::Point<int> pos) {
 }
 
 void PianoRollComponent::setPlayheadBeat(double absoluteBeat) {
+    clipLoop_->follow(absoluteBeat);
     if (!std::isfinite(absoluteBeat))
         return;
     playheadBeat_ = absoluteBeat;
@@ -765,7 +761,15 @@ void PianoRollComponent::resized() {
     // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
     // Clips, before any control is clipped.
     constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 4 + 50 + 2 + 24; // the carve below
-    const int rest = 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
+    constexpr int kHearNotesWidth = 24;
+    constexpr int kPlayClipWidth = 72; // the drum toolbar's Play clip slot
+    const int fullRest =
+        kPlayClipWidth + 4 + kHearNotesWidth + 4 + 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
+    // A narrow header keeps every control: Play clip shrinks to its icon and "Set" gives up its caption.
+    const int switchWidth = drumKitTrack_ && !viewSwitchSlot_.isEmpty() ? viewSwitchSlot_.getWidth() + 4 : 0;
+    const bool compact = header.getWidth() - switchWidth < fullRest;
+    const int playWidth = compact ? kHearNotesWidth : kPlayClipWidth;
+    const int rest = fullRest - (kPlayClipWidth - playWidth) - (compact ? velocityCaptionSlot(*this) : 0);
     juce::Rectangle<int> viewSwitchBounds;
     if (drumKitTrack_ && !viewSwitchSlot_.isEmpty()) {
         const int x = std::min(viewSwitchSlot_.getX(), header.getRight() - viewSwitchSlot_.getWidth() - rest);
@@ -776,6 +780,10 @@ void PianoRollComponent::resized() {
         header.removeFromLeft(juce::jlimit(0, 124, header.getWidth() - rest));
     }
     viewSwitch_->setBounds(viewSwitchBounds);
+    clipLoop_->button().setBounds(header.removeFromLeft(playWidth).reduced(0, 2));
+    header.removeFromLeft(4);
+    hearNotes_->button().setBounds(header.removeFromLeft(kHearNotesWidth).reduced(2, 2));
+    header.removeFromLeft(4);
     // Six chips. The GAPS carry meaning: 4 px separates groups, 2 px separates members of one
     // group, so "the three quantise verbs" (position, length, pitch — the order the feature was
     // designed in) read as one cluster and "scale + its row filter" as another. Every glyph chip is
@@ -791,7 +799,7 @@ void PianoRollComponent::resized() {
     scaleFilterButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
     // The Velocity + Humanize chips (next along), the value box (the header's right end) and the
     // velocity strip (the canvas's bottom band) — see PianoRollVelocity.cpp.
-    layoutVelocityControls(header, bounds);
+    layoutVelocityControls(header, bounds, !compact);
 
     // The panel sits WEST of the keys column, below the toolbar and ruler rows (its own controls, not
     // the toolbar's chips, are how the user works it) — carved BEFORE the keys column, at its

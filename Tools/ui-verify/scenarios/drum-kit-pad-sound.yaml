@@ -33,6 +33,7 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: test loop}
   - wait: {}
+  - wait: {settleMs: 2500}                                         # the fixture folder is scanned off the message thread
   - key: {keys: down}
   - wait: {}
   - getState: {id: soundBrowser}
