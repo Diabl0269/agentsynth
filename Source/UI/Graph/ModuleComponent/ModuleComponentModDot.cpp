@@ -204,8 +204,9 @@ constexpr const char* kStepInAction = "canvasEnterCard";
 } // namespace
 
 // The knob or fader `component` is (or, for a mod dot's Tab stop, belongs to), with the parameter
-// it drives and the CV channel that modulates it (-1 when nothing can). Hosted and Drum Kit pad knobs have a channel
-// only once a cable claimed their slot.
+// it drives and the CV channel that modulates it (-1 when nothing does). A plugin or Drum Kit pad knob has a channel
+// only once it holds a slot: while one can still be claimed it carries its parameter instead, and the panel claims on
+// the first source.
 ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* component) {
     if (auto* dot = dynamic_cast<synth::ui::ModDotButton*>(component))
         component = dot->getKnob();
@@ -216,17 +217,27 @@ ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* comp
         return {};
     const int index = sliders.indexOf(slider);
     auto* param = index >= 0 ? sliderParams[index] : nullptr;
-    return {slider, param, destChannelForKnob(param, *slider)};
+    ModControl control{slider, param, destChannelForKnob(param, *slider), {}, {}};
+    if (auto* slots = dynamic_cast<synth::ModSlotHost*>(module)) {
+        for (const auto& entry : midiLearnableRegistry_.entries())
+            if (entry.component == slider && entry.param != nullptr && slots->canModulateParam(entry.paramId)) {
+                control.slotParamId = entry.paramId;
+                control.slotParamName = entry.param->getName(100);
+                break;
+            }
+    }
+    return control;
 }
 
 void ModuleComponent::openModMenu(const ModControl& target) {
-    if (target.control == nullptr || target.channel < 0)
+    if (!target.canOpen())
         return;
     auto* dot = getModDotButton(target.channel);
     auto& controller = owner.getModDot();
     // Beside the dot as a click on it opens it; a knob with no source yet has no dot, so beside the knob itself.
     controller.openPopover(nodeId, target.channel,
-                           dot != nullptr ? static_cast<juce::Component&>(*dot) : *target.control);
+                           dot != nullptr ? static_cast<juce::Component&>(*dot) : *target.control,
+                           {target.slotParamId, target.slotParamName});
     if (auto* panel = controller.getPopover())
         panel->setReturnFocus(*target.control); // Esc goes back to where the keyboard was
 }
@@ -241,14 +252,14 @@ bool ModuleComponent::openModMenuFromKey(const juce::KeyPress& key, juce::Compon
     if (!matches || dynamic_cast<synth::ui::ModDotButton*>(&focused) != nullptr)
         return false;
     const auto target = modControlFor(&focused);
-    if (target.channel < 0)
+    if (!target.canOpen())
         return false;
     openModMenu(target);
     return true;
 }
 
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name) {
-    if (target.control == nullptr || target.channel < 0)
+    if (!target.canOpen())
         return;
     juce::PopupMenu::Item item("Modulate '" + name + "'");
     item.itemID = kModulateItemId;
@@ -268,7 +279,7 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     const int channel = destChannelForBoundParam(param);
     auto* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
-    appendModulateItem(menu, ModControl{control, param, channel}, param->getName(100));
+    appendModulateItem(menu, ModControl{control, param, channel, {}, {}}, param->getName(100));
 }
 
 // Shift+F10 with a knob (or its dot) focused: that knob's right-click menu beside it, not the card's.
