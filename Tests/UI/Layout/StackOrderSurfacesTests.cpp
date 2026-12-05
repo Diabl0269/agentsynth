@@ -5,7 +5,12 @@
 #include "../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
+#include "AppUndoManager.h"
+#include "AudioEngine/AudioEngine.h"
 #include "Modules/FX/ParametricEQModule.h"
+#include "Modules/FilterModule.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <cmath>
@@ -304,4 +309,32 @@ TEST(StackOrderSurfaces, DeletingAnEarlierCurvePointKeepsTheSamePointOnTop) {
     ASSERT_EQ(editor.stackOrder().back(), 3);
     ASSERT_TRUE(editor.removeNode(1));
     EXPECT_EQ(editor.stackOrder().back(), 2);
+}
+
+TEST(StackOrderSurfaces, TheCanvasCardTouchedLastIsOnTop) {
+    AudioEngine engine;
+    AppUndoManager undo;
+    GraphEditor editor{engine, &undo};
+    undo.setGraphEditor(&editor);
+    editor.setSize(1600, 1200);
+    for (const int x : {100, 140}) {
+        auto node = engine.getGraph().addNode(std::make_unique<FilterModule>());
+        node->properties.set("x", x);
+        node->properties.set("y", 100);
+        editor.updateComponents();
+    }
+    auto* first = editor.getModuleComponents()[0];
+    auto* second = editor.getModuleComponents()[1];
+    auto* canvas = first->getParentComponent();
+    const auto onTop = [canvas](juce::Component* a, juce::Component* b) {
+        return canvas->getIndexOfChildComponent(a) > canvas->getIndexOfChildComponent(b);
+    };
+    ASSERT_TRUE(onTop(second, first));
+    editor.selectModule(first->getNodeId(), false); // keyboard card navigation lands here too
+    EXPECT_TRUE(onTop(first, second));
+    editor.selectModule(second->getNodeId(), true);
+    EXPECT_TRUE(onTop(second, first));
+    first->mouseDown(curveLeftClick(*first, {40.0f, 8.0f}));
+    first->mouseUp(curveLeftClick(*first, {40.0f, 8.0f}));
+    EXPECT_FALSE(undo.canUndo()); // which card is on top is view state
 }
