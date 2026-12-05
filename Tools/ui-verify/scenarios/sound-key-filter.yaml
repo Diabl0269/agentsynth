@@ -37,7 +37,7 @@ steps:
   - type: {text: a min}
   - wait: {settleMs: 600}
   - screenshot: {id: keyPickerPanel, name: picker-typed-a-min}
-  - key: {keys: return, instant: "known, not from the picker: the active-filter chip row lands at once for any filter, a chip click too"}
+  - key: {keys: return}
   - expect: {id: keyPicker, exists: false, within_ms: 3000}
   - wait: {settleMs: 600}
   - expect: {id: soundBrowser, contains: {firstStopText: "keys loop 120bpm Am"}}

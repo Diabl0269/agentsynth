@@ -106,6 +106,8 @@ void SoundFilterChipRow::setChips(const std::vector<SoundFilterModel::Chip>& chi
         clear.from = clear.shown = 0.0f;
     next.push_back(std::move(clear));
     items_ = std::move(next);
+    if (any)
+        setVisible(true); // before the first frame, or the motion would see a hidden row and land at once
     focused_ = juce::jlimit(0, juce::jmax(0, (int)items_.size() - 1), focused_);
     startMotion();
 }
@@ -125,7 +127,9 @@ void SoundFilterChipRow::startMotion() {
         if (onMotionFrame)
             onMotionFrame();
     };
-    if (ms <= 0.0 || (!isShowing() && !animateOffscreenForTest_)) {
+    const auto* owner = getParentComponent();
+    const bool onScreen = owner != nullptr ? owner->isShowing() : isShowing();
+    if (ms <= 0.0 || (!onScreen && !animateOffscreenForTest_)) {
         anim_.stop(vblank_);
         land();
         return;

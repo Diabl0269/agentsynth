@@ -1,0 +1,28 @@
+# The row of chosen filters appeared at full height at once and shoved the Filters panel down.
+#
+# What a user does: opens the Sounds view, opens Filters and clicks Drums (the row of chosen filters grows in above the
+# panel), then clicks Drums again (the row shrinks away).
+motion: true
+record: true
+settings:
+  librarySidebarView: sounds
+  soundBrowserFolders: "${FIXTURES}/sounds"
+  soundBrowserWidth: 360
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Filters, 0 on, collapsed"}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 2}
+  - glide: {name: chip-row-grows, frames: 32, crop: {x: 0, y: 60, w: 360, h: 260}, do: {click: {id: "Sound filters", x: 30, y: 12}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: "Chosen filters", showing: true}
+  - mark: {check: 1, name: chip-row-grew}
+  - slow_motion: {factor: 2}
+  - glide: {name: chip-row-shrinks, frames: 32, crop: {x: 0, y: 60, w: 360, h: 260}, do: {click: {id: "Sound filters", x: 30, y: 12}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: "Chosen filters", showing: false, within_ms: 3000}
+  - mark: {check: 2, name: chip-row-gone}

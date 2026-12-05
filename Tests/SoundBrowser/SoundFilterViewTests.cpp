@@ -1,8 +1,10 @@
 // The Filters button, panel and chip row of the Sounds view on the real components: Space and Esc, the panel pushing
 // the list down, chips staying in step with the panel in both directions, Clear all, and the list narrowing.
 #include "../App/MainComponent/MainComponentTestFixture.h"
+#include "../UI/Layout/NativeWindowTestGuard.h"
 #include "SoundBrowserTestKit.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/SoundBrowser/SoundBrowserComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
@@ -189,6 +191,41 @@ TEST(SoundFiltersViewTest, ChipsGrowInAndShrinkOutOverTime) {
     EXPECT_LT(v.getChipRow().rowPresence(), 1.0f) << "a new chip is not full size on its first frame";
     f.settle();
     EXPECT_FLOAT_EQ(v.getChipRow().rowPresence(), 1.0f);
+}
+
+// No off-screen seam: the real view is on screen and the row is hidden because it has no chips yet.
+class SoundFilterChipRowOnScreenTest : public NeedsDisplayTest {
+protected:
+    void TearDown() override { synth::ui::setReducedMotionForTest(std::nullopt); } // also after a failed ASSERT
+};
+
+TEST_F(SoundFilterChipRowOnScreenTest, TheFirstChipGrowsTheRowInInsteadOfLandingAtOnce) {
+    synth::ui::setReducedMotionForTest(false);
+    Fixture f;
+    auto& v = *f.view;
+    v.setAnimateOffscreenForTest(false);
+    v.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    v.setVisible(true);
+    ASSERT_TRUE(v.isShowing());
+    ASSERT_FALSE(v.getChipRow().isVisible());
+    const int closedTop = v.getListTop();
+
+    v.getFilters().setTag("Drums", true);
+    v.applyFiltersChanged();
+    auto& row = v.getChipRow();
+    EXPECT_TRUE(row.isMotionRunning());
+    EXPECT_EQ(v.getListTop(), closedTop) << "nothing is pushed down on the first frame";
+
+    row.stepMotionForTest(0.0);
+    row.stepMotionForTest(95.0);
+    EXPECT_TRUE(row.isVisible());
+    EXPECT_GT(row.getHeight(), 0);
+    EXPECT_LT(row.getHeight(), SoundFilterChipRow::kHeight);
+    EXPECT_EQ(v.getListTop(), closedTop + row.getHeight());
+
+    f.settle();
+    EXPECT_EQ(row.getHeight(), SoundFilterChipRow::kHeight);
+    v.removeFromDesktop();
 }
 
 TEST(SoundFiltersViewTest, TheListNarrowsToWhatPassesAndSaysWhenNothingDoes) {
