@@ -5,6 +5,7 @@
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyboardContextMenu.h"
+#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -214,19 +215,20 @@ public:
     void stepMotionForTest(double ms);
 
     // ---------- value readout ----------
-    /** The box that says the value being set while a dot, the cursor or a slider is pressed or stepped by key ("Morph X
-     *  0.42"): the tooltip box and fade of the mod dot's readout, painted on the map itself. Empty once it has gone. */
-    juce::String getDragReadoutText() const { return readoutText_; }
-    float getDragReadoutAlpha() const noexcept { return readoutFade_.alpha(); }
+    /** The box that says the value being set while a dot, the cursor or a slider is pressed or stepped by key ("0.42"
+     *  for a slider, "X: 0.40, Y: 0.62" for the cursor or a dot): a `PointerChip` placed beside the map, never over
+     *  it. Empty once it has gone. */
+    juce::String getDragReadoutText() const { return readoutChip_.getText(); }
+    float getDragReadoutAlpha() const noexcept { return readoutChip_.getAlpha(); }
     /** True from the press (or key step) until the readout starts to fade out. */
     bool isDragReadoutShown() const noexcept { return readoutShown_; }
     /** Test mode reports `dragReadout` (its text, empty when none) and `dragReadoutAlpha` on a hidden child (id
      *  `morphMapState`), so this header does not pull the state-source header into every file that includes it. */
     void addReadoutStateProbe();
-    /** Where the readout box is drawn now (this component's coordinates). */
-    juce::Rectangle<float> getDragReadoutBoxForTest() const { return readoutBox(); }
+    /** Where the readout box is (this component's coordinates); empty before it has first shown. */
+    juce::Rectangle<float> getDragReadoutBounds() const;
     /** Test seam: advances the readout's fade to `ms` after its start. */
-    void stepReadoutForTest(double ms) { readoutFade_.stepForTest(ms); }
+    void stepReadoutForTest(double ms) { readoutChip_.stepFadeForTest(ms); }
 
     // ---------- inspection ----------
     /** The text a tooltip shows with the pointer at `point`. */
@@ -253,6 +255,8 @@ public:
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void resized() override;
+    void visibilityChanged() override;
+    void parentHierarchyChanged() override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
@@ -288,7 +292,6 @@ private:
     void moveCursor(juce::Point<float> to);
     void moveToStrip(Axis axis, juce::Point<float> pixels);
     void paintStrips(juce::Graphics& g) const;
-    void paintDragReadout(juce::Graphics& g) const;
     void paintStripModulation(juce::Graphics& g, Axis axis) const;
     float stripReach() const;
     juce::Rectangle<int> menuAreaAt(juce::Point<float> localCentre, float reach) const;
@@ -316,7 +319,8 @@ private:
     void holdReadoutBriefly();
     void refreshReadoutText();
     juce::String readoutTextFor() const;
-    juce::Rectangle<float> readoutBox() const;
+    /** Shows `readoutText_` beside the map, level with what is being set. */
+    void placeReadout();
 
     /** A dot growing in (restored or added) or shrinking out (removed), by the dot's name. */
     struct DotMotion {
@@ -368,9 +372,9 @@ private:
 
     ReadoutFor readoutFor_ = ReadoutFor::None;
     int readoutDot_ = -1;
-    bool readoutShown_ = false; ///< wanted: it also holds one count of AppTooltipWindow::blockHoverTips
-    juce::String readoutText_;  ///< kept through the fade-out so the box keeps drawing
-    ShownFade readoutFade_{*this};
+    bool readoutShown_ = false; ///< wanted: the chip also holds the app's hover tips off
+    juce::String readoutText_;
+    PointerChip readoutChip_{*this, "morphReadoutChip"};
     int readoutHideToken_ = 0; ///< a pending delayed hide only acts while this is the token it was started with
 
     MorphMapGlide glide_;
