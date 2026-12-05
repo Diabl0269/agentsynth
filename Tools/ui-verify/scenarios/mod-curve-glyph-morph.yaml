@@ -9,8 +9,10 @@
 #   3. Drags a point with the mouse: the chips follow the pointer with no lag (not morphing while the button is held).
 #   4. Switches Animations to Off and clicks Exp: the chips land on the new curve at once.
 # The cable chip has no component of its own; it reads the same curve key as the Mod Matrix chip, whose `morphing`
-# field (modCurve > curveChipState) the checks read. The window covers the cable chip, so the glides film the window
-# and the Mod Matrix chip together (slowed 6 times).
+# field (modCurve > curveChipState) the checks read. The first glide films the cable chip from the small box (the run's
+# undo/redo pop-watch then closes it); the window covers the cable chip, so later glides film the window and the
+# Mod Matrix chip together (slowed 6 times). Every click is followed by that pop-watch, so mark 4 only illustrates
+# Animations Off; the owner unit tests are its proof.
 # Proof marks: 1 presets-morph, 2 add-delete-undo-redo-morph, 3 drag-follows, 4 off-lands.
 record: true
 motion: true
@@ -22,6 +24,13 @@ steps:
   - wait: {}
   - click: {id: toggleModMatrix}
   - wait: {}
+  - click: {id: modCurve}
+  - wait: {}
+  - expect: {id: modCurveBox, showing: true, within_ms: 1500}
+  - slowMotion: {factor: 6}
+  - glide: {name: cable-chip-exp, frames: 30, crop: {x: 700, y: 150, w: 840, h: 410}, do: {click: {id: "modCurveBox > Exp curve"}}}
+  - wait: {}
+  - slowMotion: {factor: 1}
   - click: {id: modCurve}
   - wait: {}
   - click: {id: "Enlarge curve editor"}
