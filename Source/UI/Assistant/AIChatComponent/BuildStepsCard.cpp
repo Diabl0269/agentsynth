@@ -71,6 +71,7 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
         if (actions.onPlay)
             actions.onPlay();
     };
+    summary.setTrackColourLookup(actions.trackColour);
     addChildComponent(summary);
 
     stepsFold.setComponentID("songStepsFold");
@@ -409,7 +410,7 @@ int BuildStepsCard::layoutBuiltHeader(int inner, bool apply) {
     y += rowH + kGap;
     const int summaryH = summary.heightFor(inner);
     if (apply)
-        summary.setBounds(kPadding, y, inner, summaryH);
+        summary.setBounds(kPadding - SongCardSummary::kSideRoom, y, inner + 2 * SongCardSummary::kSideRoom, summaryH);
     y += summaryH + kGap;
     if (apply)
         barBounds = {};

@@ -127,7 +127,19 @@ geometry the bubble measures and places from.
 
 ## The song card
 
-A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: no role band and no `Built "<name>".` line, and replies run the full list width). Top to bottom: a round Play button (`SongPlayButton`, id `songPlay`; a click or Space plays the song from the start), the name once with a green `ok` LED before it, `Genre · m:ss` (the genre is left out when the plan has none), a pills row (`SongCardSummary`: BPM, key, track count), a strip of the sections sized by bars and filled by energy, a dot per track in the timeline's track colour (`trackPaletteColour`), the folded Steps row ("N of N done") and the thumbs. Height comes from `SongCardBase::layoutFor`, as for the other cards.
+A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: no role band and no `Built "<name>".` line, and replies run the full list width). Top to bottom: a round Play button (`SongPlayButton`, id `songPlay`; a click or Space plays the song from the start), the name once with a green `ok` LED before it, `Genre · m:ss` (the genre is left out when the plan has none), a pills row (`SongCardSummary`: BPM, key, track count), a strip of the sections sized by bars and filled by energy, a dot per track, the folded Steps row ("N of N done") and the thumbs. Height comes from `SongCardBase::layoutFor`, as for the other cards.
+
+**Section blocks and track dots.** The strip is `SongSectionStrip`, the same component the plan card draws tall with
+names (`Look::Blocks`, ids `songSection:<name>`); here it is a thin bar (`Look::Bar`, ids `songSummarySection<i>`).
+Each block's tooltip is `songsteps::sectionTipText`: name and length, how full it is planned, what plays. The dots are
+`SongTrackDots` (ids `songSummaryDot<i>`): each tooltip is the track's name, plus the instrument when both fit in 40
+characters. A dot's colour is the timeline's: the track is found by name (names are unique in a song) and resolved with
+`resolveTrackColour` by its row in the timeline document, read at paint time. A dot whose track is no longer in the
+project (deleted or renamed) is muted grey. The strip (on both cards) and the dot row are one Tab stop each; Left and Right move the
+focus ring and stop at the ends, and the screen reader gets the ringed item's tip as the row's description and as an
+announcement. The summary itself passes clicks through; only the blocks and
+dots take the mouse. `SongCardTipsTests` holds every block and dot on both cards to having a tooltip. When the keyboard is on either row, the ringed mark's tooltip shows beside the row (`synth::ui::KeyboardTip`): it
+follows Left and Right, goes with Escape or the focus, never shows for a mouse click, and obeys Show info tooltips.
 
 ## Studio glow
 
