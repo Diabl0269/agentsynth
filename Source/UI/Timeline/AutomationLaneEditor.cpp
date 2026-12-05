@@ -7,6 +7,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationHandleDensity.h"
@@ -32,12 +33,9 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
     setInterceptsMouseClicks(true, false);
     setWantsKeyboardFocus(true);
     setTitle("Automation curve");
-    setTooltip("Automation curve: drag a point to move it, double-click empty space to add one, double-click a point "
-               "to delete it; Shift-click or drag a box to "
-               "select several, Cmd+A selects all, Delete removes the selection. Keys: Return types the current "
-               "point's exact value, Left/Right pick a point, "
-               "Shift+Left/Right select several, Up/Down change the value, Alt+arrows move the selection "
-               "(Ctrl+Shift+arrows: finely), Ctrl+T inserts a point after the current one");
+    // A short tip; the keys and mouse gestures are in the accessible description (describePoints).
+    setTooltip("Automation: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
+               ": finely)");
     toolCursors_ = std::make_unique<LaneToolCursors>();
     selection_.onChange = [this] { selectionChanged(); };
     keyHold_.speedFactor = [this](KeyAxis axis) { return keyDragSpeedFactor(axis); };

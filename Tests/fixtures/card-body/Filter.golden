@@ -56,7 +56,7 @@ type Filter size 336x547
   child 54 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window" focusOrder=0 wantsFocus=1
   child 55 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
   child 56 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes, above the curve" focusOrder=0 wantsFocus=1
-  child 57 component id="" at 0,0 0x0 visible=0 title="Filter shape curve" tip="Shape of the selected dot: drag its points (double-click empty space opens the editor)" focusOrder=0 wantsFocus=1
+  child 57 component id="" at 0,0 0x0 visible=0 title="Filter shape curve" tip="Dot's shape: drag points (Ctrl + Shift + arrows: finely), double-click opens editor" focusOrder=0 wantsFocus=1
   child 58 toggle id="" at 0,0 0x0 visible=0 title="Show Curve" tip="Show the shape under the morph cursor as a small curve" focusOrder=0 wantsFocus=1
   in 0 10, 58
   in 1 10, 78

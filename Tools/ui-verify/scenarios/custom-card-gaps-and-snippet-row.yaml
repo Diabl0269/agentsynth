@@ -8,7 +8,7 @@ save_project: custom-card-gaps-and-snippet-row
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {}
-  - click: {id: window, x: 910, y: 526}                       # the Filter Type combo
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
