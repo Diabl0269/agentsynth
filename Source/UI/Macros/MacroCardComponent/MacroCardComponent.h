@@ -230,9 +230,22 @@ private:
     // Deletes the bottom port on one side, through the same path the port panel's Delete port uses.
     void removeBottomPort(bool isInput);
 
-    // The release of a press that landed on a port dot: a plain click opens the port connections panel for that
-    // port's node (PortPanelController); a drag or a modified click is the controller's to ignore.
+    // The release of a press that landed on a port dot without becoming a cable: a plain click opens the port
+    // connections panel for that port's node (PortPanelController); a modified click is the controller's to ignore.
     void portReleased(const juce::MouseEvent& e);
+    // A press on a port dot (docs/macros/ports.md#how-a-port-is-drawn): past the click threshold it pulls a cable out
+    // of the port's own (hidden) node through GraphEditor::beginConnectionDrag, as a module's jack does; released in
+    // place it opens the port panel. armPortPress is false when the press missed every dot.
+    struct PortPress {
+        juce::AudioProcessorGraph::NodeID node;
+        int jack = 0;
+        bool isInput = false;
+        bool isMidi = false;
+        bool cableStarted = false;
+    };
+    bool armPortPress(const juce::MouseEvent& e);
+    void dragPortPress(const juce::MouseEvent& e);
+    std::optional<PortPress> portPress_;
     // Folds away this card's own port panel (and a deferred open) before the card expands or hides.
     void closeOwnPortPanel();
     // A double-click on a port dot that has exactly one cable (with "double-click a port to disconnect" on)

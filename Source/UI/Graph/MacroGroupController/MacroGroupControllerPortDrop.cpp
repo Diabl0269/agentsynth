@@ -336,6 +336,8 @@ MacroGroupController::cardCableDropAt(juce::Point<int> screenPos, juce::AudioPro
         drop.portIsInput = !dragFromInput;
         if (host_.graph().getNodeForId(otherNode) == nullptr)
             return drop; // refused: the cable's own end is gone
+        if (host_.getMacros().descendantMembers(drop.macroId).count(nodeUuidFor(otherNode)) != 0)
+            return drop; // refused: a cable pulled out of this card's own jack never lands back on the card
 
         if (const auto hit = macroCardPortForPoint(drop.macroId, cardLocal)) {
             const bool matches =
