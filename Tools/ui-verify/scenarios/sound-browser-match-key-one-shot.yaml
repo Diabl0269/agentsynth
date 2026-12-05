@@ -5,6 +5,7 @@
 # What a user does: opens the Sounds view, searches for a one-shot, selects it, turns Match key on.
 record: true
 save_project: fro1730 match key one-shot
+skip_reopen_check: "Match key is an app preference (soundBrowserMatchKey), not saved in the project; the reopen starts with a fresh settings folder"
 settings:
   librarySidebarView: sounds
   soundBrowserFolders: "${FIXTURES}/sounds-oneshot"
@@ -15,7 +16,8 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: snare}
   - wait: {}
-  - key: {keys: down}
+  - expect: {id: soundBrowser, contains: {firstStopText: "snare"}, within_ms: 3000}
+  - key: {keys: return}
   - wait: {}
   - expect: {id: soundBrowser, contains: {selectedName: "snare"}}
   - expect: {id: "Match key", toggleState: false}
