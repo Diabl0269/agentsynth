@@ -5,6 +5,10 @@
 #   1. Adds a Sampler from the library, switches its Mode to Instrument and picks "Test Tone".
 #   2. Cables the Sampler to Audio Output and holds a key on the card's key strip: the bar at the bottom right reads "1 voice".
 #   3. Lets go: after a moment the bar reads "0 voices".
+#   4. Presses and lets go three more times: every press reads "1 voice" again.
+# Test Tone is a 1 s recording that does not loop, so a key held much past that reads 0 voices with the key still down:
+# read the count soon after the press. Leave more than a double-click's time between presses (a double-click on the
+# keys opens the instrument's map window).
 # The key strip sits about 150 px below the card's top edge; the press lands in its middle.
 record: true
 save_project: fro1799 sampler voices
@@ -50,5 +54,20 @@ steps:
   - mouseUp: {id: "card:Sampler", x: 135, y: 160}
   - wait: {settleMs: 1200}
   - expect: {id: statusBar, voices: 0}
+  - mouseDown: {id: "card:Sampler", x: 135, y: 160}
+  - expect: {id: statusBar, voices: 1}
+  - mouseUp: {id: "card:Sampler", x: 135, y: 160}
+  - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: "card:Sampler", x: 135, y: 160}
+  - expect: {id: statusBar, voices: 1}
+  - mouseUp: {id: "card:Sampler", x: 135, y: 160}
+  - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: "card:Sampler", x: 135, y: 160}
+  - expect: {id: statusBar, voices: 1}
+  - mouseUp: {id: "card:Sampler", x: 135, y: 160}
+  - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - wait: {settleMs: 600}
   - screenshot: {name: voices-released}
   - audioPump: {run: false}
