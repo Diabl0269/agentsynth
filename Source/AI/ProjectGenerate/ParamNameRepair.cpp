@@ -2,6 +2,7 @@
 
 #include "../../Modules/ModuleBase.h"
 #include "../AIStateMapper/AIStateMapper.h"
+#include "Timeline/TimelineOps.h"
 
 #include <map>
 #include <memory>
@@ -186,35 +187,187 @@ void repairInventedParamNames(juce::var& root, juce::StringArray& notes) {
         }
 }
 
-void repairTrackOpSlips(juce::var& root, juce::StringArray& notes) {
-    auto* rootObject = root.getDynamicObject();
-    auto* ops = rootObject != nullptr ? rootObject->getProperty("timelineOps").getArray() : nullptr;
-    if (ops == nullptr)
-        return;
+namespace {
+
+juce::String opKind(const juce::var& op) { return op.getProperty("op", {}).toString(); }
+juce::String opName(const juce::var& op) { return op.getProperty("name", {}).toString(); }
+
+// What the other ops say about the tracks: whether any names one by index (then none may be left out, as the
+// indices would shift), whether the plan writes clips at all, and which names get one.
+struct TrackTargets {
+    bool byIndex = false;
+    bool placesClips = false;
     juce::StringArray names;
-    for (const auto& opVar : *ops) {
-        auto* op = opVar.getDynamicObject();
-        if (op == nullptr || op->getProperty("op").toString() != "addInstrumentTrack")
+
+    bool has(const juce::String& name) const { return names.contains(name, true); }
+};
+
+TrackTargets targetsOf(const juce::Array<juce::var>& ops) {
+    TrackTargets targets;
+    for (const auto& op : ops) {
+        const juce::var track = op.getProperty("track", {});
+        targets.byIndex = targets.byIndex || track.isObject();
+        targets.placesClips = targets.placesClips || opKind(op) == "placeClips";
+        if (track.isString())
+            targets.names.add(track.toString());
+    }
+    return targets;
+}
+
+int newTrackNamed(const juce::Array<juce::var>& ops, const juce::String& name) {
+    for (int i = 0; i < ops.size(); ++i)
+        if (opKind(ops[i]) == "addInstrumentTrack" && opName(ops[i]).equalsIgnoreCase(name))
+            return i;
+    return -1;
+}
+
+// A plain track no clips go to, whose name is a word of a new instrument track's ("Bass" beside "Dark Bass").
+bool isEmptyShortName(const juce::Array<juce::var>& ops, const juce::String& name, const TrackTargets& targets) {
+    if (!targets.placesClips || name.isEmpty() || targets.has(name))
+        return false;
+    for (const auto& op : ops)
+        if (opKind(op) == "addInstrumentTrack" && opName(op).containsWholeWordIgnoreCase(name))
+            return true;
+    return false;
+}
+
+// An "addTrack" carrying the "instrumentId" of an earlier new track is a second, short name for that track.
+bool nameByInstrumentId(juce::Array<juce::var>& ops, int index, const TrackTargets& targets, juce::StringArray& notes) {
+    const juce::var add = ops[index];
+    const juce::var id = add.getProperty("instrumentId", {});
+    const juce::String name = opName(add);
+    if (id.isVoid() || name.isEmpty())
+        return false;
+    for (int i = 0; i < index; ++i) {
+        const juce::var earlier = ops[i];
+        if (opKind(earlier) != "addInstrumentTrack" || !earlier.getProperty("instrumentId", {}).equals(id) ||
+            earlier.getProperty("instrument", {}) != add.getProperty("instrument", {}))
             continue;
-        if (auto* params = op->getProperty("instrumentParams").getDynamicObject();
-            params != nullptr && params->hasProperty("poly")) {
-            if (!op->hasProperty("poly"))
-                op->setProperty("poly", (bool)params->getProperty("poly") || (double)params->getProperty("poly") > 0.5);
-            params->removeProperty("poly");
-            notes.add("\"poly\" inside the instrument parameters was moved to the track");
-        }
-        const juce::String name = op->getProperty("name").toString();
+        const int taken = newTrackNamed(ops, name);
+        if (targets.has(opName(earlier)) || (taken >= 0 && taken != i))
+            return false;
+        notes.add("the new track \"" + opName(earlier) + "\" was called \"" + name + "\", the name its notes use");
+        // Renamed on a clone: in a "song" answer the op objects are the caller's, and apply reads them again.
+        juce::DynamicObject::Ptr renamed = earlier.getDynamicObject()->clone().release();
+        renamed->setProperty("name", name);
+        ops.set(i, juce::var(renamed.get()));
+        return true;
+    }
+    return false;
+}
+
+// True when ops[index] adds nothing but a failure or a silent part; says why in `notes`.
+bool leaveOut(juce::Array<juce::var>& ops, int index, const TrackTargets& targets, juce::StringArray& notes) {
+    const juce::var op = ops[index];
+    const juce::String kind = opKind(op);
+    const juce::String name = opName(op);
+    if (kind == "writeLane" && !op.hasProperty("points")) {
+        notes.add("an automation lane with no points was left out");
+        return true;
+    }
+    if (targets.byIndex)
+        return false;
+    if (kind == "addTrack" && op.hasProperty("instrument"))
+        return nameByInstrumentId(ops, index, targets, notes);
+    if (kind == "addTrack" && op.getProperty("kind", "midi").toString() == "midi" &&
+        (newTrackNamed(ops, name) >= 0 || isEmptyShortName(ops, name, targets))) {
+        notes.add("the plain track \"" + name + "\" repeating a new instrument track was left out");
+        return true;
+    }
+    if (kind != "addInstrumentTrack" || !targets.placesClips || targets.has(name))
+        return false;
+    const juce::String type = op.getProperty("instrument", {}).toString();
+    bool instrument = false;
+    for (const char* candidate : TimelineOps::kAuthorableInstrumentTypes)
+        instrument = instrument || type == candidate;
+    if (instrument || AIStateMapper::createModule(type) == nullptr)
+        return false;
+    notes.add("the track \"" + name + "\" was left out: " + type +
+              " is an effect, not an instrument, and it had no notes");
+    return true;
+}
+
+void movePoly(juce::DynamicObject& op, juce::StringArray& notes) {
+    auto* params = op.getProperty("instrumentParams").getDynamicObject();
+    if (params == nullptr || !params->hasProperty("poly"))
+        return;
+    if (!op.hasProperty("poly"))
+        op.setProperty("poly", (bool)params->getProperty("poly") || (double)params->getProperty("poly") > 0.5);
+    params->removeProperty("poly");
+    notes.add("\"poly\" inside the instrument parameters was moved to the track");
+}
+
+// Whether a cable, a modulation or a lane of `root` names a module this new-track op would create.
+bool isWiredTo(const juce::var& root, const juce::Array<juce::var>& ops, const juce::var& op) {
+    juce::StringArray ids;
+    auto add = [&ids](const juce::var& id) {
+        if (!id.isVoid())
+            ids.add(id.toString());
+    };
+    add(op.getProperty("instrumentId", {}));
+    add(op.getProperty("nodeId", {}));
+    add(op.getProperty("envelope", {}).getProperty("id", {}));
+    if (const auto* inserts = op.getProperty("inserts", {}).getArray())
+        for (const auto& insert : *inserts)
+            add(insert.getProperty("id", {}));
+    auto names = [&ids](const juce::var& list, const char* from, const char* to) {
+        if (const auto* items = list.getArray())
+            for (const auto& item : *items)
+                if (ids.contains(item.getProperty(from, {}).toString()) ||
+                    ids.contains(item.getProperty(to, {}).toString()))
+                    return true;
+        return false;
+    };
+    if (names(root.getProperty("connections", {}), "src", "dst") ||
+        names(root.getProperty("modulations", {}), "source", "dest"))
+        return true;
+    for (const auto& other : ops)
+        if (opKind(other) == "writeLane" && ids.contains(other.getProperty("nodeId", {}).toString()))
+            return true;
+    return false;
+}
+
+// Numbers a repeated new-track name; in a plan with clips, a repeat that no clips go to and nothing is wired to
+// is left out instead.
+void numberRepeats(const juce::var& root, juce::Array<juce::var>& ops, const TrackTargets& targets,
+                   juce::StringArray& notes) {
+    juce::StringArray names;
+    for (int i = 0; i < ops.size(); ++i) {
+        auto* op = ops[i].getDynamicObject();
+        if (op == nullptr || opKind(ops[i]) != "addInstrumentTrack")
+            continue;
+        movePoly(*op, notes);
+        const juce::String name = opName(ops[i]);
         if (name.isEmpty())
             continue;
         juce::String unique = name;
         for (int n = 2; names.contains(unique, true); ++n)
             unique = name + " " + juce::String(n);
+        if (unique != name && targets.placesClips && !targets.byIndex && !targets.has(unique) &&
+            !isWiredTo(root, ops, ops[i])) {
+            notes.add("the track \"" + name + "\" restated with no notes of its own was left out");
+            ops.remove(i--);
+            continue;
+        }
         names.add(unique);
         if (unique != name) {
             op->setProperty("name", unique);
             notes.add("a second new track named \"" + name + "\" was called \"" + unique + "\"");
         }
     }
+}
+
+} // namespace
+
+void repairTrackOpSlips(juce::var& root, juce::StringArray& notes) {
+    if (root.getProperty("timelineOps", {}).getArray() == nullptr)
+        return;
+    auto& ops = *root.getProperty("timelineOps", {}).getArray();
+    const TrackTargets targets = targetsOf(ops);
+    for (int i = 0; i < ops.size(); ++i)
+        if (leaveOut(ops, i, targets, notes))
+            ops.remove(i--);
+    numberRepeats(root, ops, targets, notes);
 }
 
 } // namespace synth::projectgenerate
