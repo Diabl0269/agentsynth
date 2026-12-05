@@ -508,7 +508,8 @@ slider drag is one undo step (the settings are part of the module's extra state)
   [shortcuts](../control/shortcuts-shape-editor.md); `ShapeToolKeys`); the rows and the button's tooltip (while no pen is on) name them. With
   a pen on, right-click or hold the button to open the list instead of switching off. A pick turns draw mode on and the button shows that pen's icon (`DrawShapeIcons`),
   centred together with the word, and lights; pressing it again leaves draw mode. While a pen is on, a press on the curve starts a stroke instead of moving a
-  point: **Sine, Triangle, Saw and Square** grow a dashed preview and a chip ("2 cycles") with the drag and fill only the
+  point: **Sine, Triangle, Saw and Square** grow a dashed preview and a chip ("2 cycles", beside the pointer:
+  [animation.md](../layout/animation.md#tooltips)) with the drag and fill only the
   dragged stretch with whole cycles (three across the full width with Grid Off; fewer when more would not fit the
   shape's 256 points). **On a pitch grid (Octaves, Notes, Harmonics, Snap on) the pen puts one peak on each line inside
   the stretch instead** (`CurveEditorComponent::drawPeaks`, `ShapeDrawStroke::peaks`): every note of the key on Notes

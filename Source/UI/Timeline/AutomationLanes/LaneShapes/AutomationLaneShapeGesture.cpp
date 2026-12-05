@@ -4,6 +4,7 @@
 #include "LaneShapeGenerator.h"
 #include "Timeline/AutomationKernel.h"
 #include "UI/Layout/PointEditing/DrawCountGlide.h"
+#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/ModuleViews/ShapeEditor/CycleCountStepper.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawStroke.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -50,7 +51,8 @@ AutomationLaneShapeGesture::AutomationLaneShapeGesture(AutomationLaneEditor& edi
     : editor_(editor)
     , viewState_(viewState)
     , stepper_(std::make_unique<CycleCountStepper>())
-    , glide_(std::make_unique<DrawCountGlide>(editor)) {}
+    , glide_(std::make_unique<DrawCountGlide>(editor))
+    , pointerChip_(std::make_unique<PointerChip>(editor)) {}
 
 AutomationLaneShapeGesture::~AutomationLaneShapeGesture() { stopTimer(); }
 
@@ -148,6 +150,7 @@ juce::Rectangle<float> AutomationLaneShapeGesture::boxRect() const {
 // with setTool() keeps its old meaning.
 bool AutomationLaneShapeGesture::mouseDown(const juce::MouseEvent& e, std::optional<EditTool> followedTool) {
     mode_ = Mode::None;
+    pointerChip_->endDrag();
     glide_->clear();
     auto* doc = editor_.getTimelineDoc();
     if (doc == nullptr || doc->getLane(editor_.getActiveLane()) == nullptr)
@@ -169,6 +172,8 @@ bool AutomationLaneShapeGesture::mouseDown(const juce::MouseEvent& e, std::optio
         gridHint_ = atLimit_ = false;
         boxStartBeat_ = boxEndBeat_ = snappedBeatAt(e.getPosition().x);
         boxStartValue_ = boxEndValue_ = clampValue(editor_.yToValue(e.getPosition().y));
+        pointer_ = e.position;
+        pointerChip_->beginDrag();
         editor_.repaint();
         return true;
     }
@@ -181,8 +186,10 @@ bool AutomationLaneShapeGesture::mouseDrag(const juce::MouseEvent& e) {
         laneRange_->extendTo(snappedBeatAt(e.getPosition().x));
         return true;
     case Mode::Box:
+        pointer_ = e.position;
         if (e.mods.isAltDown()) {
             dragCount(e); // Option: the box stays, up/down is the count
+            updatePointerChip();
             editor_.repaint();
             return true;
         }
@@ -190,6 +197,7 @@ bool AutomationLaneShapeGesture::mouseDrag(const juce::MouseEvent& e) {
         gridHint_ = atLimit_ = false;
         boxEndBeat_ = snappedBeatAt(e.getPosition().x);
         boxEndValue_ = clampValue(editor_.yToValue(e.getPosition().y));
+        updatePointerChip();
         editor_.repaint();
         return true;
     case Mode::None:
@@ -202,6 +210,7 @@ bool AutomationLaneShapeGesture::mouseDrag(const juce::MouseEvent& e) {
 bool AutomationLaneShapeGesture::mouseUp(const juce::MouseEvent&) {
     const auto mode = mode_;
     mode_ = Mode::None;
+    pointerChip_->endDrag();
     glide_->clear();
     stepper_->reset();
     switch (mode) {
@@ -291,6 +300,7 @@ bool AutomationLaneShapeGesture::stepCount(int delta) {
         showNote(juce::String(most) + " cycles (most that fit)");
     else if (!dragging)
         showNote(juce::String(next.cycles) + (next.cycles == 1 ? " cycle" : " cycles") + " per bar");
+    updatePointerChip();
     editor_.repaint();
     return true;
 }
@@ -305,6 +315,7 @@ void AutomationLaneShapeGesture::cancel() {
     if (mode_ == Mode::None)
         return;
     mode_ = Mode::None;
+    pointerChip_->endDrag();
     glide_->clear();
     stepper_->reset();
     gridHint_ = atLimit_ = false;
@@ -426,6 +437,20 @@ juce::String AutomationLaneShapeGesture::getChipText() const {
            juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + length;
 }
 
+juce::String AutomationLaneShapeGesture::pointerChipText() const { return gridHint_ ? juce::String() : getChipText(); }
+
+// The chip stays off the box and the wave drawn along its edges.
+void AutomationLaneShapeGesture::updatePointerChip() {
+    if (mode_ == Mode::Box)
+        pointerChip_->show(pointerChipText(), pointer_, boxRect().expanded(2.0f));
+}
+
+void AutomationLaneShapeGesture::setDrawShape(DrawShape shape) noexcept {
+    if (shape != shape_)
+        pointerChip_->show({}, pointer_, {});
+    shape_ = shape;
+}
+
 // Drawn like the clip lanes' range (a wash with accent edges) so the two read as the same kind of thing.
 void AutomationLaneShapeGesture::paintUnderCurve(juce::Graphics& g) {
     if (!rangeIsOnThisLane() || !laneRange_->hasWidth())
@@ -508,9 +533,8 @@ void AutomationLaneShapeGesture::paintBoxPreview(juce::Graphics& g, juce::Colour
         g.strokePath(path, juce::PathStrokeType(2.0f));
     }
 
-    const auto chip = getChipText();
-    if (chip.isNotEmpty())
-        paintChip(g, chip, box, accent);
+    if (gridHint_) // a count is beside the pointer, not here
+        paintChip(g, getChipText(), box, accent);
 }
 
 void AutomationLaneShapeGesture::paintChip(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> anchor,

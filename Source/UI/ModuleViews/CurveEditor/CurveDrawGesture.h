@@ -13,6 +13,9 @@
 // leaves is remembered for the next stroke (and across windows, through onCycleWidthChanged). A change of count eases
 // the drawn preview wave into the new one (DrawCountGlide); the committed curve and the chip are never delayed.
 //
+// The count rides beside the pointer while the stroke is held (PointerChip); the other chip messages (a refusal, a
+// grid setting the count) stay at the top of the plot.
+//
 // The drag's preview and the release's commit both read `result()`, which runs drawOnCurve over the curve as it stood
 // at the press, so what the drag shows is what the drop writes. A release writes ONE gesture bracket (one undo step);
 // Escape cancels and writes nothing. Owned by value by its CurveEditorComponent, which hands its mouse presses here
@@ -30,6 +33,7 @@ enum class DrawShape; // DrawShape.h; an enum class is complete as declared, and
 class CurveEditorComponent;
 class CycleCountStepper;
 class DrawCountGlide;
+class PointerChip;
 struct ShapeDrawStroke;
 struct ShapeDrawResult; // ShapeDrawStroke.h; kept out of here so this header stays cheap to reach
 
@@ -75,6 +79,9 @@ public:
     ShapeDrawResult result() const;
     /** The live chip ("2 cycles", "8 peaks, one per note"), the refusal while one stands, else empty. */
     juce::String chipText() const;
+    /** The part of chipText() that rides beside the pointer: a cycle or peak count, empty for any other message. */
+    juce::String pointerChipText() const;
+    PointerChip& getPointerChipForTest() noexcept { return *pointerChip_; }
 
     void paint(juce::Graphics& g) const;
     /** The preview wave as it is painted now, in the editor's pixels: the resting wave, or the blend between the old
@@ -97,6 +104,8 @@ private:
     int maxCycles(double span) const;
     void setCycles(double span, int cycles, bool alreadyOver = false);
     void dragCount(const juce::MouseEvent& e);
+    juce::Rectangle<float> boxRect(const ShapeDrawStroke& s) const;
+    void updatePointerChip();
 
     CurveEditorComponent& editor_;
     std::optional<DrawShape> pen_;
@@ -111,6 +120,8 @@ private:
     struct State;          ///< The curve at the press and the Free samples (needs LfoCustomWave, so lives in the .cpp).
     std::unique_ptr<State> s_;
     juce::Point<double> a_, b_;
+    std::unique_ptr<PointerChip> pointerChip_;
+    juce::Point<float> pointer_; ///< The last mouse event's position, in the editor.
 };
 
 } // namespace synth::ui

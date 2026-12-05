@@ -1,34 +1,19 @@
 // MorphMapDragReadout.cpp -- the value readout of a press on the morph map: "Morph X 0.42" while a slider is held or
-// stepped, "Morph X 0.40, Morph Y 0.62" for the cursor and "<shape> X 0.30, Y 0.25" for a dot. It is the mod dot
-// readout's tooltip box and its `ShownFade` (160 ms in, 110 ms out) painted on the map, and it holds the app's hover
+// stepped, "Morph X 0.40, Morph Y 0.62" for the cursor and "<shape> X 0.30, Y 0.25" for a dot. It is the shared drag
+// readout (UI/Layout/PointerChip/DragReadout.h) painted on the map, and it holds the app's hover
 // tips off while it is up so one gesture never shows two readouts (docs/layout/animation.md#tooltips).
 #include "MorphMap.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/PointerChip/DragReadout.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 
 namespace synth::ui {
 
 namespace {
-constexpr double kFadeInMs = 160.0;
-constexpr double kFadeOutMs = 110.0;
 constexpr int kKeyStepHoldMs = 1200; // a key step has no release, so the readout lingers this long
-constexpr float kBoxPadX = 14.0f;
-constexpr float kBoxPadY = 8.0f;
 constexpr float kBoxGap = 8.0f;
-
-// The popups' numbers on the shared fade: 160 ms in, 110 ms out.
-void fadeReadout(ShownFade& fade, bool in) {
-    if (in)
-        fade.fadeTo(1.0f, kFadeInMs, easeOutCubic);
-    else
-        fade.fadeTo(0.0f, kFadeOutMs, easeInCubic);
-}
-
-juce::Font readoutFont(const synth::theme::Theme& theme) {
-    return juce::Font(juce::FontOptions(theme.type.label + 1.0f));
-}
 } // namespace
 
 juce::String MorphMap::readoutTextFor() const {
@@ -57,9 +42,9 @@ juce::String MorphMap::readoutTextFor() const {
     cursor (below it when there is no room above). */
 juce::Rectangle<float> MorphMap::readoutBox() const {
     const auto& theme = synth::theme::themeOf(*this);
-    const auto font = readoutFont(theme);
-    const float w = std::ceil(juce::GlyphArrangement::getStringWidth(font, readoutText_)) + kBoxPadX;
-    const float h = std::ceil(font.getHeight()) + kBoxPadY;
+    const auto size = drag_readout::boxSize(theme, readoutText_);
+    const float w = (float)size.x;
+    const float h = (float)size.y;
     const auto bounds = getLocalBounds().toFloat().reduced(1.0f);
     juce::Rectangle<float> box(w, h);
     switch (readoutFor_) {
@@ -89,10 +74,7 @@ void MorphMap::paintDragReadout(juce::Graphics& g) const {
         return;
     const auto& theme = synth::theme::themeOf(*this);
     const auto box = readoutBox();
-    synth::theme::paintTooltipBox(g, box, theme, alpha);
-    g.setColour(theme.colors.textPrimary.withMultipliedAlpha(alpha));
-    g.setFont(readoutFont(theme));
-    g.drawText(readoutText_, box, juce::Justification::centred, false);
+    drag_readout::paint(g, theme, box, readoutText_, alpha);
 }
 
 /** Shows what is being set (or re-texts the readout already up): the first call fades it in and takes one count of the
@@ -109,7 +91,7 @@ void MorphMap::showReadout(ReadoutFor what, int dot) {
     if (!readoutShown_) {
         readoutShown_ = true;
         AppTooltipWindow::blockHoverTips(true);
-        fadeReadout(readoutFade_, true);
+        drag_readout::fadeTo(readoutFade_, true);
     }
     repaint();
 }
@@ -120,7 +102,7 @@ void MorphMap::hideReadout() {
         return;
     readoutShown_ = false;
     AppTooltipWindow::blockHoverTips(false);
-    fadeReadout(readoutFade_, false);
+    drag_readout::fadeTo(readoutFade_, false);
 }
 
 /** After a key step: there is no release to end it, so it fades out a moment after the last step. */
