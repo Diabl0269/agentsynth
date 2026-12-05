@@ -28,7 +28,7 @@ steps:
   - mark: {check: 1, name: looping}
   - screenshot: {name: looping}
   - slow_motion: {factor: 4}
-  - glide: {name: stop-fades, frames: 14, crop: {x: 240, y: 718, w: 1360, h: 106}, do: {key: {keys: shift+space, target: timelinePianoRoll}}}
+  - glide: {name: stop-fades, frames: 36, crop: {x: 240, y: 718, w: 1360, h: 106}, do: {key: {keys: shift+space, target: timelinePianoRoll}}}
   - slow_motion: {factor: 1}
   - expect: {id: pianoRollPlayClip, text: "Play clip", toggleState: false, within_ms: 1500}
   - mark: {check: 1, name: stopped}
