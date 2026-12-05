@@ -25,9 +25,9 @@ class PointerChip::View final
     : public juce::Component
     , public synth::testmode::StateSource {
 public:
-    explicit View(juce::Component& surface)
+    View(juce::Component& surface, const juce::String& componentID)
         : surface_(surface) {
-        setComponentID(kComponentID);
+        setComponentID(componentID);
         setInterceptsMouseClicks(false, false);
         setWantsKeyboardFocus(false);
         setAccessible(false); // a passing readout with nothing to press or focus: screen readers skip it
@@ -98,8 +98,9 @@ private:
     }
 };
 
-PointerChip::PointerChip(juce::Component& surface)
-    : surface_(surface) {}
+PointerChip::PointerChip(juce::Component& surface, const juce::String& componentID)
+    : surface_(surface)
+    , componentID_(componentID) {}
 
 PointerChip::~PointerChip() = default;
 
@@ -110,18 +111,22 @@ void PointerChip::show(const juce::String& text, juce::Point<float> pointer, juc
         hide();
         return;
     }
+    juce::Component* top = surface_.getTopLevelComponent();
+    const auto at = top->getLocalPoint(&surface_, pointer).roundToInt();
+    const auto clear = top->getLocalArea(&surface_, avoid).getSmallestIntegerContainer();
+    const auto size = drag_readout::boxSize(synth::theme::themeOf(surface_), text);
+    showAt(text, placePointerChip(size, at, cursorBounds(surface_, at), clear, top->getLocalBounds()));
+}
+
+void PointerChip::showAt(const juce::String& text, const PointerChipPlacement& to) {
     if (view_ == nullptr)
-        view_ = std::make_unique<View>(surface_);
+        view_ = std::make_unique<View>(surface_, componentID_);
     // Looked up on every show: a surface can move into its own window between drags.
     juce::Component* top = surface_.getTopLevelComponent();
     if (view_->getParentComponent() != top)
         top->addChildComponent(*view_);
     view_->glide_.forceAnimateForTest(animateGlide_);
-
-    const auto at = top->getLocalPoint(&surface_, pointer).roundToInt();
-    const auto clear = top->getLocalArea(&surface_, avoid).getSmallestIntegerContainer();
-    const auto size = drag_readout::boxSize(synth::theme::themeOf(surface_), text);
-    view_->showAt(text, placePointerChip(size, at, cursorBounds(surface_, at), clear, top->getLocalBounds()));
+    view_->showAt(text, to);
 }
 
 void PointerChip::hide() {
