@@ -1,7 +1,8 @@
 // PortPanelMacroCardTests.cpp: a plain click on a port of a COLLAPSED macro card opens the port connections panel for
-// that port's node, listing the cables drawn to the card. The real mouse path on MacroCardComponent (mouseMove /
-// mouseDown / mouseUp), the panel captured headlessly by the controller's launcher.
-// docs/layout/cables.md#port-connections-panel.
+// that port's node, listing the cables drawn to the card, and a drag from the same port pulls a cable out of it (onto a
+// module's jack or a knob). The real mouse path on MacroCardComponent (mouseMove / mouseDown / mouseDrag / mouseUp),
+// the panel captured headlessly by the controller's launcher. docs/layout/cables.md#port-connections-panel,
+// docs/macros/ports.md#how-a-port-is-drawn.
 
 #include "PortPanelTestFixture.h"
 
@@ -146,20 +147,150 @@ TEST(PortPanelMacroCard, AnOutletListsTheCablesLeavingTheCardAndASecondClickClos
     EXPECT_EQ(f.panel(), nullptr) << "a second click on the same dot closes it";
 }
 
-TEST(PortPanelMacroCard, DraggingFromTheBodyOrFromAPortStillMovesTheCardAndOpensNothing) {
+TEST(PortPanelMacroCard, DraggingFromTheBodyStillMovesTheCardAndOpensNothing) {
     MacroCardPortFixture f;
     auto* card = f.card();
-    for (const auto from : {juce::Point<int>(card->getWidth() / 2, card->getHeight() / 2), f.dot(true).jackPos}) {
-        const auto before = card->getPosition();
-        const auto to = from + juce::Point<int>(40, 25);
-        card->mouseDown(portEvent(*card, from, from));
-        card->mouseDrag(portEvent(*card, to, from));
-        card->mouseUp(portEvent(*card, to, from));
-        EXPECT_NE(card->getPosition(), before) << "the card was dragged, as before";
-        EXPECT_GT(card->getPosition().getX(), before.getX() + 30);
-        EXPECT_EQ(f.launches, 0);
-        EXPECT_EQ(f.panel(), nullptr);
+    const auto from = juce::Point<int>(card->getWidth() / 2, card->getHeight() / 2);
+    const auto before = card->getPosition();
+    const auto to = from + juce::Point<int>(40, 25);
+    card->mouseDown(portEvent(*card, from, from));
+    card->mouseDrag(portEvent(*card, to, from));
+    card->mouseUp(portEvent(*card, to, from));
+    EXPECT_NE(card->getPosition(), before) << "the card was dragged, as before";
+    EXPECT_GT(card->getPosition().getX(), before.getX() + 30);
+    EXPECT_EQ(f.launches, 0);
+    EXPECT_EQ(f.panel(), nullptr);
+}
+
+namespace {
+// A press on the card at `from`, a move half way, a move to `to` and the release there: the real gesture's events.
+void dragOnCard(MacroCardComponent& card, juce::Point<int> from, juce::Point<int> to) {
+    card.mouseMove(portEvent(card, from, from));
+    card.mouseDown(portEvent(card, from, from));
+    card.mouseDrag(portEvent(card, from + (to - from) / 2, from));
+    card.mouseDrag(portEvent(card, to, from));
+    card.mouseUp(portEvent(card, to, from));
+}
+
+ModuleComponent* cardFor(GraphEditor& editor, NodeID id) {
+    for (auto* c : editor.getModuleComponents())
+        if (c != nullptr && c->getNodeId() == id)
+            return c;
+    return nullptr;
+}
+
+// Whether `src` drives raw channel `dstCh` of `dst`, directly or through the one attenuverter a mod cable gets.
+bool drives(juce::AudioProcessorGraph& g, NodeID src, NodeID dst, int dstCh) {
+    for (const auto& c : g.getConnections()) {
+        if (c.destination.nodeID != dst || c.destination.channelIndex != dstCh)
+            continue;
+        if (c.source.nodeID == src)
+            return true;
+        for (const auto& in : g.getConnections())
+            if (in.destination.nodeID == c.source.nodeID && in.source.nodeID == src)
+                return true;
     }
+    return false;
+}
+} // namespace
+
+TEST(PortPanelMacroCard, DraggingAFoldedCardsOutputJackOntoAKnobModulatesThatKnob) {
+    MacroCardPortFixture f(0);
+    auto* card = f.card();
+    auto* sinkCard = cardFor(*f.editor, f.extSink);
+    ASSERT_NE(sinkCard, nullptr);
+    auto* filter = dynamic_cast<ModuleBase*>(f.engine.getGraph().getNodeForId(f.extSink)->getProcessor());
+    int cutoff = -1;
+    for (const auto& t : filter->getModulationTargets())
+        if (t.name == "Cutoff")
+            cutoff = t.channelIndex;
+    ASSERT_GE(cutoff, 0);
+    const auto knob = sinkCard->getModTargetKnobAnchor(cutoff);
+    ASSERT_TRUE(knob.has_value()) << "the Filter card shows its Cutoff knob";
+    const auto before = card->getPosition();
+    const auto at = card->getLocalPoint(sinkCard, knob->roundToInt());
+
+    dragOnCard(*card, f.dot(false).jackPos, at);
+
+    EXPECT_TRUE(drives(f.engine.getGraph(), f.outlet, f.extSink, cutoff))
+        << "the folded macro's output modulates Cutoff";
+    EXPECT_EQ(card->getPosition(), before) << "a drag from the jack pulls a cable, it never moves the card";
+    EXPECT_EQ(f.launches, 0) << "and opens no panel";
+}
+
+TEST(PortPanelMacroCard, DraggingAFoldedCardsJacksOntoModuleJacksCablesThem) {
+    MacroCardPortFixture f(0);
+    auto* card = f.card();
+    const auto target = f.addAt(std::make_unique<FilterModule>(), 900, 300);
+    f.editor->timerCallback();
+    auto* targetCard = cardFor(*f.editor, target);
+    auto* oscCard = cardFor(*f.editor, f.extOsc2);
+    ASSERT_NE(targetCard, nullptr);
+    ASSERT_NE(oscCard, nullptr);
+    const auto before = card->getPosition();
+
+    // Out of the output jack onto a Filter's audio input.
+    dragOnCard(*card, f.dot(false).jackPos, card->getLocalPoint(targetCard, targetCard->getPortCenter(0, true)));
+    EXPECT_TRUE(f.connected(f.outlet, target)) << "the cable lands on the module's input like a module's own cable";
+
+    // Out of the input jack onto an Oscillator's output: the cable runs into the port.
+    dragOnCard(*card, f.dot(true).jackPos, card->getLocalPoint(oscCard, oscCard->getPortCenter(0, false)));
+    EXPECT_TRUE(f.connected(f.extOsc2, f.inlet)) << "an input jack pulls a cable the other way";
+
+    EXPECT_EQ(card->getPosition(), before);
+    EXPECT_EQ(f.launches, 0);
+}
+
+TEST(PortPanelMacroCard, EscapeDuringAJackDragDropsTheCableAndTheReleaseOpensNothing) {
+    MacroCardPortFixture f(0);
+    auto* card = f.card();
+    const auto target = f.addAt(std::make_unique<FilterModule>(), 900, 300);
+    f.editor->timerCallback();
+    auto* sinkCard = cardFor(*f.editor, target);
+    ASSERT_NE(sinkCard, nullptr);
+    const auto cables = f.engine.getGraph().getConnections().size();
+    const auto from = f.dot(false).jackPos;
+    const auto at = card->getLocalPoint(sinkCard, sinkCard->getPortCenter(0, true));
+    card->mouseDown(portEvent(*card, from, from));
+    card->mouseDrag(portEvent(*card, at, from));
+    EXPECT_TRUE(f.editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))) << "Esc takes the cable away";
+    card->mouseUp(portEvent(*card, at, from));
+    EXPECT_EQ(f.engine.getGraph().getConnections().size(), cables) << "letting go after Esc lands nothing";
+    EXPECT_EQ(f.launches, 0);
+}
+
+TEST(PortPanelMacroCard, AJackDragReleasedOverItsOwnCardMakesNothing) {
+    MacroCardPortFixture f(0);
+    auto* card = f.card();
+    const auto ports = f.editor->getMacros().find(f.macroId)->ports.size();
+    const auto cables = f.engine.getGraph().getConnections().size();
+    const auto before = card->getPosition();
+
+    const auto from = f.dot(false).jackPos;
+    card->mouseDown(portEvent(*card, from, from));
+    card->mouseDrag(portEvent(*card, juce::Point<int>(card->getWidth() / 2, card->getHeight() / 2), from));
+    EXPECT_FALSE(card->getCableDropHint().has_value()) << "its own card offers the cable no port";
+    card->mouseUp(portEvent(*card, juce::Point<int>(card->getWidth() / 2, card->getHeight() / 2), from));
+
+    EXPECT_EQ(f.editor->getMacros().find(f.macroId)->ports.size(), ports) << "no port minted from its own jack";
+    EXPECT_EQ(f.engine.getGraph().getConnections().size(), cables);
+    EXPECT_EQ(card->getPosition(), before);
+}
+
+TEST(PortPanelMacroCard, AClickThatWobblesUnderTheThresholdStillOpensThePanelAndKeepsTheCardStill) {
+    MacroCardPortFixture f;
+    auto* card = f.card();
+    const auto before = card->getPosition();
+    const auto from = f.dot(false).jackPos;
+    const auto to = from + juce::Point<int>(2, 0);
+    card->mouseDown(portEvent(*card, from, from));
+    card->mouseDrag(portEvent(*card, to, from));
+    card->mouseUp(portEvent(*card, to, from));
+    if (f.panel() == nullptr && f.controller().hasPendingOpenForTest())
+        f.controller().firePendingOpenForTest();
+
+    EXPECT_NE(f.panel(), nullptr) << "a click opens the port panel, the keyboard's route to connect";
+    EXPECT_EQ(card->getPosition(), before) << "a press on a jack never nudges the card";
 }
 
 TEST(PortPanelMacroCard, HoverThenClickOnADotOpensThePanelAndDeletesNothing) {

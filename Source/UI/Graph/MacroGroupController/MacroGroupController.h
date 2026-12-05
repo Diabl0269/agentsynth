@@ -649,6 +649,11 @@ public:
     /** The rectangle to anchor a collapsed macro's boundary cables against.
      *  GraphEditorCables.cpp's rebuildVisibleCables() calls this directly. */
     juce::Rectangle<int> macroCableAnchorBounds(const synth::Macro& macro) const;
+    /** Where a port node of a FOLDED macro is drawn: its dot on the macro's card, in canvas coordinates. Null when the
+     *  node is no port of a visible folded card. `visibleJack` picks the row of a two-jack Stereo port. Read by a cable
+     *  dragged out of the dot and by the port panel's preview, so both start where the card draws the jack. */
+    std::optional<juce::Point<float>> collapsedCardJackAnchor(juce::AudioProcessorGraph::NodeID node, int visibleJack,
+                                                              bool isInput) const;
 
     /** True if at least one of `macroId`'s members has a "muted" parameter. PUBLIC (not
      *  internal-only, despite matching GraphEditor's original private visibility): C++ access

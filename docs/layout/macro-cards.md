@@ -265,9 +265,9 @@ dot can no longer delete a port; it expands the macro.
 **Neither affordance steals a card body-drag or a real cable drag.** The '+' and '-' hit-tests are checked in
 `mouseDown()` at the SAME precedence `getExpandButtonBounds()` already has — before the shift/cmd multi-select branch
 and the drag-arm fallback — so a click that misses both falls straight through to the card's ordinary
-selection/drag handling. A press on a port dot arms the body drag like any body press; only its release, without a
-drag, opens the panel. Dragging a cable FROM a collapsed card's own jack is not a thing this card supports (jacks here
-are drop targets only, via `endConnectionDrag`'s own hit-test).
+selection/drag handling. A press on a port dot never arms the body drag: a drag past the click threshold pulls a cable
+out of the jack like a module's jack, and a release without one opens the panel
+([`docs/macros/ports.md#how-a-port-is-drawn`](../macros/ports.md#how-a-port-is-drawn)).
 
 **No macro type is excluded.** Configure I/O's own "Configure I/O..." menu item carries no
 guard — it is offered unconditionally for every resolved macro, channel macros included — so the

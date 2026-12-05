@@ -198,22 +198,6 @@ std::optional<juce::Point<float>> canvasAnchor(ModuleComponent& card, const Port
         jack.isMidi ? card.getMidiPortCenter(!jack.isInput) : card.getPortCenter(jack.jack, jack.isInput);
     return origin + centre.toFloat();
 }
-
-// A macro port of a COLLAPSED macro is drawn as a dot on the macro's card; its own (hidden) module card is elsewhere.
-std::optional<juce::Point<float>> collapsedMacroPortAnchor(GraphEditor& editor, const PortRef& jack) {
-    auto& macros = editor.getMacroController();
-    const auto owner = macros.macroPortOwnerFor(jack.node);
-    if (owner.macro == nullptr || owner.port == nullptr || !owner.macro->collapsed)
-        return std::nullopt;
-    auto* macroCard = macros.getMacroCard(owner.macro->id);
-    if (macroCard == nullptr || !macroCard->isVisible())
-        return std::nullopt;
-    for (const auto& dot : macros.macroCardPortLayout(owner.macro->id))
-        if (dot.nodeUuid == owner.port->nodeUuid && (dot.visibleJack < 0 || dot.visibleJack == jack.jack) &&
-            dot.isInput == jack.isInput)
-            return macroCard->getBounds().getPosition().toFloat() + dot.jackPos.toFloat();
-    return std::nullopt;
-}
 } // namespace
 
 void PortPanelController::setPreview(const PortRef& from, const PortTarget* target) {
@@ -221,7 +205,7 @@ void PortPanelController::setPreview(const PortRef& from, const PortTarget* targ
     preview_.reset();
     auto* fromCard = cardFor(from.node);
     auto* toCard = target != nullptr && !target->isNew() && !target->connected ? cardFor(target->node) : nullptr;
-    const auto macroDot = collapsedMacroPortAnchor(editor_, from);
+    const auto macroDot = editor_.getMacroController().collapsedCardJackAnchor(from.node, from.jack, from.isInput);
     if ((fromCard != nullptr || macroDot.has_value()) && toCard != nullptr) {
         const auto here = macroDot.has_value() ? macroDot : canvasAnchor(*fromCard, from, -1);
         const auto there =
