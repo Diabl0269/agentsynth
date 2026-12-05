@@ -901,8 +901,11 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
                 preview.signal = editor.dragSourceIsMidi ? synth::ui::CableSignal::Midi : synth::ui::CableSignal::Audio;
                 if (auto* mb = dynamic_cast<ModuleBase*>(editor.dragSourceModule->getModule()))
                     preview.sourceCategory = synth::ui::categoryFor(mb->getModuleType());
-                // Cables run source -> destination: dragging from an input, the jack is the destination.
-                const auto jackPt = posInContent.toFloat();
+                // Cables run source -> destination (from an input, the jack is the destination); a folded macro's port
+                // leaves the dot drawn on its card, never its hidden node.
+                const auto dot = editor.macroController_.collapsedCardJackAnchor(
+                    editor.dragSourceModule->getNodeId(), editor.dragSourceChannel, editor.dragSourceIsInput);
+                const auto jackPt = dot.value_or(posInContent.toFloat());
                 const auto mousePt = mouseLocal.toFloat();
                 strokeWire(editor.dragSourceIsInput ? mousePt : jackPt, editor.dragSourceIsInput ? jackPt : mousePt,
                            editor.colourForCable(preview),

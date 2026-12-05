@@ -7,10 +7,12 @@
 // MacroCardComponent is declared in MacroCardComponent.h; MacroCardComponent.cpp holds the rest.
 
 #include "MacroCardComponent.h"
+#include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/DualIOJackGlide.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortConnectionList.h"
 #include "UI/Graph/PortPanel/PortConnectionsPanel.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
@@ -79,6 +81,44 @@ void MacroCardComponent::portReleased(const juce::MouseEvent& e) {
     constexpr int kDot = 10; // the painted dot (see the hover ring in paintPortStrips)
     const auto dot = juce::Rectangle<int>(kDot, kDot).withCentre(hit->jackPos);
     owner.getPortPanel().jackReleased(*this, dot, ref, e);
+}
+
+bool MacroCardComponent::armPortPress(const juce::MouseEvent& e) {
+    auto& controller = owner.getMacroController();
+    const auto hit = controller.macroCardPortForPoint(macroId, e.getPosition());
+    if (!hit.has_value())
+        return false;
+    const auto node = controller.resolveMemberNodeId(hit->nodeUuid);
+    if (node.uid == 0)
+        return false;
+    // The jack the card's cables land on is the port node's OUTSIDE one, named the way portReleased names it.
+    const bool midi = hit->kind == synth::MacroPortKind::Midi;
+    portPress_ = PortPress{node, midi ? juce::AudioProcessorGraph::midiChannelIndex : juce::jmax(0, hit->visibleJack),
+                           hit->isInput, midi};
+    return true;
+}
+
+void MacroCardComponent::dragPortPress(const juce::MouseEvent& e) {
+    auto& press = *portPress_;
+    owner.getEdgeScroll().notePointer(e);
+    if (!press.cableStarted) {
+        if (e.getDistanceFromDragStart() < (int)synth::ui::PortPanelController::kClickThresholdPx)
+            return; // still a click: its release opens the panel
+        // The port's own node is hidden under the card; the cable is drawn from the card's dot
+        // (MacroGroupController::collapsedCardJackAnchor) and drops by the module jack's rules.
+        ModuleComponent* source = nullptr;
+        for (auto* comp : owner.getModuleComponents())
+            if (comp != nullptr && comp->getNodeId() == press.node)
+                source = comp;
+        if (source == nullptr) {
+            portPress_.reset();
+            return;
+        }
+        owner.getPortPanel().cancelPendingOpen();
+        owner.beginConnectionDrag(source, press.jack, press.isInput, press.isMidi, e.getMouseDownScreenPosition());
+        press.cableStarted = true;
+    }
+    owner.dragConnection(e.getScreenPosition());
 }
 
 // The same rule as a module card's jack: one cable goes, none or several leave the double-click to the card.
