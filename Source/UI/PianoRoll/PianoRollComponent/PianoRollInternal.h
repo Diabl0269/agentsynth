@@ -83,6 +83,7 @@ inline bool isBlackKeyPitchClass(int pitchClass) noexcept {
 
 // How wide the header's velocity group (Velocity, Humanize, "Set" and the value box) is, defined in
 // PianoRollVelocity.cpp.
+int velocityCaptionSlot(const juce::Component& roll); // the "Set" caption's share of the group
 int velocityGroupWidth(const juce::Component& roll);
 
 // Tolerance for the "is this cut strictly inside the note" / "does this paste still fit" beat

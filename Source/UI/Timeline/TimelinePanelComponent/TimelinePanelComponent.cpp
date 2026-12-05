@@ -13,6 +13,7 @@
 #include "Timeline/SongKeyNotes.h"
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Layout/PopupHost.h"
@@ -588,6 +589,7 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
         return;
     if (drum_ != nullptr)
         drum_->grid.stopClipPreview(); // a loop belongs to the project it was started in
+    pianoRoll_.getClipLoop().stop();
     if (doc_ != nullptr)
         doc_->removeListener(this);
     doc_ = doc;

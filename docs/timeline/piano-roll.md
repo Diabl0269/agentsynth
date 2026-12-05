@@ -25,6 +25,7 @@ to absolute beats via `clip->startBeat` and back.
 | `PianoRollEditTools.cpp` | Editing gestures, the edit-tool verbs, split-tool hover preview, tool cursors |
 | `PianoRollAccessibility.cpp` | The focused note and its ring, the grid's screen-reader value, the keyboard buttons over the header chips (`PianoRollHeaderChip.h`) |
 | `PianoRollAudition.cpp` | Keys-column audition, note audition, clip-overrun after resize, tooltips |
+| `PianoRollClipPreview.cpp` | Play clip: gives the shared `ClipLoopPreview` this clip's range |
 | `PianoRollClipboardAndKeys.cpp` | The note clipboard and arrow-key editing (nudge/transpose/navigate) |
 | `PianoRollMouse.cpp` | Mouse handling and edge-auto-scroll |
 | `PianoRollCopyDrag.cpp` | Option+drag note copy: live copy/move toggle, ghost painting and settle tween, commit, Esc cancel |
@@ -328,6 +329,14 @@ entirely at `mouseDown`. JUCE dispatches `mouseDoubleClick` from `internalMouseU
 second `mouseDown`/`mouseUp` pair — so the deselect, or the select-a-note, has already happened by
 the time the create or delete runs; the double-click is the last word either way.
 
+## Play clip
+
+The header has the same "Play clip" button as the [drum machine](drum-machine.md#play-clip), after the view switch and
+before the chips, at the same x on a Drum Kit track. Both are one control (`Source/UI/Layout/ClipLoopPreview`): words,
+shortcut (`drumMachinePlayClip`, ⇧Space on a Mac, from the grid and from every header control), lit state, and the
+cross-fade between the song's playhead line and the loop's. Plain Space stays the song's play key. The loop stops when
+the roll closes, opens another clip, switches to the drum machine or the project changes.
+
 ## Header chips
 
 **Eight** drawn chips — not child `juce::Button`s; they are painted shapes hit-tested by position,
@@ -474,6 +483,14 @@ The state is remembered in the properties file under `"pianoRollVelocityLaneVisi
 shown), restored by `setPropertiesFile`; with no properties file it is session-only.
 
 ## Note audition
+
+**Hear notes while editing** (`Source/UI/Layout/HearNotes`, user setting `hearNotesWhileEditing`, on by default, one
+setting for every project and every note editor) is a lit speaker toggle in the piano roll's header, the drum machine's
+header and the step grid's tools row; it is also a Preferences switch and a Cmd+K entry. With it on, every edit that
+adds or moves a note sounds it: here a double-click or Draw-tool add, a press or drag on a note, an arrow-key move, and
+a paste or duplicate; an edit with no button held releases the note after 300 ms. With it off none of these sound. Only
+note-ons are gated, never note-offs. The keys column always plays: pressing a key edits nothing.
+`Tests/UI/NoteEditing/HearNotesTests.cpp` lists every editor's gestures; a new one adds a row there.
 
 "Clicking a note plays it." `PianoRollComponent::onAuditionNote(int pitch, float velocity01, bool
 on)` fires `true` on a mouse-down that hits a note (Select tool only — an Erase, Mute, Split or

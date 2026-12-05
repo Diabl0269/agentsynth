@@ -59,6 +59,10 @@ track plays that kit; it opens the timeline tab and the first track playing the 
 loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space stays the song's play key from every control of the grid; the rebindable
 `drumMachinePlayClip` action, Drum Machine category). Edits are heard on the next pass of the loop.
 
+The [piano roll](piano-roll.md#play-clip) has the same control (`Source/UI/Layout/ClipLoopPreview`); a new clip editor
+uses it too: it derives from `ClipLoopHooks`, and `TimelinePanelComponent::wireClipPreview` wires it. The playhead line
+cross-fades between the song's position and the loop's when the loop starts and stops.
+
 It stops on its own when the transport plays, the grid closes or switches to the piano roll, the clip is deleted, or
 the project changes. A change to the clip's start or length restarts the loop on the new range.
 
@@ -93,7 +97,7 @@ an empty cell it only adds, started on a hit it only removes, so crossing a hit 
 the first 3 px decide: more sideways than up or down is an erase, otherwise it is a loudness drag. The pointer is
 sampled every half cell between two mouse events, so a fast drag skips no cell. Nothing is written while the button is
 down: added hits show in their row, growing in with a faint accent outline, and removed ones shrink out. Release writes
-the whole stroke as ONE undo step and the hits keep the size they had (the previewed motions carry on into the written cells: no second grow-in, no flash back for erased ones); Escape drops it. Each new hit sounds once, at most one every 40 ms. Under Reduce
+the whole stroke as ONE undo step and the hits keep the size they had (the previewed motions carry on into the written cells: no second grow-in, no flash back for erased ones); Escape drops it. Each new hit sounds once, at most one every 40 ms (with [Hear notes while editing](piano-roll.md#note-audition) on). Under Reduce
 Motion they fade in instead of growing. A stroke is announced ("Added 8 hits", "Removed 3 hits"); the keyboard form is one undo
 step per key press. The shortcuts are the rebindable actions `drumMachineCarryRight` and `drumMachineCarryLeft`.
 

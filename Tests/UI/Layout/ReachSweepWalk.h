@@ -29,6 +29,7 @@
 #include "UI/Layout/KeyRing.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Library/LibrarySidebarViews.h"
+#include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <cstdlib>
@@ -185,6 +186,8 @@ private:
         shape += std::to_string((int)mc_.getBottomDock().getMainView());
         // Left and Right on the library's switch change its view, and with it which stops there are.
         shape += std::to_string((int)mc_.getLibrarySidebarForTest().getView());
+        // Escape in a clip editor closes it, and with it every header stop the walk has yet to step to.
+        shape += synth::ui::openClipEditorGrid(mc_.getTimelinePanel()) != nullptr ? "e" : "";
         return shape;
     }
 

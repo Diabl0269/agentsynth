@@ -5,6 +5,7 @@
 // assist, painting, edit tools, clipboard, mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
@@ -119,6 +120,7 @@ void PianoRollComponent::retriggerAudition(int pitch) {
 }
 
 void PianoRollComponent::stopAudition() {
+    hearNotes_->cancelRelease();
     if (!auditionActive_)
         return;
     const int pitch = auditionPitch_;
@@ -129,6 +131,30 @@ void PianoRollComponent::stopAudition() {
     auditionPitch_ = -1;
     if (onAuditionNote)
         onAuditionNote(pitch, (float)velocity / 127.0f, false);
+}
+
+//==============================================================================
+// ---- "Hear notes while editing" (UI/Layout/HearNotes.h): what an add or a keyboard move sounds ----
+
+int PianoRollComponent::getHearNotesCount() const noexcept { return hearNotes_->heardCount(); }
+
+void PianoRollComponent::initHearNotes() {
+    hearNotes_ = std::make_unique<HearNotes>("pianoRollHearNotes");
+    addAndMakeVisible(hearNotes_->button());
+}
+
+// An edit with no button held (a double-click, an arrow key, a paste) sounds the note briefly.
+void PianoRollComponent::hearNote(int pitch, int velocity) {
+    if (!hearNotes_->shouldHear())
+        return;
+    startAudition(pitch, velocity);
+    if (isAuditionActiveForTest())
+        hearNotes_->releaseLater([this] { stopAudition(); });
+}
+
+void PianoRollComponent::hearNote(synth::NoteId id) {
+    if (const auto* note = doc_ != nullptr ? doc_->getNote(id) : nullptr)
+        hearNote(note->pitch, note->velocity);
 }
 
 //==============================================================================

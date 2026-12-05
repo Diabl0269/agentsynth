@@ -37,6 +37,8 @@ struct StepGridHooks {
     std::function<void()> makeRoom;
     /** The hint's link was pressed: turn Poly on for the module the card named, as one undo step. */
     std::function<void()> turnPolyOn;
+    /** Where "Hear notes while editing" is kept; null keeps it on for the session. */
+    juce::ApplicationProperties* settings = nullptr;
 };
 
 /**
@@ -58,7 +60,10 @@ public:
     /** The height at the lanes the module remembers, for a static measure; needs no component. */
     static int preferredHeightFor(SequencerModuleBase& module);
 
-    void setHooks(StepGridHooks hooks) { hooks_ = std::move(hooks); }
+    void setHooks(StepGridHooks hooks) {
+        hooks_ = std::move(hooks);
+        tools_.setHearNotesSettings(hooks_.settings);
+    }
     bool hasHooks() const noexcept { return static_cast<bool>(hooks_.recordEdit); }
 
     /** The 15 Hz tick from the card: playhead, pattern generation and the parameters the grid draws. */
@@ -278,6 +283,8 @@ private:
     void cancelPressGlide();
     void applyAt(const Hit& hit, juce::Point<int> p, bool shift);
     void endGesture();
+    /** Plays `step` as it now sounds, when it is on and Hear notes while editing is on. */
+    void hearStep(int step);
     void editStep(int step, const std::function<void(SequencerStep&)>& edit);
     void commit(const juce::var& before);
     void setPlayedPitch(int step, int played);

@@ -2,6 +2,7 @@
 // shared chip (paintChip); icons are paths, so they draw the same in a headless build.
 #include "StepGridTools.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -162,6 +163,8 @@ private:
 
 StepGridTools::StepGridTools() {
     setTitle("Pattern tools");
+    hearNotes_ = std::make_unique<HearNotes>("stepGridHearNotes");
+    addAndMakeVisible(hearNotes_->button());
     for (int i = 0; i < kToolCount; ++i) {
         const auto tool = (Tool)i;
         buttons_[(size_t)i] = std::make_unique<ToolButton>(tool);
@@ -182,6 +185,8 @@ const juce::Button& StepGridTools::getButton(Tool tool) const noexcept { return 
 
 juce::String StepGridTools::tooltipFor(Tool tool) { return infoOf(tool).tooltip; }
 
+void StepGridTools::setHearNotesSettings(juce::ApplicationProperties* settings) { hearNotes_->setSettings(settings); }
+
 void StepGridTools::setAvailability(bool canDouble, bool canFit) {
     getButton(Tool::Double).setEnabled(canDouble);
     getButton(Tool::FitToScale).setEnabled(canFit);
@@ -198,6 +203,7 @@ void StepGridTools::resized() {
         button.setBounds(x, y, width, kButtonHeight);
         x -= kButtonGap;
     }
+    hearNotes_->button().setBounds(0, y, kButtonHeight, kButtonHeight);
 }
 
 } // namespace synth::ui
