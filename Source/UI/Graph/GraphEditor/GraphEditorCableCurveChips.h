@@ -20,6 +20,9 @@ juce::Rectangle<float> chipRect(const graph_editor_types::VisibleCable& cable);
 /** Draws the chip for `cable` (an attenuverter chain). Draws nothing when the preference is off. */
 void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::VisibleCable& cable);
 
+/** The editor's tick: repaints, on `canvas`, the chips whose curve is morphing (ModCurveGlyphMorph.h). */
+void repaintMorphing(GraphEditor& editor, juce::Component& canvas);
+
 /** The attenuverter whose chip is under `canvasPos`, or uid 0. Always 0 while the preference is off. */
 juce::AudioProcessorGraph::NodeID chipAt(GraphEditor& editor, juce::Point<float> canvasPos);
 

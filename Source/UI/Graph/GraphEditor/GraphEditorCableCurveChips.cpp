@@ -3,6 +3,7 @@
 #include "GraphEditor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
+#include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -23,6 +24,7 @@ void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::Vis
         return;
     ModCurveEditTarget target(editor, juce::AudioProcessorGraph::NodeID{cable.id.attenUid});
     const auto curve = target.read().value_or(synth::ModCurve::linear());
+    glyph_morph::observe(target.identity(), curve); // idempotent: the paint is where the chip first sees a change
     const auto& colors = synth::theme::themeOf(editor).colors;
     const auto rect = chipRect(cable);
     const bool bent = !curve.isLinear();
@@ -30,7 +32,20 @@ void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::Vis
     g.fillRoundedRectangle(rect, 4.0f);
     g.setColour(bent ? colors.accent : colors.border);
     g.drawRoundedRectangle(rect.reduced(0.5f), 4.0f, bent ? 1.5f : 1.0f);
-    paintModCurveGlyph(g, rect.reduced(5.0f, 4.0f), curve, bent ? colors.accent : colors.textMuted);
+    paintGlyphLevels(g, rect.reduced(5.0f, 4.0f), glyph_morph::drawn(target.identity()),
+                     bent ? colors.accent : colors.textMuted);
+}
+
+// The chip is painted with the cables (inside the static layer's picture), so the editor's tick repaints just the
+// chip's rectangle while its morph runs: a repaint of its own area that changes no cable, so the memo stays.
+void repaintMorphing(GraphEditor& editor, juce::Component& canvas) {
+    if (!editor.showCurvesOnCables || !glyph_morph::anyNeedsFrame())
+        return;
+    for (const auto& cable : editor.buildVisibleCables())
+        if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
+            glyph_morph::needsFrame(
+                ModCurveEditTarget::identityOf(juce::AudioProcessorGraph::NodeID{cable.id.attenUid})))
+            canvas.repaint(chipRect(cable).expanded(2.0f).getSmallestIntegerContainer());
 }
 
 juce::AudioProcessorGraph::NodeID chipAt(GraphEditor& editor, juce::Point<float> canvasPos) {

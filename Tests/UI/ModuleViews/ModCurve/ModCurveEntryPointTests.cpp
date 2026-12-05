@@ -1,20 +1,25 @@
 // The places that open a curve (dot-row chip, matrix chip, cable) all reach the one attenuverter curve, and the cable
-// menu and cable chips behave by cable kind and by the preference.
+// menu and cable chips behave by cable kind and by the preference. Every glyph of a curve (the chip, a Macros knob's
+// glyph, the chip on a cable) morphs through a preset, an add, a delete, undo and redo, and follows a drag.
 
 #include "../../Graph/ModuleComponent/ModuleComponentTestFixture.h"
 #include "../ShapeEditor/ShapeEditorTestHelpers.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "GlyphMorphTestHelpers.h"
 #include "ModCurveTestRig.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/MacroControlModule.h"
+#include "UI/Graph/CardBody/MacroCurveGlyph.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableCurveChips.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableMenu.h"
 #include "UI/Graph/ModMatrixCurveColumn.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
@@ -296,4 +301,296 @@ TEST_F(ModuleComponentTest, LfoAndEnvelopeCardsDrawBothEndDotsWhole) {
         expectEndDotsInside(*curve, "envelope card");
         expectFirstDotPaintedWhole(*curve, "envelope card");
     }
+}
+
+// ---- The glyphs of a curve morph through every edit (docs/layout/glyph-morph.md) ----
+
+using namespace glyph_morph_test;
+
+TEST(ModCurveGlyphMorph, AMacroKnobsIdentityIsTheSameKeyItsGlyphUses) {
+    Fixture f;
+    const juce::AudioProcessorGraph::NodeID bank{77};
+    EXPECT_EQ(synth::ui::ModCurveEditTarget::forMacroKnob(*f.editor, bank, 2)->identity(),
+              synth::ui::ModCurveEditTarget::identityOf(bank, 2));
+    EXPECT_NE(synth::ui::ModCurveEditTarget::identityOf(bank, 2), synth::ui::ModCurveEditTarget::identityOf(bank, 3));
+    EXPECT_NE(synth::ui::ModCurveEditTarget::identityOf(bank, 0), synth::ui::ModCurveEditTarget::identityOf(bank));
+}
+
+// ---- The owners ----
+
+namespace {
+
+// The curve box on an attenuverter, or on knob 0 of a Macros bank added to the same graph, with the edits every owner
+// is held to: a preset, a double-click add, a double-click delete, undo and redo.
+struct OwnerRig {
+    GlyphClock clock;
+    BoxRig rig;
+    std::shared_ptr<synth::ui::ModCurveEditTarget> target;
+    std::unique_ptr<synth::ui::ModCurveBox> macroBox;
+    juce::AudioProcessorGraph::NodeID bank;
+
+    explicit OwnerRig(bool macroKnob) {
+        if (macroKnob) {
+            bank = rig.f.engine.getGraph().addNode(std::make_unique<MacroControlModule>())->nodeID;
+            target = synth::ui::ModCurveEditTarget::forMacroKnob(*rig.f.editor, bank, 0);
+            macroBox = std::make_unique<synth::ui::ModCurveBox>(target, synth::ui::ModCurvePresetStore(rig.folder.dir));
+            macroBox->setSize(320, 260);
+        } else {
+            target = rig.target;
+            rig.box->setSize(320, 260);
+        }
+    }
+    ~OwnerRig() { macroBox.reset(); }
+
+    synth::ui::CurveEditorComponent& editor() { return macroBox != nullptr ? macroBox->view().editor() : rig.editor(); }
+    ModCurve curve() const { return target->read().value(); }
+    GlyphKey key() const { return target->identity(); }
+    juce::Point<float> onLine(double x) {
+        const synth::ui::CurveEditorGeometry g(editor().getModel(), editor().plotBounds());
+        return g.playheadPosition(editor().getModel().playheadForX(x));
+    }
+    void doubleClick(juce::Point<float> p) {
+        using synth::ui::test::makeCurveMouseEvent;
+        auto& ed = editor();
+        const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+        ed.mouseDown(makeCurveMouseEvent(ed, p, left, false, p, 1));
+        ed.mouseUp(makeCurveMouseEvent(ed, p, left, false, p, 1));
+        ed.mouseDown(makeCurveMouseEvent(ed, p, left, false, p, 2));
+        ed.mouseUp(makeCurveMouseEvent(ed, p, left, false, p, 2));
+        ed.mouseDoubleClick(makeCurveMouseEvent(ed, p, left, false, p, 2));
+    }
+
+    // Runs every edit; `poll` is what the owner's host runs after an edit (a card's poll, or nothing), `paintNow`
+    // paints the owner.
+    void checkEveryEdit(const std::function<void()>& poll, const std::function<GlyphLevels()>& paintNow) {
+        const auto edit = [&](const char* what, const std::function<void()>& run) {
+            poll();
+            (void)paintNow();
+            clock.t += 1000.0;
+            const auto before = paintNow();
+            run();
+            poll();
+            expectMorph(clock, paintNow, before, glyphLevels(curve()), what);
+        };
+        edit("a preset", [&] { target->setOnce(preset("Exp")); });
+        const auto at = onLine(0.5) + juce::Point<float>(0.0f, -60.0f);
+        edit("an add", [&] { doubleClick(at); });
+        ASSERT_EQ(editor().getModel().getNumNodes(), 3) << "the add put a dot between the Exp curve's two";
+        const auto dot = synth::ui::CurveEditorGeometry(editor().getModel(), editor().plotBounds()).nodePosition(1);
+        edit("a delete", [&] { doubleClick(dot); });
+        edit("an undo", [&] { ASSERT_TRUE(rig.f.undo.undo()); });
+        edit("a redo", [&] { ASSERT_TRUE(rig.f.undo.redo()); });
+    }
+
+    // A dot dragged with the mouse: every step lands on the glyph at once, and the release leaves nothing morphing.
+    void checkDragFollows(const std::function<void()>& poll, const std::function<GlyphLevels()>& paintNow) {
+        target->setOnce(preset("S-curve"));
+        poll();
+        (void)paintNow();
+        clock.t += 1000.0;
+        auto& ed = editor();
+        const synth::ui::CurveEditorGeometry g(ed.getModel(), ed.plotBounds());
+        const int node = 1; // the S-curve's middle dot
+        const auto from = g.nodePosition(node);
+        ed.mouseDown(synth::ui::test::curveLeftClick(ed, from));
+        for (int step = 1; step <= 3; ++step) {
+            ed.mouseDrag(
+                synth::ui::test::curveLeftDrag(ed, from + juce::Point<float>(0.0f, -15.0f * (float)step), from));
+            poll();
+            EXPECT_TRUE(sameLevels(paintNow(), glyphLevels(curve()), 1e-3f)) << "drag step " << step << " follows";
+            EXPECT_FALSE(morph::isMorphing(key()));
+        }
+        ed.mouseUp(synth::ui::test::curveLeftClick(ed, from + juce::Point<float>(0.0f, -45.0f)));
+        poll();
+        EXPECT_FALSE(morph::isMorphing(key())) << "the release lands, even for an owner that polls later";
+        EXPECT_TRUE(sameLevels(paintNow(), glyphLevels(curve()), 1e-3f));
+    }
+
+    void checkOffLands(const std::function<void()>& poll, const std::function<GlyphLevels()>& paintNow) {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::off);
+        target->setOnce(preset("Log"));
+        poll();
+        EXPECT_TRUE(sameLevels(paintNow(), glyphLevels(preset("Log")), 1e-3f)) << "Off lands at once";
+        EXPECT_FALSE(morph::isMorphing(key()));
+    }
+};
+
+GlyphLevels paintChip(synth::ui::ModCurveChip& chip) {
+    juce::Image image(juce::Image::ARGB, chip.getWidth(), chip.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    chip.paintEntireComponent(g, false);
+    return chip.paintedLevelsForTest();
+}
+
+struct ChipOwner {
+    OwnerRig r{false};
+    synth::ui::ModCurveChip chip;
+    ChipOwner() {
+        synth::ui::wireModCurveChip(chip, *r.rig.f.editor, r.rig.f.attenId, "LFO");
+        chip.setSize(synth::ui::ModCurveChip::kWidth, synth::ui::ModCurveChip::kHeight);
+    }
+    std::function<void()> poll() {
+        return [] {}; // the chip hears every change and restore itself
+    }
+    std::function<GlyphLevels()> paint() {
+        return [this] { return paintChip(chip); };
+    }
+};
+
+struct MacroGlyphOwner {
+    OwnerRig r{true};
+    juce::Component knob;
+    std::unique_ptr<synth::MacroCurveGlyph> glyph;
+    MacroGlyphOwner() {
+        knob.setSize(80, 80);
+        glyph = std::make_unique<synth::MacroCurveGlyph>(knob);
+        poll()();
+    }
+    // What the Macros card's poll runs (CardBody::refreshMacroCurves).
+    std::function<void()> poll() {
+        return [this] { glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(r.bank, 0), r.curve()); };
+    }
+    std::function<GlyphLevels()> paint() {
+        return [this] {
+            juce::Image image(juce::Image::ARGB, glyph->getWidth(), glyph->getHeight(), true,
+                              juce::SoftwareImageType());
+            juce::Graphics g(image);
+            glyph->paintEntireComponent(g, false);
+            return glyph->paintedLevelsForTest();
+        };
+    }
+};
+
+// The cable chip has no component: it is painted with the cables, so its frame is a picture of its rectangle.
+struct CableChipOwner {
+    OwnerRig r{false};
+    CableChipOwner() { r.rig.f.editor->showCurvesOnCables = true; }
+    std::function<void()> poll() {
+        return [] {};
+    }
+    juce::Image paintImage() {
+        for (const auto& cable : r.rig.f.editor->buildVisibleCables())
+            if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
+                cable.id.attenUid == r.rig.f.attenId.uid) {
+                const auto rect = synth::ui::cable_curve_chips::chipRect(cable);
+                juce::Image image(juce::Image::ARGB, (int)rect.getWidth() + 4, (int)rect.getHeight() + 4, true,
+                                  juce::SoftwareImageType());
+                juce::Graphics g(image);
+                g.addTransform(juce::AffineTransform::translation(2.0f - rect.getX(), 2.0f - rect.getY()));
+                synth::ui::cable_curve_chips::paint(g, *r.rig.f.editor, cable);
+                return image;
+            }
+        ADD_FAILURE() << "no curve chip on the modulation cable";
+        return {};
+    }
+    // The levels the chip drew are the store's for its key: read without starting anything new.
+    std::function<GlyphLevels()> paint() {
+        return [this] {
+            (void)paintImage();
+            return morph::drawn(r.key());
+        };
+    }
+};
+
+bool sameImage(const juce::Image& a, const juce::Image& b) {
+    if (!a.isValid() || !b.isValid() || a.getBounds() != b.getBounds())
+        return false;
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+            if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                return false;
+    return true;
+}
+
+} // namespace
+
+TEST(ModCurveGlyphMorph, TheChipMorphsThroughEveryEdit) {
+    ChipOwner o;
+    o.r.checkEveryEdit(o.poll(), o.paint());
+}
+
+TEST(ModCurveGlyphMorph, TheChipFollowsADragAndLandsUnderAnimationsOff) {
+    {
+        ChipOwner o;
+        o.r.checkDragFollows(o.poll(), o.paint());
+    }
+    ChipOwner o;
+    o.r.checkOffLands(o.poll(), o.paint());
+}
+
+TEST(ModCurveGlyphMorph, AChipBuiltMidMorphContinuesItsPredecessorsMorph) {
+    ChipOwner o;
+    (void)paintChip(o.chip);
+    o.r.clock.t += 1000.0;
+    const auto before = paintChip(o.chip);
+    o.r.target->setOnce(preset("Exp"));
+    (void)paintChip(o.chip);
+    o.r.clock.t += 60.0;
+    const auto mid = paintChip(o.chip);
+    synth::ui::ModCurveChip rebuilt; // a Mod Matrix row rebuilt by the undo
+    synth::ui::wireModCurveChip(rebuilt, *o.r.rig.f.editor, o.r.rig.f.attenId, "LFO");
+    rebuilt.setSize(synth::ui::ModCurveChip::kWidth, synth::ui::ModCurveChip::kHeight);
+    EXPECT_TRUE(sameLevels(paintChip(rebuilt), mid, 1e-4f)) << "the new chip draws what the old one did";
+    EXPECT_TRUE(strictlyBetween(mid, before, glyphLevels(preset("Exp"))));
+}
+
+TEST(ModCurveGlyphMorph, TheMacroKnobGlyphMorphsThroughEveryEdit) {
+    MacroGlyphOwner o;
+    o.r.checkEveryEdit(o.poll(), o.paint());
+}
+
+TEST(ModCurveGlyphMorph, TheMacroKnobGlyphFollowsADragAndLandsUnderAnimationsOff) {
+    {
+        MacroGlyphOwner o;
+        o.r.checkDragFollows(o.poll(), o.paint());
+    }
+    MacroGlyphOwner o;
+    o.r.checkOffLands(o.poll(), o.paint());
+}
+
+TEST(ModCurveGlyphMorph, AMacroGlyphARebuiltCardMakesCarriesOnTheMorph) {
+    MacroGlyphOwner o;
+    (void)o.paint()();
+    o.r.clock.t += 1000.0;
+    o.r.target->setOnce(preset("Exp"));
+    o.poll()();
+    (void)o.paint()();
+    o.r.clock.t += 60.0;
+    const auto mid = o.paint()();
+    o.glyph.reset(); // the card rebuilt its body
+    o.glyph = std::make_unique<synth::MacroCurveGlyph>(o.knob);
+    o.poll()();
+    EXPECT_TRUE(sameLevels(o.paint()(), mid, 1e-4f));
+    EXPECT_TRUE(o.glyph->isBent()) << "bent follows the real curve, not the drawn one";
+}
+
+TEST(ModCurveGlyphMorph, TheCableChipMorphsThroughEveryEdit) {
+    CableChipOwner o;
+    o.r.checkEveryEdit(o.poll(), o.paint());
+}
+
+TEST(ModCurveGlyphMorph, TheCableChipsFrameIsAPictureBetweenTheTwoCurves) {
+    CableChipOwner o;
+    (void)o.paintImage();
+    o.r.clock.t += 1000.0;
+    const auto before = o.paintImage();
+    o.r.target->setOnce(preset("Exp"));
+    const auto first = o.paintImage(); // the old glyph, in the bent chip's accent border
+    EXPECT_FALSE(sameImage(first, before)) << "the border says bent at once";
+    o.r.clock.t += 80.0;
+    const auto mid = o.paintImage();
+    o.r.clock.t += 1000.0;
+    const auto after = o.paintImage();
+    EXPECT_FALSE(sameImage(mid, first)) << "80 ms on, the glyph has left the old curve";
+    EXPECT_FALSE(sameImage(mid, after)) << "and has not reached the new one";
+    EXPECT_FALSE(sameImage(first, after)) << "the first frame is not the new curve";
+}
+
+TEST(ModCurveGlyphMorph, TheCableChipFollowsADragAndLandsUnderAnimationsOff) {
+    {
+        CableChipOwner o;
+        o.r.checkDragFollows(o.poll(), o.paint());
+    }
+    CableChipOwner o;
+    o.r.checkOffLands(o.poll(), o.paint());
 }

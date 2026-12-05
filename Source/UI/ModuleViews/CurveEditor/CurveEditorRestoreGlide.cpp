@@ -73,22 +73,33 @@ void CurveEditorComponent::morphFrom(std::vector<juce::Point<float>> before) {
     morphTween_.retarget(0, {0.0f, 1.0f}, {0.0f, 0.0f}, true);
 }
 
-std::vector<juce::Point<float>> CurveEditorComponent::lineBeforeEdit() const {
-    return drawnCurvePoints(currentGeometry());
+CurveEditorComponent::EditBefore CurveEditorComponent::drawnBeforeEdit() const {
+    const auto geometry = currentGeometry();
+    return {drawnCurvePoints(geometry), drawnBendHandles(geometry)};
 }
 
 // The one path for a changed number of points: an undo or redo (setModel), a delete and an add. Dots that glided a key
-// move or a restore belong to the old shape, so they stop; the line eases from what was drawn into the new shape.
-void CurveEditorComponent::glideLineFrom(std::vector<juce::Point<float>> before) {
-    glideLineFrom(std::move(before), EditMorph{});
-}
-
-void CurveEditorComponent::glideLineFrom(std::vector<juce::Point<float>> before, EditMorph edit) {
+// move or a restore belong to the old shape, so they stop; the line eases from what was drawn into the new shape, and
+// the bend handles travel from where they were drawn.
+void CurveEditorComponent::glideLineFrom(EditBefore before, EditMorph edit) {
     pointTween_.clear();
     bendTween_.clear();
-    morphFrom(std::move(before));
+    morphFrom(std::move(before.line));
     editMorph_ = edit;
+    glideHandlesFrom(std::move(before.handles), true);
 }
+
+// The weight runs 1 -> 0 on the shared glide (Animations Off lands it; Reduce Motion lands it and fades what moved in
+// through alphaFor). It is a tween of its own because morphFrom clears the line's.
+void CurveEditorComponent::glideHandlesFrom(std::vector<DrawnHandle> before, bool topology) {
+    before.erase(std::remove_if(before.begin(), before.end(), [](const DrawnHandle& h) { return h.alpha <= 0.01f; }),
+                 before.end());
+    handlesBefore_ = std::move(before);
+    handleTopology_ = topology;
+    handleTween_.retarget(0, {0.0f, 1.0f}, {0.0f, 0.0f}, true);
+}
+
+float CurveEditorComponent::handleWeight() const { return juce::jlimit(0.0f, 1.0f, handleTween_.offsetFor(0).y); }
 
 // `bigger` has one dot more than `smaller`: the index of the extra dot when dropping it leaves `smaller` (same dots,
 // same bend on every segment the extra dot does not touch), else -1. The first match wins for identical stacked dots.
@@ -162,11 +173,11 @@ std::optional<CurveEditorComponent::EditMorph> CurveEditorComponent::singleDotEd
     if (delta == 1) { // an add: the new dot grows in, the two segments it splits fade their handles in
         const int index = extraDotIndex(after, before);
         if (index >= 0)
-            return EditMorph{true, index, index - 1, index};
+            return EditMorph{true, index};
     } else if (delta == -1) { // a delete: the merged segment's handle fades in
         const int index = extraDotIndex(before, after);
         if (index >= 0)
-            return EditMorph{true, -1, index - 1, index - 1};
+            return EditMorph{true, -1};
     }
     return std::nullopt;
 }
@@ -188,10 +199,73 @@ float CurveEditorComponent::dotMorphScale(int node) const {
     return juce::jlimit(0.0f, 1.0f, 1.0f - morphWeight());
 }
 
-float CurveEditorComponent::bendMorphFade(int seg) const {
-    if (editMorph_.dotsStay && (seg < editMorph_.firstFadeSeg || seg > editMorph_.lastFadeSeg))
-        return 1.0f;
-    return (1.0f - morphWeight()) * morphTween_.alphaFor(0);
+// A bend handle never pops. Where the handles rest now comes first (each on the drawn line, gliding with its segment);
+// while the handles' glide runs, the ones drawn before it began decide how each appears or goes:
+// - the point count or mode changed: each handle travels from the nearest old one by x (so a split segment's handle
+//   becomes two, and an unchanged one stays put), an old handle nothing claimed fades out where it was, and with no
+//   old handle at all the new ones fade in;
+// - the same count: a handle on both sides is the restore glide's alone; one that appears (its segment stopped being
+//   flat) fades in at its place, and one that vanishes fades out at the drawn segment's middle.
+std::vector<CurveEditorComponent::DrawnHandle>
+CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) const {
+    std::vector<DrawnHandle> handles;
+    const CurveModel shown = drawnModel();
+    for (int seg = 0; seg < model_.getNumSegments(); ++seg) {
+        auto handle = geometry.bendHandlePosition(seg);
+        if (!handle.has_value())
+            continue;
+        handle->y = geometry.yForLevel(shown.valueAt(seg, 0.5f));
+        *handle += segmentTweenOffset(seg, 0.5f, shown);
+        handles.push_back({*handle, bendTween_.alphaFor(seg), seg});
+    }
+    if (!handleTween_.isAnimating())
+        return handles;
+    const float w = handleWeight();
+    const float fadeIn = handleTween_.alphaFor(0);
+    if (handleTopology_) {
+        if (handlesBefore_.empty()) {
+            for (auto& h : handles)
+                h.alpha *= (1.0f - w) * fadeIn;
+            return handles;
+        }
+        std::vector<bool> claimed(handlesBefore_.size(), false);
+        for (auto& h : handles) {
+            size_t nearest = 0;
+            for (size_t i = 1; i < handlesBefore_.size(); ++i)
+                if (std::abs(handlesBefore_[i].at.x - h.at.x) < std::abs(handlesBefore_[nearest].at.x - h.at.x))
+                    nearest = i;
+            claimed[nearest] = true;
+            const auto& from = handlesBefore_[nearest];
+            const bool moved = from.at.getDistanceFrom(h.at) > 0.5f;
+            h.at = from.at + (h.at - from.at) * (1.0f - w);
+            h.alpha *= (from.alpha + (1.0f - from.alpha) * (1.0f - w)) * (moved ? fadeIn : 1.0f);
+        }
+        for (size_t i = 0; i < handlesBefore_.size(); ++i)
+            if (!claimed[i])
+                handles.push_back({handlesBefore_[i].at, handlesBefore_[i].alpha * w, -1});
+        return handles;
+    }
+    const auto hadHandle = [this](int seg) {
+        return std::any_of(handlesBefore_.begin(), handlesBefore_.end(),
+                           [seg](const DrawnHandle& b) { return b.segment == seg; });
+    };
+    const auto hasHandle = [&handles](int seg) {
+        return std::any_of(handles.begin(), handles.end(), [seg](const DrawnHandle& h) { return h.segment == seg; });
+    };
+    for (auto& h : handles)
+        if (!hadHandle(h.segment))
+            h.alpha *= (1.0f - w) * fadeIn;
+    for (const auto& b : handlesBefore_) {
+        if (b.segment >= 0 && b.segment < model_.getNumSegments() && !hasHandle(b.segment)) {
+            const int seg = b.segment;
+            const juce::Point<float> middle{(geometry.nodePosition(seg).x + geometry.nodePosition(seg + 1).x) * 0.5f,
+                                            geometry.yForLevel(shown.valueAt(seg, 0.5f))};
+            handles.push_back({middle + segmentTweenOffset(seg, 0.5f, shown), b.alpha * w, -1});
+        } else if (b.segment < 0) {
+            handles.push_back({b.at, b.alpha * w, -1}); // still leaving from an earlier shape
+        }
+    }
+    return handles;
 }
 
 std::vector<CurveEditorComponent::DrawnDot> CurveEditorComponent::getDrawnDotsForTest() const {

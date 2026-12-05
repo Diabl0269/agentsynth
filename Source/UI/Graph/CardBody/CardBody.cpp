@@ -32,6 +32,7 @@
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
+#include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/ModuleViews/ThresholdControlComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -452,7 +453,8 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     if (const auto* macros = dynamic_cast<const MacroControlModule*>(&module_); macros != nullptr) {
         if (const int index = macroIndexOf(param.paramID); index >= 0) {
             auto* glyph = new MacroCurveGlyph(*knob);
-            glyph->setCurve(macros->getMacroCurve(index));
+            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
+                            macros->getMacroCurve(index));
         }
     }
 }

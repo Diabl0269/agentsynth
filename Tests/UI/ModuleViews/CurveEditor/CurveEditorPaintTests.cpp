@@ -402,9 +402,21 @@ struct EditRig {
         ed.getPointTweenForTest().forceAnimateForTest(true);
         ed.getBendTweenForTest().forceAnimateForTest(true);
         ed.getMorphTweenForTest().forceAnimateForTest(true);
+        ed.getHandleTweenForTest().forceAnimateForTest(true);
         ed.setModel(std::move(model));
     }
     float weight() { return ed.getMorphTweenForTest().offsetFor(0).y; }
+    void stepTo(double ms) {
+        ed.getMorphTweenForTest().stepForTest(ms);
+        ed.getHandleTweenForTest().stepForTest(ms);
+    }
+    // The alpha segment `seg`'s handle is drawn with now (0 when it has none).
+    float handleAlpha(int seg) {
+        for (const auto& h : ed.getDrawnBendHandlesForTest())
+            if (h.segment == seg)
+                return h.alpha;
+        return 0.0f;
+    }
 };
 
 } // namespace
@@ -413,17 +425,26 @@ struct EditRig {
 TEST(CurveEditorEditMorph, ADeleteKeepsEverySurvivingDotAndBendHandleDrawnWhileTheLineEases) {
     FullMotion motion;
     EditRig rig(freeLine({{0.0, 0.5f}, {0.25, 0.9f}, {0.5, 0.1f}, {0.75, 0.8f}, {1.0, 0.5f}}));
+    const auto before = rig.ed.getDrawnBendHandlesForTest();
     ASSERT_TRUE(rig.ed.removeNode(2));
     ASSERT_GT(rig.weight(), 0.9f) << "the morph has begun";
     for (const double ms : {0.0, 40.0, 90.0}) {
-        rig.ed.getMorphTweenForTest().stepForTest(ms);
+        rig.stepTo(ms);
         for (int i = 0; i < rig.ed.getModel().getNumNodes(); ++i)
             EXPECT_FLOAT_EQ(rig.ed.getDotMorphFadeForTest(i), 1.0f) << "dot " << i << " at " << ms << " ms";
-        EXPECT_FLOAT_EQ(rig.ed.getBendMorphFadeForTest(0), 1.0f) << "a bend that did not change";
-        EXPECT_FLOAT_EQ(rig.ed.getBendMorphFadeForTest(2), 1.0f) << "a bend that did not change";
+        EXPECT_FLOAT_EQ(rig.handleAlpha(0), 1.0f) << "a bend that did not change";
+        EXPECT_FLOAT_EQ(rig.handleAlpha(2), 1.0f) << "a bend that did not change";
     }
-    rig.ed.getMorphTweenForTest().stepForTest(0.0);
-    EXPECT_LT(rig.ed.getBendMorphFadeForTest(1), 0.2f) << "the merged segment's handle fades in";
+    rig.stepTo(0.0);
+    // The merged segment's handle starts where an old handle was drawn and travels to its new place.
+    juce::Point<float> merged;
+    for (const auto& h : rig.ed.getDrawnBendHandlesForTest())
+        if (h.segment == 1)
+            merged = h.at;
+    bool fromOld = false;
+    for (const auto& h : before)
+        fromOld = fromOld || h.at.getDistanceFrom(merged) < 1.0f;
+    EXPECT_TRUE(fromOld) << "the merged segment's handle starts at an old handle";
 }
 
 TEST(CurveEditorEditMorph, AnAddedDotFadesInWhileTheOthersStayAndItsUndoAndRedoKeepThemSteadyToo) {
@@ -449,10 +470,10 @@ TEST(CurveEditorEditMorph, AnAddedDotFadesInWhileTheOthersStayAndItsUndoAndRedoK
     rig.ed.setModel(three, true);
     ASSERT_GT(rig.weight(), 0.9f) << "the morph has begun";
     for (const double ms : {0.0, 40.0, 90.0}) {
-        rig.ed.getMorphTweenForTest().stepForTest(ms);
+        rig.stepTo(ms);
         for (int i = 0; i < 3; ++i)
             EXPECT_FLOAT_EQ(rig.ed.getDotMorphFadeForTest(i), 1.0f) << "undo: dot " << i << " at " << ms << " ms";
-        EXPECT_FLOAT_EQ(rig.ed.getBendMorphFadeForTest(1), 1.0f) << "undo: the bend of the segment that stays";
+        EXPECT_FLOAT_EQ(rig.handleAlpha(1), 1.0f) << "undo: the bend of the segment that stays";
     }
     rig.ed.getMorphTweenForTest().completeForTest();
 

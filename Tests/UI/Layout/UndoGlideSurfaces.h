@@ -24,6 +24,11 @@ struct DrawnDot {
 
 /** The dots a CurveEditorComponent draws right now (UndoGlideSurfacesLfo.cpp). */
 std::vector<DrawnDot> curveEditorDots(const synth::ui::CurveEditorComponent& curve);
+/** The bend handles a CurveEditorComponent draws right now (UndoGlideSurfacesLfo.cpp). */
+std::vector<DrawnDot> curveEditorHandles(const synth::ui::CurveEditorComponent& curve);
+/** Makes every glide of `curve` run off screen, and steps them all to `elapsedMs` (UndoGlideSurfacesLfo.cpp). */
+void forceCurveGlides(synth::ui::CurveEditorComponent& curve);
+void stepCurveGlides(synth::ui::CurveEditorComponent& curve, double elapsedMs);
 
 class Surface {
 public:
@@ -56,6 +61,9 @@ public:
      *  SteadyOnUndoAndRedo checks that a dot which exists before and after an undo or redo is drawn in place at alpha 1
      *  on every frame (the same dots flickered more than once). */
     virtual std::vector<DrawnDot> dots() const { return {}; }
+    /** A curve surface's bend handles as drawn now (empty for a surface that has none). EveryCurveSurfaceKeepsItsBend
+     *  HandlesFromPopping checks that no handle appears or vanishes between two frames of an undo or redo. */
+    virtual std::vector<DrawnDot> handles() const { return {}; }
     /** True for a component that runs its own glide and repaints itself whole each frame (the Sequencer grid), so no
      *  KeyedTween reports a dirty area: the frame check then counts the whole component as repainted. */
     virtual bool repaintsWholeComponent() const { return false; }
@@ -94,6 +102,9 @@ std::unique_ptr<Surface> makeLaneDragRelease();
 std::unique_ptr<Surface> makeModCurveAddedDot();
 /** The mod curve box: a middle dot deleted by a double-click on it, and its undo and redo (a dot added back). */
 std::unique_ptr<Surface> makeModCurveDeletedDot();
+/** The mod curve box: a preset applied over another (Exp to S-curve, and S-curve to Linear), as its chip does. */
+std::unique_ptr<Surface> makeModCurvePresetExpToS();
+std::unique_ptr<Surface> makeModCurvePresetSToLinear();
 /** The Parametric EQ curve of the card, of the pop-out EQ window, and of the mixer column's thumbnail. */
 std::unique_ptr<Surface> makeEqCardCurve();
 std::unique_ptr<Surface> makeEqWindowCurve();
