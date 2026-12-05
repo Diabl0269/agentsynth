@@ -10,6 +10,7 @@
 #include "OnCardCells.h"
 #include "OnCardGroupMove.h"
 #include "OnCardLayoutMath.h"
+#include "UI/Graph/CardBody/CardBodyRaise.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -633,6 +634,7 @@ private:
         int presses = 0;
     };
     LaneNudgePending laneNudge_;
+    cardbody::RaisedParts liftedParts_; // the control being placed freely, above its neighbours until written or not
     float dragFadeFrom_ = 0.0f;
     float dragFadeTo_ = 0.0f;
     juce::Rectangle<int> nudgeStart_;

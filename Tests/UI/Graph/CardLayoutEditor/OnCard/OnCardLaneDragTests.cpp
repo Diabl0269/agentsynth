@@ -414,3 +414,45 @@ TEST(OnCardLaneDrag, TheLiveEditorReadsTheCardsRealContentWidthBeforeAndAfterARe
     d.settle();
     check();
 }
+
+// Regression test for FRO2605: a freely placed control painted under its neighbours.
+TEST(OnCardLaneDrag, AFreelyPlacedControlIsDrawnAboveItsNeighboursUntilItsOffsetIsReset) {
+    DelayRig d;
+    ASSERT_NE(d.editor, nullptr);
+    // The first declared control, so at rest it is behind the ones declared after it.
+    const auto key = d.card().getCardBody()->getPlan().items.front().param->paramID;
+    // True when the control's widget and caption are above every other control and lane title of the card.
+    const auto onTop = [&] {
+        const auto& plan = d.card().getCardBody()->getPlan();
+        const auto& own = plan.items[(size_t)plan.findParam(key)];
+        const auto z = [&](const juce::Component* c) { return d.card().getIndexOfChildComponent(c); };
+        std::vector<const juce::Component*> others;
+        for (const auto& item : plan.items)
+            // Its own cell's other parts (the note-length twin, the Sync button) are raised with it.
+            if (&item != &own && !item.sync && (own.swapGroup < 0 || item.swapGroup != own.swapGroup))
+                others.insert(others.end(), {item.widget, item.label});
+        for (const auto& section : plan.sections)
+            others.push_back(section.header);
+        const int low = std::min(z(own.widget), own.label != nullptr ? z(own.label) : z(own.widget));
+        return std::all_of(others.begin(), others.end(),
+                           [&](const juce::Component* c) { return c == nullptr || z(c) < low; });
+    };
+    ASSERT_FALSE(onTop());
+    {
+        const synth::ui::ScopedSyntheticModifiers held{juce::ModifierKeys(kShift)};
+        Pointer p(*d.editor, key);
+        p.moveBy({20, 10}, kShift);
+        EXPECT_TRUE(onTop()) << "live under the pointer";
+        d.key(key, juce::KeyPress::escapeKey);
+        EXPECT_FALSE(onTop()) << "Esc puts the order back";
+    }
+    d.shiftDrag(key, {20, 10});
+    ASSERT_NE(d.storedNudge(key), juce::Point<int>());
+    EXPECT_TRUE(onTop()) << "the card rebuilt from the stored layout";
+    d.card().resized();
+    EXPECT_TRUE(onTop());
+    d.key(key, '0', kShift | kAlt);
+    d.settle();
+    ASSERT_EQ(d.storedNudge(key), juce::Point<int>());
+    EXPECT_FALSE(onTop()) << "reset restores the declaration order";
+}

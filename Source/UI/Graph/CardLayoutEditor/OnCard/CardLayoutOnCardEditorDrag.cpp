@@ -510,6 +510,7 @@ void CardLayoutOnCardEditor::cancelDrag() {
     const auto start = drag_.startRect;
     const auto here = cells_[(size_t)cell].rect;
     const auto key = cells_[(size_t)cell].key;
+    liftedParts_.restore();
     // The neighbours go home with it, from where they are drawn now.
     std::vector<Move> moves{{key, here, start, kSettleMs, true}};
     for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)

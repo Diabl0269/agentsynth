@@ -395,6 +395,7 @@ void CardLayoutOnCardEditor::close(bool keep) {
     } else {
         nudgeKey_ = {};
         laneNudge_ = {};
+        liftedParts_.restore();
         dropPendingHide();
         source_->restoreOpeningLayout();
     }

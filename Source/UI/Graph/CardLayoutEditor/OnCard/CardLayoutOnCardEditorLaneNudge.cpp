@@ -54,6 +54,7 @@ void CardLayoutOnCardEditor::dragLaneNudge(juce::Point<int> pointer) {
         return;
     const auto want = drag_.lane.startNudge + (pointer - drag_.pressPoint);
     drag_.lane.nudge = cardbody::clampFreeNudge(spot->packed, spot->area, want);
+    liftedParts_.raise(cells_[(size_t)drag_.cell].parts());
     const auto moved = drag_.lane.nudge - drag_.lane.startNudge;
     moveCellTo(drag_.cell, drag_.baseline[(size_t)drag_.cell].translated(moved.x, moved.y));
     repaint();
@@ -70,6 +71,7 @@ void CardLayoutOnCardEditor::commitLaneNudge(int cell, juce::Rectangle<int> star
     const auto layout =
         nudgeLaneItem(body->explicitLayout(), body->getPlan(), key, cells_[(size_t)cell].section, nudge);
     if (!layout) {
+        liftedParts_.restore();
         moveCellTo(cell, start);
         return;
     }
@@ -103,6 +105,7 @@ void CardLayoutOnCardEditor::nudgeLaneByKey(const juce::String& key, int dx, int
         return;
     }
     laneNudge_.nudge = next;
+    liftedParts_.raise(cells_[(size_t)index].parts());
     const auto moved = next - laneNudge_.startNudge;
     moveCellTo(index, laneNudge_.startRect.translated(moved.x, moved.y));
     const auto sentence = sentenceOf(next);

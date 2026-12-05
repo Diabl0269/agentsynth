@@ -458,6 +458,18 @@ cardbody::LaneChromeRects chromeRectsOf(const LaneGridPlace& place, int index, b
     return out;
 }
 
+// A freely placed cell may lie over a neighbour or a lane title: its parts are drawn above them. A reset offset is a
+// layout write, which rebuilds the card in declaration order.
+void raiseCell(const CardBodyPlan& plan, const LaneCell& cell) {
+    auto members = cellMembers(plan, cell.cell);
+    if (cell.sync >= 0)
+        members.push_back(cell.sync);
+    for (int member : members)
+        for (auto* part : {plan.items[(size_t)member].widget, plan.items[(size_t)member].label})
+            if (part != nullptr)
+                part->toFront(false);
+}
+
 void placeLane(const CardBodyPlan& plan, juce::AudioProcessor& module, const Lane& lane, int index,
                const LaneGridPlace& place, const cardbody::BodyGeometry& g) {
     const auto& section = plan.sections[(size_t)lane.section];
@@ -480,6 +492,8 @@ void placeLane(const CardBodyPlan& plan, juce::AudioProcessor& module, const Lan
         const auto moved = nudgedRect(plan, cell, cellPlace, lane.section).getPosition() - cellPlace.rect.getPosition();
         const auto rect = cellPlace.rect + cardbody::clampFreeNudge(cellPlace.rect, g.freeArea, moved);
         placeLaneCell(plan, module, cell, rect.getX(), rect.getY(), g);
+        if (rect != cellPlace.rect)
+            raiseCell(plan, cell);
     }
 }
 
