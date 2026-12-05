@@ -1,0 +1,52 @@
+# In Edit Layout no control outline crosses another in a stacked column: Delay's Feedback dragged into the column
+# under the Ping-Pong switch, held, dropped, undone, redone and moved with Alt+arrows.
+# Check 1: the outlines stay apart in every still.
+record: true
+motion: true
+# The hover and placement marks set before_s: the lit slot is a short fade, too few frames for a mark cut at the glide.
+save_project: FRO2638 outlines apart
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the cards in the stills"}
+  - wait: {}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:feedback"}
+  - glide: {name: apart-hover, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:pingPong", y: 60}}}
+  - mark: {check: 1, name: apart-hover, before_s: 4}
+  - mouseUp: {id: "layoutOutline:pingPong", y: 60, instant: "the drop lands where the hover showed; the hide tray fades"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 600}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: apart-dropped}
+  - click: {id: "layoutOutline:feedback", instant: "a click selects the control: solid border and focus ring"}
+  - wait: {settleMs: 200}
+  - mark: {check: 1, name: apart-selected-hovered}
+  - hover: {id: window, x: 400, y: 600}
+  - key: {keys: "cmd+z", instant: "undo glides Feedback back; the glide is proved by the tests"}
+  - wait: {settleMs: 900}
+  - key: {keys: "cmd+shift+z", instant: "redo puts Feedback back in Time; the glide is proved by the tests"}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: apart-redone}
+  - click: {id: "layoutOutline:feedback", instant: "a click focuses the control so the lane keys act on it"}
+  - key: {keys: "alt+up", instant: "the focused control moves one slot; the glide is proved by the tests"}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: apart-alt-up}
+  - key: {keys: "alt+down", instant: "the focused control moves one slot back"}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: apart-alt-down}
+  - click: {id: "Done", instant: "Done keeps the layout; the tray fades"}
+  - wait: {settleMs: 900}
