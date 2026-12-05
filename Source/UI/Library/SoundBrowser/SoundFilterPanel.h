@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Music/MusicalScale.h"
 #include "UI/Controls/RangeSlider/RangeSlider.h"
 #include "UI/Library/SoundBrowser/SoundFilterChipGroup.h"
 #include "UI/Library/SoundBrowser/SoundFilterModel.h"
