@@ -95,6 +95,12 @@ TEST_F(AIIntegrationServiceLocalSongRepairTest, AnAddTrackSharingAnInstrumentIdN
     EXPECT_TRUE(notes.contains("\"Dreamy Pad\" was called \"Pad\"")) << notes;
 }
 
+TEST_F(AIIntegrationServiceLocalSongRepairTest, AnEmptyPlainTrackNamedForPartOfAnInstrumentTrackIsLeftOut) {
+    apply(song(track("Dark Bass", "Oscillator") + R"(,{"op": "addTrack", "kind": "midi", "name": "Bass"})",
+               {"Dark Bass"}, {"Dark Bass"}));
+    EXPECT_EQ(trackNames(doc), juce::StringArray{"Dark Bass"});
+}
+
 TEST_F(AIIntegrationServiceLocalSongRepairTest, ARestatedTrackThatWouldGetNoNotesIsLeftOut) {
     const auto notes = apply(song(track("Bass", "Oscillator") + "," + track("Bass", "Oscillator"), {"Bass"}, {"Bass"}));
     EXPECT_EQ(trackNames(doc), juce::StringArray{"Bass"});

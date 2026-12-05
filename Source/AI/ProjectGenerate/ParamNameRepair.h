@@ -14,12 +14,12 @@ namespace synth::projectgenerate {
  *  Appends one line per rename to `notes`. A key it cannot place is left for the validator to name. */
 void repairInventedParamNames(juce::var& root, juce::StringArray& notes);
 
-/** A small model's slips in the track operations of `root` (replaced by a changed copy; the caller's objects are not
- *  touched): "poly" inside "instrumentParams" moves to the op's "poly"; a second new track with the name of an earlier
- *  one gets a number ("Bass 2"). Operations that would sink the answer or build a silent part are left out: a plain
- *  "addTrack" restating a new instrument track, an "addTrack" sharing an earlier track's "instrumentId" (that track
- *  takes its name), a restated or effect-as-instrument track no clips go to, and a "writeLane" with no points. A track
- *  is only left out when no op names a track by index. One line per change in `notes`. */
+/** A small model's slips in the track operations of `root` (changed in place): "poly" inside "instrumentParams" moves
+ * to the op's "poly"; a second new track with the name of an earlier one gets a number ("Bass 2"). Operations that
+ * would sink the answer or build a silent part are left out: a plain "addTrack" (empty, or same-named) restating a new
+ * instrument track, an "addTrack" sharing an earlier track's "instrumentId" (that track takes its name), a restated or
+ * effect-as-instrument track no clips go to, and a "writeLane" with no points. A track is only left out when no op
+ * names a track by index. One line per change in `notes`. */
 void repairTrackOpSlips(juce::var& root, juce::StringArray& notes);
 
 } // namespace synth::projectgenerate

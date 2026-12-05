@@ -221,6 +221,16 @@ int newTrackNamed(const juce::Array<juce::var>& ops, const juce::String& name) {
     return -1;
 }
 
+// A plain track no clips go to, whose name is a word of a new instrument track's ("Bass" beside "Dark Bass").
+bool isEmptyShortName(const juce::Array<juce::var>& ops, const juce::String& name, const TrackTargets& targets) {
+    if (!targets.placesClips || name.isEmpty() || targets.has(name))
+        return false;
+    for (const auto& op : ops)
+        if (opKind(op) == "addInstrumentTrack" && opName(op).containsWholeWordIgnoreCase(name))
+            return true;
+    return false;
+}
+
 // An "addTrack" carrying the "instrumentId" of an earlier new track is a second, short name for that track.
 bool nameByInstrumentId(juce::Array<juce::var>& ops, int index, const TrackTargets& targets, juce::StringArray& notes) {
     const juce::var add = ops[index];
@@ -237,7 +247,10 @@ bool nameByInstrumentId(juce::Array<juce::var>& ops, int index, const TrackTarge
         if (targets.has(opName(earlier)) || (taken >= 0 && taken != i))
             return false;
         notes.add("the new track \"" + opName(earlier) + "\" was called \"" + name + "\", the name its notes use");
-        earlier.getDynamicObject()->setProperty("name", name);
+        // Renamed on a clone: in a "song" answer the op objects are the caller's, and apply reads them again.
+        juce::DynamicObject::Ptr renamed = earlier.getDynamicObject()->clone().release();
+        renamed->setProperty("name", name);
+        ops.set(i, juce::var(renamed.get()));
         return true;
     }
     return false;
@@ -256,7 +269,8 @@ bool leaveOut(juce::Array<juce::var>& ops, int index, const TrackTargets& target
         return false;
     if (kind == "addTrack" && op.hasProperty("instrument"))
         return nameByInstrumentId(ops, index, targets, notes);
-    if (kind == "addTrack" && op.getProperty("kind", "midi").toString() == "midi" && newTrackNamed(ops, name) >= 0) {
+    if (kind == "addTrack" && op.getProperty("kind", "midi").toString() == "midi" &&
+        (newTrackNamed(ops, name) >= 0 || isEmptyShortName(ops, name, targets))) {
         notes.add("the plain track \"" + name + "\" repeating a new instrument track was left out");
         return true;
     }
@@ -315,8 +329,6 @@ void numberRepeats(juce::Array<juce::var>& ops, const TrackTargets& targets, juc
 void repairTrackOpSlips(juce::var& root, juce::StringArray& notes) {
     if (root.getProperty("timelineOps", {}).getArray() == nullptr)
         return;
-    // A copy: preview and apply both read the caller's plan, and each must see (and report) the same repairs.
-    root = juce::JSON::parse(juce::JSON::toString(root));
     auto& ops = *root.getProperty("timelineOps", {}).getArray();
     const TrackTargets targets = targetsOf(ops);
     for (int i = 0; i < ops.size(); ++i)

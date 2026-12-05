@@ -192,7 +192,7 @@ written under an invented spelling ("filterType_id", "cutoff_1", "attackDiv_plac
 also in a modulation's "destParam", and a key that matches no parameter of its module is left out with a note instead of
 rejecting the plan (`ParamNameRepair::repairInventedParamNames`); "poly" inside the instrument parameters moves to the track and a second
 new track with a name already used in the answer is numbered (`repairTrackOpSlips`). The same function leaves out what would
-sink a whole song or build a silent part: a plain "addTrack" restating a new instrument track; an "addTrack" sharing an earlier
+sink a whole song or build a silent part: a plain "addTrack" restating a new instrument track (same name, or an empty one named by a word of it); an "addTrack" sharing an earlier
 new track's "instrumentId" (that track takes its name); a restated track, or an effect module written as a track, that no clips
 go to; and a "writeLane" with no points. No track is left out when an op names tracks by index. In a "song", a track none of
 whose patterns any section plays gets its first pattern added to the fullest sections (`repairSongBars`). A cutoff aimed at a missing id or
