@@ -1,13 +1,15 @@
 # The Sections drop words stand out in every theme: a pill in the theme's inverse colours (light on a dark theme, dark on
 # Daylight) with an accent rim, just under the Sections strip at the drop line, never on a section and never tinted like
-# one.
+# one. A notch on the pill's top edge points at the drop line, also when the pill is held at the strip's left end.
 #
 # What a user does: makes three sections side by side (bars 2, 3 and 4), clicks Section 1 and Cmd-clicks Section 2,
 # then drags the pair right over Section 3: the pill reads "Release to insert here" under the strip at the drop line.
 # Esc puts the drag back. Picks Neon, Warm and Daylight in Settings > Appearance and drags the pair again in each.
-# Proof marks: check 1 once per theme (themes-obsidian, themes-neon, themes-warm, themes-daylight).
+# Then Section 3 alone is dragged to bar 1: the pill stops at the strip's edge and the notch still points at the line.
+# Proof marks, once per theme: check 1 mid-strip (themes-obsidian, ...-neon, ...-warm, ...-daylight), check 2 at the
+# left end (left-end-obsidian, ...), check 3 one walk of the drag along the strip (notch-follows-line).
 record: true
-save_project: "fro2141 drop pill"
+save_project: "fro2214 drop notch"
 settings:
   themeId: obsidian
   themeMode: Dark
@@ -46,12 +48,50 @@ steps:
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
-  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, within_ms: 2000}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
   - mark: {check: 1, name: themes-obsidian}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
   - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  # Section 3 walked from bar 4 to bar 1 in stops: the pill and its notch follow the drop line, then hold at the end.
+  - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - wait: {settleMs: 500}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {settleMs: 500}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {settleMs: 500}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {settleMs: 500}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - wait: {settleMs: 500}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {settleMs: 500}
+  - expect: {id: timelineSections, dropHintNotchOnLine: true, within_ms: 2000}
+  - mark: {check: 3, name: notch-follows-line, before_s: 8}
+  - key: {keys: escape}
+  - mouseUp: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {}
+  - click: {id: timelineSectionStrip, x: 140, y: 12}
+  - click: {id: timelineSectionStrip, x: 240, y: 12, mods: cmd}
+  - wait: {}
+  # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
+  - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
+  - mark: {check: 2, name: left-end-obsidian}
+  - key: {keys: escape}
+  - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  - click: {id: timelineSectionStrip, x: 140, y: 12}
+  - click: {id: timelineSectionStrip, x: 240, y: 12, mods: cmd}
+  - wait: {}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -66,12 +106,28 @@ steps:
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
-  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, within_ms: 2000}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
   - mark: {check: 1, name: themes-neon}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
   - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
+  - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
+  - mark: {check: 2, name: left-end-neon}
+  - key: {keys: escape}
+  - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  - click: {id: timelineSectionStrip, x: 140, y: 12}
+  - click: {id: timelineSectionStrip, x: 240, y: 12, mods: cmd}
+  - wait: {}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -86,12 +142,28 @@ steps:
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
-  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, within_ms: 2000}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
   - mark: {check: 1, name: themes-warm}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
   - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
+  - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
+  - mark: {check: 2, name: left-end-warm}
+  - key: {keys: escape}
+  - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  - click: {id: timelineSectionStrip, x: 140, y: 12}
+  - click: {id: timelineSectionStrip, x: 240, y: 12, mods: cmd}
+  - wait: {}
   - key: {keys: "cmd+,"}
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
@@ -108,9 +180,25 @@ steps:
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
-  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, within_ms: 2000}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
   - mark: {check: 1, name: themes-daylight}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
   - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
+  - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
+  - mark: {check: 2, name: left-end-daylight}
+  - key: {keys: escape}
+  - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:4.000:4.000:1/1;Section 2:8.000:4.000:1/1;Section 3:12.000:4.000:1/1", within_ms: 2000}
+  - click: {id: timelineSectionStrip, x: 140, y: 12}
+  - click: {id: timelineSectionStrip, x: 240, y: 12, mods: cmd}
+  - wait: {}
