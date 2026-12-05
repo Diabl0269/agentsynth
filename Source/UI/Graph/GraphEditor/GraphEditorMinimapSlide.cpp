@@ -37,13 +37,16 @@ void GraphEditor::layoutMinimap() {
     minimap.setBounds(kMargin - back, getHeight() - mmH - kMargin + back, mmW, mmH);
     minimap.setAlpha(p);
     // Closing keeps it visible until the fade ends; it ignores the mouse meanwhile.
-    minimap.setVisible(fits && (minimapVisible || p > 0.0f));
-    minimap.setInterceptsMouseClicks(minimapVisible, false);
+    const bool wanted = minimapVisible && !minimap.getProperties().getWithDefault(synth::ui::kMinimapGivesWay, false);
+    minimap.setVisible(fits && (wanted || p > 0.0f));
+    minimap.setInterceptsMouseClicks(wanted, false);
 }
 
 void GraphEditor::setMinimapVisible(bool shouldBeVisible) {
     minimapVisible = shouldBeVisible;
-    const float target = shouldBeVisible ? 1.0f : 0.0f;
+    // The preference is kept apart from what is shown: the map also gives way to the on-card editor's tab.
+    const bool show = shouldBeVisible && !minimap.getProperties().getWithDefault(synth::ui::kMinimapGivesWay, false);
+    const float target = show ? 1.0f : 0.0f;
 
     // No VBlank reaches an off-screen component: a headless toggle, or a restore before the window
     // exists, lands synchronously.
@@ -57,12 +60,12 @@ void GraphEditor::setMinimapVisible(bool shouldBeVisible) {
     }
 
     layoutMinimap(); // frame 0, before the first VBlank
-    if (shouldBeVisible && minimap.isVisible())
+    if (show && minimap.isVisible())
         minimap.setModel(buildMinimapModel()); // seed it: the map would be empty until the next tick
 
-    const double ms = reduced ? kMinimapReducedMs : (shouldBeVisible ? kMinimapInMs : kMinimapOutMs);
+    const double ms = reduced ? kMinimapReducedMs : (show ? kMinimapInMs : kMinimapOutMs);
     minimapAnim_.start(
-        vblankUpdater, ms, shouldBeVisible ? synth::ui::easeOutCubic : synth::ui::easeInCubic,
+        vblankUpdater, ms, show ? synth::ui::easeOutCubic : synth::ui::easeInCubic,
         [this](float t) {
             minimapSlide_.applyTweenAt(t);
             layoutMinimap();

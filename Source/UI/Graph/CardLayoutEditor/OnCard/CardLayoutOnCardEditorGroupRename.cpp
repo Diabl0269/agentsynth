@@ -23,7 +23,7 @@ void CardLayoutOnCardEditor::startRename(const juce::String& sectionId) {
     const auto& s = card_->getCardBody()->getPlan().sections[(size_t)section];
     renamingId_ = sectionId;
     renameLabel_.setText(s.title->trim(), juce::dontSendNotification);
-    renameLabel_.setBounds(s.header->getBounds());
+    renameLabel_.setBounds(toOverlay(s.header->getBounds()));
     renameLabel_.setVisible(true);
     renameLabel_.toFront(false);
     renameLabel_.showEditor();

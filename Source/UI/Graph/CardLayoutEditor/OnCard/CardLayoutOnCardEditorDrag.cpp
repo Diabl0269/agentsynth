@@ -168,7 +168,7 @@ void CardLayoutOnCardEditor::pressOn(const juce::String& key, const juce::MouseE
     drag_ = {};
     drag_.cell = cell;
     drag_.pressed = true;
-    drag_.pressPoint = e.getEventRelativeTo(this).getPosition();
+    drag_.pressPoint = cardPointOf(e);
     drag_.startRect = cells_[(size_t)cell].rect;
     drag_.pressOffset = drag_.pressPoint - drag_.startRect.getPosition();
     drag_.target = cells_[(size_t)cell].section;
@@ -183,7 +183,7 @@ void CardLayoutOnCardEditor::pressOn(const juce::String& key, const juce::MouseE
 void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
     if (!drag_.pressed)
         return;
-    auto pointer = e.getEventRelativeTo(this).getPosition();
+    auto pointer = cardPointOf(e);
     if (!drag_.moving) {
         if (pointer.getDistanceFrom(drag_.pressPoint) < kDragThreshold)
             return;
@@ -397,14 +397,14 @@ void CardLayoutOnCardEditor::moveCellTo(int cell, juce::Rectangle<int> rect) {
     c.rect = rect;
     placeCell(c, rect.getPosition());
     if (auto* outline = getOutlineForTest(c.key))
-        outline->setCell(rect);
+        outline->setCell(toOverlay(rect));
     // A rider with an outline of its own (the ADSR's Sync while it picks the edited look) takes that outline along.
     for (const auto& rider : c.riders)
         for (const auto& other : cells_)
             if (&other != &c && rider.comp != nullptr && other.widget == rider.comp)
                 if (auto* outline = getOutlineForTest(other.key))
                     outline->setCell(
-                        other.rect.withPosition(rider.comp->getPosition() - other.widgetRel.getPosition()));
+                        toOverlay(other.rect.withPosition(rider.comp->getPosition() - other.widgetRel.getPosition())));
     if (hideProxy_ != nullptr && c.key == hideProxyKey_) {
         const auto drawn = c.drawnRect();
         hideProxy_->setBounds(drawn.withPosition(getLocalPoint(card_, drawn.getPosition())));

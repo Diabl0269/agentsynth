@@ -307,7 +307,6 @@ void CardLayoutOnCardEditor::drawCardAt(juce::Rectangle<int> bounds) {
     }
     if (bounds.getWidth() > card_->getWidth()) { // a card growing over its neighbour is drawn above it
         card_->toFront(false);
-        toFront(false);
     }
     card_->setLayoutHeld(true);
     const juce::ScopedValueSetter<bool> sizing(sizingCard_, true);

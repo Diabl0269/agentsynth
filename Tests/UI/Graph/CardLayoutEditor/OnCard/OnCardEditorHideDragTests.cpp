@@ -145,29 +145,31 @@ TEST(OnCardEditorHideDrag, BelowTheCardNoGroupIsLitAndTheGroupIsLitAgainGoingBac
     ASSERT_FALSE(foreign.isEmpty());
     ASSERT_NE(foreign, open.editor->getSectionAreaOfForTest("cutoff")) << "mix is in another group than cutoff";
     const auto atRest = paintedEditor(*open.editor);
+    const auto lit = foreign + CardLayoutOnCardEditor::cardOffset(); // in the painted overlay
 
     Pointer pointer(*open.editor, "cutoff");
     pointer.moveBy({4, 4}, kCommand);
     EXPECT_EQ(open.editor->getDropSectionForTest(), -1) << "inside its own group the others are not the target";
-    EXPECT_GT(changedIn(paintedEditor(*open.editor), atRest, foreign), 0) << "so another group dims";
+    EXPECT_GT(changedIn(paintedEditor(*open.editor), atRest, lit), 0) << "so another group dims";
 
-    const int toForeign = foreign.getCentreY() - open.editor->getOutlineForTest("cutoff")->getBounds().getCentreY();
+    const int toForeign = foreign.getCentreY() + CardLayoutOnCardEditor::kTabRoom -
+                          open.editor->getOutlineForTest("cutoff")->getBounds().getCentreY();
     pointer.moveBy({0, toForeign}, kCommand);
     ASSERT_FALSE(open.editor->isHidingDragForTest());
     EXPECT_GE(open.editor->getDropSectionForTest(), 0) << "the group under the pointer is the drop target";
-    EXPECT_EQ(changedIn(paintedEditor(*open.editor), atRest, foreign), 0) << "and it stands at full strength";
+    EXPECT_EQ(changedIn(paintedEditor(*open.editor), atRest, lit), 0) << "and it stands at full strength";
 
     // Past the card's bottom edge, with a further move below it (the event that used to return early).
     pointer.moveBy({0, open.dropBelowCard("mix") + 10}, kCommand);
     ASSERT_TRUE(open.editor->isHidingDragForTest());
     pointer.moveBy({0, 6}, kCommand);
     EXPECT_EQ(open.editor->getDropSectionForTest(), -1) << "below the card no group is the drop target";
-    EXPECT_GT(changedIn(paintedEditor(*open.editor), atRest, foreign), 0) << "every group dims, none is lit";
+    EXPECT_GT(changedIn(paintedEditor(*open.editor), atRest, lit), 0) << "every group dims, none is lit";
 
     pointer.moveBy({0, -(open.dropBelowCard("mix") + 16)}, kCommand);
     ASSERT_FALSE(open.editor->isHidingDragForTest());
     EXPECT_GE(open.editor->getDropSectionForTest(), 0) << "back above the edge the group is the target again";
-    EXPECT_EQ(changedIn(paintedEditor(*open.editor), atRest, foreign), 0);
+    EXPECT_EQ(changedIn(paintedEditor(*open.editor), atRest, lit), 0);
 
     pointer.moveBy({0, open.dropBelowCard("mix") + 16}, kCommand);
     ASSERT_TRUE(open.editor->isHidingDragForTest());
@@ -312,7 +314,9 @@ TEST(OnCardEditorDropTarget, AGroupThatLostItsLastControlKeepsItsTitleAndAnEmpty
     // And a control can be dropped on it with the real mouse path.
     Pointer pointer(*osc.editor, "octave");
     const auto slot = osc.editor->getEmptySlotsForTest().front();
-    pointer.moveBy(slot.getCentre() - osc.editor->getOutlineForTest("octave")->getBounds().getCentre(), kCommand);
+    pointer.moveBy(slot.getCentre() + CardLayoutOnCardEditor::cardOffset() -
+                       osc.editor->getOutlineForTest("octave")->getBounds().getCentre(),
+                   kCommand);
     EXPECT_EQ(osc.editor->getDropSlotNameForTest(), "Output, line 1");
     pointer.release();
     const auto layout = osc.rig.storedLayout(osc.id);

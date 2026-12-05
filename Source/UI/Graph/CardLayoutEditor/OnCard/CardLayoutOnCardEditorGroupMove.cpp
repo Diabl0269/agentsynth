@@ -131,7 +131,7 @@ void CardLayoutOnCardEditor::reconcileGroupHandles() {
         }
         handle->setGroupTitle(s.title->trim());
         const auto block = groupBlockOf(section);
-        handle->setBlock(block, cardbody::kSectionHeaderHeight);
+        handle->setBlock(toOverlay(block), cardbody::kSectionHeaderHeight);
         if (auto* title = dynamic_cast<juce::Label*>(s.header))
             handle->setTitleText(captionTextRect(*title).translated((float)-block.getX(), (float)-block.getY()));
     }
@@ -192,14 +192,14 @@ void CardLayoutOnCardEditor::pressGroup(const juce::String& sectionId, const juc
     std::vector<ReorderDragAnimator::Slot> slots;
     for (const auto& g : groupDrag_.run)
         slots.push_back({(float)g.block.getY(), (float)g.block.getHeight()});
-    const float pointer = e.getEventRelativeTo(this).position.y;
+    const float pointer = e.getEventRelativeTo(this).position.y - (float)kTabRoom;
     groupSession_.begin(slots, groupDrag_.dragged, pointer - slots[(size_t)groupDrag_.dragged].start, pointer);
 }
 
 void CardLayoutOnCardEditor::dragGroup(const juce::MouseEvent& e) {
     if (!groupDrag_.pressed || groupDrag_.run.size() < 2)
         return;
-    if (!groupSession_.dragTo(e.getEventRelativeTo(this).position.y))
+    if (!groupSession_.dragTo(e.getEventRelativeTo(this).position.y - (float)kTabRoom))
         return;
     followGroupDrag(e); // held at the edge of the canvas view, the canvas scrolls and the group stays under it
     if (auto* handle = getGroupHandleForTest(groupDrag_.run[(size_t)groupDrag_.dragged].id))
@@ -410,7 +410,7 @@ void CardLayoutOnCardEditor::moveKeyTo(const juce::String& key, juce::Rectangle<
         header->setTopLeftPosition(header->getX(), rect.getY());
         groupShapes_[key] = header->getBounds();
         if (auto* handle = getGroupHandleForTest(id))
-            handle->setTopLeftPosition(handle->getX(), rect.getY() - CardLayoutGroupHandle::kPad);
+            handle->setTopLeftPosition(handle->getX(), rect.getY() - CardLayoutGroupHandle::kPad + kTabRoom);
     } else if (key.startsWith(kViewKey)) {
         if (auto* view = body->findView((CardView)key.substring(kViewKey.length()).getIntValue())) {
             view->setBounds(rect);

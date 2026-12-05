@@ -175,12 +175,13 @@ struct GrowingMove : OnCardRig {
         EXPECT_EQ(c->getAlpha(), 1.0f) << "the card is drawn as itself, not hidden behind a sliding snapshot of it";
         EXPECT_EQ(canvas.editor.getCardGlideForTest().offsetFor(id.uid), juce::Point<float>())
             << "the canvas does not slide the card under its editor";
-        EXPECT_EQ(editor->getParentComponent(), c->getParentComponent());
-        EXPECT_EQ(editor->getBounds(),
-                  c->getBounds().withHeight(c->getHeight() + CardLayoutOnCardEditor::kAddStripHeight));
+        EXPECT_EQ(editor->getParentComponent(), &canvas.editor);
+        EXPECT_EQ(editor->getBounds(), c->getBounds()
+                                           .withTop(c->getY() - CardLayoutOnCardEditor::kTabRoom)
+                                           .withBottom(c->getBottom() + CardLayoutOnCardEditor::kAddStripHeight));
         EXPECT_NE(editor->getOutlineForTest("level"), nullptr) << "the outlines are there";
-        auto* parent = c->getParentComponent();
-        EXPECT_GT(parent->getIndexOfChildComponent(editor), parent->getIndexOfChildComponent(c))
+        EXPECT_GT(canvas.editor.getIndexOfChildComponent(editor),
+                  canvas.editor.getIndexOfChildComponent(c->getParentComponent()))
             << "the overlay sits above the card";
     }
 
