@@ -98,9 +98,10 @@ constexpr int kSyncButtonPad = 6;              // beside the word, inside the bu
 constexpr int kSyncCaptionPad = 6;             // a caption's own side padding, as the caption box is sized to its words
 constexpr int kSyncCaptionGap = 2;             // between the caption and its Sync button
 // Edit Layout draws a pill's outline further out than the pill, and a caption's Sync button stands above its cell: a
-// pill keeps 2 px more above it, and its slot the extra room under it, so no outline in a column crosses another.
+// pill keeps 2 px more above it (a light theme's focus ring grows 1.5 px), and its slot the extra room under it, so no
+// outline in a column crosses another.
 constexpr int kPillTopRoom = (kRowHeight - kPillHeight) / 2 + 2;
-constexpr int kPillSlotRoom = kPillTopRoom + (kSyncButtonHeight - kCaptionBoxHeight) / 2 + 1;
+constexpr int kPillSlotRoom = kPillTopRoom + (kSyncButtonHeight - kCaptionBoxHeight) / 2 + 2;
 constexpr float kCaptionFontHeight = 15.0f;
 constexpr int kCaptionPad = 6; // a caption keeps this much beside its words (the label's 5 px border and a pixel more)
 
@@ -177,7 +178,7 @@ int laneCellWidth(Kind kind) {
         return 96; // as wide as a Choice, so a Rate choice and a Steps stepper stacked in one column share both edges
     case Kind::FaderV:
     case Kind::FaderVLong:
-        return 40;
+        return 42; // 1 px beside the fader's 40: Edit Layout outlines of faders in neighbouring lanes stay apart
     case Kind::XYPad:
         return kXYPadWidth;
     case Kind::Button:

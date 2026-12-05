@@ -32,6 +32,10 @@ steps:
   - hover: {id: window, x: 400, y: 600}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: apart-dropped}
+  - click: {id: "layoutOutline:feedback", instant: "a click selects the control: solid border and focus ring"}
+  - wait: {settleMs: 200}
+  - mark: {check: 1, name: apart-selected-hovered}
+  - hover: {id: window, x: 400, y: 600}
   - key: {keys: "cmd+z", instant: "undo glides Feedback back; the glide is proved by the tests"}
   - wait: {settleMs: 900}
   - key: {keys: "cmd+shift+z", instant: "redo puts Feedback back in Time; the glide is proved by the tests"}

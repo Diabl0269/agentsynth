@@ -5,6 +5,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
@@ -60,10 +61,23 @@ void expectOutlinesApart(CardLayoutOnCardEditor& editor, const CardLayoutOutline
             if (outlines[i] == except || outlines[k] == except || outlines[i]->isPassThrough() ||
                 outlines[k]->isPassThrough())
                 continue;
-            EXPECT_FALSE(drawnArea(*outlines[i]).intersects(drawnArea(*outlines[k])))
+            EXPECT_FALSE(drawnArea(*outlines[i]).expanded(0.99f).intersects(drawnArea(*outlines[k])))
                 << when << ": the outlines of " << outlines[i]->getParamId() << " and " << outlines[k]->getParamId()
                 << " touch: " << drawnArea(*outlines[i]).toString() << " and " << drawnArea(*outlines[k]).toString();
         }
+}
+
+/** The moved control stays selected: its focus ring, which grows out from the outline, crosses no other outline. */
+void expectFocusRingClear(CardLayoutOnCardEditor& editor, const juce::String& key, const juce::String& when) {
+    auto* moved = editor.getOutlineForTest(key);
+    if (moved == nullptr || moved->isPassThrough())
+        return;
+    const float grow =
+        std::max(0.0f, synth::ui::focusRingThickness(synth::theme::themeOf(*moved)) - CardLayoutOutline::kStroke);
+    for (auto* other : outlinesOf(editor))
+        if (other != moved && !other->isPassThrough())
+            EXPECT_FALSE(drawnArea(*moved).expanded(grow).intersects(drawnArea(*other)))
+                << when << ": the ring of " << key << " crosses " << other->getParamId();
 }
 
 /** The state mid-drag with a lit slot. */
@@ -228,6 +242,7 @@ TEST(CardBodyOverlap, EveryLaneCardKeepsItsOutlinesApartAfterADropUndoRedoAndAlt
                         p.release();
                         settle();
                         expectOutlinesApart(*editor, nullptr, where + " dropped");
+                        expectFocusRingClear(*editor, key, where + " dropped");
                         ++drops;
                         if (!couldUndo && rig.canvas.undo.canUndo()) {
                             rig.canvas.undo.undo();
