@@ -234,9 +234,9 @@ starts and again when it has landed (`CardBody::onConditionsApplied`). Tests ste
 A dot added or deleted in a curve editor (the curve window and box, the LFO card, the Filter card and the shape windows)
 morphs the drawn line from the old shape to the new one over the shared glide time; Reduce Motion lands the line and fades
 it in, Animations Off lands it at once. It is the same morph undo and redo use ([undo-glide.md](undo-glide.md#points-dots-and-clips)),
-with one difference: the dots and bend handles that exist both before and after an add or a delete stay fully drawn while
-the line eases (`EditMorph`, `dotMorphFade`/`bendMorphFade`); only an added dot, or the handle of a segment that split or
-merged, fades in. An undo or redo that changes the count still hides every dot during the morph. Two lines with dots
+with one difference: the dots that exist both before and after an add or a delete stay fully drawn while the line eases
+(`EditMorph`, `dotMorphFade`); only an added dot fades in. Bend handles travel or fade, never pop, and the curve's chips
+and glyphs morph too ([glyph-morph](glyph-morph.md)). An undo or redo that changes the count hides every dot. Two lines with dots
 stacked at one x (a vertical step) blend by the fraction of their length along the line (`blendByLength`), others by x;
 the math (`Layout/PointEditing/LineMorph.h`) is shared with the lanes ([automation points](../timeline/automation-points.md)). It also eases a Draw preview between cycle counts ([draw-count-glide.md](draw-count-glide.md)).
 

@@ -12,6 +12,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/TimelineAudioSourceModule.h"
@@ -321,7 +322,11 @@ void MainComponent::newPatch() {
     hideWelcomeScreen();
 }
 
-void MainComponent::startFreshUndoHistory() { undoManager.clearUndoHistory(); }
+// Every New and Open runs this once the document is in, so it is also where the curve glyphs forget the old one.
+void MainComponent::startFreshUndoHistory() {
+    undoManager.clearUndoHistory();
+    synth::ui::glyph_morph::forgetDocument();
+}
 
 // The graph node carrying this uuid, or nullptr.
 juce::AudioProcessorGraph::Node* MainComponent::findNodeByUuid(const juce::String& uuid) const {

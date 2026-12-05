@@ -7,6 +7,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
+#include "GraphEditorCableCurveChips.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
 #include "ModRingPump.h"
@@ -857,7 +858,8 @@ void GraphEditor::timerCallback() {
     if (content.connectionAnimPhase >= 1.0f)
         content.connectionAnimPhase -= 1.0f;
     canvasMemo_->tick(); // keeps the cable memo, refreshes cable activity, repaints, refits the frame if cards moved
-    portPanel_->tick();  // after the memo, so the open panel lists the cables as they are now
+    synth::ui::cable_curve_chips::repaintMorphing(*this, content); // only while a chip's curve morphs
+    portPanel_->tick(); // after the memo, so the open panel lists the cables as they are now
 
     // Pressing or RELEASING Ctrl is not a mouse move, and suggestions were only recomputed from
     // updateDragPreview — so a drag that stopped moving kept showing a stale insert preview after

@@ -57,7 +57,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
     draw_.cancel(); // a stroke in flight was drawn on the old curve
     const auto placesBefore = glideMoved ? nodePositions() : std::vector<juce::Point<float>>();
     const auto bendsBefore = glideMoved ? drawnBends() : std::vector<float>();
-    auto lineBefore = glideMoved ? lineBeforeEdit() : std::vector<juce::Point<float>>();
+    auto drawnBefore = glideMoved ? drawnBeforeEdit() : EditBefore{};
     const int oldNumNodes = model_.getNumNodes();
     const CurveMode oldMode = model_.getMode();
     // An undo of a delete or redo of an add (and the reverse) is one dot more or less: keep the others steady.
@@ -91,10 +91,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
     }
     if (topologyChanged) {
         if (glideMoved) {
-            if (singleEdit)
-                glideLineFrom(std::move(lineBefore), *singleEdit);
-            else
-                glideLineFrom(std::move(lineBefore));
+            glideLineFrom(std::move(drawnBefore), singleEdit.has_value() ? *singleEdit : EditMorph());
         } else {
             pointTween_.clear();
             bendTween_.clear();
@@ -105,6 +102,11 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
     } else if (glideMoved) {
         glideNodesFrom(placesBefore);
         glideBendsFrom(bendsBefore);
+        glideHandlesFrom(std::move(drawnBefore.handles), false);
+    }
+    if (!glideMoved) {
+        handleTween_.clear();
+        handlesBefore_.clear();
     }
     repaint();
     refreshAccessibilityValue();
@@ -274,10 +276,10 @@ int CurveEditorComponent::insertPointAt(juce::Point<float> point, bool bypassSna
     const juce::Point<double> snapped =
         snapModelPoint(geometry, {geometry.timeForX(point.x), (double)geometry.levelForY(point.y)}, bypassSnap);
 
-    auto lineBefore = lineBeforeEdit();
+    auto drawnBefore = drawnBeforeEdit();
     const int index = model_.addPoint(snapped.x, (float)snapped.y);
     if (index >= 0)
-        glideLineFrom(std::move(lineBefore), {true, index, index - 1, index});
+        glideLineFrom(std::move(drawnBefore), {true, index});
     setSelectedIndex(index);
     if (onPointsChanged)
         onPointsChanged();
@@ -301,10 +303,10 @@ bool CurveEditorComponent::removeNode(int index) {
         return false;
 
     beginGesture();
-    auto lineBefore = lineBeforeEdit();
+    auto drawnBefore = drawnBeforeEdit();
     const bool removed = model_.removePoint(index);
     if (removed) {
-        glideLineFrom(std::move(lineBefore), {true, -1, index - 1, index - 1});
+        glideLineFrom(std::move(drawnBefore), {true, -1});
         std::vector<int> kept;
         for (const int j : selection_.selected())
             if (j != index)
