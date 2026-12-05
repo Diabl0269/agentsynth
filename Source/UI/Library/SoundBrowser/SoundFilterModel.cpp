@@ -1,5 +1,6 @@
 // SoundFilterModel.cpp -- which filters are on, the chips that stand for them, and the index filter they make.
 #include "UI/Library/SoundBrowser/SoundFilterModel.h"
+#include "Music/SongKey.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -59,6 +60,11 @@ void SoundFilterModel::setTempoRange(std::optional<std::pair<int, int>> range) {
     tempo_ = std::make_pair(lo, hi);
 }
 
+juce::String SoundFilterModel::pickedKeyName() const {
+    const auto key = parseKeyText(pickedKey_);
+    return key.has_value() ? keyDisplayName(*key) : pickedKey_;
+}
+
 void SoundFilterModel::setPickedKey(const juce::String& key) {
     pickedKey_ = key;
     if (key.isNotEmpty())
@@ -101,7 +107,7 @@ std::vector<SoundFilterModel::Chip> SoundFilterModel::chips() const {
     if (useSongKey_)
         add("songKey", "Song key");
     else if (pickedKey_.isNotEmpty())
-        add("key", pickedKey_);
+        add("key", pickedKeyName()); // worded as the Key field words it
     if (length_ != SoundLength::Any)
         add("length", lengthWord(length_));
     if (placeId_.isNotEmpty())

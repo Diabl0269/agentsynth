@@ -5,8 +5,8 @@
 // Concern: the "Show button labels" row (docs/layout/chrome.md#toolbar; Panels & Windows). Off hides the captions
 // under every top-bar and canvas-toolbar button, leaving only the icons; a button's tooltip still names it and its
 // key. Nothing is pushed from here: MainComponent re-reads synth::ui::kShowToolbarLabelsKey on every settings write
-// and re-applies the labels, so a toggle applies at once. Chained between the info tooltips row and the MIDI Remote
-// group.
+// and re-applies the labels, so a toggle applies at once. Chained between the info tooltips row and the sound list
+// rows.
 
 bool PreferencesSettingsTab::isShowToolbarLabelsEnabled() const { return showToolbarLabelsToggle.getToggleState(); }
 
@@ -27,7 +27,7 @@ void PreferencesSettingsTab::setupToolbarLabelsControls() {
                                            juce::dontSendNotification);
     showToolbarLabelsToggle.setTooltip("Show text under the top bar and canvas toolbar buttons");
     showToolbarLabelsToggle.onClick = [this] { persistShowToolbarLabels(showToolbarLabelsToggle.getToggleState()); };
-    setupMidiRemoteControls(); // Chained here, the constructor is baselined
+    setupSoundRowControls(); // Chained here, the constructor is baselined
 }
 
 void PreferencesSettingsTab::layoutToolbarLabelsGroup(
@@ -48,5 +48,5 @@ void PreferencesSettingsTab::layoutToolbarLabelsGroup(
         showToolbarLabelsToggle.setBounds({0, y, contentWidth, 24});
         y += 24;
     }
-    layoutMidiRemoteGroup(y, contentWidth, visible || previousGroupWasVisible, groupMatches, setGroupVisible);
+    layoutSoundRowGroup(y, contentWidth, visible || previousGroupWasVisible, groupMatches, setGroupVisible);
 }

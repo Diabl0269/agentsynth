@@ -21,6 +21,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Library/LibrarySidebarSwitch.h"
 #include "UI/Library/LibrarySidebarViews.h"
+#include "UI/Library/SoundBrowser/SoundDetailFields.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
@@ -650,6 +651,11 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {synth::kPlayScaleOnBrowseSettingsKey, "Play the scale when browsing keys", "song key piano roll hover", true,
          nullptr},
         {synth::ui::kShowToolbarLabelsKey, "Show button labels", "toolbar icons text top bar", true, nullptr},
+        // MainComponent's settings listener cross-fades the Sounds view's rows.
+        {synth::ui::kSoundRowShowBpmKey, "Sound list: show BPM", "sounds browser loop tempo row", true, nullptr},
+        {synth::ui::kSoundRowShowBarsKey, "Sound list: show bars", "sounds browser loop row", true, nullptr},
+        {synth::ui::kSoundRowShowLengthKey, "Sound list: show length", "sounds browser duration row", true, nullptr},
+        {synth::ui::kSoundRowShowKeyKey, "Sound list: show key", "sounds browser loop scale row", true, nullptr},
         {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
          nullptr}, // MainComponent's settings listener hides or shows the chat's row
         // Flipping it re-lays the modules already on the canvas too, as the Preferences switch does.

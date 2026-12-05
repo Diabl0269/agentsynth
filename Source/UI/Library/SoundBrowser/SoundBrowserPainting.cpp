@@ -160,11 +160,23 @@ void SoundBrowserComponent::paintRow(juce::Graphics& g, const Row& row, int inde
     const juce::Font nameFont(juce::FontOptions(14.0f));
     const juce::Font detailFont(juce::FontOptions(12.0f));
     if (row.kind == RowKind::Sound) {
-        const auto detail = row.entry.has_value()
-                                ? soundDetailTextFitting(*row.entry, detailFont, soundDetailMaxWidth(width))
-                                : row.detail;
-        const float detailW = juce::GlyphArrangement::getStringWidth(detailFont, detail);
+        const auto detail = row.entry.has_value() ? soundDetailTextFitting(*row.entry, detailFont,
+                                                                           soundDetailMaxWidth(width), detailFields_)
+                                                  : row.detail;
+        // While the switched-on details change, the old text fades out under the new one and the name's room eases.
+        const bool fading = detailFade_ < 1.0f && row.entry.has_value();
+        const auto oldDetail =
+            fading ? soundDetailTextFitting(*row.entry, detailFont, soundDetailMaxWidth(width), previousDetailFields_)
+                   : juce::String();
+        float detailW = juce::GlyphArrangement::getStringWidth(detailFont, detail);
         const int detailRight = width - kSideMargin;
+        const int newLeft = detailRight - (int)std::ceil(detailW);
+        int oldLeft = newLeft;
+        if (fading) {
+            const float oldW = juce::GlyphArrangement::getStringWidth(detailFont, oldDetail);
+            oldLeft = detailRight - (int)std::ceil(oldW);
+            detailW = oldW + (detailW - oldW) * detailFade_;
+        }
         const int detailLeft = detailRight - (int)std::ceil(detailW);
         const bool favourite = row.entry.has_value() && lists_.isFavourite(row.entry->path);
         int nameRight = detailLeft - 8;
@@ -180,9 +192,16 @@ void SoundBrowserComponent::paintRow(juce::Graphics& g, const Row& row, int inde
                                   {area.getX() + kSoundRowTextLeft, area.getY(),
                                    juce::jmax(0, nameRight - kSoundRowTextLeft), area.getHeight()},
                                   nameFont, c.textPrimary, c.accent.withAlpha(0.28f), c.accent);
-        g.setColour(c.textMuted);
         g.setFont(detailFont);
-        g.drawText(detail, detailLeft, area.getY(), detailRight - detailLeft, area.getHeight(),
+        if (fading && oldDetail != detail) {
+            g.setColour(c.textMuted.withMultipliedAlpha(1.0f - detailFade_));
+            g.drawText(oldDetail, oldLeft, area.getY(), detailRight - oldLeft, area.getHeight(),
+                       juce::Justification::centredRight);
+            g.setColour(c.textMuted.withMultipliedAlpha(detailFade_));
+        } else {
+            g.setColour(c.textMuted);
+        }
+        g.drawText(detail, newLeft, area.getY(), detailRight - newLeft, area.getHeight(),
                    juce::Justification::centredRight);
     } else if (row.kind == RowKind::GetPack) {
         paintPackRow(g, row, index, area);
@@ -298,14 +317,15 @@ void SoundBrowserComponent::paintFoldedRows(juce::Graphics& g, int width) const 
         paintAt(k, shift);
 }
 
-// Where the sound lives, led by the key line and then by what Match key will do, so the part that matters most is the
-// last to be cut when the line is ellipsised.
-juce::String SoundBrowserComponent::soundFooterLine(const synth::soundbrowser::SoundEntry& entry) const {
+// Where the sound lives, led by the row's details and then by what Match key will do, so the part that matters most is
+// the last to be cut when the line is ellipsised.
+juce::String SoundBrowserComponent::soundFooterLine(const synth::soundbrowser::SoundEntry& entry,
+                                                    const SoundDetailFields& fields) const {
     auto line = displayName(entry.placeName);
     for (const auto& part : juce::StringArray::fromTokens(entry.folder, "/", ""))
         line += " > " + displayName(part);
-    if (const auto keyMeta = soundKeyMetaText(entry, filters_.songKey()); keyMeta.isNotEmpty())
-        line = keyMeta + "  -  " + line;
+    if (const auto details = soundFooterFieldsText(entry, fields, filters_.songKey()); details.isNotEmpty())
+        line = details + "  -  " + line;
     const auto match = entry.kind == synth::soundbrowser::SoundKind::Loop ? matchKeyText(loopTargetFor(entry))
                        : footer_.isMatchKey()                             ? matchKeyNotLoopFooterText(entry.kind)
                                                                           : juce::String();
@@ -347,7 +367,14 @@ void SoundBrowserComponent::paintFooter(juce::Graphics& g) {
     g.setFont(juce::Font(juce::FontOptions(11.5f)));
     juce::String sub;
     if (row.kind == RowKind::Sound) {
-        sub = soundFooterLine(*row.entry);
+        sub = soundFooterLine(*row.entry, detailFields_);
+        if (detailFade_ < 1.0f) {
+            if (const auto old = soundFooterLine(*row.entry, previousDetailFields_); old != sub) {
+                g.setColour(c.textMuted.withMultipliedAlpha(1.0f - detailFade_));
+                g.drawText(old, subArea, juce::Justification::centredLeft, true);
+                g.setColour(c.textMuted.withMultipliedAlpha(detailFade_));
+            }
+        }
     } else if (row.kind == RowKind::Shape) {
         sub = shapeKindAndSource(*row.shape);
     } else if (row.kind == RowKind::PackHeading) {

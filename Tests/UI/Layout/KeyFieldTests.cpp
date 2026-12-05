@@ -6,6 +6,7 @@
 #include "Music/SongKey.h"
 #include "UI/Layout/FollowKeyField.h"
 #include "UI/Layout/KeyField.h"
+#include "UI/Library/SoundBrowser/SoundFilterPanel.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/PianoRoll/ScaleAssistPanel.h"
 #include "UI/Timeline/SongKeyField.h"
@@ -147,6 +148,16 @@ TEST(KeyFieldTest, EveryKeyFieldOpensItsPickerOnASecondClick) {
         auto& field = panel.getKeyField();
         field.setSize(120, 24);
         EXPECT_EQ(opensAfterTwoClicks(field, opens, close), 2) << "ScaleAssistPanel key field";
+        held.reset();
+    }
+    opens = 0;
+    {
+        synth::ui::SoundFilterModel model;
+        synth::ui::SoundFilterPanel panel(model);
+        panel.keyPickerLauncher = launcher;
+        auto& field = panel.keyField();
+        field.setSize(120, 24);
+        EXPECT_EQ(opensAfterTwoClicks(field, opens, close), 2) << "Sounds Key filter";
         held.reset();
     }
 }
