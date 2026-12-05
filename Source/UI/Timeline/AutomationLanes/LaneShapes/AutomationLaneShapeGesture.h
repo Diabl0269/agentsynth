@@ -14,6 +14,7 @@ namespace synth::ui {
 
 class AutomationLaneEditor;
 class DrawCountGlide;
+class PointerChip;
 class CycleCountStepper; // CycleCountStepper.h; held by pointer so this header stays cheap to reach
 
 // The shape half of one automation lane editor: the Draw tool's box stamp (Sine/Triangle/Saw/Square),
@@ -24,13 +25,15 @@ class CycleCountStepper; // CycleCountStepper.h; held by pointer so this header 
 // up/down into the count in the same width (CycleCountStepper, shared with the shape windows' curve pen), and `[` and
 // `]` step it by key, in a drag or between strokes; the preview wave eases into the new count (DrawCountGlide). The
 // count is held to what fits under the lane's point cap, so the count asked is the count drawn. Every edit is ONE
-// TimelineDoc::editBreakpoints call in ONE undo step. Message thread only.
+// TimelineDoc::editBreakpoints call in ONE undo step. The count rides beside the pointer while a box is held
+// (PointerChip); the grid message and the status and note lines stay on the lane. Message thread only.
 class AutomationLaneShapeGesture : private juce::Timer {
 public:
     AutomationLaneShapeGesture(AutomationLaneEditor& editor, TimelineViewState& viewState);
     ~AutomationLaneShapeGesture() override;
 
-    void setDrawShape(DrawShape shape) noexcept { shape_ = shape; }
+    /** A change of shape drops the chip beside the pointer; the next drag step brings back what then applies. */
+    void setDrawShape(DrawShape shape) noexcept;
     DrawShape getDrawShape() const noexcept { return shape_; }
     /** The shared lane range; non-owning, may be null (no lane ranges then). */
     void setLaneRange(LaneRangeSelection* range) noexcept { laneRange_ = range; }
@@ -60,6 +63,9 @@ public:
 
     /** The box drag's live chip ("4 cycles · 1 bar"), empty when no box is being drawn. */
     juce::String getChipText() const;
+    /** The part of getChipText() that rides beside the pointer: the count, empty for any other message. */
+    juce::String pointerChipText() const;
+    PointerChip& getPointerChipForTest() noexcept { return *pointerChip_; }
     /** The box's preview wave as it is painted now, one point per pixel column: the resting wave, or the blend between
      *  the old and new cycle counts while a change glides. Empty when no box is being drawn. */
     std::vector<juce::Point<float>> drawnPreviewLine() const;
@@ -85,6 +91,7 @@ private:
     bool cycleCountClamped(double startBeat, double endBeat) const;
     void setCycles(double span, int cycles, bool over);
     void dragCount(const juce::MouseEvent& e);
+    void updatePointerChip();
     bool stepCount(int delta);
     void showNote(const juce::String& message);
     double beatsPerBar() const;
@@ -113,6 +120,8 @@ private:
     std::unique_ptr<DrawCountGlide> glide_; ///< The preview wave easing between cycle counts (paint only).
     bool gridHint_ = false;                 ///< Option went down while Snap sets the count: the chip says so.
     bool atLimit_ = false; ///< The last count asked for was more than fits: the chip says the most that fit.
+    std::unique_ptr<PointerChip> pointerChip_;
+    juce::Point<float> pointer_; ///< The last mouse event's position, in the editor.
 };
 
 } // namespace synth::ui

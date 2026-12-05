@@ -1,0 +1,65 @@
+# Feature: while the Draw pen is held in Edit shapes (Grid Off), the "N cycles" chip rides beside the mouse pointer.
+#
+# What a user does: opens Edit shapes on a Custom Filter, clicks Draw, picks Sine and drags a box; the chip follows the
+# pointer, flips at the window's right edge, and with Option held counts cycles while following up and down.
+# Proof marks (all check 1): chip-follows-pointer, chip-flipped-at-edge, chip-option-drag. The run ends with a press
+# made while the pen's own hover tip is up: the tip must go.
+record: true
+motion: true
+save_project: cycle chip shape
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: Draw}
+  - wait: {settleMs: 400}
+  - click: {id: Sine shape}
+  - wait: {settleMs: 400}
+  - mouseDown: {id: Shape curve, x: 40, y: 150}
+  - mouseMoveHeld: {id: Shape curve, x: 140, y: 120}
+  - mouseMoveHeld: {id: Shape curve, x: 240, y: 90}
+  - mouseMoveHeld: {id: Shape curve, x: 340, y: 70}
+  - wait: {settleMs: 400}
+  - mouseMoveHeld: {id: Shape curve, x: 420, y: 60}
+  - mouseMoveHeld: {id: Shape curve, x: 500, y: 100}
+  - wait: {settleMs: 400}
+  - expect: {id: drawPointerChip, pointerChipAlpha: 1, within_ms: 1000}
+  - mark: {check: 1, name: chip-follows-pointer, before_s: 5}
+  - mouseMoveHeld: {id: Shape curve, x: 500, y: 100}          # holds still, so the clip ends on the gesture
+  - mouseMoveHeld: {id: Shape curve, x: 600, y: 90}
+  - mouseMoveHeld: {id: Shape curve, x: 672, y: 80}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: chip-flipped-at-edge}
+  - mouseMoveHeld: {id: Shape curve, x: 450, y: 80}
+  - wait: {settleMs: 300}
+  - mouseMoveHeld: {id: Shape curve, x: 450, y: 80, mods: [alt]}
+  - mouseMoveHeld: {id: Shape curve, x: 450, y: 40, mods: [alt]}
+  - mouseMoveHeld: {id: Shape curve, x: 450, y: -10, mods: [alt]}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: chip-option-drag}
+  - mouseUp: {id: Shape curve, x: 450, y: -10}
+  - wait: {settleMs: 600}
+  - hover: {id: statusBarStrip}                              # the main window keeps the automatic redo click's tip while the pointer is in another window
+  - wait: {settleMs: 600}
+  - hover: {id: Shape curve, x: 150, y: 150}
+  - expect: {id: "Filter shapes: Filter > tooltipWindow", contains: {tipText: "Drag to draw"}, within_ms: 3000}
+  - mouseDown: {id: Shape curve, x: 150, y: 150}
+  - mouseMoveHeld: {id: Shape curve, x: 400, y: 80}
+  - expect: {id: "Filter shapes: Filter > tooltipWindow", tipText: "", within_ms: 600}   # the shapes window has its own tooltip window
+  - wait: {settleMs: 600}                                     # the tip and the chip finish their fades
+  - screenshot: {id: screen, name: no-tip-during-drag}
+  - mouseUp: {id: Shape curve, x: 400, y: 80}
+  - wait: {settleMs: 400}
