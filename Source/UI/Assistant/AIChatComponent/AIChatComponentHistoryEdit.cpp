@@ -68,16 +68,22 @@ void AIChatComponent::noteSongBuilt(const juce::String& planTitle) {
     savedProjectPath = file != juce::File() && file.exists() ? file.getFullPathName() : juce::String();
 }
 
+bool AIChatComponent::isOpenChat(const juce::String& rowId, const LocalConversationSummary& row) const {
+    return currentLocalConversationId.isNotEmpty() &&
+           (rowId == currentLocalConversationId || row.localId == currentLocalConversationId);
+}
+
 void AIChatComponent::renameHistoryConversation(const juce::String& id, const juce::String& title) {
     const auto name = title.trim();
     if (name.isEmpty())
         return;
     const auto dir = resolveLocalHistoryDirectory();
-    if (lastHistoryPopupWasCloud)
+    const auto row = listedRow(id);
+    if (lastHistoryPopupWasCloud && !row.localOnly)
         LocalHistoryStore::editOverlay(dir, id, [&name](LocalHistoryStore::OverlayEntry& e) { e.title = name; });
     else
         LocalHistoryStore::rename(dir, id, name);
-    if (id == currentLocalConversationId) {
+    if (isOpenChat(id, row)) {
         currentTitle = name;
         currentTitleSource = LocalHistoryStore::kTitleUser;
     }
@@ -86,23 +92,25 @@ void AIChatComponent::renameHistoryConversation(const juce::String& id, const ju
 
 void AIChatComponent::pinHistoryConversation(const juce::String& id, bool pinned) {
     const auto dir = resolveLocalHistoryDirectory();
-    if (lastHistoryPopupWasCloud)
+    const auto row = listedRow(id);
+    if (lastHistoryPopupWasCloud && !row.localOnly)
         LocalHistoryStore::editOverlay(dir, id, [pinned](LocalHistoryStore::OverlayEntry& e) { e.pinned = pinned; });
     else
         LocalHistoryStore::setPinned(dir, id, pinned);
-    if (id == currentLocalConversationId)
+    if (isOpenChat(id, row))
         currentPinned = pinned;
     reloadHistoryList();
 }
 
 void AIChatComponent::deleteHistoryConversation(const juce::String& id) {
     const auto dir = resolveLocalHistoryDirectory();
-    if (lastHistoryPopupWasCloud)
+    const auto row = listedRow(id);
+    if (lastHistoryPopupWasCloud && !row.localOnly)
         LocalHistoryStore::editOverlay(dir, id, [](LocalHistoryStore::OverlayEntry& e) { e.hidden = true; });
     else
         LocalHistoryStore::deleteOne(dir, id);
     // The open chat keeps going as a new saved chat rather than bringing its deleted record back.
-    if (id == currentLocalConversationId) {
+    if (isOpenChat(id, row)) {
         currentLocalConversationId.clear();
         currentLocalConversationCreatedAt.clear();
         resetConversationMetadata();
