@@ -3,7 +3,7 @@
 # that is both an audio output and a mod source lists its audio cables as plain rows beside the mod rows.
 #
 # What a user does:
-#   1. Opens a project where LFO 1 modulates the VCA's CV and the Filter's Cutoff, and the Oscillator's output feeds
+#   1. Opens a project where LFO 1 modulates the VCA's Level and the Filter's Cutoff, and the Oscillator's output feeds
 #      the VCA's audio input and also modulates the Filter's Cutoff.
 #   2. Clicks LFO 1's output dot: two rows, each on one line (name, bar, percent, curve chip, show-in-timeline
 #      and remove).
@@ -15,10 +15,10 @@ save_project: "fro1575 test"
 steps:
   - openProject: {path: "${FIXTURES}/port-panel-mod-rows.agsproj"}
   - wait: {}
-  - glide: {name: lfo-panel-opens, frames: 12, do: {click: {id: "card:LFO 1", x: 268, y: 57}}}
+  - glide: {name: lfo-panel-opens, frames: 12, do: {click: {id: "card:LFO 1 > jack:out:CV"}}}
   - wait: {settleMs: 200}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
-  - expect: {id: "portConnectionsPanel > Show VCA · CV in timeline", showing: true, tooltip: "Show VCA · CV in timeline"}
+  - expect: {id: "portConnectionsPanel > Show VCA · Level in timeline", showing: true, tooltip: "Show VCA · Level in timeline"}
   - expect: {id: "portConnectionsPanel > Show Filter · Cutoff in timeline", showing: true}
   - expect: {id: "portConnectionsPanel > Filter · Cutoff amount", showing: true}
   - expect: {id: "portConnectionsPanel > Filter · Cutoff curve", showing: true}
@@ -26,7 +26,7 @@ steps:
   - glide: {name: lfo-panel-closes, frames: 10, do: {key: {keys: escape}}}
   - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
   - wait: {}
-  - glide: {name: osc-panel-opens, frames: 12, do: {click: {id: "card:Oscillator", x: 270, y: 58}}}
+  - glide: {name: osc-panel-opens, frames: 12, do: {click: {id: "card:Oscillator > jack:out:Audio"}}}
   - wait: {settleMs: 200}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - expect: {id: "portConnectionsPanel > Show Filter · Cutoff in timeline", showing: true}
