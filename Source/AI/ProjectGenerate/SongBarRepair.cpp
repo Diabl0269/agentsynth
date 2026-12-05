@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace synth::projectgenerate {
 
@@ -70,9 +71,75 @@ bool fixPattern(const juce::var& pattern, PatternFix& fix) {
     return fix.notes.length() <= kSongNotesMaxChars;
 }
 
-} // namespace
+juce::String trackKeyOf(const juce::var& pattern) {
+    return juce::JSON::toString(pattern.getProperty("track", {}), true);
+}
 
-juce::var repairSongBars(const juce::var& envelope, juce::StringArray& notes) {
+bool hasReadableNotes(const juce::var& pattern) {
+    std::vector<SongNote> parsed;
+    juce::String error;
+    return parseSongNotes(pattern.getProperty("notes", {}).toString(), static_cast<int>(pattern.getProperty("bars", 0)),
+                          {}, parsed, error) &&
+           !parsed.empty();
+}
+
+// The first usable pattern of every track that no section plays any pattern of: its part would never sound.
+std::vector<juce::var> unheardPatterns(const juce::Array<juce::var>& patterns, const juce::Array<juce::var>& sections) {
+    std::set<juce::String> played, heard;
+    for (const auto& section : sections)
+        if (const auto* plays = section.getProperty("play", {}).getArray())
+            for (const auto& play : *plays)
+                played.insert(play.getProperty("pattern", {}).toString());
+    for (const auto& pattern : patterns)
+        if (played.count(pattern.getProperty("id", {}).toString()) > 0)
+            heard.insert(trackKeyOf(pattern));
+    std::vector<juce::var> missing;
+    for (const auto& pattern : patterns)
+        if (pattern.hasProperty("track") && heard.count(trackKeyOf(pattern)) == 0 && hasReadableNotes(pattern)) {
+            heard.insert(trackKeyOf(pattern));
+            missing.push_back(pattern);
+        }
+    return missing;
+}
+
+// Adds each unheard track's pattern to the sections that play the most patterns. `envelope` is changed in place.
+void placeUnheardPatterns(const juce::var& envelope, juce::StringArray& notes) {
+    const juce::var song = envelope.getProperty("song", {});
+    const auto* patterns = song.getProperty("patterns", {}).getArray();
+    auto* sections = song.getProperty("sections", {}).getArray();
+    if (patterns == nullptr || sections == nullptr)
+        return;
+    int fullest = 0;
+    for (const auto& section : *sections)
+        if (const auto* plays = section.getProperty("play", {}).getArray())
+            fullest = std::max(fullest, plays->size());
+    std::vector<juce::Array<juce::var>*> targets;
+    for (const auto& section : *sections)
+        if (auto* plays = section.getProperty("play", {}).getArray(); plays != nullptr && plays->size() == fullest)
+            targets.push_back(plays);
+    if (fullest == 0)
+        return;
+    juce::StringArray placed;
+    for (const auto& pattern : unheardPatterns(*patterns, *sections)) {
+        const juce::String id = pattern.getProperty("id", {}).toString();
+        bool added = false;
+        for (auto* plays : targets)
+            if (plays->size() < kSongMaxPlaysPerSection) {
+                auto* play = new juce::DynamicObject();
+                play->setProperty("pattern", id);
+                plays->add(juce::var(play));
+                added = true;
+            }
+        if (added)
+            placed.add("\"" + pattern.getProperty("track", {}).toString().substring(0, kSongIdMaxChars) + "\"");
+    }
+    if (!placed.isEmpty())
+        notes.add("Song layout: no section played " + placed.joinIntoString(", ") +
+                  ", so its pattern plays in the fullest sections.");
+}
+
+// The written bars of every short pattern repeat to its end (see the header).
+juce::var repairShortPatterns(const juce::var& envelope, juce::StringArray& notes) {
     const auto* patterns = envelope.getProperty("song", {}).getProperty("patterns", {}).getArray();
     if (patterns == nullptr)
         return envelope;
@@ -104,6 +171,20 @@ juce::var repairSongBars(const juce::var& envelope, juce::StringArray& notes) {
         notes.add("Song layout: notes written past the last bar of " + trimmed.joinIntoString(", ") +
                   " were left out.");
     return fixed;
+}
+
+} // namespace
+
+juce::var repairSongBars(const juce::var& envelope, juce::StringArray& notes) {
+    const juce::var bars = repairShortPatterns(envelope, notes);
+    const juce::var song = bars.getProperty("song", {});
+    const auto* patterns = song.getProperty("patterns", {}).getArray();
+    const auto* sections = song.getProperty("sections", {}).getArray();
+    if (patterns == nullptr || sections == nullptr || unheardPatterns(*patterns, *sections).empty())
+        return bars;
+    const juce::var placed = juce::JSON::parse(juce::JSON::toString(bars));
+    placeUnheardPatterns(placed, notes);
+    return placed;
 }
 
 } // namespace synth::projectgenerate

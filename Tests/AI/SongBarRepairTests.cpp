@@ -63,3 +63,17 @@ TEST(SongBarRepair, KeepsFullPatternsGapsOneHitsAndUnreadableNotesAsTheyAre) {
         EXPECT_TRUE(notes.isEmpty());
     }
 }
+
+TEST(SongBarRepair, PlacesAnUnheardTracksPatternButLeavesAFillOfAHeardTrack) {
+    const auto envelope = juce::JSON::parse(R"({"song": {"bpm": 120, "patterns": [
+        {"id": "lead", "track": "Lead", "bars": 1, "notes": "0:1:60 2:1:60"},
+        {"id": "lead-fill", "track": "Lead", "bars": 1, "notes": "0:1:62 2:1:62"},
+        {"id": "bass", "track": "Bass", "bars": 1, "notes": "0:1:36 2:1:36"}],
+        "sections": [{"name": "A", "bars": 4, "play": [{"pattern": "lead"}]}]}})");
+    juce::StringArray notes;
+    const auto repaired = repairSongBars(envelope, notes);
+    const auto& plays = *repaired["song"]["sections"][0]["play"].getArray();
+    ASSERT_EQ(plays.size(), 2);
+    EXPECT_EQ(plays[1]["pattern"].toString(), "bass");
+    EXPECT_EQ(notes.size(), 1);
+}

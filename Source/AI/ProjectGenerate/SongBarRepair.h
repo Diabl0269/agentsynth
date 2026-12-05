@@ -12,7 +12,8 @@ namespace synth::projectgenerate {
  * notes written past that count left out (expandSong would skip the whole pattern, a silent track). A silent gap
  * between written bars is kept, as is a pattern of a single note (one hit, one impact). A pattern whose notes do not
  * parse is left for expandSong to report. Returns `envelope` itself, uncopied, when nothing needs repair; otherwise
- * adds a line per kind of repair to `notes`. */
+ * adds a line per kind of repair to `notes`. A track none of whose patterns any section plays gets its first pattern
+ * added to the sections that play the most patterns, so no built part stays silent. */
 juce::var repairSongBars(const juce::var& envelope, juce::StringArray& notes);
 
 } // namespace synth::projectgenerate
