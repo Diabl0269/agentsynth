@@ -10,10 +10,6 @@
 
 namespace synth::ui {
 
-namespace {
-constexpr float kDotRadius = 6.0f;
-} // namespace
-
 void MorphMap::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
