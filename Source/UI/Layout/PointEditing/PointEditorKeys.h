@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ShortcutManager/ShortcutManager.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace synth::ui {
@@ -46,6 +47,20 @@ inline bool isFineChord(const juce::ModifierKeys& mods) {
 #else
     return true;
 #endif
+}
+
+/** An arrow chord as tooltips spell it: the modifiers as every shortcut is shown, then "arrows". */
+inline juce::String arrowChordLabel(int modifierFlags) {
+    const juce::KeyPress left(juce::KeyPress::leftKey, juce::ModifierKeys(modifierFlags), 0);
+    return ShortcutManager::keyPressToDisplayString(left).upToLastOccurrenceOf("Left", false, false) + "arrows";
+}
+
+/** The tooltip text of the move chord (Alt+arrows). */
+inline juce::String moveChordLabel() { return arrowChordLabel(juce::ModifierKeys::altModifier); }
+
+/** The tooltip text of the chord isFineChord accepts; every point editor's tooltip shows it. */
+inline juce::String fineChordLabel() {
+    return arrowChordLabel(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier);
 }
 
 /** One press of the shared key map (docs/control/point-editing.md), decoded once for every point editor. Each editor

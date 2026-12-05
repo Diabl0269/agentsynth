@@ -189,7 +189,7 @@ deleted node is a safe no-op and a safe close):
 
 ### Curve editor keys
 
-The hover tip of every `CurveEditorComponent` (this box, the LFO card, the envelope cards, the shape window) is only its name and the three keys to start with ("Curve editor: Left/Right pick a point, Alt+arrows move it, double-click adds or removes"); a long tip covers the curve on a recording (FRO2295, the same kind as FRO1902), and the guard `ThemeSweepTooltips` fails a tip over 90 characters. The full list lives here and in the editor's accessible description:
+The hover tip of every `CurveEditorComponent` (this box, the LFO card, the envelope cards, the shape window) is only its name, the mouse add and the two move chords ("Curve editor: double-click adds, Alt + arrows move a point (Ctrl + Shift + arrows: finely)"; Mac glyphs on the Mac); a long tip covers the curve on a recording (FRO2295, the same kind as FRO1902), and the guard `ThemeSweepTooltips` fails a tip over 90 characters. The full list lives here and in the editor's accessible description:
 
 - **Pick**: Left / Right pick a point; Shift with them selects several; Cmd+A selects all.
 - **Move**: Alt with an arrow moves the selection and stops at a neighbour; Alt+Shift with Left / Right moves one point past it; Ctrl+Shift with an arrow moves it finely; Up / Down change the level.
