@@ -70,8 +70,11 @@ private:
 // (no ring step has met it) is still in the card's picture.
 void paintKnobOverRing(juce::Graphics& g, juce::Component& card, juce::Component& knob) {
     auto* picture = dynamic_cast<synth::ui::RingedKnobPicture*>(knob.getCachedComponentImage());
-    if (picture == nullptr || !knob.isVisible())
+    if (picture == nullptr)
         return;
+    for (const juce::Component* c = &knob; c != &card; c = c->getParentComponent())
+        if (c == nullptr || !c->isVisible())
+            return;
     const juce::Graphics::ScopedSaveState state(g);
     g.setOrigin(card.getLocalPoint(&knob, juce::Point<int>()));
     if (!g.reduceClipRegion(knob.getLocalBounds()))
@@ -162,6 +165,14 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
                                            bool overKnobs) {
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
 
+    // Over the picture, every held knob is drawn after the rings, however this returns: a ring at alpha 0 (the first
+    // frame of its fade, the last of its fade out) or with no target left still has a knob the picture lacks.
+    const juce::ScopeGuard knobsOverRings{[this, &g, overKnobs] {
+        if (overKnobs)
+            for (auto* knob : ringFades_.heldKnobs())
+                paintKnobOverRing(g, *this, *knob);
+    }};
+
     // A cable over a plugin card's body: a drop there searches all its parameters, so the whole card is the target.
     if (modDropTargetChannel == kHostedCardBodyDropChannel) {
         g.setColour(jackAccentColour);
@@ -231,7 +242,6 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
     if (rings.empty())
         return;
     auto targets = mod->getModulationTargets();
-    std::vector<juce::Slider*> ringedKnobs;
     for (const auto& ring : rings) {
         const auto& info = ring.info;
 
@@ -277,8 +287,6 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         // A ring outside what this paint draws (the cable tick repaints most of the view) costs nothing.
         if (ringKnob == nullptr || !g.clipRegionIntersects(ringBounds.expanded(8)))
             continue;
-        if (overKnobs && std::find(ringedKnobs.begin(), ringedKnobs.end(), ringKnob) == ringedKnobs.end())
-            ringedKnobs.push_back(ringKnob);
         const AlphaLayer layer(g, ring.alpha);
         const AlphaLayer panelLayer(g, padAlpha);
 
@@ -323,8 +331,6 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
 
         lf->drawModulationRing(g, centre, radius, baseNorm, modNorm, info.modSignalValue >= 0.0f, isHovered);
     }
-    for (auto* knob : ringedKnobs)
-        paintKnobOverRing(g, *this, *knob);
 }
 
 // CardControlGestures::wantsModAmountGesture: claim the gesture when this control drives an

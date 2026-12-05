@@ -3,6 +3,7 @@
 #include "ModRingFades.h"
 #include "UI/Graph/ModuleComponent/ModChipFade.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
@@ -111,6 +112,15 @@ void ModRingFades::holdKnob(int destChannel, juce::Component& knob) {
         knob.setCachedComponentImage(new RingedKnobPicture(knob, owner_));
     it->second.knob = &knob;
     knob.repaint();
+}
+
+std::vector<juce::Component*> ModRingFades::heldKnobs() const {
+    std::vector<juce::Component*> held;
+    for (const auto& [channel, entry] : entries_)
+        if (auto* knob = entry.knob.getComponent();
+            knob != nullptr && std::find(held.begin(), held.end(), knob) == held.end())
+            held.push_back(knob);
+    return held;
 }
 
 // The knob goes back into the card's picture, drawn as before the ring.

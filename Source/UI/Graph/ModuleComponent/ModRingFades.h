@@ -76,6 +76,10 @@ public:
     /** `knob` draws `destChannel`'s ring: it is held as a RingedKnobPicture until the ring has gone. */
     void holdKnob(int destChannel, juce::Component& knob);
 
+    /** Every knob held now. The card's picture leaves these out, so the live layer must draw each of them on every
+     *  frame, whether or not its ring draws. */
+    std::vector<juce::Component*> heldKnobs() const;
+
     /** The channel's ring alpha, 0 when it has none. */
     float alphaFor(int destChannel) const;
 

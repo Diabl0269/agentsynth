@@ -10,5 +10,7 @@ unchanged. The same tick repaints a ring whose drawing changed since the last re
 moved by 1/2000 or more, a new amount or polarity, the hover or the fade), so an amount drag follows the pointer even when the source is still (a
 Macros button that is off sends a steady 0); only the ring's own box repaints (the circle plus its widest stroke; a fader's mod bar), never the knob
 or the card. The rings are drawn over the card's cached picture, not into it
-([rendering](rendering.md#modulation-rings-draw-over-the-cards-picture)), so that repaint re-rasters nothing. Tests: `Tests/UI/Graph/ModDot/RingRepaintTests.cpp`,
+([rendering](rendering.md#modulation-rings-draw-over-the-cards-picture)), so that repaint re-rasters nothing. A ringed knob or fader
+is held out of that picture, so the live layer draws every held one on every frame, whether or not its ring draws
+(alpha 0 on a fade's first and last frames, or no target left). Tests: `Tests/UI/Graph/ModDot/RingRepaintTests.cpp`,
 `Tests/UI/Graph/ModDot/ModRingFadeTests.cpp`.
