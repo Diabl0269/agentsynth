@@ -297,8 +297,40 @@ void movePoly(juce::DynamicObject& op, juce::StringArray& notes) {
     notes.add("\"poly\" inside the instrument parameters was moved to the track");
 }
 
-// Numbers a repeated new-track name; in a plan with clips, a repeat that no clips go to is left out instead.
-void numberRepeats(juce::Array<juce::var>& ops, const TrackTargets& targets, juce::StringArray& notes) {
+// Whether a cable, a modulation or a lane of `root` names a module this new-track op would create.
+bool isWiredTo(const juce::var& root, const juce::Array<juce::var>& ops, const juce::var& op) {
+    juce::StringArray ids;
+    auto add = [&ids](const juce::var& id) {
+        if (!id.isVoid())
+            ids.add(id.toString());
+    };
+    add(op.getProperty("instrumentId", {}));
+    add(op.getProperty("nodeId", {}));
+    add(op.getProperty("envelope", {}).getProperty("id", {}));
+    if (const auto* inserts = op.getProperty("inserts", {}).getArray())
+        for (const auto& insert : *inserts)
+            add(insert.getProperty("id", {}));
+    auto names = [&ids](const juce::var& list, const char* from, const char* to) {
+        if (const auto* items = list.getArray())
+            for (const auto& item : *items)
+                if (ids.contains(item.getProperty(from, {}).toString()) ||
+                    ids.contains(item.getProperty(to, {}).toString()))
+                    return true;
+        return false;
+    };
+    if (names(root.getProperty("connections", {}), "src", "dst") ||
+        names(root.getProperty("modulations", {}), "source", "dest"))
+        return true;
+    for (const auto& other : ops)
+        if (opKind(other) == "writeLane" && ids.contains(other.getProperty("nodeId", {}).toString()))
+            return true;
+    return false;
+}
+
+// Numbers a repeated new-track name; in a plan with clips, a repeat that no clips go to and nothing is wired to
+// is left out instead.
+void numberRepeats(const juce::var& root, juce::Array<juce::var>& ops, const TrackTargets& targets,
+                   juce::StringArray& notes) {
     juce::StringArray names;
     for (int i = 0; i < ops.size(); ++i) {
         auto* op = ops[i].getDynamicObject();
@@ -311,7 +343,8 @@ void numberRepeats(juce::Array<juce::var>& ops, const TrackTargets& targets, juc
         juce::String unique = name;
         for (int n = 2; names.contains(unique, true); ++n)
             unique = name + " " + juce::String(n);
-        if (unique != name && targets.placesClips && !targets.byIndex && !targets.has(unique)) {
+        if (unique != name && targets.placesClips && !targets.byIndex && !targets.has(unique) &&
+            !isWiredTo(root, ops, ops[i])) {
             notes.add("the track \"" + name + "\" restated with no notes of its own was left out");
             ops.remove(i--);
             continue;
@@ -334,7 +367,7 @@ void repairTrackOpSlips(juce::var& root, juce::StringArray& notes) {
     for (int i = 0; i < ops.size(); ++i)
         if (leaveOut(ops, i, targets, notes))
             ops.remove(i--);
-    numberRepeats(ops, targets, notes);
+    numberRepeats(root, ops, targets, notes);
 }
 
 } // namespace synth::projectgenerate

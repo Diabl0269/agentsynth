@@ -101,6 +101,17 @@ TEST_F(AIIntegrationServiceLocalSongRepairTest, AnEmptyPlainTrackNamedForPartOfA
     EXPECT_EQ(trackNames(doc), juce::StringArray{"Dark Bass"});
 }
 
+TEST_F(AIIntegrationServiceLocalSongRepairTest, ARestatedTrackTheAnswerWiresToIsKeptUnderANumber) {
+    auto plan = song(track("Bass", "Oscillator") + "," +
+                         track("Bass", "Oscillator", R"(, "inserts": [{"type": "Filter", "id": 40}])"),
+                     {"Bass"}, {"Bass"});
+    plan.getDynamicObject()->setProperty("nodes", parse(R"([{"id": 3, "type": "LFO", "params": {}}])"));
+    plan.getDynamicObject()->setProperty("modulations", parse(R"([{"source": 3, "dest": 40, "destParam": "cutoff"}])"));
+    plan.getDynamicObject()->setProperty("mode", "merge");
+    apply(plan);
+    EXPECT_EQ(trackNames(doc), (juce::StringArray{"Bass", "Bass 2"}));
+}
+
 TEST_F(AIIntegrationServiceLocalSongRepairTest, ARestatedTrackThatWouldGetNoNotesIsLeftOut) {
     const auto notes = apply(song(track("Bass", "Oscillator") + "," + track("Bass", "Oscillator"), {"Bass"}, {"Bass"}));
     EXPECT_EQ(trackNames(doc), juce::StringArray{"Bass"});
