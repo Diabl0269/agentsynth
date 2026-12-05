@@ -8,7 +8,7 @@ save_project: pad-knob-modulate
 steps:
   - openProject: {path: "${FIXTURES}/drum-kit-lfo.agsproj"}
   - wait: {}
-  - click: {id: "card:Drum Kit > Level: Kick"}
+  - click: {id: "card:Drum Kit > Level: Kick", instant: "the keyboard focus frame around the canvas shows at once on the first press"}
   - wait: {}
   - expect: {id: "card:Drum Kit > Level: Kick", hasFocus: true, within_ms: 2000}
   - glide: {name: return-opens-panel, frames: 14, do: {key: {keys: return}}}
@@ -31,6 +31,11 @@ steps:
   - glide: {name: first-source-added, frames: 20, do: {key: {keys: return}}}
   - wait: {settleMs: 600}
   - expect: {id: "card:Drum Kit", contains: {modDots: " modulation, 1 source"}, within_ms: 3000}
+  # Rest the synthetic pointer off the pad panel: otherwise the machine's real pointer position can leave the pads'
+  # tooltip over the knob.
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
+  - expect: {id: tooltipWindow, tipText: ""}
   - mark: {check: 3, name: first-source-landed, before_s: 5}
   - screenshot: {name: first-source-landed}
   - key: {keys: escape}
@@ -39,7 +44,8 @@ steps:
   - wait: {settleMs: 600}
   - mark: {check: 2, name: right-click-menu, before_s: 5}
   - key: {keys: escape}
-  - wait: {}
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
   - glide: {name: undo-first-source, frames: 20, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 600}
   - expect: {id: "card:Drum Kit", modDots: "", within_ms: 3000}

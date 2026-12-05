@@ -359,3 +359,23 @@ TEST(DrumKitPadModDot, ADotsPanelClaimsAgainAfterItsLastSourceIsRemoved) {
     ASSERT_GE(channel, 0);
     EXPECT_TRUE(slot_knob_test::routedTo(scene.canvas, scene.kitId, channel));
 }
+
+// Regression test for FRO2571: the ring on a slot knob vanished at once when its last source went and freed the slot.
+TEST(DrumKitPadModDot, ThePadKnobsRingFadesOutOnUndoAndBackInOnRedo) {
+    BareKit f;
+    slot_knob_test::expectRingFadesOut(
+        f.canvas, f.kitId, f.lfoId, f.levelKnob(), [&f] { f.canvas.undo.undo(); }, /*redo*/ true);
+}
+
+TEST(DrumKitPadModDot, ThePadKnobsRingFadesOutWhenItsLastSourceIsRemoved) {
+    BareKit f;
+    slot_knob_test::expectRingFadesOut(
+        f.canvas, f.kitId, f.lfoId, f.levelKnob(),
+        [&f] {
+            const int channel = f.kit().modChannelForParam("pad1Level");
+            const auto sources = synth::ui::knobModSources(f.canvas.editor, f.kitId, channel);
+            ASSERT_EQ(sources.size(), 1u);
+            f.canvas.editor.getModDot().removeSource(f.kitId, channel, sources[0].attenuverterId);
+        },
+        /*redo*/ false);
+}

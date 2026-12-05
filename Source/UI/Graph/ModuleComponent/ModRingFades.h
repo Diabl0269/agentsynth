@@ -74,7 +74,11 @@ public:
     bool drawsNothing() const noexcept { return synced_ && entries_.empty(); }
 
     /** `knob` draws `destChannel`'s ring: it is held as a RingedKnobPicture until the ring has gone. */
-    void holdKnob(int destChannel, juce::Component& knob);
+    void holdKnob(int destChannel, juce::Slider& knob);
+
+    /** The knob held for `destChannel`, for a ring whose channel the module no longer lists (a freed modulation
+     *  slot). Null when there is none, it is hidden, or it has been renamed since (it now shows another parameter). */
+    juce::Slider* releasedKnob(int destChannel) const;
 
     /** Every knob held now. The card's picture leaves these out, so the live layer must draw each of them on every
      *  frame, whether or not its ring draws. */
@@ -99,7 +103,8 @@ private:
         std::optional<Drawn> drawn;
         size_t cursor = 0; // scratch of steps()
         bool differs = false;
-        juce::Component::SafePointer<juce::Component> knob;
+        juce::Component::SafePointer<juce::Slider> knob;
+        juce::String knobTitle; // the knob's accessible name when last held: a re-bound pad knob changes it
         void releaseKnob();
     };
     static constexpr float kRingValueStep = 1.0f / 2000.0f;

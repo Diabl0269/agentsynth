@@ -749,3 +749,24 @@ TEST(HostedPluginCardModTest, ANewModuleAsAPluginKnobsFirstSourceKeepsTheClaimed
     ASSERT_GE(channel, 0);
     EXPECT_EQ(canvas.engine.getModulationRoutings().size(), 1u);
 }
+
+// Regression test for FRO2571: the ring on a slot knob vanished at once when its last source went and freed the slot.
+TEST(HostedPluginCardModTest, ThePluginKnobsRingFadesOutOnUndoAndBackInOnRedo) {
+    PluginCanvas canvas;
+    slot_knob_test::expectRingFadesOut(
+        canvas, canvas.pluginId, canvas.lfoId, hostedKnob(canvas, "p2"), [&canvas] { canvas.undo.undo(); },
+        /*redo*/ true);
+}
+
+TEST(HostedPluginCardModTest, ThePluginKnobsRingFadesOutWhenItsLastSourceIsRemoved) {
+    PluginCanvas canvas;
+    slot_knob_test::expectRingFadesOut(
+        canvas, canvas.pluginId, canvas.lfoId, hostedKnob(canvas, "p2"),
+        [&canvas] {
+            const int channel = canvas.hosted->modChannelForParam("p2");
+            const auto sources = synth::ui::knobModSources(canvas.editor, canvas.pluginId, channel);
+            ASSERT_EQ(sources.size(), 1u);
+            canvas.editor.getModDot().removeSource(canvas.pluginId, channel, sources[0].attenuverterId);
+        },
+        /*redo*/ false);
+}

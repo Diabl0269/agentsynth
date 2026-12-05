@@ -11,7 +11,7 @@ steps:
   - openProject: {path: "${FIXTURES}/hosted-plugin-mod.agsproj"}
   - wait: {}
   - expect: {count: {prefix: "hostedKnob:", equals: 3}, within_ms: 10000}
-  - click: {id: "hostedKnob:0"}
+  - click: {id: "hostedKnob:0", instant: "the keyboard focus frame around the canvas shows at once on the first press"}
   - wait: {}
   - expect: {id: "hostedKnob:0", hasFocus: true, within_ms: 2000}
   - glide: {name: return-opens-panel, frames: 14, do: {key: {keys: return}}}

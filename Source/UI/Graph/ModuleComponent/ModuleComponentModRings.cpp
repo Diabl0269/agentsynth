@@ -82,6 +82,21 @@ void paintKnobOverRing(juce::Graphics& g, juce::Component& card, juce::Component
     picture->paint(g);
 }
 
+// A knob's ring: the reachable-range band goes UNDER the live ring, one per routing (two routings on one knob -> two
+// bands, never summed), visible even at rest, since it answers "how far could this move", not "where is it now".
+void paintKnobRing(juce::Graphics& g, synth::theme::AppLookAndFeel& lf, const juce::Slider& knob,
+                   juce::Rectangle<float> bounds, const ModulationDisplayInfo& info, float baseNorm, bool hovered) {
+    const auto centre = modRingCentreFor(knob, bounds);
+    const float radius = modRingRadiusFor(bounds);
+    const auto band = synth::ui::modDepthBandRange(baseNorm, info.amount, info.sourceBipolar);
+    const bool bandNegative = synth::ui::modDepthBandUsesNegativeColour(info.amount, info.sourceBipolar);
+    const auto bandColour = bandNegative ? lf.getTheme().colors.modRingNegative : lf.getTheme().colors.modRingPositive;
+    lf.drawModulationDepthBand(g, centre, radius, band.startNorm, band.endNorm, bandColour);
+
+    const float modNorm = juce::jlimit(0.0f, 1.0f, baseNorm + info.modSignalValue);
+    lf.drawModulationRing(g, centre, radius, baseNorm, modNorm, info.modSignalValue >= 0.0f, hovered);
+}
+
 // What a ring draws reaches this far past its circle: half the widest stroke (hovered) and a pixel or two of
 // anti-aliasing. Nothing of it is drawn outside the box this gives.
 juce::Rectangle<int> ringDrawnBounds(juce::Point<float> centre, float radius, const synth::theme::Metrics& metrics) {
@@ -121,9 +136,11 @@ bool ModuleComponent::tickModulationRings() {
     for (const auto& step : ringFades_.steps(infos, nodeId, hoveredChannel)) {
         int si = -1;
         PadKnob pad;
+        bool listed = false;
         if (mod != nullptr)
             for (const auto& target : mod->getModulationTargets())
                 if (target.channelIndex == step.channel) {
+                    listed = true;
                     si = sliderIndexForModTarget(target);
                     if (si < 0)
                         pad = padKnobForTarget(target);
@@ -132,6 +149,8 @@ bool ModuleComponent::tickModulationRings() {
         juce::Slider* knob = pad.slider;
         if (knob == nullptr && si >= 0 && sliders[si]->isVisible())
             knob = sliders[si];
+        if (!listed) // a freed modulation slot: its ring is fading out on the knob that showed it
+            knob = ringFades_.releasedKnob(step.channel);
         if (knob == nullptr) {
             // A control on an unselected tab or behind a swapped-in combo draws no ring. Only one this card cannot
             // place at all (a plugin knob) is unknown, so the whole card repaints.
@@ -146,7 +165,7 @@ bool ModuleComponent::tickModulationRings() {
         if (!step.repaint)
             continue;
         repainted = true;
-        const auto bounds = pad.slider != nullptr ? pad.bounds : knob->getBounds();
+        const auto bounds = getLocalArea(knob, knob->getLocalBounds());
         if (fader != nullptr)
             repaintRing(barDrawnBounds(*fader));
         else if (lf != nullptr)
@@ -256,10 +275,9 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
                 break;
             }
         }
-        if (target == nullptr)
-            continue;
-
-        const int si = sliderIndexForModTarget(*target);
+        // No target: the routing's modulation slot has been freed (undo, or its last source removed) and the ring is
+        // fading out on the knob that showed it, from that knob's own value.
+        const int si = target != nullptr ? sliderIndexForModTarget(*target) : -1;
         // Same reasoning as the drop-target ring above -- a swapped-in BPM combo still
         // resolves an si (real jack anchor), but has no ring to paint over it. A pad cable rings the pad knob only
         // while the card shows that pad.
@@ -268,12 +286,20 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         // A pad cable's ring follows what its knob draws: the knob's own fade (Reduce Motion), the pick's cross-fade
         // between the old pad's ring and the new one, and the value the knob is gliding through.
         float padAlpha = 1.0f;
-        bool padShown = false;
-        if (si < 0) {
+        bool baseFromKnob = false;
+        if (target == nullptr) {
+            ringKnob = ringFades_.releasedKnob(info.destChannelIndex);
+            if (ringKnob != nullptr) {
+                ringBounds = getLocalArea(ringKnob, ringKnob->getLocalBounds());
+                baseFromKnob = true;
+                padAlpha =
+                    ringKnob->getAlpha() * (instrumentChrome_ != nullptr ? instrumentChrome_->padRingAlpha() : 1.0f);
+            }
+        } else if (si < 0) {
             if (const auto pad = padKnobForTarget(*target); pad.slider != nullptr) {
                 ringKnob = pad.slider;
                 ringBounds = pad.bounds;
-                padShown = true;
+                baseFromKnob = true;
                 padAlpha =
                     pad.slider->getAlpha() * (instrumentChrome_ != nullptr ? instrumentChrome_->padRingAlpha() : 1.0f);
             } else if (instrumentChrome_ != nullptr)
@@ -290,12 +316,12 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         const AlphaLayer layer(g, ring.alpha);
         const AlphaLayer panelLayer(g, padAlpha);
 
-        const auto* param = mod->parameterForModTarget(*target);
+        const auto* param = target != nullptr ? mod->parameterForModTarget(*target) : nullptr;
         float baseNorm = param != nullptr ? param->getValue() : 0.5f;
-        if (padShown)
+        if (baseFromKnob)
             baseNorm = (float)ringKnob->valueToProportionOfLength(ringKnob->getValue());
         // A plugin parameter's own value moves with the modulation; the ring starts from its resting value.
-        if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(mod))
+        if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(mod); hosted != nullptr && target != nullptr)
             baseNorm = hosted->modSlotBase(target->paramId).value_or(baseNorm);
         const float modNorm = juce::jlimit(0.0f, 1.0f, baseNorm + info.modSignalValue);
 
@@ -316,20 +342,7 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         if (lf == nullptr)
             continue;
 
-        auto sliderBounds = ringBounds.toFloat();
-        const auto centre = modRingCentreFor(*ringKnob, sliderBounds);
-        const float radius = modRingRadiusFor(sliderBounds);
-
-        // The reachable-range band goes UNDER the live ring, one per routing (two
-        // routings on one knob -> two bands, never summed) -- visible even at rest, since it
-        // answers "how far could this move", not "where is it now".
-        const auto band = synth::ui::modDepthBandRange(baseNorm, info.amount, info.sourceBipolar);
-        const bool bandNegative = synth::ui::modDepthBandUsesNegativeColour(info.amount, info.sourceBipolar);
-        const auto bandColour =
-            bandNegative ? lf->getTheme().colors.modRingNegative : lf->getTheme().colors.modRingPositive;
-        lf->drawModulationDepthBand(g, centre, radius, band.startNorm, band.endNorm, bandColour);
-
-        lf->drawModulationRing(g, centre, radius, baseNorm, modNorm, info.modSignalValue >= 0.0f, isHovered);
+        paintKnobRing(g, *lf, *ringKnob, ringBounds.toFloat(), info, baseNorm, isHovered);
     }
 }
 

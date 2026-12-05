@@ -103,15 +103,26 @@ ModRingFades::~ModRingFades() {
 
 // The knob joins the card's live layer: the card's picture is re-rastered once without it (the knob's repaint), and
 // from then on a ring frame draws the ring and the knob's own picture over it, as the card's paint orders them.
-void ModRingFades::holdKnob(int destChannel, juce::Component& knob) {
+void ModRingFades::holdKnob(int destChannel, juce::Slider& knob) {
     const auto it = entries_.find(destChannel);
-    if (it == entries_.end() || it->second.knob.getComponent() == &knob)
+    if (it == entries_.end())
+        return;
+    it->second.knobTitle = knob.getTitle();
+    if (it->second.knob.getComponent() == &knob)
         return;
     it->second.releaseKnob();
     if (dynamic_cast<RingedKnobPicture*>(knob.getCachedComponentImage()) == nullptr)
         knob.setCachedComponentImage(new RingedKnobPicture(knob, owner_));
     it->second.knob = &knob;
     knob.repaint();
+}
+
+juce::Slider* ModRingFades::releasedKnob(int destChannel) const {
+    const auto it = entries_.find(destChannel);
+    if (it == entries_.end())
+        return nullptr;
+    auto* knob = it->second.knob.getComponent();
+    return knob != nullptr && knob->isVisible() && knob->getTitle() == it->second.knobTitle ? knob : nullptr;
 }
 
 std::vector<juce::Component*> ModRingFades::heldKnobs() const {
