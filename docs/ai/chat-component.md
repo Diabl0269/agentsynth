@@ -187,6 +187,9 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 A row of suggestion chips sits under the latest reply, 16 px below it, outside any card (`FollowUpRow.h/.cpp`; when it
 shows and what a press does is `AIChatComponentFollowUps.cpp`).
 
+- **Look.** A chip is filled with the theme's `surfaceHi` with a 1 px border of at least 3:1 against the chat's
+  background in every theme (the theme's `border` moved toward black or white), 12 px
+  text with 12 px each side; a pressed chip is the accent. The outlined card buttons are unchanged.
 - **Which replies have one.** A reply whose JSON carries a `suggestions` string list (`AIChatComponent::takeFollowUps`
   keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
   song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
@@ -290,7 +293,8 @@ Every AI card (the edit-plan card, the song plan card, the build steps card) pla
 quiet to loud**. A quiet option (Show details) is a text link (`TextLinkButton`) at the far left; a stop action (Cancel
 on the song plan and on a running build) is an outlined `StopButton` in the same far-left place; a second action is an
 outlined button left of the primary; the primary action is filled with the accent in the right corner. Buttons are
-24 px tall in a 28 px row, 4 px apart, sized to their text. The row never wraps: at the narrowest chat the link loses its
+24 px tall in a 28 px row, 4 px apart, sized to their text: `cardactions::fitWidth` asks the button's look and feel
+for its font, so the measured text is the drawn text (the `AIChatButtonTextFit` tests in `AIChatCardActionRowTests.cpp` sweep the panel's text buttons). The row never wraps: at the narrowest chat the link loses its
 side padding first. Tab follows reading order, left to right. So the edit-plan card reads Show details ... Save as
 preset, Apply; the song plan card Cancel ... Build song; a running build Cancel alone at the left. The shared layout is
 `CardActionRow`; `AIChatCardActionRowTests` sweeps every AI card for it, including that Cancel is the same `StopButton`

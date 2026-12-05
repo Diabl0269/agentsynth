@@ -79,7 +79,11 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     if (auto* pen = dynamic_cast<const synth::ui::DrawPenButton*>(&button))
         pen->paintMarkUnderBorder(g);
 
-    g.setColour(c.border.withMultipliedAlpha(dim));
+    // A button may name its own border (juce's usual outline id): a filled chip needs one that stands off the page.
+    const auto border = button.isColourSpecified(juce::ComboBox::outlineColourId)
+                            ? button.findColour(juce::ComboBox::outlineColourId)
+                            : c.border;
+    g.setColour(border.withMultipliedAlpha(dim));
     g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, m.pillRadius);
 }
