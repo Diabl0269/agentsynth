@@ -195,13 +195,13 @@ juce::String layoutEditorActionName(const juce::String& actionId) {
     if (actionId == "layoutEditorLaneSlotDown")
         return "Move the Control Down a Slot in Its Lane";
     if (actionId == "layoutEditorLaneNudgeLeft")
-        return "Nudge the Lane Control Left in Its Cell";
+        return "Place the Lane Control Freely: Left";
     if (actionId == "layoutEditorLaneNudgeRight")
-        return "Nudge the Lane Control Right in Its Cell";
+        return "Place the Lane Control Freely: Right";
     if (actionId == "layoutEditorLaneNudgeUp")
-        return "Nudge the Lane Control Up in Its Cell";
+        return "Place the Lane Control Freely: Up";
     if (actionId == "layoutEditorLaneNudgeDown")
-        return "Nudge the Lane Control Down in Its Cell";
+        return "Place the Lane Control Freely: Down";
     if (actionId == "layoutEditorLaneNudgeReset")
         return "Put the Lane Control Back at Its Slot";
     return {};

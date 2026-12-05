@@ -1,8 +1,8 @@
 # In Edit Layout a lane card's controls move: a control dragged over a lane lights a dashed slot with a chip naming it
-# (the other cells dim), drops there and the lane repacks; Shift+drag nudges it a few pixels with a badge; Alt+Right moves
-# it one slot; Shift+Alt+0 clears the nudge; a Mix dragged out of the Out lane lands in a normal lane and Cmd+Z puts it back.
+# (the other cells dim), drops there and the lane repacks; Shift+drag places it freely on the card; Alt+Right moves
+# it one slot; Shift+Alt+0 puts it back at its slot; a Mix dragged out of the Out lane lands in a normal lane and Cmd+Z puts it back.
 # Checks 1-9: 1 hover, 2 drop (Delay Feedback into the Time lane), 3 Filter Drive into Motion, 4 its undo, 5 its redo,
-# 6 Alt+Right, 7 nudge badge, 8 nudge reset, 9 Mix out of the Out lane and its undo; the hover in Neon, Warm and Daylight
+# 6 Alt+Right, 7 free placement, 8 its reset, 9 Mix out of the Out lane and its undo; the hover in Neon, Warm and Daylight
 # is check 1 again. The saved project reopens with the Delay's arrangement kept.
 #
 # What a user does: opens a project with a Delay and a Filter, right-clicks the Delay's title, picks Edit Layout...,
@@ -11,7 +11,7 @@
 # the theme (Settings, Appearance) and holds Feedback over Time in each.
 record: true
 motion: true
-# The hover and nudge marks set before_s: the lit slot and badge are short fades, too few frames for a mark cut at the glide.
+# The hover and placement marks set before_s: the lit slot is a short fade, too few frames for a mark cut at the glide.
 save_project: FRO2425 lane move
 settings:
   themeId: obsidian
@@ -47,16 +47,16 @@ steps:
   - wait: {settleMs: 300}
   - mark: {check: 6, name: lane-alt-right}
   - mouseDown: {id: "layoutOutline:time", mods: shift}
-  - glide: {name: lane-nudge, frames: 10, do: {mouseMoveHeld: {id: "layoutOutline:time", x: 40, y: 20, mods: shift}}}
-  - mark: {check: 7, name: lane-nudge-badge, before_s: 4}
-  - mouseUp: {id: "layoutOutline:time", x: 40, y: 20, mods: shift, instant: "the nudge lands where the hover showed"}
+  - glide: {name: lane-free, frames: 10, do: {mouseMoveHeld: {id: "layoutOutline:time", x: 40, y: 20, mods: shift}}}
+  - mark: {check: 7, name: lane-free-placed, before_s: 4}
+  - mouseUp: {id: "layoutOutline:time", x: 40, y: 20, mods: shift, instant: "the control lands where the drag showed it"}
   - wait: {settleMs: 600}
   - click: {id: "layoutOutline:time", instant: "a click focuses the control so the lane keys act on it"}
-  - key: {keys: "shift+alt+0", instant: "the nudge goes back to the slot"}
+  - key: {keys: "shift+alt+0", instant: "the control goes back to its slot"}
   - wait: {settleMs: 900}
   - hover: {id: window, x: 400, y: 500}
   - wait: {settleMs: 300}
-  - mark: {check: 8, name: lane-nudge-reset}
+  - mark: {check: 8, name: lane-free-reset}
   - mouseDown: {id: "layoutOutline:mix"}
   - glide: {name: lane-mix-out, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
   - mouseUp: {id: "layoutOutline:time", instant: "the drop lands where the hover showed"}

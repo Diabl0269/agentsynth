@@ -5,10 +5,13 @@
 // through beside it, is shown by a pan when the card is at the top of the view, and the mini map gives way to it.
 // Bug kinds: motion-over-time, click-area-mismatch, layout-overlap.
 
+#include "../../../../TestWait.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "OnCardEditBarTitleCheck.h"
 #include "OnCardTestHelpers.h"
 #include "Project/ViewDoc.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h"
 #include "UI/Graph/CardOutline.h"
 
 using namespace oncard_test;
@@ -340,4 +343,35 @@ TEST(OnCardEditTab, TheMiniMapGivesWayToTheTabAndComesBack) {
     EXPECT_TRUE(graph.isMinimapVisible()) << "the user's choice is kept";
     editor->done();
     EXPECT_TRUE(graph.getMinimap().isVisible());
+}
+
+// Regression test for FRO2605: opening Edit Layout on a second card destroyed the first card's editor at once.
+TEST(OnCardEditorOwner, TheSessionBeforePlaysItsCloseAndIsLetGoOnlyOnceItHasClosed) {
+    OnCardRig rig;
+    const auto first = rig.add(synth::AIStateMapper::createModule("Delay"), 100, 200);
+    const auto second = rig.add(synth::AIStateMapper::createModule("Delay"), 700, 200);
+    auto& graph = rig.canvas.editor;
+    auto opened = CardLayoutOnCardEditor::open(graph, &rig.canvas.undo, first, nullptr);
+    ASSERT_NE(opened, nullptr);
+    juce::Component::SafePointer<CardLayoutOnCardEditor> a(opened.get());
+    synth::ui::adoptOnCardLayoutEditor(graph, std::move(opened));
+    synth::ui::setReducedMotionForTest(false);
+    a->setForceAnimateForTest(true);
+
+    synth::ui::closeOnCardLayoutEditor(graph);
+    auto next = CardLayoutOnCardEditor::open(graph, &rig.canvas.undo, second, nullptr);
+    ASSERT_NE(next, nullptr);
+    synth::ui::adoptOnCardLayoutEditor(graph, std::move(next));
+
+    ASSERT_NE(a, nullptr) << "still closing";
+    EXPECT_TRUE(a->isClosed());
+    EXPECT_NE(a->getParentComponent(), nullptr);
+    a->stepFadeForTest(55.0);
+    EXPECT_GT(a->getAlpha(), 0.0f);
+    EXPECT_LT(a->getAlpha(), 1.0f);
+
+    ASSERT_TRUE(a->onClosed != nullptr);
+    a->onClosed(); // no frames run off screen, so the end of the fade is said by hand
+    EXPECT_TRUE(synth::test::waitUntil([&] { return a == nullptr; }));
+    synth::ui::closeOnCardLayoutEditor(graph);
 }

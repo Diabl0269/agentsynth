@@ -6,11 +6,11 @@
 #include "CardLayoutEditBar.h"
 #include "CardLayoutGroupHandle.h"
 #include "CardLayoutHideZone.h"
-#include "CardLayoutNudgeBadge.h"
 #include "CardLayoutOutline.h"
 #include "OnCardCells.h"
 #include "OnCardGroupMove.h"
 #include "OnCardLayoutMath.h"
+#include "UI/Graph/CardBody/CardBodyRaise.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -168,20 +168,16 @@ public:
     std::vector<juce::Rectangle<int>> getEmptySlotsForTest() const;
     /** How far the drag's dim and slot have faded in (0..1). */
     float getDragFadeForTest() const noexcept { return dragFade_; }
-    /** Puts the nudge marks' fade / the drag's dim, slot and chip fade at progress `t` (0..1), as a frame would. */
-    void applyMarksFadeFrameForTest(float t) { applyMarksFadeFrame(t); }
+    /** Puts the drag's dim, slot and chip fade at progress `t` (0..1), as a frame would. */
     void applyDragFadeFrameForTest(float t) { applyDragFadeFrame(t); }
     /** The area of the group holding `paramId`'s control, in this overlay's coordinates. */
     juce::Rectangle<int> getSectionAreaOfForTest(const juce::String& paramId) const;
     bool hasPendingNudgeForTest() const noexcept { return !nudgeKey_.isEmpty(); }
     // ---- Lane card seams ---------------------------------------------------------------------
-    /** A lane control's keyed nudge not yet written (the control's id; empty when none), and the offset it shows. */
+    /** A lane control's keyed free move not yet written (the control's id; empty when none). */
     const juce::String& getPendingLaneNudgeKeyForTest() const noexcept { return laneNudge_.key; }
-    /** The badge naming a nudged lane control's offset ("+7 / -5 px"); hidden unless a nudge is on show. */
-    CardLayoutNudgeBadge& getNudgeBadgeForTest() noexcept { return laneBadge_; }
-    /** The dotted box a nudge may move the control within (card pixels); empty unless a nudge is on show. */
-    juce::Rectangle<int> getNudgeLimitForTest() const noexcept { return marksLimit_; }
-    /** The drag is a nudge (Shift held), and where a lane drop would land now (plan section and slot, -1 for none). */
+    /** The drag is a free placement (Shift held), and where a lane drop would land now (plan section and slot, -1 for
+     * none). */
     bool isNudgingForTest() const noexcept { return drag_.moving && drag_.lane.nudging; }
     /** The chip naming the slot a lane drop would take ("Time lane, slot 2", with ", card widens" when it grows the
      * card). */
@@ -235,8 +231,8 @@ private:
         bool widens = false;         ///< ...and the card would grow to hold the lanes.
         int section = -1;            ///< The lane (plan section) under the pointer.
         int slot = 0;                ///< Its place among that lane's other cells.
-        juce::Point<int> startNudge; ///< The control's nudge at the press.
-        juce::Point<int> nudge;      ///< Its nudge now, cut to what the cell allows (a nudging drag).
+        juce::Point<int> startNudge; ///< The control's free offset at the press.
+        juce::Point<int> nudge;      ///< Its offset now, kept on the card (a free-placing drag).
         juce::String chip;           ///< The words naming the slot.
     };
     struct Drag {
@@ -375,7 +371,7 @@ private:
     void stepPreviewGlides(float elapsedMs);
     void stopPreviewGlides();
 
-    // ---- Lane cards: slots, nudge and keys (CardLayoutOnCardEditorLaneDrag.cpp, ...LaneNudge.cpp,
+    // ---- Lane cards: slots, free placement and keys (CardLayoutOnCardEditorLaneDrag.cpp, ...LaneNudge.cpp,
     // ...LaneKeyboard.cpp)
     cardbody::LaneGridView laneViewNow() const;
     static const cardbody::LaneCellView* laneCellFor(const cardbody::LaneGridView& view, const juce::String& key);
@@ -393,15 +389,16 @@ private:
     void nudgeLaneByKey(const juce::String& key, int dx, int dy);
     void resetLaneNudgeOf(const juce::String& key);
     void flushLaneNudge();
-    void showLaneMarks(const juce::String& key, std::optional<juce::Point<int>> live = std::nullopt);
-    void refreshLaneMarks();
-    void clearLaneMarks();
-    /** Fades the badge and limit box to `target` (0 or 1) over 120 ms, at once when nothing may move. */
-    void fadeLaneMarks(float target);
-    void applyMarksFade(float fade);
-    void applyMarksFadeFrame(float t);
+    /** A lane cell's packed place and the area it may be placed in (both card pixels), and the offset it is drawn at.
+     */
+    struct LaneFreeSpot {
+        juce::Rectangle<int> packed;
+        juce::Rectangle<int> area;
+        juce::Point<int> shown;
+    };
+    std::optional<LaneFreeSpot> laneFreeSpotOf(const juce::String& key) const;
+    void raisePlacedOutlines();
     void applyDragFadeFrame(float t);
-    void paintLaneNudgeLimit(juce::Graphics& g) const;
 
     // ---- Groups: move (CardLayoutOnCardEditorGroupMove.cpp) and rename (...GroupRename.cpp) ---------
     /** One group of a run as it stood at the press: its strip and what is drawn in it (card pixels). */
@@ -627,8 +624,8 @@ private:
     int dropSection_ = -1; ///< A group other than the dragged control's own that a drop would move it into.
     ReorderCancelKey escapeKey_;
     juce::String nudgeKey_; ///< The control with a nudge not yet written; empty when none.
-    /** A lane control's nudge made by keys and not yet written: the control, its cell's rect and nudge when the first
-     *  key came, the nudge now, and how many keys this batch has taken. */
+    /** A lane control's free move made by keys and not yet written: the control, its cell's rect and offset when the
+     * first key came, the offset now, and how many keys this batch has taken. */
     struct LaneNudgePending {
         juce::String key;
         juce::Rectangle<int> startRect;
@@ -637,16 +634,9 @@ private:
         int presses = 0;
     };
     LaneNudgePending laneNudge_;
-    CardLayoutNudgeBadge laneBadge_;
-    juce::String marksKey_;             ///< The lane control whose offset badge and limit box are on show.
-    juce::Rectangle<int> marksLimit_;   ///< The dotted box its nudge stays within (card pixels).
-    juce::Rectangle<int> paintedLimit_; ///< The box as painted: marksLimit_, or the last one while it fades out.
-    float marksFade_ = 0.0f;            ///< How far the badge and the box have faded in.
-    float marksTarget_ = 0.0f;
-    float marksFrom_ = 0.0f;
+    cardbody::RaisedParts liftedParts_; // the control being placed freely, above its neighbours until written or not
     float dragFadeFrom_ = 0.0f;
     float dragFadeTo_ = 0.0f;
-    ReorderFramePump marksPump_{*this};
     juce::Rectangle<int> nudgeStart_;
     juce::String lastAnnouncement_;
 

@@ -176,49 +176,6 @@ void placeLaneCells(const LaneShape& lane, int laneIndex, juce::Rectangle<int> u
     }
 }
 
-// What is left of a distance after the clearance a nudged cell keeps; a neighbour may move toward it too, so it gives
-// half.
-int spare(int distance) { return std::max(0, distance - kLaneNudgeClear); }
-
-void narrowByNeighbours(std::vector<LaneCellPlace>& cells) {
-    for (auto& cell : cells)
-        for (const auto& other : cells) {
-            if (&other == &cell)
-                continue;
-            const auto& a = cell.rect;
-            const auto& b = other.rect;
-            const bool sharesRows = a.getY() < b.getBottom() && b.getY() < a.getBottom();
-            const bool sharesColumns = a.getX() < b.getRight() && b.getX() < a.getRight();
-            if (sharesRows && b.getRight() <= a.getX())
-                cell.slack.left = std::min(cell.slack.left, spare(a.getX() - b.getRight()) / 2);
-            if (sharesRows && a.getRight() <= b.getX())
-                cell.slack.right = std::min(cell.slack.right, spare(b.getX() - a.getRight()) / 2);
-            if (sharesColumns && b.getBottom() <= a.getY())
-                cell.slack.up = std::min(cell.slack.up, spare(a.getY() - b.getBottom()) / 2);
-            if (sharesColumns && a.getBottom() <= b.getY())
-                cell.slack.down = std::min(cell.slack.down, spare(b.getY() - a.getBottom()) / 2);
-        }
-}
-
-// The fixed edges round lane `index`'s cells: the card's edge or the hairline beside it, the lane's title rule (or the
-// top of the grid) above and the bottom of the band.
-void slackFromFixedEdges(const LaneGridShape& grid, const LaneGridPlace& place, int index, int contentX, int contentW,
-                         int y, std::vector<LaneCellPlace>& cells) {
-    const bool first = index == 0;
-    const bool last = index == (int)grid.lanes.size() - 1;
-    const auto& slot = place.slots[(size_t)index];
-    const int leftEdge = first ? contentX - kContentMargin : slot.getX();
-    const int rightEdge = last ? contentX + contentW + kContentMargin : slot.getRight();
-    const int topEdge = grid.lanes[(size_t)index].titled ? y + kLaneTitleHeight + kLaneRuleWidth : y;
-    const int bottomEdge = y + place.titleBand + place.band;
-    for (auto& cell : cells) {
-        cell.slack.left = spare(cell.rect.getX() - leftEdge);
-        cell.slack.right = spare(rightEdge - cell.rect.getRight());
-        cell.slack.up = spare(cell.rect.getY() - topEdge);
-        cell.slack.down = spare(bottomEdge - cell.rect.getBottom());
-    }
-}
-
 } // namespace
 
 LaneGridShape shapeLaneGrid(std::vector<LaneShape> lanes) {
@@ -271,18 +228,20 @@ LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int content
         place.usable.push_back({x + clearLeft, y, widths[(size_t)i] - clearLeft - clearRight, height});
         placeLaneCells(grid.lanes[(size_t)i], i, place.usable.back(), y + place.titleBand, place.band,
                        place.cells[(size_t)i]);
-        slackFromFixedEdges(grid, place, i, contentX, contentW, y, place.cells[(size_t)i]);
-        narrowByNeighbours(place.cells[(size_t)i]);
         x += widths[(size_t)i] + kLaneRuleWidth;
     }
     return place;
 }
 
-juce::Point<int> clampLaneNudge(const LaneNudgeSlack& slack, juce::Point<int> nudge, int cap) {
-    const auto axis = [cap](int value, int back, int forward) {
-        return std::clamp(value, -std::min(cap, back), std::min(cap, forward));
+juce::Point<int> clampFreeNudge(juce::Rectangle<int> packed, juce::Rectangle<int> area, juce::Point<int> nudge) {
+    if (nudge.isOrigin() || area.isEmpty())
+        return nudge;
+    const auto axis = [](int value, int from, int size, int areaFrom, int areaTo) {
+        const int low = areaFrom - from;
+        return std::clamp(value, low, std::max(low, areaTo - from - size));
     };
-    return {axis(nudge.x, slack.left, slack.right), axis(nudge.y, slack.up, slack.down)};
+    return {axis(nudge.x, packed.getX(), packed.getWidth(), area.getX(), area.getRight()),
+            axis(nudge.y, packed.getY(), packed.getHeight(), area.getY(), area.getBottom())};
 }
 
 } // namespace synth::cardbody

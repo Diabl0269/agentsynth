@@ -81,11 +81,11 @@ TEST(OnCardEditor, EveryNonFooterControlOfEveryCardCanBeDraggedAndNudged) {
                 editor->runQueuedSyncForTest();
                 EXPECT_EQ(editor->getCellRectForTest(cell.key), start);
             } else {
-                EXPECT_NE(editor->getLastAnnouncementForTest().indexOf("No room"), -1)
-                    << "a cell with no room says so instead of staying silent";
+                EXPECT_NE(editor->getLastAnnouncementForTest().indexOf("card's edge"), -1)
+                    << "a cell at the edge says so instead of staying silent";
             }
         }
     }
     EXPECT_GT(cellsChecked, 150);
-    EXPECT_GT(laneNudged, 20) << "the walk reached lane cells that have room to nudge";
+    EXPECT_GT(laneNudged, 20) << "the walk reached lane cells that can move down";
 }

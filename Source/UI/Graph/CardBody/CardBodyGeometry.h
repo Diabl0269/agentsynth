@@ -90,6 +90,8 @@ struct BodyGeometry {
     int contentW = 0;
     int narrowX = 0; ///< The centred band combos use.
     int narrowW = 0;
+    /** Card pixels a freely placed lane control must stay inside; empty when only measuring. */
+    juce::Rectangle<int> freeArea;
 
     /** `rightGutter` keeps the card's right edge clear of the jack labels (the Macros card, whose body sits beside
      *  its jacks); 0 for a card whose body sits below them. */
