@@ -141,7 +141,6 @@ void CardLayoutOnCardEditor::moveLaneByKey(const juce::String& key, int step, bo
         if (!moved)
             continue;
         const auto where = laneName(spot.section, spot.lane) + ", slot " + juce::String(spot.slot + 1);
-        clearLaneMarks();
         writeLayout(*moved);
         announce(caption + " moved to " + where);
         return;

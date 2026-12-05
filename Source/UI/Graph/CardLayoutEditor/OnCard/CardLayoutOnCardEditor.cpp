@@ -70,12 +70,6 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoMan
     renameLabel_.onEditorHide = [this] { renameLabel_.setVisible(false); };
     renameLabel_.onTextChange = [this] { commitRename(renameLabel_.getText()); };
     addChildComponent(renameLabel_);
-    laneBadge_.setVisible(false);
-    laneBadge_.onReset = [this] {
-        if (!marksKey_.isEmpty())
-            resetLaneNudgeOf(marksKey_);
-    };
-    addChildComponent(laneBadge_);
     addChildComponent(dropChip_);
 }
 
@@ -84,8 +78,10 @@ CardLayoutOnCardEditor::~CardLayoutOnCardEditor() {
     stopTimer();
     cancelPendingUpdate();
     closePanel();
-    releaseCardGlide();
-    updateMinimapRoom(false);
+    if (!closed_) { // a closed session already let go; another may hold the card and the mini map by now
+        releaseCardGlide();
+        updateMinimapRoom(false);
+    }
     if (canvas_ != nullptr)
         canvas_->removeComponentListener(this);
     if (card_ != nullptr)
@@ -167,7 +163,8 @@ void CardLayoutOnCardEditor::placeOver(juce::Rectangle<int> card) {
     if (canvas_ != nullptr)
         setTransform(canvas_->getTransform());
     setBounds(overlayBoundsFor(card));
-    updateMinimapRoom(!closed_);
+    if (!closed_)
+        updateMinimapRoom(true);
 }
 
 // The mini map gives way while it would lie over the tab; the user's own preference is not touched.
@@ -215,7 +212,7 @@ void CardLayoutOnCardEditor::syncToCard() {
     watchTabs(*card);
     reconcileOutlines();
     reconcileGroupHandles();
-    refreshLaneMarks();
+    raisePlacedOutlines();
     repaint();
     refreshPanel();
     refreshAddPanel();
@@ -398,6 +395,7 @@ void CardLayoutOnCardEditor::close(bool keep) {
     } else {
         nudgeKey_ = {};
         laneNudge_ = {};
+        liftedParts_.restore();
         dropPendingHide();
         source_->restoreOpeningLayout();
     }
@@ -459,7 +457,8 @@ bool CardLayoutOnCardEditor::hitTest(int x, int y) {
 void CardLayoutOnCardEditor::componentMovedOrResized(juce::Component& component, bool, bool wasResized) {
     if (&component == canvas_.getComponent()) { // a pan or a zoom
         setTransform(component.getTransform());
-        updateMinimapRoom(!closed_);
+        if (!closed_)
+            updateMinimapRoom(true);
         return;
     }
     if (&component != cardIdentity_ || writing_ || closed_)
@@ -496,7 +495,6 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     g.drawRoundedRectangle(cardArea().toFloat().reduced(0.75f), theme.metrics.cornerRadius, 1.5f);
     paintEmptySlots(g);
     paintDropTarget(g);
-    paintLaneNudgeLimit(g);
     g.setColour(theme.colors.accent.withAlpha(theme.metrics.guideAlpha));
     for (const auto& guide : guides_) {
         const auto p = (float)guide.position;

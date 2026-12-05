@@ -69,8 +69,8 @@ public:
     /** A footer or tab control: no grip, no drag; it only opens its options (Return, double-click, right-click). */
     void setPanelOnly(bool panelOnly);
     bool isPanelOnly() const noexcept { return panelOnly_; }
-    /** A control in a lane of the lane grid: the drag snaps it to a lane slot, Shift nudges it inside its cell, and the
-     *  title and tooltip name the keys that do the same. */
+    /** A control in a lane of the lane grid: the drag snaps it to a lane slot, Shift places it freely on the card, and
+     * the title and tooltip name the keys that do the same. */
     void setLane(bool lane);
     bool isLane() const noexcept { return lane_; }
     /** The card's own Sync switch on an ADSR card: the mouse goes through to the switch under it (it picks the look

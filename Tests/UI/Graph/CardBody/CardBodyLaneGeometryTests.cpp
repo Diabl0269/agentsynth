@@ -1,7 +1,7 @@
 // CardBodyLaneGeometryTests.cpp
 //
 // The lane grid's one geometry (Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp): hand-built grids whose cells land
-// on known pixels, the slack and clamp of a nudge, and, for every built-in lane card in every theme, that the live
+// on known pixels, the clamp of a free offset, and, for every built-in lane card in every theme, that the live
 // card puts its controls where the geometry says and that a stored nudge moves a control by exactly its clamped offset.
 
 #include "../GraphEditor/GraphEditorTestHelpers.h"
@@ -67,45 +67,6 @@ TEST(CardBodyLaneGeometry, ALoneKnobShrinksTheBandAndTheOutLaneGrowsIt) {
     const auto grid = cb::shapeLaneGrid({knobLane(2), out});
     EXPECT_EQ(grid.band, cb::kLaneBandHeight) << "three small knobs stacked set the band";
     EXPECT_EQ(grid.lanes[1].columns.size(), 1u);
-}
-
-TEST(CardBodyLaneGeometry, ASlackIsWhatIsLeftBeyondTheClearanceToTheNearestThing) {
-    const auto grid = cb::shapeLaneGrid({knobLane(2), choiceLane()});
-    const auto place = cb::placeLaneGrid(grid, 12, 300, 0);
-
-    // The first lane's cells: the card edge (12 px of margin and the lane's room) on the left, the hairline on the
-    // right.
-    const auto& top = place.cells[0][0].slack;
-    EXPECT_EQ(top.left, 38 - 0 - cb::kLaneNudgeClear);
-    EXPECT_EQ(top.right, 130 - 98 - cb::kLaneNudgeClear);
-    EXPECT_EQ(top.up, 0) << "it sits on the top of the grid";
-    EXPECT_EQ(top.down, 0) << "the cell below is only kLaneCellGap (13 px) off: less than the clearance";
-    const auto& bottom = place.cells[0][1].slack;
-    EXPECT_EQ(bottom.up, 0);
-    EXPECT_EQ(bottom.down, 0) << "it sits on the bottom of the band";
-
-    // The lone choice floats in its lane: room on every side but for the hairline (131 - 162) and the card edge.
-    const auto& choice = place.cells[1][0].slack;
-    EXPECT_EQ(choice.left, 162 - 131 - cb::kLaneNudgeClear);
-    EXPECT_EQ(choice.right, 324 - 286 - cb::kLaneNudgeClear);
-    EXPECT_EQ(choice.up, 63 - cb::kLaneNudgeClear);
-    EXPECT_EQ(choice.down, 171 - 108 - cb::kLaneNudgeClear);
-}
-
-TEST(CardBodyLaneGeometry, ANeighbouringCellGivesHalfItsSpareRoomSoTwoNudgedCellsNeverCloseTheGap) {
-    // Three knob cells cannot stack in one two-knob column, so the lane has two columns; the first cell is narrower
-    // than its column, so it stands further than the column gap from the lone cell of the second column.
-    auto lane = knobLane(3);
-    lane.cells[0].width = 40;
-    const auto grid = cb::shapeLaneGrid({lane});
-    ASSERT_EQ(grid.lanes[0].columns.size(), 2u);
-    const auto place = cb::placeLaneGrid(grid, 12, 400, 0);
-    const auto& alone = place.cells[0][2];
-    const auto& first = place.cells[0][0];
-    const int gap = alone.rect.getX() - first.rect.getRight();
-    ASSERT_GT(gap, cb::kLaneNudgeClear);
-    EXPECT_EQ(alone.slack.left, 0) << "the cell under the first one is exactly the column gap away";
-    EXPECT_EQ(first.slack.right, (gap - cb::kLaneNudgeClear) / 2);
 }
 
 namespace {
@@ -179,13 +140,15 @@ TEST(CardBodyLaneGeometry, AFullBandLaneNeverGrowsTheBand) {
     EXPECT_EQ(grid.lanes[1].columns.size(), 2u) << "so three small knobs wrap in a two-knob band";
 }
 
-TEST(CardBodyLaneGeometry, ANudgeIsClampedPerAxisToItsSlackAndToTheHardCap) {
-    const cb::LaneNudgeSlack slack{3, 40, 0, 12};
-    EXPECT_EQ(cb::clampLaneNudge(slack, {-20, 20}), juce::Point<int>(-3, 8)) << "left by slack, down by the cap";
-    EXPECT_EQ(cb::clampLaneNudge(slack, {20, -20}), juce::Point<int>(8, 0)) << "right by the cap, no room above";
-    EXPECT_EQ(cb::clampLaneNudge(slack, {2, 5}), juce::Point<int>(2, 5)) << "inside both: unchanged";
-    EXPECT_EQ(cb::clampLaneNudge(slack, {30, 30}, 20), juce::Point<int>(20, 12)) << "a wider cap lets the slack rule";
-    EXPECT_EQ(cb::clampLaneNudge({}, {5, -5}), juce::Point<int>(0, 0)) << "a tight cell takes no nudge";
+TEST(CardBodyLaneGeometry, AFreeOffsetIsCutSoTheCellStaysInsideTheArea) {
+    const juce::Rectangle<int> area{0, 80, 280, 190};
+    const juce::Rectangle<int> packed{20, 100, 60, 80};
+    EXPECT_EQ(cb::clampFreeNudge(packed, area, {50, 40}), juce::Point<int>(50, 40)) << "inside: unchanged";
+    EXPECT_EQ(cb::clampFreeNudge(packed, area, {-500, -500}), juce::Point<int>(-20, -20));
+    EXPECT_EQ(cb::clampFreeNudge(packed, area, {500, 500}), juce::Point<int>(200, 90));
+    EXPECT_EQ(cb::clampFreeNudge(packed, {}, {500, 500}), juce::Point<int>(500, 500)) << "only measuring";
+    EXPECT_EQ(cb::clampFreeNudge({0, 70, 60, 80}, area, {}), juce::Point<int>()) << "no offset, no move";
+    EXPECT_EQ(cb::clampFreeNudge({20, 100, 400, 80}, area, {7, 0}).x, -20) << "wider than the area: at its left";
 }
 
 namespace {
@@ -271,7 +234,7 @@ TEST(CardBodyLaneGeometry, ADefaultCardHasNoNudgeSoItsRectIsItsPackedPlace) {
     }
 }
 
-TEST(CardBodyLaneGeometry, AStoredNudgeMovesALiveControlByExactlyItsClampedOffset) {
+TEST(CardBodyLaneGeometry, AStoredNudgeMovesALiveControlByExactlyItsOffsetHeldOnTheCard) {
     const auto* entry = synth::DefaultCardLayouts::builtIn().find("Delay");
     ASSERT_NE(entry, nullptr);
     auto module = synth::AIStateMapper::createModule("Delay");
@@ -281,7 +244,7 @@ TEST(CardBodyLaneGeometry, AStoredNudgeMovesALiveControlByExactlyItsClampedOffse
         if (plan.sections[(size_t)s].id == "hero")
             hero = s;
     ASSERT_GE(hero, 0);
-    const auto nudged = synth::ui::nudgeLaneItem(entry->layout, plan, "time", hero, {3, -50});
+    const auto nudged = synth::ui::nudgeLaneItem(entry->layout, plan, "time", hero, {3, 12});
     ASSERT_TRUE(nudged.has_value());
 
     const auto place = [&](const synth::CardLayout& layout) {
@@ -297,8 +260,7 @@ TEST(CardBodyLaneGeometry, AStoredNudgeMovesALiveControlByExactlyItsClampedOffse
     const auto [movedPosition, movedView] = place(*nudged);
     const auto* cell = cellOf(movedView, "time");
     ASSERT_NE(cell, nullptr);
-    EXPECT_EQ(cell->rect.getPosition() - cell->packed.getPosition(), cb::clampLaneNudge(cell->slack, {3, -50}));
-    EXPECT_NE(cell->rect, cell->packed) << "the Time cell has room to move";
+    EXPECT_EQ(cell->rect.getPosition() - cell->packed.getPosition(), juce::Point<int>(3, 12));
     EXPECT_EQ(movedPosition - basePosition, cell->rect.getPosition() - cell->packed.getPosition());
     EXPECT_EQ(cellOf(baseView, "time")->packed, cell->packed) << "a nudge never changes the packing";
     EXPECT_EQ(baseView.cardWidth, movedView.cardWidth);
