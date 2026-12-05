@@ -52,11 +52,12 @@ public:
     /** The picked pad, 0-based; one of the pads within the count. It stays picked after its Shown switch goes off,
      *  so the switch can be turned back on from its controls. */
     int picked() const noexcept { return picked_; }
-    /** Where a pad tile paints its colour dot, name and mark, in `tile`'s own space, and how far below the tile's top a
-     *  parked cable's dot is centred so it touches none of them. */
+    /** Where a pad tile paints its colour dot, name, kind mark and a parked cable's dot, in `tile`'s own space. The dot
+     *  stands on the tile's right edge, level with its middle; the name is trimmed to clear it. */
     static juce::Rectangle<float> colourDotBounds(juce::Rectangle<int> tile);
     static juce::Rectangle<int> nameBounds(juce::Rectangle<int> tile);
-    static float parkedDotCentreOffsetY(int tileHeight);
+    static juce::Rectangle<float> kindMarkBounds(juce::Rectangle<int> tile, bool instrument);
+    static juce::Rectangle<float> parkedDotBounds(juce::Rectangle<int> tile);
     /** H on the grid: asks the owner to flip pad `index`'s Shown switch. */
     std::function<void(int index)> onToggleShown;
     /** How many pads the grid draws (the shown ones within the count). */
