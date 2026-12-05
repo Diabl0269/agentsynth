@@ -43,7 +43,7 @@ juce::String SoundBrowserComponent::getAccessibilityValueText() const {
     const auto& row = rows_[(size_t)selected_];
     switch (row.kind) {
     case RowKind::Sound:
-        return describeSoundForAccessibility(*row.entry, position, count);
+        return describeSoundForAccessibility(*row.entry, position, count, detailFields_);
     case RowKind::Folder:
         return describeFolderForAccessibility(row.text, row.soundCount, position, count);
     case RowKind::Place:

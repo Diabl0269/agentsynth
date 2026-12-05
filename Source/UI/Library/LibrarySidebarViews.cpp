@@ -55,6 +55,11 @@ LibrarySidebarViews::LibrarySidebarViews(ModuleLibraryComponent& modules, juce::
                                                                                  Player::kDefaultGainDb)),
                                    settings_->getBoolValue(kSoundBrowserMatchKeySettingKey, false));
     }
+    sounds_.setDetailFields(SoundDetailFields::from(settings_), false);
+    if (settings_ != nullptr) {
+        settings_->addChangeListener(this);
+        watchingSettings_ = true;
+    }
     if (settings_ != nullptr)
         sounds_.setGetMoreOpen(settings_->getBoolValue(kSoundBrowserGetMoreOpenSettingKey, true), false);
     sounds_.onGetMoreChanged = [this] {
@@ -99,7 +104,14 @@ LibrarySidebarViews::LibrarySidebarViews(ModuleLibraryComponent& modules, juce::
     layoutViews();
 }
 
+void LibrarySidebarViews::stopWatchingSettings() {
+    if (watchingSettings_)
+        settings_->removeChangeListener(this);
+    watchingSettings_ = false;
+}
+
 LibrarySidebarViews::~LibrarySidebarViews() {
+    stopWatchingSettings();
     sounds_.setPackInstaller(nullptr); // the shared installer may go with this column
     sounds_.setFolderBook(nullptr);
     sounds_.setShapeLibrary(nullptr);

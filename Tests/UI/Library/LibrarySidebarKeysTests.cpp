@@ -161,3 +161,15 @@ TEST_F(LibrarySidebarKeys, TheRootWithFocusRingsTheWholeColumn) {
     EXPECT_NE(with.first, without.first) << "the left edge shows the ring";
     EXPECT_NE(with.second, without.second) << "the bottom edge shows the ring: it is the whole column's";
 }
+
+// The Preferences switches and Cmd+K only write the settings file; the column follows it.
+TEST_F(LibrarySidebarKeys, ASettingsWriteChangesWhichSoundDetailsTheViewLists) {
+    auto* settings = mc_->getAppPropertiesForTest().getUserSettings();
+    ASSERT_TRUE(sidebar().getSounds().getDetailFields().key);
+    settings->setValue(synth::ui::kSoundRowShowKeyKey, false);
+    settings->sendSynchronousChangeMessage();
+    EXPECT_FALSE(sidebar().getSounds().getDetailFields().key);
+    settings->removeValue(synth::ui::kSoundRowShowKeyKey);
+    settings->sendSynchronousChangeMessage();
+    EXPECT_TRUE(sidebar().getSounds().getDetailFields().key);
+}
