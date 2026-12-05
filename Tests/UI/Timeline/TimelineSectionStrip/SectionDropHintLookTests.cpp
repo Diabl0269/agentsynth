@@ -232,6 +232,8 @@ TEST(SectionDropHintLook, EveryDragKindPointsItsNotchAtTheDropLineAtBothStripEnd
                                                    juce::String(flags) + " group " + juce::String((int)group) + " to " +
                                                    juce::String(toBeat) + " rightEnd " + juce::String((int)atRightEnd);
                         ASSERT_FALSE(f.strip.getDropHintTextForTest().isEmpty()) << where;
+                        ASSERT_EQ(f.strip.getDragMembersForTest().size(), group ? 2u : 1u) << where;
+                        EXPECT_EQ(f.strip.isBlockDragCopyForTest(), (flags & kAltFlag) != 0) << where;
                         const float line = f.x(f.strip.getBlockDragTargetBeatForTest());
                         EXPECT_NEAR(f.strip.getDropLineXForTest(), line, 0.01f) << where;
                         // The strip ending just past the line puts the same drop at the right end.

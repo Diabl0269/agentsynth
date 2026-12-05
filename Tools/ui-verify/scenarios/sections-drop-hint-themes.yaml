@@ -45,11 +45,14 @@ steps:
   # Section 1 and Section 2 (Cmd-clicked) dragged right over Section 3: the pill sits under the strip at the drop line.
   - mouseDown: {id: timelineSectionStrip, x: 232, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 262, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 1, name: themes-obsidian}
+  - mark: {check: 1, name: themes-obsidian, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
@@ -79,12 +82,16 @@ steps:
   # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
   - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 2, name: left-end-obsidian}
+  - mark: {check: 2, name: left-end-obsidian, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
   - wait: {}
@@ -103,11 +110,14 @@ steps:
   # Section 1 and Section 2 (Cmd-clicked) dragged right over Section 3: the pill sits under the strip at the drop line.
   - mouseDown: {id: timelineSectionStrip, x: 232, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 262, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 1, name: themes-neon}
+  - mark: {check: 1, name: themes-neon, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
@@ -115,12 +125,16 @@ steps:
   # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
   - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 2, name: left-end-neon}
+  - mark: {check: 2, name: left-end-neon, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
   - wait: {}
@@ -139,11 +153,14 @@ steps:
   # Section 1 and Section 2 (Cmd-clicked) dragged right over Section 3: the pill sits under the strip at the drop line.
   - mouseDown: {id: timelineSectionStrip, x: 232, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 262, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 1, name: themes-warm}
+  - mark: {check: 1, name: themes-warm, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
@@ -151,12 +168,16 @@ steps:
   # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
   - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 2, name: left-end-warm}
+  - mark: {check: 2, name: left-end-warm, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
   - wait: {}
@@ -177,11 +198,14 @@ steps:
   # Section 1 and Section 2 (Cmd-clicked) dragged right over Section 3: the pill sits under the strip at the drop line.
   - mouseDown: {id: timelineSectionStrip, x: 232, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 262, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 300, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 330, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintBelow: true, dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 1, name: themes-daylight}
+  - mark: {check: 1, name: themes-daylight, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 330, y: 12}
   - wait: {}
@@ -189,12 +213,16 @@ steps:
   # Section 3 alone dragged to bar 1: the pill is held at the left end, the notch stays on the line.
   - mouseDown: {id: timelineSectionStrip, x: 332, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 250, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 150, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {settleMs: 300}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {settleMs: 300}
   - wait: {}
   - expect: {id: timelineSections, dropHint: "Release to insert here", dropHintNotchOnLine: true, within_ms: 2000}
-  - mark: {check: 2, name: left-end-daylight}
+  - mark: {check: 2, name: left-end-daylight, before_s: 5}
   - key: {keys: escape}
   - mouseUp: {id: timelineSectionStrip, x: 40, y: 12}
   - wait: {}
