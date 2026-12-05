@@ -7,6 +7,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
 #include "GraphEditorInternal.h"
+#include "UI/Graph/CardOrder.h"
 
 #include "Modules/MacroMidiInletModule.h"
 #include "Modules/MacroOutletModule.h"
@@ -217,7 +218,7 @@ bool moduleCardTakesCable(const juce::OwnedArray<ModuleComponent>& cards, const 
     }
     if (fromInput || isMidi)
         return false;
-    for (auto* comp : cards) // offerHostedModTarget: the first card under the point decides
+    for (auto* comp : synth::ui::cardsTopDown(cards)) // offerHostedModTarget: the top card under the point decides
         if (comp != nullptr && comp->isVisible() && comp != source &&
             comp->getLocalBounds().contains(comp->getLocalPoint(nullptr, screenPos))) {
             auto* hosted = dynamic_cast<synth::HostedPluginModule*>(comp->getModule());
@@ -349,8 +350,8 @@ std::optional<ModuleComponent::Port> claimHostedModSlot(ModuleComponent& card, M
 // A cable from `source` released over a plugin card's body (the knobs were checked first): open the parameter search
 // there. True when a picker opened, so no other drop rule runs; the cable lands only if the person picks.
 bool offerHostedModTarget(GraphEditor& editor, ModuleComponent& source, int sourceJack, juce::Point<int> screenPos) {
-    for (auto* card : editor.getModuleComponents()) {
-        if (card == nullptr || !card->isVisible() || card == &source ||
+    for (auto* card : synth::ui::cardsTopDown(editor.getModuleComponents())) {
+        if (!card->isVisible() || card == &source ||
             !card->getLocalBounds().contains(card->getLocalPoint(nullptr, screenPos)))
             continue;
         auto* hosted = dynamic_cast<synth::HostedPluginModule*>(card->getModule());
