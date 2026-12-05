@@ -6,6 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
+#include "MainComponentTrackDefaultStages.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
@@ -326,12 +327,16 @@ MainComponent::buildInstrumentTrackBody(std::shared_ptr<std::unique_ptr<juce::Au
 
     InstrumentChainBuild build;
     build.envelopeShapeType = envelopeShapeType;
+    build.planHasFilterInsert = synth::maincomponent::insertsNameFilter(inserts);
+    const auto ownCount = static_cast<std::ptrdiff_t>(synth::maincomponent::countOwnModuleInserts(inserts));
+    const std::vector<synth::InstrumentTrackInsert> ownInserts(inserts.begin(), inserts.begin() + ownCount);
+    build.channelInserts.assign(inserts.begin() + ownCount, inserts.end());
     bool built = createTrackInForInstrumentChain(trackName, build) &&
                  adoptInstrumentNodeForChain(stagedInstrument, index, poly, build);
     if (built) {
         buildInstrumentEnvelopeChain(build);
         applyInstrumentEnvelopeParams(envelopeParams, build);
-        built = buildInstrumentInserts(inserts, build) && buildInstrumentChannelAndMacro(trackName, build);
+        built = buildInstrumentInserts(ownInserts, build) && buildInstrumentChannelAndMacro(trackName, build);
     }
 
     if (!built) {
@@ -504,6 +509,8 @@ bool MainComponent::adoptInstrumentNodeForChain(std::shared_ptr<std::unique_ptr<
 // Appends the default Filter (bypassed) after the VCA `chainSource` and advances the chain past it.
 static void addInstrumentFilterStage(juce::AudioProcessorGraph& graph,
                                      synth::maincomponent::InstrumentChainBuild& build) {
+    if (build.planHasFilterInsert)
+        return;
     const int filterX =
         build.chainSourcePosition.x + GraphEditor::estimateModuleSize(build.chainSourceType).x + kChannelCardGapX;
     const juce::Point<int> position{filterX, build.chainSourcePosition.y};
@@ -689,6 +696,10 @@ bool MainComponent::buildInstrumentChannelAndMacro(const juce::String& trackName
 
     graphEditor.getMacroController().addMacroForMembers(macroMembers, trackName, build.trackInPosition);
     graphEditor.routeChannelOutputThroughMacroPort(channel.stripUuid);
+    // After the membership and cleanup above: these are the channel's own modules, already listed there.
+    const auto taken =
+        synth::maincomponent::applyInsertsToChannelStages(audioEngine.getGraph(), channel, build.channelInserts);
+    build.insertUuids.insert(build.insertUuids.end(), taken.begin(), taken.end());
     return true;
 }
 
