@@ -68,3 +68,12 @@ steps:
   - expect: {id: "LFO shapes: LFO 1 > morphMapState", dragReadoutOverMap: false, dragReadoutAlpha: 1, within_ms: 1000}
   - screenshot: {id: "LFO shapes: LFO 1", name: window-slider-readout}
   - mouseUp: {id: "LFO shapes: LFO 1 > morphStripY"}
+  - key: {keys: escape, target: "LFO shapes: LFO 1"}
+  - expect: {id: "LFO shapes: LFO 1", exists: false, within_ms: 2000}
+  - wheel: {id: window, x: 1300, y: 500, dx: -0.5, count: 6, everyMs: 30}   # pan the card against the canvas's left edge
+  - wait: {settleMs: 800}
+  - mouseDown: {id: morphStripY}
+  - expect: {id: morphMapState, dragReadoutOverMap: false, dragReadoutAlpha: 1, within_ms: 1000}
+  - screenshot: {id: window, name: edge-slider-readout}
+  - mark: {check: 6, name: edge-slider-readout}
+  - mouseUp: {id: morphStripY}

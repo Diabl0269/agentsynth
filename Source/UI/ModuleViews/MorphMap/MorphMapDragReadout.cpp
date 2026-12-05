@@ -18,10 +18,26 @@ constexpr int kBoxGap = 8;           // between the map and the box
 
 enum class Side { Left, Right, Above, Below };
 
-/** The first side of `map` (in `order`) with room for a box of `size` inside `area`, level with `level` along that
-    side; with no room anywhere, the side whose held-in box covers the map least. `spot` is the side taken. */
-PointerChipPlacement placeBesideMap(juce::Point<int> size, juce::Point<int> level, juce::Rectangle<int> map,
-                                    juce::Rectangle<int> area, const std::array<Side, 4>& order) {
+/** How many of nine points of `box` (in `top`'s coordinates) land on another control: anything hit that is neither
+    `map` nor one of the surfaces it sits on. The readout itself takes no clicks, so it never counts. */
+int controlsUnder(juce::Component& top, const juce::Component& map, juce::Rectangle<int> box) {
+    int hits = 0;
+    for (const int x : {box.getX(), box.getCentreX(), box.getRight() - 1})
+        for (const int y : {box.getY(), box.getCentreY(), box.getBottom() - 1}) {
+            const auto* hit = top.getComponentAt(x, y);
+            if (hit != nullptr && hit != &map && !hit->isParentOf(&map))
+                ++hits;
+        }
+    return hits;
+}
+
+/** The first side of `map` (in `order`) with room for a box of `size` inside the window `top`, level with `level` along
+    that side, over no other control; failing that, the side that covers the map least, then the fewest controls.
+    `spot` is the side taken. */
+PointerChipPlacement placeBesideMap(juce::Component& top, const juce::Component& mapComponent, juce::Point<int> size,
+                                    juce::Point<int> level, const std::array<Side, 4>& order) {
+    const auto map = top.getLocalArea(&mapComponent, mapComponent.getLocalBounds());
+    const auto area = top.getLocalBounds();
     const int w = size.x, h = size.y;
     PointerChipPlacement best;
     long long bestCovered = -1;
@@ -37,7 +53,9 @@ PointerChipPlacement placeBesideMap(juce::Point<int> size, juce::Point<int> leve
             box.setY(map.getBottom() + kBoxGap);
         const auto held = box.constrainedWithin(area);
         const auto over = held.getIntersection(map);
-        const long long covered = (long long)over.getWidth() * (long long)over.getHeight();
+        // The map outweighs everything: one covered pixel of it is worse than any number of controls.
+        const long long covered =
+            (long long)over.getWidth() * (long long)over.getHeight() * 10 + controlsUnder(top, mapComponent, held);
         if (bestCovered < 0 || covered < bestCovered) {
             best = {held, (int)side};
             bestCovered = covered;
@@ -89,8 +107,7 @@ void MorphMap::placeReadout() {
     }
     const auto size = drag_readout::boxSize(synth::theme::themeOf(*this), readoutText_);
     readoutChip_->showAt(readoutText_,
-                         placeBesideMap(size, top->getLocalPoint(this, level).roundToInt(),
-                                        top->getLocalArea(this, getLocalBounds()), top->getLocalBounds(), order));
+                         placeBesideMap(*top, *this, size, top->getLocalPoint(this, level).roundToInt(), order));
 }
 
 juce::Rectangle<float> MorphMap::getDragReadoutBounds() const {

@@ -251,3 +251,17 @@ TEST_F(MorphReadoutNative, TheReadoutNeverCoversTheMapAndStaysInTheWindow) {
         }
     }
 }
+
+// A control beside the map is not covered either: the readout takes another side.
+TEST_F(MorphReadoutNative, TheReadoutAvoidsAControlBesideTheMap) {
+    juce::Component neighbour;
+    neighbour.setBounds(map().getRight(), 0, 200, host_->getHeight());
+    host_->addAndMakeVisible(neighbour);
+    for (const auto at : {map().getCursorCentre(), map().getDotCentre(0), map().getDotCentre(1)}) {
+        mouse(at, true);
+        const auto box = host_->getLocalArea(&map(), map().getDragReadoutBounds());
+        EXPECT_FALSE(box.intersects(neighbour.getBounds().toFloat())) << box.toString();
+        EXPECT_FALSE(box.intersects(map().getBounds().toFloat())) << box.toString();
+        mouse(at, false);
+    }
+}
