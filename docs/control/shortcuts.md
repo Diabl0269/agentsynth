@@ -282,7 +282,8 @@ Every transport verb is promoted to a command-dispatched `AppCommands` action �
 one via `ApplicationCommandManager::invokeDirectly`. All of them are **General**, and ship **unbound**
 by default (no default keypress) — they exist first as command/MIDI-Remote targets, and a user may
 still bind one from Settings like any other action. **Global or panel-scoped:** a transport verb (Space, **Toggle Looping**
-on bare **L**) is a General command dispatched from any focus; a view toggle (J, F, P) stays a timeline surface key; a
+on bare **L**) is a General command dispatched from any focus; a view toggle (J, F, P) is a global timeline surface key
+that also works from any focus while the timeline shows ([where a key acts](shortcuts-key-scope.md)); a
 focused text field, or the Sounds list (it types to search), takes a plain letter first. The other exceptions are **Record** and **Toggle Metronome**: they default to a literal **Ctrl+R** and **Ctrl+M** on every platform (Option+letter types
 characters in text fields on the Mac, and Alt+letter is menu-mnemonic territory on Windows). On macOS Control is
 a distinct physical key, so Cmd+R Repeat and Cmd+M Toggle Mod Matrix are untouched; on Windows/Linux, where Cmd
@@ -454,12 +455,15 @@ Two different kinds of binding share this category — see
 means for rebinding.
 
 **Panel keys** (surface-resolved — consulted directly by `TimelinePanelComponent::keyPressed()`,
-and, for the loop-selection key, `TimelineClipLaneArea::keyPressed()` too; L is the global `transportToggleLoop`):
+and, for the loop-selection key, `TimelineClipLaneArea::keyPressed()` too; L is the global `transportToggleLoop`).
+J, F, P, the tool digits, the shapes, Cmd+Left/Right and the locator keys are **global**: they work from any area that
+passes the key on (the canvas, the mixer, the library, a tool window) while the timeline shows, and say "Timeline is
+closed" when it does not ([where a key acts](shortcuts-key-scope.md)):
 
 | Shortcut | Action |
 |----------|--------|
 | J | Toggle Snap (grid magnetism) — the chosen division survives underneath, and so do the grid LINES (see below); shared with the piano roll (one binding, `timelineSnapToggle`, whichever surface has focus) and with the curve window and the Filter shape editor, where it flips only that window's own Snap button (the shape editor's covers both directions) and never the timeline's; those two windows' Snap mode picker (Time and level, Time only, Level only) keeps its mode across J. Cubase's snap key; **Q** is Cubase's *quantise*, which is what the roll uses it for |
-| F | Toggle Follow Playhead (`timelineFollowPlayheadToggle`) — mirrors the transport strip's follow button; panel-scoped like J/P, so it works whichever timeline surface (lanes or roll) has focus. **Ctrl+F** (macOS) / **Ctrl+Alt+F** (Windows, Linux) cycles the mode, `timelineFollowModeCycle`: Page (jump a screenful when the playhead leaves the view, the default) or Smooth (the view scrolls so the playhead stays pinned at one point of the width). Off the Mac Cmd is Ctrl, so Ctrl+F would be Cmd+F (Focus Library Search) and the chord takes Alt too ([playhead](../timeline/playhead.md#follow-modes)) |
+| F | Toggle Follow Playhead (`timelineFollowPlayheadToggle`) — mirrors the transport strip's follow button; global like J/P, so it works whichever surface has focus. **Ctrl+F** (macOS) / **Ctrl+Alt+F** (Windows, Linux) cycles the mode, `timelineFollowModeCycle`: Page (jump a screenful when the playhead leaves the view, the default) or Smooth (the view scrolls so the playhead stays pinned at one point of the width). Off the Mac Cmd is Ctrl, so Ctrl+F would be Cmd+F (Focus Library Search) and the chord takes Alt too ([playhead](../timeline/playhead.md#follow-modes)) |
 | P | Loop the Selection — sets the transport loop to the selected clips' (or, with the roll open, the selected notes', else the edited clip's) span. Whether it also arms looping is `Settings → Preferences → "Timeline: P (loop selection) also switches looping on"` (default on; off = locators only). On a focused track header that has a Poly toggle, P is instead Poly On or Off for Focused Track (`trackHeaderTogglePoly`, its own **Track Header** category so the two P keys do not collide): the [voice toggle's](../timeline/tracks.md#the-monopoly-switch) click, one undo step |
 | 1 / 3 / 4 / 5 / 7 / 8 | Switch the active edit tool: 1 Select, 3 Split, 4 Glue, 5 Erase, 7 Mute, 8 Draw (Cubase's own numbering — see [`timeline/edit-tools.md`](../timeline/edit-tools.md#numbering)). 1 again while Select is the tool steps the clip edge Sizing mode ([edit tools](../timeline/edit-tools.md#the-sizing-field)) |
 | Shift+1 .. Shift+6 | Pick the Draw tool and a shape: 1 Free, 2 Line, 3 Sine, 4 Triangle, 5 Saw, 6 Square (`timelineShapeFree` .. `timelineShapeSquare`, titled "Free Draw Shape", "Line Shape", ...). With a lane range selected the shape is also stamped over it. Pressing the Draw key again while Draw is the tool steps to the next shape, wrapping ([automation](../timeline/automation.md#draw-shapes-and-the-lane-range)). Stored as Shift plus the digit; `keyPressMatches` maps the `!`..`^` macOS delivers back to the digit. Shift+digit was never bound before, so no saved setting shadows these |
@@ -627,17 +631,9 @@ it. Option is also the one modifier family immune to the macOS shifted-character
 (`charactersIgnoringModifiers` *does* ignore Option), so these two need no rescue at all.
 Pinned by `ShortcutManagerTest.APersistedCommandBindingShadowsASurfaceActionOnTheSameChord`.
 
-**Reachability: a surface action needs focus inside its own panel — except these two.** A surface
-action only runs if the focused component is inside the owning panel's subtree, because that is how
-JUCE bubbles an unhandled key. Under the timeline panel, the things that take keyboard focus are the
-clip lane area, the piano roll, and each track header row; the ruler and the transport
-bar still do not. So setting the locators by dragging the ruler (the obvious way to do it) left focus on the canvas and
-the keystroke died in `MainComponent::keyPressed`, which only dispatches commands.
-`MainComponent::keyPressed` therefore ends with a **last-chance forward** of a two-id whitelist
-(`forwardsToTimelinePanel`) back into `TimelinePanelComponent::keyPressed`. Deliberately a whitelist
-and not a blanket forward: forwarding everything the panel resolves would make its bare letters and
-tool digits (J/L/P/F, 1/2/3/4/5/7/8) fire while the graph canvas has focus, which is a different
-feature with its own design question.
+**Reachability.** Setting the locators by dragging the ruler leaves focus on the canvas, so the keystroke starts
+outside the timeline. Both jumps are global surface actions, so `MainComponent::keyPressed` runs them on the timeline
+from any area that passed the key on ([where a key acts](shortcuts-key-scope.md)).
 
 Both jumps are **surface**-resolved rather than commands: a locator jump acts on the timeline's own
 transport and means nothing on any other surface. A **degenerate or unset** span
@@ -827,6 +823,9 @@ doesn't this key do anything":
   never dispatched through the command manager at all. Instead, the owning component's own
   `keyPressed()` calls a small `matchesAction(key, actionId, fallback)` helper that reads
   `ShortcutManager::getBinding(actionId)` directly.
+
+**Where a key acts** (command, global or panel-scoped, and how "no clash" is decided):
+[shortcuts-key-scope.md](shortcuts-key-scope.md).
 
 **Strict resolution.** With a `ShortcutManager` installed, `matchesAction` requires
 `binding.isValid() && key == binding` — there is no fallback to the hardcoded default once a
