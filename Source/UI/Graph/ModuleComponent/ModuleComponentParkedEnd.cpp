@@ -18,7 +18,9 @@ constexpr float kParkedEndX = 10.0f;   // the fallback spot's x: where a gutter 
 constexpr float kParkedEndStep = 6.0f; // between two parked ends on one button, so their cables never meet
 constexpr int kFallbackSlot = 0;       // the slot of every end that has no button of its own
 
-// How far the dot's centre sits in from a button's or tile's outer edge: the margin to the dot's left edge, then the
+static_assert(synth::ui::kParkedDotDiameter == ModuleComponent::kKnobLandingDotDiameter);
+
+// How far the dot's centre sits in from a button's or tile's outer edge: the margin to the dot's near edge, then the
 // dot's radius.
 float parkedInsetFor() { return synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter * 0.5f; }
 
@@ -109,13 +111,12 @@ std::optional<juce::Point<float>> ModuleComponent::parkedCableEnd(int destChanne
                                       juce::jmin(y + step, juce::jmax(y, (float)getHeight() - kParkedEndStep))};
         }
         const auto& b = place->first;
-        // A pad tile's dot sits in the clear band between its colour dot and its name; a tab button's on its middle
-        // line.
-        const float centre = DrumKitModule::isPadParamId(target.paramId)
-                                 ? (float)b.getY() + synth::ui::DrumPadGrid::parkedDotCentreOffsetY(b.getHeight())
-                                 : (float)b.getCentreY();
+        // A pad tile's dot sits on its right edge, a tab button's on its left; both on the middle line.
+        const float centre = (float)b.getCentreY();
         const float lowest = juce::jmax(centre, (float)b.getBottom() - parkedBottomInsetFor(*this));
-        return juce::Point<float>{(float)b.getX() + parkedInsetFor(), juce::jmin(centre + step, lowest)};
+        const float x = DrumKitModule::isPadParamId(target.paramId) ? (float)b.getRight() - parkedInsetFor()
+                                                                    : (float)b.getX() + parkedInsetFor();
+        return juce::Point<float>{x, juce::jmin(centre + step, lowest)};
     }
     return std::nullopt;
 }

@@ -3,6 +3,7 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
 #include "Modules/SamplerModule.h"
 #include "UI/DrumMachine/DrumLanes.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
@@ -456,15 +457,30 @@ juce::Rectangle<float> DrumPadGrid::colourDotBounds(juce::Rectangle<int> tile) {
     return {top.getX(), top.getCentreY() - kDot * 0.5f, kDot, kDot};
 }
 
-juce::Rectangle<int> DrumPadGrid::nameBounds(juce::Rectangle<int> tile) {
-    return tile.reduced(kInset, 0).removeFromBottom(kNameBottomInset + 14).removeFromTop(14);
+// The kind mark at the top band's right: a wave for a file pad, a box for an instrument pad.
+juce::Rectangle<float> DrumPadGrid::kindMarkBounds(juce::Rectangle<int> tile, bool instrument) {
+    const auto top = topBand(tile);
+    return instrument ? top.withLeft(top.getRight() - 9.0f).withSizeKeepingCentre(9.0f, 9.0f)
+                      : top.withLeft(top.getRight() - 12.0f).reduced(0.0f, 1.0f);
 }
 
-// Centred in the clear band between the colour dot's bottom and the name's top, so the dot touches neither. A tile too
-// short for the band (more than 16 pads) keeps the dot on the band's middle all the same.
-float DrumPadGrid::parkedDotCentreOffsetY(int tileHeight) {
-    const juce::Rectangle<int> tile(0, 0, 1, tileHeight);
-    return (colourDotBounds(tile).getBottom() + (float)nameBounds(tile).getY()) * 0.5f;
+// A parked cable's dot stands on the tile's right edge, level with its middle.
+juce::Rectangle<float> DrumPadGrid::parkedDotBounds(juce::Rectangle<int> tile) {
+    return juce::Rectangle<float>(kParkedDotDiameter, kParkedDotDiameter)
+        .withCentre({(float)tile.getRight() - kParkedEdgeMargin - kParkedDotDiameter * 0.5f, (float)tile.getCentreY()});
+}
+
+// The name's box, trimmed on the right where the parked dot stands beside the name's letters (a pixel kept clear), so
+// the name never runs under the dot. The 12 px name sits centred in its 14 px box, so the letters leave the box's top
+// and bottom pixel clear: on a tall tile the dot passes above them and the name keeps its full width; on a short tile
+// (more than 16 pads) it is level with them. The grid does not know which pads have a dot, so every short tile trims.
+juce::Rectangle<int> DrumPadGrid::nameBounds(juce::Rectangle<int> tile) {
+    auto box = tile.reduced(kInset, 0).removeFromBottom(kNameBottomInset + 14).removeFromTop(14);
+    const auto dot = parkedDotBounds(tile).expanded(1.0f);
+    const auto letters = box.toFloat().reduced(0.0f, 1.0f);
+    if (dot.getBottom() > letters.getY() && dot.getY() < letters.getBottom())
+        box.setRight(juce::jmin(box.getRight(), (int)std::floor(dot.getX())));
+    return box;
 }
 
 void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> area) const {
@@ -476,14 +492,13 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     g.setColour(c.border);
     g.drawRoundedRectangle(r, kCorner, 1.0f);
 
-    const auto top = topBand(area);
     g.setColour(drumLaneForPitch(colourPitch(pad)).colour);
     g.fillEllipse(colourDotBounds(area));
     g.setColour(c.accent);
     if (pad.kind == PadKind::File)
-        paintWaveMark(g, top.withLeft(top.getRight() - 12.0f).reduced(0.0f, 1.0f));
+        paintWaveMark(g, kindMarkBounds(area, false));
     else if (pad.kind == PadKind::Instrument)
-        g.drawRect(top.withLeft(top.getRight() - 9.0f).withSizeKeepingCentre(9.0f, 9.0f), 1.4f);
+        g.drawRect(kindMarkBounds(area, true), 1.4f);
 
     g.setColour(c.textPrimary);
     g.setFont(synth::theme::AppLookAndFeel::uiFont(kNameFont));

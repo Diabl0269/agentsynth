@@ -164,8 +164,9 @@ its cable ends on the knob while the knob's tab is shown and on the jack otherwi
 Mallet knob, the Wavetable's Unison, a Drum Kit pad knob) has no jack to fall back on: its cable parks at the card's
 the control that brings its knob back, as a folded More row's does: the left edge of the tab button holding the knob
 (`kParkedEdgeMargin`, 10 px from the button's outer edge to the dot's left edge, so the dot's centre is 13.5 px in; level with its
-middle; a tab that holds a dot keeps its title clear of it), or the left edge of the pad's tile in the Drum Kit's pad grid
-(same margin; level with the gap between the tile's colour dot and its name, so the dot touches neither; a pad hidden
+middle; a tab that holds a dot keeps its title clear of it), or the right edge of the pad's tile in the Drum Kit's pad grid
+(same margin from the tile's right edge; level with the tile's middle, on a tall tile and a short one; the pad's name is trimmed on
+the right to clear it; a pad hidden
 from the card falls back to 10 px in from the card's left edge, level with the top of the pad panel). Several parked
 cables on one tab button or tile each take their own place, 6 px apart in channel order and kept inside it
 (`ModuleComponent::parkedCableEnd`, ranked per button in `GraphEditor::reanchorCablesToKnobTargets`), so they never
