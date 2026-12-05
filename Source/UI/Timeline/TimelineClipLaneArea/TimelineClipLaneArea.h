@@ -854,6 +854,7 @@ private:
         bool operator==(const ClipPlace&) const = default;
     };
     std::map<std::int64_t, ClipPlace> clipPlaces_;
+    std::map<std::int64_t, juce::Rectangle<float>> dropShown_; // a drop's clips and copies as its drag drew them
     using NoteStartsById = std::map<std::int64_t, std::vector<synth::ClipNoteStart>>;
     void glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                            const NoteStartsById& noteStartsNow);
