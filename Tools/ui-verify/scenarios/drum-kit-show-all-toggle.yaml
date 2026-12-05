@@ -6,7 +6,7 @@
 #   2. On the Drum Kit card, hides the cowbell, cymbal and tom (click each pad, press H): "3 hidden" and the Show all chip.
 #   3. Presses the Show all chip: all 8 pads are back, the chip is lit and the caption reads "3 shown again".
 #   4. Presses it again: the same 3 pads leave, the chip is plain again and reads "3 hidden".
-#   5. Opens the drum machine on the clip (Cmd+Shift+T, Tab, Tab, Return) and right-clicks the Snare row: Hide pad
+#   5. Opens the drum machine on the clip (Cmd+Shift+T, four Tabs, Return) and right-clicks the Snare row: Hide pad
 #      hides it, the row goes.
 # Pad centres are for the 280 px card: pads 61 px wide with 4 px gaps, 44 px tall, two rows of four.
 record: true
@@ -67,6 +67,8 @@ steps:
   - expect: {id: "card:Drum Kit > Show all hidden pads", toggleState: false}
   - key: {keys: cmd+shift+t}                                        # focus the timeline
   - wait: {}
+  - key: {keys: tab}                                                # the Sections lane
+  - key: {keys: tab}                                                # the header column divider
   - key: {keys: tab}                                                # the Drum Kit track's row
   - key: {keys: tab}                                                # its "Beat 1" clip
   - wait: {}
