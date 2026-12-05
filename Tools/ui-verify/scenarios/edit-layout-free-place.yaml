@@ -39,7 +39,7 @@ steps:
   - wait: {settleMs: 900}
   - mark: {check: 1, name: undo-glide}
   - slow_motion: {factor: 1}
-  - key: {keys: "cmd+shift+z", instant: "redo the drag"}
+  - key: {keys: "cmd+shift+z"}
   - wait: {settleMs: 900}
   - click: {id: "layoutOutline:feedback", instant: "a click focuses the control so the lane keys act on it"}
   - wait: {settleMs: 500}
