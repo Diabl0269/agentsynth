@@ -64,14 +64,14 @@ steps:
   - getState: {id: "card:Drum Kit"}
   - screenshot: {id: "card:Drum Kit", name: kick-dot-snare-parked}
   # Picking the Snare: the Kick's dot glides from its knob to the Kick tile's right edge.
-  - glide: {name: pick-snare, frames: 10, crop: {x: 380, y: 80, w: 340, h: 680}, do: {click: {id: "card:Drum Kit > drumPads", x: 95, y: 20, mods: [shift]}}}
+  - glide: {name: pick-snare, frames: 10, crop: {x: 540, y: 270, w: 520, h: 270}, do: {click: {id: "card:Drum Kit > drumPads", x: 95, y: 20, mods: [shift]}}}
   - wait: {}
   - expect: {id: "card:Drum Kit", contains: {modDots: "Level: Snare modulation", cableEndGliding: "false"}, within_ms: 2000}
   - getState: {id: "card:Drum Kit"}
   # Check 1: the Kick's cable landed on the right edge of its tile, the Snare's on its knob.
   - mark: {check: 1, name: dot-glides-to-kick-tile}
   # Picking the Kick again: its dot glides from the tile back to the knob.
-  - glide: {name: pick-kick, frames: 10, crop: {x: 380, y: 80, w: 340, h: 680}, do: {click: {id: "card:Drum Kit > drumPads", x: 30, y: 20, mods: [shift]}}}
+  - glide: {name: pick-kick, frames: 10, crop: {x: 540, y: 270, w: 520, h: 270}, do: {click: {id: "card:Drum Kit > drumPads", x: 30, y: 20, mods: [shift]}}}
   - wait: {}
   - expect: {id: "card:Drum Kit", contains: {modDots: "Level: Kick modulation", cableEndGliding: "false"}, within_ms: 2000}
   - getState: {id: "card:Drum Kit"}
