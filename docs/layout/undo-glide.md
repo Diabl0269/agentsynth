@@ -120,6 +120,11 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   [sections](../timeline/sections.md#motion)): `ClipLaneEnterExit` keeps a copy of every clip at each sync and draws the leaving ones with the real `paintClip`
   under a scale (180 ms; Reduce Motion an 80 ms fade; Off nothing), repainting through `repaintMotionArea` so the
   frame guard below sees those repaints too. Mechanism: [sections](../timeline/sections.md#motion).
+  A dropped clip drag (move or Option copy) settles where the drag showed it, even when the drop stamps the section's
+  other repeat: the drop commits under one `TimelineDoc::NotificationBatch` (one refresh) and leaves `dropShown_`, the
+  rect each moved clip was drawn at and each copy's ghost, so `glideChangedClips` glides those clips only from there
+  (no motion when equal) and a copy, matched by its ghost's rect whatever id the stamp gave it, does not grow in.
+  Undo and redo glide as before (`TimelineClipLaneDropSettleTests`).
 - **Parametric EQ curves.** `EqBandGlide` (`UI/ModuleViews/EqBandGlide.h`) keeps the EQ's REAL band settings final at once and
   eases what is DRAWN. A band is two keys: place (log2 frequency, gain) and shape (Q, presence 0 to 1), plus one for the
   output trim, so frequency, gain, Q and on/off move in one 160 ms glide and the curve is re-summed from the drawn bands
