@@ -8,6 +8,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationHandleDensity.h"
@@ -65,6 +66,7 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
         into.setProperty("selectedPoints", selection_.size());
         into.setProperty("cursorBeat", selection_.getCursor().has_value() ? juce::String(*selection_.getCursor(), 4)
                                                                           : juce::String("none"));
+        into.setProperty("topBeat", topBeat_.has_value() ? juce::String(*topBeat_, 4) : juce::String("none"));
         into.setProperty("points", lanePoints() != nullptr ? (int)lanePoints()->size() : 0);
         into.setProperty("valueFieldOpen", valueField_.isOpen());
         into.setProperty("holding", keyHold_.active());
@@ -131,6 +133,7 @@ void AutomationLaneEditor::setActiveLane(synth::LaneId id) {
     selection_.cancelGesture();
     selection_.clear();
     selection_.setCursor(std::nullopt);
+    topBeat_.reset();
     syncedRevision_ = -1;
     syncToDoc();
     glide_.reset(lanePoints() != nullptr ? *lanePoints() : std::vector<LaneBreakpoint>{});
@@ -269,14 +272,19 @@ std::optional<AutomationLaneEditor::HandleHit> AutomationLaneEditor::hitTestHand
     if (lane == nullptr)
         return std::nullopt;
 
-    for (const auto& bp : lane->points) {
-        const double x = viewState_.beatToX(bp.beat);
-        const double y = valueToY(bp.value);
-        if (std::abs((double)pos.x - x) <= (double)kHandleHitRadiusPx &&
-            std::abs((double)pos.y - y) <= (double)kHandleHitRadiusPx)
-            return HandleHit{bp.beat, bp.value, bp.tension, bp.curve};
-    }
-    return std::nullopt;
+    const auto point = pos.toFloat();
+    const auto screen = handleScreenPositions(*lane);
+    const int hit = pickStacked(
+        handleStackOrder(*lane), point, [&screen](int i) { return screen[(size_t)i]; },
+        [](int) { return kHandleRadiusPx + 0.5f; },
+        [point](int, juce::Point<float> centre) {
+            return std::abs(point.x - centre.x) <= (float)kHandleHitRadiusPx &&
+                   std::abs(point.y - centre.y) <= (float)kHandleHitRadiusPx;
+        });
+    if (hit < 0)
+        return std::nullopt;
+    const auto& bp = lane->points[(size_t)hit];
+    return HandleHit{bp.beat, bp.value, bp.tension, bp.curve};
 }
 
 bool AutomationLaneEditor::onCurve(juce::Point<int> pos) const {
@@ -466,7 +474,8 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
     // Crowded handles are left out (visibleHandleMask) so a dense run reads as its curve; the one being
     // dragged, scrubbed, erased, hovered or selected is always drawn.
     const auto visible = visibleHandleMask(handleScreenPositions(lane), kHandleRadiusPx * 4.0f);
-    for (std::size_t i = 0; i < lane.points.size(); ++i) {
+    for (const int index : handleStackOrder(lane)) {
+        const auto i = (std::size_t)index;
         const auto& bp = lane.points[i];
         const bool active =
             moved.count(bp.beat) > 0 || (dragMode_ == DragMode::TensionScrub && bp.beat == tensionSegLeftBeat_);
@@ -474,7 +483,8 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
         const bool erased = dragMode_ == DragMode::Eraser && erasedBeats_.count(bp.beat) > 0;
         const bool hovered = hoveredBeat_ == bp.beat;
         const bool selected = selection_.contains(bp.beat);
-        if (!visible[i] && !active && !erased && !hovered && !selected)
+        const bool touched = topBeat_ == bp.beat; // stays drawn, so a crowd never buries it
+        if (!visible[i] && !active && !erased && !hovered && !selected && !touched)
             continue;
         const auto at = drawnPointPosition(bp, moved);
         const float presence = glide_.presence(bp.beat);

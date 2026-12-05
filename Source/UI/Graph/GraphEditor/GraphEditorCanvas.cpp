@@ -13,6 +13,7 @@
 #include "GraphEditorPaintMemo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardStack.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 
 #include "CanvasAccessibilityClip.h"
@@ -54,6 +55,7 @@ ModuleComponent* rebuildCard(juce::OwnedArray<ModuleComponent>& modules, juce::C
     auto* card = build();
     modules.set(modules.indexOf(&stale), card, /*deleteOldElement*/ true);
     content.addAndMakeVisible(card);
+    synth::ui::raiseOnPress(*card);
     return card;
 }
 
@@ -208,6 +210,7 @@ void GraphEditor::updateComponents() {
             ++graph_editor_paint::workCounters().cardsBuilt;
             auto* newComp = modules.add(new ModuleComponent(processor, node->nodeID, *this, undoManager));
             content.addAndMakeVisible(newComp);
+            synth::ui::raiseOnPress(*newComp);
             existingComp = newComp;
         } else if (cardLayoutIsStale(*existingComp, *node)) {
             if (dragDropController_.isDragPreviewActive() &&

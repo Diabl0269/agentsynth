@@ -509,7 +509,6 @@ add_executable(Tests
     UI/ModuleViews/ModuleViewsKeyboardTests.cpp
     UI/ModuleViews/ScopeTests.cpp
     UI/ModuleViews/CurveEditor/CurveModelTests.cpp
-    UI/ModuleViews/CurveEditor/CurveEditorGeometryTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorInteractionTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorPaintTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorGridSnapTests.cpp

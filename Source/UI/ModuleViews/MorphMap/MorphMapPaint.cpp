@@ -20,7 +20,7 @@ void MorphMap::paint(juce::Graphics& g) {
     morphplot::paintPlot(g, bounds, getPlotArea(), colors);
 
     g.setFont(juce::Font(10.0f));
-    for (int i = 0; i < (int)dots_.size(); ++i) {
+    for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
         const auto colour = getDrawnDotColour(i);
         const float scale = getDotScale(i);

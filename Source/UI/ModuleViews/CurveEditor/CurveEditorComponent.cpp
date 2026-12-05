@@ -83,6 +83,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         hoveredKind_ = CurveHitKind::None;
         hoveredIndex_ = -1;
         selection_ = {};
+        topNode_ = -1; // the indices name other points now
         pendingToggleIndex_ = -1;
         pendingCollapseIndex_ = -1;
         if (glideMoved && topologyChanged && model_.getMode() == oldMode)
@@ -181,7 +182,7 @@ void CurveEditorComponent::endGesture() {
 }
 
 CurveHitResult CurveEditorComponent::hitTest(juce::Point<float> point) const {
-    return currentGeometry().hitTest(point);
+    return currentGeometry().hitTest(point, stackOrder());
 }
 
 juce::Point<double> CurveEditorComponent::snapModelPoint(const CurveEditorGeometry&, juce::Point<double> point,
@@ -310,6 +311,7 @@ bool CurveEditorComponent::removeNode(int index) {
                 kept.push_back(j > index ? j - 1 : j);
         const auto shift = [index](int j) { return j > index ? j - 1 : j; };
         const int anchor = selection_.anchor().value_or(-1);
+        topNode_ = topNode_ == index ? -1 : shift(topNode_); // the same point stays on top
         setSelection(std::move(kept), cursorIndex() == index ? -1 : shift(cursorIndex()),
                      anchor == index ? -1 : shift(anchor));
         if (onPointsChanged)

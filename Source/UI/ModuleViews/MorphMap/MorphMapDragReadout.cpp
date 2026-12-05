@@ -124,7 +124,7 @@ void MorphMap::refreshReadoutText() {
 }
 
 namespace {
-/** The hidden 1x1 child that answers getState for the map's readout. */
+/** The hidden 1x1 child that answers getState for the map's readout and stacking. */
 class ReadoutStateProbe final
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -138,6 +138,8 @@ public:
     void addTestModeState(juce::DynamicObject& into) const override {
         into.setProperty("dragReadout", map_.getDragReadoutText());
         into.setProperty("dragReadoutAlpha", map_.getDragReadoutAlpha());
+        const auto order = map_.getStackOrder();
+        into.setProperty("topDot", order.empty() ? -1 : order.back());
     }
 
 private:
