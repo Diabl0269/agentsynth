@@ -8,6 +8,7 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
@@ -434,9 +435,25 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                                          : synth::TrackId{});
             }
 
+            // What the drag shows is where the drop lands: a moved clip where it is drawn now, a copy on its ghost.
+            // The commit's refresh glides from there (glideChangedClips), so a drop that also stamps the section's
+            // other repeat does not replay the move from where the clips were before the drag.
+            // A copy is keyed by where its ghost is (negative keys never name a clip): the drop's own stamp can give
+            // the landed copy a new id, or make it in place of a duplicate that never happens.
+            const auto layout = getRowLayout();
+            dropShown_.clear();
+            for (const auto& [id, rest] : dragRestRects())
+                if (!copying)
+                    dropShown_[id] = clipGlide_->drawnAt(id, rest);
+            for (std::size_t i = 0; copying && i < clips.size(); ++i)
+                dropShown_[-(std::int64_t)i - 1] = dragGhostRectFor(layout, clips[i]).toFloat();
+
             std::vector<synth::ClipId> newIds;
             std::vector<synth::SectionGrowth> grown;
             auto mutate = [this, clips, destTracks, delta, copying, &newIds, &grown] {
+                // One refresh for the whole drop: the lane compares the clips before the drag with where they all
+                // landed, instead of seeing each step (a copy dropped after its source, then moved and restamped).
+                const synth::TimelineDoc::NotificationBatch oneRefresh(*doc_);
                 if (copying) {
                     // Option makes the section longer so every copy fits whole; the drop opens the time first and
                     // the copies land at their starts shifted by what grew before them.
@@ -472,6 +489,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                 undoManager_->recordTimelineChange(*doc_, mutate);
             else
                 mutate();
+            dropShown_.clear();
             if (!grown.empty() && onClipCappedBySection)
                 onClipCappedBySection(kSectionGrownForClipToast);
 
