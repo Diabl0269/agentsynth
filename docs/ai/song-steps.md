@@ -10,7 +10,8 @@ side (routes, token, prices) is the hosted service's own song steps doc; this pa
    Length (`short`/`medium`/`long`) and Detail (`light`/`full`/`rich`), and, when re-planning, `previousPlan` (the plan
    object kept verbatim from the earlier reply), plus `songKey` (the same `"D Dorian (D E F G A B C)"` text `project.generate` gets) when the project has a song key, plus `melody` when a melody clip is selected (see "A given melody" below). Both requests (plan and build) also carry `instruments`, the names in
    `TimelineOps::kAuthorableInstrumentTypes` (so Noise, Pluck and Mallet are offered only to apps that can build them;
-   an older app sends nothing and the service keeps its old list). The reply is a plan, its price in uses and a signed token. Nothing is spent.
+   an older app sends nothing and the service keeps its old list), and `fmGrowl: true`, which says this app has the FM growl modules (Wavetable FM and
+   Multiband Compressor). The reply is a plan, its price in uses and a signed token. Nothing is spent.
 2. The chat shows a **song plan card** (`SongPlanCard`): title, `3:20 · 174 BPM · 7 sections`, a section strip (a
    focusable, tooltipped block per section, wide in proportion to its bars), instrument chips, the special line, Length
    and Detail choices, `Build song · N uses`, uses left, Cancel and a Details disclosure. Changing Length or Detail
