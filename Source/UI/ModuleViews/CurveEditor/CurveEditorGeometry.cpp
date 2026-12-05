@@ -1,4 +1,5 @@
 #include "CurveEditorGeometry.h"
+#include "UI/Layout/PointEditing/PointStack.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -165,25 +166,18 @@ juce::Point<float> CurveEditorGeometry::playheadPosition(const CurvePlayhead& pl
     return {x, yForLevel(level)};
 }
 
-CurveHitResult CurveEditorGeometry::hitTest(juce::Point<float> point) const {
+CurveHitResult CurveEditorGeometry::hitTest(juce::Point<float> point, std::vector<int> order) const {
     constexpr float radiusSq = kHitRadiusPx * kHitRadiusPx;
 
-    int bestNode = -1;
-    float bestNodeDistSq = 0.0f;
-    for (int i = 0; i < model_.getNumNodes(); ++i) {
-        const auto& node = model_.getNode(i);
-        if (!node.xMovable && !node.yMovable)
-            continue; // fully pinned -- not hittable
-        const float distSq = nodePosition(i).getDistanceSquaredFrom(point);
-        if (distSq > radiusSq)
-            continue;
-        if (bestNode == -1 || distSq < bestNodeDistSq) {
-            bestNode = i;
-            bestNodeDistSq = distSq;
-        }
-    }
-    if (bestNode != -1)
-        return {CurveHitKind::Node, bestNode};
+    if (order.empty())
+        order = pointStackOrder(model_.getNumNodes(), [](int) { return 0; });
+    // A fully pinned node is not hittable.
+    std::erase_if(order, [this](int i) { return !model_.getNode(i).xMovable && !model_.getNode(i).yMovable; });
+    const int node = pickStacked(
+        order, point, [this](int i) { return nodePosition(i); }, [](int) { return kNodeRadiusPx + 1.0f; },
+        [&](int, juce::Point<float> centre) { return centre.getDistanceSquaredFrom(point) <= radiusSq; });
+    if (node != -1)
+        return {CurveHitKind::Node, node};
 
     int bestSegment = -1;
     float bestSegmentDistSq = 0.0f;

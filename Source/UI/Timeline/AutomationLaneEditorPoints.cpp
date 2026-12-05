@@ -132,6 +132,8 @@ void AutomationLaneEditor::laneDocChanged() {
 }
 
 void AutomationLaneEditor::selectionChanged() {
+    if (const auto cursor = selection_.getCursor())
+        topBeat_ = cursor;
     refreshStretchBox();
     refreshDescription();
     repaint();

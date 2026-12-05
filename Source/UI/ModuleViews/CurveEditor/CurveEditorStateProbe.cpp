@@ -28,6 +28,8 @@ public:
         into.setProperty("points", model.getNumNodes());
         into.setProperty("selected", (int)editor_.getSelectedIndices().size());
         into.setProperty("cursor", editor_.getSelectedIndex());
+        const auto order = editor_.stackOrder();
+        into.setProperty("topNode", order.empty() ? -1 : order.back());
         into.setProperty("xs", xs.joinIntoString(" "));
         into.setProperty("ys", ys.joinIntoString(" "));
         // The time grid's pixel columns, so a check can tell a still axis from one that rescales.

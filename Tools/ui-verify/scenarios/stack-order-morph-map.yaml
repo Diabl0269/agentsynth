@@ -1,0 +1,37 @@
+# Overlapping morph map dots stack by what was touched last, not by their place in the list.
+#
+# What a user does: on a Custom LFO card, drags the first shape's dot onto the second (it stays on top), picks the one
+# underneath with Tab (it comes up), goes back with Shift+Tab, then presses where they overlap and gets the top one.
+motion: true
+pop_check: {off: "a stacking change swaps which dot covers the other; nothing appears or leaves"}
+record: true
+skip_reopen_check: "which dot is on top is view state and is not saved"
+save_project: stack-order-morph-map
+steps:
+  - copyFixture: {name: fro1741-lfo-morph.agsproj}
+  - openProject: {path: "${SCRATCH}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - drag: {from: morphDot0, to: morphDot1, toX: 14, toY: 11}
+  - wait: {settleMs: 900}
+  - expect: {id: morphMapState, topDot: 0}
+  - mark: {check: 1, name: dragged-dot-on-top}
+  - key: {keys: tab, target: morphDot0}
+  - wait: {settleMs: 900}
+  - expect: {id: morphMapState, topDot: 1}
+  - mark: {check: 1, name: tab-picks-other-on-top}
+  - key: {keys: shift+tab, target: morphDot1}
+  - wait: {settleMs: 900}
+  - expect: {id: morphMapState, topDot: 0}
+  - mark: {check: 1, name: shift-tab-back-on-top}
+  - key: {keys: tab, target: morphDot0}
+  - wait: {settleMs: 900}
+  # Press where the two overlap (the lower dot's own centre) and drag up: only the dot on top may move.
+  - drag: {from: morphDot0, to: morphDot0, toY: -20}
+  - wait: {settleMs: 900}
+  - expect: {id: morphDot0, title: "Dot 1 of 3, shape Rise, position X 90%, Y 55%"}
+  - expect: {id: morphDot1, title: "Dot 2 of 3, shape Pulse, position X 85%, Y 26%"}
+  - expect: {id: morphMapState, topDot: 1}
+  - mark: {check: 1, name: press-on-overlap-grabs-top}
