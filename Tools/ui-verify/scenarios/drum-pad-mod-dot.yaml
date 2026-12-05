@@ -2,7 +2,7 @@
 #
 # What a user does: adds a Drum Kit and two LFOs, picks the Snare and drops one LFO on its Level knob, picks the Kick
 # and drops the other on the Kick's Level. The picked pad's cable ends on the knob with a dot; the other pad's cable
-# waits on the left edge of its pad's tile, with a dot. Dragging the dot changes the cable's amount; picking the other pad
+# waits on the right edge of its pad's tile, with a dot. Dragging the dot changes the cable's amount; picking the other pad
 # glides the ends. DrumKitPadModDotTests step the glide and check the undo step.
 motion: true
 record: true
@@ -63,11 +63,11 @@ steps:
   - expect: {id: "card:Drum Kit", contains: {modDots: "Level: Kick modulation"}, within_ms: 3000}
   - getState: {id: "card:Drum Kit"}
   - screenshot: {id: "card:Drum Kit", name: kick-dot-snare-parked}
-  # Check 1: the Kick's cable ends on its Level knob with a dot; the Snare's waits on the Snare tile's left edge.
+  # Check 1: the Kick's cable ends on its Level knob with a dot; the Snare's waits on the Snare tile's right edge.
   - mark: {check: 1, name: kick-dot-snare-parked}
   - glide: {name: pick-snare, frames: 10, crop: {x: 480, y: 80, w: 520, h: 640}, do: {click: {id: "card:Drum Kit > drumPads", x: 95, y: 20, mods: [shift]}}}
   - wait: {}
   - expect: {id: "card:Drum Kit", contains: {modDots: "Level: Snare modulation", cableEndGliding: "false"}, within_ms: 2000}
   - getState: {id: "card:Drum Kit"}
-  # Check 2: picking the Snare glided its cable onto the knob and the Kick's off it, onto the Kick tile's left edge.
+  # Check 2: picking the Snare glided its cable onto the knob and the Kick's off it, onto the Kick tile's right edge.
   - mark: {check: 2, name: kick-tile-parked}

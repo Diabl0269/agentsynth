@@ -368,6 +368,7 @@ struct Surface {
     juce::Rectangle<float> outer;
     juce::Point<float> dot;
     std::vector<std::pair<juce::String, juce::Rectangle<float>>> content;
+    bool onRight = false; // a pad tile's dot stands on its right edge; a tab's on its left
 };
 
 float textWidth(const juce::String& text, float height) {
@@ -396,11 +397,12 @@ void routeLfoTo(CardCanvas& canvas, NodeID card, int channel, int y) {
     canvas.engine.addModRouting(lfo, 0, card, channel);
 }
 
-// A Drum Kit with a cable on the Kick's Level and the Snare picked (so the Kick's parks on its tile); the Kick's name
-// is long.
-std::vector<Surface> padSurfaces(CardCanvas& canvas) {
+// A Drum Kit of `padCount` pads with a cable on the Kick's Level and the Snare picked (so the Kick's parks on its
+// tile); the Kick's name is long.
+std::vector<Surface> padSurfacesFor(CardCanvas& canvas, int padCount) {
     auto kit = std::make_unique<DrumKitModule>();
     auto* kitPtr = kit.get();
+    kitPtr->setPadCount(padCount);
     auto kick = kitPtr->pad(0);
     kick.name = kLongPadName;
     kitPtr->setPad(0, kick);
@@ -422,13 +424,16 @@ std::vector<Surface> padSurfaces(CardCanvas& canvas) {
             continue;
         const auto tile = card->getLocalArea(&grid, grid.padBounds(0)).toFloat() + card->getPosition().toFloat();
         const auto local = tile.toNearestInt().withZeroOrigin();
-        Surface s{"pad tile", tile, cable.p2, {}};
+        Surface s{padCount > DrumPadGrid::kTallPadLimit ? "short pad tile" : "pad tile", tile, cable.p2, {}, true};
         s.content.push_back({"pad name", (DrumPadGrid::nameBounds(local).toFloat() + tile.getPosition())});
         s.content.push_back({"tile colour dot", DrumPadGrid::colourDotBounds(local) + tile.getPosition()});
         out.push_back(s);
     }
     return out;
 }
+
+std::vector<Surface> padSurfaces(CardCanvas& canvas) { return padSurfacesFor(canvas, 8); }
+std::vector<Surface> shortPadSurfaces(CardCanvas& canvas) { return padSurfacesFor(canvas, 20); }
 
 // A Pluck whose card has String, Pick (long title) and Tune tabs, a cable on a knob of each of the first two, and the
 // Tune tab shown, so both park on their tab buttons.
@@ -473,8 +478,14 @@ void expectClear(const Surface& s) {
     SCOPED_TRACE(s.what.toStdString());
     const float radius = kDot * 0.5f;
     const auto dot = juce::Rectangle<float>(s.dot.x - radius, s.dot.y - radius, kDot, kDot);
-    EXPECT_NEAR(dot.getX() - s.outer.getX(), synth::ui::kParkedEdgeMargin, 0.5f)
-        << "the dot stands 10 px in from the outer edge";
+    if (s.onRight) {
+        EXPECT_NEAR(s.outer.getRight() - dot.getRight(), synth::ui::kParkedEdgeMargin, 0.5f)
+            << "a pad's dot stands 10 px in from the tile's right edge";
+        EXPECT_NEAR(s.dot.y, s.outer.getCentreY(), 0.5f) << "and on the tile's vertical middle";
+    } else {
+        EXPECT_NEAR(dot.getX() - s.outer.getX(), synth::ui::kParkedEdgeMargin, 0.5f)
+            << "a tab's dot stands 10 px in from the outer left edge";
+    }
     EXPECT_TRUE(s.outer.reduced(1.0f).contains(dot)) << "the whole dot lies inside the border";
     for (const auto& [name, rect] : s.content) {
         SCOPED_TRACE(name.toStdString());
@@ -490,7 +501,7 @@ TEST(ParkedDotClearance, EveryDottedSurfaceKeepsItsMarginAndClearsItsLabelInEver
         SCOPED_TRACE(theme.name.toStdString());
         synth::theme::AppLookAndFeel lookAndFeel;
         lookAndFeel.applyTheme(theme);
-        for (auto build : {&padSurfaces, &tabSurfaces}) {
+        for (auto build : {&padSurfaces, &shortPadSurfaces, &tabSurfaces}) {
             CardCanvas canvas;
             canvas.editor.setLookAndFeel(&lookAndFeel);
             const auto surfaces = build(canvas);
@@ -499,6 +510,22 @@ TEST(ParkedDotClearance, EveryDottedSurfaceKeepsItsMarginAndClearsItsLabelInEver
                 expectClear(surface);
             canvas.editor.setLookAndFeel(nullptr);
         }
+    }
+}
+
+// Regression test for FRO2596: the pad's dot moved to the tile's right edge, middle, so it must not reach the tile's
+// top band: the colour dot at the left or the kind mark at the right, on a tall tile or a short one.
+TEST(ParkedDotClearance, PadDotKeepsOffTheColourDotAndKindMarkOnTallAndShortTiles) {
+    for (const int height : {DrumPadGrid::kTallPad, DrumPadGrid::kShortPad}) {
+        SCOPED_TRACE(height);
+        const juce::Rectangle<int> tile(0, 0, 90, height);
+        const auto dot = DrumPadGrid::parkedDotBounds(tile);
+        EXPECT_NEAR(dot.getCentreY(), (float)tile.getCentreY(), 0.5f);
+        EXPECT_NEAR((float)tile.getRight() - dot.getRight(), synth::ui::kParkedEdgeMargin, 0.01f);
+        EXPECT_FALSE(dot.intersects(DrumPadGrid::colourDotBounds(tile))) << "off the colour dot";
+        EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, false))) << "off the file's wave mark";
+        EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, true))) << "off the instrument's box mark";
+        EXPECT_FALSE(dot.expanded(1.0f).intersects(DrumPadGrid::nameBounds(tile).toFloat())) << "off the name";
     }
 }
 
