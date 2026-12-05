@@ -3,6 +3,7 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
 #include "Modules/SamplerModule.h"
 #include "UI/DrumMachine/DrumLanes.h"
+#include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -175,7 +176,7 @@ juce::String DrumPadGrid::padTooltip(int index) const {
 }
 
 juce::String DrumPadGrid::getTooltip() {
-    const int under = padAt(getMouseXYRelative());
+    const int under = padAt(synth::ui::AppTooltipWindow::pointerIn(*this).roundToInt());
     return under >= 0 ? padTooltip(under) : "Drum pads: click a pad to play it, Shift+click to pick it without sound";
 }
 

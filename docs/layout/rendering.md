@@ -335,6 +335,9 @@ card's box around it before, with the knob, its label and the canvas under it, w
 playing Load test project. The live layer runs on every paint that crosses the card (the cable
 tick), so a card with no ring returns at once and each ring outside the paint's clip is skipped.
 
+**A control the picture leaves out (a ringed knob or fader, `ModRingFades::heldKnobs`) is drawn by the live layer on
+every frame, ring or no ring**, or it disappears (`ModuleComponentTest.AKnobStaysDrawnOnEveryFrameOfItsRingFadingInAndOut`).
+
 **Anything the live layer draws stays out of the picture, and only a change that only the live layer draws may use
 `repaintLive`.** Guards: `RingRepaint.TheLiveRingLooksLikeTheRingPaintedWithTheCard` (same pixels as the card painted
 whole), `RingRepaint.ARingStepKeepsTheCardsPictureAndPaintsNoKnob`, `RingRepaint.TheCardsPictureLeavesTheRingOut`.

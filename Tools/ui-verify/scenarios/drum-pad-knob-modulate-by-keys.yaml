@@ -1,0 +1,52 @@
+# A Drum Kit pad knob with no modulation yet offers its menu: Return opens the panel (Esc changes nothing), Shift+F10
+# lists Modulate, and adding an LFO there gives the knob its dot.
+motion: true
+# The runner's undo/redo check clicks the toolbar, which closes the panel this scenario is checking.
+pop_check: {undo: false}
+record: true
+save_project: pad-knob-modulate
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-lfo.agsproj"}
+  - wait: {}
+  - click: {id: "card:Drum Kit > Level: Kick", instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > Level: Kick", hasFocus: true, within_ms: 2000}
+  - glide: {name: return-opens-panel, frames: 14, do: {key: {keys: return}}}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: return-opens-panel, before_s: 5}
+  - key: {keys: escape}
+  - expect: {id: modDotPopover, exists: false, within_ms: 2000}
+  - expect: {id: "card:Drum Kit > Level: Kick", hasFocus: true, within_ms: 2000}
+  - glide: {name: shift-f10-menu, frames: 14, do: {key: {keys: shift+f10}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: shift-f10-menu, before_s: 5}
+  - key: {keys: return, instant: "the keyboard focus frame around the canvas goes at once as focus moves from the menu into the panel"}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: return}     # Add source: the list unfolds
+  - wait: {settleMs: 500}
+  - type: {text: lfo}
+  - wait: {settleMs: 300}
+  - glide: {name: first-source-added, frames: 20, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Drum Kit", contains: {modDots: " modulation, 1 source"}, within_ms: 3000}
+  # Rest the synthetic pointer off the pad panel: otherwise the machine's real pointer position can leave the pads'
+  # tooltip over the knob.
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
+  - expect: {id: tooltipWindow, tipText: ""}
+  - mark: {check: 3, name: first-source-landed, before_s: 5}
+  - screenshot: {name: first-source-landed}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - glide: {name: right-click-menu, frames: 14, do: {click: {id: "card:Drum Kit > Level: Kick", button: right}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: right-click-menu, before_s: 5}
+  - key: {keys: escape}
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
+  - glide: {name: undo-first-source, frames: 20, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Drum Kit", modDots: "", within_ms: 3000}
+  - mark: {check: 3, name: undo-first-source, before_s: 5}

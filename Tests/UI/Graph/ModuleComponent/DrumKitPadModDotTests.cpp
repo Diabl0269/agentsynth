@@ -8,6 +8,7 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../CardBody/CardCanvas.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
+#include "../ModDot/SlotKnobPanel.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
@@ -247,4 +248,134 @@ TEST(DrumKitPadModDot, AParkedEndDrawsTheLandingDotAndAPressOnItPicksTheCableUp)
     EXPECT_TRUE(scene.canvas.editor.isCableDragFrom(scene.card()));
     EXPECT_EQ(grid.picked(), 1) << "no pad was picked by the press";
     scene.canvas.editor.cancelLiveDragGestures();
+}
+
+namespace {
+
+// A kit with no pad cable and one LFO beside it.
+struct BareKit {
+    CardCanvas canvas;
+    NodeID kitId = canvas.add(std::make_unique<DrumKitModule>(), 700, 0);
+    NodeID lfoId = canvas.add(synth::AIStateMapper::createModule("LFO"), 0, 0);
+    BareKit() {
+        canvas.editor.updateComponents();
+        canvas.editor.timerCallback();
+    }
+    DrumKitModule& kit() { return *dynamic_cast<DrumKitModule*>(canvas.processor(kitId)); }
+    ModuleComponent& card() { return *canvas.card(kitId); }
+    juce::Slider& levelKnob() {
+        return dynamic_cast<DrumKitChrome*>(card().getInstrumentChrome())->getPads().controls().knob(PadParam::Level);
+    }
+};
+
+} // namespace
+
+TEST(DrumKitPadModDot, ReturnOnAnUnmodulatedPadKnobOpensItsMenuAndEscLeavesNoSlotAndNoUndoStep) {
+    BareKit f;
+    slot_knob_test::Panel panel(f.canvas);
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+
+    EXPECT_TRUE(f.card().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    ASSERT_NE(panel.get(), nullptr);
+    EXPECT_EQ(f.kit().modChannelForParam("pad1Level"), -1) << "opening claims nothing";
+    EXPECT_TRUE(panel.get()->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    panel.held.reset();
+
+    EXPECT_EQ(f.kit().modChannelForParam("pad1Level"), -1);
+    EXPECT_FALSE(f.canvas.undo.canUndo());
+}
+
+TEST(DrumKitPadModDot, ShiftF10AndRightClickOnAnUnmodulatedPadKnobListModulate) {
+    BareKit f;
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+    EXPECT_TRUE(slot_knob_test::shiftF10FirstItem(f.canvas, f.card()).startsWith("Modulate '"));
+    const auto menu = rightClickOnCard(f.card(), f.levelKnob());
+    juce::PopupMenu::MenuItemIterator it(menu);
+    ASSERT_TRUE(it.next());
+    EXPECT_TRUE(it.getItem().text.startsWith("Modulate '"));
+}
+
+TEST(DrumKitPadModDot, AFirstSourceFromTheMenuClaimsTheSlotAndUndoFreesIt) {
+    BareKit f;
+    slot_knob_test::Panel panel(f.canvas);
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+    ASSERT_TRUE(f.card().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+
+    panel.addSource(f.lfoId);
+
+    const int channel = f.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, channel));
+    EXPECT_EQ(panel.get()->destChannel(), channel);
+
+    f.canvas.undo.undo();
+    panel.get()->syncFromGraph();
+    EXPECT_EQ(f.kit().modChannelForParam("pad1Level"), -1);
+    EXPECT_TRUE(f.canvas.engine.getModulationRoutings().empty());
+    EXPECT_EQ(panel.get()->destChannel(), -1) << "the open panel forgets the freed channel";
+
+    f.canvas.undo.redo();
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, f.kit().modChannelForParam("pad1Level")));
+}
+
+TEST(DrumKitPadModDot, ANewModuleAsTheFirstSourceKeepsTheClaimedSlot) {
+    BareKit f;
+    slot_knob_test::Panel panel(f.canvas);
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+    ASSERT_TRUE(f.card().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+
+    panel.get()->pickNewModule("LFO", 0);
+
+    const int channel = f.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, channel));
+}
+
+TEST(DrumKitPadModDot, AnLfoModulatorAddedToABarePadKnobKeepsItsSlot) {
+    BareKit f;
+    ASSERT_NE(f.canvas.editor.addLfoModulator(f.kitId, "pad1Level").uid, 0u);
+    const int channel = f.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, channel));
+}
+
+TEST(DrumKitPadModDot, ADotsPanelClaimsAgainAfterItsLastSourceIsRemoved) {
+    PadDotScene scene;
+    slot_knob_test::Panel panel(scene.canvas);
+    const auto spare = scene.canvas.add(synth::AIStateMapper::createModule("LFO"), 0, 900);
+    scene.refresh();
+    auto* dot = scene.card().getModDotButton(scene.channel[0]);
+    ASSERT_NE(dot, nullptr);
+    scene.canvas.editor.getModDot().openPopover(scene.kitId, scene.channel[0], *dot);
+    ASSERT_NE(panel.get(), nullptr);
+
+    scene.canvas.editor.getModDot().removeSource(scene.kitId, scene.channel[0], scene.atten[0]);
+    panel.get()->syncFromGraph();
+    EXPECT_EQ(scene.kit().modChannelForParam("pad1Level"), -1);
+    EXPECT_EQ(panel.get()->destChannel(), -1);
+
+    panel.addSource(spare);
+    const int channel = scene.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(scene.canvas, scene.kitId, channel));
+}
+
+// Regression test for FRO2571: the ring on a slot knob vanished at once when its last source went and freed the slot.
+TEST(DrumKitPadModDot, ThePadKnobsRingFadesOutOnUndoAndBackInOnRedo) {
+    BareKit f;
+    slot_knob_test::expectRingFadesOut(
+        f.canvas, f.kitId, f.lfoId, f.levelKnob(), [&f] { f.canvas.undo.undo(); }, /*redo*/ true);
+}
+
+TEST(DrumKitPadModDot, ThePadKnobsRingFadesOutWhenItsLastSourceIsRemoved) {
+    BareKit f;
+    slot_knob_test::expectRingFadesOut(
+        f.canvas, f.kitId, f.lfoId, f.levelKnob(),
+        [&f] {
+            const int channel = f.kit().modChannelForParam("pad1Level");
+            const auto sources = synth::ui::knobModSources(f.canvas.editor, f.kitId, channel);
+            ASSERT_EQ(sources.size(), 1u);
+            f.canvas.editor.getModDot().removeSource(f.kitId, channel, sources[0].attenuverterId);
+        },
+        /*redo*/ false);
 }
