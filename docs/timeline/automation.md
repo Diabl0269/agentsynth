@@ -580,8 +580,8 @@ contrast ratio, keeping its hue. A point being dragged is accent, one the eraser
 every point has a 1 px outline in the lane background so it stays distinct where it sits on the line. Where
 points crowd (a neighbour on either side closer than two handle widths along the time axis, as in a shape stamped at a
 fine grid) their handles are not drawn, so a dense run reads as its curve; the handle under the pointer and
-the one being dragged, scrubbed or erased are always drawn, every point is still hit-tested, and zooming in
-brings the handles back (`AutomationLanes/AutomationHandleDensity.h`). Under
+the one being dragged, scrubbed or erased are always drawn, every point is still hit-tested (overlaps:
+[touched last is on top](../layout/visualizers.md#curveeditorcomponent)), and zooming in brings the handles back (`AutomationLanes/AutomationHandleDensity.h`). Under
 the Draw tool the lane shows the pen cursor ([edit-tools](edit-tools.md#tool-cursors)).
 
 X is the SAME shared `TimelineViewState` the clip lanes use, so it lines up with the playhead

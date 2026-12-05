@@ -165,7 +165,9 @@ public:
     /** The screen area a menu or the colour picker of dot `index` points at: the dot with its selected ring and a small
      *  gap, so the arrow lands beside the dot and never on it. */
     juce::Rectangle<int> dotAnchorArea(int index) const;
-    /** The dot a press at `point` (this component's coordinates) would take, or -1 for none. */
+    /** The dot indices bottom to top, as painted: the dot touched last (press, drag, key, selection) is last. */
+    std::vector<int> getStackOrder() const;
+    /** The dot a press at `point` (this component's coordinates) would take, or -1: the topmost one drawn there. */
     int dotAt(juce::Point<float> point) const;
     juce::Point<float> getCursorCentre() const;
     /** The slider strip of `axis` (this component's coordinates); empty for Axis::None. */
@@ -222,8 +224,8 @@ public:
     float getDragReadoutAlpha() const noexcept;
     /** True from the press (or key step) until the readout starts to fade out. */
     bool isDragReadoutShown() const noexcept { return readoutShown_; }
-    /** Test mode reports `dragReadout` (its text, empty when none) and `dragReadoutAlpha` on a hidden child (id
-     *  `morphMapState`), so this header does not pull the state-source header into every file that includes it. */
+    /** Test mode reports `dragReadout` (its text, empty when none), `dragReadoutAlpha`, `dragReadoutOverMap` and
+     *  `topDot` on a hidden child (id `morphMapState`), so this header does not pull in the state-source header. */
     void addReadoutStateProbe();
     /** Where the readout box is (this component's coordinates); empty before it has first shown. */
     juce::Rectangle<float> getDragReadoutBounds() const;
@@ -339,6 +341,9 @@ private:
     bool showLabels_ = false;
     bool editItemShown_ = true;
     int selected_ = -1;
+    std::vector<juce::String> raised_; ///< names of the touched dots, bottom to top
+    void raise(int index);
+    void keepStack(const std::vector<Dot>& before);
     bool menuFromKeyboard_ = false;
     bool cursorSelected_ = false;
     void setCursorSelected(bool on);

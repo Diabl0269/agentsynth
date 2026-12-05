@@ -81,9 +81,10 @@ public:
     juce::Point<float> playheadPosition(const CurvePlayhead& playhead) const;
 
     /** Nearest node within `kHitRadiusPx`, else nearest bend handle within radius, else None.
-     *  Nodes take priority over handles. On an exact pixel tie, the earlier index wins. A node
+     *  Nodes take priority over handles. `order` is the nodes bottom to top (empty: index order): the topmost dot
+     *  drawn over the point wins, and a distance tie goes to the higher one. A node
      *  with neither axis movable (fully pinned) is never hit. */
-    CurveHitResult hitTest(juce::Point<float> point) const;
+    CurveHitResult hitTest(juce::Point<float> point, std::vector<int> order = {}) const;
 
     /** A "nice" (1/2/5 x 10^n) time-axis tick step targeting ~60-100px spacing, as tick times
      *  from 0 to the visible range. */

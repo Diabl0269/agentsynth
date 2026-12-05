@@ -10,17 +10,13 @@
 
 namespace synth::ui {
 
-namespace {
-constexpr float kDotRadius = 6.0f;
-} // namespace
-
 void MorphMap::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
     morphplot::paintPlot(g, bounds, getPlotArea(), colors);
 
     g.setFont(juce::Font(10.0f));
-    for (int i = 0; i < (int)dots_.size(); ++i) {
+    for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
         const auto colour = getDrawnDotColour(i);
         const float scale = getDotScale(i);
