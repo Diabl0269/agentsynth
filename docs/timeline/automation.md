@@ -726,7 +726,7 @@ wrapping after Square.
 
 **The box stamp.** With a periodic shape, a drag on a lane draws a box: its x edges are the press and the
 pointer, both snapped; its y edges are the swing (low and high value). The shape previews inside a dashed box
-with a chip such as "8 cycles · 2 bars". With snap on, one cycle is one snap step (`divisionBeats`): the grid sets
+with a chip such as "8 cycles · 2 bars" beside the pointer ([animation.md](../layout/animation.md#tooltips)). With snap on, one cycle is one snap step (`divisionBeats`): the grid sets
 the cycles. With snap off the count is yours (`AutomationLaneShapeGesture::countApplies`): a cycle is one beat until
 you change it. **Option** held during the drag freezes the box and turns up and down into the count in the same
 width (up: more, down: fewer, 12 px a cycle, `CycleCountStepper`, the same stepper as the shape windows' pen, so the
