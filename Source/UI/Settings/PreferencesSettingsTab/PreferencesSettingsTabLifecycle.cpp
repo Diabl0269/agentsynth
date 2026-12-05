@@ -102,15 +102,7 @@ PreferencesSettingsTab::PreferencesSettingsTab(juce::ApplicationProperties& prop
     searchField->setTitle("Filter preferences");
     searchField->setSearchTooltip("Filters the rows below by name or description as you type.");
     searchField->onTextChange = [this] { applySearchFilter(searchField->getText()); };
-    searchField->onEscapeKey = [this] {
-        if (searchField->getText().isNotEmpty()) {
-            // dontSendNotification + a direct applySearchFilter() call, mirroring
-            // ModuleLibraryComponent::setSearchText: deterministic regardless of whether
-            // juce::TextEditor's own change notification happens to fire synchronously.
-            searchField->setText({}, juce::dontSendNotification);
-            applySearchFilter({});
-        }
-    };
+    setupTextFieldEscapes();
     // The preference groups live inside a scroll view's content host, exactly as the Keyboard
     // Shortcuts tab keeps its rows: the title and the search field stay pinned above the scroll
     // region, but the groups scroll when they outgrow the window instead of getting clipped.
@@ -500,6 +492,23 @@ void PreferencesSettingsTab::setGraphEditor(GraphEditor* ge) {
     graphEditor->getMacroController().setPackMacrosOnCollapse(packMacrosOnCollapseToggle.getToggleState());
     graphEditor->getMacroController().setTidyCanvasOnPack(tidyCanvasOnPackToggle.getToggleState());
     graphEditor->setAutoCreateChannelOnConnectEnabled(mixerAutoCreateChannelOnConnectToggle.getToggleState());
+}
+
+// A juce::TextEditor swallows Escape, which would leave the window open with the keys in one of these.
+void PreferencesSettingsTab::setupTextFieldEscapes() {
+    searchField->onEscapeKey = [this] {
+        if (searchField->getText().isNotEmpty()) {
+            // dontSendNotification + a direct applySearchFilter() call, mirroring
+            // ModuleLibraryComponent::setSearchText: deterministic regardless of whether
+            // juce::TextEditor's own change notification happens to fire synchronously.
+            searchField->setText({}, juce::dontSendNotification);
+            applySearchFilter({});
+        } else {
+            synth::ui::forwardEscapeToParents(*searchField); // nothing to clear: the window closes
+        }
+    };
+    for (auto* editor : {&followPointEditor, &autosaveIntervalEditor, &autosaveBackupCountEditor})
+        synth::ui::bubbleEscapeToParents(*editor);
 }
 
 synth::ui::SearchPillField& PreferencesSettingsTab::getSearchFieldForTest() { return *searchField; }

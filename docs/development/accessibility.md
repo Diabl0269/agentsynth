@@ -250,7 +250,7 @@ and pinned by `Tests/UI/Accessibility/DialogKeyboardTests.cpp`:
   so an open menu, a text field and a rename editor take Escape first and the window stays. A control inside a
   dialog must therefore return false for Escape and Cmd+W, never use them to refocus; never open a dialog with
   `launchAsync()` directly. Pinned by `Tests/UI/Layout/ModalCloseKeysTests.cpp`, which delivers both keys from every
-  focusable control of the shape editor, sampler map and EQ windows.
+  focusable control of the shape editor, sampler map and EQ windows, and Escape from every empty text field of the Settings AI, Keyboard Shortcuts, Preferences, Appearance and Feedback tabs.
 - **A dialog opens with keyboard focus inside it.** A native window opening is not enough: the first Tab would go
   to the main window's old control until a click. `PopupMotion::launchDialog` and `launchNonModalDialog` therefore
   move focus, once the window is shown, to the content's first focusable child (else the content, else the window),

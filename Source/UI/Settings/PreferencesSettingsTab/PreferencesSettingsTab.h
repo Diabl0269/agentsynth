@@ -360,6 +360,7 @@ public:
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster* source) override;
+    void setupTextFieldEscapes();
     // The layout helpers' shared closures: layoutContent's own filter / visibility / divider steps.
     using GroupMatchFn = std::function<bool(std::initializer_list<juce::Component*>)>;
     using SetVisibleFn = std::function<void(std::initializer_list<juce::Component*>, bool)>;
