@@ -34,6 +34,8 @@ constexpr int kDenseStepPx = 3;
 constexpr float kPlayheadLineWidth = TimelinePlayheadOverlay::kLineWidth;
 constexpr int kPlayheadStripHalfWidth = TimelinePlayheadOverlay::kStripHalfWidth;
 constexpr double kMaxLineXMagnitude = 1.0e6;
+constexpr const char* kStepsCaption = "Steps per bar";
+constexpr const char* kShortStepsCaption = "Steps"; // the dropdown's title and tooltip still say it in full
 
 // The font the toolbar captions are drawn in; their rects are measured with it so no caption touches its field at any
 // type size.
@@ -63,6 +65,10 @@ int groupGap(const synth::theme::Theme& theme, Fits groupsFit) {
 static_assert(DrumMachineComponent::kToolbarHeight == 20, "the toolbar matches the piano roll's header height");
 
 //==============================================================================
+const char* DrumMachineComponent::stepsCaption() const {
+    return shortStepsCaption_ ? kShortStepsCaption : kStepsCaption;
+}
+
 int DrumMachineComponent::swingFieldWidth() const { return swingField_.getIdealWidth(kSwingFieldHeight); }
 
 int DrumMachineComponent::humaniseFieldWidth() const { return humaniseField_.getIdealWidth(kSwingFieldHeight); }
@@ -70,10 +76,18 @@ int DrumMachineComponent::humaniseFieldWidth() const { return humaniseField_.get
 void DrumMachineComponent::layoutToolbar() {
     auto header = getLocalBounds().removeFromTop(kToolbarHeight).reduced(kToolbarPad, 1);
     const auto& theme = synth::theme::themeOf(*this);
-    const int stepsCaptionW = captionWidth(theme, "Steps per bar");
+    const int fullStepsCaptionW = captionWidth(theme, kStepsCaption);
     const int swingCaptionW = captionWidth(theme, "Swing");
     const int humaniseCaptionW = captionWidth(theme, "Humanise");
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
+    // A header without room for every group at its full gap shortens the first caption before anything else gives
+    // way. The caption font is the platform's own where no theme face resolves, so its width differs by system.
+    const int fullHeader = header.getWidth() - kClipsBackSlotWidth - kSwitchWidth - kPlayClipSlotWidth -
+                           kDrumHearNotesWidth - showAllWidth - 5 * kToolbarPad;
+    shortStepsCaption_ = fullHeader < fullStepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() +
+                                          humaniseCaptionW + humaniseFieldWidth() + 4 * theme.metrics.spacingUnit +
+                                          kToolbarPad + kLastButtonMinWidth;
+    const int stepsCaptionW = shortStepsCaption_ ? captionWidth(theme, kShortStepsCaption) : fullStepsCaptionW;
     // What the three groups and the Ideas button need with a given gap; the name's share (which gives way first)
     // and the four buttons' pads come off the header before them.
     // A header too narrow for every group with the whole Clips chip keeps the chip's triangle alone; one still too
@@ -150,7 +164,7 @@ void DrumMachineComponent::layoutToolbar() {
 std::vector<DrumMachineComponent::HeaderCaptionForTest> DrumMachineComponent::headerCaptionsForTest() const {
     const auto& theme = synth::theme::themeOf(*this);
     std::vector<HeaderCaptionForTest> out;
-    for (const auto& [text, rect] : {std::pair<const char*, juce::Rectangle<int>>{"Steps per bar", stepsCaptionBounds_},
+    for (const auto& [text, rect] : {std::pair<const char*, juce::Rectangle<int>>{stepsCaption(), stepsCaptionBounds_},
                                      {"Swing", swingCaptionBounds_},
                                      {"Humanise", humaniseCaptionBounds_}}) {
         HeaderCaptionForTest c{text, rect};
@@ -180,7 +194,7 @@ void DrumMachineComponent::paintToolbar(juce::Graphics& g) {
     g.setFont(captionFont(theme));
     g.setColour(theme.colors.textMuted);
     // Right-justified inside the rect minus the gap, so the text ends one caption gap short of its control.
-    g.drawText("Steps per bar", stepsCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
+    g.drawText(stepsCaption(), stepsCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
                juce::Justification::centredRight, true);
     g.drawText("Swing", swingCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
                juce::Justification::centredRight, true);

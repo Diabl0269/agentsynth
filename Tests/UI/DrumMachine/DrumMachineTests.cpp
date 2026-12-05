@@ -800,6 +800,30 @@ TEST(DrumMachineHeaderTest, ASwitchToAnyOtherThemeLaysTheCaptionsOutAgain) {
     }
 }
 
+// Platform-font guard: the captions use the system's own monospaced face where no theme face resolves, and some are a
+// fifth wider (Windows). With larger type standing in for them, an 800 px header still keeps every field and the Ideas
+// button: the first caption shortens to "Steps" to make the room, and keeps its full wording in a wide header.
+TEST(DrumMachineHeaderTest, WiderFontsShortenTheStepsCaptionBeforeAnyFieldIsLost) {
+    juce::MessageManager::getInstance();
+    for (auto theme : synth::theme::builtInThemes()) {
+        theme.type.value *= 1.1f;
+        synth::theme::AppLookAndFeel laf;
+        laf.applyTheme(theme);
+        DrumFixture f;
+        f.grid.setLookAndFeel(&laf);
+        f.grid.setSize(800, 320);
+        const auto what = theme.name.toStdString();
+        EXPECT_GE(f.grid.getSwingField().getWidth(), 18) << what;
+        EXPECT_GE(f.grid.getHumaniseField().getWidth(), 18) << what;
+        EXPECT_GE(f.grid.getIdeasButton().getWidth(), 18) << what;
+        EXPECT_LE(f.grid.getIdeasButton().getRight(), 800) << what;
+        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps") << what;
+        f.grid.setSize(1400, 320);
+        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps per bar") << what;
+        f.grid.setLookAndFeel(nullptr);
+    }
+}
+
 // Layout-overlap guard for a header too narrow for its full spacing (a wide font, as on Windows, or a small window):
 // the group gaps give way before any field is dropped. Every gap between groups is 12, the caption gap or the 4 px
 // pad; and a toolbar that has had to drop Humanise or the Ideas button while Swing still shows has already

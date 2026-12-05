@@ -460,6 +460,7 @@ private:
     void paintPlayhead(juce::Graphics& g);
     void paintLaneCaption(juce::Graphics& g);
     void layoutToolbar();
+    const char* stepsCaption() const; ///< the words drawn before the Steps per bar dropdown
     int swingFieldWidth() const;
 
     // DrumMachineGroove.cpp
@@ -634,6 +635,7 @@ private:
     DrumRowLabels labels_;
     juce::Rectangle<int> nameBounds_, stepsCaptionBounds_, swingCaptionBounds_, forBounds_;
     juce::Rectangle<int> humaniseCaptionBounds_;
+    bool shortStepsCaption_ = false; ///< the header is too narrow to say "Steps per bar"
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumMachineComponent)
 };
