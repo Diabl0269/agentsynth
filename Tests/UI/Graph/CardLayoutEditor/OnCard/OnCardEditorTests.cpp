@@ -632,8 +632,9 @@ TEST(CardBodyOverlap, EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther
                     continue; // a card with no Edit Layout item (a hosted plugin has its picker instead)
                 editor->runQueuedSyncForTest();
                 checkEditor(theme.name + " / " + type + " / " + variant.name, *card, *editor, counts);
-                if (checkEditBarClearOfTitle(theme.name + " / " + type + " / " + variant.name, *card, *editor))
-                    ++counts.barTitles;
+                EXPECT_TRUE(checkEditBarClearOfTitle(theme.name + " / " + type + " / " + variant.name, *card, *editor))
+                    << theme.name << " / " << type << ": no title ink found, so nothing was checked";
+                ++counts.barTitles;
                 if (variant.name == "default") {
                     // A long custom title (user text, at the longest the card keeps) on the same card.
                     rig.canvas.editor.setModuleDisplayName(id, "A rather long custom card title");

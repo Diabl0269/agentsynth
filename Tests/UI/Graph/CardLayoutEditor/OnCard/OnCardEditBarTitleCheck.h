@@ -37,7 +37,8 @@ inline juce::Rectangle<float> cardTitleInk(ModuleComponent& card, float scale) {
 }
 
 /** Fails when the tab is not joined to the card's top edge, or when the bar's bounds above that edge, or any pixel the
- *  tab draws, lie within kCaptionClear of the card title's ink, at 1x and 2x. Returns whether the title had ink. */
+ *  tab draws, lie within kCaptionClear of the card title's ink, at 1x and 2x. Returns whether the title had ink at both
+ * scales. */
 inline bool checkEditBarClearOfTitle(const juce::String& context, ModuleComponent& card,
                                      synth::ui::CardLayoutOnCardEditor& editor) {
     using synth::ui::CardLayoutEditBar;
@@ -51,12 +52,12 @@ inline bool checkEditBarClearOfTitle(const juce::String& context, ModuleComponen
     EXPECT_GE(bar.getX(), cardInEditor.x) << context;
     EXPECT_LE(bar.getRight(), cardInEditor.x + card.getWidth()) << context;
     EXPECT_LE(std::abs(bar.getCentreX() - (cardInEditor.x + card.getWidth() / 2)), 1) << context << ": centred";
-    bool checked = false;
+    int checked = 0;
     for (const float scale : {1.0f, 2.0f}) {
         const auto ink = cardTitleInk(card, scale);
         if (ink.isEmpty())
             continue;
-        checked = true;
+        ++checked;
         const auto inkInEditor = ink.translated((float)cardInEditor.x, (float)cardInEditor.y);
         const auto zone = inkInEditor.expanded(clear);
         EXPECT_FALSE(bar.toFloat().intersects(zone))
@@ -80,7 +81,7 @@ inline bool checkEditBarClearOfTitle(const juce::String& context, ModuleComponen
                                       << (hit ? hit->toString() : juce::String()) << " lies within " << clear
                                       << " px of the card title ink " << inkInEditor.toString();
     }
-    return checked;
+    return checked == 2;
 }
 
 } // namespace oncard_test

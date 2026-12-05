@@ -27,7 +27,7 @@ steps:
   - slow_motion: {factor: 2}
   - glide: {name: tab-slides-out-strip, frames: 40, do: {click: {id: "Done"}}}
   - wait: {settleMs: 800}
-  - hover: {id: window, x: 1300, y: 600}
+  - hover: {id: window, x: 700, y: 888}   # the status bar: no tooltip over the card's top edge
   - wait: {settleMs: 600}
   - mark: {check: 1, name: tab-slides-out, before_s: 5}
   - slow_motion: {factor: 1}
