@@ -470,13 +470,15 @@ juce::Rectangle<float> DrumPadGrid::parkedDotBounds(juce::Rectangle<int> tile) {
         .withCentre({(float)tile.getRight() - kParkedEdgeMargin - kParkedDotDiameter * 0.5f, (float)tile.getCentreY()});
 }
 
-// The name's box, trimmed on the right where the parked dot (and a pixel around it) stands beside it, so the name never
-// runs under the dot. The grid does not know which pads have a dot, so the trim applies to every pad whose box the
-// dot's height reaches.
+// The name's box, trimmed on the right where the parked dot stands beside the name's letters (a pixel kept clear), so
+// the name never runs under the dot. The 12 px name sits centred in its 14 px box, so the letters leave the box's top
+// and bottom pixel clear: on a tall tile the dot passes above them and the name keeps its full width; on a short tile
+// (more than 16 pads) it is level with them. The grid does not know which pads have a dot, so every short tile trims.
 juce::Rectangle<int> DrumPadGrid::nameBounds(juce::Rectangle<int> tile) {
     auto box = tile.reduced(kInset, 0).removeFromBottom(kNameBottomInset + 14).removeFromTop(14);
     const auto dot = parkedDotBounds(tile).expanded(1.0f);
-    if (dot.getBottom() > (float)box.getY() && dot.getY() < (float)box.getBottom())
+    const auto letters = box.toFloat().reduced(0.0f, 1.0f);
+    if (dot.getBottom() > letters.getY() && dot.getY() < letters.getBottom())
         box.setRight(juce::jmin(box.getRight(), (int)std::floor(dot.getX())));
     return box;
 }

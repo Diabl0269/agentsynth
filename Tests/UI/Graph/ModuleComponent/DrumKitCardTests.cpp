@@ -425,7 +425,9 @@ std::vector<Surface> padSurfacesFor(CardCanvas& canvas, int padCount) {
         const auto tile = card->getLocalArea(&grid, grid.padBounds(0)).toFloat() + card->getPosition().toFloat();
         const auto local = tile.toNearestInt().withZeroOrigin();
         Surface s{padCount > DrumPadGrid::kTallPadLimit ? "short pad tile" : "pad tile", tile, cable.p2, {}, true};
-        s.content.push_back({"pad name", (DrumPadGrid::nameBounds(local).toFloat() + tile.getPosition())});
+        // The name's letters: 12 px centred in the 14 px name box, clear of its top and bottom pixel.
+        s.content.push_back(
+            {"pad name", (DrumPadGrid::nameBounds(local).toFloat().reduced(0.0f, 1.0f) + tile.getPosition())});
         s.content.push_back({"tile colour dot", DrumPadGrid::colourDotBounds(local) + tile.getPosition()});
         out.push_back(s);
     }
@@ -525,7 +527,11 @@ TEST(ParkedDotClearance, PadDotKeepsOffTheColourDotAndKindMarkOnTallAndShortTile
         EXPECT_FALSE(dot.intersects(DrumPadGrid::colourDotBounds(tile))) << "off the colour dot";
         EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, false))) << "off the file's wave mark";
         EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, true))) << "off the instrument's box mark";
-        EXPECT_FALSE(dot.expanded(1.0f).intersects(DrumPadGrid::nameBounds(tile).toFloat())) << "off the name";
+        EXPECT_FALSE(dot.expanded(1.0f).intersects(DrumPadGrid::nameBounds(tile).toFloat().reduced(0.0f, 1.0f)))
+            << "off the name's letters";
+        if (height == DrumPadGrid::kTallPad)
+            EXPECT_GT((float)DrumPadGrid::nameBounds(tile).getRight(), dot.getRight())
+                << "a tall tile keeps the name's full width: the dot passes above its letters";
     }
 }
 
