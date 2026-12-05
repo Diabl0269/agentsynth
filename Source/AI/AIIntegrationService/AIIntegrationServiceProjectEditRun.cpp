@@ -9,6 +9,7 @@
 
 #include "AI/PatchEval.h"
 #include "AI/ProjectGenerate/ParamNameRepair.h"
+#include "AI/ProjectGenerate/SongBarRepair.h"
 #include "AI/ProjectGenerate/SongLayout.h"
 #include "AI/SoundShapeChecks.h"
 #include "Modules/DrumKit/DrumKitModule.h"
@@ -312,7 +313,9 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
     // A local model may answer with the production prompt's "song" layout (the hosted server expands it before
     // the app sees it, so a hosted answer never carries one): expand it into ordinary timelineOps first.
     juce::StringArray songNotes;
-    const juce::var expanded = projectgenerate::expandSong(rawRoot, &songNotes);
+    // First the small-model habit of a pattern that goes quiet part way: its written bars repeat.
+    const juce::var expanded =
+        projectgenerate::expandSong(projectgenerate::repairSongBars(rawRoot, songNotes), &songNotes);
     // A small local model writes real parameters under invented names ("filterType_id"): read them as the real ones.
     juce::var named = expanded;
     projectgenerate::repairInventedParamNames(named, songNotes);
