@@ -61,7 +61,8 @@ change invalidates it with the look-and-feel change and nothing repaints at idle
 changed" seam that drops the memo and repaints (`content.repaint()`). **Any new repaint of the
 canvas content must go through `repaintCanvas()`, never `content.repaint()` directly.** The exceptions are animation
 frames that change no cable or move cables themselves: the card glide's `Hooks::repaintArea` (it moves the cables of
-gliding cards inside the memo, see below) and the cable retract, which repaint only their own area with
+gliding cards inside the memo, see below), the cable retract and a cable's curve chip while its curve morphs
+(`cable_curve_chips::repaintMorphing`, [glyph-morph](glyph-morph.md)), which repaint only their own area with
 `content.repaint(area)` and keep the memo. The tick's frame that only moves the flow dots goes through
 `CanvasStaticLayer::repaintOver` instead (next section but one), so it keeps the static layer's picture too.
 

@@ -15,6 +15,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/ModCurve/ModCurveWindow.cpp
     Source/UI/ModuleViews/ModCurve/ModCurveChip.h
     Source/UI/ModuleViews/ModCurve/ModCurveChip.cpp
+    Source/UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h
+    Source/UI/ModuleViews/ModCurve/ModCurveGlyphMorph.cpp
     Source/UI/ModuleViews/ModCurve/ModCurvePopover.h
     Source/UI/ModuleViews/ModCurve/ModCurvePopover.cpp
     Source/UI/ModuleViews/ModCurve/ModCurvePresetStore.h
