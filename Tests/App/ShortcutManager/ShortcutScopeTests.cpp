@@ -37,6 +37,13 @@ bool sameChord(const juce::KeyPress& a, const juce::KeyPress& b) {
     return a.isValid() && b.isValid() && ShortcutManager::keyPressMatches(a, b);
 }
 
+// Mac defaults tell Cmd from Ctrl; on a Windows/Linux host JUCE's commandModifier IS ctrlModifier, so the Mac table
+// collapses (Cmd+F and Ctrl+F look like one chord) and a clash check on it is meaningless. The macOS shard runs it.
+bool platformCanBeChecked(ShortcutManager::DefaultsPlatform platform) {
+    return platform != ShortcutManager::DefaultsPlatform::Mac ||
+           juce::ModifierKeys::commandModifier != juce::ModifierKeys::ctrlModifier;
+}
+
 const char* platformName(ShortcutManager::DefaultsPlatform platform) {
     return platform == ShortcutManager::DefaultsPlatform::Mac ? "Mac" : "Windows/Linux";
 }
@@ -77,6 +84,8 @@ TEST(ShortcutScope, TheScopeTableTagsOnlyRealSurfaceActionsOnceEachWithAnOwnerOr
 
 TEST(ShortcutScope, NoGlobalActionSharesItsChordWithACommandOrAnotherGlobalOnEitherPlatform) {
     for (auto platform : {ShortcutManager::DefaultsPlatform::Mac, ShortcutManager::DefaultsPlatform::Other}) {
+        if (!platformCanBeChecked(platform))
+            continue;
         ShortcutManager manager;
         manager.setDefaultsPlatform(platform);
         const auto& ids = manager.getActionIds();
@@ -101,6 +110,8 @@ TEST(ShortcutScope, NoGlobalActionSharesItsChordWithACommandOrAnotherGlobalOnEit
 
 TEST(ShortcutScope, NoTwoCommandsShareAChordOnEitherPlatform) {
     for (auto platform : {ShortcutManager::DefaultsPlatform::Mac, ShortcutManager::DefaultsPlatform::Other}) {
+        if (!platformCanBeChecked(platform))
+            continue;
         ShortcutManager manager;
         manager.setDefaultsPlatform(platform);
         const auto& ids = manager.getActionIds();
