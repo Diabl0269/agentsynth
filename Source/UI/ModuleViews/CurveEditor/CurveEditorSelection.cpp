@@ -8,6 +8,7 @@
 
 #include "CurveEditorComponent.h"
 #include "UI/Layout/PointEditing/PointGroupMove.h"
+#include "UI/Layout/PointEditing/PointStack.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,11 @@ namespace synth::ui {
 bool CurveEditorComponent::isSelected(int index) const { return selection_.contains(index); }
 
 int CurveEditorComponent::cursorIndex() const noexcept { return selection_.cursor().value_or(-1); }
+
+std::vector<int> CurveEditorComponent::stackOrder() const {
+    const int top = cursorIndex() >= 0 ? cursorIndex() : topNode_;
+    return pointStackOrder(model_.getNumNodes(), [this, top](int i) { return i == top ? 2 : isSelected(i) ? 1 : 0; });
+}
 
 std::vector<int> CurveEditorComponent::movableIndices() const {
     std::vector<int> movable;
@@ -35,6 +41,8 @@ void CurveEditorComponent::setSelection(std::vector<int> indices, int cursor, in
 }
 
 void CurveEditorComponent::selectionChanged() {
+    if (cursorIndex() >= 0)
+        topNode_ = cursorIndex();
     repaint();
     refreshAccessibilityValue();
 }
@@ -44,7 +52,7 @@ void CurveEditorComponent::setSelectedIndex(int index) {
 }
 
 void CurveEditorComponent::remapSelectionForMove(int from, int to) {
-    selection_.rekey([from, to](int j) {
+    const auto moved = [from, to](int j) {
         if (j == from)
             return to;
         if (from < to && j > from && j <= to)
@@ -52,7 +60,10 @@ void CurveEditorComponent::remapSelectionForMove(int from, int to) {
         if (to < from && j >= to && j < from)
             return j + 1;
         return j;
-    });
+    };
+    selection_.rekey(moved);
+    if (topNode_ >= 0)
+        topNode_ = moved(topNode_);
 }
 
 // A delta of 0 steps back once a cursor exists (and lands on the first point without one), as callers walking the

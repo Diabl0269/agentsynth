@@ -187,7 +187,7 @@ TEST(CurveEditorGeometryTest, NearestNodeWinsRegardlessOfEncounterOrder) {
     EXPECT_EQ(result.index, kHoldEnd);
 }
 
-TEST(CurveEditorGeometryTest, ExactPixelTieGoesToTheEarlierIndex) {
+TEST(CurveEditorGeometryTest, ExactPixelTieGoesToTheOnePaintedOnTop) {
     // Degenerate zero-width bounds collapses every node to the same x; giving every interior
     // node the same level collapses them to the same y too, forcing a genuine pixel tie.
     CurveModel model(CurveMode::Free);
@@ -206,7 +206,8 @@ TEST(CurveEditorGeometryTest, ExactPixelTieGoesToTheEarlierIndex) {
 
     const auto result = geometry.hitTest(geometry.nodePosition(1));
     EXPECT_EQ(result.kind, CurveHitKind::Node);
-    EXPECT_EQ(result.index, 1);
+    EXPECT_EQ(result.index, 3) << "all three coincide: the last in index order is painted on top";
+    EXPECT_EQ(geometry.hitTest(geometry.nodePosition(1), {3, 2, 1}).index, 1) << "a given order decides";
 }
 
 TEST(CurveEditorGeometryTest, NodeBeatsBendHandleEvenWhenHandleIsExactlyUnderThePoint) {

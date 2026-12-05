@@ -471,8 +471,13 @@ Five display and interaction rules:
   leaves headroom to the right of the last node to drag it further out. This is what keeps a
   fixed-topology envelope's hold-end node separately grabbable from its attack-peak even when hold
   is 0 ms — the two are never pixel-coincident.
-- **Hit-testing picks the nearest node within `kHitRadiusPx` (10 px); on an exact pixel tie the
-  EARLIER node index wins.** Nodes take priority over bend handles, checked first and
+- **Overlapping nodes stack by what was touched last.** The selection's cursor point (press, drag, key,
+  box) is painted above everything and stays there after a deselect, then the other selected points, then
+  the rest in index order (`stackOrder`). A press takes the topmost dot drawn under the pointer, else the
+  nearest within `kHitRadiusPx` (10 px), a tie going to the higher one (`pickStacked`, `PointStack.h`).
+  The order is view state: not saved, no undo step. An automation lane follows the same rule (`handleStackOrder`,
+  `hitTestHandle`): the last point under its selection cursor on top and drawn even in a crowd, then selected, then
+  drawn, then crowded-out points, later beats above earlier. Nodes take priority over bend handles, checked first and
   unconditionally, so a handle is never returned while any node is in radius. A node with neither
   axis movable — a Fixed-topology origin, for example — is never hit.
 - **No bend handle on a zero-duration segment, a non-bendable segment, or one whose start and end
@@ -562,7 +567,11 @@ focus ring over the painted dots, the `PianoRollHeaderChip` idea); an arrow move
 bigger one) and, held, glides it on (`MorphMapGlide`, the timeline cursor glide's curve at 0.15 to 1.2 map units a
 second; two arrows are diagonal; one gesture for the whole hold; a refresh keeps the existing `Stop`s so the focused one
 survives), Return opens a dot's menu (Edit first), Delete removes it and focuses the next dot, F2 renames it, Shift+F10 opens its menu (a slider's too), Escape returns to the map.
-A press on a dot, the cursor or a slider (and a key step on any of them) shows a value readout beside the map (`MorphMapDragReadout.cpp`): the bare number ("0.42") for a slider, "X: 0.40, Y: 0.62" for the cursor and a dot, two decimals like the XY pad. It never covers the map: it is a `PointerChip` (a click-through child of the top-level component, so the map does not clip it) placed below the map under the X thumb, left of it level with the Y thumb, right of it level with a dot or the cursor, and on the opposite or another side when the window has no room or another control is there. It fades 160 ms in and 110 ms out, stays while the button is held, and after a key step lingers 1.2 s; hover tips are held off meanwhile. Test mode reports `dragReadout`, `dragReadoutAlpha` and `dragReadoutOverMap` on `morphMapState`. Tests: `MorphMapNamesTests.cpp` (guard `TheReadoutNeverCoversTheMapAndStaysInTheWindow`), `scenarios/morph-map-drag-readout.yaml`.
+A press on a dot, the cursor or a slider (and a key step on any of them) shows a value readout beside the map (`MorphMapDragReadout.cpp`): the bare number ("0.42") for a slider, "X: 0.40, Y: 0.62" for the cursor and a dot, two decimals like the XY pad. It never covers the map: it is a `PointerChip` (a click-through child of the top-level component, so the map does not clip it) placed below the map under the X thumb, left of it level with the Y thumb, right of it level with a dot or the cursor, and on the opposite or another side when the window has no room or another control is there. It fades 160 ms in and 110 ms out, stays while the button is held, and after a key step lingers 1.2 s; hover tips are held off meanwhile. Test mode reports `dragReadout`, `dragReadoutAlpha`, `dragReadoutOverMap` and `topDot` (the dot painted on top) on `morphMapState`. Tests: `MorphMapNamesTests.cpp` (guard `TheReadoutNeverCoversTheMapAndStaysInTheWindow`), `scenarios/morph-map-drag-readout.yaml`.
+Overlapping dots stack by what was touched last (press, drag, key step, Tab or screen-reader focus, a pick by the
+owner): that dot is painted on top, and a press takes the topmost dot drawn under the pointer, else the nearest
+(`getStackOrder`, `dotAt`). Untouched dots keep list order; a rename keeps its level. Each map (card, shape window)
+keeps its own order, which is not saved and adds no undo step. The cursor is always above the dots.
 These keys belong to the focused control, so they are documented here and not rebindable actions
 ([accessibility](../development/accessibility.md#the-rule)). Thin sliders hug the bottom edge (Morph X) and the left edge
 (Morph Y), 10 px thick with the thumb at the cursor; a press, drag or arrow key sets that one coordinate, through the

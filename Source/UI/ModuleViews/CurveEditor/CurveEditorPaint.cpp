@@ -306,7 +306,7 @@ void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeom
         g.drawEllipse(handle->x - radius, handle->y - radius, radius * 2.0f, radius * 2.0f, 1.5f);
     }
 
-    for (int i = 0; i < model_.getNumNodes(); ++i) {
+    for (const int i : stackOrder()) {
         const auto& node = model_.getNode(i);
         const juce::Point<float> pos = geometry.nodePosition(i) + pointTween_.offsetFor(i);
         const bool active = isSelected(i) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == i);
