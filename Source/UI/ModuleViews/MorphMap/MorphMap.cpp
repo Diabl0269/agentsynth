@@ -6,6 +6,7 @@
 #include "MorphPlot.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
+#include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderFramePump.h"
@@ -86,18 +87,44 @@ juce::Point<float> MorphMap::getDotCentre(int index) const {
 
 juce::Point<float> MorphMap::getCursorCentre() const { return toPixels(cursor_.x, cursor_.y); }
 
-/** The nearest dot within kHitRadius; on a tie the later dot wins because it is painted on top. */
+// Dots are remembered by name, not index: the list grows, shrinks and is replaced on every refresh, and names are
+// unique. Untouched dots keep list order underneath.
+std::vector<int> MorphMap::getStackOrder() const {
+    return pointStackOrder((int)dots_.size(), [this](int i) {
+        const auto at = std::find(raised_.begin(), raised_.end(), dots_[(size_t)i].name);
+        return at == raised_.end() ? 0 : 1 + (int)(at - raised_.begin());
+    });
+}
+
+void MorphMap::raise(int index) {
+    if (index < 0 || index >= (int)dots_.size())
+        return;
+    const auto& name = dots_[(size_t)index].name;
+    if (!raised_.empty() && raised_.back() == name)
+        return;
+    std::erase(raised_, name);
+    raised_.push_back(name);
+    repaint();
+}
+
+// A rename (same count, a new name in an old name's place) keeps its level; a dot that went is forgotten.
+void MorphMap::keepStack(const std::vector<Dot>& before) {
+    const auto has = [](const std::vector<Dot>& list, const juce::String& name) {
+        return std::any_of(list.begin(), list.end(), [&](const Dot& d) { return d.name == name; });
+    };
+    if (before.size() == dots_.size())
+        for (size_t i = 0; i < dots_.size(); ++i)
+            if (!has(before, dots_[i].name) && !has(dots_, before[i].name))
+                std::replace(raised_.begin(), raised_.end(), before[i].name, dots_[i].name);
+    std::erase_if(raised_, [&](const juce::String& name) { return !has(dots_, name); });
+}
+
+// What is seen is what is grabbed: the topmost dot drawn over the point, else the nearest within the grab radius.
 int MorphMap::dotAt(juce::Point<float> point) const {
-    int best = -1;
-    float bestDistance = kHitRadius;
-    for (int i = 0; i < (int)dots_.size(); ++i) {
-        const float d = getDotCentre(i).getDistanceFrom(point);
-        if (d <= bestDistance) {
-            best = i;
-            bestDistance = d;
-        }
-    }
-    return best;
+    return pickStacked(
+        getStackOrder(), point, [this](int i) { return getDotCentre(i); },
+        [this](int i) { return kDotRadius + 1.0f + (i == selected_ ? kDotRingGap : 0.0f); },
+        [point](int, juce::Point<float> centre) { return centre.getDistanceFrom(point) <= kHitRadius; });
 }
 
 bool MorphMap::cursorAt(juce::Point<float> point) const {
@@ -111,6 +138,7 @@ bool MorphMap::cursorAt(juce::Point<float> point) const {
 void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved) {
     auto before = std::move(dots_);
     dots_ = std::move(dots);
+    keepStack(before);
     startMoveGlide(before, glideMoved);
     startDotMotion(before);
     selected_ = dots_.empty() ? -1 : juce::jmin(selected_, (int)dots_.size() - 1);
@@ -120,6 +148,7 @@ void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved) {
             if (std::none_of(before.begin(), before.end(),
                              [&](const Dot& d) { return d.name == dots_[(size_t)i].name; })) {
                 selected_ = i;
+                raise(i);
                 if (cursorSelected_)
                     setCursorSelected(false);
                 break;
@@ -155,6 +184,7 @@ void MorphMap::setCursorVisible(bool visible) {
 
 void MorphMap::setSelected(int index) {
     index = juce::jlimit(-1, (int)dots_.size() - 1, index);
+    raise(index); // also when unchanged: picking it again brings it back on top
     if (index == selected_)
         return;
     selected_ = index;
@@ -296,6 +326,7 @@ void MorphMap::setCursorSelected(bool on) {
 void MorphMap::select(int index) {
     if (index >= 0)
         setCursorSelected(false);
+    raise(index);
     if (index == selected_)
         return;
     selected_ = index;
@@ -417,6 +448,7 @@ void MorphMap::mouseMove(const juce::MouseEvent& e) {
 void MorphMap::moveDot(int index, juce::Point<float> to) {
     if (index < 0 || index >= (int)dots_.size())
         return;
+    raise(index);
     moveTween_.erase(index);
     dots_[(size_t)index].x = to.x;
     dots_[(size_t)index].y = to.y;

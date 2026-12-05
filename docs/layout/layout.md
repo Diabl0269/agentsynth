@@ -259,6 +259,13 @@ equivalent to requiring at least `g` px of clear space on all sides between the 
 parameter excludes a module's own box from the occupied set — used during a drag so a module does
 not collide with its own pre-drag position.
 
+## Which card is on top
+
+Where cards do overlap (a saved project's small overlaps, a card still in hand), the card touched last is drawn over the
+others and takes the press: a press anywhere in it, or selecting it by mouse or keyboard, raises it
+(`UI/Graph/CardStack.h`). It moves above the other cards only, never above an overlay drawn over them. View state: not
+saved, no undo step. The point editors follow the same rule (`UI/Layout/PointEditing/PointStack.h`).
+
 ## Making room when something grows
 
 When a macro's hull or card gets bigger, or any module card does (a loose card or a macro member),

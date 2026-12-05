@@ -257,6 +257,8 @@ public:
 
     /** The cursor point: where Left/Right continue from and what a screen reader reads. -1 when none. */
     int getSelectedIndex() const noexcept { return cursorIndex(); }
+    /** The node indices bottom to top: unselected, selected, then the cursor (or the point last under it) above all. */
+    std::vector<int> stackOrder() const;
     /** Every selected point, ascending. */
     const std::vector<int>& getSelectedIndices() const noexcept { return selection_.selected(); }
 
@@ -542,6 +544,7 @@ private:
                                                          PointSelectionRules::Extend::rangeFromAnchor,
                                                          PointSelectionRules::SelectAllCursor::keepSelectedElseLast};
     PointSelectionModel<int> selection_;
+    int topNode_ = -1; // the last cursor point: it stays on top after a deselect
     PointBoxSelect<int> boxSelect_{*this};
     /** A press on an already-selected point settles on release when no drag followed: -1 none. */
     int pendingToggleIndex_ = -1;

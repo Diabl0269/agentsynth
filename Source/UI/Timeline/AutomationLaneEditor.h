@@ -300,6 +300,9 @@ private:
 
     double plotPadPx() const;
 
+    // Point indices bottom to top, painted and grabbed in this order: crowded (undrawn), drawn, selected, then the
+    // point the selection cursor was last on.
+    std::vector<int> handleStackOrder(const synth::AutomationLane& lane) const;
     std::optional<HandleHit> hitTestHandle(juce::Point<int> pos) const;
     // True when `pos` is within a handle radius of the curve itself (where a press scrubs a segment's tension).
     bool onCurve(juce::Point<int> pos) const;
@@ -524,6 +527,7 @@ private:
     PointValueField valueField_{*this};
     std::optional<double> valueFieldBeat_; // the point the field is editing
     LanePointSelection selection_{*this};
+    std::optional<double> topBeat_; // the last cursor point: it stays on top after a deselect
     // Edge scroll (AutomationLaneEditorEdgeScroll.cpp).
     bool dragFollowsView() const noexcept;
     void previewDragAt(juce::Point<int> pos);
