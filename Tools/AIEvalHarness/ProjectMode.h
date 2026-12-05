@@ -22,6 +22,7 @@
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/PatchEval.h"
+#include "AI/ProjectGenerate/SongBarRepair.h"
 #include "AI/ProjectGenerate/SongLayout.h"
 #include "AI/SoundShapeChecks.h"
 
@@ -165,7 +166,9 @@ inline const std::vector<Scenario>& fullTrackScenarios() {
 // have notes. The reason line carries the counts either way, so a thin answer is visible next to a pass.
 inline synth::soundshape::ShapeCheck checkFullTrack(const juce::var& rawPlan) {
     // A local answer may carry a song layout: score what it plays once expanded into clips, as the app does.
-    const juce::var plan = synth::projectgenerate::expandSong(rawPlan, nullptr);
+    juce::StringArray repairs;
+    const juce::var plan =
+        synth::projectgenerate::expandSong(synth::projectgenerate::repairSongBars(rawPlan, repairs), nullptr);
     constexpr int kMinTracks = 3;
     int tracks = 0, clipOps = 0, clipOpsWithNotes = 0, notes = 0, lanes = 0;
     if (const auto* ops = plan.getProperty("timelineOps", juce::var()).getArray()) {
@@ -239,7 +242,9 @@ inline double median(std::vector<double> values) {
 
 // The plan's notes as the app places them: a "song" expanded, then the app's note repairs.
 inline juce::var asPlayed(const juce::var& plan, const juce::String& request, juce::StringArray& repairs) {
-    return synth::soundshape::repairNotePatterns(synth::projectgenerate::expandSong(plan, nullptr), request, repairs);
+    return synth::soundshape::repairNotePatterns(
+        synth::projectgenerate::expandSong(synth::projectgenerate::repairSongBars(plan, repairs), nullptr), request,
+        repairs);
 }
 
 inline synth::soundshape::ShapeCheck scoreShape(Shape shape, const juce::var& plan, const juce::var& existingPatch,
