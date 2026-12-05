@@ -64,8 +64,8 @@ Lookup lookupArg(const juce::var& args, const char* key) {
     return findComponent(id);
 }
 
-juce::Point<int> localPointArg(const juce::var& args, const juce::Component& c, const char* xKey, const char* yKey) {
-    const auto centre = centreOf(c);
+juce::Point<int> localPointArg(const juce::var& args, const Lookup& found, const char* xKey, const char* yKey) {
+    const auto centre = found.anchor.value_or(centreOf(*found.component));
     return {args.hasProperty(xKey) ? static_cast<int>(args[xKey]) : centre.x,
             args.hasProperty(yKey) ? static_cast<int>(args[yKey]) : centre.y};
 }
@@ -130,7 +130,7 @@ StepResult cmdClick(const juce::var& args, Scratch&, int) {
     const auto button = args.getProperty("button", "left").toString() == "right" ? Button::right : Button::left;
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     const int clicks = args.hasProperty("clicks") ? static_cast<int>(args["clicks"]) : 1;
     if (!click(*found.component, point, button, clicks, keys, error))
         return StepResult::failed(error);
@@ -160,7 +160,7 @@ StepResult cmdWheel(const juce::var& args, Scratch&, int) {
     const auto keys = modifiersArg(args, error);
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     const float dx = args.hasProperty("dx") ? static_cast<float>(static_cast<double>(args["dx"])) : 0.0f;
     const float dy = args.hasProperty("dy") ? static_cast<float>(static_cast<double>(args["dy"])) : 0.0f;
     const bool inertial = static_cast<bool>(args.getProperty("inertial", false));
@@ -184,7 +184,7 @@ StepResult cmdHover(const juce::var& args, Scratch&, int) {
     const auto found = lookupArg(args, "id");
     if (found.component == nullptr)
         return StepResult::failed(found.error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     juce::String error;
     if (!sendMouse({found.component, point, juce::ModifierKeys(), false, Button::left}, error))
         return StepResult::failed(error);
@@ -201,7 +201,7 @@ StepResult sendHeldMouse(const juce::var& args, bool buttonDown, bool arriveFirs
     const auto keys = modifiersArg(args, error);
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     // Held-button steps go to the window the press happened in, as the OS sends them, so a move past the window's
     // edge reaches the drag as a real mouse's does; `captured: false` refuses a point outside the target's window.
     const bool captured = static_cast<bool>(args.getProperty("captured", true));
@@ -235,8 +235,8 @@ StepResult cmdDrag(const juce::var& args, Scratch& s, int attempt) {
         if (peer == nullptr || to.component->getPeer() != peer)
             return StepResult::failed("both ends of a drag must be on the same native window");
         auto& top = peer->getComponent();
-        const auto a = top.getLocalPoint(from.component, localPointArg(args, *from.component, "fromX", "fromY"));
-        const auto b = top.getLocalPoint(to.component, localPointArg(args, *to.component, "toX", "toY"));
+        const auto a = top.getLocalPoint(from.component, localPointArg(args, from, "fromX", "fromY"));
+        const auto b = top.getLocalPoint(to.component, localPointArg(args, to, "toX", "toY"));
         s.target = &top;
         s.vars->setProperty("ax", a.x);
         s.vars->setProperty("ay", a.y);

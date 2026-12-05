@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeComponents.h"
 #include "MainComponent/MainComponent.h"
+#include "Modules/ModuleBase.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <functional>
@@ -12,6 +13,42 @@
 namespace synth::testmode {
 
 namespace {
+
+// "jack:in:<label>" / "jack:out:<label>" on a module card. A jack is not a component, so the answer is the card plus a
+// point; a point something else sits on is refused, since a click there would silently land on that instead.
+Lookup findJack(juce::Component& owner, const juce::String& part) {
+    Lookup out;
+    const bool isInput = part.startsWith("jack:in:");
+    const auto label = part.fromFirstOccurrenceOf(isInput ? "jack:in:" : "jack:out:", false, false);
+    auto* card = dynamic_cast<ModuleComponent*>(&owner);
+    auto* module = card != nullptr ? dynamic_cast<ModuleBase*>(card->getModule()) : nullptr;
+    const int count = module == nullptr ? 0
+                      : isInput         ? module->getVisibleInputPortCount()
+                                        : module->getVisibleOutputPortCount();
+    for (int i = 0; i < count; ++i) {
+        if ((isInput ? module->getInputPortLabel(i) : module->getOutputPortLabel(i)) != label)
+            continue;
+        if (isInput && card->isInputJackKnobBound(i)) {
+            out.error = "\"" + part + "\" on \"" + card->getComponentID() + "\" is drawn on its knob, not as a jack";
+            return out;
+        }
+        const auto centre = card->getPortCenter(i, isInput);
+        auto* top = card->getTopLevelComponent();
+        auto* hit = top->getComponentAt(top->getLocalPoint(card, centre));
+        if (hit != card && (hit == nullptr || !card->isParentOf(hit))) {
+            while (hit != nullptr && hit->getComponentID().isEmpty())
+                hit = hit->getParentComponent();
+            out.error = "\"" + part + "\" on \"" + card->getComponentID() + "\" is covered by \"" +
+                        (hit != nullptr ? hit->getComponentID() : juce::String("nothing (off the window)")) + "\"";
+            return out;
+        }
+        out.component = card;
+        out.anchor = centre;
+        return out;
+    }
+    out.error = "no jack \"" + part + "\" on \"" + owner.getComponentID() + "\"";
+    return out;
+}
 
 juce::var rectToVar(juce::Rectangle<int> r) {
     auto* o = new juce::DynamicObject();
@@ -116,6 +153,8 @@ Lookup findComponent(const juce::String& id) {
     }
     juce::Component* current = nullptr;
     for (const auto& part : parts) {
+        if (current != nullptr && part.startsWith("jack:") && part == parts[parts.size() - 1])
+            return findJack(*current, part);
         juce::Component* next = nullptr;
         if (part == "window" && current == nullptr)
             next = findMainWindow();
