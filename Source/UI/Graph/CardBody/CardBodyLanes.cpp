@@ -98,7 +98,7 @@ constexpr int kSyncButtonPad = 6;              // beside the word, inside the bu
 constexpr int kSyncCaptionPad = 6;             // a caption's own side padding, as the caption box is sized to its words
 constexpr int kSyncCaptionGap = 2;             // between the caption and its Sync button
 // Edit Layout draws a pill's outline further out than the pill, and a caption's Sync button stands above its cell: a
-// pill keeps a px more above it, and its slot the extra room under it, so no outline in a column crosses another.
+// pill keeps 2 px more above it, and its slot the extra room under it, so no outline in a column crosses another.
 constexpr int kPillTopRoom = (kRowHeight - kPillHeight) / 2 + 2;
 constexpr int kPillSlotRoom = kPillTopRoom + (kSyncButtonHeight - kCaptionBoxHeight) / 2 + 1;
 constexpr float kCaptionFontHeight = 15.0f;
