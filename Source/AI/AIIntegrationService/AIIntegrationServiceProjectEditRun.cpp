@@ -724,6 +724,24 @@ void turnOnMovedFilters(const juce::var& root, juce::AudioProcessorGraph& graph,
         }
 }
 
+// The same for an automation lane: a sweep written onto a bypassed Filter's cutoff or resonance would be silent.
+void turnOnSweptFilters(const juce::var& envelope, juce::AudioProcessorGraph& graph, std::vector<PlanNote>& notes) {
+    const auto* ops = envelope.getProperty("timelineOps", {}).getArray();
+    if (ops == nullptr)
+        return;
+    for (const auto& op : *ops) {
+        const auto param = op.getProperty("paramId", {}).toString();
+        if (op.getProperty("op", {}).toString() != "writeLane" || (param != "cutoff" && param != "resonance"))
+            continue;
+        auto* node = nodeForUuid(graph, op.getProperty("nodeUuid", {}).toString());
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        if (module != nullptr && module->getName().startsWith("Filter") && module->isBypassed()) {
+            module->setBypassed(false);
+            notes.push_back({PlanNote::Kind::Repaired, {}, "the Filter it automates was off, so it was turned on"});
+        }
+    }
+}
+
 // Phase 3's preparation of the writeLane ops, on a fresh copy in every run (the preview's uuids are the scratch
 // graph's, never the live one's). A "nodeId" becomes the "nodeUuid" of the node that id now denotes, so TimelineOps
 // only ever sees uuids; then each lane is checked against the graph and its values clamped into the parameter's
@@ -842,6 +860,7 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
             if (nothingLeft || (plan.hasTrackOps && (kept == nullptr || !placesNotes(*kept))))
                 return fail(firstBadDetailError(out.notes));
         }
+        turnOnSweptFilters(ops, graph, out.notes);
         if (!ops.isVoid())
             if (const auto error = runOps(ops, index, doc, graph, buildHost, preview); error.isNotEmpty())
                 return fail(error);

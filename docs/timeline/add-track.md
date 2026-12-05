@@ -259,7 +259,8 @@ audio. One undo step (`AppUndoManager::recordGraphTimelineAndMacroChange`,
    chain — AFTER the Voice Mixer from step 3, never before it. A no-op for **Sampler**, **Drum Kit**, **Pluck** and **Mallet**, which
    already shape their own amplitude. An **Oscillator** or **Wavetable** (mono or poly) then also gets one
    bypassed **Filter** after the VCA (`synth::addBypassedFilterStage`; see
-   [mixer](../mixer/mixer.md#a-filter-after-the-vca)); Noise does not.
+   [mixer](../mixer/mixer.md#a-filter-after-the-vca); an op that names its own Filter insert gets only that one);
+   Noise does not.
 5. `synth::buildDefaultAudioChannel` wires the instrument (or the Voice Mixer or VCA, whichever
    step 3 or 4 last produced) into the same `Gate (bypassed) -> Parametric EQ (bypassed) -> Compressor
    (bypassed) -> Channel Strip (Stereo)` chain the Audio entry uses, then splices Master. A split-block source

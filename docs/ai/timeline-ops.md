@@ -173,7 +173,7 @@ An insert never stands beside an identical default stage (`MainComponentTrackDef
 - **Gate, Parametric EQ, Compressor:** a trailing run of inserts in that order is the channel's own stages, which
   take the params and are turned on. One placed earlier stays its own module: moving it would change the order.
 - **An edit on an existing track** that sets or modulates a bypassed Filter's cutoff or resonance without naming
-  `bypassed` turns that Filter on.
+  `bypassed`, or writes a lane to one of the two, turns that Filter on.
 
 ### The track's own envelope
 

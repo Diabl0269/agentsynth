@@ -315,3 +315,20 @@ TEST_F(ChannelFlowTest, AnEditThatMovesTheBypassedFilterTurnsItOn) {
         EXPECT_EQ(countMembersOfType(graph, mc.getGraphEditor().getMacros().getAll().front(), ModuleType::Filter), 1);
     }
 }
+
+// An automation sweep onto the bypassed default Filter turns it on too.
+TEST_F(ChannelFlowTest, ALaneOnTheBypassedFilterTurnsItOn) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    addInstrumentTrack(mc, "Oscillator");
+    auto& graph = mc.getAudioEngine().getGraph();
+    auto* filter =
+        findMacroMemberOfTypeCFT(graph, mc.getGraphEditor().getMacros().getAll().front(), ModuleType::Filter);
+    ASSERT_NE(filter, nullptr);
+    const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(
+        "{\"timelineOps\": [{\"op\": \"writeLane\", \"nodeUuid\": \"" + filter->properties["uuid"].toString() +
+        "\", \"paramId\": \"cutoff\", \"points\": [{\"beat\": 0, \"value\": 300}, {\"beat\": 8, \"value\": 4000}]}]}"));
+    ASSERT_TRUE(applied.ok) << applied.message;
+    EXPECT_FALSE(dynamic_cast<ModuleBase*>(filter->getProcessor())->isBypassed());
+}
