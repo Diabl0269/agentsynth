@@ -35,7 +35,8 @@ the Settings window is.
   Down onto a drop-down, then Down again changes its selection (Tab moves on). The keys are fixed, not
   rebindable. → [`accessibility.md`](../development/accessibility.md#arrow-keys-in-lists-of-controls)
 - Typing in the filter searches **every** category (a row matches on its label, button text or tooltip)
-  and disables the drop-down until the filter is cleared. Esc clears it.
+  and disables the drop-down until the filter is cleared. Esc clears it; Esc in an empty filter, or in any number
+  box of the tab, closes the window.
 - The tab opens on the category you last picked and remembers it across Settings windows and launches
   (user setting `preferencesCategory`, saved as the name "All", "Graph", "Timeline", "Files", "Mixer",
   "Panels", "MidiRemote", "Plugins", "Privacy", "AI" or "Knowledge"). With nothing saved, or a value that names none of them, it opens on All.

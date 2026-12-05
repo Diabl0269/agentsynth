@@ -3,10 +3,14 @@
 // listeners see it before its own keyPressed). Windows that open on a real display are skipped on a headless runner.
 // Also: every dialog opens with keyboard focus on one of its own controls, and a real Tab moves it to another.
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
+#include "AI/AIIntegrationService/AIIntegrationService.h"
+#include "AudioEngine/AudioEngine.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/SamplerModule.h"
 #include "NativeWindowTestGuard.h"
 #include "RealKeyDelivery.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponent.h"
 #include "UI/Chrome/ExportAudioDialog.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapView.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.h"
@@ -15,6 +19,9 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
+#include "UI/Settings/SettingsWindow.h"
+#include "UI/Theme/ThemeManager.h"
+#include "UserSettings.h"
 #include <gtest/gtest.h>
 
 using namespace synth::ui;
@@ -373,4 +380,102 @@ TEST_F(ModalCloseKeys, ANonModalDialogOpensFocusedAsWell) {
         return PopupMotion::launchNonModalDialog(*window, nullptr,
                                                  [](juce::DialogWindow&) { return popup_motion::Style{}; });
     });
+}
+
+namespace {
+
+void collectTextFields(juce::Component& root, std::vector<juce::TextEditor*>& into) {
+    for (auto* child : root.getChildren()) {
+        if (!child->isVisible())
+            continue;
+        if (auto* editor = dynamic_cast<juce::TextEditor*>(child);
+            editor != nullptr && editor->isEnabled() && !editor->isReadOnly())
+            into.push_back(editor);
+        else
+            collectTextFields(*child, into);
+    }
+}
+
+// The real Settings content in the real dialog; the app's own services behind it.
+struct SettingsRig {
+    AudioEngine engine;
+    synth::AIIntegrationService aiService{engine.getGraph()};
+    juce::ApplicationProperties appProperties;
+    juce::AudioDeviceManager deviceManager;
+    ShortcutManager shortcuts;
+    synth::theme::ThemeManager themes;
+    std::unique_ptr<synth::AIChatComponent> chat;
+
+    SettingsRig() {
+        juce::PropertiesFile::Options options;
+        options.applicationName = "SettingsEscapeTest";
+        options.filenameSuffix = "test";
+        options.folderName = synth::userSettingsRootDirectory().getChildFile("SettingsEscape").getFullPathName();
+        appProperties.setStorageParameters(options);
+        chat = std::make_unique<synth::AIChatComponent>(aiService, appProperties);
+    }
+    ~SettingsRig() {
+        deleteOpenModalDialogs();
+        appProperties.getUserSettings()->clear();
+    }
+
+    juce::Component::SafePointer<juce::DialogWindow> open(const juce::String& tab) {
+        auto* content = new SettingsWindow(deviceManager, appProperties, aiService, *chat, shortcuts, themes, nullptr,
+                                           nullptr, false, tab);
+        content->setSize(SettingsWindow::kDefaultWidth, SettingsWindow::kDefaultHeight);
+        juce::DialogWindow::LaunchOptions options;
+        options.content.setOwned(content);
+        options.dialogTitle = "Settings";
+        options.useNativeTitleBar = true;
+        return PopupMotion::launchDialog(options);
+    }
+};
+
+} // namespace
+
+// Regression test for FRO2607: Escape in the empty Preferences filter was swallowed, so Settings stayed open and
+// modal and the next app shortcut did nothing.
+TEST_F(ModalCloseKeys, EscapeFromEveryEmptyTextFieldClosesSettings) {
+    SettingsRig rig;
+    int tried = 0;
+    for (const juce::String tab : {"AI", "Keyboard Shortcuts", "Preferences", "Appearance", "Feedback"}) {
+        for (size_t i = 0;; ++i) {
+            auto dialog = rig.open(tab);
+            ASSERT_NE(dialog.getComponent(), nullptr);
+            const DialogDeleter deleteAfter{dialog};
+            std::vector<juce::TextEditor*> fields;
+            collectTextFields(*dialog, fields);
+            if (i >= fields.size())
+                break;
+            if (!synth::test::real_keys::takeFocus(*fields[i]))
+                continue;
+            fields[i]->setText({}, false);
+            const auto name = tab + " / " + fields[i]->getTitle();
+            synth::test::real_keys::deliver(*fields[i], escapeKey());
+            EXPECT_TRUE(dialog == nullptr || !dialog->isVisible()) << name;
+            ++tried;
+        }
+    }
+    EXPECT_GE(tried, 2) << "test premise: the Preferences filter and the shortcut search are text fields";
+}
+
+TEST_F(ModalCloseKeys, EscapeClearsAFilledPreferencesFilterAndASecondOneClosesSettings) {
+    SettingsRig rig;
+    auto dialog = rig.open("Preferences");
+    ASSERT_NE(dialog.getComponent(), nullptr);
+    const DialogDeleter deleteAfter{dialog};
+    std::vector<juce::TextEditor*> fields;
+    collectTextFields(*dialog, fields);
+    ASSERT_FALSE(fields.empty());
+    auto* filter = fields.front();
+    ASSERT_TRUE(synth::test::real_keys::takeFocus(*filter));
+    filter->setText("tool hint", false);
+
+    synth::test::real_keys::deliver(*filter, escapeKey());
+    ASSERT_NE(dialog.getComponent(), nullptr);
+    ASSERT_TRUE(dialog->isVisible()) << "the first Escape only clears";
+    EXPECT_TRUE(filter->getText().isEmpty());
+
+    synth::test::real_keys::deliver(*filter, escapeKey());
+    EXPECT_TRUE(dialog == nullptr || !dialog->isVisible());
 }
