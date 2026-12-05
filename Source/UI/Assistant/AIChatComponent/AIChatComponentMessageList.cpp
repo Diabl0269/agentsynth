@@ -15,6 +15,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/TrackColour.h"
 #include <thread>
 
 namespace synth {
@@ -242,6 +243,7 @@ private:
             actions.onCancel = hooks.onCancelBuild;
             actions.onPlay = hooks.onPlay;
             actions.onApplyAgain = hooks.onApplyAgain;
+            actions.trackColour = hooks.trackColour;
             actions.onListToggled = [session](bool open) { session->listOpen = open; };
             actions.onRate = [session, onRate = std::move(onRate)](int rating, const juce::String& comment) {
                 session->rating = rating;
@@ -687,6 +689,17 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     hooks.onPlay = [safeThis] {
         if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
             self->onPlaySong();
+    };
+    // Track names are unique in a song (the engine refuses a second track of one name), so the name finds the track.
+    hooks.trackColour = [safeThis](const juce::String& name) -> std::optional<juce::Colour> {
+        const auto* doc = safeThis != nullptr ? safeThis->aiService.getTimelineDoc() : nullptr;
+        if (doc == nullptr)
+            return std::nullopt;
+        const auto& tracks = doc->getTracks();
+        for (int row = 0; row < (int)tracks.size(); ++row)
+            if (const auto& track = tracks[(size_t)row]; track.name == name)
+                return synth::ui::resolveTrackColour(track.colourArgb, row, track.muted);
+        return std::nullopt;
     };
     hooks.onReplan = [later, i](int length, int detail) {
         later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });

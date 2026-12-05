@@ -22,7 +22,8 @@ struct Row {
 /** Sets the bounds of the row's pieces inside `rowRect` (kRowHeight tall); never wraps. */
 void layout(juce::Rectangle<int> rowRect, const Row& row);
 
-/** Width of `button`'s text at the button font plus `pad` on each side, at least `minWidth`. */
+/** Width of `button`'s text in the font its look and feel draws it with, plus `pad` on each side, at least `minWidth`.
+ */
 int fitWidth(const juce::TextButton& button, int pad, int minWidth = 0);
 
 /** Transparent fill with a 1 px theme border, for the second action; call again after a theme change. */

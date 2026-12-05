@@ -32,7 +32,10 @@ void layout(juce::Rectangle<int> rowRect, const Row& row) {
 }
 
 int fitWidth(const juce::TextButton& button, int pad, int minWidth) {
-    const juce::Font font(12.0f);
+    // The font the button is drawn with, asked of its own look and feel. The height is the row's, not the button's:
+    // widths are measured before bounds are set.
+    auto& drawn = const_cast<juce::TextButton&>(button); // getTextButtonFont only reads it
+    const auto font = drawn.getLookAndFeel().getTextButtonFont(drawn, kButtonHeight);
     return juce::jmax(minWidth,
                       juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, button.getButtonText())) + 2 * pad);
 }

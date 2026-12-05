@@ -2,13 +2,16 @@
 #include "CardActionRow.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ReadableText.h"
 
 namespace synth {
 
 namespace {
 constexpr int kChipHeight = synth::ui::cardactions::kButtonHeight;
 constexpr int kChipGap = synth::ui::cardactions::kButtonGap;
-constexpr int kChipPad = 10;
+constexpr int kChipPad = 12;
+constexpr float kChipFontHeight = 12.0f;
+constexpr double kChipBorderContrast = 3.0; // WCAG 1.4.11, against the chat's background
 constexpr int kNoteGap = 4;
 constexpr double kLeaveMs = 120.0;
 } // namespace
@@ -30,6 +33,7 @@ FollowUpRow::FollowUpRow() {
             if (onSend)
                 onSend(pressed.getButtonText());
         };
+        button.getProperties().set(synth::theme::AppLookAndFeel::kTextFontHeightProperty, kChipFontHeight);
         button.addKeyListener(this);
         addChildComponent(button);
     }
@@ -162,6 +166,10 @@ void FollowUpRow::applyColours() {
     const auto& c = synth::theme::themeOf(*this).colors;
     for (auto& button : chips_) {
         synth::ui::cardactions::applyOutlinedStyle(button, c);
+        // A chip is filled like the song card's pills, so it reads as a button on the chat's background.
+        button.setColour(juce::TextButton::buttonColourId, c.surfaceHi);
+        button.setColour(juce::ComboBox::outlineColourId,
+                         synth::theme::nudgeToContrast(c.border, {c.bg0}, kChipBorderContrast));
         button.setColour(juce::TextButton::buttonOnColourId, c.accent);
         button.setColour(juce::TextButton::textColourOnId, synth::theme::readableTextOn(c.accent, c.textPrimary));
     }

@@ -2,6 +2,7 @@
 
 #include "GlyphTextButton.h"
 #include "SongCardBase.h"
+#include "SongSectionStrip.h"
 #include "SongSession.h"
 #include "SoundPacks/SoundPackInstaller.h"
 #include "SpinnerDot.h"
@@ -71,8 +72,6 @@ public:
     SpinnerDot& soundsDotForTesting() { return soundsDot; }
 
 private:
-    class Strip;
-    class Segment;
     class Chips;
     class Choice;
 
@@ -119,7 +118,7 @@ private:
     Actions actions;
 
     juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, specialLabel, noticeLabel, costLabel;
-    std::unique_ptr<Strip> strip;
+    std::unique_ptr<SongSectionStrip> strip;
     std::unique_ptr<Chips> chips;
     std::unique_ptr<Choice> lengthChoice, detailChoice;
     GlyphTextButton buildButton;

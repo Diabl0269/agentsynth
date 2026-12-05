@@ -32,6 +32,8 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
   - wait: {settleMs: 600}
   - expect: {id: songApplyAgain, hasFocus: true}
   - mark: {check: 3, name: apply-again-focus-ring}

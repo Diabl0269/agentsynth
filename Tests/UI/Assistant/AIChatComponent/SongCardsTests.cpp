@@ -322,7 +322,8 @@ TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     ASSERT_NE(tip, nullptr);
     EXPECT_EQ(tip->getTooltip(),
               juce::String::fromUTF8("Break \xC2\xB7 16 bars\nPlanned light, like a verse\nPad and a slow lead"));
-    EXPECT_TRUE(card.sectionSegment(2)->getWantsKeyboardFocus());
+    EXPECT_FALSE(card.sectionSegment(2)->getWantsKeyboardFocus()) << "the strip is the one Tab stop";
+    EXPECT_TRUE(card.sectionSegment(2)->getParentComponent()->getWantsKeyboardFocus());
     EXPECT_EQ(session.lengthIndex, 0) << "1:50 opens on 2 min";
 }
 

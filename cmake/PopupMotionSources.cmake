@@ -14,6 +14,8 @@ target_sources(Core PRIVATE
     Source/UI/Layout/PopupMotion.cpp
     Source/UI/Layout/AppTooltipWindow.h
     Source/UI/Layout/AppTooltipWindow.cpp
+    Source/UI/Layout/KeyboardTip.h
+    Source/UI/Layout/KeyboardTip.cpp
     Source/UI/Layout/HelperTooltip.h
     Source/UI/Layout/DialogMenuKeys.h
     Source/UI/Layout/DialogMenuKeys.cpp

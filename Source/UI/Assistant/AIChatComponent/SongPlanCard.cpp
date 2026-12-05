@@ -2,7 +2,6 @@
 #include "AI/UsageSummary.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
-#include "SongSectionTip.h"
 #include "SoundPacks/CoreSounds.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/ReadableText.h"
@@ -44,123 +43,6 @@ void styleLabel(juce::Label& label, float size, bool bold, bool accessible = tru
 }
 
 } // namespace
-
-// -- one section of the strip --------------------------------------------------------------------------------------
-
-class SongPlanCard::Segment
-    : public juce::Component
-    , public juce::SettableTooltipClient {
-public:
-    Segment(const songsteps::PlanSection& section, const juce::String& tip)
-        : name(section.name)
-        , bars(section.bars)
-        , energy(section.energy) {
-        setComponentID("songSection:" + section.name); // test mode hovers a block by name
-        setTitle(section.name + ", " + juce::String(section.bars) + " bars");
-        setDescription(tip);
-        setTooltip(tip);
-        setWantsKeyboardFocus(true);
-    }
-
-    void paint(juce::Graphics& g) override {
-        const auto& c = synth::theme::themeOf(*this).colors;
-        const juce::Colour fills[] = {c.hueViolet.withAlpha(0.55f), c.accent.withAlpha(0.45f),
-                                      c.hueAmber.withAlpha(0.8f), c.hueGreen.withAlpha(0.85f), c.accent};
-        const auto fill = fills[juce::jlimit(1, 5, energy) - 1];
-        g.setColour(fill);
-        g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
-        g.setColour(energy >= 3 ? c.iconInk : c.textPrimary);
-        const auto label = shownLabel();
-        const auto length = shownBars();
-        auto area = getLocalBounds();
-        g.setFont(juce::Font(10.0f, juce::Font::bold));
-        if (length.isEmpty()) {
-            g.drawText(label, area, juce::Justification::centred);
-        } else {
-            g.drawText(label, area.removeFromTop(area.getHeight() / 2 + 2), juce::Justification::centredBottom);
-            g.setFont(juce::Font(9.5f));
-            g.drawText(length, area, juce::Justification::centredTop);
-        }
-        synth::ui::paintFocusRing(g, getLocalBounds().toFloat(), *this, 4.0f);
-    }
-
-    // The full name when it fits, else its first four, else three letters, else nothing (the tooltip and the
-    // accessible name carry the full name and bars). Never a single letter, which reads as noise.
-    juce::String shownLabel() const {
-        const juce::Font font(10.0f);
-        const float room = (float)getWidth() - 6.0f;
-        for (const auto& candidate : {name, name.substring(0, 4), name.substring(0, 3)})
-            if (candidate.length() >= 3 && juce::GlyphArrangement::getStringWidth(font, candidate) <= room)
-                return candidate;
-        return {};
-    }
-
-    // "16 bars" when it fits, else "16", else nothing; the tooltip and the accessible name always carry both.
-    juce::String shownBars() const {
-        const juce::Font font(9.5f);
-        const float room = (float)getWidth() - 4.0f;
-        for (const auto& candidate : {juce::String(bars) + " bars", juce::String(bars)})
-            if (juce::GlyphArrangement::getStringWidth(font, candidate) <= room)
-                return candidate;
-        return {};
-    }
-
-    void focusGained(FocusChangeType) override { repaint(); }
-    void focusLost(FocusChangeType) override { repaint(); }
-
-    bool keyPressed(const juce::KeyPress& key) override {
-        if (key == juce::KeyPress::rightKey || key == juce::KeyPress::leftKey) {
-            moveKeyboardFocusToSibling(key == juce::KeyPress::rightKey);
-            return true;
-        }
-        return false;
-    }
-
-private:
-    juce::String name;
-    int bars;
-    int energy;
-};
-
-class SongPlanCard::Strip
-    : public juce::Component
-    , public juce::SettableTooltipClient {
-public:
-    Strip(const songsteps::SongPlan& plan) {
-        setTitle("Sections");
-        setDescription("The sections of the song, in order");
-        setTooltip(
-            "The song's sections in order; a block's width is its length in bars. Hover one to see what plays in it.");
-        for (const auto& section : plan.sections) {
-            // What goes into the section: how full it is planned, the tracks that play in it and what the plan says it
-            // does.
-            const auto tip = songsteps::sectionTipText(plan, section);
-            segments.push_back(std::make_unique<Segment>(section, tip));
-            bars.push_back(juce::jmax(1, section.bars));
-            addAndMakeVisible(*segments.back());
-        }
-    }
-
-    void resized() override {
-        const int gap = 2;
-        const int n = (int)segments.size();
-        const int total = std::accumulate(bars.begin(), bars.end(), 0);
-        const float usable = (float)juce::jmax(1, getWidth() - gap * (n - 1));
-        float x = 0.0f;
-        for (int i = 0; i < n; ++i) {
-            const float w = usable * (float)bars[(size_t)i] / (float)total;
-            const int left = juce::roundToInt(x);
-            const int right = i == n - 1 ? getWidth() : juce::roundToInt(x + w);
-            segments[(size_t)i]->setBounds(left, 0, juce::jmax(2, right - left), getHeight());
-            x += w + (float)gap;
-        }
-    }
-
-    std::vector<std::unique_ptr<Segment>> segments;
-
-private:
-    std::vector<int> bars;
-};
 
 // -- the instrument chips ----------------------------------------------------------------------------------------
 
@@ -323,7 +205,8 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     detailLabel.setText("Detail", juce::dontSendNotification);
 
     const auto& plan = session.reply.plan;
-    strip = std::make_unique<Strip>(plan);
+    strip = std::make_unique<SongSectionStrip>(SongSectionStrip::Look::Blocks);
+    strip->setPlan(plan);
     chips = std::make_unique<Chips>(plan);
     lengthChoice =
         std::make_unique<Choice>("Length", juce::StringArray{"2 min", "3 min", "4+"}, 4101, session.lengthIndex,
@@ -430,11 +313,9 @@ juce::String SongPlanCard::detailsText() const {
 
 juce::String SongPlanCard::sectionsTooltipForTesting() const { return strip->getTooltip(); }
 juce::String SongPlanCard::buildButtonText() const { return buildButton.getButtonText(); }
-juce::Component* SongPlanCard::sectionSegment(int index) const { return strip->segments[(size_t)index].get(); }
-juce::String SongPlanCard::sectionSegmentLabelForTesting(int index) const {
-    return strip->segments[(size_t)index]->shownLabel();
-}
-int SongPlanCard::sectionSegmentCount() const { return (int)strip->segments.size(); }
+juce::Component* SongPlanCard::sectionSegment(int index) const { return strip->block(index); }
+juce::String SongPlanCard::sectionSegmentLabelForTesting(int index) const { return strip->shownLabel(index); }
+int SongPlanCard::sectionSegmentCount() const { return strip->blockCount(); }
 void SongPlanCard::chooseForTesting(int lengthIndex, int detailIndex) {
     if (lengthIndex != session.lengthIndex)
         lengthChoice->button(lengthIndex)->onClick();

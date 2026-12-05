@@ -101,6 +101,9 @@ public:
         refreshSystemPrompt(); // the timeline tool section is gated on context being present
     }
 
+    /** The timeline installed by setTimelineContext(), or null. */
+    const TimelineDoc* getTimelineDoc() const { return timelineDoc; }
+
     /** Switches the LOCAL model's timeline/automation authoring on or off. `MainComponent` sets
      *  this unconditionally on at startup now that the timeline is GA (there is no more
      *  Preferences toggle to drive it). Kept as its own switch, separate from setTimelineContext(),
