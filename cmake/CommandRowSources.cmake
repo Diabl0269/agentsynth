@@ -8,3 +8,5 @@ list(APPEND APPUI_SOURCES
 include(cmake/CommandPaletteSources.cmake)
 include(cmake/SearchPillFieldSources.cmake)
 include(cmake/StopButtonSources.cmake)
+# How an op's effect inserts meet a new instrument track's default stages (docs/ai/timeline-ops.md#default-stages-and-inserts).
+list(APPEND APPUI_SOURCES Source/MainComponent/MainComponentTrackDefaultStages.cpp)
