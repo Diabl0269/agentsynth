@@ -130,7 +130,12 @@ public:
             return;
         }
         lastContentBounds_ = content_.getBounds();
+        // A resize can land while the grow motion still scales the content (a History list's rows arriving): JUCE
+        // would size the window around the scaled content for good, so it places it with the scale off.
+        const auto scale = content_.getTransform();
+        content_.setTransform({});
         juce::CallOutBox::childBoundsChanged(child);
+        content_.setTransform(scale);
     }
 
     void inputAttemptWhenModal() override {

@@ -2,6 +2,7 @@
 // provider's reply takes after the network (plan extraction, preview, card), minus the network.
 
 #include "TestMode/TestModeAiAnswer.h"
+#include "AI/ConversationHistorySource.h"
 #include "AI/UsageSummary.h"
 #include "MainComponent/MainComponent.h"
 #include "TestMode/TestModeComponents.h"
@@ -114,6 +115,42 @@ StepResult cmdAiThinking(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
+// The server side of a Pro account's history: the rows given, each opening with the one line given. It keeps no songs.
+class ScriptedCloudHistory : public ConversationHistorySource {
+public:
+    std::vector<LocalConversationSummary> rows;
+    void list(std::function<void(ListResult)> callback) override { callback({true, rows, {}}); }
+    void get(const juce::String& id, std::function<void(bool, LocalConversation)> callback) override {
+        LocalConversation conversation;
+        conversation.id = id;
+        conversation.messages.push_back({"user", "A chat kept on the server", {}});
+        callback(true, conversation);
+    }
+    void deleteAll(std::function<void(bool, int)> callback) override { callback(true, (int)rows.size()); }
+};
+
+// {titles?: ["<row title>"]}: the server's history list, for a Pro account (accountUsage), without a server.
+StepResult cmdCloudHistory(const juce::var& args, Scratch&, int) {
+    auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
+    auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    auto cloud = std::make_unique<ScriptedCloudHistory>();
+    if (auto* titles = args.getProperty("titles", {}).getArray())
+        for (const auto& title : *titles) {
+            LocalConversationSummary row;
+            row.id = "cloud-" + juce::String((int)cloud->rows.size() + 1);
+            row.title = title.toString();
+            row.updatedAt = "2026-12-01T10:00:00.000Z";
+            cloud->rows.push_back(row);
+        }
+    if (!mc->getAiChatComponent().useScriptedCloudHistoryForTesting(std::move(cloud)))
+        return StepResult::failed("cloudHistory works only in a test-mode launch with --test-account");
+    auto* o = new juce::DynamicObject();
+    o->setProperty("scripted", true);
+    return StepResult::done(juce::var(o));
+}
+
 // {theme?: a theme id, depth?: flat|soft|rich, motion?: followSystem|full|reduced|off}: the theme, the Appearance
 // Depth level and the Animations preference, set while the app runs, for proofs of how the look follows them.
 StepResult cmdLook(const juce::var& args, Scratch&, int) {
@@ -176,6 +213,7 @@ void registerAiAnswerCommands(CommandTable& table) {
     table.add("aiThinking", {cmdAiThinking});
     table.add("look", {cmdLook});
     table.add("aiServer", {cmdAiServer});
+    table.add("cloudHistory", {cmdCloudHistory});
 }
 
 } // namespace synth::testmode

@@ -172,6 +172,22 @@ makes a name, and nothing here changes the server.
   server's list each time it is shown (`LocalHistoryStore::applyOverlay`); the server is never told, so another device
   still sees the server's name and the deleted row. Clear my history drops the overlay.
 
+### Pro songs
+
+The server saves only `project.generate`/`patch.generate` turns; song builds are kept only in the local record. Each
+record therefore saves `cloudId` (the server thread its turns went to) and `hasSong`, and a Pro list is the server's
+rows merged with them (`LocalHistoryStore::mergeSongChats`):
+
+- A thread with a local song record is one row, and opens from this computer, unless the server's copy is more than two
+  minutes newer (carried on elsewhere), in which case the server's copy opens.
+- A song chat the server has no thread for is added as a local-only row; its rename, pin and delete change the local
+  file. A thread the server no longer lists is not added back.
+- Opening a row always sets the server thread to that chat's own (none for a local-only one).
+- Clear my history on Pro also deletes this computer's song chats; its other local files stay.
+
+Another computer still sees only the server's turns. Guard: `AIChatComponentTest.ProHistory*`,
+`LocalHistoryStoreSongMerge.*` and `Tools/ui-verify/scenarios/song-apply-again-pro.yaml`.
+
 ### Chrome
 
 `Source/UI/Assistant/AIChatComponent/AIChatComponent.h` and `AIChatComponentHistory.cpp`:

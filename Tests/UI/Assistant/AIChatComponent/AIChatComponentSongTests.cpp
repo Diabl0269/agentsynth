@@ -4,6 +4,7 @@
 #include "../../../SoundPacks/SoundPackTestKit.h"
 #include "../../../TestWait.h"
 #include "../../Settings/AccountTestFixture.h"
+#include "AIChatComponentSignInRig.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
@@ -634,4 +635,107 @@ TEST_F(AIChatComponentTest, ApplyAgainRefusesInPlainWordsWhileTheSongIsStillTher
     rig.buildCard()->applyAgainButtonForTesting().onClick();
     synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
     EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+}
+
+// On Pro the History list is the server's, which keeps no song builds.
+namespace {
+
+struct ServerHistory : synth::ConversationHistorySource {
+    std::vector<synth::LocalConversationSummary> rows;
+    int gets = 0, deleteAlls = 0;
+    void list(std::function<void(ListResult)> callback) override { callback({true, rows, {}}); }
+    void get(const juce::String& id, std::function<void(bool, synth::LocalConversation)> callback) override {
+        ++gets;
+        synth::LocalConversation c;
+        c.id = id;
+        c.messages.push_back({"user", "an edit kept on the server", {}});
+        callback(true, c);
+    }
+    void deleteAll(std::function<void(bool, int)> callback) override {
+        ++deleteAlls;
+        callback(true, 0);
+    }
+};
+
+// Signs the chat in on Pro, with the real local history behind a scripted server one.
+struct ProHistory {
+    explicit ProHistory(SongRig& r)
+        : rig(r) {
+        auto tokens = std::make_unique<synth::InMemoryTokenStore>();
+        tokens->save("stored-refresh-token");
+        account = std::make_unique<synth::AccountService>(
+            "http://mock-host:8787", ai_chat_sign_in::makeSignInPerformer("pro"), std::move(tokens));
+        rig.chat->setAccountService(account.get());
+        ai_chat_sign_in::signInWithPlan(*account, "pro");
+        auto cloud = std::make_unique<ServerHistory>();
+        server = cloud.get();
+        rig.chat->setHistorySourcesForTesting(std::make_unique<synth::LocalHistorySource>(rig.historyDir),
+                                              std::move(cloud));
+    }
+    ~ProHistory() { rig.chat->setAccountService(nullptr); }
+
+    void openList() {
+        rig.chat->simulateHistoryButtonClick();
+        synth::test::waitUntil([&] { return rig.chat->lastHistoryPopupWasCloudForTesting(); });
+    }
+
+    SongRig& rig;
+    std::unique_ptr<synth::AccountService> account;
+    ServerHistory* server = nullptr;
+};
+
+} // namespace
+
+TEST_F(AIChatComponentTest, ProHistoryListsASongChatTheServerNeverHadAndReopensItsCard) {
+    SongRig rig;
+    ProHistory pro(rig);
+    build(rig);
+    const auto id = synth::LocalHistoryStore::list(rig.historyDir).front().id;
+    rig.host.undo.undo();
+    rig.chat->simulateNewChatForTesting();
+
+    pro.openList();
+    const auto& rows = rig.chat->lastHistoryListForTesting();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows.front().id, id);
+
+    rig.chat->simulateRestoreConversationForTesting(id, true);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(pro.server->gets, 0);
+    EXPECT_TRUE(rig.service.getConversationId().isEmpty()) << "the server has no thread to continue";
+}
+
+TEST_F(AIChatComponentTest, ProHistoryOpensThisComputersCopyOfAServerThreadThatHasASong) {
+    SongRig rig;
+    ProHistory pro(rig);
+    rig.service.setConversationId("thread-1"); // an edit before the song gave the chat its server thread
+    build(rig);
+    rig.chat->simulateNewChatForTesting();
+    pro.server->rows = {{"thread-1", "Server name", {}, "2020-01-01T00:00:00.000Z"}};
+
+    pro.openList();
+    ASSERT_EQ(rig.chat->lastHistoryListForTesting().size(), 1u) << "one chat, not a server and a local copy";
+
+    rig.chat->simulateRestoreConversationForTesting("thread-1", true);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.service.getConversationId(), juce::String("thread-1"));
+    EXPECT_EQ(synth::LocalHistoryStore::list(rig.historyDir).size(), 1u);
+}
+
+TEST_F(AIChatComponentTest, ProHistoryRowActionsOnALocalOnlySongChatChangeItsFileAndClearRemovesIt) {
+    SongRig rig;
+    ProHistory pro(rig);
+    build(rig);
+    const auto id = synth::LocalHistoryStore::list(rig.historyDir).front().id;
+    rig.chat->simulateNewChatForTesting();
+    pro.openList();
+
+    rig.chat->renameHistoryForTesting(id, "My song");
+    EXPECT_EQ(synth::LocalHistoryStore::list(rig.historyDir).front().title, juce::String("My song"));
+
+    rig.chat->simulateClearHistoryConfirmed();
+    EXPECT_EQ(pro.server->deleteAlls, 1);
+    EXPECT_TRUE(synth::LocalHistoryStore::list(rig.historyDir).empty());
 }
