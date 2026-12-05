@@ -387,19 +387,16 @@ TEST_F(LaneMoveTest, AnAdsrLookIsReorderedAloneAndNeverMovedToTheOtherLook) {
         << "the Tempo look is not on the card";
 }
 
-TEST_F(LaneMoveTest, ANudgeIsStoredCutToTheCapOnEveryMemberAndResetByTheHelper) {
+TEST_F(LaneMoveTest, ANudgeIsStoredCutToTheSanityBoundOnEveryMemberAndResetByTheHelper) {
     Rig rig("Delay");
     const int hero = rig.section("hero");
-    const auto nudged = synth::ui::nudgeLaneItem(rig.layout, rig.plan, "time", hero, {20, -3});
+    const auto nudged = synth::ui::nudgeLaneItem(rig.layout, rig.plan, "time", hero, {2500, -3});
     ASSERT_TRUE(nudged.has_value());
-    EXPECT_EQ(itemIn(*nudged, "hero", "time")->nudge, juce::Point<int>(cb::kLaneNudgeMax, -3));
-    EXPECT_EQ(itemIn(*nudged, "hero", "timeDiv")->nudge, juce::Point<int>(cb::kLaneNudgeMax, -3))
+    EXPECT_EQ(itemIn(*nudged, "hero", "time")->nudge, juce::Point<int>(synth::CardParamItem::kMaxNudge, -3));
+    EXPECT_EQ(itemIn(*nudged, "hero", "timeDiv")->nudge, juce::Point<int>(synth::CardParamItem::kMaxNudge, -3))
         << "a swap group's members share one nudge";
     EXPECT_FALSE(itemIn(*nudged, "hero", "tempoSync")->nudge.has_value());
-    EXPECT_EQ(synth::ui::nudgeLaneItem(*nudged, rig.plan, "time", hero, {20, -3}), std::nullopt) << "unchanged";
-    EXPECT_EQ(itemIn(*synth::ui::nudgeLaneItem(rig.layout, rig.plan, "time", hero, {20, 9}, 12), "hero", "time")->nudge,
-              juce::Point<int>(12, 9));
-
+    EXPECT_EQ(synth::ui::nudgeLaneItem(*nudged, rig.plan, "time", hero, {2500, -3}), std::nullopt) << "unchanged";
     const auto cleared = synth::ui::nudgeLaneItem(*nudged, rig.plan, "time", hero, {0, 0});
     ASSERT_TRUE(cleared.has_value());
     EXPECT_EQ(*cleared, rig.layout);

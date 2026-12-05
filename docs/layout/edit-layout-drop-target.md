@@ -23,10 +23,9 @@ another size takes the slot, grown 2 px), and while it is lit that outline draws
 focus ring or grip under the dashes (`CardLayoutOutline::setFrameCover`, cross-faded with the frame). The chip is a
 child of the editor kept in front (`CardLayoutDropChip`), so no outline, badge or picture paints over its words, and it
 stays inside the card's sides. Hover tips are blocked for the whole drag. The ADSR's Sync outline, which lies inside Atk's, draws only when
-the mouse or keyboard is on it. A lane card's offset badge and dotted limit
-box from an earlier nudge fade out (120 ms) as a move drag starts. Into the Out lane the lifted control keeps its full
+the mouse or keyboard is on it. Into the Out lane the lifted control keeps its full
 size until the release draws it as a small knob, so there the frame reaches over the knob below. Guard:
-`CardBodyOverlap.EveryLaneCardKeepsOneLandingFrameAndNoLeftoverMarksWhileAControlIsDraggedAndNudged`.
+`CardBodyOverlap.EveryLaneCardKeepsOneLandingFrameAndNoLeftoverMarksWhileAControlIsDraggedAndPlaced`.
 
 ## The groups beneath make room
 

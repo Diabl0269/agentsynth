@@ -182,8 +182,8 @@ std::optional<CardLayout> writeNudge(const CardLayout& layout, const CardBodyPla
 } // namespace
 
 std::optional<CardLayout> nudgeLaneItem(const CardLayout& layout, const CardBodyPlan& plan, const juce::String& paramId,
-                                        int planSection, juce::Point<int> nudge, int cap) {
-    const int limit = std::clamp(cap, 0, CardParamItem::kMaxNudge);
+                                        int planSection, juce::Point<int> nudge) {
+    constexpr int limit = CardParamItem::kMaxNudge;
     const juce::Point<int> cut(std::clamp(nudge.x, -limit, limit), std::clamp(nudge.y, -limit, limit));
     return writeNudge(layout, plan, paramId, planSection,
                       cut == juce::Point<int>() ? std::nullopt : std::optional<juce::Point<int>>(cut));

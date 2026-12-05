@@ -74,7 +74,6 @@ void expectOneFrameAndAReadableLabel(CardLayoutOnCardEditor& editor, CardLayoutO
     EXPECT_TRUE(editor.getLocalBounds().contains(chip->getBounds())) << when;
     EXPECT_EQ(editor.getIndexOfChildComponent(chip), editor.getNumChildComponents() - 1)
         << when << ": something paints over the label";
-    EXPECT_FALSE(shown(editor.findChildWithID("layoutNudgeBadge"))) << when << ": a nudge badge is left over";
     for (const float scale : {1.0f, 2.0f})
         EXPECT_EQ(solidPixels(dragged, scale), 0) << when << ": a second frame is drawn on the landing frame";
     // Into the Out lane the lifted control keeps its full size until the release draws it as a small knob, so its frame
@@ -90,13 +89,13 @@ void expectOneFrameAndAReadableLabel(CardLayoutOnCardEditor& editor, CardLayoutO
 
 } // namespace
 
-TEST(CardBodyOverlap, EveryLaneCardKeepsOneLandingFrameAndNoLeftoverMarksWhileAControlIsDraggedAndNudged) {
+TEST(CardBodyOverlap, EveryLaneCardKeepsOneLandingFrameAndNoLeftoverMarksWhileAControlIsDraggedAndPlaced) {
     ModuleLibraryComponent library;
     auto types = library.getDraggableModuleNames();
     for (const char* extra : {"Amp Env", "Filter Env"})
         types.addIfNotAlreadyThere(extra);
     int drags = 0;
-    int nudges = 0;
+    int placed = 0;
     int adsrDrags = 0;
     int passThroughs = 0;
     const synth::theme::ThemeManager themes;
@@ -125,20 +124,22 @@ TEST(CardBodyOverlap, EveryLaneCardKeepsOneLandingFrameAndNoLeftoverMarksWhileAC
                         EXPECT_EQ(solidPixels(*passing, 2.0f), 0) << context << ": a second frame around Sync";
                         ++passThroughs;
                     }
-                // Nudge it by keys, so there are marks to leave behind.
-                editor->getOutlineForTest(key)->keyPressed(
-                    juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys(kShiftAlt), 0));
+                // Place it by keys and put it back: nothing of the placement may stay behind.
+                const auto before = editor->getCellRectForTest(key);
+                for (const int code : {juce::KeyPress::downKey, juce::KeyPress::leftKey}) {
+                    editor->getOutlineForTest(key)->keyPressed(juce::KeyPress(code, juce::ModifierKeys(kShiftAlt), 0));
+                }
                 editor->flushNudgeForTest();
                 editor->runQueuedSyncForTest();
-                nudges += shown(editor->findChildWithID("layoutNudgeBadge")) ? 1 : 0;
-                expectOutlinesApart(*editor, nullptr, context + " after a nudge");
+                placed += editor->getCellRectForTest(key) != before ? 1 : 0;
+                editor->getOutlineForTest(key)->keyPressed(juce::KeyPress('0', juce::ModifierKeys(kShiftAlt), 0));
+                editor->runQueuedSyncForTest();
+                expectOutlinesApart(*editor, nullptr, context + " back at its slot");
 
                 auto* outline = editor->getOutlineForTest(key);
                 const auto start = editor->getCellRectForTest(key);
                 Pointer p(*editor, key);
                 p.moveBy({4, 4});
-                EXPECT_FALSE(shown(editor->findChildWithID("layoutNudgeBadge")))
-                    << context << ": the badge stays behind a move drag";
                 for (const auto by : {juce::Point<int>(start.getWidth(), 0), juce::Point<int>(-2 * start.getWidth(), 0),
                                       juce::Point<int>(0, 30)}) {
                     p.moveBy(by);
@@ -152,40 +153,18 @@ TEST(CardBodyOverlap, EveryLaneCardKeepsOneLandingFrameAndNoLeftoverMarksWhileAC
                 editor->finishMotionForTest();
                 p.release();
                 EXPECT_FALSE(shown(editor->findChildWithID("layoutDropChip"))) << context << " after Esc";
-                EXPECT_FALSE(shown(editor->findChildWithID("layoutNudgeBadge"))) << context << " after Esc";
                 EXPECT_FALSE(synth::ui::AppTooltipWindow::hoverTipsBlocked()) << context;
                 EXPECT_GT(solidPixels(*outline, 1.0f), 0) << context << ": the outline is back";
             }
         }
     }
     EXPECT_GT(drags, 200);
-    EXPECT_GT(nudges, 100);
+    EXPECT_GT(placed, 100);
     EXPECT_GT(adsrDrags, 20) << "the lane ADSR is swept";
     EXPECT_GT(passThroughs, 0) << "the ADSR's Sync outline is swept";
 }
 
-TEST(OnCardDragMarks, AShiftDragsBadgeAndLimitBoxDoNotStayWhenTheControlIsThenDragged) {
-    OnCardRig rig;
-    const auto id = rig.add(synth::AIStateMapper::createModule("Delay"), 200, 200);
-    auto* editor = rig.openOnCard(id);
-    ASSERT_NE(editor, nullptr);
-    {
-        const synth::ui::ScopedSyntheticModifiers held{juce::ModifierKeys(kShift)};
-        Pointer p(*editor, "feedback");
-        p.moveBy({-400, -400}, kShift);
-        p.release();
-    }
-    editor->runQueuedSyncForTest();
-    ASSERT_TRUE(shown(editor->findChildWithID("layoutNudgeBadge")));
-    Pointer p(*editor, "feedback");
-    EXPECT_TRUE(shown(editor->findChildWithID("layoutNudgeBadge"))) << "a press alone keeps it";
-    p.moveBy({-editor->getCellRectForTest("feedback").getWidth(), 0});
-    EXPECT_FALSE(shown(editor->findChildWithID("layoutNudgeBadge")));
-    EXPECT_TRUE(editor->getNudgeLimitForTest().isEmpty());
-    p.release();
-}
-
-TEST(OnCardDragMarks, TheMarksFadeOutAndTheLandingLabelFadesInAndBothLandAtOnceWithoutMotion) {
+TEST(OnCardDragMarks, TheLandingLabelFadesInAndOutAndLandsAtOnceWithoutMotion) {
     using synth::ui::AnimationMode;
     struct ModeScope {
         const AnimationMode before = synth::ui::animationMode();
@@ -194,18 +173,10 @@ TEST(OnCardDragMarks, TheMarksFadeOutAndTheLandingLabelFadesInAndBothLandAtOnceW
     for (const auto mode : {AnimationMode::full, AnimationMode::reduced, AnimationMode::off}) {
         const bool moves = mode == AnimationMode::full;
         const auto context = synth::ui::animationModeToString(mode);
-        synth::ui::setAnimationMode(AnimationMode::off); // the nudge's own fade-in lands before the drag
         OnCardRig rig;
         const auto id = rig.add(synth::AIStateMapper::createModule("Delay"), 200, 200);
         auto* editor = rig.openOnCard(id);
         ASSERT_NE(editor, nullptr);
-        editor->getOutlineForTest("feedback")
-            ->keyPressed(juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys(kShiftAlt), 0));
-        editor->flushNudgeForTest();
-        editor->runQueuedSyncForTest();
-        auto* badge = editor->findChildWithID("layoutNudgeBadge");
-        ASSERT_TRUE(shown(badge)) << context;
-
         synth::ui::setAnimationMode(mode);
         editor->setForceAnimateForTest(true);
         Pointer p(*editor, "feedback");
@@ -214,18 +185,11 @@ TEST(OnCardDragMarks, TheMarksFadeOutAndTheLandingLabelFadesInAndBothLandAtOnceW
         ASSERT_NE(chip, nullptr);
         ASSERT_FALSE(editor->getDropSlotForTest().isEmpty()) << context;
         if (moves) {
-            EXPECT_TRUE(shown(badge)) << "the badge does not pop away";
-            EXPECT_FLOAT_EQ(badge->getAlpha(), 1.0f);
-            editor->applyMarksFadeFrameForTest(0.5f);
             editor->applyDragFadeFrameForTest(0.5f);
-            EXPECT_GT(badge->getAlpha(), 0.0f);
-            EXPECT_LT(badge->getAlpha(), 1.0f);
             EXPECT_TRUE(shown(chip));
             EXPECT_LT(chip->getAlpha(), 1.0f) << "the label fades in";
-            editor->applyMarksFadeFrameForTest(1.0f);
             editor->applyDragFadeFrameForTest(1.0f);
         }
-        EXPECT_FALSE(shown(badge)) << context;
         EXPECT_TRUE(shown(chip)) << context;
         EXPECT_FLOAT_EQ(chip->getAlpha(), 1.0f) << context;
 

@@ -97,8 +97,9 @@ public:
     void addTestModeState(juce::DynamicObject& into) const override;
     juce::AudioProcessor* getModule() const { return module; }
     bool isBoundTo(const juce::AudioProcessor* live) const; // `live` is this card's very processor
-    /** Where the body may go: the card's width, less the jack-label gutter on the Macros card. */
+    // Where the body may go: the card's width, less the jack-label gutter on the Macros card.
     synth::cardbody::BodyGeometry bodyGeometry() const;
+    juce::Rectangle<int> freePlaceArea(); ///< Below title and jacks: where a lane control may be placed freely.
     juce::AudioProcessorGraph::NodeID getNodeId() const { return nodeId; }
 
     // Detach from the processor before a graph rebuild: drops listeners and attachments, stops the timer.
@@ -888,8 +889,7 @@ private:
     /** updateLayout() with a Macros bank's height gliding; true when a glide began or runs (room is made). */
     bool updateLayoutGliding();
 
-    // First y below the header, the MIDI row and every visible jack, derived from getPortCenter() so content never
-    // lands on a port label.
+    // First y below header, MIDI row and every visible jack (from getPortCenter()): content never lands on a label.
     int getContentTopY();
 
     // The default (non-Sequencer/ADSR/keyboard) body layout; apply == false only measures. Returns the height needed.

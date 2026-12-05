@@ -169,6 +169,10 @@ synth::cardbody::BodyGeometry ModuleComponent::bodyGeometry() const {
         getWidth(), getType(module) == ModuleType::MacroControl ? synth::cardbody::kMacroJackGutter : 0);
 }
 
+juce::Rectangle<int> ModuleComponent::freePlaceArea() {
+    return juce::Rectangle<int>::leftTopRightBottom(0, getContentTopY(), getWidth(), getHeight());
+}
+
 int ModuleComponent::getContentTopY() {
     int y = 38; // below the title bar (header hairline at 24 + 8px breathing room + jack radius)
     // The Macros card's body sits beside its jacks, in the card's right-edge gutter, so it starts under the header;
@@ -324,8 +328,9 @@ bool ModuleComponent::unfoldMoreRowForCableDrag(juce::Point<int> localPoint) {
 // slots) stacks its widget arrays in the generic order -- combos, toggles, knobs -- with the same runs.
 int ModuleComponent::layoutBodyControls(int y, int width, bool apply) {
     using namespace synth::cardbody;
-    const auto g =
-        BodyGeometry::forCardWidth(width, getType(module) == ModuleType::MacroControl ? kMacroJackGutter : 0);
+    auto g = BodyGeometry::forCardWidth(width, getType(module) == ModuleType::MacroControl ? kMacroJackGutter : 0);
+    if (apply)
+        g.freeArea = freePlaceArea();
     if (cardBody_ != nullptr)
         return cardBody_->layout(y, g, apply);
 

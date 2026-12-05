@@ -1,11 +1,11 @@
 # In Edit Layout a control with a Sync button is one piece: dragging the Delay's Time takes Sync with it, Esc sends both
-# back, and the key moves (Alt+arrows) and nudges (Shift+Alt+arrows) carry it too. Check 1 mid-drag and after Esc.
+# back, and the key moves (Alt+arrows) and free moves (Shift+Alt+arrows) carry it too. Check 1 mid-drag and after Esc.
 #
 # What a user does: opens a project with a Delay, right-clicks its title, picks Edit Layout..., holds Time over another
-# column, presses Esc, then moves and nudges Time with the keys.
+# column, presses Esc, then moves and freely places Time with the keys.
 record: true
 motion: true
-# The runner's own undo and redo after each step would clear the nudge badge this scenario is about; undo glides are
+# The runner's own undo and redo after each step would undo the key moves this scenario is about; undo glides are
 # covered by edit-layout-lane-move.
 pop_check: {undo: false, ignore: [statusBarStrip]}
 save_project: FRO2585 sync travels
@@ -43,8 +43,8 @@ steps:
   - wait: {settleMs: 300}
   - mark: {check: 1, name: sync-alt-right}
   - click: {id: "layoutOutline:time", instant: "a click focuses the control so the lane keys act on it"}
-  - key: {keys: "shift+alt+down", instant: "a 1 px nudge"}
-  - key: {keys: "shift+alt+down", instant: "a 1 px nudge"}
-  - key: {keys: "shift+alt+down", instant: "a 1 px nudge"}
+  - key: {keys: "shift+alt+down", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+down", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+down", instant: "a 1 px move"}
   - wait: {settleMs: 900}
-  - mark: {check: 1, name: sync-nudged}
+  - mark: {check: 1, name: sync-placed}

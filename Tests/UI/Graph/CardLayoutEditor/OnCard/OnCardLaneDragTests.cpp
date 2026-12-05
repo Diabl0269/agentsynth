@@ -1,12 +1,13 @@
 // OnCardLaneDragTests.cpp -- Edit Layout on a lane card (Delay): a lane control drags to a lane slot with a preview
-// that is the commit, one undo step per move, Esc and invalid drops restore, Shift+drag and Shift+Alt+arrows nudge
-// inside the cell, Alt+arrows move by slot with an announcement, and the saved layout reloads as it was.
+// that is the commit, one undo step per move, Esc and invalid drops restore, Shift+drag and Shift+Alt+arrows place it
+// freely on the card, Alt+arrows move by slot with an announcement, and the saved layout reloads as it was.
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
@@ -51,12 +52,20 @@ struct DelayRig {
         return out;
     }
 
-    /** A control whose cell has room to move down (the Delay lanes leave some). */
-    juce::String roomyControl() {
-        for (const auto& c : view().cells)
-            if (c.slack.down > 8 && c.slack.up > 8)
-                return c.paramIds[0];
-        return {};
+    juce::Rectangle<int> rectOf(const juce::String& control) { return editor->getCellRectForTest(control); }
+
+    juce::Point<int> storedNudge(const juce::String& control) {
+        const auto layout = card().getCardBody()->explicitLayout();
+        const auto* item = storedItem(layout, control);
+        return item != nullptr && item->nudge ? *item->nudge : juce::Point<int>();
+    }
+
+    void shiftDrag(const juce::String& control, juce::Point<int> by) {
+        const synth::ui::ScopedSyntheticModifiers held{juce::ModifierKeys(kShift)};
+        Pointer p(*editor, control);
+        p.moveBy(by, kShift);
+        p.release();
+        settle();
     }
 
     void key(const juce::String& control, int code, int mods = 0) {
@@ -128,46 +137,98 @@ TEST(OnCardLaneDrag, EscMidDragWritesNothing) {
               juce::JSON::toString(stored.toVar()));
 }
 
-TEST(OnCardLaneDrag, ShiftDragNudgesInsideTheCellWithABadgeAndOneUndoStep) {
+// Regression test for FRO2605: Shift+drag stopped within a few pixels of the slot.
+TEST(OnCardLaneDrag, ShiftDragPlacesTheControlAnywhereUnderThePointerAsOneUndoStep) {
     DelayRig d;
     ASSERT_NE(d.editor, nullptr);
-    const auto control = d.roomyControl();
-    ASSERT_FALSE(control.isEmpty());
-    const auto home = d.editor->getCellRectForTest(control);
+    const auto home = d.rectOf("feedback");
+    const auto others = d.rectOf("pingPong");
+    const juce::Point<int> by{60, 45};
+    juce::Rectangle<int> live;
     {
         const synth::ui::ScopedSyntheticModifiers held{juce::ModifierKeys(kShift)};
-        Pointer p(*d.editor, control);
-        p.moveBy({0, 400}, kShift); // far past any limit
+        Pointer p(*d.editor, "feedback");
+        p.moveBy(by, kShift);
         EXPECT_TRUE(d.editor->isNudgingForTest());
-        EXPECT_TRUE(d.editor->getNudgeBadgeForTest().isVisible());
+        live = d.rectOf("feedback");
+        EXPECT_EQ(live, home.translated(by.x, by.y)) << "1:1 with the pointer";
+        EXPECT_EQ(d.rectOf("pingPong"), others) << "no neighbour makes room";
         p.release();
     }
     d.settle();
-    const auto moved = d.editor->getCellRectForTest(control).getPosition() - home.getPosition();
-    EXPECT_EQ(moved.x, 0);
-    EXPECT_GT(moved.y, 0);
-    EXPECT_LE(moved.y, cb::kLaneNudgeMax);
+    EXPECT_EQ(d.rectOf("feedback"), live) << "the commit is the preview";
+    EXPECT_EQ(d.storedNudge("feedback"), by);
     d.rig.canvas.undo.undo();
     d.settle();
-    EXPECT_EQ(d.editor->getCellRectForTest(control), home);
+    EXPECT_EQ(d.rectOf("feedback"), home);
 }
 
-TEST(OnCardLaneDrag, ShiftAltArrowsNudgeAndShiftAlt0Resets) {
+TEST(OnCardLaneDrag, AFreePlacementStaysOnTheCardBelowTheJacksInEveryDirectionAndOnEveryEdge) {
+    for (const auto by : {juce::Point<int>(-900, -900), juce::Point<int>(900, 900), juce::Point<int>(900, -900),
+                          juce::Point<int>(-900, 900)}) {
+        DelayRig d;
+        ASSERT_NE(d.editor, nullptr);
+        d.shiftDrag("feedback", by);
+        const auto area = d.card().freePlaceArea();
+        const auto rect = d.rectOf("feedback");
+        EXPECT_TRUE(area.contains(rect)) << rect.toString() << " in " << area.toString();
+        EXPECT_EQ(by.x < 0 ? rect.getX() : rect.getRight(), by.x < 0 ? area.getX() : area.getRight());
+        EXPECT_EQ(by.y < 0 ? rect.getY() : rect.getBottom(), by.y < 0 ? area.getY() : area.getBottom());
+        for (auto* part : {d.card().getCardBody()->findWidget("feedback")})
+            EXPECT_TRUE(area.contains(part->getBounds()));
+    }
+}
+
+TEST(OnCardLaneDrag, AStoredOffsetPastTheCardIsHeldOnTheCardWhenItLaysOut) {
     DelayRig d;
     ASSERT_NE(d.editor, nullptr);
-    const auto control = d.roomyControl();
-    ASSERT_FALSE(control.isEmpty());
-    const auto home = d.editor->getCellRectForTest(control);
-    d.key(control, juce::KeyPress::downKey, kShift | kAlt);
-    d.key(control, juce::KeyPress::downKey, kShift | kAlt);
-    EXPECT_EQ(d.editor->getPendingLaneNudgeKeyForTest(), control);
-    EXPECT_NE(d.editor->getLastAnnouncementForTest().indexOf("nudged 2 px down"), -1)
+    const auto plan =
+        synth::ui::nudgeLaneItem(d.card().getCardBody()->explicitLayout(), d.card().getCardBody()->getPlan(),
+                                 "feedback", d.cellOf(d.view(), "feedback").section, {1500, 1500});
+    ASSERT_TRUE(plan.has_value());
+    const int width = d.card().getWidth();
+    const auto height = d.card().getHeight();
+    const auto id = d.rig.canvas.add(synth::AIStateMapper::createModule("Delay"), 700, 200, *plan);
+    d.rig.canvas.editor.updateComponents();
+    auto* card = d.rig.card(id);
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(card->getWidth(), width) << "a free offset never sizes the card";
+    EXPECT_EQ(card->getHeight(), height);
+    EXPECT_TRUE(card->freePlaceArea().contains(card->getCardBody()->findWidget("feedback")->getBounds()));
+}
+
+TEST(OnCardLaneDrag, ShiftAltArrowsPlaceItOnePixelThenFourAndShiftAlt0Resets) {
+    DelayRig d;
+    ASSERT_NE(d.editor, nullptr);
+    const auto home = d.rectOf("feedback");
+    for (int i = 0; i < 3; ++i)
+        d.key("feedback", juce::KeyPress::downKey, kShift | kAlt);
+    EXPECT_EQ(d.editor->getPendingLaneNudgeKeyForTest(), "feedback");
+    EXPECT_EQ(d.rectOf("feedback").getY(), home.getY() + 3);
+    EXPECT_NE(d.editor->getLastAnnouncementForTest().indexOf("moved 3 px down"), -1)
         << d.editor->getLastAnnouncementForTest();
+    for (int i = 0; i < 5; ++i)
+        d.key("feedback", juce::KeyPress::downKey, kShift | kAlt);
     d.settle();
-    EXPECT_EQ(d.editor->getCellRectForTest(control).getY(), home.getY() + 2);
-    d.key(control, '0', kShift | kAlt);
+    EXPECT_EQ(d.rectOf("feedback").getY(), home.getY() + 23) << "far past the old 8 px";
+    d.key("feedback", '0', kShift | kAlt);
     d.settle();
-    EXPECT_EQ(d.editor->getCellRectForTest(control), home);
+    EXPECT_EQ(d.rectOf("feedback"), home);
+}
+
+TEST(OnCardLaneDrag, ASlotMoveClearsTheFreeOffsetAndThePlacedOutlineIsOnTop) {
+    DelayRig d;
+    ASSERT_NE(d.editor, nullptr);
+    const auto from = d.rectOf("feedback");
+    const auto to = d.rectOf("time");
+    d.shiftDrag("feedback", to.getPosition() - from.getPosition());
+    auto* placed = d.editor->getOutlineForTest("feedback");
+    EXPECT_GT(d.editor->getIndexOfChildComponent(placed),
+              d.editor->getIndexOfChildComponent(d.editor->getOutlineForTest("time")))
+        << "it can be picked up again";
+    d.key("feedback", juce::KeyPress::leftKey, kAlt);
+    d.settle();
+    EXPECT_EQ(d.storedNudge("feedback"), juce::Point<int>());
 }
 
 TEST(OnCardLaneDrag, AltArrowsMoveBySlotAndAnnounce) {
@@ -207,11 +268,10 @@ TEST(OnCardLaneDrag, AnOutLaneCellLeavesItByKeyAndUndoRestoresItExactly) {
     EXPECT_EQ(d.laneOrder(outLane), homeLaneCells);
 }
 
-TEST(OnCardLaneDrag, AMoveAndANudgeSurviveASaveAndRestore) {
+TEST(OnCardLaneDrag, AMoveAndAFreePlacementSurviveASaveAndRestore) {
     DelayRig d;
     ASSERT_NE(d.editor, nullptr);
-    const auto control = d.roomyControl();
-    ASSERT_FALSE(control.isEmpty());
+    const juce::String control = "feedback";
     d.key("pingPong", juce::KeyPress::leftKey, kAlt);
     d.settle();
     d.key(control, juce::KeyPress::downKey, kShift | kAlt);

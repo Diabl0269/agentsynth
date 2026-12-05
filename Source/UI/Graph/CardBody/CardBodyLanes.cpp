@@ -436,14 +436,11 @@ std::optional<juce::Point<int>> nudgeOfCell(const CardBodyPlan& plan, const Cell
     return std::nullopt;
 }
 
-// The cell's box in its lane: packed, then moved by its nudge as far as its slack lets it.
+// The cell's box in its lane: packed, then moved by its stored nudge.
 juce::Rectangle<int> nudgedRect(const CardBodyPlan& plan, const LaneCell& cell, const LaneCellPlace& place,
                                 int section) {
     const auto nudge = nudgeOfCell(plan, cell.cell, section);
-    if (!nudge)
-        return place.rect;
-    const auto moved = clampLaneNudge(place.slack, *nudge);
-    return place.rect.translated(moved.x, moved.y);
+    return nudge ? place.rect.translated(nudge->x, nudge->y) : place.rect;
 }
 
 // Where lane `index` draws its divider, title and the rule under it: the one place both the live card and the Edit
@@ -479,7 +476,9 @@ void placeLane(const CardBodyPlan& plan, juce::AudioProcessor& module, const Lan
         const auto& cell = lane.cells[c];
         const auto& cellPlace = place.cells[(size_t)index][c];
         recordSpot(plan, cell, index, cellPlace.column, cellPlace.row, g.contentX, section.cellTop);
-        const auto rect = nudgedRect(plan, cell, cellPlace, lane.section);
+        // A freely placed cell stays on the card however the card has since changed size.
+        const auto moved = nudgedRect(plan, cell, cellPlace, lane.section).getPosition() - cellPlace.rect.getPosition();
+        const auto rect = cellPlace.rect + cardbody::clampFreeNudge(cellPlace.rect, g.freeArea, moved);
         placeLaneCell(plan, module, cell, rect.getX(), rect.getY(), g);
     }
 }
@@ -670,7 +669,6 @@ LaneCellView cellViewOf(const CardBodyPlan& plan, const LaneGrid& grid, const La
     view.packed = cellPlace.rect;
     const bool carried = std::find(view.paramIds.begin(), view.paramIds.end(), unnudged) != view.paramIds.end();
     view.rect = carried ? cellPlace.rect : nudgedRect(plan, cell, cellPlace, view.section);
-    view.slack = cellPlace.slack;
     return view;
 }
 

@@ -23,10 +23,11 @@ std::optional<CardLayout> moveLaneItem(const CardLayout& layout, const CardBodyP
                                        int targetPlanSection, int visibleSlot);
 
 /** `layout` with the nudge of the lane cell of `paramId` in plan section `planSection` set to `nudge` (each axis cut to
- *  +-`cap`; an offset of zero clears it), written on every member of a swap group. Nullopt when the control is no
- *  cell of that lane or nothing changes. The caller clamps to the cell's slack first (cardbody::clampLaneNudge). */
+ *  +-CardParamItem::kMaxNudge; an offset of zero clears it), written on every member of a swap group. Nullopt when the
+ * control is no cell of that lane or nothing changes. The caller keeps it on the card first (cardbody::clampFreeNudge).
+ */
 std::optional<CardLayout> nudgeLaneItem(const CardLayout& layout, const CardBodyPlan& plan, const juce::String& paramId,
-                                        int planSection, juce::Point<int> nudge, int cap = cardbody::kLaneNudgeMax);
+                                        int planSection, juce::Point<int> nudge);
 
 /** nudgeLaneItem with no offset: the cell back at its packed place. */
 std::optional<CardLayout> resetLaneNudge(const CardLayout& layout, const CardBodyPlan& plan,
