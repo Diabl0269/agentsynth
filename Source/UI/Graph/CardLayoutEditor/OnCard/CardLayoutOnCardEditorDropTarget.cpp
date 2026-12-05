@@ -123,7 +123,8 @@ juce::Rectangle<int> CardLayoutOnCardEditor::dropFrameFor(juce::Rectangle<int> s
         if (const auto* outline = getOutlineForTest(cells_[(size_t)drag_.cell].key);
             outline != nullptr && cells_[(size_t)drag_.cell].rect.getWidth() == slot.getWidth() &&
             cells_[(size_t)drag_.cell].rect.getHeight() == slot.getHeight()) {
-            const auto area = outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY());
+            const auto area =
+                outline->getOutlineArea().translated((float)outline->getX(), (float)(outline->getY() - kTabRoom));
             return area
                 .translated((float)(slot.getX() - cells_[(size_t)drag_.cell].rect.getX()),
                             (float)(slot.getY() - cells_[(size_t)drag_.cell].rect.getY()))
@@ -144,7 +145,7 @@ void CardLayoutOnCardEditor::placeDropChip() {
     if (y < cardArea().getY())
         y = frame.getBottom() + kChipGap;
     const int x = std::max(cardArea().getX() + 2, std::min(frame.getRight(), cardArea().getRight() - 2) - width);
-    dropChip_.setBounds(x, y, width, CardLayoutDropChip::kHeight);
+    dropChip_.setBounds(toOverlay({x, y, width, CardLayoutDropChip::kHeight}));
 }
 
 // The chip, the frame and the lifted control's own outline follow one fade: the frame and chip come in as the outline

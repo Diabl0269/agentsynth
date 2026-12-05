@@ -163,7 +163,7 @@ void CardLayoutOnCardEditor::showLaneMarks(const juce::String& key, std::optiona
     if (y < 0)
         y = marksLimit_.getBottom() + kBadgeGap;
     const int x = juce::jlimit(0, std::max(0, getWidth() - width), cells_[(size_t)index].rect.getCentreX() - width / 2);
-    laneBadge_.setBounds(x, y, width, CardLayoutNudgeBadge::kHeight);
+    laneBadge_.setBounds(toOverlay({x, y, width, CardLayoutNudgeBadge::kHeight}));
     paintedLimit_ = marksLimit_;
     laneBadge_.toFront(false);
     fadeLaneMarks(1.0f);

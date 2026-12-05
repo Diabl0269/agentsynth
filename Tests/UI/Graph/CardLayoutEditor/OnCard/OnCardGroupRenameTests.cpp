@@ -45,7 +45,8 @@ TEST(OnCardGroupRename, DoubleClickTypeAndEnterRenamesTheGroupAsOneUndoStep) {
     ASSERT_NE(text, nullptr) << "the inline editor opens over the title";
     EXPECT_EQ(text->getText(), "Unison");
     EXPECT_EQ(osc.editor->getRenameLabelForTest().getBounds(),
-              osc.rig.card(osc.id)->getCardBody()->getPlan().sections[2].header->getBounds())
+              osc.rig.card(osc.id)->getCardBody()->getPlan().sections[2].header->getBounds() +
+                  CardLayoutOnCardEditor::cardOffset())
         << "right over the title";
 
     text->setText("Voices", false);

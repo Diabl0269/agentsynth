@@ -530,7 +530,18 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   as fader picks `faderV` ([module-card.md](module-card.md#hide-or-show-from-the-right-click-menu)).
 - **Edit Layout... (built): the card is the editor, and the only editor of a built-in card.** From a control's menu or the module menu (in the
   block after Bypass Module), the card gets an accent outline and an edit bar (**Preset**,
-  **Apply to**, **Cancel**, **Done**) on its own row at the bottom of the overlay, under the card and the "+ Add control" row (`CardLayoutOnCardEditor::kBarRowHeight`), so it never covers the card's title and every card behaves the same: the 254 px bar cannot sit beside the title on the 280 to 390 px cards (measured against the title's letters, the sweep in `CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther` fails any bar pixel within `kCaptionClear` of them, in every theme at 1x and 2x, also with a long custom title). Releasing a drag on that row hides the control, like the rest of the area below the card. Under the card is also a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
+  **Apply to**, **Cancel**, **Done**) in a tab joined to the card's top edge (`CardLayoutEditBar` in
+  `CardLayoutEditTab`): rounded top corners, no bottom edge, the card's accent outline carried round tab and card as one
+  line, with a soft accent glow that stops at the card's edge. It stands above the card, so it never covers the card's
+  title (`CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther`, every theme at 1x and 2x, also
+  with a long custom title). The tab slides out from behind the card's top edge on the overlay's fade (160 ms in, 110 ms
+  out on every way of closing; fade only under Reduce Motion, instant under Animations Off). Only the bar answers the
+  mouse above the card; a press beside it reaches the canvas. Replacing the session by opening Edit Layout on another
+  card destroys the old overlay at once, with no slide. The overlay reaches `kTabRoom` above the card, so
+  card pixels are overlay pixels less `cardOffset()`; it is a child of `GraphEditor` just above the canvas, wearing the
+  canvas's transform, so a card at the canvas's top wall still shows a tab that can be clicked. Opening pans down, eased,
+  when the tab would be cut off at the top of the view, and the mini map slides away while it would lie over the tab (the
+  user's choice is kept). Under the card is also a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
   that strip also holds a "Controls" switch with **Shared** and **Separate** segments, left of Add control
   (it shows only while the layout still has its stages) and rewrites the stages group at once,
   like any other edit of the session, so Cancel undoes it, and it is one undo step. The card's own Sync switch
@@ -618,7 +629,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     (`ShrinkGhost::travelTo`). A control hidden any other way (Backspace, the panel) has no entry and comes back
     in place.
   - *Following the card.* When an undo, a redo or Auto-arrange moves the card being edited, editing goes on and
-    the view pans to it, only if the card plus its Add strip would leave the visible area, and by the least that
+    the view pans to it, only if the tab, the card or its Add strip would leave the visible area, and by the least that
     shows it whole with a 24 px margin (eased over 220 ms with `easeInOutCubic`; at once under Reduce Motion or
     Animations Off). Nothing pans while a mouse button is down, and the pan stops if something else moves the
     view (`CardLayoutOnCardEditorFollow.cpp`, using only the public view calls of `GraphEditor`). Starting an edit

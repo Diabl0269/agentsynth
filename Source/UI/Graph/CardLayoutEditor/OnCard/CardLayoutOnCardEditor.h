@@ -65,11 +65,12 @@ class CardLayoutOnCardEditor final
     , private juce::AsyncUpdater
     , private juce::Timer {
 public:
-    /** The two rows under the card: "+ Add control" (kAddRowHeight), then the edit bar (kBarRowHeight). The overlay
-     *  reaches kAddStripHeight past the card, so the bar never sits over the card's title. */
-    static constexpr int kAddRowHeight = 30;
-    static constexpr int kBarRowHeight = 26;
-    static constexpr int kAddStripHeight = kAddRowHeight + kBarRowHeight;
+    /** The "+ Add control" row: the overlay reaches this far past the card's bottom. */
+    static constexpr int kAddStripHeight = 30;
+    /** The overlay reaches this far above the card's top, where the edit bar's tab stands. Card pixels are overlay
+     *  pixels less `cardOffset()`: cells, guides, slots and drags are all card pixels. */
+    static constexpr int kTabRoom = CardLayoutEditTab::kRoom;
+    static juce::Point<int> cardOffset() noexcept { return {0, kTabRoom}; }
     static constexpr int kTimeTempoWidth = 120;
     /** A nudge written by keys waits this long after the last key, so a held arrow is one write. */
     static constexpr int kNudgeSettleMs = 250;
@@ -111,6 +112,14 @@ public:
     /** The open control panel, or null once it is closed. */
     CardLayoutControlPanel* getControlPanelForTest() const { return panel_.getComponent(); }
     CardLayoutEditBar& getEditBarForTest() noexcept { return editBar_; }
+    CardLayoutEditTab& getEditTabForTest() noexcept { return editTab_; }
+    /** The entrance as on screen; with setForceAnimateForTest, stepFadeForTest drives it. */
+    void playEntranceForTest() { playEntrance(); }
+    /** Puts the overlay's fade (and the tab's slide) at `elapsedMs`; nothing when none runs. */
+    void stepFadeForTest(double elapsedMs) {
+        if (auto frame = fadeFrame_)
+            frame(elapsedMs);
+    }
     juce::TextButton& getAddButtonForTest() noexcept { return addControl_; }
     CardSegmentedSwitch& getTimeTempoSwitchForTest() noexcept { return timeTempo_; }
     /** The open Add control panel, or null once it is closed. */
@@ -255,7 +264,8 @@ private:
     void attachTo(ModuleComponent& card);
     void syncToCard();
     void syncAfterOutsideChange();
-    void followCard(); ///< Pans the canvas to keep the card in view (CardLayoutOnCardEditorFollow.cpp).
+    void
+    followCard(bool tabOnly = false); ///< Pans the canvas to keep the card in view (CardLayoutOnCardEditorFollow.cpp).
     // ---- The canvas follows a drag held at its edge (CardLayoutOnCardEditorFollow.cpp) ------
     void followDragAt(juce::Point<int> screenPos, std::function<bool(juce::Point<int>)> reaim);
     juce::Point<int> keptInCanvasView(juce::Point<int> local) const;
@@ -507,7 +517,14 @@ private:
     int editableSectionAt(int y) const;
     juce::Point<int> addedCellSize(int planSection, const juce::String& paramId) const;
     std::vector<juce::Rectangle<int>> occupiedIn(int planSection) const;
-    juce::Rectangle<int> cardArea() const { return getLocalBounds().withTrimmedBottom(kAddStripHeight); }
+    juce::Rectangle<int> cardArea() const { return {0, 0, getWidth(), getHeight() - kTabRoom - kAddStripHeight}; }
+    static juce::Rectangle<int> toOverlay(juce::Rectangle<int> card) { return card + cardOffset(); }
+    juce::Point<int> cardPointOf(const juce::MouseEvent& e) {
+        return e.getEventRelativeTo(this).getPosition() - cardOffset();
+    }
+    void placeOver(juce::Rectangle<int> card);
+    void updateMinimapRoom(bool wanted);
+    void playEntrance();
 
     // ---- Preset and Apply to (CardLayoutOnCardEditorScope.cpp) -----------------------------------
     juce::PopupMenu buildApplyToMenu() const;
@@ -567,6 +584,7 @@ private:
     bool applyToAll_ = false; ///< Every write goes to the type's default, not this module.
 
     CardLayoutEditBar editBar_;
+    CardLayoutEditTab editTab_{editBar_};
     CardLayoutHideZone hideZone_; ///< Fades in under the card while a control is dragged.
     ReorderFramePump hideZonePump_{*this};
     juce::OwnedArray<CardLayoutOutline> outlines_;
@@ -633,6 +651,8 @@ private:
     juce::String lastAnnouncement_;
 
     ReorderFramePump fadePump_{*this};
+    std::function<void(double)> fadeFrame_;                ///< The fade in flight at `elapsedMs`; empty when none.
+    juce::Component::SafePointer<juce::Component> canvas_; ///< The card's parent, whose transform the overlay takes.
     ReorderFramePump glidePump_{*this};
     std::function<void()> finishGlide_;       ///< Lands the glide in flight at once; empty when none.
     std::vector<PreviewGlide> previewGlides_; ///< The drag preview's neighbours in flight (see glideNeighbourTo).
