@@ -182,7 +182,8 @@ deleted node is a safe no-op and a safe close):
 - **Cables**: on a mono cable that has no attenuverter yet, Edit curve... splices one in at amount 1 as ONE undo step
   and one rebuild, so the sound is unchanged while the curve is linear. Poly bus cables get no item.
 - **Undo**: one step per gesture (`beginModAmountGesture` / `commitModAmountGesture`); an open box and chip follow undo and
-  redo, and close when their node goes.
+  redo, and close when their node goes. Every chip and glyph of the curve morphs into a new shape and follows a drag
+  ([glyph-morph](../layout/glyph-morph.md)).
 - **Presets**: `ModCurvePresetStore` lists the four built-ins, then the user's, kept in `mod-curve-presets.json` under the
   settings directory and read on every list so a second box sees a new preset. A corrupt file lists the built-ins only.
 - **Keyboard**: the chips are the keyboard path (Tab, Return or Space); a cable has no keyboard focus on the canvas.

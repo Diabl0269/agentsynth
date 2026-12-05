@@ -35,6 +35,7 @@ public:
 
 private:
     void pushToTarget();
+    void endLiveDrag();
     void showPointMenu(const juce::MouseEvent& e, CurveHitResult hit);
 
     std::shared_ptr<ModCurveEditTarget> target_;

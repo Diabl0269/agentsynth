@@ -1,7 +1,6 @@
 #include "MacroCurveGlyph.h"
 #include "Modules/ModCurve.h"
 
-#include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth {
@@ -16,6 +15,12 @@ MacroCurveGlyph::MacroCurveGlyph(juce::Component& knob)
     setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(false);
     setAccessible(false);
+    stateProbe_ = synth::ui::makeGlyphStateProbe("macroCurveGlyphState", [this](juce::DynamicObject& into) {
+        into.setProperty("bent", isBent());
+        into.setProperty("morphing", key_ != 0 && synth::ui::glyph_morph::isMorphing(key_));
+        into.setProperty("glyphMid", juce::String(painted_[(size_t)synth::ui::kGlyphSteps / 2], 3));
+    });
+    addAndMakeVisible(*stateProbe_);
     knob_.addAndMakeVisible(*this);
     knob_.addComponentListener(this);
     place();
@@ -30,9 +35,12 @@ MacroCurveGlyph* MacroCurveGlyph::of(juce::Component& knob) {
     return nullptr;
 }
 
-void MacroCurveGlyph::setCurve(const synth::ModCurve& curve) {
-    if (curve_ == curve)
+// Observed even when unchanged here: a glyph a card rebuild just made carries on the morph its predecessor drew.
+void MacroCurveGlyph::setCurve(synth::ui::GlyphKey key, const synth::ModCurve& curve) {
+    synth::ui::glyph_morph::observe(key, curve);
+    if (key_ == key && curve_ == curve && !synth::ui::glyph_morph::isMorphing(key))
         return;
+    key_ = key;
     curve_ = curve;
     repaint();
 }
@@ -50,8 +58,11 @@ void MacroCurveGlyph::place() {
 
 void MacroCurveGlyph::paint(juce::Graphics& g) {
     const auto& colours = synth::theme::themeOf(*this).colors;
-    synth::ui::paintModCurveGlyph(g, getLocalBounds().toFloat().reduced(1.5f), curve_,
-                                  isBent() ? colours.accent : colours.textMuted, 1.2f);
+    painted_ = key_ != 0 ? synth::ui::glyph_morph::drawn(key_) : synth::ui::glyphLevels(curve_);
+    synth::ui::paintGlyphLevels(g, getLocalBounds().toFloat().reduced(1.5f), painted_,
+                                isBent() ? colours.accent : colours.textMuted, 1.2f);
+    if (key_ != 0)
+        pump_.follow(key_);
 }
 
 } // namespace synth

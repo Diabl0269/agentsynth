@@ -38,6 +38,12 @@ public:
         for (const double t : geometry.computeGridTicks())
             grid.add(juce::String(juce::roundToInt(geometry.xForTime(t))));
         into.setProperty("gridColumns", grid.joinIntoString(" "));
+        // The bend handles as drawn now: how many, and each one's alpha (a handle travelling or fading reads below 1).
+        juce::StringArray alphas;
+        for (const auto& handle : editor_.getDrawnBendHandlesForTest())
+            alphas.add(juce::String(handle.alpha, 2));
+        into.setProperty("bendHandles", alphas.size());
+        into.setProperty("handleAlphas", alphas.joinIntoString(" "));
     }
 
 private:

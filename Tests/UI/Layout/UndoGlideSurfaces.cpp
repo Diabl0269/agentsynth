@@ -76,6 +76,7 @@ public:
     CurveSurface()
         : editor_(rig_.adapter, 0) {
         editor_.getCurveEditor().getPointTweenForTest().forceAnimateForTest(true);
+        editor_.getCurveEditor().getHandleTweenForTest().forceAnimateForTest(true);
     }
 
     void move() override {
@@ -95,13 +96,19 @@ public:
     bool gliding() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getPointTweenForTest().isAnimating();
     }
-    void stepTo(double elapsedMs) override { editor_.getCurveEditor().getPointTweenForTest().stepForTest(elapsedMs); }
+    void stepTo(double elapsedMs) override {
+        editor_.getCurveEditor().getPointTweenForTest().stepForTest(elapsedMs);
+        editor_.getCurveEditor().getHandleTweenForTest().stepForTest(elapsedMs);
+    }
     float alpha() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getPointTweenForTest().alphaFor(kNode);
     }
     juce::Component* paintedComponent() override { return &editor_.getCurveEditor(); }
     std::vector<DrawnDot> dots() const override {
         return curveEditorDots(const_cast<ShapeListEditor&>(editor_).getCurveEditor());
+    }
+    std::vector<DrawnDot> handles() const override {
+        return curveEditorHandles(const_cast<ShapeListEditor&>(editor_).getCurveEditor());
     }
 
 private:
@@ -125,6 +132,7 @@ public:
         : editor_(rig_.adapter, 0) {
         auto& curve = editor_.getCurveEditor();
         curve.getMorphTweenForTest().forceAnimateForTest(true);
+        curve.getHandleTweenForTest().forceAnimateForTest(true);
         const double cell = curve.drawCellWidth() > 0.0 ? curve.drawCellWidth() : 1.0 / 3.0;
         probeX_ = curve.pixelForDrawPoint({kStart + cell * 0.25, 0.0}).x;
     }
@@ -153,11 +161,17 @@ public:
     bool gliding() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getMorphTweenForTest().isAnimating();
     }
-    void stepTo(double elapsedMs) override { editor_.getCurveEditor().getMorphTweenForTest().stepForTest(elapsedMs); }
+    void stepTo(double elapsedMs) override {
+        editor_.getCurveEditor().getMorphTweenForTest().stepForTest(elapsedMs);
+        editor_.getCurveEditor().getHandleTweenForTest().stepForTest(elapsedMs);
+    }
     float alpha() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getMorphTweenForTest().alphaFor(0);
     }
     juce::Component* paintedComponent() override { return &editor_.getCurveEditor(); }
+    std::vector<DrawnDot> handles() const override {
+        return curveEditorHandles(const_cast<ShapeListEditor&>(editor_).getCurveEditor());
+    }
 
 private:
     static constexpr double kStart = 0.25;
@@ -270,6 +284,8 @@ const std::vector<Entry>& surfaces() {
         {"Curve editor drawn stretch", true, [] { return std::make_unique<CurveDrawnStretchSurface>(); }},
         {"Mod curve box added dot", true, [] { return makeModCurveAddedDot(); }},
         {"Mod curve box deleted dot", true, [] { return makeModCurveDeletedDot(); }},
+        {"Mod curve box preset Exp to S-curve", true, [] { return makeModCurvePresetExpToS(); }},
+        {"Mod curve box preset S-curve to Linear", true, [] { return makeModCurvePresetSToLinear(); }},
         {"Automation lane point", true, [] { return std::make_unique<LanePointSurface>(); }},
         {"Automation lane add", true, [] { return makeLaneLineAdd(); }},
         {"Automation lane delete", true, [] { return makeLaneLineDelete(); }},

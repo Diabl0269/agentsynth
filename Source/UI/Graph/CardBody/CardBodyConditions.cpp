@@ -13,6 +13,7 @@
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <set>
@@ -365,7 +366,8 @@ void CardBody::refreshMacroCurves() {
         if (index < 0 || item.widget == nullptr)
             continue;
         if (auto* glyph = MacroCurveGlyph::of(*item.widget))
-            glyph->setCurve(macros->getMacroCurve(index));
+            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
+                            macros->getMacroCurve(index));
     }
 }
 

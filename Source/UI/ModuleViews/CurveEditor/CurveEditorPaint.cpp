@@ -293,17 +293,14 @@ void CurveEditorComponent::buildCurvePaths(const CurveEditorGeometry& geometry, 
 
 void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeometry& geometry,
                                         const ThemeColours& colours) const {
-    const CurveModel shown = drawnModel();
-    for (int seg = 0; seg < model_.getNumSegments(); ++seg) {
-        auto handle = geometry.bendHandlePosition(seg);
-        if (!handle.has_value())
+    for (const auto& handle : drawnBendHandles(geometry)) {
+        if (handle.alpha <= 0.0f)
             continue;
-        handle->y = geometry.yForLevel(shown.valueAt(seg, 0.5f));
-        *handle += segmentTweenOffset(seg, 0.5f, shown);
-        const bool active = hoveredKind_ == CurveHitKind::BendHandle && hoveredIndex_ == seg;
+        const bool active =
+            handle.segment >= 0 && hoveredKind_ == CurveHitKind::BendHandle && hoveredIndex_ == handle.segment;
         const float radius = active ? kBendHandleRadius + 1.5f : kBendHandleRadius;
-        g.setColour(colours.accent.withAlpha((active ? 0.9f : 0.55f) * bendMorphFade(seg) * bendTween_.alphaFor(seg)));
-        g.drawEllipse(handle->x - radius, handle->y - radius, radius * 2.0f, radius * 2.0f, 1.5f);
+        g.setColour(colours.accent.withAlpha((active ? 0.9f : 0.55f) * handle.alpha));
+        g.drawEllipse(handle.at.x - radius, handle.at.y - radius, radius * 2.0f, radius * 2.0f, 1.5f);
     }
 
     for (const int i : stackOrder()) {

@@ -65,6 +65,8 @@ public:
      *  where they were, and a curve with a different number of points or mode is drawn morphing from the old line into
      *  the new one; without it the curve lands at once. */
     void setModel(CurveModel model, bool glideMoved = false);
+    /** True only while the mouse drags a point or a bend, or a pen stroke runs: never a click, a key or a preset. */
+    bool isPointerEditInProgress() const noexcept { return dragKind_ != DragKind::None || draw_.isActive(); }
     CurveModel& getModel() noexcept { return model_; }
     const CurveModel& getModel() const noexcept { return model_; }
 
@@ -338,9 +340,8 @@ public:
     /** Tests: the curve's line as drawn now, left to right, in pixels. */
     std::vector<juce::Point<float>> getDrawnCurvePointsForTest() const { return drawnCurvePoints(currentGeometry()); }
     juce::Path getDrawnCurvePathForTest() const;
-    /** Tests: the morph's factor on dot `node` and on segment `seg`'s bend handle (1 = fully drawn). */
+    /** Tests: the morph's factor on dot `node` (1 = fully drawn). */
     float getDotMorphFadeForTest(int node) const { return dotMorphFade(node); }
-    float getBendMorphFadeForTest(int seg) const { return bendMorphFade(seg); }
     /** Tests: how far dot `node` has grown (1 = full size; below 1 only for a dot an add is growing in). */
     float getDotMorphScaleForTest(int node) const { return dotMorphScale(node); }
     /** Tests: where each dot is drawn right now and how opaque (the paint's own position and alpha). */
@@ -349,6 +350,15 @@ public:
         float alpha = 1.0f;
     };
     std::vector<DrawnDot> getDrawnDotsForTest() const;
+    /** A bend handle as drawn now: where, how opaque, and its segment (-1 for one leaving with an old shape). */
+    struct DrawnHandle {
+        juce::Point<float> at;
+        float alpha = 1.0f;
+        int segment = -1;
+    };
+    std::vector<DrawnHandle> getDrawnBendHandlesForTest() const { return drawnBendHandles(currentGeometry()); }
+    /** Tests: the bend handles' travel or fade (key 0; offset y is the weight of the old places, 1 -> 0). */
+    KeyedPointTween& getHandleTweenForTest() noexcept { return handleTween_; }
     /** Tests: the pixel mapping the editor itself uses for hits and painting right now. */
     CurveEditorGeometry getGeometryForTest() const { return currentGeometry(); }
 
@@ -417,19 +427,26 @@ private:
     std::vector<juce::Point<float>> modelCurvePoints(const CurveEditorGeometry& geometry) const;
     std::vector<juce::Point<float>> drawnCurvePoints(const CurveEditorGeometry& geometry) const;
     void morphFrom(std::vector<juce::Point<float>> before);
-    /** An edit that adds or removes points: the line as drawn now (a glide still running included), taken before the
-     *  edit, then `glideLineFrom` once the model holds the new points. */
-    std::vector<juce::Point<float>> lineBeforeEdit() const;
-    /** What an add or delete edit leaves alone while its line eases: the dots and bend handles that exist both before
-     * and after stay drawn; only `newNode` and the bend segments `firstFadeSeg`..`lastFadeSeg` are new and fade in. */
+    /** What an edit that may add or remove points leaves drawn: the line and the bend handles as drawn now (a glide
+     *  still running included), taken before the edit, then handed to `glideLineFrom` once the model holds it. */
+    struct EditBefore {
+        std::vector<juce::Point<float>> line;
+        std::vector<DrawnHandle> handles;
+    };
+    EditBefore drawnBeforeEdit() const;
+    /** What an add or delete edit leaves alone while its line eases: the dots that exist both before and after stay
+     *  drawn; only `newNode` is new and grows in. */
     struct EditMorph {
         bool dotsStay = false;
         int newNode = -1;
-        int firstFadeSeg = 0;
-        int lastFadeSeg = -1;
     };
-    void glideLineFrom(std::vector<juce::Point<float>> before);
-    void glideLineFrom(std::vector<juce::Point<float>> before, EditMorph edit);
+    void glideLineFrom(EditBefore before, EditMorph edit);
+    /** The bend handles travel from, or fade out at, `before` (the handles drawn before the change); `topology`: the
+     *  point count or the mode changed, so no handle keeps its segment. */
+    void glideHandlesFrom(std::vector<DrawnHandle> before, bool topology);
+    /** glideHandlesFrom(before, false) when the edit made a handle appear or vanish; else nothing. */
+    void glideHandlesIfTheyChange(std::vector<DrawnHandle> before);
+    float handleWeight() const;
     /** The morph an add or a delete would have built, when `after` is `before` with exactly one dot more or less and
      *  every other dot and every other segment's bend is the same; nullopt for any other change (an undo or redo
      *  that rewrites several dots keeps the hide-all morph). */
@@ -442,7 +459,7 @@ private:
      *  clock (and fades with it); every other dot, and every dot under Reduce Motion (the line lands, the fade is the
      *  motion), is full size. */
     float dotMorphScale(int node) const;
-    float bendMorphFade(int seg) const;
+    std::vector<DrawnHandle> drawnBendHandles(const CurveEditorGeometry& geometry) const;
     void applyKeyDrag(bool tapStep);
     void endKeyDrag();
     double keyDragSpeedFactor() const;
@@ -561,6 +578,9 @@ private:
     KeyedPointTween bendTween_{*this}; ///< Per segment (key = index): x holds the drawn bend's lag behind the model's.
     EditMorph editMorph_;              ///< Set by an add or delete edit; empty for an undo or redo morph.
     std::vector<juce::Point<float>> morphFrom_; ///< The line as drawn when the morph began, left to right.
+    KeyedPointTween handleTween_{*this};        ///< Key 0: offset y runs 1 -> 0 while bend handles travel or fade.
+    std::vector<DrawnHandle> handlesBefore_;    ///< The handles drawn when the handles' glide began.
+    bool handleTopology_ = false;               ///< That glide changed the point count or the mode.
     KeyHold keyHold_{*this};
     struct KeyDrag {
         juce::Point<double> start; // the cursor point when the hold began
