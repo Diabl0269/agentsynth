@@ -9,7 +9,7 @@
 # Proof marks, once per theme: check 1 mid-strip (themes-obsidian, ...-neon, ...-warm, ...-daylight), check 2 at the
 # left end (left-end-obsidian, ...), check 3 one walk of the drag along the strip (notch-follows-line).
 record: true
-save_project: "fro2214 drop notch"
+save_project: fro2214-drop-notch
 settings:
   themeId: obsidian
   themeMode: Dark
