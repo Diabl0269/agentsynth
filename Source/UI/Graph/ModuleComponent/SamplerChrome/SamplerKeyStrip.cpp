@@ -34,7 +34,7 @@ SamplerKeyStrip::SamplerKeyStrip(SamplerModule& sampler)
     : sampler_(sampler)
     , glow_(std::make_unique<NoteGlow>(*this)) {
     setWantsKeyboardFocus(false);
-    setTooltip("Key strip: the keys each recording covers. Click to play, double-click edits the map");
+    setTooltip("Keys each recording covers. Click to play; double-click the card to edit the map");
     setDescription("The keys each recording covers, the loud layer above and the soft layer below. Playing notes "
                    "light up");
     refresh();

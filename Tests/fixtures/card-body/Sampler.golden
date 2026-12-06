@@ -11,7 +11,7 @@ type Sampler size 468x468
   child 9 button id="" at 12,93 366x24 visible=0 title="Instrument, none" tip="Choose an instrument (Enter)" focusOrder=0 wantsFocus=1
   child 10 textButton id="" at 384,93 72x24 visible=0 title="Edit map" tip="See every recording on the keys and velocity layers, and change them" focusOrder=0 wantsFocus=1
   child 11 label id="" at 12,121 444x16 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 component id="" at 12,139 444x58 visible=0 title="No instrument" tip="Key strip: the keys each recording covers. Click to play, double-click edits the map" focusOrder=0 wantsFocus=0
+  child 12 component id="" at 12,139 444x58 visible=0 title="No instrument" tip="Keys each recording covers. Click to play; double-click the card to edit the map" focusOrder=0 wantsFocus=0
   child 13 component id="Mode" at 12,226 266x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
   child 14 label id="" at 12,205 266x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 15 knob id="Pitch" at 19,306 56x58 visible=1 title="Pitch" tip="Pitch" focusOrder=0 wantsFocus=1
