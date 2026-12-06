@@ -114,7 +114,7 @@ set(SYNTH_MARKETING_VERSION "${PROJECT_VERSION}" CACHE STRING
 
 # CFBundleVersion (Sparkle's actual update-comparison key) is deliberately NOT
 # SYNTH_MARKETING_VERSION above. SYNTH_BUILD_NUMBER is a separate, always-available counter:
-# GITHUB_RUN_NUMBER, known before the build starts, passed via -DSYNTH_BUILD_NUMBER. Local builds
+# GITHUB_RUN_NUMBER + vars.BUILD_NUMBER_OFFSET, known before the build, via -DSYNTH_BUILD_NUMBER. Local builds
 # default to "0" — never distributed, so Sparkle comparison doesn't matter for them.
 set(SYNTH_BUILD_NUMBER "0" CACHE STRING "CFBundleVersion — monotonic build number, CI sets this to the workflow run number")
 
