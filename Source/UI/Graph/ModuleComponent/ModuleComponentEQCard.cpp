@@ -119,7 +119,7 @@ void ModuleComponent::mouseDoubleClick(const juce::MouseEvent& e) {
         return;
     if (instrumentChrome_ != nullptr && instrumentChrome_->openEditorOnCardDoubleClick())
         return;
-    if (eqCurveComponent != nullptr && getType(module) == ModuleType::ParametricEQ)
+    if (eqCurveComponent != nullptr && dynamic_cast<ParametricEQModule*>(module) != nullptr)
         openEqWindow();
 }
 
