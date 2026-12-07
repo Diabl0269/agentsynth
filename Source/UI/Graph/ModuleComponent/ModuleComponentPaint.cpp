@@ -24,6 +24,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -790,20 +791,20 @@ juce::String ModuleComponent::getTooltip() {
         return hint.isEmpty() ? ownership.port->name : ownership.port->name + " - " + hint;
     }
     if (module != nullptr && dynamic_cast<OscillatorModule*>(module) != nullptr) {
-        const auto port = getPortForPoint(getMouseXYRelative());
+        const auto port = getPortForPoint(synth::ui::pointerIn(*this));
         if (port.has_value() && port->isInput && !port->isMidi && port->index == OscillatorModule::kJackGate)
             return OscillatorModule::restartJackTooltip();
         return {};
     }
     if (module != nullptr && dynamic_cast<WavetableOscillatorModule*>(module) != nullptr) {
-        const auto port = getPortForPoint(getMouseXYRelative());
+        const auto port = getPortForPoint(synth::ui::pointerIn(*this));
         if (port.has_value() && port->isInput && !port->isMidi && port->index == WavetableOscillatorModule::kJackGate)
             return OscillatorModule::restartJackTooltip();
         return {};
     }
     if (module == nullptr || !isAudioOutputIONode(module))
         return {};
-    const auto port = getPortForPoint(getMouseXYRelative());
+    const auto port = getPortForPoint(synth::ui::pointerIn(*this));
     if (!port.has_value() || !port->isInput || port->isMidi)
         return {};
     if (port->index == 0)

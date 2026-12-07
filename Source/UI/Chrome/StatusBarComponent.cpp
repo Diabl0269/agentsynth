@@ -1,6 +1,7 @@
 #include "StatusBarComponent.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -156,7 +157,7 @@ bool StatusBarComponent::isRoundTripSegmentVisible() const noexcept {
 // getTooltip()/getTooltipForPosition() — see the header's class comment and the two methods' own
 // comments for why this exists (painted text has no component of its own for juce::TooltipWindow
 // to hit-test) and why the mapping is split into a pure, testable half.
-juce::String StatusBarComponent::getTooltip() { return getTooltipForPosition(getMouseXYRelative()); }
+juce::String StatusBarComponent::getTooltip() { return getTooltipForPosition(synth::ui::pointerIn(*this)); }
 
 juce::String StatusBarComponent::getTooltipForPosition(juce::Point<int> localPosition) const {
     if (transientMessage_.isNotEmpty())

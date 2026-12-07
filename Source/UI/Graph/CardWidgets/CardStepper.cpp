@@ -6,6 +6,7 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -261,8 +262,8 @@ void CardStepper::paintOverChildren(juce::Graphics& g) {
 }
 
 juce::MouseCursor CardStepper::getMouseCursor() {
-    return zoneAt(getMouseXYRelative()) == Zone::number && isEnabled() ? juce::MouseCursor::UpDownResizeCursor
-                                                                       : juce::MouseCursor::NormalCursor;
+    return zoneAt(synth::ui::pointerIn(*this)) == Zone::number && isEnabled() ? juce::MouseCursor::UpDownResizeCursor
+                                                                              : juce::MouseCursor::NormalCursor;
 }
 
 juce::String CardStepper::getTooltip() {

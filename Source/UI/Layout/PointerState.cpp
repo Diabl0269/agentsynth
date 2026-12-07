@@ -1,6 +1,7 @@
 #include "UI/Layout/PointerState.h"
 
-// PointerState.cpp -- the only file in Source/ that reads the raw OS pointer and live modifiers.
+// PointerState.cpp -- the only file in Source/ that reads the raw OS pointer (getMouseXYRelative included) and live
+// modifiers.
 
 namespace synth::ui {
 
@@ -20,6 +21,12 @@ juce::Point<int> pointerPosition() {
     if (const auto& at = synthetic().position)
         return *at;
     return juce::Desktop::getMousePosition();
+}
+
+juce::Point<int> pointerIn(const juce::Component& c) {
+    if (const auto& at = synthetic().position)
+        return c.getLocalPoint(nullptr, *at);
+    return c.getMouseXYRelative();
 }
 
 juce::ModifierKeys currentModifiers() {

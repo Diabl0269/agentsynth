@@ -219,7 +219,7 @@ public:
     static void resetSplitOpenStateForTest();
 
     /** The tooltip for whatever part of the list the pointer is over. */
-    juce::String getTooltip() override { return tooltipAt(pointer_.x >= 0 ? pointer_ : getMouseXYRelative()); }
+    juce::String getTooltip() override;
     /** The tooltip at `position`: on a split row "Split" over its icon, else the split's paths, one line each. */
     juce::String tooltipAt(juce::Point<int> position) const;
 
