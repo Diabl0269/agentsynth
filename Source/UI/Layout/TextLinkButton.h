@@ -13,7 +13,7 @@ constexpr float kTextLinkFontHeight = 11.0f;
 // What the button is for ("pills by role"): a Link leaves the app (a coloured word, underlined
 // on hover); a Secondary action is the quiet card pill (the Drum Kit "Show all" look); the Primary action of a card is
 // the filled accent pill, one per card.
-enum class TextLinkRole { Link, Secondary, Primary };
+enum class TextLinkRole : int { Link, Secondary, Primary };
 
 // A pill's text sits kTextLinkPillPadX in from its edge; a Secondary pill is up to kTextLinkPillHeight high (less in a
 // shorter row) and a Primary one up to kTextLinkPrimaryHeight, both centred in the control's bounds.
