@@ -64,7 +64,7 @@ void DrumPadControls::repaintCardAroundKnobs() {
 double DrumPadControls::shownProportion(PadParam which) const { return knobs_[(size_t)which].shownProportion(); }
 
 bool DrumPadControls::isMoving() const noexcept {
-    return valueGlide_.isAnimating() || columnDriver_.isRunning() || ringDriver_.isRunning();
+    return valueGlide_.isAnimating() || columnDriver_.isRunning() || ringDriver_.isRunning() || sound_.isFading();
 }
 
 // Test mode: the pad the knobs are on, whether anything is moving, the panel's alpha, and for the three value knobs the
@@ -72,6 +72,8 @@ bool DrumPadControls::isMoving() const noexcept {
 void DrumPadControls::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("boundPad", bound_ + 1);
     into.setProperty("moving", isMoving());
+    into.setProperty("soundTextFading", sound_.isFading());
+    into.setProperty("soundTextPercent", juce::roundToInt(sound_.textAlpha() * 100.0f));
     into.setProperty("panelAlphaPercent", juce::roundToInt(getAlpha() * 100.0f));
     const struct {
         const char* name;

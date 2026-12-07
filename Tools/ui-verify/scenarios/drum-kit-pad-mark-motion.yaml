@@ -1,0 +1,60 @@
+# A Drum Kit pad's kind mark (the wave at a file pad's top right) and the Sound row's text fade instead of popping.
+#
+# What a user does:
+#   1. Opens a project whose Drum Kit pad 1 plays a Pluck (a box mark) and pad 2 plays the built-in Snare (no mark).
+#   2. Drags a sound from the Sounds view onto pad 2: the wave mark fades in and the Sound row text cross-fades to the
+#      file's name on the same clock.
+#   3. Presses Cmd+Z (a keyboard change of the pad's sound): the wave fades out over 110 ms and the row text goes back.
+#   4. Presses Cmd+Shift+Z: it fades in again.
+# The Sound menu itself is not driven here (JUCE closes a popup menu at once under test mode); DrumKitPadSoundCardTests
+# covers a menu pick and Return on the Sound row. Slow motion films the 160 ms fade as several frames.
+motion: true
+record: true
+save_project: fro1401 pad marks
+settings:
+  soundBrowserFolders: "${FIXTURES}/sounds"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: instrument}, markFading: false, pickedMarkPercent: 100, within_ms: 3000}
+  - click: {id: "card:Drum Kit > drumPads", x: 95, y: 22, mods: [shift]}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, contains: {pickedKind: built-in}, pickedMarkPercent: 0, within_ms: 1500}
+  - getState: {id: "Sidebar view"}
+  - click: {id: "Sidebar view", x: 150, y: 12}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Search sounds"}
+  - type: {text: test loop}
+  - wait: {}
+  - wait: {settleMs: 2500}
+  - key: {keys: down}
+  - wait: {}
+  - screenshot: {id: "card:Drum Kit", name: before-drop-no-mark}
+  - drag: {from: soundBrowser, fromX: 80, fromY: 72, to: "card:Drum Kit > drumPads", toX: 95, toY: 22}
+  - wait: {}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - getState: {id: "card:Drum Kit > drumPadControls"}
+  - screenshot: {id: "card:Drum Kit", name: drop-mid-fade}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, contains: {pickedKind: audio file}, markFading: false, pickedWavePercent: 100, within_ms: 4000}
+  - expect: {id: "card:Drum Kit > drumPadControls", soundTextFading: false, soundTextPercent: 100, within_ms: 4000}
+  # Check 1: the wave faded in on the drop and rests fully drawn with the row text.
+  - mark: {check: 1, name: drop-fades-the-wave-in}
+  - slowMotion: {factor: 20}
+  - key: {keys: cmd+z}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: undo-mid-fade-a}
+  - getState: {id: "card:Drum Kit > drumPadControls"}
+  - screenshot: {id: "card:Drum Kit", name: undo-mid-fade-b}
+  - slowMotion: {factor: 10}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, contains: {pickedKind: built-in}, markFading: false, pickedMarkPercent: 0, within_ms: 4000}
+  # Check 2: a keyboard Undo faded the wave out and the Sound row text back to Snare, with the same timing.
+  - mark: {check: 2, name: keyboard-undo-fades-out}
+  - glide: {name: redo-fades-in, frames: 10, crop: {x: 390, y: 360, w: 270, h: 180}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, contains: {pickedKind: audio file}, markFading: false, pickedWavePercent: 100, within_ms: 4000}
+  - expect: {id: "card:Drum Kit > drumPadControls", soundTextFading: false, soundTextPercent: 100, within_ms: 4000}
+  # Check 3: Redo faded the wave back in and every fade ended fully drawn.
+  - mark: {check: 3, name: keyboard-redo-fades-in}
+  - slowMotion: {factor: 1}

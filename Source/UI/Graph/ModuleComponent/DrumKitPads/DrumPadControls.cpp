@@ -231,7 +231,9 @@ void DrumPadControls::bind(int index) {
     bindingKnobs_ = false;
     if (glideBinding_)
         startRingFade(old);
+    rebinding_ = true;
     refresh();
+    rebinding_ = false;
 }
 
 void DrumPadControls::refreshShownSwitch() {
@@ -310,10 +312,14 @@ void DrumPadControls::refreshTuneKey() {
     tuneKey_->setState(table.tuneFollowsSong, songKey ? songKey() : std::nullopt, table.tuneKey);
 }
 
-// The Sound row names what the pad plays; an instrument pad adds Open and its pitch.
+// The Sound row names what the pad plays; an instrument pad adds Open and its pitch. A change to the bound pad's own
+// sound cross-fades the text on the pad marks' timing; picking another pad changes it at once.
 void DrumPadControls::refreshSoundRow(const synth::drums::Pad& pad) {
     auto [name, detail] = describeSound ? describeSound(bound_) : std::make_pair(pad.name, juce::String());
-    sound_.setInstrument(name, detail);
+    if (rebinding_)
+        sound_.setInstrument(name, detail);
+    else
+        sound_.setInstrumentFaded(name, detail);
     sound_.setTitle("Sound for " + pad.name + ", " + name + (detail.isNotEmpty() ? ", " + detail : juce::String()));
     sound_.setTooltip("Choose what " + pad.name + " plays: a file, a built-in drum or an instrument (Enter)");
     open_.setTexts("Open " + name + " on the canvas", "Show the instrument " + pad.name + " plays on the canvas");

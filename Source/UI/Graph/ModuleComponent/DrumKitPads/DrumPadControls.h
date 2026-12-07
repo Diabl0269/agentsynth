@@ -58,6 +58,8 @@ public:
     int boundPad() const noexcept { return bound_; }
     /** Re-reads the bound pad's name, note, kind and whether it plays a recording. */
     void refresh();
+    /** True while the Sound row's text cross-fades after the bound pad's sound changed. */
+    bool isSoundTextFading() const noexcept { return sound_.isFading(); }
     /** True while a knob value, a column or the pick's ring cross-fade is still moving. */
     bool isMoving() const noexcept;
     void addTestModeState(juce::DynamicObject& into) const override;
@@ -197,6 +199,7 @@ private:
     ShownSwitch shown_;
     juce::Colour dot_;
     int bound_ = -1;
+    bool rebinding_ = false;    // a pick is re-binding the panel: the Sound row's text changes at once
     bool glideBinding_ = false; // a pick is re-binding the knobs: their new values glide
     bool bindingKnobs_ = false; // the knobs are being re-attached: their own echoes are not the user
     bool armColumns_ = false;   // the next layout glides the knob columns
