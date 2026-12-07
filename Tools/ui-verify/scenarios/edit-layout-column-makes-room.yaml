@@ -1,5 +1,6 @@
 # In Edit Layout the lane a dragged control hovers makes room: on the Delay, Feedback held over the Time column widens
-# that column (its title spreads, the lane Feedback left narrows), and the chip names the lane with no slot number.
+# that column (its title spreads, the lane Feedback left narrows; the card is drawn wider while held), and the chip
+# names the lane with no slot number.
 # Back over its own lane the Time column returns to its width; the release over Time eases from the hover to the
 # written layout, and Esc during a hover glides every width back. Slowed twice so the 160 ms glides have frames.
 # Checks 1 widen and narrow back, 2 the chip, 3 the drop, 4 Esc.
@@ -31,17 +32,17 @@ steps:
   - key: {keys: return, instant: "status-bar readout text"}
   - wait: {settleMs: 1500}
   - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
-  - remember: {id: "laneTitle:time", field: bounds, as: time_rest}
+  - remember: {id: "card:Delay", field: bounds, as: delay_rest}
   - slow_motion: {factor: 2}
   - mouseDown: {id: "layoutOutline:feedback"}
   - glide: {name: column-widens, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
   - mark: {check: 1, name: column-widens, before_s: 4}
-  - expect: {id: "laneTitle:time", bounds: {differsFrom: time_rest}}
+  - expect: {id: "card:Delay", bounds: {differsFrom: delay_rest}}
   - expect: {id: layoutDropChip, contains: {text: "Time lane"}}
   - mark: {check: 2, name: chip-names-lane}
   - glide: {name: column-narrows-back, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:feedback"}}}
   - mark: {check: 1, name: column-narrows-back, before_s: 4}
-  - expect: {id: "laneTitle:time", bounds: {remembered: time_rest}}
+  - expect: {id: "card:Delay", bounds: {remembered: delay_rest}}
   - glide: {name: column-widens-again, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
   - glide: {name: drop-eases-back, frames: 30, do: {mouseUp: {id: "layoutOutline:time"}}}
   - wait: {settleMs: 1500}
@@ -56,4 +57,4 @@ steps:
   - mark: {check: 4, name: esc-glides-back, before_s: 4}
   - mouseUp: {id: "layoutOutline:time", instant: "Esc already ended the drag; nothing is written"}
   - wait: {settleMs: 1000}
-  - expect: {id: "laneTitle:time", bounds: {remembered: time_rest}}
+  - expect: {id: "card:Delay", bounds: {remembered: delay_rest}}
