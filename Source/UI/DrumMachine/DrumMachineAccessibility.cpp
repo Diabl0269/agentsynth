@@ -126,6 +126,8 @@ public:
                                                         [](const auto& kv) { return kv.second.ids.size() > 1; })));
         into.setProperty("hits", rows.joinIntoString(";"));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
+        into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
+        into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());
         into.setProperty("focusRow", owner_.focus_.row);
         into.setProperty("kickRow", owner_.rowOfPitch(36));
         into.setProperty("focusStep", owner_.focus_.step);
