@@ -297,7 +297,7 @@ public:
     static void setAnimateOffScreenForTest(bool animate);
     void finishMotionsForTest();
     /** Test seams: one tick of the edge scroll a drag held at the grid's or a lane's edge runs, and its state. */
-    void tickEdgeScrollForTest() { edgeScroll_.frameForTest(); }
+    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0) { edgeScroll_.frameForTest(dtSeconds); }
     bool isEdgeScrollRunningForTest() const noexcept { return edgeScroll_.isRunning(); }
     double getScrollYForTest() const noexcept { return scrollY_; }
     /** The header captions' rects, and where their words are drawn: right-justified inside the rect, one caption gap

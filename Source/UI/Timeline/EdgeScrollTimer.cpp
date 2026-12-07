@@ -116,6 +116,6 @@ double EdgeScrollTimer::scrollView(TimelineViewState& view) noexcept {
 
 void EdgeScrollTimer::haltVertical() noexcept { pump_->halt(kAxisY); }
 
-void EdgeScrollTimer::frameForTest() { pump_->frameForTest(); }
+void EdgeScrollTimer::frameForTest(double dtSeconds) { pump_->frameForTest(dtSeconds); }
 
 } // namespace synth::ui
