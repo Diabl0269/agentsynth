@@ -110,9 +110,7 @@ std::optional<juce::Point<int>> syntheticPointer() { return syntheticPointerPosi
 } // namespace
 
 juce::Point<float> AppTooltipWindow::pointerIn(const juce::Component& c) {
-    if (const auto pointer = syntheticPointer())
-        return c.getLocalPoint(nullptr, *pointer).toFloat();
-    return c.getMouseXYRelative().toFloat();
+    return synth::ui::pointerIn(c).toFloat(); // the free function (PointerState.h), not this member
 }
 
 // juce puts the tip where it read the OS cursor, just before this call: with a synthetic pointer set, put it at that
