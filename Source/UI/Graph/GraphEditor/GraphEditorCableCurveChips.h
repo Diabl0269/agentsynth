@@ -30,6 +30,20 @@ juce::AudioProcessorGraph::NodeID chipAt(GraphEditor& editor, juce::Point<float>
  *  component `canvasPos` is relative to. */
 bool press(GraphEditor& editor, juce::Component& canvas, juce::Point<float> canvasPos);
 
+/** The "xN" label of a poly bus and the width of its pill. */
+struct PolyBadgeLabel {
+    juce::String text;
+    float width = 0.0f;
+};
+PolyBadgeLabel polyBadgeFor(const graph_editor_types::VisibleCable& cable);
+
+/** The canvas's own tooltip (what hovering empty canvas says). */
+juce::String canvasHintTooltip();
+
+/** The tooltip for what is under `canvasPos`: the poly badge ("Poly bus: N voices travel on this one cable ...") or
+ *  a curve chip, else the canvas's own hint. The text explains the thing, never repeats its label. */
+juce::String tooltipAt(GraphEditor& editor, juce::Point<float> canvasPos);
+
 /** Where the "xN" voice badge of a poly bus (a pill `width` wide) is drawn: beside the cable's midpoint, or, when a
  * card (`cards`: the visible cards' canvas bounds) covers that spot (the cable layer paints behind cards), slid along
  * the wire to the nearest spot no card covers, so the whole label shows. Canvas coordinates. Falls back to the midpoint

@@ -5,6 +5,7 @@
 #include "MacroPortRepair.h"
 #include "Project/ModuleFileRefs.h"
 #include "Timeline/TimelineReconciler.h"
+#include "UI/Layout/LayoutUtil.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <utility>
@@ -40,9 +41,10 @@ KnowledgeProjectDoc readKnowledge(const juce::var& value) {
 
 // Nothing may sit left of or above the canvas origin (the wall): a card there is unpainted and unclickable. A project
 // saved by an older build can hold such a card (a Poly MIDI placed a layer gap left of a card at the wall), so a load
-// slides the WHOLE patch right/down by the overshoot, keeping every card's place relative to the others. The saved view
-// is not panned with it: the slid patch shows from its left edge, the card that was past the wall included. A collapsed
-// macro's card counts; an expanded macro's stored bounds mean nothing and only move along.
+// slides the WHOLE patch right by the overshoot plus LayoutUtil::kWallCableRoom (so the furthest-left card has its
+// input cables visible, not a jack on the wall) and down by the overshoot, keeping every card's place relative to the
+// others. The saved view is not panned with it: the slid patch shows from its left edge, the card that was past the
+// wall included. A collapsed macro's card counts; an expanded macro's stored bounds mean nothing and only move along.
 juce::Point<int> ProjectBundle::moveOntoCanvas(juce::AudioProcessorGraph& graph, MacroSet& macros) {
     int minX = 0;
     int minY = 0;
@@ -57,7 +59,8 @@ juce::Point<int> ProjectBundle::moveOntoCanvas(juce::AudioProcessorGraph& graph,
             minX = std::min(minX, macro.bounds.getX());
             minY = std::min(minY, macro.bounds.getY());
         }
-    const juce::Point<int> shift(-minX, -minY);
+    // A patch already on the canvas (x >= 0) is left exactly where it was, even a card hand-dragged to the wall.
+    const juce::Point<int> shift(minX < 0 ? synth::LayoutUtil::kWallCableRoom - minX : 0, -minY);
     if (shift.isOrigin())
         return shift;
     for (auto* node : graph.getNodes()) {

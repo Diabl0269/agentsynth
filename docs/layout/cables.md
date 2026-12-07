@@ -125,7 +125,9 @@ a cable passes behind a card it crosses. Two things change that:
 - **The "xN" pill of a poly bus** sits beside the wire's midpoint, slid along the wire to the nearest spot no card
   covers (`cable_curve_chips::polyBadgeRectIfClear`). When cards cover the wire end to end (Poly MIDI right beside the
   card it feeds) no spot is clear, and the pill is painted in `paintOverChildren` over the cards, so the whole label
-  always shows.
+  always shows. Hovering it shows a tooltip that explains it ("Poly bus: 8 voices travel on this one cable, one per
+  note that can sound at once"; `cable_curve_chips::tooltipAt`, set from `GraphEditor::mouseMove`, which restores the
+  canvas hint elsewhere); a curve chip has one too. Guard: `PolyBadgeTooltip.*`.
 
 Both the default and the on-top layer run the one `GraphContentComponent::paintCables`, so they cannot drift. Hit-testing is geometric
 ([Hit-testing](#hit-testing)) and does not depend on the layer; a click inside a card still goes to the card.
