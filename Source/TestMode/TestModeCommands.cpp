@@ -366,8 +366,14 @@ StepResult cmdKeyUp(const juce::var& args, Scratch&, int) {
 
 StepResult cmdGetState(const juce::var& args, Scratch&, int) {
     const auto found = lookupArg(args, "id");
-    return found.component != nullptr ? StepResult::done(describeState(*found.component))
-                                      : StepResult::failed(found.error);
+    if (found.component == nullptr)
+        return StepResult::failed(found.error);
+    auto state = describeState(*found.component);
+    // A jack id answers with its card; "anchor" is the jack's centre in the card, where a click with no x/y goes.
+    if (found.anchor.has_value())
+        if (auto* object = state.getDynamicObject())
+            object->setProperty("anchor", pointToVar(*found.anchor));
+    return StepResult::done(state);
 }
 
 // The "screen" id: the main window with every other window of the app and the pointer, as a user sees it.

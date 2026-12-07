@@ -13,7 +13,7 @@ save_project: disconnect-all-both-panels
 steps:
   - openProject: {path: "${FIXTURES}/osc-three-cables.agsproj"}
   - wait: {}
-  - click: {id: "card:Oscillator", x: 268, y: 56}
+  - click: {id: "card:Oscillator > jack:out:Audio"}
   - wait: {}
   - expect: {id: "Disconnect all connections", within_ms: 3000}
   - wait: {}

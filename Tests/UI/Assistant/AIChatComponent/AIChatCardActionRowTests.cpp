@@ -191,9 +191,14 @@ TEST_F(AIChatComponentTest, PlanCardTextIsSelectableCopiesAndIsNotATabStop) {
         text->selectAll();
         EXPECT_EQ(text->getHighlightedText(), text->getText()) << id << ": the whole text selects";
         if (clipboardRoundTrips()) { // a headless Linux runner has no system clipboard
-            juce::SystemClipboard::copyTextToClipboard("");
-            text->keyPressed(juce::KeyPress('c', juce::ModifierKeys::commandModifier, 0));
-            EXPECT_EQ(juce::SystemClipboard::getTextFromClipboard(), text->getText()) << id;
+            EXPECT_EQ(synth::test::copyAndRead(
+                          [&] {
+                              juce::SystemClipboard::copyTextToClipboard("");
+                              text->keyPressed(juce::KeyPress('c', juce::ModifierKeys::commandModifier, 0));
+                          },
+                          text->getText()),
+                      text->getText())
+                << id;
         }
         EXPECT_NE(synth::ui::neighbourStop(*card, text, +1), text);
         for (auto* stop : synth::ui::focusableDescendants(*card))
