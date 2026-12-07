@@ -12,6 +12,7 @@
 # by frame. The scenario checks both resting places and records the toggle for the pictures.
 # Needs the app to be the active application (the library search field must have keyboard focus).
 motion: true
+pop_check: {ignore: ["card:LFO", minimap]}   # the LFO card's activity light follows its output on its own; the minimap redraws as cards are added, which this scenario is not about
 record: true
 save_project: cable-end-glide-jack
 steps:
@@ -43,12 +44,13 @@ steps:
   - wait: {settleMs: 500}
   - key: {keys: down}
   - key: {keys: down}
-  - key: {keys: down}                                          # "Hide from card"
+  - key: {keys: down}
+  - key: {keys: down}                                          # "Hide from card" (after Modulate, Automate, MIDI Learn)
   - key: {keys: return}
   - wait: {settleMs: 500}
   - click: {id: "card:Oscillator > cardMoreRow"}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Oscillator > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Oscillator > Level"}
   - wait: {}
   - expect: {id: "card:Oscillator", contains: {cabledTargets: Level}, within_ms: 3000}
   - expect: {id: "card:Oscillator", contains: {cableEndOnKnob: "true", cableEndGliding: "false"}, within_ms: 3000}

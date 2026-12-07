@@ -97,7 +97,7 @@ component depth first and preferring one that is showing. `window` is the main w
 first match of `parent`.
 
 A jack is painted on its card, not a component of its own: `card:LFO 1 > jack:out:CV` (or `jack:in:<label>`) names it by
-the label the card draws, and a `click` (or an unrecorded `drag` end) with no `x`/`y` goes to its centre, so a card that gets wider does not
+the label the card draws, and a `click` or a `drag` end with no `x`/`y` goes to its centre (`getState` of a jack id answers with its card and an `anchor`, the jack's centre in the card, which the runner uses for a recorded drag), so a card that gets wider does not
 strand the step. The lookup fails, naming what is on top, when another card covers the jack, or the input is drawn on its knob instead.
 
 Module cards carry `card:<title>` (`card:LFO 1`, `card:Oscillator 2`): the auto-numbered title makes two cards of one

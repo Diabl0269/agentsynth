@@ -71,7 +71,7 @@ sys.path.insert(0, HERE)
 from agentsynth_testmode import TestModeApp, TestModeError  # noqa: E402
 from ax_dump import write_ax_dump  # noqa: E402
 from project_files import localise_scratch_files  # noqa: E402,F401
-import runner_expect, runner_generated, runner_glide, runner_realism  # noqa: E402
+import runner_expect, runner_generated, runner_glide, runner_points, runner_realism  # noqa: E402
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
@@ -599,20 +599,10 @@ class Runner:
         return entry
 
     def _point(self, component, x, y):
-        """A point local to `component` (default its centre) in window coordinates, or None outside the main window."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        window = self.app.call("getState", id="window")["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return (px, py) if 0 <= px < window["w"] and 0 <= py < window["h"] else None
+        return runner_points.point(self.app, component, x, y)
 
     def _screen_point(self, component, x, y):
-        """A point local to `component` as (screen x, screen y, component bounds): the coordinates every getState
-        reports, relative to the main window's corner and not clipped to it, so a point in another window resolves."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return px, py, bounds
+        return runner_points.screen_point(self.app, component, x, y)
 
     def _recorded_drag(self, args):
         """The `drag` command's own press, moves and release, one command each so a frame fits between them. A drag
