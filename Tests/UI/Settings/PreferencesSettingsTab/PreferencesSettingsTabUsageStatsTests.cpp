@@ -6,6 +6,7 @@
 #include "Telemetry/UsageStatsChoice.h"
 #include "UI/Chrome/UsageStatsPromptComponent.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UserSettings.h"
 
 // Also here: the visible plain-words line under the toggle and the usage statistics card pinned above the category

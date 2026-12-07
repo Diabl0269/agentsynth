@@ -3,6 +3,7 @@
 #include "Telemetry/TelemetryIdStore.h"
 #include "Telemetry/UsageStatsChoice.h"
 #include "UI/Chrome/UsageStatsCardSlot.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UserSettings.h"
 
@@ -66,10 +67,11 @@ void PreferencesSettingsTab::setupUsageStatsControls() {
                                 juce::dontSendNotification);
     styleMutedHintLabel(usageStatsPlainLine);
 
-    contentHost.addAndMakeVisible(usageStatsLearnMoreButton);
-    usageStatsLearnMoreButton.setTitle("What we collect");
-    usageStatsLearnMoreButton.setTooltip("Opens the privacy page that lists exactly what a usage summary holds.");
-    usageStatsLearnMoreButton.onClick = [this] { urlOpener(juce::URL(synth::telemetry::kUsageStatsPrivacyUrl)); };
+    usageStatsLearnMoreButton = std::make_unique<synth::ui::TextLinkButton>("What we collect");
+    contentHost.addAndMakeVisible(*usageStatsLearnMoreButton);
+    usageStatsLearnMoreButton->setTitle("What we collect");
+    usageStatsLearnMoreButton->setTooltip("Opens the privacy page that lists exactly what a usage summary holds.");
+    usageStatsLearnMoreButton->onClick = [this] { urlOpener(juce::URL(synth::telemetry::kUsageStatsPrivacyUrl)); };
 
     contentHost.addAndMakeVisible(usageStatsIdLabel);
     usageStatsIdLabel.setFont(juce::Font(juce::FontOptions(12.0f)));
@@ -94,7 +96,7 @@ void PreferencesSettingsTab::layoutUsageStatsGroup(int& y, int contentWidth, boo
                                                    const SetVisibleFn& setGroupVisible) {
     enterCategory(Category::Privacy, y);
     const std::initializer_list<juce::Component*> comps = {&shareUsageStatsToggle, &usageStatsPlainLine,
-                                                           &usageStatsLearnMoreButton};
+                                                           usageStatsLearnMoreButton.get()};
     const bool visible = groupMatches(comps);
     setGroupVisible(comps, visible);
     // The id row is part of the group but follows the toggle, not the search: no id exists while sharing is off. It
@@ -117,7 +119,7 @@ void PreferencesSettingsTab::layoutUsageStatsGroup(int& y, int contentWidth, boo
     const int lineHeight = juce::jmax(kHintHeight, wrappedTextHeight(usageStatsPlainLine, lineWidth));
     usageStatsPlainLine.setBounds(synth::ui::kSwitchToggleTextX, y, lineWidth, lineHeight);
     y += lineHeight + 4;
-    usageStatsLearnMoreButton.setBounds(0, y, usageStatsLearnMoreButton.getIdealWidth(), 24);
+    usageStatsLearnMoreButton->setBounds(0, y, usageStatsLearnMoreButton->getIdealWidth(), 24);
     y += 24;
     if (!showId)
         return;

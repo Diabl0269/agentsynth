@@ -10,7 +10,6 @@
 #include "ModSourceCatalog.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SearchMatch.h"
-#include "UI/Layout/TextLinkButton.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -287,7 +286,7 @@ public:
                        juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(12.5f)), text_)) +
                    kGlyphSize + kGlyphGap + 2 * kGlyphPad;
         return juce::roundToInt(juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.5f)), text_)) +
-               2 * synth::ui::kTextLinkPillPadX;
+               2 * kPillPadX;
     }
     bool keyPressed(const juce::KeyPress& key) override {
         if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey) {
@@ -328,8 +327,8 @@ public:
         }
         // The quiet card pill (TextLinkRole::Secondary): a raised fill and a border that lift on the hover fade, 20 px
         // high.
-        const auto pill = getLocalBounds().toFloat().withSizeKeepingCentre(
-            (float)getWidth(), (float)juce::jmin(getHeight(), synth::ui::kTextLinkPillHeight));
+        const auto pill = getLocalBounds().toFloat().withSizeKeepingCentre((float)getWidth(),
+                                                                           (float)juce::jmin(getHeight(), kPillHeight));
         const float lift = down ? 1.0f : hover_.value();
         g.setColour(p.hover.brighter(0.12f * lift + (down ? 0.13f : 0.0f)));
         g.fillRoundedRectangle(pill, 4.0f);
@@ -342,6 +341,9 @@ public:
     }
 
 private:
+    // The Secondary text button pill (TextLinkButton.h): 20 px high, 8 px of text pad each side.
+    static constexpr int kPillHeight = 20;
+    static constexpr int kPillPadX = 8;
     static constexpr int kGlyphSize = 14;
     static constexpr int kGlyphGap = 6;
     static constexpr int kGlyphPad = 10;

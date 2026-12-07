@@ -11,9 +11,9 @@ namespace scan = synth::test::source_scan;
 // The files whose TextLinkButton is a true link (it opens a web page): the basic look, no pill.
 const std::set<std::string>& trueLinkFiles() {
     static const std::set<std::string> files{
-        "Source/UI/Settings/SoundPacks/SoundPackRow.h",                       // View licence
-        "Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h", // What we collect
-        "Source/UI/Chrome/UsageStatsPromptComponent.h",                       // What we collect
+        "Source/UI/Settings/SoundPacks/SoundPackRow.h",                                   // View licence
+        "Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabUsageStats.cpp", // What we collect
+        "Source/UI/Chrome/UsageStatsPromptComponent.cpp",                                 // What we collect
     };
     return files;
 }

@@ -2,10 +2,11 @@
 
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
-
-#include "UI/Layout/TextLinkButton.h"
+#include <memory>
 
 namespace synth::ui {
+
+class TextLinkButton;
 
 // The Welcome screen's one-time question: "Share anonymous usage statistics?". An inset panel with a heading, a
 // plain-words body, Share and No thanks as two equal buttons, and a "What we collect" link. It has no close
@@ -19,6 +20,7 @@ public:
     static constexpr int kHeight = 142;
 
     UsageStatsPromptComponent();
+    ~UsageStatsPromptComponent() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -32,7 +34,7 @@ public:
 
     juce::Button& getShareButtonForTest() { return shareButton; }
     juce::Button& getNoThanksButtonForTest() { return noThanksButton; }
-    juce::Button& getLearnMoreButtonForTest() { return learnMoreButton; }
+    juce::Button& getLearnMoreButtonForTest();
     juce::Label& getConfirmationLabelForTest() { return confirmationLabel; }
 
 private:
@@ -41,7 +43,7 @@ private:
     juce::Label confirmationLabel;
     juce::TextButton shareButton{"Share"};
     juce::TextButton noThanksButton{"No thanks"};
-    synth::ui::TextLinkButton learnMoreButton{"What we collect", juce::Justification::centredRight};
+    std::unique_ptr<TextLinkButton> learnMoreButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(UsageStatsPromptComponent)
 };
