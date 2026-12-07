@@ -87,10 +87,10 @@ public:
     void resized() override;
     void childBoundsChanged(juce::Component* child) override;
     void timerCallback() override;
-
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
     void moved() override;
 
     /** Test mode: selected, moduleType, title and nodeId (docs/development/test-mode.md). */

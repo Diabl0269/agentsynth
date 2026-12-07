@@ -109,6 +109,20 @@ void ModuleComponent::wireEqGestureCallbacks(EQCurveComponent& curve) {
     curve.onGestureEnd = [capture] { capture(false); };
 }
 
+// A double-click on the card's own background (no control, not the header, no port) opens its larger editor: the
+// Sampler's instrument map, the EQ's window.
+void ModuleComponent::mouseDoubleClick(const juce::MouseEvent& e) {
+    // Only the card's own background: a control (a key, a knob, the EQ curve) has handled its own double-click, the
+    // header renames, and a port disconnects.
+    if (e.eventComponent != this || e.mods.isPopupMenu() || e.getPosition().y < kHeaderHeight ||
+        getPortForPoint(e.getPosition()))
+        return;
+    if (instrumentChrome_ != nullptr && instrumentChrome_->openEditorOnCardDoubleClick())
+        return;
+    if (eqCurveComponent != nullptr && dynamic_cast<ParametricEQModule*>(module) != nullptr)
+        openEqWindow();
+}
+
 void ModuleComponent::openEqWindow() {
     if (eqWindow != nullptr) {
         eqWindow->toFront(true);
