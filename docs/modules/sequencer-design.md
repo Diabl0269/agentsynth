@@ -52,6 +52,18 @@ SequencerStep    { pitch 0-127, on, gate 0.05-1, velocity 1-127, chance 0-100, r
 | `scale` | `No scale`, the built-in presets, `Custom` | `No scale` | `Custom` uses the pattern's `customMask` |
 | `followSongKey` | bool | on | Plays in the song key; off = `scaleRoot` and `scale` above ([Key](#key)) |
 
+### The Mod jack
+
+The mono Sequencer has one CV output jack, **Mod** (raw output channel 0, role `ModCV`, unipolar 0..1; the Poly
+Sequencer has none). It carries the Mod lane (stored as `filter`; the Ratchet lane is stored as `repeat`): the played step's `filter` value, stepped, changing on the same sample
+as the step's note-on (every repeat of a ratchet sets the same value). It holds through a skipped step (off, failed
+chance or condition), a stop, a stopped transport and bypass, so cabling it never clicks; a new module starts at 0 until
+its first played step. Cable it like any modulation source, for example to a Filter's cutoff CV, and the filter opens on
+the steps whose bar is high. It is the only audible use of the lane: CC 74 is still sent for a MIDI instrument that
+reads it, but no built-in module does. Raw output channels are append-only, so a saved cable from channel 0 keeps
+working when a later output is added. `SequencerPlayer::writeFilterCv` fills the channel after the pattern renders
+(channel 0 is also the BPM cable's input, which is read first). Tests: `SequencerFilterJackTests.cpp`.
+
 ### Key
 
 Built. A sequencer follows the song key ([song-key.md](../timeline/song-key.md#following-the-song-key)) or plays its
@@ -94,7 +106,7 @@ Code: `SequencerClock` (position), `SequencerPlayer` (events), `SequencerScaleSn
   the last hit is dropped at a locate, a loop wrap, a clock source change and a stop.
 - **Per hit:** skip if the step is off, if its condition fails (`(k / steps) % of != hit - 1`), or if the chance roll
   fails (`hash(seed, k) % 100 < chance * chanceAmount`; the roll is per step, so all repeats agree). Then CC 74
-  (`round(filter * 127)`, Sequencer only), then the note-on(s) at `round(velocity * velocityAmount)` clamped 1-127. Pitch
+  (`round(filter * 127)`, Sequencer only) and the same value on the **Mod jack** (below), then the note-on(s) at `round(velocity * velocityAmount)` clamped 1-127. Pitch
   is `snap(clamp(pitch + transpose, 0, 127))` through the scale table.
 - **Note lengths.** A hit lasts `gate * gateAmount / repeat` of a step (at least one sample). Note-offs wait in a
   fixed list of 256 held notes and cross blocks; a full list ends the oldest note now. A new hit first ends every note
@@ -288,12 +300,12 @@ Built. Both sequencers are ordinary layout cards: no bespoke branch is left in `
     old note is played through the scale and Transpose it had (`glideFromScale_`), not the new ones.
     The row shading fades too: each row's fill, the root's wash and its label colour blend from the old key's to the
     new one's with the bars' eased progress (`rowShade`), and a key change mid-glide starts from the shade drawn then.
-  - **Pads** turn a step on or off; a stroke across them paints one state. **Gate, Velocity, Chance, Repeat, Nudge,
-    Filter** are bar lanes: drag across them to draw, interpolating between the columns the pointer skipped.
+  - **Pads** turn a step on or off; a stroke across them paints one state. **Gate, Velocity, Chance, Ratchet, Nudge,
+    Mod** are bar lanes: drag across them to draw, interpolating between the columns the pointer skipped.
     **Slide** (mono only) toggles the link between a step and the next. **Condition** opens a menu of `1/1` ... `8/8`.
   - Lanes shown default to Pitch and Velocity; the choice is saved with the node
-    (`CardViewState::stepGridLanes`). Filter stays on the Poly Sequencer although it sends no CC 74 and so has no
-    audible effect there.
+    (`CardViewState::stepGridLanes`). Mod stays on the Poly Sequencer although it sends no CC 74 and has no Mod jack, so it
+    has no audible effect there.
   - **Pages.** The strip shows one bar per 16 steps once Steps passes 16 (its row is always reserved, so the card never
     changes height when Steps crosses 16), the page holding the playhead pulses, and the Follow pill (off by default)
     turns the viewed page with the playhead.

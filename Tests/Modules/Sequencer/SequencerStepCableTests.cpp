@@ -75,7 +75,7 @@ TEST(SequencerStepCable, EveryStepKnobIsAKnobOnlyTargetOnItsOwnChannel) {
         auto seq = poly ? std::unique_ptr<synth::SequencerModuleBase>(make<PolySequencerModule>())
                         : std::unique_ptr<synth::SequencerModuleBase>(make<SequencerModule>());
         EXPECT_EQ(seq->getTotalNumInputChannels(), 5);
-        EXPECT_EQ(seq->getTotalNumOutputChannels(), 0);
+        EXPECT_EQ(seq->getTotalNumOutputChannels(), poly ? 0 : 1) << "the mono Sequencer has the Mod jack";
         EXPECT_EQ(seq->getVisibleInputPortCount(), 0) << "no jack on the card";
         const char* ids[] = {"bpm", "transpose", "gate", "velocity", "chance"};
         const auto targets = seq->getModulationTargets();

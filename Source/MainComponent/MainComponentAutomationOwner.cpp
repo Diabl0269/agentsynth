@@ -6,6 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
+#include "Modules/ChannelStripModule.h"
 #include "Timeline/TrackOwnership.h"
 #include <set>
 
@@ -20,6 +21,15 @@ std::map<juce::String, synth::TrackId> MainComponent::resolveAutomationOwners() 
             continue;
         keyOf[node->nodeID.uid] = detail::ownershipKey(*node);
         owned.nodes.push_back(keyOf[node->nodeID.uid]);
+        // The master, the Audio Output and a bus strip are where every voice ends: they never claim a voice.
+        if (auto* io = dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(node->getProcessor());
+            io != nullptr && io->getType() == juce::AudioProcessorGraph::AudioGraphIOProcessor::audioOutputNode)
+            owned.sinkNodes.insert(keyOf[node->nodeID.uid]);
+        if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()); module != nullptr) {
+            auto* strip = dynamic_cast<ChannelStripModule*>(module);
+            if (module->getModuleType() == ModuleType::Master || (strip != nullptr && strip->isBus()))
+                owned.sinkNodes.insert(keyOf[node->nodeID.uid]);
+        }
         // LFO and Attenuverter cables carry modulation, not the track's signal.
         if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor());
             module != nullptr &&

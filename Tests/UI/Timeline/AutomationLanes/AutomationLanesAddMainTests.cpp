@@ -254,10 +254,10 @@ TEST_F(AddFromTimelineMainTest, AnExplicitTrackWinsOverTheOwnershipRule) {
     EXPECT_EQ(mc.addAutomationLaneForTest(second, p), lane) << "a repeat finds the same lane";
 }
 
-// The default project holds a free-standing starter patch with its own Oscillator, and the lone track adopts it for
-// the picker. The two "Pulse Width" groups used to read just "Oscillator" twice with nothing to tell them apart, yet
-// only the track's own survives Duplicate Track.
-TEST_F(AddFromTimelineMainTest, TheTracksOwnModulesComeFirstLabelledInTheTrackAndTheStarterPatchAfterLabelledShared) {
+// The default project holds a free-standing starter patch with its own Oscillator. It reaches the master like the
+// track does, but the master hands a track to nothing that feeds it, so the track's picker lists only its own
+// Oscillator, labelled by the track; the starter patch's lanes belong on the Automation track.
+TEST_F(AddFromTimelineMainTest, TheTracksPickerListsItsOwnOscillatorLabelledInTheTrackAndNotTheStarterPatch) {
     MainComponent mc(std::make_unique<QuietProvider>());
     auto& panel = mc.getTimelinePanel();
     panel.applyAddTrackMenuChoice(synth::ui::TimelinePanelComponent::kAddInstrumentOscillatorMenuId);
@@ -282,17 +282,13 @@ TEST_F(AddFromTimelineMainTest, TheTracksOwnModulesComeFirstLabelledInTheTrackAn
     const int ownAt = positionOf(names, ownHeading);
     const int sharedAt = positionOf(names, sharedHeading);
     ASSERT_LT(ownAt, (int)names.size()) << "the track's own Oscillator is labelled in " << track.name;
-    ASSERT_LT(sharedAt, (int)names.size()) << "the starter patch's Oscillator is labelled shared";
-    EXPECT_LT(ownAt, sharedAt) << "own first, shared after";
+    EXPECT_EQ(sharedAt, (int)names.size()) << "the starter patch's Oscillator is no track's, so it is not listed here";
 
     picker->setSearchTextForTest("pulse");
     names = picker->getVisibleRowNamesForTest();
     EXPECT_EQ(positionOf(names, ownHeading), 0);
-    const int sharedAfterSearch = positionOf(names, sharedHeading);
-    ASSERT_LT(sharedAfterSearch, (int)names.size());
-    EXPECT_GT(sharedAfterSearch, 1) << "the own group's rows sit between the two headings";
     picker->setSearchTextForTest("oscillator");
     names = picker->getVisibleRowNamesForTest();
-    EXPECT_LT(positionOf(names, sharedHeading), (int)names.size()) << "the module name still finds its rows";
+    EXPECT_LT(positionOf(names, ownHeading), (int)names.size()) << "the module name still finds its rows";
     panel.setAddAutomationPickerHookForTest(nullptr);
 }
