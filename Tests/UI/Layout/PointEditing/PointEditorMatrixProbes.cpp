@@ -218,8 +218,8 @@ std::string backspaceDeletes(PointDriver& d) {
     return "";
 }
 
-// Delete on a middle point whose slot number is out of axis order: the selection still goes to the next one along the
-// axis, not to the next slot.
+// Delete on a middle point whose frequency is out of axis order: the selection still goes to the next point in the
+// editor's own order (the next chip for the EQ, the next one along the axis elsewhere).
 std::string deleteNextRenumbered(PointDriver& d) {
     if (!d.renumberPoints())
         return "the editor could not renumber its points";
