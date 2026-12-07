@@ -632,7 +632,7 @@ reference: [`lfo.md`](lfo.md).
 
 ## Sequencer Module
 - **Source file**: `Source/Modules/SequencerModule.h` (a thin subclass of `Source/Modules/Sequencer/SequencerModuleBase.h`; design and playback rules in [sequencer-design.md](sequencer-design.md)).
-- **Purpose**: monophonic step sequencer of 1 to 128 steps. Generates MIDI messages (Note On/Off + CC 74) — it does **not** output a raw CV pitch channel.
+- **Purpose**: monophonic step sequencer of 1 to 128 steps. Generates MIDI messages (Note On/Off + CC 74) — it does **not** output a raw CV pitch channel. Its one output jack, **Mod** (raw output channel 0, a unipolar CV), carries the Mod lane (stored as `filter`) as a stepped value set on each played step's note-on sample ([sequencer-design.md](sequencer-design.md#the-mod-jack)).
 - **Parameters** (whole-pattern settings only; the steps are state, below):
     - `run` (bool) — starts/stops; every held note gets a Note Off on stop, bypass or a stopped transport.
     - `bpm` (30–300, default 120) — tempo when not synced.
@@ -648,7 +648,7 @@ reference: [`lfo.md`](lfo.md).
 - **Timing**: sample-accurate. `currentActiveStep` (`std::atomic<int>`) is the step whose first hit came last, for the card's playhead.
 - **Follow Transport** (`syncToTransport`, bool, default **off**): off, `bpm` is authoritative and the position counts from 0 when `run` goes on. On: the position is the transport's beat divided by the step length (step *k* plays pattern step `k % steps`), tempo comes from the transport (`bpm` is ignored), a loop wrap fires the wrapped range's steps at `loopWrapSample + <offset>` with no double-fire or skipped step, a locate plays whatever step is next, and a stopped transport sends one Note Off per held note and goes silent. The transport is read via `dynamic_cast<synth::TransportService*>(getPlayHead())`; a foreign host's playhead falls back to the free-running clock for that block.
 - **Width**: DOUBLE (560 px). See [docs/layout/module-card.md](../layout/module-card.md#width-buckets).
-- **Card**: a layout card, four `row` sections (Play, Time, Notes, Pattern) over the step grid: a page strip, the Pitch lane as a mini piano roll, step pads, lane chips (Gate, Velocity, Chance, Repeat, Slide, Nudge, Condition, Filter) and the lanes they show. Design, gestures and keys: [sequencer-design.md](sequencer-design.md#card); the lane chips: [lane-chips.md](../layout/lane-chips.md).
+- **Card**: a layout card, four `row` sections (Play, Time, Notes, Pattern) over the step grid: a page strip, the Pitch lane as a mini piano roll, step pads, lane chips (Gate, Velocity, Chance, Ratchet, Slide, Nudge, Condition, Mod) and the lanes they show. Design, gestures and keys: [sequencer-design.md](sequencer-design.md#card); the lane chips: [lane-chips.md](../layout/lane-chips.md).
 
 ## Poly Sequencer Module
 - **Source file**: `Source/Modules/PolySequencerModule.h` (same base as the Sequencer).

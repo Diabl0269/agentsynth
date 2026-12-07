@@ -873,8 +873,8 @@ sharing means no owner instead of "the earlier track":
 
 1. A track owns what its start node (Track In / Track Audio) reaches through cables, unless another
    track reaches it too (the master bus, a shared effect: unowned).
-2. A node nothing reaches, whose owned cable neighbours all belong to one track, joins it (an
-   instrument feeding the channel, an LFO cabled into a filter's CV jack).
+2. A node nothing reaches, whose owned cable neighbours all belong to one track, joins it (an instrument feeding the
+   channel, an LFO into a filter's CV jack), never through a sink (Master, Audio Output, bus strip: `sinkNodes`).
 3. A pure modulator (modulation consumers, no cable leaving, nothing modulating it) follows what it
    modulates: one owning track, or unowned when its consumers span two. A MIDI retrigger cable into
    it does not claim it.
