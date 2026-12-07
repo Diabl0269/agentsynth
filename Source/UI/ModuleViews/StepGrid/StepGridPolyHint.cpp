@@ -12,7 +12,7 @@ const char* const kLinkText = "Turn Poly on";
 } // namespace
 
 StepGridPolyHint::StepGridPolyHint()
-    : link_(kLinkText, juce::Justification::centredLeft) {
+    : link_(kLinkText, juce::Justification::centredLeft, TextLinkRole::Secondary) {
     setComponentID("polyHint");
     setTitle("Poly hint");
     link_.setComponentID("polyHintLink");

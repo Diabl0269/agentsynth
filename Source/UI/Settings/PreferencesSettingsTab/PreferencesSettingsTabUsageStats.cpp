@@ -117,7 +117,7 @@ void PreferencesSettingsTab::layoutUsageStatsGroup(int& y, int contentWidth, boo
     const int lineHeight = juce::jmax(kHintHeight, wrappedTextHeight(usageStatsPlainLine, lineWidth));
     usageStatsPlainLine.setBounds(synth::ui::kSwitchToggleTextX, y, lineWidth, lineHeight);
     y += lineHeight + 4;
-    usageStatsLearnMoreButton.setBounds(0, y, 120, 24);
+    usageStatsLearnMoreButton.setBounds(0, y, usageStatsLearnMoreButton.getIdealWidth(), 24);
     y += 24;
     if (!showId)
         return;

@@ -3,6 +3,8 @@
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "UI/Layout/TextLinkButton.h"
+
 namespace synth::ui {
 
 // The Welcome screen's one-time question: "Share anonymous usage statistics?". An inset panel with a heading, a
@@ -34,22 +36,12 @@ public:
     juce::Label& getConfirmationLabelForTest() { return confirmationLabel; }
 
 private:
-    /** A link-style button: underlined accent text, the shared focus ring, a click callback and no URL of its own
-     *  (the owner opens the page through the app's URL seam). */
-    class LinkButton : public juce::HyperlinkButton {
-    public:
-        using juce::HyperlinkButton::HyperlinkButton;
-        void paint(juce::Graphics&) override;
-        void lookAndFeelChanged() override;
-        void parentHierarchyChanged() override { lookAndFeelChanged(); }
-    };
-
     juce::Label headingLabel;
     juce::Label bodyLabel;
     juce::Label confirmationLabel;
     juce::TextButton shareButton{"Share"};
     juce::TextButton noThanksButton{"No thanks"};
-    LinkButton learnMoreButton{"What we collect", juce::URL()};
+    synth::ui::TextLinkButton learnMoreButton{"What we collect", juce::Justification::centredRight};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(UsageStatsPromptComponent)
 };

@@ -51,7 +51,7 @@ private:
     bool sourcesOpen_ = false;
     juce::Label credit_, instruments_, sourcesList_;
     juce::Component sourcesClip_; // holds the list at full height and is only as tall as the faded amount
-    TextLinkButton sourcesLink_{"Show sources"};
+    TextLinkButton sourcesLink_{"Show sources", juce::Justification::centredLeft, synth::ui::TextLinkRole::Secondary};
     FadeVisibility sourcesFade_{&sourcesLink_};
     FadeVisibility sourcesListFade_{&sourcesClip_};
 

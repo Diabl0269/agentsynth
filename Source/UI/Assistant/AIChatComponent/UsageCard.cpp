@@ -47,7 +47,8 @@ UsageCard::UsageCard(const UsageSummary& summary, std::function<void()> onGetPro
         addAndMakeVisible(*label);
     }
     if (!summary.pro) {
-        getPro_ = std::make_unique<synth::ui::TextLinkButton>(UsageSummary::getProText());
+        getPro_ = std::make_unique<synth::ui::TextLinkButton>(UsageSummary::getProText(), juce::Justification::centred,
+                                                              synth::ui::TextLinkRole::Primary);
         getPro_->setComponentID("aiUsageGetPro");
         getPro_->setTitle(UsageSummary::getProText());
         getPro_->setTooltip("Open the upgrade page in your browser");
@@ -73,7 +74,7 @@ int UsageCard::layoutHeight(bool apply) {
     place(detail_, wrappedHeight(detail_, inner));
     place(note_, wrappedHeight(note_, inner));
     if (getPro_ != nullptr)
-        place(*getPro_, 20);
+        place(*getPro_, synth::ui::kTextLinkPrimaryHeight);
     return y - kUsageGap + kPad;
 }
 

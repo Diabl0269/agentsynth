@@ -16,7 +16,7 @@ namespace {
 constexpr int kStripHeight = 38;
 constexpr int kCaptionHeight = 14;
 constexpr int kRowHeight = 24;
-constexpr int kLinkHeight = 20;
+constexpr int kLinkHeight = synth::ui::kTextLinkPrimaryHeight; // Continue with synths is the card's Primary pill
 constexpr int kChipHeight = 20;
 constexpr int kChipGap = 6;
 constexpr int kSoundsBarHeight = 6;

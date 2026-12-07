@@ -570,6 +570,17 @@ implemented in `AppLookAndFeel`:
   to keep the text clear of the ring),
   and `getIdealWidth()` (text + both pads) is the width to give a link that must not truncate. The text is its accessible title; description, tooltip and focus policy
   stay with the call site. It lives in `Core` next to `IconButton`.
+  **Roles (`TextLinkRole`, third constructor argument).** A button that is a word or two names what it is for. `Link` is
+  the look above and is only for what opens a web page (View licence, What we collect). `Secondary` is the quiet card
+  pill: the chip fill (`surfaceHi`, the chip's 12 percent hover and 25 percent press shift, darker on a light theme), a
+  1 px border that steps to `textDisabled` on hover, `textPrimary` 11 px text, radius `cornerRadiusSmall`, up to 20 px
+  high and as wide as its control, which callers size to `getIdealWidth` (text plus `kTextLinkPillPadX`, 8 px, each side), centred in
+  the control's height so a row shorter than a pill keeps its row; the shape never depends on the text. `Primary` is the one filled accent pill of a card
+  (Get Pro, Continue with synths): `accent` fill across the whole width, 28 px high, 13 px bold `iconInk` text, radius
+  `pillRadius`, its fill stepped in from the focus ring. Pills ease hover and press through `ButtonStateEase` (110 ms in,
+  90 ms out; 80 ms under Reduce Motion) and dim to 40 percent with no reaction when disabled. A new button
+  declares its role; `TextLinkRoleGuardTests` fails a `TextLinkButton` with none outside its short list of true links,
+  and any `juce::HyperlinkButton` (bug kind plain-text-button).
 - **SnapToggleButton** — `synth::ui::SnapToggleButton` (`Source/UI/Chrome/ToolbarButton/ToolbarButton.h`) is the one button that
   switches snapping, on the timeline transport bar, the curve window and both Snap switches of the shape editor: a
   `ToolbarButton` with the Snap icon on an Edit-group chip, named "Snap". Each surface sets its own layout, caption,

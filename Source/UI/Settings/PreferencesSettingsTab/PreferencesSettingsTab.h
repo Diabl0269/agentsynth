@@ -10,6 +10,7 @@
 #include "UI/Layout/FoldAllButton.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include <array>
 #include <functional>
@@ -781,7 +782,7 @@ private:
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
-    juce::TextButton usageStatsLearnMoreButton{"What we collect"};
+    synth::ui::TextLinkButton usageStatsLearnMoreButton{"What we collect"};
     juce::Label usageStatsIdLabel;
     juce::TextButton usageStatsCopyIdButton{"Copy ID"};
     std::function<void(const juce::URL&)> urlOpener = [](const juce::URL& url) { url.launchInDefaultBrowser(); };

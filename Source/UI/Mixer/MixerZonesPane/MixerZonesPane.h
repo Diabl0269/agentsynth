@@ -152,7 +152,7 @@ private:
     std::array<SpaceClaimingButton<juce::TextButton>, 3> chips_;
     Chip chip_ = Chip::All;
     juce::Label hiddenLabel_;
-    TextLinkButton showAll_{"Show all", juce::Justification::centredRight};
+    TextLinkButton showAll_{"Show all", juce::Justification::centredRight, TextLinkRole::Secondary};
     FadeVisibility showAllFade_{&showAll_}; // fades in with the first hidden channel, out with the last
     juce::Viewport viewport_;
     ListContent listContent_;

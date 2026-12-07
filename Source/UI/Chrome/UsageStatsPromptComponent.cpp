@@ -1,5 +1,4 @@
 #include "UsageStatsPromptComponent.h"
-#include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -10,15 +9,6 @@ constexpr int kPadY = 12;
 constexpr int kButtonRowHeight = 30;
 constexpr int kButtonWidth = 110;
 } // namespace
-
-void UsageStatsPromptComponent::LinkButton::paint(juce::Graphics& g) {
-    juce::HyperlinkButton::paint(g);
-    paintFocusRing(g, getLocalBounds().toFloat(), *this, 3.0f);
-}
-
-void UsageStatsPromptComponent::LinkButton::lookAndFeelChanged() {
-    setColour(juce::HyperlinkButton::textColourId, synth::theme::themeOf(*this).colors.accent);
-}
 
 UsageStatsPromptComponent::UsageStatsPromptComponent() {
     setTitle("Help make Agent Synth better");
@@ -64,7 +54,6 @@ UsageStatsPromptComponent::UsageStatsPromptComponent() {
 
     learnMoreButton.setTitle("What we collect");
     learnMoreButton.setTooltip("Open the privacy policy section on usage statistics");
-    learnMoreButton.setFont(juce::Font(juce::FontOptions(13.0f)), false, juce::Justification::centredRight);
     learnMoreButton.onClick = [this] {
         if (onLearnMoreRequested)
             onLearnMoreRequested();
@@ -101,7 +90,7 @@ void UsageStatsPromptComponent::resized() {
     shareButton.setBounds(row.removeFromLeft(kButtonWidth));
     row.removeFromLeft(10);
     noThanksButton.setBounds(row.removeFromLeft(kButtonWidth));
-    learnMoreButton.setBounds(row.removeFromRight(130));
+    learnMoreButton.setBounds(row.removeFromRight(learnMoreButton.getIdealWidth()));
 }
 
 } // namespace synth::ui

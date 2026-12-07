@@ -275,7 +275,7 @@ now animated). A bubble that is not on screen snaps.
 ## Where an AI card's buttons go
 
 Every AI card (the edit-plan card, the song plan card, the build steps card) places its actions by one rule: **one row,
-quiet to loud**. A quiet option (Show details) is a text link (`TextLinkButton`) at the far left; a stop action (Cancel
+quiet to loud**. A quiet option (Show details) is a Secondary pill (`TextLinkButton`, [theming](../layout/theming.md)) at the far left; a stop action (Cancel
 on the song plan and on a running build) is an outlined `StopButton` in the same far-left place; a second action is an
 outlined button left of the primary; the primary action is filled with the accent in the right corner. Buttons are
 24 px tall in a 28 px row, 4 px apart, sized to their text. The row never wraps: at the narrowest chat the link loses its
