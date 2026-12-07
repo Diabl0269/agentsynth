@@ -134,14 +134,16 @@ bool EQCurveComponent::selectAllBands() {
 }
 
 // Delete: every selected band that is on goes off in one undo step, and the selection moves to the band after them in
-// frequency (else the last one left), like the other editors. Backspace keeps the selection on the switched-off bands,
+// chip order (else the last one left), like the other editors. Backspace keeps the selection on the switched-off bands,
 // so Return can bring one back.
-// After a delete the keys keep a band: the next one up in frequency (chip order), else the last one left.
-void EQCurveComponent::selectNextAfterRemoval(float removedFreqHz) {
+// After a delete the keys keep a band: the next chip along (chip order), else the last one left.
+void EQCurveComponent::selectNextAfterRemoval(int removedBand) {
     int next = -1;
-    for (const int band : bandsByFrequency()) {
+    for (int band = 0; band < Module::kMaxBands; ++band) { // the bands that are on, in chip order
+        if (!lastBands[(size_t)band].enabled)
+            continue;
         next = band;
-        if (lastBands[(size_t)band].freqHz > removedFreqHz)
+        if (band > removedBand)
             break;
     }
     setSelection(next < 0 ? std::vector<int>{} : std::vector<int>{next}, next, next);
@@ -154,9 +156,7 @@ bool EQCurveComponent::removeSelectedBands(bool selectNext) {
             doomed.push_back(band);
     if (doomed.empty())
         return false;
-    float highest = 0.0f;
-    for (const int band : doomed)
-        highest = std::max(highest, lastBands[(size_t)band].freqHz);
+    const int highest = *std::max_element(doomed.begin(), doomed.end());
     if (std::find(doomed.begin(), doomed.end(), eqModule.getSoloBand()) != doomed.end()) {
         ownsSolo_ = false;
         eqModule.clearSolo(); // nothing would be left to hear

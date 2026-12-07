@@ -27,7 +27,7 @@ constexpr int kShift = juce::ModifierKeys::shiftModifier;
 
 juce::KeyPress keyOf(int code, int mods = 0) { return juce::KeyPress(code, juce::ModifierKeys(mods), 0); }
 
-// Slot and frequency: the chips read 4, 2, 1, 3 left to right, so a chip's slot is never its place in the row.
+// Slot and frequency: the chips read 1, 2, 3, 4 (creation order), whatever the frequencies.
 const std::vector<std::pair<int, float>> kBands = {{0, 1000.0f}, {1, 300.0f}, {2, 3000.0f}, {3, 100.0f}};
 
 struct WindowRig {
@@ -201,9 +201,9 @@ TEST(EQChipKeys, PlainArrowsOnAChipStillWalkTheChips) {
     WindowRig rig;
     if (rig.skip != nullptr)
         GTEST_SKIP() << rig.skip;
-    rig.curve().setSelectedBand(3);
-    ASSERT_TRUE(rig.press(*rig.chip(3), keyOf(juce::KeyPress::rightKey)));
-    EXPECT_EQ(rig.curve().getSelectedBand(), 1) << "one step right: 300 Hz";
+    rig.curve().setSelectedBand(0);
+    ASSERT_TRUE(rig.press(*rig.chip(0), keyOf(juce::KeyPress::rightKey)));
+    EXPECT_EQ(rig.curve().getSelectedBand(), 1) << "one step right: the next chip";
     EXPECT_TRUE(rig.chip(1)->hasKeyboardFocus(false));
     EXPECT_EQ(rig.curve().getSelectedBands().size(), 1u);
 }
@@ -219,9 +219,9 @@ TEST(EQChipKeys, ReturnSelectsAndDeleteAndBackspaceRemoveTheBandAndMoveFocusToTh
         EXPECT_EQ(rig.curve().getSelectedBand(), 1) << "Return on a chip selects its band";
         ASSERT_TRUE(rig.press(*rig.chip(1), keyOf(code)));
         EXPECT_FALSE(rig.eq->isBandEnabled(1));
-        EXPECT_EQ(rig.curve().getSelectedBand(), 0) << "the next chip (1 kHz) takes the selection";
-        ASSERT_NE(rig.chip(0), nullptr);
-        EXPECT_TRUE(rig.chip(0)->hasKeyboardFocus(false));
+        EXPECT_EQ(rig.curve().getSelectedBand(), 2) << "the next chip takes the selection";
+        ASSERT_NE(rig.chip(2), nullptr);
+        EXPECT_TRUE(rig.chip(2)->hasKeyboardFocus(false));
     }
 }
 

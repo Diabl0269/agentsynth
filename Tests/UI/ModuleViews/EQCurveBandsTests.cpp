@@ -258,31 +258,71 @@ struct StripRig : Rig {
 };
 } // namespace
 
-TEST(EQBandStrip, ChipsRunInFrequencyOrderAndKeepTheirBandIndex) {
+TEST(EQBandStrip, ChipsRunInCreationOrderAndKeepTheirBandIndex) {
     StripRig rig;
-    EXPECT_EQ(rig.strip->getChipBands(), (std::vector<int>{0, 10, 6}));
+    EXPECT_EQ(rig.strip->getChipBands(), (std::vector<int>{0, 6, 10}));
     auto* chip = rig.strip->getChip(6);
     ASSERT_NE(chip, nullptr);
     EXPECT_EQ(chip->getTitle(), "Band 7, Bell, 3 kHz");
     EXPECT_NE(chip->getTooltip(), juce::String());
 
-    rig.eq.setBandFreq(6, 250.0f); // passes band 11 on the way down
+    rig.eq.setBandFreq(6, 250.0f); // passes band 11 on the way down: the chips do not swap
     rig.curve->timerCallback();
     EXPECT_EQ(rig.strip->getChipBands(), (std::vector<int>{0, 6, 10}));
     EXPECT_EQ(rig.strip->getChip(6), chip) << "the chip is the same one: slot identity is the index";
     EXPECT_EQ(chip->getTitle(), "Band 7, Bell, 250 Hz");
 }
 
-TEST(EQBandStrip, AChipThatPassesAnotherGlidesToItsNewPlace) {
+TEST(EQBandStrip, ABandPassingAnotherLeavesItsChipWhereItIs) {
     StripRig rig;
     rig.strip->forceAnimateForTest(true);
     const auto before = rig.strip->getChip(6)->getBounds();
     rig.eq.setBandFreq(6, 250.0f);
     rig.curve->timerCallback();
-    EXPECT_TRUE(rig.strip->isGlideAnimatingForTest());
-    EXPECT_EQ(rig.strip->getChip(6)->getBounds().getX(), before.getX()) << "starts where it was";
-    rig.strip->stepGlideForTest(1000.0);
-    EXPECT_LT(rig.strip->getChip(6)->getX(), before.getX());
+    EXPECT_FALSE(rig.strip->isGlideAnimatingForTest());
+    EXPECT_EQ(rig.strip->getChip(6)->getBounds(), before);
+}
+
+// Guard for the display-order-vs-identity kind: bands made in a scrambled frequency order, then every place that lists
+// them (chip labels, the chips' order, the keys' walk, the spoken names) agrees with creation order, the number.
+TEST(EQBandStrip, ChipLabelsKeysAndSpokenNamesAllFollowCreationOrder) {
+    Rig rig(0);
+    const int slots[] = {13, 2, 20, 7, 0, 16};
+    const float freqs[] = {900.0f, 5000.0f, 120.0f, 14000.0f, 2500.0f, 300.0f};
+    for (size_t i = 0; i < 6; ++i) {
+        rig.eq.setBandFreq(slots[i], freqs[i]);
+        rig.eq.setBandEnabled(slots[i], true);
+    }
+    rig.curve->timerCallback();
+    synth::ui::EQBandStrip strip(*rig.curve);
+    strip.setBounds(0, 0, 900, 24);
+
+    const std::vector<int> expected{0, 2, 7, 13, 16, 20};
+    EXPECT_EQ(strip.getChipBands(), expected);
+    EXPECT_EQ(rig.curve->shownBandsInOrder(), expected);
+    juce::DynamicObject state;
+    strip.addTestModeState(state);
+    const auto* labels = state.getProperty("chips").getArray();
+    ASSERT_NE(labels, nullptr);
+    ASSERT_EQ(labels->size(), 6);
+    int lastNumber = 0;
+    for (int i = 0; i < labels->size(); ++i) {
+        const int number = (*labels)[i].toString().getIntValue();
+        EXPECT_GT(number, lastNumber) << "the numbers read in ascending order";
+        EXPECT_EQ(number, expected[(size_t)i] + 1);
+        EXPECT_TRUE(strip.getChip(expected[(size_t)i])->getTitle().startsWith("Band " + juce::String(number) + ","));
+        lastNumber = number;
+    }
+    int x = -1;
+    for (const int band : expected) {
+        EXPECT_GT(strip.getChip(band)->getX(), x) << "chips sit left to right in the same order";
+        x = strip.getChip(band)->getX();
+    }
+    rig.curve->setSelectedBand(-1);
+    for (const int band : expected) {
+        rig.curve->selectBandRelative(+1);
+        EXPECT_EQ(rig.curve->getSelectedBand(), band) << "the arrow keys walk the same order";
+    }
 }
 
 // Regression test for FRO1694: a new band's chip first showed at the band's old frequency (the band was selected while
@@ -337,42 +377,36 @@ struct SixBandStripRig : Rig {
 TEST(EQBandStrip, AGlidingChipIsNotSlowedByAnotherChipBeingRetargeted) {
     SixBandStripRig moved;
     SixBandStripRig reference;
-    for (auto* rig : {&moved, &reference})
-        rig->moveBand(0, 60.0f); // band 1 passes band 2: both glide
+    for (auto* rig : {&moved, &reference}) {
+        rig->curve->removeBand(5); // chip 6 shrinks away; nothing else moves yet
+        rig->curve->removeBand(0); // chips 2-5 glide one place left
+    }
     moved.strip->stepGlideForTest(60.0);
     reference.strip->stepGlideForTest(60.0);
-    ASSERT_NE(moved.offset(0), juce::Rectangle<float>()) << "still gliding";
+    ASSERT_NE(moved.offset(1), juce::Rectangle<float>()) << "still gliding";
 
-    moved.moveBand(4, 160.0f); // band 5 passes band 6, in the same strip
+    moved.curve->removeBand(4); // another chip leaves in the same strip: chip 5 retargets, chips 2-4 must not restart
     for (int frame = 0; frame < 6; ++frame) {
         moved.strip->stepGlideForTest(16.0);
         reference.strip->stepGlideForTest(16.0);
-        for (const int band : {0, 1})
+        for (const int band : {1, 2})
             EXPECT_EQ(moved.offset(band), reference.offset(band)) << "band " << band + 1 << " frame " << frame;
     }
 }
 
-TEST(EQBandStrip, ADotDraggedAcrossANeighbourAndBackKeepsItsChipContinuousAndLandsItAtRest) {
+// A dot dragged across its neighbours (and back) changes nothing in the strip: the chips keep their places.
+TEST(EQBandStrip, ADotDraggedAcrossANeighbourAndBackLeavesEveryChipAtRest) {
     SixBandStripRig rig;
-    const auto restOf = [&](int band) { return rig.strip->getChip(band)->getBounds(); };
-    const auto before = restOf(0);
-    rig.moveBand(0, 60.0f);
-    rig.strip->stepGlideForTest(48.0);
-    const auto midway = restOf(0);
-    EXPECT_NE(midway.getX(), before.getX());
-
-    rig.moveBand(0, 40.0f); // back again, mid-glide
-    EXPECT_NEAR(restOf(0).getX(), midway.getX(), 1) << "the retarget itself does not jump";
-    int lastX = restOf(0).getX();
-    for (int frame = 0; frame < 6; ++frame) {
-        rig.strip->stepGlideForTest(16.0);
-        EXPECT_LE(std::abs(restOf(0).getX() - lastX), 70) << "frame " << frame;
-        lastX = restOf(0).getX();
+    std::vector<juce::Rectangle<int>> rest;
+    for (int band = 0; band < 6; ++band)
+        rest.push_back(rig.strip->getChip(band)->getBounds());
+    for (const float freq : {60.0f, 90.0f, 40.0f, 400.0f}) {
+        rig.moveBand(0, freq);
+        EXPECT_EQ(rig.strip->getChipBands(), (std::vector<int>{0, 1, 2, 3, 4, 5}));
+        EXPECT_FALSE(rig.strip->isGlideAnimatingForTest());
+        for (int band = 0; band < 6; ++band)
+            EXPECT_EQ(rig.strip->getChip(band)->getBounds(), rest[(size_t)band]);
     }
-    rig.strip->stepGlideForTest(1000.0);
-    EXPECT_EQ(restOf(0), before) << "lands on its rest slot";
-    EXPECT_EQ(rig.strip->getChipBands(), (std::vector<int>{0, 1, 2, 3, 4, 5}));
-    EXPECT_FALSE(rig.strip->isGlideAnimatingForTest());
 }
 
 TEST(EQBandStrip, TheTooltipFollowsTheBandWithoutBeingRebuiltOnEveryStep) {
@@ -416,11 +450,11 @@ TEST(EQBandStrip, ThePlusChipAddsABandAndSelectsIt) {
 }
 
 // Regression test for FRO1784: Left/Right stepped by slot number and clamped at 24, spinning on a hidden slot.
-TEST(EQBandStrip, LeftAndRightOnTheCurveWalkTheBandsInFrequencyOrderThenLeadToThePlusChip) {
-    StripRig rig; // slots 0 (100 Hz), 10 (500 Hz) and 6 (3 kHz): not in numeric order
+TEST(EQBandStrip, LeftAndRightOnTheCurveWalkTheBandsInCreationOrderThenLeadToThePlusChip) {
+    StripRig rig; // slots 0 (100 Hz), 6 (3 kHz) and 10 (500 Hz): not in frequency order
     int pastEnd = 0;
     rig.curve->onSelectPastLast = [&pastEnd] { ++pastEnd; };
-    const int expected[] = {0, 10, 6};
+    const int expected[] = {0, 6, 10};
     for (const int band : expected) {
         rig.curve->selectBandRelative(+1);
         EXPECT_EQ(rig.curve->getSelectedBand(), band);
@@ -428,9 +462,9 @@ TEST(EQBandStrip, LeftAndRightOnTheCurveWalkTheBandsInFrequencyOrderThenLeadToTh
     EXPECT_EQ(pastEnd, 0);
     rig.curve->selectBandRelative(+1);
     EXPECT_EQ(pastEnd, 1) << "past the last band the + chip is next";
-    EXPECT_EQ(rig.curve->getSelectedBand(), 6) << "the selection stays on the last band";
+    EXPECT_EQ(rig.curve->getSelectedBand(), 10) << "the selection stays on the last band";
     rig.curve->selectBandRelative(-1);
-    EXPECT_EQ(rig.curve->getSelectedBand(), 10);
+    EXPECT_EQ(rig.curve->getSelectedBand(), 6);
     rig.curve->selectBandRelative(-1);
     rig.curve->selectBandRelative(-1);
     EXPECT_EQ(rig.curve->getSelectedBand(), 0) << "no wrap at the first band";
@@ -443,7 +477,7 @@ TEST(EQBandStrip, AnOffBandIsSkippedByTheArrowsUnlessItIsTheSelectedOne) {
     rig.curve->timerCallback();
     rig.curve->setSelectedBand(0);
     rig.curve->selectBandRelative(+1);
-    EXPECT_EQ(rig.curve->getSelectedBand(), 10) << "slot 3 is off and not shown";
+    EXPECT_EQ(rig.curve->getSelectedBand(), 6) << "slot 3 is off and not shown";
 }
 
 TEST(EQBandStrip, ArrowsOnTheChipsMoveFocusInTheShownOrderEndingOnThePlusChip) {
@@ -462,17 +496,17 @@ TEST(EQBandStrip, ArrowsOnTheChipsMoveFocusInTheShownOrderEndingOnThePlusChip) {
     const auto press = [](juce::Component* chip, const juce::KeyPress& key) { return chip->keyPressed(key); };
     const juce::KeyPress right(juce::KeyPress::rightKey), left(juce::KeyPress::leftKey);
     EXPECT_TRUE(press(first, right));
-    EXPECT_TRUE(rig.strip->getChip(10)->hasKeyboardFocus(false)) << "chip 11 (500 Hz) follows chip 1";
-    EXPECT_TRUE(press(rig.strip->getChip(10), right));
-    EXPECT_TRUE(rig.strip->getChip(6)->hasKeyboardFocus(false));
+    EXPECT_TRUE(rig.strip->getChip(6)->hasKeyboardFocus(false)) << "chip 7 follows chip 1";
     EXPECT_TRUE(press(rig.strip->getChip(6), right));
+    EXPECT_TRUE(rig.strip->getChip(10)->hasKeyboardFocus(false));
+    EXPECT_TRUE(press(rig.strip->getChip(10), right));
     EXPECT_TRUE(rig.strip->getAddChip()->hasKeyboardFocus(false));
     EXPECT_TRUE(press(rig.strip->getAddChip(), right));
     EXPECT_TRUE(rig.strip->getAddChip()->hasKeyboardFocus(false)) << "the + chip is the end stop";
     EXPECT_TRUE(press(rig.strip->getAddChip(), left));
-    EXPECT_TRUE(rig.strip->getChip(6)->hasKeyboardFocus(false));
-    EXPECT_TRUE(press(rig.strip->getChip(6), left));
     EXPECT_TRUE(rig.strip->getChip(10)->hasKeyboardFocus(false));
+    EXPECT_TRUE(press(rig.strip->getChip(10), left));
+    EXPECT_TRUE(rig.strip->getChip(6)->hasKeyboardFocus(false));
     rig.strip->getAddChip()->grabKeyboardFocus();
     press(rig.strip->getAddChip(), juce::KeyPress(juce::KeyPress::returnKey));
     EXPECT_EQ(rig.eq.getEnabledBandCount(), 4) << "Return on + adds a band";
@@ -485,16 +519,16 @@ TEST(EQBandStrip, ArrowsOnTheChipsAlsoSelectThatBandAndLandingOnThePlusLeavesThe
     rig.curve->setSelectedBand(0);
     const juce::KeyPress right(juce::KeyPress::rightKey), left(juce::KeyPress::leftKey);
     EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getChip(0))->keyPressed(right));
-    EXPECT_EQ(rig.curve->getSelectedBand(), 10) << "chip 11 (500 Hz) follows chip 1";
-    EXPECT_TRUE(rig.strip->getChip(10)->getToggleState());
-    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getChip(10))->keyPressed(right));
-    EXPECT_EQ(rig.curve->getSelectedBand(), 6);
-    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getChip(6))->keyPressed(right)); // onto +
-    EXPECT_EQ(rig.curve->getSelectedBand(), 6) << "landing on + changes nothing";
-    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getAddChip())->keyPressed(left));
-    EXPECT_EQ(rig.curve->getSelectedBand(), 6);
-    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getChip(6))->keyPressed(left));
+    EXPECT_EQ(rig.curve->getSelectedBand(), 6) << "chip 7 follows chip 1";
+    EXPECT_TRUE(rig.strip->getChip(6)->getToggleState());
+    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getChip(6))->keyPressed(right));
     EXPECT_EQ(rig.curve->getSelectedBand(), 10);
+    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getChip(10))->keyPressed(right)); // onto +
+    EXPECT_EQ(rig.curve->getSelectedBand(), 10) << "landing on + changes nothing";
+    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getAddChip())->keyPressed(left));
+    EXPECT_EQ(rig.curve->getSelectedBand(), 10);
+    EXPECT_TRUE(static_cast<juce::Component*>(rig.strip->getChip(10))->keyPressed(left));
+    EXPECT_EQ(rig.curve->getSelectedBand(), 6);
 }
 
 // A mouse delete path on the chips; each is one undo step, like the dot's double-click.
