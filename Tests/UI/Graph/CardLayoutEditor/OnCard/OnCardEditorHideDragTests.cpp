@@ -265,13 +265,13 @@ TEST(OnCardEditorDropTarget, TheChipNamesTheGroupAndTheLine) {
     ASSERT_NE(osc.editor, nullptr);
     Pointer pointer(*osc.editor, "detune");
     pointer.moveBy(osc.toward("detune", "octave"), kCommand);
-    EXPECT_EQ(osc.editor->getDropSlotNameForTest(), "Pitch, line 1");
+    EXPECT_EQ(osc.editor->getDropSlotNameForTest(), "Pitch");
 
     // Just under the Pitch group's last row, still in the group, the drop is a new line.
     const auto octave = osc.editor->getCellRectForTest("octave");
     const int down = octave.getBottom() + 3 - osc.editor->getCellRectForTest("detune").getCentreY();
     pointer.moveBy({0, down}, kCommand);
-    EXPECT_EQ(osc.editor->getDropSlotNameForTest(), "Pitch, line 2");
+    EXPECT_EQ(osc.editor->getDropSlotNameForTest(), "Pitch");
     pointer.release();
     EXPECT_TRUE(osc.editor->getDropSlotNameForTest().isEmpty());
 }
@@ -317,7 +317,7 @@ TEST(OnCardEditorDropTarget, AGroupThatLostItsLastControlKeepsItsTitleAndAnEmpty
     pointer.moveBy(slot.getCentre() + CardLayoutOnCardEditor::cardOffset() -
                        osc.editor->getOutlineForTest("octave")->getBounds().getCentre(),
                    kCommand);
-    EXPECT_EQ(osc.editor->getDropSlotNameForTest(), "Output, line 1");
+    EXPECT_EQ(osc.editor->getDropSlotNameForTest(), "Output");
     pointer.release();
     const auto layout = osc.rig.storedLayout(osc.id);
     ASSERT_TRUE(layout.has_value());

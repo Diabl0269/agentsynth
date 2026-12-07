@@ -322,6 +322,7 @@ void CardBody::createSectionHeaders() {
         widgets_.add(header);
         if (lane) {
             cardbody::styleLaneTitle(*header);
+            header->setComponentID("laneTitle:" + section.id); // test mode reads a lane's width from its title
             auto* titleRule = new cardbody::LaneHairline();
             widgets_.add(titleRule);
             card_.addAndMakeVisible(titleRule);

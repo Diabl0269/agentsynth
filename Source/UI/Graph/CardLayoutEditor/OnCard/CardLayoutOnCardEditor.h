@@ -184,6 +184,8 @@ public:
     const juce::String& getLaneChipForTest() const noexcept { return drag_.lane.chip; }
     int getLaneDropSectionForTest() const noexcept { return drag_.lane.valid ? drag_.lane.section : -1; }
     int getLaneDropSlotForTest() const noexcept { return drag_.lane.valid ? drag_.lane.slot : -1; }
+    int getLaneDrawnLaneForTest() const noexcept { return drag_.lane.drawnLane; }
+    juce::Rectangle<int> getLaneDrawnSlotForTest() const noexcept { return drag_.lane.drawnSlot; }
     /** Animates as if on screen (the editor is not showing in a test). */
     void setForceAnimateForTest(bool force) noexcept { forceAnimateForTest_ = force; }
     int getShrinkGhostCountForTest() const noexcept { return ghosts_.size(); }
@@ -226,14 +228,17 @@ private:
     using CellRects = std::vector<std::pair<int, juce::Rectangle<int>>>;
     /** What a drag of a lane cell holds besides the grid drag's own state. */
     struct LaneDrag {
-        bool nudging = false;        ///< Shift was held as it began: the pointer moves the control inside its cell.
-        bool valid = false;          ///< A drop now would put the control in lane `section` at `slot`.
-        bool widens = false;         ///< ...and the card would grow to hold the lanes.
-        int section = -1;            ///< The lane (plan section) under the pointer.
-        int slot = 0;                ///< Its place among that lane's other cells.
-        juce::Point<int> startNudge; ///< The control's free offset at the press.
-        juce::Point<int> nudge;      ///< Its offset now, kept on the card (a free-placing drag).
-        juce::String chip;           ///< The words naming the slot.
+        bool nudging = false;           ///< Shift was held as it began: the pointer moves the control inside its cell.
+        bool valid = false;             ///< A drop now would put the control in lane `section` at `slot`.
+        bool widens = false;            ///< ...and the card would grow to hold the lanes.
+        int section = -1;               ///< The lane (plan section) under the pointer.
+        int slot = 0;                   ///< Its place among that lane's other cells.
+        juce::Point<int> startNudge;    ///< The control's free offset at the press.
+        juce::Point<int> nudge;         ///< Its offset now, kept on the card (a free-placing drag).
+        juce::String chip;              ///< The words naming the lane, as the chip shows them.
+        juce::String spoken;            ///< The lane and the slot's place in it, as the drop announces them.
+        int drawnLane = -1;             ///< The lane the last valid preview drew wider, by grid index.
+        juce::Rectangle<int> drawnSlot; ///< Its slot as drawn then, in grid coordinates.
     };
     struct Drag {
         int cell = -1;
@@ -310,7 +315,7 @@ private:
     bool sectionTakesDims(int section) const;
     int sectionCount() const;
     int litSection() const;
-    juce::String slotNameFor(int section, juce::Rectangle<int> slot) const;
+    juce::String slotNameFor(int section) const;
     void paintDropTarget(juce::Graphics& g) const;
     void paintEmptySlots(juce::Graphics& g) const;
     /** The empty slots drawn now (a titled group with nothing in it), overlay pixels. */
