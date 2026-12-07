@@ -1,7 +1,7 @@
 // EQCurveDeleteSelectionTests.cpp -- where the selection goes when a band is deleted, from every way of deleting it:
 // the Delete key with the curve focused and with a chip focused (real key delivery through the window's own peer), a
 // double-click on the dot, and the chip's double-click and Delete band menu item. The band that takes the selection is
-// the next one in the order the chips show (frequency, never the slot number), else the previous, and Cmd+Z brings back
+// the next one in the order the chips show (creation order, never frequency), else the previous, and Cmd+Z brings back
 // the band and its selection.
 #include "../Layout/NativeWindowTestGuard.h"
 #include "../Layout/RealKeyDelivery.h"
@@ -20,7 +20,7 @@ namespace {
 juce::KeyPress key(int code) { return juce::KeyPress(code, juce::ModifierKeys(), 0); }
 
 using Bands = std::vector<std::pair<int, float>>;
-// Slot and frequency, so the slot order is not the frequency order: the chips read 4, 2, 1, 3 left to right.
+// Slot and frequency, so the frequency order is not the creation order: the chips read 1, 2, 3, 4.
 const Bands kScrambled = {{0, 1000.0f}, {1, 300.0f}, {2, 3000.0f}, {3, 100.0f}};
 
 // An EQ window over a module whose bands are on in the given slots and frequencies, on the desktop so its keys arrive
@@ -82,9 +82,9 @@ struct WindowRig {
 
 } // namespace
 
-TEST(EQDeleteSelection, TheChipsReadInFrequencyOrderNotSlotOrder) {
+TEST(EQDeleteSelection, TheChipsReadInCreationOrderNotFrequencyOrder) {
     WindowRig rig(kScrambled);
-    EXPECT_EQ(rig.curve().shownBandsInOrder(), (std::vector<int>{3, 1, 0, 2}));
+    EXPECT_EQ(rig.curve().shownBandsInOrder(), (std::vector<int>{0, 1, 2, 3}));
 }
 
 // Delete on a middle band: the next chip to the right takes the selection, from the curve and from a chip.
@@ -92,11 +92,11 @@ TEST(EQDeleteSelection, DeleteOnAMiddleBandSelectsTheNextChipFromTheCurveFocus) 
     WindowRig rig(kScrambled);
     if (rig.skip != nullptr)
         GTEST_SKIP() << rig.skip;
-    rig.curve().setSelectedBand(1); // chip 2 (300 Hz): its next chip is band 1 (slot 0, 1 kHz)
+    rig.curve().setSelectedBand(1); // chip 2 (300 Hz): its next chip is band 3 (slot 2)
     ASSERT_TRUE(rig.deleteFrom(rig.curve()));
     EXPECT_FALSE(rig.eq->isBandEnabled(1));
-    EXPECT_EQ(rig.curve().getSelectedBand(), 0);
-    EXPECT_EQ(rig.curve().getSelectedBands(), (std::vector<int>{0}));
+    EXPECT_EQ(rig.curve().getSelectedBand(), 2);
+    EXPECT_EQ(rig.curve().getSelectedBands(), (std::vector<int>{2}));
 }
 
 TEST(EQDeleteSelection, DeleteOnAMiddleBandSelectsTheNextChipFromAChipFocus) {
@@ -108,8 +108,8 @@ TEST(EQDeleteSelection, DeleteOnAMiddleBandSelectsTheNextChipFromAChipFocus) {
     ASSERT_NE(chip, nullptr);
     ASSERT_TRUE(rig.deleteFrom(*chip));
     EXPECT_FALSE(rig.eq->isBandEnabled(1)) << "Delete on a focused chip removes its band";
-    EXPECT_EQ(rig.curve().getSelectedBand(), 0) << "and the next chip takes the selection";
-    auto* next = rig.strip().getChip(0);
+    EXPECT_EQ(rig.curve().getSelectedBand(), 2) << "and the next chip takes the selection";
+    auto* next = rig.strip().getChip(2);
     ASSERT_NE(next, nullptr);
     EXPECT_TRUE(next->hasKeyboardFocus(false)) << "with the keys on it, so the next press has a target";
 }
@@ -118,9 +118,9 @@ TEST(EQDeleteSelection, DeleteOnTheLastChipSelectsThePreviousOne) {
     WindowRig rig(kScrambled);
     if (rig.skip != nullptr)
         GTEST_SKIP() << rig.skip;
-    rig.curve().setSelectedBand(2); // 3 kHz, the last along the frequency axis
+    rig.curve().setSelectedBand(3); // the last chip
     ASSERT_TRUE(rig.deleteFrom(rig.curve()));
-    EXPECT_EQ(rig.curve().getSelectedBand(), 0) << "the previous chip (1 kHz)";
+    EXPECT_EQ(rig.curve().getSelectedBand(), 2) << "the previous chip";
 }
 
 TEST(EQDeleteSelection, DeleteOnTheLastBandLeftSelectsNothing) {
@@ -139,8 +139,8 @@ TEST(EQDeleteSelection, ADoubleClickOnADotOrAChipSelectsTheNextChipToo) {
     WindowRig rig(kScrambled);
     rig.curve().setSelectedBand(1);
     rig.curve().removeBand(1);
-    EXPECT_EQ(rig.curve().getSelectedBand(), 0);
-    EXPECT_EQ(rig.curve().getSelectedBands(), (std::vector<int>{0}));
+    EXPECT_EQ(rig.curve().getSelectedBand(), 2);
+    EXPECT_EQ(rig.curve().getSelectedBands(), (std::vector<int>{2}));
 }
 
 TEST(EQDeleteSelection, DeletingABandThatIsNotTheSelectionKeepsTheSelectionWhereItIs) {
@@ -154,12 +154,12 @@ TEST(EQDeleteSelection, CmdZBringsBackTheBandAndItsSelectionAndRedoDeletesItAgai
     WindowRig rig(kScrambled);
     rig.curve().setSelectedBand(1);
     rig.curve().removeSelectedBands(true);
-    ASSERT_EQ(rig.curve().getSelectedBand(), 0);
+    ASSERT_EQ(rig.curve().getSelectedBand(), 2);
     rig.restore(false);
     EXPECT_TRUE(rig.eq->isBandEnabled(1)) << "the band is back";
     EXPECT_EQ(rig.curve().getSelectedBand(), 1) << "and selected again, so the keys have it";
     EXPECT_EQ(rig.curve().getSelectedBands(), (std::vector<int>{1}));
     rig.restore(true);
     EXPECT_FALSE(rig.eq->isBandEnabled(1));
-    EXPECT_EQ(rig.curve().getSelectedBand(), 0) << "redo deletes it and hands the selection on, as the key did";
+    EXPECT_EQ(rig.curve().getSelectedBand(), 2) << "redo deletes it and hands the selection on, as the key did";
 }

@@ -74,12 +74,18 @@ is the theme `bg0`; inside is `bg1` with the dot grid, a 10 px rounded corner an
   hull never pokes past the origin. Both the landing outline and the drop place the card through
   `GraphEditor::resolvePlacement`, which looks for room among the neighbours where they will be after the slide, so the
   outline is exactly where the card lands (guard: `MacroGroupDrop.SingleModuleGhostMatchesLandingAcrossAndBeyondTheMacroBorder`).
-- **New cards never start left of the wall.** Every placer clamps to x,y >= 0. Poly MIDI, which wants to sit just
+- **New cards never start left of the wall, nor on it.** Every placer clamps to y >= 0 and keeps
+  `LayoutUtil::kWallCableRoom` (40 px, a multiple of the grid: the jack's radius plus its cable's approach) from the
+  wall in x, so a card's input jacks are whole dots with their cables visible; a hand drag may still reach the wall.
+  The room applies to Poly MIDI, a new module beside its connections, AI add, Paste Here, snippet insert, duplicate and
+  the load slide below. Poly MIDI, which wants to sit just
   before the card it feeds, slides the patch right by just enough when that card is too near the edge
   (`GraphEditor::slidePatchRightForNewCard`, inside the click's undo step; the view does not pan, so the new card shows). Guard:
-  `CardPlacedOffOrigin.*` runs every placer with its anchor at x = 0, 40 and 200.
+  `CardPlacedOffOrigin.*` runs every placer with its anchor at x = 0, 40 and 200 and asserts the placed card is at
+  least `kWallCableRoom` from the wall.
 - **Opening a project never shows a card past the wall.** A patch saved with a card at x < 0 or y < 0 (Poly MIDI
-  placed before the placers clamped) slides whole right and down on load, macro hulls with it, so every card keeps
+  placed before the placers clamped) slides whole down by the overshoot and right by the overshoot plus `kWallCableRoom` on load (a patch with nothing
+  past the wall is not moved, even a card hand-dragged to it), macro hulls with it, so every card keeps
   its place beside the others; the saved view is not panned, so the card that was past the wall shows at the patch's
   left edge (`ProjectBundle::moveOntoCanvas`, called from
   `ProjectBundle::loadFromFile` and `GraphEditor::loadPreset`). Guard: `CardPlacedOffOrigin.EveryCommittedProjectOpensWithEveryCardOnTheCanvas`

@@ -115,7 +115,6 @@ void EQCurveComponent::removeBand(int band) {
         ownsSolo_ = false;
         eqModule.clearSolo(); // nothing would be left to hear
     }
-    const float freqHz = lastBands[(size_t)band].freqHz;
     beginGesture();
     eqModule.setBandEnabled(band, false);
     endGesture();
@@ -124,7 +123,7 @@ void EQCurveComponent::removeBand(int band) {
         auto rest = hold_->selection.selected();
         rest.erase(std::remove(rest.begin(), rest.end(), band), rest.end());
         if (rest.empty()) {
-            selectNextAfterRemoval(freqHz); // the sole selection was deleted: the next chip takes it, as Delete does
+            selectNextAfterRemoval(band); // the sole selection was deleted: the next chip takes it, as Delete does
         } else {
             const int cursor = selectedBand == band ? rest.back() : selectedBand;
             setSelection(std::move(rest), cursor, cursor);

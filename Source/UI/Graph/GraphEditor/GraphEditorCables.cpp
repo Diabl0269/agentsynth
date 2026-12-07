@@ -114,19 +114,6 @@ bool isSummedFanFollower(juce::AudioProcessorGraph& graph, juce::AudioProcessor*
     return false;
 }
 
-// The "xN" label of a poly bus and the width of its pill.
-struct PolyBadgeLabel {
-    juce::String text;
-    float width = 0.0f;
-};
-PolyBadgeLabel polyBadgeFor(const GraphEditor::VisibleCable& cable) {
-    PolyBadgeLabel label;
-    label.text = "x" + juce::String(cable.voiceCount);
-    label.width =
-        (float)(int)juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.0f)), label.text) + 8.0f;
-    return label;
-}
-
 void paintPolyBadge(juce::Graphics& g, juce::Component& canvas, const juce::String& text, juce::Rectangle<float> pill) {
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&canvas.getLookAndFeel());
     g.setFont(11.0f);
@@ -789,7 +776,7 @@ void GraphEditor::GraphContentComponent::paintCables(juce::Graphics& g) {
         // the pill slides along the wire to a spot no card covers; a wire covered end to end gets it from
         // paintOverChildren instead (cables on top paint over the cards already, so that case draws here).
         if (cable.isPolyBus && cable.voiceCount > 1) {
-            const auto badge = polyBadgeFor(cable);
+            const auto badge = synth::ui::cable_curve_chips::polyBadgeFor(cable);
             if (const auto clear = synth::ui::cable_curve_chips::polyBadgeRectIfClear(cable, badge.width, cardRects()))
                 paintPolyBadge(g, *this, badge.text, *clear);
             else if (editor.cablesOnTop)
@@ -859,7 +846,7 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
             if (!cable.isPolyBus || cable.voiceCount < 2 ||
                 editor.getLoadReveal().cableProgress(cable.id.srcUid, cable.id.dstUid) < 1.0f)
                 continue;
-            const auto badge = polyBadgeFor(cable);
+            const auto badge = synth::ui::cable_curve_chips::polyBadgeFor(cable);
             if (!synth::ui::cable_curve_chips::polyBadgeRectIfClear(cable, badge.width, cards))
                 paintPolyBadge(g, *this, badge.text,
                                synth::ui::cable_curve_chips::polyBadgeRect(cable, badge.width, cards));

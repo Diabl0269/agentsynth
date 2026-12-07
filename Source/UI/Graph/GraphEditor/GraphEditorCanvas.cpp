@@ -686,6 +686,9 @@ void GraphEditor::mouseMove(const juce::MouseEvent& e) {
     if (overChip)
         return;
 
+    // The poly badge and a curve chip explain themselves; anywhere else the canvas's own hint.
+    setTooltip(synth::ui::cable_curve_chips::tooltipAt(*this, localPos.toFloat()));
+
     std::optional<CableId> newId;
     std::optional<VisibleCable> newCable = getCableAt(localPos.toFloat());
     if (newCable)

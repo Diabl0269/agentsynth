@@ -61,7 +61,7 @@ public:
     void haltVertical() noexcept;
 
     /** Test seam: one frame of the default test length, as the display would run it. */
-    void frameForTest();
+    void frameForTest(double dtSeconds = 1.0 / 30.0);
 
 private:
     void frame();

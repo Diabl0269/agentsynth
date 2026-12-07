@@ -7,6 +7,7 @@
 
 #include "GraphEditor.h"
 #include "AudioEngine/AudioEngine.h"
+#include "GraphEditorCableCurveChips.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
 #include "ModRingPump.h"
@@ -62,10 +63,7 @@ GraphEditor::GraphEditor(AudioEngine& engine, AppUndoManager* undoMgr)
 
     // Tooltips on GraphEditor-owned affordances.
     // The canvas itself hints at pan/zoom. Double-click on an attenuverter knob removes it.
-    setTooltip(synth::ui::formatShortcutHint(
-        "Patch canvas - drag modules here to build your patch",
-        "Swipe or scroll to pan | Pinch or " + platformCommandKeyName() +
-            "+scroll to zoom | Drag to pan | Shift+drag to select | Double-click mod knob to remove"));
+    setTooltip(synth::ui::cable_curve_chips::canvasHintTooltip());
 
     // Needed for the canvas-scoped Delete/Escape keys (see keyPressed).
     setWantsKeyboardFocus(true);

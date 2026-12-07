@@ -1,6 +1,8 @@
 #include "GraphEditorCableCurveChips.h"
 
 #include "GraphEditor.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 #include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
@@ -69,6 +71,36 @@ bool press(GraphEditor& editor, juce::Component& canvas, juce::Point<float> canv
             break;
         }
     return true;
+}
+
+PolyBadgeLabel polyBadgeFor(const graph_editor_types::VisibleCable& cable) {
+    PolyBadgeLabel label;
+    label.text = "x" + juce::String(cable.voiceCount);
+    label.width =
+        (float)(int)juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.0f)), label.text) + 8.0f;
+    return label;
+}
+
+juce::String canvasHintTooltip() {
+    return formatShortcutHint(
+        "Patch canvas - drag modules here to build your patch",
+        "Swipe or scroll to pan | Pinch or " + platformCommandKeyName() +
+            "+scroll to zoom | Drag to pan | Shift+drag to select | Double-click mod knob to remove");
+}
+
+juce::String tooltipAt(GraphEditor& editor, juce::Point<float> canvasPos) {
+    if (chipAt(editor, canvasPos).uid != 0)
+        return "Modulation curve: bends how much of the source reaches the target. Click to edit the curve.";
+    std::vector<juce::Rectangle<int>> cards;
+    for (auto* comp : editor.getModuleComponents())
+        if (comp != nullptr && comp->isVisible())
+            cards.push_back(comp->getBounds());
+    for (const auto& cable : editor.buildVisibleCables())
+        if (cable.isPolyBus && cable.voiceCount > 1 &&
+            polyBadgeRect(cable, polyBadgeFor(cable).width, cards).contains(canvasPos))
+            return "Poly bus: " + juce::String(cable.voiceCount) +
+                   " voices travel on this one cable, one per note that can sound at once";
+    return canvasHintTooltip();
 }
 
 std::optional<juce::Rectangle<float>> polyBadgeRectIfClear(const graph_editor_types::VisibleCable& cable, float width,

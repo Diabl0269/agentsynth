@@ -6,6 +6,7 @@
 #include "NoteRangeGeometry.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PianoKeyShape.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -512,7 +513,7 @@ std::optional<NoteRangePicker::Part> NoteRangePicker::labelAt(const juce::Point<
 }
 
 juce::String NoteRangePicker::getTooltip() {
-    const auto p = getMouseXYRelative().toFloat();
+    const auto p = synth::ui::pointerIn(*this).toFloat();
     if (p.y < (float)stripTop() && overviewHeight() > 0)
         return "The whole keyboard. Click or drag to show other octaves";
     if (const auto label = labelAt(p))

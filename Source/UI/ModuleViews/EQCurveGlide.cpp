@@ -236,20 +236,20 @@ void EQCurveComponent::syncBands(const ParametricEQModule::BandSnapshots& bands,
                     // did
         int turnedOn = -1;
         bool selectedTurnedOff = false;
-        float offHz = 0.0f;
+        int offBand = -1;
         for (size_t b = 0; b < bands.size(); ++b) {
             if (bands[b].enabled && !lastBands[b].enabled)
                 turnedOn = (int)b;
             if (!bands[b].enabled && lastBands[b].enabled && hold_->selection.contains((int)b)) {
                 selectedTurnedOff = true;
-                offHz = lastBands[b].freqHz;
+                offBand = std::max(offBand, (int)b);
             }
         }
         lastBands = bands;
         if (turnedOn >= 0)
             setSelection({turnedOn}, turnedOn, turnedOn);
         else if (selectedTurnedOff)
-            selectNextAfterRemoval(offHz);
+            selectNextAfterRemoval(offBand);
     }
     lastBands = bands;
     lastOutputGainDb = outputGainDb;

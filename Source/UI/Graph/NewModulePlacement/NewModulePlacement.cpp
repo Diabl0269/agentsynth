@@ -165,7 +165,7 @@ private:
     std::optional<juce::Point<int>> slideForPolyMidi(const juce::Rectangle<int>& fed, juce::Point<int> size,
                                                      const juce::String& joinMacroId,
                                                      const std::vector<LayoutUtil::Box>& blockers) {
-        const int xMin = joinMacroId.isEmpty() ? 0 : LayoutUtil::kMacroHullSideOutset;
+        const int xMin = joinMacroId.isEmpty() ? LayoutUtil::kWallCableRoom : LayoutUtil::kMacroHullSideOutset;
         const int need = xMin + size.x + LayoutUtil::kLayerGapX - fed.getX();
         if (need <= 0)
             return std::nullopt;
@@ -207,6 +207,9 @@ private:
         } else {
             desired = editor_.findLeftEdgeSlotBelowModules(size.x, size.y);
         }
+        // Cards the app places keep room for their input cables from the wall (a macro member's hull already does).
+        if (joinMacroId.isEmpty())
+            desired.x = juce::jmax(desired.x, LayoutUtil::kWallCableRoom);
         const auto blockers = blockersFor(id, joinMacroId);
         std::optional<juce::Point<int>> before;
         if (anchor.has_value() && anchor->leftOf && dynamic_cast<PolyMidiModule*>(node->getProcessor()) != nullptr)

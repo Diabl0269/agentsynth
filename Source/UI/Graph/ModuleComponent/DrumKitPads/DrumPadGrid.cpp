@@ -7,6 +7,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/MarkFade.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -41,6 +42,20 @@ juce::String kindWords(const DrumKitModule& kit, int index) {
 
 // The pitch the pad's colour follows: the drum it plays, or its own note when it plays none.
 int colourPitch(const Pad& pad) { return pad.sound >= 0 ? pad.sound : pad.note; }
+
+// The mark a pad of this kind carries, or -1 for none.
+int markOf(PadKind kind) {
+    switch (kind) {
+    case PadKind::File:
+        return (int)DrumPadGrid::Mark::Wave;
+    case PadKind::Instrument:
+        return (int)DrumPadGrid::Mark::Box;
+    case PadKind::Kit:
+    case PadKind::BuiltIn:
+        break;
+    }
+    return -1;
+}
 
 // The file mark: one period of a wave.
 void paintWaveMark(juce::Graphics& g, juce::Rectangle<float> r) {
@@ -101,6 +116,7 @@ DrumPadGrid::~DrumPadGrid() {
     slide_.stop();
     ringSlide_.stop();
     flash_.stop();
+    markFade_.stop();
 }
 
 juce::Component& DrumPadGrid::padCell(int index) {
@@ -131,6 +147,7 @@ void DrumPadGrid::refresh() {
         if (isPadVisible(i))
             cell.setTitle(padTitle(i));
     }
+    retargetMarks();
     if (picked_ >= count_)
         pick(count_ - 1, false);
     if (countChanged || (orderChanged && !laidOut_)) {
@@ -274,6 +291,49 @@ void DrumPadGrid::finishSlide() {
         cells_[(size_t)i]->setVisible(isPadVisible(i));
     layoutCells();
     ringRect_ = padBounds(picked_).toFloat();
+    repaint();
+}
+
+// ---- Kind marks ----
+
+float DrumPadGrid::markAlpha(int index, Mark mark) const noexcept {
+    return markAlpha_[(size_t)juce::jlimit(0, synth::drums::kMaxPads - 1, index)][(size_t)mark];
+}
+
+// A pad whose kind changed fades its old mark out and its new mark in (110 / 160 ms, an 80 ms fade under Reduce
+// Motion). One driver runs every pad's marks from the opacity they have now, so a change during a fade carries on from
+// where it is; a refresh that changes no mark leaves a running fade alone. With Animations Off, off screen or before
+// the first layout the marks land at once.
+void DrumPadGrid::retargetMarks() {
+    bool changed = false;
+    for (int i = 0; i < synth::drums::kMaxPads; ++i) {
+        const int mark = markOf(kit_.pad(i).kind);
+        for (int m = 0; m < kMarkCount; ++m) {
+            const float target = m == mark ? 1.0f : 0.0f;
+            changed = changed || target != markTarget_[(size_t)i][(size_t)m];
+            markTarget_[(size_t)i][(size_t)m] = target;
+        }
+    }
+    if (!changed)
+        return;
+    markFade_.stop();
+    if (!laidOut_ || getWidth() <= 0 || !FadeVisibility::canAnimateIn(this)) {
+        markAlpha_ = markTarget_;
+        repaint();
+        return;
+    }
+    markFrom_ = markAlpha_;
+    markReduced_ = prefersReducedMotion();
+    markFade_.start(
+        updater_, markfade::durationMs(markReduced_), [](float t) { return t; }, [this](float t) { stepMarks(t); },
+        [this] { stepMarks(1.0f); });
+}
+
+void DrumPadGrid::stepMarks(float t) {
+    for (size_t i = 0; i < markAlpha_.size(); ++i)
+        for (size_t m = 0; m < (size_t)kMarkCount; ++m)
+            markAlpha_[i][m] =
+                t >= 1.0f ? markTarget_[i][m] : markfade::alphaAt(markFrom_[i][m], markTarget_[i][m], t, markReduced_);
     repaint();
 }
 
@@ -494,11 +554,14 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
 
     g.setColour(drumLaneForPitch(colourPitch(pad)).colour);
     g.fillEllipse(colourDotBounds(area));
-    g.setColour(c.accent);
-    if (pad.kind == PadKind::File)
+    if (const float a = markAlpha(index, Mark::Wave); a > 0.0f) {
+        g.setColour(c.accent.withMultipliedAlpha(a));
         paintWaveMark(g, kindMarkBounds(area, false));
-    else if (pad.kind == PadKind::Instrument)
+    }
+    if (const float a = markAlpha(index, Mark::Box); a > 0.0f) {
+        g.setColour(c.accent.withMultipliedAlpha(a));
         g.drawRect(kindMarkBounds(area, true), 1.4f);
+    }
 
     g.setColour(c.textPrimary);
     g.setFont(synth::theme::AppLookAndFeel::uiFont(kNameFont));
@@ -552,6 +615,10 @@ void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("pickedSound", pad.sound);
     into.setProperty("soundOutline", isShowingSoundOutline());
     into.setProperty("dropTargetPad", dropTarget_ + 1);
+    into.setProperty("markFading", isMarkFading());
+    const float marked = std::max(markAlpha(picked_, Mark::Wave), markAlpha(picked_, Mark::Box));
+    into.setProperty("pickedMarkPercent", juce::roundToInt(marked * 100.0f));
+    into.setProperty("pickedWavePercent", juce::roundToInt(markAlpha(picked_, Mark::Wave) * 100.0f));
     if (addAreaTestState)
         addAreaTestState(into);
 }

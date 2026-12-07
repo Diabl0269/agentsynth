@@ -16,6 +16,7 @@
 #include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <utility>
 
 namespace synth::ui {
 
@@ -92,17 +93,29 @@ public:
         return CardControlGestures::valueForKey(*this, key);
     }
 
+    // A right press (Ctrl-click on macOS too) belongs to the card's context menu alone. juce::Slider would start a
+    // drag on it and so open a change gesture, and a gesture on a modulated knob records the moving value as an undo
+    // step that undoes nothing visible; the press and its release never reach the slider.
     void mouseDown(const juce::MouseEvent& e) override {
+        menuPress_ = e.mods.isPopupMenu();
+        if (menuPress_) {
+            claimMouseDown(e); // clears the gesture state a previous press left
+            return;
+        }
         if (!claimMouseDown(e))
             FineDragSlider::mouseDown(e);
     }
 
     void mouseDrag(const juce::MouseEvent& e) override {
+        if (menuPress_)
+            return;
         if (!forwardClaimed(e, 1))
             FineDragSlider::mouseDrag(e);
     }
 
     void mouseUp(const juce::MouseEvent& e) override {
+        if (std::exchange(menuPress_, false))
+            return;
         if (!forwardClaimed(e, 2))
             juce::Slider::mouseUp(e);
     }
@@ -123,6 +136,7 @@ public:
     }
 
 private:
+    bool menuPress_ = false;     // the press now held asked for the context menu, not a value change
     float valueBoxScale_ = 0.0f; // 0: the Label's own default
 
     void styleValueBox() {

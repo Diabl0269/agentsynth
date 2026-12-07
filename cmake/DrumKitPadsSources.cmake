@@ -13,4 +13,5 @@ target_sources(AppUI PRIVATE
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.cpp
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.cpp
+    Source/UI/Layout/MarkFade.h
 )

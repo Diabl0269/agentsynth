@@ -4,7 +4,7 @@
 # What a user does: opens the project with a Drum Kit track and its empty 16-step clip (fixture
 # drum-kit-track-clip.agsproj), opens the drum machine, zooms in with Cmd+scroll until only about half the steps show,
 # presses the empty Kick cell of step 1 and drags to the grid's right edge, holding there: the grid scrolls and every
-# Kick cell to the clip's end lights. Lets go: sixteen hits. One Cmd+Z takes them all back.
+# Kick cell to the clip's end lights (steps 1 to 16, none left out). Lets go: sixteen hits; a scroll back shows them. One Cmd+Z takes them all back.
 record: true
 save_project: drum-stroke-follows-view
 steps:
@@ -25,11 +25,14 @@ steps:
   - mouseDown: {id: timelineDrumMachine, x: 190, y: 62}
   - mouseMoveHeld: {id: timelineDrumMachine, x: 600, y: 62}
   - glide: {name: stroke-edge-follows, frames: 16, crop: {x: 200, y: 730, w: 1400, h: 170}, do: {mouseMoveHeld: {id: timelineDrumMachine, x: 1396, y: 62}}}
-  - wait: {settleMs: 2500}
+  - wait: {settleMs: 1500}
+  - expect: {id: drumMachineState, stroke: true, edgeScrolling: true}
   - mark: {check: 1, name: stroke-follows-view}
   - mouseUp: {id: timelineDrumMachine, x: 1396, y: 62}
   - wait: {}
-  - expect: {id: drumMachineState, stroke: false, hitCount: 16, within_ms: 1500}
+  - expect: {id: drumMachineState, stroke: false, hitCount: 16, hits: "36:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15", within_ms: 1500}
+  - wheel: {id: timelineDrumMachine, x: 700, y: 62, dx: 40}
+  - wait: {}
   - screenshot: {name: 2-sixteen-hits}
   - key: {keys: cmd+z}
   - wait: {}

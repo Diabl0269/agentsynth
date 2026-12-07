@@ -19,8 +19,8 @@ steps:
   - wait: {settleMs: 600}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 1}}
   - expect: {id: "card:Poly MIDI", visible: true, showing: true}
-  - expect: {id: "card:Poly MIDI", canvasBounds: "0 624 280 299"}   # slid from x = -320 to the wall
-  - expect: {id: "card:Oscillator", canvasBounds: "360 624 416 400"} # the whole patch slid with it
+  - expect: {id: "card:Poly MIDI", canvasBounds: "40 624 280 278"}   # slid from x = -320 to kWallCableRoom: its Midi In jack and cable are visible
+  - expect: {id: "card:Oscillator", canvasBounds: "400 624 448 415"} # the whole patch slid with it
   - screenshot: {id: screen, name: 1-opened}
   - mark: {check: 1, name: poly-midi-on-the-canvas}
   - drag: {from: "card:Poly MIDI", fromX: 120, fromY: 14, to: window, toX: 160, toY: 200}

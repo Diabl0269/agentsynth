@@ -57,7 +57,9 @@ public:
         h.tapMs = synth::ui::lane_key::kTapMs;
         return h;
     }
-    // Slots 0..2 become 4 kHz, 200 Hz, 1 kHz: the chips read 1, 2, 0 while the slots read 0, 1, 2.
+    // The chips follow the band number, so they stay 0, 1, 2 however the frequencies are laid out.
+    bool ordered() const override { return false; }
+    // Slots 0..2 become 4 kHz, 200 Hz, 1 kHz: out of frequency order, so Delete must still go to the next chip.
     bool renumberPoints() override {
         const float freqs[] = {4000.0f, 200.0f, 1000.0f};
         for (int b = 0; b < 3; ++b)
@@ -96,16 +98,13 @@ private:
                                 0.0f, 0.0f, 0.0f, curve_.get(), curve_.get(), juce::Time::getCurrentTime(), p,
                                 juce::Time::getCurrentTime(), 1, false);
     }
-    // The points run in frequency order, not slot order: a duplicate lands in the lowest free slot but two semitones
-    // above its original, so "right after the original along the axis" is a frequency question.
+    // The points run in chip order, which is band-number (creation) order, not frequency order: a duplicate takes the
+    // lowest free slot, so it is the last chip, wherever its frequency falls.
     std::vector<int> enabled() const {
         std::vector<int> bands;
         for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
             if (module_->isBandEnabled(b))
                 bands.push_back(b);
-        const auto snapshots = module_->getBandSnapshots();
-        std::stable_sort(bands.begin(), bands.end(),
-                         [&](int a, int b) { return snapshots[(size_t)a].freqHz < snapshots[(size_t)b].freqHz; });
         return bands;
     }
     ParametricEQModule::BandSnapshot snapshot(int point) const {

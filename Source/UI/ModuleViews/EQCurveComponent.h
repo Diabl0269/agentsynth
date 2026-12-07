@@ -238,8 +238,8 @@ public:
     /** Selects band `band`, switching it on first if it is off. */
     void selectBand(int band);
 
-    /** The bands as the chips show them: the bands that are on, plus the selected band while it is off, in frequency
-     *  order (equal frequencies keep slot order). */
+    /** The bands as the chips show them: the bands that are on, plus the selected band while it is off, in
+     *  creation order (the band number, ascending). */
     std::vector<int> shownBandsInOrder() const;
 
     /** Moves the selection `delta` bands along shownBandsInOrder() (stopping at the first); the first shown band when
@@ -321,7 +321,7 @@ private:
     /** Puts `bands` on top, keeping their order among themselves, with `top` (-1 for none) above them all. */
     void raiseBands(std::vector<int> bands, int top);
     std::vector<int> bandsByFrequency() const;
-    void selectNextAfterRemoval(float removedFreqHz);
+    void selectNextAfterRemoval(int removedBand);
     std::vector<int> bandsInBox(juce::Rectangle<float> box) const;
     void dragBoxTo(juce::Point<float> position);
     void dragSelectionTo(juce::Point<float> position);

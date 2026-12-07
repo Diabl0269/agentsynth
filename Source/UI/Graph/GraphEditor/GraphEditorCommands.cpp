@@ -80,8 +80,10 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 
     // Snap the drop point so an inserted group lands on the same grid as everything else. The
     // snippet's own internal offsets are preserved relative to it.
-    // Never left of or above the origin wall (Paste Here near the edge): a card there is unpainted and unclickable.
-    auto dropPos = synth::LayoutUtil::snap({juce::jmax(0, canvasPos.x), juce::jmax(0, canvasPos.y)});
+    // Never above the origin wall, nor nearer its left side than kWallCableRoom (Paste Here near the edge): a card
+    // there is unpainted, or has its input jacks cut off with no cable visible.
+    auto dropPos = synth::LayoutUtil::snap(
+        {juce::jmax(synth::LayoutUtil::kWallCableRoom, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
@@ -114,8 +116,10 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 // deliberately does not.
 bool GraphEditor::insertClipboardPayload(const juce::var& payload, juce::Point<int> canvasPos) {
     auto& graph = audioEngine.getGraph();
-    // Never left of or above the origin wall (Paste Here near the edge): a card there is unpainted and unclickable.
-    auto dropPos = synth::LayoutUtil::snap({juce::jmax(0, canvasPos.x), juce::jmax(0, canvasPos.y)});
+    // Never above the origin wall, nor nearer its left side than kWallCableRoom (Paste Here near the edge): a card
+    // there is unpainted, or has its input jacks cut off with no cable visible.
+    auto dropPos = synth::LayoutUtil::snap(
+        {juce::jmax(synth::LayoutUtil::kWallCableRoom, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
