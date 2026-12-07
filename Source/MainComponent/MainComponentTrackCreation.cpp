@@ -565,8 +565,9 @@ void MainComponent::buildInstrumentEnvelopeChain(InstrumentChainBuild& build) {
             synth::LayoutUtil::findPolyMidiSlotBefore(
                 instrumentRect, {instrumentX - synth::LayoutUtil::kLayerGapX - polyMidiSize.x, instrumentRect.getY()},
                 polyMidiSize, trackInRect.getUnion(instrumentRect), blockers)
-                .value_or(synth::LayoutUtil::findFreeSlotBelow({build.trackInPosition.x, trackInRect.getBottom()},
-                                                               polyMidiSize.x, polyMidiSize.y, blockers));
+                .value_or(synth::LayoutUtil::findFreeSlotBelow(
+                    {juce::jmax(synth::LayoutUtil::kWallCableRoom, build.trackInPosition.x), trackInRect.getBottom()},
+                    polyMidiSize.x, polyMidiSize.y, blockers));
         const int adsrX = instrumentX + instrumentSize.x + kChannelCardGapX;
         const int vcaX = adsrX + GraphEditor::estimateModuleSize("ADSR").x + kChannelCardGapX;
         const auto polyEnv = synth::addPolyEnvelopeAndVCAForInstrument(
