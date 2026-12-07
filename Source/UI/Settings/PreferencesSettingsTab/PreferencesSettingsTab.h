@@ -25,6 +25,7 @@ class KnowledgeStore;
 namespace synth::ui {
 class ToastComponent;
 class SearchPillField;
+class TextLinkButton;
 class UsageStatsCardSlot;
 class UsageStatsPromptComponent;
 } // namespace synth::ui
@@ -781,7 +782,7 @@ private:
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
-    juce::TextButton usageStatsLearnMoreButton{"What we collect"};
+    std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;
     juce::Label usageStatsIdLabel;
     juce::TextButton usageStatsCopyIdButton{"Copy ID"};
     std::function<void(const juce::URL&)> urlOpener = [](const juce::URL& url) { url.launchInDefaultBrowser(); };

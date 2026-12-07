@@ -308,6 +308,10 @@ TEST(UsageCardTest, SaysTheAgreedWordsAndOffersGetProOnFreeOnly) {
     ASSERT_NE(free.getProLink(), nullptr);
     EXPECT_EQ(free.getProLink()->getButtonText(), juce::String("Get Pro: 500 a month"));
     EXPECT_TRUE(free.growsFromOpener());
+    // Get Pro is the card's one Primary action, a filled accent pill across the card's width.
+    EXPECT_EQ(free.getProLink()->getRole(), synth::ui::TextLinkRole::Primary);
+    EXPECT_EQ(free.getProLink()->getHeight(), synth::ui::kTextLinkPrimaryHeight);
+    EXPECT_EQ(free.getProLink()->getWidth(), free.getWidth() - 2 * (free.getProLink()->getX()));
     EXPECT_TRUE(realClick(*free.getProLink()));
     EXPECT_EQ(proPresses, 1);
     for (const auto& gap : synth::test::auditAccessibility(free))

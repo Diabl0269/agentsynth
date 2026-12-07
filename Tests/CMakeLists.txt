@@ -640,7 +640,6 @@ add_executable(Tests
     UI/Layout/IconButtonTests.cpp
     UI/Layout/SnapToggleButtonTests.cpp
     UI/Layout/ButtonStateEaseTests.cpp
-    UI/Layout/SharedChipControlsTests.cpp
     UI/Layout/TabSwitchKeysTests.cpp
     UI/Layout/TabStripKeysTests.cpp
     UI/Layout/TextFieldKeysTests.cpp
@@ -967,6 +966,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/KnowledgeTests.cmake) # the AI Knowledge not
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutFoldTests.cmake) # the Keyboard Shortcuts fold motion tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/WelcomeScreenTests.cmake) # the Welcome screen and its Help build strip tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundPackRowGlideTests.cmake) # the Sound packs row glide tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/TextLinkRoleTests.cmake) # the shared chip controls and the text button role guard
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutManagerTests.cmake) # the shortcut table: defaults, conflicts, migrations
 include(${CMAKE_CURRENT_SOURCE_DIR}/GraphPanelTests.cmake)  # the mod dot and port connections panels' tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/OscillatorVoiceTests.cmake) # the Oscillator voice feel tests

@@ -353,7 +353,8 @@ private:
     bool unfolded = false;
     float foldFraction = 0.0f; // 0 folded .. 1 unfolded
     juce::Component textClip;
-    synth::ui::TextLinkButton foldLink{"Show more"};
+    synth::ui::TextLinkButton foldLink{"Show more", juce::Justification::centredLeft,
+                                       synth::ui::TextLinkRole::Secondary};
     juce::VBlankAnimatorUpdater vblank{this};
     synth::ui::AnimationDriver foldAnim;
 };

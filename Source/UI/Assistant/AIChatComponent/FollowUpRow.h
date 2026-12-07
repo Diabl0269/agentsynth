@@ -75,7 +75,8 @@ private:
     std::array<juce::TextButton, kMaxChips> chips_;
     synth::ui::IconButton hide_{"Hide suggestions", synth::theme::Glyph::Close};
     juce::Label note_;
-    synth::ui::TextLinkButton never_{"Never show them"};
+    synth::ui::TextLinkButton never_{"Never show them", juce::Justification::centredLeft,
+                                     synth::ui::TextLinkRole::Secondary};
     std::unique_ptr<synth::ui::FadeVisibility> fade_;
     std::unique_ptr<synth::ui::FadeVisibility> chipsFade_;
     std::unique_ptr<synth::ui::FadeVisibility> noteFade_;

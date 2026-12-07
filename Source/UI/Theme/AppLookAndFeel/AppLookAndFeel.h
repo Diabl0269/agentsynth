@@ -12,6 +12,7 @@ namespace synth::ui {
 class IconButton;
 class ColourSwatchButton;
 class ToolbarButton;
+enum class TextLinkRole : int; // TextLinkButton.h; declared here so this widely included header need not include it
 } // namespace synth::ui
 
 namespace synth::theme {
@@ -96,9 +97,10 @@ void paintKeyToggle(juce::Graphics& g, juce::ToggleButton& button, const Theme& 
 void paintColourSwatch(juce::Graphics& g, const synth::ui::ColourSwatchButton& button, const Theme& theme,
                        bool highlighted, bool down);
 
-// A text link: accent text, brighter and underlined on hover, dim when disabled.
+// A text button by role (TextLinkButton.h): a Link is accent text, brighter and underlined on hover, dim when
+// disabled; a Secondary is the quiet card pill and a Primary the filled accent pill, both easing hover and press.
 void paintTextLink(juce::Graphics& g, juce::Button& button, const Theme& theme, juce::Justification justification,
-                   bool highlighted);
+                   bool highlighted, bool down, synth::ui::TextLinkRole role);
 
 // Single source of all theming-aware drawing. Holds a COPY of the active Theme (cheap,
 // ~few hundred bytes) updated via applyTheme() on every theme change. Owned by Main.cpp /
@@ -252,7 +254,8 @@ public:
                        bool shouldDrawButtonAsDown);
     void drawColourSwatch(juce::Graphics&, synth::ui::ColourSwatchButton&, bool shouldDrawButtonAsHighlighted,
                           bool shouldDrawButtonAsDown);
-    void drawTextLink(juce::Graphics&, juce::Button&, juce::Justification, bool shouldDrawButtonAsHighlighted);
+    void drawTextLink(juce::Graphics&, juce::Button&, juce::Justification, bool shouldDrawButtonAsHighlighted,
+                      bool shouldDrawButtonAsDown, synth::ui::TextLinkRole role);
     void drawDisclosureChevron(juce::Graphics&, juce::Rectangle<float> area, float openness, bool highlighted);
 
     // Resolve a font's family name to an embedded typeface (cached). Falls back to the JUCE

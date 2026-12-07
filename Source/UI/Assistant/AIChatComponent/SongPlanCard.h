@@ -133,7 +133,8 @@ private:
     mutable std::optional<std::vector<Installer::Row>> snapshot_;
     juce::Label soundsLabel;
     synth::ui::ProgressStrip soundsProgress;
-    synth::ui::TextLinkButton continueLink{"Continue with synths"};
+    synth::ui::TextLinkButton continueLink{"Continue with synths", juce::Justification::centredLeft,
+                                           synth::ui::TextLinkRole::Primary};
     synth::ui::FadeVisibility soundsFade_{&soundsLabel, &continueLink};
     synth::ui::FadeVisibility soundsBarFade_{&soundsProgress};
     bool awaitingIndex_ = false; // Download first was pressed before the pack list arrived

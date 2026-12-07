@@ -103,7 +103,8 @@ private:
     std::vector<std::unique_ptr<synth::ui::StepIconView>> rowIcons; // one per preview line, none for a refused plan
     int textInset() const { return rowIcons.empty() ? 0 : kIconSize + kIconGap; }
     SelectableChatText notesLabel;
-    synth::ui::TextLinkButton detailsButton{"Show details"};
+    synth::ui::TextLinkButton detailsButton{"Show details", juce::Justification::centredLeft,
+                                            synth::ui::TextLinkRole::Secondary};
     std::unique_ptr<juce::TextButton> applyButton;
     juce::TextButton savePresetButton;
     juce::TextButton thumbsUpButton;

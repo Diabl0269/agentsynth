@@ -13,7 +13,6 @@ constexpr int kSectionGap = 12;
 constexpr int kHeadingH = 22;
 constexpr const char* kOpenPacksKey = "soundPacksOpen";
 constexpr int kScrollbarW = 14;
-constexpr int kRetryW = 50;
 
 using Installer = synth::soundpacks::SoundPackInstaller;
 
@@ -108,7 +107,7 @@ void SoundPacksSettingsTab::resized() {
     intro_.setBounds(bounds.removeFromTop(kIntroH));
     bounds.removeFromTop(4);
     auto statusRow = bounds.removeFromTop(kStatusH);
-    retry_.setBounds(statusRow.removeFromRight(kRetryW));
+    retry_.setBounds(statusRow.removeFromRight(retry_.getIdealWidth()));
     status_.setBounds(statusRow);
     bounds.removeFromTop(4);
     viewport_.setBounds(bounds);

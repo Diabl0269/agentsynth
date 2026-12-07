@@ -1,4 +1,5 @@
 #include "AppLookAndFeel.h"
+#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/ColourSwatchButton.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TextLinkButton.h"
@@ -116,8 +117,64 @@ void AppLookAndFeel::drawColourSwatch(juce::Graphics& g, synth::ui::ColourSwatch
     paintColourSwatch(g, button, theme, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
 }
 
+namespace {
+
+constexpr float kPillDisabledAlpha = 0.4f;
+constexpr float kPrimaryHoverBrighten = 0.12f;
+constexpr float kPrimaryPressDarken = 0.15f;
+
+// A Secondary or Primary text button: a pill as wide as the control (callers size it to getIdealWidth, so it hugs its
+// text; the shape never depends on the text), centred in the control's height and capped at the pill's own height, so a
+// row shorter than a pill keeps its row. Hover and press
+// ease through ButtonStateEase; a disabled pill dims and does not react.
+void paintTextPill(juce::Graphics& g, juce::Button& button, const Theme& theme, bool highlighted, bool down,
+                   synth::ui::TextLinkRole role) {
+    const auto& c = theme.colors;
+    const bool primary = role == synth::ui::TextLinkRole::Primary;
+    const bool enabled = button.isEnabled();
+    const juce::Font font = synth::ui::textLinkFont(role);
+    const auto bounds = button.getLocalBounds().toFloat();
+    const float height = std::min(
+        bounds.getHeight(), (float)(primary ? synth::ui::kTextLinkPrimaryHeight : synth::ui::kTextLinkPillHeight));
+    const float width = bounds.getWidth();
+    const float x = bounds.getX();
+    const juce::Rectangle<float> pill(x, bounds.getCentreY() - height * 0.5f, width, height);
+    const float radius = primary ? theme.metrics.pillRadius : theme.metrics.cornerRadiusSmall;
+
+    const auto amounts = synth::ui::ButtonStateEase::update(button, enabled && highlighted, enabled && down);
+    const float dim = enabled ? 1.0f : kPillDisabledAlpha;
+    const juce::Colour fill = synth::ui::ButtonStateEase::blend(amounts, [&](bool, bool hot, bool pressed) {
+        if (primary)
+            return pressed ? c.accent.darker(kPrimaryPressDarken)
+                           : (hot ? c.accent.brighter(kPrimaryHoverBrighten) : c.accent);
+        // The quiet pill is the card chip's own fill and shift (paintChip), so it reads as its sibling.
+        const bool light = c.surfaceHi.getPerceivedBrightness() > kChipLightFill;
+        const float amount = pressed ? kChipPressShift : (hot ? kChipHoverShift : 0.0f);
+        return light ? c.surfaceHi.darker(amount) : c.surfaceHi.brighter(amount);
+    });
+    // A fill that would swallow the focus ring (the accent) stands in from it, the surface showing as a band between.
+    const auto fillArea = primary ? synth::ui::focusSteppedFill(button, theme, pill, pill) : pill;
+    g.setColour(fill.withMultipliedAlpha(dim));
+    g.fillRoundedRectangle(fillArea, radius);
+    if (!primary) {
+        const auto border = synth::ui::ButtonStateEase::mix(c.border, c.textDisabled, amounts.hover);
+        g.setColour(border.withMultipliedAlpha(dim));
+        g.drawRoundedRectangle(pill.reduced(0.5f), radius, theme.metrics.borderWidth);
+    }
+    g.setColour((primary ? c.iconInk : c.textPrimary).withMultipliedAlpha(dim));
+    g.setFont(font);
+    g.drawText(button.getButtonText(), pill.toNearestInt(), juce::Justification::centred, false);
+    synth::ui::paintFocusRing(g, pill, button, radius);
+}
+
+} // namespace
+
 void paintTextLink(juce::Graphics& g, juce::Button& button, const Theme& theme, juce::Justification justification,
-                   bool highlighted) {
+                   bool highlighted, bool down, synth::ui::TextLinkRole role) {
+    if (role != synth::ui::TextLinkRole::Link) {
+        paintTextPill(g, button, theme, highlighted, down, role);
+        return;
+    }
     const auto& accent = theme.colors.accent;
     const bool enabled = button.isEnabled();
     const bool hot = enabled && highlighted;
@@ -151,8 +208,9 @@ void paintTextLink(juce::Graphics& g, juce::Button& button, const Theme& theme, 
 }
 
 void AppLookAndFeel::drawTextLink(juce::Graphics& g, juce::Button& button, juce::Justification justification,
-                                  bool shouldDrawButtonAsHighlighted) {
-    paintTextLink(g, button, theme, justification, shouldDrawButtonAsHighlighted);
+                                  bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown,
+                                  synth::ui::TextLinkRole role) {
+    paintTextLink(g, button, theme, justification, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown, role);
 }
 
 void paintDisclosureChevron(juce::Graphics& g, juce::Rectangle<float> area, float openness, juce::Colour colour) {
