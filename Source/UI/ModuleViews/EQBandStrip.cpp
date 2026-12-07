@@ -286,8 +286,8 @@ bool EQBandStrip::forwardKeyToCurve(int band, const juce::KeyPress& key) {
     return used;
 }
 
-// Delete on a focused chip: the band goes, the selection and the keyboard focus move to the next chip in frequency
-// order. Deferred: the removal retires this very chip.
+// Delete on a focused chip: the band goes, the selection and the keyboard focus move to the next chip.
+// Deferred: the removal retires this very chip.
 void EQBandStrip::deleteFromChip(int band) {
     juce::Component::SafePointer<EQBandStrip> self(this);
     juce::MessageManager::callAsync([self, band] {

@@ -85,12 +85,12 @@ above a dot shows while the pointer is over the dot or its chip, while it is dra
 | Click elsewhere in the card or window | Clears the selection (a press on a control or the curve is theirs) |
 
 **Band strip and type pill.** `EQBandStrip` sits under the curve in the pop-out window: one chip per band that is on
-(plus the selected band while it is off, at 35%) in frequency order, showing the band number and the type's response-curve glyph (`paintEqBandTypeGlyph`, see below; test mode still reports the label "7 Bell"), tinted by kind, and a
+(plus the selected band while it is off, at 35%) in creation order (the band number, ascending: 1 2 3 as shown), showing the band number and the type's response-curve glyph (`paintEqBandTypeGlyph`, see below; test mode still reports the label "7 Bell"), tinted by kind, and a
 trailing + chip that adds a Bell in the widest gap. Pressing a chip selects the band and the selection follows the curve
-both ways (`EQCurveComponent::Listener`). Chips glide (`KeyedRectTween`) when bands pass each other, wrap to more rows
+both ways (`EQCurveComponent::Listener`). Chips glide (`KeyedRectTween`) when one is added or removed or the row wraps (a band dragged past a neighbour changes nothing in the strip), wrap to more rows
 when the width asks for it, and are named like "Band 7, Bell, 2.4 kHz"; Left/Right walk the chips, Up/Down are
-`ArrowKeyNavigation`, Return presses; every other EQ key (Alt+arrows with their holds, Up/Down, S, T, Cmd+D, +) acts on the focused chip's band through `EQBandStrip::forwardKeyToCurve` (the + chip passes on only the add key); Left/Right between chips also select that band (the + chip leaves the selection alone). Delete on a focused chip removes its band and moves the keys and the selection to the next chip; double-clicking a chip, or right-click > Delete band, removes its band (the next chip takes the selection; one undo step; the keyboard path is the curve's Remove Band action). The + chip is pinned at the right edge of the first row and never moves; the band chips flow left of it. The chip order is display only: a chip is always its band index.
-A new chip grows out of its own middle; a chip whose band left shrinks into its middle and is deleted once it lands
+`ArrowKeyNavigation`, Return presses; every other EQ key (Alt+arrows with their holds, Up/Down, S, T, Cmd+D, +) acts on the focused chip's band through `EQBandStrip::forwardKeyToCurve` (the + chip passes on only the add key); Left/Right between chips also select that band (the + chip leaves the selection alone). Delete on a focused chip removes its band and moves the keys and the selection to the next chip; double-clicking a chip, or right-click > Delete band, removes its band (the next chip takes the selection; one undo step; the keyboard path is the curve's Remove Band action). The + chip is pinned at the right edge of the first row and never moves; the band chips flow left of it. The chip order is the band number, never the frequency: a chip is always its band index, so a band added later sits last, just before the + chip, and Left/Right, the accessible names, the dot numbers and Delete's next selection all follow that one order (`shownBandsInOrder`); Shift+arrow and Cmd+A still run along the frequency axis, as the dots do. Research: FabFilter Pro-Q numbers bands by creation and never renumbers them; Ableton EQ Eight, Logic Channel EQ and Cubase Frequency have fixed numbered bands and state no order rule.
+A new chip grows out of its own middle at the end of the row; a chip whose band left shrinks into its middle and is deleted once it lands
 (`retireChip`, `pruneLeaving`). Scenarios: `eq-bands-strip.yaml` (add, type, remove, undo of each) and
 `eq-bands-card-mixer.yaml` (the card's knobs follow the selected chip; the Mixer thumbnail's count badge and tooltip).
 `EQBandTypePill` shows the selected band's type as its glyph and a small chevron, in the kind colour, and opens the same menu; its tooltip and accessible title name the type ("Bell. Band type: press to change it (T)").
@@ -119,9 +119,9 @@ before the app's own commands, so Cmd+D copies the band instead of duplicating t
 | S | Solo the selected band (toggle) |
 | T | Open the selected band's type menu beside its dot |
 | + (also Shift+=, number pad +) | Add a Bell in the widest gap |
-| Backspace | Remove the selected bands like Delete: the next band up in frequency (else the last one left) takes the selection; Return switches one off and on instead |
+| Backspace | Remove the selected bands like Delete: the next chip along (else the last one left) takes the selection; Return switches one off and on instead |
 | Cmd+D | Duplicate: copy the band into the lowest free slot, two semitones up, and select the copy; one undo step; nothing when all 24 are on |
-| 1-4, Return, Page Up / Page Down, Delete, Escape | Fixed: select band 1-4 and switch it on; switch on or off; Q narrower / wider; remove the selection and select the next band up in frequency (else the last one left); end this curve's solo |
+| 1-4, Return, Page Up / Page Down, Delete, Escape | Fixed: select band 1-4 and switch it on; switch on or off; Q narrower / wider; remove the selection and select the next chip along (else the last one left); end this curve's solo |
 
 **Solo.** S, the headphones button in the pop-out footer (and on the card's band row) and Option-click on a dot audition one band through
 `ParametricEQModule::setSoloBand`. The soloed dot gets a bright outer ring and the other dots dim, eased through a

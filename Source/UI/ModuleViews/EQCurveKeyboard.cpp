@@ -113,14 +113,14 @@ juce::String EQCurveComponent::getTooltip() {
     return "EQ curve: " + parts.joinIntoString(", ");
 }
 
-// The order the chips show, so the keys walk what the eye sees (the slot number is only an identity).
+// The order the chips show, so the keys walk what the eye sees: creation order, which is the band number (the slot
+// number is the identity and the chip's label), so the numbers always read 1 2 3 and a band moved past another changes
+// nothing in the strip.
 std::vector<int> EQCurveComponent::shownBandsInOrder() const {
     std::vector<int> shown;
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
         if (lastBands[(size_t)b].enabled || b == selectedBand)
             shown.push_back(b);
-    std::stable_sort(shown.begin(), shown.end(),
-                     [this](int a, int b) { return lastBands[(size_t)a].freqHz < lastBands[(size_t)b].freqHz; });
     return shown;
 }
 
