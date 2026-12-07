@@ -82,6 +82,17 @@ public:
     /** The pad a sound being dragged would land on now, or -1. */
     int dropTarget() const noexcept { return dropTarget_; }
 
+    /** The kind marks at a tile's top right: a wave for a file pad, a box for an instrument pad. Each has its own
+     *  opacity per pad, so a later mark (an instrument icon) plugs in as one more entry. */
+    enum class Mark { Wave = 0, Box = 1 };
+    static constexpr int kMarkCount = 2;
+    /** How opaque pad `index`'s `mark` is drawn now: 0 to 1, a fade follows a change of the pad's kind. */
+    float markAlpha(int index, Mark mark) const noexcept;
+    /** True while a mark is fading in or out. */
+    bool isMarkFading() const noexcept { return markFade_.isRunning(); }
+    /** Test seam: the marks' fade, to step or finish it without VBlank frames. */
+    AnimationDriver& markDriverForTest() noexcept { return markFade_; }
+
     /** Re-reads the pad count, names and kinds. */
     void refresh();
 
@@ -133,6 +144,8 @@ private:
     void stepSlide(float t);
     void finishSlide();
     bool pickKey(const juce::KeyPress& key);
+    void retargetMarks();
+    void stepMarks(float t);
 
     DrumKitModule& kit_;
     std::array<std::unique_ptr<Cell>, synth::drums::kMaxPads> cells_;
@@ -152,6 +165,10 @@ private:
     juce::VBlankAnimatorUpdater updater_{this};
     AnimationDriver ringSlide_;
     AnimationDriver flash_;
+    using MarkAlphas = std::array<std::array<float, kMarkCount>, synth::drums::kMaxPads>;
+    MarkAlphas markAlpha_{}, markFrom_{}, markTarget_{};
+    bool markReduced_ = false;
+    AnimationDriver markFade_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumPadGrid)
 };

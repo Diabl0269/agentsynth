@@ -198,6 +198,24 @@ has a tick.
 Each choice is one undo step. Choosing a built-in drum on a file pad replaces the file without asking; Undo brings it
 back.
 
+### Pad marks and sound text
+
+The mark at a pad tile's top right (a wave for an audio-file pad, a box for an instrument pad; a built-in or kit pad has
+none) and the Sound row's text animate when the bound pad's kind or sound changes, by menu, Return on the Sound row,
+drop, Undo or Redo (the same edit, so the keyboard animates like the mouse).
+
+- **Motion.** A mark that appears fades in over 160 ms; one that goes fades out over 110 ms; changing between two marks
+  cross-fades (the old one is gone at 110 ms, the new one is full at 160 ms). The Sound row's text cross-fades on the
+  same clock (`markfade::alphaAt`, `Source/UI/Layout/MarkFade.h`). Reduce Motion is an 80 ms fade; Animations Off, off
+  screen and the first layout paint the final state at once.
+- **Per pad.** `DrumPadGrid` keeps one opacity per pad and mark (`markAlpha`). A change during a fade starts from the
+  opacity the mark has now, a refresh that changes no mark leaves the fade alone, and every fade ends fully drawn. A
+  new mark (an instrument icon) is one more `Mark` entry.
+- **Not a change.** Picking another pad changes the Sound row's text at once; only an edit of the bound pad fades it.
+- **Test mode.** The grid reports `markFading`, `pickedMarkPercent` and `pickedWavePercent`; the pad panel reports
+  `soundTextFading` and `soundTextPercent` (and `moving` covers the text fade). Scenario:
+  `Tools/ui-verify/scenarios/drum-kit-pad-mark-motion.yaml`.
+
 ### Instrument pads
 
 An instrument pad sends a note to its module instead of playing a sound of its own. Choosing "Note only" was
