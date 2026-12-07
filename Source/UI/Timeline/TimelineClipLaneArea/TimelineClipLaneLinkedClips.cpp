@@ -11,6 +11,7 @@
 
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
+#include "UI/Layout/PointerState.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -46,7 +47,7 @@ void TimelineClipLaneArea::paintLinkMark(juce::Graphics& g, juce::Rectangle<int>
     g.drawRoundedRectangle(second, ringH * 0.5f, 1.4f);
 }
 
-juce::String TimelineClipLaneArea::getTooltip() { return linkTooltipAt(getMouseXYRelative()); }
+juce::String TimelineClipLaneArea::getTooltip() { return linkTooltipAt(synth::ui::pointerIn(*this)); }
 
 // Chorus, when `clip` starts inside a placement that shares this track's music with another placement of the section:
 // such a clip is kept in step with the other copies exactly like a linked one (docs/timeline/sections.md), so it

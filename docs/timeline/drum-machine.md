@@ -108,7 +108,7 @@ in the left or right 24 px edge zone, scroll the grid sideways, faster nearer th
 bottom of the grid also scrolls the rows (`DrumMachineEdgeScroll.cpp`, the shared `EdgeScrollTimer`). Each tick
 re-derives the drag from the still pointer, so the stroke and the ramp reach the cells and hits that scroll in and the
 end edge stays under the pointer; release, Escape and the pointer moving back in stop it, and the drag stays one undo
-step. A loudness drag on one hit only changes a value and never scrolls. Escape in a lane ends its ramp without
+step. The stroke's point is kept on the last pixel inside the grid (never on its rounded-out edge), so a pointer held exactly at or past the right edge still paints every cell that scrolls in, to the clip's end. A loudness drag on one hit only changes a value and never scrolls. Escape in a lane ends its ramp without
 closing the drum machine.
 
 An accent is a velocity of 120 or more. Every edit is one undo step through the `TimelineDoc` mutators.

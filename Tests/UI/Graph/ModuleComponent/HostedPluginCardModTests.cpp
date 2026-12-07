@@ -63,6 +63,20 @@ std::vector<StubParamSpec> tenParams() {
     return specs;
 }
 
+// A plugin whose saved state follows its parameter values, like a real one: a modulated parameter that moves changes
+// what the graph snapshot holds.
+class StateTrackingStub : public StubPluginInstance {
+public:
+    using StubPluginInstance::StubPluginInstance;
+    void getStateInformation(juce::MemoryBlock& destData) override {
+        juce::String state;
+        for (auto* param : getParameters())
+            state << juce::String(param->getValue(), 4) << ",";
+        destData.reset();
+        destData.append(state.toRawUTF8(), state.getNumBytesAsUTF8());
+    }
+};
+
 struct PluginCanvas : CardCanvas {
     StubBackend backend;
     NodeID lfoId, pluginId;
@@ -70,7 +84,7 @@ struct PluginCanvas : CardCanvas {
 
     PluginCanvas() {
         backend.setFactory(
-            [] { return std::make_unique<StubPluginInstance>(2, 2, "Mod Plugin", 0xC0DE02, "VST3", tenParams()); });
+            [] { return std::make_unique<StateTrackingStub>(2, 2, "Mod Plugin", 0xC0DE02, "VST3", tenParams()); });
         lfoId = add(std::make_unique<LFOModule>(), 0, 0);
         auto owned = std::make_unique<HostedPluginModule>();
         hosted = owned.get();
@@ -769,4 +783,38 @@ TEST(HostedPluginCardModTest, ThePluginKnobsRingFadesOutWhenItsLastSourceIsRemov
             canvas.editor.getModDot().removeSource(canvas.pluginId, channel, sources[0].attenuverterId);
         },
         /*redo*/ false);
+}
+
+// A right press on a modulated knob only asks for the card's menu: it opens no change gesture, so the modulation moving
+// the parameter meanwhile is not recorded as an edit and the next undo takes back the cable (bug kind
+// menu-press-opens-gesture).
+TEST(HostedPluginCardModTest, ARightPressOnAModulatedPluginKnobAddsNoUndoStepSoTheNextUndoRemovesTheCable) {
+    PluginCanvas canvas;
+    canvas.dropCableAt(canvas.knobPoint("p2"));
+    const int channel = canvas.hosted->modChannelForParam("p2");
+    ASSERT_GE(channel, 0);
+    auto& card = *canvas.card(canvas.pluginId);
+    auto& knob = hostedKnob(canvas, "p2");
+    auto* param = canvas.hosted->findInstanceParameter("p2");
+    ASSERT_NE(param, nullptr);
+    const int serial = canvas.undo.getEditSerial();
+
+    const auto at = knob.getLocalBounds().getCentre().toFloat();
+    const auto event = [&](juce::ModifierKeys mods) {
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, mods, 0.0f, 0.0f, 0.0f, 0.0f,
+                                0.0f, &knob, &knob, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1,
+                                false);
+    };
+    const juce::ModifierKeys right(juce::ModifierKeys::rightButtonModifier);
+    card.setShowContextMenuHookForTest([](juce::PopupMenu&) {});
+    knob.mouseDown(event(right));
+    card.mouseDown(event(right));
+    param->setValue(0.9f); // the modulation moves the parameter while the button is down
+    knob.mouseUp(event(right));
+    card.setShowContextMenuHookForTest(nullptr);
+
+    EXPECT_EQ(canvas.undo.getEditSerial(), serial) << "a right press is not an edit";
+    canvas.undo.undo();
+    canvas.editor.updateComponents();
+    EXPECT_FALSE(canvas.routedTo(channel)) << "the first undo takes the cable back";
 }

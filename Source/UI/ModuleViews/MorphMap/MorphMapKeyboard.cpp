@@ -7,6 +7,7 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -76,7 +77,7 @@ juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
     return "Morph map: double-click empty space to add a shape that copies the current blend";
 }
 
-juce::String MorphMap::getTooltip() { return tooltipAt(getMouseXYRelative()); }
+juce::String MorphMap::getTooltip() { return tooltipAt(synth::ui::pointerIn(*this)); }
 
 void MorphMap::focusGained(FocusChangeType) { repaint(); }
 void MorphMap::focusLost(FocusChangeType) { repaint(); }

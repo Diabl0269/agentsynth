@@ -1,5 +1,6 @@
 # A plugin knob with no modulation yet (Apple's AUDelay) offers its menu: Return opens the panel (Esc changes
-# nothing), Shift+F10 lists Modulate, and adding an LFO there gives the knob its dot.
+# nothing), Shift+F10 lists Modulate, and adding an LFO there gives the knob its dot. A right-click on the modulated
+# knob then adds no undo step, so the first Cmd+Z removes the LFO.
 motion: true
 # The runner's undo/redo check clicks the toolbar, which closes the panel this scenario is checking.
 pop_check: {undo: false}
@@ -43,6 +44,8 @@ steps:
   - mark: {check: 2, name: right-click-menu, before_s: 5}
   - key: {keys: escape}
   - wait: {}
+  # The right press changed nothing: the source is still on the knob, so the Cmd+Z below is the one that removes it.
+  - expect: {id: "card:AUDelay", contains: {modDots: " modulation, 1 source"}, within_ms: 2000}
   - glide: {name: undo-first-source, frames: 20, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 600}
   - expect: {id: "card:AUDelay", modDots: "", within_ms: 3000}

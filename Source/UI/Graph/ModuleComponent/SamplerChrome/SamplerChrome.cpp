@@ -37,7 +37,6 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     editMapButton_.setTitle("Edit map");
     synth::ui::setButtonTooltip(editMapButton_, "See every recording on the keys and velocity layers, and change them");
     editMapButton_.onClick = [this] { openMap(); };
-    strip_.onDoubleClick = [this] { openMap(); };
 
     // The order is the tab order and the child order the card goldens pin.
     for (juce::Component* part :

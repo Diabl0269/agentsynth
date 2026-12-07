@@ -11,6 +11,7 @@
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include <algorithm>
 #include <cmath>
@@ -282,7 +283,7 @@ juce::String PianoRollComponent::getTooltipFor(juce::Point<int> pos) const {
     return headerTooltipText(headerButtonAt(pos));
 }
 
-juce::String PianoRollComponent::getTooltip() { return getTooltipFor(getMouseXYRelative()); }
+juce::String PianoRollComponent::getTooltip() { return getTooltipFor(synth::ui::pointerIn(*this)); }
 
 // getTooltipFor() builds the Q / Q(quantise-pitch) / Scale header buttons' tooltip text dynamically
 // (quantiseTooltipText()/quantiseLengthTooltipText()/quantisePitchTooltipText()/scaleTooltipText()/

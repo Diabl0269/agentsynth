@@ -1,0 +1,49 @@
+# FRO2652: the Sampler's keys only play; a double-click on the card outside every control opens the instrument map.
+#
+# What a user does (the SoundPacksTone fixture pack: a pitched "Test Tone" instrument): adds a Sampler, switches its
+# Mode to Instrument, picks "Test Tone", double-clicks a key of the card's key strip (the note plays, no map opens),
+# then double-clicks the card's empty background (the map opens).
+record: true
+save_project: sampler-map-from-card
+steps:
+  - copyFixture: {name: SoundPacks, from: "${FIXTURES}/SoundPacksTone"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "sampler"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: Hide Panel}
+  - wait: {}
+  - click: {id: Mode, x: 215, y: 12}
+  - wait: {settleMs: 600}
+  - expect: {id: "Instrument, none", showing: true, within_ms: 3000}
+  - click: {id: "Instrument, none"}
+  - wait: {settleMs: 800}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
+  - type: {text: "Test Tone"}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: modMatrixPicker, exists: false, within_ms: 2000}
+  # Two quick presses on a key: it plays (twice), and no map opens.
+  - click: {id: "card:Sampler > 1 recording, one layer", x: 128, y: 45, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: samplerMapBlocks, exists: false}
+  - mark: {check: 1, name: keys-only-play}
+  # A double-click on the card's empty background opens the map.
+  - click: {id: "card:Sampler", x: 6, y: 120, clicks: 2}
+  - wait: {settleMs: 800}
+  - expect: {id: samplerMapBlocks, showing: true, within_ms: 3000}
+  - mark: {check: 2, name: card-background-opens-map}
+  - click: {id: Done}
+  - wait: {settleMs: 600}
+  - expect: {id: samplerMapBlocks, exists: false, within_ms: 3000}

@@ -2,7 +2,8 @@
 
 // The Sampler card's picture of the loaded instrument: a keyboard across its key span, one band above it per
 // recording (the loud layer on the upper half, the soft layer on the lower), and the sounding notes lit on the keys.
-// A click or drag on the keys plays the Sampler through its note inbox.
+// A click or drag on the keys plays the Sampler through its note inbox; a second quick press plays again (the map
+// opens from a double-click elsewhere on the card, never from the keys).
 
 #include "Modules/SamplerModule.h"
 #include "UI/Theme/Theme.h"
@@ -48,17 +49,10 @@ public:
     /** The note being held by the pointer, or -1. */
     int getHeldKey() const noexcept { return heldKey_; }
 
-    /** Called on a double-click on the strip. */
-    std::function<void()> onDoubleClick;
-
     void paint(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
-    void mouseDoubleClick(const juce::MouseEvent&) override {
-        if (onDoubleClick)
-            onDoubleClick();
-    }
 
 private:
     void readInstrument();

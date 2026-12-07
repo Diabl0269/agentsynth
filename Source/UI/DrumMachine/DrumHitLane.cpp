@@ -3,6 +3,7 @@
 #include "DrumHitLane.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -106,7 +107,7 @@ void DrumHitLane::paintBar(juce::Graphics& g, int index) {
     g.fillRoundedRectangle(bar.toFloat(), theme.metrics.cornerRadiusSmall);
     // The value reads on hover or while the bar is being set: a bar this narrow has no room for it otherwise. A
     // discrete lane (Repeat, Condition) labels every bar wide enough, since its value is a word.
-    const bool hovered = isMouseOver(true) && bar.contains(getMouseXYRelative());
+    const bool hovered = isMouseOver(true) && bar.contains(synth::ui::pointerIn(*this));
     if (!dragging_ && !hovered && !(spec_.isDiscrete() && bar.getWidth() >= kLabelledBarMinWidth))
         return;
     g.setColour(theme.colors.textPrimary);
