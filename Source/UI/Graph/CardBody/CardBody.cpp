@@ -17,6 +17,7 @@
 #include "Modules/MacroControlModule.h"
 #include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
+#include "PolarityMarks.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -77,7 +78,7 @@ juce::String explainedKnobTooltip(juce::AudioProcessor& module, const juce::Rang
     return {};
 }
 
-bool isAdsr(juce::AudioProcessor& module) {
+bool isAdsrCard(juce::AudioProcessor& module) {
     auto* mb = dynamic_cast<ModuleBase*>(&module);
     return mb != nullptr && mb->getModuleType() == ModuleType::ADSR;
 }
@@ -248,6 +249,7 @@ void CardBody::createParameterWidgets() {
         else if (item.kind == CardBodyItem::Kind::Stepper)
             createStepper(item, *static_cast<juce::AudioParameterInt*>(item.param));
     }
+    startPolarityMarks();
     styleFooterItems();
     createSectionHeaders();
     createTabStrips();
@@ -420,7 +422,7 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     card_.sliders.add(knob);
     knob->setComponentID(param.getName(100));
     if (isFloat) {
-        setFloatKnobStyle(*knob, isAdsr(module_));
+        setFloatKnobStyle(*knob, isAdsrCard(module_));
     } else {
         knob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 50, 20);
@@ -455,6 +457,7 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
             auto* glyph = new MacroCurveGlyph(*knob);
             glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
                             macros->getMacroCurve(index));
+            showBipolarValues(*knob, index);
         }
     }
 }
@@ -544,6 +547,8 @@ void CardBody::createFader(CardBodyItem& item, juce::RangedAudioParameter& param
     applyLayoutRange(*fader, param, item.range);
     if (vertical) // 40 px wide: "1.00 s" would truncate, "1.00s" fits
         fader->useCompactValueText(param);
+    if (const int index = macroIndexOf(param.paramID); index >= 0)
+        showBipolarValues(*fader, index);
     if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(fader)) {
         paramAttachments_.add(lengths->bindTo(*divisions, widgetsAlive_).release());
         lengths->addMouseListener(&card_, true); // a right click on the picker opens the control menu too
@@ -662,6 +667,8 @@ void CardBody::releaseViews(bool processorAlive) {
 void CardBody::releaseBindings(bool processorAlive) {
     *widgetsAlive_ = false;
     stopWatchingConditions(processorAlive);
+    if (polarity_ != nullptr)
+        polarity_->release(processorAlive);
     if (processorAlive) {
         sliderAttachments_.clear();
         comboAttachments_.clear();

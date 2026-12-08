@@ -5,6 +5,7 @@
 #include "Modules/ModuleBase.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Theme/BipolarMark.h"
 #include <functional>
 #if !JUCE_WINDOWS
 #include <cxxabi.h>
@@ -224,6 +225,8 @@ juce::var describeState(const juce::Component& c) {
                                    slider->getValue())); // the readout, unit included
         o->setProperty("min", slider->getMinimum());
         o->setProperty("max", slider->getMaximum());
+        if (slider->getProperties().contains(synth::theme::kBipolarMarkProperty))
+            o->setProperty("bipolarMark", synth::theme::bipolarMarkOf(*slider));
     }
     if (const auto* combo = dynamic_cast<const juce::ComboBox*>(&c)) {
         o->setProperty("text", combo->getText());

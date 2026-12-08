@@ -35,6 +35,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/layout.md`](layout/layout.md) — hub: the soft grid, anti-overlap search, auto-arrange, the `LayoutUtil` API, drag affordance and alignment guides, edge scroll and the rule that every drag follows the view
 - [`docs/layout/chrome.md`](layout/chrome.md) — toolbar, status bar, minimum window size, panel collapse and persistence, the welcome overlay, the Cmd-hold shortcut hint overlay, the mod-matrix panel
 - [`docs/layout/module-card.md`](layout/module-card.md) — a card's own geometry: width buckets, body layout, header buttons, deleting a module (reconnect-the-chain heal, FRO23), custom titles, the Audio Output identity treatment, the Wavetable card
+- [`docs/layout/polarity-mark.md`](layout/polarity-mark.md) — the bipolar mark: a Bi Macros controller's (or LFO's) knob tick, centre fill, XY zero line, jack `±`, names and fade
 - [`docs/layout/module-card-layout.md`](layout/module-card-layout.md) — design (not built): data-driven card layouts for built-in modules, `CardLayout` v2, per-module defaults, knob/fader/switch widgets, the Edit Layout editor, the future custom module
 - [`docs/layout/lane-options.md`](layout/lane-options.md) — the lane grid's per-lane options: `smallKnobs` (small knobs stacked in the whole band) and `underColumns` (a cell under the columns)
 - [`docs/layout/filter-picture.md`](layout/filter-picture.md) — the Filter card's response picture on top: icon toggles, hiding to a strip, the Custom type's extra controls

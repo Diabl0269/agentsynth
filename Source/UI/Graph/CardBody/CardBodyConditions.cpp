@@ -10,11 +10,15 @@
 #include "MacroCurveGlyph.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/ParameterText.h"
+#include "PolarityMarks.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
+#include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/BipolarMark.h"
 #include <algorithm>
 #include <set>
 
@@ -353,7 +357,7 @@ void CardBody::refreshMacroNames() {
         else if (auto* button = dynamic_cast<synth::ui::CardButton*>(item.widget))
             button->setDisplayName(item.captionText());
         else if (item.widget != nullptr)
-            item.widget->setTitle(item.captionText());
+            item.widget->setTitle(macroWidgetTitle(item));
     }
 }
 
@@ -441,6 +445,92 @@ void CardBody::refreshConditions() {
         startSwapMotion(snapshot, glided ? CardHeightGlide::durationMs() : 0.0);
     if (onConditionsApplied)
         onConditionsApplied();
+}
+
+// ---- The bipolar mark (docs/layout/polarity-mark.md): a Macros controller set to Bi shows a centre tick on its knob,
+// a centre fill and notches on its fader, a zero line on its XY pad axis and a signed value, and says "bipolar" in its
+// name. The jack's mark is the card's own paint (PolarityJackMark.cpp).
+// Only a card with a switchable output gets marks. The first push is the module's state as it is, so a card built
+// for a loaded project (or rebuilt for a new layout preset) shows its marks at once.
+void CardBody::startPolarityMarks() {
+    auto marks = std::make_unique<PolarityMarks>(card_, module_);
+    if (!marks->any())
+        return;
+    polarity_ = std::move(marks);
+    polarity_->onMarksChanged = [this] {
+        applyPolarityMarks();
+        card_.repaint(); // the jack's mark
+    };
+    polarity_->onPolarityChanged = [this] {
+        refreshPolarityText();
+        card_.syncPortAccessibility(); // the jack's name says its range
+    };
+    applyPolarityMarks();
+    refreshPolarityText();
+}
+
+void CardBody::applyPolarityMarks() {
+    if (polarity_ == nullptr)
+        return;
+    for (auto& item : plan_.items) {
+        const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
+        if (index < 0 || item.widget == nullptr)
+            continue;
+        if (auto* pad = dynamic_cast<synth::ui::CardXYPad*>(item.widget)) {
+            const int y = item.partner != nullptr ? macroIndexOf(item.partner->paramID) : -1;
+            pad->setBipolarMarks(polarity_->mark(index), y >= 0 ? polarity_->mark(y) : 0.0f);
+        } else if (dynamic_cast<juce::Slider*>(item.widget) != nullptr) {
+            synth::theme::setBipolarMark(*item.widget, polarity_->mark(index));
+        }
+    }
+}
+
+// The words follow the switch at once (the mark is what fades): the value reads signed, the name says "bipolar".
+void CardBody::refreshPolarityText() {
+    for (auto& item : plan_.items) {
+        if (item.param == nullptr || macroIndexOf(item.param->paramID) < 0 || item.widget == nullptr)
+            continue;
+        if (item.kind == CardBodyItem::Kind::XYPad) {
+            refreshXYPad(item);
+        } else if (auto* slider = dynamic_cast<juce::Slider*>(item.widget)) {
+            slider->setTitle(macroWidgetTitle(item));
+            slider->updateText();
+        }
+    }
+}
+
+juce::String CardBody::macroWidgetTitle(const CardBodyItem& item) const {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
+    const bool bipolar = macros != nullptr && index >= 0 && macros->isBipolar(index);
+    return item.captionText() + (bipolar ? ", bipolar" : "");
+}
+
+// A bipolar controller's value reads -100..100 % around its centre (what its output sends, -1..1), and typed text
+// is read the same way. The parameter's own text cannot do this (its range is 0..1, so "-30" clamps to 0), so the
+// slider's text functions are wrapped after the attachment set them; the magnitude goes through the slider's own
+// formatter, so a fader keeps its compact text rules.
+void CardBody::showBipolarValues(juce::Slider& slider, int macroIndex) {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    if (macros == nullptr)
+        return;
+    auto toText = slider.textFromValueFunction;
+    auto fromText = slider.valueFromTextFunction;
+    const auto alive = widgetsAlive_;
+    slider.textFromValueFunction = [toText, macros, macroIndex, alive](double value) {
+        if (!*alive || !macros->isBipolar(macroIndex))
+            return toText ? toText(value) : juce::String(value);
+        const double signedValue = value * 2.0 - 1.0;
+        const auto magnitude = std::abs(signedValue);
+        const auto text = toText ? toText(magnitude) : juce::String(magnitude);
+        const bool showsZero = juce::roundToInt(magnitude * 100.0) == 0;
+        return signedValue < 0.0 && !showsZero ? "-" + text : text;
+    };
+    slider.valueFromTextFunction = [fromText, macros, macroIndex, alive](const juce::String& text) {
+        if (!*alive || !macros->isBipolar(macroIndex))
+            return fromText ? fromText(text) : text.getDoubleValue();
+        return (double)juce::jlimit(0.0f, 1.0f, (synth::fractionFromText(text) + 1.0f) * 0.5f);
+    };
 }
 
 } // namespace synth
