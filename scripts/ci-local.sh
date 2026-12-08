@@ -493,7 +493,7 @@ source "$REPO_ROOT/scripts/lib/deps-reuse.sh"
 deps_reuse_stale_args "$BUILD_DIR/CMakeCache.txt"
 if [ "${#DEPS_STALE_ARGS[@]}" -gt 0 ]; then
     echo "ci-local: forgetting cached dependency sources that no longer exist: ${DEPS_STALE_ARGS[*]}"
-    cmake_args+=("${DEPS_STALE_ARGS[@]}")
+    cmake_args+=(${DEPS_STALE_ARGS[@]+"${DEPS_STALE_ARGS[@]}"})
     rm -f "$BUILD_DIR"/.gate-configured-*
 fi
 if [ "$FIRST_CONFIGURE" = true ] || [ ! -f "$BUILD_DIR/.gate-configured-$cmake_key" ]; then
