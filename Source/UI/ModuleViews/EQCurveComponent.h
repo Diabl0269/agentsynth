@@ -52,7 +52,8 @@ public:
     static constexpr float minDb = -30.0f;
     static constexpr float maxDb = 30.0f;
     /** A band dot's radius, in pixels: the one number its painting, hit test, readout offset and type menu share. A
-     *  selected or hovered dot grows by kDotActiveGrow. */
+     *  selected or hovered dot grows by kDotActiveGrow. Every size from here to kHitRadius is multiplied by
+     *  dotScale(). */
     static constexpr float kHandleRadius = 9.0f;
     static constexpr float kDotActiveGrow = 1.5f;
     /** The halo round a selected or hovered dot: its width beyond the ring and its alpha at full opacity. */
@@ -76,6 +77,12 @@ public:
 
     explicit EQCurveComponent(ParametricEQModule& eq);
     ~EQCurveComponent() override;
+
+    /** For the curve in the EQ window: its dots, hit test and text grow with it and never look smaller than the card's
+     *  (EQDotMetrics.h). The card's curve leaves this off. */
+    void setScalesWithWindow() noexcept { scalesWithWindow_ = true; }
+    /** The factor every dot, hit and text size is multiplied by now: 1 unless it scales with a window. */
+    float dotScale() const;
 
     /** Resolves the keys through `manager` (null: the shipped defaults). Must outlive this. */
     void setShortcutManager(const ShortcutManager* manager) noexcept { shortcuts_ = manager; }
@@ -170,8 +177,8 @@ public:
      *  selection) is last, so on top; bands never touched keep slot order underneath. */
     std::array<int, ParametricEQModule::kMaxBands> getStackOrder() const;
 
-    /** The ENABLED band at `p`, or -1: the topmost dot drawn over `p`, else the nearest within kHitRadius (a tie goes
-     *  to the one higher in the stack). */
+    /** The ENABLED band at `p`, or -1: the topmost dot drawn over `p`, else the nearest within kHitRadius *
+     *  dotScale() (a tie goes to the one higher in the stack). */
     int hitTestBand(juce::Point<float> p) const;
 
     /** Adds a band at `p` and selects it; returns its slot, or -1 when all 24 are on. */
@@ -377,6 +384,8 @@ private:
     juce::ListenerList<Listener> listeners_;
 
     const ShortcutManager* shortcuts_ = nullptr;
+    bool scalesWithWindow_ = false;
+    float polledScale_ = 1.0f; // dotScale() at the last tick: the card's zoom can change while a window is open
     bool ownsSolo_ = false;
     int ownedSoloBand_ = -1;
     int selectedBand = -1;

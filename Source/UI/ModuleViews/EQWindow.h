@@ -41,6 +41,7 @@ public:
     explicit EQWindow(ParametricEQModule& eq) {
         curve = std::make_unique<EQCurveComponent>(eq);
         curve->setComponentID("eqWindowCurve");
+        curve->setScalesWithWindow();
         curve->deselectOnPressOutside(*this); // a press on the window's empty area ends the selection
         addAndMakeVisible(*curve);
 

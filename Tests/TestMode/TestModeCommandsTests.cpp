@@ -20,6 +20,7 @@ TEST(TestModeCommands, TheRegistryHasEveryProtocolCommand) {
                              "click",
                              "wheel",
                              "hover",
+                             "resizeWindow",
                              "mouseDown",
                              "mouseMoveHeld",
                              "mouseUp",

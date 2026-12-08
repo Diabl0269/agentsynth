@@ -663,11 +663,11 @@ target_compile_definitions(Core PUBLIC HAS_FONT_ASSETS=1)
 # ONE copy of this code from ONE source list — a plugin whose UI drifts from the app's is the
 # exact failure mode this library exists to prevent.
 # Deliberately NOT folded into Core: Core is the headless-testable layer. Tests links this library
-# (built without Tests' JUCE_MODAL_LOOPS_PERMITTED=1, like Core) rather than compiling its sources
-# a second time.
+# (built without Tests' JUCE_MODAL_LOOPS_PERMITTED=1, like Core) rather than compiling its sources a second time.
 # Main.cpp stays out: it is the standalone entry point (JUCEApplication + JuceHeader.h), meaningless in a plugin.
 include(cmake/AppUISources.cmake) # APPUI_SOURCES, split out for the 1,000-line file-size cap
 include(cmake/ShapeWindowSources.cmake)
+include(cmake/EqWindowSources.cmake)
 include(cmake/AiChatInputRowSources.cmake) # the request field's growing input row
 add_library(AppUI STATIC ${APPUI_SOURCES})
 include(cmake/ToastHostSources.cmake)

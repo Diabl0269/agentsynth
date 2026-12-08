@@ -18,13 +18,15 @@ using Module = ParametricEQModule;
 int EQCurveComponent::hitTestBand(juce::Point<float> p) const {
     const auto order = getStackOrder();
     int nearest = -1;
-    float nearestDistanceSq = kHitRadius * kHitRadius;
+    const float scale = dotScale();
+    float nearestDistanceSq = kHitRadius * kHitRadius * scale * scale;
     for (auto it = order.rbegin(); it != order.rend(); ++it) {
         const int b = *it;
         if (!lastBands[(size_t)b].enabled)
             continue;
         const float distanceSq = bandPosition(lastBands[(size_t)b]).getDistanceSquaredFrom(p);
-        const float disc = kHandleRadius + kDotActiveGrow * getHaloLook(b) + 1.0f; // 1: half the ring's stroke
+        // 1: half the ring's stroke
+        const float disc = (kHandleRadius + kDotActiveGrow * getHaloLook(b) + 1.0f) * scale;
         if (distanceSq <= disc * disc)
             return b;
         if (distanceSq < nearestDistanceSq || (nearest < 0 && distanceSq <= nearestDistanceSq)) {

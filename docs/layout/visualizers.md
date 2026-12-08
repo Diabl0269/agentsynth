@@ -210,6 +210,10 @@ toggle, the type pill and the solo button.
 rebuild would dangle. Re-clicking the button brings the existing window to front rather than opening
 a second one.
 
+### EQ window sizes and hints
+
+Opening the window must never show less than the card. The card's curve draws at its own pixel sizes and the canvas zoom scales it on screen; the window's curve multiplies every dot size, the grab radius, the readout (offset, box, text) and the grid labels by one factor, `EQCurveComponent::dotScale()` (`EQDotMetrics.h`, turned on by `setScalesWithWindow()`). The factor is `max(1, the card's on-screen scale)` plus a growth that follows the square root of the curve's area (0 at the smallest window, about 0.3 at the opening size, at most 0.75), so a resize moves it smoothly and a zoomed-in canvas raises it. `EQDotSizeTests` holds it, and `WindowNotSmallerThanCard` lists every window the app opens: a new one is added there, checked or named as a gap.
+
 ## ScopeComponent
 
 `Source/UI/ModuleViews/ScopeComponent.h`. An oscilloscope waveform display used by every module that
