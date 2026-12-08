@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/IconGlyphs.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -12,6 +13,10 @@ class GlyphTextButton : public juce::TextButton {
 public:
     static constexpr int kGlyphSide = 14;
     static constexpr int kGlyphGap = 5;
+    static constexpr float kFontHeight = 13.0f;
+
+    // Both paint paths (with a glyph here, without one in the look and feel) draw at the size fitWidth() measures.
+    GlyphTextButton() { getProperties().set(synth::theme::AppLookAndFeel::kTextFontHeightProperty, kFontHeight); }
 
     void setGlyph(std::optional<synth::theme::Glyph> glyph) {
         glyph_ = glyph;
@@ -23,7 +28,7 @@ public:
     int glyphWidth() const noexcept { return glyph_ ? kGlyphSide + kGlyphGap : 0; }
     /** Text, glyph and 12 px at each side. */
     int fitWidth() const {
-        const juce::Font font(juce::FontOptions(13.0f));
+        const juce::Font font{juce::FontOptions{kFontHeight}};
         return juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, getButtonText())) + glyphWidth() + 24;
     }
 
@@ -34,7 +39,7 @@ public:
         }
         getLookAndFeel().drawButtonBackground(g, *this, findColour(juce::TextButton::buttonColourId), highlighted,
                                               down);
-        const juce::Font font(juce::FontOptions(13.0f));
+        const juce::Font font{juce::FontOptions{kFontHeight}};
         const auto colour =
             findColour(juce::TextButton::textColourOffId).withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f);
         const int textWidth = juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, getButtonText()));

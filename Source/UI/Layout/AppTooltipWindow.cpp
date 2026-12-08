@@ -31,6 +31,7 @@ public:
 
     /** Adds the ghost beside the window and starts it leaving. */
     void leave(juce::Component& parent) {
+        driver_.stop(updater_);
         parent.addAndMakeVisible(this);
         toFront(false);
         driver_.start(
@@ -48,6 +49,31 @@ public:
     }
 
     bool isLeaving() const noexcept { return leaving_; }
+
+    const juce::String& text() const noexcept { return text_; }
+
+    /** Shows or moves the keyboard's tip: a new one fades in, one already up changes in place. */
+    void enter(juce::Component& parent, const juce::String& text, juce::Rectangle<int> bounds, bool animate) {
+        const bool wasUp = getParentComponent() == &parent && !leaving_;
+        driver_.stop(updater_);
+        leaving_ = false;
+        text_ = text;
+        setBounds(bounds);
+        parent.addAndMakeVisible(this);
+        toFront(false);
+        repaint();
+        startAlpha_ = 1.0f;
+        if (wasUp || !animate) {
+            setAlpha(1.0f);
+            return;
+        }
+        setAlpha(0.0f);
+        driver_.start(
+            updater_, pm::durationMs(pm::Phase::In, prefersReducedMotion()),
+            [](float t) { return pm::ease(pm::Phase::In, t); },
+            [this](float e) { setAlpha(pm::frameAt(pm::Phase::In, e, {0, 0}, true).alpha); },
+            [this] { setAlpha(1.0f); });
+    }
 
     void paint(juce::Graphics& g) override { getLookAndFeel().drawTooltip(g, text_, getWidth(), getHeight()); }
 
@@ -103,6 +129,44 @@ AppTooltipWindow::~AppTooltipWindow() {
     driver_.stop(updater_);
     if (ghost_ != nullptr)
         ghost_->stop();
+    if (focusTip_ != nullptr)
+        focusTip_->stop();
+}
+
+bool AppTooltipWindow::showFocusTip(juce::Component& row, juce::Component& mark, const juce::String& text) {
+    auto* parent = getParentComponent();
+    if (parent == nullptr || text.isEmpty() || suppresses(mark) || hoverTipsBlocked()) {
+        hideFocusTip(row);
+        return false;
+    }
+    hideTip(); // one tip at a time
+    const auto area = parent->getLocalBounds();
+    const auto size = getLookAndFeel().getTooltipBounds(text, {0, 0}, area);
+    const auto bounds = tooltip_anchor::placeAvoiding(
+        {size.getWidth(), size.getHeight()}, parent->getLocalArea(&row, row.getLocalBounds()),
+        parent->getLocalArea(&mark, mark.getLocalBounds()).getCentreX() - size.getWidth() / 2, area);
+    if (focusTip_ == nullptr)
+        focusTip_ = std::make_unique<Ghost>(text, bounds, 1.0f);
+    focusRow_ = &row;
+    focusPointer_ = pointerPosition();
+    focusTip_->enter(*parent, text, bounds, shouldAnimate());
+    return true;
+}
+
+bool AppTooltipWindow::hideFocusTip(const juce::Component& row) {
+    if (focusRow_ != &row || focusTip_ == nullptr)
+        return false;
+    focusRow_ = nullptr;
+    auto* parent = focusTip_->getParentComponent();
+    if (parent != nullptr && shouldAnimate())
+        focusTip_->leave(*parent);
+    else
+        focusTip_->stop();
+    return true;
+}
+
+juce::String AppTooltipWindow::focusTipText() const {
+    return focusRow_ != nullptr && focusTip_ != nullptr ? focusTip_->text() : juce::String();
 }
 
 namespace {
@@ -150,7 +214,7 @@ void AppTooltipWindow::placeAtSyntheticPointer() {
 void AppTooltipWindow::addTestModeState(juce::DynamicObject& into) const {
     constexpr int kReach = 40; // a tip sits 24 px right of, or 12 px left of, the pointer and 6 px beside it
     const bool shown = isVisible() && !lastTip_.isEmpty();
-    into.setProperty("tipText", shown ? lastTip_ : juce::String());
+    into.setProperty("tipText", shown ? lastTip_ : focusTipText());
     bool atPointer = true;
     if (const auto pointer = syntheticPointer(); shown && pointer && getParentComponent() != nullptr)
         atPointer = getBounds().expanded(kReach).contains(getParentComponent()->getLocalPoint(nullptr, *pointer));
@@ -203,7 +267,8 @@ juce::String AppTooltipWindow::withoutDrawnName(const juce::Component& c, const 
 // second of the press gets that component's tip at once; with a gesture's own readout up, that is a second readout.
 juce::String AppTooltipWindow::getTipFor(juce::Component& c) {
     tipComponent_ = &c;
-    if (hoverTipsBlocked())
+    // juce shows the tip under a resting mouse again by itself, which would take the keyboard's tip away.
+    if (hoverTipsBlocked() || (focusRow_ != nullptr && pointerPosition() == focusPointer_))
         return {};
     auto tip = withoutDrawnName(c, juce::TooltipWindow::getTipFor(c));
     if (tip.isEmpty())
@@ -229,6 +294,8 @@ void AppTooltipWindow::visibilityChanged() {
     if (destroying_)
         return;
     if (isVisible()) {
+        if (focusRow_ != nullptr)
+            hideFocusTip(*focusRow_);
         placeAtSyntheticPointer(); // a tip shown again where juce had it before does not move, so moved() is not called
         placeBesideAnchor();
         beginFadeIn();

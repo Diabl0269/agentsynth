@@ -14,6 +14,10 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ThinkingDots.cpp
     Source/UI/Assistant/AIChatComponent/SongCardSummary.h
     Source/UI/Assistant/AIChatComponent/SongCardSummary.cpp
+    Source/UI/Assistant/AIChatComponent/SongSectionStrip.h
+    Source/UI/Assistant/AIChatComponent/SongSectionStrip.cpp
+    Source/UI/Assistant/AIChatComponent/SongTrackDots.h
+    Source/UI/Assistant/AIChatComponent/SongTrackDots.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentEmptyState.cpp
     Source/UI/Assistant/AIChatComponent/ChatEmptyState.h
     Source/UI/Assistant/AIChatComponent/ChatEmptyState.cpp

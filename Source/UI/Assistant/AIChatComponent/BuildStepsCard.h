@@ -30,6 +30,8 @@ public:
         std::function<void()> onPlay;
         // "Apply again" on a built song whose result is kept.
         std::function<void()> onApplyAgain;
+        // The colour the timeline gives the built track of this name, for the finished card's dots.
+        SongTrackDots::ColourLookup trackColour;
         std::function<void(bool open)> onListToggled;
         // A thumbs pick (1 up, 2 down, 0 none) or a sent comment on the built song.
         std::function<void(int rating, const juce::String& comment)> onRate;

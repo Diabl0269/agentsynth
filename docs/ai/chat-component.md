@@ -127,7 +127,19 @@ geometry the bubble measures and places from.
 
 ## The song card
 
-A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: no role band and no `Built "<name>".` line, and replies run the full list width). Top to bottom: a round Play button (`SongPlayButton`, id `songPlay`; a click or Space plays the song from the start), the name once with a green `ok` LED before it, `Genre · m:ss` (the genre is left out when the plan has none), a pills row (`SongCardSummary`: BPM, key, track count), a strip of the sections sized by bars and filled by energy, a dot per track in the timeline's track colour (`trackPaletteColour`), the folded Steps row ("N of N done") and the thumbs. Height comes from `SongCardBase::layoutFor`, as for the other cards.
+A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: no role band and no `Built "<name>".` line, and replies run the full list width). Top to bottom: a round Play button (`SongPlayButton`, id `songPlay`; a click or Space plays the song from the start), the name once with a green `ok` LED before it, `Genre · m:ss` (the genre is left out when the plan has none), a pills row (`SongCardSummary`: BPM, key, track count), a strip of the sections sized by bars and filled by energy, a dot per track, the folded Steps row ("N of N done") and the thumbs. Height comes from `SongCardBase::layoutFor`, as for the other cards.
+
+**Section blocks and track dots.** The strip is `SongSectionStrip`, the same component the plan card draws tall with
+names (`Look::Blocks`, ids `songSection:<name>`); here it is a thin bar (`Look::Bar`, ids `songSummarySection<i>`).
+Each block's tooltip is `songsteps::sectionTipText`: name and length, how full it is planned, what plays. The dots are
+`SongTrackDots` (ids `songSummaryDot<i>`): each tooltip is the track's name, plus the instrument when both fit in 40
+characters. A dot's colour is the timeline's: the track is found by name (names are unique in a song) and resolved with
+`resolveTrackColour` by its row in the timeline document, read at paint time. A dot whose track is no longer in the
+project (deleted or renamed) is muted grey. The strip (on both cards) and the dot row are one Tab stop each; Left and Right move the
+focus ring and stop at the ends, and the screen reader gets the ringed item's tip as the row's description and as an
+announcement. The summary itself passes clicks through; only the blocks and
+dots take the mouse. `SongCardTipsTests` holds every block and dot on both cards to having a tooltip. When the keyboard is on either row, the ringed mark's tooltip shows beside the row (`synth::ui::KeyboardTip`): it
+follows Left and Right, goes with Escape or the focus, never shows for a mouse click, and obeys Show info tooltips.
 
 ## Studio glow
 
@@ -175,6 +187,9 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 A row of suggestion chips sits under the latest reply, 16 px below it, outside any card (`FollowUpRow.h/.cpp`; when it
 shows and what a press does is `AIChatComponentFollowUps.cpp`).
 
+- **Look.** A chip is filled with the theme's `surfaceHi` with a 1 px border of at least 3:1 against the chat's
+  background in every theme (the theme's `border` moved toward black or white), 12 px
+  text with 12 px each side; a pressed chip is the accent. The outlined card buttons are unchanged.
 - **Which replies have one.** A reply whose JSON carries a `suggestions` string list (`AIChatComponent::takeFollowUps`
   keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
   song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
@@ -278,7 +293,8 @@ Every AI card (the edit-plan card, the song plan card, the build steps card) pla
 quiet to loud**. A quiet option (Show details) is a Secondary pill (`TextLinkButton`, [theming](../layout/theming.md)) at the far left; a stop action (Cancel
 on the song plan and on a running build) is an outlined `StopButton` in the same far-left place; a second action is an
 outlined button left of the primary; the primary action is filled with the accent in the right corner. Buttons are
-24 px tall in a 28 px row, 4 px apart, sized to their text. The row never wraps: at the narrowest chat the link loses its
+24 px tall in a 28 px row, 4 px apart, sized to their text: `cardactions::fitWidth` asks the button's look and feel
+for its font, so the measured text is the drawn text (the `AIChatButtonTextFit` tests in `AIChatCardActionRowTests.cpp` sweep the panel's text buttons). The row never wraps: at the narrowest chat the link loses its
 side padding first. Tab follows reading order, left to right. So the edit-plan card reads Show details ... Save as
 preset, Apply; the song plan card Cancel ... Build song; a running build Cancel alone at the left. The shared layout is
 `CardActionRow`; `AIChatCardActionRowTests` sweeps every AI card for it, including that Cancel is the same `StopButton`

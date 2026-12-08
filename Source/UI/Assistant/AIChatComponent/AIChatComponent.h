@@ -18,6 +18,7 @@
 #include <juce_animation/juce_animation.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <optional>
 
 class ShortcutManager;
 
@@ -733,6 +734,7 @@ private:
     struct SongHooks {
         std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay, onApplyAgain;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
+        std::function<std::optional<juce::Colour>(const juce::String&)> trackColour; // the dots
     };
     SongHooks makeSongHooks(size_t i);
     // Follow-up suggestions (AIChatComponentFollowUps.cpp). The row is one component the message list keeps across

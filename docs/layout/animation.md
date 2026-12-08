@@ -804,7 +804,7 @@ a tip in over 160 ms and out over 110 ms, linear in time, the numbers and curve 
 slide. juce hides a tip synchronously, so the fade-out runs on a click-through ghost sibling that paints the same text; whether
 to animate is asked of the window the tip lives in, because the tip itself is already hidden by then.
 Under Reduce Motion (`prefersReducedMotion()`) a tip uses the popups' plain 80 ms fade in and out (no slide was ever
-there), and a window that is not on screen never animates. Never create a bare `juce::TooltipWindow`.
+there), and a window that is not on screen never animates. Never create a bare `juce::TooltipWindow`. A row of marks that is one Tab stop shows the ringed mark's tip with `synth::ui::KeyboardTip`: the window draws it apart from juce's own tip (which juce hides once the mouse is over no component), with the same look and fades; a resting mouse brings no hover tip until it moves.
 
 **Keeping a tip off a thin row.** A component that is a row of named neighbours sets the bool property
 `tooltip_anchor::kKeepClearProperty` on itself (`Source/UI/Layout/TooltipAnchor.h`; no base class, so its header stays free of the include); when it is the component under the
