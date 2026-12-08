@@ -9,6 +9,7 @@
 
 #include "ModuleComponent.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
+#include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include <algorithm>
 #include <tuple>
@@ -20,12 +21,16 @@ bool isKeyboardStop(const juce::Component& c) {
            dynamic_cast<const juce::Button*>(&c) != nullptr || c.getWantsKeyboardFocus();
 }
 
-// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not.
+// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not. The note-division
+// fader's S | T | D picker is a control of its own inside it, so it is a stop too.
 void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
     for (auto* child : parent.getChildren()) {
         if (!child->isVisible() || !child->isEnabled() || child->getBounds().isEmpty())
             continue;
-        if (isKeyboardStop(*child))
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(child)) {
+            out.push_back(lengths);
+            out.push_back(&lengths->getPicker());
+        } else if (isKeyboardStop(*child))
             out.push_back(child);
         else
             collectStops(*child, out);
@@ -49,6 +54,11 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
             c = dot->getKnob();
             afterOwner = 1;
         }
+        // A note-division picker sorts as its fader, just after it.
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(c->getParentComponent())) {
+            c = lengths;
+            afterOwner = 1;
+        }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
         // The lane grid is read lane by lane, column by column, top to bottom: all its stops share the grid's own
         // top-left place (so the grid as a whole sits at its place in reading order) and then rank by that order.
@@ -60,7 +70,19 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
                 y = spot->gridY;
                 x = spot->gridX;
                 laneRank = 1 + (spot->lane * 100 + spot->column) * 100 + spot->row;
+                if (spot->sync)
+                    afterOwner = 2; // the Sync button shares its control's place: it follows the control and its dot
             }
+        // The Parametric EQ's two lanes read like a lane grid: Main column first, then Out.
+        if (const auto spot = eqLaneStop(c)) {
+            x = spot->first.x;
+            y = spot->first.y;
+            laneRank = 1 + spot->second;
+        }
+        // The mode row is one line: its pills sit a little lower than its combos, so read them all at its top.
+        if (cardBody_ != nullptr)
+            if (const auto band = synth::cardBodyModeRowBand(*cardBody_); band && band->contains(area.getCentreY()))
+                y = band->getStart();
         return std::make_tuple(area.getY() < kHeaderHeight ? 1 : 0, y, x, laneRank, afterOwner);
     };
     std::stable_sort(stops.begin(), stops.end(),
@@ -113,6 +135,9 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         focusForKeyboard(&owner);
         return true;
     }
+
+    if (openModMenuFromKey(key, *focused))
+        return true;
 
     const bool tab = key.getKeyCode() == juce::KeyPress::tabKey;
     const auto mods = key.getModifiers();

@@ -13,6 +13,7 @@
 #include "ToastHost.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MeterColourStops.h"
@@ -132,6 +133,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         applyZoomScrollPreference();
         applyTimelineTransportPreferences();
         applyMidiRemotePreferences();
+        aiChatComponent.applyFollowUpPreference();
         applyTelemetryPreference();
         applyToolbarLabelPreference();
         // A live Preferences placement change applies immediately, no restart --
@@ -218,6 +220,8 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
     bottomDock.getMixerHost().refreshDetachedWindowTheme();
     bottomDock.getMidiRemoteHost().refreshDetachedWindowTheme();
     bottomDock.refreshMixerMirrorWindowTheme(); // The "both places" mirror window, if open
+    if (canvasWindow_ != nullptr)
+        canvasWindow_->refreshTheme();
     // Re-tint the toolbar / status-bar icons from the already-retinted IconLibrary cache.
     applyToolbarIcons();
     repaint();
@@ -521,7 +525,8 @@ void MainComponent::aiPatchApplied() {
     // which reuse this pair as their restore hooks), so bindings can be reconciled straight away —
     // no need to wait for the async updateComponents() below.
     reconcileTimelineAfterGraphChange();
-    setCurrentPatchName("AI Patch");
+    // No rename here: this pair also runs on undo and redo, and an AI edit must not rename the project;
+    // a song build names an unnamed project via nameProjectIfUnnamed.
     juce::Component::SafePointer<MainComponent> safeThis(this);
     juce::MessageManager::callAsync([safeThis]() {
         if (auto* self = safeThis.getComponent())

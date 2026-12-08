@@ -92,6 +92,16 @@ public:
         // lets a later thumbs rating on this turn sync to the server; see
         // AIChatComponent::MessageData::serverMessageId.
         juce::String messageId;
+
+        /** What a local model spent on the answer, from its own counters: tokens read and written and the seconds
+            each took. Unaffected by machine load, so answer sizes compare across runs. -1 / 0 when unknown. */
+        struct Usage {
+            int promptTokens = -1;
+            int answerTokens = -1;
+            double promptSeconds = 0.0;
+            double answerSeconds = 0.0;
+        };
+        Usage usage;
     };
 
     using CompletionCallback = std::function<void(const AIResponse& response)>;
@@ -209,6 +219,10 @@ public:
      */
     virtual void setAuthToken(const juce::String&) {}
 
+    // Called on the worker with a request's rejected (401) token; returns the token to retry with, or empty.
+    using AuthRefresher = std::function<juce::String(const juce::String& rejectedToken)>;
+    virtual void setAuthRefresher(AuthRefresher) {}
+
     /**
      * @brief Sets the conversation id to send with subsequent requests, so a backend that
      *        persists conversation history (Pro-plan only) can append to the same thread instead
@@ -216,6 +230,9 @@ public:
      *        server-side conversation persistence (e.g. local Ollama) are unaffected.
      */
     virtual void setConversationId(const juce::String&) {}
+
+    /** The Knowledge lines the next sendPrompt() carries; no-op by default. */
+    virtual void setTasteProfile(const juce::StringArray&) {}
 
     /**
      * @brief True when this provider sends the prompt and current patch to a remote/hosted

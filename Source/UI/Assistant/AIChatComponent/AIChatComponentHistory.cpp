@@ -1,5 +1,8 @@
 #include "AIChatComponent.h"
+#include "AIChatTitleBar.h"
 #include "Branding.h"
+#include "UI/Assistant/AIChatComponent/ChatHistoryPicker.h"
+#include "UI/Layout/PopupHost.h"
 
 namespace synth {
 
@@ -27,14 +30,12 @@ juce::String formatReadableDate(const juce::String& iso) {
 // ============================================================================
 
 void AIChatComponent::updateUpsellStrip() {
-    static const juce::String kHistoryTooltipBase = "View, restore, or clear saved conversations";
     static const juce::String kUpsellText =
-        juce::String::fromUTF8("Your history is saved locally only \xe2\x80\x94 subscribers get automatic "
-                               "cloud backup across devices.");
+        "Your history is saved on this computer only. Subscribers get automatic cloud backup across devices.";
 
     const bool showUpsell = accountServicePtr == nullptr || !isProPlan(accountServicePtr->getSnapshot());
     upsellFade_.setShown(showUpsell);
-    historyButton.setTooltip(showUpsell ? kHistoryTooltipBase + ". " + kUpsellText : kHistoryTooltipBase);
+    titleBar->setHistoryNote(showUpsell ? kUpsellText : juce::String());
     resized();
 }
 
@@ -45,10 +46,10 @@ void AIChatComponent::updateDowngradeStrip() {
     const bool show = signedIn && !pro && lastDeletionScheduledAt.isNotEmpty();
 
     if (show) {
-        downgradeStripLabel.setText(juce::String::fromUTF8("Your subscription has lapsed \xe2\x80\x94 your saved "
-                                                           "history will be deleted on ") +
-                                        formatReadableDate(lastDeletionScheduledAt) + ".",
-                                    juce::dontSendNotification);
+        downgradeStripLabel.setText(
+            juce::String("Your subscription has lapsed, so your saved history will be deleted on ") +
+                formatReadableDate(lastDeletionScheduledAt) + ".",
+            juce::dontSendNotification);
     }
     downgradeFade_.setShown(show); // after the text is set: it fades in with its words
     resized();
@@ -59,9 +60,11 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
     transcript.clear();
     for (const auto& pair : roleContentPairs) {
         const auto& role = pair.first;
-        const auto& content = pair.second;
+        juce::String content = pair.second;
         if (role == "system")
             continue;
+        const int tookMs = takeDurationMarker(content);
+        const auto savedSong = takeSongMarker(content);
 
         // The same reading a live answer gets: a plan becomes the card (an old patch-only answer is a
         // plan with no timeline ops), anything else stays the bubble's text. The service's own
@@ -71,22 +74,45 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         const juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
                                                /*wholeResponseIsJson=*/role == "assistant", cleanText);
         const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
-        // showUpgradeAction deliberately left at its default false: a replayed turn never
+        // notice deliberately left empty: a replayed turn never
         // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
         messages.push_back({role, cleanText.trim(), planJson});
         messages.back().planApplied = applied && !planJson.isEmpty();
+        messages.back().responseMs = role == "assistant" ? tookMs : -1;
         attachPlanPreview(messages.back(), plan);
+        if (role == "assistant")
+            restoreBuiltSong(messages.back(), savedSong);
     }
+    showOnlyNewestMessages();
 }
 
 juce::String AIChatComponent::reconstructMessageContent(const MessageData& data) {
+    const juce::String took = data.role == "assistant" && data.responseMs >= 0
+                                  ? kDurationMarkerStart + juce::String(data.responseMs) + " -->"
+                                  : juce::String();
     if (data.planJson.isEmpty())
-        return data.text;
+        return data.text + took;
     return data.text + "\n```json\n" + data.planJson + "\n```" +
-           (data.planApplied ? kPlanAppliedMarker : juce::String());
+           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + took;
+}
+
+int AIChatComponent::takeDurationMarker(juce::String& content) {
+    const int start = content.lastIndexOf(kDurationMarkerStart);
+    if (start < 0)
+        return -1;
+    const int end = content.indexOf(start, " -->");
+    if (end < 0)
+        return -1;
+    const juce::String digits = content.substring(start + kDurationMarkerStart.length(), end);
+    content = content.substring(0, start) + content.substring(end + 4);
+    return digits.containsOnly("0123456789") && digits.isNotEmpty() ? digits.getIntValue() : -1;
 }
 
 juce::String AIChatComponent::deriveConversationTitle() const {
+    // A name already chosen stands: the person's own, or the plan's title once a song exists. Only an unnamed chat
+    // takes its title from the first request.
+    if (currentTitle.isNotEmpty())
+        return currentTitle;
     static constexpr int kMaxTitleLength = 60;
     for (const auto& m : messages) {
         if (m.role == "user" && m.text.isNotEmpty()) {
@@ -115,10 +141,16 @@ void AIChatComponent::saveCurrentConversationLocally() {
     conversation.createdAt = currentLocalConversationCreatedAt;
     conversation.updatedAt = juce::Time::getCurrentTime().toISO8601(true);
     conversation.title = deriveConversationTitle();
+    conversation.titleSource = currentTitleSource;
+    conversation.pinned = currentPinned;
+    conversation.projectName = savedProjectName;
+    conversation.projectPath = savedProjectPath;
+    conversation.cloudId = aiService.getConversationId();
 
     for (const auto& m : messages) {
-        if (m.role != "user" && m.role != "assistant")
+        if ((m.role != "user" && m.role != "assistant") || m.notice)
             continue;
+        conversation.hasSong = conversation.hasSong || songMarkerFor(m).isNotEmpty();
         conversation.messages.push_back({m.role, reconstructMessageContent(m), conversation.updatedAt});
     }
 
@@ -137,22 +169,33 @@ AIChatComponent::resolveLocalHistorySource(std::unique_ptr<ConversationHistorySo
 
 ConversationHistorySource*
 AIChatComponent::resolveCloudHistorySource(std::unique_ptr<ConversationHistorySource>& fallbackStorage) {
+    if (scriptedCloudHistory_)
+        return scriptedCloudHistory_.get();
     if (testCloudHistorySource)
         return testCloudHistorySource.get();
     if (accountServicePtr == nullptr)
         return nullptr;
-    auto token = accountServicePtr->getAccessToken();
-    if (token.isEmpty())
+    if (accountServicePtr->accessTokenForRequest().isEmpty())
         return nullptr;
-    fallbackStorage = std::make_unique<CloudHistorySource>(synth::branding::kApiBaseUrl, token);
+    // Read through the account at each call: a refresh between two calls never leaves a stale copy here.
+    auto* account = accountServicePtr;
+    fallbackStorage = std::make_unique<CloudHistorySource>(synth::branding::kApiBaseUrl,
+                                                           [account] { return account->accessTokenForRequest(); });
     return fallbackStorage.get();
 }
 
 void AIChatComponent::historyButtonClicked() {
+    // The button toggles: a press while the list is open closes it (it shrinks back into the button).
+    if (historySlot_ == nullptr)
+        historySlot_ = std::make_unique<synth::ui::PopoverSlot>();
+    if (historySlot_->isOpen()) {
+        historySlot_->close();
+        return;
+    }
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
 
-    // Shared by every "show the local list" path below (not signed in; signed in with no usable
-    // token; signed in but Free/lapsed).
+    // The local list, shown at once. Shared by every path below: not signed in; signed in with no usable token;
+    // signed in on Free or lapsed; a Pro account with no cloud list cached yet.
     auto showLocalList = [safeThis]() {
         auto* self = safeThis.getComponent();
         if (self == nullptr)
@@ -182,11 +225,17 @@ void AIChatComponent::historyButtonClicked() {
         return;
     }
 
-    // Signed in: ALWAYS fire the cloud call, regardless of plan — it's the only source of a
-    // pending grace-period deletion date (see lastDeletionScheduledAt's doc comment), and when the
-    // plan IS Pro its result doubles as the list itself. Only ever called from this explicit click.
-    cloudSource->list([safeThis, pro, showLocalList](ConversationHistorySource::ListResult cloudResult) {
-        juce::MessageManager::callAsync([safeThis, cloudResult, pro, showLocalList]() {
+    // The list opens now, from what is already on this machine: a menu waiting on the network feels broken.
+    if (pro && hasCachedCloudHistory)
+        showHistoryPopup(cachedCloudHistory, /*isCloud=*/true);
+    else
+        showLocalList();
+
+    // Signed in: ALWAYS fire the cloud call, regardless of plan, in the background — it's the only source of a
+    // pending grace-period deletion date (see lastDeletionScheduledAt's doc comment), and when the plan IS Pro its
+    // result doubles as the list itself and replaces the open list's rows. Only ever called from this explicit click.
+    cloudSource->list([safeThis, pro](ConversationHistorySource::ListResult cloudResult) {
+        juce::MessageManager::callAsync([safeThis, cloudResult, pro]() {
             auto* self = safeThis.getComponent();
             if (self == nullptr)
                 return;
@@ -194,65 +243,125 @@ void AIChatComponent::historyButtonClicked() {
             self->lastDeletionScheduledAt = cloudResult.ok ? cloudResult.deletionScheduledAt : juce::String();
             self->updateDowngradeStrip();
 
-            if (pro)
-                self->showHistoryPopup(cloudResult.conversations, /*isCloud=*/true);
-            else
-                showLocalList();
+            // A failed call keeps the rows already shown: an empty cloud answer must not blank a list that has chats.
+            if (pro && cloudResult.ok) {
+                self->cachedCloudHistory = cloudResult.conversations;
+                self->hasCachedCloudHistory = true;
+                self->refreshHistoryPopup(cloudResult.conversations, /*isCloud=*/true);
+            }
         });
     });
 }
 
+namespace {
+
+std::vector<chat_history::Entry> historyEntriesFor(const std::vector<LocalConversationSummary>& list) {
+    std::vector<chat_history::Entry> entries;
+    entries.reserve(list.size());
+    for (const auto& summary : list)
+        entries.push_back(
+            {summary.id, summary.title, formatReadableDate(summary.updatedAt), summary.projectName, summary.pinned});
+    return entries;
+}
+
+} // namespace
+
+// The server keeps no song builds, so a Pro list takes those chats from this computer (docs/ai/history.md#pro-songs).
+std::vector<LocalConversationSummary> AIChatComponent::mergedCloudList(std::vector<LocalConversationSummary> list) {
+    const auto dir = resolveLocalHistoryDirectory();
+    list = LocalHistoryStore::mergeSongChats(std::move(list), LocalHistoryStore::list(dir));
+    LocalHistoryStore::applyOverlay(list, LocalHistoryStore::loadOverlay(dir));
+    return list;
+}
+
+LocalConversationSummary AIChatComponent::listedRow(const juce::String& id) const {
+    for (const auto& row : lastHistoryList)
+        if (row.id == id)
+            return row;
+    return {};
+}
+
 void AIChatComponent::showHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
+    if (isCloud)
+        list = mergedCloudList(std::move(list));
     lastHistoryPopupShown = true;
     lastHistoryPopupWasCloud = isCloud;
     lastHistoryList = list;
 
-    // Real UI is skipped under test (see didShowHistoryPopupForTesting()'s doc comment) — a test
-    // only ever reaches this method via simulateHistoryButtonClick() after installing fakes with
-    // setHistorySourcesForTesting(), so that's what signals "under test" here, with no separate
-    // flag for a future test to forget to set. Actually opening a native juce::PopupMenu window
-    // on a headless CI runner with no X server crashes JUCE's XWindowSystem outright (asserts
-    // then segfaults) — every test above only asserts on the *ForTesting() state already set
-    // above, never on an actual visible menu, so skipping the real window is lossless for them.
-    if (testLocalHistorySource != nullptr || testCloudHistorySource != nullptr)
-        return;
-
-    juce::PopupMenu menu;
-    menu.addItem(1, "Clear my history");
-    menu.addSeparator();
-    if (list.empty()) {
-        menu.addItem(-1, "No saved conversations", false, false);
-    } else {
-        int itemId = 2;
-        for (const auto& summary : list) {
-            juce::String title = summary.title.isNotEmpty() ? summary.title : juce::String("Untitled");
-            menu.addItem(itemId++, title + "   " + formatReadableDate(summary.updatedAt));
-        }
-    }
+    const auto entries = historyEntriesFor(list);
 
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&historyButton),
-                       [safeThis, list, isCloud](int result) {
-                           auto* self = safeThis.getComponent();
-                           if (self == nullptr || result <= 0)
-                               return;
+    chat_history::Hooks hooks;
+    // The backend is read when the row is chosen: the rows may have switched from local to cloud since the list opened.
+    hooks.onOpen = [safeThis](const juce::String& id) {
+        if (auto* self = safeThis.getComponent())
+            self->restoreConversation(id, self->lastHistoryPopupWasCloud);
+    };
+    hooks.onClear = [safeThis] {
+        if (auto* self = safeThis.getComponent())
+            self->confirmAndClearHistory();
+    };
+    hooks.onRename = [safeThis](const juce::String& id, const juce::String& title) {
+        if (auto* self = safeThis.getComponent())
+            self->renameHistoryConversation(id, title);
+    };
+    hooks.onPin = [safeThis](const juce::String& id, bool pinned) {
+        if (auto* self = safeThis.getComponent())
+            self->pinHistoryConversation(id, pinned);
+    };
+    hooks.onDeleteOne = [safeThis](const juce::String& id) {
+        if (auto* self = safeThis.getComponent())
+            self->deleteHistoryConversation(id);
+    };
 
-                           if (result == 1) {
-                               self->confirmAndClearHistory();
-                               return;
-                           }
+    // Real UI is skipped under test (see didShowHistoryPopupForTesting()'s doc comment): a window needs a display,
+    // and a headless CI runner with no X server crashes JUCE's XWindowSystem. The list itself is built and kept, so a
+    // test reads its rows and drives the same click and key path a real one takes.
+    if (testLocalHistorySource != nullptr || testCloudHistorySource != nullptr) {
+        testHistoryList = chat_history::makePicker(entries, hooks);
+        openHistoryPicker = testHistoryList.get();
+        return;
+    }
 
-                           const size_t index = (size_t)(result - 2);
-                           if (index < list.size())
-                               self->restoreConversation(list[index].id, isCloud);
-                       });
+    // The list opens under the History button (the call-out points at it, so it never covers it) and grows out of it;
+    // the button stays lit for as long as the list is on screen, whichever way it closes.
+    hooks.onClosed = [safeThis] {
+        if (auto* self = safeThis.getComponent())
+            self->titleBar->setHistoryLit(false);
+    };
+    synth::ui::PopoverOptions options;
+    options.trigger = &titleBar->historyButton();
+    titleBar->setHistoryLit(true);
+    const auto opened = historySlot_->open(
+        [&] {
+            auto picker = chat_history::makePicker(entries, hooks);
+            openHistoryPicker = picker.get();
+            return picker;
+        },
+        titleBar->historyButton().getScreenBounds(), this, options);
+    if (opened == synth::ui::PopoverSlot::Result::Ignored)
+        titleBar->setHistoryLit(historySlot_->isOpen());
+}
+
+void AIChatComponent::refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud) {
+    if (openHistoryPicker == nullptr)
+        return; // closed while the answer was on its way: the cache is already updated for the next click
+    if (isCloud)
+        list = mergedCloudList(std::move(list));
+    lastHistoryPopupWasCloud = isCloud;
+    lastHistoryList = list;
+    chat_history::setEntries(*openHistoryPicker, historyEntriesFor(list));
 }
 
 void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) {
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
+    const auto row = isCloud ? listedRow(id) : LocalConversationSummary{};
+    const bool fromServer = isCloud && row.localId.isEmpty();
+    const bool serverThread = isCloud && !row.localOnly;
+    const auto localId = row.localId.isNotEmpty() ? row.localId : id;
 
-    auto onLoaded = [safeThis, id, isCloud](bool ok, LocalConversation conversation) {
-        juce::MessageManager::callAsync([safeThis, ok, conversation, id, isCloud]() {
+    auto onLoaded = [safeThis, id, localId, serverThread](bool ok, LocalConversation conversation) {
+        juce::MessageManager::callAsync([safeThis, ok, conversation, id, localId, serverThread]() {
             auto* self = safeThis.getComponent();
             if (self == nullptr || !ok)
                 return;
@@ -260,7 +369,13 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
             std::vector<std::pair<juce::String, juce::String>> pairs;
             for (const auto& m : conversation.messages)
                 pairs.push_back({m.role, m.content});
+            self->resetFollowUps(localId);
             self->replayMessagesFrom(pairs);
+            // The model never sees the saved time or the saved song card.
+            for (auto& pair : pairs) {
+                takeDurationMarker(pair.second);
+                takeSongMarker(pair.second);
+            }
 
             // The model gets the restored turns back, verbatim: a stored assistant answer keeps
             // its fenced json block unsplit, exactly as the service's own history holds it.
@@ -271,22 +386,25 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
 
             // Adopt the restored id so subsequent local (and, for a Pro restore, cloud) saves
             // continue THIS conversation instead of starting a new one.
-            self->currentLocalConversationId = id;
+            self->currentLocalConversationId = localId;
             self->currentLocalConversationCreatedAt = conversation.createdAt.isNotEmpty()
                                                           ? conversation.createdAt
                                                           : juce::Time::getCurrentTime().toISO8601(true);
-            if (isCloud)
-                self->aiService.setConversationId(id);
+            self->adoptConversationMetadata(conversation);
+            if (serverThread) // a cloud chat's own name and pin live in the local overlay
+                self->adoptCloudOverlay(id);
+            // Always set: the previous chat's thread must not take this one's next turns.
+            self->aiService.setConversationId(serverThread ? id : conversation.cloudId);
 
             self->updateChatDisplay();
         });
     };
 
     std::unique_ptr<ConversationHistorySource> fallback;
-    auto* source = isCloud ? resolveCloudHistorySource(fallback) : resolveLocalHistorySource(fallback);
+    auto* source = fromServer ? resolveCloudHistorySource(fallback) : resolveLocalHistorySource(fallback);
     if (source == nullptr)
         return;
-    source->get(id, onLoaded);
+    source->get(fromServer ? id : localId, onLoaded);
 }
 
 void AIChatComponent::confirmAndClearHistory() {
@@ -312,6 +430,16 @@ void AIChatComponent::performClearHistory() {
     auto* source = pro ? resolveCloudHistorySource(fallback) : resolveLocalHistorySource(fallback);
     if (source == nullptr)
         return;
+    hasCachedCloudHistory = false;
+    cachedCloudHistory.clear();
+    if (pro) {
+        LocalHistoryStore::clearOverlay(resolveLocalHistoryDirectory());
+        // This computer's song chats too, or they would stay in the list.
+        const auto dir = resolveLocalHistoryDirectory();
+        for (const auto& record : LocalHistoryStore::list(dir))
+            if (record.hasSong)
+                LocalHistoryStore::deleteOne(dir, record.id);
+    }
     source->deleteAll([](bool, int) {});
 }
 

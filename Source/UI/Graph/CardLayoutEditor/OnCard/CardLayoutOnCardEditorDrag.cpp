@@ -3,6 +3,8 @@
 // result. A write rebuilds the card, so the glide that follows runs on the rebuilt card's widgets, from
 // where everything stood to where the layout put it. docs/layout/module-card-layout.md#editing-a-layout.
 #include "CardLayoutOnCardEditor.h"
+#include "OnCardCells.h"
+#include "OnCardLayoutMath.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
@@ -11,6 +13,8 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <utility>
 
 namespace synth::ui {
@@ -58,6 +62,8 @@ juce::Rectangle<int> CardLayoutOnCardEditor::sectionArea(int section) const {
     if (body == nullptr)
         return {};
     const auto& sections = body->getPlan().sections;
+    if (sections[(size_t)section].lane)
+        return laneAreaOf(section);
     const auto topOf = [&sections](int i) {
         const auto& s = sections[(size_t)i];
         return s.cellTop - (s.hasHeader() ? cardbody::kSectionHeaderHeight : 0);
@@ -160,12 +166,14 @@ void CardLayoutOnCardEditor::pressOn(const juce::String& key, const juce::MouseE
     drag_ = {};
     drag_.cell = cell;
     drag_.pressed = true;
-    drag_.pressPoint = e.getEventRelativeTo(this).getPosition();
+    drag_.pressPoint = cardPointOf(e);
     drag_.startRect = cells_[(size_t)cell].rect;
     drag_.pressOffset = drag_.pressPoint - drag_.startRect.getPosition();
     drag_.target = cells_[(size_t)cell].section;
     for (const auto& c : cells_)
         drag_.baseline.push_back(c.rect);
+    drag_.shown = drag_.baseline;
+    readKeyBaseline();
 }
 
 // The grab point stays under the pointer: the offset was taken once at the press, in this overlay's
@@ -173,17 +181,25 @@ void CardLayoutOnCardEditor::pressOn(const juce::String& key, const juce::MouseE
 void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
     if (!drag_.pressed)
         return;
-    auto pointer = e.getEventRelativeTo(this).getPosition();
+    auto pointer = cardPointOf(e);
     if (!drag_.moving) {
         if (pointer.getDistanceFrom(drag_.pressPoint) < kDragThreshold)
             return;
         drag_.moving = true;
         escapeKey_.arm(*this, [this] { cancelDrag(); });
-        setHideZoneShown(true);
+        drag_.lane.nudging = beginLaneDrag();
+        if (!drag_.lane.nudging) {
+            setHideZoneShown(true);
+            showDropTarget(true);
+        }
         if (auto* outline = getOutlineForTest(cells_[(size_t)drag_.cell].key)) {
             outline->setLift(1.0f);
             showDragCursor(*outline);
         }
+    }
+    if (drag_.lane.nudging) { // Shift: the control is placed freely on the card, never in another slot
+        dragLaneNudge(pointer);
+        return;
     }
     followControlDrag(e); // held at the edge of the canvas view, the canvas scrolls and the control stays under it
     // The control is placed at the pointer kept inside the canvas view; the canvas scrolling brings the hide area up.
@@ -205,6 +221,13 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
         guides_.clear();
         restoreBaseline();
         enterHideZone();
+        updateDropSlot();
+        repaint();
+        return;
+    }
+    if (cells_[(size_t)drag_.cell].lane) { // a lane control snaps to the lane slot under the pointer
+        dragLaneTo(pointer);
+        updateDropSlot();
         repaint();
         return;
     }
@@ -225,6 +248,7 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
     const auto snapped = oncard::snapDraggedRect(raw, others, !e.mods.isCommandDown());
     const auto rect = clampToTarget(drag_.target, snapped.rect);
     previewRowDrop(rect, pointer, rect == snapped.rect ? snapped.guides : std::vector<oncard::Guide>{});
+    updateDropSlot();
     repaint();
 }
 
@@ -263,12 +287,14 @@ void CardLayoutOnCardEditor::previewRowDrop(juce::Rectangle<int> rect, juce::Poi
     if (target != cells_[(size_t)cell].section)
         planLeftGroup(cell);
     drag_.droppedRect = drop.dropped;
+    const auto room = roomForDrop(target);
     for (int i = 0; i < (int)cells_.size(); ++i)
         if (i != cell) {
-            const auto want = placedRect(drag_.placed, i, drag_.baseline[(size_t)i]);
-            if (cells_[(size_t)i].rect != want)
-                moveCellTo(i, want);
+            const auto& stood = drag_.baseline[(size_t)i];
+            glideNeighbourTo(
+                i, placedRect(drag_.placed, i, stood).translated(0, stood.getY() >= room.top ? room.grow : 0));
         }
+    glideRoomKeys(room);
     moveCellTo(cell, drop.dropped.withSize(rect.getWidth(), rect.getHeight()));
     if (drop.newRowAt >= 0)
         guides_ = {{false, drop.newRowAt, limits.minX, limits.maxX}};
@@ -297,8 +323,70 @@ void CardLayoutOnCardEditor::restoreBaseline() {
     drag_.placed.clear();
     drag_.droppedRect = {};
     for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)
-        if (i != drag_.cell && cells_[(size_t)i].rect != drag_.baseline[(size_t)i])
-            moveCellTo(i, drag_.baseline[(size_t)i]);
+        if (i != drag_.cell)
+            glideNeighbourTo(i, drag_.baseline[(size_t)i]);
+    glideRoomKeys({});
+}
+
+// A neighbour of the dragged control is to be at `want`: it glides there from where it is drawn now (reduced motion,
+// or nothing on screen: at once). A cell already heading there is left alone, so the others never restart.
+void CardLayoutOnCardEditor::glideNeighbourTo(int cell, juce::Rectangle<int> want) {
+    if (cell < 0 || cell >= (int)cells_.size() || cell >= (int)drag_.shown.size() || drag_.shown[(size_t)cell] == want)
+        return;
+    drag_.shown[(size_t)cell] = want;
+    glidePreviewTo(cells_[(size_t)cell].key, cells_[(size_t)cell].rect, want);
+}
+
+// `key` (a cell, a group's title or a view) glides from `from`, where it is drawn, to `want`: at once under reduced
+// motion or with nothing on screen.
+void CardLayoutOnCardEditor::glidePreviewTo(const juce::String& key, juce::Rectangle<int> from,
+                                            juce::Rectangle<int> want) {
+    std::erase_if(previewGlides_, [&key](const PreviewGlide& g) { return g.move.key == key; });
+    if (closing_ || closed_ || !canAnimate() || prefersReducedMotion() || from == want) {
+        moveKeyTo(key, want);
+        return;
+    }
+    // The pump restarts for the new one: those already in flight carry on from where they are on the new clock.
+    for (auto& g : previewGlides_)
+        g.startedMs -= previewNow_;
+    previewNow_ = 0.0;
+    previewGlides_.push_back({{key, from, want, kPushMs, false}, 0.0});
+    glideFrame_ = [this](float elapsedMs) { stepPreviewGlides(elapsedMs); };
+    finishGlide_ = [this] {
+        glidePump_.stop();
+        glideFrame_ = nullptr;
+        stepPreviewGlides(1.0e9f);
+    };
+    glidePump_.runElapsed(
+        kPushMs,
+        [this](double elapsed) {
+            previewNow_ = elapsed;
+            stepPreviewGlides((float)elapsed);
+        },
+        [this] {
+            finishGlide_ = nullptr;
+            glideFrame_ = nullptr;
+        });
+}
+
+void CardLayoutOnCardEditor::stepPreviewGlides(float elapsedMs) {
+    for (const auto& g : previewGlides_)
+        if (hasMoveTarget(g.move.key)) {
+            const float t = juce::jlimit(0.0f, 1.0f, (elapsedMs - (float)g.startedMs) / (float)g.move.ms);
+            moveKeyTo(g.move.key, lerpRect(g.move.from, g.move.to, easeOutCubic(t)));
+        }
+    std::erase_if(previewGlides_,
+                  [elapsedMs](const PreviewGlide& g) { return (elapsedMs - (float)g.startedMs) >= (float)g.move.ms; });
+}
+
+// The drag is over: the neighbours stay drawn where they are, and the release's own glide (or Esc's) takes them on.
+void CardLayoutOnCardEditor::stopPreviewGlides() {
+    if (previewGlides_.empty())
+        return;
+    previewGlides_.clear();
+    glidePump_.stop();
+    glideFrame_ = nullptr;
+    finishGlide_ = nullptr;
 }
 
 void CardLayoutOnCardEditor::moveCellTo(int cell, juce::Rectangle<int> rect) {
@@ -306,9 +394,18 @@ void CardLayoutOnCardEditor::moveCellTo(int cell, juce::Rectangle<int> rect) {
     c.rect = rect;
     placeCell(c, rect.getPosition());
     if (auto* outline = getOutlineForTest(c.key))
-        outline->setCell(rect);
-    if (hideProxy_ != nullptr && c.key == hideProxyKey_)
-        hideProxy_->setBounds(rect.withPosition(getLocalPoint(card_, rect.getPosition())));
+        outline->setCell(toOverlay(rect));
+    // A rider with an outline of its own (the ADSR's Sync while it picks the edited look) takes that outline along.
+    for (const auto& rider : c.riders)
+        for (const auto& other : cells_)
+            if (&other != &c && rider.comp != nullptr && other.widget == rider.comp)
+                if (auto* outline = getOutlineForTest(other.key))
+                    outline->setCell(
+                        toOverlay(other.rect.withPosition(rider.comp->getPosition() - other.widgetRel.getPosition())));
+    if (hideProxy_ != nullptr && c.key == hideProxyKey_) {
+        const auto drawn = c.drawnRect();
+        hideProxy_->setBounds(drawn.withPosition(getLocalPoint(card_, drawn.getPosition())));
+    }
 }
 
 void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
@@ -323,9 +420,24 @@ void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
     const auto zoneFrom = drag_.zoneFrom;
     const auto baseline = std::move(drag_.baseline);
     const auto placed = std::move(drag_.placed);
+    const auto lane = drag_.lane;
+    const bool laneCell = cell >= 0 && cell < (int)cells_.size() && cells_[(size_t)cell].lane;
+    std::optional<CardLayout> laneLayout;
+    if (moved && !hide && laneCell && !lane.nudging) {
+        laneLayout = laneDropLayout();
+        if (!laneLayout) { // no slot to take, or the one it came from: it goes back, nothing is written
+            drag_.baseline = baseline;
+            cancelDrag();
+            return;
+        }
+    }
     endDrag();
     if (moved && hide)
         hideDragged(cell, zoneFrom);
+    else if (moved && laneCell && lane.nudging)
+        commitLaneNudge(cell, start, lane.nudge, true);
+    else if (laneLayout)
+        commitLaneDrop(cell, *laneLayout, lane);
     else if (moved && !dropped.isEmpty() && target >= 0 && target != cells_[(size_t)cell].section)
         commitMoveToSection(cell, dropped, target, placed);
     else if (moved && !dropped.isEmpty())
@@ -360,30 +472,32 @@ void CardLayoutOnCardEditor::setHideZoneShown(bool shown) {
         hideZone_.setVisible(shown);
         return;
     }
-    const auto start = juce::Time::getMillisecondCounterHiRes();
-    hideZonePump_.run(
+    hideZonePump_.runElapsed(
         kHideZoneFadeMs,
-        [this, from, to, start] {
-            const auto t =
-                (float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / kHideZoneFadeMs);
+        [this, from, to](double elapsed) {
+            const auto t = (float)juce::jlimit(0.0, 1.0, elapsed / kHideZoneFadeMs);
             hideZone_.setAlpha(from + (to - from) * easeOutCubic(t));
         },
         [this, shown] { hideZone_.setVisible(shown); });
 }
 
 void CardLayoutOnCardEditor::endDrag() {
+    stopPreviewGlides();
     endDragFollow();
     escapeKey_.disarm();
     guides_.clear();
     dropSection_ = -1;
-    if (drag_.moving)
+    if (drag_.moving) {
         setHideZoneShown(false);
+        showDropTarget(false);
+    }
     if (drag_.cell >= 0 && drag_.cell < (int)cells_.size())
         if (auto* outline = getOutlineForTest(cells_[(size_t)drag_.cell].key)) {
             outline->setLift(0.0f);
             endDragCursor(*outline);
         }
     drag_ = {};
+    raisePlacedOutlines();
     repaint();
 }
 
@@ -396,10 +510,30 @@ void CardLayoutOnCardEditor::cancelDrag() {
     const auto start = drag_.startRect;
     const auto here = cells_[(size_t)cell].rect;
     const auto key = cells_[(size_t)cell].key;
-    restoreBaseline();
+    liftedParts_.restore();
+    // The neighbours go home with it, from where they are drawn now.
+    std::vector<Move> moves{{key, here, start, kSettleMs, true}};
+    for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)
+        if (i != cell && cells_[(size_t)i].rect != drag_.baseline[(size_t)i])
+            moves.push_back({cells_[(size_t)i].key, cells_[(size_t)i].rect, drag_.baseline[(size_t)i], kPushMs, false});
+    const auto baseline = drag_.baseline;
+    const bool still = closing_ || closed_ || !canAnimate() || prefersReducedMotion();
+    for (const auto& [groupKey, home] : drag_.keyBaseline)
+        if (keyRectOf(groupKey) != home) {
+            if (still)
+                moveKeyTo(groupKey, home);
+            else
+                moves.push_back({groupKey, keyRectOf(groupKey), home, kPushMs, false});
+        }
     endDrag();
+    if (closing_ || closed_ || !canAnimate() || prefersReducedMotion()) // no glide will run: home at once
+        for (int i = 0; i < (int)cells_.size() && i < (int)baseline.size(); ++i)
+            if (i != cell)
+                moveCellTo(i, baseline[(size_t)i]);
     moveCellTo(cell, start);
-    startGlide({{key, here, start, kSettleMs, true}});
+    startGlide(std::move(moves));
+    if (!finishGlide_)
+        settleCardIfHome();
     // A picture still on the hide zone glides back with the control, then goes.
     if (hideProxy_ != nullptr) {
         proxyReturning_ = finishGlide_ != nullptr;
@@ -465,6 +599,9 @@ void CardLayoutOnCardEditor::commitRowDrop(int cell, juce::Rectangle<int> start,
     }
     if (!changed) {
         moveCellTo(cell, start);
+        // Dragged back where it began: the neighbours still on their way home finish it.
+        std::erase_if(moves, [this, cell](const Move& m) { return m.key == cells_[(size_t)cell].key; });
+        startGlide(std::move(moves));
         return;
     }
     const auto caption = cells_[(size_t)cell].caption;
@@ -564,6 +701,7 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     const auto cellsBefore = cells_;
     const auto shapesBefore = groupShapes_;
     const auto imageBefore = cardImage_;
+    settleCard(); // the write sees the card as laid out; the glide starts from what was drawn, remembered above
     std::optional<CardGlideAnimator::Scope> scope;
     if (auto* graph = graphEditor_.getComponent())
         scope.emplace(graph->getCardGlide(), /*restore=*/true);
@@ -583,6 +721,10 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
 void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
     if (closing_ || closed_ || !canAnimate() || prefersReducedMotion())
         return;
+    // A drag preview's neighbours still gliding are taken on from where they are drawn: one glide, no second animator.
+    for (const auto& g : std::exchange(previewGlides_, {}))
+        if (const int cell = indexOfCell(g.move.key); cell >= 0)
+            moves.push_back({g.move.key, cells_[(size_t)cell].rect, g.move.to, kPushMs, false});
     std::erase_if(moves, [this](const Move& m) { return m.from == m.to || !hasMoveTarget(m.key); });
     if (moves.empty())
         return;
@@ -591,7 +733,6 @@ void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
         longest = std::max(longest, m.ms);
         moveKeyTo(m.key, m.from);
     }
-    const auto start = juce::Time::getMillisecondCounterHiRes();
     const auto place = [this, moves](float elapsedMs) {
         for (const auto& m : moves)
             if (hasMoveTarget(m.key)) {
@@ -604,14 +745,16 @@ void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
         glidePump_.stop();
         glideFrame_ = nullptr;
         place(1.0e9f);
+        settleCardIfHome();
         if (proxyReturning_)
             dropHideProxy();
     };
-    glidePump_.run(
-        longest, [place, start] { place((float)(juce::Time::getMillisecondCounterHiRes() - start)); },
+    glidePump_.runElapsed(
+        longest, [place](double elapsed) { place((float)elapsed); },
         [this] {
             finishGlide_ = nullptr;
             glideFrame_ = nullptr;
+            settleCardIfHome();
             if (proxyReturning_)
                 dropHideProxy();
         });

@@ -86,11 +86,19 @@ other `DrawableButton`s in the app (the mixer's icon buttons, detach buttons) ke
   own fixed colours (black body, silver shutter, white label with a tiny "Agent / Synth" in outlines
   that only reads at large sizes), identical on every theme. Feedback is a speech bubble (paper) with
   group-colour lines inside a group-colour ring over a soft tint of it.
+- **Centred glyph.** The glyph's ink is centred on its chip (within 1 px in x and y), lit and unlit, in every theme and
+  layout: each icon's art is drawn centred in its 24-unit grid, and while the keyboard ring shows, a lit chip steps in
+  from it evenly on both sides (`focusSteppedFill` trims the side the ring does not reach too), so the fill stays
+  centred on the glyph. `ToolbarButtonTest.EveryGlyphInAToolbarChipIsCentredOnTheChipLitAndUnlitInEveryTheme` (`ToolbarLitInkSweepTests.cpp`) holds every chip glyph to it; its exception list (art that is
+  deliberately off-centre, with the reason) is empty and only shrinks.
 - **Caption.** Inter semi-bold 10.5 px (`AppLookAndFeel::uiSemiBoldFont`), 2 px under the chip:
   `textMuted` at rest, `textPrimary` on hover, press and when lit, `textDisabled` when disabled.
   Captions are never coloured.
 - **Ground.** Nothing at rest, `surfaceHi` at 60 percent on hover and 85 percent pressed (radius
   `pillRadius`).
+- **Body box.** The ground, a lit inline button's pill and the focus ring share one rounded box (the bounds less 1 px,
+  at `pillRadius`; a captioned inline button takes a radius inside its chip's, so its chip's left corners are not cut), and everything the button paints is clipped to it, so no chip corner, glow or pill shows outside the
+  ring. `ToolbarFocusRingBoxTests` holds every layout, state, theme and depth to it.
 - **Disabled.** No chip; the glyph at 40 percent.
 - **Motion.** Hover, press and lit each ease (see
   [animation](animation.md#what-moves-and-how)); on hover the glyph lifts 1 px and does
@@ -104,7 +112,13 @@ other `DrawableButton`s in the app (the mixer's icon buttons, detach buttons) ke
   still.
 
 The art is rebuilt from the icon library's untinted originals on every `setIcon`/`refreshArt` (and
-on a look-and-feel change), so a theme switch re-colours the whole bar with no accumulated tint.
+on a look-and-feel change), so a theme switch re-colours the whole bar with no accumulated tint. A button given
+its icon before it has a parent (in a constructor) first resolves the default look and feel, so it also rebuilds its
+art when it enters the hierarchy or is shown under a different look and feel (`MixerIconButton` does the same);
+hosts never need their own refresh call. The app re-skins its one look and feel in place, so the art also remembers
+the theme colours it was built from: a button that was out of the window during a switch (the Mixer bar before the
+Mixer first shows) finds them changed when it enters, shows or paints, and rebuilds then. Guard:
+`ToolbarButtonTest.AnInPlaceReskinTheButtonDidNotHearStillRecoloursItsGlyph`.
 `applyToolbarIcons()` runs once at the end of `initialiseCommon()`, after every theme switch via
 `changeListenerCallback`, and from `MainComponent::resized()` only when the narrow mode actually
 flips (which changes the captions):
@@ -134,13 +148,17 @@ so the toolbar is the only thing that holds focus and the ring is the only focus
 | Home / End | First / last button |
 | Space / Return | Press the ringed button (its `onClick`) |
 
+This is a focus walk. A search list's highlight is a different case and wraps (Up on the first row goes to the last); see the exception in [accessibility](../development/accessibility.md).
+
 Only plain keys are handled; any modified chord bubbles up to the app shortcuts. The ring starts on the
 first button and afterwards returns to the last one used when the region regains focus. If the ringed
 button stops being navigable (Undo after its last step), the ring passes to the nearest navigable
 neighbour rather than jumping back to the start.
 
 The focused button wears `paintFocusRing` (the solid accent ring), drawn by the toolbar in the margin
-around the button, since the buttons are siblings that paint above the strip. The region outline on the
+around the button, since the buttons are siblings that paint above the strip. A button spans the strip's full
+height, so above and below it the ring is kept inside the strip (drawn past it, its top and bottom were clipped off);
+`ToolbarKeyboardTest.TheRingShowsAllFourSidesOnEveryButton` holds every slot to all four sides. The region outline on the
 strip stays as before.
 
 **Names.** `MainComponent::applyToolbarLabels` gives every button (the canvas toolbar's too) a screen-reader title and,
@@ -169,7 +187,8 @@ inline layout (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the c
 no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's 34 px bar and its Add Track
 strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 24 px bar). The look-and-feel paints them
 with the same chip, glyph roles, hover, press and lit tweens as the top bar; a lit toggle with a caption also sits on a
-faint pill of its group colour. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
+faint pill of its group colour. A captioned inline button's pill and hover ground are exactly as tall as its chip, with the
+chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box, with corners no rounder than the chip's. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
 full name) and the caption (the name, or empty when labels are off); `getPreferredWidth()` is the width the caption
 needs, and `setContentCentred(true)` (Add Track) centres chip and caption in a wider button.
 
@@ -194,7 +213,7 @@ them. With labels off the tooltip still names the button ("Add Track: ...", "Sna
 modulation curve window (`modCurveSnapMode`) and the Filter shape editor's grid row (`shapeSnapMode`). It is a
 menu button in the Sizing field's pattern: an icon-only `Inline` chip (Edit group) whose glyph is the mode
 (`Icon::SnapModeBoth`, `SnapModeTime` with vertical lines, `SnapModeLevel` with horizontal lines), the corner notch that
-marks a menu (`paintToolbarMenuNotch`, the 8 px side-menu notch shared with `ClipSizingButton`, no chevron), never lit. A click, a right-click, a press in the corner or a held press, or Enter while
+marks a menu (`paintToolbarMenuNotch`, the 12 px side-menu notch shared with `ClipSizingButton`, in the theme's `menuNotch` ink, set against the toolbar, no chevron), never lit. A click, a right-click, a press in the corner or a held press, or Enter while
 it has focus, opens a menu of **Time and level** (the default), **Time only** and **Level only** with the current one
 ticked. The mode (`SnapMode`, `SnapMode.h`; `snapsTime` / `snapsLevel`) sets `CurveGrid::snapX` / `snapY` for drags and
 keys: Time only leaves the level completely free, Level only the time. The Snap button stays the on/off switch (J flips
@@ -215,7 +234,7 @@ is a `MainComponent` child like the canvas, and is laid out by `MainComponent::l
 canvas is the main view. In a rectangle so short that 44 px would be over half of it, the strip takes half, so the canvas never vanishes.
 **When the canvas is a panel tab there is one header, not two:** the three buttons shrink to caption-less
 `ToolbarButtonLayout::InlineStrip` chips (28 px each, names and shortcuts in the tooltips and screen-reader titles) and sit at the right end of the dock's tab
-strip, in the 19 px row under the resize handle (`CanvasToolbar::setInStrip`, `stripWidth()`). The dock reserves that end
+strip, as 19 px chips centred in the 23 px row under the resize handle (`CanvasToolbar::setInStrip`, `stripWidth()`). The dock reserves that end
 (`BottomDockComponent::setStripAccessoryWidth`, `getStripAccessoryBounds`: the tabs share what is left) and the canvas takes the
 whole tab body. The strip is raised directly above the dock in the child order (`raiseAboveBottomDock`) so the tab strip does not paint over it, and the strip draws no ground or rule of its own there.
 Swapping the canvas into the main area gives the captions and the 44 px row back (`applyToolbarLabels`). It is
@@ -267,7 +286,7 @@ shrinking below the point where toolbar buttons could clip to zero width.
 - Voice count: right-aligned before the mute button slot. Every sound source counts (Sampler in all modes,
   Oscillator, Wavetable, Pluck, Mallet, Drum Kit, Poly MIDI), and a count holds its peak for about 200 ms
   (`synth::VoiceCountLatch`) so a note shorter than the 5 Hz poll still shows.
-- **Messages** (`showMessage`, `showStickyMessage`) replace the centre text for about 2.5 s with a cross-fade and move
+- **Messages** (`showMessage`, `showStickyMessage`) replace the centre text for about 2.5 s (the tool hint has its own duration) with a cross-fade and move
   none of the other fields. The timeline's tool hint (`Range tool (2)` when a tool is picked, switch in Settings,
   Preferences, Timeline; [edit-tools](../timeline/edit-tools.md#the-tool-selected-hint)) is one of them. The bar answers
   test-mode `getState` at id `statusBar` (`message`).
@@ -309,6 +328,7 @@ guard (`statusBarTickCount_`), and repaints only itself.
 - `formatCpu(float fraction)` — fraction is 0..1; `0.756f` becomes `"75.6%"`
 - `formatVoices(int n)` — `0` becomes `"0 voices"`, `1` becomes `"1 voice"`, `8` becomes `"8 voices"`
   The count (`AudioEngine::getDisplayVoiceCount`) sums Poly MIDI voices plus every module implementing `synth::VoiceCountSource` (Sampler Instrument mode, Pluck, Mallet), each reading a count its audio thread published per block. The Sampler, Pluck and Mallet publish notes held (a note fading out after its key came up is not counted); the Drum Kit counts a recorded hit until it ends.
+  Only voices that can be heard count (`synth::findHeardVoiceNodes`): the module needs an audio path to Audio Output, through any effects, macro ports, sends, buses and Master. A cable into a CV, Pitch, Gate or sidechain Key input, or a MIDI cable, is not an audio path. A Poly MIDI module counts when its Pitch or Gate cables lead to a module that has one. Only cables decide it: bypass, mute, solo and faders do not change the count. The walk is redone on the first poll after a graph change.
 - `formatPatch(const juce::String& s)` — empty or whitespace-only becomes `"Untitled"`
 - `formatRoundTrip(double ms, bool available)` — `(12.34, true)` becomes `"RT 12.3 ms"`;
   `(anything, false)` becomes `"RT --"`; negative input clamps to `0.0`
@@ -453,8 +473,9 @@ no header of its own, so it cannot be detached from there. The Mixer goes to mai
 region is open, and the "both places" mirror is not reachable from it (a tab's detach icon is not reachable from it;
 a mirror already open closes without detaching the host). The user puts a view there with the swap icon on its tab
 ([the tab strip](../mixer/panel.md#the-tab-strip)); the icon on the Canvas tab puts the canvas back. The view in the main area has no tab, so it detaches through the **Detach Main View** command
-(`BottomDockComponent::detachMainView()`; View menu, command palette, rebindable, enabled only while a view other than the Canvas fills the main
-area). The Canvas tab's icon never detaches the canvas, and the panels carry no extra toolbar button for it. A swap
+(`BottomDockComponent::detachMainView()`; View menu, command palette, rebindable). With the Canvas in the main area it
+opens [the canvas window](#the-canvas-window); it is enabled only while another view could then fill the main area. The panels
+carry no extra toolbar button for it. A swap
 relays the main area out through `BottomDockComponent::onMainViewChanged`, which also rebuilds the focus regions
 so Tab follows the new layout. The same swap has a key per strip place, Opt+Cmd+1..3 (`swapDockTab<N>ToMain`, [shortcuts](../control/shortcuts.md)); a successful swap, by icon or key, is announced to screen
 readers once ("Timeline in the main area"), and a refused one is silent.
@@ -473,7 +494,7 @@ animated, not a jump: the two views trade places in 240 ms ([swap motion](animat
 ### The canvas as a tab
 
 When another view is the main view the canvas is the dock's Canvas tab (the tab button is hidden while the
-canvas is main, and the tab has no detach icon, and its swap icon puts the canvas back). `GraphEditor` stays a `MainComponent` child: the dock only
+canvas is main; its swap icon puts the canvas back and its detach icon opens [the canvas window](#the-canvas-window)). `GraphEditor` stays a `MainComponent` child: the dock only
 reports the tab body (`BottomDockComponent::getCanvasBodyBounds()`, everything under the tab strip) and lets
 mouse events through it (`hitTest`); `MainComponent::layoutCanvas()` sets the editor's bounds to that rect on every
 layout pass, so it follows the panel as it slides (no cross-fade; the relayout is the work a window drag already
@@ -487,6 +508,36 @@ the panel and selects the Canvas tab. It runs before a channel chip click's canv
 Output), the mixer's "Edit on canvas" (`MixerPanelComponent::onRevealCanvas`), a modulator's "show on canvas",
 every project or patch load, and an accepted AI patch. Cmd+J closing the panel around the canvas hands keyboard
 focus to the view in the main area, not the canvas ([focus regions](../control/focus-regions.md)).
+
+### The canvas window
+
+The canvas can open in a window of its own, titled "Canvas", like the Timeline's and the Mixer's: the Canvas tab's
+detach icon (Opt+Return on the focused tab), **Detach Main View** while the Canvas is in the main area, and back with
+the **Dock back** button at the right end of the canvas toolbar, Esc or Cmd+W. `synth::ui::CanvasWindowController`
+(`Source/UI/Layout/CanvasWindow/`) reparents the canvas toolbar (on top, captions on, never in the strip) and the
+`GraphEditor` under it into a `DetachedPanelWindow`; both are borrowed, so the view, the selection and every card stay
+the same instances, and docking back puts them back in `MainComponent` at their old z-order (canvas at the bottom,
+toolbar above it). The window's bounds persist (`canvasWindowBounds`); whether it was open does not, so the app always
+starts with the canvas docked. The window has its own focus registry ("canvas", then "canvasToolbar"), relays the app
+shortcuts it does not handle (Cmd+Z, Space, Cmd+J, Cmd+digits) to `MainComponent::keyPressed`, blocks edits during a
+project load like the panel windows, follows the theme, and takes drags from the Library and the Sounds view (both
+start their drags with `allowDraggingToOtherJuceWindows`). JUCE finds a drop target in desktop-window order and the press
+in the main window raises it over the canvas window, so `MainComponent::dragOperationStarted` raises the canvas window
+(`CanvasWindowController::raiseForDrop`, no focus change) as every drag begins.
+
+**The fill rule.** The main area is never empty. While the canvas is in its window and the main area would show the
+Canvas, `BottomDockTabModel` shows a stand-in instead: the active tab if it can fill the main area (docked, and the Mixer
+only in the Tab placement), else the first such view in the tab order. The stand-in is for the session only: the stored
+main view stays the Canvas, nothing is written, and docking back returns the canvas to the main area. A canvas detached
+from its tab leaves the main area alone and returns to the tab, which is then the one showing. A detach that would leave the main area empty is refused
+(the canvas when no panel view could fill it, the stand-in when no other could), the Canvas cannot be swapped into the
+main area while it is away, and if a later change still takes the last stand-in (its panel opened in its own window
+directly, a Mixer placement change) the canvas docks back.
+
+The Canvas tab stays in the strip while the window is open, with no body: clicking it or pressing its Cmd+digit raises
+the window, its detach icon reads "Dock the Canvas back", and the arrow keys and the fallback after a tab change pass
+over it. `ensureCanvasShowing()` raises the window too, and a project loaded meanwhile applies its saved view in the
+window with no panel fit queued for the canvas's return.
 
 ### Tab strip keyboard and screen-reader access
 
@@ -517,7 +568,7 @@ and mutually exclusive item, named "Timeline", "Mixer", "Controllers" or "Canvas
 following the active tab and a press that selects it (`BottomDockComponent::describeTab` is the data both the
 handler and the tests use). Inside it is the swap icon, a button named "Show Mixer in the main
 area" (its tooltip names Shift+Return, which works on the focused tab strip, and the key bound to the tab, Opt+Cmd+1-3 by default); it is not a Tab stop, and it shows the focus ring while Shift is held on the focused strip (the moment
-Return presses it). Left of it every tab but Canvas has a detach icon named "Detach Mixer to its own window" (its tooltip names Option+Return, which works on the focused tab strip); a click detaches that tab's panel, and its ring shows while Option is held. In its own window Esc or Cmd+W returns the panel to the dock, and Cmd+1/2/3 raise and focus that window. The strip itself is a group named "Panel tabs" whose value is the selected tab.
+Return presses it). Left of it every tab but Canvas has a detach icon named "Detach Mixer to its own window" (its tooltip names Option+Return, which works on the focused tab strip); a click detaches that tab's panel, and its ring shows while Option is held. In its own window Esc or Cmd+W returns the panel to the dock, and Cmd+1/2/3 raise and focus that window. The strip itself is a group named "Panel tabs" whose value is the selected tab. Its focus ring sits on the active tab's own edge on all four sides, full height, with the tab's own rounded shape (the theme's `pillRadius`, what the look-and-feel draws every tab with, so it lines up with the resting tabs beside it), then a 2 px band of the strip's background colour drawn as a stroke concentric to the ring (even all round, the fill's corners never outside it), then the tab's fill; the label (13 px) and both icons sit inside the band (`BottomDockComponent::tabContentInset`: ring thickness plus band, rounded up), so the ring never touches them. The strip is 28 px tall to make that room, and the ring lies inside the tab's own bounds, so a tab switch (Cmd+1/2/3) repaints the whole ring on the old and new tab.
 
 ## Welcome screen overlay
 
@@ -574,10 +625,21 @@ Keyboard: the overlay is a keyboard focus container, so Tab and Shift+Tab cycle 
 toolbar and canvas hidden underneath. Reopening it from the Help menu focuses the first button. It has
 Escape action only in the dismissible mode above; the launch screen has no cancel, only a choice of how to start.
 
-Between the Recent Projects list and the footer the card carries a contribute panel (FRO1633): a 76 px
-tinted accent panel (the usage statistics card's look) holding the message (up to three lines, full-strength
-text) and a 32 px "Help build Agent Synth" button sized to its text plus 20 px each side.
-`kContributeRowHeight` feeds both `resized()` and `getCardBounds()`, so the card grows with it.
+Between the Recent Projects list and the footer the card carries the Help build strip (`HelpBuildStrip`, FRO2227): a
+76 px panel with an accent-to-rose wash, a synth waveform running behind the message that morphs sine, triangle, saw,
+square and back to sine (about 3 s each), the message (up to three lines, full-strength text) and `HelpBuildButton`, a
+custom-drawn 40 px button (not a `TextButton`) sized to its text plus the heart (`HelpBuildButton::preferredWidth`).
+The button is the one loud thing: a fill that slides between the theme's accent and its rose, a light that runs round
+its border, a shimmer that crosses it every 4 s (resting for the first 55 percent of each loop), a beating heart after
+the text and a glow behind it. The text and heart take the dark or light ink that reads on the fill
+(`HelpBuildButton::inkColour`; `TheButtonTextReadsOnTheFillInEveryBuiltInTheme` holds 3:1 in every built-in theme).
+There is no mascot in the strip: the logo already sits at the top of the card. Everything reads one phase over a 12 s
+cycle that the strip pushes to the button, so there is one clock and one repaint of the strip's own bounds; the loop
+runs only while the strip is on screen and the Animations setting allows motion (see the exception table in
+[animation](animation.md#what-moves-and-how)). Under Reduce Motion or Animations: Off nothing moves: a sine, the fill
+at rest, no shimmer. The focus ring is the shared accent ring on the button.
+`kContributeRowHeight` feeds both `resized()` and `getCardBounds()`, so the card grows with it. Tests:
+`Tests/UI/Chrome/HelpBuildStripTests.cpp`, `WelcomeScreenTests.cpp`.
 The button fires `onContributeRequested`, which `MainComponent` wires to
 `openContributePage()` (the same `kContributeUrl` page as `AppCommands::contribute`) without hiding
 the overlay, and it shows whenever the overlay is shown.
@@ -626,6 +688,14 @@ playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMess
 where the toast is created (`MainComponentSetup.cpp`); only key presses call it (a click on the button already shows the new
 state).
 
+**A key on a closed timeline says so.** With the timeline closed (and not in the main area) the transport bar is off
+screen, so a key that changes it would leave no trace. Loop, Record and Metronome show "Loop on" / "Loop off" and so on,
+the word read from the button's toggle state after the click (never inverted locally), and a timeline-only key (the snap
+grid values and cycle, Select Next / Previous Track) shows "Timeline is closed". Both carry the action "Show timeline",
+which opens it. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing, no such toast appears, because the control
+already shows the state. One helper owns it, `MainComponent::toastHiddenTimeline`
+(`MainComponentHiddenTimelineToast.cpp`); `HiddenTimelineToastTests` walks every Transport and Timeline command.
+
 **Where it sits.** `MainComponent` owns a `ToastHost` (`Source/MainComponent/ToastHost.{h,cpp}`), and every source calls
 `toast_->show(ToastSurface, ...)`, naming the surface where its action happened: a timeline hotkey, and a sound loaded as a
 clip on a track, show over the **timeline** panel; the Poly pill, a refused cable, removed mod cables, a stamped shape, a
@@ -662,7 +732,8 @@ connections panel's Add destination page (`PortTargetSearchPage`: jacks, knobs a
   the text starts with it, `1` it starts a word, `2` it sits inside a word; the worst word sets the score.
   Pickers use it to pre-highlight the best row.
 - `searchHighlightSpans` + `drawSearchHighlightedText`: every hit of every word, sorted and overlap-merged,
-  drawn bold in the accent colour with nothing behind them. Static, so Reduce Motion needs nothing. A
+  drawn bold in the accent colour with nothing behind them. A text too long for its bounds ends in an
+  ellipsis and never paints outside them. Static, so Reduce Motion needs nothing. A
   box that paints its own rows (library, pickers, action picker, mixer rows) uses the painter; one that only
   hides components (Preferences, Shortcuts) shares just the matcher.
 

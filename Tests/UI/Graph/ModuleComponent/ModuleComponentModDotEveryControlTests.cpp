@@ -5,6 +5,7 @@
 // kind whose dot nobody wired": a new widget kind with a dot that cannot be pressed fails here.
 
 #include "ModuleComponentTestFixture.h"
+#include <cmath>
 
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -93,7 +94,7 @@ void forEachDotControl(const std::function<void(const DotControl&)>& visit) {
             auto* mb = moduleNode != nullptr ? dynamic_cast<ModuleBase*>(moduleNode->getProcessor()) : nullptr;
             if (mb == nullptr)
                 continue;
-            moduleNode->properties.set("x", 300);
+            moduleNode->properties.set("x", 420); // clear of the LFO beside it, whatever its width
             moduleNode->properties.set("y", 100);
             auto lfo = graph.addNode(std::make_unique<LFOModule>());
             lfo->properties.set("x", 20);
@@ -152,7 +153,10 @@ void forEachDotControl(const std::function<void(const DotControl&)>& visit) {
                     dot.channel = target.channelIndex;
                     dot.node = moduleNode->nodeID;
                     dot.anchor = *anchor;
-                    const auto where = content->getLocalPoint(card, anchor->roundToInt());
+                    // The pixel the dot's centre falls in (floor, not round: a centre on a half pixel rounds to an even
+                    // pixel, which would put it on one side or the other of a value box that starts there).
+                    const auto where = content->getLocalPoint(
+                        card, juce::Point<int>((int)std::floor(anchor->x), (int)std::floor(anchor->y)));
                     dot.hit = content->getComponentAt(where);
                     if (dot.hit != nullptr)
                         dot.local = dot.hit->getLocalPoint(content, where);
@@ -220,7 +224,8 @@ TEST_F(ModuleComponentTest, APressOnTheDotOfEveryModulatedControlOnEveryDefaultC
     });
 
     EXPECT_GT(pressedPerKind["knob"], 0) << "the sweep must reach knobs";
-    EXPECT_GT(pressedPerKind["horizontal fader"], 0) << "the sweep must reach horizontal faders";
+    // No default card draws a horizontal fader any more; a stored layout's is pressed in
+    // DraggingTheDotOfTheDefaultGainFaderAdjustsTheAmountNotTheFader.
     EXPECT_GT(pressedPerKind["vertical fader"], 0) << "the sweep must reach vertical faders";
     EXPECT_GE(pressedPerKind["drum pad knob"], 3) << "the sweep must reach the picked drum pad's knobs";
     EXPECT_TRUE(unclaimed.empty()) << "presses on a painted mod dot that no gesture claimed:\n"

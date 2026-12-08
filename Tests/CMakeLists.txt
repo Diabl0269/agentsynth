@@ -9,7 +9,6 @@ FetchContent_Declare(
 #For Windows : Prevent overriding the parent project's compiler/linker settings
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
-
 add_executable(Tests
     TestMain.cpp
     UI/Layout/LayoutUtilTests.cpp
@@ -249,6 +248,7 @@ add_executable(Tests
     AI/OllamaProvider/OllamaProviderLifecycleTests.cpp
     AI/OllamaProvider/OllamaProviderErrorMappingTests.cpp
     AI/OllamaProvider/OllamaProviderCancellationTests.cpp
+    AI/OllamaProvider/OllamaProviderStreamingTests.cpp
     AI/RemoteProvider/RemoteProviderRequestShapeTests.cpp
     AI/RemoteProvider/RemoteProviderResponseHandlingTests.cpp
     AI/RemoteProvider/RemoteProviderTransportTests.cpp
@@ -267,6 +267,7 @@ add_executable(Tests
     Account/AuthClient/AuthClientFeedbackTests.cpp
     Account/AuthClient/AuthClientExitSurveyTests.cpp
     Account/AccountServiceTests.cpp
+    Account/AccountServiceRefreshTests.cpp
     Account/DeviceIdStoreTests.cpp
     Telemetry/TelemetryIdStoreTests.cpp
     Telemetry/TelemetryJsonTests.cpp
@@ -302,10 +303,6 @@ add_executable(Tests
     App/MainComponent/MainComponentCollectArchiveTests.cpp
     App/MainComponent/MeterColourStopsSettingsIntegrationTests.cpp
     App/MainComponent/KnobStyleSettingsIntegrationTests.cpp
-    UI/Chrome/WelcomeScreenDismissTests.cpp
-    UI/Chrome/WelcomeScreenLogoTests.cpp
-    UI/Chrome/WelcomeScreenTests.cpp
-    UI/Chrome/WelcomeScreenUsageStatsTests.cpp
     UI/Chrome/ShortcutHint/ShortcutHintLayoutTests.cpp
     UI/Chrome/ShortcutHint/ShortcutHintTextTests.cpp
     UI/Chrome/ShortcutHint/ShortcutHintOverlayTests.cpp
@@ -322,12 +319,14 @@ add_executable(Tests
     UI/Graph/CanvasLayer/CableFlowDotsTests.cpp
     UI/Graph/GraphEditor/GraphEditorLayoutTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyLinkTests.cpp
+    UI/Graph/GraphEditor/GraphEditorPolyOutputTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyChainTests.cpp
+    UI/Graph/GraphEditor/GraphEditorPolyBadgeTooltipTests.cpp
     UI/Graph/GraphEditor/GraphEditorDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorStripOutputDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorStripInputDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorDualIOFxRightLegTests.cpp
-    UI/Graph/ModuleComponent/DualIOJackGlideTests.cpp
+    UI/Graph/ModuleComponent/DualIOJackGlideTests.cpp Macros/MacroCardPortGlideTests.cpp
     UI/Graph/GraphEditor/GraphEditorIntegrationTests.cpp
     UI/Graph/GraphEditor/GraphEditorViewportTests.cpp
     UI/Graph/GraphEditor/GraphEditorMinimapSlideTests.cpp
@@ -380,17 +379,18 @@ add_executable(Tests
     UI/Graph/AutomationUiReflectionTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentHistoryTests.cpp
+    UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentEditPlanTests.cpp
     UI/Assistant/AIChatComponent/AIChatAccessibilityTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentExportTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentFoldTests.cpp
+    UI/Assistant/UsageWidgetTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentUpgradeTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentWaitingTests.cpp
     UI/Assistant/AIChatComponent/SongCardsTests.cpp
     UI/Assistant/AIChatComponent/SongPlanCardSoundsTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentSongTests.cpp
     UI/Assistant/EntitlementWatcherTests.cpp
-    UI/Assistant/PlanBadgeTests.cpp
     Modules/PolyMidiModuleTests.cpp
     AI/AIIntegrationService/AIIntegrationServiceProviderConfigTests.cpp
     AI/AIIntegrationService/AIIntegrationServiceHistoryTests.cpp
@@ -422,6 +422,7 @@ add_executable(Tests
     FX/FXModule/FXModuleCVJackTests.cpp
     FX/FXModule/FXModuleReverbTests.cpp
     FX/GateModuleTests.cpp
+    FX/MultibandCompressor/MultibandCompressorModuleTests.cpp
     FX/PitchShifterModuleTests.cpp
     Modules/VoiceMixerModuleTests.cpp
     FX/BitcrusherModuleTests.cpp
@@ -509,7 +510,6 @@ add_executable(Tests
     UI/ModuleViews/ModuleViewsKeyboardTests.cpp
     UI/ModuleViews/ScopeTests.cpp
     UI/ModuleViews/CurveEditor/CurveModelTests.cpp
-    UI/ModuleViews/CurveEditor/CurveEditorGeometryTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorInteractionTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorPaintTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorGridSnapTests.cpp
@@ -640,7 +640,6 @@ add_executable(Tests
     UI/Layout/IconButtonTests.cpp
     UI/Layout/SnapToggleButtonTests.cpp
     UI/Layout/ButtonStateEaseTests.cpp
-    UI/Layout/SharedChipControlsTests.cpp
     UI/Layout/TabSwitchKeysTests.cpp
     UI/Layout/TabStripKeysTests.cpp
     UI/Layout/TextFieldKeysTests.cpp
@@ -804,7 +803,7 @@ add_executable(Tests
     App/TestSettingsIsolationTests.cpp
     App/AutomationLaunchTests.cpp
     UI/Mixer/MixerRowKeyboardTests.cpp
-    # Source/MidiRemote/RemoteEngine/*.cpp is NOT listed here on purpose: those six units are
+#Source / MidiRemote / RemoteEngine/*.cpp is NOT listed here on purpose: those six units are
     # registered in the root CMakeLists.txt (Core), same as RemoteModel.h/RemoteModelJson.cpp right
     # above them there, because Core's own AudioEngineMidi.cpp/AudioEngineHostMode.cpp call into
     # synth::midi::RemoteMessageSink/hostSourceKey(). Tests links Core directly (see the
@@ -889,7 +888,6 @@ add_executable(Tests
     UI/Mixer/MixerFadeTests.cpp
     UI/Graph/CardLayoutEditor/OnCard/OnCardFadeTests.cpp
 )
-
 # MainComponent.h (AppUI) pulls in synth::update::UpdateManager (Source/Update/UpdateManager.h)
 # on macOS, whose implementation lives in the AgentSynth target rather than AppUI, so Tests needs
 # the same Sparkle sources/linking AgentSynth gets in the top-level CMakeLists.txt.
@@ -898,7 +896,6 @@ if(APPLE)
     set_source_files_properties(../Source/Update/SparkleUpdateManager.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
     target_compile_options(Tests PRIVATE "-F${sparkle_SOURCE_DIR}")
     target_link_libraries(Tests PRIVATE "-F${sparkle_SOURCE_DIR}" "-framework Sparkle")
-
     # Tests is a plain executable (not a .app bundle), always run from the build tree, so — unlike
     # AgentSynth — there's no Contents/Frameworks to embed into; just point rpath straight at
     # Sparkle.framework's fetched location.
@@ -907,7 +904,6 @@ if(APPLE)
         INSTALL_RPATH "${sparkle_SOURCE_DIR}"
     )
 endif()
-
 # Same reasoning as the APPLE block above, for WinSparkle on Windows. A plain hard link is fine
 # here (unlike the plugin target in the top-level CMakeLists.txt) — Tests is a normal executable
 # with no juce_vst3_helper early-load step, so there's no ordering hazard to work around.
@@ -946,8 +942,7 @@ synth_enable_unity(Tests)
 
 target_include_directories(Tests PRIVATE
     ${CMAKE_SOURCE_DIR}/Source
-    # WhatsNewData.h (generated at configure time by the root CMakeLists.txt's "What's New"
-    # block), which UI/Chrome/WelcomeScreenTests.cpp includes directly.
+    # WhatsNewData.h (generated at configure time by the root "What's New" block), for UI/Chrome/WelcomeScreenTests.cpp.
     ${SYNTH_WHATSNEW_GENERATED_DIR}
 )
 
@@ -967,14 +962,18 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/ClickAuditTests.cmake) # the headless click 
 include(${CMAKE_CURRENT_SOURCE_DIR}/TimelineTests.cmake) # the timeline UI tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SongLayoutTests.cmake) # the song-layout expansion and sequencer repair tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/RecordingTests.cmake) # MIDI and audio recording, each track's input
+include(${CMAKE_CURRENT_SOURCE_DIR}/KnowledgeTests.cmake) # the AI Knowledge notes: store, request, project file, card
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutFoldTests.cmake) # the Keyboard Shortcuts fold motion tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/WelcomeScreenTests.cmake) # the Welcome screen and its Help build strip tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundPackRowGlideTests.cmake) # the Sound packs row glide tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/TextLinkRoleTests.cmake) # the shared chip controls and the text button role guard
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutManagerTests.cmake) # the shortcut table: defaults, conflicts, migrations
 include(${CMAKE_CURRENT_SOURCE_DIR}/GraphPanelTests.cmake)  # the mod dot and port connections panels' tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/OscillatorVoiceTests.cmake) # the Oscillator voice feel tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/LiveDisplayTests.cmake) # displays that follow the modulated value
 include(${CMAKE_CURRENT_SOURCE_DIR}/CardGlideTests.cmake) # the card glide, delete-gap and undo motion tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/ReorderDragTests.cmake) # the Edit Layout reorder-drag tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/AIChatInputRowTests.cmake) # the AI chat request field's growing row tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/MacroFoldTests.cmake) # the macro fold motion tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/MacroCardCableDropTests.cmake) # a cable dragged onto a folded macro card
 include(${CMAKE_CURRENT_SOURCE_DIR}/InsertBetweenTests.cmake) # a module dropped between cards
@@ -987,6 +986,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/SequencerTests.cmake) # the sequencers' patt
 include(${CMAKE_CURRENT_SOURCE_DIR}/TokenStoreTests.cmake) # the refresh-token stores' tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/HostedPluginTests.cmake) # the hosted plugin node, its card and mod slots
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowserTests.cmake) # the sound index and the Sounds view
+include(${CMAKE_CURRENT_SOURCE_DIR}/StartupGuardTests.cmake) # window placement, unhandled-exception log
 include(${CMAKE_CURRENT_SOURCE_DIR}/LoopWrapTests.cmake) # Track In across a loop wrap, every block size
 include(${CMAKE_CURRENT_SOURCE_DIR}/ControlStyleTests.cmake) # knob and fader styles, per module and per type
 include(${CMAKE_CURRENT_SOURCE_DIR}/CustomFilterTests.cmake) # the Filter's Custom type and its per-note modes

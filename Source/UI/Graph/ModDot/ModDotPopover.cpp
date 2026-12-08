@@ -8,6 +8,7 @@
 #include "ModDotMotion.h"
 #include "ModSourceCatalog.h"
 #include "Modules/AttenuverterModule.h"
+#include "Modules/ModSlotHost.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include <algorithm>
@@ -16,17 +17,23 @@
 namespace synth::ui {
 
 ModDotPopover::ModDotPopover(GraphEditor& editor, ModDotController& controller, juce::AudioProcessorGraph::NodeID card,
-                             int destChannel, juce::Component& anchor)
+                             int destChannel, juce::Component& anchor, const KnobModTarget& slotKnob)
     : editor_(editor)
     , controller_(controller)
     , card_(card)
     , destChannel_(destChannel)
     , anchor_(&anchor)
-    , target_(knobModTarget(editor, card, destChannel))
+    , target_(slotKnob.valid() ? slotKnob : knobModTarget(editor, card, destChannel))
     , sourcesPage_(editor, controller, card, destChannel, target_)
     , addPage_(target_.paramName)
     , updater_(this)
     , controllerForClose_(&controller) {
+    // Opened by the dot too: a slot channel's parameter is remembered, since removing the last source frees the slot.
+    if (auto* node = editor_.getAudioEngine().getGraph().getNodeForId(card_))
+        if (auto* slots = dynamic_cast<synth::ModSlotHost*>(node->getProcessor());
+            slots != nullptr && target_.paramId.isNotEmpty() &&
+            (slotKnob.valid() || slots->modChannelForParam(target_.paramId) == destChannel_))
+            slotParamId_ = target_.paramId;
     setComponentID("modDotPopover");
     setWantsKeyboardFocus(true); // a fallback target: keys still reach the panel when a control it held goes away
     setTitle(target_.paramName + " modulation");
@@ -54,8 +61,8 @@ ModDotPopover::~ModDotPopover() {
         return;
     if (auto* dot = dynamic_cast<ModDotButton*>(anchor_.getComponent()))
         dot->setMenuOpen(false);
-    // Focus goes back to the dot once the window is gone.
-    juce::Component::SafePointer<juce::Component> anchor = anchor_;
+    // Focus goes back to where the panel was opened from (the dot, or the knob) once the window is gone.
+    juce::Component::SafePointer<juce::Component> anchor = returnFocus_ != nullptr ? returnFocus_ : anchor_;
     juce::MessageManager::callAsync([anchor] {
         if (anchor != nullptr && anchor->isShowing())
             anchor->grabKeyboardFocus();
@@ -77,10 +84,36 @@ void ModDotPopover::syncFromGraph() {
         dismiss();
         return;
     }
+    followSlot();
     sourcesPage_.sync(/*fresh=*/false);
     if (listOpen_ || picker_ != nullptr)
         refreshChoicesIfChanged(false);
     ensureFocusInside(); // a removed row or a folded list must not leave the keyboard with nothing
+}
+
+// An undo, a removed last source or a cable made elsewhere moves a slot knob's channel under the open panel.
+void ModDotPopover::followSlot() {
+    auto* node = editor_.getAudioEngine().getGraph().getNodeForId(card_);
+    auto* slots = node != nullptr ? dynamic_cast<synth::ModSlotHost*>(node->getProcessor()) : nullptr;
+    if (slots == nullptr || slotParamId_.isEmpty())
+        return;
+    destChannel_ = slots->modChannelForParam(slotParamId_);
+    sourcesPage_.setDestChannel(destChannel_);
+}
+
+// The channel a pick lands on. A slot knob claims its slot here and not on open, so looking at the menu changes
+// nothing; a claim whose cable never lands is freed by the sweep. -1 when every slot is taken.
+int ModDotPopover::claimDestChannel() {
+    followSlot();
+    auto* node = editor_.getAudioEngine().getGraph().getNodeForId(card_);
+    auto* slots = node != nullptr ? dynamic_cast<synth::ModSlotHost*>(node->getProcessor()) : nullptr;
+    if (destChannel_ < 0 && slots != nullptr && slotParamId_.isNotEmpty()) {
+        destChannel_ = slots->bindModSlot(slotParamId_);
+        sourcesPage_.setDestChannel(destChannel_);
+        if (destChannel_ < 0 && editor_.onStatusMessage)
+            editor_.onStatusMessage("No free modulation slot for " + target_.paramName);
+    }
+    return destChannel_;
 }
 
 void ModDotPopover::setMaxHeight(int height) {
@@ -255,12 +288,14 @@ void ModDotPopover::pickNode(juce::AudioProcessorGraph::NodeID node) {
 
 // One undo step: the cable, its attenuverter at the new-source depth and any macro ports it crosses.
 void ModDotPopover::pickSource(const ModSourceItem& item) {
-    finishPick(editor_.connectModulationSource(item.node, item.channel, card_, destChannel_, kModDotNewSourceDepth));
+    const int channel = claimDestChannel();
+    finishPick(editor_.connectModulationSource(item.node, item.channel, card_, channel, kModDotNewSourceDepth));
 }
 
 // One undo step: the new module beside the card, its cable and depth (and a macro join when the card is in one).
 void ModDotPopover::pickNewModule(const juce::String& typeName, int channel) {
-    finishPick(editor_.addModulationSourceModule(typeName, channel, card_, destChannel_, kModDotNewSourceDepth));
+    const int destChannel = claimDestChannel();
+    finishPick(editor_.addModulationSourceModule(typeName, channel, card_, destChannel, kModDotNewSourceDepth));
 }
 
 // After a source was added: the list folds, a canvas pick ends, and the new row grows in already selected, so a
@@ -270,6 +305,7 @@ void ModDotPopover::finishPick(juce::AudioProcessorGraph::NodeID attenuverter) {
         controller_.setLastChosen(card_, destChannel_, attenuverter);
     stopPick();
     closeList();
+    followSlot();
     sourcesPage_.sync();
     if (attenuverter.uid != 0)
         sourcesPage_.select(attenuverter);
@@ -305,9 +341,15 @@ bool ModDotPopover::focusIsInside() const {
     return focused != nullptr && (focused == this || isParentOf(focused));
 }
 
+// The panel itself is only a fallback holder of the keys: the window hands them to it when it comes to the front,
+// and there Return and the arrows reach no control, so it does not count as placed.
+bool ModDotPopover::focusIsOnControl() const {
+    return focusIsInside() && juce::Component::getCurrentlyFocusedComponent() != this;
+}
+
 void ModDotPopover::ensureFocusInside() {
     auto* peer = getPeer();
-    if (peer == nullptr || !isShowing() || focusIsInside())
+    if (peer == nullptr || !isShowing() || focusIsOnControl())
         return;
     // A click on the canvas moves the keys to the app window while the panel fades out; pulling the panel's window
     // to the front now would re-show it mid-fade (the double flicker on click-away).
@@ -326,19 +368,19 @@ void ModDotPopover::ensureFocusInside() {
 
 void ModDotPopover::timerCallback() {
     ensureFocusInside();
-    if (focusIsInside() || ++focusTries_ > 60)
+    if (focusIsOnControl() || ++focusTries_ > 60)
         stopTimer();
 }
 
 // The panel's window only becomes the key window a moment after it is shown, so focus is taken as soon as it can
 // give it.
 void ModDotPopover::parentHierarchyChanged() {
-    if (getParentComponent() != nullptr && !focusIsInside())
+    if (getParentComponent() != nullptr && !focusIsOnControl())
         startTimerHz(30);
 }
 
 void ModDotPopover::visibilityChanged() {
-    if (isShowing() && !focusIsInside() && !isTimerRunning()) {
+    if (isShowing() && !focusIsOnControl() && !isTimerRunning()) {
         focusTries_ = 0;
         startTimerHz(30);
     }

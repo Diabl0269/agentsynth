@@ -3,11 +3,11 @@
 // all through the real controller entry points and the app's undo manager (see docs/layout/layout.md, "Making
 // room when something grows"). The pure geometry is covered in Tests/UI/Layout/LayoutUtilDisplacementTests.cpp.
 
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "MacroContainer/MacroContainerTestHelpers.h"
 
 #include "AppUndoManager.h"
 #include "Modules/FilterModule.h"
-#include "Modules/OscillatorModule.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <gtest/gtest.h>
 
@@ -25,7 +25,7 @@ struct Canvas {
 
     MacroGroupController& ctl() { return editor.getMacroController(); }
 
-    NodeID osc(int x, int y) { return addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), x, y); }
+    NodeID osc(int x, int y) { return addModuleAt(editor, engine, synth::AIStateMapper::createModule("LFO"), x, y); }
     NodeID filter(int x, int y) { return addModuleAt(editor, engine, std::make_unique<FilterModule>(), x, y); }
 
     juce::Rectangle<int> rect(NodeID id) { return findComponent(editor, id)->getBounds(); }
@@ -89,10 +89,12 @@ TEST(MacroHullDisplacement, ExpandingPushesANeighbourOutOfTheGrownHull) {
 // the canvas or teleported across the hull; it keeps its x and drops down.
 TEST(MacroHullDisplacement, LeftEdgeNeighbourKeepsItsColumnAndMovesDown) {
     Canvas c;
-    const auto m1 = c.osc(340, 400);
-    const auto m2 = c.osc(640, 400);
     const auto neighbour = c.osc(40, 400);
     const auto start = c.rect(neighbour);
+    // Just clear of the neighbour's card, however wide it is: the hull then grows 110 px over it, more than the 40 px
+    // it could slide left.
+    const auto m1 = c.osc(start.getRight() + 20, 400);
+    const auto m2 = c.osc(start.getRight() + 380, 400);
     const auto macroId = c.group({m1, m2});
     ASSERT_FALSE(macroId.isEmpty());
     ASSERT_EQ(c.rect(neighbour), start) << "grouping alone does not touch it";

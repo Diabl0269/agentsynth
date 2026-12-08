@@ -182,10 +182,22 @@ deleted node is a safe no-op and a safe close):
 - **Cables**: on a mono cable that has no attenuverter yet, Edit curve... splices one in at amount 1 as ONE undo step
   and one rebuild, so the sound is unchanged while the curve is linear. Poly bus cables get no item.
 - **Undo**: one step per gesture (`beginModAmountGesture` / `commitModAmountGesture`); an open box and chip follow undo and
-  redo, and close when their node goes.
+  redo, and close when their node goes. Every chip and glyph of the curve morphs into a new shape and follows a drag
+  ([glyph-morph](../layout/glyph-morph.md)).
 - **Presets**: `ModCurvePresetStore` lists the four built-ins, then the user's, kept in `mod-curve-presets.json` under the
   settings directory and read on every list so a second box sees a new preset. A corrupt file lists the built-ins only.
 - **Keyboard**: the chips are the keyboard path (Tab, Return or Space); a cable has no keyboard focus on the canvas.
+
+### Curve editor keys
+
+The hover tip of every `CurveEditorComponent` (this box, the LFO card, the envelope cards, the shape window) is only its name, the mouse add and the two move chords ("Curve editor: double-click adds, Alt + arrows move a point (Ctrl + Shift + arrows: finely)"; Mac glyphs on the Mac); a long tip covers the curve on a recording (FRO2295, the same kind as FRO1902), and the guard `ThemeSweepTooltips` fails a tip over 90 characters. The full list lives here and in the editor's accessible description:
+
+- **Pick**: Left / Right pick a point; Shift with them selects several; Cmd+A selects all.
+- **Move**: Alt with an arrow moves the selection and stops at a neighbour; Alt+Shift with Left / Right moves one point past it; Ctrl+Shift with an arrow moves it finely; Up / Down change the level.
+- **Add and remove**: Ctrl+T inserts a point after the current one; Delete removes the selection; double-click adds or removes a point.
+- **Copy**: Cmd+C copies, Cmd+V pastes, Cmd+D duplicates.
+- **Mouse**: drag points and bend handles; Shift-click adds a point to the selection; drag a box to select several.
+- **Undo and redo** of an add or a delete (one dot more or less) keep every other dot and bend handle drawn and still while the line eases (`CurveEditorComponent::singleDotEdit`, FRO2295); any other change of the point count hides all dots while the line morphs.
 
 ## The routing snapshot
 
@@ -339,7 +351,10 @@ rather than raw channel numbers.
      distance to `kRightBase` for the voice modules and the Channel Strip). A hand-built cable that
      reaches only `Audio L` is therefore a mono source or a mono jack, not a stereo one.
    - A poly source into a mono jack never broadcasts either; summing N envelopes onto one CV channel
-     is not what the user asked for.
+     is not what the user asked for. The one exception is a poly **Audio** fan cabled to the graph's Audio
+     Output: every voice sums onto the leg it lands on (`destStride 0`), like a poly synth's voice mix, and
+     Right borrows Left by normalling. It draws as one cable on the head edge, and the Poly toggle turns an
+     existing mono pair into that sum fan and back. CV never sums.
 4. `GraphEditor::endConnectionDrag` resolves the visible jacks the user dropped a cable between
    through `resolvePolyLink` and adds `voiceCount` connections,
    `{sourceRawChannel + v * sourceStride} -> {destRawChannel + v * destStride}` for each voice. A fan is always
@@ -380,15 +395,17 @@ switches the whole **voice graph** of that module, not the one card. `PolyChainC
    nothing changes). With none, there is no question.
 3. **The change** (`applyPolyVoiceGraph`). Every poly-capable module in the chosen set gets the clicked pill's new
    value; each card re-anchors its own cables as it hears the parameter change (point 6 above).
-   - **Turning poly on:** for each MIDI source whose MIDI output feeds a module that just went poly (Oscillator,
-     Wavetable, ADSR) one **Poly MIDI** node is inserted (reused when that source already feeds one), wired source
+   - **Turning poly on:** for each set of voices that just went poly (Oscillator, Wavetable, ADSR) one **Poly MIDI**
+     node is inserted, however many MIDI sources feed them: sources that share a voice module (a Track In and a Poly
+     Sequencer both into one Oscillator) merge at that one Poly MIDI's input, so one voice allocator hands out every
+     note (reused when any of those sources already feeds one; `insertPolyMidi`, guard `PolyTurnOn.*`). Wired source
      MIDI -> Poly MIDI, Poly MIDI pitch ch0-7 -> each Oscillator/Wavetable pitch, Poly MIDI gate ch8-15 -> each ADSR
      gate and each Oscillator/Wavetable Gate (so every note restarts the voice's phase), and placed beside what it feeds (`placeNewModulesBesideConnections`, joining that module's macro). Inside a macro it takes the room the macro already has: its natural spot (a layer gap left of the module it feeds), nudged right and down within the member span to the first spot left of that module that covers no card, so the macro does not grow; only a macro with no such room grows. Outside a macro it sits on the fed module's row, right of its MIDI source. The raw
      MIDI cable into a poly **ADSR** is then removed: a poly ADSR takes its gates from Poly MIDI and never reads raw MIDI.
      An Oscillator's or Wavetable's raw MIDI cable stays: poly voice 0 still restarts on a raw note-on and plays a raw
      note's pitch when no pitch CV is patched, so it is not redundant. A source's cable into a mono module is never touched.
    - **Turning poly off:** the Poly MIDI -> module cables to the modules going mono are removed, each of those modules
-     gets a raw MIDI cable from the source that fed the Poly MIDI (if missing; so poly on then off returns the original
+     gets a raw MIDI cable from each source that fed the Poly MIDI (if missing; so poly on then off returns the original
      cables), and a Poly MIDI left with no outgoing cable is removed. The result is a mono patch that plays every note.
 4. **Feedback.** The click glides like Cmd+Z of it does (`PolyChainController::commit` opens the same restore
    `CardGlideAnimator::Scope` and cable retract/grow `AppUndoManager::applyHistoryStep` does, [undo-glide.md](../layout/undo-glide.md)):
@@ -456,8 +473,15 @@ shows the same routing as a bar beside its slot, from the base value to base + C
 `mod-ring-positive` / `mod-ring-negative`, painted from the same snapshot in the same pass
 (`ModuleComponentModRings.cpp`); Alt-drag or a drag started on the bar adjusts the routing's amount.
 
+A ring follows the editor's 30 Hz tick, not the 15 Hz card tick: while a modulation moves, `ModRingPump` steps the
+rings of the cards on screen once per tick, from values refreshed in place
+(`AudioEngine::refreshModulationDisplayValues`; the 30 Hz tick keeps the full rebuild for structure). Each frame
+repaints only the ring's drawn box, and only when the ring would draw differently
+([rendering](../layout/rendering.md#gated-timers-not-free-running-ones),
+[mod-ring-fade](../layout/mod-ring-fade.md)).
+
 **Which knob a ring belongs on is `getModRingSliderIndex()`'s call, and it returns -1 for a knob that
-is not visible.** A card can page its controls (a layout's tab strip, such as the Wavetable's,
+is not visible.** A card can page its controls (a stored layout's tab strip,
 [`layout/module-card.md`](../layout/module-card.md#tab-strips)), and a knob on an unselected tab keeps the bounds it
 had when its tab was last laid out — so a ring drawn straight from `sliders[i]->getBounds()` paints
 an orange arc over empty card. The rule lives in that one accessor so it can be tested without a
@@ -619,6 +643,8 @@ window's tooltip covers only its own tree; tooltip texts are kept short enough t
 made the key window and focus is taken as soon as it can be (retried for about two seconds); if a control
 that held focus goes away (a removed row, a folded list) the panel's tick moves focus to its first control, so Esc and
 the arrows keep working.
+
+**From the knob itself**, with no source yet too (`ModuleComponentModDot.cpp`): **Return** on a focused knob, fader or morph map X/Y slider (the rebindable `canvasEnterCard`: one level in, card to control, control to menu; controls that already use Return keep it); **Modulate '<Name>'**, first in the control's right-click menu, showing that key; **Shift+F10** on the knob or its dot opens that menu beside the knob with Modulate highlighted, so Return picks it. The panel opens beside the dot, or beside the knob when it has none; Esc returns the keys to the knob. A Drum Kit pad or hosted plugin knob offers it too, before it has a modulation slot: opening the panel claims nothing (no slot, no undo step), the first source added claims one, and the open panel follows the slot if an undo or a removal frees it (a kit or plugin with every slot taken offers no Modulate). For reference, Serum 2 puts mod sources in the knob's right-click menu with no documented key; Bitwig assigns by arming a modulator and dragging the target.
 
 * **Rows** ("Cutoff · modulation"). One row per source on the knob (`synth::ui::knobModSources`, macro ports looked
   through, so a row names the LFO, not the inlet): a swatch (`modRingPositive` from 0 up, `modRingNegative` below), the
@@ -911,9 +937,11 @@ the smoothed value for a parameter the module ramps (Compressor Threshold, Choru
 The read is **once per block** (`blockCV` takes the block's first sample) for these jacks because
 every one of them lands in a per-block quantity — a `juce::dsp` setter, a smoothing target, a
 detector time constant — so a per-sample read would buy nothing and cost a branch per sample.
-Jacks that predate the rule keep their own scaling (Flanger Rate adds `cv * 2.5 Hz`, Pitch Shifter
-Pitch `cv * 24 semitones`, per sample) so no saved patch changes sound; the convention applies to
-what was added, not retroactively.
+Flanger Rate and Pitch Shifter Pitch and Shift used to add their own scaling (`cv * 2.5 Hz`,
+`cv * 24 semitones`, `cv * 1000 Hz`); they follow the rule now, so a saved patch that cables an LFO
+to one of them sweeps further or less far than before and rings exactly as far as it sounds. The
+Sampler's Pitch jack follows it too (it used to add `cv * 24 semitones`), in Sample, Granular and
+Instrument modes alike.
 
 ## Smart cables, poly-bus wires and the mod matrix
 

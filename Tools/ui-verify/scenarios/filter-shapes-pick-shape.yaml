@@ -18,7 +18,7 @@ steps:
   - key: {keys: return}
   - wait: {}
   - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
-  - click: {id: window, x: 1044, y: 603}                       # the Filter Type combo (its label shares the title)
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -30,7 +30,7 @@ steps:
   - key: {keys: return}
   - wait: {}
   - expect: {id: "card:Filter > Pick shape", exists: true, within_ms: 3000}
-  - expect: {id: "card:Filter > Pick shape", tooltip: "Choose a saved or factory shape from a list with a small picture of each; the selected shape takes its curve (Cmd+Z undoes it)"}
+  - expect: {id: "card:Filter > Pick shape", tooltip: "Choose a saved or factory shape (Cmd+Z undoes it)"}
   - key: {keys: return, target: Edit shapes}                 # the card is taller than the canvas here; Return presses it
   - wait: {settleMs: 800}
   - expect: {id: "Filter shapes: Filter > Pick shape", exists: true, within_ms: 5000}
@@ -38,7 +38,7 @@ steps:
   - wait: {settleMs: 1500}
   - mark: {check: 1, name: pick-shape}
   - expect: {id: "Filter shapes: Filter > Pick shape", text: "Pick shape", title: "Pick shape"}
-  - expect: {id: "Filter shapes: Filter > Pick shape", tooltip: "Choose a saved or factory shape from a list with a small picture of each; the selected shape takes its curve (Cmd+Z undoes it)"}   # the card's, word for word
+  - expect: {id: "Filter shapes: Filter > Pick shape", tooltip: "Choose a saved or factory shape (Cmd+Z undoes it)"}   # the card's, word for word
   - expect: {count: {prefix: "Start from", equals: 0}}
   - click: {id: "Filter shapes: Filter > Pick shape"}
   - wait: {settleMs: 800}

@@ -77,7 +77,7 @@ failed with "Can't open output file." `OutFile` is now the bare filename
 
 Automated in `build-artifacts.yml`:
 
-- The macOS build job bakes in `CFBundleVersion = github.run_number` and, once the variable exists,
+- The macOS build job bakes in `CFBundleVersion = github.run_number + vars.BUILD_NUMBER_OFFSET` and, once the variable exists,
   the real `SUPublicEDKey`.
 - After the `release` job tags and publishes the GitHub Release, `publish-appcast` downloads that
   release's macOS zip, runs Sparkle's `generate_appcast` tool against it — signing with

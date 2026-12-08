@@ -30,7 +30,7 @@ reads the response's `x-conversation-id` header (the same `result.headers` looku
 when non-empty. It has no notion of plans and never decides on its own whether to send one.
 
 `AIChatComponent` is the one plan-aware call site (`Source/AI/AccountService.h`'s free function
-`isProPlan(const AccountSnapshot&)`, also used by `PlanBadge`): right before every
+`isProPlan(const AccountSnapshot&)`, also used by the usage widget's plan reading): right before every
 `aiService.sendMessage(...)` call in `sendButtonClicked()` it clears the conversation id
 (`aiService.setConversationId({})`) whenever the attached `AccountService` is absent or its snapshot
 is not Pro. **Why, given the server already enforces it:** this is defence in depth covering a
@@ -65,7 +65,9 @@ called speculatively — only in response to an explicit user action.
 `getDefaultHistoryDirectory()` for production callers, and pure filesystem-free JSON transforms.
 
 - Location: `<userApplicationDataDirectory>/<kSettingsFolderName>/History/<id>.json`.
-- Shape: `{id, title, createdAt, updatedAt, messages: [{role, content, createdAt}]}` — the same
+- Shape: `{id, title, createdAt, updatedAt, titleSource, pinned, projectName, projectPath, messages: [{role,
+  content, createdAt}]}` (the four fields between the dates and `messages` are written ahead of the messages so the
+  list's header read finds them; a file saved before they existed reads as auto, unpinned, no project) — the same
   field names as `AuthClient::ConversationDetailResult`/`ConversationMessage`, so a UI reading either
   backend never has to translate field names. `content` carries any fenced ` ```json ` block
   **unsplit**, exactly like a stored `AIProvider::Message`.
@@ -110,11 +112,20 @@ default. Only the local copy has a user-facing retention control.
 itself is **signed-in**-driven, not plan-driven. That asymmetry is deliberate: `listConversations()`
 is the *only* source of a pending grace-period deletion date, and that date only ever matters for a
 signed-in account that has lapsed off Pro. So whenever signed in, a cloud `listConversations()` call
-always fires, learning `deletionScheduledAt` either way; when the plan is Pro its result is *also*
-the list rendered; when the plan is free or lapsed, the list rendered comes from `LocalHistoryStore`
-instead. Not signed in, or no `AccountService` attached, skips the cloud call entirely. This call
-happens **only** on an explicit History-button click, never speculatively and never on a timer,
-because of the writes-on-read caveat above.
+always fires, learning `deletionScheduledAt` either way. Not signed in, or no `AccountService`
+attached, skips the cloud call entirely. This call happens **only** on an explicit History-button
+click, never speculatively and never on a timer, because of the writes-on-read caveat above.
+
+**The list never waits for that call.** The popup opens in the click itself: from `LocalHistoryStore`
+when the plan is free or lapsed or nobody is signed in, and for a Pro account from the last cloud list
+it got (`cachedCloudHistory`, dropped on sign-out and on Clear my history), else from the local list.
+The cloud call runs in the background; when it answers, the deletion date is stored and the downgrade
+strip updated, and for a Pro account its list replaces the rows of the still-open popup
+(`refreshHistoryPopup()`, `chat_history::setEntries()`: the new rows fade in, the search text stays).
+A failed answer changes no rows. The row's backend is read when it is chosen
+(`lastHistoryPopupWasCloud`), so a refreshed list opens each chat from the cloud. Guard:
+`AIChatComponentLargeHistoryTests` (a cloud source that never answers still gives the list; the
+click at N and 4N saved chats) and `Tools/ui-verify/scenarios/ai-chat-history-opens-at-once.yaml`.
 
 ### Restoring
 
@@ -130,34 +141,99 @@ The restored id is adopted as this session's `currentLocalConversationId`, so su
 saves — and, for a Pro cloud restore, `aiService.setConversationId(id)`-continued cloud saves — keep
 appending to that same conversation rather than starting a new one.
 
+A built song comes back as its song card, with Apply again
+([song steps](song-steps.md#apply-again)).
+
+### Names, pins and projects
+
+A chat is named by what it made, and the person can rename, pin and delete it from its row. Local only: no AI call
+makes a name, and nothing here changes the server.
+
+- **The auto name** (`titleSource` `"auto"`): the first request's words (`deriveConversationTitle()`), replaced by the
+  song plan's title as soon as a plan exists (`noteSongPlanTitle()`). When a song is built, the chat also records the
+  project it went into: the host's open project name (`AIChatComponent::currentProjectName`, the plan title when the
+  project has none) and, when that project is saved on disk, its file (`currentProjectFile`) as `projectName` and
+  `projectPath` (`noteSongBuilt()`; the chat export's per-turn `bundle` is the same path).
+- **A name the person typed** (`titleSource` `"user"`) and a **pin** are never overwritten. The open chat keeps its
+  saved title, source, pin and project in members (`currentTitle`, `currentTitleSource`, `currentPinned`,
+  `savedProjectName`, `savedProjectPath`) and every save writes them back; a restore adopts them from the record
+  (`adoptConversationMetadata()`), and a rename or pin of the open chat from History updates them too. So a restore and
+  a resave, or a later plan title, never replaces a chosen name. Guard: `LocalHistoryStoreNaming` and the
+  `AIChatComponentHistoryNamesTests` restore-and-resave test. A pinned chat is also kept past the retention age.
+- **The row**: `ChatHistoryPicker` lists pinned rows first (each group newest first) with a muted "Pinned" tag, and a
+  second line of the project name, then the date (a chat that built nothing shows the date alone). Right-click or
+  Shift+F10 (the app's open-context-menu key) on the highlighted row opens the row menu: **Rename** (a text field over
+  the row, Return saves, Escape keeps the old name; F2 on the highlighted row does the same), **Pin to top** or
+  **Unpin**, **Delete this chat**. The hooks `onRename`, `onPin` and `onDeleteOne` reach `LocalHistoryStore::rename`,
+  `setPinned` and `deleteOne` (`AIChatComponentHistoryEdit.cpp`). Deleting the open chat lets the chat go on as a new
+  saved chat. A click or Return on a row still opens that chat and does no disk work beyond what it did.
+- **A Pro cloud row** is changed on this computer only: its rename, pin and delete-one are kept in a small overlay file
+  next to the history (`cloud-overlay.overlay`, by conversation id, never read as a conversation) and laid over the
+  server's list each time it is shown (`LocalHistoryStore::applyOverlay`); the server is never told, so another device
+  still sees the server's name and the deleted row. Clear my history drops the overlay.
+
+### Pro songs
+
+The server saves only `project.generate`/`patch.generate` turns; song builds are kept only in the local record. Each
+record therefore saves `cloudId` (the server thread its turns went to) and `hasSong`, and a Pro list is the server's
+rows merged with them (`LocalHistoryStore::mergeSongChats`):
+
+- A thread with a local song record is one row, and opens from this computer, unless the server's copy is more than two
+  minutes newer (carried on elsewhere), in which case the server's copy opens.
+- A song chat the server has no thread for is added as a local-only row; its rename, pin and delete change the local
+  file. A thread the server no longer lists is not added back.
+- Opening a row always sets the server thread to that chat's own (none for a local-only one).
+- Clear my history on Pro also deletes this computer's song chats; its other local files stay.
+
+Another computer still sees only the server's turns. Guard: `AIChatComponentTest.ProHistory*`,
+`LocalHistoryStoreSongMerge.*` and `Tools/ui-verify/scenarios/song-apply-again-pro.yaml`.
+
 ### Chrome
 
 `Source/UI/Assistant/AIChatComponent/AIChatComponent.h` and `AIChatComponentHistory.cpp`:
 
-- A **History** button in the top toolbar, next to New Chat, opens a `juce::PopupMenu` with a "Clear
-  my history" item followed by one row per conversation (title plus readable date). No custom list
-  component is needed; `PopupMenu` is already this codebase's pattern for a pick-one-item
-  affordance.
+- A **History** button in the top toolbar, next to New Chat, opens one compact list popover
+  (`ChatHistoryPicker.h/.cpp`, launched through `launchPopover` with the button as its trigger, so it
+  rises out of the button, Esc and a second press close it). The list is the shared `ModMatrixPicker`:
+  a search field, one row per conversation (title, with the readable date as its second line), capped
+  at about 360 px and scrolling, and a "Clear my history" strip under it that asks to confirm. **Only
+  the rows in view exist as components**, so a history of a thousand chats opens as fast as one of
+  three. Up/Down move, Return or a click opens that one chat and closes the list, and an empty history
+  shows a "No saved conversations" line. A test reads the list through the helpers in
+  `ChatHistoryPicker.h` (`AIChatComponent::historyListForTesting()`).
+- **Listing is cheap.** `LocalHistoryStore::list()` reads only the first 8 KB of each file, where the
+  header fields sit ahead of the messages (`summaryFromHead()`), and parses the whole file only when
+  that cannot answer (a very long title, an unusual key order). A file cut off after its header lists
+  a row that `get()` then reports as unreadable.
+- **A restored chat builds only its newest bubbles.** `replayMessagesFrom()` keeps every turn in
+  `messages`, in the export and in the model's history, but `updateChatDisplay()` builds bubbles from
+  `firstBuiltMessage_` on: the newest `kTailBubbles` (40) after a restore. Scrolling the message list
+  to the top builds the next `kOlderChunk` (40) older bubbles above and keeps the view on the message
+  it was on (`loadOlderMessages()`). Code that needs a bubble goes through `bubbleForMessage(i)`,
+  never `messageList.getChildComponent(i)`, because child 0 is no longer message 0.
 - **Upsell strip** (`upsellButton`): a single "Upgrade to Pro" button, using the same `urlOpener` and
   `kUpgradeUrl` mechanism as the quota-error bubble's button but as a persistent strip rather than a
   per-message one. Shown whenever `!isProPlan(snapshot)`, **including with no `AccountService`
-  attached at all**. **Why that diverges** from `accountRow`/`planBadge`/`hostedModeNotice`'s
+  attached at all**. **Why that diverges** from `accountRow`/`hostedModeNotice`'s
   invisible-until-a-service-says-otherwise convention: those default to invisible because they have
   nothing true to say yet, whereas "not Pro" is already true before any `AccountService` exists —
   every caller starts on the free tier, signed out. The explanatory copy ("Your history is saved
-  locally only — subscribers get automatic cloud backup across devices.") lives on `historyButton`'s
+  on this computer only. Subscribers get automatic cloud backup across devices.") lives on `historyButton`'s
   tooltip rather than its own label, so it does not compete for space in the bottom-chrome stack.
   See `updateUpsellStrip()`.
-- **Downgrade notice** (`downgradeStripLabel`): "Your subscription has lapsed — your saved history
+- **Downgrade notice** (`downgradeStripLabel`): "Your subscription has lapsed, so your saved history
   will be deleted on {date}." Shown only once signed in, `!isProPlan(snapshot)`, and a
   `deletionScheduledAt` is known from the last History click. Never polled.
 - Both strips follow `hostedModeNotice`'s exact construction and visibility pattern:
   `addChildComponent` plus `set*Visible()` plus `resized()` reserving height only when visible.
 
-Tests: `Tests/AI/LocalHistoryStoreTests.cpp` (save/list/get/delete round trips; pure JSON transforms;
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentHistoryNamesTests.cpp` (auto name from the plan, the project
+record, a user name and pin surviving restore and resave, the row menu's rename, pin and delete through the real list,
+pinned order, the second line, Shift+F10 and F2) and `Tools/ui-verify/scenarios/ai-chat-history-names-pin-rename.yaml`.
+`Tests/AI/LocalHistoryStoreTests.cpp` (save/list/get/delete round trips; pure JSON transforms;
 age-based pruning at each offered retention value plus "forever"; the hard cap; out-of-range
 retention falling back to the default; an unparseable `updatedAt` being kept rather than treated as
-infinitely old). `Tests/AIChatComponentTests.cpp` (upsell and downgrade strip visibility across
+infinitely old). `Tests/UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp` (a thousand chats build only the rows in view, Return and a click open one chat, a 500-message restore builds only the newest bubbles and scrolling up builds older ones). `Tests/AIChatComponentTests.cpp` (upsell and downgrade strip visibility across
 signed-out, free, pro and lapsed-with-date snapshots; history panel backend selection per plan via
 `setHistorySourcesForTesting()`; "Clear my history" wired to the plan-appropriate backend; restoring
 a conversation replaying its messages; every successful exchange saved locally regardless of plan).

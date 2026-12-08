@@ -3,6 +3,7 @@
 #include "UI/Theme/IconTileDepth.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
@@ -87,9 +88,101 @@ void paintHeadphonesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::
         g.fillRoundedRectangle({at(x, 6.2f), at(x + 2.6f, 10.8f)}, 1.1f * unit);
 }
 
+// A low-pass response: level, a small bump at the corner, then the roll-off, over a faint baseline.
+void paintResponseGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    g.setColour(ink.withMultipliedAlpha(0.45f));
+    g.drawLine({at(0.5f, 10.6f), at(11.5f, 10.6f)}, thickness * 0.7f);
+    juce::Path curve;
+    curve.startNewSubPath(at(0.8f, 4.6f));
+    curve.lineTo(at(5.2f, 4.6f));
+    curve.cubicTo(at(7.0f, 4.6f), at(7.4f, 2.4f), at(8.4f, 4.8f));
+    curve.cubicTo(at(9.2f, 6.6f), at(9.8f, 9.0f), at(11.2f, 10.2f));
+    g.setColour(ink);
+    g.strokePath(curve, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+// Four bars of different heights standing on a baseline.
+void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float width = 1.9f * unit * std::max(0.8f, strokeScale);
+    const float bottom = glyph.getY() + 11.0f * unit;
+    g.setColour(ink);
+    int index = 0;
+    for (const float height : {4.0f, 8.0f, 5.5f, 9.5f}) {
+        const float x = glyph.getX() + (1.0f + (float)index * 2.9f) * unit;
+        g.fillRoundedRectangle(x, bottom - height * unit, width, height * unit, width * 0.4f);
+        ++index;
+    }
+}
+
+// A window: a rounded frame with a title bar line.
+void paintWindowGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto frame =
+        juce::Rectangle<float>(glyph.getX() + 1.0f * unit, glyph.getY() + 1.6f * unit, 10.0f * unit, 8.8f * unit);
+    g.setColour(ink);
+    g.drawRoundedRectangle(frame, 1.2f * unit, thickness);
+    g.drawLine({frame.getX(), frame.getY() + 2.6f * unit, frame.getRight(), frame.getY() + 2.6f * unit}, thickness);
+}
+
+// A pencil: a slanted body ending in a point, with a short line under the tip.
+void paintPencilGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    juce::Path body;
+    body.startNewSubPath(at(8.4f, 1.6f));
+    body.lineTo(at(10.4f, 3.6f));
+    body.lineTo(at(4.4f, 9.6f));
+    body.lineTo(at(1.8f, 10.2f));
+    body.lineTo(at(2.4f, 7.6f));
+    body.closeSubPath();
+    g.setColour(ink);
+    g.strokePath(body, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.drawLine({at(7.0f, 3.0f), at(9.0f, 5.0f)}, thickness);
+}
+
+// A cross of two diagonals with rounded ends.
+void paintCrossGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    g.setColour(ink);
+    g.drawLine({at(2.8f, 2.8f), at(9.2f, 9.2f)}, thickness);
+    g.drawLine({at(9.2f, 2.8f), at(2.8f, 9.2f)}, thickness);
+}
+
+// A plus.
+void paintPlusGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    g.setColour(ink);
+    g.drawLine({at(6.0f, 2.2f), at(6.0f, 9.8f)}, thickness);
+    g.drawLine({at(2.2f, 6.0f), at(9.8f, 6.0f)}, thickness);
+}
+
 // The lit disc: a radial light from the top left (38% to 10% of `ink`), a 1 px rim at
 // 45%, and the glyph at 52% of the disc with a small soft shadow. At Flat it is a plain disc (one fill, no rim, no
-// shadow); at Rich the shared tile painter adds its drop shadow, ring and top highlight (IconTileDepth.h). The glyphs
+// shadow); at Rich the shared tile painter adds its drop shadow and ring (IconTileDepth.h). The glyphs
 // are drawn on a 24-unit grid with rounded joins; the warning triangle is nudged up 1.3 units so it sits optically
 // centred in the circle.
 void paintSeverityDisc(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, SeverityGlyph severity,
@@ -135,8 +228,29 @@ juce::Path severityBodyPath(SeverityGlyph severity, juce::Point<float> centre, f
     return body;
 }
 
+void paintSeverityBody(juce::Graphics& g, juce::Point<float> centre, float glyphSide, juce::Colour ink,
+                       SeverityGlyph severity, const juce::DropShadow* shadow) {
+    const auto body = severityBodyPath(severity, centre, glyphSide);
+    if (shadow != nullptr)
+        shadow->drawForPath(g, body);
+    g.setColour(ink);
+    g.fillPath(body);
+    // The warning's corners are rounded by a stroke of its own colour round the path.
+    if (severity == SeverityGlyph::warning)
+        g.strokePath(body, juce::PathStrokeType(1.6f * glyphSide / 24.0f, juce::PathStrokeType::curved,
+                                                juce::PathStrokeType::rounded));
+}
+
 void paintSeverityShape(juce::Graphics& g, juce::Point<float> centre, float glyphSide, juce::Colour ink,
                         SeverityGlyph severity, juce::Colour cut, bool shadow, bool large) {
+    const juce::DropShadow soft(juce::Colours::black.withAlpha(0.28f * ink.getFloatAlpha()), large ? 3 : 1,
+                                {0, large ? 2 : 1});
+    paintSeverityBody(g, centre, glyphSide, ink, severity, shadow ? &soft : nullptr);
+    paintSeverityMark(g, centre, glyphSide, severity, cut);
+}
+
+void paintSeverityMark(juce::Graphics& g, juce::Point<float> centre, float glyphSide, SeverityGlyph severity,
+                       juce::Colour cut) {
     const auto glyph = juce::Rectangle<float>(glyphSide, glyphSide).withCentre(centre);
     const float unit = glyphSide / 24.0f;
     const auto place = juce::AffineTransform::scale(unit).translated(glyph.getX(), glyph.getY());
@@ -147,17 +261,6 @@ void paintSeverityShape(juce::Graphics& g, juce::Point<float> centre, float glyp
     const auto bar = [&](float x, float y, float w, float h) {
         g.fillRoundedRectangle({at(x, y), at(x + w, y + h)}, w * 0.5f * unit);
     };
-
-    const auto body = severityBodyPath(severity, centre, glyphSide);
-    const juce::PathStrokeType rounded(severity == SeverityGlyph::warning ? 1.6f * unit : 0.0f,
-                                       juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-    if (shadow)
-        juce::DropShadow(juce::Colours::black.withAlpha(0.28f * ink.getFloatAlpha()), large ? 3 : 1, {0, large ? 2 : 1})
-            .drawForPath(g, body);
-    g.setColour(ink);
-    g.fillPath(body);
-    if (severity == SeverityGlyph::warning)
-        g.strokePath(body, rounded);
 
     g.setColour(cut);
     const float up = severity == SeverityGlyph::warning ? -1.3f : 0.0f;
@@ -255,6 +358,26 @@ void paintEqBandTypeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::
     g.setColour(ink);
     g.strokePath(path, juce::PathStrokeType(1.3f * unit * strokeScale, juce::PathStrokeType::curved,
                                             juce::PathStrokeType::rounded));
+}
+
+void paintScopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+    const float midY = area.getCentreY();
+    g.setColour(ink.withAlpha(0.45f));
+    g.drawLine(area.getX(), midY, area.getRight(), midY, 0.8f);
+    const float amplitude = area.getHeight() * 0.5f * 0.4f; // 0.4 of the half height
+    juce::Path wave;
+    constexpr int kSteps = 24;
+    for (int i = 0; i <= kSteps; ++i) {
+        const float t = (float)i / (float)kSteps;
+        const float x = area.getX() + t * area.getWidth();
+        const float y = midY - std::sin(t * juce::MathConstants<float>::twoPi) * amplitude;
+        if (i == 0)
+            wave.startNewSubPath(x, y);
+        else
+            wave.lineTo(x, y);
+    }
+    g.setColour(ink);
+    g.strokePath(wave, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 } // namespace synth::ui

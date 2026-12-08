@@ -42,6 +42,16 @@ conditional section) needs no repaint of its own: each frame's `setAlpha` (and t
 invalidates the card's cached image through the child, so the card re-rasters once per fade frame and not at all once
 the fade has landed (`CardFades.EveryFadeFrameReachesTheCardsCachedRasterAndASettledCardPaintsNothing`).
 
+**The panel is painted from a shared picture.** Every re-raster of a card used to re-run the panel's gradients and
+rounded clip paths (about 30% of the main thread on the 264-card Load test project). `ModuleComponent::paint` now draws
+the panel (shadow, fill, inner shade, header band, border or selection; `AppLookAndFeel::drawModulePanelBody`) from a
+picture in `CardPanelPicture` and the title live (`drawModulePanelTitle`; the title overlaps nothing the body draws
+after the header, so the pixels are those of `drawModulePanel`). The picture is keyed by card size, the context's pixel
+scale, header height, selected, bypassed, the look-and-feel and its theme serial (`AppLookAndFeel::getThemeSerial()`,
+bumped by every `applyTheme()`, so any theme or depth change re-renders), shared by every card with an equal key
+(message thread only), kept to 64 pictures by LRU and emptied when the serial changes. Guards: `CardPanelPicture.*`
+(same pixels with and without it, one render for two equal cards, re-render on a theme or size change).
+
 A card's Depth look (Flat, Soft, Rich: [theming](theming.md#depth-levels)) is painted inside this same cache, so a level
 change invalidates it with the look-and-feel change and nothing repaints at idle. A hovered card does not repaint or move: the cache is only invalidated by a look change.
 
@@ -51,7 +61,8 @@ change invalidates it with the look-and-feel change and nothing repaints at idle
 changed" seam that drops the memo and repaints (`content.repaint()`). **Any new repaint of the
 canvas content must go through `repaintCanvas()`, never `content.repaint()` directly.** The exceptions are animation
 frames that change no cable or move cables themselves: the card glide's `Hooks::repaintArea` (it moves the cables of
-gliding cards inside the memo, see below) and the cable retract, which repaint only their own area with
+gliding cards inside the memo, see below), the cable retract and a cable's curve chip while its curve morphs
+(`cable_curve_chips::repaintMorphing`, [glyph-morph](glyph-morph.md)), which repaint only their own area with
 `content.repaint(area)` and keep the memo. The tick's frame that only moves the flow dots goes through
 `CanvasStaticLayer::repaintOver` instead (next section but one), so it keeps the static layer's picture too.
 
@@ -87,6 +98,11 @@ tick's own work flat and the paint linear in what is on screen, and keep animati
   rebuild, and so a zoom frame, grow with ports x cables. The pass is in `rebuildVisibleCables()` itself, not only the
   memo, because the before/after snapshots a macro crossing diffs call it directly; a Cmd-drop that only settles a
   crossing applied mid-drag takes none (`ScaleHang.ADropOutOfAMacroAndBackInMakesRoomInOnePassHoweverManyMacros`).
+- **A card's paint works out its jack column once.** `ModuleComponent::paint()` opens its own `JackLayoutPass` (one
+  opened inside a rebuild's joins it). A card repaints under a small clip for every moving knob, ring and LED while a
+  song plays, and each repaint runs the whole `paint()`; placing every drawn jack re-derived the column, every jack's
+  knob and the module's modulation targets, which was about a quarter of the main thread on the playing Load test
+  project (`ScaleHang.ACardPaintReadsItsModulationTargetsOnce`).
 - **Look nodes up through a map built once per pass**, never a scan per item. `rebuildVisibleCables()` and its
   re-anchor passes map node id -> card and uuid -> node once; a per-cable `moduleComponentForNode()` (or a per-member
   `resolveMemberNodeId()`, a whole-graph scan) made the tick O(cables x cards x nodes) and took over 100 ms at 80
@@ -239,13 +255,36 @@ silence design, beyond this canvas work).
 
 - **`ModuleComponent::timerCallback` runs at 15 Hz** (`startTimerHz(15)`) and repaints only when the
   display needs to change: when RMS level changes, when active modulation routing changes, or when
-  the sequencer step index changes. **It repaints only what changed, never the whole card**: an RMS
-  change repaints the header's activity LED (`detail::activityLedArea()`), a moving routing
-  repaints the knob or fader it drives (`repaintMovingModulation()`, the whole card only when the
-  driven control cannot be placed). A whole-card repaint re-rasters every child into the cache, so
+  the sequencer step index changes. **It repaints only what changed, never the whole card**: the
+  header's activity LED (`detail::activityLedArea()`) repaints only when what it draws changes, that
+  is when it turns on or off or its alpha moves by more than 0.05 (`detail::activityLedState`, shared
+  by paint and the gate), so a loud steady signal (alpha pinned at 1) or a quiet one (pinned at 0.3)
+  whose level jitters repaints nothing; a moving routing
+  repaints the ring it moves (`ModuleComponent::tickModulationRings()`, only the ring's drawn box, never the knob
+  or the card; the whole card only when the driven control cannot be placed). A whole-card repaint re-rasters every child into the cache, so
   a kick drum or a modulated Filter did it up to 15 times a second and the Drum Kit and Filter
   cards flickered under a playing song. Guards: `DrumKitCard.AKickCrossingTheLevelThresholdRepaintsOnlyTheActivityLed`,
+  `DrumKitCard.ALoudSteadySignalThatJittersRepaintsNoActivityLed`,
   `LevelRingMoves.AMovingRoutingRepaintsOnlyTheControlItDrives` (read the cache's stale area).
+- **A modulated knob's ring steps on the editor's 30 Hz tick, and only the ring is re-rastered.** While a routing
+  moves, `ModRingPump` (a hidden child of the editor) runs one frame per tick of the editor's 30 Hz timer: it
+  rewrites the display cache's values from the live readings (`AudioEngine::refreshModulationDisplayValues`: atomics
+  only, no graph walk, no allocation) and steps the rings of the cards on screen. It stops after 30 quiet frames and
+  the editor's 30 Hz tick, which keeps the full rebuild for structure, starts it again, so an idle canvas runs no
+  frames. The frames ride the tick, not each display refresh, so their repaints land in the window pass the tick
+  already makes (cable flow, meters): at display rate the extra window passes and commits cost the playing Load test
+  project about 20 points of main thread. A ring repaints only when it would draw differently from its last repaint (a value step of 1/2000 or more,
+  its amount, polarity, hover or fade; every routing on a knob is compared, so two still sources repaint nothing). The
+  ring is the card's live layer (next section), so a frame draws the card's picture and the ring and re-rasters
+  nothing; a ringed knob's own picture (`RingedKnobPicture`, installed by `ModRingFades::holdKnob`) is drawn over the
+  ring by the live layer, so the knob keeps its place above the ring and is not painted per frame. A card with no ring
+  in motion is still followed by its own 15 Hz tick (fades, a new amount). The measured rate is in test mode (`modRingPump`:
+  `ringFramesPerSecond`, `liveRingPaints`). Guards: `Tests/UI/Graph/ModDot/RingRepaintTests.cpp` (`RingRepaint.*`,
+  `ModRingPump.*`).
+- **An envelope or LFO card's playhead repaints only the strip it moves through.** `CurveEditorComponent::setPlayhead`
+  invalidates the old and the new marker strips (`playheadMarkerBounds()`: the dot's reach plus the hairline, full
+  height) and not the whole editor; the marker is drawn at paint time from the playhead, so what shows is what a full
+  repaint shows. Guard: `CurveEditorPaintTest.APlayheadStepRepaintsOnlyTheMarkerStripsAndLooksLikeAFullRepaint`.
 - **A display that follows a modulated value ticks faster only while it moves.** The Wavetable
   display reads the live position at 15 Hz and switches to 30 Hz only while the drawn or the live
   position moves (an LFO on Position), back to 15 Hz once both rest; the repaint stays gated on its
@@ -282,9 +321,50 @@ silence design, beyond this canvas work).
   `getChannelInfo()`, which re-derives the link from the live graph (a node scan plus two
   connection-list BFS walks) and is a per-click cost, not a per-row-per-frame one.
 
+## Modulation rings draw over the card's picture
+
+A card's modulation rings (and fader mod bars, and the drop-target outlines) are not in its cached picture. The
+card's `ZoomFrozenCachedImage` draws them live, straight into the window's context, right after it blits the
+picture (`setLivePainter`; the card installs `paintModulationRings`). While the cache renders the picture
+(`isRenderingPicture()`) the card's `paint()` leaves them out; a snapshot (`createComponentSnapshot`, which skips the
+cache) paints them in `paint()` as before, and `lastRaster()` hands out a copy with the live layer drawn in, so a
+glide or fold ghost keeps its rings. Because the live layer is drawn in the card's own paint slot, the cards above
+still cover it and it takes the card's alpha and transform. A ring frame repaints through `repaintLive(area)`, which
+leaves the picture valid and still marks the repaint as the card's own (so `CanvasStaticLayer` keeps its picture
+too): a frame costs one blit of the picture under the ring's box plus the ring. Drawing a ring re-rastered the
+card's box around it before, with the knob, its label and the canvas under it, which doubled the main thread on the
+playing Load test project. The live layer runs on every paint that crosses the card (the cable
+tick), so a card with no ring returns at once and each ring outside the paint's clip is skipped.
+
+**A control the picture leaves out (a ringed knob or fader, `ModRingFades::heldKnobs`) is drawn by the live layer on
+every frame, ring or no ring**, or it disappears (`ModuleComponentTest.AKnobStaysDrawnOnEveryFrameOfItsRingFadingInAndOut`).
+
+**Anything the live layer draws stays out of the picture, and only a change that only the live layer draws may use
+`repaintLive`.** Guards: `RingRepaint.TheLiveRingLooksLikeTheRingPaintedWithTheCard` (same pixels as the card painted
+whole), `RingRepaint.ARingStepKeepsTheCardsPictureAndPaintsNoKnob`, `RingRepaint.TheCardsPictureLeavesTheRingOut`.
+
+## Animations skip what is out of view
+
+A card panned off the canvas (or beyond any view that clips it) draws nothing, so a display on it that keeps its per-tick
+work only burns the main thread. `synth::ui::isScrolledOutOfView(component)` (`Source/UI/Layout/ScrolledOutOfView.h`) is
+true when an ancestor's bounds clip the component away entirely; it walks the parents once, in the parents' own pixels,
+so a zoomed canvas and a scrolled one are measured alike. A component with no parent, or under a parent not laid out yet
+(an empty box), is never out of view.
+
+Every display that polls a live reading asks it first and returns at once: the filter response, the trigger meter, the
+gain-reduction meter, the sample view, the wavetable view, the scope and the EQ spectrum. The card's activity light also
+repaints only on screen. The check sits before the reading, never after, and the display keeps its last-drawn state, so the
+first tick after it is back sees the difference and repaints (at most one timer period later, 33 to 67 ms). A scope that is
+out of view stops calling `markWatched()`, so a module that sleeps while unwatched may sleep.
+
+Two things are never skipped: state that must stay in step with the model (the EQ's band sync and restore bookkeeping, the
+card's undo and macro polling, a ring's fades), and a display's own frame rate while it is on screen (smoothness bar, no
+caps). A new display with a timer asks `isScrolledOutOfView` as its first line. Guards: `ScrolledOutOfView.*` (in `ScopeTests.cpp`),
+`ScopeTest.AScopeOutsideTheViewReadsNothingAndCatchesUpWhenBack`.
+
 ## All UI animation is time-bounded
 
 Animations run for a finite transition duration and stop when settled. Never add a continuous or
-per-frame animation outside the **two** exceptions defined in
+per-frame animation outside the exceptions defined in
 [animation](animation.md#the-time-bounded-animation-rule), each of which is bounded by an activity
 rather than by a duration.

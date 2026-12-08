@@ -125,12 +125,14 @@ TEST(PointerState, ASyntheticKeyCarriesItsModifiersToTheHandlerAndThenLetsGo) {
 TEST(PointerStateGuard, NoSourceFileReadsTheOsPointerOrLiveModifiersDirectly) {
     static const std::regex raw(R"(getMousePosition|getCurrentModifiersRealtime|)"
                                 R"(getMainMouseSource\s*\(\s*\)\s*\.\s*(?:isDragging|getScreenPosition)|)"
-                                R"(isKeyCurrentlyDown)");
+                                R"(isKeyCurrentlyDown|getMouseXYRelative)");
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (file == "Source/UI/Layout/PointerState.cpp")
             continue;
         EXPECT_FALSE(std::regex_search(text, raw))
-            << file << " reads the OS pointer or live modifiers directly: use synth::ui::pointerPosition, "
+            << file
+            << " reads the OS pointer or live modifiers directly: use synth::ui::pointerPosition, pointerIn (a "
+               "component's own coordinates), "
             << "currentModifiers, isAnyMouseButtonDown, isPointerDragging or isKeyDown (UI/Layout/PointerState.h), "
             << "which test mode feeds, so a synthetic click behaves like a real hand's";
     }

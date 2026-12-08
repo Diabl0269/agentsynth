@@ -7,6 +7,15 @@
 
 namespace synth {
 
+// The widest lane tension (either sign): gamma = 2^(2t) runs 1/16384..16384, so a segment can bend all the way into a
+// step at its start value or at its end value, as drawn. The lane draws a column every 2 px; the curve x^g sits within
+// half a pixel of the Hold's sharp corner when (1 - 2/W)^g * S <= 1/2, i.e. g >= W * ln(2S) / 2 for a segment W px
+// wide and S px tall, and of the Jump's when g >= 2S * ln(W / 2). A 4000 x 1000 px segment needs g ~ 15200 (t ~ 6.95),
+// so t = 7 covers every segment a screen shows. (At +-3, x^64, a 300 px segment's corner was still ~10 px round, and
+// the bend drag's hand-over to the step squared it in one pixel.) AI ops keep +-1 (TimelineOps.cpp), the backend
+// contract.
+inline constexpr float kMaxLaneTension = 7.0f;
+
 // The audio thread's evaluator for ONE automation lane.
 //
 // Input is a lane's contiguous breakpoint run — `snapshot.points.data() + lane.firstPoint`,
@@ -23,10 +32,11 @@ namespace synth {
 //     point's value. There is no extrapolation: a lane is flat outside its own span. A NaN beat
 //     takes the "before the first point" branch rather than producing a NaN.
 //   - A segment's shape comes from its LEFT point (a breakpoint describes the interpolation from
-//     itself to the next one). Hold (curve 0) -> the left value for the whole segment.
+//     itself to the next one). Hold (curve 0) -> the left value for the whole segment. Jump (curve 3) -> the
+//     RIGHT value for the whole segment, from its first beat: a step at the left point, flat at the end value.
 //   - Linear (curve 1) -> lerp shaped by tension: value = a + (b - a) * x^gamma, where
-//     x = (beat - aBeat) / (bBeat - aBeat) and gamma = exp2(2 * tension), clamped to [-1, 1] so a
-//     hand-built run can't reach std::pow with a wild exponent.
+//     x = (beat - aBeat) / (bBeat - aBeat) and gamma = exp2(2 * tension), clamped to [-kMaxLaneTension,
+//     kMaxLaneTension] (+-7, gamma 1/16384..16384) so a hand-built run can't reach std::pow with a wild exponent.
 //   - Any OTHER curve value (Bezier, or a future addition) evaluates as Linear, so an old build
 //     opening a newer file plays a sane approximation instead of a silent or discontinuous lane.
 //
@@ -154,12 +164,16 @@ private:
         const double inverse = 1.0 / length;
         cursor.invLength = (length > 0.0 && std::isfinite(inverse)) ? inverse : 0.0;
 
-        cursor.gamma = (a.curve == static_cast<int>(BreakpointCurve::Hold)) ? 1.0 : tensionToGamma(a.tension);
+        const bool flat =
+            a.curve == static_cast<int>(BreakpointCurve::Hold) || a.curve == static_cast<int>(BreakpointCurve::Jump);
+        cursor.gamma = flat ? 1.0 : tensionToGamma(a.tension);
     }
 
     static double evaluateCached(const AutomationCursor& cursor, double beat) noexcept {
         if (cursor.curve == static_cast<int>(BreakpointCurve::Hold))
             return cursor.segStartValue;
+        if (cursor.curve == static_cast<int>(BreakpointCurve::Jump))
+            return cursor.segEndValue;
 
         double x = (beat - cursor.segStartBeat) * cursor.invLength;
         if (!(x > 0.0)) // NaN, negative or zero
@@ -175,10 +189,10 @@ private:
         double t = static_cast<double>(tension);
         if (!(t == t)) // NaN -> unshaped
             return 1.0;
-        if (t < -1.0)
-            t = -1.0;
-        else if (t > 1.0)
-            t = 1.0;
+        if (t < -static_cast<double>(kMaxLaneTension))
+            t = -static_cast<double>(kMaxLaneTension);
+        else if (t > static_cast<double>(kMaxLaneTension))
+            t = static_cast<double>(kMaxLaneTension);
         if (t == 0.0)
             return 1.0; // exp2(0) is exactly 1.0 — skip the call and keep the lerp branch cheap
         return std::exp2(2.0 * t);

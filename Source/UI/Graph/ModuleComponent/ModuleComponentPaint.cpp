@@ -3,6 +3,8 @@
 // own paint, port-geometry/hit-testing (getPortCenter/getPortForPoint and friends), and resized()'s
 // per-module-type dispatch. ModuleComponent is declared in ModuleComponent.h; the rest of its
 // implementation lives in the sibling ModuleComponent*.cpp units next to this one.
+#include "AudioEngine/AudioEngine.h"
+#include "CardPanelPicture.h"
 #include "DualIOJackGlide.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentEQBandRow.h"
@@ -16,10 +18,14 @@
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/Layout/PointerState.h"
+#include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <limits>
@@ -76,6 +82,7 @@ void ModuleComponent::paint(juce::Graphics& g) {
 
     auto* mod = dynamic_cast<ModuleBase*>(module);
     bool isBypassed = mod && mod->isBypassed();
+    const JackLayoutPass jackLayoutPass; // every drawn jack's place is worked out once for this paint
 
     // Guarded LnF cast: headless tests construct this component WITHOUT installing our LnF.
     // When the cast is null we fall back to a plain themed-ish fill so those tests don't crash.
@@ -86,9 +93,11 @@ void ModuleComponent::paint(juce::Graphics& g) {
     const bool isSelected = owner.isNodeSelected(nodeId);
 
     if (lf != nullptr) {
-        // Single owner of card treatment: background, drop shadow, body fill, border, and the
-        // header band (filled + title drawn) all come from the active theme.
-        lf->drawModulePanel(g, getLocalBounds().toFloat(), kHeaderHeight, cardTitle(), isSelected, isBypassed);
+        // Single owner of card treatment: shadow, body fill, border, header band and title all come from the
+        // active theme. The panel comes from a picture shared by cards of the same size and state; the title is live.
+        synth::ui::CardPanelPicture::draw(g, *lf, getLocalBounds().getBottomRight(), kHeaderHeight, isSelected,
+                                          isBypassed);
+        lf->drawModulePanelTitle(g, getLocalBounds().toFloat(), kHeaderHeight, cardTitle(), isSelected, isBypassed);
     } else {
         // Fallback path (no themed LnF): plain fill + simple header so tests render without crashing.
         g.fillAll(findColour(juce::ResizableWindow::backgroundColourId));
@@ -123,10 +132,9 @@ void ModuleComponent::paint(juce::Graphics& g) {
     }
 
     // Activity LED in header — recolored to the theme's success token when available.
-    if (cachedRMS > 0.01f && !isBypassed) {
-        float ledAlpha = juce::jlimit(0.3f, 1.0f, cachedRMS * 2.0f);
+    if (const auto led = detail::activityLedState(cachedRMS, isBypassed); led.shown) {
         auto ledColour = (lf != nullptr) ? lf->getTheme().colors.success : juce::Colours::limegreen;
-        g.setColour(ledColour.withAlpha(ledAlpha));
+        g.setColour(ledColour.withAlpha(led.alpha));
         g.fillEllipse(6.0f, 8.0f, 8.0f, 8.0f);
     }
 
@@ -179,7 +187,7 @@ void ModuleComponent::paint(juce::Graphics& g) {
         auto p = getMidiPortCenter(true);
         g.fillEllipse(p.x - 5, p.y - 5, 10, 10);
         g.setColour(labelColour);
-        g.drawText("Midi Out", p.x - 65, p.y - 5, 60, 10, juce::Justification::right, false);
+        g.drawText("Midi Out", midiOutLabelBounds(p), juce::Justification::right, false);
     }
     // MIDI Input (Top Left if accepts midi components)
     if (module->acceptsMidi()) {
@@ -201,20 +209,16 @@ void ModuleComponent::paint(juce::Graphics& g) {
         g.setColour(jackAccentColour);
         g.fillEllipse(p.x - 5, p.y - 5, 10, 10);
 
-        juce::String label = "In " + juce::String(i);
-        if (auto* mb = dynamic_cast<ModuleBase*>(module))
-            label = mb->getInputPortLabel(i);
-        else if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(module)) {
-            // Audio Output's Left is labelled "L / Mono" -- it is the jack that normals,
-            // borrowing Left onto Right at render time for as long as Right stays unpatched (see
-            // ModuleComponent::getTooltip() for the jack-hover explanation). Audio Input has no
-            // normalling of its own, so its own Left/Right keep the plain labels.
-            const bool isNormallingLeft = i == 0 && isAudioOutputIONode(module);
-            label = isNormallingLeft ? "L / Mono" : (i == 0) ? "Left" : (i == 1) ? "Right" : "In " + juce::String(i);
-        }
-
-        g.setColour(labelColour.withMultipliedAlpha(dg != nullptr ? dg->labelAlpha(i, true) : 1.0f));
-        g.drawText(label, p.x + 10, p.y - 10, 60, 20, juce::Justification::left, false);
+        // Audio Output's Right reads "Right (follows L)", dimmed, while one cable on Left plays on both sides.
+        const bool followsLeft =
+            i == 1 && isAudioOutputIONode(module) && owner.getAudioEngine().isOutputRightNormalledFromLeft();
+        const auto label = inputJackLabel(module, i, followsLeft);
+        g.setColour(labelColour.withMultipliedAlpha((dg != nullptr ? dg->labelAlpha(i, true) : 1.0f) *
+                                                    (followsLeft ? 0.6f : 1.0f)));
+        auto labelBounds = synth::ui::jackLabelBounds(p, true);
+        if (followsLeft)
+            labelBounds.setRight(juce::jmax(labelBounds.getRight(), getWidth() - 16));
+        g.drawText(label, labelBounds, juce::Justification::left, false);
         drawnJacks.push_back({i, p.toFloat(), label});
     }
     if (dg != nullptr)
@@ -246,7 +250,7 @@ void ModuleComponent::paint(juce::Graphics& g) {
             label = (i == 0) ? "Left" : (i == 1) ? "Right" : "Out " + juce::String(i);
         jackAlpha *= dg != nullptr ? dg->labelAlpha(i, false) : 1.0f;
         g.setColour(labelColour.withMultipliedAlpha(jackAlpha));
-        g.drawText(label, p.x - 70, p.y - 10, 60, 20, juce::Justification::right, false);
+        g.drawText(label, synth::ui::jackLabelBounds(p, false), juce::Justification::right, false);
         drawnJacks.push_back({i, p.toFloat(), label});
     }
     if (dg != nullptr)
@@ -254,7 +258,9 @@ void ModuleComponent::paint(juce::Graphics& g) {
     if (hostedOutputs_ != nullptr)
         hostedOutputs_->paintFoldDot(g, jackAccentColour);
 
-    paintModulationRings(g, mod, jackAccentColour);
+    // The card's picture leaves the rings out (its cache draws them over it); a snapshot skips the cache: drawn here.
+    if (rasterCache == nullptr || !rasterCache->isRenderingPicture())
+        paintModulationRings(g, mod, jackAccentColour);
 
     // MIDI-mapped badges + the armed-control breathing outline, drawn last so they sit on
     // top of every knob/toggle/combo/header button (ModuleComponentMidiLearn.cpp).
@@ -474,11 +480,6 @@ std::optional<ModuleComponent::Port> ModuleComponent::getModTargetPortForPoint(j
         }
     }
 
-    // The Filter's morph map shows its Morph X / Y sliders in place of those knobs: a drop on one lands on it.
-    if (morphCard_ != nullptr)
-        if (const auto channel = morphCard_->channelAt(localPoint))
-            return Port{morphCard_->stripBoundsFor(*channel), *channel, /*isInput*/ true, /*isMidi*/ false};
-
     if (thresholdControl != nullptr && thresholdControl->getSlider() != nullptr &&
         thresholdControl->getBounds().contains(localPoint)) {
         for (const auto& t : targets) {
@@ -543,9 +544,6 @@ float ModuleComponent::knobLandingRadiusOffset() const {
 }
 
 std::optional<juce::Point<float>> ModuleComponent::getModTargetKnobAnchor(int destChannel) const {
-    if (morphCard_ != nullptr)
-        if (const auto anchor = morphCard_->anchorFor(destChannel))
-            return anchor;
     if (dynamic_cast<ModuleBase*>(module) == nullptr)
         return std::nullopt;
     std::vector<ModulationTarget> fresh;
@@ -585,8 +583,6 @@ bool ModuleComponent::setModDropTargetChannel(int channelIndex) {
     if (modDropTargetChannel == channelIndex)
         return false;
     modDropTargetChannel = channelIndex;
-    if (morphCard_ != nullptr)
-        morphCard_->setDropChannel(channelIndex);
     repaint();
     return true;
 }
@@ -636,9 +632,9 @@ juce::Point<int> ModuleComponent::gutterInputJackCentre(const std::vector<int>& 
         const int rows = (drawnCount + columns - 1) / columns;
         const int col = packedIndex / rows;
         const int row = packedIndex % rows;
-        return {10 + col * kPortColumnStride, headerHeight + portOffset + row * yStep + 20};
+        return {synth::ui::kJackInset + col * kPortColumnStride, headerHeight + portOffset + row * yStep + 20};
     }
-    return {10, headerHeight + portOffset + packedIndex * yStep + 20}; // Left side, apply offset
+    return {synth::ui::kJackInset, headerHeight + portOffset + packedIndex * yStep + 20}; // Left side, apply offset
 }
 
 juce::Point<int> ModuleComponent::getPortCenter(int index, bool isInput) {
@@ -701,7 +697,7 @@ juce::Point<int> ModuleComponent::getPortCenter(int index, bool isInput) {
         // ends at the left edge of the More button, which is where the knob will appear, rather than at a gutter row
         // that belongs to a real jack.
         if (const auto* hiddenKnob = moreRowButtonForKnobOnlyJack(clamped))
-            return {10, hiddenKnob->getBounds().getCentreY()};
+            return {synth::ui::kJackInset, hiddenKnob->getBounds().getCentreY()};
 
         // Not knob-bound: its drawn ROW is its rank among the other non-knob-bound jacks, not its
         // raw visible index -- a knob-bound jack ahead of it in the index order takes no row, so
@@ -709,7 +705,8 @@ juce::Point<int> ModuleComponent::getPortCenter(int index, bool isInput) {
         return gutterInputJackCentre(drawnInputJackIndices(), clamped);
     } else {
         // No additional midiOffset for outputs here, as MIDI out is now fixed.
-        return {getWidth() - 10, headerHeight + portOffset + clamped * yStep + 20}; // Right side, apply offset
+        return {synth::ui::jackCentreX(getWidth(), false),
+                headerHeight + portOffset + clamped * yStep + 20}; // Right side, apply offset
     }
 }
 
@@ -794,27 +791,51 @@ juce::String ModuleComponent::getTooltip() {
         return hint.isEmpty() ? ownership.port->name : ownership.port->name + " - " + hint;
     }
     if (module != nullptr && dynamic_cast<OscillatorModule*>(module) != nullptr) {
-        const auto port = getPortForPoint(getMouseXYRelative());
+        const auto port = getPortForPoint(synth::ui::pointerIn(*this));
         if (port.has_value() && port->isInput && !port->isMidi && port->index == OscillatorModule::kJackGate)
             return OscillatorModule::restartJackTooltip();
         return {};
     }
     if (module != nullptr && dynamic_cast<WavetableOscillatorModule*>(module) != nullptr) {
-        const auto port = getPortForPoint(getMouseXYRelative());
+        const auto port = getPortForPoint(synth::ui::pointerIn(*this));
         if (port.has_value() && port->isInput && !port->isMidi && port->index == WavetableOscillatorModule::kJackGate)
             return OscillatorModule::restartJackTooltip();
         return {};
     }
     if (module == nullptr || !isAudioOutputIONode(module))
         return {};
-    const auto port = getPortForPoint(getMouseXYRelative());
+    const auto port = getPortForPoint(synth::ui::pointerIn(*this));
     if (!port.has_value() || !port->isInput || port->isMidi)
         return {};
     if (port->index == 0)
-        return "L / Mono - normals to Right while Right is unpatched";
+        return "L / Mono - one cable here plays on both sides: Right follows Left while Right has no cable";
     if (port->index == 1)
-        return "Borrows Left while unpatched";
+        return "Right - plays what Left plays until a cable lands here";
     return {};
+}
+
+// The header's icon buttons, packed from the right edge with no gaps: delete, bypass, mute (when the module has one),
+// Show Scope (when the card has a scope), Dual I/O (when present). A button the card lacks takes no slot; a hidden Dual
+// I/O keeps its slot. Attenuverter path: all are null, nothing to place.
+static void packHeaderButtons(int cardWidth, std::initializer_list<juce::Component*> buttons,
+                              const juce::Component* chip) {
+    constexpr int kStep = 24;
+    constexpr int kButtonW = 22;
+    constexpr int kButtonH = 20;
+    constexpr int kButtonY = 2;
+    int right = cardWidth - 4;
+    for (juce::Component* button : buttons) {
+        if (button == nullptr)
+            continue;
+        const juce::Rectangle<int> slot(right - kButtonW, kButtonY, kButtonW, kButtonH);
+        if (button == chip) { // the chip is smaller than the slot: centred in it
+            const int side = synth::ui::CardIconToggle::kSize;
+            button->setBounds(slot.withSizeKeepingCentre(side, side));
+        } else {
+            button->setBounds(slot);
+        }
+        right -= kStep;
+    }
 }
 
 void ModuleComponent::resized() {
@@ -828,19 +849,16 @@ void ModuleComponent::resized() {
         return;
     syncPortAccessibility();
 
-    // Header icon buttons: delete (rightmost) → bypass → mute (when the module has one) → Dual I/O (when present).
-    // Attenuverter path: all four are null → no-op.
-    if (deleteButton)
-        deleteButton->setBounds(getWidth() - 26, 2, 22, 20);
+    packHeaderButtons(getWidth(),
+                      {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()},
+                      scopeToggle.get());
 
-    if (bypassButton)
-        bypassButton->setBounds(getWidth() - 50, 2, 22, 20);
-
-    if (muteButton)
-        muteButton->setBounds(getWidth() - 74, 2, 22, 20);
-
-    if (dualIOButton)
-        dualIOButton->setBounds(getWidth() - (muteButton ? 98 : 74), 2, 22, 20);
+    // Edit Layout is drawing the card at another size on its way to the laid-out one: the body stays where its glide
+    // puts it (setLayoutHeld).
+    if (layoutHeld_) {
+        syncModDotButtons();
+        return;
+    }
 
     if (getType(module) == ModuleType::ParametricEQ) {
         layoutParametricEQ();

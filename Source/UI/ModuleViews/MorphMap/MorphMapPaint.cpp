@@ -10,17 +10,13 @@
 
 namespace synth::ui {
 
-namespace {
-constexpr float kDotRadius = 6.0f;
-} // namespace
-
 void MorphMap::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
     morphplot::paintPlot(g, bounds, getPlotArea(), colors);
 
     g.setFont(juce::Font(10.0f));
-    for (int i = 0; i < (int)dots_.size(); ++i) {
+    for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
         const auto colour = getDrawnDotColour(i);
         const float scale = getDotScale(i);
@@ -95,10 +91,6 @@ void MorphMap::paintStrips(juce::Graphics& g) const {
                                : juce::Point<float>(strip.getCentreX(), strip.getY() + strip.getHeight() * value);
         g.setColour(colors.textPrimary);
         g.fillEllipse(thumb.x - 5.0f, thumb.y - 5.0f, 10.0f, 10.0f);
-        if (dropAxis_ == axis) {
-            g.setColour(colors.modWire);
-            g.drawRoundedRectangle(strip.expanded(2.0f), 4.0f, 2.0f);
-        }
         paintStripModulation(g, axis);
     }
 }

@@ -233,10 +233,10 @@ wants keyboard focus is never reached by Tab. Each clip editor's grid owns a `sy
 - **Arrows (FRO1549):** a bar of controls takes Left/Right, a panel of controls takes Up/Down, and Tab stays the walk. Left/Right on a focused header stop step along the same stops as Tab; past either end they return to the grid. A stop that keeps the plain arrows for itself (a slider or knob, the Swing field, the piano roll's velocity box) takes Alt+Left/Right instead, so every stop can be entered and left by arrows (`EditorTabWalk::watch`). Shift, Cmd and Ctrl arrows are not the header's.
 - A hidden, disabled or empty stop is skipped (the drum machine's Show all with a kit and nothing hidden).
 - The walk starts again when the editor opens a clip and when the grid loses focus to anything else.
-- **Drum machine** stops, in screen order: View switch, Play clip, Show all drums, Steps per bar, Swing, Humanise,
+- **Drum machine** stops, in screen order: Clips (back), View switch, Play clip, Show all drums, Steps per bar, Swing, Humanise,
   Ideas. Opening the editor focuses the grid. A key bubbling up from a focused stop never edits the grid's focus cell:
   only Escape (close) and Play clip (Space) still work from there.
-- **Piano roll** stops: the header chips left to right, the velocity Set box, the velocity strip.
+- **Piano roll** stops: Play clip (Shift+Space works from the grid and every stop), then the header chips left to right (on a Drum Kit clip the View switch comes right after Clips; Return on it opens the drum machine and focus stays on that view's switch, as it does the other way round; plain Left/Right walk the header), the velocity Set box, the velocity strip.
 
 Each stop has the accent focus ring, a `setTitle` name and a tooltip naming its shortcut, if any.
 `Tests/UI/Layout/EditorHeaderTabReachTests.cpp` is the guard: for every clip editor the timeline hosts it finds each

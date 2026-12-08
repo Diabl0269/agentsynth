@@ -76,10 +76,11 @@ enum class ModuleType {
     SampleHold,
     EnvelopeFollower,
     Comparator,
-    // Instruments added after the first release. Types are saved by NAME (the module factory), never by
+    // Added after the first release. Types are saved by NAME (the module factory), never by
     // number, so inserting here renumbers nothing that is persisted.
     Pluck,
     Mallet,
+    MultibandCompressor,
     // The device-input tap. A singleton in the patch (GraphEditor::isSingletonIOModule),
     // paired with the "Audio Output" node, which is still a juce::AudioGraphIOProcessor.
     AudioInput,
@@ -119,8 +120,7 @@ enum class ModuleType {
     // count invariant makes awkward. A MIDI port carries no channel shape at all (no Mono/Stereo/
     // Poly-N), just acceptsMidi()/producesMidi(), like ExternalMidi/PolyMidi.
     MacroMidiInlet,
-    // Internal-only: a Macro's MIDI outlet jack. Same reasoning as MacroMidiInlet, mirrored.
-    MacroMidiOutlet,
+    MacroMidiOutlet, // Internal-only: a Macro's MIDI outlet jack. Same reasoning as MacroMidiInlet, mirrored.
     // Internal-only: the end of one mixer channel — gain, balance pan, mute, and a solo flag the
     // engine counts (docs/mixer/mixer.md#node-types). Created by the channel-creation flows, never offered by
     // the library or the replace menu, never authorable by a model (kNonAuthorableModuleTypes).
@@ -595,7 +595,7 @@ public:
     float getOutputLevel() const { return outputLevelParam != nullptr ? outputLevelParam->get() : 1.0f; }
 
     ~ModuleBase() override = default;
-
+    std::uint64_t getInstanceSerial() const noexcept { return instanceSerial_; } // unique per instance, never 0
     const juce::String getName() const override { return moduleName; }
 
     /** The title a card shows when the user set none: getName() (the auto-numbered type name), unless a module whose
@@ -608,9 +608,8 @@ public:
     void setBypassed(bool b) { bypassedParam->setValueNotifyingHost(b ? 1.0f : 0.0f); }
 
     /** Whether this module opted into `addMuteParameter()`; internal-only node types (Track In, Rec Tap, Track Audio,
-     *  Macro In/Out and their MIDI variants) do not. Any caller fanning `setMuted` out over arbitrary modules
-     *  (docs/macros/ports.md#bypass-and-mute's macro-level mute) MUST check this first: `isMuted()`/`setMuted()`
-     *  dereference `mutedParam` unconditionally. */
+     *  Macro In/Out and their MIDI variants) do not. A caller fanning `setMuted` out over arbitrary modules (the macro
+     *  mute, docs/macros/ports.md#bypass-and-mute) MUST check this first: `isMuted()`/`setMuted()` assume it. */
     bool hasMuteParameter() const { return mutedParam != nullptr; }
 
     bool isMuted() const { return outputStage_.mutedForRender(mutedParam->get()); }
@@ -622,21 +621,21 @@ public:
     void prepareToPlay(double sampleRate, int samplesPerBlock) override = 0;
     void releaseResources() override {}
     /** Final: every render goes through here so the stereo down-mix (applyInputDownMix) is never forgotten. */
-    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) final {
-        if (auto* inbox = noteInbox_.load(std::memory_order_acquire))
-            inbox->drainInto(midiMessages, buffer.getNumSamples());
-        applyInputDownMix(buffer);
-        latchOutputStageCv(buffer);
-        if (outputStage_.isIdle(bypassedParam->get(), mutedParam != nullptr && mutedParam->get()))
-            processModuleBlock(buffer, midiMessages);
-        else
-            renderThroughOutputStage(buffer, midiMessages);
-    }
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) final;
 
     /** The module's own render. Runs after applyInputDownMix(), so a stereo pair summed into one
         input already reads as its average; the bypass/mute contract (Source/CLAUDE.md) and
         applyLeftRightNormalling() start here, exactly as they did at the top of processBlock. */
     virtual void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) = 0;
+
+    /** Render thread, called by processBlock for a block that needs no output stage work (no bypass, mute or fade). A
+        module that can prove its full render leaves state unchanged and outputs zeros does that work's bookkeeping
+        here and returns true; false (the default) runs processModuleBlock. Rule: Modules/CLAUDE.md. */
+    virtual bool renderSilentBlock(juce::AudioBuffer<float>&) noexcept { return false; }
+    /** Render thread: every sample of `numChannels` channels from `firstChannel` is 0 (a missing one is). */
+    static bool channelsSilent(const juce::AudioBuffer<float>& buffer, int firstChannel, int numChannels) noexcept;
+    /** Render thread: sets the Level target like applyOutputLevelSplit does, true when it will not ramp this block. */
+    bool outputLevelSettled() noexcept;
 
     /** Render thread: while a fade runs, a view fed from the output pushes in afterOutputFade(), not in the render. */
     bool outputFadeRunning() const noexcept { return outputStage_.fadeRunning(); }
@@ -644,7 +643,9 @@ public:
 
     /** Message thread. Where other modules post notes for this one (made on first use); drained before each block. */
     synth::NoteInbox& noteInbox();
-
+    bool hasNoteInbox() const noexcept { return noteInbox_.load(std::memory_order_acquire) != nullptr; }
+    /** A downstream render thread: the next block runs the wet branch or the settled mute, with no fade or Mix/Pan. */
+    bool rendersWetOnly() const noexcept;
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override { return nullptr; } // To be implemented later
 
@@ -963,8 +964,9 @@ private:
 
     synth::ModuleOutputStage outputStage_;
     juce::String moduleName;
-    // 64 bytes including the NUL — matches TimelineSnapshot::kMaxStringBytes, so the strcmp
-    // against a snapshot's bindingUuid compares two identically-truncated copies. A uuid is 36.
+    inline static std::atomic<std::uint64_t> serialCounter_{1};
+    const std::uint64_t instanceSerial_ = serialCounter_++;
+    // 64 bytes incl. NUL = TimelineSnapshot::kMaxStringBytes, so strcmp vs a bindingUuid compares equal truncations.
     char nodeUuid_[64] = {};
     std::atomic<bool> nodeUuidSet_{false};
     std::atomic<bool> sidechainConnected_{false};

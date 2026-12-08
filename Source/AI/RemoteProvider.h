@@ -16,6 +16,10 @@ namespace synth {
 bool isUnknownPromptVersionMessage(const juce::String& message);
 /** The highest version that error lists, or nullopt when it is not that error or lists none. */
 std::optional<int> parseHighestKnownPromptVersion(const juce::String& message);
+/** True when an error response body rejects the request's prompt version, in either of the service's two forms. */
+bool isPromptVersionSkew(const juce::String& body);
+/** The highest version such a body names, or nullopt when it names none. */
+std::optional<int> highestServedPromptVersion(const juce::String& body);
 /** `jsonBody` with its top-level "promptVersion" set to `version`. */
 juce::String withPromptVersion(const juce::String& jsonBody, int version);
 /** The plain-words error shown instead of the server's raw text. */
@@ -141,10 +145,18 @@ public:
     /** Stores the token; sent as `Authorization: Bearer <token>` to the official server only. */
     void setAuthToken(const juce::String& token) override;
 
+    /** A 401 on an authenticated request to the official server asks `refresher` once for a new token and retries the
+        request once with it; a retry that is refused again, or a refresh that returns nothing, ends in the Auth error
+        saying the session ended. */
+    void setAuthRefresher(AuthRefresher refresher) override;
+
     /** Stores the id; when non-empty, every request carries `x-conversation-id: <id>`. See
         AIProvider::setConversationId()'s doc comment — AIIntegrationService is what decides when
         to call this, this class just sends whatever it's given (or nothing at all). */
     void setConversationId(const juce::String& id) override;
+
+    /** The next sendPrompt() (patch.generate) carries these lines as `tasteProfile`; empty adds no field. */
+    void setTasteProfile(const juce::StringArray& lines) override { pendingTasteProfile = lines; }
 
     void setTestMode(bool testMode) { isTestMode = testMode; }
 
@@ -158,8 +170,11 @@ private:
     // Default mirrors kDefaultRequestTimeoutMs in RemoteProvider.cpp; kept as a plain literal
     // here so the header doesn't need to see the .cpp's anonymous-namespace constant.
     int requestTimeoutMs = 240000;
-    juce::String authToken;
+    juce::String authToken;      // guarded by authLock (set on the message thread, read and refreshed on the worker)
+    AuthRefresher authRefresher; // guarded by authLock
+    mutable juce::CriticalSection authLock;
     juce::String conversationId;
+    juce::StringArray pendingTasteProfile; // message thread only; moved into the Request by sendPrompt()
     // A stable per-install identifier (Source/Auth/DeviceIdStore.h), sent as the X-Device-Id
     // header on every capability request whether or not authToken is set — used for an anonymous
     // free-trial tier when there's no bearer token, and as anti-abuse signal once there is one.
@@ -167,6 +182,11 @@ private:
     // omitted) for the test constructor, mirroring authToken's default-empty/opt-in shape.
     juce::String deviceId;
     HttpPerformer performHttp;
+
+    /** On a 401 for an authenticated request to the official server: asks authRefresher for a new token and swaps it
+        into `headers`. True when `headers` now carries a different token and the request should be sent once more. */
+    bool refreshAuthorization(juce::StringPairArray& headers);
+    juce::String currentAuthToken() const;
     StreamPerformer performStream;
     bool isTestMode = false;
 
@@ -208,6 +228,8 @@ private:
         // comment for why a string crosses the thread boundary rather than a juce::var.
         juce::String capability;
         juce::String capabilityBodyJson;
+        // patch.generate only: the Knowledge lines of this one request (empty = no `tasteProfile` field).
+        juce::StringArray tasteProfile;
 
         // A service route outside /v1/capability/ ("/v1/song/plan"), with its final body in capabilityBodyJson. When
         // `onLine` is set the response is streamed: each line goes to it and the callback fires once at the end.

@@ -34,19 +34,68 @@ void ShapeListEditor::restorePen() {
     updatePenButton();
 }
 
-/** The button shows the pen, its title and tooltip say so, and the choice goes to the settings. */
+/** The cycle width the count gesture last left (Option+drag up/down, `[` and `]`): used by the next stroke and saved,
+ *  so a stroke made tomorrow packs the same number of cycles. */
+void ShapeListEditor::restoreCycleWidth() {
+    auto& gesture = curve_.getDrawGesture();
+    const auto kind = adapter_->getPreferenceKind();
+    const double saved =
+        shapewindowprefs::loadText(adapter_->getApplicationProperties(), shapewindowprefs::cycleWidthKey(kind))
+            .getDoubleValue();
+    if (saved > 0.0 && saved <= 1.0)
+        gesture.setCycleWidth(saved);
+    gesture.onCycleWidthChanged = [this, kind](double width) {
+        shapewindowprefs::saveText(adapter_->getApplicationProperties(), shapewindowprefs::cycleWidthKey(kind),
+                                   juce::String(width, 6));
+    };
+    gesture.onNote = [this](const juce::String& note) { showStatus(note, false); };
+}
+
+/** The button shows the pen, its title and tooltip say so. With no pen on the tooltip lists each tool with its key
+    (the app's tooltip cap leaves no room for a sentence beside seven of them). */
 void ShapeListEditor::updatePenButton() {
     drawButton_.setPen(pen_, lastPen_);
     const juce::String name = drawShapeName(lastPen_);
     drawButton_.setTitle(pen_.has_value() ? "Draw, " + name + " pen on" : "Draw");
+    const auto withKey = [this](ShapeTool tool) {
+        const juce::String toolName = tool ? drawShapeName(*tool) : "Select";
+        return (toolName + " " + toolKeys_.hint(tool)).trimEnd();
+    };
+    juce::StringArray tools{withKey(std::nullopt)};
+    for (const auto shape : kAllDrawShapes)
+        tools.add(withKey(shape));
+    const auto selectKey = toolKeys_.hint(std::nullopt);
+    const auto again = selectKey.isEmpty() ? juce::String("Press again") : "Press again or " + selectKey;
     setButtonTooltip(
         drawButton_,
         pen_.has_value()
             ? "The " + name +
-                  " pen is on. Drag on the curve to draw that stretch (Shift: no grid snap, Esc: cancel); with the "
-                  "curve focused, Enter applies it to the selected stretch. Press again to leave draw mode"
-            : "Pick a pen (Free, Line, Sine, Triangle, Saw or Square), then drag on the curve to draw that "
-              "stretch of it");
+                  " pen is on. Drag on the curve to draw that stretch (Shift: no grid snap, Esc: cancel; Option+drag "
+                  "up or down, or [ and ], sets the cycles); with the curve focused, Enter applies it to the selected "
+                  "stretch. " +
+                  again + " to leave draw mode; right-click for the tools"
+            : "Pick a tool: " + tools.joinIntoString(", "));
+}
+
+void ShapeListEditor::setToolKeysAnchor(juce::Component* anchor) {
+    toolKeys_.setAnchor(anchor);
+    updatePenButton();
+}
+
+void ShapeListEditor::setToolShortcutsForTest(const ShortcutManager* shortcuts) {
+    toolKeys_.setShortcutsForTest(shortcuts);
+    updatePenButton();
+}
+
+/** A tool key. A focused text field keeps its digits, and a stroke in flight keeps its pen. */
+bool ShapeListEditor::pickToolFromKey(const juce::KeyPress& key) {
+    const auto tool = toolKeys_.toolFor(key);
+    if (!tool.has_value() ||
+        dynamic_cast<juce::TextInputTarget*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+        return false;
+    if (!curve_.isDrawing())
+        setPen(*tool);
+    return true;
 }
 
 void ShapeListEditor::setPen(std::optional<DrawShape> pen) {
@@ -59,7 +108,7 @@ void ShapeListEditor::setPen(std::optional<DrawShape> pen) {
     shapewindowprefs::saveText(adapter_->getApplicationProperties(),
                                shapewindowprefs::penKey(adapter_->getPreferenceKind()),
                                pen_.has_value() ? name : "off:" + name);
-    juce::AccessibilityHandler::postAnnouncement(pen_.has_value() ? name + " pen on" : "Draw mode off",
+    juce::AccessibilityHandler::postAnnouncement(pen_.has_value() ? name + " pen on" : "Select tool, draw mode off",
                                                  juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
@@ -67,8 +116,9 @@ void ShapeListEditor::applyDrawShape(DrawShape shape) {
     if (shape == DrawShape::Free || shapes_.empty())
         return;
     const auto range = adapter_->getDrawRange();
-    ShapeDrawResult result =
-        drawOnCurve(shapes_[(size_t)selected_].curve, wholeCurveStroke(shape, shapes_[(size_t)selected_].curve, range));
+    auto stroke = wholeCurveStroke(shape, shapes_[(size_t)selected_].curve, range);
+    stroke.peaks = curve_.drawPeaks().x; // a pitch grid: one peak per line, as the mouse draws it
+    ShapeDrawResult result = drawOnCurve(shapes_[(size_t)selected_].curve, stroke);
     if (!result.changed) {
         if (result.refusal.isNotEmpty())
             showStatus(result.refusal);
@@ -95,7 +145,9 @@ bool ShapeListEditor::applyPenToSelection() {
             std::swap(x0, x1);
     }
     const auto& current = shapes_[(size_t)selected_].curve;
-    const auto result = drawOnCurve(current, spanStroke(*pen_, current, adapter_->getDrawRange(), x0, x1));
+    auto stroke = spanStroke(*pen_, current, adapter_->getDrawRange(), x0, x1);
+    stroke.peaks = curve_.drawPeaks().x; // a pitch grid: one peak per line, as the mouse draws it
+    const auto result = drawOnCurve(current, stroke);
     if (!result.changed) {
         showStatus(result.refusal.isNotEmpty() ? result.refusal : "Nothing to draw between those points");
         return true;
@@ -104,21 +156,52 @@ bool ShapeListEditor::applyPenToSelection() {
     return true;
 }
 
-/** The lane Draw tool's own flyout, so the six shapes, their icons and their order are the lane's. A pick chooses the
-    pen. Headless tests take the content through the lane's hook instead of a call-out. */
-void ShapeListEditor::openDrawFlyout() {
+/** The lane Draw tool's own flyout, so the six shapes, their icons and their order are the lane's, with a Select row
+    above them. A pick chooses the tool. Headless tests take the content through the lane's hook instead of a
+    call-out. */
+std::unique_ptr<DrawShapeFlyout> ShapeListEditor::makeDrawFlyout() {
     juce::Component::SafePointer<ShapeListEditor> safe(this);
     auto flyout = std::make_unique<DrawShapeFlyout>(
-        lastPen_, [](DrawShape) { return juce::String(); },
+        lastPen_, [this](DrawShape shape) { return toolKeys_.hint(shape); },
         [safe](DrawShape shape) {
             if (safe != nullptr)
                 safe->setPen(shape);
         });
+    flyout->setSelectRow(
+        {toolKeys_.hint(std::nullopt), !pen_.has_value(),
+         [safe] {
+             if (safe != nullptr)
+                 safe->setPen(std::nullopt);
+         },
+         [safe](const juce::KeyPress& key) { return safe != nullptr && safe->toolKeys_.isKeyFor(std::nullopt, key); }});
+    flyout->setShapeForKey([safe](const juce::KeyPress& key) -> std::optional<DrawShape> {
+        if (safe != nullptr)
+            if (const auto tool = safe->toolKeys_.toolFor(key))
+                return *tool;
+        return std::nullopt;
+    });
+    return flyout;
+}
+
+// Opening while it is open closes it (the slot). The press that opened a hold is still down until its release, which
+// must not dismiss the list.
+void ShapeListEditor::openDrawFlyout() {
+    juce::Component::SafePointer<ShapeListEditor> safe(this);
+    const auto make = [this] {
+        auto flyout = makeDrawFlyout();
+        drawFlyout_ = flyout.get();
+        return flyout;
+    };
     if (auto& hook = test_hooks::drawShapeFlyoutHookForTest()) {
-        hook(std::move(flyout));
+        hook(make());
         return;
     }
-    launchPopover(std::move(flyout), drawButton_.getScreenBounds(), nullptr, {.trigger = &drawButton_});
+    if (drawFlyoutSlot_ == nullptr)
+        drawFlyoutSlot_ = std::make_unique<PopoverSlot>();
+    drawFlyoutSlot_->open(make, drawButton_.getScreenBounds(), nullptr,
+                          {.trigger = &drawButton_, .holdGestureDown = [safe] {
+                               return safe != nullptr && safe->drawButton_.isHoldGestureDown();
+                           }});
 }
 
 } // namespace synth::ui

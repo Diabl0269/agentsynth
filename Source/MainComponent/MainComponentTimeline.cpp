@@ -3,6 +3,7 @@
 // Audio node creation, asset relinking, and parameter automation lane creation.
 // MainComponent is declared in MainComponent.h; the rest of its implementation lives in the
 // sibling MainComponent*.cpp units next to this one.
+#include "AI/KnowledgeStore.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
@@ -11,6 +12,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/TimelineAudioSourceModule.h"
@@ -307,6 +309,8 @@ void MainComponent::newPatch() {
     pendingTransport_.songKey.reset();
     // ...and starts with Master pinned right and nothing hidden; the reconcile below rebuilds the mixer.
     bottomDock.getMixerPanel().getViewDoc() = synth::MixerViewDoc::forNewProject();
+    aiChatComponent.getKnowledgeStore().loadProjectDoc(
+        {}); // a new song has no notes of its own and Knowledge is on for it
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory();
     markDocumentClean();
@@ -318,7 +322,11 @@ void MainComponent::newPatch() {
     hideWelcomeScreen();
 }
 
-void MainComponent::startFreshUndoHistory() { undoManager.clearUndoHistory(); }
+// Every New and Open runs this once the document is in, so it is also where the curve glyphs forget the old one.
+void MainComponent::startFreshUndoHistory() {
+    undoManager.clearUndoHistory();
+    synth::ui::glyph_morph::forgetDocument();
+}
 
 // The graph node carrying this uuid, or nullptr.
 juce::AudioProcessorGraph::Node* MainComponent::findNodeByUuid(const juce::String& uuid) const {

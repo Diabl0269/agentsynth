@@ -82,7 +82,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
 - **Grid.**
   - Four pads a row, pad 1 top left. Pads are 44 px tall up to 16 pads, 38 px above.
   - Each pad shows a colour dot (`drumLaneForPitch`, the drum machine's lane colours) and a kind mark in the accent: a
-    wave for a file, a box for an instrument.
+    wave for a file, piano keys for an instrument (both 12 px wide, at the same place).
   - The pad's name sits under them, cut with an ellipsis.
   - The picked pad has an accent ring that slides 120 ms to a new pick.
 - **Mouse and keys.**
@@ -121,7 +121,8 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - Switching pads never fades the panel. The name, note and Sound row change at once, and each of the four knobs
     glides its drawn value (the arc and the value box) from the old pad's value to the new pad's over 160 ms
     `easeOutCubic`; the parameter itself is final at once. A second pick or an undo mid-glide goes on from the value
-    drawn, and a drag or key press on a knob takes it where it is. Level, Tune and Decay slide sideways when the new
+    drawn. No in-between or old value is ever written to a parameter: a press, wheel turn or value key on a knob
+    mid-glide first lands it on the parameter's value, so the gesture works from the real value. Level, Tune and Decay slide sideways when the new
     pad's kind changes the column widths (a file pad has a fourth column); Start, Plays pitch and Open fade in and out
     in place (160 ms in, 110 ms out). The picked pad's mod ring fades in as the old pad's fades out and follows the
     glide. Under Reduce Motion the values land at once and the knobs fade in over 80 ms from a floor of 20%; with
@@ -170,7 +171,7 @@ renders as before. The AI never sees pad cables: they are not in its schema, cat
 While its pad is picked, a pad cable ends on the knob with a mod dot beside it, a real control like any knob's dot: a
 press-drag on it changes that cable's amount as one undo step, a plain click opens its panel, Tab reaches it after its
 knob. The knobs have no fixed parameter, so their gestures read the pad they show now from the card's MIDI Learn
-registry. A cable whose pad is not picked has no knob to land on: it ends on the left edge of that pad's tile in the pad grid
+registry. A cable whose pad is not picked has no knob to land on: it ends on the right edge of that pad's tile in the pad grid, level with its middle
 (a pad hidden from the card: at the card's left edge level with the top of the pad panel), with a landing dot that picks
 the cable up, each parked cable at its own place ([cables](../layout/cables.md#knob-landing)), and picking a pad
 glides the ends between the knob and that place, starting when the panel's knobs move to the new pad (a plain move
@@ -197,6 +198,23 @@ has a tick.
 Each choice is one undo step. Choosing a built-in drum on a file pad replaces the file without asking; Undo brings it
 back.
 
+### Pad marks and sound text
+
+The mark at a pad tile's top right (a wave for an audio-file pad, piano keys for an instrument pad; a built-in or kit pad has
+none) and the Sound row's text animate when the bound pad's kind or sound changes, by menu, Return on the Sound row,
+drop, Undo or Redo (the same edit, so the keyboard animates like the mouse).
+
+- **Motion.** A mark that appears fades in over 160 ms; one that goes fades out over 110 ms; changing between two marks
+  cross-fades (the old one is gone at 110 ms, the new one is full at 160 ms). The Sound row's text cross-fades on the
+  same clock (`markfade::alphaAt`, `Source/UI/Layout/MarkFade.h`). Reduce Motion is an 80 ms fade; Animations Off, off
+  screen and the first layout paint the final state at once.
+- **Per pad.** `DrumPadGrid` keeps one opacity per pad and mark (`markAlpha`). A change during a fade starts from the
+  opacity the mark has now, a refresh that changes no mark leaves the fade alone, and every fade ends fully drawn.
+- **Not a change.** Picking another pad changes the Sound row's text at once; only an edit of the bound pad fades it.
+- **Test mode.** The grid reports `markFading`, `pickedMarkPercent` and `pickedWavePercent`; the pad panel reports
+  `soundTextFading` and `soundTextPercent` (and `moving` covers the text fade). Scenario:
+  `Tools/ui-verify/scenarios/drum-kit-pad-mark-motion.yaml`.
+
 ### Instrument pads
 
 An instrument pad sends a note to its module instead of playing a sound of its own. Choosing "Note only" was
@@ -222,6 +240,9 @@ deliberate: the graph does not change, and the module plays wherever its cables 
   Tune (the mono Oscillator is a free-running source, so the note sets its pitch; behind a VCA and ADSR it needs the fan above), Pluck, Mallet, and a Sampler that has
   a sample loaded. Poly MIDI turns the note into pitch and gate voltages for other modules and has no audio of its own.
   `DrumKitInstrumentPadsRender` renders every listed module this way, so a module added to the menu is checked at once.
+- **Words.** An instrument pad's tooltip reads "Plays <module> on your canvas, no cable needed: ..." and its spoken
+  name "<pad> pad, instrument, plays <module> on your canvas, 3 of 8"; once the module is gone both say it was removed
+  and the pad is silent.
 - **Open** selects the module's card and centres the canvas on it (or on its collapsed macro).
 - Bypass, stop and all-notes-off release every held instrument note.
 

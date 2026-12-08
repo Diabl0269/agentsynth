@@ -9,13 +9,27 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 
 namespace {
-constexpr int kParkedInset = 2;      // the end sits this far inside the button's left edge, so it reads as touching it
-constexpr float kParkedEndX = 10.0f; // the fallback spot's x: where a gutter jack would be
+constexpr float kParkedDotGap = 1.0f;  // clear space between the dot and the button's border
+constexpr float kParkedEndX = 10.0f;   // the fallback spot's x: where a gutter jack would be
 constexpr float kParkedEndStep = 6.0f; // between two parked ends on one button, so their cables never meet
 constexpr int kFallbackSlot = 0;       // the slot of every end that has no button of its own
+
+static_assert(synth::ui::kParkedDotDiameter == ModuleComponent::kKnobLandingDotDiameter);
+
+// How far the dot's centre sits in from a button's or tile's outer edge: the margin to the dot's near edge, then the
+// dot's radius.
+float parkedInsetFor() { return synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter * 0.5f; }
+
+// How far the dot's centre stays above the bottom edge: the dot's radius, the border drawn there (a tab button and a
+// pad tile both stroke the theme's hairline) and a gap, so the whole dot lies clear of the border.
+float parkedBottomInsetFor(const juce::Component& card) {
+    const float border = juce::jmax(1.0f, synth::theme::themeOf(card).metrics.borderWidth);
+    return ModuleComponent::kKnobLandingDotDiameter * 0.5f + border + kParkedDotGap;
+}
 
 bool visibleUpTo(const juce::Component& card, const juce::Component& control) {
     const juce::Component* c = &control;
@@ -97,9 +111,12 @@ std::optional<juce::Point<float>> ModuleComponent::parkedCableEnd(int destChanne
                                       juce::jmin(y + step, juce::jmax(y, (float)getHeight() - kParkedEndStep))};
         }
         const auto& b = place->first;
+        // A pad tile's dot sits on its right edge, a tab button's on its left; both on the middle line.
         const float centre = (float)b.getCentreY();
-        const float lowest = juce::jmax(centre, (float)b.getBottom() - (float)kParkedInset);
-        return juce::Point<float>{(float)(b.getX() + kParkedInset), juce::jmin(centre + step, lowest)};
+        const float lowest = juce::jmax(centre, (float)b.getBottom() - parkedBottomInsetFor(*this));
+        const float x = DrumKitModule::isPadParamId(target.paramId) ? (float)b.getRight() - parkedInsetFor()
+                                                                    : (float)b.getX() + parkedInsetFor();
+        return juce::Point<float>{x, juce::jmin(centre + step, lowest)};
     }
     return std::nullopt;
 }

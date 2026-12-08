@@ -7,6 +7,8 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationHandleDensity.h"
@@ -14,7 +16,6 @@
 #include "UI/Timeline/AutomationLanes/AutomationToolMapping.h"
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
-#include "UI/Timeline/AutomationLanes/PointSelection/LaneHoldBlend.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
@@ -30,14 +31,12 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
     : viewState_(viewState) {
     curveColourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("automationLaneEditor");
-    holdBlend_ = std::make_unique<LaneHoldBlend>(*this);
     setInterceptsMouseClicks(true, false);
     setWantsKeyboardFocus(true);
     setTitle("Automation curve");
-    setTooltip("Automation curve: drag a point to move it, double-click to add one; Shift-click or drag a box to "
-               "select several, Cmd+A selects all, Delete removes the selection. Keys: Left/Right pick a point, "
-               "Shift+Left/Right select several, Up/Down change the value, Alt+arrows move the selection "
-               "(Ctrl+Shift+arrows: finely), Ctrl+T inserts a point after the current one");
+    // A short tip; the keys and mouse gestures are in the accessible description (describePoints).
+    setTooltip("Automation: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
+               ": finely)");
     toolCursors_ = std::make_unique<LaneToolCursors>();
     selection_.onChange = [this] { selectionChanged(); };
     keyHold_.speedFactor = [this](KeyAxis axis) { return keyDragSpeedFactor(axis); };
@@ -51,20 +50,30 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
     refreshDescription();
     // `cursor` is what the pointer shows here now ("arrow", "grab" or "tool"), `selectedPoints` the Select tool's
-    // count, `holding` whether a key hold is moving the selection and `dragging` whether any drag is under way and
-    // `laneRange` whether the Range tool's selection sits here; `selectedInView` how many selected points the view
-    // shows and `holdSegments` how many segments are Hold; `dotsOutsideView` how many dots are drawn outside the
-    // lane; `firstBend` how the first segment bends (`up`, `down`, `straight` or `step`) and `bendHold` whether a
-    // segment bend drag is showing a Hold now, and `bendShape` what it draws (`curve`, `flattening` on the way to the
-    // step, `hold`, or `none` outside a bend drag).
+    // count, `cursorBeat` the keyboard cursor's beat (or `none`), `holding` whether a key hold is moving the selection
+    // and `dragging` whether any drag is under way, `valueFieldOpen` whether the typed-value box is open, `drawChip`
+    // the Draw box's live chip text (empty outside a stroke) and `laneRange` whether the Range tool's selection sits
+    // here; `selectedInView` how many selected points the view shows, `holdSegments` and `jumpSegments` how many
+    // segments are Hold and Jump; `dotsOutsideView` how many dots are drawn outside the lane; `firstBend` how the first
+    // segment bends (`up`, `down`, `straight`, `step` (Hold) or `jump`) and `firstSegmentRows` its start and end rows;
+    // `bendHold` and `bendJump` whether a segment bend drag is showing a Hold or a Jump now, `bendShape` what it draws
+    // (`curve`, `hold`, `jump`, or `none` outside a bend drag) and `bendBubble` the bubble's text (empty when hidden);
+    // `dots` each point's x,y in the lane; `bendTowardHold` and `bendTowardJump` how far the drawn shape has gone
+    // toward each step (the tension and its negation, the step itself one past the limit), so a scenario can check
+    // every row moves the line.
     testModeProbe_ = makeLaneStateProbe("automationLaneState", [this](juce::DynamicObject& into) {
         into.setProperty("cursor", laneCursorKind(getMouseCursor()));
         into.setProperty("selectedPoints", selection_.size());
+        into.setProperty("cursorBeat", selection_.getCursor().has_value() ? juce::String(*selection_.getCursor(), 4)
+                                                                          : juce::String("none"));
+        into.setProperty("topBeat", topBeat_.has_value() ? juce::String(*topBeat_, 4) : juce::String("none"));
         into.setProperty("points", lanePoints() != nullptr ? (int)lanePoints()->size() : 0);
+        into.setProperty("valueFieldOpen", valueField_.isOpen());
         into.setProperty("holding", keyHold_.active());
         into.setProperty("dragging", dragMode_ != DragMode::None);
+        into.setProperty("drawChip", shapeGesture_.getChipText());
         into.setProperty("laneRange", shapeGesture_.rangeIsOnThisLane() && shapeGesture_.getLaneRange()->hasWidth());
-        int inView = 0, holds = 0;
+        int inView = 0, holds = 0, jumps = 0;
         if (const auto* points = lanePoints()) {
             const double last = viewState_.xToBeat((double)getWidth());
             for (std::size_t i = 0; i < points->size(); ++i) {
@@ -72,22 +81,36 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
                 inView +=
                     selection_.contains(p.beat) && p.beat >= viewState_.firstVisibleBeat && p.beat <= last ? 1 : 0;
                 holds += i + 1 < points->size() && p.curve == static_cast<int>(synth::BreakpointCurve::Hold) ? 1 : 0;
+                jumps += i + 1 < points->size() && p.curve == static_cast<int>(synth::BreakpointCurve::Jump) ? 1 : 0;
             }
         }
-        juce::StringArray beats;
+        juce::StringArray beats, dots;
         if (const auto* points = lanePoints())
-            for (const auto& p : *points)
+            for (const auto& p : *points) {
                 beats.add(juce::String(p.beat, 4));
+                dots.add(juce::String((int)std::lround(viewState_.beatToX(p.beat))) + "," +
+                         juce::String((int)std::lround(valueToY(p.value))));
+            }
         into.setProperty("beats", beats.joinIntoString(" "));
+        into.setProperty("dots", dots.joinIntoString(" "));
         into.setProperty("selectedInView", inView);
         into.setProperty("holdSegments", holds);
+        into.setProperty("jumpSegments", jumps);
         into.setProperty("dotsOutsideView", dotsOutsideView());
         into.setProperty("firstBend", firstSegmentBend());
         into.setProperty("bendHold", dragMode_ == DragMode::TensionScrub && previewHold_);
+        into.setProperty("bendJump", dragMode_ == DragMode::TensionScrub && previewJump_);
         into.setProperty("bendShape", dragMode_ != DragMode::TensionScrub ? "none"
                                       : previewHold_                      ? "hold"
-                                      : holdBlend_->amount() > 0.0f       ? "flattening"
+                                      : previewJump_                      ? "jump"
                                                                           : "curve");
+        into.setProperty("bendBubble", bubble_.isShown() ? bubble_.getText() : juce::String());
+        const double towardHold = previewHold_   ? (double)synth::kMaxLaneTension + 1.0
+                                  : previewJump_ ? -(double)synth::kMaxLaneTension - 1.0
+                                                 : (double)previewTension_;
+        into.setProperty("bendTowardHold", dragMode_ == DragMode::TensionScrub ? towardHold : 0.0);
+        into.setProperty("bendTowardJump", dragMode_ == DragMode::TensionScrub ? -towardHold : 0.0);
+        into.setProperty("firstSegmentRows", firstSegmentRows());
     });
     addChildComponent(*testModeProbe_);
     testModeProbe_->setVisible(true);
@@ -97,6 +120,9 @@ void AutomationLaneEditor::setActiveLane(synth::LaneId id) {
     cancelKeyDrag();
     stopEdgeScroll();
     pointTween_.clear();
+    tensionTween_.clear();
+    shapeTween_.clear();
+    shapeFrom_.clear();
     laneId_ = id;
     dragMode_ = DragMode::None;
     hoveredBeat_.reset();
@@ -107,6 +133,7 @@ void AutomationLaneEditor::setActiveLane(synth::LaneId id) {
     selection_.cancelGesture();
     selection_.clear();
     selection_.setCursor(std::nullopt);
+    topBeat_.reset();
     syncedRevision_ = -1;
     syncToDoc();
     glide_.reset(lanePoints() != nullptr ? *lanePoints() : std::vector<LaneBreakpoint>{});
@@ -245,14 +272,19 @@ std::optional<AutomationLaneEditor::HandleHit> AutomationLaneEditor::hitTestHand
     if (lane == nullptr)
         return std::nullopt;
 
-    for (const auto& bp : lane->points) {
-        const double x = viewState_.beatToX(bp.beat);
-        const double y = valueToY(bp.value);
-        if (std::abs((double)pos.x - x) <= (double)kHandleHitRadiusPx &&
-            std::abs((double)pos.y - y) <= (double)kHandleHitRadiusPx)
-            return HandleHit{bp.beat, bp.value, bp.tension, bp.curve};
-    }
-    return std::nullopt;
+    const auto point = pos.toFloat();
+    const auto screen = handleScreenPositions(*lane);
+    const int hit = pickStacked(
+        handleStackOrder(*lane), point, [&screen](int i) { return screen[(size_t)i]; },
+        [](int) { return kHandleRadiusPx + 0.5f; },
+        [point](int, juce::Point<float> centre) {
+            return std::abs(point.x - centre.x) <= (float)kHandleHitRadiusPx &&
+                   std::abs(point.y - centre.y) <= (float)kHandleHitRadiusPx;
+        });
+    if (hit < 0)
+        return std::nullopt;
+    const auto& bp = lane->points[(size_t)hit];
+    return HandleHit{bp.beat, bp.value, bp.tension, bp.curve};
 }
 
 bool AutomationLaneEditor::onCurve(juce::Point<int> pos) const {
@@ -367,48 +399,25 @@ void AutomationLaneEditor::paintCommittedCurve(juce::Graphics& g, const synth::A
     // yet describe a committed breakpoint run.
     const bool previewing = dragMode_ == DragMode::MoveHandle || dragMode_ == DragMode::TensionScrub ||
                             dragMode_ == DragMode::LaneConstant || dragMode_ == DragMode::Stretch;
-    std::vector<LaneBreakpoint> pts = lane.points;
-    if (dragMode_ == DragMode::MoveHandle) {
-        std::vector<double> removeBeats;
-        for (const auto& p : dragPoints_)
-            removeBeats.push_back(p.beat);
-        pts = replacePoints(pts, removeBeats, dragMovedPoints());
-    } else if (dragMode_ == DragMode::Stretch) {
-        pts = replacePoints(pts, stretchRemoveBeats(stretch_.original(), stretch_.result()),
-                            stretchAddPoints(stretch_.result()));
-    } else if (dragMode_ == DragMode::TensionScrub) {
-        applyBendPreview(pts, previewHold_);
-    }
+    const auto pts = shownPoints(lane);
 
     const juce::Colour curveColour = getResolvedCurveColour();
-    if (bendSettling_ && holdBlend_->isRunning() && !previewing) {
-        const BendMorph morph{tensionSegLeftBeat_, holdBlend_->amount()};
-        strokeCurve(g, pts, lane, curveColour, 1.5f, &morph);
-        return;
-    }
     if (glide_.isRunning() && !previewing) {
         if (glide_.isMelting()) {
             paintMeltedCurve(g, pts, lane, curveColour);
             return;
         }
-        // A delete, undo or paste re-forms the curve: the old shape fades out as the new one fades in.
-        strokeCurve(g, glide_.before(), lane, curveColour.withMultipliedAlpha(1.0f - glide_.amount()), 1.5f);
-        strokeCurve(g, pts, lane, curveColour.withMultipliedAlpha(glide_.amount()), 1.5f);
+        paintGlidingCurve(g, pts, lane, curveColour);
         return;
     }
-    if (dragMode_ == DragMode::TensionScrub) {
-        paintBendPreview(g, pts, lane, curveColour.brighter(0.4f));
-        return;
-    }
-    strokeCurve(g, pointTween_.isAnimating() ? tweenedPoints(pts) : pts, lane,
-                previewing ? curveColour.brighter(0.4f) : curveColour, previewing ? 2.0f : 1.5f);
+    g.setColour(previewing ? curveColour.brighter(0.4f) : curveColour);
+    g.strokePath(drawnCurvePath(pts), juce::PathStrokeType(previewing ? 2.0f : 1.5f));
 }
 
 void AutomationLaneEditor::strokeCurve(juce::Graphics& g, const std::vector<LaneBreakpoint>& points,
-                                       const synth::AutomationLane& lane, juce::Colour colour, float thickness,
-                                       const BendMorph* morph) const {
+                                       const synth::AutomationLane& lane, juce::Colour colour, float thickness) const {
     g.setColour(colour);
-    g.strokePath(curvePath(points, lane, morph), juce::PathStrokeType(thickness));
+    g.strokePath(curvePath(points, lane), juce::PathStrokeType(thickness));
 }
 
 void AutomationLaneEditor::paintToolPreview(juce::Graphics& g) {
@@ -453,8 +462,9 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
     }
 
     const auto moved = movedPointsByRestingBeat();
-    const auto drawDot = [&](float x, float y, juce::Colour fill, float presence) {
-        const float r = kHandleRadiusPx * (0.5f + 0.5f * presence);
+    // A dot coming or going grows or shrinks with its fade; under Reduce Motion it only fades.
+    const auto drawDot = [&](float x, float y, juce::Colour fill, float presence, float size) {
+        const float r = kHandleRadiusPx * (0.5f + 0.5f * (glide_.fadesOnly() ? 1.0f : size));
         g.setColour(fill.withMultipliedAlpha(presence));
         g.fillEllipse(x - r, y - r, r * 2.0f, r * 2.0f);
         g.setColour(outline.withMultipliedAlpha(presence));
@@ -464,7 +474,8 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
     // Crowded handles are left out (visibleHandleMask) so a dense run reads as its curve; the one being
     // dragged, scrubbed, erased, hovered or selected is always drawn.
     const auto visible = visibleHandleMask(handleScreenPositions(lane), kHandleRadiusPx * 4.0f);
-    for (std::size_t i = 0; i < lane.points.size(); ++i) {
+    for (const int index : handleStackOrder(lane)) {
+        const auto i = (std::size_t)index;
         const auto& bp = lane.points[i];
         const bool active =
             moved.count(bp.beat) > 0 || (dragMode_ == DragMode::TensionScrub && bp.beat == tensionSegLeftBeat_);
@@ -472,14 +483,18 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
         const bool erased = dragMode_ == DragMode::Eraser && erasedBeats_.count(bp.beat) > 0;
         const bool hovered = hoveredBeat_ == bp.beat;
         const bool selected = selection_.contains(bp.beat);
-        if (!visible[i] && !active && !erased && !hovered && !selected)
+        const bool touched = topBeat_ == bp.beat; // stays drawn, so a crowd never buries it
+        if (!visible[i] && !active && !erased && !hovered && !selected && !touched)
             continue;
         const auto at = drawnPointPosition(bp, moved);
+        const float presence = glide_.presence(bp.beat);
         drawDot(at.x, at.y, erased ? erase : (active || selected ? accent : normal),
-                glide_.presence(bp.beat) * pointTween_.alphaFor(lane_key::tweenKey(bp.beat)));
+                presence * pointTween_.alphaFor(lane_key::tweenKey(bp.beat)), presence);
     }
-    for (const auto& gone : glide_.leaving()) // removed points shrink and fade out where they were
-        drawDot((float)viewState_.beatToX(gone.beat), (float)valueToY(gone.value), normal, glide_.presence(gone.beat));
+    for (const auto& gone : glide_.leaving()) { // removed points shrink and fade out where they were
+        const float presence = glide_.presence(gone.beat);
+        drawDot((float)viewState_.beatToX(gone.beat), (float)valueToY(gone.value), normal, presence, presence);
+    }
 }
 
 std::vector<juce::Point<float>> AutomationLaneEditor::handleScreenPositions(const synth::AutomationLane& lane) const {
@@ -558,6 +573,7 @@ void AutomationLaneEditor::mouseDown(const juce::MouseEvent& e) {
     edgeScroll_->press(e.getPosition());
     syncToDoc();
     dragMode_ = DragMode::None;
+    pendingCollapseBeat_.reset();
     dragPasses_ = e.mods.isAltDown();
     selection_.cancelGesture();
 
@@ -647,6 +663,13 @@ void AutomationLaneEditor::mouseDrag(const juce::MouseEvent& e) {
     switch (dragMode_) {
     case DragMode::MoveHandle:
     case DragMode::Stretch:
+        // A press on one of a group is still a click until the pointer has travelled the drag threshold (a hand
+        // wobbles a pixel or two): no move starts and the release can still pick that point alone.
+        if (pendingCollapseBeat_.has_value()) {
+            if (!e.mouseWasDraggedSinceMouseDown())
+                return;
+            pendingCollapseBeat_.reset();
+        }
         // A dot (or the selection with it) and the stretch box follow the view past either edge.
         lastDragPointer_ = pos;
         dragPasses_ = e.mods.isAltDown();
@@ -698,7 +721,10 @@ void AutomationLaneEditor::mouseUp(const juce::MouseEvent& e) {
 
     switch (dragMode_) {
     case DragMode::MoveHandle:
-        commitPointDrop();
+        if (pendingCollapseBeat_.has_value())
+            collapsePendingToPoint();
+        else
+            commitPointDrop();
         break;
     case DragMode::Stretch:
         commitStretch();
@@ -801,8 +827,14 @@ void AutomationLaneEditor::mouseDoubleClick(const juce::MouseEvent& e) {
         return;
     const auto pos = e.getPosition();
     if (const auto hit = hitTestHandle(pos)) {
-        if (tool_ == Tool::Pointer)
-            openValueField(hit->beat); // a double-click on a point types its value; it never adds one
+        if (tool_ == Tool::Pointer) {
+            // A double-click on a point deletes just that point (as Delete does: one undo step, the next point takes
+            // the selection); it never adds one. Return types its value instead.
+            selection_.setSelection({hit->beat});
+            selection_.setCursor(hit->beat);
+            deleteSelectedPoints();
+            repaint();
+        }
         return;
     }
 
@@ -831,7 +863,7 @@ bool AutomationLaneEditor::keyPressed(const juce::KeyPress& key) {
 
 bool AutomationLaneEditor::handleEditorKey(const juce::KeyPress& key) {
     syncToDoc();
-    if (shapeGesture_.keyPressed(key))
+    if (shapeGesture_.keyPressed(key, editTool_))
         return true;
     if (key == juce::KeyPress::escapeKey) {
         if (keyHold_.active()) {
@@ -841,6 +873,7 @@ bool AutomationLaneEditor::handleEditorKey(const juce::KeyPress& key) {
         if (dragMode_ != DragMode::None || selection_.isBoxActive()) {
             stopEdgeScroll();
             dragMode_ = DragMode::None;
+            pendingCollapseBeat_.reset();
             cancelStretch();
             selection_.cancelGesture();
             pencilSamples_.clear();

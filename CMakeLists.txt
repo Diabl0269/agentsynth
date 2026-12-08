@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(AgentSynth VERSION 0.202.0)
-
 # Sparkle's update bridge (Source/Update/SparkleUpdateManager.mm) is Objective-C++. JUCE's own
 # project() only declares C/CXX, so this must be enabled explicitly before any .mm source is added.
 if(APPLE)
@@ -115,7 +114,7 @@ set(SYNTH_MARKETING_VERSION "${PROJECT_VERSION}" CACHE STRING
 
 # CFBundleVersion (Sparkle's actual update-comparison key) is deliberately NOT
 # SYNTH_MARKETING_VERSION above. SYNTH_BUILD_NUMBER is a separate, always-available counter:
-# GITHUB_RUN_NUMBER, known before the build starts, passed via -DSYNTH_BUILD_NUMBER. Local builds
+# GITHUB_RUN_NUMBER + vars.BUILD_NUMBER_OFFSET, known before the build, via -DSYNTH_BUILD_NUMBER. Local builds
 # default to "0" — never distributed, so Sparkle comparison doesn't matter for them.
 set(SYNTH_BUILD_NUMBER "0" CACHE STRING "CFBundleVersion — monotonic build number, CI sets this to the workflow run number")
 
@@ -460,6 +459,7 @@ add_library(Core STATIC
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditRun.cpp
     Source/AI/OllamaProvider.cpp
     Source/AI/RemoteProvider.cpp
+    Source/AI/RemoteProviderAuth.cpp
     Source/AI/ServerUrlPolicy.h Source/AI/ServerUrlPolicy.cpp
     Source/AI/AIIntegrationService/AIIntegrationService.h
     Source/AI/AIStateMapper/AIStateMapper.cpp
@@ -571,6 +571,7 @@ include(cmake/SoundPackSources.cmake)
 include(cmake/SoundBrowserSources.cmake)
 include(cmake/FilterSources.cmake)
 include(cmake/ParametricEQSources.cmake)
+include(cmake/MultibandCompressorSources.cmake)
 include(cmake/SequencerSources.cmake)
 include(cmake/UndoSources.cmake)
 # Hosting third-party plugins uses JUCE's built-in hosting only — no new dependency pins, and therefore no new
@@ -579,7 +580,6 @@ include(cmake/UndoSources.cmake)
 # dependency this decision avoids. The JUCE_PLUGINHOST_* switches are set PUBLIC on JuceModules
 # (cmake/JuceModules.cmake), which Core links PUBLIC: the module code must be compiled with them, and every consumer
 # (AppUI, Tests, the plugin wrapper) must agree on these values or DefaultHostedPluginBackend's format list differs.
-
 if(UNIX AND NOT APPLE)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
@@ -610,7 +610,7 @@ if(MSVC)
 else()
     target_compile_options(Core PRIVATE -Wall -Wextra)
 endif()
-
+include(cmake/RealtimeChecks.cmake)
 include(cmake/AppBundleMetadata.cmake)
 
 # Create the application target
@@ -668,12 +668,14 @@ target_compile_definitions(Core PUBLIC HAS_FONT_ASSETS=1)
 # Main.cpp stays out: it is the standalone entry point (JUCEApplication + JuceHeader.h), meaningless in a plugin.
 include(cmake/AppUISources.cmake) # APPUI_SOURCES, split out for the 1,000-line file-size cap
 include(cmake/ShapeWindowSources.cmake)
+include(cmake/AiChatInputRowSources.cmake) # the request field's growing input row
 add_library(AppUI STATIC ${APPUI_SOURCES})
 include(cmake/ToastHostSources.cmake)
 include(cmake/MixerRowSources.cmake)
 include(cmake/DrumKitPadsSources.cmake)
 include(cmake/AudioInputRecordingSources.cmake) # Core and AppUI units, so after both exist
 include(cmake/ClipEdgeSizingSources.cmake)       # Core and AppUI units, so after both exist
+include(cmake/StartupGuardSources.cmake)         # window placement + unhandled-exception log, and the app's JUCE_CATCH switch
 include(cmake/TestModeSources.cmake)             # AppUI units and the app target's flag, so after both exist
 include(cmake/StarterSoundPack.cmake)            # POST_BUILD copy on AgentSynth, so before DevSign signs the bundle
 include(cmake/ControlSurfaceSources.cmake)       # Core and AppUI units, so after both exist
@@ -996,4 +998,3 @@ if(ENABLE_AI_HARNESS)
     add_subdirectory(Tools/AIEvalHarness)
     add_subdirectory(Tools/TimelineOpsHarness)
 endif()
-

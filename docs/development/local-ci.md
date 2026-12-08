@@ -60,6 +60,11 @@ Fast checks first, so a lint failure does not wait on a full build.
    `check-ui-caps.test.sh` likewise scans `Source/UI/` for all-caps UI text
    ([rule](accessibility.md#no-all-caps-ui-text)) and for the default theme's accent and text colours
    written as literals outside `Source/UI/Theme/` ([rule](../layout/theming.md#themed-widgets)).
+   `check-wording.test.sh` plants a hard-coded tooltip or choice beside a vocabulary header (`Source/**/*Words.h`) and
+   a retired casual phrase, and scans the real tree: `scripts/check-wording.sh` fails a tooltip or choice written as a
+   string literal in a file that includes a vocabulary header (`// wording-ok: <reason>` opts a line out; the files that
+   still hold one are in `scripts/wording-informal-baseline.txt`, a ratchet that only shrinks) and any phrase listed in
+   `scripts/wording-informal-phrases.txt` inside a literal under `Source/`.
 8. Configure `build-ci-local/` with `-DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON
    -DENABLE_AI_HARNESS=ON` and build with a plain
    `cmake --build` — every target those jobs build (`Core`, `AppUI`, `AgentSynth`,
@@ -130,7 +135,7 @@ trouble. `scripts/tests/trial-merge.test.sh` covers it. `--fast` skips it with t
 ## Deliberately not reproduced
 
 All covered elsewhere: the Ubuntu coverage gate (`bash scripts/coverage.sh`, a separate opt-in —
-see [`testing.md`](testing.md)), the label-gated ASAN and TSAN jobs (`run-asan`, `run-tsan`: opt-in per PR, not something to run on
+see [`testing.md`](testing.md)), the label-gated ASAN, TSAN and RTSAN jobs (`run-asan`, `run-tsan`, `run-rtsan`: opt-in per PR, not something to run on
 every push), and actual cross-platform compilation — this only exercises the toolchain installed on
 the machine it runs on, so Linux and Windows failures still need CI or a VM.
 
@@ -187,6 +192,11 @@ binary. Install or update locally with the same command:
 pip install "clang-format==$(cat .clang-format-version)"
 ```
 
+The pip user install (`~/Library/Python/<ver>/bin`) is often not on `PATH` in agent shells. The gate and the
+pre-commit hook source `scripts/lib/find-clang-format.sh`, which puts the first user bin directory holding the
+pinned version on `PATH` when the one found is missing or a different version; with none found, the install hint
+above is the failure. `scripts/tests/find-clang-format.test.sh` covers it.
+
 **Why pin it.** Different clang-format releases format the same file differently, which produces
 "the hook passes locally but CI fails" drift that has nothing to do with the change under review.
 
@@ -194,7 +204,7 @@ pip install "clang-format==$(cat .clang-format-version)"
 
 A freshly created `git worktree add` checkout starts with no `build-ci-local/` at all, so its first
 configure has nothing in `build-ci-local/_deps` and FetchContent re-downloads JUCE (~600 MB),
-GoogleTest and Sparkle from scratch — even though the main checkout sitting right next to it already
+GoogleTest, Sparkle and Signalsmith from scratch — even though the main checkout sitting right next to it already
 has those exact sources on disk.
 
 **Why this is worth automating.** Measured on the machine that fixed it: **4m 12.7s** for a cold
@@ -213,10 +223,12 @@ cmake, no compiler and no real worktree needed:
 - **Only** reuses when `cmake/DependencyVersions.cmake` is byte-identical between the worktree and
   the main checkout — a pin bump made in the worktree (not yet merged to `main`) must never silently
   build against the main checkout's OLD sources.
-- Passes `-DFETCHCONTENT_SOURCE_DIR_JUCE` / `_GOOGLETEST` / `_SPARKLE` pointing at `<main
-  checkout>/build-ci-local/_deps/{juce,googletest,sparkle}-src` for whichever of those the main
+- Passes `-DFETCHCONTENT_SOURCE_DIR_JUCE` / `_GOOGLETEST` / `_SPARKLE` / `_SIGNALSMITH_STRETCH` /
+  `_SIGNALSMITH_LINEAR` pointing at `<main checkout>/build-ci-local/_deps/<lowercase name>-src` for whichever of those the main
   checkout has already fetched. Partial reuse is fine — a source CMake still fetches on either side
   is fetched normally.
+- A cached `FETCHCONTENT_SOURCE_DIR_*` whose folder is gone (it pointed into a removed checkout) is dropped
+  before the next configure, so the build fetches that source itself instead of failing.
 - JUCE is reused only when every `cmake/patches/*.patch` of the worktree is already applied to the main
   checkout's copy (`git apply --check --reverse`): a reused source dir skips FetchContent's patch step, so an
   unpatched copy would build without the patch ([`juce-patches.md`](juce-patches.md)). The other sources are
@@ -249,7 +261,8 @@ audio device, which a stuck run can wedge for everyone.
   with a distinct message and exit status `75`, never conflated with a red suite.
 - **A red shard runs once more, alone, after the others finish.** A test that only fails on a fully
   loaded machine doesn't cost the whole gate. It is printed as `FLAKY` with the test names either way,
-  and those tests need fixing. CI doesn't retry.
+  and those tests need fixing. CI doesn't retry. The re-run starts with empty settings and TMPDIR
+  folders (the old ones are kept as `*.first`), so what the red attempt saved can't fail it.
 - **A shard that goes silent is killed.** Every test prints when it starts and ends, so a test process
   that printed nothing for `CI_LOCAL_TEST_STALL_SECONDS` (default 600, `0` turns it off) is stuck: a
   shard once sat at 0% CPU for 1.5 h inside `juce::Thread::startThread`. The watchdog (`test_shard_watch`)
@@ -270,8 +283,8 @@ audio device, which a stuck run can wedge for everyone.
   incremental build starts at once, the folder lock still applies), the count is cores / jobs (2 on 16 cores at 8 jobs) and `CI_LOCAL_BUILD_SLOTS` overrides it.
   With none free it prints `waiting for a build slot` once and polls every `CI_LOCAL_BUILD_POLL` seconds (default
   3), giving up after `CI_LOCAL_BUILD_SLOT_TIMEOUT` (default 7200). Both are advisory locks, so a crashed run
-  frees them. `--priority` (or `CI_LOCAL_PRIORITY=1`) lets one build take a single reserved slot beyond `CI_LOCAL_BUILD_SLOTS`, so an urgent run starts at once when every normal slot is busy; at most one priority build holds it at a time, and ordinary builds never use it. Every build appends a line (time, worktree, steps, seconds waited, build seconds, slots in use, `priority` or empty)
-  to `ci-local-build-times.log` in the git common dir, for tuning the slot count. Without `flock` or `lockf` the gate warns and builds with no limit.
+  frees them. `--priority` (or `CI_LOCAL_PRIORITY=1`) lets one build take a single reserved slot beyond `CI_LOCAL_BUILD_SLOTS`, so an urgent run starts at once when every normal slot is busy; at most one priority build holds it at a time, and ordinary builds never use it. Every build appends a line (time, worktree, steps, seconds waited, build seconds while the slot is held, slots in use, `priority` or empty, user+sys CPU seconds of the build and its children)
+  to `ci-local-build-times.log` in the git common dir, for tuning the slot count. A build that holds a slot but writes no `.o`/`.a` file in its build folder for `BUILD_SLOT_STALL_SECS` (default 1800; 0 turns it off) gets a warning and its slot is released so queued gates can start; the build is not killed and keeps running without a slot. Without `flock` or `lockf` the gate warns and builds with no limit.
   Every run, passed or failed, also appends one JSON line to `ci-local-runs.jsonl` in the git common dir (run log for timing history): `at`, `name` (always `ci-local`), `worktree`, `branch`, `sha`, `ok`, `seconds`, `flags` (the arguments) and `steps` (seconds per step, keyed by step name).
 
 Tests must not depend on the order they run in or on another test having run first: shards split the
@@ -286,6 +299,15 @@ only `Tests`, and runs only the suites whose test files include a changed header
 reaching over 40% of the test files, runs the full suite. It skips the guards and the script self-tests
 entirely and prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
 everything, so `--fast` passing is not a promise that CI passes.
+
+`--fast` builds no app bundle and does not rebuild `Tools/AIEvalHarness`, so it ends by warning (never failing)
+when the built app or harness is older than the newest changed source (`scripts/lib/stale-binaries.sh`); rebuild
+with `bash scripts/ci-local.sh --skip-tests` before any in-app check or eval.
+
+Before the long build (full gate and `--fast`), every changed `.cpp` that the build compiles is syntax-checked
+with the build's own flags from `compile_commands.json` (`scripts/lib/compile-changed.py`), so a missing include
+or wrong constructor stops the run in seconds. It is skipped, with a note, when the build folder has never built
+(generated headers may be missing). `scripts/tests/ci-local-early-checks.test.sh` covers both helpers.
 
 ## What a gate skips
 
@@ -348,6 +370,8 @@ the option on while `base_dir` is set. See [ci-pipeline.md](ci-pipeline.md#optim
 ## Build commit
 
 Every macOS build of `AgentSynth` writes the key `BuildCommit` into the bundle's `Contents/Info.plist` as a `POST_BUILD` step (`cmake/BuildCommit.cmake`, `scripts/write-build-commit.sh`, before dev-signing so the signature covers it): the full `git rev-parse HEAD` of the source tree, `-dirty` appended when tracked files differ from HEAD, `unknown` outside git. Read it with `/usr/libexec/PlistBuddy -c "Print :BuildCommit" "<app>/Contents/Info.plist"`.
+
+`scripts/run-latest.sh [build-dir]` is the way to run the newest build by hand: it builds, refuses a bundle whose `BuildCommit` is not `HEAD` (`RUN_LATEST_ALLOW_STALE=1` overrides), warns on a dirty tree, asks a running Agent Synth to quit (never kills it; exits 4 if it stays open), starts the new bundle with `open -n` (a plain `open` on a running bundle only raises the old process) and prints the commit and build time. Test: `scripts/tests/run-latest.test.sh`.
 
 ## Dev-signing
 

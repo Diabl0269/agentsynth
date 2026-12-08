@@ -9,7 +9,33 @@
 #include <memory>
 #include <vector>
 
+namespace synth::ui {
+class CurveEditorComponent;
+}
+
 namespace undo_glide_test {
+
+/** A dot of a curve surface as drawn right now: where, and how opaque (1 = fully drawn). */
+struct DrawnDot {
+    double x = 0.0;
+    double y = 0.0;
+    float alpha = 1.0f;
+};
+
+/** The dots a CurveEditorComponent draws right now (UndoGlideSurfacesLfo.cpp). */
+std::vector<DrawnDot> curveEditorDots(const synth::ui::CurveEditorComponent& curve);
+/** The bend handles a CurveEditorComponent draws right now (UndoGlideSurfacesLfo.cpp). */
+std::vector<DrawnDot> curveEditorHandles(const synth::ui::CurveEditorComponent& curve);
+/** Makes every glide of `curve` run off screen, and steps them all to `elapsedMs` (UndoGlideSurfacesLfo.cpp). */
+void forceCurveGlides(synth::ui::CurveEditorComponent& curve);
+void stepCurveGlides(synth::ui::CurveEditorComponent& curve, double elapsedMs);
+/** The bend handles drawn every `frameMs` (the settled frame before each press first) while an arrow-key nudge
+    flattens a sloping segment and while the next nudge makes it slope again (UndoGlideSurfacesLfo.cpp). */
+struct KeyNudgeFilm {
+    std::vector<std::vector<DrawnDot>> flatten;
+    std::vector<std::vector<DrawnDot>> slope;
+};
+KeyNudgeFilm filmCurveKeyNudges(double frameMs);
 
 class Surface {
 public:
@@ -38,6 +64,13 @@ public:
      * EveryGlideFrameRepaintsEverythingThatChanged fails a KeyedTween surface that returns none. Callers re-read it
      * after move(), undo() and redo(): a step may rebuild it. */
     virtual juce::Component* paintedComponent() { return nullptr; }
+    /** A curve surface's dots as drawn now (empty for a surface that has none). EveryCurveSurfaceKeepsTheOtherDots
+     *  SteadyOnUndoAndRedo checks that a dot which exists before and after an undo or redo is drawn in place at alpha 1
+     *  on every frame (the same dots flickered more than once). */
+    virtual std::vector<DrawnDot> dots() const { return {}; }
+    /** A curve surface's bend handles as drawn now (empty for a surface that has none). EveryCurveSurfaceKeepsItsBend
+     *  HandlesFromPopping checks that no handle appears or vanishes between two frames of an undo or redo. */
+    virtual std::vector<DrawnDot> handles() const { return {}; }
     /** True for a component that runs its own glide and repaints itself whole each frame (the Sequencer grid), so no
      *  KeyedTween reports a dirty area: the frame check then counts the whole component as repainted. */
     virtual bool repaintsWholeComponent() const { return false; }
@@ -61,9 +94,24 @@ const std::vector<Entry>& surfaces();
 std::unique_ptr<Surface> makeTimelineTrackRows();
 std::unique_ptr<Surface> makeAutomationLaneReorder();
 std::unique_ptr<Surface> makeLfoCardPoint();
+/** An automation lane's line when a dot is deleted (Delete) or added (double-click): drawn() is the line's height at
+ *  that dot's x (UndoGlideSurfacesLaneLine.cpp). */
+std::unique_ptr<Surface> makeLaneLineDelete();
+std::unique_ptr<Surface> makeLaneLineAdd();
+/** An automation lane's line when a segment is re-shaped: a bend, a Hold, a dot moved and bent in one step, and a dot
+ *  dragged one grid step and let go; drawn() is the line's height mid-segment (UndoGlideSurfacesLaneBend.cpp). */
+std::unique_ptr<Surface> makeLaneBend();
+std::unique_ptr<Surface> makeLaneHold();
+std::unique_ptr<Surface> makeLaneMoveAndBend();
+std::unique_ptr<Surface> makeLaneDragRelease();
 /** The mod curve box: a dot added by a double-click on empty space, the line easing and the dot growing on undo/redo.
  */
 std::unique_ptr<Surface> makeModCurveAddedDot();
+/** The mod curve box: a middle dot deleted by a double-click on it, and its undo and redo (a dot added back). */
+std::unique_ptr<Surface> makeModCurveDeletedDot();
+/** The mod curve box: a preset applied over another (Exp to S-curve, and S-curve to Linear), as its chip does. */
+std::unique_ptr<Surface> makeModCurvePresetExpToS();
+std::unique_ptr<Surface> makeModCurvePresetSToLinear();
 /** The Parametric EQ curve of the card, of the pop-out EQ window, and of the mixer column's thumbnail. */
 std::unique_ptr<Surface> makeEqCardCurve();
 std::unique_ptr<Surface> makeEqWindowCurve();
@@ -83,6 +131,8 @@ std::unique_ptr<Surface> makeSectionMoveClips();
 std::unique_ptr<Surface> makeSectionStripBlock();
 /** A toggle that changes a card's jack layout: Dual I/O splitting a Channel Strip's Audio jack into Left and Right. */
 std::unique_ptr<Surface> makeDualIOSplit();
+/** A folded macro card's stereo port joining and splitting its Left and Right rows (MacroCardPortGlideTests.cpp). */
+std::unique_ptr<Surface> makeMacroPortSplit();
 
 /** The Controllers tab: a controller cell dragged to another grid place (UndoGlideSurfacesController.cpp). */
 std::unique_ptr<Surface> makeControllerSurfaceCellMove();

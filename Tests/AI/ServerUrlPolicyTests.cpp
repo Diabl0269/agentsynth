@@ -39,10 +39,12 @@ TEST(ServerUrlPolicy, AcceptableServerUrlTable) {
 TEST(ServerUrlPolicy, OnlyTheApiHostIsOfficial) {
     EXPECT_TRUE(isOfficialServer(synth::branding::kApiBaseUrl));
     EXPECT_TRUE(isOfficialServer(juce::String(synth::branding::kApiBaseUrl) + "/"));
-    EXPECT_FALSE(isOfficialServer("https://synth-api-6eft3t2kxq-uc.a.run.app.evil.example"));
+    EXPECT_FALSE(isOfficialServer("https://api.agentsynth.app.evil.example"));
     EXPECT_FALSE(isOfficialServer("https://evil.example"));
+    // The old Cloud Run address is closed behind the Cloudflare edge: it no longer gets the token.
+    EXPECT_FALSE(isOfficialServer("https://synth-api-6eft3t2kxq-uc.a.run.app"));
     EXPECT_FALSE(isOfficialServer("http://localhost:8787"));
-    EXPECT_FALSE(isOfficialServer("http://synth-api-6eft3t2kxq-uc.a.run.app"));
+    EXPECT_FALSE(isOfficialServer("http://api.agentsynth.app"));
     EXPECT_FALSE(isOfficialServer({}));
 }
 
@@ -66,15 +68,15 @@ TEST(ServerUrlPolicy, TrustedVerificationUri) {
     EXPECT_FALSE(isTrustedVerificationUri({}));
 }
 
-// Guard (allow-list of two files): every place that attaches an Authorization header names itself here. RemoteProvider
-// talks to a user-chosen address and so must gate on isOfficialServer; AuthClient is only ever built with the
-// official base URL, which the second half of this test checks for every construction.
+// Guard (allow-list of three files): every place that attaches an Authorization header names itself here.
+// RemoteProvider talks to a user-chosen address and so must gate on isOfficialServer; AuthClient is only ever built
+// with the official base URL, which the second half of this test checks for every construction.
 TEST(CredentialSentToUnverifiedHostGuard, EveryAuthorizationHeaderSiteGatesOnTheOfficialServer) {
     static const std::regex attach(R"re("Authorization"|"Bearer )re");
     static const std::regex authClientBuild(R"re(AuthClient\s*\(([^;]*))re");
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (std::regex_search(text, attach)) {
-            if (file == "Source/AI/RemoteProvider.cpp") {
+            if (file == "Source/AI/RemoteProvider.cpp" || file == "Source/AI/RemoteProviderAuth.cpp") {
                 EXPECT_NE(text.find("isOfficialServer"), std::string::npos)
                     << file << " attaches the token without checking isOfficialServer";
             } else {

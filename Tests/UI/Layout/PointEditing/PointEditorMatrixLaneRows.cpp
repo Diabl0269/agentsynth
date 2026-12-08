@@ -65,10 +65,19 @@ public:
     juce::Point<float> emptySpot() override {
         return {(float)panel.getViewState().beatToX(3.4), (float)editor_->valueToY(50.0)};
     }
-    int editSteps() const override { return undo.getEditSerial(); }
+    int editSteps() const override { return LanesPanel::undo.getEditSerial(); }
+    bool undo() override { return LanesPanel::undo.undo(); }
+    bool redo() override { return LanesPanel::undo.redo(); }
     bool key(int code, int mods) override { return editor_->keyPressed(keyOf(code, mods)); }
     // Cmd+D reaches a lane as the app's edit command, not as a key.
     bool duplicate() override { return editor_->duplicateSelectedPoints(); }
+
+    std::optional<LineHooks> line() override {
+        auto* e = editor_;
+        e->forceGlideAnimateForTest(true);
+        return LineHooks{[e] { return e->getDrawnLineForTest(); },
+                         [e](double ms) { e->getPointGlideForTest().stepForTest(ms); }};
+    }
 
     double heldPosition(int) const override { return editor_->getPreviewBeatForTest(); }
     double heldValue(int) const override { return editor_->getPreviewValueForTest(); }
@@ -86,13 +95,19 @@ public:
     std::optional<juce::Rectangle<int>> rightClick(int point) override {
         auto& hook = synth::ui::test_hooks::laneMenuHookForTest();
         std::optional<juce::Rectangle<int>> area;
-        hook = [&area](const juce::PopupMenu&, const juce::PopupMenu::Options& options) {
+        entries_.clear();
+        hook = [&](const juce::PopupMenu& menu, const juce::PopupMenu::Options& options) {
             area = options.getTargetScreenArea();
+            juce::PopupMenu::MenuItemIterator items(menu);
+            while (items.next())
+                entries_.push_back(items.getItem().text.toStdString());
         };
         rightPress(dot(point));
         hook = nullptr;
         return area;
     }
+
+    std::optional<std::vector<std::string>> rightClickEntries() const override { return entries_; }
 
     std::string dragToEdge() override {
         const double before = panel.getViewState().firstVisibleBeat;
@@ -110,6 +125,7 @@ private:
     const std::vector<synth::ui::LaneBreakpoint>& pts() const { return doc.getLane(lane_)->points; }
 
     synth::LaneId lane_;
+    std::vector<std::string> entries_;
     AutomationLaneEditor* editor_ = nullptr;
 };
 

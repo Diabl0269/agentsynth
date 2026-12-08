@@ -63,7 +63,8 @@ What stays per module: the Filter's dB/Hz curve meaning, presets, defaults and f
 | `shift` | −48..+48 st | 0 | Moves the whole response along frequency: bin f reads the curve at f / 2^(shift/12) |
 | `depth` | 0–2 | 1 | Multiplies every dB value; 0 is flat (0 dB), 2 doubles every boost and cut |
 | `cutoff` | 20–20000 Hz | 440 | Moves the whole drawn response along frequency, on top of Shift: a further `12 × log2(cutoff / 440)` semitones, so 440 Hz (the default) moves nothing and 1760 Hz moves it up two octaves |
-| `resonance` | 0–1 | 0.1 | Adds a resonant bell at the cutoff frequency, after Depth: see [Cutoff and Resonance](#cutoff-and-resonance) |
+| `resonance` | 0–1 | 0.1 | In Peak mode adds a resonant bell at the cutoff frequency, after Depth; in Whole Shape mode sharpens the drawn shape's peaks and fills its dips: see [Cutoff and Resonance](#cutoff-and-resonance) |
+| `resonanceMode` | Peak, Whole Shape | Whole Shape | How Resonance acts (Custom type only), see [Cutoff and Resonance](#cutoff-and-resonance). Added right after Depth; Level, Mute, Mix and Pan stay the last four |
 
 The four Custom parameters are added after Key Track (Level and Mute stay last) and each has a CV jack; Cutoff and
 Resonance keep their old jacks. Drive acts in Custom too: see [Drive](#drive). A patch saved with Custom and a Cutoff other than 440 Hz
@@ -81,21 +82,35 @@ voice, per-note mode included. They are not Key Track targets.
 - **Cutoff** adds `12 × log2(cutoff / 440)` semitones to Shift (and Key Track). The designer applies it, so
   `CustomFilterKernelDesigner::design(grid, shift, depth, resonance, cutoffHz, out)` is the whole recipe.
 - **Resonance** adds, after Depth, a resonant peak at the cutoff frequency itself (the bell is not moved by the
-  shift Cutoff causes). Its height is `customfilter::resonancePeakDb`: about 20 dB per unit of Resonance up to 0.5,
-  then steeper (1.7 dB at 0.1, 4.4 at 0.25, 10 at 0.5, 17.8 at 0.75, 24.9 at 0.9), held to 32 dB at 1. Its shape is
-  a narrow needle on a broad hill, like the measured filter: the hill (about 3 to 4 dB, flat out to an octave from the
-  cutoff and gone by three) lifts the response 3.3, 3.8 and 4.4 dB one octave out and about 0.9 dB two octaves out at
-  0.25, 0.5 and 0.75; the needle is the gain a resonant two-pole low-pass has over one of Q 1, sharpened and scaled
-  so the total at the cutoff is exactly the peak height. It is symmetric in octaves and its -3 dB width is 0.49
-  octave at 0.5, 0.20 at 0.75 and 0.09 at 0.9 (3.7 at 0.25, where the hill is nearly the whole peak). The law was
-  fitted to an offline measurement of a commercial analogue-style low-pass (12 and 24 dB per octave behave the same)
-  at a 1 kHz cutoff; `CustomFilterResonanceLawTests` holds the measured table and checks the law against it (peak
-  within 1 dB, width within 0.05 octave from 0.5 up, skirts at one and two octaves). That filter
-  self-oscillates at Resonance 1, and a 2048-tap kernel cannot hold a ring that narrow, so ours stops at 32 dB (the
-  same synth's morphing 12 dB type reaches 33.6 dB there). Even so, at 1 the heard peak is about 1.5 dB under the
-  drawn one at a 1 kHz cutoff, and more at lower cutoffs, because the ring outlasts the kernel; up to 0.9 the two
-  agree within 1 dB. The default 0.1 adds about 1.7 dB. Depth 0 with resonance up still gives a peak on a flat
-  response, like a resonant filter, and a dip drawn at the cutoff lowers the peak by the same dB.
+  shift Cutoff causes). Its height is `customfilter::resonancePeakDb`, a smooth curve through a measured table:
+  nothing under 0.30 (0.1 dB at 0.30), then about 1.2 dB per percent: 1.4 dB at 0.35, 5.5 at 0.40, 11.5 at 0.45,
+  17.6 at 0.50, 23.3 at 0.55, 28.3 at 0.60, held to 32 dB from 0.65 up. Its shape is a narrow needle on a fixed
+  broad hill: the hill (about 9.6 dB at the cutoff, 4.3 dB one octave out, 1.1 dB two, 0.3 three) does not change
+  with Resonance; only the needle grows and narrows (-3 dB width 0.36 octave at 0.50, 0.07 at 0.60). The needle is
+  the gain a resonant two-pole low-pass has over one of Q 1, sharpened and scaled so the total at the cutoff is
+  exactly the peak height. The law follows an offline measurement of the reference synth's drawable pole-zero
+  filter (PZ SVF), the filter this one answers to: a 1 Hz saw through it at five cutoffs and four resonances,
+  read at every harmonic. `CustomFilterResonanceLawTests` holds the measured table and checks peak (within 0.6 dB), width (within
+  35%) and skirts against it. That filter self-oscillates at Resonance 1 (38 to 41 dB); a 2048-tap kernel cannot
+  hold a ring that narrow, so ours stops at 32 dB, and from about 0.6 up the heard peak is a few dB under the
+  drawn one because the needle is narrower than the kernel resolves. The default 0.1 adds nothing. Depth 0 with
+  resonance up still gives a peak on a flat response, like a resonant filter, and a dip drawn at the cutoff lowers
+  the peak by the same dB.
+- **Resonance Mode.** `resonanceMode` (`customfilter::ResonanceMode`) chooses what Resonance does; the bullet above is **Peak**.
+  **Whole Shape** (`CustomFilterWholeShape`) keeps the drawn shape and applies Resonance to all of it: the shape's own
+  peaks sharpen, its dips fill in (the deeper the cut, the more it rises, by an amount that grows with Resonance), and
+  the whole curve is then lowered so neither its level (power weighted f^-0.75) nor its loudness (a saw's f^-1 with
+  a +3 dB presence shelf above about 1.5 kHz, rolled off below 100 Hz, like a loudness meter) is above Resonance 0:
+  turning Resonance up reshapes the sound without making it louder. Measured on a 110 Hz saw through vowel, low-pass
+  and default shapes at 0-100 %: RMS within 3 dB of Resonance 0, loudness within 1 LU, no clipping
+  (`CustomFilterWholeShape.ASawKeepsItsLoudnessAsResonanceTurnsUp`). The +30 dB design
+  ceiling of the kernel caps how far a peak can ring, so a very tall drawn peak stops at that ceiling. The designer and
+  both response views (the card's Show response and the shape window) call the same function
+  (`customfilter::responseGridDb(..., mode)`), so the curve drawn is the curve heard. Defaults: a new filter, and a node
+  a model authors, start in Whole Shape; a saved patch, preset or state blob without the field loads **Peak**, so an old
+  project sounds as it did (`FilterModule::applyStoredParamDefaults` and `setStateInformation`). On the card it is a
+  choice (a combo box, Tab stop, named "Resonance Mode", with a tooltip saying what each mode does) in the Shift and
+  Depth section, shown only while the type is Custom (Filter layout revision 6).
 - **One definition.** `customfilter::cutoffShiftSemitones`, `cutoffX` and `resonanceBellDb`
   (`CustomFilterCutoff.h`) are the only definitions; the designer and `customfilter::responseGridDb(shapes, x, y, shift,
   depth, cutoffHz, resonance)` (the card's response view) both call them, so the curve drawn is the curve designed. At
@@ -417,10 +432,14 @@ slider drag is one undo step (the settings are part of the module's extra state)
   - **Notes**: a line on every equal-tempered note (A4 = 440 Hz), each C a landmark labelled "C4". **Key** is the
     shared Key field (`FollowKeyField`): it follows the song key by default or takes its own key. Notes outside the key
     are drawn dotted and are never snapped to.
-  - **Harmonics**: lines on the multiples of a **Root**: a picked note (C1 to B6, A2 by default), the **Played note**
+  - **Harmonics**: lines on the multiples of a **Root**: a picked note (C1 to B6), the **Played note**
     (the pitch last heard on the Filter's Pitch input, `FilterModule::getLastPlayedPitchHz`, a relaxed atomic written
     on the audio thread; A2 until a note plays; the tooltip says when the Pitch input has no cable) or the **Song key
-    root** (in octave 2). The powers of two are landmarks; x1 to x16 are labelled.
+    root** (in octave 2; the default until a note is picked, so A2 with no song key). The powers of two are landmarks; x1 to x16 are labelled.
+    Root stays a plain box (a single note, not a scale). On Song key root the lines re-lay when the song key changes while
+    the window is open, and the Notes Key field follows the same change; a picked note stays put through song key changes
+    until Song key root is chosen again. The choice is kept in the user's settings (not the project), so it survives closing
+    and reopening the window. The LFO's window has no Root (its grid is note lengths).
   Snap off draws the lines but leaves points free in both directions (the button is dim while Grid and Level are both Off); Level Off draws no level lines and leaves levels free.
   Points snap when added, dragged or moved with Alt+arrows (Alt+arrow steps to the next line that snaps, so in a key it
   skips the dotted notes); Shift while dragging bypasses it. The old one-row choice ("1/3 oct") is migrated to Octaves
@@ -448,7 +467,7 @@ slider drag is one undo step (the settings are part of the module's extra state)
   (the default), Notes (every semitone) or By key (the song key's notes). Snapped, the knob drags to notes, Up/Down
   step one note, and it reads "A3 220" (the note and the whole hertz, no unit, to fit the knob's value box). The choice is the card's view state (`"cardView"`), saved with the project
   (`CutoffNoteSnap.h`).
-- **Show Spectrum.** A toggle at the right end of the same row (off by default, remembered), with the card's own name
+- **Show Spectrum.** An icon toggle on the top-right corner of the response picture, left of Show Response (off by default, remembered; it fades with the picture), with the card's own name
   and tooltip (`synth::ui::actiontext`, one text for both), draws the filter's live
   spectrum faintly behind the grid and the curve, on the curve's own log-frequency axis (level -80 to 0 dB over the
   full height). It is the reading the card's response view shows ([the card](#card)): the module's 4096-sample
@@ -483,17 +502,34 @@ slider drag is one undo step (the settings are part of the module's extra state)
   typed in the usual alert prompt (it starts from the shape's name, is cut to 24 characters and refuses an empty
   name by asking again). A name already saved asks "Replace it?" first. A Tab stop named "Save shape" with a tooltip.
 - **Draw** works like the timeline's Draw tool: pick a pen, then drag on the curve. The button opens the automation lane's own
-  shape flyout (`DrawShapeFlyout`); a pick turns draw mode on and the button shows that pen's icon (`DrawShapeIcons`),
+  shape flyout (`DrawShapeFlyout`) with one more row on top, **Select** (the plain arrow cursor, draw mode off; the
+  lane's flyout has no such row). Keys **1** Select, **2** Free, **3** Line, **4** Sine, **5** Triangle, **6** Saw and
+  **7** Square pick a tool anywhere in the window but a text field, also while the list is open (rebindable,
+  [shortcuts](../control/shortcuts-shape-editor.md); `ShapeToolKeys`); the rows and the button's tooltip (while no pen is on) name them. With
+  a pen on, right-click or hold the button to open the list instead of switching off. A pick turns draw mode on and the button shows that pen's icon (`DrawShapeIcons`),
   centred together with the word, and lights; pressing it again leaves draw mode. While a pen is on, a press on the curve starts a stroke instead of moving a
-  point: **Sine, Triangle, Saw and Square** grow a dashed preview and a chip ("2 cycles") with the drag and fill only the
-  dragged stretch with whole cycles (one per grid cell while a Grid is chosen, else three across the full width; fewer
-  when more would not fit the shape's 256 points). Like the lane's Draw box, the press is one corner and the drag the
+  point: **Sine, Triangle, Saw and Square** grow a dashed preview and a chip ("2 cycles", beside the pointer:
+  [animation.md](../layout/animation.md#tooltips)) with the drag and fill only the
+  dragged stretch with whole cycles (three across the full width with Grid Off; fewer when more would not fit the
+  shape's 256 points). **On a pitch grid (Octaves, Notes, Harmonics, Snap on) the pen puts one peak on each line inside
+  the stretch instead** (`CurveEditorComponent::drawPeaks`, `ShapeDrawStroke::peaks`): every note of the key on Notes
+  (none on the dotted out-of-key notes), every harmonic of the Root on Harmonics, every step on Octaves, and the chip
+  says so ("8 peaks, one per note"). Each line owns the stretch between the midpoints to its neighbours; the shape is
+  low at those edges and at its top on the line (a raised cosine for Sine, straight sides for Triangle, high over the
+  middle half for Square, a climb that drops on the line for Saw), so a Sine over Notes is a comb on the key. A dense
+  Sine thins its sides (8, 4, 2, then 1 point per side) to fit 256 points; Enter places the same peaks. Like the lane's Draw box, the press is one corner and the drag the
   other: the wave swings between the press's level and the drag's, so dragging up or down sizes it while the dashed box
   shows that height; a drag that stays within 3 px of the press's level keeps the default band's height (24 dB for the
   Filter: -18 to +6 dB) centred on the press. The keyboard route draws the default band; **Line**
   ramps from the press to the release; **Free** follows the mouse and is thinned on release with the Pencil's rule
   (`AutomationRecorder::thinPoints`). Only the points inside the stretch are replaced. The stretch's ends snap to the
-  Grid unless Shift is held. Escape during a drag cancels it. One stroke is one undo step. The pen is remembered per kind
+  Grid unless Shift is held. **Cycle count (Grid Off):** sideways adds cycles at the remembered cycle width (three across the full width until you
+  change it) and up/down sets the height. Hold **Option** during the drag to freeze the box and turn up/down into the count
+  (up: more, down: fewer, 12 px per cycle, in the same width); **[** and **]** step it by key, in a drag (in the dragged
+  width) or between strokes (across the full width, the status line says how many). The width the count leaves is
+  remembered for the next stroke and saved per window kind (`shapeWindowCycleWidth_<kind>`). With a Grid on, the cell sets
+  the cycles and Option or the keys say so ("A grid sets the cycles: turn Grid Off to change the count"). Up to 256 cycles.
+  Escape during a drag cancels it. One stroke is one undo step. The pen is remembered per kind
   of list in the window settings (`shapeWindowPen_<kind>`). Code: `CurveDrawGesture` (in the curve editor) hands its
   stroke to `drawOnCurve` (`ShapeDrawing.cpp`), the one function both the preview and the commit call, which builds the
   points with `LaneShapeGenerator` so a sine here is a lane's sine. Keyboard route: with a pen on and the curve focused,
@@ -535,49 +571,51 @@ double-click to delete, Return to edit", "Morph cursor - drag to blend shapes". 
 
 ## Card
 
-With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 5; the logic is
-`MorphShapesCard`, `Source/UI/Graph/ModuleComponent/MorphShapesCard/`, which the LFO card reuses for its Custom shape). It is a collaborator, not `ModuleComponent` members: it owns the morph map, the Edit shapes button and the Show Morph Map pill, gets the card's hooks through its `Host`, and `ModuleComponent` holds one pointer to it (`getMorphCard()`):
+With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 9; the logic is
+`MorphShapesCard`, `Source/UI/Graph/ModuleComponent/MorphShapesCard/`, which the LFO card reuses for its Custom shape). It is a collaborator, not `ModuleComponent` members: it owns the Edit shapes and Pick shape buttons, the Show Morph Map and Show Curve pills, the morph map and the curve view, gets the card's hooks through its `Host`, and `ModuleComponent` holds one pointer to it (`getMorphCard()`):
 
-- **Tone row and Shift/Depth.** The tone row (Cutoff, Resonance, Drive) is the same in every type. A section of its
-  own, Shift and Depth, shows only in Custom (a `visibleWhen` section, so the card grows and gives the height back);
-  a cable dropped on a knob lands on its ring. Every other type has exactly its old card.
-- **Response view** ("Show Response", closed until opened): draws the blended curve at the cursor with Shift, Cutoff,
+- **Lanes.** The lanes are the same in every type: Cutoff, Shape (Resonance, Drive), Motion (Key Track), Out (Mix, Pan,
+  Output). In Custom, Shift and Depth join the Shape lane as a second column with **Resonance Mode under both columns**,
+  centred on them (the lane option `underColumns` on its item, so the card is 412 px wide, LP24's 336 plus one
+  column, instead of growing a third), and **Morph X and Morph Y join the Motion lane under Key Track**. Motion is a small-knob lane (the lane
+  option `smallKnobs`): its knobs are the Out lane's small dials in every type and stack from the top of the band, so
+  in Custom its three knobs fit the band the Out lane's three already set (the band is the LP24 card's) and Key Track
+  does not move when the type changes ([lane options](../layout/lane-options.md)). A cable dropped
+  on a knob lands on its ring. Every other type has exactly the lanes it had, Key Track drawn small.
+- **Response view** ("Show Response", the picture on top of the card, shown by default): draws the blended curve at the cursor with Shift, Cutoff,
   Depth and Resonance applied (`customfilter::responseGridDb`, the numbers the kernel is designed from), follows the
   cursor, the shapes, the knobs and their modulation (each control's CV as the last audio block applied it), and draws the cutoff marker (a thin vertical line) like the other types. Double-clicking it opens the shape editor on the shape nearest the cursor.
-- **Edit shapes** button (a row under the response view) opens the [shape editor window](#shape-editor-window) on the
+- **Edit shapes** button (a row under the body, with **Pick shape** beside it) opens the [shape editor window](#shape-editor-window) on the
   selected dot, else the shape nearest the cursor (`MorphShapesCard::targetShapeIndex`; a drop on the card outside its map and curve view still replaces that same dot).
-- **Curve view** (252 x 110, under the button, above the map; `MorphShapesCardCurve.cpp`): the selected dot's shape
+- **Pills.** **Show Morph Map** and **Show Curve** are a row of their own directly under Edit shapes, centred, in the
+  footer's pill style, fading with the buttons; the mode row keeps the Type menu, Poly and Show Scope. Show Morph Map
+  shows only in Custom; the choice is remembered on the module (`CardViewState::showMorphMap`, saved as
+  `"cardView"."morphMap"`); with no choice the map shows from two shapes up and is hidden with one. Show Curve is
+  remembered as `CardViewState::showCurveView` (`"cardView"."curveView"`); with no choice it shows from two shapes up.
+- **Morph map** (252 x 159, under the pills) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
+  hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
+  that one parameter (one host gesture and one undo step).
+- **Curve view** (252 x 110, under the map; `MorphShapesCardCurve.cpp`): the selected dot's shape
   (a click, Tab or an arrow walk selects it; the AX name says which dot) on log-frequency and dB axes
   (`FilterShapesAdapter::getAxisGuides`). While the cursor is the selection it follows the cursor as before: with it on a dot (within 0.06
   map units, or the only shape) it shows and edits that shape in place: a drag goes through the adapter's
   `beginEdit` / `setShapes` / `endEdit`, so it is one undo step, the sound and the Edit shapes window follow, and
   double-clicking empty space opens the window. **With the cursor selected and between dots it shows the blend the cursor hears and is read-only**
-  (no pointer or keyboard editing; its screen-reader name says so). **Show Curve** is a footer pill like Show Morph
-  Map, remembered as `CardViewState::showCurveView` (`"cardView"."curveView"`); with no choice it shows from two shapes
-  up. The LFO card keeps its own in-card editor (`ModuleComponentLfoCard.cpp`).
-- **Morph map** (252 x 159, under the button) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
-  hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
-  that one parameter (one host gesture and one undo step). **Show Morph Map** is a footer pill, shown only in Custom;
-  the choice is remembered on the module (`CardViewState::showMorphMap`, saved as `"cardView"."morphMap"`); with no
-  choice the map shows from two shapes up and is hidden with one.
-- **Morph X / Y knobs and the map.** The two knobs are the Custom section; the card hides that section while the map
-  shows (`CardBody::setSectionHidden`) and shows it again when the map is hidden, so the module's CV targets always have
-  a landing widget. A cable dropped on a slider drives that parameter and lands on the slider; with the map hidden it
-  lands on the knob's ring as before (`ModuleComponent::getModTargetPortForPoint` / `getModTargetKnobAnchor` ask
-  `MorphShapesCard` first).
-- **A slider's modulation is a fader's.** Beside each slider runs a 3 px modulation bar and, past it, the cable's landing
-  dot (`MorphMap::stripAnchor`: the dot's radius and a 2 px gap beyond the bar, so it clears both; the map's insets leave
-  room for it). While a cable lands there the bar shows the reachable range faintly (`modDepthBandRange`) and the live
-  value-to-value-plus-CV bar over it, painted with the fader's `paintCardFaderModBar`; `MorphShapesCard::poll` reads
-  them on the card's gated tick. The dot gets the same `ModDotButton` a knob's has (named "Morph X modulation, 1
-  source", tooltip, Up/Down steps the amount, Return opens the menu), on the slider's Tab stop. A press on the bar or
-  the dot is offered to `MorphMap::pressGesture` first, which runs the fader's `CardControlGestures`: a drag on the bar
-  changes the amount of the chosen source, a click or drag on the dot opens or drags it, Cmd-press picks the cable up,
-  Alt-press on the slider drags the amount; each is one undo step and never moves the cursor. A plain press on the
-  slider itself still sets the cursor.
-- **Motion.** The map and the Edit shapes row fade and take their height with the shared `CardBlockFade`; the Morph
-  knobs fade through the card body's conditional-section fade and the Shift / Depth section through the same fade;
-  the card's height eases and the neighbours make room once per direction. Reduce Motion is the short plain fade and
-  Animations: Off lands at once ([animation](../layout/animation.md#fading-things-in-and-out)).
-- **Keys.** Tab visits the map, each dot, the cursor, then the X and Y sliders; keys are in
-  [visualizers.md](../layout/visualizers.md#morphmap).
+  (no pointer or keyboard editing; its screen-reader name says so). The LFO card keeps its own in-card editor (`ModuleComponentLfoCard.cpp`).
+- **Morph X / Y knobs own the cables.** The knobs show in Custom whether or not the map does; the map's sliders move
+  the same parameters but never stand in for them. A cable for Morph X or Y lands on the knob's ring, its mod dot and
+  every modulation gesture (amount drag, dot, cable pickup) are the knob's, and a drop on a slider lands nowhere.
+- **A slider's bar is a readout.** Beside each slider runs a 3 px modulation bar showing the knob's modulation: the
+  reachable range faintly (`modDepthBandRange`) and the live value-to-value-plus-CV bar over it, painted with the
+  fader's `paintCardFaderModBar`; `MorphShapesCard::poll` reads it on the card's gated tick. It takes no gesture: a
+  press there is a press on the map. A right-click on a slider opens the Morph knob's usual menu.
+- **Motion.** The Edit shapes row and the pills fade with the shared `CardBlockFade`, and so do the map and the curve
+  view, each taking its height with its fade like the card's other panels (the bounds follow the fade, never clipped).
+  Show Morph Map changes only the map: the card's height eases in one glide, its width stays, and no knob, pill or the
+  curve view changes size or blinks (the curve view under the map slides with it); the guard is the Show Morph Map rows
+  of `PartsMoveWithContainerTests`. Switching to Custom fades Shift, Depth, Resonance Mode and the Morph knobs in
+  through the card body's conditional fade. Reduce Motion is the short plain fade and Animations: Off lands at once
+  ([animation](../layout/animation.md#fading-things-in-and-out)).
+- **Keys.** Tab walks the Shape lane (Resonance, Drive, Shift, Depth, Resonance Mode), Motion top to bottom, Out, then
+  Edit shapes, Pick shape, the two pills, the map (each dot, the cursor, the X and Y sliders) and the curve view; keys
+  are in [visualizers.md](../layout/visualizers.md#morphmap).

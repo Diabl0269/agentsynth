@@ -196,6 +196,9 @@ void ModuleComponent::showMidiLearnOnlyMenu(juce::RangedAudioParameter* param) {
     if (param == nullptr)
         return;
     juce::PopupMenu menu;
+    for (const auto& entry : midiLearnableRegistry_.entries()) // a Drum Kit pad knob with a modulation slot
+        if (entry.param == param)
+            appendModulateItem(menu, modControlFor(entry.component), entry.component->getTitle());
     appendMidiLearnMenuItems(menu, param->paramID, param->getName(100));
     synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), param->paramID);
     if (menu.getNumItems() == 0)
@@ -223,6 +226,9 @@ void ModuleComponent::showHostedKnobMenu(const juce::String& paramId, const juce
     const auto nodeIdCopy = nodeId;
 
     juce::PopupMenu menu;
+    for (auto* slider : sliders)
+        if (const auto* entry = midiLearnableRegistry_.find(slider); entry != nullptr && entry->paramId == paramId)
+            appendModulateItem(menu, modControlFor(slider), displayName);
     menu.addItem("Automate '" + displayName + "'", [safeThis, nodeIdCopy, paramId] {
         if (safeThis == nullptr)
             return;

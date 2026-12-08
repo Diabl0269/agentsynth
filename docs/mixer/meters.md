@@ -151,10 +151,7 @@ clamped the same way and consumed-but-a-no-op on the floor.
 
 ## The clip readout
 
-Cubase's "Meter Peak Level" field: `MixerMeterReadout`, one per metered column, sitting above its
-meter and fader. It shows the highest peak since the last reset ("-3.2", "+4.1", "-inf") and **turns
-the clip colour once any peak exceeds 0 dBFS and STAYS that colour until reset**, across later quiet
-ticks.
+Cubase's "Meter Peak Level" field: `MixerMeterReadout`, one per metered column, a `MixerValueField` exactly the meter's width on the readout line above it ([value fields](value-fields.md)). It shows the highest peak since the last reset ("-3.2", "+4.1", "-inf") with **no unit painted**: its tooltip ("Peak -12.4 dB: click to reset it, ...") and its accessible name and value ("<channel> peak", "-12.4 dB") carry the dB. It **fades its fill and border to the `meterClip` colour once any peak exceeds 0 dBFS and STAYS that colour until reset**, across later quiet ticks, and fades back on reset. The fade is the shared `FadeAmount` (160 ms in, 110 ms out, 80 ms under Reduce Motion, instant with Animations Off); the number is drawn in the colour that reads on the clip fill.
 
 A plain click resets that column; Option or Alt-click resets every column
 (`onResetAllRequested`, fanned out by `MixerPanelComponent::resetAllMeterReadouts()`); the mixer panel
@@ -193,6 +190,8 @@ bar.**
 | `Tests/UI/Mixer/MeterColourStopsTests.cpp` | zone selection at the exact boundaries (-18, -6, 0 dBFS) and just below and above each; built from a theme's four tokens, never a code literal; `forEachBand` splits a range into its constituent zone bands at those same boundaries; `setStops` and the vector constructor with 1, 2 and 6 stops, and with unsorted or duplicate-`dbFrom` input (sorts, dedups to the first-listed of a tie, never ends up empty) |
 | `Tests/UI/Mixer/MixerMeterPaintTests.cpp` | `MixerMeter::paint` actually draws POSITIONAL bands, not one flat colour, for a bar spanning multiple zones — pixel-sampled off an offscreen render at the low-zone and high-zone heights of the same bar |
 | `Tests/UI/Mixer/MixerMeterBallisticsTests.cpp` | attack is instant; release falls at `kMeterReleaseDbPerSecond` scaled by the elapsed time passed in; the peak-hold line snaps to a new peak instantly, holds for `kMeterPeakHoldSeconds`, then falls at `kMeterPeakHoldFallDbPerSecond` — every case drives `advanceMeterBallistics` with explicit elapsed-time arguments, never a wall clock |
+| `Tests/UI/Mixer/MixerAutomationMarkerTests.cpp` (`MixerPanValueTest.*`) | a strip shows its pan beside the knob ("C", "L 100", "R 100") and follows the knob; the peak readout paints no unit and its tooltip, title and accessible value carry dB; the pan field is not a mouse target and is hidden from screen readers |
+| `Tests/UI/Mixer/MixerValueFieldTests.cpp` | every number (pan, level, peak; Master's pair) sits inside its field and centred in it, by measured text rectangle and by painted ink, in all four themes, at three widths and five heights; the pan group is one centred block that scales down and hides in a short column; the level field is centred over the slider and the peak field exactly over the meter, clear of the knob, the M/S row and each other; the peak fill rises over fade steps after a clip and falls back after reset |
 | `Tests/UI/Mixer/MixerMeterReadoutTests.cpp` | turns the clip colour once a peak exceeds 0 dBFS and stays that colour across later quiet ticks; `reset()` clears both the max and the clip colour; a real `mouseUp` with no modifiers resets the readout; an Alt-modifier click fires `onResetAllRequested` instead |
 | `Tests/UI/Mixer/MixerColumnComponentMeterTests.cpp` | a column's readout reaches through `MixerPanelComponent::resetAllMeterReadouts()` — an Alt-click on ONE column's readout resets every strip column's and Master's; the toolbar's "Reset Meters" button does the same |
 | `Tests/UI/Theme/ThemeMeterZoneTests.cpp` | `meterMid`, `meterHigh` and `meterClip` parse from JSON, fall back to `Theme.h`'s defaults when the keys are absent, a malformed value rejects the whole theme, and all four built-ins populate the three tokens distinctly |

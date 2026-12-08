@@ -5,156 +5,20 @@
 // and no Apply; a patch-only answer is the same card; a local conversational answer stays text; and
 // the Apply button's name, tooltip and Tab position. Shared mocks live in AIChatComponentTestFixture.h.
 
-#include "../../../AI/AIIntegrationService/PlanFakeHost.h"
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AI/PlanPreset.h"
 #include "AIChatComponentTestFixture.h"
+#include "Modules/LFOModule.h"
+#include "Modules/SamplerModule.h"
+#include "PlanRig.h"
 #include "TestPaths.h"
 #include "UI/Assistant/AIChatComponent/EditPlanDetailsText.h"
+#include "UI/Assistant/AIChatComponent/SelectableChatText.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
 
-namespace {
-
-// Answers both transports with `answer` and records which one each request used and what it carried.
-class PlanProvider : public synth::AIProvider {
-public:
-    juce::String getProviderName() const override { return "PlanProvider"; }
-    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
-        callback({}, true);
-    }
-    RequestId sendPrompt(const std::vector<Message>& conversation, CompletionCallback callback, const juce::var& schema,
-                         std::function<void(const juce::String&)> = {}) override {
-        ++sendPromptCalls;
-        lastConversation = conversation;
-        lastSchema = schema;
-        respond(callback);
-        return {};
-    }
-    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var&,
-                                    CompletionCallback callback) override {
-        ++capabilityCalls;
-        lastCapability = capability;
-        respond(callback);
-        return {};
-    }
-    void cancel(RequestId) override {}
-    void setModel(const juce::String&) override {}
-    juce::String getCurrentModel() const override { return {}; }
-    void setRequestTimeoutMs(int) override {}
-    int getRequestTimeoutMs() const override { return 240000; }
-    bool isHosted() const override { return hosted; }
-
-    bool hosted = true;
-    juce::String answer = "plain answer";
-    int sendPromptCalls = 0, capabilityCalls = 0;
-    juce::String lastCapability;
-    juce::var lastSchema;
-    std::vector<Message> lastConversation;
-
-private:
-    void respond(const CompletionCallback& callback) const {
-        AIResponse response;
-        response.success = true;
-        response.content = answer;
-        callback(response);
-    }
-};
-
-// A patch (an LFO modulating the new track's Filter insert by name) plus two timeline ops: an
-// instrument track with that insert, and a lane on it - the engine's own small plan.
-constexpr const char* kPlan = R"({"mode": "merge",
-    "nodes": [{"id": 7003, "type": "LFO"}], "connections": [],
-    "modulations": [{"source": 7003, "dest": 7002, "destParam": "cutoff", "amount": 0.5}],
-    "timelineOps": [
-        {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 7001,
-         "inserts": [{"type": "Filter", "id": 7002, "params": {"cutoff": 600}}]},
-        {"op": "writeLane", "nodeId": 7002, "paramId": "cutoff",
-         "points": [{"beat": 0, "value": 400, "curve": 1}, {"beat": 8, "value": 3000, "curve": 1}]}]})";
-
-constexpr const char* kPatchOnly = R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],)"
-                                   R"("connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
-
-// The chat over a service with a live timeline and an app-shaped host, as MainComponent wires it.
-struct PlanRig {
-    explicit PlanRig(bool hosted = true, bool withTimeline = true) {
-        auto owned = std::make_unique<PlanProvider>();
-        provider = owned.get();
-        provider->hosted = hosted;
-        service.setProvider(std::move(owned));
-        if (withTimeline) {
-            service.setTimelineContext(&doc, &transport);
-            service.setTimelineToolsEnabled(true);
-            service.setTimelineOpsHost(&host);
-        }
-        juce::PropertiesFile::Options options;
-        options.applicationName = "AIChatEditPlanTest";
-        options.filenameSuffix = "test";
-        options.storageFormat = juce::PropertiesFile::storeAsXML;
-        props.setStorageParameters(options);
-        chat = std::make_unique<synth::AIChatComponent>(service, props);
-        historyDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("chat-plan-" + juce::Uuid().toString());
-        chat->setLocalHistoryDirectoryForTesting(historyDir);
-        chat->setSize(400, 700);
-        chat->refreshModels();
-    }
-
-    void send(const juce::String& text) {
-        for (auto* child : chat->getChildren())
-            if (auto* editor = dynamic_cast<juce::TextEditor*>(child); editor != nullptr && editor->isVisible())
-                editor->setText(text);
-        chat->triggerSend();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
-    }
-
-    std::vector<juce::Component*> findTitled(const juce::String& title) {
-        std::vector<juce::Component*> found;
-        std::function<void(juce::Component*)> walk = [&](juce::Component* c) {
-            for (auto* child : c->getChildren()) {
-                if (child->getTitle() == title)
-                    found.push_back(child);
-                walk(child);
-            }
-        };
-        if (auto* list = findMessageList(*chat))
-            walk(list);
-        return found;
-    }
-
-    juce::Button* applyButton() {
-        const auto buttons = findTitled("Apply edit plan");
-        return buttons.empty() ? nullptr : dynamic_cast<juce::Button*>(buttons.front());
-    }
-
-    AudioEngine engine;
-    synth::AIIntegrationService service{engine.getGraph()};
-    synth::TimelineDoc doc;
-    synth::TransportService transport;
-    synth::PlanFakeHost host{doc, engine.getGraph()};
-    juce::ApplicationProperties props;
-    juce::File historyDir;
-    PlanProvider* provider = nullptr;
-    std::unique_ptr<synth::AIChatComponent> chat;
-};
-
-bool hasTrackNamed(const synth::TimelineDoc& doc, const juce::String& name) {
-    for (const auto& track : doc.getTracks())
-        if (track.name == name)
-            return true;
-    return false;
-}
-
-int countNodesOfType(juce::AudioProcessorGraph& graph, const juce::String& type) {
-    int count = 0;
-    const juce::var patch = synth::AIStateMapper::graphToJSON(graph); // keep alive: getArray() points into it
-    if (auto* nodes = patch.getProperty("nodes", {}).getArray())
-        for (const auto& node : *nodes)
-            count += node.getProperty("type", {}).toString() == type ? 1 : 0;
-    return count;
-}
-
-} // namespace
+using namespace plan_rig;
 
 TEST_F(AIChatComponentTest, ThereIsNoRequestModeSelector) {
     PlanRig rig;
@@ -228,12 +92,13 @@ TEST_F(AIChatComponentTest, ThePlanPreviewIsNeverClipped) {
     rig.send("a bass track with a wobbling filter");
     const auto found = rig.findTitled("What this plan changes");
     ASSERT_EQ(found.size(), 1u);
-    auto* label = dynamic_cast<juce::Label*>(found.front());
+    auto* label = dynamic_cast<synth::SelectableChatText*>(found.front());
     ASSERT_NE(label, nullptr);
-    EXPECT_EQ(label->getBorderSize().getLeftAndRight(), 0);
-    EXPECT_EQ(label->getBorderSize().getTopAndBottom(), 0);
+    EXPECT_EQ(label->getBorder().getLeftAndRight(), 0);
+    EXPECT_EQ(label->getBorder().getTopAndBottom(), 0);
     juce::GlyphArrangement ga;
-    ga.addJustifiedText(label->getFont(), label->getText(), 0.0f, 0.0f, (float)label->getWidth(),
+    // The editor wraps 2 px narrower than its width (SelectableChatText).
+    ga.addJustifiedText(label->getFont(), label->getText(), 0.0f, 0.0f, (float)label->getWidth() - 2.0f,
                         juce::Justification::left);
     EXPECT_GE(label->getHeight(), (int)std::floor(ga.getBoundingBox(0, -1, true).getHeight()));
 }
@@ -252,7 +117,7 @@ TEST_F(AIChatComponentTest, APlanThatWasRepairedShowsOneShortLineWithATooltip) {
 
     const auto found = rig.findTitled("Parts of this plan that were left out or adjusted");
     ASSERT_EQ(found.size(), 1u);
-    auto* label = dynamic_cast<juce::Label*>(found.front());
+    auto* label = dynamic_cast<synth::SelectableChatText*>(found.front());
     ASSERT_NE(label, nullptr);
     EXPECT_EQ(label->getText(), "1 detail skipped: an automation lane on a setting the Filter doesn't have");
     EXPECT_NE(label->getText(), label->getText().toUpperCase()) << "no ALL-CAPS text";
@@ -286,6 +151,46 @@ TEST_F(AIChatComponentTest, ApplyRunsTheWholePlanOnceAsOneUndoStep) {
     ASSERT_TRUE(rig.host.undo.undo());
     EXPECT_FALSE(hasTrackNamed(rig.doc, "Bass"));
     EXPECT_EQ(rig.engine.getGraph().getNumNodes(), nodesBefore);
+}
+
+// "create a pad with an LFO on pitch using a Custom swoop shape" comes back with the curve as the LFO's state.
+// The plan previews, applies, and the LFO card plays the drawn curve (Custom shape, Retrig on, wired to the
+// Oscillator's pitch). A Sampler's state in the same plan is still ignored.
+TEST_F(AIChatComponentTest, APlanWithAnLfoCurvePreviewsAndAppliesTheDrawnCurve) {
+    PlanRig rig;
+    rig.provider->answer = R"({"mode": "merge",
+        "nodes": [{"id": 7001, "type": "Oscillator"},
+                  {"id": 7002, "type": "LFO", "params": {"shape": "Custom", "retrig": true, "mode": false, "rateHz": 2},
+                   "state": {"points": [{"x": 0, "y": 1, "bend": 0}, {"x": 0.3, "y": 0.2, "bend": -0.5},
+                                        {"x": 1, "y": 1, "bend": 0}]}},
+                  {"id": 7003, "type": "Sampler", "state": {"sampleFile": "/etc/hosts"}}],
+        "connections": [],
+        "modulations": [{"source": 7002, "dest": 7001, "destParam": "coarse", "amount": 0.5}]})";
+    rig.send("create a pad with an LFO on pitch using a Custom swoop shape");
+
+    EXPECT_EQ(rig.findTitled("Edit plan").size(), 1u);
+    EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().contains("adds 3 modules"))
+        << rig.chat->getLastPlanPreviewForTesting();
+    EXPECT_EQ(countNodesOfType(rig.engine.getGraph(), "LFO"), 0) << "the preview changes nothing live";
+
+    auto* apply = rig.applyButton();
+    ASSERT_NE(apply, nullptr) << rig.chat->getLastPlanPreviewForTesting();
+    apply->onClick();
+
+    LFOModule* lfo = nullptr;
+    for (auto* node : rig.engine.getGraph().getNodes())
+        if (auto* m = dynamic_cast<LFOModule*>(node->getProcessor()))
+            lfo = m;
+    ASSERT_NE(lfo, nullptr);
+    EXPECT_FALSE(lfo->getCustomWave().isDefault());
+    EXPECT_NEAR(lfo->getCustomWave().evaluate(0.0f), 1.0f, 1e-4f);
+    EXPECT_NEAR(lfo->getCustomWave().evaluate(0.3f), 0.2f, 1e-3f);
+    EXPECT_EQ(countNodesOfType(rig.engine.getGraph(), "Sampler"), 1);
+    for (auto* node : rig.engine.getGraph().getNodes())
+        if (auto* m = dynamic_cast<SamplerModule*>(node->getProcessor()))
+            EXPECT_TRUE(m->getSampleFilePath().isEmpty()) << "a model's Sampler state is still ignored";
+    ASSERT_TRUE(rig.host.undo.undo());
+    EXPECT_EQ(countNodesOfType(rig.engine.getGraph(), "LFO"), 0);
 }
 
 TEST_F(AIChatComponentTest, ARefusedPlanShowsTheReasonAndNoApply) {
@@ -349,7 +254,7 @@ TEST_F(AIChatComponentTest, ApplyIsNamedTippedAndReachedByTabAfterTheInputRow) {
 
     auto* apply = rig.applyButton();
     ASSERT_NE(apply, nullptr);
-    EXPECT_EQ(apply->getTooltip(), "Apply this answer to the project (one undo step)");
+    EXPECT_EQ(apply->getTooltip(), "Apply this answer to your project. One Undo takes it back.");
     EXPECT_TRUE(apply->getWantsKeyboardFocus());
 
     const auto names = synth::test::walkTabOrder(*rig.chat).names();
@@ -419,6 +324,47 @@ TEST_F(AIChatComponentTest, AppliedStateSurvivesTheSavedHistoryRoundTrip) {
     EXPECT_FALSE(appliedButtons.front()->isEnabled());
     EXPECT_TRUE(restored.chat->getLastPlanJsonForTesting().isNotEmpty());
     EXPECT_EQ(restored.host.batches, 0) << "restoring applies nothing";
+}
+
+namespace {
+// The card's visible header line, "Edit plan" with the answer's time after it.
+juce::String planHeaderText(PlanRig& rig) {
+    const auto cards = rig.findTitled("Edit plan");
+    if (cards.empty())
+        return {};
+    for (auto* child : cards.front()->getChildren())
+        if (child->getComponentID() == "planHeaderText")
+            if (auto* label = dynamic_cast<synth::SelectableChatText*>(child))
+                return label->getText();
+    return {};
+}
+} // namespace
+
+TEST_F(AIChatComponentTest, ThePlanCardSaysHowLongTheAnswerTookAndKeepsItWhenTheChatIsReopened) {
+    PlanRig rig;
+    rig.provider->answer = kPlan;
+    rig.send("a bass track with a wobbling filter");
+    const juce::String header = planHeaderText(rig);
+    EXPECT_TRUE(header.startsWith("Edit plan - took ")) << header;
+
+    const auto saved = synth::LocalHistoryStore::list(rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    synth::LocalConversation conversation;
+    ASSERT_TRUE(synth::LocalHistoryStore::get(rig.historyDir, saved[0].id, conversation));
+    EXPECT_TRUE(conversation.messages[1].content.contains("took-ms:"));
+
+    PlanRig restored;
+    restored.chat->setLocalHistoryDirectoryForTesting(rig.historyDir);
+    restored.chat->simulateRestoreConversationForTesting(saved[0].id, /*isCloud=*/false);
+    for (int i = 0; i < 40 && restored.findTitled("Edit plan").empty(); ++i)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    EXPECT_EQ(planHeaderText(restored), header) << "the same time after reopening";
+
+    // The model gets the turns back without the saved time.
+    restored.provider->answer = "plain answer";
+    restored.send("thanks");
+    for (const auto& turn : restored.provider->lastConversation)
+        EXPECT_FALSE(turn.content.contains("took-ms")) << turn.content;
 }
 
 namespace {
@@ -599,62 +545,43 @@ TEST_F(AIChatComponentTest, EditPlanCardCapsAHugeSummaryAndBreaksLongTokens) {
 
 // ---- Save as preset (docs/ai/plan-preset.md) ----------------------------------------------------------------------
 
-namespace {
-
-// A temp folder for the presets a test saves, removed with the test; the card's name window is replaced by a name the
-// test types, so what runs is the card, the chat's save and the file write.
-struct PresetSink {
-    juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                            .getChildFile("plan-preset-" + juce::Uuid().toString());
-    juce::String name = "My Lead";
-    int prompts = 0;
-    juce::String savedName;
-
-    void attach(synth::AIChatComponent& chat) {
-        chat.presetFolder = [this] { return folder; };
-        chat.presetNamePrompt = [this](std::function<void(const juce::String&)> onName) {
-            ++prompts;
-            if (name.isNotEmpty())
-                onName(name);
-        };
-        chat.onPresetSaved = [this](const juce::String& saved) { savedName = saved; };
-    }
-    ~PresetSink() { folder.deleteRecursively(); }
-};
-
-juce::Button* findButtonTitled(PlanRig& rig, const juce::String& title) {
-    const auto found = rig.findTitled(title);
-    auto* button = found.empty() ? nullptr : dynamic_cast<juce::Button*>(found.front());
-    return button != nullptr && button->isVisible() ? button : nullptr; // a hidden button is no button
-}
-
-// A click as the button's own handler runs it. (The real pointer path is the Tools/ui-verify scenario's.)
-void clickLikeAUser(juce::Button& button) {
-    button.onClick(); // the handler a click reaches; the real pointer path is the Tools/ui-verify scenario's
-}
-
-constexpr const char* kPatchWithState =
-    R"({"nodes":[{"id":1,"type":"Oscillator","state":{"evil":"/etc/passwd"},"params":{"level":0.5}},)"
-    R"({"id":2,"type":"Filter"},{"id":3,"type":"Audio Output"}],)"
-    R"("connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0},{"src":2,"srcPort":0,"dst":3,"dstPort":0}]})";
-
-} // namespace
-
-// The button is there for a patch that stands on its own, and only then: a merge that points at a module the plan's
-// own track ops build, and a refused plan, get none.
-TEST_F(AIChatComponentTest, SaveAsPresetShowsOnlyForAPlanWhosePatchValidates) {
+// The button is on for a patch that stands on its own. A plan with an Apply that is not one (a merge that points at a
+// module the plan's own track ops build) shows it off with the reason as its tooltip, never silently missing; a
+// refused plan has no Apply and no button. A plan that cannot be saved never has an enabled button.
+TEST_F(AIChatComponentTest, SaveAsPresetIsEnabledForAPatchOfItsOwnAndOffWithAReasonForAnyOtherPlan) {
     {
         PlanRig rig;
         rig.provider->answer = kPatchOnly;
         rig.send("make me a simple oscillator patch");
-        EXPECT_NE(findButtonTitled(rig, "Save patch as preset"), nullptr);
+        auto* save = findButtonTitled(rig, "Save patch as preset");
+        ASSERT_NE(save, nullptr);
+        EXPECT_TRUE(save->isEnabled());
     }
     {
         PlanRig rig; // kPlan's modulation points at a Filter its timeline op builds: not a patch of its own
         rig.provider->answer = kPlan;
         rig.send("a bass track with a wobbling filter");
         EXPECT_NE(rig.applyButton(), nullptr);
-        EXPECT_EQ(findButtonTitled(rig, "Save patch as preset"), nullptr);
+        auto* save = findButtonTitled(rig, "Save patch as preset");
+        ASSERT_NE(save, nullptr) << "the button is never silently missing";
+        EXPECT_FALSE(save->isEnabled());
+        EXPECT_EQ(save->getButtonText(), "Save as preset");
+        EXPECT_TRUE(save->getTooltip().contains("complete patch")) << save->getTooltip().toStdString();
+        EXPECT_TRUE(save->getTooltip().contains("can only be applied"));
+        EXPECT_FALSE(save->getWantsKeyboardFocus()) << "a disabled button is no Tab stop";
+        const auto names = synth::test::walkTabOrder(*rig.chat).names();
+        EXPECT_EQ(names.indexOf("Save patch as preset"), -1) << names.joinIntoString(" | ").toStdString();
+        // One row: the button sits inside the card, left of Apply on the same line.
+        juce::Component* card = rig.findTitled("Edit plan").front();
+        EXPECT_TRUE(card->getLocalBounds().contains(save->getBounds()));
+        EXPECT_EQ(save->getY(), rig.applyButton()->getY());
+        EXPECT_LE(save->getRight(), rig.applyButton()->getX());
+        // A click on it does nothing (a script can call onClick on a disabled button).
+        PresetSink sink;
+        sink.attach(*rig.chat);
+        clickLikeAUser(*save);
+        EXPECT_EQ(sink.prompts, 0);
+        EXPECT_FALSE(sink.folder.exists());
     }
     {
         PlanRig rig; // the engine refused it: no Apply, no Save as preset
@@ -668,7 +595,8 @@ TEST_F(AIChatComponentTest, SaveAsPresetShowsOnlyForAPlanWhosePatchValidates) {
         PlanRig rig; // a patch the untrusted check refuses (a module that does not exist)
         rig.provider->answer = R"({"nodes":[{"id":1,"type":"NoSuchModule"}],"connections":[]})";
         rig.send("make a patch");
-        EXPECT_EQ(findButtonTitled(rig, "Save patch as preset"), nullptr);
+        if (auto* save = findButtonTitled(rig, "Save patch as preset"))
+            EXPECT_FALSE(save->isEnabled()) << "a plan that cannot be saved never has an enabled button";
     }
 }
 
@@ -738,17 +666,18 @@ TEST_F(AIChatComponentTest, SaveAsPresetCancelledWritesNothingAndKeepsTheButton)
     EXPECT_EQ(save->getButtonText(), "Save as preset");
 }
 
-// Tab reaches it straight after Apply, and Enter on it saves.
-TEST_F(AIChatComponentTest, SaveAsPresetIsReachedByTabAfterApplyAndEnterPresses) {
+// Tab reaches it straight after Show details (before Apply), and Enter on it saves.
+TEST_F(AIChatComponentTest, SaveAsPresetIsReachedByTabBeforeApplyAndEnterPresses) {
     PlanRig rig;
     PresetSink sink;
     sink.attach(*rig.chat);
     rig.provider->answer = kPatchOnly;
     rig.send("make me a simple oscillator patch");
     const auto names = synth::test::walkTabOrder(*rig.chat).names();
-    const int apply = names.indexOf("Apply edit plan");
-    ASSERT_GE(apply, 0) << names.joinIntoString(" | ").toStdString();
-    EXPECT_EQ(names[apply + 1], "Save patch as preset") << names.joinIntoString(" | ").toStdString();
+    const int saveAt = names.indexOf("Save patch as preset");
+    ASSERT_GE(saveAt, 1) << names.joinIntoString(" | ").toStdString();
+    EXPECT_EQ(names[saveAt - 1], "Show details") << names.joinIntoString(" | ").toStdString();
+    EXPECT_EQ(names[saveAt + 1], "Apply edit plan") << names.joinIntoString(" | ").toStdString();
 
     auto* save = findButtonTitled(rig, "Save patch as preset");
     ASSERT_NE(save, nullptr);
@@ -760,8 +689,8 @@ TEST_F(AIChatComponentTest, SaveAsPresetIsReachedByTabAfterApplyAndEnterPresses)
     EXPECT_TRUE(sink.folder.getChildFile("My Lead.json").existsAsFile());
 }
 
-// The button has a row of its own under Apply, so it keeps its full width at the narrowest chat.
-TEST_F(AIChatComponentTest, SaveAsPresetSitsUnderApplyAtItsFullWidth) {
+// Save as preset shares the action row with Show details and Apply, at its full text width.
+TEST_F(AIChatComponentTest, SaveAsPresetSharesApplysRowAtItsFullWidth) {
     PlanRig rig;
     rig.provider->answer = kPatchOnly;
     rig.send("make me a simple oscillator patch");
@@ -769,17 +698,12 @@ TEST_F(AIChatComponentTest, SaveAsPresetSitsUnderApplyAtItsFullWidth) {
     auto* apply = rig.applyButton();
     ASSERT_NE(save, nullptr);
     ASSERT_NE(apply, nullptr);
-    juce::Component* details = rig.findTitled("Edit plan").front();
-    juce::Button* detailsButton = nullptr;
-    for (auto* child : details->getChildren())
-        if (auto* b = dynamic_cast<juce::Button*>(child); b != nullptr && b->getButtonText() == "Show details")
-            detailsButton = b;
-    ASSERT_NE(detailsButton, nullptr);
-    EXPECT_GE(save->getY(), apply->getBottom()) << "its own row under Apply";
+    juce::Component* details = rig.findTitled("Show details").front();
+    EXPECT_EQ(save->getY(), apply->getY()) << "one row";
     EXPECT_EQ(save->getHeight(), apply->getHeight());
-    EXPECT_EQ(save->getRight(), apply->getRight()) << "right-aligned with Apply";
+    EXPECT_LT(save->getRight(), apply->getX()) << "left of Apply";
     EXPECT_GT(save->getWidth(), 60);
-    EXPECT_GE(save->getX(), detailsButton->getX());
+    EXPECT_GT(save->getX(), details->getRight() - 1);
 }
 
 // A redraw of the conversation (any new message rebuilds every card) keeps a saved card saved.
@@ -827,10 +751,50 @@ TEST(PlanPresetTest, ModulesWithoutPositionsOpenLaidOutInColumns) {
     EXPECT_EQ(spots.size(), 3u) << "three modules, three different places";
 }
 
+// Cards wider and taller than 280 x 600 (the lane-grid Oscillator, Pluck and Drum Kit) never overlap in a laid-out
+// plan: each column is as wide as its widest card and each row as tall as its card.
+TEST(PlanPresetTest, WideAndTallCardsWithoutPositionsDoNotOverlap) {
+    const juce::String plan = R"({"nodes":[
+        {"id":1,"type":"Oscillator"},{"id":2,"type":"Drum Kit"},{"id":3,"type":"Pluck"},{"id":4,"type":"Filter"},
+        {"id":5,"type":"Audio Output"}],
+        "connections":[{"src":1,"srcPort":0,"dst":4,"dstPort":0},{"src":2,"srcPort":0,"dst":4,"dstPort":0},
+        {"src":3,"srcPort":0,"dst":4,"dstPort":0},{"src":4,"srcPort":0,"dst":5,"dstPort":0}]})";
+    const auto result = synth::planpreset::buildPreset(plan);
+    ASSERT_TRUE(result.ok) << result.message;
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> cards;
+    for (const auto& node : *result.preset.getProperty("nodes", {}).getArray()) {
+        const auto type = node["type"].toString();
+        const auto size = GraphEditor::estimateModuleSize(type);
+        cards.push_back({type, {(int)node["position"]["x"], (int)node["position"]["y"], size.x, size.y}});
+    }
+    ASSERT_EQ(cards.size(), 5u);
+    for (size_t i = 0; i < cards.size(); ++i)
+        for (size_t j = i + 1; j < cards.size(); ++j)
+            EXPECT_FALSE(cards[i].second.intersects(cards[j].second))
+                << cards[i].first << " " << cards[i].second.toString() << " overlaps " << cards[j].first << " "
+                << cards[j].second.toString();
+}
+
 TEST(PlanPresetTest, APlanWithOnlyTimelineOpsOrAMergeOfLiveModulesHasNoPreset) {
     EXPECT_FALSE(synth::planpreset::patchValidates(
         R"({"nodes":[],"connections":[],"timelineOps":[{"op":"addTrack","name":"Drums","kind":"instrument"}]})"));
     EXPECT_FALSE(synth::planpreset::patchValidates(
         R"({"mode":"merge","nodes":[{"id":5,"type":"Filter","params":{"cutoff":500}}],"connections":[{"src":5,"srcPort":0,"dst":999,"dstPort":0}]})"));
     EXPECT_FALSE(synth::planpreset::buildPreset("not json").ok);
+}
+
+// Enter on the focused button asks for a name once and saves once.
+TEST_F(AIChatComponentTest, EnterOnSaveAsPresetFiresExactlyOnce) {
+    PlanRig rig;
+    PresetSink sink;
+    sink.attach(*rig.chat);
+    rig.provider->answer = kPatchOnly;
+    rig.send("make me a simple oscillator patch");
+    auto* save = findButtonTitled(rig, "Save patch as preset");
+    ASSERT_NE(save, nullptr);
+    EXPECT_TRUE(static_cast<juce::Component*>(save)->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    synth::test::waitUntil([&] { return sink.folder.getChildFile("My Lead.json").existsAsFile(); });
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(sink.prompts, 1) << "one Enter, one name window";
+    EXPECT_FALSE(save->isEnabled()) << "saved, so a second press has nothing to do";
 }

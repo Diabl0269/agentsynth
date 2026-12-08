@@ -12,6 +12,10 @@
 #include <juce_dsp/juce_dsp.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
+
 class FrequencyResponseComponent
     : public juce::Component
     , public juce::SettableTooltipClient
@@ -82,6 +86,8 @@ public:
     static constexpr float maxDb = 50.0f;
 
     void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
         // Every value is the modulated one (knob plus the last block's CV), so the curve shows what the filter does
         // now.
         float cutoff = filterModule.getCurrentCutoff();
@@ -96,7 +102,8 @@ public:
                                     filterModule.getModulatedDepth(),
                                     cutoff,
                                     resonance,
-                                    filterModule.getCustomShapesGeneration()};
+                                    filterModule.getCustomShapesGeneration(),
+                                    filterModule.getResonanceMode()};
         if (cutoff != lastCutoff || resonance != lastResonance || drive != lastDrive || filterType != lastFilterType ||
             (custom && !(customNow == lastCustom))) {
             lastCutoff = cutoff;
@@ -167,7 +174,8 @@ public:
             float y = dbToY(db, h);
             g.drawHorizontalLine((int)y, 0.0f, w);
         }
-        // Hz axis labels at vertical grid lines (top of each gridline, 3 px offset right)
+        // Hz axis labels at the vertical grid lines, along the bottom edge (3 px offset right): the card's icon toggles
+        // sit over the picture's top-right corner, where the 10kHz label would read behind them.
         {
             g.setFont(juce::Font(9.5f));
             g.setColour(mutedText); // muted label colour
@@ -175,14 +183,15 @@ public:
                 float freq;
                 const char* label;
             } hzLabels[] = {{100.0f, "100Hz"}, {1000.0f, "1kHz"}, {10000.0f, "10kHz"}};
+            const int labelY = (int)h - 14;
             for (const auto& lbl : hzLabels) {
                 float x = freqToX(lbl.freq, w);
                 // 10kHz is the rightmost label — right-justify it so it stays inside the
                 // component bounds at narrow widths; interior labels remain left-anchored.
                 if (lbl.freq >= 10000.0f)
-                    g.drawText(lbl.label, (int)x - 45, 2, 48, 12, juce::Justification::right, false);
+                    g.drawText(lbl.label, (int)x - 45, labelY, 48, 12, juce::Justification::right, false);
                 else
-                    g.drawText(lbl.label, (int)x + 3, 2, 48, 12, juce::Justification::left, false);
+                    g.drawText(lbl.label, (int)x + 3, labelY, 48, 12, juce::Justification::left, false);
             }
         }
 
@@ -328,6 +337,7 @@ private:
     struct CustomState {
         float morphX = -1.0f, morphY = -1.0f, shift = 0.0f, depth = 0.0f, cutoff = 0.0f, resonance = 0.0f;
         int generation = -1;
+        synth::customfilter::ResonanceMode mode = synth::customfilter::ResonanceMode::Peak;
         bool operator==(const CustomState&) const = default;
     } lastCustom;
 
@@ -351,9 +361,9 @@ private:
         if (filterType == FilterModule::kCustomTypeIndex) {
             // The drawn shapes blended at the morph cursor, shifted (Shift and Cutoff), scaled, then given the
             // resonant bell: what the kernel is designed from.
-            const auto db = synth::customfilter::responseGridDb(filterModule.getCustomShapes(), lastCustom.morphX,
-                                                                lastCustom.morphY, lastCustom.shift, lastCustom.depth,
-                                                                lastCustom.cutoff, lastCustom.resonance);
+            const auto db = synth::customfilter::responseGridDb(
+                filterModule.getCustomShapes(), lastCustom.morphX, lastCustom.morphY, lastCustom.shift,
+                lastCustom.depth, lastCustom.cutoff, lastCustom.resonance, lastCustom.mode);
             for (int i = 0; i < numPoints; ++i)
                 magnitudes[(size_t)i] = plotDb(db[(size_t)i]);
             return;

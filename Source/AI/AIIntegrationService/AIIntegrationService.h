@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "Timeline/ArrangementContext.h"
@@ -68,9 +69,17 @@ public:
     /** True when the last request built left a track out of the patch it sent; a replace is then applied as a merge. */
     bool lastContextWasCollapsed() const { return lastContextCollapsed_; }
 
+    /** True when the last request went to a local (non-hosted) model about a patch that had modules; its plan or patch
+     *  then always runs as a merge, because a small model's "replace" would wipe the user's sound. */
+    bool lastRequestWasMergeOnly() const { return lastRequestMergeOnly_; }
+
     /** Sets (or clears) the bearer token forwarded to the active provider. Safe to call before a
      *  provider is installed — the value is re-pushed once one is (see setProvider()). */
     void setAuthToken(const juce::String& token);
+
+    /** Sets (or clears) the callback the provider uses to get a new access token after a 401. Same re-push contract as
+     *  setAuthToken(). */
+    void setAuthRefresher(AIProvider::AuthRefresher refresher);
 
     /** Sets the request timeout, in milliseconds, forwarded to the active provider. Same re-push
      *  contract as setAuthToken()/setConversationId() — safe to call before a provider exists. */
@@ -188,6 +197,7 @@ public:
         Kind kind = Kind::failed;
         songsteps::PlanReply reply;
         AIProvider::AIError error;
+        juce::String sentMelodyName; // the melody the request carried, empty when it carried none
     };
     using SongPlanCallback = std::function<void(const SongPlanOutcome&)>;
 
@@ -220,6 +230,10 @@ public:
      * stream; the server gives the uses back. */
     AIProvider::RequestId buildSong(const juce::String& requestText, const songsteps::PlanReply& reply,
                                     SongBuildCallbacks callbacks);
+
+    /** Where the Knowledge lines of a request come from (the store's `linesToSend`); empty source = none. Read at each
+     *  hosted `patch.generate` and `project.generate` request, never cached. */
+    void setKnowledgeSource(std::function<juce::StringArray()> source) { knowledgeSource = std::move(source); }
 
     /** The `project.generate` request body for `text`; public so tests reproduce the real request. */
     juce::var buildProjectRequestBody(const juce::String& text) const;
@@ -280,6 +294,12 @@ public:
      *  loading. applyPatch, applyProjectEdit and applyTimelineOps then change nothing and fail with "Still loading";
      *  the caller may apply again once it is done. Unset (a test, a plugin) never refuses. */
     void setEditGate(std::function<bool()> refusesEdit) { editGate = std::move(refusesEdit); }
+
+    /** Installed by the app: the melody a new song plan request carries (the one selected MIDI clip), or nothing. A
+     *  re-plan never carries one; the server keeps the first plan's. Unset sends none. */
+    void setGivenMelodySource(std::function<std::optional<songsteps::GivenMelody>()> source) {
+        givenMelodySource = std::move(source);
+    }
 
     /** Applies a JSON patch to the graph. */
     bool applyPatch(const juce::String& jsonString, bool mergeMode = false);
@@ -379,7 +399,9 @@ private:
     const MacroSet* scopeMacros_ = nullptr;
     std::function<std::vector<juce::AudioProcessorGraph::NodeID>()> scopeSelection_;
     mutable bool lastContextCollapsed_ = false;
+    mutable bool lastRequestMergeOnly_ = false;
     juce::String currentAuthToken;
+    AIProvider::AuthRefresher currentAuthRefresher;
     juce::String currentConversationId;
     int currentRequestTimeoutMs = 240000;
     bool songRoutesMissing = false; // the hosted service answered a plan request with 404
@@ -396,7 +418,8 @@ private:
 
     // The host's write path, installed by MainComponent — see setTimelineOpsApplyCallback().
     TimelineOpsApplyCallback timelineOpsApply;
-    std::function<bool()> editGate; // see setEditGate()
+    std::function<bool()> editGate;                                           // see setEditGate()
+    std::function<std::optional<songsteps::GivenMelody>()> givenMelodySource; // see setGivenMelodySource()
     bool editsRefused() const { return editGate && editGate(); }
     TimelineOpsHost* timelineOpsHost = nullptr; // see setTimelineOpsHost()
 
@@ -404,6 +427,8 @@ private:
     // section, schema extension and targets context only exist once the app explicitly opts in.
     bool timelineToolsEnabled = false;
     int projectPromptVersionOverride = 0;
+    std::function<juce::StringArray()> knowledgeSource;
+    juce::StringArray knowledgeLines() const { return knowledgeSource ? knowledgeSource() : juce::StringArray(); }
     LocalPromptStyle localPromptStyle = LocalPromptStyle::minimal;
     bool localSongRequest = false;
 

@@ -57,6 +57,21 @@ inline constexpr const char* kMuteMetronomeEnvVar = "AGENTSYNTH_MUTE_METRONOME";
 // True if `commandLineArgs` has kMuteMetronomeFlag, or `envValue` (kMuteMetronomeEnvVar) is truthy.
 bool isMuteMetronomeRequested(const juce::StringArray& commandLineArgs, const juce::String& envValue);
 
+// `--play-after <seconds>` starts the transport that many seconds after launch, the way Play does, so a measuring
+// script (Tools/ui-verify/idle_cpu.py) can read a playing app on the real audio device without driving the keyboard.
+inline constexpr const char* kPlayAfterFlag = "--play-after";
+
+// The seconds after kPlayAfterFlag (0..3600, fractions allowed), or nullopt when the flag is absent or its value is not
+// such a number.
+std::optional<double> playAfterSecondsFromArgs(const juce::StringArray& commandLineArgs);
+
+// `--stop-after <seconds>` stops the transport that many seconds after launch, the way Stop does, so the same script
+// can read the app idle again after a play (the "idle after play" row).
+inline constexpr const char* kStopAfterFlag = "--stop-after";
+
+// The seconds after kStopAfterFlag, with the same rules as playAfterSecondsFromArgs.
+std::optional<double> stopAfterSecondsFromArgs(const juce::StringArray& commandLineArgs);
+
 // True if `commandLineArgs` requests automation-launch mode via kNoAudioDeviceFlag or kAutomationFlag, or if
 // `envValue` (as read from kNoAudioDeviceEnvVar) does.
 bool isNoAudioDeviceLaunch(const juce::StringArray& commandLineArgs, const juce::String& envValue);
@@ -74,6 +89,15 @@ bool isNoKeychainRequested(const juce::StringArray& commandLineArgs, const juce:
 // (isNoAudioDeviceLaunch).
 bool isKeychainFreeLaunch(const juce::StringArray& commandLineArgs, const juce::String& noKeychainEnv,
                           const juce::String& noAudioDeviceEnv);
+
+// The command-line flag (and env equivalent) that signs the fixed test account in for an automation launch
+// (docs/development/test-mode.md#test-account).
+inline constexpr const char* kTestAccountFlag = "--test-account";
+inline constexpr const char* kTestAccountEnvVar = "AGENTSYNTH_TEST_ACCOUNT";
+
+// True only for an automation launch (kAutomationFlag) that also has kTestAccountFlag or a truthy `envValue`
+// (kTestAccountEnvVar). The flag or variable alone, in a normal launch, is never enough.
+bool isTestAccountLaunch(const juce::StringArray& commandLineArgs, const juce::String& envValue);
 
 // Called once at startup, before any AccountService or KeychainTokenStore exists: when
 // isKeychainFreeLaunch() holds, switches KeychainTokenStore to its in-memory store for the

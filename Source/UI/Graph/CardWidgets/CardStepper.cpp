@@ -6,6 +6,7 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -91,6 +92,7 @@ CardStepper::CardStepper(const juce::String& name)
     editor_.setIndents(0, 0);
     editor_.setBorder({});
     editor_.setScrollbarsShown(false);
+    editor_.getProperties().set(synth::theme::AppLookAndFeel::kBareTextEditorProperty, true);
     editor_.onReturnKey = [this] { commitEditor(); };
     editor_.onEscapeKey = [this] { closeEditor(); };
     editor_.onFocusLost = [this] { commitEditor(); };
@@ -260,8 +262,8 @@ void CardStepper::paintOverChildren(juce::Graphics& g) {
 }
 
 juce::MouseCursor CardStepper::getMouseCursor() {
-    return zoneAt(getMouseXYRelative()) == Zone::number && isEnabled() ? juce::MouseCursor::UpDownResizeCursor
-                                                                       : juce::MouseCursor::NormalCursor;
+    return zoneAt(synth::ui::pointerIn(*this)) == Zone::number && isEnabled() ? juce::MouseCursor::UpDownResizeCursor
+                                                                              : juce::MouseCursor::NormalCursor;
 }
 
 juce::String CardStepper::getTooltip() {
@@ -269,12 +271,11 @@ juce::String CardStepper::getTooltip() {
     if (own.isNotEmpty())
         return own;
     const bool vertical = orientation_ == Orientation::vertical;
-    auto tip = name_ + ": click " + (vertical ? "above or below" : "an arrow") +
-               " or press Up and Down to step, hold to repeat, drag the number (Shift for fine)";
+    auto tip = name_ + ": click " + (vertical ? "above or below" : "an arrow") + " or Up/Down to step";
     if (typable_)
-        tip += ", double-click to type";
+        tip += ", double-click types";
     if (ranged_)
-        tip += ", Cmd-click to reset";
+        tip += ", Cmd-click resets";
     return tip;
 }
 
@@ -459,13 +460,30 @@ void CardStepper::visibilityChanged() {
     }
 }
 
+// The editor draws no ring or pill of its own (the field's ring is the one ring) and takes the theme's text colours.
+// A TextEditor bakes its text colour into the text when it is inserted, so the colours are set before the text goes in
+// and applied to it again after.
+void CardStepper::applyEditorColours() {
+    const auto& c = synth::theme::themeOf(*this).colors;
+    editor_.setColour(juce::TextEditor::textColourId, c.textPrimary);
+    editor_.setColour(juce::TextEditor::highlightColourId, c.accent.withAlpha(0.35f));
+    editor_.setColour(juce::TextEditor::highlightedTextColourId, c.textPrimary);
+    editor_.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    editor_.setColour(juce::CaretComponent::caretColourId, c.textPrimary);
+    editor_.applyColourToAllText(c.textPrimary);
+}
+
+void CardStepper::lookAndFeelChanged() { applyEditorColours(); }
+
 void CardStepper::showEditor(const juce::String& initialText) {
     if (!typable_ || !isEnabled())
         return;
     stopHold();
     endGesture();
     editing_ = true;
+    applyEditorColours();
     editor_.setText(initialText.isNotEmpty() ? initialText : valueText_, false);
+    applyEditorColours();
     editor_.setVisible(true);
     editor_.grabKeyboardFocus();
     if (initialText.isEmpty())

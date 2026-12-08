@@ -1,6 +1,9 @@
-#include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "AIChatNotice.h"
+#include "SongFollowUps.h"
+#include "SpinnerDot.h"
+#include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
 
@@ -43,8 +46,23 @@ bool containsSongWordOfAnotherLanguage(const juce::String& text) {
     return false;
 }
 
-juce::String trimmedError(const juce::String& message) {
-    return message.startsWith("Error: ") ? message.substring(7) : message;
+// What a card says when its plan could not be updated: a sentence a person can act on, never the server's raw error.
+juce::String replanFailureText(const AIIntegrationService::SongPlanOutcome& outcome) {
+    using Kind = AIProvider::AIErrorKind;
+    if (outcome.kind == AIIntegrationService::SongPlanOutcome::Kind::unsupported)
+        return "The plan could not be updated.";
+    switch (outcome.error.kind) {
+    case Kind::Auth:
+        return "Sign in to update the plan. Nothing is spent.";
+    case Kind::Network:
+    case Kind::Timeout:
+        return "The plan could not be updated. Check your connection and try again.";
+    case Kind::Quota:
+    case Kind::TrialExhausted:
+        return "You have no uses left this month.";
+    default:
+        return "The plan could not be updated. Try again in a moment.";
+    }
 }
 
 } // namespace
@@ -106,22 +124,21 @@ bool AIChatComponent::isSongShapedPlan(const juce::var& plan) {
     return tracks >= 2;
 }
 
+juce::String AIChatComponent::inputHint() const {
+    if (!messages.empty() && messages.back().song && messages.back().song->phase == SongSession::Phase::built)
+        return "Ask for a change to this song, or ask why";
+    return "Ask for a sound, modules, tracks or automation...";
+}
+
+void AIChatComponent::refreshInputHint() {
+    inputField.setTextToShowWhenEmpty(inputHint(), synth::ui::chatPaletteFor(*this).mutedText);
+}
+
 int AIChatComponent::pendingSongPlanIndex() const {
     for (int i = (int)messages.size() - 1; i >= 0; --i)
         if (messages[(size_t)i].song)
             return messages[(size_t)i].song->phase == SongSession::Phase::ready ? i : -1;
     return -1;
-}
-
-void AIChatComponent::refreshUsesLeft(SongSession& session) const {
-    session.usesLeft = session.usesLimit = -1;
-    if (accountServicePtr == nullptr)
-        return;
-    const auto snapshot = accountServicePtr->getSnapshot();
-    if (snapshot.state == AccountState::SignedIn && snapshot.entitlementKnown && snapshot.monthlyRequestLimit > 0) {
-        session.usesLimit = snapshot.monthlyRequestLimit;
-        session.usesLeft = juce::jmax(0, snapshot.monthlyRequestLimit - snapshot.requestsUsed);
-    }
 }
 
 // The caller (sendButtonClicked) has added the user bubble and put the chat into its waiting state. A message sent
@@ -172,9 +189,12 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     activeRequestId = {};
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     cancelRequest();
+    const auto retried = takeRetriedNotice();
+    noteSongPlanTitle(outcome.reply.plan.title);
     auto session = std::make_shared<SongSession>();
     session->requestText = text;
     session->adoptPlan(outcome.reply, true);
+    session->sentMelodyName = outcome.sentMelodyName;
     session->turnIndex = activeTurn_ == kNoTurn ? -1 : (int)activeTurn_;
     activeTurn_ = kNoTurn;
     recordSongPlan(session, outcome.reply);
@@ -183,16 +203,17 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
         session->requestText = old->requestText;
         session->lengthIndex = old->lengthIndex;
         session->detailIndex = old->detailIndex;
+        session->sentMelodyName = old->sentMelodyName;
         old->phase = SongSession::Phase::dismissed;
         old->notice = "Replaced by a newer plan.";
         old->fadeInPending = false;
     }
-    refreshUsesLeft(*session);
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().responseMs = elapsed;
     messages.back().song = session;
     messages.back().turnIndex = session->turnIndex;
     updateChatDisplay();
+    crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
 }
 
@@ -206,6 +227,7 @@ void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex,
     session->detailIndex = detailIndex;
     session->phase = SongSession::Phase::replanning;
     session->notice = {};
+    session->noticeIsError = false;
     refreshSongBubble(index);
 
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
@@ -224,9 +246,8 @@ void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex,
             } else {
                 session->lengthIndex = oldLength;
                 session->detailIndex = oldDetail;
-                session->notice = o.kind == AIIntegrationService::SongPlanOutcome::Kind::unsupported
-                                      ? juce::String("The plan could not be updated.")
-                                      : "The plan could not be updated: " + trimmedError(o.error.message);
+                session->notice = replanFailureText(o);
+                session->noticeIsError = true;
             }
             session->phase = SongSession::Phase::ready;
             self->refreshSongBubble(index);
@@ -248,11 +269,19 @@ void AIChatComponent::buildSongAt(size_t index) {
     auto session = messages[index].song;
     if (session->phase != SongSession::Phase::ready)
         return;
+    if (holdBuildForSignIn(session)) {
+        refreshSongBubble(index);
+        return;
+    }
+    removeNotices([&session](const ChatNotice& n) { return n.song == session; });
+    for (index = 0; index < messages.size() && messages[index].song != session;)
+        ++index;
     session->phase = SongSession::Phase::building;
     session->model = songsteps::BuildModel();
     session->cancelled = false;
     session->failureText = {};
     session->notice = {};
+    session->noticeIsError = false;
     session->buildStartMs = juce::Time::getMillisecondCounter();
     session->buildEndMs = 0;
     session->fadeInPending = true;
@@ -265,9 +294,10 @@ void AIChatComponent::buildSongAt(size_t index) {
     requestStartMs = session->buildStartMs;
     sendButton.setEnabled(false);
     inputField.setReadOnly(true);
+    sendButton.setVisible(false);
     cancelFade_.setShown(true);
-    spinnerFade_.setShown(true);
-    spinnerDot.startPulse(vblankUpdater);
+    spinnerFade_->setShown(true);
+    spinnerDot->startPulse(vblankUpdater);
     startTimer(kWaitingStatusIntervalMs);
     updateChatDisplay();
 
@@ -321,8 +351,20 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         auto& data = messages[index];
         data.text = "Built \"" + session->reply.plan.title + "\".";
         data.responseMs = elapsed;
-        data.planJson = juce::JSON::toString(outcome.done.envelope);
-        session->detailsText = songsteps::buildSongDetailsText(outcome.done.envelope, session->reply.plan.sections);
+        juce::var envelope = outcome.done.envelope;
+        data.followUps = takeFollowUps(envelope);
+        if (data.followUps.empty())
+            data.followUps = songsteps::songFollowUps(session->reply.plan);
+        data.planJson = juce::JSON::toString(envelope);
+        session->canApplyAgain = true;
+        session->detailsText = songsteps::songOriginText(session->requestText, session->sentMelodyName,
+                                                         session->reply.plan.melodyTrack.isNotEmpty());
+        {
+            const auto built = songsteps::buildSongDetailsText(outcome.done.envelope, session->reply.plan.sections);
+            if (session->detailsText.isNotEmpty() && built.isNotEmpty())
+                session->detailsText += "\n";
+            session->detailsText += built;
+        }
         data.planOk = true;
         data.planApplied = true;
         data.planPreviewLines = outcome.edit.previewLines;
@@ -330,15 +372,21 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         data.planSkippedCount = outcome.edit.skippedCount;
         for (const auto& note : outcome.done.notes)
             data.planNotes.add(note);
+        // The host names an unnamed project from the title first, so the project recorded below is the one it now has.
+        if (onSongBuilt)
+            onSongBuilt(session->reply.plan.title);
+        noteSongBuilt(session->reply.plan.title);
         saveCurrentConversationLocally();
         break;
     }
-    case Kind::quotaExceeded:
+    case Kind::quotaExceeded: {
         messages[index].text = kSongPlanLine;
         session->phase = SongSession::Phase::ready;
-        session->notice = "You have no uses left this month.";
-        messages.push_back({"assistant", outcome.message, "", false, /*showUpgradeAction=*/true});
+        auto notice = makeLimitNotice();
+        notice->song = session;
+        pushNotice(std::move(notice));
         break;
+    }
     case Kind::expired:
         messages[index].text = kSongPlanLine;
         session->phase = SongSession::Phase::ready;
@@ -351,7 +399,7 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         messages[index].text = kSongNotBuiltLine;
         session->phase = SongSession::Phase::failed;
         session->cancelled = true;
-        session->model.markFailed("Cancelled", true);
+        session->model.markFailed("Cancelled", false);
         break;
     case Kind::rejected:
         messages[index].text = kSongNotBuiltLine;
@@ -372,7 +420,8 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
 }
 
 // The build card's Cancel, the input row's Cancel and Escape all end here: the card says so at once, the stream is
-// closed (the server aborts the remaining calls and refunds), and the provider's own Cancelled answer is then ignored.
+// closed (the server aborts the remaining calls and keeps the uses charged), and the provider's own Cancelled
+// answer is then ignored.
 void AIChatComponent::cancelSongBuild() {
     if (songBuildIndex < 0 || (size_t)songBuildIndex >= messages.size() || !messages[(size_t)songBuildIndex].song)
         return;
@@ -384,10 +433,113 @@ void AIChatComponent::cancelSongBuild() {
                           [](ChatTurn& turn) { turn.error = "Cancelled."; });
     messages[index].text = kSongNotBuiltLine;
     session->buildEndMs = juce::Time::getMillisecondCounter();
-    session->model.markFailed("Cancelled", true);
+    session->model.markFailed("Cancelled", false);
     cancelRequest();
+    // The use was spent when the build started and stays spent: re-read the count so the account row shows it.
+    if (accountServicePtr != nullptr)
+        accountServicePtr->refreshEntitlement();
     updateChatDisplay();
     inputField.grabKeyboardFocus();
+}
+
+namespace {
+
+// A build's step list of `count` steps, cycling the kinds the server sends so every icon shows.
+std::vector<songsteps::StepInfo> generatedSteps(int count) {
+    using Kind = songsteps::StepKind;
+    static const Kind kinds[] = {Kind::plan,   Kind::track,   Kind::pattern,  Kind::sections,   Kind::automation,
+                                 Kind::module, Kind::connect, Kind::settings, Kind::modulation, Kind::fix};
+    static const char* labels[] = {"Plan",         "Kit sound",   "Bass pattern",  "Sections",     "Filter sweep",
+                                   "Reverb setup", "Bus routing", "Tempo and key", "Lead vibrato", "Tidy up"};
+    std::vector<songsteps::StepInfo> steps;
+    for (int i = 0; i < count; ++i) {
+        songsteps::StepInfo info;
+        info.id = "step:" + juce::String(i);
+        info.kind = kinds[i % 10];
+        info.label = juce::String(labels[i % 10]) + (i >= 10 ? " " + juce::String(i / 10 + 1) : juce::String());
+        steps.push_back(info);
+    }
+    return steps;
+}
+
+} // namespace
+
+// Mirrors what handleSongPlan and handleSongFinished leave in the chat, with the build's events fed straight into the
+// model: no provider, no network, no graph change.
+bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
+                                             int stepsDone, const juce::String& sentMelodyName,
+                                             const juce::String& envelopeJson) {
+    songsteps::PlanReply reply;
+    juce::String error;
+    if (!songsteps::parsePlanReply(planDataJson, reply, error) ||
+        (phase != "plan" && phase != "replanning" && phase != "building" && phase != "built"))
+        return false;
+    auto session = std::make_shared<SongSession>();
+    session->requestText = "A song for the card";
+    session->adoptPlan(reply, true);
+    session->sentMelodyName = sentMelodyName;
+    messages.push_back({"assistant", kSongPlanLine, ""});
+    messages.back().song = session;
+    if (phase == "plan" || phase == "replanning") {
+        if (phase == "replanning")
+            session->phase = SongSession::Phase::replanning;
+        updateChatDisplay();
+        return true;
+    }
+
+    stepCount = juce::jmax(1, stepCount);
+    stepsDone = juce::jlimit(0, stepCount, phase == "built" ? stepCount : stepsDone);
+    session->phase = SongSession::Phase::building;
+    session->buildStartMs = juce::Time::getMillisecondCounter();
+    songsteps::StreamEvent list;
+    list.type = songsteps::EventType::steps;
+    list.steps = generatedSteps(stepCount);
+    session->model.apply(list);
+    for (int i = 0; i < stepCount && i <= stepsDone; ++i) {
+        songsteps::StreamEvent step;
+        step.type = songsteps::EventType::step;
+        step.stepId = list.steps[(size_t)i].id;
+        step.status = i < stepsDone ? songsteps::StepStatus::done : songsteps::StepStatus::running;
+        step.ms = 900 + 37 * i;
+        session->model.apply(step);
+    }
+    messages.back().text = "Building your song.";
+    if (phase == "building") {
+        // The card's Cancel then runs the real cancelSongBuild (no request is open, so nothing reaches a provider).
+        songBuildIndex = (int)messages.size() - 1;
+        updateChatDisplay();
+        return true;
+    }
+
+    songsteps::StreamEvent done;
+    done.type = songsteps::EventType::done;
+    done.envelope = juce::JSON::parse(R"({"mode":"merge","nodes":[],"connections":[]})");
+    done.tracks = (int)reply.plan.tracks.size();
+    done.sections = (int)reply.plan.sections.size();
+    done.seconds = reply.plan.seconds();
+    session->model.markDone(done);
+    session->phase = SongSession::Phase::built;
+    messages.back().followUps = songsteps::songFollowUps(reply.plan);
+    session->buildEndMs = session->buildStartMs + 52000;
+    session->detailsText =
+        songsteps::songOriginText(session->requestText, session->sentMelodyName, reply.plan.melodyTrack.isNotEmpty()) +
+        "\nDrums: a kit with a two-step pattern in every section.\nBass: a sub line that follows the chords.\n"
+        "Lead: a bright synth that enters in the first drop.";
+    auto& data = messages.back();
+    data.text = "Built \"" + reply.plan.title + "\".";
+    data.responseMs = 52000;
+    data.planOk = true;
+    data.planApplied = true;
+    if (envelopeJson.isNotEmpty()) {
+        const auto result = aiService.applyProjectEdit(juce::JSON::parse(envelopeJson));
+        if (!result.ok)
+            return false;
+        data.planJson = juce::JSON::toString(juce::JSON::parse(envelopeJson));
+        session->canApplyAgain = true;
+        saveCurrentConversationLocally();
+    }
+    updateChatDisplay();
+    return true;
 }
 
 } // namespace synth

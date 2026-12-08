@@ -310,6 +310,7 @@ const std::map<std::string, std::string> kNotAValue = {
     {"ModuleLibraryComponent", "starts a drag-and-drop"},
     {"SoundBrowserComponent", "starts a drag-and-drop"},
     {"DrawPenButton", "a drag only cancels the press-and-hold timer"},
+    {"ShapeDrawPenButton", "a drag only cancels the press-and-hold timer"},
     {"SamplerKeyStrip", "plays the key under the pointer as the pointer slides, nothing carries a value"},
     {"SamplerMapBlocks", "plays the key under the pointer as the pointer slides, nothing carries a value"},
     {"MixerColourDot", kForward},

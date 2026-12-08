@@ -32,7 +32,7 @@ TEST(PianoRollVelocityBoxTest, ShowsTheSelectionsCommonVelocityBlankForNoneAndAD
     f.roll.getSelectionForTest().setSelection({bed.notes[0], bed.notes[1]});
     EXPECT_EQ(box.getText(), "90");
     f.roll.getSelectionForTest().add(bed.notes[2]);
-    EXPECT_EQ(box.getText(), juce::String::fromUTF8("\xE2\x80\x94"));
+    EXPECT_EQ(box.getText(), "--");
     f.roll.getSelectionForTest().clear();
     EXPECT_EQ(box.getText(), "");
 }

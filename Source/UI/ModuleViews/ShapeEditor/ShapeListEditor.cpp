@@ -9,6 +9,8 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include "UI/Settings/AccountButtonStyle.h"
@@ -81,10 +83,8 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
 
     curve_.setTitle("Shape curve");
     curve_.setDescription("Frequency response of the selected shape; drag points to reshape it");
-    curve_.setTooltip("Shape curve: click a line to add a point, drag points,\n"
-                      "double-click a point to remove it.\n"
-                      "Keys: Left/Right pick a point, Alt+arrows move it, Up/Down change its level,\n"
-                      "Ctrl+T inserts a point after it, Delete removes it");
+    curve_.setTooltip("Shape curve: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
+                      ": finely)");
     curve_.setVisibleRangeOverride(1.0);
     curve_.setZeroSegmentPx(0.0f);
     curve_.setTimeLabelFormatter([](double) { return juce::String(); });
@@ -112,8 +112,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     styleButton(pickShapeButton_, actiontext::kPickShapeTip); // the card's Pick shape: one action, one text
     styleButton(drawButton_, {});                             // updatePenButton gives it the tooltip of the pen state
     styleButton(saveShapeButton_, "Keep the selected shape's curve under a name, in the Sounds tab's Shapes");
-    styleButton(ringButton_, "One click places dots at the harmonic ratios of a note, so a resonant "
-                             "filter rings at those pitches");
+    styleButton(ringButton_, "Place dots at a note's harmonic ratios so the filter rings at those pitches");
     styleButton(doneButton_, actiontext::kDoneCloseWindowTip);
     int order = 3;
     buildToolbar(order);
@@ -140,10 +139,16 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
         else
             openDrawFlyout();
     };
+    drawButton_.onOpenMenu = [this] { openDrawFlyout(); };
+    drawButton_.onHoldReleased = [this](juce::Point<int> screenPoint) {
+        if (auto* flyout = dynamic_cast<DrawShapeFlyout*>(drawFlyout_.getComponent()))
+            flyout->pickAtScreenPoint(screenPoint);
+    };
     curve_.onDrawRefused = [this](const juce::String& why) { showStatus(why); };
     curve_.onPenApply = [this] { return applyPenToSelection(); };
     curve_.setDrawBand(adapter_->getDrawRange().lo, adapter_->getDrawRange().hi, adapter_->getDrawRange().cycles);
     restorePen();
+    restoreCycleWidth();
     ringButton_.onClick = [this] { openRingMenu(); };
     saveShapeButton_.onClick = [this] { saveSelectedShape(); };
     doneButton_.onClick = [this] {
@@ -390,6 +395,8 @@ bool ShapeListEditor::flipSnapFromKey() {
 
 bool ShapeListEditor::keyPressed(const juce::KeyPress& key) {
     if (snapKey_.matches(key) && flipSnapFromKey())
+        return true;
+    if (pickToolFromKey(key))
         return true;
     if (key != juce::KeyPress::escapeKey)
         return onAppShortcut && onAppShortcut(key);

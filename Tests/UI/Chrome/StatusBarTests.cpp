@@ -399,7 +399,11 @@ TEST(AudioEngineVoiceTest, MasterMute_ZeroesOutput) {
 
 TEST(AudioEngineVoiceTest, CountsPluckVoices) {
     AudioEngine engine;
+    engine.getGraph().setPlayConfigDetails(0, 2, 44100.0, 512);
+    using IO = juce::AudioProcessorGraph::AudioGraphIOProcessor;
+    auto output = engine.getGraph().addNode(std::make_unique<IO>(IO::audioOutputNode));
     auto node = engine.getGraph().addNode(std::make_unique<PluckModule>());
+    ASSERT_TRUE(engine.getGraph().addConnection({{node->nodeID, 0}, {output->nodeID, 0}}));
     ASSERT_NE(node, nullptr);
     auto* pluck = dynamic_cast<PluckModule*>(node->getProcessor());
     ASSERT_NE(pluck, nullptr);

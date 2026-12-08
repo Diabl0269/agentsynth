@@ -1,8 +1,13 @@
+#include "AI/KnowledgeStore.h"
 #include "Music/SongKey.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Chrome/UsageStatsCardSlot.h"
+#include "UI/Layout/ActionTexts.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/SearchPillField.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UI/Timeline/FollowPlayhead.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
@@ -83,17 +88,25 @@ void PreferencesSettingsTab::setAskBeforeDeletingTrackEnabled(bool enabled) {
 // The toggles after the loop-selection one: double-click-spans-locators and the LFO-removal question, each
 // DEFAULT TRUE like the rows around them and read at use time (TimelineClipLaneArea, MainComponent::removeModulator).
 PreferencesSettingsTab::~PreferencesSettingsTab() {
+    setKnowledge(nullptr);
     if (auto* settings = appProperties.getUserSettings())
         settings->removeChangeListener(this);
 }
 
 // The settings file broadcasts every write: the key menus' play-scale row writes the key this checkbox shows, so the
 // checkbox re-reads it here instead of waiting for the tab to be rebuilt.
-void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster*) {
+void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster* source) {
+    if (knowledge_ != nullptr && source == static_cast<juce::ChangeBroadcaster*>(knowledge_)) {
+        syncKnowledgeFromStore();
+        return;
+    }
     syncUsageStatsFromSettings();
+    syncFollowUpSuggestionsFromSettings();
     playScaleOnBrowseToggle.setToggleState(
         appProperties.getUserSettings()->getBoolValue(synth::kPlayScaleOnBrowseSettingsKey, true),
         juce::dontSendNotification);
+    hearNotesToggle.setToggleState(synth::ui::hearNotesEnabledIn(appProperties.getUserSettings()),
+                                   juce::dontSendNotification);
 }
 
 void PreferencesSettingsTab::initTimelineEditingToggles() {
@@ -129,10 +142,7 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
     sectionsDropCombo.setTitle(sectionsDropLabel.getText());
     sectionsDropCombo.addItem(synth::ui::SectionDropWords::insertChoice(), 1);
     sectionsDropCombo.addItem(synth::ui::SectionDropWords::replaceChoice(), 2);
-    sectionsDropCombo.setTooltip(
-        "Insert (the default): the section goes in where you drop it and the music after it moves later. Replace what "
-        "is there: the section takes the place of the music where it lands. Hold Shift while you drop to do the other "
-        "one.");
+    sectionsDropCombo.setTooltip(synth::ui::SectionDropWords::settingTooltip());
     sectionsDropCombo.setSelectedId(synth::ui::sectionsCoverOnDrop(appProperties.getUserSettings()) ? 2 : 1,
                                     juce::dontSendNotification);
     sectionsDropCombo.onChange = [this] {
@@ -196,6 +206,11 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
         "When on (the default), hovering a key in a key picker (the transport bar's Song key, the piano roll's Key, "
         "a sequencer's Key) plays its scale. Turn it off to browse in silence; picking a key still works.");
     playScaleOnBrowseToggle.onClick = [this] { persistPlayScaleOnBrowse(playScaleOnBrowseToggle.getToggleState()); };
+    contentHost.addAndMakeVisible(hearNotesToggle);
+    hearNotesToggle.setToggleState(synth::ui::hearNotesEnabledIn(appProperties.getUserSettings()),
+                                   juce::dontSendNotification);
+    hearNotesToggle.setTooltip(synth::ui::actiontext::kHearNotesTip);
+    hearNotesToggle.onClick = [this] { persistHearNotes(hearNotesToggle.getToggleState()); };
     appProperties.getUserSettings()->addChangeListener(this);
 
     contentHost.addAndMakeVisible(followPointLabel);
@@ -222,6 +237,7 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
     followPointUnitLabel.setText("% of the view", juce::dontSendNotification);
     followPointUnitLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
     setupDuplicatePointsControls(); // Chained here, the constructor is baselined
+    setupToolHintDurationControls();
 }
 
 bool PreferencesSettingsTab::isRecordStartsPlaybackEnabled() const {
@@ -347,6 +363,18 @@ void PreferencesSettingsTab::persistPlayScaleOnBrowse(bool enabled) {
     appProperties.getUserSettings()->saveIfNeeded();
 }
 
+bool PreferencesSettingsTab::isHearNotesEnabled() const { return hearNotesToggle.getToggleState(); }
+
+void PreferencesSettingsTab::setHearNotesEnabled(bool enabled) {
+    hearNotesToggle.setToggleState(enabled, juce::dontSendNotification);
+    persistHearNotes(enabled);
+}
+
+// Nothing live to push: the note editors read this key at each edit and their toggles follow the settings file.
+void PreferencesSettingsTab::persistHearNotes(bool enabled) {
+    synth::ui::setHearNotesEnabledIn(appProperties.getUserSettings(), enabled);
+}
+
 void PreferencesSettingsTab::styleMutedHintLabel(juce::Label& hint) {
     hint.setFont(juce::Font(juce::FontOptions(11.5f)));
     hint.setColour(juce::Label::textColourId, findColour(juce::Label::textColourId).withAlpha(0.65f));
@@ -373,7 +401,9 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
                                                            &sectionsDropHint,
                                                            &askBeforeRemovingLfoToggle,
                                                            &askBeforeDeletingTrackToggle,
-                                                           &toolHintToggle};
+                                                           &toolHintToggle,
+                                                           &toolHintDurationLabel,
+                                                           &toolHintDurationCombo};
         const bool visible = groupMatches(rows);
         setGroupVisible(rows, visible);
         beginGroup(visible);
@@ -395,6 +425,10 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             askBeforeDeletingTrackToggle.setBounds({0, y, contentWidth, 24});
             y += 34;
             toolHintToggle.setBounds({0, y, contentWidth, 24});
+            y += 30;
+            juce::Rectangle<int> hintRow(0, y, contentWidth, 24);
+            toolHintDurationLabel.setBounds(hintRow.removeFromLeft(270));
+            toolHintDurationCombo.setBounds(hintRow.removeFromLeft(200));
             y += 24;
         }
         pendingDivider = pendingDivider || visible;
@@ -433,19 +467,22 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             naturalScrollingToggle.setBounds({0, y, contentWidth, 24});
             y += 24;
             // Indented under the toggle it explains, so the hint reads as a caption.
-            naturalScrollingHint.setBounds({24, y, contentWidth - 24, kHintHeight});
+            naturalScrollingHint.setBounds(
+                {synth::ui::kSwitchToggleTextX, y, contentWidth - synth::ui::kSwitchToggleTextX, kHintHeight});
             y += kHintHeight + 10;
             zoomScrollUpZoomsInToggle.setBounds({0, y, contentWidth, 24});
             y += 24;
-            zoomScrollUpZoomsInHint.setBounds({24, y, contentWidth - 24, kHintHeight});
+            zoomScrollUpZoomsInHint.setBounds(
+                {synth::ui::kSwitchToggleTextX, y, contentWidth - synth::ui::kSwitchToggleTextX, kHintHeight});
             y += kHintHeight;
         }
         pendingDivider = pendingDivider || visible;
     }
 
-    // Group 7: piano roll key labels, and the scale the key pickers play
+    // Group 7: piano roll key labels, the scale the key pickers play, and the note editors' audition
     {
-        const std::initializer_list<juce::Component*> rows{&pianoRollKeyLabelsToggle, &playScaleOnBrowseToggle};
+        const std::initializer_list<juce::Component*> rows{&pianoRollKeyLabelsToggle, &playScaleOnBrowseToggle,
+                                                           &hearNotesToggle};
         const bool visible = groupMatches(rows);
         setGroupVisible(rows, visible);
         beginGroup(visible);
@@ -453,6 +490,8 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             pianoRollKeyLabelsToggle.setBounds({0, y, contentWidth, 24});
             y += 34;
             playScaleOnBrowseToggle.setBounds({0, y, contentWidth, 24});
+            y += 34;
+            hearNotesToggle.setBounds({0, y, contentWidth, 24});
             y += 24;
         }
         pendingDivider = pendingDivider || visible;

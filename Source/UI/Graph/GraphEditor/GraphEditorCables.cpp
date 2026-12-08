@@ -89,17 +89,29 @@ std::unordered_map<uint32_t, ModuleComponent*> cardsByNode(juce::AudioProcessorG
     return byNode;
 }
 
-// The "xN" label of a poly bus and the width of its pill.
-struct PolyBadgeLabel {
-    juce::String text;
-    float width = 0.0f;
-};
-PolyBadgeLabel polyBadgeFor(const GraphEditor::VisibleCable& cable) {
-    PolyBadgeLabel label;
-    label.text = "x" + juce::String(cable.voiceCount);
-    label.width =
-        (float)(int)juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.0f)), label.text) + 8.0f;
-    return label;
+bool channelExposedOnJack(const ModuleBase* mb, int rawChannel, bool isInput) {
+    const int visible = isInput ? mb->getVisibleInputPortCount() : mb->getVisibleOutputPortCount();
+    for (int j = 0; j < visible; ++j)
+        for (const auto& t : mb->getJackTargets(j, isInput))
+            for (int v = 0; v < t.voiceSpan; ++v)
+                if (t.rawHeadChannel + v * t.rawStride == rawChannel)
+                    return true;
+    return false;
+}
+
+// A follower voice of a poly Audio fan summed onto one leg (a graph I/O leg, a joined stereo pair's leg) belongs to the
+// head's cable and draws none: the fan's head voice lands on that same leg.
+bool isSummedFanFollower(juce::AudioProcessorGraph& graph, juce::AudioProcessor* source,
+                         const juce::AudioProcessorGraph::Connection& c) {
+    const auto* srcMb = dynamic_cast<ModuleBase*>(source);
+    if (srcMb == nullptr || c.source.isMIDI() || c.destination.isMIDI())
+        return false;
+    const int srcJack = srcMb->mapOutputChannel(c.source.channelIndex).visibleJackIndex;
+    for (const auto& t : srcMb->getJackTargets(srcJack, false))
+        for (int v = 1; t.role == PortRole::Audio && t.voiceSpan > 2 && v < t.voiceSpan; ++v)
+            if (t.rawHeadChannel + v * t.rawStride == c.source.channelIndex)
+                return graph.isConnected({{c.source.nodeID, t.rawHeadChannel}, c.destination});
+    return false;
 }
 
 void paintPolyBadge(juce::Graphics& g, juce::Component& canvas, const juce::String& text, juce::Rectangle<float> pill) {
@@ -156,15 +168,6 @@ std::vector<GraphEditor::VisibleCable> GraphEditor::rebuildVisibleCables() {
         return it == nodeCompMap.end() ? nullptr : it->second;
     };
     const auto portPos = &DualIOJackGlide::drawnPortOnCanvas; // where a jack is drawn, gliding or not
-    auto channelExposedOnJack = [](ModuleBase* mb, int rawChannel, bool isInput) {
-        const int visible = isInput ? mb->getVisibleInputPortCount() : mb->getVisibleOutputPortCount();
-        for (int j = 0; j < visible; ++j)
-            for (const auto& t : mb->getJackTargets(j, isInput))
-                for (int v = 0; v < t.voiceSpan; ++v)
-                    if (t.rawHeadChannel + v * t.rawStride == rawChannel)
-                        return true;
-        return false;
-    };
 
     // Edges the mod-routing pass will draw; pass 1 must not draw them again in a conflicting
     // style. AttenuverterChain edges are deliberately excluded — pass 1 owns those.
@@ -223,8 +226,11 @@ std::vector<GraphEditor::VisibleCable> GraphEditor::rebuildVisibleCables() {
                 dstHead = p.isPolyGroupHead;
             }
         }
+        if (!srcHead && isSummedFanFollower(graph, node1->getProcessor(), connection))
+            continue; // one cable per summed poly fan: its head edge
         if (!srcHead && !dstHead &&
-            !DualIOJackGlide::carriesEdge(compFor(node1->nodeID), compFor(node2->nodeID), connection))
+            !MacroCardComponent::followerIsCarried(compFor(node1->nodeID), compFor(node2->nodeID),
+                                                   content.getMacroCards(), connection))
             continue;
 
         if (!srcIsMidi && !dstIsMidi) {
@@ -291,9 +297,8 @@ std::vector<GraphEditor::VisibleCable> GraphEditor::rebuildVisibleCables() {
         cable.kind = VisibleCable::Kind::Direct;
         cable.id = {node1->nodeID.uid, connection.source.channelIndex, node2->nodeID.uid,
                     connection.destination.channelIndex, 0};
-        // MIDI ports are fixed anchors (top-right/top-left), not part of the audio jack stack —
-        // portPos(..., 0, ...) would land on audio jack 0 instead, which paint() offsets downward
-        // to avoid colliding with the MIDI Out dot.
+        // MIDI ports are fixed anchors (top-right/top-left): portPos(..., 0, ...) would land on audio jack 0, which
+        // paint() offsets downward to avoid colliding with the MIDI Out dot.
         cable.p1 = srcIsMidi ? (srcComp->getBounds().getPosition() + srcComp->getMidiPortCenter(true)).toFloat()
                              : portPos(*srcComp, srcJack, false);
         cable.p2 = dstIsMidi ? (dstComp->getBounds().getPosition() + dstComp->getMidiPortCenter(false)).toFloat()
@@ -771,7 +776,7 @@ void GraphEditor::GraphContentComponent::paintCables(juce::Graphics& g) {
         // the pill slides along the wire to a spot no card covers; a wire covered end to end gets it from
         // paintOverChildren instead (cables on top paint over the cards already, so that case draws here).
         if (cable.isPolyBus && cable.voiceCount > 1) {
-            const auto badge = polyBadgeFor(cable);
+            const auto badge = synth::ui::cable_curve_chips::polyBadgeFor(cable);
             if (const auto clear = synth::ui::cable_curve_chips::polyBadgeRectIfClear(cable, badge.width, cardRects()))
                 paintPolyBadge(g, *this, badge.text, *clear);
             else if (editor.cablesOnTop)
@@ -841,7 +846,7 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
             if (!cable.isPolyBus || cable.voiceCount < 2 ||
                 editor.getLoadReveal().cableProgress(cable.id.srcUid, cable.id.dstUid) < 1.0f)
                 continue;
-            const auto badge = polyBadgeFor(cable);
+            const auto badge = synth::ui::cable_curve_chips::polyBadgeFor(cable);
             if (!synth::ui::cable_curve_chips::polyBadgeRectIfClear(cable, badge.width, cards))
                 paintPolyBadge(g, *this, badge.text,
                                synth::ui::cable_curve_chips::polyBadgeRect(cable, badge.width, cards));
@@ -883,8 +888,11 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
                 preview.signal = editor.dragSourceIsMidi ? synth::ui::CableSignal::Midi : synth::ui::CableSignal::Audio;
                 if (auto* mb = dynamic_cast<ModuleBase*>(editor.dragSourceModule->getModule()))
                     preview.sourceCategory = synth::ui::categoryFor(mb->getModuleType());
-                // Cables run source -> destination: dragging from an input, the jack is the destination.
-                const auto jackPt = posInContent.toFloat();
+                // Cables run source -> destination (from an input, the jack is the destination); a folded macro's port
+                // leaves the dot drawn on its card, never its hidden node.
+                const auto dot = editor.macroController_.collapsedCardJackAnchor(
+                    editor.dragSourceModule->getNodeId(), editor.dragSourceChannel, editor.dragSourceIsInput);
+                const auto jackPt = dot.value_or(posInContent.toFloat());
                 const auto mousePt = mouseLocal.toFloat();
                 strokeWire(editor.dragSourceIsInput ? mousePt : jackPt, editor.dragSourceIsInput ? jackPt : mousePt,
                            editor.colourForCable(preview),

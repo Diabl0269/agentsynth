@@ -25,6 +25,11 @@ inline constexpr int kMacroHullSideOutset = 110;
 // How far an input port's widget overhangs the open hull's left border, so its boundary jack sits on the border.
 // The hull's left edge must stay this far inside the canvas for the widget to be painted and clickable.
 inline constexpr int kMacroPortOverhang = 5;
+// Room a card placed by the app keeps from the canvas wall (x = 0): the jack's radius plus the approach of the cable
+// that arrives from the left, so the card's input jacks are whole dots with their cable visible. A multiple of
+// kGridSize. Hand drags may still reach the wall; every automatic placement (Poly MIDI, new module beside its
+// connections, AI add, paste, snippet insert, duplicate, a load sliding an old patch onto the canvas) keeps this much.
+inline constexpr int kWallCableRoom = 5 * kGridSize;
 // ---- Module width buckets ----
 inline constexpr int kNarrowWidth = 40;  // Attenuverter
 inline constexpr int kSingleWidth = 280; // standard module
@@ -76,9 +81,9 @@ juce::Point<int> findFreeSlotBelow(juce::Point<int> desired, int w, int h, const
 // Where a Poly MIDI card goes just before the card `fed` it feeds, inside the room already there: from `desired` (a
 // layer gap left of `fed`) nudged right, row by row down `span` (the box of the members of the macro it joins; empty
 // when it joins none, then only `fed`'s own row), to the first spot left of `fed` that clears `blockers`. A `desired`
-// at or left of the span's edge starts at that edge, never rounded outside it. nullopt when no spot is clear. The ONE
-// rule both ways a Poly MIDI card appears use (a new poly track, and Poly toggled on), so they cannot place it
-// differently.
+// at or left of the span's edge starts at that edge, never rounded outside it, and the search never starts left of
+// kWallCableRoom. nullopt when no spot is clear. The ONE rule both ways a Poly MIDI card appears use (a new poly track,
+// and Poly toggled on), so they cannot place it differently.
 std::optional<juce::Point<int>> findPolyMidiSlotBefore(const juce::Rectangle<int>& fed, juce::Point<int> desired,
                                                        juce::Point<int> size, const juce::Rectangle<int>& span,
                                                        const std::vector<Box>& blockers);
@@ -95,6 +100,10 @@ struct LayoutUnit {
     // from that side (one below a card that opened goes down), not the way that happens to need the least travel.
     juce::Rectangle<int> before;
     bool hull = false; // an open macro's hull, which spans many cards
+    // Grower only, optional: the rect it had before a resize in place (same top-left, its old size). A unit that
+    // already sat within the gap of it was crowded before the resize, so the grower leaves it alone: a resize only
+    // pushes what its own growth newly covers.
+    juce::Rectangle<int> grewFrom;
 };
 
 struct UnitMove {

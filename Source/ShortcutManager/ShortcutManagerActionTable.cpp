@@ -76,6 +76,14 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"setSongKey", ShortcutCategory::General});
 }
 
+// Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.
+template <class Entry>
+void spliceKnowledgeRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "toggleAiPanel"; });
+    rows.insert(at + 1, Entry{"toggleKnowledge", ShortcutCategory::General});
+}
+
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
 template <class Entry>
 void spliceFocusTransportRow(std::vector<Entry>& rows) {
@@ -126,6 +134,35 @@ void spliceSamplerMapRow(std::vector<Entry>& rows) {
     rows.push_back(Entry{"samplerMapPlaySelected", ShortcutCategory::SamplerMap});
 }
 
+// The Edit Layout keys of a lane card (move by slot, nudge, reset), filed right after the other LayoutEditor rows.
+template <class Entry>
+void spliceLaneRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "layoutEditorRemoveControl";
+    });
+    std::vector<Entry> lane;
+    for (const char* id : {"layoutEditorLanePrevSlot", "layoutEditorLaneNextSlot", "layoutEditorLaneSlotUp",
+                           "layoutEditorLaneSlotDown", "layoutEditorLaneNudgeLeft", "layoutEditorLaneNudgeRight",
+                           "layoutEditorLaneNudgeUp", "layoutEditorLaneNudgeDown", "layoutEditorLaneNudgeReset"})
+        lane.push_back(Entry{id, ShortcutCategory::LayoutEditor});
+    rows.insert(at + 1, lane.begin(), lane.end());
+}
+
+// AI Panel -- keys read only while keyboard focus is inside the AI panel (AIChatComponent).
+template <class Entry>
+void appendAIChatRows(std::vector<Entry>& rows) {
+    for (const char* id : {"aiNewChat", "aiHistory", "aiExportChat"})
+        rows.push_back(Entry{id, ShortcutCategory::AIChat});
+}
+
+// Shape Editor -- the tool keys read only by the shape window (ShapeToolKeys); last section.
+template <class Entry>
+void appendShapeEditorRows(std::vector<Entry>& rows) {
+    for (const char* id : {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
+                           "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare"})
+        rows.push_back(Entry{id, ShortcutCategory::ShapeEditor});
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
     spliceCommandPaletteRow(rows);
@@ -134,9 +171,13 @@ void spliceRows(std::vector<Entry>& rows) {
     spliceTimelineRows(rows);
     spliceDockKeyRows(rows);
     spliceSongKeyRow(rows);
+    spliceKnowledgeRow(rows);
     appendEqRows(rows);
     spliceTrackHeaderRow(rows);
     spliceSamplerMapRow(rows);
+    spliceLaneRows(rows);
+    appendAIChatRows(rows);
+    appendShapeEditorRows(rows);
 }
 
 } // namespace
@@ -180,6 +221,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"selectAllModules", ShortcutCategory::General},
             {"copySelection", ShortcutCategory::General},
             {"pasteSelection", ShortcutCategory::General},
+            {"pasteGrowSection", ShortcutCategory::General},
             {"duplicateSelection", ShortcutCategory::General},
             {"cutSelection", ShortcutCategory::General},
             {"repeatSelection", ShortcutCategory::General},
@@ -243,7 +285,6 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"canvasEnterCard", ShortcutCategory::Graph},
             // Timeline — the panel's own keys (TimelinePanelComponent / TimelineClipLaneArea) plus the grid commands.
             {"timelineSnapToggle", ShortcutCategory::Timeline},
-            {"timelineToggleLoop", ShortcutCategory::Timeline},
             {"timelineLoopSelection", ShortcutCategory::Timeline},
             {"timelineFollowPlayheadToggle", ShortcutCategory::Timeline},
             {"timelineFollowModeCycle", ShortcutCategory::Timeline},

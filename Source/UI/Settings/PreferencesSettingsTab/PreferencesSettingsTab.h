@@ -10,6 +10,8 @@
 #include "UI/Layout/FoldAllButton.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
+#include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -17,8 +19,13 @@
 #include <optional>
 #include <vector>
 
+namespace synth {
+class KnowledgeStore;
+}
 namespace synth::ui {
+class ToastComponent;
 class SearchPillField;
+class TextLinkButton;
 class UsageStatsCardSlot;
 class UsageStatsPromptComponent;
 } // namespace synth::ui
@@ -50,8 +57,8 @@ public:
     // one category (its rows), so a new row goes into the unit named for its category.
     // All is last in the enum (so the other ids stay put) but first in the drop-down; it is never a
     // layoutCategory, only a selection that shows every category under a collapsible header.
-    enum class Category { Graph, Timeline, Files, Mixer, Panels, MidiRemote, Plugins, Privacy, All };
-    static constexpr int kNumSections = 8; // every Category before All
+    enum class Category { Graph, Timeline, Files, Mixer, Panels, MidiRemote, Plugins, Privacy, AI, Knowledge, All };
+    static constexpr int kNumSections = 10; // every Category before All
     static juce::String categoryName(Category category);
     // The stable name a category is saved under (never the display text or the enum value).
     static juce::String persistedCategoryName(Category category);
@@ -210,6 +217,10 @@ public:
     bool isMidiRemoteShowBadgesEnabled() const;
     void setMidiRemoteShowBadgesEnabled(bool enabled);
 
+    // AI group: the chat's follow-up suggestions, on by default; the chat follows the settings file.
+    bool isShowFollowUpSuggestionsEnabled() const;
+    void setShowFollowUpSuggestionsEnabled(bool enabled);
+
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
     // creates or deletes the usage statistics id and queue file; MainComponent also hears it through the settings file.
     bool isShareUsageStatsEnabled() const;
@@ -217,6 +228,21 @@ public:
     // The same one-time question the Welcome screen asks, pinned above the category picker while it is unanswered
     // (standalone only: the owner allows it, a plugin never does). Answering it or the toggle answers both.
     void setUsageStatsCardAllowed(bool allowed);
+
+    // The Knowledge category (...Knowledge.cpp): the store whose switches and counts the rows show (null = the rows are
+    // inert), what the toast's Undo calls (the app's undo), and how a delete asks first (a test replaces the dialog).
+    using KnowledgeConfirmFn = std::function<void(const juce::String& title, const juce::String& message,
+                                                  const juce::String& confirmLabel, std::function<void()> onConfirm)>;
+    void setKnowledge(synth::KnowledgeStore* store);
+    void setKnowledgeUndo(std::function<void()> undo) { knowledgeUndo_ = std::move(undo); }
+    void setKnowledgeConfirmerForTest(KnowledgeConfirmFn confirmer) { knowledgeConfirmer_ = std::move(confirmer); }
+    juce::ToggleButton& knowledgeUseToggleForTest() { return knowledgeUseToggle; }
+    juce::ToggleButton& knowledgeLearnToggleForTest() { return knowledgeLearnToggle; }
+    juce::TextButton& knowledgeDeleteLearnedButtonForTest() { return knowledgeDeleteLearnedButton; }
+    juce::TextButton& knowledgeDeleteAllButtonForTest() { return knowledgeDeleteAllButton; }
+    juce::Label& knowledgeLearnedHintForTest() { return knowledgeLearnedHint; }
+    juce::Label& knowledgeAllHintForTest() { return knowledgeAllHint; }
+    synth::ui::ToastComponent& knowledgeToastForTest();
     bool isUsageStatsCardShown() const;
     synth::ui::UsageStatsPromptComponent& getUsageStatsCardForTest();
     int getUsageStatsCardSlotHeightForTest() const;
@@ -236,6 +262,9 @@ public:
     // the same key; this checkbox follows it while the tab is open.
     bool isPlayScaleOnBrowseEnabled() const;
     void setPlayScaleOnBrowseEnabled(bool enabled);
+    // "Hear notes while editing" (default ON): the note editors' toggle, the same setting.
+    bool isHearNotesEnabled() const;
+    void setHearNotesEnabled(bool enabled);
     bool isPianoRollKeyLabelModeAll() const;
     void setPianoRollKeyLabelModeAll(bool labelEveryKey);
 
@@ -335,6 +364,7 @@ public:
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster* source) override;
+    void setupTextFieldEscapes();
     // The layout helpers' shared closures: layoutContent's own filter / visibility / divider steps.
     using GroupMatchFn = std::function<bool(std::initializer_list<juce::Component*>)>;
     using SetVisibleFn = std::function<void(std::initializer_list<juce::Component*>, bool)>;
@@ -398,6 +428,7 @@ private:
     void persistFollowPointPercent(int percent);
     void initTimelineEditingToggles();
     void setupDuplicatePointsControls();
+    void setupToolHintDurationControls(); // ...ToolHint.cpp
     void persistDuplicatePlacement(synth::ui::DuplicatePlacement placement);
     void persistNaturalScrolling(bool enabled);
     void persistZoomScrollUpZoomsIn(bool enabled);
@@ -413,11 +444,16 @@ private:
     void persistAnimationMode(synth::ui::AnimationMode mode);
     void persistPianoRollKeyLabelMode(bool labelEveryKey);
     void persistPlayScaleOnBrowse(bool enabled);
+    void persistHearNotes(bool enabled);
     void persistDualIOPerModuleOverrides();
     void persistMidiRemoteDefaultTakeover(synth::Takeover takeover);
     void persistMidiRemoteShowBadges(bool enabled);
     void persistPatchSaveMode(synth::PatchSaveMode mode);
     void persistShareUsageStats(bool enabled);
+    void persistShowFollowUpSuggestions(bool enabled);
+    void syncFollowUpSuggestionsFromSettings();
+    void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
+    void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
     void setupPluginSleepControls();
@@ -432,6 +468,12 @@ private:
     void setupUsageStatsControls(); // chained from setupPatchSaveLocationControls(); the constructor is baselined
     void layoutUsageStatsGroup(int& y, int contentWidth, bool previousGroupWasVisible, const GroupMatchFn& groupMatches,
                                const SetVisibleFn& setGroupVisible);
+    // The Knowledge category (...Knowledge.cpp), chained after the Privacy group the same way.
+    void setupKnowledgeControls();
+    void layoutKnowledgeGroup(int& y, int contentWidth, bool previousGroupWasVisible, const GroupMatchFn& groupMatches,
+                              const SetVisibleFn& setGroupVisible);
+    void syncKnowledgeFromStore();
+    void askKnowledgeDelete(bool everything);
     // The patch-save-location row: constructs its controls (chained from setupMidiRemoteControls(),
     // the constructor is baselined), refreshes the hint for the current mode, and lays it out.
     void setupPatchSaveLocationControls();
@@ -457,6 +499,10 @@ private:
     void setupInfoTooltipsControls();
     // The "Show button labels" row, chained from the tail of setupInfoTooltipsControls() before the MIDI Remote group.
     void setupToolbarLabelsControls();
+    // The "Sound list: show ..." rows (...SoundRows.cpp), chained between the button labels row and MIDI Remote.
+    void setupSoundRowControls();
+    void layoutSoundRowGroup(int& y, int contentWidth, bool previousGroupWasVisible, const GroupMatchFn& groupMatches,
+                             const SetVisibleFn& setGroupVisible);
     // The MIDI Remote group, chained from the tail of setupPanelDetachModeControls() for the
     // same baselined-constructor reason.
     void setupMidiRemoteControls();
@@ -606,7 +652,7 @@ private:
     // shows snap guides while dragging), the same family as the two toggles above it, not an
     // appearance/theme setting. Persistence key ("alignmentGuidesEnabled") is unchanged.
     juce::ToggleButton showCurvesOnCablesToggle{"Show curves on cables"};
-    juce::ToggleButton alignmentGuideToggle{"Show Alignment Guides"};
+    juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
     // and read as a mode picker rather than the on/off it actually is. The per-module override
@@ -678,8 +724,11 @@ private:
     // PianoRollComponent::KeyLabelMode::AllNotes / OctavesOnly.
     juce::ToggleButton pianoRollKeyLabelsToggle{"Label every key"};
     juce::ToggleButton playScaleOnBrowseToggle{"Play the scale when browsing keys"};
+    juce::ToggleButton hearNotesToggle{"Hear notes while editing"};
     juce::Label duplicatePointsLabel;
     juce::ComboBox duplicatePointsCombo;
+    juce::Label toolHintDurationLabel;
+    juce::ComboBox toolHintDurationCombo;
     // Autosave. One single line: the toggle, then "Every: [field] min", then
     // "Keep: [field] backups" — three independent statements that read as one group, not stacked
     // rows. Both numeric fields are plain digits-only juce::TextEditors (exact-integer entry, no
@@ -714,6 +763,7 @@ private:
     juce::Label showInfoTooltipsHint;
     // "Show button labels" (default on).
     juce::ToggleButton showToolbarLabelsToggle{"Show button labels"};
+    std::array<juce::ToggleButton, 4> soundRowToggles; // "Sound list: show ..."
     // Default takeover (Jump / Pick-up / Scale) and the badge switch.
     juce::Label midiRemoteTakeoverLabel;
     juce::ComboBox midiRemoteTakeoverCombo;
@@ -729,9 +779,10 @@ private:
     juce::ToggleButton unloadPluginsDuringSleepToggle{"Unload plugins while the Mac sleeps"};
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
+    juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
-    juce::TextButton usageStatsLearnMoreButton{"What we collect"};
+    std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;
     juce::Label usageStatsIdLabel;
     juce::TextButton usageStatsCopyIdButton{"Copy ID"};
     std::function<void(const juce::URL&)> urlOpener = [](const juce::URL& url) { url.launchInDefaultBrowser(); };
@@ -759,6 +810,12 @@ private:
             setWantsKeyboardFocus(false);
         }
         void paint(juce::Graphics& g) override { owner.paintContent(g); }
+        // Every on/off row is a switch, not a tick box (a tick means "selected" in a menu): marked as it is added.
+        void childrenChanged() override {
+            for (auto* child : getChildren())
+                if (dynamic_cast<juce::ToggleButton*>(child) != nullptr)
+                    child->getProperties().set(synth::ui::kSwitchToggleProperty, true);
+        }
         PreferencesSettingsTab& owner;
     };
 
@@ -767,6 +824,23 @@ private:
     // The usage statistics question above the picker; its slot is the first thing resized() takes under the title.
     std::unique_ptr<synth::ui::UsageStatsCardSlot> usageStatsSlot_;
     bool usageStatsCardAllowed_ = false;
+
+    // Knowledge category.
+    synth::KnowledgeStore* knowledge_ = nullptr;
+    std::function<void()> knowledgeUndo_;
+    KnowledgeConfirmFn knowledgeConfirmer_;
+    juce::ToggleButton knowledgeUseToggle{"Use my Knowledge"};
+    juce::Label knowledgeUseHint;
+    juce::ToggleButton knowledgeLearnToggle{"Learn from my edits"};
+    juce::Label knowledgeLearnHint;
+    juce::Label knowledgeLearnedLabel;
+    juce::Label knowledgeLearnedHint;
+    juce::TextButton knowledgeDeleteLearnedButton{"Delete learned notes"};
+    juce::Label knowledgeAllLabel;
+    juce::Label knowledgeAllHint;
+    juce::TextButton knowledgeDeleteAllButton{"Delete all Knowledge"};
+    juce::Label knowledgeFooter;
+    std::unique_ptr<synth::ui::ToastComponent> knowledgeToast_;
 
     // One fade per group, made on the group's first layout (which lands at once: what was there from the start does
     // not fade). The key is the group's first component. `laidOutGroups_` is the groups the last pass walked, in

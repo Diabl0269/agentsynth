@@ -308,6 +308,11 @@ public:
             owner_.hoverEntry(entry_);
     }
     void mouseUp(const juce::MouseEvent& e) override {
+        if (e.mods.isPopupMenu()) { // a right-click asks for the row's menu and never picks it
+            if (entry_ >= 0 && !header_)
+                owner_.requestRowMenu(entry_, std::nullopt);
+            return;
+        }
         if (entry_ >= 0 && !header_ && isEnabled() && getLocalBounds().contains(e.getPosition()))
             owner_.chooseEntry(entry_);
     }
@@ -374,6 +379,8 @@ ModMatrixPicker::ModMatrixPicker(juce::String what, std::vector<Item> items, int
         if (key == juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0) ||
             (key == juce::KeyPress::leftKey && actionSelected_))
             return selectAction(false);
+        if (handleRowKey(key))
+            return true;
         if (key == juce::KeyPress::escapeKey) { // the command palette hosts this picker in a window of its own
             dismiss();
             return true;
@@ -691,6 +698,7 @@ void ModMatrixPicker::resized() {
 }
 
 void ModMatrixPicker::setItems(std::vector<Item> items) {
+    finishRowEdit(false);
     items_ = std::move(items);
     rebuildRows();
     applyColours();
@@ -771,12 +779,17 @@ void ModMatrixPicker::setHighlight(int visibleItemIndex) {
         viewport_.setViewPosition(0, entry.y + entry.height - view.getHeight());
 }
 
-// The next pickable visible item after `from` in direction `step`; `from` itself when there is none that way
-// (a list of disabled rows leaves the highlight where it is, and a pick on it does nothing).
+// The next pickable visible item after `from` in direction `step`, wrapping: Up from the first row lands on the last
+// and Down from the last on the first, like a macOS menu, VS Code quick-open, Raycast and Spotlight (a search list,
+// unlike a focus walk, wraps). Disabled rows are skipped, also across the wrap. `from` itself when no other row is
+// pickable (one item, or all disabled): the highlight stays and a pick on a disabled row does nothing.
 int ModMatrixPicker::nextPickable(int from, int step) const {
-    for (int i = from + step; i >= 0 && i < (int)visibleItems_.size(); i += step)
+    const int count = (int)visibleItems_.size();
+    for (int k = 1; k < count; ++k) {
+        const int i = (((from + step * k) % count) + count) % count;
         if (itemAtVisible(i).enabled)
             return i;
+    }
     return juce::jmax(from, 0);
 }
 

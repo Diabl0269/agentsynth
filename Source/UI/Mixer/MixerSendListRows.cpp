@@ -6,6 +6,7 @@
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
 #include "Modules/ChannelStripModule.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Mixer/MixerSections/MixerSectionViewport.h"
 #include <algorithm>
 
@@ -163,7 +164,7 @@ bool MixerSendList::nudgeLevel(int rowIndex, float deltaDb) {
 }
 
 juce::String MixerSendList::getTooltip() {
-    const auto position = getMouseXYRelative();
+    const auto position = synth::ui::pointerIn(*this);
     const int row = rowIndexAt(position);
     if (row < 0)
         return canAddSend() && position.y >= (int)entries_.size() * kRowHeight ? "Add a send to a bus" : juce::String();

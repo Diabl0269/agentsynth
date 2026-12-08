@@ -35,8 +35,25 @@ bool MixerPanelComponent::keyPressed(const juce::KeyPress& key) {
     return true;
 }
 
+// Tab and Shift+Tab treat the top bar as one stop of the region cycle: Tab on the panel root puts the ring on it (the
+// arrows move inside), the next Tab leaves for the next region, Shift+Tab from the ring returns to the root and from
+// the root leaves backwards. A key on a strip's control or the filter field is the region cycle's.
+bool MixerPanelComponent::handleTopBarTab(const juce::KeyPress& key) {
+    const auto forward = focusCycleDirection(key, shortcuts_);
+    if (!forward.has_value())
+        return false;
+    if (topBarRing_.isActive()) {
+        topBarRing_.leave();
+        return !*forward; // forward: unhandled, so the region cycle moves on; backward: stay on the root
+    }
+    const bool onRoot = juce::Component::getCurrentlyFocusedComponent() == this && !rowFocus_.has_value();
+    return *forward && onRoot && topBarRing_.enter();
+}
+
 bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
     if (topBarRing_.handleKey(key))
+        return true;
+    if (handleTopBarTab(key))
         return true;
     // Before the arrows and the row keys: the default chord shares Up's key code, and it works from row mode too.
     if (matchesAction(key, "mixerFocusTopBar",
@@ -302,6 +319,13 @@ void MixerPanelComponent::fillFocusedColumnState(juce::DynamicObject& into) cons
     into.setProperty("focusedRowIndex", inRows ? rowFocus_->index : -1);
     // The side pane's list holds the keys (Left from the first strip): the channel its cursor is on.
     into.setProperty("zonesCursor", zonesPane_.getKeyboardCursorName());
+    // The columns of each zone in the order they are laid out, by title (the pinned groups' saved order shows here).
+    juce::StringArray zoneNames[3];
+    for (const auto& entry : columnEntries_)
+        if (entry.component != nullptr)
+            zoneNames[(int)entry.zone].add(entry.component->getTitle());
+    into.setProperty("zoneLeft", zoneNames[(int)synth::MixerZone::Left].joinIntoString(","));
+    into.setProperty("zoneRight", zoneNames[(int)synth::MixerZone::Right].joinIntoString(","));
     // The strips washed as selected, and the one whose restore outline (after an undo) is drawn now, by title.
     juce::StringArray washed, outlined;
     for (const auto& entry : columnEntries_) {

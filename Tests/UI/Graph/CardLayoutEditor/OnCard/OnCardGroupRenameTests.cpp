@@ -12,7 +12,7 @@ namespace {
 
 struct Oscillator {
     OnCardRig rig;
-    NodeID id = rig.add(std::make_unique<OscillatorModule>(), 100, 100);
+    NodeID id = addRowOscillator(rig, 100, 100);
     CardLayoutOnCardEditor* editor = rig.openOnCard(id);
 
     int serial() { return rig.canvas.undo.getEditSerial(); }
@@ -45,7 +45,8 @@ TEST(OnCardGroupRename, DoubleClickTypeAndEnterRenamesTheGroupAsOneUndoStep) {
     ASSERT_NE(text, nullptr) << "the inline editor opens over the title";
     EXPECT_EQ(text->getText(), "Unison");
     EXPECT_EQ(osc.editor->getRenameLabelForTest().getBounds(),
-              osc.rig.card(osc.id)->getCardBody()->getPlan().sections[2].header->getBounds())
+              osc.rig.card(osc.id)->getCardBody()->getPlan().sections[2].header->getBounds() +
+                  CardLayoutOnCardEditor::cardOffset())
         << "right over the title";
 
     text->setText("Voices", false);
@@ -97,7 +98,7 @@ TEST(OnCardGroupRename, EscapeCancelsAndAnEmptyTextRevertsWithNothingWritten) {
     EXPECT_TRUE(text->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     synth::test::flushMessageQueue();
     EXPECT_EQ(osc.serial(), serial) << "keeping the same name writes nothing";
-    EXPECT_FALSE(osc.rig.storedLayout(osc.id).has_value());
+    EXPECT_TRUE(isUntouchedRowOscillator(osc.rig.storedLayout(osc.id)));
 }
 
 TEST(OnCardGroupRename, ReturnOnAFocusedTitleAndTheMenusRenameGroupOpenTheSameEditor) {

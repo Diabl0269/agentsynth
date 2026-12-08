@@ -295,6 +295,24 @@ TEST_F(SamplerModuleTest, PitchParameterSetsPlaybackRate) {
     file.deleteFile();
 }
 
+// Regression test for FRO2536: Pitch CV added a fixed cv * 24 semitones instead of moving the knob in
+// its own normalised range (the rule the modulation ring draws). With the knob at +12 a full +1 CV
+// sweeps it to its +24 maximum (4x rate); the old scaling went to +36 (8x).
+TEST_F(SamplerModuleTest, PitchCVMovesTheKnobInItsNormalisedRange) {
+    constexpr int kFrames = 16384;
+    auto file = writeRampWav("sampler-pitchcv-2536.wav", kFrames);
+    ASSERT_TRUE(module->loadSampleFile(file));
+    level()->setValueNotifyingHost(1.0f);
+    pitch()->setValueNotifyingHost(pitch()->getNormalisableRange().convertTo0to1(12.0f));
+    ASSERT_FLOAT_EQ(pitch()->get(), 12.0f);
+
+    auto out = render(*module, 1, 512, /*cvChannel*/ SamplerModule::kPitchCVCh, 1.0f);
+
+    for (int i = SamplerModule::kFadeSamples; i < 512; ++i)
+        EXPECT_NEAR(out.getSample(0, i), rampValue(4 * i, kFrames), 1e-4f) << "frame " << i;
+    file.deleteFile();
+}
+
 // Root Note CV (ch7) modulates the same rootNoteParam a direct knob turn would, once per
 // block (never smoothed/glided -- see the class's own comment on effectiveRootNote). A constant CV
 // of (72-60)/127 pushes the effective root from the default 60 up to exactly 72, matching

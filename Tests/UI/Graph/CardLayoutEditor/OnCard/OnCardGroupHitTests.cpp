@@ -11,7 +11,7 @@ namespace {
 
 struct Oscillator {
     OnCardRig rig;
-    NodeID id = rig.add(std::make_unique<OscillatorModule>(), 100, 100);
+    NodeID id = addRowOscillator(rig, 100, 100);
     CardLayoutOnCardEditor* editor = rig.openOnCard(id);
 
     /** The component under `p` (in the editor's coordinates), found from the editor's parent as a real click is. */
@@ -93,7 +93,9 @@ TEST(OnCardGroupHit, AControlCellBelowTheTitleStaysTheControlsOwn) {
         auto* outline = osc.editor->getOutlineForTest(key);
         if (outline == nullptr)
             continue;
-        EXPECT_EQ(osc.under(osc.editor->getCellRectForTest(key).getCentre()), outline) << key;
+        EXPECT_EQ(osc.under(osc.editor->getCellRectForTest(key).getCentre() + CardLayoutOnCardEditor::cardOffset()),
+                  outline)
+            << key;
     }
 }
 

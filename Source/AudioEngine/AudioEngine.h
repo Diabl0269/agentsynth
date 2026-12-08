@@ -27,12 +27,15 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <vector>
 
 namespace synth {
-class AuditionMonitor; // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
-class MidiRecorder;    // Forward declaration (Source/Timeline/MidiRecorder.h)
-class TimelineDoc;     // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
+class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
+class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
+class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
+class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
 
 namespace midi {
 class RemoteMessageSink; // Forward declaration (Source/MidiRemote/RemoteEngine/RemoteMessageSink.h)
@@ -325,6 +328,18 @@ public:
     void setAutomationSlicingEnabled(bool enabled) noexcept;
     bool isAutomationSlicingEnabled() const noexcept;
 
+    // MESSAGE THREAD. Renders live device blocks on `workers` extra threads, one job per track; 0 (the default) is
+    // off. Offline renders (bounce, hosted) always stay single-thread.
+    void setTrackWorkerCount(int workers);
+    int getTrackWorkerCount() const noexcept;
+    // MESSAGE THREAD. True while a device block would render on the workers (switch on and a usable plan).
+    bool isTrackWorkerRenderActive() const noexcept;
+    // MESSAGE THREAD. Idle workers poll this long before sleeping, from the next device start or count change.
+    void setTrackWorkerIdleSpinMicros(int micros) noexcept;
+    int getTrackWorkerPlansBuilt() const noexcept;
+    // Any thread. How many device blocks have rendered on the workers so far (a project at rest renders on one core).
+    std::uint64_t getTrackWorkerBlocksRendered() const noexcept;
+
     // MESSAGE THREAD. Returns once every render pass that had already started has finished — the
     // handshake an owner needs before destroying anything the audio thread borrows. Bounded (a
     // wedged device thread degrades into "carry on" rather than hanging teardown). Never call it
@@ -509,6 +524,7 @@ public:
     std::vector<ModRoutingInfo> getActiveModRoutings() const;
     std::vector<ModulationDisplayInfo> getModulationDisplayInfo() const;
     std::vector<ModulationDisplayInfo> getModulationDisplayInfo(const std::vector<ModulationRouting>& routings) const;
+    void refreshModulationDisplayValues(std::vector<ModulationDisplayInfo>& infos) const; // values only, no walk
     /** Inserts an attenuverter between source and destination. Returns the new attenuverter's
      *  NodeID (invalid on failure) so callers that rebuild a routing can carry the old
      *  attenuverter's amount across; callers that just want the wire can ignore it. */
@@ -592,6 +608,8 @@ private:
     synth::AutomationUiFeed automationUiFeed_;
     juce::AudioProcessorGraph mainProcessorGraph;
     std::unique_ptr<synth::AuditionMonitor> auditionMonitor_; // after the graph: it goes first
+    std::unique_ptr<synth::TrackWorkerRender> trackWorkers_;  // after the graph: it holds node references
+    bool renderingDeviceBlock_ = false;                       // audio thread only: inside the device callback
     juce::AudioProcessorPlayer processorPlayer;
 
     // Message-thread only (initialise / shutdown / suspendDeviceCallback / resumeDeviceCallback),
@@ -617,6 +635,7 @@ private:
     void timerCallback() override;
     // What refreshNormalling last saw of the sources' silence. Message thread only.
     std::uint64_t silentSourcesSignature_ = 0;
+    mutable std::optional<std::set<juce::uint32>> heardVoiceNodes_; // message thread; empty after a graph change
 
     // Whether Audio Output's Right currently borrows Left. Message-thread writes
     // (refreshNormalling), audio-thread reads (renderNextBlock, right after the render pass). See
@@ -764,6 +783,21 @@ private:
     std::atomic<int> deviceInputChannelCount_{0};
 
     void prepareDeviceInputSnapshot(int numInputChannels, int blockSize);
+
+    // Message thread only: a device stop leaves the graph prepared until a start, suspend, shutdown or timer flush.
+    struct PreparedFormat {
+        bool valid = false;
+        double sampleRate = 0.0;
+        int blockSize = 0;
+        juce::BigInteger activeInputs;
+        juce::BigInteger activeOutputs;
+        bool matches(double rate, int block, const juce::BigInteger& inputs, const juce::BigInteger& outputs) const;
+    };
+    PreparedFormat preparedFormat_;
+    bool graphReleasePending_ = false;
+    int pendingReleaseTicks_ = 0;
+    static constexpr int kPendingReleaseTicks = 5;
+    void flushPendingGraphRelease(); // releases the graph now if a release is pending
 
     // Input-take state; see AudioEngineInputRecording.cpp. The channel map turns a device input number into its
     // index in the (packed, active-only) input snapshot, -1 when that input is off.

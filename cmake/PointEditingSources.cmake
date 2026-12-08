@@ -33,8 +33,16 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/PointEditing/PointScale.cpp
     Source/UI/Layout/PointEditing/SegmentBendDrag.h
     Source/UI/Layout/PointEditing/SegmentBendDrag.cpp
-    Source/UI/Timeline/AutomationLanes/PointSelection/LaneHoldBlend.h
-    Source/UI/Timeline/AutomationLanes/PointSelection/LaneHoldBlend.cpp
+    Source/UI/Layout/PointEditing/LineMorph.h
+    Source/UI/Layout/PointEditing/LineMorph.cpp
+    Source/UI/Layout/PointEditing/DrawCountGlide.h
+    Source/UI/Layout/PointEditing/DrawCountGlide.cpp
+    Source/UI/Layout/PointerChip/DragReadout.h
+    Source/UI/Layout/PointerChip/DragReadout.cpp
+    Source/UI/Layout/PointerChip/PointerChip.h
+    Source/UI/Layout/PointerChip/PointerChip.cpp
+    Source/UI/Layout/PointerChip/PointerChipPlacement.h
+    Source/UI/Layout/PointerChip/PointerChipPlacement.cpp
     Source/UI/Timeline/AutomationLaneEditorBendDrag.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorBoxSelect.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorScale.cpp

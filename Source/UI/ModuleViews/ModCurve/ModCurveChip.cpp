@@ -31,32 +31,18 @@ void ModCurvePresetButton::parentHierarchyChanged() {
     lookAndFeelChanged();
 }
 
-void paintModCurveGlyph(juce::Graphics& g, juce::Rectangle<float> area, const synth::ModCurve& curve,
-                        juce::Colour colour, float thickness) {
-    synth::ModCurve::Table table;
-    curve.renderTable(table);
-    constexpr int kSteps = 16;
-    juce::Path path;
-    for (int i = 0; i <= kSteps; ++i) {
-        const float t = (float)i / (float)kSteps;
-        const float v =
-            juce::jlimit(0.0f, 1.0f, table[(size_t)juce::roundToInt(t * (float)synth::ModCurve::kTableSize)]);
-        const juce::Point<float> p(area.getX() + t * area.getWidth(), area.getBottom() - v * area.getHeight());
-        if (i == 0)
-            path.startNewSubPath(p);
-        else
-            path.lineTo(p);
-    }
-    g.setColour(colour);
-    g.strokePath(path, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-}
-
 ModCurveChip::ModCurveChip()
     : juce::Button("Curve") {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     setTitle("Curve");
     setTooltip("Edit this modulation's response curve");
+    stateProbe_ = makeGlyphStateProbe("curveChipState", [this](juce::DynamicObject& into) {
+        into.setProperty("bent", bent_);
+        into.setProperty("morphing", key_ != 0 && glyph_morph::isMorphing(key_));
+        into.setProperty("glyphMid", juce::String(painted_[(size_t)kGlyphSteps / 2], 3));
+    });
+    addAndMakeVisible(*stateProbe_);
 }
 
 void ModCurveChip::setSourceName(const juce::String& sourceName) {
@@ -65,8 +51,13 @@ void ModCurveChip::setSourceName(const juce::String& sourceName) {
                                        : juce::String("Edit this modulation's response curve"));
 }
 
+// The chip hears a change from any view and every undo or redo as it happens, not on the owner's next poll, so its
+// morph starts on the frame the edit lands.
 void ModCurveChip::setTarget(std::shared_ptr<ModCurveEditTarget> target, const juce::String& sourceName) {
     target_ = std::move(target);
+    key_ = target_ != nullptr ? target_->identity() : 0;
+    changeHandle_ = target_ != nullptr ? target_->watchChanges([this] { refresh(); }) : nullptr;
+    restoreHandle_ = target_ != nullptr ? target_->watchRestore([this] { refresh(); }) : nullptr;
     setSourceName(sourceName);
     refresh();
 }
@@ -74,6 +65,8 @@ void ModCurveChip::setTarget(std::shared_ptr<ModCurveEditTarget> target, const j
 void ModCurveChip::refresh() {
     const auto curve = target_ != nullptr ? target_->read() : std::nullopt;
     const auto next = curve.value_or(synth::ModCurve::linear());
+    if (target_ != nullptr)
+        glyph_morph::observe(key_, next);
     if (next == shown_)
         return;
     shown_ = next;
@@ -96,8 +89,11 @@ void ModCurveChip::paintButton(juce::Graphics& g, bool over, bool down) {
     g.fillRoundedRectangle(bounds, 4.0f);
     g.setColour(bent_ ? p.accent : p.border);
     g.drawRoundedRectangle(bounds, 4.0f, bent_ ? 1.5f : 1.0f);
-    paintModCurveGlyph(g, bounds.reduced(5.0f, 4.0f), shown_, bent_ ? p.accent : p.muted);
+    painted_ = target_ != nullptr ? glyph_morph::drawn(key_) : glyphLevels(synth::ModCurve::linear());
+    paintGlyphLevels(g, bounds.reduced(5.0f, 4.0f), painted_, bent_ ? p.accent : p.muted);
     paintFocusRing(g, getLocalBounds().toFloat(), *this, 4.0f);
+    if (target_ != nullptr)
+        pump_.follow(key_);
 }
 
 } // namespace synth::ui

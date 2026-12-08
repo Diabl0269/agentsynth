@@ -6,11 +6,13 @@
 // (a plan never built) it measures statically. The footer row is CardBodyFooter.cpp.
 #include "CardBody.h"
 #include "CardBodyCells.h"
+#include "CardBodyLanes.h"
 #include "CardBodyLayoutWalk.h"
 #include "CardBodyViews.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -27,6 +29,10 @@ std::vector<Cell> cellsOf(const CardBodyPlan& plan, const std::vector<int>& indi
     std::vector<Cell> cells;
     for (size_t i = 0; i < indices.size();) {
         const auto& item = plan.items[(size_t)indices[i]];
+        if (item.isLaneSync(plan)) { // a lane's Sync button sits in its host's caption, not in a cell of its own
+            ++i;
+            continue;
+        }
         if (item.collapses && !item.shown) { // a rule took its cell away: the controls after it close up
             ++i;
             continue;
@@ -118,11 +124,12 @@ void fitSwapCell(const CardBodyPlan& plan, const Cell& cell) {
                          .withSizeKeepingCentre(std::min(bounds.getWidth(), synth::ui::CardFader::kVerticalWidth),
                                                 bounds.getHeight())
                          .withY(bounds.getY());
-        // A one-row member sits in the middle of a taller cell; its caption stays on the cell's top edge like the
-        // taller member's.
+        // A one-row member sits in the middle of a taller cell (a fader's or a hero dial's: the LFO's Sync Rate
+        // choice); its caption stays on the cell's top edge like the taller member's.
         const int captionY = bounds.getY();
-        if (CardBodyItem::isVerticalFader(plan.swapGroups[(size_t)cell.group].cellKind) &&
-            !CardBodyItem::isVerticalFader(item.kind) && area.getHeight() > bounds.getHeight())
+        const auto cellKind = plan.swapGroups[(size_t)cell.group].cellKind;
+        if ((CardBodyItem::isVerticalFader(cellKind) || cellKind == Kind::KnobLarge) &&
+            !CardBodyItem::isVerticalFader(item.kind) && item.kind != cellKind && area.getHeight() > bounds.getHeight())
             bounds.setY(area.getY() + (area.getHeight() - bounds.getHeight()) / 2);
         item.widget->setBounds(bounds);
         if (item.label != nullptr)
@@ -363,6 +370,12 @@ int layoutOneSection(const CardBodyPlan& plan, juce::AudioProcessor& module, con
     if (apply)
         section.cellTop = y;
     y = layoutSectionCells(plan, module, section, y, g, apply);
+    if (section.isEmptyTitled())
+        y += cardbody::kRowHeight; // the empty slot under a title that kept its group
+    // The gap before the next title belongs to the group above it, so groups stay flush against each other (the group
+    // move trades flush neighbours) and every title has the same room over it.
+    if (section.hasHeader() && !section.footer && section.visible)
+        y += cardbody::kSectionTrailGap;
     if (apply)
         section.cellBottom = y;
     return y;
@@ -421,12 +434,9 @@ int rowCellWidth(Kind kind) {
     return 0;
 }
 
-// A sequencer's Key field reads "Song key · E Natural Minor", which a 96 px choice cell would cut short.
-constexpr int kKeyFieldRowWidth = 184;
-
 int rowCellWidth(const CardBodyPlan& plan, const Cell& cell) {
     if (cell.item >= 0 && plan.items[(size_t)cell.item].keyField)
-        return kKeyFieldRowWidth;
+        return cardbody::kKeyFieldWidth;
     return rowCellWidth(cell.runKind);
 }
 
@@ -612,7 +622,8 @@ int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor& modul
             continue;
         // An untitled section under another one keeps the block gap from it: its first captions would otherwise
         // sit against the value boxes above, and Edit Layout's outlines (which keep clear room round every caption)
-        // would run into the cells above.
+        // would run into the cells above. A titled group stands flush under the one above: the group move trades
+        // flush neighbours.
         const int before = y;
         const int top = placedAbove && !section.hasHeader() && section.visible ? y + cardbody::kBlockGap : y;
         const int bottom = layoutOneSection(plan, module, section, top, g, apply);
@@ -632,9 +643,9 @@ void fitCaptionInsets(const CardBodyPlan& plan) {
         if (label == nullptr || item.section < 0 || plan.sections[(size_t)item.section].footer ||
             plan.sections[(size_t)item.section].row || plan.sections[(size_t)item.section].mode)
             continue;
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText(label->getLookAndFeel().getLabelFont(*label), label->getText(), 0.0f, 0.0f);
-        const float words = glyphs.getBoundingBox(0, -1, false).getWidth();
+        // The words in the UI face the label is drawn in (the embedded one on every platform), not the system font.
+        const float words =
+            (float)synth::theme::AppLookAndFeel::uiTextWidth(label->getText(), label->getFont().getHeight());
         // The words may squeeze to the label's least scale before they elide, so that is the width they need.
         const float scale = label->getMinimumHorizontalScale() > 0.0f
                                 ? label->getMinimumHorizontalScale()

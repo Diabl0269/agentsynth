@@ -94,6 +94,7 @@ public:
         juce::Point<int> jackPos;           // card-local
         int row = 0;                        // index within its side, 0 = topmost
         int visibleJack = -1;               // -1 = the whole port; 0/1 = the Left/Right row of a Stereo port
+        int order = 0;                      // the MacroPort's order, kept across a shape change
         juce::Rectangle<int> labelArea;     // card-local; where the name is painted when names are visible
         std::optional<juce::Colour> colour; // unset -> kind tint fallback
     };
@@ -304,7 +305,8 @@ public:
      *  whatever grew the unit; it opens none of its own. `previousFootprint`, when given, is the rect the grower
      *  occupied before it grew (an expanding macro's folded card): neighbours on one side of it are pushed away from
      *  that side. */
-    void makeRoomFor(const juce::String& growerKey, juce::Rectangle<int> previousFootprint = {});
+    void makeRoomFor(const juce::String& growerKey, juce::Rectangle<int> previousFootprint = {},
+                     juce::Rectangle<int> grewFrom = {});
     /** makeRoomFor for each grower in order, as one refresh and one glide. Same undo-record rule. */
     void makeRoomForAll(const std::vector<juce::String>& growerKeys);
     /** While deferred, makeRoomFor only remembers its grower; takeDeferredMakeRoom() hands the list back. */
@@ -322,6 +324,9 @@ public:
      *  therefore returns neighbours and a grow pushes them, repeatably. Call it inside the undo record of whatever
      *  resized the card; it opens none of its own. Loose and macro-member cards share it. */
     void reflowForResizedModule(juce::AudioProcessorGraph::NodeID nodeId);
+    /** The size a card had when the canvas last settled it (its first layout, then each reflowForResizedModule), so a
+     *  resize pushes only the cards its own growth newly covers and leaves crowding that was already there. */
+    void noteModuleSize(juce::AudioProcessorGraph::NodeID nodeId, juce::Point<int> size);
     /** Drops the pushes remembered for every module card. Called where a card's "home" stops meaning anything: an
      *  undo/redo restore, Auto Arrange, a project load or any other graph replacement. */
     void clearModuleDisplacements() {
@@ -644,6 +649,11 @@ public:
     /** The rectangle to anchor a collapsed macro's boundary cables against.
      *  GraphEditorCables.cpp's rebuildVisibleCables() calls this directly. */
     juce::Rectangle<int> macroCableAnchorBounds(const synth::Macro& macro) const;
+    /** Where a port node of a FOLDED macro is drawn: its dot on the macro's card, in canvas coordinates. Null when the
+     *  node is no port of a visible folded card. `visibleJack` picks the row of a two-jack Stereo port. Read by a cable
+     *  dragged out of the dot and by the port panel's preview, so both start where the card draws the jack. */
+    std::optional<juce::Point<float>> collapsedCardJackAnchor(juce::AudioProcessorGraph::NodeID node, int visibleJack,
+                                                              bool isInput) const;
 
     /** True if at least one of `macroId`'s members has a "muted" parameter. PUBLIC (not
      *  internal-only, despite matching GraphEditor's original private visibility): C++ access
@@ -703,6 +713,7 @@ private:
     // Transient (never saved, not part of any snapshot): what a module card's growth pushed aside, keyed by the
     // grower's "n:<nodeUid>". The macro counterpart lives on synth::Macro::displaced.
     std::map<juce::String, DisplacedRecords> moduleDisplaced_;
+    std::map<juce::String, juce::Point<int>> moduleSizes_; // see noteModuleSize
 
     // ---- Internal-only helpers (no cross-file caller outside this class; original visibility
     // on GraphEditor was private and stays private here) ----
@@ -727,7 +738,7 @@ private:
     void refreshAfterMove();
     // makeRoomFor's passes and its closing refresh (MacroGroupControllerDisplacement.cpp).
     bool displaceForGrower(const juce::String& growerKey, juce::Rectangle<int> previousFootprint,
-                           std::vector<juce::String>& walked);
+                           juce::Rectangle<int> grewFrom, std::vector<juce::String>& walked);
     void finishMakeRoom(bool movedAny);
     juce::String macroHullAtExcluding(juce::Point<int> canvasPos, const juce::String& excludedMacroId) const;
     std::vector<juce::AudioProcessorGraph::NodeID> resolvedMacroMemberModuleNodes(const juce::String& macroId) const;

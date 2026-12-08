@@ -40,6 +40,10 @@ anything 100 px or more apart is the plain half-run curve, a near-vertical cable
 sideways, and a short hop (a macro's interior jack to a member) doesn't overshoot into a kink. Backward
 cables use a handle of the full backward run clamped to 50 to 300 px (`kCableMaxBackHandle`), which keeps
 the loop out of the output visibly to the right of its card, so a cable never leaves over its own card or arrives from below.
+**The wall.** The canvas clips what is left of x = 0, so `cableEndHandle` shortens the input-end handle just enough
+that a loop into a card near the wall stays `kCableWallInset` inside it (continuously, so nothing jumps while a card
+is dragged). Next to the wall there is no room beside the card, so that cable enters from above, behind the card.
+Guard: `CablePathWall.*`.
 
 `buildVisibleCables()` returns a **memoized `const&`**: it is rebuilt only when
 `GraphEditor::repaintCanvas()` invalidates the memo or the routing set changes (see
@@ -121,7 +125,9 @@ a cable passes behind a card it crosses. Two things change that:
 - **The "xN" pill of a poly bus** sits beside the wire's midpoint, slid along the wire to the nearest spot no card
   covers (`cable_curve_chips::polyBadgeRectIfClear`). When cards cover the wire end to end (Poly MIDI right beside the
   card it feeds) no spot is clear, and the pill is painted in `paintOverChildren` over the cards, so the whole label
-  always shows.
+  always shows. Hovering it shows a tooltip that explains it ("Poly bus: 8 voices travel on this one cable, one per
+  note that can sound at once"; `cable_curve_chips::tooltipAt`, set from `GraphEditor::mouseMove`, which restores the
+  canvas hint elsewhere); a curve chip has one too. Guard: `PolyBadgeTooltip.*`.
 
 Both the default and the on-top layer run the one `GraphContentComponent::paintCables`, so they cannot drift. Hit-testing is geometric
 ([Hit-testing](#hit-testing)) and does not depend on the layer; a click inside a card still goes to the card.
@@ -154,12 +160,15 @@ predictable offset from the ring, never a hand-rolled approximation.
 [hover-correlation](#hover) key.
 
 **Fallback when the knob is out of view.** A knob on a tab that is not shown paints no ring and no dot, and its
-cable cannot end on it. A target that also has a gutter jack (most Wavetable knobs) keeps that jack drawn on every tab
+cable cannot end on it. A target that also has a gutter jack (a stored tabbed layout, such as the old Wavetable pages) keeps that jack drawn on every tab
 (`knobAnchorForVisibleInputJack` never binds a tabbed knob's jack, so the jack column is the same on every tab), and
 its cable ends on the knob while the knob's tab is shown and on the jack otherwise. A knob-only target (every Pluck and
 Mallet knob, the Wavetable's Unison, a Drum Kit pad knob) has no jack to fall back on: its cable parks at the card's
 the control that brings its knob back, as a folded More row's does: the left edge of the tab button holding the knob
-(2 px inside it, level with its middle), or the left edge of the pad's tile in the Drum Kit's pad grid (a pad hidden
+(`kParkedEdgeMargin`, 10 px from the button's outer edge to the dot's left edge, so the dot's centre is 13.5 px in; level with its
+middle; a tab that holds a dot keeps its title clear of it), or the right edge of the pad's tile in the Drum Kit's pad grid
+(same margin from the tile's right edge; level with the tile's middle, on a tall tile and a short one; the pad's name is trimmed on
+the right to clear it; a pad hidden
 from the card falls back to 10 px in from the card's left edge, level with the top of the pad panel). Several parked
 cables on one tab button or tile each take their own place, 6 px apart in channel order and kept inside it
 (`ModuleComponent::parkedCableEnd`, ranked per button in `GraphEditor::reanchorCablesToKnobTargets`), so they never
@@ -178,9 +187,8 @@ knob-bound target, a click within a few px of the dot claims the same
 begin/drag/endConnectionDrag gesture a real input jack starts — see
 `ModuleComponent::wantsCablePickupGestureFor`/`handleCablePickupGesture`, wired onto the knob itself
 (`CardKnobSlider::wantsCablePickupGesture`/`onCablePickupGesture`) rather than into
-`getPortForPoint`, exactly like the ring-amount-drag gesture already sitting on the same knob. The Filter's
-and LFO's morph map sliders land Morph X / Y cables the same way, the dot pushed out past the slider's modulation bar
-([custom-filter](../modules/custom-filter.md#card)).
+`getPortForPoint`, exactly like the ring-amount-drag gesture already sitting on the same knob. Morph X / Y cables
+always land on the Morph knobs, never on the morph map's sliders ([custom-filter](../modules/custom-filter.md#card)).
 When the knob has at least one attenuverter routing, a plain press on the dot is NOT a pickup any
 more: it is the [mod-dot drag](../modules/modulation.md#the-mod-dot-drag-an-amount-from-the-landing-dot)
 (the amount of the last-chosen source), and **Cmd+press** keeps the cable pickup. A dot with no
@@ -189,7 +197,7 @@ on a plain press.
 
 **Invalidation.** The knob-landing pass runs on every `rebuildVisibleCables()`, so it follows a
 moved/resized card automatically (both already call `repaintCanvas()`), and a knob moved inside its card (the on-card
-layout editor) through `ModuleComponent::childBoundsChanged`. A Wavetable tab-page switch
+layout editor) through `ModuleComponent::childBoundsChanged`. A tab-page switch
 changes which knob is visible without moving or resizing the card, so it explicitly calls
 `GraphEditor::notifyModuleContentChanged()` (a public wrapper around the otherwise-private
 `repaintCanvas()`) to invalidate the memo too.

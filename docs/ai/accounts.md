@@ -25,6 +25,39 @@ revokes the whole token family if a consumed one reappears; a crash between "use
 would leave a dead token in the keychain and silently sign the user out on the next launch. A failed
 save publishes a SignedOut snapshot with an error rather than continuing.
 
+### Expiry and refresh
+
+The access token is a one-hour bearer that cannot be revoked; the refresh token rotates on every redemption and the
+auth service revokes the whole family if a consumed one is presented again. So `AccountService` keeps the session alive
+without ever redeeming a refresh token twice:
+
+- **One entry point, `refreshAccessToken(rejectedToken)`, behind one mutex (single-flight).** The first caller redeems
+  the stored refresh token, persists the rotated one, then publishes the new access token (the rotation-before-use rule
+  above). A caller that was waiting on the mutex sees an access token newer than the one it was refused with and
+  returns it without a second call. It blocks for one round trip: call it from a background thread, never the message
+  thread. It returns `Refreshed`, `SessionEnded` (the server answered `invalid_grant`, nothing is stored, or the new
+  token could not be saved: the service is SignedOut with "Your session ended. Sign in again...", the dead token is
+  cleared and listeners hear an empty access token) or `Unavailable` (offline or any other answer: the session is
+  kept and the next call tries again). A `signOut()` during the round trip wins; the result is dropped.
+- **Before expiry:** the service records `expires_in` with every token pair and a 30 s timer calls `refreshIfDue()`,
+  which queues a `refreshSession` job on the worker (only when the worker is idle, so it never displaces a sign-in
+  or another action) once the token is within five minutes of expiry. `ensureFreshToken()` does the same check
+  synchronously for a background caller. The clock is injectable (`setClockForTesting`).
+- **On a 401:** `RemoteProvider` asks its `AuthRefresher` (set through `AIIntegrationService::setAuthRefresher`,
+  wired by `AIChatComponent::setAccountService` to `refreshAccessToken`) for a new token and sends the request once
+  more, buffered or streamed (a stream only when no byte arrived yet). A refresh that returns nothing, or a retry
+  refused again, ends as an `Auth` error reading "Your session ended. Sign in again to keep using the AI." (a 401
+  only when an account token was sent; a 403 keeps the generic text). Never a second retry.
+- **Callers that start a request from the message thread** use `accessTokenForRequest()` (the current token, after
+  queueing a refresh when it is near expiry) instead of `getAccessToken()`: the Account tab's requests, feedback
+  sync, message ratings and history. `CloudHistorySource` takes a token provider function and reads it per call, not a
+  copy made at construction. These detached calls have no retry of their own: an hour-old token the timer could not
+  refresh (a sleeping laptop) fails once and the next call carries the new one.
+
+Guard for the bug kind (session-expiry): `Tests/Account/AccountServiceRefreshTests.cpp` (a fake token server issuing
+numbered pairs, a test clock, two parallel 401s making one refresh call, `invalid_grant` ending SignedOut with the
+message, the provider retrying once).
+
 ### Where the refresh token lives per platform
 
 macOS: the Keychain. Windows: the Windows Credential Manager (a generic credential named after the
@@ -76,7 +109,7 @@ after they asked not to be.
 remove itself; listeners run in registration order. Any number of subscribers may register.
 
 `AIChatComponent::setAccountService(AccountService*)` registers the chat's two listeners: the state
-listener calls `accountRow.refresh()` and `planBadge.refresh()`, the token listener calls
+listener calls `accountRow.refresh()` and `pushUsageToTitleBar()`, the token listener calls
 `aiService.setAuthToken(token)`. `AISettingsTab` registers its own state listener while the Settings
 window is open. `AccountRow` and `SignInDialog` never subscribe themselves.
 
@@ -108,8 +141,8 @@ no-op, which is why every `MainComponent`-constructing test runs at its normal s
 Settings > Account (`Source/UI/Settings/AccountSettingsTab`), next to the AI tab; it exists only when the
 window was given an `AccountService`. Signed out it shows one line and a Sign in button (the same
 `launchSignInDialog` the AI panel's row uses). Signed in it shows the email, the plan line
-(`PlanBadge::formatText`, "Pro · 42 of 500 requests this month"), "Renews <date>" or, once the
-subscription is set to stop, "Ends <date>" (`PlanBadge::formatPeriodLine`, from the snapshot's
+(`planUsageText`, `Source/AI/AccountUsage.h`, "Pro · 458 of 500 left this month"), "Renews <date>" or, once the
+subscription is set to stop, "Ends <date>" (`planPeriodLine`, from the snapshot's
 `periodEndIso` / `cancelAtPeriodEnd`), Sign out, and:
 
 - **Manage subscription** (Pro) opens a popover (`AccountFlowPanel`, a call-out growing out of the button) with
@@ -126,8 +159,8 @@ subscription is set to stop, "Ends <date>" (`PlanBadge::formatPeriodLine`, from 
   `kind: "cancel"` (older app builds send it).
 
 Requests run through `AccountRequests` (a detached worker with a copied `AuthClient`, the result handed back on the
-message thread), like the Feedback tab's sync. Unlike the other calls there is no refresh-and-retry on a 401: the
-client has none, so an expired session shows "sign in again". Esc closes a panel and focus returns to its button.
+message thread), like the Feedback tab's sync. Each reads its token through `accessTokenForRequest()`; there is no
+retry of its own on a 401, so a session that really ended shows "sign in again". Esc closes a panel and focus returns to its button.
 The tab watches the snapshot with a 250 ms timer that runs only while it is showing, because the AI chat owns
 `onStateChanged`; the same timer re-fetches the plan when the app returns to the foreground (so "Renews" turns
 into "Ends" after a cancel in the browser portal), via the injectable `setForegroundCheckForTesting`. Tests: `Tests/UI/Settings/Account*Tests.cpp`, `LeavingSurveyPanelTests.cpp`,
@@ -181,28 +214,31 @@ message carried through unchanged. Unlike `TrialExhausted`, this *is* the "you a
 are over your plan, upgrading raises it" moment, so `AIChatComponent` gives it a distinct treatment
 instead of the flat error bubble every other kind gets:
 
-- The assistant bubble carries the server's message verbatim, with no `"Error: "` prefix, the same
-  as `TrialExhausted` and `ServiceCapacityExceeded`, plus an **"Upgrade to Pro"** button opening
-  `synth::branding::kUpgradeUrl` (`Source/Branding.h`, a static checkout link) via the injected
-  `urlOpener`, with the signed-in account's email appended as `?customer_email=` by
-  `buildUpgradeUrl()` (`Source/AI/UpgradeUrl.h`), because the server activates Pro by matching the
-  Polar customer's email to the account's. The bare link is used when no email is known. `AIChatComponent::setUrlOpenerForTesting()` swaps that for a non-browser-launching
-  fake in tests.
-- The button is carried on `MessageData::showUpgradeAction`, which is deliberately **not**
-  reconstructed by the history-replay loop in `AIChatComponent`'s constructor: a New Chat or an app
-  restart drops it along with the rest of that turn's transient UI state, the same way Cancel-button
-  and spinner state never survive a reload.
+- The chat shows a limit notice where the reply would be ([chat-component.md](chat-component.md#notices)): Free gets
+  **Upgrade to Pro**, opening `synth::branding::kUpgradeUrl` (`Source/Branding.h`, a static checkout link) via the
+  injected `urlOpener`, with the signed-in account's email appended as `?customer_email=` by `buildUpgradeUrl()`
+  (`Source/AI/UpgradeUrl.h`), because the server activates Pro by matching the Polar customer's email to the account's.
+  The bare link is used when no email is known. `AIChatComponent::setUrlOpenerForTesting()` swaps in a fake in tests.
+- The notice is session-only: a new chat or a restart drops it.
 - A `Quota` error also triggers `AccountService::refreshEntitlement()`, a fire-and-forget re-fetch of
   `GET /v1/entitlement` that updates the account's cached plan, limit and usage without touching
   sign-in state, so a user who upgrades mid-session and immediately retries sees their new plan
   reflected without restarting the app.
 
-**`PlanBadge`** (`Source/UI/Assistant/PlanBadge.h/.cpp`) is a small usage indicator in the same
-bottom-chrome stack as `AccountRow` and the model picker, showing `"Free - 240 / 1000 this month"`
-or `"Pro - 1,203 / 10,000 this month"`. It follows `AccountRow`'s exact zero-height-when-absent
-contract (`setAccountService()`, `refresh()`, `getPreferredHeight()`): invisible and contributing
-nothing to layout until an `AccountService` is attached *and* has a known entitlement
-(`AccountSnapshot::entitlementKnown`).
+**The usage widget** (`UsageWidget`, `Source/UI/Assistant/AIChatComponent/UsageWidget.h/.cpp`) is the one place the pane shows
+the usage count, at the right end of the title bar's usage slot. Signed out it is a "Sign in" pill with a dashed empty
+ring (a click starts the sign-in); signed in with a known entitlement it is a 16 px pie, the used part in the accent
+(tooltip "7 of 30 uses used this month, 23 left"); at the limit (30/30 Free, 500/500 Pro) it is a full pie in the theme
+`error` colour. Signed in with the entitlement not yet fetched it stays hidden. Click or Return opens `UsageCard`
+(a popover growing out of the widget): "N of T uses left", "X used so far. <Plan> plan, refills on <date>." (the first of
+the month after the server's `usage.period_start`, held in `AccountSnapshot::usagePeriodStartIso`), what a song and a
+reply cost, and on Free a "Get Pro: 500 a month" link to the upgrade page. Space is left to the transport, so the
+widget takes Return and a click only. The pill cross-fades into the pie in 200 ms and the slice eases to its size
+(`synth::ui::motionMs`, 80 ms under Reduce Motion). `AIChatComponent::pushUsageToTitleBar()` gives it the summary on every
+account change, including the re-read after each reply or build. The plan card, the message list and the pane bottom show
+no usage count.
+
+Every surface that shows the usage count reads one model, `UsageSummary` (`Source/AI/UsageSummary.h`, built from a snapshot by `usageSummaryOf` in `Source/AI/AccountUsage.h`): the widget, its card and the Account tab take their numbers and words from it, so they cannot disagree (`AIChatComponentTest.EveryUsageSurfaceReadsTheSameModel` holds one snapshot to all of them and walks the pane for any second count).
 
 `entitlementKnown` is false until the first successful fetch, and a fetch failure is non-fatal — it
 mirrors how a failed `fetchMe()` leaves `email` empty rather than failing sign-in — so callers must

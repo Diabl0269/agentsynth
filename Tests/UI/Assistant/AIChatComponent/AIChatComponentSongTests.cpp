@@ -1,155 +1,22 @@
 // The song path through the chat: a song request becomes a plan card with nothing built, Length and Detail re-plan,
 // Build streams the steps card and applies the envelope, Cancel closes the stream, and a service without the routes
 // falls back to the single project request without a word about it.
-#include "../../../AI/AIIntegrationService/PlanFakeHost.h"
+#include "../../../SoundPacks/SoundPackTestKit.h"
 #include "../../../TestWait.h"
+#include "../../Settings/AccountTestFixture.h"
+#include "AIChatComponentSignInRig.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
+#include "UI/Layout/FocusStepWithin.h"
 
-namespace {
+#include "SongChatRig.h"
+#include "UI/Assistant/AIChatComponent/FollowUpRow.h"
+#include "UI/Assistant/AIChatComponent/SongFollowUps.h"
+#include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
+#include "UserSettings.h"
 
-const char* kPlanData = R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",
-    "sections":[{"name":"Intro","bars":16,"energy":1,"chords":"Am","description":"pad"},
-                {"name":"Drop","bars":32,"energy":5,"chords":"Am","description":"full"}],
-    "tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"x","sections":["Intro","Drop"]}],"lanes":[]},
-    "price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}],"token":"tok"})";
-
-const char* kRePlanData = R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",
-    "sections":[{"name":"Intro","bars":16,"energy":1,"chords":"Am","description":"pad"},
-                {"name":"Drop","bars":64,"energy":5,"chords":"Am","description":"full"}],
-    "tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"x","sections":["Intro","Drop"]}],"lanes":[]},
-    "price":{"units":8,"estimatedUsd":0.03},"steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}],"token":"tok2"})";
-
-const char* kEnvelope = R"({"mode":"merge","nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],
-    "connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
-
-class SongProvider : public synth::AIProvider {
-public:
-    juce::String getProviderName() const override { return "SongProvider"; }
-    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> cb) override { cb({}, true); }
-    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback, const juce::var&,
-                         std::function<void(const juce::String&)> = {}) override {
-        return {};
-    }
-    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var&, CompletionCallback cb) override {
-        capabilityCalls.push_back(capability);
-        AIResponse response;
-        response.success = true;
-        response.content = R"({"nodes":[],"connections":[]})";
-        cb(response);
-        return {};
-    }
-    RequestId sendRouteRequest(const juce::String& route, const juce::var& body, CompletionCallback cb) override {
-        routes.push_back(route);
-        planBodies.push_back(body);
-        AIResponse response;
-        if (planStatus == 200) {
-            response.success = true;
-            response.content = planAnswers.empty() ? kPlanData : planAnswers.front();
-            if (!planAnswers.empty())
-                planAnswers.erase(planAnswers.begin());
-        } else {
-            response.error.kind = AIErrorKind::Schema;
-            response.error.httpStatus = planStatus;
-            response.error.message = "Error: nope";
-        }
-        cb(response);
-        return {7};
-    }
-    RequestId streamRouteRequest(const juce::String& route, const juce::var& body, StreamLineCallback onLine,
-                                 CompletionCallback onFinished) override {
-        routes.push_back(route);
-        buildBody = body;
-        this->onLine = std::move(onLine);
-        this->onFinished = std::move(onFinished);
-        return {9};
-    }
-    void cancel(RequestId id) override {
-        cancelled.push_back(id.value);
-        if (id.value == 9 && onFinished) {
-            AIResponse response;
-            response.error.kind = AIErrorKind::Cancelled;
-            auto cb = std::move(onFinished);
-            onFinished = nullptr;
-            cb(response);
-        }
-    }
-    void setModel(const juce::String&) override {}
-    juce::String getCurrentModel() const override { return {}; }
-    void setRequestTimeoutMs(int) override {}
-    int getRequestTimeoutMs() const override { return 240000; }
-    bool isHosted() const override { return hosted; }
-
-    void line(const juce::String& json) { onLine(json); }
-    void end(bool ok = true) {
-        synth::AIProvider::AIResponse response;
-        response.success = ok;
-        auto cb = std::move(onFinished);
-        onFinished = nullptr;
-        cb(response);
-    }
-
-    bool hosted = true;
-    int planStatus = 200;
-    std::vector<juce::String> planAnswers;
-    std::vector<juce::String> routes, capabilityCalls;
-    std::vector<juce::var> planBodies;
-    juce::var buildBody;
-    std::vector<uint64_t> cancelled;
-    StreamLineCallback onLine;
-    CompletionCallback onFinished;
-};
-
-struct SongRig {
-    SongRig() {
-        auto owned = std::make_unique<SongProvider>();
-        provider = owned.get();
-        service.setProvider(std::move(owned));
-        service.setTimelineContext(&doc, &transport);
-        service.setTimelineToolsEnabled(true);
-        service.setTimelineOpsHost(&host);
-        juce::PropertiesFile::Options options;
-        options.applicationName = "AIChatSongTest";
-        options.filenameSuffix = "test";
-        options.storageFormat = juce::PropertiesFile::storeAsXML;
-        props.setStorageParameters(options);
-        chat = std::make_unique<synth::AIChatComponent>(service, props);
-        historyDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("chat-song-" + juce::Uuid().toString());
-        chat->setLocalHistoryDirectoryForTesting(historyDir);
-        chat->setSize(400, 700);
-        chat->refreshModels();
-    }
-
-    void send(const juce::String& text) {
-        for (auto* child : chat->getChildren())
-            if (auto* editor = dynamic_cast<juce::TextEditor*>(child); editor != nullptr && editor->isVisible())
-                editor->setText(text);
-        chat->triggerSend();
-        pump();
-    }
-    static void pump() { juce::MessageManager::getInstance()->runDispatchLoopUntil(100); }
-
-    synth::SongPlanCard* planCard() {
-        return dynamic_cast<synth::SongPlanCard*>(chat->getSongCardForTesting(chat->getMessageCountForTesting() - 1));
-    }
-    synth::BuildStepsCard* buildCard() {
-        return dynamic_cast<synth::BuildStepsCard*>(chat->getSongCardForTesting(chat->getMessageCountForTesting() - 1));
-    }
-
-    AudioEngine engine;
-    synth::AIIntegrationService service{engine.getGraph()};
-    synth::TimelineDoc doc;
-    synth::TransportService transport;
-    synth::PlanFakeHost host{doc, engine.getGraph()};
-    juce::ApplicationProperties props;
-    juce::File historyDir;
-    SongProvider* provider = nullptr;
-    std::unique_ptr<synth::AIChatComponent> chat;
-};
-
-} // namespace
+using namespace song_chat_rig;
 
 TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
     const juce::StringArray modules{"Filter", "Reverb", "Delay"};
@@ -161,11 +28,13 @@ TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
                              "I want a slow experimental track", "a dark cinematic piece", "slow experimental track"})
         EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8(text), modules)) << text;
     EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8("genera una canci\xC3\xB3n triste"), modules));
-    for (const char* text : {"add a filter to the lead", "make the bass darker", "add a bass line to the song",
-                             "change the reverb decay", "remove the delay", "what does the filter cutoff do", "hello",
-                             "add a house kick between the snare and the hat", "add a track", "new track with a bass",
-                             "make a bassline in A minor", "add a slow track", "make the dark track louder",
-                             "change this to F dominant Phrygian"})
+    for (const char* text :
+         {"add a filter to the lead", "make the bass darker", "add a bass line to the song", "change the reverb decay",
+          "remove the delay", "what does the filter cutoff do", "hello",
+          "add a house kick between the snare and the hat", "add a track", "new track with a bass",
+          "make a bassline in A minor", "add a slow track", "make the dark track louder",
+          "change this to F dominant Phrygian", "replace the drop with something calmer", "replace the chorus",
+          "replace the intro pads", "redo the second verse with a softer lead"})
         EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text;
 }
 
@@ -237,9 +106,11 @@ TEST_F(AIChatComponentTest, BuildStreamsTheStepsCardThenAppliesTheEnvelopeAsTheS
     EXPECT_TRUE(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1).startsWith("Built \""))
         << "the bubble text moved on from the plan line to the built line";
     EXPECT_NE(rig.chat->getLastSongSessionForTesting()->detailsText, juce::String());
+    EXPECT_TRUE(rig.chat->getLastSongSessionForTesting()->detailsText.startsWith("Your request: "))
+        << "the built song's details open with the words it was asked with";
 }
 
-TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesCameBack) {
+TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesWereSpent) {
     SongRig rig;
     rig.send("dark drum and bass");
     rig.planCard()->pressBuildForTesting();
@@ -257,6 +128,9 @@ TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUses
               juce::String("The song was not built."));
     ASSERT_NE(rig.buildCard(), nullptr);
     EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build cancelled"));
+    // Cancel keeps the use spent; the card says what the Cancel tooltip said, never "returned".
+    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("This build used 5 uses."));
+    EXPECT_FALSE(rig.chat->getLastSongSessionForTesting()->model.wasRefunded());
     EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->phase, synth::SongSession::Phase::failed);
     EXPECT_EQ(rig.engine.getGraph().getNumNodes(), 0);
 }
@@ -350,9 +224,9 @@ TEST_F(AIChatComponentTest, ATypedChangeWhileAPlanWaitsPlansAgainFromThatPlan) {
     EXPECT_TRUE(rig.provider->capabilityCalls.empty());
 }
 
-// Regression test for FRO2182: a built song's line wraps in a narrow panel; every line the editor wraps it to must stay
-// visible, so the closing quote of Built "<name>". is never clipped away, whatever the panel width.
-TEST_F(AIChatComponentTest, TheBuiltLineShowsItsClosingQuoteWhenTheNameWrapsInANarrowPanel) {
+// A finished song is named once, on its card: the Built "<name>". line stays in the history but is not drawn, at any
+// panel width.
+TEST_F(AIChatComponentTest, ABuiltSongIsNamedOnItsCardAloneAtEveryPanelWidth) {
     SongRig rig;
     rig.provider->planAnswers.push_back(
         juce::String(kPlanData).replace("Dark drum and bass", "Neon Night Drive in C Minor"));
@@ -370,12 +244,498 @@ TEST_F(AIChatComponentTest, TheBuiltLineShowsItsClosingQuoteWhenTheNameWrapsInAN
         return findDescendantWithText<synth::SelectableChatText>(findMessageList(*rig.chat), expected) != nullptr;
     });
     ASSERT_EQ(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1), expected);
+    // A finished song's bubble is the card alone: the closing line is kept in the history but not drawn.
     for (int width = 200; width <= 420; width += 3) {
         rig.chat->setSize(width, 700); // lays the list out synchronously
         auto* view = findDescendantWithText<synth::SelectableChatText>(findMessageList(*rig.chat), expected);
-        ASSERT_NE(view, nullptr) << "the bubble shows the built line, not the plan line";
-        const int wrappedHeight = view->getTextBounds({0, view->getTotalNumChars()}).getBounds().getHeight();
-        EXPECT_GE(view->getParentComponent()->getHeight(), wrappedHeight)
-            << "panel width " << width << ": the clip is as tall as every line the editor wraps the text to";
+        ASSERT_NE(view, nullptr);
+        EXPECT_FALSE(view->isVisible() && view->getParentComponent()->isVisible())
+            << "panel width " << width << ": no second line naming the song";
     }
+}
+
+// Regression test for FRO1051: a Length/Detail click read every installed pack's pack.json once per question the card
+// asked (about a dozen scans), freezing the app for tens of milliseconds on a long chat with many packs.
+TEST_F(AIChatComponentTest, AChoiceClickScansTheInstalledPacksOnce) {
+    using namespace sound_pack_test;
+    juce::SharedResourcePointer<synth::soundpacks::SoundPackInstaller> installer;
+    TempDir dir;
+    synth::sampler::SoundPackLibrary::setRootsForTests(std::vector<juce::File>{dir.path()});
+    installer->setInstallRootForTesting(dir.path());
+    for (int p = 0; p < 3; ++p) {
+        juce::String instruments;
+        for (int i = 0; i < 20; ++i)
+            instruments << (i ? "," : "") << R"({"id":"i)" << i << R"(","name":"Instrument )" << i
+                        << R"(","sfz":"a/b.sfz","category":"Keys"})";
+        const auto pack = dir.path().getChildFile("pack" + juce::String(p));
+        pack.createDirectory();
+        pack.getChildFile("pack.json")
+            .replaceWithText(R"({"id":"pack)" + juce::String(p) + R"(","name":"P","version":"1","instruments":[)" +
+                             instruments + "]}");
+    }
+    SongRig rig;
+    const juce::String longText = juce::String::repeatedString("lorem ipsum dolor sit amet ", 40);
+    for (int i = 0; i < 4; ++i)
+        rig.send(longText);
+    rig.provider->planAnswers = {
+        juce::String(kPlanData).replace("\"sound\":\"x\"", "\"sound\":\"x\",\"coreSound\":\"core/upright-piano\"")};
+    rig.send("dark drum and bass");
+    auto* card = rig.planCard();
+    ASSERT_NE(card, nullptr);
+    rig.provider->holdPlans = true;
+
+    const int before = installer->scanCountForTesting();
+    card->chooseForTesting(2, rig.chat->getLastSongSessionForTesting()->detailIndex);
+    synth::test::waitUntil([&] { return static_cast<bool>(rig.provider->heldPlan); });
+    // The stall was the number of folder scans per click, so that count is the guard; a wall-clock bound failed on the
+    // slow instrumented Linux runner (1.7 s for a 0.1 s click on a Mac).
+    EXPECT_LE(installer->scanCountForTesting() - before, 2) << "one scan per refresh, not one per question";
+    synth::sampler::SoundPackLibrary::setRootsForTests(std::nullopt);
+}
+
+TEST_F(AIChatComponentTest, TheTestModeSeamShowsABuildCardWithThirtySteps) {
+    SongRig rig;
+    ASSERT_TRUE(rig.chat->showSongCardForTesting(kPlanData, "building", 30, 12));
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    auto session = rig.chat->getLastSongSessionForTesting();
+    ASSERT_NE(session, nullptr);
+    EXPECT_EQ(session->model.total(), 30);
+    EXPECT_EQ(session->model.finishedCount(), 12);
+    EXPECT_NE(rig.buildCard(), nullptr);
+    EXPECT_TRUE(rig.provider->routes.empty()) << "the seam never reaches the network";
+}
+
+TEST_F(AIChatComponentTest, TheTestModeSeamShowsAPlanCardAndABuiltCard) {
+    SongRig rig;
+    ASSERT_TRUE(rig.chat->showSongCardForTesting(kPlanData, "plan", 30, 0));
+    synth::test::waitUntil([&] { return rig.planCard() != nullptr; });
+    EXPECT_NE(rig.planCard(), nullptr);
+    ASSERT_TRUE(rig.chat->showSongCardForTesting(kPlanData, "built", 30, 0));
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    EXPECT_NE(rig.buildCard(), nullptr);
+    EXPECT_TRUE(rig.chat->getLastSongSessionForTesting()->model.isDone());
+    EXPECT_FALSE(rig.chat->showSongCardForTesting("not json", "plan", 30, 0));
+}
+
+namespace {
+// A signed-out account service with a stored token that a silent sign-in can use.
+std::unique_ptr<synth::AccountService> signedOutService(account_test::FakeAccountServer& server) {
+    auto store = std::make_unique<synth::InMemoryTokenStore>();
+    return std::make_unique<synth::AccountService>("http://mock-host:8787", server.performer(), std::move(store));
+}
+} // namespace
+
+// Regression test for FRO2504: a signed-out song request called the backend and showed a raw auth error.
+TEST_F(AIChatComponentTest, ASignedOutSongRequestAsksToSignInWithoutCallingTheBackend) {
+    account_test::FakeAccountServer server;
+    auto account = signedOutService(server);
+    SongRig rig;
+    rig.chat->setAccountService(account.get());
+    rig.send("make me a dark drum and bass song");
+    EXPECT_TRUE(rig.provider->routes.empty()) << "no backend call while signed out";
+    EXPECT_TRUE(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1).startsWith("Sign in"));
+    EXPECT_EQ(rig.planCard(), nullptr);
+}
+
+TEST_F(AIChatComponentTest, SigningInLetsTheSameSongRequestGoOn) {
+    account_test::FakeAccountServer server;
+    auto account = signedOutService(server);
+    SongRig rig;
+    rig.chat->setAccountService(account.get());
+    rig.send("make me a dark drum and bass song");
+    ASSERT_TRUE(rig.provider->routes.empty());
+
+    auto store = std::make_unique<synth::InMemoryTokenStore>();
+    store->save("stored-refresh-token");
+    auto signedIn =
+        std::make_unique<synth::AccountService>("http://mock-host:8787", server.performer(), std::move(store));
+    rig.chat->setAccountService(signedIn.get());
+    signedIn->attemptSilentSignIn();
+    synth::test::waitUntil([&] { return rig.planCard() != nullptr; });
+    EXPECT_NE(rig.planCard(), nullptr) << "the card proceeds after sign-in";
+    EXPECT_FALSE(rig.provider->routes.empty());
+    rig.chat->setAccountService(nullptr);
+}
+
+// ---- The follow-up suggestions under the latest reply (docs/ai/chat-component.md, Follow-ups): which replies carry a
+// row, a press sending its text, hiding it for one chat or for good, its keys, and its place under the reply.
+
+namespace {
+
+using song_chat_rig::kPlanData;
+using song_chat_rig::SongRig;
+using synth::FollowUpRow;
+
+const char* const kReply =
+    R"({"mode":"merge","nodes":[],"connections":[],"suggestions":["Brighten the lead","Add a second voice"]})";
+const char* const kPlainReply = R"({"mode":"merge","nodes":[],"connections":[]})";
+
+// A rig with a settings file of its own: hiding for good writes the preference.
+struct FollowUpRig {
+    FollowUpRig()
+        : rig("FollowUpTest-" + juce::Uuid().toString()) {
+        rig.provider->capabilityContent = kReply;
+    }
+    ~FollowUpRig() {
+        const auto file = rig.props.getUserSettings()->getFile();
+        rig.chat.reset();
+        rig.props.closeFiles();
+        file.deleteFile();
+    }
+    FollowUpRow& row() { return rig.chat->followUpRowForTesting(); }
+    void send(const juce::String& text) { rig.send(text); }
+    juce::String message(size_t fromEnd) {
+        return rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1 - fromEnd);
+    }
+    SongRig rig;
+};
+
+} // namespace
+
+TEST(FollowUpSuggestions, AReplysListIsCleanedAndNeverStaysInThePlan) {
+    auto envelope = juce::JSON::parse(
+        R"({"nodes":[],"suggestions":["  Brighten the lead ","brighten the lead","Write me a new song",
+           "This one is far too long to fit on a chip, by quite a way","",7,"Why this filter?","Add a pad","Fourth"]})");
+    const auto kept = synth::AIChatComponent::takeFollowUps(envelope);
+    ASSERT_EQ(kept.size(), 3u);
+    EXPECT_EQ(kept[0], juce::String("Brighten the lead"));
+    EXPECT_EQ(kept[1], juce::String("Why this filter?"));
+    EXPECT_EQ(kept[2], juce::String("Add a pad"));
+    EXPECT_FALSE(envelope.hasProperty("suggestions"));
+}
+
+TEST_F(AIChatComponentTest, AReplyWithSuggestionsShowsARowSixteenPixelsUnderItAndOneWithoutShowsNone) {
+    FollowUpRig f;
+    f.rig.provider->capabilityContent = kPlainReply;
+    f.send("add a filter");
+    EXPECT_FALSE(f.row().isShownRow()) << "never made up for a reply that carries none";
+
+    f.rig.provider->capabilityContent = kReply;
+    f.send("add a reverb");
+    ASSERT_TRUE(f.row().isShownRow());
+    EXPECT_EQ(f.row().anchor(), (int)f.rig.chat->getMessageCountForTesting() - 1);
+    ASSERT_EQ(f.row().chipCount(), 2);
+    EXPECT_EQ(f.row().chip(0).getButtonText(), juce::String("Brighten the lead"));
+    auto* list = f.row().getParentComponent();
+    const auto* bubble = list->getChildComponent(f.row().anchor());
+    EXPECT_EQ(f.row().getY() - (bubble->getBottom() - 2), FollowUpRow::kGapAboveReply);
+    EXPECT_FALSE(f.rig.chat->getLastPlanJsonForTesting().contains("suggestions"));
+    for (int i = 0; i < f.row().chipCount(); ++i) {
+        EXPECT_TRUE(f.row().chip(i).getTitle().isNotEmpty());
+        EXPECT_TRUE(f.row().chip(i).getTooltip().isNotEmpty());
+        EXPECT_TRUE(f.row().chip(i).getWantsKeyboardFocus());
+    }
+    EXPECT_TRUE(f.row().hideButton().getTooltip().isNotEmpty());
+}
+
+TEST_F(AIChatComponentTest, PressingAChipSendsItsTextAsTheUsersMessage) {
+    FollowUpRig f;
+    f.send("add a filter");
+    ASSERT_TRUE(f.row().isShownRow());
+    const auto before = f.rig.chat->getMessageCountForTesting();
+    const auto calls = f.rig.provider->capabilityCalls.size();
+    f.row().chip(1).onClick();
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(f.rig.chat->getMessageCountForTesting(), before + 2) << "the user's message and the reply";
+    EXPECT_EQ(f.message(1), juce::String("Add a second voice"));
+    EXPECT_EQ(f.rig.provider->capabilityCalls.size(), calls + 1);
+    EXPECT_TRUE(f.row().isShownRow()) << "the new reply brings its own";
+    EXPECT_EQ(f.row().anchor(), (int)f.rig.chat->getMessageCountForTesting() - 1);
+    EXPECT_FALSE(f.row().chip(1).getToggleState()) << "not left lit";
+}
+
+TEST_F(AIChatComponentTest, AHiddenRowStaysHiddenForThatChatAndNotForANewOne) {
+    FollowUpRig f;
+    f.send("add a filter");
+    f.row().hideButton().onClick();
+    ASSERT_TRUE(f.row().isNoteShown());
+    EXPECT_EQ(f.row().noteText(), juce::String("Suggestions hidden for this chat."));
+    EXPECT_EQ(f.row().neverLink().getButtonText(), juce::String("Never show them"));
+    EXPECT_TRUE(f.row().neverLink().isVisible());
+    EXPECT_FALSE(f.row().chip(0).isVisible());
+
+    f.send("add a reverb");
+    EXPECT_FALSE(f.row().isShownRow()) << "hidden for the rest of this chat";
+
+    f.rig.chat->startNewChat();
+    f.send("add a delay");
+    EXPECT_TRUE(f.row().isShownRow());
+    EXPECT_FALSE(f.row().isNoteShown());
+}
+
+TEST_F(AIChatComponentTest, NeverShowThemTurnsThePreferenceOff) {
+    FollowUpRig f;
+    f.send("add a filter");
+    f.row().hideButton().onClick();
+    f.row().neverLink().onClick();
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(f.rig.props.getUserSettings()->getBoolValue(synth::kShowFollowUpSuggestionsSettingKey, true));
+    EXPECT_FALSE(f.row().isShownRow());
+    PreferencesSettingsTab tab(f.rig.props);
+    EXPECT_FALSE(tab.isShowFollowUpSuggestionsEnabled());
+
+    f.rig.chat->startNewChat();
+    f.send("add a delay");
+    EXPECT_FALSE(f.row().isShownRow());
+}
+
+TEST_F(AIChatComponentTest, ThePreferenceIsOnByDefaultAndTurningItBackOnBringsTheRowBack) {
+    FollowUpRig f;
+    PreferencesSettingsTab tab(f.rig.props);
+    EXPECT_TRUE(tab.isShowFollowUpSuggestionsEnabled());
+    f.send("add a filter");
+    tab.setShowFollowUpSuggestionsEnabled(false);
+    f.rig.chat->applyFollowUpPreference(); // MainComponent's settings listener calls this
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(f.row().isShownRow()) << "the open chat follows the preference";
+    tab.setShowFollowUpSuggestionsEnabled(true);
+    f.rig.chat->applyFollowUpPreference(); // MainComponent's settings listener calls this
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(f.row().isShownRow());
+}
+
+TEST_F(AIChatComponentTest, ArrowsMoveAcrossTheRowAndEscapeHidesItOnlyFromTheRow) {
+    FollowUpRig f;
+    f.send("add a filter");
+    auto& first = f.row().chip(0);
+    const juce::KeyPress right(juce::KeyPress::rightKey), left(juce::KeyPress::leftKey),
+        escape(juce::KeyPress::escapeKey);
+    EXPECT_TRUE(f.row().pressKeyForTesting(right, first));
+    EXPECT_EQ(f.row().lastKeyTargetForTesting(), &f.row().chip(1));
+    EXPECT_TRUE(f.row().pressKeyForTesting(right, f.row().chip(1)));
+    EXPECT_EQ(f.row().lastKeyTargetForTesting(), &f.row().hideButton());
+    EXPECT_TRUE(f.row().pressKeyForTesting(left, first));
+    EXPECT_EQ(f.row().lastKeyTargetForTesting(), &first) << "stops at the end";
+
+    // Escape anywhere else cancels the request in flight and leaves the row alone.
+    f.rig.provider->holdCapability = true;
+    f.rig.send("add a reverb");
+    ASSERT_TRUE(f.rig.chat->isWaiting());
+    EXPECT_FALSE(f.row().isShownRow()) << "no row while a reply is awaited";
+    f.rig.chat->simulateEscapeKey();
+    EXPECT_FALSE(f.rig.chat->isWaiting());
+
+    f.rig.provider->holdCapability = false;
+    f.send("add a delay");
+    ASSERT_TRUE(f.row().isShownRow());
+    EXPECT_FALSE(f.row().isNoteShown()) << "Escape elsewhere never hid the suggestions";
+    EXPECT_TRUE(f.row().pressKeyForTesting(escape, f.row().chip(0)));
+    EXPECT_TRUE(f.row().isNoteShown());
+    EXPECT_FALSE(f.row().pressKeyForTesting(escape, f.row().neverLink())) << "nothing left to hide";
+}
+
+TEST_F(AIChatComponentTest, ABuiltSongOffersTheAppsOwnSuggestions) {
+    FollowUpRig f;
+    ASSERT_TRUE(f.rig.chat->showSongCardForTesting(kPlanData, "built", 3, 3));
+    ASSERT_TRUE(f.row().isShownRow());
+    ASSERT_EQ(f.row().chipCount(), 3);
+    EXPECT_EQ(f.row().chip(0).getButtonText(), juce::String("Make it darker"));
+    EXPECT_EQ(f.rig.chat->getInputHintForTesting(), juce::String("Ask for a change to this song, or ask why"));
+    const auto before = f.rig.chat->getMessageCountForTesting();
+    f.row().chip(0).onClick();
+    // The reply arrives asynchronously: one queue flush is not enough on a busy runner.
+    ASSERT_TRUE(synth::test::waitUntil([&] { return f.rig.chat->getMessageCountForTesting() >= before + 2; }));
+    EXPECT_EQ(f.message(1), juce::String("Make it darker"));
+    for (const auto& route : f.rig.provider->routes)
+        EXPECT_NE(route, juce::String("/v1/song/plan")) << "a follow-up never plans a new song";
+    EXPECT_TRUE(f.rig.chat->getInputHintForTesting().startsWith("Ask for a sound"));
+}
+
+namespace {
+
+// "Apply again" on a built song: the same tracks as one undo step, and still there after reopening the chat.
+const char* kSongEnvelope = R"({"mode":"merge","nodes":[],"connections":[],
+    "timelineOps":[{"op":"addInstrumentTrack","name":"Bass","instrument":"Oscillator"},
+                   {"op":"addInstrumentTrack","name":"Lead","instrument":"Oscillator"}]})";
+
+void build(SongRig& rig) {
+    rig.send("dark drum and bass");
+    rig.planCard()->pressBuildForTesting();
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    rig.provider->line(juce::String(R"({"type":"done","envelope":)") +
+                       juce::String(kSongEnvelope).removeCharacters("\n") +
+                       R"(,"notes":[],"summary":{"tracks":2,"sections":2,"bars":48,"seconds":66}})");
+    rig.provider->end();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2 && rig.buildCard() != nullptr; });
+}
+
+juce::StringArray trackNames(SongRig& rig) {
+    juce::StringArray names;
+    for (const auto& track : rig.doc.getTracks())
+        names.add(track.name);
+    return names;
+}
+
+} // namespace
+
+TEST_F(AIChatComponentTest, ApplyAgainPutsTheSameSongBackAsOneUndoStepAndAsksNothing) {
+    SongRig rig;
+    build(rig);
+    const auto first = trackNames(rig);
+    const auto nodes = rig.engine.getGraph().getNumNodes();
+    ASSERT_TRUE(rig.host.undo.canUndo());
+    rig.host.undo.undo();
+    ASSERT_EQ(rig.doc.getTracks().size(), 0u);
+
+    const auto routes = rig.provider->routes.size();
+    const int batches = rig.host.batches;
+    auto& button = rig.buildCard()->applyAgainButtonForTesting();
+    const auto stops = synth::ui::focusableDescendants(*rig.chat);
+    EXPECT_NE(std::find(stops.begin(), stops.end(), &button), stops.end()) << "the keyboard reaches the button";
+    EXPECT_TRUE(static_cast<juce::Component&>(button).keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
+
+    EXPECT_EQ(trackNames(rig), first);
+    EXPECT_EQ(rig.engine.getGraph().getNumNodes(), nodes);
+    EXPECT_EQ(rig.host.batches, batches + 1) << "one undo step";
+    EXPECT_EQ(rig.provider->routes.size(), routes) << "no request, so no uses";
+    EXPECT_TRUE(rig.provider->capabilityCalls.empty());
+    EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(),
+              juce::String("Added to the project again. One Undo takes it back."));
+    rig.host.undo.undo();
+    EXPECT_EQ(rig.doc.getTracks().size(), 0u);
+}
+
+TEST_F(AIChatComponentTest, AReopenedChatShowsTheSongCardAndItsApplyAgainStillWorks) {
+    SongRig rig;
+    build(rig);
+    const auto details = rig.chat->getLastSongSessionForTesting()->detailsText;
+    rig.host.undo.undo();
+    const auto saved = synth::LocalHistoryStore::list(rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+
+    rig.chat->simulateRestoreConversationForTesting(saved.front().id, false);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.buildCard()->titleText(), juce::String("Dark drum and bass"));
+    EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->detailsText, details);
+    for (const auto& turn : rig.service.getHistory())
+        EXPECT_FALSE(turn.content.contains("built-song:")) << "the model never sees the saved card";
+
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
+    EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+}
+
+TEST_F(AIChatComponentTest, ApplyAgainRefusesInPlainWordsWhileTheSongIsStillThereAndWorksOnceItsTracksAreDeleted) {
+    SongRig rig;
+    build(rig);
+    const int batches = rig.host.batches;
+
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.buildCard()->applyAgainNoteForTesting().isNotEmpty(); });
+    EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(),
+              juce::String("This song's tracks are still in the project. Undo it or delete them, then apply again."));
+    EXPECT_EQ(rig.doc.getTracks().size(), 2u) << "no second copy";
+    EXPECT_EQ(rig.host.batches, batches);
+
+    while (!rig.doc.getTracks().empty())
+        ASSERT_TRUE(rig.doc.removeTrack(rig.doc.getTracks().front().id));
+    rig.buildCard()->applyAgainButtonForTesting().onClick();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
+    EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+}
+
+// On Pro the History list is the server's, which keeps no song builds.
+namespace {
+
+struct ServerHistory : synth::ConversationHistorySource {
+    std::vector<synth::LocalConversationSummary> rows;
+    int gets = 0, deleteAlls = 0;
+    void list(std::function<void(ListResult)> callback) override { callback({true, rows, {}}); }
+    void get(const juce::String& id, std::function<void(bool, synth::LocalConversation)> callback) override {
+        ++gets;
+        synth::LocalConversation c;
+        c.id = id;
+        c.messages.push_back({"user", "an edit kept on the server", {}});
+        callback(true, c);
+    }
+    void deleteAll(std::function<void(bool, int)> callback) override {
+        ++deleteAlls;
+        callback(true, 0);
+    }
+};
+
+// Signs the chat in on Pro, with the real local history behind a scripted server one.
+struct ProHistory {
+    explicit ProHistory(SongRig& r)
+        : rig(r) {
+        auto tokens = std::make_unique<synth::InMemoryTokenStore>();
+        tokens->save("stored-refresh-token");
+        account = std::make_unique<synth::AccountService>(
+            "http://mock-host:8787", ai_chat_sign_in::makeSignInPerformer("pro"), std::move(tokens));
+        rig.chat->setAccountService(account.get());
+        ai_chat_sign_in::signInWithPlan(*account, "pro");
+        auto cloud = std::make_unique<ServerHistory>();
+        server = cloud.get();
+        rig.chat->setHistorySourcesForTesting(std::make_unique<synth::LocalHistorySource>(rig.historyDir),
+                                              std::move(cloud));
+    }
+    ~ProHistory() { rig.chat->setAccountService(nullptr); }
+
+    void openList() {
+        rig.chat->simulateHistoryButtonClick();
+        synth::test::waitUntil([&] { return rig.chat->lastHistoryPopupWasCloudForTesting(); });
+    }
+
+    SongRig& rig;
+    std::unique_ptr<synth::AccountService> account;
+    ServerHistory* server = nullptr;
+};
+
+} // namespace
+
+TEST_F(AIChatComponentTest, ProHistoryListsASongChatTheServerNeverHadAndReopensItsCard) {
+    SongRig rig;
+    ProHistory pro(rig);
+    build(rig);
+    const auto id = synth::LocalHistoryStore::list(rig.historyDir).front().id;
+    rig.host.undo.undo();
+    rig.chat->simulateNewChatForTesting();
+
+    pro.openList();
+    const auto& rows = rig.chat->lastHistoryListForTesting();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows.front().id, id);
+
+    rig.chat->simulateRestoreConversationForTesting(id, true);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(pro.server->gets, 0);
+    EXPECT_TRUE(rig.service.getConversationId().isEmpty()) << "the server has no thread to continue";
+}
+
+TEST_F(AIChatComponentTest, ProHistoryOpensThisComputersCopyOfAServerThreadThatHasASong) {
+    SongRig rig;
+    ProHistory pro(rig);
+    rig.service.setConversationId("thread-1"); // an edit before the song gave the chat its server thread
+    build(rig);
+    rig.chat->simulateNewChatForTesting();
+    pro.server->rows = {{"thread-1", "Server name", {}, "2020-01-01T00:00:00.000Z"}};
+
+    pro.openList();
+    ASSERT_EQ(rig.chat->lastHistoryListForTesting().size(), 1u) << "one chat, not a server and a local copy";
+
+    rig.chat->simulateRestoreConversationForTesting("thread-1", true);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.service.getConversationId(), juce::String("thread-1"));
+    EXPECT_EQ(synth::LocalHistoryStore::list(rig.historyDir).size(), 1u);
+}
+
+TEST_F(AIChatComponentTest, ProHistoryRowActionsOnALocalOnlySongChatChangeItsFileAndClearRemovesIt) {
+    SongRig rig;
+    ProHistory pro(rig);
+    build(rig);
+    const auto id = synth::LocalHistoryStore::list(rig.historyDir).front().id;
+    rig.chat->simulateNewChatForTesting();
+    pro.openList();
+
+    rig.chat->renameHistoryForTesting(id, "My song");
+    EXPECT_EQ(synth::LocalHistoryStore::list(rig.historyDir).front().title, juce::String("My song"));
+
+    rig.chat->simulateClearHistoryConfirmed();
+    EXPECT_EQ(pro.server->deleteAlls, 1);
+    EXPECT_TRUE(synth::LocalHistoryStore::list(rig.historyDir).empty());
 }

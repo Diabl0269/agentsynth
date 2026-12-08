@@ -4,6 +4,7 @@
 #include "UI/Theme/IconLibrary.h"
 #include "UI/Theme/KnobStyle.h"
 #include "UI/Theme/Theme.h"
+#include <cstdint>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
 
@@ -11,6 +12,7 @@ namespace synth::ui {
 class IconButton;
 class ColourSwatchButton;
 class ToolbarButton;
+enum class TextLinkRole : int; // TextLinkButton.h; declared here so this widely included header need not include it
 } // namespace synth::ui
 
 namespace synth::theme {
@@ -44,6 +46,9 @@ juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button)
 // The colour (with its alpha) the chip is filled with right now: the group colour at the rest / hover tint, easing to
 // the group's solid lit fill as the toggle lights. The menu notch derives its ink from this, over the bar it sits on.
 juce::Colour toolbarChipColour(const synth::ui::ToolbarButton& button, const Theme& theme);
+// The hover / press ground painted under the chip (transparent at rest); the menu notch's ink reads on the chip over
+// it.
+juce::Colour toolbarGroundColour(const synth::ui::ToolbarButton& button, const Theme& theme);
 // Maps the 24-unit icon grid onto the 19 px glyph centred on that chip, before any lift or squash.
 juce::AffineTransform toolbarIconTransform(const synth::ui::ToolbarButton& button);
 
@@ -92,9 +97,10 @@ void paintKeyToggle(juce::Graphics& g, juce::ToggleButton& button, const Theme& 
 void paintColourSwatch(juce::Graphics& g, const synth::ui::ColourSwatchButton& button, const Theme& theme,
                        bool highlighted, bool down);
 
-// A text link: accent text, brighter and underlined on hover, dim when disabled.
+// A text button by role (TextLinkButton.h): a Link is accent text, brighter and underlined on hover, dim when
+// disabled; a Secondary is the quiet card pill and a Primary the filled accent pill, both easing hover and press.
 void paintTextLink(juce::Graphics& g, juce::Button& button, const Theme& theme, juce::Justification justification,
-                   bool highlighted);
+                   bool highlighted, bool down, synth::ui::TextLinkRole role);
 
 // Single source of all theming-aware drawing. Holds a COPY of the active Theme (cheap,
 // ~few hundred bytes) updated via applyTheme() on every theme change. Owned by Main.cpp /
@@ -120,6 +126,9 @@ public:
     const Theme& getTheme() const noexcept { return theme; }
     // The Depth look (Flat, Soft, Rich) the applied theme carries; ThemeManager stamps it into every theme.
     DepthLevel getDepthLevel() const noexcept { return theme.treatment.depth; }
+    // Unique per applyTheme() across all look-and-feels; a picture cached from the theme's look must re-render when it
+    // moves.
+    std::uint64_t getThemeSerial() const noexcept { return themeSerial_; }
 
     // ---------- Meter colour stops -------------------
     // The ONE cache every meter painter (MixerMeter -- mixer columns, Master, a detached mixer
@@ -212,6 +221,8 @@ public:
     int getDefaultScrollbarWidth() override;
     void drawScrollbarButton(juce::Graphics&, juce::ScrollBar&, int width, int height, int buttonDirection,
                              bool isScrollbarVertical, bool isMouseOverButton, bool isButtonDown) override;
+    // A text editor carrying this property (true) draws no pill fill and no outline: its owner draws the one ring.
+    static constexpr const char* kBareTextEditorProperty = "bareTextEditor";
     void fillTextEditorBackground(juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void drawTextEditorOutline(juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void drawLabel(juce::Graphics&, juce::Label&) override;
@@ -243,7 +254,8 @@ public:
                        bool shouldDrawButtonAsDown);
     void drawColourSwatch(juce::Graphics&, synth::ui::ColourSwatchButton&, bool shouldDrawButtonAsHighlighted,
                           bool shouldDrawButtonAsDown);
-    void drawTextLink(juce::Graphics&, juce::Button&, juce::Justification, bool shouldDrawButtonAsHighlighted);
+    void drawTextLink(juce::Graphics&, juce::Button&, juce::Justification, bool shouldDrawButtonAsHighlighted,
+                      bool shouldDrawButtonAsDown, synth::ui::TextLinkRole role);
     void drawDisclosureChevron(juce::Graphics&, juce::Rectangle<float> area, float openness, bool highlighted);
 
     // Resolve a font's family name to an embedded typeface (cached). Falls back to the JUCE
@@ -259,6 +271,11 @@ public:
     //   bypassed : desaturate + dim fill + (caller still draws the "B" badge via its button).
     void drawModulePanel(juce::Graphics&, juce::Rectangle<float> bounds, int headerHeight, const juce::String& title,
                          bool selected, bool bypassed);
+    // drawModulePanel split in two: everything but the title (what a card's shared panel picture holds), and the title.
+    void drawModulePanelBody(juce::Graphics&, juce::Rectangle<float> bounds, int headerHeight, bool selected,
+                             bool bypassed);
+    void drawModulePanelTitle(juce::Graphics&, juce::Rectangle<float> bounds, int headerHeight,
+                              const juce::String& title, bool selected, bool bypassed);
 
     // Draw a connection wire as casing + core (+ glow for Glass) along a path. The caller
     // builds the cubic-bezier path (so it can also animate dots). If `path` is empty the
@@ -330,13 +347,25 @@ public:
     // one: a switch's segments, a stepper's buttons, a combo's text), which stays enabled.
     static constexpr const char* kTogglePillProperty = "togglePill";
     static constexpr const char* kDimmedProperty = "dimmed";
-    // A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of the n px at its
-    // right edge (a child icon there); the label is centred and ellipsised in what is left.
+    // role are unchanged. A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of
+    // the n px at its right edge (a child icon there); the label is centred and ellipsised in what is left.
     static constexpr const char* kTextInsetRightProperty = "textInsetRight";
+    // The same for the left edge (a focus ring drawn on the button's own edge), in px.
+    static constexpr const char* kTextInsetLeftProperty = "textInsetLeft";
+    // A text button whose properties hold kTextFontHeightProperty = h labels in an h px font, whatever its height.
+    static constexpr const char* kTextFontHeightProperty = "textFontHeight";
+    // A text button whose properties hold kStripSegmentProperty = true is one tab of a bordered strip: its owner paints
+    // the fill, border and dividers, so the button paints no background, only its label.
+    static constexpr const char* kStripSegmentProperty = "stripSegment";
+    // The rectangle `button` draws its label in (its own insets taken off), for the paint and for a test.
+    static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button);
     // True when `component` paints greyed out: disabled, or it or its parent carries kDimmedProperty.
     static bool paintsDimmed(const juce::Component& component);
     static constexpr float kTogglePillFontHeight = 12.0f;
-    static constexpr int kTogglePillHeight = 20;
+    // Tall enough that the label's ink (about 10 px for the 12 px type, a descender included) sits inside the ring and
+    // the lit body that steps in from it on every theme: the ink, then 2 x (1 px edge + the ring + kFocusFillGap) at
+    // the light themes' thicker ring, plus a pixel of air. FocusRingTogglePillText holds it.
+    static constexpr int kTogglePillHeight = 24;
     static constexpr float kDisabledControlAlpha = 0.45f;
     // The width a pill needs for `text`; needs no theme, so a size estimate can ask it too.
     static int togglePillWidth(const juce::String& text);
@@ -348,6 +377,8 @@ public:
     // The embedded Inter semi-bold at `height` (the default bold font when font assets are absent).
     static juce::Font uiSemiBoldFont(float height);
     static int uiTextWidth(const juce::String& text, float height);
+    void paintSwitchToggle(juce::Graphics&, juce::ToggleButton&, bool shouldDrawButtonAsHighlighted,
+                           bool keyboardFocused, bool focusRingOnly = false);
     void paintTogglePill(juce::Graphics&, juce::ToggleButton&, bool shouldDrawButtonAsHighlighted,
                          bool keyboardFocused);
 
@@ -389,6 +420,7 @@ private:
     // static teardown after JUCE's statics are gone, throwing "mutex lock failed" on exit.
     juce::HashMap<juce::String, juce::Typeface::Ptr> typefaceCache;
     juce::SpinLock typefaceCacheLock;
+    std::uint64_t themeSerial_ = 0;
 
     // Hoisted gradients/paths for hot paths (drawModulePanel). Prevents per-paint allocation.
     // These are rebuilt on every call so they can share state across concurrent calls safely.

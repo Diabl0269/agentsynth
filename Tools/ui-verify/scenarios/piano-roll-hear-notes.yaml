@@ -1,0 +1,51 @@
+# Adding a note in the piano roll plays it, and the header's "Hear notes while editing" toggle turns that off.
+#
+# What a user does:
+#   1. Opens a Drum Kit track's clip, adds two hits and switches to the piano roll.
+#   2. Double-clicks an empty cell: the note appears and a voice sounds.
+#   3. Turns the speaker toggle off and double-clicks another cell: the note appears and nothing sounds.
+#   4. Quits and reopens: the toggle is still off. Turns it back on.
+motion: true
+record: true
+save_project: piano-roll-hear-notes
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: drumViewSwitch, x: 140, y: 9}
+  - wait: {}
+  - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - audioPump: {run: true}
+  - expect: {id: pianoRollHearNotes, toggleState: true}
+  - expect: {id: pianoRollZoomState, heard: 0}
+  - click: {id: timelinePianoRoll, x: 500, y: 70, clicks: 2}
+  - expect: {id: pianoRollZoomState, heard: 1, within_ms: 1000}
+  - mark: {check: 1, name: add-sounds}
+  - screenshot: {name: add-sounds}
+  - glide: {name: toggle-unlights, frames: 14, do: {click: {id: pianoRollHearNotes}}}
+  - expect: {id: pianoRollHearNotes, toggleState: false}
+  - click: {id: timelinePianoRoll, x: 600, y: 70, clicks: 2}
+  - wait: {}
+  - expect: {id: pianoRollZoomState, heard: 1}
+  - mark: {check: 2, name: off-is-silent}
+  - screenshot: {name: off-is-silent}
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: drumViewSwitch, x: 140, y: 9}
+  - wait: {}
+  - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - expect: {id: pianoRollHearNotes, toggleState: false}
+  - glide: {name: toggle-lights, frames: 14, do: {click: {id: pianoRollHearNotes}}}
+  - expect: {id: pianoRollHearNotes, toggleState: true}
+  - mark: {check: 3, name: lit-again}
+  - screenshot: {name: lit-again}

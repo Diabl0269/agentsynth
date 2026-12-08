@@ -54,3 +54,12 @@ TEST(PercentParameters, EveryZeroToOneAmountOfEveryModuleReadsAsPercent) {
     }
     EXPECT_GT(checked, 30) << "the guard saw the amounts it is meant to cover";
 }
+
+// Regression test for FRO1398: a time of 10 ms or more showed unrounded decimals ("217.773 ms").
+TEST(MillisecondsText, WholeMillisecondsFromTenAndOneDecimalBelow) {
+    EXPECT_EQ(synth::millisecondsToText(217.773f), "218 ms");
+    EXPECT_EQ(synth::millisecondsToText(10.4f), "10 ms");
+    EXPECT_EQ(synth::millisecondsToText(7.46f), "7.5 ms");
+    EXPECT_EQ(synth::millisecondsToText(0.0f), "0.0 ms");
+    EXPECT_EQ(synth::millisecondsToText(999.7f), "1.00 s") << "never \"1000 ms\"";
+}

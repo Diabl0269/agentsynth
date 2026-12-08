@@ -271,6 +271,9 @@ public:
     bool stampShapeOnLaneRange(DrawShape shape);
     /** Removes the points inside the lane range (one undo step); false when nothing changed. */
     bool deleteLaneRangePoints();
+    /** Hands the Draw tool's `[` / `]` to the editor with a gesture in flight, else to the one whose lane or band
+     *  holds keyboard focus; does nothing when neither exists. */
+    void stepDrawCount(const juce::KeyPress& key);
     /** Fired after the lane range changes in any way. */
     std::function<void()> onLaneRangeChanged;
 

@@ -7,6 +7,7 @@
 
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyRing.h"
 
 #include "UI/Layout/FocusRegion.h"
@@ -73,6 +74,8 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     // otherwise leave them holding a stale pointer.
     clipLaneArea_.setApplicationProperties(props);
     clipSizingButton_->setApplicationProperties(props); // the clip edge sizing mode, kept across projects
+    pianoRoll_.getHearNotes().setSettings(props);
+    drum_->grid.getHearNotes().setSettings(props);
     if (appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr) {
         ruler_.setPropertiesFile(nullptr);
         sectionStrip_->setPropertiesFile(nullptr);
@@ -481,6 +484,7 @@ void TimelinePanelComponent::resized() {
     // thing that reads as a bug); open, it also covers its toolbar row and the ruler band.
     pianoRoll_.setBounds(pianoRoll_.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
     drum_->grid.setBounds(drum_->grid.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
+    placeRollViewSwitch(); // after the grid: its toolbar says where the switch goes
     // The ruler is a SIBLING drawn inside the band the roll reserves for it, and the roll was added to
     // this panel after the ruler — so without this the roll would paint over it. Re-asserted here
     // rather than once at open time because a re-layout is the only moment the overlap can appear.

@@ -10,6 +10,7 @@
 #include "StepGridTools.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/CardBody/CardBodyViews.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
@@ -36,6 +37,8 @@ struct StepGridHooks {
     std::function<void()> makeRoom;
     /** The hint's link was pressed: turn Poly on for the module the card named, as one undo step. */
     std::function<void()> turnPolyOn;
+    /** Where "Hear notes while editing" is kept; null keeps it on for the session. */
+    juce::ApplicationProperties* settings = nullptr;
 };
 
 /**
@@ -57,7 +60,10 @@ public:
     /** The height at the lanes the module remembers, for a static measure; needs no component. */
     static int preferredHeightFor(SequencerModuleBase& module);
 
-    void setHooks(StepGridHooks hooks) { hooks_ = std::move(hooks); }
+    void setHooks(StepGridHooks hooks) {
+        hooks_ = std::move(hooks);
+        tools_.setHearNotesSettings(hooks_.settings);
+    }
     bool hasHooks() const noexcept { return static_cast<bool>(hooks_.recordEdit); }
 
     /** The 15 Hz tick from the card: playhead, pattern generation and the parameters the grid draws. */
@@ -91,6 +97,9 @@ public:
     void auditionChord(int step, std::optional<SequencerChord> chord);
     /** The label's hit rectangle for `step` in this component's coordinates; empty when no label is drawn. */
     juce::Rectangle<int> chordLabelBounds(int step) const;
+    /** The step whose chord label the pointer is over (-1 none), and how far its hover outline has eased in (0..1). */
+    int hoveredChordStepForTest() const noexcept { return hoverChordStep_; }
+    float chordHoverAmountForTest() const noexcept { return chordHover_.value(); }
 
     // ---- Poly hint (Poly Sequencer) ------------------------------------------------------------------
     /** The module the card's Midi output feeds that plays one note at a time ("Oscillator"); empty when none. Shows or
@@ -125,8 +134,18 @@ public:
     /** Test seam: advances the glide and the Steps dim `ms` after their first frame (off-screen grids get no VBlank).
      */
     void stepMotionForTest(double ms);
+    static constexpr float kDimWashAlpha = 0.6f; ///< how far the Pitch rows wash toward the lane fill past Steps
+    static constexpr float kStepsMarkerWidth = 2.0f;
+    static constexpr float kDimmedStrength = 0.4f; ///< the share of full strength a step past Steps draws at
     /** How dark the Steps shade over `step` is right now: 0 plays, 1 is past Steps, in between while it slides. */
     float dimAmountForTest(int step) const { return dimAmount(step); }
+    /** The x of the end-of-pattern line as drawn now (the first of its up to two cross-fading copies), or -1 if none.
+     */
+    float stepsMarkerXForTest() const {
+        const auto m = stepsMarkers();
+        return m.count > 0 ? m.x[0] : -1.0f;
+    }
+    int stepsMarkerCountForTest() const { return stepsMarkers().count; }
     /** The pitch step `step`'s bar is drawn at right now: between the old and the new note while a glide runs. */
     float drawnPitchForTest(int step) const { return shownPitch(step); }
     /** The colour the Pitch lane paints a row of `pitch` (its shade and root wash) right now. */
@@ -148,6 +167,9 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    juce::MouseCursor getMouseCursor() override;
     bool keyPressed(const juce::KeyPress& key) override;
     juce::String getTooltip() override;
     void focusGained(FocusChangeType cause) override;
@@ -183,6 +205,7 @@ private:
     bool laneShown(SequencerLane lane) const noexcept { return (lanes_ & sequencerLaneBit(lane)) != 0; }
     double columnWidth() const;
     double columnLeft(int step) const;
+    double columnLeftAt(double step) const; ///< columnLeft for a fractional step (the sliding end-of-pattern line)
     Hit hitTest(juce::Point<int> p) const;
     int stepAtX(int x) const;
     int stepCount() const { return stepsParam_ != nullptr ? stepsParam_->get() : 8; }
@@ -208,6 +231,25 @@ private:
     RowShade rowShade(int pitch) const;    ///< as drawn now: blended from the old key while a glide runs
     juce::Colour rowFill(int pitch) const; ///< the row's fill with the root wash, as drawn now
     float dimAmount(int step) const;
+    /** The end-of-pattern line(s) to draw now: one sliding line, or two cross-fading ones when the slide would leave
+     * the visible page (or end at "no line", Steps at its maximum). */
+    struct StepsMarkers {
+        std::array<float, 2> x{};
+        std::array<float, 2> alpha{};
+        int count = 0;
+    };
+    StepsMarkers stepsMarkers() const;
+    double markerStep() const;
+    /** How strongly step `step`'s bars, pads and labels draw: 1 for a step that plays, kDimmedStrength past Steps. */
+    float columnStrength(int step) const;
+    void paintStepsMarker(juce::Graphics& g, const stepgrid::StepGridLayout& layout);
+
+    // StepGridChordActions.cpp, StepGridPaint.cpp: the chord label as a control (hover outline, hand cursor, tooltip)
+    void updateChordHover(juce::Point<int> p);
+    void paintChordLabelOutline(juce::Graphics& g, int step, juce::Rectangle<float> label) const;
+    int hoverChordStep_ = -1; ///< the step whose label the pointer is over
+    int hoverDrawnStep_ = -1; ///< the step whose label wears the hover outline (it stays while the outline fades out)
+    FadeAmount chordHover_{*this};
 
     // StepGridPaint.cpp
     void paintGutter(juce::Graphics& g, const stepgrid::StepGridLayout& layout);
@@ -241,6 +283,8 @@ private:
     void cancelPressGlide();
     void applyAt(const Hit& hit, juce::Point<int> p, bool shift);
     void endGesture();
+    /** Plays `step` as it now sounds, when it is on and Hear notes while editing is on. */
+    void hearStep(int step);
     void editStep(int step, const std::function<void(SequencerStep&)>& edit);
     void commit(const juce::var& before);
     void setPlayedPitch(int step, int played);
@@ -333,6 +377,7 @@ private:
     std::array<float, kMaxSequencerSteps> dimFrom_{}; ///< each column's shade when the running dim began
     int dimToSteps_ = -1; ///< the Steps the running dim heads for (-1: none yet, read it live)
     float dimT_ = 1.0f;
+    double markerFrom_ = 0.0; ///< the end-of-pattern line's step position when the running dim began (as drawn then)
     MusicalScale glideFromScale_; ///< the scale the glide's old pattern was played through
     int glideFromTranspose_ = 0;
     /** A glide that interrupts a running one starts from what is DRAWN at that moment, not from the old pattern: these

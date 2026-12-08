@@ -74,9 +74,9 @@ TEST_F(ModuleComponentTest, TrackInEstimatedSizeMatchesTheRealComponent) {
     EXPECT_EQ(estimate.y, comp.getHeight());
 }
 
-// Three knobs per row (the body sits below the ports, so it can use nearly the full card width): the
-// Sampler's default layout puts Start, End and Level on one row and Pitch, Root and Fine on the next.
-TEST_F(ModuleComponentTest, KnobsAreLaidOutThreePerRow) {
+// The Sampler's lanes: the Pitch lane is left of the Time lane (Start over End);  Level alone in the Out
+// lane, last and at the bottom. Lanes read left to right.
+TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
     AudioEngine engine;
     GraphEditor editor(engine);
     SamplerModule processor;
@@ -89,15 +89,19 @@ TEST_F(ModuleComponentTest, KnobsAreLaidOutThreePerRow) {
             knobs[slider->getTitle()] = slider;
 
     ASSERT_EQ(knobs.size(), 9u);
+    for (const char* title : {"Pitch", "Root Note", "Fine", "Start", "End", "Level"})
+        ASSERT_NE(knobs.count(title), 0u) << title << " is shown";
 
-    EXPECT_EQ(knobs["Start"]->getY(), knobs["End"]->getY());
-    EXPECT_EQ(knobs["End"]->getY(), knobs["Level"]->getY());
-    EXPECT_LT(knobs["Start"]->getX(), knobs["End"]->getX());
-    EXPECT_LT(knobs["End"]->getX(), knobs["Level"]->getX());
+    EXPECT_LT(knobs["Pitch"]->getX(), knobs["Start"]->getX()) << "the Pitch lane is left of the Time lane";
+    EXPECT_LT(knobs["Root Note"]->getX(), knobs["Start"]->getX());
+    EXPECT_LT(knobs["Fine"]->getX(), knobs["Start"]->getX());
+    EXPECT_EQ(knobs["Pitch"]->getY(), knobs["Start"]->getY()) << "lanes start on one line";
 
-    // The next row starts back at the first column.
-    EXPECT_GT(knobs["Pitch"]->getY(), knobs["Level"]->getY());
-    EXPECT_EQ(knobs["Pitch"]->getX(), knobs["Start"]->getX());
+    EXPECT_EQ(knobs["Start"]->getX(), knobs["End"]->getX());
+    EXPECT_LT(knobs["Start"]->getY(), knobs["End"]->getY());
+    EXPECT_GT(knobs["Level"]->getX(), knobs["End"]->getX()) << "the Out lane is right of the Time lane";
+    EXPECT_GE(knobs["Level"]->getY(), knobs["Start"]->getY()) << "the lone Out knob is centred in the band";
+    EXPECT_LE(knobs["Level"]->getBottom(), knobs["End"]->getBottom());
 }
 
 // The ADSR has its own layout branch that used to position only its four sliders and return,
@@ -133,10 +137,9 @@ juce::Slider* findAdsrSlider(ModuleComponent& moduleComponent, const juce::Strin
 
 // The ADSR card has no bespoke slider-grid branch: its designed default layout draws Attack, Hold, Decay,
 // Sustain and Release as vertical faders in ONE row (attackCurve/decayCurve/releaseCurve live on the envelope
-// graph's bend handles, see ModuleComponentEnvelopeCardTests.cpp), then Velocity as a horizontal fader
-// under them. The Poly toggle is a pill in the footer row, below everything, with the envelope graph's own
-// toggle.
-TEST_F(ModuleComponentTest, AdsrStagesAreOneRowOfFadersAndTheFooterHoldsPoly) {
+// graph's bend handles, see ModuleComponentEnvelopeCardTests.cpp), then Velocity in the Voice lane beside them.
+// The Poly toggle is a pill in the mode row, with the envelope graph's own toggle.
+TEST_F(ModuleComponentTest, AdsrStagesAreOneRowOfFadersAndTheModeRowHoldsPoly) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ADSRModule processor;
@@ -161,8 +164,7 @@ TEST_F(ModuleComponentTest, AdsrStagesAreOneRowOfFadersAndTheFooterHoldsPoly) {
 
     auto* velocity = findAdsrSlider(moduleComponent, "Velocity");
     ASSERT_NE(velocity, nullptr);
-    EXPECT_EQ(velocity->getSliderStyle(), juce::Slider::LinearHorizontal);
-    EXPECT_GE(velocity->getY(), maxStageBottom) << "Velocity sits under the stage row";
+    EXPECT_GE(velocity->getX(), previous->getRight()) << "Velocity (the Voice lane) sits right of the stage lane";
 
     juce::ToggleButton *polyToggle = nullptr, *graphToggle = nullptr;
     for (auto* child : moduleComponent.getChildren())
@@ -174,7 +176,7 @@ TEST_F(ModuleComponentTest, AdsrStagesAreOneRowOfFadersAndTheFooterHoldsPoly) {
         }
     ASSERT_NE(polyToggle, nullptr);
     ASSERT_NE(graphToggle, nullptr) << "ADSR must offer a way to close and reopen the envelope graph";
-    EXPECT_GE(polyToggle->getY(), velocity->getBottom()) << "the footer row is below the body";
+    EXPECT_LT(polyToggle->getBottom(), previous->getY()) << "Poly is a pill in the mode row, above the stage lane";
     EXPECT_TRUE(moduleBounds.contains(polyToggle->getBounds()));
     EXPECT_TRUE(moduleBounds.contains(graphToggle->getBounds()));
     EXPECT_GE(moduleComponent.getHeight(), maxStageBottom);

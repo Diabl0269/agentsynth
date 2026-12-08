@@ -41,6 +41,10 @@ class ShortcutManager;
 // blocks are selected and the verbs on the whole set).
 namespace synth::ui {
 
+namespace sectionstrip {
+struct DropHintShape; // SectionDropHintLook.h
+}
+
 template <typename T>
 class KeyedTween;
 struct TimelineViewState; // Source/UI/Timeline/TimelineViewState.h
@@ -214,6 +218,9 @@ public:
     // The words of the hint the drop line carries now ("Release to ..."); empty unless a drag in flight shows it.
     juce::String getDropHintTextForTest() const { return dropHintShown() ? dropHint_ : juce::String(); }
     juce::Rectangle<float> getDropHintBoundsForTest() const { return dropHintPillRect(); }
+    // Where the pill's notch points, and the x of the accent drop line.
+    juce::Point<float> getDropHintNotchTipForTest() const;
+    float getDropLineXForTest() const { return dropLineX(); }
     std::vector<juce::Rectangle<float>> getPlannedBlockRectsForTest() const { return plannedBlockRects(); }
     // What the block menu's "Place again after this" says with the current setting.
     juce::String getPlaceAgainAfterMenuTextForTest() const { return placeAgainAfterMenuText(); }
@@ -223,6 +230,7 @@ public:
     const sectionstrip::DropPlan& getBlockDragPlanForTest() const noexcept { return dragPlan_; }
     // Where a block is drawn now, in beats: its start, eased toward where the drag in flight moves it.
     double getDrawnStartBeatForTest(synth::PlacementId id) const;
+    double getDrawnLengthBeatsForTest(synth::PlacementId id) const;
     juce::Rectangle<float> getDragGhostBoundsForTest() const;
     float getDragGhostAlphaForTest() const { return dragGhostAlpha(); }
     // The placements a drag in flight carries, in time order (one unless a multi-selection is dragged).
@@ -233,6 +241,7 @@ public:
     void tickEdgeScrollForTest() { edgeScroll_.frameForTest(); }
     bool isEdgeScrollRunningForTest() const noexcept { return edgeScroll_.isRunning(); }
     KeyedPointTween& getDropGlideForTest() noexcept { return *dropGlide_; }
+    KeyedPointTween& getLengthGlideForTest() noexcept { return *lengthGlide_; }
     SectionStripMotion& getMotionForTest() noexcept { return motion_; }
 
 protected:
@@ -283,9 +292,13 @@ private:
     bool dropMovesOthers() const;
     int dragBetweenCount() const;
     double drawnStartOf(synth::PlacementId id, double docStart) const;
+    double drawnLengthOf(synth::PlacementId id, double docLength) const;
     void paintBlockDrag(juce::Graphics& g) const;
     void paintDropHint(juce::Graphics& g, float lift) const;
     juce::Rectangle<float> dropHintPillRect() const;
+    float dropLineX() const;
+    bool dropHintRoomBelow() const;
+    sectionstrip::DropHintShape dropHintShape() const;
     std::vector<juce::Rectangle<float>> plannedBlockRects() const;
     bool dropHintShown() const noexcept { return blockDragging_ && !dragCancelled_ && !dragOutside_; }
     void updateDropHint();
@@ -391,6 +404,8 @@ private:
     std::vector<synth::PlacementId> settlingIds_; // the blocks just dropped: their settling ghosts stand in for them
     std::unique_ptr<KeyedPointTween>
         dropGlide_; // blocks easing to a new start: a drag's plan, an undo, a key move (x = beats)
+    std::unique_ptr<KeyedPointTween> lengthGlide_; // blocks easing to a new length: a section made longer (Option drop
+                                                   // or paste), an undo (x = beats)
     float dragGrabOffsetPx_ = 0.0f;
     float dragGhostX_ = 0.0f;  // where the ghost's left edge was at the last drag event
     float dragSettleX_ = 0.0f; // where the ghost settles to once released

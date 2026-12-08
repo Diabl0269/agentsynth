@@ -28,12 +28,14 @@ std::vector<int> membersAt(const CardBodyPlan& plan, const CardBodyPlan::Section
 // A cell for `members`, or nothing when no member is drawn on the card now (a view, an empty swap cell). The
 // cell is the box the card gives its kind, not just the widget in it: a position written for the cell puts that
 // box there and centres the widget in it, so a narrower widget (a fader) must not be taken for the whole box.
-// A footer, tab, lane or mode-row cell never moves and is laid out by its own row, not centred in a box: widening it
-// would push its outline off the card's edge.
+// A footer, tab or mode-row cell never moves; a lane cell moves only to another lane slot. Each is laid out by its own
+// row or lane, not centred in a box: widening it would push its outline off the card's edge.
 bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>& members,
               const cardbody::BodyGeometry& geometry, bool widen, OnCardCell& cell) {
     const auto& section = plan.sections[(size_t)sectionIndex];
-    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.lane || section.mode;
+    cell = {}; // a cell rebuilt narrower starts clean
+    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.mode;
+    cell.lane = section.lane && !cell.panelOnly;
     const CardBodyItem* shown = nullptr;
     for (int member : members) {
         const auto& item = plan.items[(size_t)member];
@@ -50,7 +52,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
         rect = rect.getUnion(shown->label->getBounds());
     const auto box = cardBodyCellSize(shown->kind, section.columns, geometry);
     const int widgetWidth = rect.getWidth();
-    if (widen && !cell.panelOnly && !shown->pill && box.x > widgetWidth)
+    if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);
     cell.key = shown->param->paramID;
     cell.caption = shown->captionText();
@@ -58,6 +60,22 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     cell.rect = rect;
     cell.widget = shown->widget;
     cell.widgetRel = shown->widget->getBounds().translated(-rect.getX(), -rect.getY());
+    cell.widgetInk = widgetInkRect(*shown->widget).translated((float)-rect.getX(), (float)-rect.getY());
+    // A lane's Sync button sits at the end of its host's caption and takes no cell of its own: its pill belongs in the
+    // host's outline, so the outline holds it with the same gap as the rest.
+    for (const auto& item : plan.items) {
+        if (!item.isLaneSync(plan) || item.widget == nullptr || !item.widget->isVisible())
+            continue;
+        const bool hosted = std::any_of(item.syncHosts.begin(), item.syncHosts.end(), [&](int host) {
+            return std::find(members.begin(), members.end(), host) != members.end();
+        });
+        if (!hosted)
+            continue;
+        cell.riders.push_back({item.widget, item.widget->getBounds().translated(-rect.getX(), -rect.getY())});
+        const auto ink = widgetInkRect(*item.widget).translated((float)-rect.getX(), (float)-rect.getY());
+        if (!ink.isEmpty())
+            cell.widgetInk = cell.widgetInk.isEmpty() ? ink : cell.widgetInk.getUnion(ink);
+    }
     if (shown->label != nullptr && shown->label->isVisible()) {
         cell.label = shown->label;
         cell.labelRel = shown->label->getBounds().translated(-rect.getX(), -rect.getY());
@@ -83,7 +101,38 @@ juce::Rectangle<float> captionTextRect(juce::Label& label) {
     return ink.getBounds().translated((float)label.getX(), (float)label.getY());
 }
 
-std::vector<OnCardCell> collectCells(const ModuleComponent& card) {
+// Painted at 2x so a hairline tick counts; a pixel counts once it is a tenth opaque (fainter is anti-aliasing).
+juce::Rectangle<float> widgetInkRect(juce::Component& widget) {
+    if (widget.getWidth() <= 0 || widget.getHeight() <= 0)
+        return {};
+    if (widget.isOpaque())
+        return widget.getBounds().toFloat();
+    constexpr int scale = 2;
+    juce::Image image(juce::Image::ARGB, widget.getWidth() * scale, widget.getHeight() * scale, true,
+                      juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        g.addTransform(juce::AffineTransform::scale((float)scale));
+        widget.paintEntireComponent(g, true);
+    }
+    const juce::Image::BitmapData pixels(image, juce::Image::BitmapData::readOnly);
+    int left = image.getWidth(), top = image.getHeight(), right = -1, bottom = -1;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+            if (pixels.getPixelColour(x, y).getAlpha() >= 26) {
+                left = std::min(left, x);
+                right = std::max(right, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+            }
+    if (right < 0)
+        return {};
+    return juce::Rectangle<float>((float)left, (float)top, (float)(right + 1 - left), (float)(bottom + 1 - top)) /
+               (float)scale +
+           widget.getPosition().toFloat();
+}
+
+std::vector<OnCardCell> collectCells(const ModuleComponent& card, bool syncLooks) {
     std::vector<OnCardCell> cells;
     std::vector<std::pair<int, std::vector<int>>> sources; // each cell's section and members, to rebuild it narrower
     const auto* body = card.getCardBody();
@@ -98,6 +147,13 @@ std::vector<OnCardCell> collectCells(const ModuleComponent& card) {
         for (size_t i = 0; i < section.items.size();) {
             const auto members = membersAt(plan, section, i);
             i += members.size();
+            // A lane's Sync button has no outline of its own: it sits in its host's caption, inside the host's outline
+            // (makeCell), and a second outline hugging its pill would cross the host's. The ADSR's tempoSync is the
+            // exception: its outline passes the mouse to the switch (CardLayoutOnCardEditor::reconcileOutlines), on a
+            // card with Time and Tempo looks (`syncLooks`).
+            const auto& first = plan.items[(size_t)members.front()];
+            if (first.isLaneSync(plan) && !(syncLooks && first.param != nullptr && first.param->paramID == "tempoSync"))
+                continue;
             OnCardCell cell;
             if (plan.items[(size_t)members.front()].kind != CardBodyItem::Kind::View &&
                 makeCell(plan, s, members, g, true, cell)) {
@@ -141,6 +197,27 @@ void placeCell(const OnCardCell& cell, juce::Point<int> topLeft) {
         cell.widget->setBounds(cell.widgetRel.translated(topLeft.x, topLeft.y));
     if (cell.label != nullptr)
         cell.label->setBounds(cell.labelRel.translated(topLeft.x, topLeft.y));
+    for (const auto& rider : cell.riders)
+        if (rider.comp != nullptr)
+            rider.comp->setBounds(rider.rel.translated(topLeft.x, topLeft.y));
+}
+
+std::vector<juce::Component*> OnCardCell::parts() const {
+    std::vector<juce::Component*> out;
+    for (auto* part : {widget.getComponent(), label.getComponent()})
+        if (part != nullptr)
+            out.push_back(part);
+    for (const auto& rider : riders)
+        if (rider.comp != nullptr)
+            out.push_back(rider.comp.getComponent());
+    return out;
+}
+
+juce::Rectangle<int> OnCardCell::drawnRect() const {
+    auto area = rect;
+    for (const auto& rider : riders)
+        area = area.getUnion(rider.rel.translated(rect.getX(), rect.getY()));
+    return area;
 }
 
 CardLayout withCellPositions(CardLayout layout, const std::vector<OnCardCell>& cells,

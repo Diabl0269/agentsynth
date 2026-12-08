@@ -1,4 +1,5 @@
 #include "ModCurveEditorView.h"
+#include "ModCurveGlyphMorph.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
@@ -28,6 +29,7 @@ ModCurveEditorView::ModCurveEditorView(std::shared_ptr<ModCurveEditTarget> targe
         target_->beginGesture();
     };
     editor_->onGestureEnd = [this] {
+        endLiveDrag();
         target_->commitGesture();
         dragging_ = false;
     };
@@ -65,7 +67,21 @@ void ModCurveEditorView::pushToTarget() {
         return;
     curve->shape = waveFromCurveModel(editor_->getModel());
     shown_ = *curve;
+    // Before the write, so every glyph that hears of it follows the pointer instead of trailing it.
+    if (editor_->isPointerEditInProgress())
+        glyph_morph::setLiveDrag(target_->identity(), true);
     target_->apply(*curve);
+}
+
+// The glyphs that read the curve later (a cable chip's paint, a Macros card's poll) see the dragged curve as the drag's
+// own last step, landed, before the drag mark goes.
+void ModCurveEditorView::endLiveDrag() {
+    const auto key = target_->identity();
+    if (!glyph_morph::isLiveDrag(key))
+        return;
+    if (const auto curve = target_->read())
+        glyph_morph::observe(key, *curve);
+    glyph_morph::setLiveDrag(key, false);
 }
 
 void ModCurveEditorView::refreshFromTarget(bool glide) {

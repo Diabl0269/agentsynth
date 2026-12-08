@@ -16,6 +16,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -43,54 +44,112 @@ juce::String envelopeBeatLabel(double seconds, double bpm) {
     return juce::String(beats, 2) + " beats";
 }
 
-// The five node positions (time in seconds, level in 0..1) implied by an ADSRModule's current
-// attack/hold/decay/sustain/release/*Curve parameter values. Node x is CUMULATIVE (origin=0,
-// attack peak=attack, hold end=attack+hold, ...) per CurveModel::setNodeX's ripple contract: an
-// x-edit on one node preserves every OTHER node's own segment duration, which is exactly why
-// writeEnvelopeParamsFromCurve below can safely recompute all four durations from
-// segmentDuration() after any single-node drag.
-CurveModel buildEnvelopeCurveModel(juce::AudioProcessor& processor) {
+// An ADSRModule's attack/hold/decay/release (seconds; the tempo divisions' seconds in BPM mode) and sustain, both as
+// the knobs set them and as the processor publishes them (knob plus modulation, see getModulatedAttack). The graph
+// draws the played values; its time axis fits the knob values, so a cable moves the nodes and never the axis.
+struct EnvelopeStages {
+    std::array<double, 4> knob{};
+    std::array<double, 4> played{};
+    float knobSustain = 0.0f;
+    float playedSustain = 0.0f;
+    double maxStageSeconds = 5.0;
+};
+
+// A stage the knobs leave at zero is drawn this share of the knob-fitted axis wide (about the 12 px the editor's own
+// zero-length rule gave), and the editor's zero-length width is off: a modulated stage crossing zero then never
+// changes how many fixed-width segments there are, which would shift every grid line by that width.
+constexpr double kZeroStageAxisShare = 0.03;
+constexpr double kAxisHeadroom = 1.1; // the editor's own auto-fit headroom over the total, kept for the knob fit
+constexpr double kAxisGrowth = 1.25;  // a modulated total past the axis grows it this far past, so it grows rarely
+constexpr int kRestPollsToLetGo = 8;  // about half a second of the 15 Hz follow with every stage on its knob
+
+EnvelopeStages readEnvelopeStages(juce::AudioProcessor& processor) {
     auto floatParam = [&processor](const char* paramID) -> float {
         auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&processor, paramID));
         return p != nullptr ? p->get() : 0.0f;
     };
-
     auto* tempoSyncParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(&processor, "tempoSync"));
     const bool bpmMode = tempoSyncParam != nullptr && tempoSyncParam->get();
+    auto* adsr = dynamic_cast<ADSRModule*>(&processor);
 
-    double attack, hold, decay, release;
-    // Each movable node's maxSegment (below) mirrors the ceiling the current mode can actually
-    // reach: ADSRModule's own attack/hold/decay/release NormalisableRange (5.0, see ADSRModule.h)
-    // in MS mode, or the longest division ("1/1D") at the module's last-seen tempo in BPM mode --
-    // either way, a graph drag can never request a duration the mode itself could not represent.
-    double maxStageSeconds = 5.0;
+    EnvelopeStages stages;
+    stages.knobSustain = floatParam("sustain");
+    stages.playedSustain = adsr != nullptr ? adsr->getModulatedSustain() : stages.knobSustain;
     if (bpmMode) {
-        double bpm = 120.0;
-        if (auto* adsr = dynamic_cast<ADSRModule*>(&processor))
-            bpm = adsr->getLastSeenBpm();
-        auto divSeconds = [&](const char* paramID) -> double {
+        // Each movable node's maxSegment mirrors the ceiling the mode can reach: the longest division ("1/1D") at the
+        // module's last-seen tempo, so a graph drag never asks for a duration the mode cannot represent. The stage CVs
+        // are ignored while synced, so knob and played are the same divisions.
+        const double bpm = adsr != nullptr ? adsr->getLastSeenBpm() : 120.0;
+        int i = 0;
+        for (const char* paramID : {"attackDiv", "holdDiv", "decayDiv", "releaseDiv"}) {
             auto* p = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&processor, paramID));
-            return p != nullptr ? (double)synth::envelopeNoteDivisionSeconds(p->getIndex(), bpm) : 0.0;
-        };
-        attack = divSeconds("attackDiv");
-        hold = divSeconds("holdDiv");
-        decay = divSeconds("decayDiv");
-        release = divSeconds("releaseDiv");
-        maxStageSeconds = (double)synth::envelopeLongestDivisionBeats() * 60.0 / juce::jmax(1.0, bpm); // the longest
-    } else {
-        attack = (double)floatParam("attack");
-        hold = (double)floatParam("hold");
-        decay = (double)floatParam("decay");
-        release = (double)floatParam("release");
+            stages.knob[(size_t)i++] =
+                p != nullptr ? (double)synth::envelopeNoteDivisionSeconds(p->getIndex(), bpm) : 0.0;
+        }
+        stages.played = stages.knob;
+        stages.maxStageSeconds = (double)synth::envelopeLongestDivisionBeats() * 60.0 / juce::jmax(1.0, bpm);
+        return stages;
     }
-    const float sustain = floatParam("sustain");
-    const double kMaxStageSeconds = maxStageSeconds;
+    // MS mode: the ceiling is ADSRModule's own stage NormalisableRange (5 s, see ADSRModule.h).
+    stages.knob = {floatParam("attack"), floatParam("hold"), floatParam("decay"), floatParam("release")};
+    stages.played = stages.knob;
+    if (adsr != nullptr)
+        stages.played = {adsr->getModulatedAttack(), adsr->getModulatedHold(), adsr->getModulatedDecay(),
+                         adsr->getModulatedRelease()};
+    return stages;
+}
+
+// The time axis the knobs alone ask for: the knob total plus the editor's usual headroom, solved together with the
+// zero-knob stages' drawn width (each a share of the axis itself).
+double knobFittedAxisSeconds(const EnvelopeStages& stages) {
+    double total = 0.0;
+    int zeroStages = 0;
+    for (const double seconds : stages.knob) {
+        total += juce::jmax(0.0, seconds);
+        zeroStages += seconds <= 0.0 ? 1 : 0;
+    }
+    if (total <= 0.0)
+        return 1.0;
+    return kAxisHeadroom * total / (1.0 - kAxisHeadroom * kZeroStageAxisShare * (double)zeroStages);
+}
+
+// The axis grown past the knob fit (0 = not grown): kept while it holds the drawn envelope, else grown past it.
+double grownAxisSeconds(double knobAxis, double grown, double drawnTotal) {
+    const double axis = juce::jmax(knobAxis, grown);
+    if (drawnTotal <= axis)
+        return grown;
+    return drawnTotal * kAxisGrowth;
+}
+
+bool stagesRestOnTheirKnobs(const EnvelopeStages& stages) {
+    for (size_t i = 0; i < stages.knob.size(); ++i)
+        if (std::abs(stages.played[i] - stages.knob[i]) > 1.0e-6)
+            return false;
+    return std::abs(stages.playedSustain - stages.knobSustain) <= 1.0e-6f;
+}
+
+// The five node positions (time in seconds, level in 0..1) the sound plays, the curve params as stored. Node x is
+// CUMULATIVE (origin=0, attack peak=attack, hold end=attack+hold, ...) per CurveModel::setNodeX's ripple contract: an
+// x-edit on one node preserves every OTHER node's own segment duration, which is exactly why
+// writeEnvelopeParamsFromCurve below can safely recompute all four durations from segmentDuration() after any
+// single-node drag. A stage whose knob is zero is drawn at least kZeroStageAxisShare of the knob axis wide.
+CurveModel buildEnvelopeCurveModel(juce::AudioProcessor& processor, const EnvelopeStages& stages, double knobAxis) {
+    auto floatParam = [&processor](const char* paramID) -> float {
+        auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&processor, paramID));
+        return p != nullptr ? p->get() : 0.0f;
+    };
+    std::array<double, 4> drawn{};
+    for (size_t i = 0; i < drawn.size(); ++i)
+        drawn[i] = stages.knob[i] <= 0.0 ? juce::jmax(stages.played[i], kZeroStageAxisShare * knobAxis)
+                                         : juce::jmax(stages.played[i], 0.0);
+    const auto [attack, hold, decay, release] = drawn;
+    const double kMaxStageSeconds = stages.maxStageSeconds;
 
     std::vector<CurveNode> nodes(5);
     nodes[0] = {0.0, 0.0f, /*xMovable*/ false, /*yMovable*/ false, 0.0, 0.0, 0.0f, 0.0f};
     nodes[1] = {attack, 1.0f, true, false, 0.0, kMaxStageSeconds, 1.0f, 1.0f};
     nodes[2] = {attack + hold, 1.0f, true, false, 0.0, kMaxStageSeconds, 1.0f, 1.0f};
-    nodes[3] = {attack + hold + decay, sustain, true, true, 0.0, kMaxStageSeconds, 0.0f, 1.0f};
+    nodes[3] = {attack + hold + decay, stages.playedSustain, true, true, 0.0, kMaxStageSeconds, 0.0f, 1.0f};
     nodes[4] = {attack + hold + decay + release, 0.0f, true, false, 0.0, kMaxStageSeconds, 0.0f, 0.0f};
 
     // Segments 2 and 3 are the decay and release, which fade on EnvelopeGenerator::fadeShape; the attack and hold
@@ -142,6 +201,7 @@ void ModuleComponent::createEnvelopeCardControls() {
         return;
 
     wireEnvelopeGestureCallbacks();
+    envelopeCurveEditor->setZeroSegmentPx(0.0f); // a zero-knob stage gets its width from the model instead
     // `this` outlives envelopeCurveEditor (owned by cardBody_, a member unique_ptr destroyed as part of this
     // component's own teardown before the outer object finishes destructing).
     envelopeCurveEditor->onNodeChanged = [this](int) { writeEnvelopeParamsFromCurve(); };
@@ -149,7 +209,7 @@ void ModuleComponent::createEnvelopeCardControls() {
 
     // Same pattern as the scope/frequency-response toggles: opens and closes the view, NOT persisted --
     // every construction starts with the layout's own `open` (docs/modules/modules.md#adsr-envelope-module).
-    // On a card with a footer it is a pill in that row, like Show Scope.
+    // On a card with a footer it is a pill in that row.
     envelopeGraphToggle = std::make_unique<juce::ToggleButton>(synth::cardbody::kShowEnvelopeText);
     envelopeGraphToggle->setToggleState(cardBody_->isViewOpen(synth::CardView::Envelope), juce::dontSendNotification);
     envelopeGraphToggle->onClick = [this] {
@@ -201,6 +261,18 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
 
     const auto& model = envelopeCurveEditor->getModel();
 
+    // The graph shows the modulated values, so a drag writes only what it moved: the stored knob shifts by the
+    // model's change since it was last drawn from the processor (the handle stays under the pointer while the
+    // modulation keeps riding on top).
+    auto writeShifted = [this](const char* paramID, float modelValue, double shownValue) {
+        auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(module, paramID));
+        if (p == nullptr)
+            return;
+        const float shifted = p->get() + (modelValue - (float)shownValue);
+        if (std::abs(p->get() - shifted) <= 1.0e-5f)
+            return;
+        p->setValueNotifyingHost(p->convertTo0to1(shifted));
+    };
     auto writeParam = [this](const char* paramID, float newValue) {
         auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(module, paramID));
         if (p == nullptr)
@@ -235,24 +307,56 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
         writeDivParam("decayDiv", model.segmentDuration(2));
         writeDivParam("releaseDiv", model.segmentDuration(3));
     } else {
-        writeParam("attack", (float)model.segmentDuration(0));
-        writeParam("hold", (float)model.segmentDuration(1));
-        writeParam("decay", (float)model.segmentDuration(2));
-        writeParam("release", (float)model.segmentDuration(3));
+        writeShifted("attack", (float)model.segmentDuration(0), envelopeShown[0]);
+        writeShifted("hold", (float)model.segmentDuration(1), envelopeShown[1]);
+        writeShifted("decay", (float)model.segmentDuration(2), envelopeShown[2]);
+        writeShifted("release", (float)model.segmentDuration(3), envelopeShown[3]);
     }
-    writeParam("sustain", model.getNode(3).y);
+    writeShifted("sustain", model.getNode(3).y, envelopeShown[4]);
+    envelopeShown = {model.segmentDuration(0), model.segmentDuration(1), model.segmentDuration(2),
+                     model.segmentDuration(3), (double)model.getNode(3).y};
     writeParam("attackCurve", model.getBend(0));
     writeParam("decayCurve", model.getBend(2));
     writeParam("releaseCurve", model.getBend(3));
 }
 
-void ModuleComponent::syncEnvelopeCurveFromParams() {
+void ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation) {
     // Message-thread only -- callers (parameterValueChanged, which can fire off the audio
     // thread) are responsible for marshalling, exactly like every other reverse-sync path in
     // ModuleComponentInteraction.cpp (applyPolyStateChange, applyDualIOLayoutChange, ...).
     if (envelopeCurveEditor == nullptr || module == nullptr || envelopeCurveGestureActive)
         return;
-    envelopeCurveEditor->setModel(buildEnvelopeCurveModel(*module));
+    const auto stages = readEnvelopeStages(*module);
+    const double knobAxis = knobFittedAxisSeconds(stages);
+    auto model = buildEnvelopeCurveModel(*module, stages, knobAxis);
+    const std::array<double, 5> shown = {model.segmentDuration(0), model.segmentDuration(1), model.segmentDuration(2),
+                                         model.segmentDuration(3), (double)model.getNode(3).y};
+    // The time axis fits the knobs and holds still while a cable moves a stage, so only the nodes slide. A modulated
+    // envelope longer than that axis grows it once, past the furthest reach so far, and it stays grown until every
+    // stage has rested on its knob for a moment (the cable gone or silent); then it fits the knobs again.
+    envelopeRestPolls = followModulation && stagesRestOnTheirKnobs(stages) ? envelopeRestPolls + 1 : 0;
+    const double heldGrowth = envelopeRestPolls >= kRestPollsToLetGo ? 0.0 : envelopeAxisSeconds;
+    const double grown = grownAxisSeconds(knobAxis, heldGrowth, model.getMaxX());
+    const double axis = juce::jmax(knobAxis, grown);
+    const auto drawnAxis = envelopeCurveEditor->getVisibleRangeOverride();
+    const bool axisMoved = !drawnAxis.has_value() || std::abs(axis - *drawnAxis) > 1.0e-9;
+    envelopeAxisSeconds = grown;
+    if (followModulation) {
+        // The 15 Hz follow: redraw only when a modulated value actually moved, and glide the nodes there. A grown axis
+        // redraws at once: the nodes' glide is measured on the axis they are drawn on.
+        bool moved = axisMoved;
+        for (size_t i = 0; i < shown.size(); ++i)
+            moved = moved || std::abs(shown[i] - envelopeShown[i]) > 1.0e-4;
+        if (!moved)
+            return;
+        envelopeShown = shown;
+        envelopeCurveEditor->setVisibleRangeOverride(axis);
+        envelopeCurveEditor->setModel(std::move(model), !axisMoved);
+        return;
+    }
+    envelopeShown = shown;
+    envelopeCurveEditor->setVisibleRangeOverride(axis);
+    envelopeCurveEditor->setModel(std::move(model));
 
     auto* tempoSyncParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(module, "tempoSync"));
     if (tempoSyncParam != nullptr && tempoSyncParam->get()) {
@@ -271,5 +375,6 @@ void ModuleComponent::updateEnvelopePlayhead() {
     auto* adsr = dynamic_cast<ADSRModule*>(module);
     if (adsr == nullptr)
         return;
+    syncEnvelopeCurveFromParams(true);
     envelopeCurveEditor->setPlayhead(envelopePlayheadFor(adsr->getPlayheadStage(), adsr->getPlayheadProgress()));
 }

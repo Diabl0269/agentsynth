@@ -1,4 +1,5 @@
 #include "MacroCardComponent.h"
+#include "MacroCardInk.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -16,6 +17,12 @@ using namespace detail;
 MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     : owner(owner)
     , macroId(std::move(macroId)) {
+    portGlide_ = std::make_unique<synth::ui::MacroCardPortGlide>(*this);
+    portGlide_->onFrame = [this] {
+        setSize(getWidth(), portGlide_->height());
+        repaint();
+        this->owner.notifyModuleContentChanged(); // the cable ends move with the jacks
+    };
     setInterceptsMouseClicks(true, false);
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
     showContextMenuHook_ = [](juce::PopupMenu& menu) { menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer()); };
@@ -59,12 +66,13 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     auto bounds = getLocalBounds().toFloat();
     const bool selected = owner.getMacroController().isMacroInSelection(macroId);
 
-    const auto& themeColors = synth::theme::themeOf(*this).colors;
-
     const auto macroColour = owner.getMacroController().drawnMacroColour(macroId, macro->colour); // eases on an undo
-    g.setColour(macroColour.withAlpha(0.22f));
+    // The body is the picked colour at full strength; every ink on it is black or white (MacroCardInk.h).
+    const auto ink = macro_card::inkOn(macroColour);
+    const auto themeColors = macro_card::inkedColours(synth::theme::themeOf(*this).colors, ink);
+    g.setColour(macro_card::bodyFill(macroColour));
     g.fillRoundedRectangle(bounds, 8.0f);
-    g.setColour(selected ? themeColors.textPrimary : macroColour);
+    g.setColour(selected ? ink : macroColour);
     g.drawRoundedRectangle(bounds.reduced(1.0f), 8.0f, selected ? 2.0f : 1.5f);
     synth::theme::paintCardRichLight(g, bounds.reduced(1.0f), 8.0f, synth::theme::themeOf(*this)); // Rich only
 
@@ -99,10 +107,10 @@ void MacroCardComponent::paint(juce::Graphics& g) {
         const auto boxes = macro_preview::boxes(memberBounds, previewArea);
         for (size_t i = 0; i < boxes.size(); ++i) {
             if (members[i].isMacro()) {
-                macro_preview::paintMacroBox(g, boxes[i], members[i].colour); // a nested macro is one box
+                macro_preview::paintMacroBox(g, boxes[i], ink, macroColour); // a nested macro is one box
                 continue;
             }
-            g.setColour(owner.categoryPreviewColour(members[i].category).withAlpha(0.85f));
+            g.setColour(macro_preview::memberBoxColour(ink));
             g.fillRoundedRectangle(boxes[i], 1.5f);
         }
     }
@@ -155,7 +163,7 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     constexpr float kChevronSize = 8.0f;
     synth::theme::paintDisclosureChevron(
         g, juce::Rectangle<float>(kChevronSize, kChevronSize).withCentre(chevronBounds.getCentre()), 0.0f,
-        synth::theme::themeOf(*this), false);
+        themeColors.textMuted);
 
     paintCableDropHint(g, *macro, themeColors);
 }
@@ -227,8 +235,8 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
 
     // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked at the SAME precedence
     // getExpandButtonBounds() has below (before shift/cmd multi-select and the drag-arm fallback), so neither steals a
-    // card body drag or an expand click. A press on a port dot is not handled here: it arms the body drag below and
-    // its release opens the port connections panel (portReleased).
+    // card body drag or an expand click. A press on a port dot arms a port press below instead of the body drag: a drag
+    // pulls a cable out of the jack, a click opens the port connections panel (armPortPress, mouseUp).
     for (const bool isInput : {true, false}) {
         if (getAddPortButtonBounds(isInput).contains(e.position)) {
             auto menu = buildAddPortMenu(isInput);
@@ -252,6 +260,9 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
 
+    if (armPortPress(e))
+        return; // a jack, like a module's: never moves the card
+
     owner.getMacroController().selectMacroForDrag(macroId); // kept when it is selected with others: they all move
 
     dragStartPosition = getPosition();
@@ -262,6 +273,10 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
 }
 
 void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
+    if (portPress_.has_value()) {
+        dragPortPress(e);
+        return;
+    }
     if (!bodyDragActive)
         return;
     owner.getEdgeScroll().notePointer(e); // before the card moves under the event
@@ -278,7 +293,14 @@ void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
-    // Only a press that reached the body-drag arming (not the +/-, expand or a modifier click) can be a port click.
+    if (portPress_.has_value()) {
+        dragPortPress(e); // a release past the threshold with no drag heard before it still pulls the cable
+        if (const auto press = std::exchange(portPress_, std::nullopt); press.has_value() && press->cableStarted)
+            owner.endConnectionDrag(e.getScreenPosition()); // a no-op when Esc already dropped the cable
+        else
+            portReleased(e);
+        return;
+    }
     if (!bodyDragActive)
         return;
     bodyDragActive = false;
@@ -289,7 +311,6 @@ void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
         owner.finalizeMacroCardDrag(macroId, getPosition());
     else
         owner.cancelMacroCardDrag(macroId);
-    portReleased(e); // a press that became a drag is the controller's to ignore: the card was dragged as before
 }
 
 // The rest of the gesture's mouseDrag/mouseUp then find no armed drag and do nothing.

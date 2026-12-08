@@ -128,7 +128,8 @@ TEST(OnCardAddControl, TheStripUnderTheCardHoldsAButtonThatIsOnOnlyWhileSomethin
     auto* editor = rig.openOnCard(id);
     ASSERT_NE(editor, nullptr);
     auto& button = editor->getAddButtonForTest();
-    EXPECT_EQ(editor->getHeight(), rig.card(id)->getHeight() + CardLayoutOnCardEditor::kAddStripHeight)
+    EXPECT_EQ(editor->getHeight(),
+              rig.card(id)->getHeight() + CardLayoutOnCardEditor::kTabRoom + CardLayoutOnCardEditor::kAddStripHeight)
         << "the overlay reaches below the card, so the card keeps its size";
     EXPECT_EQ(editor->getWidth(), rig.card(id)->getWidth());
     EXPECT_EQ(button.getButtonText(), "+ Add control");
@@ -138,7 +139,8 @@ TEST(OnCardAddControl, TheStripUnderTheCardHoldsAButtonThatIsOnOnlyWhileSomethin
 
     hideThroughPanel(rig, *editor, "drive");
     EXPECT_TRUE(button.isEnabled());
-    EXPECT_EQ(editor->getBounds().getHeight(), rig.card(id)->getHeight() + CardLayoutOnCardEditor::kAddStripHeight);
+    EXPECT_EQ(editor->getBounds().getHeight(),
+              rig.card(id)->getHeight() + CardLayoutOnCardEditor::kTabRoom + CardLayoutOnCardEditor::kAddStripHeight);
 }
 
 TEST(OnCardAddControl, ThePanelListsExactlyTheHiddenAndTheUnplacedControls) {
@@ -228,12 +230,12 @@ TEST(OnCardAddControl, ClickingARowPutsTheControlBackInTheGroupItWasHiddenFromAn
     ASSERT_NE(panel, nullptr);
 
     clickRow(*panel->getRowForTest("drive"));
-    const auto stored = rig.storedLayout(id);
-    ASSERT_TRUE(stored.has_value());
-    EXPECT_FALSE(stored->hidden.contains("drive"));
+    // Back in its group the layout is the one the card started with, which the helper reads as no stored layout.
+    const auto stored = rig.storedLayout(id).value_or(synth::upgradeV1(EditorCanvas::rowFilterLayout(), {}));
+    EXPECT_FALSE(stored.hidden.contains("drive"));
     EXPECT_TRUE(widgetOf(*rig.card(id), "drive")->isVisible());
     bool inTone = false;
-    for (const auto& section : stored->sections)
+    for (const auto& section : stored.sections)
         for (const auto& item : section.items)
             if (const auto* param = std::get_if<synth::CardParamItem>(&item);
                 param != nullptr && param->paramId == "drive")
@@ -358,10 +360,11 @@ TEST(OnCardAddControl, TheGhostFollowsThePointerWhileARowIsDragged) {
     const auto from = row.localPointToGlobal(row.getLocalBounds().getCentre());
     const auto at = editor->getCellRectForTest("cutoff").getCentre();
     row.mouseDown(eventAtScreen(row, from, juce::ModifierKeys::leftButtonModifier));
-    row.mouseDrag(eventAtScreen(row, editor->localPointToGlobal(at), juce::ModifierKeys::leftButtonModifier));
+    row.mouseDrag(eventAtScreen(row, editor->localPointToGlobal(at + CardLayoutOnCardEditor::cardOffset()),
+                                juce::ModifierKeys::leftButtonModifier));
     EXPECT_FALSE(editor->getAddGhostForTest().isEmpty());
     EXPECT_NEAR(editor->getAddGhostForTest().getCentreX(), at.x, 3);
-    row.mouseUp(eventAtScreen(row, editor->localPointToGlobal(at), 0));
+    row.mouseUp(eventAtScreen(row, editor->localPointToGlobal(at + CardLayoutOnCardEditor::cardOffset()), 0));
     EXPECT_TRUE(editor->getAddGhostForTest().isEmpty());
 }
 

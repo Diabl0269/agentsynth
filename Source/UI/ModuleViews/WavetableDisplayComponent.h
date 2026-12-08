@@ -10,6 +10,10 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
 
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
+
 /**
     Draws the wavetable frame the oscillator plays now, with a few frames from either side
     receding behind it so the stack reads as three-dimensional.
@@ -41,7 +45,7 @@ public:
         setComponentID("wavetableDisplay");
         setTitle("Wavetable display");
         setDescription("The wavetable frame the oscillator plays now");
-        setTooltip("Wavetable display: the frame the oscillator plays now, following any cable on Position or Warp");
+        setTooltip("Wavetable display: the frame the oscillator plays now");
         shownPosition = lastTarget = module.getModulatedScanPosition();
         refreshWaveform();
         startTimerHz(kRestHz);
@@ -64,7 +68,11 @@ public:
         return quantisePosition(next) == quantisePosition(target) ? target : next;
     }
 
-    void timerCallback() override { tick(juce::Time::getMillisecondCounterHiRes()); }
+    void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
+        tick(juce::Time::getMillisecondCounterHiRes());
+    }
 
     /** Moves the drawn position toward the live one for the time since the last tick, then repaints
         only if what is drawn changed. */

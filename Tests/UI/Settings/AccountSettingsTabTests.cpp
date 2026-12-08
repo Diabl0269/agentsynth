@@ -1,6 +1,6 @@
+#include "AI/AccountUsage.h"
 #include "AI/UpgradeUrl.h"
 #include "AccountTestFixture.h"
-#include "UI/Assistant/PlanBadge.h"
 #include "UI/Settings/AccountSettingsTab.h"
 #include <gtest/gtest.h>
 
@@ -36,7 +36,7 @@ TEST(AccountSettingsTabTest, SignedInProShowsEmailPlanRenewalAndManage) {
     tab.setSize(520, 400);
 
     EXPECT_EQ(tab.getEmailTextForTest(), juce::String("jane@example.com"));
-    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Pro \xc2\xb7 42 of 500 requests this month"));
+    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Pro \xc2\xb7 458 of 500 left this month"));
     EXPECT_TRUE(tab.getPeriodTextForTest().startsWith("Renews "));
     EXPECT_EQ(tab.getManageButtonForTest().getButtonText(), juce::String("Manage subscription"));
     EXPECT_TRUE(tab.getSignOutButtonForTest().isVisible());
@@ -63,7 +63,7 @@ TEST(AccountSettingsTabTest, FreeShowsItsUsageNoPeriodLineAndUpgradeToPro) {
     AccountSettingsTab tab(service.get());
     tab.setSize(520, 400);
 
-    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Free \xc2\xb7 7 of 25 requests this month"));
+    EXPECT_EQ(tab.getPlanTextForTest(), juce::String::fromUTF8("Free \xc2\xb7 18 of 25 left this month"));
     EXPECT_TRUE(tab.getPeriodTextForTest().isEmpty());
     EXPECT_EQ(tab.getManageButtonForTest().getButtonText(), juce::String("Upgrade to Pro"));
 }
@@ -204,25 +204,23 @@ TEST(AccountSettingsTabTest, ReturningToTheAppSignedOutDoesNotRefreshThePlan) {
 
 TEST(PlanTextTest, FormatTextAndPeriodLine) {
     synth::AccountSnapshot snapshot;
-    EXPECT_TRUE(synth::PlanBadge::formatText(snapshot).isEmpty());
+    EXPECT_TRUE(synth::planUsageText(snapshot).isEmpty());
 
     snapshot.state = synth::AccountState::SignedIn;
     snapshot.entitlementKnown = true;
     snapshot.plan = "pro";
     snapshot.requestsUsed = 1203;
     snapshot.monthlyRequestLimit = 10000;
-    EXPECT_EQ(synth::PlanBadge::formatText(snapshot), juce::String::fromUTF8("Pro \xc2\xb7 1203 / 10000 this month"));
-    EXPECT_EQ(synth::PlanBadge::formatText(snapshot, true),
-              juce::String::fromUTF8("Pro \xc2\xb7 1203 of 10000 requests this month"));
+    EXPECT_EQ(synth::planUsageText(snapshot), juce::String::fromUTF8("Pro \xc2\xb7 8797 of 10000 left this month"));
 
-    EXPECT_TRUE(synth::PlanBadge::formatPeriodLine(snapshot).isEmpty()); // no period end known
+    EXPECT_TRUE(synth::planPeriodLine(snapshot).isEmpty()); // no period end known
     snapshot.periodEndIso = "2026-08-18T12:00:00Z";
-    EXPECT_TRUE(synth::PlanBadge::formatPeriodLine(snapshot).startsWith("Renews "));
+    EXPECT_TRUE(synth::planPeriodLine(snapshot).startsWith("Renews "));
     snapshot.cancelAtPeriodEnd = true;
-    EXPECT_TRUE(synth::PlanBadge::formatPeriodLine(snapshot).startsWith("Ends "));
+    EXPECT_TRUE(synth::planPeriodLine(snapshot).startsWith("Ends "));
     snapshot.plan = "free";
-    EXPECT_TRUE(synth::PlanBadge::formatPeriodLine(snapshot).isEmpty());
+    EXPECT_TRUE(synth::planPeriodLine(snapshot).isEmpty());
     snapshot.plan = "pro";
     snapshot.periodEndIso = "not a date";
-    EXPECT_TRUE(synth::PlanBadge::formatPeriodLine(snapshot).isEmpty());
+    EXPECT_TRUE(synth::planPeriodLine(snapshot).isEmpty());
 }

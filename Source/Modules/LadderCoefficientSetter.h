@@ -40,6 +40,12 @@ public:
     void setMode(Mode newMode) noexcept;
     void prepare(const juce::dsp::ProcessSpec& spec);
     void reset() noexcept;
+    /** Puts the cutoff and feedback smoothers on their targets without touching the stage state, so the next sound
+        through the ladder starts at the cutoff and resonance it was set to instead of gliding to them. */
+    void settleSmoothers() noexcept;
+    /** True when every stage is exactly 0 and no coefficient smoother is moving: zero input then leaves it unchanged.
+     */
+    bool isAtRest() const noexcept;
     void setCutoffFrequencyHz(float hz) noexcept;
     void setResonance(float resonanceKnob) noexcept;
     void setDrive(float drive) noexcept;
@@ -54,18 +60,28 @@ public:
             out.copyFrom(in);
             return;
         }
+        bool silentInput = true;
         for (size_t n = 0; n < numSamples; ++n) {
             cutoffCoefficient_ = cutoffSmoother_.getNextValue();
             feedback_ = feedbackSmoother_.getNextValue();
-            for (size_t ch = 0; ch < numChannels; ++ch)
-                out.getChannelPointer(ch)[n] = processSample(in.getChannelPointer(ch)[n], ch);
+            for (size_t ch = 0; ch < numChannels; ++ch) {
+                const float x = in.getChannelPointer(ch)[n];
+                silentInput = silentInput && x == 0.0f;
+                out.getChannelPointer(ch)[n] = processSample(x, ch);
+            }
         }
+        if (silentInput)
+            settleTail();
     }
+
+    /** Stage level below which a ladder fed exact silence is put to rest (about -100 dBFS). */
+    static constexpr float kRestFloor = 1.0e-5f;
 
 private:
     static constexpr size_t kStates = 5;
 
     float processSample(float input, size_t channel) noexcept;
+    void settleTail() noexcept;
     void setSampleRate(float sampleRate) noexcept;
     void updateCutoff() noexcept;
     void updateFeedback() noexcept;

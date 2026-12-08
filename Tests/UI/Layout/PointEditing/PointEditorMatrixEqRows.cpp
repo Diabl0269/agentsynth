@@ -6,6 +6,7 @@
 #include "PointEditorMatrixHoldHost.h"
 #include "UI/Layout/KeyGlide/KeyHold.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/ModuleViews/EQBandTypeMenu.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 #include <algorithm>
@@ -56,6 +57,19 @@ public:
         h.tapMs = synth::ui::lane_key::kTapMs;
         return h;
     }
+    // The chips follow the band number, so they stay 0, 1, 2 however the frequencies are laid out.
+    bool ordered() const override { return false; }
+    // Slots 0..2 become 4 kHz, 200 Hz, 1 kHz: out of frequency order, so Delete must still go to the next chip.
+    bool renumberPoints() override {
+        const float freqs[] = {4000.0f, 200.0f, 1000.0f};
+        for (int b = 0; b < 3; ++b)
+            module_->setBandFreq(b, freqs[b]);
+        curve_->timerCallback(); // takes the new snapshots in
+        return true;
+    }
+    bool floatingReadoutShowing() override { return !curve_->getReadoutBands().empty(); }
+    void hoverPoint(int point) override { curve_->mouseMove(pointerAt(dot(point))); }
+    void leavePoint() override { curve_->mouseExit(pointerAt(dot(0))); }
     bool key(int code, int mods) override { return curve_->keyPressed(keyOf(code, mods)); }
     // An empty place high up between the first two bands.
     juce::Point<float> emptySpot() override { return {(dot(0).x + dot(1).x) * 0.5f, 2.0f}; }
@@ -64,26 +78,33 @@ public:
     std::optional<juce::Rectangle<int>> rightClick(int point) override {
         std::optional<juce::Rectangle<int>> area;
         auto& launcher = synth::ui::test_hooks::popoverLauncherForTest();
-        launcher = [&area](std::unique_ptr<juce::Component>, juce::Rectangle<int> at) -> juce::CallOutBox* {
+        entries_.clear();
+        launcher = [&](std::unique_ptr<juce::Component> content, juce::Rectangle<int> at) -> juce::CallOutBox* {
             area = at;
+            if (auto* menu = dynamic_cast<synth::ui::EQBandTypeMenu*>(content.get()))
+                if (auto* row = menu->deleteRowForTest())
+                    entries_.push_back(row->getTitle().toStdString());
             return nullptr;
         };
         rightPress(dot(point));
         launcher = nullptr;
         return area;
     }
+    std::optional<std::vector<std::string>> rightClickEntries() const override { return entries_; }
 
 private:
-    // The points run in frequency order, not slot order: a duplicate lands in the lowest free slot but two semitones
-    // above its original, so "right after the original along the axis" is a frequency question.
+    juce::MouseEvent pointerAt(juce::Point<float> p) {
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f,
+                                0.0f, 0.0f, 0.0f, curve_.get(), curve_.get(), juce::Time::getCurrentTime(), p,
+                                juce::Time::getCurrentTime(), 1, false);
+    }
+    // The points run in chip order, which is band-number (creation) order, not frequency order: a duplicate takes the
+    // lowest free slot, so it is the last chip, wherever its frequency falls.
     std::vector<int> enabled() const {
         std::vector<int> bands;
         for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
             if (module_->isBandEnabled(b))
                 bands.push_back(b);
-        const auto snapshots = module_->getBandSnapshots();
-        std::stable_sort(bands.begin(), bands.end(),
-                         [&](int a, int b) { return snapshots[(size_t)a].freqHz < snapshots[(size_t)b].freqHz; });
         return bands;
     }
     ParametricEQModule::BandSnapshot snapshot(int point) const {
@@ -95,6 +116,7 @@ private:
     ParametricEQModule* module_ = nullptr; // owned by the graph
     std::unique_ptr<EQCurveComponent> curve_;
     int gestures_ = 0;
+    std::vector<std::string> entries_;
 };
 
 } // namespace

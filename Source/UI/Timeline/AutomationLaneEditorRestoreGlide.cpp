@@ -2,8 +2,9 @@
 // restored place (KeyedPointTween), matched by order (a move never lets points cross). What was selected stays
 // selected at its restored beat, the keyboard cursor with it; when that puts the selection outside the view, the view
 // follows it there, gliding with the dot as a key hold does, or at once when nothing glides (Reduce Motion,
-// Animations off, a dot already off screen). A restore that only changes segment shapes melts the curve, as the menu
-// pick did. The class is declared in AutomationLaneEditor.h.
+// Animations off, a dot already off screen). Re-shaped segments glide with the dots (glideRestoredShapes); under
+// Reduce Motion a restore that only changes segment shapes melts the curve in instead. The class is declared in
+// AutomationLaneEditor.h.
 
 #include "AppUndoManager.h"
 #include "AutomationLaneEditor.h"
@@ -11,6 +12,7 @@
 #include "UI/Timeline/ScrollIntoView.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace synth::ui {
 
@@ -42,7 +44,56 @@ void AutomationLaneEditor::glideRestoredPoints(const std::vector<LaneBreakpoint>
         pointTween_.retarget(move.to, move.drawnFrom, move.target, true);
 }
 
-// A restore that added or removed points has no pairing, so only the points still there stay selected.
+// The segments the restore re-shaped glide on the dots' clock: a tension eases from the bend it is drawn with, and a
+// segment that changed kind (Hold, Jump, Linear) blends from the line it had kind by kind. Points pair by order, as
+// the dots do. A restore that lands back on the kinds a running blend started from turns that blend around, so two
+// quick undos never jump to the far shape first.
+void AutomationLaneEditor::glideRestoredShapes(const std::vector<LaneBreakpoint>& before,
+                                               const std::vector<LaneBreakpoint>& now) {
+    if (before.size() != now.size())
+        return;
+    std::map<KeyedPointTween::Key, int> kindsWere;
+    bool kindChanged = false;
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        const auto key = lane_key::tweenKey(now[i].beat);
+        const auto oldKey = lane_key::tweenKey(before[i].beat);
+        const float drawnTension = before[i].tension + tensionTween_.offsetFor(oldKey).x;
+        tensionTween_.erase(oldKey);
+        if (drawnTension != now[i].tension)
+            tensionTween_.retarget(key, {drawnTension, 0.0f}, {now[i].tension, 0.0f});
+        kindsWere[key] = before[i].curve;
+        kindChanged = kindChanged || before[i].curve != now[i].curve;
+    }
+    if (!kindChanged)
+        return;
+    std::map<KeyedPointTween::Key, int> kindsNow;
+    for (const auto& p : now)
+        kindsNow[lane_key::tweenKey(p.beat)] = p.curve;
+    const float running = shapeWeight();
+    const float from = running > 0.0f && shapeFrom_ == kindsNow ? 1.0f - running : 1.0f;
+    shapeFrom_ = std::move(kindsWere);
+    shapeTween_.retarget(0, {from, 0.0f}, {0.0f, 0.0f});
+}
+
+bool AutomationLaneEditor::restoreGlideRunning() const {
+    return pointTween_.isAnimating() || tensionTween_.isAnimating();
+}
+
+float AutomationLaneEditor::shapeWeight() const { return shapeTween_.offsetFor(0).x; }
+
+// The indices of the points of `a` whose beat `b` has no point at.
+static std::vector<std::size_t> indicesMissingFrom(const std::vector<LaneBreakpoint>& a,
+                                                   const std::vector<LaneBreakpoint>& b) {
+    std::vector<std::size_t> missing;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (std::none_of(b.begin(), b.end(), [&](const LaneBreakpoint& p) { return p.beat == a[i].beat; }))
+            missing.push_back(i);
+    return missing;
+}
+
+// A restore that added or removed points has no pairing, so only the points still there stay selected. Points an undo
+// brings back are selected (the cursor on the first), as Delete leaves its neighbour selected: standing on what came
+// back keeps the keys acting on it. A removal that leaves nothing selected selects the neighbour Delete would pick.
 void AutomationLaneEditor::carrySelectionThroughRestore(const std::vector<LaneBreakpoint>& before,
                                                         const std::vector<LaneBreakpoint>& now) {
     if (before.size() == now.size()) {
@@ -67,6 +118,26 @@ void AutomationLaneEditor::carrySelectionThroughRestore(const std::vector<LaneBr
     for (const auto& p : now)
         alive.push_back(p.beat);
     selection_.retainOnly(alive);
+    if (before.size() == now.size())
+        return;
+
+    const auto returned = indicesMissingFrom(now, before);
+    if (!returned.empty()) {
+        std::vector<double> beats;
+        for (const auto i : returned)
+            beats.push_back(now[i].beat);
+        selection_.setSelection(beats);
+        selection_.setCursor(beats.front());
+        return;
+    }
+    const auto gone = indicesMissingFrom(before, now);
+    if (!selection_.isEmpty() || gone.empty() || now.empty())
+        return;
+    const auto firstGone = before[gone.front()].beat;
+    const auto next = std::find_if(now.begin(), now.end(), [&](const LaneBreakpoint& p) { return p.beat > firstGone; });
+    const double pick = next != now.end() ? next->beat : now.back().beat;
+    selection_.setSelection({pick});
+    selection_.setCursor(pick);
 }
 
 // Only the shapes changed (same points, same places): the restored curve melts in over the changed segments.
@@ -95,8 +166,10 @@ void AutomationLaneEditor::meltRestoredCurves(const std::vector<LaneBreakpoint>&
 // ride, so the view lands at once.
 void AutomationLaneEditor::followRestoredSelection(const std::vector<LaneBreakpoint>& before,
                                                    const std::vector<LaneBreakpoint>& now) {
-    if (before.size() != now.size() || getWidth() <= 0 || viewState_.pixelsPerBeat <= 0.0)
+    if (getWidth() <= 0 || viewState_.pixelsPerBeat <= 0.0)
         return;
+    const bool sameCount = before.size() == now.size();
+    const auto returned = sameCount ? std::vector<std::size_t>{} : indicesMissingFrom(now, before);
     std::optional<std::size_t> first, last;
     bool moved = false;
     for (std::size_t i = 0; i < now.size(); ++i) {
@@ -104,7 +177,8 @@ void AutomationLaneEditor::followRestoredSelection(const std::vector<LaneBreakpo
             continue;
         first = first.value_or(i);
         last = i;
-        moved = moved || before[i].beat != now[i].beat;
+        moved = moved || (sameCount ? before[i].beat != now[i].beat
+                                    : std::find(returned.begin(), returned.end(), i) != returned.end());
     }
     if (!moved || !first)
         return;
@@ -115,6 +189,12 @@ void AutomationLaneEditor::followRestoredSelection(const std::vector<LaneBreakpo
     if (std::abs(target - from) < 1e-9)
         return;
 
+    if (!sameCount) { // a returned dot has no drawn place to ride: the view lands at once
+        viewState_.firstVisibleBeat = target;
+        viewScrolledByDrag();
+        repaint();
+        return;
+    }
     const int direction = target < from ? -1 : 1;
     const std::size_t lead = direction < 0 ? *first : *last;
     const auto key = lane_key::tweenKey(now[lead].beat);

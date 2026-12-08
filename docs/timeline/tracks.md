@@ -42,8 +42,9 @@ all three. At the narrowest width the M/S/R block and the fold arrow still fit; 
 
 **Toggle sizing.** The `M`/`S`/`R` toggles are `kToggleWidth` (24 px) with an explicit
 `kToggleGap` (4 px) between adjacent buttons; laid out edge-to-edge with no gap they read as one
-fused block. The default `Metrics::timelineTrackHeaderWidth` is 200 px so the gapped toggle group, the
-fold arrow and the kind badge do not crush the name label.
+fused block. The default `Metrics::timelineTrackHeaderWidth` is 240 px so the gapped toggle group, the
+fold arrow and the kind badge leave a short name such as "AI Pad A" whole (at 200 px the label was
+about 27 px and an A/B pair both read "Al...").
 
 ## The document is the truth
 
@@ -166,6 +167,9 @@ automation lane header and a modulator row, which have no "..." button either.
 `mouseDown()` on anything that is not a right-click calls `grabKeyboardFocus()` and fires
 `onSelectRequested`. Double-click still renames; a plain click on the LABEL itself does not reach
 the row's own `mouseDown()`, but a click anywhere else on the row does.
+
+Cmd+Z of a track delete selects the returned track and puts the row focus on it (`selectReturnedTracks`) without moving
+keyboard focus; Cmd+Shift+Z deletes it again and the selection is pruned as usual.
 
 The four toggle buttons (`M`/`S`/`R`/`A`) opt OUT of taking focus for themselves
 (`setWantsKeyboardFocus(false)` plus `setMouseClickGrabsKeyboardFocus(false)`) — `juce::Button`
@@ -542,6 +546,10 @@ unchanged `doc.setTrackMuted` / `setTrackSoloed` path when the track is not link
 write is not a document change, nothing notifies the header afterwards — the toggle refreshes the
 row itself, and `MainComponent::reconcileTimelineAfterGraphChange` refreshes every row after an
 undo or redo restore.
+
+## The switched-off plugin badge
+
+While a plugin on the track was switched off by "Open without it" after a crash, the header's top row shows a small bypass-glyph **badge** between the name and Monitor/R/S/M (`PluginOffBadge`, `Source/UI/Mixer/MixerHeader/PluginOffBadge.h`; the mixer column header shows the same one). Its tooltip names the plugin and says to use Turn on on its card; pressing it (Tab stop, Return or Space) shows the track's module on the canvas, the Show Module hop. The header asks `TrackChannelLinkSurface::switchedOffPlugins(track)` on refresh and, on the 15 Hz tick, only when `HostedPluginModule::switchedOffRevision()` moved, so Turn on removes it without a doc edit. The slot opens and closes with the fade (a plain fade under Reduce Motion, none with Animations off) and the name makes room. Runtime only, never saved. Details: [plugin-layer](../architecture/plugin-layer.md#when-a-plugin-takes-the-app-down).
 
 ## The Mono/Poly switch
 

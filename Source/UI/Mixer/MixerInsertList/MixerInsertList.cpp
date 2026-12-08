@@ -4,6 +4,7 @@
 
 #include "AppUndoManager.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Mixer/MixerRowLookGlide.h"
@@ -499,6 +500,10 @@ juce::String MixerInsertList::describeRow(int rowIndex) const {
 juce::String MixerInsertList::getRowUuid(int rowIndex) const {
     const auto* entry = entryForRow(rowIndex);
     return entry != nullptr && entry->kind == Kind::Module ? entry->uuid : juce::String();
+}
+
+juce::String MixerInsertList::getTooltip() {
+    return tooltipAt(pointer_.x >= 0 ? pointer_ : synth::ui::pointerIn(*this));
 }
 
 juce::String MixerInsertList::tooltipAt(juce::Point<int> mouse) const {

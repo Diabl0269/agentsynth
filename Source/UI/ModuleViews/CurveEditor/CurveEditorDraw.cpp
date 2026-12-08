@@ -18,7 +18,7 @@ void CurveEditorComponent::setDrawPen(std::optional<DrawShape> pen) {
         if (!tooltipBeforePen_.has_value())
             tooltipBeforePen_ = getTooltip();
         setTooltip("Drag to draw a " + juce::String(drawShapeName(*pen)) +
-                   " here; Esc cancels; Shift ignores the grid");
+                   " here; Esc cancels; Shift ignores the grid; Option+drag up or down, or [ and ], sets the cycles");
     } else if (tooltipBeforePen_.has_value()) {
         setTooltip(*tooltipBeforePen_);
         tooltipBeforePen_.reset();
@@ -75,28 +75,57 @@ double CurveEditorComponent::drawCellWidth() const {
     return (model_.getMaxX() - model_.getMinX()) / (double)juce::jmax(1, grid_->xDivisions);
 }
 
-/** The curve `wave` as a polyline on the editor's own axes, for the drag's preview. */
-juce::Path CurveEditorComponent::drawPreviewPath(const LfoCustomWave& wave) const {
+/** A pitch grid's lines are not even cells, so a periodic pen does not tile them: it puts one peak on each line a
+ *  point could snap to (an out-of-key note never), which is what a comb or formant shape needs. */
+CurveEditorComponent::DrawPeaks CurveEditorComponent::drawPeaks() const {
+    DrawPeaks peaks;
+    if (!snapToGrid_ || !grid_.has_value() || !grid_->snapX || grid_->xLines.empty())
+        return peaks;
+    bool notes = false, harmonics = false;
+    for (const auto& line : grid_->xLines) {
+        if (line.tier == GridLine::Tier::outOfKey || line.x < model_.getMinX() - 1e-9 ||
+            line.x > model_.getMaxX() + 1e-9)
+            continue;
+        peaks.x.push_back(line.x);
+        notes = notes || line.kind == GridLine::Kind::note;
+        harmonics = harmonics || line.kind == GridLine::Kind::harmonic;
+    }
+    peaks.noun = notes ? "note" : harmonics ? "harmonic" : "line";
+    return peaks;
+}
+
+/** The curve `wave` as pixel points on the editor's own axes: what the drag's preview strokes (and what it glides
+ *  between when the cycle count changes). */
+std::vector<juce::Point<float>> CurveEditorComponent::drawPreviewLine(const LfoCustomWave& wave) const {
     const auto geometry = currentGeometry();
     const auto preview = curveModelFromWave(wave);
     constexpr int kSteps = 24;
-    juce::Path path;
-    bool first = true;
+    std::vector<juce::Point<float>> line;
     for (int seg = 0; seg < preview.getNumSegments(); ++seg) {
         const double x0 = preview.getNode(seg).x;
         const double x1 = preview.getNode(seg + 1).x;
         for (int step = (seg == 0 ? 0 : 1); step <= kSteps; ++step) {
             const float progress = (float)step / (float)kSteps;
-            const juce::Point<float> p{geometry.xForTime(x0 + (x1 - x0) * progress),
-                                       geometry.yForLevel(preview.valueAt(seg, progress))};
-            if (first)
-                path.startNewSubPath(p);
-            else
-                path.lineTo(p);
-            first = false;
+            line.push_back(
+                {geometry.xForTime(x0 + (x1 - x0) * progress), geometry.yForLevel(preview.valueAt(seg, progress))});
         }
     }
+    return line;
+}
+
+juce::Path CurveEditorComponent::drawPreviewPath(const std::vector<juce::Point<float>>& line) {
+    juce::Path path;
+    for (size_t i = 0; i < line.size(); ++i) {
+        if (i == 0)
+            path.startNewSubPath(line[i]);
+        else
+            path.lineTo(line[i]);
+    }
     return path;
+}
+
+juce::Path CurveEditorComponent::drawPreviewPath(const LfoCustomWave& wave) const {
+    return drawPreviewPath(drawPreviewLine(wave));
 }
 
 /** The drawn curve replaces the model as ONE gesture, through the callbacks a drag of a point runs, so the host

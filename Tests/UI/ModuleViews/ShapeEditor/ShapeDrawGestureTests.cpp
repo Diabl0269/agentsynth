@@ -4,16 +4,19 @@
 // previews is what the release commits, and with the pen off points edit as before. Run for both the Filter's and the
 // LFO's window.
 #include "../../../TestSettingsHelpers.h"
+#include "../../Timeline/AutomationLanes/CountLane.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/LFOModule.h"
 #include "ShapeEditorTestHelpers.h"
+#include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawing.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowPrefs.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include <cmath>
+#include <iostream>
 
 using namespace synth::ui;
 using namespace synth::ui::test;
@@ -56,9 +59,13 @@ struct Pen {
         curve().mouseDown(make(p, p, false, shift));
         anchor_ = p;
     }
-    void drag(double x, float level, bool shift = false) {
-        curve().mouseDrag(make(at(x, level), anchor_, true, shift));
+    void drag(double x, float level, bool shift = false, bool alt = false) {
+        curve().mouseDrag(make(at(x, level), anchor_, true, shift, alt));
         last_ = at(x, level);
+    }
+    void dragTo(juce::Point<float> p, bool alt) {
+        curve().mouseDrag(make(p, anchor_, true, false, alt));
+        last_ = p;
     }
     void release() { curve().mouseUp(make(last_, anchor_, true, false)); }
     /** Press at x0, drag to x1 in a few frames, release. */
@@ -70,9 +77,10 @@ struct Pen {
     }
 
 private:
-    juce::MouseEvent make(juce::Point<float> p, juce::Point<float> from, bool dragged, bool shift) {
+    juce::MouseEvent make(juce::Point<float> p, juce::Point<float> from, bool dragged, bool shift, bool alt = false) {
         const auto mods = juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier |
-                                             (shift ? juce::ModifierKeys::shiftModifier : 0));
+                                             (shift ? juce::ModifierKeys::shiftModifier : 0) |
+                                             (alt ? juce::ModifierKeys::altModifier : 0));
         return makeCurveMouseEvent(curve(), p, mods, dragged, from);
     }
     juce::Point<float> anchor_, last_;
@@ -408,12 +416,12 @@ TEST(ShapeDrawGesture, TheCurveTooltipDescribesThePenWhileOnAndIsRestoredWhenOff
     ShapeListEditor editor(rig.adapter, 0);
     auto& curve = editor.getCurveEditor();
     const auto pointTooltip = curve.getTooltip();
-    ASSERT_TRUE(pointTooltip.contains("click a line to add a point"));
+    ASSERT_TRUE(pointTooltip.contains("double-click adds"));
 
     editor.setPen(DrawShape::Sine);
     EXPECT_TRUE(curve.getTooltip().contains("Drag to draw a Sine"));
     EXPECT_TRUE(curve.getTooltip().contains("Esc cancels"));
-    EXPECT_FALSE(curve.getTooltip().contains("add a point"));
+    EXPECT_FALSE(curve.getTooltip().contains("double-click adds"));
 
     editor.setPen(DrawShape::Saw);
     EXPECT_TRUE(curve.getTooltip().contains("Saw")) << "switching pens renames it";
@@ -665,4 +673,328 @@ TEST(ShapeDrawGesture, AnLfoTriangleOnAFineGridCommitsEveryCycleAboveSixtyFourPo
     EXPECT_EQ(rig.undo.getEditSerial(), serial + 1) << "one undo step";
     rig.undo.undo();
     EXPECT_EQ(pen.stored(), before);
+}
+
+// ---- the cycle count: sideways adds cycles at the remembered width, Option+up/down and [ ] set the count ----
+
+namespace {
+double drawnCycles(Pen& pen) { return pen.curve().getDrawGesture().result().cycles; }
+} // namespace
+
+TEST(ShapeDrawGesture, ASidewaysDragAddsCyclesAtTheRememberedWidthAndUpDownOnlySetsTheHeight) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    Pen pen(editor, rig.undo, rig.adapter);
+    editor.setPen(DrawShape::Sine);
+    pen.curve().getDrawGesture().setCycleWidth(0.1);
+
+    pen.press(0.1, 0.5f);
+    pen.drag(0.5, 0.5f);
+    EXPECT_NEAR(drawnCycles(pen), 4.0, 1e-6) << "0.4 wide at 0.1 per cycle";
+    pen.drag(0.9, 0.7f);
+    EXPECT_NEAR(drawnCycles(pen), 8.0, 1e-6) << "sideways added cycles";
+    pen.drag(0.9, 0.9f);
+    EXPECT_NEAR(drawnCycles(pen), 8.0, 1e-6) << "up and down leave the count alone";
+    pen.release();
+}
+
+TEST(ShapeDrawGesture, OptionDragUpOrDownPacksMoreOrFewerCyclesIntoTheSameWidthAndKeepsTheBox) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    Pen pen(editor, rig.undo, rig.adapter);
+    editor.setPen(DrawShape::Sine);
+    pen.curve().getDrawGesture().setCycleWidth(0.1);
+    pen.press(0.1, 0.5f);
+    pen.drag(0.5, 0.6f);
+    ASSERT_NEAR(drawnCycles(pen), 4.0, 1e-6);
+
+    pen.drag(0.5, 0.6f, false, true); // Option goes down here: nothing changes yet
+    EXPECT_NEAR(drawnCycles(pen), 4.0, 1e-6);
+    const auto from = pen.at(0.5, 0.6f);
+    pen.dragTo({from.x + 40.0f, from.y - 3.0f * CurveDrawGesture::kCountStepPx}, true);
+    EXPECT_NEAR(drawnCycles(pen), 7.0, 1e-6) << "three steps up: three more cycles in the same width";
+    pen.release();
+    EXPECT_NEAR(pen.curve().getDrawGesture().getCycleWidth().value(), 0.4 / 7.0, 1e-6) << "remembered";
+}
+
+TEST(ShapeDrawGesture, TheBracketKeysStepTheCountInADragAndBetweenStrokes) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    Pen pen(editor, rig.undo, rig.adapter);
+    editor.setPen(DrawShape::Sine);
+    auto& curve = pen.curve();
+    curve.getDrawGesture().setCycleWidth(0.1);
+
+    pen.press(0.1, 0.5f);
+    pen.drag(0.5, 0.5f);
+    EXPECT_TRUE(curve.keyPressed(juce::KeyPress(']')));
+    EXPECT_NEAR(drawnCycles(pen), 5.0, 1e-6);
+    EXPECT_TRUE(curve.keyPressed(juce::KeyPress('[')));
+    EXPECT_TRUE(curve.keyPressed(juce::KeyPress('[')));
+    EXPECT_NEAR(drawnCycles(pen), 3.0, 1e-6);
+    pen.release();
+
+    const double nextWholeCount = std::round(1.0 / curve.getDrawGesture().getCycleWidth().value()) + 1.0; // 3 in 0.4
+    EXPECT_TRUE(curve.keyPressed(juce::KeyPress(']'))) << "idle: steps the cycles across the full width";
+    EXPECT_NEAR(1.0 / curve.getDrawGesture().getCycleWidth().value(), nextWholeCount, 1e-6);
+}
+
+TEST(ShapeDrawGesture, TheNoteFollowsEveryBracketStepInAStrokeNotOnlyTheLimit) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    Pen pen(editor, rig.undo, rig.adapter);
+    editor.setPen(DrawShape::Sine);
+    pen.curve().getDrawGesture().setCycleWidth(0.1);
+    juce::String note;
+    pen.curve().getDrawGesture().onNote = [&note](const juce::String& n) { note = n; };
+    pen.press(0.1, 0.5f);
+    pen.drag(0.5, 0.5f);
+    for (int i = 0; i < 200; ++i)
+        pen.curve().keyPressed(juce::KeyPress(']'));
+    pen.curve().keyPressed(juce::KeyPress('['));
+    EXPECT_TRUE(note.contains("cycles") && !note.contains("most that fit")) << note;
+    pen.release();
+}
+
+TEST(ShapeDrawGesture, WithAGridOnTheCellSetsTheCountAndTheKeysSayWhy) {
+    LfoRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    Pen pen(editor, rig.undo, rig.adapter);
+    editor.setGridName("1/16");
+    editor.setPen(DrawShape::Sine);
+    juce::String note;
+    pen.curve().getDrawGesture().onNote = [&note](const juce::String& n) { note = n; };
+
+    EXPECT_TRUE(pen.curve().keyPressed(juce::KeyPress(']')));
+    EXPECT_TRUE(note.contains("Grid Off"));
+    EXPECT_FALSE(pen.curve().getDrawGesture().getCycleWidth().has_value()) << "nothing was remembered";
+    pen.press(0.0, 0.5f);
+    pen.drag(0.5, 0.5f);
+    pen.drag(0.5, 0.2f, false, true);
+    EXPECT_TRUE(pen.curve().getDrawGesture().chipText().contains("Grid")) << pen.curve().getDrawGesture().chipText();
+    pen.release();
+}
+
+TEST(ShapeDrawGesture, TheRememberedWidthIsSavedPerKindAndReadByTheNextWindow) {
+    synth::test::PersistedKeysGuard keys{juce::StringArray{shapewindowprefs::cycleWidthKey("filter")}};
+    juce::ApplicationProperties props;
+    props.setStorageParameters(synth::test::userSettingsTestOptions());
+    shapewindowprefs::saveText(&props, shapewindowprefs::cycleWidthKey("filter"), {});
+    ShapeRig rig;
+    rig.adapter->setApplicationProperties(&props);
+    {
+        ShapeListEditor editor(rig.adapter, 0);
+        EXPECT_FALSE(editor.getCurveEditor().getDrawGesture().getCycleWidth().has_value());
+        editor.setPen(DrawShape::Sine);
+        EXPECT_TRUE(editor.getCurveEditor().keyPressed(juce::KeyPress(']')));
+    }
+    ShapeListEditor again(rig.adapter, 0);
+    ASSERT_TRUE(again.getCurveEditor().getDrawGesture().getCycleWidth().has_value());
+    EXPECT_NEAR(1.0 / again.getCurveEditor().getDrawGesture().getCycleWidth().value(), 4.0, 1e-4);
+}
+
+// ---- the count never outruns what is drawn (a Sine thins its points to reach far more than 15 cycles) ----
+
+namespace {
+
+constexpr DrawShape kPeriodicPens[] = {DrawShape::Sine, DrawShape::Triangle, DrawShape::Saw, DrawShape::Square};
+
+/** The most cycles the pen can draw over x0..x1 of the rig's curve. */
+int mostFor(ShapeListEditor& editor, DrawShape shape, double x0, double x1) {
+    ShapeDrawStroke s;
+    s.shape = shape;
+    s.x0 = x0;
+    s.x1 = x1;
+    s.lo = 0.5f;
+    s.hi = 0.9f;
+    return maxDrawableCycles(waveFromCurveModel(editor.getCurveEditor().getModel()), s);
+}
+
+/** Option goes down at the pointer's place; then each move puts the pointer `steps` count steps up (negative: down). */
+struct OptionCount {
+    OptionCount(Pen& p, double x, float level)
+        : pen(p)
+        , from(p.at(x, level)) {
+        pen.dragTo(from, true);
+    }
+    void moveSteps(int steps) { pen.dragTo({from.x, from.y - (float)steps * CurveDrawGesture::kCountStepPx}, true); }
+    Pen& pen;
+    juce::Point<float> from;
+};
+
+} // namespace
+
+TEST(ShapeDrawGesture, MostDrawableCyclesAreMeasuredPerPenAndASineGoesFarPastFifteen) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    for (const auto shape : kPeriodicPens) {
+        const int most = mostFor(editor, shape, 0.0, 1.0);
+        EXPECT_GE(most, 1);
+        if (shape == DrawShape::Sine)
+            EXPECT_GE(most, 31) << "a Sine thins to 8 then 4 points a cycle before it gives a count up";
+    }
+}
+
+TEST(ShapeDrawGesture, TheDrawnCyclesAreTheCountAskedOrTheClampAndTheChipSaysWhichForEveryCountToTheMaximum) {
+    for (const auto shape : kPeriodicPens) {
+        for (const auto& range : {std::pair{0.0, 1.0}, std::pair{0.2, 0.7}, std::pair{0.3, 0.4}}) {
+            ShapeRig rig;
+            ShapeListEditor editor(rig.adapter, 0);
+            Pen pen(editor, rig.undo, rig.adapter);
+            editor.setPen(shape);
+            const int most = mostFor(editor, shape, range.first, range.second);
+            pen.curve().getDrawGesture().setCycleWidth(range.second - range.first);
+            pen.press(range.first, 0.5f);
+            pen.drag(range.second, 0.5f);
+            OptionCount count(pen, range.second, 0.5f);
+            const auto note = juce::String(drawShapeName(shape)) + " " + juce::String(range.first) + ".." +
+                              juce::String(range.second);
+            for (int n = 1; n <= CurveDrawGesture::kMaxCycles; ++n) {
+                count.moveSteps(n - 1);
+                const auto drawn = pen.curve().getDrawGesture().result();
+                const int expected = juce::jmin(n, most);
+                ASSERT_TRUE(drawn.changed) << note << " asked " << n;
+                ASSERT_NEAR(drawn.cycles, (double)expected, 1e-6) << note << " asked " << n << " most " << most;
+                const auto chip = pen.curve().getDrawGesture().chipText();
+                ASSERT_EQ(chip.contains("most that fit"), n > most) << note << " asked " << n << ": " << chip;
+                ASSERT_TRUE(chip.startsWith(juce::String(expected))) << note << ": " << chip;
+            }
+            if (most < CurveDrawGesture::kMaxCycles) { // the limit is real: one more would not be drawn as that many
+                ShapeDrawStroke s;
+                s.shape = shape;
+                s.x0 = range.first;
+                s.x1 = range.second;
+                s.cycleWidth = (range.second - range.first) / (double)(most + 1);
+                const auto over = drawOnCurve(waveFromCurveModel(editor.getCurveEditor().getModel()), s);
+                EXPECT_FALSE(over.changed && std::abs(over.cycles - (most + 1)) < 1e-6) << note;
+            }
+            pen.release();
+        }
+    }
+}
+
+TEST(ShapeDrawGesture, EveryBracketStepBelowTheLimitChangesTheCurveAndStepsBackReturnToTheStart) {
+    for (const auto shape : kPeriodicPens) {
+        ShapeRig rig;
+        ShapeListEditor editor(rig.adapter, 0);
+        Pen pen(editor, rig.undo, rig.adapter);
+        auto& curve = pen.curve();
+        editor.setPen(shape);
+        curve.getDrawGesture().setCycleWidth(1.0 / 3.0);
+        pen.press(0.0, 0.5f);
+        pen.drag(1.0, 0.5f);
+        const auto name = juce::String(drawShapeName(shape));
+        const double start = drawnCycles(pen);
+        ASSERT_NEAR(start, 3.0, 1e-6) << name;
+
+        int ups = 0;
+        for (int i = 0; i < CurveDrawGesture::kMaxCycles + 5; ++i) {
+            const auto before = curve.getDrawGesture().result().curve;
+            const double was = drawnCycles(pen);
+            ASSERT_TRUE(curve.keyPressed(juce::KeyPress(']')));
+            if (drawnCycles(pen) <= was)
+                break;
+            ++ups;
+            ASSERT_NE(curve.getDrawGesture().result().curve, before) << name << " step " << i;
+        }
+        const double densest = drawnCycles(pen);
+        EXPECT_GT(densest, start) << name;
+        EXPECT_TRUE(curve.getDrawGesture().chipText().contains("most that fit")) << name;
+        EXPECT_NEAR(densest, start + ups, 1e-6) << name << ": one cycle a step, no hidden step";
+
+        for (int i = 0; i < ups; ++i) {
+            const auto before = curve.getDrawGesture().result().curve;
+            const double was = drawnCycles(pen);
+            ASSERT_TRUE(curve.keyPressed(juce::KeyPress('[')));
+            ASSERT_NEAR(drawnCycles(pen), was - 1.0, 1e-6) << name << " (the first [ after the densest lowers it)";
+            ASSERT_NE(curve.getDrawGesture().result().curve, before) << name << " step " << i;
+        }
+        EXPECT_NEAR(drawnCycles(pen), start, 1e-6) << name;
+        pen.release();
+    }
+}
+
+TEST(ShapeDrawGesture, OptionDraggingUpPastTheMaximumThenDownOneStepLowersTheCountAtOnce) {
+    for (const auto shape : kPeriodicPens) {
+        ShapeRig rig;
+        ShapeListEditor editor(rig.adapter, 0);
+        Pen pen(editor, rig.undo, rig.adapter);
+        editor.setPen(shape);
+        const int most = mostFor(editor, shape, 0.0, 1.0);
+        pen.curve().getDrawGesture().setCycleWidth(1.0 / 3.0);
+        pen.press(0.0, 0.5f);
+        pen.drag(1.0, 0.5f);
+        OptionCount count(pen, 1.0, 0.5f);
+        const auto name = juce::String(drawShapeName(shape));
+
+        count.moveSteps(most + 20);
+        ASSERT_NEAR(drawnCycles(pen), (double)most, 1e-6) << name;
+        EXPECT_TRUE(pen.curve().getDrawGesture().chipText().contains("most that fit")) << name;
+        count.moveSteps(most + 19);
+        EXPECT_NEAR(drawnCycles(pen), (double)most - 1.0, 1e-6) << name << ": one step back lowers the count at once";
+        EXPECT_FALSE(pen.curve().getDrawGesture().chipText().contains("most that fit")) << name;
+        count.moveSteps(most + 20);
+        EXPECT_NEAR(drawnCycles(pen), (double)most, 1e-6) << name << ": and one step up is the maximum again";
+        pen.release();
+    }
+}
+
+TEST(ShapeDrawGesture, ASineBeyondFifteenCyclesIsOneUndoStepAndThePreviewIsTheCommitAtTheLimit) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    Pen pen(editor, rig.undo, rig.adapter);
+    editor.setPen(DrawShape::Sine);
+    const auto before = pen.stored();
+    const int serial = rig.undo.getEditSerial();
+    pen.curve().getDrawGesture().setCycleWidth(1.0 / 3.0);
+
+    pen.press(0.0, 0.5f);
+    pen.drag(1.0, 0.5f);
+    OptionCount count(pen, 1.0, 0.5f);
+    count.moveSteps(100);
+    const auto preview = pen.curve().getDrawGesture().result();
+    ASSERT_GE(preview.cycles, 31.0);
+    EXPECT_LE((int)preview.curve.points.size(), LfoCustomWave::kMaxPoints);
+    pen.release();
+
+    EXPECT_EQ(pen.stored(), preview.curve) << "the preview is what the release commits";
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1) << "one undo step";
+    rig.undo.undo();
+    EXPECT_EQ(pen.stored(), before);
+}
+
+// The sibling-gap guard for the two Draw surfaces: the same span and the same count drawn on the shape windows' pen
+// and on the lane's box are the same number of cycles, up and down and past the most that fit.
+TEST(ShapeDrawGesture, LaneAndCurveEditorDrawTheSameCycleCountForTheSameSpanAndCount) {
+    for (const float steps : {5.0f, -2.0f, 20.0f}) {
+        automation_lanes_test::CountLane lane;
+        lane.press(0.0, 4.0);
+        lane.option(0.0f);
+        lane.option(steps);
+        lane.release();
+
+        ShapeRig rig;
+        ShapeListEditor editor(rig.adapter, 0);
+        editor.setPen(DrawShape::Sine);
+        auto& curve = editor.getCurveEditor();
+        curve.getDrawGesture().setCycleWidth(0.8 / 4.0); // the lane's default: four cycles in the span
+        const auto at = [&](double x, float level) { return curve.pixelForDrawPoint({x, (double)level}); };
+        const auto from = at(0.1, 0.5f);
+        const auto to = at(0.9, 0.5f);
+        const auto event = [&](juce::Point<float> p, bool alt) {
+            return makeCurveMouseEvent(curve, p,
+                                       juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier |
+                                                          (alt ? juce::ModifierKeys::altModifier : 0)),
+                                       true, from);
+        };
+        curve.mouseDown(curveLeftClick(curve, from));
+        curve.mouseDrag(event(to, false));
+        curve.mouseDrag(event(to, true));
+        curve.mouseDrag(event({to.x, to.y - steps * CurveDrawGesture::kCountStepPx}, true));
+        const double curveCycles = curve.getDrawGesture().result().cycles;
+        curve.mouseUp(event(to, false));
+
+        EXPECT_NEAR(curveCycles, (double)lane.drawnSineCycles(), 1e-6) << "Option steps: " << steps;
+        EXPECT_GE(curveCycles, 1.0);
+    }
 }

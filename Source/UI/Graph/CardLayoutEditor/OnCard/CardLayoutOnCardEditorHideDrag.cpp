@@ -35,19 +35,19 @@ void CardLayoutOnCardEditor::enterHideZone() {
         animationsOff() || !canAnimate())
         return;
     const auto& c = cells_[(size_t)cell];
-    auto image = card_->createComponentSnapshot(c.rect, true, 2.0f);
+    auto image = card_->createComponentSnapshot(c.drawnRect(), true, 2.0f);
     if (image.isNull())
         return;
     drag_.zoneFrom = c.rect;
     hideProxyKey_ = c.key;
-    for (auto* part : {c.widget.getComponent(), c.label.getComponent()})
-        if (part != nullptr) {
-            part->setAlpha(0.0f);
-            hideProxyParts_.emplace_back(part);
-        }
+    for (auto* part : c.parts()) {
+        part->setAlpha(0.0f);
+        hideProxyParts_.emplace_back(part);
+    }
+    const auto drawn = c.drawnRect();
     hideProxy_ =
-        std::make_unique<control_motion::ShrinkGhost>(std::move(image), c.rect, control_motion::axisFor(c.rect), false);
-    hideProxy_->setBounds(c.rect.withPosition(getLocalPoint(card_, c.rect.getPosition())));
+        std::make_unique<control_motion::ShrinkGhost>(std::move(image), drawn, control_motion::axisFor(c.rect), false);
+    hideProxy_->setBounds(drawn.withPosition(getLocalPoint(card_, drawn.getPosition())));
     addAndMakeVisible(*hideProxy_);
     if (auto* outline = getOutlineForTest(c.key))
         hideProxy_->toBehind(outline);
@@ -62,6 +62,10 @@ void CardLayoutOnCardEditor::leaveHideZone() {
     glidePump_.stop();
     finishGlide_ = nullptr;
     glideFrame_ = nullptr;
+    // The neighbours that were gliding home are no longer: the next preview plans them again from where they are drawn.
+    previewGlides_.clear();
+    for (int i = 0; i < (int)cells_.size() && i < (int)drag_.shown.size(); ++i)
+        drag_.shown[(size_t)i] = cells_[(size_t)i].rect;
     dropHideProxy();
     if (drag_.cell >= 0 && drag_.cell < (int)cells_.size() && !drag_.zoneFrom.isEmpty())
         moveCellTo(drag_.cell, drag_.zoneFrom);

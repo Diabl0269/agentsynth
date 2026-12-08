@@ -3,6 +3,7 @@
 #include "../Macros/MacroContainer/MacroContainerTestHelpers.h"
 #include "AppUndoManager.h"
 #include "Modules/ADSRModule.h"
+#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
@@ -112,4 +113,85 @@ TEST(TestModeCardState, AFoldedMacroCardIsFoundAndReportsItsNameAndMembers) {
     EXPECT_EQ(state["name"].toString(), "Lead");
     EXPECT_TRUE(static_cast<bool>(state["collapsed"]));
     EXPECT_EQ(static_cast<int>(state["members"]), 2);
+}
+
+TEST(TestModeCardState, ACardWithAVisualBufferReportsItsPeak) {
+    CardRig rig;
+    const auto eq = addModuleAt(rig.editor, rig.engine, std::make_unique<ParametricEQModule>(), 300, 200);
+    const auto lfo = addModuleAt(rig.editor, rig.engine, std::make_unique<LFOModule>(), 700, 200);
+    auto* eqCard = findComponent(rig.editor, eq);
+    ASSERT_NE(eqCard, nullptr);
+    auto* vb = dynamic_cast<ModuleBase*>(eqCard->getModule())->getVisualBuffer();
+    ASSERT_NE(vb, nullptr);
+    EXPECT_DOUBLE_EQ((double)describeState(*eqCard)["visualBufferPeak"], 0.0);
+    const float block[4] = {0.0f, -0.25f, 0.5f, 0.1f};
+    vb->pushBlock(block, 4);
+    EXPECT_DOUBLE_EQ((double)describeState(*eqCard)["visualBufferPeak"], 0.5);
+    // A card with no visual buffer has no such field.
+    if (auto* lfoBase = dynamic_cast<ModuleBase*>(findComponent(rig.editor, lfo)->getModule());
+        lfoBase->getVisualBuffer() == nullptr)
+        EXPECT_FALSE(describeState(*findComponent(rig.editor, lfo)).hasProperty("visualBufferPeak"));
+}
+
+// Regression test for FRO2574: a scenario addressed a jack by a pixel offset, which went stale when the card widened.
+TEST(TestModeCardState, AJackIsNamedByItsLabelOnItsCard) {
+    CardRig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    const auto a = addModuleAt(rig.editor, rig.engine, std::make_unique<LFOModule>(), 100, 100);
+    auto* card = findComponent(rig.editor, a);
+    ASSERT_NE(card, nullptr);
+
+    const auto jack = findComponent(card->getComponentID() + " > jack:out:CV");
+    EXPECT_EQ(jack.error, juce::String());
+    EXPECT_EQ(jack.component, card);
+    ASSERT_TRUE(jack.anchor.has_value());
+    const auto port = card->getPortForPoint(*jack.anchor);
+    ASSERT_TRUE(port.has_value());
+    EXPECT_FALSE(port->isInput);
+    EXPECT_EQ(port->index, 0);
+
+    EXPECT_TRUE(findComponent(card->getComponentID() + " > jack:out:Nope").error.contains("no jack"));
+    EXPECT_TRUE(findComponent(card->getComponentID() + " > jack:in:CV").error.contains("no jack"));
+}
+
+// Regression test for FRO2574: a jack under a neighbouring card took the click on that card, and nothing said so.
+TEST(TestModeCardState, ACoveredJackIsRefusedAndNamesWhatCoversIt) {
+    CardRig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    const auto a = addModuleAt(rig.editor, rig.engine, std::make_unique<LFOModule>(), 100, 100);
+    auto* card = findComponent(rig.editor, a);
+    ASSERT_NE(card, nullptr);
+    const auto b = addModuleAt(rig.editor, rig.engine, std::make_unique<ADSRModule>(), 100, 100);
+    auto* cover = findComponent(rig.editor, b);
+    ASSERT_NE(cover, nullptr);
+    cover->setBounds(card->getBounds().translated(card->getWidth() / 2, 0));
+    cover->toFront(false);
+
+    const auto jack = findComponent(card->getComponentID() + " > jack:out:CV");
+    EXPECT_EQ(jack.component, nullptr);
+    EXPECT_TRUE(jack.error.contains("covered")) << jack.error;
+    EXPECT_TRUE(jack.error.contains(cover->getComponentID())) << jack.error;
+}
+
+// Regression test for FRO2574: an input drawn on its knob is no gutter jack, so a click there would only hit the knob.
+TEST(TestModeCardState, AnInputDrawnOnItsKnobIsNotAddressableAsAJack) {
+    CardRig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    const auto a = addModuleAt(rig.editor, rig.engine, std::make_unique<FilterModule>(), 100, 50);
+    auto* card = findComponent(rig.editor, a);
+    ASSERT_NE(card, nullptr);
+    auto* module = dynamic_cast<ModuleBase*>(card->getModule());
+    ASSERT_NE(module, nullptr);
+    juce::String knobBound;
+    for (int i = 0; i < module->getVisibleInputPortCount() && knobBound.isEmpty(); ++i)
+        if (card->isInputJackKnobBound(i))
+            knobBound = module->getInputPortLabel(i);
+    ASSERT_TRUE(knobBound.isNotEmpty());
+
+    const auto jack = findComponent(card->getComponentID() + " > jack:in:" + knobBound);
+    EXPECT_EQ(jack.component, nullptr);
+    EXPECT_TRUE(jack.error.contains("knob")) << jack.error;
 }

@@ -1,0 +1,46 @@
+# Check: a folded macro's output jack pulls a cable like a module's jack (docs/macros/ports.md#how-a-port-is-drawn).
+#
+# What a user does (fixture: macros.agsproj plus an output port "LFO Out" on the folded "Collapsed macro", fed by the
+# LFO inside it, and a free Filter below the card):
+#   1. Presses the folded card's output jack and drags onto the Filter's Cutoff knob: the cable leaves the jack and lands
+#      on the knob, a modulation (the knob moves with the macro's LFO). The card stays where it is.
+#   2. Clicks the same jack without moving: the port connections panel opens; Tab walks its rows (the keyboard route
+#      to connect), Esc closes it.
+#   3. Presses the card body and drags: the card moves, as before.
+record: true
+save_project: fro2391-folded-macro
+steps:
+  - copyFixture: {name: fro2391-folded-lfo-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro2391-folded-lfo-macro.agsproj"}
+  - wait: {}
+  - click: {id: Hide Minimap}                                     # the minimap sits over the Filter's knobs
+  - wheel: {id: window, x: 900, y: 500, dy: -0.65}                 # pan down: the card and the whole Filter in view
+  - wait: {}
+  - expect: {id: "macroCard:Collapsed macro", collapsed: true, members: 3}
+  - remember: {id: "macroCard:Collapsed macro", field: bounds, as: cardAt}
+  - screenshot: {name: 1-before}
+
+  # The output jack sits at (270, 38) on the card (macroCardPortLayout: the card's width less 10, the first row).
+  - drag: {from: "macroCard:Collapsed macro", to: "card:Filter > Cutoff", fromX: 270, fromY: 38, steps: 30}
+  - mark: {check: 1, name: jack-to-knob}                           # right as the cable lands: the clip holds the drag
+  - expect: {id: "card:Filter", contains: {cabledTargets: Cutoff}, within_ms: 3000}
+  - expect: {id: "macroCard:Collapsed macro", bounds: {remembered: cardAt}}
+  - screenshot: {name: 2-jack-to-knob}
+
+  - click: {id: "macroCard:Collapsed macro", x: 270, y: 38}
+  - expect: {id: portConnectionsPanel, exists: true, within_ms: 3000}
+  - expect: {id: "macroCard:Collapsed macro", bounds: {remembered: cardAt}}
+  - mark: {check: 2, name: click-opens-panel}
+  - screenshot: {name: 3-click-opens-panel}
+  - key: {keys: tab, target: portConnectionsPanel}               # the panel's rows stay the keyboard route to connect
+  - key: {keys: tab, target: portConnectionsPanel}
+  - expect: {id: portConnectionsPanel, exists: true}
+  - screenshot: {id: portConnectionsPanel, name: 3b-panel-tabbed}
+  - key: {keys: escape}
+  - wait: {}
+
+  - drag: {from: "macroCard:Collapsed macro", to: window, fromX: 140, fromY: 60, toX: 480, toY: 230, steps: 30}   # into the empty space below it
+  - wait: {}
+  - expect: {id: "macroCard:Collapsed macro", bounds: {differsFrom: cardAt}}
+  - mark: {check: 3, name: body-drag-moves-card}
+  - screenshot: {name: 4-body-drag}

@@ -3,6 +3,7 @@
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "../Timeline/TimelineClipLane/TimelineClipLaneTestFixture.h"
+#include "DrawCountGlideSurfaces.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
@@ -66,7 +67,7 @@ synth::ui::CurveEditorGeometry shapeWindowGeometry(const synth::ui::CurveEditorC
     synth::ui::CurveGeometryConfig config;
     config.explicitVisibleRange = 1.0;
     config.zeroSegmentPx = 0.0f;
-    return synth::ui::CurveEditorGeometry(curve.getModel(), curve.getLocalBounds().toFloat(), config);
+    return synth::ui::CurveEditorGeometry(curve.getModel(), curve.plotBounds(), config);
 }
 
 /** A curve point of the shape window, dragged with the mouse; the window picks the restore up when it refreshes. */
@@ -75,6 +76,7 @@ public:
     CurveSurface()
         : editor_(rig_.adapter, 0) {
         editor_.getCurveEditor().getPointTweenForTest().forceAnimateForTest(true);
+        editor_.getCurveEditor().getHandleTweenForTest().forceAnimateForTest(true);
     }
 
     void move() override {
@@ -94,11 +96,20 @@ public:
     bool gliding() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getPointTweenForTest().isAnimating();
     }
-    void stepTo(double elapsedMs) override { editor_.getCurveEditor().getPointTweenForTest().stepForTest(elapsedMs); }
+    void stepTo(double elapsedMs) override {
+        editor_.getCurveEditor().getPointTweenForTest().stepForTest(elapsedMs);
+        editor_.getCurveEditor().getHandleTweenForTest().stepForTest(elapsedMs);
+    }
     float alpha() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getPointTweenForTest().alphaFor(kNode);
     }
     juce::Component* paintedComponent() override { return &editor_.getCurveEditor(); }
+    std::vector<DrawnDot> dots() const override {
+        return curveEditorDots(const_cast<ShapeListEditor&>(editor_).getCurveEditor());
+    }
+    std::vector<DrawnDot> handles() const override {
+        return curveEditorHandles(const_cast<ShapeListEditor&>(editor_).getCurveEditor());
+    }
 
 private:
     static constexpr int kNode = 3;
@@ -121,6 +132,7 @@ public:
         : editor_(rig_.adapter, 0) {
         auto& curve = editor_.getCurveEditor();
         curve.getMorphTweenForTest().forceAnimateForTest(true);
+        curve.getHandleTweenForTest().forceAnimateForTest(true);
         const double cell = curve.drawCellWidth() > 0.0 ? curve.drawCellWidth() : 1.0 / 3.0;
         probeX_ = curve.pixelForDrawPoint({kStart + cell * 0.25, 0.0}).x;
     }
@@ -149,11 +161,17 @@ public:
     bool gliding() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getMorphTweenForTest().isAnimating();
     }
-    void stepTo(double elapsedMs) override { editor_.getCurveEditor().getMorphTweenForTest().stepForTest(elapsedMs); }
+    void stepTo(double elapsedMs) override {
+        editor_.getCurveEditor().getMorphTweenForTest().stepForTest(elapsedMs);
+        editor_.getCurveEditor().getHandleTweenForTest().stepForTest(elapsedMs);
+    }
     float alpha() const override {
         return const_cast<ShapeListEditor&>(editor_).getCurveEditor().getMorphTweenForTest().alphaFor(0);
     }
     juce::Component* paintedComponent() override { return &editor_.getCurveEditor(); }
+    std::vector<DrawnDot> handles() const override {
+        return curveEditorHandles(const_cast<ShapeListEditor&>(editor_).getCurveEditor());
+    }
 
 private:
     static constexpr double kStart = 0.25;
@@ -265,7 +283,18 @@ const std::vector<Entry>& surfaces() {
         {"Curve editor point", true, [] { return std::make_unique<CurveSurface>(); }},
         {"Curve editor drawn stretch", true, [] { return std::make_unique<CurveDrawnStretchSurface>(); }},
         {"Mod curve box added dot", true, [] { return makeModCurveAddedDot(); }},
+        {"Mod curve box deleted dot", true, [] { return makeModCurveDeletedDot(); }},
+        {"Mod curve box preset Exp to S-curve", true, [] { return makeModCurvePresetExpToS(); }},
+        {"Mod curve box preset S-curve to Linear", true, [] { return makeModCurvePresetSToLinear(); }},
         {"Automation lane point", true, [] { return std::make_unique<LanePointSurface>(); }},
+        {"Automation lane add", true, [] { return makeLaneLineAdd(); }},
+        {"Automation lane delete", true, [] { return makeLaneLineDelete(); }},
+        // Regression test for FRO2411: a restored bend or Hold cross-faded and a restored move-and-bend landed its new
+        // tension at once; the line now travels to the restored shape on the dots' clock.
+        {"Automation lane bend", true, [] { return makeLaneBend(); }},
+        {"Automation lane Hold", true, [] { return makeLaneHold(); }},
+        {"Automation lane move and bend", true, [] { return makeLaneMoveAndBend(); }},
+        {"Automation lane drag release", true, [] { return makeLaneDragRelease(); }},
         {"Timeline clip edge", true, [] { return std::make_unique<ClipTrimSurface>(); }},
         {"Section move: clips", true, [] { return makeSectionMoveClips(); }},
         {"Section strip block", false, [] { return makeSectionStripBlock(); }},
@@ -277,6 +306,7 @@ const std::vector<Entry>& surfaces() {
         {"Sequencer key bars", false, [] { return makeSequencerKey(); }, true},
         {"Sequencer step bars", false, [] { return makeStepGridBars(); }, true},
         {"Dual I/O jack split", false, [] { return makeDualIOSplit(); }},
+        {"Macro port stereo split", true, [] { return makeMacroPortSplit(); }},
         {"Timeline track row", false, [] { return makeTimelineTrackRows(); }},
         {"Automation lane row", false, [] { return makeAutomationLaneReorder(); }},
         {"Mixer insert row", true, [] { return makeMixerInsertRowMove(); }},
@@ -295,3 +325,51 @@ const std::vector<Entry>& surfaces() {
 }
 
 } // namespace undo_glide_test
+
+namespace draw_count_glide_test {
+
+namespace {
+
+class ShapeWindowPen : public draw_count_glide_test::DrawSurface {
+public:
+    ShapeWindowPen()
+        : editor_(rig_.adapter, 0) {}
+    void begin(synth::ui::DrawShape shape, int cycles) override {
+        editor_.setPen(shape);
+        const auto a = curve().pixelForDrawPoint({0.1, 0.5});
+        const auto b = curve().pixelForDrawPoint({0.6, 0.6});
+        // The box is always about 0.5 wide. The width is read back from the pixels the drag really spans, the way a
+        // step sets it, so the box ends exactly on a cycle edge however a pixel rounds.
+        const double span = curve().drawPointAt(b, true).x - curve().drawPointAt(a, true).x;
+        curve().getDrawGesture().setCycleWidth(span / cycles);
+        curve().mouseDown(synth::ui::test::curveLeftClick(curve(), a));
+        curve().mouseDrag(synth::ui::test::curveLeftDrag(curve(), b, a));
+        last_ = b;
+        anchor_ = a;
+        glide().tweenForTest().forceAnimateForTest(true);
+    }
+    void step(int delta) override { curve().keyPressed(juce::KeyPress(delta > 0 ? ']' : '[')); }
+    draw_count_glide_test::Line drawn() override { return curve().getDrawGesture().drawnPreviewLine(); }
+    std::string chip() override { return curve().getDrawGesture().chipText().toStdString(); }
+    synth::ui::DrawCountGlide& glide() override { return curve().getDrawGesture().getCountGlideForTest(); }
+    juce::Component& owner() override { return curve(); }
+    draw_count_glide_test::Line release() override {
+        curve().mouseUp(synth::ui::test::curveLeftDrag(curve(), last_, anchor_));
+        return curve().getDrawnCurvePointsForTest();
+    }
+    bool byLength(synth::ui::DrawShape) const override {
+        return true;
+    } // the drawn curve has vertical joins at the box edges
+
+private:
+    synth::ui::CurveEditorComponent& curve() { return editor_.getCurveEditor(); }
+    synth::ui::test::ShapeRig rig_;
+    synth::ui::ShapeListEditor editor_;
+    juce::Point<float> last_, anchor_;
+};
+
+} // namespace
+
+std::unique_ptr<DrawSurface> makeShapeWindowPen() { return std::make_unique<ShapeWindowPen>(); }
+
+} // namespace draw_count_glide_test

@@ -8,6 +8,8 @@
 #include "MixerInsertList/MixerInsertList.h"
 #include "MixerMeter.h"
 #include "MixerMeterReadout.h"
+#include "MixerPanValueText.h"
+#include "MixerRowFocus.h"
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
 #include "MixerStripText.h"
@@ -30,6 +32,9 @@ class GraphEditor;
 class AudioEngine;
 class ModuleBase;
 class ChannelStripModule;
+namespace synth {
+enum class StereoPanMode; // Mixer/StereoPanMode.h
+}
 
 // MixerColumnComponent.h (docs/mixer/panel.md#what-the-mixer-shows): one ChannelStrip's column --
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and
@@ -120,6 +125,10 @@ public:
     /** The pan keys' text for the pan knob's tooltip, e.g. "Option+Shift+Left / Option+Shift+Right"; empty names none.
      */
     void setPanShortcutText(const juce::String& keys);
+    /** Adds the Stereo pan mode items (ticked on the current mode) when this column is a Stereo strip; else nothing. */
+    void appendStereoPanModeItems(juce::PopupMenu& menu);
+    /** Sets the strip's synth::StereoPanMode as one undo step; false when unchanged, Mono, or unbound. */
+    bool setStereoPanMode(synth::StereoPanMode mode);
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -127,6 +136,7 @@ public:
 
     MixerFader& getFaderForTest() noexcept { return fader_; }
     juce::Slider& getPanSliderForTest() noexcept { return *panSlider_; }
+    MixerPanValueText& getPanValueTextForTest() noexcept { return panValueText_; }
     juce::Button& getMuteButtonForTest() noexcept { return muteButton_; }
     juce::Button& getSoloButtonForTest() noexcept { return soloButton_; }
 
@@ -186,6 +196,8 @@ public:
     std::function<void(const juce::String&)> onFocusModule;
     /** Forwarded from the insert list and the send list after a topology-changing mutation. */
     std::function<void()> onMutated;
+    /** A row was just added (insert: its node id; send: its slot), fired before onMutated rebuilds the mixer. */
+    std::function<void(MixerRowKind, int key)> onRowAdded;
     /** Fired at the end of toggleMuted()/toggleSoloed() -- a real interactive toggle only,
      *  never a rebuild-driven setColumn() application. MixerPanelComponent::rebuild() wires this to
      *  its own onLiveMixerStateChanged, the cheap per-strip refresh signal a sibling live view
@@ -334,6 +346,9 @@ public:
     void setLift(float lift);
 
 private:
+    ChannelStripModule* stereoStrip() const;
+    void refreshPanTooltip();
+    void refreshPanTooltipIfModeChanged();
     void rebindControls();
     void refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq);
     void layoutSections(const MixerSectionLayout::Geometry& geometry, juce::Rectangle<int> inner);
@@ -363,6 +378,10 @@ private:
     /** The automation-lane marker beside every automated control (MixerColumnAutomationMarker.cpp): one query per
      *  column on the 10 Hz tick, repainting only while a marker fades or changes. */
     void refreshAutomatedMarkers();
+    /** Asks the graph which plugins feeding this strip are switched off after a crash and shows the header's badge to
+     *  match, only when HostedPluginModule::switchedOffRevision() moved since the last look (or `force`). */
+    void refreshSwitchedOffPlugins(bool force, bool snap);
+    juce::String pluginOffUuid_; // the first switched-off plugin's node, where the badge's press goes
     void paintAutomatedMarkers(juce::Graphics& g);
     std::unique_ptr<synth::ui::AutomatedMarkerTicker> automatedTicker_;
 
@@ -438,8 +457,10 @@ private:
     // After the viewports and strips they fade (destroyed first).
     std::array<std::unique_ptr<MixerSectionSwap>, MixerSectionLayout::kSectionCount> sectionSwaps_;
     std::unique_ptr<juce::Slider> panSlider_; // a FineDragSlider, made in the constructor
+    MixerPanValueText panValueText_;          // "L 100" / "Center" / "R 100" beside the knob
     std::unique_ptr<juce::SliderParameterAttachment> panAttachment_;
     juce::String panShortcutText_;
+    int shownStereoPanMode_ = -1; // the mode the pan tooltip names; -1 = none (a Mono strip, or not built yet)
     MixerFader fader_;
     MixerMeter meter_;
     MixerMeterReadout meterReadout_;

@@ -58,10 +58,10 @@ static juce::Point<int> bespokeCardSizeTable(const juce::String& typeName) {
         return {synth::LayoutUtil::kNarrowWidth, synth::LayoutUtil::kNarrowWidth};
     if (typeName == "Parametric EQ")
         // Double-width card: a 150px response curve set between the port-label gutters, a one-row band strip (a
-        // fresh EQ has every band off), the selected band's row and the Output trim row. Mirrors parametricEQHeight().
-        return {synth::LayoutUtil::kDoubleWidth, 432};
+        // fresh EQ has every band off), then the Main and Out lanes. Mirrors parametricEQHeight().
+        return {synth::LayoutUtil::kDoubleWidth, 512};
     if (typeName == "External MIDI")
-        return {280, 150};
+        return {280, 196}; // the 166 px body under the Midi Out row
     if (typeName == "Hosted Plugin")
         // Bypass and mute live in the header; a bare card's body is the Open Editor / Edit Layout...
         // button row, one jack a side while empty. The card grows with the loaded plugin's real port count,

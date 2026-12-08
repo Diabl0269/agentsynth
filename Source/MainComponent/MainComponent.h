@@ -92,6 +92,7 @@ class LibrarySidebarViews;    // UI/Library/LibrarySidebarViews.h
 enum class SidebarView : int; // UI/Library/LibrarySidebarSwitch.h
 enum class AddListOrigin;     // UI/AddList/AddList.h
 class ProjectLoadPipeline;    // UI/Graph/ProjectLoad/ProjectLoadPipeline.h
+class CanvasWindowController; // UI/Layout/CanvasWindow/CanvasWindowController.h
 } // namespace ui
 } // namespace synth
 class MainComponent
@@ -106,11 +107,9 @@ class MainComponent
     , private juce::FocusChangeListener
     , private synth::PluginScanService::Listener {
 public:
-    /** Primary ctor: ThemeManager/LookAndFeel injected; provider nullptr = the saved pref. Owns its
-     *  own (standalone) AudioEngine. */
+    /** Primary ctor: ThemeManager/LookAndFeel injected; provider nullptr = the saved pref. Owns its AudioEngine. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
-
     /** Plugin ctor: `externalEngine` is owned by the processor, must outlive this, and its lifecycle is untouched. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf, AudioEngine& externalEngine,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
@@ -129,8 +128,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void parentHierarchyChanged() override { syncWindowBackground(); }
-    /** Gives the window this sits in the theme's page colour, so nothing behind a fading or sliding pane is ever the
-     *  colour the window was built with. */
+    /** Gives the window the theme's page colour, so nothing behind a fading or sliding pane shows its build colour. */
     void syncWindowBackground();
     void resized() override;
 
@@ -178,8 +176,7 @@ public:
     /** Re-reads the two MIDI Remote preferences and pushes them into the engine / badge painter; idempotent. */
     void applyMidiRemotePreferences();
 
-    /** Creates the usage statistics service (standalone only) and hands it to the editors that count; see
-     * MainComponentTelemetry.cpp. */
+    /** Creates the usage statistics service (standalone) for the editors that count; see MainComponentTelemetry.cpp. */
     void startTelemetry();
     /** Re-reads kShareUsageStatsSettingKey and switches recording on or off to match; idempotent. */
     void applyTelemetryPreference();
@@ -196,29 +193,30 @@ public:
     synth::HostedPluginWindowManager& getPluginWindowManager() { return pluginWindowManager; }
     /** Opens the dock if hidden (never closes it) and switches to `tab`; a detached tab's window is raised instead. */
     void showBottomDockTab(synth::ui::BottomDockComponent::Tab tab);
-    /** Cmd+N for `tab`: showBottomDockTab(), then the dock's strip takes focus; a detached tab's window is raised
-     *  and focused, a Mixer outside the dock is left alone, any other target raises the main window first. */
+    /** Cmd+N for `tab`: showBottomDockTab(), then the strip takes focus (a detached tab's window is raised, a Mixer
+     *  outside the dock is left alone, any other target raises the main window first). */
     void showBottomDockTabFromShortcut(synth::ui::BottomDockComponent::Tab tab);
     void showDockTabAtPosition(int position);             // Cmd+N: the tab at place 1..3 of the tab order
     void swapDockTabAtPositionToMain(int position);       // Opt+Cmd+N: the same tab, swapped into the main area
     void focusMainView();                                 // Cmd+0: raises the main window, focuses the main-area view
     static int getMainWindowRaiseCountForTest() noexcept; // all windows; tests compare before and after
-    /** The Cmd+J action: toggles the pane; an opened pane gets keyboard focus on its tab strip, and a pane that
-     *  closes around the focus hands it to the view in the main area. */
-    void toggleBottomPanelFromShortcut();
+    void toggleBottomPanelFromShortcut(); // Cmd+J: an opened pane takes its strip's focus, a closing one hands it on
     /** The open half of showBottomDockTab(), for sites that open without switching tabs. */
     void ensureBottomDockOpen();
-    /** Makes the canvas visible before something selects or frames a card on it: a no-op while the canvas is the
-     *  main view, else opens the dock on its Canvas tab. */
-    void ensureCanvasShowing();
+    void toastHiddenTimeline(const juce::String& message);   // a closed timeline says so ("Show timeline" opens it)
+    bool announceClosedTimelineKey(juce::CommandID command); // a timeline-only key on a closed timeline: toasts, true
+    bool forwardGlobalSurfaceKey(const juce::KeyPress& key); // a global surface action on its owner; true if one ran
+    void ensureCanvasShowing(); // before a card is selected or framed: raises its window, or opens the Canvas tab
+    void setCanvasDetached(bool detached); // its own window or back; refused while no view could fill the main area
+    synth::ui::CanvasWindowController& getCanvasWindow() { return *canvasWindow_; }
+    void dragOperationStarted(const juce::DragAndDropTarget::SourceDetails&) override;
     /** Opens the Add list (tracks, modules, presets) under `anchor`; a pick adds as the row's own button would. */
     void openAddList(synth::ui::AddListOrigin origin, juce::Component& anchor, bool fromKeyboard);
     /** The id of the focus region of the view in the main area ("canvas", "timeline", "mixer", "midiRemote"). */
     juce::String getMainViewFocusRegionId() const;
     /** Opens the dock unless `view` is in the main area (where it shows whether or not the dock is open). */
     void ensureDockOpenFor(synth::ui::BottomDockComponent::Tab view);
-    /** Shows or hides the active dock tab's side pane. A hidden dock is opened first and the pane is then
-     *  shown (never closed); false, and nothing changes, when the active tab has no pane. */
+    /** Shows or hides the active tab's side pane (a hidden dock opens, pane shown); false when the tab has none. */
     bool toggleActiveSidePane();
 
     /** The settings key the user-dragged timeline height round-trips through (the theme metric is only the default). */
@@ -236,6 +234,7 @@ public:
     synth::ui::CanvasToolbar& getCanvasToolbar() { return canvasToolbar_; }
     StatusBarComponent& getStatusBar() { return statusBar; }
     synth::AIChatComponent& getAiChatComponent() { return aiChatComponent; }
+    synth::theme::ThemeManager& getThemeManager() { return *themeManager; }
     ShortcutManager& getShortcutManager() { return shortcutManager; }
     AppUndoManager& getUndoManager() { return undoManager; }
     AudioEngine& getAudioEngine() { return audioEngine; }
@@ -325,8 +324,7 @@ public:
     void simulateToggleMinimapClick();
     void simulateToggleLibraryClick();
     void simulateToggleBottomPanelClick();
-    /** Puts `view` in the main area without the shipped clamp, so the canvas sits in the dock (or, with Canvas, back
-     *  in main), and lays out. Nothing in the app does this yet. False when the dock refuses (a detached view). */
+    /** Puts `view` in main without the shipped clamp (Canvas: puts the canvas back), lays out; false if refused. */
     bool setMainViewForTest(synth::ui::BottomDockComponent::Tab view);
     juce::Component& getMainViewHolderForTest() noexcept { return mainViewHolder_; }
     synth::ui::MainViewSwapMotion& getMainViewSwapMotionForTest() noexcept { return mainViewSwapMotion_; }
@@ -372,8 +370,8 @@ public:
     bool hasTracksNeedingChannelsForTest() const;
     int getStatusBarTickCountForTest() const { return statusBarTickCount_; }
     void simulateLoadFactoryPresetForTest(int index);
-    juce::String
-    insertTrackPresetFromFileForTest(const juce::File& file); // inserted track's name, or empty on rejection
+    void nameProjectIfUnnamed(const juce::String& suggested); // only while "Default"/"Untitled"/empty
+    juce::String insertTrackPresetFromFileForTest(const juce::File& file);
     synth::AIIntegrationService& getAiServiceForTest() { return aiService; }
     synth::TimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
     synth::ui::ProjectLoadPipeline& getProjectLoadPipeline() { return *projectLoad_; } // never null after construction
@@ -403,7 +401,7 @@ private:
     bool performLocateMaster();
     bool performSelectAllModules();
     bool performCopySelection();
-    bool performPasteSelection();
+    bool performPasteSelection(bool growSection = false);
     bool performDuplicateSelection();
     bool performCutSelection();
     bool applySnapCommand(juce::CommandID commandID); // all 10 snap commands; id says which
@@ -456,8 +454,7 @@ private:
     bool wasSectionsLane(const synth::Track& track, const synth::AutomationLane& level);
     void migrateSectionsLane(synth::LaneId levelId, synth::TrackId trackId);
 
-    /** Applies the "Split Left/Right jacks on new modules" preference (and per-module overrides) to a module a
-     *  track-creation flow builds, via DefaultChannelLayout::onNewModule (Core cannot see GraphEditor). */
+    /** Applies the "Split Left/Right jacks" preference to a module a track flow builds (DefaultChannelLayout). */
     std::function<void(juce::AudioProcessor&, const juce::String&)> newModuleHook();
 
     void buildInstrumentTrackAndChain(std::unique_ptr<juce::AudioProcessor> instrumentProcessor,
@@ -660,14 +657,14 @@ private:
     juce::String createTrackInNode();
     juce::String createTrackAudioNode(bool wireDirectlyToMasterBus = true);
     void refreshAssetRoots();
-
     // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
     void importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& file, double sourceBpm = 0.0);
-    friend struct MainComponentAudioImport;    // audio import and the Sounds view's load
-    friend struct MainComponentRenderToAudio;  // Render to audio track: the offline render and its one undo step
-    friend struct MainComponentCommandPalette; // Cmd+K: finds and runs actions, views, modules, tracks and settings
+    friend struct MainComponentAudioImport;     // audio import and the Sounds view's load
+    friend struct MainComponentConvertToMelody; // Convert to melody: the analysis result and its one undo step
+    friend struct MainComponentRenderToAudio;   // Render to audio track: the offline render and its one undo step
+    friend struct MainComponentCommandPalette;  // Cmd+K: finds and runs actions, views, modules, tracks and settings
     int cleanUnusedAssets();
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */
@@ -859,7 +856,7 @@ private:
     synth::AccountService accountService{synth::branding::resolveApiBaseUrl()}; // before aiChatComponent
     // The app-wide sound pack installer; the Sampler picker shares it, so a download shows in both places.
     juce::SharedResourcePointer<synth::soundpacks::SoundPackInstaller> soundPackInstaller_;
-    synth::maincomponent::EngineSettingsSource audioSettingsSource_{audioEngine}; // the Settings Audio tab's view
+    synth::maincomponent::EngineSettingsSource audioSettingsSource_{audioEngine, appProperties}; // Audio tab's view
     synth::AIChatComponent aiChatComponent;
     bool isAiPanelVisible{false}, isLibraryVisible{true}, isAlignmentGuidesEnabled{true};
 
@@ -947,6 +944,7 @@ private:
     void restoreCanvasMainView();
     // Applies a loaded project's canvas view; while the canvas sits in the panel it becomes the main-area view.
     void applyLoadedCanvasView(const synth::ViewDoc& view);
+    void wireKnowledge();                 // makes each Knowledge edit an undo step (MainComponentKnowledge.cpp)
     juce::Rectangle<int> mainAreaBounds_; // where layoutMainView last put the main view
     bool canvasInDockLayout_ = false;     // the canvas was last laid into the dock (not the main area)
     bool canvasRecentrePending_ = false;  // it just moved there: fit its view once it is showing and settled
@@ -955,7 +953,10 @@ private:
 
     // Focuses the "dockTabs" region when it is open (docked tabs showing); otherwise does nothing.
     void focusDockTabStripIfShowing();
-    synth::ui::FocusRegionRegistry focusRegions_; // a plain member, not a Desktop-global singleton
+    void wireCanvasWindow(); // MainComponentCanvasWindow.cpp: the canvas's own window and its dock-back
+    void reattachCanvas();   // puts the toolbar and canvas back under the dock, at their old z-order
+    std::unique_ptr<synth::ui::CanvasWindowController> canvasWindow_; // borrows the canvas: reset first in the dtor
+    synth::ui::FocusRegionRegistry focusRegions_;                     // a plain member, not a Desktop-global singleton
 
 #if JUCE_MAC || JUCE_WINDOWS
     synth::update::UpdateManager updateManager;
@@ -979,8 +980,7 @@ private:
     const synth::ui::PanelSlide& panelSlide(SlidingPanel p) const noexcept;
     synth::ui::PanelSlide& panelSlide(SlidingPanel p) noexcept;
 
-    /** THE panel-toggle seam: callers flip the flag, persist it, refresh the toolbar, then call this.
-     *  Lands synchronously when nothing can animate (headless). */
+    /** THE panel-toggle seam: callers flip the flag, persist it, refresh the toolbar, then call this. */
     void beginPanelSlide();
     // Grows the dock or Own panel so the mixer's sections fit; call only when the mixer is newly shown.
     void fitMixerHostToSections();

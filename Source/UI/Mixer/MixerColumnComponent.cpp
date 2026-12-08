@@ -14,6 +14,8 @@
 #include "Modules/ChannelStripModule.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/ModuleBase.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
+#include "Plugin/Hosting/SwitchedOffPlugins.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -27,10 +29,6 @@ namespace {
 // (docs/mixer/mixer.md meters section) -- see MixerMeterScale.h's kBarsAreaWidth/kLabelMinWidth for the
 // exact pixel budget this must cover. Kept as narrow as that budget allows so the column itself
 // doesn't grow wider than necessary.
-constexpr int kMeterWidth = 32;
-
-static_assert(synth::ui::MixerFader::kClearBelowReadout == synth::ui::MixerSectionLayout::kFaderToButtonsGap,
-              "the fader leaves the gap the layout reckons with under its readout");
 
 // applyPanAccessibilityText moved to MixerPanAccessibilityText.h so MixerSendList's
 // own per-send pan knobs can share the exact same "Center"/"50% left"/"50% right" phrasing instead
@@ -73,9 +71,21 @@ MixerColumnComponent::MixerColumnComponent() {
 
     insertViewport_.setList(insertList_);
     addAndMakeVisible(insertViewport_);
+    header_.onPluginOffClicked = [this] {
+        if (onEditOnCanvas && pluginOffUuid_.isNotEmpty())
+            onEditOnCanvas(pluginOffUuid_);
+    };
     header_.onEditOnCanvasClicked = [this] {
         if (onEditOnCanvas)
             onEditOnCanvas(editOnCanvasTarget_);
+    };
+    insertList_.onModuleAdded = [this](juce::AudioProcessorGraph::NodeID node) {
+        if (onRowAdded)
+            onRowAdded(MixerRowKind::Insert, (int)node.uid);
+    };
+    sendList_.onSendAdded = [this](int slot) {
+        if (onRowAdded)
+            onRowAdded(MixerRowKind::Send, slot);
     };
     insertList_.onMutated = [this] {
         if (onMutated)
@@ -135,6 +145,8 @@ MixerColumnComponent::MixerColumnComponent() {
     panSlider_->setWantsKeyboardFocus(false);
     applyPanAccessibilityText(*panSlider_);
     addAndMakeVisible(*panSlider_);
+    addAndMakeVisible(panValueText_);
+    panSlider_->onValueChange = [this] { panValueText_.setPan(panSlider_->getValue()); };
 
     addAndMakeVisible(fader_);
     addAndMakeVisible(meter_);
@@ -231,7 +243,9 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     meter_.setTitle(column.name + " meter");
     meter_.setTooltip("Output level meter");
     meterReadout_.setTitle(column.name + " peak");
-    meterReadout_.setTooltip("Peak level: click to reset it, Option-click to reset every channel");
+    meterReadout_.setFieldTestId(column.name + " peak field");
+    panValueText_.setFieldTestId(column.name + " pan field");
+    fader_.setLevelFieldId(column.name + " level field");
     eqThumbnail_.setTitle(column.name + " EQ curve");
     // Its tooltip and description carry the live band count (MixerEqThumbnail::refreshBandCount).
 
@@ -240,6 +254,7 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     // send-row entries registered by sendList_.onSendKnobBuilt (fired from rebuildKnobs() inside
     // setEntries()) if this ran first.
     sendList_.setEntries(column.sends, column.nodeId);
+    refreshSwitchedOffPlugins(true, true);
     resized();
 }
 
@@ -316,7 +331,7 @@ bool MixerColumnComponent::nudgePan(float delta) {
 
 void MixerColumnComponent::setPanShortcutText(const juce::String& keys) {
     panShortcutText_ = keys;
-    panSlider_->setTooltip(formatShortcutHint("Pan: drag to change (Shift for fine)", keys));
+    refreshPanTooltip();
 }
 
 void MixerColumnComponent::rebindControls() {
@@ -342,6 +357,7 @@ void MixerColumnComponent::rebindControls() {
             floatRange.symmetricSkew));
         panAttachment_ = std::make_unique<juce::SliderParameterAttachment>(*panParam, *panSlider_);
         applyPanAccessibilityText(*panSlider_); // see this file's own comment on applyPanAccessibilityText
+        panValueText_.setPan(panSlider_->getValue());
         registerMidiLearnable(*panSlider_, panParam);
     }
     if (auto* muteParam = findBoolParam(*processor, "muted"))
@@ -469,6 +485,8 @@ void MixerColumnComponent::refreshMeter(float elapsedSeconds) {
     // ModuleComponent's own gated-timer precedent for its badge refresh.
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
+    refreshSwitchedOffPlugins(false, false);
+    refreshPanTooltipIfModeChanged();
     // Same tick also keeps the armed breathing outline animating -- see that method's own
     // comment for why nothing did before this.
     repaintArmedMidiLearnOutline();
@@ -596,23 +614,28 @@ void MixerColumnComponent::resized() {
     layoutSections(geometry, inner);
 
     auto row = [&inner](int y, int height) { return juce::Rectangle<int>(inner.getX(), y, inner.getWidth(), height); };
-    // A part gap above and below keeps the pan slider off the divider over it and the peak readout under it.
-    panSlider_->setBounds(row(geometry.panTop, geometry.panHeight)
-                              .reduced(8, 0)
-                              .withTrimmedTop(MixerSectionLayout::kPartGap)
-                              .withTrimmedBottom(MixerSectionLayout::kPartGap));
+    // The knob and its value field are one group centred in the pan row (mixerPanGroupBounds); a row too short for it
+    // hides both.
+    const auto pan = mixerPanGroupBounds(row(geometry.panTop, geometry.panHeight));
+    panSlider_->setBounds(pan.knob);
+    panSlider_->setVisible(!pan.isEmpty());
+    panValueText_.setBounds(pan.field);
+    panValueText_.setVisible(!pan.isEmpty());
 
     auto msRow = row(geometry.msTop, MixerSectionLayout::kMsRowHeight);
     muteButton_.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(MixerSectionLayout::kMsButtonInset));
     soloButton_.setBounds(msRow.reduced(MixerSectionLayout::kMsButtonInset));
 
-    // The clip readout sits directly above the meter+fader row it reports on (Cubase's own
+    // One readout line sits directly above the fader and meter: the fader's level field over the slider (inside
+    // fader_, whose bounds start at the line) and the peak field over the meter, exactly its width (Cubase's own
     // "Meter Peak Level" placement).
-    meterReadout_.setBounds(row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight)
-                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
-    auto faderRow = row(geometry.faderTop, geometry.faderHeight);
-    meter_.setBounds(faderRow.removeFromRight(kMeterWidth));
-    faderRow.removeFromRight(2);
+    auto faderRow = row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight + geometry.faderHeight);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterRingClearance);
+    auto meterColumn = faderRow.removeFromRight(MixerSectionLayout::kMeterWidth);
+    meterReadout_.setBounds(mixerReadoutFieldBounds(meterColumn.removeFromTop(MixerSectionLayout::kMeterReadoutHeight),
+                                                    MixerSectionLayout::kMeterWidth));
+    meter_.setBounds(meterColumn);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterToFaderGap);
     fader_.setBounds(faderRow);
 }
 
@@ -730,6 +753,22 @@ void MixerColumnComponent::mouseUp(const juce::MouseEvent&) {
     // See MixerColumnHeader::mouseUp's comment on why this isn't gated on mouseWasClicked().
     if (onColumnClicked)
         onColumnClicked();
+}
+
+// The "a plugin on this channel was switched off after a crash" badge in the header, the twin of the track
+// header's: the column asks the graph only when HostedPluginModule::switchedOffRevision() moved (one atomic read per
+// column on the existing 10 Hz tick). Runtime only, never saved.
+void MixerColumnComponent::refreshSwitchedOffPlugins(bool force, bool snap) {
+    auto& badge = header_.getPluginOffBadge();
+    if (graph_ == nullptr) // unbound ahead of a graph-replacing change: the rebuild asks again
+        return;
+    const auto revision = synth::HostedPluginModule::switchedOffRevision();
+    if (!force && badge.seenRevision == revision)
+        return;
+    badge.seenRevision = revision;
+    const auto plugins = synth::switchedOffPluginsFeeding(*graph_, nodeId_);
+    pluginOffUuid_ = plugins.empty() ? juce::String() : plugins.front().nodeUuid;
+    header_.setPluginsOff(synth::titlesOf(plugins), snap);
 }
 
 } // namespace synth::ui

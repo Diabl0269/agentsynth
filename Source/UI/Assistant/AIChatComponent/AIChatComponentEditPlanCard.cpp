@@ -1,8 +1,12 @@
 #include "AIChatComponentEditPlanCard.h"
 #include "AI/PlanPreset.h"
+#include "CardActionRow.h"
+#include "DetailsPanelStyle.h"
 #include "EditPlanDetailsText.h"
+#include "SongCardThumbs.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ReadableText.h"
 
 namespace synth {
 
@@ -18,22 +22,28 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     , currentRating(data.ratingState)
     , onRate(std::move(rateCallback)) {
     setTitle("Edit plan");
+    if (data.responseMs >= 0)
+        setDescription("Took " + AIChatComponent::formatResponseTime(data.responseMs));
+    {
+        // Sizing needs only the first lines: the panel is at most kDetailsHeight tall.
+        const auto all = juce::StringArray::fromLines(planSummary.substring(0, kMaxDetailsChars));
+        for (int i = 0; i < juce::jmin(all.size(), 40); ++i)
+            detailsLines.add(all[i]);
+    }
 
     addAndMakeVisible(headerLabel);
-    headerLabel.setText("Edit plan", juce::dontSendNotification);
-    headerLabel.setFont(juce::Font(14.0f, juce::Font::bold));
+    headerLabel.setMessage(headerText(data.responseMs), juce::Font(14.0f, juce::Font::bold), juce::Colours::white);
+    headerLabel.setTabStop(false);
+    headerLabel.setComponentID("planHeaderText");
     headerLabel.setAccessible(false); // the card's own group title says it
 
     const juce::String preview = previewLines.joinIntoString("\n");
     addAndMakeVisible(previewLabel);
-    previewLabel.setText(preview, juce::dontSendNotification);
-    previewLabel.setFont(juce::Font(12.0f));
-    previewLabel.setMinimumHorizontalScale(1.0f);
-    // previewHeight() measures the text at the label's full width, so the label must not narrow it
-    // with JUCE's default 5 px side border; with it, a long line wrapped once more than measured and
-    // its last line was clipped under the buttons (same fix as the message bubble's label).
-    previewLabel.setBorderSize(juce::BorderSize<int>(0));
-    previewLabel.setJustificationType(juce::Justification::topLeft);
+    // previewHeight() measures the text at the editor's width less the 2 px it keeps free at its right edge (see
+    // SelectableChatText), so a long line wraps as measured and its last line is not clipped under the buttons.
+    previewLabel.setMessage(preview, juce::Font(12.0f), juce::Colours::white);
+    previewLabel.setTabStop(false);
+    previewLabel.setComponentID("planPreviewText");
     previewLabel.setTitle(planOk ? "What this plan changes" : "Why this plan cannot apply");
     previewLabel.setDescription(preview);
 
@@ -52,11 +62,9 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     if (notesLine.isNotEmpty()) {
         const juce::String all = data.planNotes.joinIntoString("\n");
         addAndMakeVisible(notesLabel);
-        notesLabel.setText(notesLine, juce::dontSendNotification);
-        notesLabel.setFont(juce::Font(11.0f));
-        notesLabel.setMinimumHorizontalScale(1.0f);
-        notesLabel.setBorderSize(juce::BorderSize<int>(0));
-        notesLabel.setJustificationType(juce::Justification::topLeft);
+        notesLabel.setMessage(notesLine, juce::Font(11.0f), juce::Colours::white);
+        notesLabel.setTabStop(false);
+        notesLabel.setComponentID("planNotesText");
         notesLabel.setTitle("Parts of this plan that were left out or adjusted");
         notesLabel.setDescription(all);
         notesLabel.setTooltip(all);
@@ -64,12 +72,14 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
 
     addAndMakeVisible(detailsButton);
     detailsButton.setButtonText("Show details");
+    detailsButton.setTitle("Show details");
     detailsButton.setTooltip("Show the changes this plan makes");
     detailsButton.onClick = [this] {
         isExpanded = !isExpanded;
         if (isExpanded)
             fillDetails();
         detailsButton.setButtonText(isExpanded ? "Hide details" : "Show details");
+        detailsButton.setTitle(isExpanded ? "Hide details" : "Show details");
         detailsFade_.setShown(isExpanded);
         relayout();
     };
@@ -77,7 +87,7 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     if (planOk && onApply) {
         applyButton = std::make_unique<juce::TextButton>("Apply");
         applyButton->setTitle("Apply edit plan");
-        applyButton->setTooltip("Apply this answer to the project (one undo step)");
+        applyButton->setTooltip("Apply this answer to your project. One Undo takes it back.");
         // onClick can be invoked on a disabled button (a test, a script), so the guard is here.
         applyButton->onClick = [this, apply = std::move(onApply)] {
             if (!applied && apply())
@@ -88,18 +98,31 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
             showApplied();
     }
 
-    // After Apply in child order, so Tab goes Details, Apply, Save as preset, then the thumbs; Enter or Space presses
-    // it.
+    // Before Apply in child order, so Tab goes Details, Save as preset, Apply, then the thumbs (the order they sit in
+    // the row); Enter or Space presses it.
     addChildComponent(savePresetButton);
     savePresetButton.setButtonText("Save as preset");
     savePresetButton.setTitle("Save patch as preset");
     savePresetButton.setTooltip("Save this plan's patch as a preset without applying it to the project");
     savePresetButton.onClick = [this] { startSavePreset(); };
-    if (canSavePreset) {
+    saveRowShown = canSavePreset || (planOk && applyButton != nullptr);
+    if (saveRowShown) {
         saveFade_.snapTo(true);
-        if (data.planPresetSaved)
+        if (!canSavePreset) {
+            // Never silently missing: a plan that is not a patch of its own shows the button off, and says why.
+            savePresetButton.setEnabled(false);
+            savePresetButton.setWantsKeyboardFocus(false);
+            savePresetButton.setTooltip("Save as preset needs a plan that is a complete patch on its own. This one "
+                                        "changes modules already in the project or builds tracks, so it can only be "
+                                        "applied.");
+        } else if (data.planPresetSaved) {
             showPresetSaved();
+        }
     }
+
+    // Apply was added first (its click state is set above); the row's Tab order puts it after Save as preset.
+    if (applyButton)
+        applyButton->toFront(false);
 
     addAndMakeVisible(thumbsUpButton);
     thumbsUpButton.setButtonText(juce::String::fromUTF8("\xF0\x9F\x91\x8D"));
@@ -164,17 +187,23 @@ void AIChatComponent::EditPlanCard::relayout() {
 // themed window, so themeOf() still answers with the default theme.
 void AIChatComponent::EditPlanCard::applyThemeColours() {
     const auto& colours = synth::theme::themeOf(*this).colors;
-    headerLabel.setColour(juce::Label::textColourId, planOk ? colours.accent2 : colours.warning);
-    previewLabel.setColour(juce::Label::textColourId, colours.textPrimary);
+    // The header's accent is a decoration colour that misses the readable bar on some themes' panels: nudged, hue kept.
+    const std::vector<juce::Colour> panels{colours.bg0, colours.bg1, colours.surface};
+    headerLabel.setTextColour(synth::theme::nudgeToReadable(planOk ? colours.accent2 : colours.warning, panels));
+    previewLabel.setTextColour(colours.textPrimary);
     for (auto& icon : rowIcons) {
         icon->setColour(colours.accent);
         icon->setDoneColour(colours.success);
     }
-    notesLabel.setColour(juce::Label::textColourId, colours.textMuted);
+    notesLabel.setTextColour(colours.textMuted);
+    synth::ui::cardactions::applyOutlinedStyle(savePresetButton, colours);
     commentField.setTextToShowWhenEmpty("Optional: why? (Enter to send)", colours.textMuted);
     if (applyButton) {
         applyButton->setColour(juce::TextButton::buttonColourId, applied ? colours.surfaceHi : colours.accent);
-        applyButton->setColour(juce::TextButton::textColourOffId, applied ? colours.textMuted : colours.textPrimary);
+        // Text on the accent fill falls back to white or black where the theme's text colour does not read on it.
+        const auto fill = applied ? colours.surfaceHi : colours.accent;
+        applyButton->setColour(juce::TextButton::textColourOffId,
+                               synth::theme::readableTextOn(fill, applied ? colours.textMuted : colours.textPrimary));
     }
     thumbsUpButton.setColour(juce::TextButton::buttonColourId, currentRating == AIChatComponent::PatchRatingUiState::Up
                                                                    ? colours.success
@@ -182,8 +211,11 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
     thumbsDownButton.setColour(juce::TextButton::buttonColourId,
                                currentRating == AIChatComponent::PatchRatingUiState::Down ? colours.error
                                                                                           : colours.surfaceHi);
-    detailsDisplay.setColour(juce::TextEditor::backgroundColourId, colours.bg0.withAlpha(0.6f));
+    synth::detailspanel::style(detailsDisplay, colours);
 }
+
+// A live theme switch reaches the card as a look-and-feel change; the colours above are set values, not read at paint.
+void AIChatComponent::EditPlanCard::lookAndFeelChanged() { applyThemeColours(); }
 
 // After a successful Apply the plan is in the project: the button stays as a disabled "Applied" so
 // the card shows what happened, and undo is the project's own (one step).
@@ -205,7 +237,8 @@ void AIChatComponent::EditPlanCard::showApplied() {
 // only turns the button into a disabled "Saved" once a preset exists, as Apply does for an applied plan.
 void AIChatComponent::EditPlanCard::startSavePreset() {
     auto* chat = findParentComponentOfClass<AIChatComponent>();
-    if (chat == nullptr || presetSaved)
+    // onClick can be invoked on the disabled button (a test, a script), so the guard is here too.
+    if (chat == nullptr || presetSaved || !canSavePreset)
         return;
     juce::Component::SafePointer<EditPlanCard> safeThis(this);
     chat->savePlanAsPreset(planJson, [safeThis](const juce::String& saved) {
@@ -229,7 +262,7 @@ int AIChatComponent::EditPlanCard::previewHeight(int width) const {
     int height = 0;
     for (const auto& line : previewLines)
         height += AIChatComponent::computeWrappedTextHeight(previewLabel.getFont(), line,
-                                                            juce::jmax(40, width - textInset()));
+                                                            juce::jmax(40, width - textInset() - kEditorSlack));
     return juce::jmax(16, height);
 }
 
@@ -256,6 +289,11 @@ songsteps::StepKind AIChatComponent::EditPlanCard::kindForPlanLine(const juce::S
     return kind;
 }
 
+juce::String AIChatComponent::EditPlanCard::headerText(int responseMs) {
+    return responseMs < 0 ? juce::String("Edit plan")
+                          : "Edit plan - took " + AIChatComponent::formatResponseTime(responseMs);
+}
+
 juce::String AIChatComponent::EditPlanCard::buildNotesLine(const juce::StringArray& notes, int skippedCount) {
     if (notes.isEmpty())
         return {};
@@ -271,8 +309,8 @@ juce::String AIChatComponent::EditPlanCard::buildNotesLine(const juce::StringArr
 int AIChatComponent::EditPlanCard::notesHeight(int width) const {
     if (notesLine.isEmpty())
         return 0;
-    return kRowGap / 2 +
-           AIChatComponent::computeWrappedTextHeight(notesLabel.getFont(), notesLine, juce::jmax(40, width));
+    return kRowGap / 2 + AIChatComponent::computeWrappedTextHeight(notesLabel.getFont(), notesLine,
+                                                                   juce::jmax(40, width - kEditorSlack));
 }
 
 void AIChatComponent::EditPlanCard::resized() {
@@ -284,8 +322,9 @@ void AIChatComponent::EditPlanCard::resized() {
     int rowY = previewArea.getY();
     for (size_t i = 0; i < rowIcons.size(); ++i) {
         rowIcons[i]->setBounds(previewArea.getX(), rowY, kIconSize, kIconSize);
-        rowY += AIChatComponent::computeWrappedTextHeight(previewLabel.getFont(), previewLines[(int)i],
-                                                          juce::jmax(40, previewArea.getWidth() - textInset()));
+        rowY += AIChatComponent::computeWrappedTextHeight(
+            previewLabel.getFont(), previewLines[(int)i],
+            juce::jmax(40, previewArea.getWidth() - textInset() - kEditorSlack));
     }
     previewLabel.setBounds(previewArea.withTrimmedLeft(textInset()));
     if (notesLine.isNotEmpty()) {
@@ -294,16 +333,32 @@ void AIChatComponent::EditPlanCard::resized() {
     }
     b.removeFromTop(kRowGap);
 
-    auto buttonRow = b.removeFromTop(kButtonRowHeight);
-    detailsButton.setBounds(buttonRow.removeFromLeft(kDetailsButtonWidth).reduced(2));
-    if (applyButton)
-        applyButton->setBounds(buttonRow.removeFromRight(kApplyButtonWidth).reduced(2));
-    // Its own row under Details and Apply (the narrowest chat leaves those two no room for a third), so Tab goes
-    // Details, Apply, Save as preset.
-    if (canSavePreset) {
-        auto saveRow = b.removeFromTop(kButtonRowHeight);
-        savePresetButton.setBounds(saveRow.removeFromRight(kSaveButtonWidth).reduced(2));
+    // One row, quiet to loud (CardActionRow): Show details at the left, Save as preset outlined, Apply in the corner.
+    // The full-size row first; when the three do not fit (a 280 px chat leaves the card 176 px), the buttons take
+    // tighter padding and the link its short text ("Details" / "Hide"; its title and tooltip stay whole).
+    using synth::ui::cardactions::fitWidth;
+    constexpr int kGaps = 2 * synth::ui::cardactions::kButtonGap;
+    auto setLinkText = [this](bool compact) {
+        detailsButton.setButtonText(isExpanded ? (compact ? "Hide" : "Hide details")
+                                               : (compact ? "Details" : "Show details"));
+    };
+    setLinkText(false);
+    synth::ui::cardactions::Row row;
+    row.link = &detailsButton;
+    row.linkWidth = detailsButton.getIdealWidth();
+    row.middleWidth = saveRowShown ? fitWidth(savePresetButton, 10) : 0;
+    row.primaryWidth = applyButton ? fitWidth(*applyButton, 10, 64) : 0;
+    if (row.linkWidth + row.middleWidth + row.primaryWidth + kGaps > b.getWidth()) {
+        setLinkText(true);
+        row.linkWidth = detailsButton.getIdealWidth();
+        row.middleWidth = saveRowShown ? fitWidth(savePresetButton, 6) : 0;
+        row.primaryWidth = applyButton ? fitWidth(*applyButton, 8, 48) : 0;
     }
+    if (saveRowShown)
+        row.middle = &savePresetButton;
+    if (applyButton)
+        row.primary = applyButton.get();
+    synth::ui::cardactions::layout(b.removeFromTop(synth::ui::cardactions::kRowHeight), row);
     b.removeFromTop(kRowGap);
 
     // The comment row appears only once a rating is picked, so an answer nobody has judged does
@@ -311,19 +366,30 @@ void AIChatComponent::EditPlanCard::resized() {
     // their full size; while they fade the card's height (getRequiredHeight) is what grows, so they
     // are revealed from the top as it does.
     auto thumbsRow = b.removeFromTop(kFeedbackRowHeight);
-    thumbsUpButton.setBounds(thumbsRow.removeFromLeft(40).reduced(2));
-    thumbsDownButton.setBounds(thumbsRow.removeFromLeft(40).reduced(2));
+    // Right-aligned, like the song card's rating row: the dislike at the content's right edge, the like left of it.
+    constexpr int kThumbWidth = 36;
+    thumbsDownButton.setBounds(thumbsRow.removeFromRight(kThumbWidth).reduced(0, 2));
+    thumbsRow.removeFromRight(ThumbButton::kGap);
+    thumbsUpButton.setBounds(thumbsRow.removeFromRight(kThumbWidth).reduced(0, 2));
 
-    auto rest = b.withHeight(kRowGap + kFeedbackRowHeight + kRowGap + kDetailsHeight);
+    const int panelHeight = detailsHeight(b.getWidth());
+    auto rest = b.withHeight(kRowGap + kFeedbackRowHeight + kRowGap + panelHeight);
     rest.removeFromTop(kRowGap);
     auto commentRow = rest.removeFromTop(kFeedbackRowHeight);
     commentSaveButton.setBounds(commentRow.removeFromRight(55).reduced(2));
     commentField.setBounds(commentRow.reduced(2));
 
     const int commentSlot = commentRowSlot();
-    auto detailsArea = b.withHeight(commentSlot + kRowGap + kDetailsHeight);
+    auto detailsArea = b.withHeight(commentSlot + kRowGap + panelHeight);
     detailsArea.removeFromTop(commentSlot + kRowGap);
     detailsDisplay.setBounds(detailsArea);
+}
+
+int AIChatComponent::EditPlanCard::detailsHeight(int width) const {
+    // Before the first open the panel is empty and sized from the summary; once filled the summary is gone, so the
+    // lines kept at construction stand in for it (the text shown is those lines, then a note when it was cut).
+    return synth::detailspanel::heightFor(
+        detailsLines.isEmpty() ? juce::StringArray{"No further details."} : detailsLines, width, kDetailsHeight);
 }
 
 int AIChatComponent::EditPlanCard::commentRowSlot() const {
@@ -332,11 +398,11 @@ int AIChatComponent::EditPlanCard::commentRowSlot() const {
 
 int AIChatComponent::EditPlanCard::getRequiredHeight(int width) const {
     int height = kPadding * 2 + kHeaderHeight + kRowGap + previewHeight(width - kPadding * 2) +
-                 notesHeight(width - kPadding * 2) + kRowGap + kButtonRowHeight + kRowGap + kFeedbackRowHeight;
-    if (canSavePreset)
-        height += kButtonRowHeight;
+                 notesHeight(width - kPadding * 2) + kRowGap + synth::ui::cardactions::kRowHeight + kRowGap +
+                 kFeedbackRowHeight;
     height += commentRowSlot();
-    height += juce::roundToInt(static_cast<float>(kRowGap + kDetailsHeight) * detailsFade_.progress());
+    height +=
+        juce::roundToInt(static_cast<float>(kRowGap + detailsHeight(width - kPadding * 2)) * detailsFade_.progress());
     return height;
 }
 

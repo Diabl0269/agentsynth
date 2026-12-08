@@ -22,7 +22,7 @@ using namespace synth::ui;
 namespace {
 
 // Builds a real ChannelStripModule + bound MixerFader, sized so the slider's own track is exactly
-// 184 px tall (fader.setSize(24, 200) minus the 16 px readout MixerFader::resized() reserves).
+// 182 px tall (fader.setSize(24, 200) minus the 18 px readout line MixerFader::resized() reserves on top).
 struct MixerFaderDragFixture : private juce::AudioProcessorParameter::Listener {
     /** Begun-minus-ended change gestures on the gain parameter: 0 means none is left open. */
     int gestureDepth = 0;
@@ -87,8 +87,7 @@ TEST(MixerFaderDragTest, PlainDragMovesValueAlongTheTaperFromTheAnchor) {
     // convertFrom0to1 round-trip through the taper (attachment_'s sendInitialUpdate()), which
     // isn't guaranteed bit-identical for 0.0 -- far below anything audible or visible.
     ASSERT_NEAR(f.slider().getValue(), 0.0, 1.0e-5);
-    ASSERT_EQ(f.slider().getHeight(),
-              182 - synth::ui::MixerFader::kClearBelowReadout - synth::ui::MixerFader::kReadoutGap);
+    ASSERT_EQ(f.slider().getHeight(), synth::ui::MixerFader::sliderBoundsFor({0, 0, 24, 200}).getHeight());
 
     const juce::Point<float> downPos(12.0f, 100.0f);
     f.slider().mouseDown(faderMouseEvent(f.slider(), downPos, downPos, juce::ModifierKeys(kNoModifiers), false));

@@ -60,6 +60,14 @@ struct Colors {
         0xffF5C542};                  // a lit Edit-group toolbar chip's solid fill (hueAmber, unless that is too dark)
     juce::Colour iconInk{0xff0B0D10}; // dark glyph ink for icons drawn on a light fill
     juce::Colour iconPaper{0xffF4F6F8}; // light glyph paper for icons drawn on a dark fill
+    // The side-menu notch (the corner triangle of the Sizing chip, Snap picker and Draw pen), the same in every state:
+    // it sits on the chip's edge, so it reads against the toolbar first (4.5:1 or more), lit or not. A theme file
+    // without it takes textPrimary mixed 10% toward the toolbar (bg0).
+    juce::Colour menuNotch{0xffDCE0E4};
+    // The outline that fades around cells a pattern change touched (undo, redo, an idea, an AI edit): a tint of the
+    // accent, apart from the accent itself so it never reads as the focus ring. 3:1 or more on the canvas and cell
+    // surface. A theme file without it takes its accent mixed 60% toward textPrimary.
+    juce::Colour changeOutline{0xffBDF1FF};
     juce::Colour meterFill{0xff00D1FF}; // output meter LOW zone fill (below -18 dBFS)
     // The meter's remaining three level zones, mid/high/clip ascending -- meterFill above stays
     // the LOW zone for theme back-compat (it predates the zone model). See MeterColourStops.h
@@ -158,6 +166,7 @@ struct Metrics {
     float pillRadius{8.0f};      // buttons / pills
     int padding{14};             // card body padding
     int spacingUnit{6};          // base grid spacing unit
+    int captionGap{6};           // label text to its control's visible edge; code-only
     float knobTrackWidth{4.0f};  // rotary track + value arc stroke width
     float knobRingWidth{3.5f};   // outer modulation ring stroke width
     float borderWidth{1.0f};     // hairline border stroke
@@ -192,7 +201,7 @@ struct Metrics {
     // kToggleWidth 20->24, plus an explicit inter-button gap) so the wider toggles don't crush the
     // name label down to a handful of pixels next to the fold arrow and lane badge; 200 leaves room for an LFO
     // modulator row's shape combo beside a sync-rate combo that now lists "1/128".
-    int timelineTrackHeaderWidth{200}; // code-only; not parsed from user JSON
+    int timelineTrackHeaderWidth{240}; // code-only; not parsed from user JSON; leaves "AI Pad A" whole beside M/S/R
     // 34 (was 28): grown so TimelineTransportBar's glyph buttons (kButtonSize 22->26) actually
     // render larger instead of being clamped back down by the strip height.
     int timelineTransportBarHeight{34}; // code-only; not parsed from user JSON

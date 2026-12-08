@@ -211,10 +211,13 @@ std::optional<juce::Point<int>> findPolyMidiSlotBefore(const juce::Rectangle<int
                                                        const std::vector<Box>& blockers) {
     // Never rounded outside the member span: cards a hand drag left off the 8px grid would otherwise be joined by
     // a card a few pixels past the span's edge, and the open macro would widen or heighten by that sliver.
-    const int xLo = (!span.isEmpty() && desired.x <= span.getX()) ? span.getX() : snap(desired.x);
+    // Never nearer the origin wall than kWallCableRoom: left of it a card is unpainted and unclickable, and on it
+    // its input jack is cut in half with no cable visible.
+    const int xLo =
+        juce::jmax(kWallCableRoom, (!span.isEmpty() && desired.x <= span.getX()) ? span.getX() : snap(desired.x));
     const int yHi = span.isEmpty() ? fed.getY() : span.getBottom() - size.y;
     const int yLo = span.isEmpty() ? snap(fed.getY()) : juce::jmax(span.getY(), snap(fed.getY()));
-    for (int y = yLo; y <= juce::jmax(yHi, fed.getY()); y += kGridSize)
+    for (int y = yLo; y <= juce::jmax(yHi, fed.getY(), yLo); y += kGridSize)
         for (int x = xLo; x + size.x <= fed.getX(); x += kGridSize)
             if (!intersectsAny({x, y, size.x, size.y}, blockers, NodeID{}))
                 return juce::Point<int>(x, y);
@@ -335,6 +338,11 @@ std::vector<UnitMove> resolveDisplacement(const juce::String& growerKey, const s
                 std::vector<Hit> hits;
                 for (size_t u = 0; u < n; ++u) {
                     if (u == pusher.idx || u == *grower || units[u].pinned || !overlaps(pusher.idx, u))
+                        continue;
+                    // Crowding that was there before the grower's resize is not its doing: a unit already within the
+                    // gap of the grower's old rect stays.
+                    if (pusher.idx == *grower && !units[*grower].grewFrom.isEmpty() &&
+                        units[*grower].grewFrom.expanded(gap).intersects(units[u].rect))
                         continue;
                     int least = std::numeric_limits<int>::max();
                     for (auto d : {Dir::Down, Dir::Right, Dir::Up, Dir::Left})

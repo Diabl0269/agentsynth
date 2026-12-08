@@ -5,6 +5,7 @@
 // an empty port to the module it was made for. The rest of the port code is in MacroGroupControllerPorts.cpp.
 
 #include "MacroGroupController.h"
+#include "UI/Graph/CardOrder.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AIStateMapper/GraphRebuildBatch.h"
@@ -313,7 +314,7 @@ bool MacroGroupController::connectEmptyPortInterior(const juce::String& macroId,
     return true;
 }
 
-// The first visible card containing the point wins, in the card array's order (a card is visible exactly while its
+// The first visible card containing the point wins, top card first (a card is visible exactly while its
 // macro is folded). An existing port's jack under the cursor takes the cable when its direction and kind match the
 // drag and is refused otherwise: a mismatched jack never falls back to minting a port
 // (docs/macros/ports.md#a-port-shape-is-chosen-at-creation-and-then-fixed). Anywhere else on the card the cable mints a
@@ -321,8 +322,8 @@ bool MacroGroupController::connectEmptyPortInterior(const juce::String& macroId,
 std::optional<MacroGroupController::CardCableDrop>
 MacroGroupController::cardCableDropAt(juce::Point<int> screenPos, juce::AudioProcessorGraph::NodeID otherNode,
                                       int otherJack, bool dragFromInput, bool isMidi) {
-    for (auto* card : host_.macroCards()) {
-        if (card == nullptr || !card->isVisible())
+    for (auto* card : synth::ui::cardsTopDown(host_.macroCards())) {
+        if (!card->isVisible())
             continue;
         const auto cardLocal = card->getLocalPoint(nullptr, screenPos);
         if (!card->getLocalBounds().contains(cardLocal))
@@ -335,6 +336,8 @@ MacroGroupController::cardCableDropAt(juce::Point<int> screenPos, juce::AudioPro
         drop.portIsInput = !dragFromInput;
         if (host_.graph().getNodeForId(otherNode) == nullptr)
             return drop; // refused: the cable's own end is gone
+        if (host_.getMacros().descendantMembers(drop.macroId).count(nodeUuidFor(otherNode)) != 0)
+            return drop; // refused: a cable pulled out of this card's own jack never lands back on the card
 
         if (const auto hit = macroCardPortForPoint(drop.macroId, cardLocal)) {
             const bool matches =

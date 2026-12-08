@@ -2,8 +2,8 @@
   <!-- Toolbar icon, edit group. Colour roles are placeholders the icon library replaces: #FF00FF = group colour (fill-opacity .45 = soft), #00FFFF = ink, #FFFF00 = paper. The group with id mv swings back on hover. -->
   <g transform="translate(24 0) scale(-1 1)">
     <g id="mv">
-      <path d="M4 10H14A6 6 0 0 1 14 22" stroke-width="2.6" fill="none" stroke="#FF00FF" stroke-linecap="round" />
-      <path d="M9 6L4 10L9 14" stroke-width="2.6" fill="none" stroke="#FF00FF" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M4 8H14A6 6 0 0 1 14 20" stroke-width="2.6" fill="none" stroke="#FF00FF" stroke-linecap="round" />
+      <path d="M9 4L4 8L9 12" stroke-width="2.6" fill="none" stroke="#FF00FF" stroke-linecap="round" stroke-linejoin="round" />
     </g>
   </g>
 </svg>

@@ -13,14 +13,15 @@ struct SongSession {
 
     juce::String requestText;
     songsteps::PlanReply reply;
-    int lengthIndex = 1; // 0 short (2 min), 1 medium (3 min), 2 long (4+)
-    int detailIndex = 1; // 0 light, 1 full, 2 rich
+    juce::String sentMelodyName; // the melody the first plan request carried; kept through re-plans
+    int lengthIndex = 1;         // 0 short (2 min), 1 medium (3 min), 2 long (4+)
+    int detailIndex = 1;         // 0 light, 1 full, 2 rich
     Phase phase = Phase::ready;
 
-    juce::String notice; // one line under the buttons: the plan timed out, a re-plan failed
-    int usesLeft = -1;   // -1 when the account is unknown
-    int usesLimit = -1;
-
+    juce::String notice;           // one line under the buttons: the plan timed out, a re-plan failed
+    bool noticeIsError = false;    // the notice is a failure: it goes when the account signs in or out
+    bool needsSignIn = false;      // the account is signed out on a hosted provider: the card asks to sign in
+    bool waitingForSignIn = false; // Build was pressed while signed out: a sign-in builds this card
     songsteps::BuildModel model;
     bool listOpen = false;
     // The built song described in plain words (SongDetailsText), kept once the build is done; "Show details" reads it.
@@ -30,6 +31,8 @@ struct SongSession {
     int rating = 0;
     juce::String ratingComment;
     bool cancelled = false;
+    // The built song's edit plan is kept with the message, so the card offers "Apply again".
+    bool canApplyAgain = false;
     juce::String failureText;
     juce::uint32 buildStartMs = 0;
     juce::uint32 buildEndMs = 0;

@@ -14,9 +14,8 @@ FeedbackSettingsTab::FeedbackSettingsTab(synth::AccountService* accountServiceIn
 
     addAndMakeVisible(descriptionLabel);
     descriptionLabel.setText(
-        juce::String::fromUTF8(
-            "Bug reports, feature requests, or anything else \xe2\x80\x94 not tied to a specific patch. "
-            "Saved on this device, and sent to us too if you're signed in."),
+        juce::String::fromUTF8("Bug reports, feature requests, or anything else, not tied to a specific patch. "
+                               "Saved on this device, and sent to us too if you're signed in."),
         juce::dontSendNotification);
     descriptionLabel.setJustificationType(juce::Justification::topLeft);
     descriptionLabel.setMinimumHorizontalScale(1.0f);
@@ -118,7 +117,7 @@ void FeedbackSettingsTab::sendFeedback() {
     if (accountService != nullptr) {
         const auto snapshot = accountService->getSnapshot();
         const bool signedIn = snapshot.state == synth::AccountState::SignedIn;
-        const juce::String accessToken = signedIn ? accountService->getAccessToken() : juce::String();
+        const juce::String accessToken = signedIn ? accountService->accessTokenForRequest() : juce::String();
 
         synth::AuthClient client =
             testFeedbackHttpPerformer
@@ -134,5 +133,5 @@ void FeedbackSettingsTab::sendFeedback() {
 
     feedbackEditor.clear();
     updateSendButtonEnablement();
-    statusLabel.setText(juce::String::fromUTF8("Thanks \xe2\x80\x94 feedback saved."), juce::dontSendNotification);
+    statusLabel.setText(juce::String("Thanks, feedback saved."), juce::dontSendNotification);
 }

@@ -14,6 +14,8 @@
 
 namespace synth {
 
+struct KnowledgeProjectDoc; // only passed by pointer here; ProjectBundle.cpp and the callers include the definition
+
 /** Outcome of ProjectBundle::save()/load(): whether it succeeded, and if not, a message naming
  *  the step that failed (parse / patch validation / timeline validation / io), including the
  *  validator's own message where one exists. */
@@ -124,7 +126,7 @@ public:
                                   const TimelineDoc& timeline, PatchDocument& patchDocument, const MacroSet& macros,
                                   const MidiRemoteProjectDoc& midiRemote, MixerPanLaw panLaw = MixerPanLaw::Balance,
                                   const MixerViewDoc* mixerView = nullptr, const TransportDoc* transport = nullptr,
-                                  const ViewDoc* view = nullptr);
+                                  const ViewDoc* view = nullptr, const KnowledgeProjectDoc* knowledge = nullptr);
 
     /** Loads `<bundleDir>/project.json` into `graph`/`timeline`/`patchDocument`/`macros`/
      *  `midiRemote`, following the fixed, all-or-nothing order documented on the class. On any
@@ -139,7 +141,11 @@ public:
     static ProjectLoadResult load(const juce::File& bundleDir, juce::AudioProcessorGraph& graph, TimelineDoc& timeline,
                                   PatchDocument& patchDocument, MacroSet& macros, MidiRemoteProjectDoc& midiRemote,
                                   MixerPanLaw* outPanLaw = nullptr, MixerViewDoc* outMixerView = nullptr,
-                                  TransportDoc* outTransport = nullptr, ViewDoc* outView = nullptr);
+                                  TransportDoc* outTransport = nullptr, ViewDoc* outView = nullptr,
+                                  KnowledgeProjectDoc* outKnowledge = nullptr);
+
+    /** Slides the whole patch so no card sits left of or above (0,0); returns the slide. */
+    static juce::Point<int> moveOntoCanvas(juce::AudioProcessorGraph& graph, MacroSet& macros);
 
     /** `<userMusicDirectory>/<kProjectsFolderName>`, created on demand. Starting directory for
      *  project save/open/export dialogs (see MainComponent). */
@@ -152,13 +158,12 @@ public:
      *  explicit save — see docs/architecture/project-bundle.md#autosave-and-crash-recovery). Before writing, the
      *  PREVIOUS `autosave.json` (if any) is rotated into the numbered backup history — see the class comment's
      *  "Autosave backup history" section. `maxBackups <= 0` disables rotation (plain overwrite). */
-    static ProjectLoadResult saveAutosave(const juce::File& bundleDir, juce::AudioProcessorGraph& graph,
-                                          const TimelineDoc& timeline, PatchDocument& patchDocument,
-                                          const MacroSet& macros, int maxBackups,
-                                          const MidiRemoteProjectDoc& midiRemote,
-                                          MixerPanLaw panLaw = MixerPanLaw::Balance,
-                                          const MixerViewDoc* mixerView = nullptr,
-                                          const TransportDoc* transport = nullptr, const ViewDoc* view = nullptr);
+    static ProjectLoadResult
+    saveAutosave(const juce::File& bundleDir, juce::AudioProcessorGraph& graph, const TimelineDoc& timeline,
+                 PatchDocument& patchDocument, const MacroSet& macros, int maxBackups,
+                 const MidiRemoteProjectDoc& midiRemote, MixerPanLaw panLaw = MixerPanLaw::Balance,
+                 const MixerViewDoc* mixerView = nullptr, const TransportDoc* transport = nullptr,
+                 const ViewDoc* view = nullptr, const KnowledgeProjectDoc* knowledge = nullptr);
 
     /** True if `<bundleDir>/autosave.json` exists. Checked on open, before `project.json` loads —
      *  see MainComponent::openFromFile. */
@@ -170,7 +175,7 @@ public:
                                           TimelineDoc& timeline, PatchDocument& patchDocument, MacroSet& macros,
                                           MidiRemoteProjectDoc& midiRemote, MixerPanLaw* outPanLaw = nullptr,
                                           MixerViewDoc* outMixerView = nullptr, TransportDoc* outTransport = nullptr,
-                                          ViewDoc* outView = nullptr);
+                                          ViewDoc* outView = nullptr, KnowledgeProjectDoc* outKnowledge = nullptr);
 
     /** Deletes `<bundleDir>/autosave.json` if present. A no-op if it doesn't exist. Called once a
      *  pending sidecar has been resolved: after the user answers the recovery prompt (either arm),
@@ -184,15 +189,16 @@ private:
     static juce::var buildProjectJson(const juce::File& bundleDir, juce::AudioProcessorGraph& graph,
                                       const TimelineDoc& timeline, PatchDocument& patchDocument, const MacroSet& macros,
                                       const MidiRemoteProjectDoc& midiRemote, MixerPanLaw panLaw,
-                                      const MixerViewDoc* mixerView, const TransportDoc* transport,
-                                      const ViewDoc* view);
+                                      const MixerViewDoc* mixerView, const TransportDoc* transport, const ViewDoc* view,
+                                      const KnowledgeProjectDoc* knowledge);
 
     // Shared by load()/loadAutosave(): the fixed, all-or-nothing validation order documented on the
     // class, parametrized only on which file to read.
     static ProjectLoadResult loadFromFile(const juce::File& jsonFile, juce::AudioProcessorGraph& graph,
                                           TimelineDoc& timeline, PatchDocument& patchDocument, MacroSet& macros,
                                           MidiRemoteProjectDoc& midiRemote, MixerPanLaw* outPanLaw,
-                                          MixerViewDoc* outMixerView, TransportDoc* outTransport, ViewDoc* outView);
+                                          MixerViewDoc* outMixerView, TransportDoc* outTransport, ViewDoc* outView,
+                                          KnowledgeProjectDoc* outKnowledge);
 
     // The logrotate step saveAutosave() runs before writing new content to autosave.json — see the
     // class comment's "Autosave backup history" section. A no-op when maxBackups <= 0.

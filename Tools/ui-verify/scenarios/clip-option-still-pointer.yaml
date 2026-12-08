@@ -1,0 +1,59 @@
+# Option can be pressed or released while a clip is held with the mouse STILL: the OS does not always tell the lane about
+# a modifier change then (no mouse event, no modifierKeysChanged), so the held drag reads the keys on its own display
+# frames. The test-mode `holdModifiers` step models exactly that: it changes only the held keys and sends nothing to
+# the lane. After the one `mouseMoveHeld` the pointer never moves again, and the final release carries no Option, so
+# only the held key state decides copy or move.
+#
+# What a user does: the same project as clip-option-toggle-mid-drag (a section played twice, a short clip near the start
+# of repeat 1), presses the clip and drags it past the section's end and stops (check 1: a move), presses Option
+# without touching the mouse (check 2: the copy ghost fades in), lets go of Option (check 3: a move again), presses it
+# again and releases the mouse (check 4: both repeats grow by a bar and the copy keeps its three beats).
+record: true
+motion: true
+save_project: "fro2497 option with the mouse still"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: timelineSectionStrip, x: 40, y: 12}
+  - key: {keys: cmd+d}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/2;Section 1:4.000:4.000:2/2", within_ms: 2000}
+  - click: {id: timelineToolDraw}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 12, fromY: 28, toX: 60, toY: 28, steps: 20}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  - expect: {id: timelineClipPitches, clipLengths: "Clip 1:3.000;Clip 1:3.000", within_ms: 2000}
+  # Check 1: a plain drag right (x 30 to x 80) is a move; the pointer then stays exactly there.
+  - mouseDown: {id: timelineClipLaneArea, x: 30, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 55, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 80, y: 28}
+  - wait: {}
+  - expect: {id: timelineClipPitches, copyDrag: false, within_ms: 2000}
+  - mark: {check: 1, name: clip-held-past-section-end}
+  # Check 2: Option goes down with no mouse event: the ghost fades in at the drop place, the original eases back home.
+  - glide: {name: option-down, frames: 14, do: {holdModifiers: {mods: alt}}}
+  - expect: {id: timelineClipPitches, copyDrag: true, within_ms: 2000}
+  - mark: {check: 2, name: option-down-still-copies}
+  # Check 3: Option goes up with no mouse event: the ghost fades out and the clip follows the pointer again.
+  - glide: {name: option-up, frames: 14, do: {holdModifiers: {mods: []}}}
+  - expect: {id: timelineClipPitches, copyDrag: false, within_ms: 2000}
+  - mark: {check: 3, name: option-up-still-moves}
+  # Check 4: Option down once more, then release at the same point with no Option on the release itself.
+  - holdModifiers: {mods: alt}
+  - expect: {id: timelineClipPitches, copyDrag: true, within_ms: 2000}
+  - mouseUp: {id: timelineClipLaneArea, x: 80, y: 28}
+  - wait: {}
+  - mark: {check: 4, name: release-commits-the-copy}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:8.000:1/2;Section 1:8.000:8.000:2/2", within_ms: 2000}
+  - expect: {id: timelineClipPitches, clipLengths: "Clip 1:3.000;Clip 1:3.000;Clip 1:3.000;Clip 1:3.000", within_ms: 2000}

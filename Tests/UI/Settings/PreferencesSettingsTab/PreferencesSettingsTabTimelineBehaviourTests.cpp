@@ -305,6 +305,31 @@ TEST_F(PreferencesSettingsTabTest, ToolHintDefaultsOnAndTheSwitchWritesIt) {
     EXPECT_EQ(appProperties.getUserSettings()->getValue("timelineToolHint"), "1");
 }
 
+// The tool hint's duration: Normal by default, a pick writes the key, and a rebuilt tab shows the saved choice.
+TEST_F(PreferencesSettingsTabTest, ToolHintDurationRoundTrips) {
+    const auto findCombo = [](juce::Component& tab) -> juce::ComboBox* {
+        for (auto* child : descendantsOf(tab))
+            if (auto* combo = dynamic_cast<juce::ComboBox*>(child))
+                if (combo->getTitle() == "Timeline: tool hint duration")
+                    return combo;
+        return nullptr;
+    };
+    {
+        PreferencesSettingsTab tab(appProperties);
+        auto* combo = findCombo(tab);
+        ASSERT_NE(combo, nullptr);
+        EXPECT_EQ(combo->getText(), "Normal (1.2 s)");
+        EXPECT_FALSE(appProperties.getUserSettings()->containsKey("timelineToolHintDuration"));
+        EXPECT_TRUE(combo->getWantsKeyboardFocus());
+        combo->setSelectedItemIndex(2, juce::sendNotificationSync);
+        EXPECT_EQ(appProperties.getUserSettings()->getValue("timelineToolHintDuration"), "long");
+    }
+    PreferencesSettingsTab reopened(appProperties);
+    auto* combo = findCombo(reopened);
+    ASSERT_NE(combo, nullptr);
+    EXPECT_EQ(combo->getText(), "Long (2.5 s)");
+}
+
 // "Record also starts playback": DEFAULT ON (the DAW convention, today's behaviour), its own key, and the real toggle
 // writes it.
 TEST_F(PreferencesSettingsTabTest, RecordAlsoStartsPlaybackDefaultsOnAndTheToggleWritesIt) {
@@ -500,6 +525,9 @@ TEST_F(PreferencesSettingsTabTest, SectionsDropComboDefaultsToPushingAndPersists
     EXPECT_EQ(row.combo->getNumItems(), 2);
     EXPECT_EQ(row.combo->getItemText(1), "Replace the sections under it");
     EXPECT_TRUE(row.combo->getTooltip().contains("Hold Shift while you drop to do the other one."));
+    // The tip comes from the one vocabulary and carries no casual phrase.
+    EXPECT_EQ(row.combo->getTooltip(), synth::ui::SectionDropWords::settingTooltip());
+    EXPECT_FALSE(row.combo->getTooltip().containsIgnoreCase("what is there"));
     EXPECT_FALSE(appProperties.getUserSettings()->containsKey("timelineSectionsCoverOnDrop"));
 
     row.combo->setSelectedId(2, juce::sendNotificationSync);

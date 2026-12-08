@@ -555,6 +555,24 @@ juce::Rectangle<int> MacroGroupController::macroCableAnchorBounds(const synth::M
     return macro.bounds;
 }
 
+std::optional<juce::Point<float>> MacroGroupController::collapsedCardJackAnchor(juce::AudioProcessorGraph::NodeID node,
+                                                                                int visibleJack, bool isInput) const {
+    const auto owner = macroPortOwnerFor(node);
+    if (owner.macro == nullptr || owner.port == nullptr || !owner.macro->collapsed)
+        return std::nullopt;
+    const MacroCardComponent* card = nullptr;
+    for (auto* c : host_.macroCards())
+        if (c != nullptr && c->getMacroId() == owner.macro->id)
+            card = c;
+    if (card == nullptr || !card->isVisible())
+        return std::nullopt;
+    for (const auto& dot : macroCardPortLayout(owner.macro->id))
+        if (dot.nodeUuid == owner.port->nodeUuid && (dot.visibleJack < 0 || dot.visibleJack == visibleJack) &&
+            dot.isInput == isInput)
+            return card->getBounds().getPosition().toFloat() + dot.jackPos.toFloat();
+    return std::nullopt;
+}
+
 std::vector<MacroGroupController::MacroCardPort>
 MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
     std::vector<MacroCardPort> result;
@@ -584,6 +602,7 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
             port.name = name;
             port.row = row++;
             port.visibleJack = visibleJack;
+            port.order = p.order;
             port.jackPos = {x, rowTop + kMacroPortRowHeight / 2};
             if (isInputSide)
                 port.labelArea = {kMacroPortStripInset, rowTop, widths.first - kMacroPortStripInset,

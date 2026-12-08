@@ -13,6 +13,7 @@
 #include "ToastHost.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
+#include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/DialogTooltip.h"
 #include "UI/Layout/TextFieldKeys.h"
 #include "UI/Mixer/MeterColourStops.h"
@@ -242,6 +243,7 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
     addFileButtons();
     addUndoButtons();
     wireTimelinePanel();
+    wireCanvasWindow(); // ORDER: after wireTimelinePanel() set the dock's main-view and detach hooks, which it wraps
     addToolbarToggleButtons();
     assembleToolbar();        // ORDER: setButtons() before setSize()
     fitMixerHostToSections(); // ORDER: after the first layout, so an open Mixer at launch fits its sections
@@ -252,6 +254,8 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
         [this](const juce::String& message) { statusBar.showMessage(message); },
         [this](bool blocked, const std::function<void()>& onRefused) {
             bottomDock.setDetachedEditsBlocked(blocked, onRefused);
+            if (canvasWindow_ != nullptr) // null once the destructor let it go, before the pipeline unblocks
+                canvasWindow_->setEditsBlocked(blocked, onRefused);
         });
     projectLoad_->onBusyChanged = [this](bool busy) {
         aiChatComponent.setProjectLoading(busy);
@@ -280,6 +284,8 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 }
 
 MainComponent::~MainComponent() {
+    aiChatComponent.setShortcutManager(nullptr); // shortcutManager is declared after the panel and goes first
+    canvasWindow_.reset(); // the window borrows graphEditor and canvasToolbar_: it goes before anything touches them
     systemSleepWatcher_.reset(); // before anything the guard reaches (modules, editor windows) goes away
     pluginSleepGuard_.reset();
     if (synth::ui::dialog_tooltip::appProperties() == &appProperties)
@@ -357,8 +363,10 @@ MainComponent::~MainComponent() {
     // dynamic tooltip refresh) while the manager is still alive, or ~TimelinePanelComponent()
     // dereferences a dangling pointer on quit.
     timelinePanel.setShortcutManager(nullptr);
-    if (librarySidebar_ != nullptr)
+    if (librarySidebar_ != nullptr) {
         librarySidebar_->getSounds().setShortcutManager(nullptr); // same: it listens to the manager
+        librarySidebar_->stopWatchingSettings();                  // appProperties goes before the column does
+    }
     // Same reason: the settings file outlives this component on the plugin path (it is a shared
     // location — see synth::userSettingsOptions()), so a write from any other holder after this
     // point would call back into freed memory.
@@ -375,6 +383,11 @@ MainComponent::~MainComponent() {
     aiChatComponent.onMessageSent = nullptr;
     aiChatComponent.presetFolder = nullptr;
     aiChatComponent.onPresetSaved = nullptr;
+    aiChatComponent.onSongBuilt = nullptr;
+    aiChatComponent.onLeaveFeedback = nullptr;
+    aiChatComponent.currentProjectFile = nullptr;
+    aiChatComponent.currentProjectName = nullptr;
+    aiChatComponent.onPlaySong = nullptr;
     telemetry_.reset();
     aiService.removeListener(this);
     // Order matters: stop listening to the doc first (nothing may republish while we tear down),

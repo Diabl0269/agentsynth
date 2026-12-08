@@ -19,7 +19,7 @@ import time
 import zlib
 
 STALL_MS = 400  # the default limit of one input command, from sending it to the app's answer
-STALL_COMMANDS = {"click", "wheel", "hover", "mouseDown", "mouseMoveHeld", "mouseUp", "key", "keyDown", "keyUp", "drag"}
+STALL_COMMANDS = {"click", "wheel", "hover", "mouseDown", "mouseMoveHeld", "mouseUp", "key", "keyDown", "keyUp", "holdModifiers", "drag"}
 DRAG_MS_PER_MOVE = 40  # the `drag` command is many moves in one call: it may take this much more for each
 TREMBLE_PX = 1.5  # most a hand's path strays across the line
 OVERSHOOT_MIN_PX, OVERSHOOT_MAX_PX, OVERSHOOT_SHARE, OVERSHOOT_MIN_LENGTH = 3, 14, 0.06, 20
@@ -159,6 +159,23 @@ def stall_message(timed, limit_ms):
     return ("%s froze the app: it answered after %d ms, the limit is %d ms%s (a hang a user would feel; fix the stall, or "
             "`max_step_ms: {ms: N, reason: ...}` when this step is slow on purpose)"
             % (worst[2], worst[1], limit_ms * factor, " (%d ms, times a machine load of %.1f)" % (limit_ms, factor) if factor > 1 else ""))
+
+
+REDO_RATIO = 3.0  # a redo may take this many times its undo to answer ...
+REDO_EXTRA_MS = 120  # ... plus this much, so a 2 ms undo and a 9 ms redo never fail
+
+
+def restore_ratio_message(undo_ms, redo_ms):
+    """"" when a redo answered about as fast as the undo of the same edit (an undo and its redo should feel the same), else
+    the failure naming both. The allowance grows with the machine's load, like the stall limit. The app answers once the
+    restore is done (the call), so this catches a redo whose restore does more than its undo (a card it rebuilds, a pass
+    it runs again); the slide that waits on a phase of its own is a count the glide tests hold (`CardGlideMacroTakeOutUndo`)."""
+    allowed = max(undo_ms * REDO_RATIO, undo_ms + REDO_EXTRA_MS * load_factor())
+    if redo_ms <= allowed:
+        return ""
+    return ("the redo answered after %d ms but the undo of the same edit after %d ms (allowed %d ms): an undo and its redo "
+            "should start together; find what the redo does that the undo does not, or list the scenario in "
+            "known-realism-fails.txt under `stall`" % (redo_ms, undo_ms, allowed))
 
 
 def check_feed_visual(steps, name):

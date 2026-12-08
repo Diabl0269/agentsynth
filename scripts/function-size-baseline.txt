@@ -4,15 +4,14 @@
 # the entry must be removed (--update does that).
 # Never add a NEW function here -- extract a named step / collaborator instead.
 245 Source/AI/AIIntegrationService/AIIntegrationServiceSystemPrompt.cpp::AIIntegrationService::buildSystemPrompt
-288 Source/AI/AIStateMapper/AIStateMapper.cpp::AIStateMapper::applyJSONToGraph
+282 Source/AI/AIStateMapper/AIStateMapper.cpp::AIStateMapper::applyJSONToGraph
 231 Source/AI/AIStateMapper/AIStateMapperSnapshots.cpp::AIStateMapper::applySnapshotPreservingNodes
 209 Source/AI/AIStateMapper/AIStateMapperValidation.cpp::AIStateMapper::validatePatch
-213 Source/AudioEngine/AudioEngineModRouting.cpp::AudioEngine::getModulationRoutings
-379 Source/PresetManager.cpp::PresetManager::getPresetJSON
+204 Source/AudioEngine/AudioEngineModRouting.cpp::AudioEngine::getModulationRoutings
+378 Source/PresetManager.cpp::PresetManager::getPresetJSON
 211 Source/Timeline/TimelineDoc/TimelineDocSerialization.cpp::TimelineDoc::fromVar
-207 Source/UI/Graph/GraphEditor/GraphEditorCables.cpp::GraphEditor::rebuildVisibleCables
 207 Source/UI/Graph/GraphEditor/GraphEditorStereoWiring.cpp::GraphEditor::completeStereoPairConnections
 549 Source/UI/Graph/SmartConnectionEngine/SmartConnectionEngineApply.cpp::SmartConnectionEngine::refreshSmartSuggestions
-237 Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabLifecycle.cpp::PreferencesSettingsTab::PreferencesSettingsTab
+229 Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabLifecycle.cpp::PreferencesSettingsTab::PreferencesSettingsTab
 286 Source/UI/Theme/ThemeLoader.cpp::ThemeLoader::parseTheme
 222 Tools/AIPatchHarness/Main.cpp::main

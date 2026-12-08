@@ -10,6 +10,7 @@
 #include "CardBodyTestHelpers.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/Envelope/EnvelopeTempoSync.h"
+#include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
@@ -67,9 +68,12 @@ bool shows(CardCanvas& canvas, NodeID id, const juce::String& paramId) {
 std::vector<std::pair<juce::String, juce::Rectangle<float>>> drawnCells(CardCanvas& canvas, NodeID id,
                                                                         bool transformed = true) {
     std::vector<std::pair<juce::String, juce::Rectangle<float>>> cells;
-    for (const auto& item : canvas.card(id)->getCardBody()->getPlan().items) {
+    const auto& plan = canvas.card(id)->getCardBody()->getPlan();
+    for (const auto& item : plan.items) {
         if (item.widget == nullptr || item.kind == synth::CardBodyItem::Kind::View || !item.widget->isVisible() ||
             item.widget->getAlpha() <= 0.0f)
+            continue;
+        if (item.isLaneSync(plan)) // the Sync button sits in its control's caption by design: not a cell of its own
             continue;
         auto rect = (transformed ? item.widget->getBoundsInParent() : item.widget->getBounds()).toFloat();
         if (item.label != nullptr && item.label->isVisible())
@@ -161,11 +165,21 @@ TEST(AdsrLooks, NoControlOverlapsAnotherInEitherLookOfEitherLayout) {
 }
 
 TEST(AdsrLooks, ASharedControlHasItsOwnPlaceInEachLook) {
+    // Free positions are a grid feature (a lane places its cells itself), so the looks are grid sections here.
     auto layout = adsrLayout(AdsrTimeTempo::Separate);
-    for (auto& section : layout.sections)
+    for (auto& section : layout.sections) {
+        if (section.id != "stages-time" && section.id != "stages-tempo")
+            continue;
+        section.presentation = synth::CardPresentation::Grid;
+        section.columns = 5;
+        std::erase_if(section.items, [](const synth::CardItem& item) {
+            const auto* param = std::get_if<synth::CardParamItem>(&item);
+            return param != nullptr && param->paramId == "tempoSync";
+        });
         for (auto& item : section.items)
             if (auto* param = std::get_if<synth::CardParamItem>(&item); param != nullptr && param->paramId == "sustain")
                 param->at = section.id == "stages-tempo" ? juce::Point<int>(0, 0) : juce::Point<int>(120, 0);
+    }
     Rig rig(layout);
     const int timeX = widgetOf(rig.canvas, rig.id, "sustain")->getX();
     flipSync(rig.canvas, rig.id, true);
@@ -321,6 +335,49 @@ TEST(AdsrLooksMotion, NoCvJackIsDrawnOverTheEnvelopeAtAnyPointOfASwap) {
             }
         }
     }
+}
+
+// Regression test for FRO2557: the Attack cell's picture held the Sync button in its old colour, shrinking over it.
+TEST(AdsrLooksMotion, NoLeavingPictureCoversTheSyncButton) {
+    for (const auto mode : {AdsrTimeTempo::Shared, AdsrTimeTempo::Separate}) {
+        MotionRig rig(mode);
+        for (const bool tempo : {true, false}) {
+            flipSync(rig.canvas, rig.id, tempo);
+            const auto sync = widgetOf(rig.canvas, rig.id, "tempoSync")->getBounds().toFloat();
+            for (const double ms : {0.0, 50.0, 95.0, 189.0}) {
+                rig.body().stepSwapMotionForTest(ms);
+                const auto ghosts = rig.body().swapGhostRectsForTest();
+                EXPECT_FALSE(ghosts.empty()) << (int)mode;
+                for (const auto& ghost : ghosts)
+                    EXPECT_FALSE(ghost.intersects(sync))
+                        << (int)mode << (tempo ? " to Tempo" : " to Time") << " at " << ms
+                        << " ms: " << ghost.toString() << " over Sync " << sync.toString();
+            }
+            rig.body().stepSwapMotionForTest(500.0);
+        }
+    }
+}
+
+// The LFO's Rate caption carries a Sync button the same way.
+TEST(AdsrLooksMotion, NoLeavingPictureCoversTheLfosSyncButton) {
+    synth::ui::setReducedMotionForTest(false);
+    CardCanvas canvas;
+    const auto id = canvas.add(std::make_unique<LFOModule>(), 100, 100);
+    canvas.editor.updateComponents();
+    auto* body = canvas.card(id)->getCardBody();
+    body->setForceAnimateForTest(true);
+    auto* mode = findParameterByID(canvas.processor(id), "mode");
+    for (int flip = 0; flip < 2; ++flip) {
+        mode->setValueNotifyingHost(mode->getValue() > 0.5f ? 0.0f : 1.0f);
+        body->flushPendingConditionUpdate();
+        const auto sync = widgetOf(canvas, id, "mode")->getBounds().toFloat();
+        const auto ghosts = body->swapGhostRectsForTest();
+        EXPECT_FALSE(ghosts.empty()) << flip;
+        for (const auto& ghost : ghosts)
+            EXPECT_FALSE(ghost.intersects(sync)) << flip << ": " << ghost.toString() << " over " << sync.toString();
+        body->stepSwapMotionForTest(500.0);
+    }
+    synth::ui::setReducedMotionForTest(std::nullopt);
 }
 
 TEST(AdsrLooksMotion, ASecondFlipMidSwapLandsTheFirstAndStartsTheNext) {

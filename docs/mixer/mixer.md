@@ -287,10 +287,20 @@ inferred later from what gets plugged into it. This is the same rule macro ports
 applied to strips.
 
 The strip's output is stereo on its raw channels in every shape (how many jacks show follows Dual I/O, below). A mono strip feeds both output legs from a single input jack, and its
-own pan is a real pan pot (see [Pan law](#pan-law) below); a stereo strip's "pan" stays a **balance**
-control (industry convention: pan pot on mono, balance on stereo). The right leg follows the
+own pan is a real pan pot (see [Pan law](#pan-law) below); a stereo strip's pan follows its
+[stereo pan mode](#stereo-pan-mode): by default it moves the whole sound, or it can be a **balance** control. The right leg follows the
 `kRightBase` convention (`Source/Modules/CLAUDE.md`) — **never ch1**, which stays reserved for CV on
 the split-block voice modules.
+
+**Both legs carry the same voices.** A stereo strip's pan in Balance mode keeps one leg, so its Left output at pan -1
+mirrors its Right output at pan +1 only while the two legs carry the same signal (in the default Whole mode both hard
+pans play the sum of the legs, so they mirror sample for sample whatever the legs carry). A split poly Oscillator cabled into a split poly VCA
+has one cable per voice on each leg (`Osc R + v` into `VCA R + v`, for all eight voices): a right leg with fewer
+cables sums fewer voices, so a chord is quieter on the right and a hard-right pan sounds thin. Splitting either
+module, turning Poly on after a split, and collapsing then splitting again complete the right fan voice by voice
+(`GraphEditor::completeStereoPairConnections`), and a project saved with the short fan has it completed on load
+(`detail::completePolyRightVoiceFan`, `AIStateMapperSavedJackEdges.cpp`). Guards: `GraphEditorPolyRightFanTests.cpp`
+and `RandombientPanLegsTests.cpp`, which loads two saved projects (a hand-built one and a copy of a user's own, with its active EQ) and asserts the two hard pans mirror each other in level, in each band of the spectrum at every node from the Oscillator to the Master, and in pitch. A unison Oscillator with Width up still sends different voices to each leg (that is its stereo width), so a Balance-mode hard pan hears one leg's voices; the voice layout keeps both legs at the same mean pitch ([`oscillator-voice.md`](../modules/oscillator-voice.md)), and Width 0 makes the legs identical. The legs are still mirror images: at Unison 7 the left holds the sharpest voice and the right the flattest, so the left sounds slightly brighter, more so through an EQ that boosts just above the notes; `MeasuresWhichWayEachLegLeans` measures that lean (the power a semitone above the notes over the power a semitone below, per leg). That is why a stereo strip's pan moves the whole sound by default ([Stereo pan mode](#stereo-pan-mode)): `HardLeftAndHardRightSoundTheSameInWholePanMode` holds a hard left and a hard right pan on the user's project to the same lean within 1.5 dB.
 
 **A strip's jacks follow Dual I/O.** Split (the default, and what a project saved before the toggle loads as) a
 stereo strip shows `Left` and `Right` on its input and its main output; collapsed it shows one `Audio` jack on each
@@ -326,8 +336,8 @@ through one of two pan laws — a per-PROJECT setting, not a per-strip one:**
   pan) instead of only attenuating the near one, holding perceived loudness roughly constant as a
   mono source moves across the stereo field. This is Logic's and Ableton's default pan law.
 
-**A Stereo-shaped strip's `pan` is always the Balance law**, full stop — it is a balance control, not a
-pan pot, and the project setting never touches it. Every other `ModuleBase::panGains` caller (a
+**A Stereo-shaped strip's `pan` never follows the project law**: it follows the strip's own
+[stereo pan mode](#stereo-pan-mode), and the project setting never touches it. Every other `ModuleBase::panGains` caller (a
 module-card's own pan knob, e.g. Oscillator/Wavetable/Filter) is likewise unaffected; this ticket
 only ever changes a MONO `ChannelStripModule`'s own pan and its sends' pan.
 
@@ -357,6 +367,40 @@ today): a small button next to Master's mute, labelled "Pan: Bal." / "Pan: Comp.
 menu. Picking the other law is one undo step (`AppUndoManager::recordMixerPanLawChange`) — the
 project's one dirty-state funnel, so it marks the document dirty and is undoable like any other mixer
 edit.
+
+## Stereo pan mode
+
+**A Stereo-shaped strip's `pan` has a mode, chosen per strip (`synth::StereoPanMode`, `Source/Mixer/StereoPanMode.h`):**
+
+- **Move the whole sound** (Whole, the default) — the knob narrows the image as it turns: turning left moves the
+  right input leg towards the left (constant power between the ends) while the left leg stays put, and turning right
+  mirrors it. At a hard pan both legs play on that side at unity, so whatever the two legs carry (a wide unison stack,
+  a chorus, a stereo reverb), hard left and hard right sound the same and only the side changes. Like Logic's Stereo Pan
+  and Cubase's Combined Panner with its two handles linked; a hard pan is no longer wide, which is what a hard pan means.
+- **Balance** — turning away from centre only turns the other leg down, so a hard pan plays one leg's content. What
+  every stereo strip did before the mode existed, and the default of Cubase, Logic and Ableton.
+
+**Centre is bit for bit the same in both modes** (`StereoPanMode.CentreIsBitIdenticalToBalance`): the matrix is the
+identity there and the strip only scales each leg. So switching a project to the new default changed only stereo strips
+saved with a non-zero pan; there is no migration (pre-1.0). A hard pan in Whole mode sums the legs on one side: for a
+wide sound that side is as loud as the centre's two sides together (`HardLeftAndHardRightSoundTheSameInWholePanMode`
+prints both).
+
+**How it renders.** `ChannelStripModule` applies its fader and pan as one 2x2 matrix (`synth::StereoPanMatrix`, one
+linear smoother per term over `kSmoothingSeconds`), so a pan move or a mode change at a non-zero pan glides instead of
+clicking (`AModeChangeGlidesInsteadOfJumping`). While neither cross term is in play (Balance, a Mono strip, or Whole at
+centre with nothing gliding) it takes the old per-leg loop. Sends keep their own pan law: a post-fader send taps after
+the matrix, so it carries the moved image; a send's own pan is unchanged.
+
+**Persistence.** `"panMode"` (`"whole"`/`"balance"`) in the strip's trusted extra state; absent or garbled reads as
+Whole. A track preset carries it like `"shape"`. A Mono strip keeps the key but ignores it.
+
+**Where it is chosen.** The pan knob's right-click menu and the strip's channel menu (right-click the header, or
+Shift+F10 on the focused strip) both show a **Stereo pan** section with "Move the whole sound" and "Balance (turn the
+other side down)", ticked on the current mode, on Stereo strips only. A choice is one undo step
+(`AppUndoManager::recordNodeExtraStateChange`, as a rename). The knob's tooltip names the mode ("Pan (moves the whole
+sound)" / "Pan (balance)") and its screen-reader description says the same; a Mono strip's tooltip stays "Pan".
+Guards: `StereoPanModeTests.cpp`, the `MixerColumnPanMode` tests in `MixerColumnMidiLearnTests.cpp`, `Tools/ui-verify/scenarios/mixer-stereo-pan-mode.yaml`.
 
 ## Bypass and mute
 
@@ -698,8 +742,9 @@ which a single shared envelope could never do.
 a stereo pair itself (ch0 the left sum, `kRightBase` the right sum), so
 `addVoiceMixerForPolyInstrument` is skipped entirely when this branch fires. It still fires for a poly
 instrument this does not apply to, such as a poly Sampler. **The instrument's R-octet is wired into the
-VCA's own Audio R poly block (ch16 to ch23)**, so a split poly stack's unison spread and Pan reach the strip; a
-collapsed poly Oscillator renders no right leg (Width and Pan stay greyed), so it stays mono. The Voice Mixer path
+VCA's own Audio R poly block (ch16 to ch23)**, so the stack's unison spread and Pan reach the strip: the track
+builds the poly Oscillator or Wavetable and its VCA with split jacks whatever the jack preference says (like its Filter),
+because a collapsed poly jack carries only the left voices. The Voice Mixer path
 (a poly Sampler) has no right leg and keeps a mono image.
 `{Track In, instrument, Poly MIDI, ADSR, VCA, Filter, Gate, EQ, Compressor, Strip}` join the same one collapsed
 macro. The menu's "Oscillator (Poly)" and "Wavetable (Poly)" entries set the new instrument's `poly`
@@ -713,7 +758,8 @@ An Oscillator or Wavetable track (mono or poly) carries one **Filter, bypassed**
 equals the chain without it. It is wired stereo (`ch0` and `FilterModule::kRightBase`, never `ch1`, which is Cutoff CV);
 a poly VCA has already summed its voices, so the Filter is the non-poly one in both modes. It is a macro member and is
 built by `MainComponent::buildInstrumentEnvelopeChain`, the one builder behind the menu and the AI's `addTrack` op, so
-both get the same chain. Noise, Sampler and plugin tracks do not get it, and a saved project is never migrated.
+both get the same chain. An AI op whose `inserts` name a Filter gets
+that Filter instead of this one ([default stages](../ai/timeline-ops.md#default-stages-and-inserts)). Noise, Sampler and plugin tracks do not get it, and a saved project is never migrated.
 
 ### A hosted plugin as the instrument
 

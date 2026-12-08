@@ -11,6 +11,7 @@
 #include "CardBodySwapMotion.h"
 #include "CardBodyViews.h"
 #include "CardLayoutOverride.h"
+#include "LaneHairline.h"
 #include "MacroCurveGlyph.h"
 #include "ModuleCardLayoutResolver.h"
 #include "Modules/MacroControlModule.h"
@@ -31,6 +32,7 @@
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
+#include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/ModuleViews/ThresholdControlComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -45,7 +47,9 @@ using LearnableToggle = synth::ui::midilearn::RightClickSafeButton<juce::ToggleB
 // is named by the accessibility pass (the parameter's name) once the card has built.
 juce::String explainedChoiceTooltip(const juce::String& paramId) {
     if (paramId == "rateMode")
-        return "Rate. Follow notes: plays the note's pitch. Fixed: runs at the Fixed rate in Hz whatever note plays.";
+        return "Rate. Follow notes: the note's pitch. Fixed: the Fixed rate in Hz, whatever note plays.";
+    if (paramId == "resonanceMode")
+        return "Resonance Mode. Peak: a peak at the cutoff. Whole Shape: sharpens the drawn shape.";
     return {};
 }
 
@@ -59,23 +63,17 @@ juce::String explainedKnobTooltip(juce::AudioProcessor& module, const juce::Rang
     // Pluck's Body and Mallet's Resonator are the same idea on two instruments, so they share their words; Tremolo
     // sits beside Resonator on the Mallet card and says plainly that it is something else.
     if (mb->getModuleType() == ModuleType::Pluck && paramId == "body")
-        return param.getName(100) +
-               ". How much the instrument's body resonance rings under the note, like a guitar's wooden body.";
+        return param.getName(100) + ". How much the instrument's body resonance rings under the note";
     if (mb->getModuleType() == ModuleType::Mallet && paramId == "resonator")
-        return param.getName(100) + ". How much the instrument's body resonance rings under the note, like the tubes "
-                                    "under a marimba's bars.";
+        return param.getName(100) + ". How much the instrument's body resonance rings under the note";
     if (mb->getModuleType() == ModuleType::Mallet && paramId == "tremolo")
         return param.getName(100) + ". How deep the volume wobbles, about 5 times a second, like a vibraphone's motor.";
     if (mb->getModuleType() != ModuleType::Oscillator && mb->getModuleType() != ModuleType::Wavetable)
         return {};
     if (paramId == "phase")
-        return param.getName(100) +
-               ". Where each new note starts the wave, in degrees. It sets the start of every new note and does "
-               "not change a note that is already sounding.";
+        return param.getName(100) + ". Where each new note starts the wave, in degrees; a sounding note is unchanged";
     if (paramId == "randomPhase")
-        return param.getName(100) +
-               ". How far each unison voice's start is randomised on every new note, so repeats of a note differ. It "
-               "sets the start of every new note and does not change a note that is already sounding.";
+        return param.getName(100) + ". How far each unison voice's start is randomised on every new note";
     return {};
 }
 
@@ -288,22 +286,20 @@ void CardBody::styleFooterItems() {
     }
 }
 
-namespace {
-
-// The 1 px rule between two row sections on one line, in the theme's border colour.
-class RowDivider : public juce::Component {
-public:
-    RowDivider() {
-        setInterceptsMouseClicks(false, false);
-        setWantsKeyboardFocus(false);
-    }
-    void paint(juce::Graphics& g) override {
-        g.setColour(synth::theme::themeOf(*this).colors.border);
-        g.fillRect(getLocalBounds());
-    }
-};
-
-} // namespace
+// A group whose one control is captioned with the group's own title says the word once: the caption is emptied and
+// takes no slot (CardBodyGeometry's kCaptionMergedProperty), the title stays. A group with more controls keeps every
+// caption.
+void CardBody::mergeRepeatedCaption(const CardBodyPlan::Section& section) {
+    if (section.lane || section.items.size() != 1 || !section.title.has_value())
+        return;
+    const auto& item = plan_.items[(size_t)section.items.front()];
+    auto* label = dynamic_cast<juce::Label*>(item.label);
+    if (label == nullptr || item.swapGroup >= 0 || !label->getText().trim().equalsIgnoreCase(section.title->trim()))
+        return;
+    label->getProperties().set(cardbody::kCaptionMergedProperty, true);
+    label->setText({}, juce::dontSendNotification);
+    label->setBounds(label->getBounds().withHeight(0));
+}
 
 // A titled section's header row: a small caption-style label, in the title's own case (UI text is
 // never all caps). Created after every parameter widget so child, Tab and screen-reader order stay
@@ -311,7 +307,7 @@ public:
 void CardBody::createSectionHeaders() {
     for (auto& section : plan_.sections) {
         if ((section.row || section.lane) && !section.footer) {
-            auto* rule = new RowDivider();
+            auto* rule = new cardbody::LaneHairline();
             widgets_.add(rule);
             card_.addAndMakeVisible(rule);
             section.divider = rule;
@@ -324,22 +320,25 @@ void CardBody::createSectionHeaders() {
         const bool lane = section.lane;
         auto* header = new juce::Label("sectionHeader", section.title->trim());
         widgets_.add(header);
-        header->setComponentID("cardSectionHeader");
-        header->setJustificationType(lane ? juce::Justification::centred : juce::Justification::centredLeft);
-        header->setFont(lane ? juce::Font(juce::FontOptions(cardbody::kLaneTitleFontHeight, juce::Font::bold)
-                                              .withKerningFactor(cardbody::kLaneTitleKerning))
-                             : juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
         if (lane) {
-            header->setBorderSize(juce::BorderSize<int>(0));
-            auto* titleRule = new RowDivider();
+            cardbody::styleLaneTitle(*header);
+            auto* titleRule = new cardbody::LaneHairline();
             widgets_.add(titleRule);
             card_.addAndMakeVisible(titleRule);
             section.titleRule = titleRule;
         }
-        header->setInterceptsMouseClicks(false, false);
-        header->setWantsKeyboardFocus(false);
+        if (!lane) {
+            header->setComponentID("cardSectionHeader");
+            // Top-aligned: the group's outlines in Edit Layout reach up into the header row, and a centred title
+            // would sit against the first outline's border.
+            header->setJustificationType(juce::Justification::topLeft);
+            header->setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
+            header->setInterceptsMouseClicks(false, false);
+            header->setWantsKeyboardFocus(false);
+        }
         card_.addAndMakeVisible(header);
         section.header = header;
+        mergeRepeatedCaption(section);
     }
 }
 
@@ -366,6 +365,7 @@ void CardBody::createChoice(CardBodyItem& item, juce::AudioParameterChoice& para
     else
         combo = new juce::ComboBox();
     widgets_.add(combo);
+    combo->setComponentID(param.getName(100)); // test mode finds a choice by its name, like a knob
     card_.comboBoxes.add(combo);
     if (auto* noteLength = dynamic_cast<synth::ui::NoteLengthBox*>(combo)) {
         noteLength->setChoices(param.choices);
@@ -429,7 +429,9 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
         knob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, cardbody::kSmallKnobTextBoxWidth,
                               cardbody::kSmallKnobTextBoxHeight);
     card_.addAndMakeVisible(knob);
-    knob->setTooltip(explainedKnobTooltip(module_, param));
+    knob->setTooltip(item.small && cardbody::isOutputControlId(param.paramID)
+                         ? item.captionText() + ". " + cardbody::kOutputControlTip // an Out lane's output control
+                         : explainedKnobTooltip(module_, param));
     knob->addMouseListener(&card_, false);
     card_.registerMidiLearnable(*knob, &param);
     card_.wireCardControlGestures(*knob, *knob, &param);
@@ -451,7 +453,8 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     if (const auto* macros = dynamic_cast<const MacroControlModule*>(&module_); macros != nullptr) {
         if (const int index = macroIndexOf(param.paramID); index >= 0) {
             auto* glyph = new MacroCurveGlyph(*knob);
-            glyph->setCurve(macros->getMacroCurve(index));
+            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
+                            macros->getMacroCurve(index));
         }
     }
 }
@@ -465,6 +468,11 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
     if (item.caption.has_value()) // the caption's own spelling when it only differs from the name in case
         toggle->setTooltip(item.captionText().equalsIgnoreCase(param.getName(100)) ? item.captionText()
                                                                                    : param.getName(100));
+    if (item.sync) { // the word says "Sync"; the tooltip says to what
+        toggle->setButtonText("Sync");
+        toggle->setTitle("Sync");
+        toggle->setTooltip(synth::cardbody::kSyncTooltip);
+    }
     // Master's Safety limiter says what it does, not just its name.
     if (param.paramID == MasterModule::kSafetyLimiterId && dynamic_cast<MasterModule*>(&module_) != nullptr)
         toggle->setTooltip(MasterModule::kSafetyLimiterTooltip);
@@ -799,10 +807,21 @@ std::optional<CardBodyItem::LaneSpot> CardBody::laneSpotOf(const juce::Component
     return std::nullopt;
 }
 
+std::optional<juce::Range<int>> cardBodyModeRowBand(const CardBody& body) {
+    const auto& plan = body.getPlan();
+    if (plan.modeRowTop < 0)
+        return std::nullopt;
+    return juce::Range<int>(plan.modeRowTop, plan.modeRowBottom);
+}
+
 std::optional<CardLaneStop> cardBodyLaneStopOf(const CardBody& body, const juce::Component* component) {
-    if (const auto spot = body.laneSpotOf(component))
-        return CardLaneStop{spot->lane, spot->column, spot->row, spot->gridX, spot->gridY};
-    return std::nullopt;
+    const auto spot = body.laneSpotOf(component);
+    if (!spot)
+        return std::nullopt;
+    bool sync = false;
+    for (const auto& item : body.getPlan().items)
+        sync = sync || (item.sync && item.widget != nullptr && item.widget == component);
+    return CardLaneStop{spot->lane, spot->column, spot->row, spot->gridX, spot->gridY, sync};
 }
 
 bool cardBodyIsStaleFor(const CardBody& body, const juce::AudioProcessorGraph::Node& node) {

@@ -15,7 +15,7 @@ Card widths are standardised into three named buckets, defined in `LayoutUtil.h`
 |---|---|---|---|
 | `Narrow` | `kNarrowWidth` | 40 px | AttenuverterModule |
 | `Single` | `kSingleWidth` | 280 px | Oscillator, Filter, VCA, ADSR, LFO, FX modules, VoiceMixer, PolyMidi, all others |
-| `Double` | `kDoubleWidth` | 560 px | Sequencer, PolySequencer, MidiKeyboard |
+| `Double` | `kDoubleWidth` | 560 px | Sequencer, PolySequencer (wider when a lane grid needs more, like the Wavetable), MidiKeyboard |
 
 `kDoubleWidth == 2 * kSingleWidth`, so a Double module occupies exactly two standard column slots.
 Attenuverter modules are excluded from the visible card grid entirely — they draw no
@@ -56,8 +56,10 @@ copies of the geometry disagreed, and body content was drawn on top of the lowes
 | `kKnobColumns` | 3 | knobs per row |
 | `kContentMargin` | 12 | left/right gutter for body content |
 | `kNarrowContentWidth` | 200 | combos / toggles / the Sampler load row, centred |
-| `kLabelHeight` | 18 | label above a knob or combo |
-| `kCaptionGap` | 6 | between a caption's box (`kCaptionBoxHeight`, 12) and the knob or combo it names; the caption slot stays `kLabelHeight` |
+| `kLabelHeight` | 21 | label above a knob or combo: `kCaptionBoxHeight` plus `kCaptionGap` |
+| `kCaptionBoxHeight` | 15 | a caption's box: as tall as its font (ascent plus descent), so a descender (the g in Ceiling) is never cut; the one measure every run and the Out lane's small knobs use, guarded by `CaptionHeightFit.EveryCaptionOnEveryCardIsTallEnoughForItsFont` |
+| `kCaptionGap` | 6 | between a caption's box and the knob or combo it names |
+| `kMoreRowGap` | 8 | between the body (controls, footer rows, panels) and the More button, on every card in every mode; guarded by `CardBodyOverlap.EveryCardWithAMoreRowKeepsTheGapAboveTheButtonInEveryState` |
 | `kRowHeight` | 24 | combo box, toggle, button |
 | `kKnobHeight` | 58 | rotary plus its text box |
 | `kKnobLargeHeight` | 80 | a large knob: 60 px dial plus its text box |
@@ -68,8 +70,10 @@ copies of the geometry disagreed, and body content was drawn on top of the lowes
 | `kSectionHeaderHeight` | 18 | a titled section's header row |
 | `kTabStripGap` | 8 | above a tab strip, and between it and its selected tab's controls |
 | `kPortLabelClearance` | 15 | gap below the lowest jack before body content starts |
+| `kJackInset` (`UI/Graph/JackInset.h`) | 10 | a jack dot's centre, in from the card edge it sits on: the left edge for an input, the right edge for an output, one number for both. `getPortCenter`, `getMidiPortCenter`, the hosted-outputs strip, the macro card's add-port hint and the drag ghost's `estimatePortCenter` all read it (`jackCentreX`), so the sides cannot drift. Guarded by `JackInsetSweep.*`: every module type's jacks are the same distance from each edge in coordinates, and in every theme and Depth level the card paints the same ink in the columns between its edge and the jack dots on the left and the right (the Rich rim light once drew a second line inside the left edge only, so the left jacks read closer) |
+| `kJackLabelWidth` (`UI/Graph/JackInset.h`) | 85 | the box a jack's name is drawn in, beside its dot. Wide enough for the longest port name, short of a second input column's dot. Guarded by `JackInsetSweep.EveryJackLabelFitsItsBoxAndStaysClearOfTheOtherSideInEveryTheme`: every module's jack names fit whole (hidden-knob jacks included) and never reach the other side's |
 | `kPanelGap` | 6 | above the first block under the body controls (response or scope panel, the morph card's Edit shapes button) on a footer card; one helper in `layoutChromeRows`, guarded by `CardBodyOverlap.NoCardPartsOverlapAndBlocksUnderTheControlsKeepTheGap` |
-| `kBlockGap` | 8 | between a knob or fader row and the row under it (the next knob row, or a combo, toggle or other row after the grid), between consecutive untitled sections and groups, after a toggle run and between stacked combos, so a caption never touches the value boxes above it and Edit Layout's caption outlines (4 px of room round the letters) never touch the row above; `layoutGridRun`, `layoutMixedGridRun` and `layoutCells`, guarded by `CardBodyOverlap.TheOscillatorIsClearInEveryParameterDrivenState` (FRO1955) |
+| `kBlockGap` | 13 | between a knob or fader row and the row under it (the next knob row, or a combo, toggle or other row after the grid), between consecutive untitled sections and groups, after a toggle run and between stacked combos, so a caption never touches the value boxes above it and Edit Layout's outlines (7 px of room round the letters and the widget's ink) never touch the row above: two neighbouring controls' contents are at least 15 px apart (2 x 7 + 1); `layoutGridRun`, `layoutMixedGridRun` and `layoutCells`, guarded by `CardBodyOverlap.TheOscillatorIsClearInEveryParameterDrivenState` (FRO1955) |
 
 **Whole-surface sweep.** `CardBodyOverlap` guards the cards; `Tests/UI/Layout/LayoutGapSweepTests.cpp` applies the same
 checks (on macOS and Windows; fonts and widgets differ, so a known gap of one platform carries a `GapPlatform` tag from `SweepPlatform.h`) to every open focus region of a real main window (each main view, a piano roll and a drum machine open) and every
@@ -95,6 +99,13 @@ row fit inside the 280 px card.
 
 The header-to-first-port gap is 9 px (base header offset constant 38 in both `getContentTopY()` and
 `getPortCenter()`), giving the MIDI In/Out row breathing room under the header hairline.
+
+The MIDI row (y 33 to 43) is reserved, in `getContentTopY()` and in `CardBodyMeasure.cpp`'s `contentTopY` alike
+(measure == apply), for a card that takes **or** makes MIDI: a card that only makes MIDI (Sequencer, Poly Sequencer,
+MIDI Keyboard, External MIDI, Track In) gets the row too, so its body never starts under the "Midi Out" label. A card
+that does both reserves one row, not two. The "Midi Out" label (`midiOutLabelBounds`) ends 10 px left of the dot's
+centre, the same as an audio output's label. Guard: `CardBodyOverlap.EveryCardThatMakesMidiKeepsItsBodyOutOfTheMidiOutRow`.
+A card's body moving down 30 px is a layout change on opening a project, applied at once (no glide).
 
 Measured heights. `GraphEditor::estimateModuleSize()` gives the library drag ghost and drop
 placement a card's size before the card exists. A card drawn from layout data is **measured** from
@@ -162,12 +173,14 @@ row at the very bottom of the card, under the Scope row (or the footer row). The
 so a card whose layout hides nothing shows none; it comes from the module type's default layout or a stored
 layout (the node's `cardLayout` override, [module-card-layout.md](module-card-layout.md#where-a-layout-comes-from)).
 
-- **Folded** (the default, also after a load): one full-width button, "More controls (N)", a Tab stop
+- **Folded** (the default, also after a load): one full-width button, `kMoreRowGap` under the body, "More controls (N)", a Tab stop
   after the body's controls with the accent focus ring; a click, Return or Space toggles it. The
   hidden parameters' widgets exist and stay bound (value, attachment, MIDI Learn, automation), but are
   out of view, so a hidden knob's CV jack draws in the port gutter again.
 - **Unfolded**: the hidden controls lay out under the button in the body's runs (combos, toggles, a
-  3-column knob grid), and a knob-bound jack leaves the gutter as usual.
+  3-column knob grid) starting one block gap (`cardbody::kBlockGap`) below it, and a knob-bound jack leaves the gutter as usual.
+  The button's focus ring is the look and feel's one ring; the button paints no second one
+  (`FocusRingConsistency.AFocusedMoreButtonPaintsOneFocusRing`).
 - **Height.** Folding and unfolding change the card's height: the card re-measures and calls
   `GraphEditor::handleModuleResized`, the same make-room path every growing card takes. A value drag
   never changes a card's height (`CardBodyLayout.CardHeightNeverChangesWhileAKnobIsDragged`). A row a cable opens
@@ -191,6 +204,16 @@ layout (the node's `cardLayout` override, [module-card-layout.md](module-card-la
   is working. Only that area is tinted, never the whole card, and it fades with the row (`CardBody::paintMoreHighlight`,
   drawn by the card's paint under its controls; instant under Reduce Motion or Animations Off like the row itself).
 
+## A saved layout never hides a redesign
+
+A stored type default or an instance override is used only
+while its `basedOn` (`"<ModuleType>@<revision>"`) names the code default's current `defaultRevision` or a
+newer one; an older, missing or malformed one is skipped (left on disk) and the next source answers, for
+both sources in one check in `resolveModuleCardLayout`. A type with no code default has nothing to be
+older than. The card editors stamp what they save with the current revision (`withBasedOnCurrentDefault`).
+`CardBody::isStaleFor` watches the node property and the store's write counter, not `basedOn`. Guards:
+`ModuleCardLayoutResolverTest.*Revision*`, `CardLayoutResolution.EveryBuiltInType*`.
+
 ## The footer row
 
 A layout's section with the reserved id `footer` (`CardSection::kFooterId`) is drawn as one compact
@@ -203,8 +226,9 @@ layout adds it.
   widget. A fader, combo, switch or stepper carries its caption inline on its left, in the pill's
   12 px text; the pills keep their width and the rest share what is left. Items that do not fit wrap
   onto another row, 28 px tall each.
-- **Chrome toggles join it.** On a card whose layout has a footer, Show Envelope Graph (the ADSR),
-  Show Response, Show Spectrum (while the response view is open) and Show Scope are pills at the end
+- **Chrome toggles join it.** On a lane card with a mode row they are pills at that row's right end instead
+  ([lane presentation](module-card-layout.md#lane-presentation)). On a card whose layout has a footer, Show Envelope Graph (the ADSR)
+  and the Filter's morph pills are pills at the end
   of the row instead of full-width
   rows; the panels they open sit above the row. **Poly** is card chrome too: a footer card puts the
   `poly` toggle in the footer unless the layout places it elsewhere or hides it, so a default layout
@@ -216,7 +240,7 @@ layout adds it.
   Learn, Tab stop, title, tooltip), drawn differently; a footer fader is a `CardFader` with every knob
   gesture, so a cable lands on it and a knob-bound jack stays off the gutter.
 - **The pill.** `synth::ui::setTogglePillStyle` (`CardWidgets/CardTogglePill.h`) marks a
-  `juce::ToggleButton`, and `AppLookAndFeel::paintTogglePill` draws it: a 20 px rounded pill, filled
+  `juce::ToggleButton`, and `AppLookAndFeel::paintTogglePill` draws it: a 24 px rounded pill (the label with its tails, the ring and the lit body that steps in from it all fit; the lane Sync button is the same pill), filled
   with the tick colour and the text in the background colour when on, an outlined surface when off,
   the accent focus ring round the pill. Width is the text plus 10 px each side
   (`AppLookAndFeel::togglePillWidth`, which the size estimate uses too). Pill and footer-caption
@@ -289,7 +313,7 @@ draws the automatic layout above. The plan honours the widget only where it suit
 otherwise falls back to the automatic kind (`cardBodyKindFor` in `CardBodyPlan.cpp`). Each kind lays
 out as its own run, by the same measure-and-apply walk:
 
-| Widget | Widget class (`Source/UI/Graph/CardWidgets/`) | For | Run | Height under its 18 px caption |
+| Widget | Widget class (`Source/UI/Graph/CardWidgets/`) | For | Run | Height under its 21 px caption |
 |---|---|---|---|---|
 | `knobLarge` | `CardKnobSlider` | a float or int | a grid, one per cell | 80 |
 | `faderV` | `CardFader` (vertical) | a float or int | a grid, one per cell, 40 px wide | 96 |
@@ -326,13 +350,18 @@ out as its own run, by the same measure-and-apply walk:
   S | T | D picker (Straight, Triplet, Dotted) sits under it, inside the fader's own cell (the value box keeps the
   top of the space under the travel, the picker its bottom 18 px, so the cell is the size of any vertical fader and a
   Sync flip never changes the card's height). Both write the one division parameter: the picker keeps the length, the
-  fader keeps the feel, a key step stops at the ends of the feel. Nothing is saved but that parameter. A horizontal
+  fader keeps the feel, a key step stops at the ends of the feel. The picker is its own Tab stop, right after its fader, named after its stage to a screen reader ("Attack feel"). Nothing is saved but that parameter. A horizontal
   fader on a division has no picker and steps over all 24 values.
-- **Segmented switch.** Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
+- **Segmented switch.** (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
   bool parameter draws as two segments, its off and on texts (the ADSR's Sync reads "Free" and
   "Sync"); the switch
   is the one Tab stop and the segments take no clicks themselves (the switch hit-tests them), so a
   right click reaches the card as the switch's.
+  A segment's label has 12 px of padding each side only while the widest label of the strip still fits; in a tighter
+  strip (the note-division picker's 13 px segments) the padding takes what is left, down to none, so every word is
+  drawn (`CardSegmentedSwitch::fitLabelPadding`). A tab strip's room for a parked cable's dot is never given up. In such a
+  tight strip the outer words keep 4 px from the ends and the focus ring lies over the border, so it never crosses a
+  word.
 - **Stepper.** `CardStepper` is the one number field (the sequencer's Steps, the MIDI Keyboard octave, the Drum Kit
   Pads counts, the drum machine's Swing). It is ONE component and ONE Tab stop with a focus ring, drawn as a bar with
   a range fill (when the owner gives a range), `<` and `>` arrows at the ends and the value centred, vertically,
@@ -341,7 +370,9 @@ out as its own run, by the same measure-and-apply walk:
   an arrow steps; holding it pauses 0.4 s, then repeats from 6 to 30 steps a second, and stops on release or focus
   loss; dragging the number steps every `CardControlGestures::stepperDragPixelsPerStep` (about 3 px, fewer for a long
   range), Shift at a tenth of the rate, never jumping when Shift toggles mid-drag; a double-click (or Enter, or a
-  digit) opens a text box over the number (Enter commits, Escape cancels; a typable field only); Cmd-click resets to
+  digit) opens a text box over the number (Enter commits, Escape cancels; a typable field only; the box draws no ring
+  or pill of its own, so the field's own focus ring is the only ring, and its digits and selection use the theme's text
+  colour in every theme); Cmd-click resets to
   the default. A step blocked at a limit turns the number amber. The owner applies each step (`onStep`) and groups the
   steps of one gesture between `onGestureBegin` and `onGestureEnd`, so a click, a hold, a drag, a reset or a typed
   value is one undo step and an unmoved press creates none (`bindStepperToParameter`, `CardStepperBinding.h`, does
@@ -373,7 +404,7 @@ rebuilds and makes room inside one undo record, and undo and redo rebuild the sa
 
 Widths are static; a few modules' **heights** are not (the More row above also folds a card's height). The LFO (FRO114) stays `Single` width even with
 its Custom-waveform section open — the section adds `6` px (the gap under the body controls, `kPanelGap`, shared with the response and scope panels through `cardbody::gapUnderBodyControls`) `+ 24 + 8` px (the Grid/Shapes/Tools toolbar
-row and `cardbody::kBlockGap`, the one gap under a button row and between neighbouring blocks) `+ 150` px (the curve editor, `kLfoWaveGraphHeight`) `+ 8` px (`kBlockGap` again, bottom breathing room), a total
+row and `cardbody::kBlockGap`, the one gap under a button row and between neighbouring blocks) `+ 150` px (the curve editor, `kLfoWaveGraphHeight`) `+ 13` px (`kBlockGap` again, bottom breathing room), a total
 of 192 px, inserted right after the envelope graph section in `layoutDefaultContent` — and ONLY
 while `shape == Custom` (`LFOModule::kCustomShapeIndex`); every other shape measures exactly the
 369 px in the table above, unchanged. See `ModuleComponentLfoCard.cpp`'s
@@ -400,7 +431,7 @@ Undo/redo, Auto Arrange, a project load and deleting the card drop the records. 
 | Dual I/O toggle (and the stereo-pair sweep) | `applyDualIOLayoutChange` |
 | Audio Input device channel count, Hosted Plugin port re-measure | `refreshPortLayout` |
 | LFO shape set to Custom (Draw section) | `ModuleComponentLfoCard.cpp` |
-| Show Scope / Show Response toggles (the panels fade and the card's height follows, `ModuleComponentCardView.cpp`) | `setScopeShown` / `setResponseShown` |
+| Show Scope chip (in the header), and the Filter's Show Response icon (the panels fade and the card's height follows, `ModuleComponentCardView.cpp`) | `setScopeShown` / `setResponseShown` |
 | A layout section shown or hidden by its condition (`visibleWhen`) | `CardBody::refreshConditions` |
 | ADSR Show Envelope Graph (opens or closes the card body's `envelope` view) | the toggle's `onClick`, `CardBody::setViewOpen` |
 
@@ -442,15 +473,18 @@ with..." rows show the live binding. Plain Cmd+R is Repeat and Ctrl+R is Record,
 
 ## Header buttons
 
-The header area holds `DrawableButton` instances, not `TextButton`s, positioned in `resized()`
-(`ModuleComponentPaint.cpp`):
+The header area holds `DrawableButton` instances, not `TextButton`s, and the Show Scope chip, positioned by
+`packHeaderButtons()` (`ModuleComponentPaint.cpp`, called from `resized()`): one helper packs them from the right edge in
+24 px steps (delete, bypass, mute, scope chip, Dual I/O); a button the card lacks takes no slot, and a hidden Dual I/O keeps
+its slot.
 
 | Button | Bounds | Action |
 |---|---|---|
 | `deleteButton` | `(w-26, 2, 22, 20)` | Calls `owner.requestDeleteModule(nodeId)` — tooltip "Delete module" |
 | `bypassButton` | `(w-50, 2, 22, 20)` | Toggles bypass state — tooltip "Bypass" |
 | `muteButton` | `(w-74, 2, 22, 20)` | Toggles mute state — tooltip "Mute" |
-| `dualIOButton` | `(w-98, 2, 22, 20)` | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
+| `scopeToggle` | `(w-98, 2)`, or `(w-74, 2)` with no mute; an 18 px `CardIconToggle` centred in its 22x20 slot | Every card with a scope (not the Parametric EQ, External MIDI or the macro ports): Show Scope, a chip with the scope glyph that lights while the panel under the controls is open and fades between unlit and lit. A Tab stop with the shared focus ring, named Show Scope, tooltip "Show this module's output as a waveform under its controls". |
+| `dualIOButton` | `(w-122, 2, 22, 20)` with the scope chip and mute, one slot left of whatever precedes it otherwise | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
 
 `requestDeleteModule(NodeID)` is the canonical delete entry point; `deleteButton.onClick` delegates
 to it.
@@ -740,16 +774,13 @@ reads `getPortCenter`, so this is the only place that changes. One consequence:
 more than one column an odd jack count leaves the second column a row short, so the last jack is not
 the lowest.
 
-**Tabs are layout data.** The controls are the card body's, placed by the Wavetable's code default
-(`DefaultCardLayoutsSources.cpp`): an untitled section with Warp, Position and Warp Amt pinned above
-the strip (they are what you actually perform with; the Warp combo sits on its own row above the two
-knobs, because a run holds one widget kind), then five `tab` sections -- Tune (Octave, Coarse, Fine,
-Level, Pan), Unison (Stack; Unison, Detune, Width, Blend), Phase (Sync In; Phase, Rand Phase, Spread),
-Sub (Sub Oct, Sub Wave; Sub) and File (Import, Interp) -- drawn as one tab strip, then a footer with
-the Poly and Show Scope pills. Each tab stacks its combos above its knobs, and its section's columns
-size the knob cells to its count. The strip, its keys, its accessibility and the rule that a tab switch
-never moves anything are the card body's ([tab strips](#tab-strips)); Edit Layout lists each tab as a
-group and can hide, move and rename within it. **Table** is not a body control: it sits in the chrome
+**The controls are a lane grid.** The card body's controls are placed by the Wavetable's code default
+(`DefaultCardLayoutsSources.cpp`, [lane presentation](module-card-layout.md#lane-presentation)): a mode row (the Warp
+choice on the left; Sync In, Sub Oct and Sub Wave as inline choices, then the Poly pill), the lanes
+Position (Position), Pitch (Octave, Coarse, Fine), Shape (Warp Amt, Phase, Rand Phase) and Voice (Unison, Detune, Width,
+Blend, Spread, Sub) and the Out lane (Pan, Level). Stack and the File settings (Import, Interp) wait in the More row.
+The card is at least double width and widens when the lanes need more. Edit Layout can hide and move within it.
+**Table** is not a body control: it sits in the chrome
 beside the display it selects (`ModuleComponent::createWavetableTableSelector`; the body's plan skips
 the parameter).
 

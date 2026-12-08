@@ -7,6 +7,10 @@
 #include <memory>
 
 namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
+
+namespace synth::ui {
 std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, this header is wide
 }
 
@@ -135,6 +139,8 @@ public:
     }
 
     void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
         const float newLevel = source.getMeterLevel();
         const float newThreshold = source.getEffectiveThreshold();
         const bool newHigh = source.isOverThreshold();

@@ -6,8 +6,13 @@
 // clipboard, mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
+#include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "PianoRollInternal.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include <algorithm>
@@ -42,6 +47,7 @@ void PianoRollComponent::paint(juce::Graphics& g) {
 
     if (dragMode_ == DragMode::Marquee)
         paintMarquee(g);
+    limitHint_->paint(g);
 }
 
 PianoRollComponent::LineRange PianoRollComponent::visibleLineRange(double spacingBeats) const noexcept {
@@ -122,15 +128,23 @@ void PianoRollComponent::paintGrid(juce::Graphics& g) {
     const long long totalRows = (long long)visiblePitches_.size();
     if (totalRows > 0) {
         const long long firstRow = (long long)nearestVisibleRowIndex(firstVisiblePitch_);
-        for (int i = -1; i <= visibleRows; ++i) {
+        // A scale change fading: every pitch is walked, each at its drawn place and opacity (a row the filter
+        // hides slides into its neighbour while it fades; see ScaleFade). At rest only the rows in view.
+        const bool fading = scaleFade_.active;
+        for (int i = fading ? 0 : -1; i <= (fading ? 127 : visibleRows); ++i) {
             const long long row = firstRow - i;
-            if (row < 0 || row >= totalRows)
+            if (!fading && (row < 0 || row >= totalRows))
                 continue;
-            const int pitch = visiblePitches_[(size_t)row];
-            const int y = yForPitch(pitch);
-            g.setColour(isBlackKeyPitchClass(((pitch % 12) + 12) % 12) ? blackRow : whiteRow);
+            const int pitch = fading ? i : visiblePitches_[(size_t)row];
+            const auto shown = shownRowFor(pitch);
+            const int y =
+                fading ? canvasTop() + (int)std::llround((double)shown.rel * pixelsPerSemitone_) : yForPitch(pitch);
+            if (fading && (shown.alpha <= 0.0f || y + rowHeight < canvasTop() || y > height))
+                continue;
+            g.setColour((isBlackKeyPitchClass(((pitch % 12) + 12) % 12) ? blackRow : whiteRow)
+                            .withMultipliedAlpha(shown.alpha));
             g.fillRect(0, y, width, rowHeight);
-            g.setColour(rowSep.withAlpha(0.35f));
+            g.setColour(rowSep.withAlpha(0.35f * shown.alpha));
             g.drawHorizontalLine(y, 0.0f, (float)width);
         }
     }
@@ -166,7 +180,9 @@ void PianoRollComponent::paintGrid(juce::Graphics& g) {
 void PianoRollComponent::paintNote(juce::Graphics& g, const synth::MidiNote& note) {
     const auto* clip = doc_->getClip(clipId_); // guaranteed non-null by paintGrid's caller
     const auto geom = effectiveGeometryFor(note);
-    const auto rect = computeNoteRect(clip->startBeat + geom.startBeat, geom.lengthBeats, geom.pitch);
+    auto rect = computeNoteRect(clip->startBeat + geom.startBeat, geom.lengthBeats, geom.pitch);
+    if (scaleFade_.active) // a scale change moving the rows: the note rides its row
+        rect.setY(canvasTop() + (int)std::llround((double)shownRowFor(geom.pitch).rel * pixelsPerSemitone_));
     if (rect.getRight() < 0 || rect.getX() > getWidth())
         return; // cheap offscreen cull, same reasoning as TimelineClipLaneArea::paintClip
 
@@ -223,15 +239,8 @@ void PianoRollComponent::paintPlayhead(juce::Graphics& g) {
     if (!hasPlayheadX_)
         return; // nothing has told us where the transport is yet
 
-    const auto grid = gridRegion();
-    const int x = getPlayheadLineX();
-    if (grid.isEmpty() || x < grid.getX() || x > grid.getRight())
-        return;
-
-    const auto accent = synth::theme::themeOf(*this).colors.accent;
-
-    g.setColour(accent);
-    g.fillRect((float)x - kPlayheadLineWidth * 0.5f, (float)grid.getY(), kPlayheadLineWidth, (float)grid.getHeight());
+    clipLoop_->paintPlayhead(g, gridRegion(), kPlayheadLineWidth, synth::theme::themeOf(*this).colors.accent,
+                             getPlayheadLineX(), [this](double beat) { return beatToX(beat); });
 }
 
 void PianoRollComponent::paintKeysColumn(juce::Graphics& g) {
@@ -272,13 +281,22 @@ void PianoRollComponent::paintKeysColumn(juce::Graphics& g) {
     }
     const long long firstRow = (long long)nearestVisibleRowIndex(firstVisiblePitch_);
 
-    for (int i = -1; i <= visibleRows; ++i) {
+    const bool fading = scaleFade_.active; // as in paintGrid: every pitch at its drawn place and opacity
+    for (int i = fading ? 0 : -1; i <= (fading ? 127 : visibleRows); ++i) {
         const long long row = firstRow - i;
-        if (row < 0 || row >= totalRows)
+        if (!fading && (row < 0 || row >= totalRows))
             continue;
-        const int pitch = visiblePitches_[(size_t)row];
+        const int pitch = fading ? i : visiblePitches_[(size_t)row];
         const int pitchClass = ((pitch % 12) + 12) % 12;
-        const int y = yForPitch(pitch);
+        const auto shown = shownRowFor(pitch);
+        const int y =
+            fading ? canvasTop() + (int)std::llround((double)shown.rel * pixelsPerSemitone_) : yForPitch(pitch);
+        if (fading &&
+            (shown.alpha <= 0.0f || y + rowHeight < keysColumnBounds_.getY() || y > keysColumnBounds_.getBottom()))
+            continue;
+        const bool layer = shown.alpha < 0.999f; // the row's opacity, applied to everything it draws
+        if (layer)
+            g.beginTransparencyLayer(shown.alpha);
         const juce::Rectangle<int> rowRect(keysColumnBounds_.getX(), y, keysColumnBounds_.getWidth(), rowHeight);
         const bool isBlack = isBlackKeyPitchClass(pitchClass);
         // A key held down by the pointer (see beginKeysColumnPress) paints in the lit token instead of
@@ -321,6 +339,8 @@ void PianoRollComponent::paintKeysColumn(juce::Graphics& g) {
             g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), labelFontPx, juce::Font::plain));
             g.drawText(label, labelRect, juce::Justification::centredRight, false);
         }
+        if (layer)
+            g.endTransparencyLayer();
     }
 
     g.setColour(sep);
@@ -364,28 +384,14 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
         return paintChip(g, bounds.toFloat(), theme, state);
     };
 
-    // Back button: chip background first, then the arrow triangle + "Clips" text on top (never a
-    // Unicode glyph through a themed font — the same "draw it, don't asset it" rule
-    // TimelineTransportBar's GlyphButton follows for its own one-off shapes). No active state: it
-    // is an action, not a toggle.
-    const auto backFill =
-        paintHeaderChip(backButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Back);
-    const auto backTextCol = backFill.contrasting(0.9f);
-    auto arrowArea = backButtonBounds_.withWidth(9).reduced(0, 4);
-    juce::Path arrow;
-    arrow.addTriangle((float)arrowArea.getRight(), (float)arrowArea.getY(), (float)arrowArea.getRight(),
-                      (float)arrowArea.getBottom(), (float)arrowArea.getX(), (float)arrowArea.getCentreY());
-    g.setColour(backTextCol);
-    g.fillPath(arrow);
-    g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), buttonFontPx, juce::Font::plain));
-    g.drawText("Clips", backButtonBounds_.withTrimmedLeft(12), juce::Justification::centredLeft, false);
-
-    if (drumKitTrack_) {
-        const auto drumFill =
-            paintHeaderChip(drumMachineChipBounds_, false, hoveredHeaderButton_ == HeaderButtonId::DrumMachine);
-        g.setColour(drumFill.contrasting(0.9f));
-        g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), buttonFontPx, juce::Font::plain));
-        g.drawText("Drum machine", drumMachineChipBounds_, juce::Justification::centred, false);
+    // The shared left end of both clip editors: the Clips chip, then the clip's name (up to the view switch or, off a
+    // Drum Kit track, the first chip).
+    paintClipsBackChip(g, theme, backButtonBounds_, hoveredHeaderButton_ == HeaderButtonId::Back);
+    if (const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr) {
+        const int left = backButtonBounds_.getRight() + 7;
+        const bool switchShown = drumKitTrack_ && viewSwitch_->getWidth() > 0;
+        const int right = (switchShown ? viewSwitch_->getX() : quantiseButtonBounds_.getX()) - 4;
+        paintClipEditorName(g, theme, {left, 0, right - left, kToolbarHeight}, clip->name);
     }
 
     // QUANTISE (note starts -> grid): an ACTION, never lit, but dimmed when it would do nothing (no
@@ -655,8 +661,6 @@ juce::Rectangle<int> PianoRollComponent::headerButtonBoundsFor(HeaderButtonId wh
         return velocityChipBounds_;
     case HeaderButtonId::Humanize:
         return humanizeChipBounds_;
-    case HeaderButtonId::DrumMachine:
-        return drumMachineChipBounds_;
     case HeaderButtonId::None:
         break;
     }
@@ -678,6 +682,7 @@ void PianoRollComponent::updateHeaderButtonHover(juce::Point<int> pos) {
 }
 
 void PianoRollComponent::setPlayheadBeat(double absoluteBeat) {
+    clipLoop_->follow(absoluteBeat);
     if (!std::isfinite(absoluteBeat))
         return;
     playheadBeat_ = absoluteBeat;
@@ -751,11 +756,34 @@ void PianoRollComponent::resized() {
     auto bounds = getLocalBounds();
     auto header = bounds.removeFromTop(kToolbarHeight);
     bounds.removeFromTop(rulerBandHeight_);
-    backButtonBounds_ = header.removeFromLeft(60).reduced(3, 2);
+    backButtonBounds_ = clipsBackChipBounds(kToolbarHeight);
+    header.removeFromLeft(kClipsBackSlotWidth + 4);
+    // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
+    // Clips, before any control is clipped.
+    constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 4 + 50 + 2 + 24; // the carve below
+    constexpr int kHearNotesWidth = 24;
+    constexpr int kPlayClipWidth = 72; // the drum toolbar's Play clip slot
+    const int fullRest =
+        kPlayClipWidth + 4 + kHearNotesWidth + 4 + 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
+    // A narrow header keeps every control: Play clip shrinks to its icon and "Set" gives up its caption.
+    const int switchWidth = drumKitTrack_ && !viewSwitchSlot_.isEmpty() ? viewSwitchSlot_.getWidth() + 4 : 0;
+    const bool compact = header.getWidth() - switchWidth < fullRest;
+    const int playWidth = compact ? kHearNotesWidth : kPlayClipWidth;
+    const int rest = fullRest - (kPlayClipWidth - playWidth) - (compact ? velocityCaptionSlot(*this) : 0);
+    juce::Rectangle<int> viewSwitchBounds;
+    if (drumKitTrack_ && !viewSwitchSlot_.isEmpty()) {
+        const int x = std::min(viewSwitchSlot_.getX(), header.getRight() - viewSwitchSlot_.getWidth() - rest);
+        viewSwitchBounds = viewSwitchSlot_.withX(std::max(header.getX(), x));
+        header.removeFromLeft(viewSwitchBounds.getRight() + 4 - header.getX());
+    } else {
+        // No switch for the name to sit before: it takes a fixed slot, which a narrow header gives up.
+        header.removeFromLeft(juce::jlimit(0, 124, header.getWidth() - rest));
+    }
+    viewSwitch_->setBounds(viewSwitchBounds);
+    clipLoop_->button().setBounds(header.removeFromLeft(playWidth).reduced(0, 2));
     header.removeFromLeft(4);
-    drumMachineChipBounds_ = drumKitTrack_ ? header.removeFromLeft(96).reduced(3, 2) : juce::Rectangle<int>();
-    if (drumKitTrack_)
-        header.removeFromLeft(4);
+    hearNotes_->button().setBounds(header.removeFromLeft(kHearNotesWidth).reduced(2, 2));
+    header.removeFromLeft(4);
     // Six chips. The GAPS carry meaning: 4 px separates groups, 2 px separates members of one
     // group, so "the three quantise verbs" (position, length, pitch — the order the feature was
     // designed in) read as one cluster and "scale + its row filter" as another. Every glyph chip is
@@ -771,7 +799,7 @@ void PianoRollComponent::resized() {
     scaleFilterButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
     // The Velocity + Humanize chips (next along), the value box (the header's right end) and the
     // velocity strip (the canvas's bottom band) — see PianoRollVelocity.cpp.
-    layoutVelocityControls(header, bounds);
+    layoutVelocityControls(header, bounds, !compact);
 
     // The panel sits WEST of the keys column, below the toolbar and ruler rows (its own controls, not
     // the toolbar's chips, are how the user works it) — carved BEFORE the keys column, at its

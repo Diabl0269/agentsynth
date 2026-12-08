@@ -65,7 +65,7 @@ same idea, which is built, is [plugin-card-layout.md](../control/plugin-card-lay
 | The right-click quick path (the explicit layout, the edits, the undoable write and rebuild, the menu items) | `CardLayoutQuickEdit.*`; the stale-card rebuild in `GraphEditorCanvas.cpp` (`CardBody::isStaleFor`) |
 | The app's store, bound to the GraphEditor's cards; a default written or cleared rebuilds that type's cards | `ModuleCardLayoutBinding.*` (owned by `MainComponent`) |
 | The layout list: the panel, its rows, its working model, and the two sources (built-in module, hosted plugin). Only a hosted plugin's "Edit Layout..." opens it now | `Source/UI/Graph/CardLayoutEditor/`; `ModuleComponentHostedPluginCard.cpp` opens it |
-| The on-card editor ("Edit Layout...", the editor of every built-in card): the overlay, one outline per control (a grip on the movable ones), the edit bar (Preset, Apply to, Cancel, Done), the drag, drop and nudge, and its owner on the GraphEditor | `Source/UI/Graph/CardLayoutEditor/OnCard/` (`CardLayoutOnCardEditor*.cpp`, `CardLayoutOutline.*`, `CardLayoutEditBar.*`, `OnCardEditorOwner.*`) |
+| The on-card editor ("Edit Layout...", the editor of every built-in card): the overlay, one outline per control (a grip on the movable ones), the edit bar (Preset, Apply to, Cancel, Done), the drag, drop and free placement, and its owner on the GraphEditor | `Source/UI/Graph/CardLayoutEditor/OnCard/` (`CardLayoutOnCardEditor*.cpp`, `CardLayoutOutline.*`, `CardLayoutEditBar.*`, `OnCardEditorOwner.*`) |
 | The ADSR "Controls" switch: the pure Shared/Separate conversion of the stages group, and the strip switch that writes it | `CardBody/DefaultLayouts/AdsrTimeTempo.*`; `OnCard/CardLayoutOnCardEditorTimeTempo.cpp` |
 | The swap of controls in place when a condition flips (Sync), and the alternative group that keeps the card's size | `CardBody/CardBodySwapMotion.*`; `CardBody/CardBodyLayout.cpp` (`layoutAltGroup`); `CardBody/CardBodyPlan.cpp` (`groupAlternatives`) |
 | Apply to and Preset: the two menus, the scope every write follows, Save as (the shared name prompt), Reset | `OnCard/CardLayoutOnCardEditorScope.cpp`; `CardLayoutEditor/PresetNamePrompt.*`; the writes are `BuiltInCardLayoutSource` |
@@ -122,6 +122,7 @@ Section
   columns  : 1..6               // grid columns; a Double card doubles them
   presentation : grid | tab | row | lane  // consecutive "tab" sections render as one tab strip; consecutive "row" sections sit side by side; consecutive "lane" sections are one lane grid
   visibleWhen  : Condition | null
+  smallKnobs   : bool           // a lane only: its knobs are small and stack in the whole band from the top (JSON key only when true; see [lane options](lane-options.md))
   items    : Item[]
 Item = ParamItem | ViewItem
 ParamItem
@@ -131,8 +132,9 @@ ParamItem
   label    : string | null
   span     : 1..6               // grid cells taken
   when     : Condition | null   // dim or swap, never resize (see below)
-  x, y     : 0..4000 | null     // free position of the item's cell, both or neither (see Rendering)
+  x, y     : 0..4000 | null     // free position of the item's cell, both or neither (see Rendering); `nudge`: [dx, dy] | null, lane items only, a pixel offset off the lane slot, whole numbers within 2000 per axis (JSON `"nudge": [dx, dy]`); the card cuts it so the cell stays on it
   min, max : number | null      // narrows a knob or fader, in the parameter's own units; both or neither, min < max
+  underColumns : bool           // a lane item only: its cell sits under the lane's columns, centred on them (JSON key only when true; see [lane options](lane-options.md))
 ViewItem
   view     : scope | response | spectrum | envelope | lfoShape | lfoCurve | waveform
            | wavetable | eqCurve | threshold | gainReduction | stepGrid
@@ -194,6 +196,8 @@ First hit wins, per node:
    layout per type, with a `defaultRevision` bumped whenever it changes.
 4. **Automatic layout**: for a type with no code default, one grid section reproducing today's order
    (combos, toggles, knobs, in declaration order), so nothing regresses before a type is designed.
+
+A layout saved on an older design is skipped: [a saved layout never hides a redesign](module-card.md#a-saved-layout-never-hides-a-redesign).
 
 **Why a node property and not extra state.** A built-in module's extra state is the module's own
 (`ModuleBase::getExtraState()`, overridden per type), and `applyExtraStateIfChanged` compares the
@@ -269,8 +273,8 @@ envelope, LFO curve and threshold components plug in unchanged.
 - **Footer row (built).** A section with the reserved id `footer` is laid out last, under the card's
   chrome panels and above More, as one compact row (wrapping when full): toggles as the small pill,
   anything continuous as `faderH`, the rest as their own widget with an inline caption. On such a card
-  the chrome toggles (Show Response, Show Spectrum, Show Scope) join the row as pills, and `poly`
-  joins it unless the layout places or hides it; a card without a footer keeps its chrome rows. On a card with a footer, an open response or scope panel sits `kPanelGap` (6 px) below the controls above it, and the gap fades with the panel.
+  the chrome toggles (Show Envelope Graph) join the row as pills (Show Scope is never one: it is a chip in the card header, [header buttons](module-card.md#header-buttons)); the Filter's Show Response and Show Spectrum are icon toggles on its picture instead ([the Filter picture](filter-picture.md)), and `poly`
+  joins it unless the layout places or hides it; a card without a footer keeps its chrome rows (Show Envelope Graph). On a card with a footer, an open response or scope panel sits `kPanelGap` (6 px) below the controls above it, and the gap fades with the panel.
   Show on card never puts a control into the footer. Details in
   [module-card.md](module-card.md#the-footer-row).
 - **Tab strips (built).** A run of consecutive `presentation: tab` sections (the footer never counts)
@@ -283,9 +287,9 @@ envelope, LFO curve and threshold components plug in unchanged.
   automatable. A knob on a tab, selected or not, never binds its CV jack
   (`ModuleComponent::getModTargetKnobAnchor`, and the size estimate's same rule): the jack stays in the
   gutter, so the jack layout is the same on every tab, while a cable dropped on the knob still lands on
-  its jack. The strip is a `CardSegmentedSwitch` (the joined-button look the Wavetable's own strip
-  had): one Tab stop, Left/Right step through the tabs and stop at the ends, Home/End jump, the accent
-  focus ring, titled "Control tabs" with a tooltip naming its keys, a group of radio buttons named after
+  its jack. The strip is a `CardSegmentedSwitch`, one bordered control (1 px `border`, `pillRadius`, hairline dividers, 13 px labels,
+  a long title cut with an ellipsis and kept clear of a parked cable's dot, the chosen tab the accent mixed 16% into the surface): one Tab stop,
+  Left/Right step through the tabs and stop at the ends, Home/End jump, the accent focus ring inside the border, titled "Control tabs" with a tooltip naming its keys, a group of radio buttons named after
   the tabs to a screen reader. The strip is created after every parameter widget, so the controls' child
   and screen-reader order stay the declaration order. The selected tab is the card's own (a rebuilt card
   opens on its first tab) and is never saved, as the Wavetable's page never was. A tab section's
@@ -297,20 +301,26 @@ envelope, LFO curve and threshold components plug in unchanged.
   (large knob 64, segmented 124, vertical fader, short or long, 40; a sequencer's Key field 184); blocks are 14 px apart with a 1 px rule in the theme's border colour centred in the gap (as tall as the controls, none at the start of a line), cells 4 px, lines 6 px. A toggle in a row
   is a pill; a cell shorter than its line sits at the line's vertical middle. A swapped-out member keeps its cell. Each
   cell is placed by the same run layouts as a freeform cell (`placeFreeCell`), so a widget looks the same in a row as
-  in a grid. The Sequencer and Poly Sequencer defaults are four row sections and the `stepGrid` view
+  in a grid. The Sequencer and Poly Sequencer defaults are the `stepGrid` view on top, a mode row with Run and Follow transport, and the Pitch, Shape and Time lanes (Time: BPM, then Rate over Steps)
   ([sequencer-design.md](../modules/sequencer-design.md#card)).
 - **Views whose height moves.** A view that folds parts of itself in and out while the card is up implements
   `CardAnimatedHeightView` (`CardBodyViews.h`): the live layout asks it for the height of this pass, where the static
   measure (and so the size estimate) asks the factory for the final height. The `stepGrid` view is the one such view.
-- **Parametric EQ card.** Top to bottom: the curve, the band strip (`EQBandStrip`, wrapping rows; its height comes
-  from `heightForWidth`, so measure equals apply and a row appearing resizes the card through `onPreferredHeightChanged`),
-  the selected band's row (Freq / Gain / Q knobs re-bound by `ModuleComponent::EqBandRow`, the on toggle, the solo button (`eqCardSolo`, an `EQSoloButton` on the card's own curve, right of the toggle), the type pill),
-  the Output / Show Spectrum / Open EQ Window row, then the scope. The card holds the same widgets at 4 and 24 bands.
+- **Parametric EQ card.** Top to bottom: the curve, with Show Spectrum and Open EQ Window as small `CardIconToggle`
+  chips in its top right corner (Tab stops with a title and tooltip, like the Filter's picture icons); the band strip
+  (`EQBandStrip`, wrapping rows; its height comes from `heightForWidth`, so measure equals apply and a row appearing
+  resizes the card through `onPreferredHeightChanged`); then two lanes drawn by `ModuleComponent::EqBandRow` with the lane
+  grid's constants and `LaneHairline` rules (`kLaneClear`, `kLaneRuleWidth`, the lane title style): the Main lane,
+  titled after the selected band ("Band 2 · Bell"), holds the on toggle, the solo button (`eqCardSolo`) and the type pill
+  on a row and Freq / Gain / Q as three large knobs spread evenly (re-bound to the selected band); a hairline; and the
+  Out lane with Mix, Pan and Output as small dials stacked bottom up at the right. The lanes are one fixed height, so
+  the card never changes size when the selection changes and grows only by chip rows. Tab goes the icons, the strip, the
+  Main lane column first, then Out (`eqLaneStop` ranks them in `getKeyboardControls`). The EQ has no scope.
 - **Macros card.** A layout card (`DefaultCardLayoutsMacros.cpp`): the Controllers count in a section of its own, then the sixteen knobs in macro order, a grid of four across by default (two rows of four for the standard eight). Edit Layout works on it like any module, and its Preset menu offers four built-in presets before the user's own: **Row** (eight across), **Grid** (four across), **Faders** (vertical faders, eight across) and **XY** (macros 1 and 2 as one XY pad, the others as knobs); picking one is one undo step. The Controllers count (1-16) never touches the layout: a knob above the count is hidden and takes no cell (the code rule `macroCountRules` in `CardBodyPlan.cpp`), and growing the count brings it back in place (the card's height and its output jacks glide and fade with the count, `docs/layout/animation.md`, Macros count); the card's height follows the layout (measure equals apply). The card is double width (`kDoubleWidth`, 560, like the Sequencer), so a body of eight across has room; the body starts under the header, beside a 60 px right-edge gutter (`kMacroJackGutter`, `BodyGeometry::rightGutter`) that holds the output jacks, one per visible macro in macro order, whatever the preset. The height floors at the lowest jack, so a short body never leaves a jack outside the card. Picking a preset glides the controls to their new cells like Undo does (reduced motion: they jump). Each knob's Name, Polarity and response curve are set in its per-control panel, in place of Label (the curve is the shared small curve box, one undo step per gesture, tabbed after Range and before Hide; Enlarge closes the panel and opens the window), and a knob shows its curve as a tiny glyph (`MacroCurveGlyph`) in its bottom corner (docs/modules/modules.md, Macro Control Module).
 - **Bespoke cards.** MIDI Keyboard, Attenuverter, Parametric EQ
   and External MIDI keep their own bodies; their editable surface is at most hide/reorder of a plain
-  knob row they expose. The Wavetable is a layout card: its pages are `presentation: tab` sections of
-  its code default (built). ADSR, LFO and Sampler become ordinary layouts with views.
+  knob row they expose. No built-in default layout uses tabs now (the Wavetable, Pluck and Mallet are lane cards); a stored layout can still carry
+  `presentation: tab` sections. ADSR, LFO and Sampler become ordinary layouts with views.
 
 ---
 
@@ -361,24 +371,31 @@ Show as `Button` in a macro knob's Edit Layout panel draws that macro as a small
 
 A run of consecutive `presentation: lane` sections (JSON `"lane"`; the footer never counts) is one **lane grid**: the
 module's controls in vertical lanes by role, side by side, with a 1 px rule between lanes and a lane title over each.
-Used by the effect cards (Delay, Reverb, Chorus, Flanger, Phaser, Distortion, Bitcrusher, Ring Modulator, Pitch Shifter).
+Used by the effect cards (Delay, Reverb, Chorus, Flanger, Phaser, Distortion, Bitcrusher, Ring Modulator, Pitch Shifter), the source cards (Oscillator, Noise, Sampler, Drum Kit, Pluck, Mallet, Wavetable, LFO), the envelope and utility cards (ADSR, Amp Env, Filter Env, VCA, Envelope Follower, Sample & Hold, Math, Voice Mixer, Poly MIDI) and Filter, Compressor, Multiband Compressor, Limiter and Gate. A lane section with a condition that is hidden takes no room: no column, no rule, no title. Every Out control (Output, Gain, Makeup, Level, Ceiling) carries one shared tooltip sentence, `cardbody::kOutputControlTip`: "Output, Gain, Makeup and Level do the same job here: the module's final volume."
 
-- **Packing.** The grid is a band 166 px high (the Out lane's three small knobs; two knob cells of 18 caption + 58 knob fit it too; a taller control grows it), with 8 px between cells stacked in a column.
-  A lane's cells fill a column top to bottom while the next cell still fits, then a new column starts. A lane with a
-  single cell centres it in its column. A swap group is one cell, sized to its tallest member.
+- **Packing.** The grid is a band 173 px high (`kLaneStackBand`: two knob cells of 21 caption + 58 knob; a taller control grows it), and 230 px (`kLaneBandHeight`) when the Out lane stacks three small knobs, each a 15 px caption box, a 3 px `kSmallKnobCaptionGap`, then a 50 px dial and value box. Lanes of ordinary cells pack against the 173 px stack height, so the taller Out band never stacks a fader under a knob, with `kLaneCellGap` (13 px) between cells stacked in a column and `kLaneColumnGap` (15 px) between columns; a pill's slot has more room above and under it (`kPillTopRoom`, `kPillSlotRoom`), because it has no caption and a caption's Sync button stands above its cell, so no two outlines in a column cross after a move (`CardBodyOverlap.EveryLaneCardKeepsItsOutlinesApartAfterADropUndoRedoAndAltArrows`); mode-row and footer neighbours sit `kFooterGap` (15 px) apart and a footer row `kFooterRowGap` (11 px) under the body. Edit Layout's outline hugs each control's caption and widget ink with 7 px of room (`kCaptionRoom`), so neighbouring controls need 2 x 7 + 1 = 15 px between their contents; `CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther` holds every card to it. Every caption is drawn at its full width: a lane cell is at least as wide as its widest caption's words plus 2 x 6 px, and its label never squeezes the glyphs (`setMinimumHorizontalScale(1.0f)`); `CardBodyOverlap.EveryLaneCaptionIsDrawnAtFullWidth` holds every card in every theme to it. A control alone in its lane sits on the lane's centre (a horizontal fader by its painted ink, whose cap stands off the left end; any other by its bounds) and its Edit Layout outline is symmetric round it; `CardBodyOverlap.EveryLoneControlLaneIsCentredAndItsOutlineIsSymmetricInEditLayout`.
+  A lane's cells fill a column top to bottom while the next cell still fits, then a new column starts; a lane of several columns is then balanced, so the tallest column is as short as it can be (the Sequencer's Time lane is BPM beside Rate over Steps, not BPM over Rate beside Steps), a tie keeping the first columns fullest. **Every column's block is centred vertically in the band**, a lone knob, a stack of two and a partial Out column alike (the Mallet's lone Level sits at the band's middle, not its bottom), so all the columns of a lane share one centre line; a column that fills the band (the Out lane's three small knobs) sits on both edges. A Choice and a Stepper cell are the same width (96 px), so a Rate choice stacked over a Steps stepper share both edges. `CardLaneGrid` and `CardLaneTitles` (`CardLaneTitleSweepTests`) hold it for every card type in every theme. A swap group is one cell, sized to its tallest member. A shorter member (the LFO's Sync Rate choice, the Delay's Time division, under a hero dial) keeps its caption on the cell's top edge and is centred in the rest, so a Sync flip leaves no empty band (`LaneGridGaps`).
 - **Width.** Spare width is shared evenly among the lanes. The card widens to fit the lanes (their content, 6 px clear
   beside each rule, and the rules) plus the side margins, rounded up to a multiple of 4, never under 280. The one rule is
   used by both `cardWidthFor` and `ModuleComponentLayout`, so the estimate and the live card agree. Controls stay
   at least 6 px from a rule, never touch, and no spare block wider than one knob cell is left in a lane.
-- **Reserved ids.** A section with id `out` is the **Out lane**: small knobs, bottom aligned, always the last lane
-  (Mix, Pan, Output in that order, none in the More row). A section with id `mode`, in a layout that has lanes, is the
+- **Lane titles say what the controls do.** The first lane (id `hero`, the role name in the design notes) is titled by its main control: Delay "Time", Reverb "Size", Chorus, Flanger, Phaser, LFO and Sample & Hold "Rate", Distortion and Ring Modulator "Drive", Pitch Shifter "Pitch", Filter "Cutoff", Compressor, Limiter and Gate "Threshold", Multiband Compressor "Depth", Envelope Follower "Sensitivity", Wavetable "Position". No lane is titled "Hero" (`CardLaneTitles.NoDefaultLayoutTitlesALaneHero`).
+- **Reserved ids.** A section with id `out` is the **Out lane**: small knobs, centred in the band like every column (a full stack fills it), always the last lane
+  (Mix, Pan, then the module's output control in that order, only those it has, none in the More row: the output control is `outputLevel` on an effect, `level` on a source, `makeupGain` on a compressor, `ceiling` on a limiter; a source and a Limiter have no Mix). A section with id `mode`, in a layout that has lanes, is the
   **mode row** above the grid: its selectors (a Segmented control, the Oversampling choice) sit in zones, a choice at
-  the right end with an inline caption. Other families keep using `mode` as an ordinary id when they have no lanes.
+  the right end with an inline caption, and Poly (a bool placed in the row) and swap groups of pills (the Sampler's Loop and Reverse, Release Sound and Mono) are pills at the right end. **The card's chrome toggles (Show Envelope Graph) are pills at the right end of the mode row too**, after the layout's own controls, in `footerChromeToggles` order: a lane card with a mode row has no full-width row for them (`CardBody::setModeRowChromeToggles` gives the body the buttons; the size estimate adds them through `CardBodyPlan::modeRowPills`, so `cardWidthFor` and the live card agree). Show Scope is not one of them on any card: it is a chip in the card header. A layout with nothing for the mode row has none (Drum Kit, Pluck), guarded by `NoDefaultLayoutHasAnEmptyModeRow`. The Wavetable card is at least double width and the others at least 280, wider when the lanes or the mode row need it (a Wavetable 4 px multiple). Other families keep using `mode` as an ordinary id when they have no lanes.
 - **Tab rule.** Tab goes column first: down a lane's column, then the next column, then the next lane, the Out lane last;
-  the mode row comes before the grid. A module-design-language guard test
+  the mode row comes before the grid (its pills and combos read as one line: left to right). A module-design-language guard test
   (`ModuleDesignLanguageGuardTests`) checks every built-in default layout for zone order, Out contents, rule clearance,
-  spacing and this Tab order; a type not yet moved to lanes is listed there with a reason, and the list only shrinks.
-- **Layout editor.** Lane and mode-row cells are outline-only in the on-card editor (like footer and tab cells): they cannot be dragged or dropped on, lane groups cannot be moved or renamed, and Add control never lands in the mode row. Hiding a lane's control still works and the lane re-packs.
+  spacing and this Tab order (the Out lane is the in-order subset of Mix, Pan and the output control that the module has; a card with one lane, the Drum Kit, is exempt from the spare-block check); a type that is a lane grid by no means is exempt there with a reason, and that list never grows (it holds only Macros, a numbered controller bank whose grid would put Macro 2 under Macro 1; an exempt type must have no lanes). The guard also keeps every control box (value boxes included) off every lane title and the rule under it. A card whose module has no output control (ADSR, Envelope Follower, Math, Poly MIDI) has no Out lane, and a single-lane card (Drum Kit, VCA, Voice Mixer, Math, Poly MIDI) is exempt from the spare-block check. The guard also lets a card start with a picture (the Filter's response view or the dynamics meter) and checks the Filter's mode row sits exactly one `kBlockGap` (13 px) under the picture.
+- **The Sync caption button.** A bool placed as `param(id, CardWidget::Sync)` is a small toggle with the word "Sync" at the end of the caption of the control after it in the same lane section (`CardBodyPlan::bindSyncHosts`; `CardBodyItem::isLaneSync`): the caption and the button read as one centred unit above the control, and the cell grows to fit both when the control is narrow. Lit means synced, and the readout then shows the note value. It has no cell of its own, so toggling it leaves no gap. In Edit Layout it is part of its host: it travels with the control through a drag, a nudge, a key move, the hide-below-card picture and the grow and shrink of an undo (`OnCardCell::riders`). It is a Tab stop (accessible title "Sync", tooltip "Sync to tempo") with the accent focus ring, and replaces the Free/Sync `segmented` switch on the Delay, the LFO (`mode`) and the ADSR (`tempoSync`). Outside a lane section a Sync item stays an ordinary pill toggle. Its place was checked against other synths in December 2026: none puts a tempo sync on an envelope's times (Operator, Vital, Retrologue have none) and where a synth syncs an LFO the toggle sits beside the rate control, so the caption button stays beside the first control on ADSR, Delay and LFO together.
+- **Sizes with lanes** (width x height, px, measured in the app at the default zoom): LFO 336 x 305, ADSR 340 x 517 (Shared time), Delay 280 x 273, Sample & Hold 444 x 343, VCA 280 x 189, Envelope Follower 280 x 323, Voice Mixer 280 x 297, Poly MIDI 280 x 299, Math 280 x 255.
+- **Vertical fader readouts keep the space before the unit** ("12 ms", "0.0 dB"): `CardFader::compactValueText` shortens the number, never the space, until the text fits the fader width. A vertical fader's cell is as wide as its caption (so a Threshold fader reads "Threshold", not "Thresh").
+- **No mode row on the dynamics cards.** Compressor, Multiband Compressor, Limiter and Gate have no mode selector (and keep no visual buffer, so no scope chip), so nothing would stand in a mode row; they start with the meter (Compressor, Limiter; the Multiband Compressor's band meters) or the Threshold lane (Gate). The Filter has the Type menu and Poly, so it has one.
+- **Layout editor.** A lane card's controls move in the on-card editor. Drag a control to a lane slot (the Time, Motion or any other lane): it snaps there, a dashed slot and a chip ("Motion, slot 2") show where it lands, the other cells dim, and the lane's packer repacks the rest, so no two controls overlap. A control dropped on a lane's edge can widen the card (the chip adds "card widens"); one Cmd+Z puts the width back. Hold Shift while dragging to **place the control freely** instead: it follows the pointer 1:1 anywhere on the card below the title and jacks, is held so its caption and widget stay on the card (`cardbody::clampFreeNudge`), and may overlap its neighbours (automatic layout never does), and is then drawn above them and the lane titles, live while it is placed and on every rebuild of the card (child order only, so Tab order is unchanged; `CardBodyRaise.h`). The offset from its slot is stored as `nudge` (x, y) on the control's layout item, and the card applies the same clamp whenever it lays out, so a card that later changes size never loses the control. Shift+Alt+arrows do the same from the keyboard, Shift+Alt+0 puts the control back at its slot (the only reset besides moving it to another slot; a right-click opens the control's options panel, not a menu). In the editor a freely placed control's outline sits above the others, so it can always be picked up again. A control may leave the Out lane for a normal lane, drawn at its normal size, and come back; the Out lane itself never moves, stays last and takes only small knobs. An emptied lane keeps its title and stays a drop target. Keys: Alt+Left/Right moves the focused control one slot, Alt+Up/Down one cell up or down, Shift+Alt+arrows place it freely (1 px, 4 px once held), Shift+Alt+0 returns it to its slot (the rebindable `layoutEditorLane*` actions, [shortcuts-layout-editor.md](../control/shortcuts-layout-editor.md)). A drag, a key move or a free placement is one undo step, Esc ends a drag and writes nothing. **The whole card moves with the controls**: each lane's title, divider and rule, the views and loose widgets and the card's own right and bottom edge glide on the same 160 ms frames, in the drag preview (a card that will widen widens while the control is held, drawn over its neighbour; the neighbours are made room for on the drop), on Esc, and on a drop, an Alt+arrow, an undo and a redo; Reduce Motion and Animations Off land at once. While the card is drawn at a size other than its laid-out one its layout is held (`ModuleComponent::setLayoutHeld`) and the canvas's picture glide skips it (`CardGlideAnimator::setCardExempt`), so it is never a stretched picture of the end state (`CardLayoutOnCardEditorLaneDrag.cpp`, guard `OnCardLaneChromeGlide`). The mode row, footer buttons and tabs stay outline-only: the mode row is one line of mixed pills and menus that reads as a unit, and the footer and tabs are fixed card chrome, so a slot would have no meaning there. Lane groups cannot be renamed, and Add control never lands in the mode row. Hiding a lane's control still works and the lane re-packs.
+
+- **Lane options** (`smallKnobs` on a lane, `underColumns` on an item): [lane-options.md](lane-options.md).
+- **The Filter picture** (the response view on top of the Filter card): [filter-picture.md](filter-picture.md).
 
 ## Default layouts
 
@@ -388,25 +405,28 @@ added.
 
 | Module | Sections, top to bottom | Contextual rules |
 |---|---|---|
-| Oscillator | waveform `segmented`; Pitch: Octave, Coarse, Fine, Glide (one row of four; the Fixed rate knob takes Glide's cell while Rate is Fixed); Unison: Voices, Detune, Blend, Width (one row of four), Pulse Width below; Output: Level, Pan; footer (Poly, Show Scope) | Detune, Blend and Width dim at 1 voice (code dim rules); Pulse Width dims unless Square. Phase, Rand, Glide Mode, Glide Curve, Legato and Rate wait in the More row (a deliberate exception to "no library card has a More row"). Default revision 3 (Fixed rate in Glide's cell; revision 2 added Blend and Width) |
-| Filter | `response` view open; Type `choice`; Cutoff `knobLarge`, Resonance, Drive; Shift and Depth in their own section shown only while Type is Custom (revision 5); Modulation: Key Track, Level; Output: Mix, Pan; Custom: Morph X, Morph Y, shown only while Type is Custom and the card's morph map is hidden (the card hides the section with `CardBody::setSectionHidden` while the map's sliders stand in for the knobs); footer with Spectrum | Key Track does not dim on an unplugged Pitch input yet: CardBody has no cable knowledge; Key Track is inert when unplugged. As built: the response panel stays card chrome, closed until opened; Show Response and Show Spectrum are footer pills, so there is no `response` item in the layout. In Custom the card adds the Edit shapes row and the morph map under the response view, and the Show Morph Map footer pill ([Custom filter](../modules/custom-filter.md#card)) |
+| Oscillator | Lane grid (revision 4, no footer): mode row: Waveform `segmented`, Poly; Pitch: Octave, Coarse, Fine, Glide (the Fixed rate knob takes Glide's cell while Rate is Fixed); Shape · Voice: Pulse Width, Unison, Detune, Blend, Width; Out: Pan, Level | Detune, Blend and Width dim at 1 voice (code dim rules); Pulse Width dims unless Square. Phase, Rand, Glide Mode, Glide Curve, Legato and Rate wait in the More row (a deliberate exception to "no library card has a More row"). The card is 408 px wide |
+| Filter | Lane grid (revision 9): the picture on top ([the Filter picture](filter-picture.md)), 13 px above the mode row: Type `choice`, Poly; Cutoff: Cutoff `knobLarge`; Shape: Resonance, Drive, and Shift, Depth (a second column) and Resonance Mode (a choice, `underColumns`) only while Type is Custom; Motion (`smallKnobs`): Key Track, and Morph X, Morph Y only while Type is Custom; Out: Mix, Pan, Output | Key Track does not dim on an unplugged Pitch input yet: CardBody has no cable knowledge. Show Response and Show Spectrum are icon toggles on the picture, so there is no `response` item and no footer. In Custom the card adds, under the controls, the Edit shapes row, the Show Morph Map and Show Curve pills, the morph map and the curve view ([Custom filter](../modules/custom-filter.md#card)); the map coming or going never changes the card's width |
 | VCA | Level `faderH` (the `gain` parameter, labelled Level since FRO1084); footer | — |
-| ADSR | `envelope` view open; Free/Sync `segmented`; A H D S R `faderV`; (new Velocity) and the `threshold` view; footer | Tempo mode swaps each stage's time for its division in place. As built: Velocity is a `faderH` row; the Free/Sync switch is captioned "Sync"; captions Atk, Hold, Dec, Sus, Rel; the footer holds Poly, Show Envelope Graph and Show Scope; the same entry is registered for Amp Env and Filter Env; the card is 597 px tall |
+| ADSR | `envelope` view open; Free/Sync `segmented`; A H D S R `faderV`; (new Velocity) and the `threshold` view; footer | Tempo mode swaps each stage's time for its division in place. As built: Velocity is a `faderH` row; the Free/Sync switch is captioned "Sync"; captions Atk, Hold, Dec, Sus, Rel; the footer holds Poly and Show Envelope Graph; the same entry is registered for Amp Env and Filter Env; the card is 597 px tall |
 | LFO | Shape; Sync switch; Rate `knobLarge` on its own row; Phase, Fade in, Level, Smooth (one row of four); footer: Bipolar, Retrig | Rate swaps Hz and the division in one cell on Sync; Smooth dims unless S&H. As built: Shape stays a combo (six values do not fit one switch); the Sync control is a Free/Sync `segmented` switch on the `mode` bool (its own off and on texts); no `lfoShape` view (no component to wrap); the custom-wave editor stays card chrome and opens under the body on Custom, so Draw needs no `lfoCurve` view in the body |
-| Noise | Type `segmented`; Color, Level; footer (Poly, Show Scope) | As built: as designed |
-| Sampler | chrome above the body: the waveform and Load Sample row, or in Instrument mode the instrument picker and key strip ([sampler-instruments.md](../modules/sampler-instruments.md#the-card)); Mode `segmented`; Start, End (Attack, Release in Instrument mode), Level; Pitch: Pitch, Root (Glide in Instrument mode), Fine; Grains: Grain Size, Density, Spray (Sound: Tone, Feel, Voices in Instrument mode); footer: Loop, Reverse (Release Sound, Mono in Instrument mode) | Each mode fills the same cells, so a mode switch never resizes the card: Start/End swap with Attack/Release in their cells (a `show` swap group on `playMode`), the Grains section swaps with the Sound section (alternative sections), Loop and Reverse swap with Release Sound and Mono in the footer (in that order, two swap groups), and Root Note swaps with Glide in its cell in Instrument mode. The grain controls dim unless Mode is Granular (a dim, so their CV jacks keep a knob to land on in Sample mode). The Instrument-only CV jacks (Attack, Release, Tone, Feel, Voices) are `knobOnly`: no gutter row while their knob is swapped out. As built: Root stays a knob (an int over 24 steps, no stepper, and no note-name text); no `waveform` view in the body (it is chrome already). Default revision 3 |
-| Drum Kit | chrome above the body: the instrument picker, its caption and the Drum machine button; the master Level; under the body, the pads area ([drum-kit.md](../modules/drum-kit.md#the-card)): a `kBlockGap` under the Level box, the Pads row (title, Show all chip, count stepper), the pad grid, a caption and the picked pad's controls; footer (Show Scope) | Every other Drum Kit parameter is `isEditedElsewhere` (the pads area edits the pads; the group parameters stay for automation and the AI). The pads area is `InstrumentChrome::layoutBelowBody`, between the body and the footer, and `CardBodyMeasure` adds `DrumKitPadsSection::height`, so the estimate matches at any pad count. Default revision 3 (revision 2 had seven group tabs and the Recorded switches) |
-| Wavetable | as today, as `tab` sections; Pan moves to Tune, Sync In to Phase | As built: Warp, Position and Warp Amt pinned in one untitled section above the strip (the Warp combo on its own row above the two knobs: a run holds one widget kind); tabs Tune (Octave, Coarse, Fine, Level, Pan), Unison (Stack; Unison, Detune, Width, Blend), Phase (Sync In; Phase, Rand Phase, Spread), Sub (Sub Oct, Sub Wave; Sub), File (Import, Interp); a footer with Poly and Show Scope; Table stays chrome beside the display; the card is 560x578 (565 before) |
-| Delay | Lane grid (revision 3, no footer): Hero: Sync, Time `knobLarge`; Motion: Feedback, Ping Pong; Out: Mix, Pan, Output | Sync swaps Time for a division in one cell (a Free/Sync `segmented` switch on the boolean) |
-| Reverb | Lane grid (revision 4, no footer): Hero: Size `knobLarge`; Shape · Time: Damping, Pre-delay; Voice: Width; Out: Mix, Pan, Output | One Mix knob like every other blending effect, now in the Out lane |
-| Chorus, Phaser, Flanger | Lane grid (revision 3, no footer): Hero: Rate `knobLarge`; Time · Motion (Chorus, Flanger: Delay, Depth, Feedback) or Shape · Motion (Phaser: Centre Freq, Depth, Feedback); Out: Mix, Pan, Output | Chorus and Flanger caption Centre Delay as "Delay" (the full name stays in the tooltip) because the full caption ellipsises at a knob's width. Distortion (mode row: Type, Oversampling; Hero: Drive), Bitcrusher (Shape: Depth, Rate, Dither), Ring Modulator (mode row: Oversampling; Hero: Drive; Shape: Character) and Pitch Shifter (mode row: Shift mode; Hero: Pitch or Shift Hz; Pitch · Motion: Fine, Window, Feedback) follow the same grid, each ending in the Out lane |
+| Noise | Lane grid (revision 2): mode row: Type `segmented`, Poly; Shape: Color; Out: Level | A source has no Mix or Pan on this card |
+| Sampler | chrome above the body: the waveform and Load Sample row, or in Instrument mode the instrument picker and key strip ([sampler-instruments.md](../modules/sampler-instruments.md#the-card)); lane grid (revision 4): mode row: Mode `segmented`, Loop and Reverse (Release Sound and Mono in Instrument mode); Pitch: Pitch, Root (Glide in Instrument mode), Fine; Shape: Grain Size, Density, Spray (Tone, Feel, Voices in Instrument mode); Time: Start, End (Attack, Release in Instrument mode); Out: Level | Each mode fills the same cells, so a mode switch never resizes the card: every pair is a `show` swap group on `playMode` (in a lane cell, or in a mode-row pill cell as wide as the wider pill). The grain controls dim unless Mode is Granular (a code dim rule, since a swap member carries no second condition, so their CV jacks keep a knob to land on in Sample mode). The Instrument-only CV jacks (Attack, Release, Tone, Feel, Voices) are `knobOnly`: no gutter row while their knob is swapped out. Root stays a knob (an int over 24 steps); no `waveform` view in the body (it is chrome already) |
+| Drum Kit | chrome above the body: the instrument picker, its caption and the Drum machine button; lane grid (revision 4): no mode row, and the Out lane: Level; under the body, the pads area ([drum-kit.md](../modules/drum-kit.md#the-card)): the Pads row (title, Show all chip, count stepper), the pad grid, a caption and the picked pad's controls | Every other Drum Kit parameter is `isEditedElsewhere` (the pads area edits the pads; the group parameters stay for automation and the AI). The pads area is `InstrumentChrome::layoutAfterChrome`, and `CardBodyMeasure` adds `DrumKitPadsSection::height`, so the estimate matches at any pad count. The one single-lane card: the pads carry it |
+| Wavetable | chrome above the body: the scanned frame view, the Table selector, the load row; lane grid (revision 4, at least double width): mode row: Warp `choice`, Sync In, Sub Oct, Sub Wave (inline choices), Poly; Position: Position `knobLarge`; Pitch: Octave, Coarse, Fine; Shape: Warp Amt, Phase, Rand (caption "Rand", full name Random Phase in the tooltip), FM (four knobs in a 2 x 2 block, so the card keeps its width); Voice: Unison, Detune, Width, Blend, Spread, Sub; Out: Pan, Level | FM Ratio (dims while FM is 0), Stack and the File settings (Import, Interp) wait in the More row (an exception to "no library card has a More row"). The old five tabs (Tune, Unison, Phase, Sub, File) are gone |
+| Pluck | Lane grid (revision 2): no mode row; Pitch: Tune, Fine, Body, Decay Trk; Shape · Time: Brightness, Stiffness, Decay, Release; Voice: Pick Pos, Pick Hard, Vel Bright; Out: Level | Three tabs (String, Pick, Tune) became lanes; long captions are shortened to fit a knob's cell, the full names stay in the tooltips |
+| Mallet | Lane grid (revision 2): mode row: Material `choice`; Pitch: Tune, Fine; Shape · Time: Brightness, Damping, Decay, Release; Voice: Hardness, Vel Bright, Resonator, Tremolo; Out: Level | Three tabs (Bar, Mallet, Tune) became lanes |
+| Delay | Lane grid (revision 5, no footer): Time: Sync, Time `knobLarge`; Motion: Feedback, Ping Pong; Out: Mix, Pan, Output | Sync swaps Time for a division in one cell (a Free/Sync `segmented` switch on the boolean) |
+| Reverb | Lane grid (revision 5, no footer): Size: Size `knobLarge`; Shape · Time: Damping, Pre-delay; Voice: Width; Out: Mix, Pan, Output | One Mix knob like every other blending effect, now in the Out lane |
+| Chorus, Phaser, Flanger | Lane grid (revision 4, no footer): Rate: Rate `knobLarge`; Time · Motion (Chorus, Flanger: Delay, Depth, Feedback) or Shape · Motion (Phaser: Centre Freq, Depth, Feedback); Out: Mix, Pan, Output | Chorus and Flanger caption Centre Delay as "Delay" (the full name stays in the tooltip) because the full caption ellipsises at a knob's width. Distortion (mode row: Type, Oversampling; Drive: Drive), Bitcrusher (Shape: Depth, Rate, Dither), Ring Modulator (mode row: Oversampling; Drive: Drive; Shape: Character) and Pitch Shifter (mode row: Shift mode; Hero: Pitch or Shift Hz; Pitch · Motion: Fine, Window, Feedback) follow the same grid, each ending in the Out lane |
 | Distortion | Type `segmented`; Drive `knobLarge`, Mix; footer: Quality (oversampling), Level | As built: Quality is the Oversampling choice, drawn as a combo with its caption in the footer |
 | Bitcrusher | Bits, Downsample, Mix; footer: Dither, Level | As built: Dither is continuous, so it is a footer fader, not a pill |
 | Ring Modulator | Drive, Character, Mix; footer: Quality, Level | As built: Quality is the Oversampling choice, as for Distortion |
 | Pitch Shifter | Mode `segmented`; Pitch `knobLarge`, Fine, Mix; Window, Feedback; footer: Level | Frequency mode swaps Pitch+Fine for Shift (Hz). As built: a swap group holds one cell and two controls swap for one, so Pitch and Shift swap in one cell and Fine dims in Frequency mode (two conditional sections would hide knobs whose CV jacks stay knob-bound, and resize the card on every flip); the card never changes size on the mode |
-| Compressor | (new `gainReduction` view); Threshold, Makeup `faderV` side by side; Ratio, Attack, Release; footer: (new Knee), Mix | As built: Makeup is captioned "Makeup" (the knob and fader read it in dB; the full name, "Makeup Gain", stays in the tooltip), because "Makeup Gain" ellipsises; the card is 365 px tall |
-| Limiter | `gainReduction`; Input, Ceiling `faderV` side by side; Release | As built: Threshold is also on the card, before Release, so its CV jack has a knob to land on; the card is 309 px tall |
-| Gate | `threshold` view; Attack, Hold, Release; footer: Range, Mix, Level | As built: Threshold is a knob, because the Gate publishes no live level for the `threshold` view yet |
+| Compressor | Lane grid (revision 3, no mode row): the gain-reduction meter; Threshold: Threshold `faderVLong`; Shape: Ratio, Knee; Time: Attack, Release; Out: Mix, Pan, Makeup | Threshold is captioned "Thresh" ("Threshold" ellipsises in its cell; the full name stays in the tooltip). The card is 280 x 335 |
+| Multiband Compressor | Lane grid (no mode row): the band meters; Depth: Depth `knobLarge`; Shape: Threshold, Upward, Downward; Time: Time; Bands: Low Gain, Low Split, Mid Gain, High Split, High Gain; Out: Pan, Output | The Bands lane (section id `bands`) holds the controls in the order of the spectrum, a split between the gains of the bands it divides; `bands` is a lane role of its own, after `custom` and before `voice` in `ModuleDesignLanguageGuardTests`' zone order. No Mix: Depth is the amount, and a dry mix would comb at the split points. The card is 660 x 359 |
+| Limiter | Lane grid (revision 3, no mode row): the gain-reduction meter; Threshold: Threshold `faderVLong`; Shape: Input Gain; Time: Release; Out: Pan, Ceiling | No Mix: a limiter has no dry path. The card is 280 x 315 |
+| Gate | Lane grid (revision 3, no mode row): Threshold: Threshold `knobLarge`; Shape: Range; Time: Attack, Hold, Release; Out: Mix, Pan, Output | Threshold is a knob, because the Gate publishes no live level for a `threshold` view yet. The card is 372 x 293 |
 | Sample & Hold | Source, Mode `segmented` side by side; Clock `segmented`; Rate, Slew; Level, Offset | External clock swaps Rate for the `threshold` view. As built: Source, Mode and Clock stack (spans are not drawn); the first knob cell swaps Rate for the Threshold knob (Threshold keeps its CV jack in the cell) and the `threshold` meter opens above the knobs (a section's `visibleWhen`, since a view cannot join a swap group), so only the Clock switch changes the card's height; the knobs are two columns (Rate or Threshold, Slew; Level, Offset) |
 | Envelope Follower | Detection `segmented`; Attack, Release, Sensitivity; footer | — |
 | Voice Mixer | Level `faderH` | As built: no footer (the card has no Poly or Scope) |
@@ -415,7 +435,7 @@ added.
 | Math | Clip `segmented`; footer | — |
 | Comparator | unchanged (`threshold` view) | — |
 
-As built, the shared `mix` and `pan` of the output stage ([fx-modules.md](../modules/fx-modules.md#mix-and-pan-shared-stage)) are placed only on the Filter (an Output row). On Compressor, Gate, Parametric EQ, Limiter and the FX with their own Mix they are left unplaced, so those cards show "More controls (N)"; `CardBodyLayout.NoLibraryCardShowsAMoreRowWithoutAHiddenParameter` lists them as the allowed exceptions.
+As built, the shared `mix` and `pan` of the output stage ([fx-modules.md](../modules/fx-modules.md#mix-and-pan-shared-stage)) are placed in the Out lane of the Filter, Compressor, Gate and Limiter (the Limiter has no Mix). On Parametric EQ and the FX with their own Mix they are left unplaced, so those cards show "More controls (N)"; `CardBodyLayout.NoLibraryCardShowsAMoreRowWithoutAHiddenParameter` lists them as the allowed exceptions.
 
 Adding a parameter to a built-in module needs no change in `synth-platform/packages/contracts`: a
 patch node's `params` is an open record there, and per-module ranges come from the client.
@@ -438,13 +458,13 @@ view (the `CurveEditorComponent` unchanged, built by `CardBodyViews.cpp`); the c
 parameters (`ModuleComponentEnvelopeCard.cpp`) and its **Show Envelope Graph** toggle closes and reopens
 it through `CardBody::setViewOpen` (a view item's `open` is the initial state, not persisted; a closed
 view takes no height). The old card-owned MS|BPM buttons, knob-hiding and division combos are gone: the
-Free/Sync switch is the layout's `segmented` item on the `tempoSync` bool, and each stage's time and its
+Sync caption button is the layout's `CardWidget::Sync` item on the `tempoSync` bool, and each stage's time and its
 division are a swap group, so the one mechanism is the card body's conditions. A layout that leaves the
 envelope view out draws no graph and no toggle.
 
 The stages come in two modes, picked by the on-card editor's **Controls** switch (below). **Shared** (the default
 above) is one set of controls for both looks: each stage shows once, its time while the card's Sync (Time/Tempo)
-switch is on Time, its note division while it is on Tempo. **Separate** gives each look its own controls and
+button is off (Time), its note division while it is lit (Tempo). **Separate** gives each look its own controls and
 positions, starting as a copy of the other: two sections in the same area of the card, `stages-time` (Atk, Hold,
 Dec, Sus, Rel faders) shown while Sync is Time and `stages-tempo` (the four divisions as faders with the same
 captions, and Sus) shown while it is Tempo, each by its `visibleWhen` on `tempoSync`. Only the active look's controls
@@ -491,7 +511,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   (the [make-room rules](layout.md#making-room-when-something-grows) macros already use) and returns
   them when the card shrinks, unless they were moved meanwhile. Today a loose card's growth only
   pushes neighbours down and never brings them back; this lands before hiding controls does.
-- **Sequencers** were left as they were in this round; they are layout cards now (see Row sections). Scales, step count and richer patterns are a
+- **Sequencers** were left as they were in this round; they are lane cards now (the step grid, a Run mode row, Pitch, Shape and Time). Scales, step count and richer patterns are a
   separate piece of work that shares one scale engine with the piano roll's scale assist
   (`Source/Music/MusicalScale.h`).
 - **Canvas pieces follow the design system.** New widgets (fader on a card, segmented switch,
@@ -503,25 +523,37 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
 
 ## Editing a layout
 
-- **Quick path, on any control** (the edit runs in the undo bracket, `CardGlideAnimator::Scope(restore)`, so the card glides, the controls and jack rows it changed fade and the cards it pushes slide, as its Cmd+Z does): the right-click menu gains **Hide from card**, **Show as
+- **Quick path, on any control** (the edit runs in the undo bracket, `CardGlideAnimator::Scope(restore)`, so the card glides, the controls and jack rows it changed fade and the cards it pushes slide, as its Cmd+Z does): the right-click menu gains **Hide from card**, **Show as No hover tooltip shows over a held drag: a control's outline and a group's title hold the app's tips off (`HoverTipBlock`) from the first drag event to the release.
   fader / Show as knob** (for a continuous parameter) and **Edit Layout...**. On a
   control in the More row, **Show on card** puts it back where the default had it. Built: each click edits the layout the
   card draws now (the automatic layout written out as explicit items when the node has none), and Show
   as fader picks `faderV` ([module-card.md](module-card.md#hide-or-show-from-the-right-click-menu)).
 - **Edit Layout... (built): the card is the editor, and the only editor of a built-in card.** From a control's menu or the module menu (in the
-  block after Bypass Module), the card gets an accent outline and an edit bar in its header (**Preset**,
-  **Apply to**, **Cancel**, **Done**), and under the card a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
+  block after Bypass Module), the card gets an accent outline and an edit bar (**Preset**,
+  **Apply to**, **Cancel**, **Done**) in a tab joined to the card's top edge (`CardLayoutEditBar` in
+  `CardLayoutEditTab`): rounded top corners, no bottom edge, the card's accent outline carried round tab and card as one
+  line, with a soft accent glow that stops at the card's edge. It stands above the card, so it never covers the card's
+  title (`CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther`, every theme at 1x and 2x, also
+  with a long custom title). The tab slides out from behind the card's top edge on the overlay's fade (160 ms in, 110 ms
+  out on every way of closing; fade only under Reduce Motion, instant under Animations Off). Only the bar answers the
+  mouse above the card; a press beside it reaches the canvas. Replacing the session by opening Edit Layout on another
+  card destroys the old overlay at once, with no slide. The overlay reaches `kTabRoom` above the card, so
+  card pixels are overlay pixels less `cardOffset()`; it is a child of `GraphEditor` just above the canvas, wearing the
+  canvas's transform, so a card at the canvas's top wall still shows a tab that can be clicked. Opening pans down, eased,
+  when the tab would be cut off at the top of the view, and the mini map slides away while it would lie over the tab (the
+  user's choice is kept). Under the card is also a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
   that strip also holds a "Controls" switch with **Shared** and **Separate** segments, left of Add control
   (it shows only while the layout still has its stages) and rewrites the stages group at once,
   like any other edit of the session, so Cancel undoes it, and it is one undo step. The card's own Sync switch
   stays usable under the overlay (its outline lets the mouse through, and Space on it flips it) and picks which look you
   are editing: only that look's controls are outlined, and Done or Cancel puts Sync back as it was when the editor
   opened (not an undo step). Every control
-  of a grid group gets a dashed accent outline (5 px corners, drawn just inside its cell so neighbouring
+  of a grid group gets a dashed accent outline (4 px corners, drawn just inside its cell so neighbouring
   outlines never touch; where a caption needs it the outline is the cell grown to the caption's letters plus
   `CardLayoutOutline::kCaptionClear` (4 px) of clear room on all four sides, counted from the letters to the stroke and
   round its rounded corners, while the mouse still hits only the cell; a caption squeezes before it would leave the
-  cell too little room, `fitCaptionInsets`) and a small grip in its bottom-right corner; a titled group's outline holds
+  cell too little room, `fitCaptionInsets`; the outline hugs the caption, the widget and, on a lane card, the lane Sync button
+  at the end of the caption, with one even gap on every side; that button has no outline of its own) and a small grip in its bottom-right corner (the grip's own bottom-right corner is rounded to the outline's arc, `kCornerRadius`); a titled group's outline holds
   its title the same way and a small grip in its bottom-right corner; section titles stay outside every
   outline; the footer row and tab groups are outlined panel-only (below). A swap group is one outline, on its shown
   member. The outlines are an overlay (`CardLayoutOnCardEditor`) that sits over the card as a sibling in
@@ -538,17 +570,16 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     the widest gap, down to none at all, at which they all fit the content width: three 85 px boxes of a
     3-column group (255 of 256 px) join one row flush, from an 8 px start or a drop from another group, and
     a cell wraps only when the boxes do not fit side by side with no gap. Rows the result
-    collides with move down; flush rows that are not hit stay put. So a control dragged out of a full row
+    collides with move down, and so do rows the changed row now reaches lower into; flush rows that are not hit stay put. Rows keep `kRowGap` (13 px, the card's own gap between rows) between them: each outline is drawn past its cell, so with less than that two outlines would touch. Side by side the gap is `kControlGap` (8 px). So a control dragged out of a full row
     and back leaves one row. A control that was pushed off its row (a style change wrapped it) comes back to
     that row when a drop lands there and the row has the width for it. A row the move leaves empty closes up:
     the rows under it take its place and no other row moves; a control dropped on the band it left stays where
     it stood. A control from another group is spaced with the gap on a flush row while that fits, and flush when it does not. The pointer below a group's last row (the upper half of the next group's header
-    counts, as groups stand flush), between two rows, or above the first makes a **new row** there: an accent
+    counts, as groups stand flush), between two rows, or above the first makes a **new row** there, `kRowGap` under the row above: an accent
     guide line marks it while dragging. An accent guide also appears when the control's left, centre or
     right (or top, centre, bottom) lines up with another control's of the same group, and pulls the control
     onto the line within 4 px (only while the row result leaves it there); hold Cmd to place it freely. The
-    release writes exactly what the last preview showed. Esc during a drag puts everything back and writes
-    nothing. Arrow-key nudges and Add control drops still use the push model (`pushAside`, `returnHome`): a
+    release writes exactly what the last preview showed. While the drag runs the controls it pushes aside glide to their planned places (160 ms, each on its own clock, retargeted from where it is drawn so a quick back and forth never jumps; at once under Reduce Motion) and the release goes on from the drawn places, with no second jump. Esc during a drag sends everything home the same way and writes nothing. Arrow-key nudges and Add control drops still use the push model (`pushAside`, `returnHome`): a
     pushed control remembers its **home**, where it stood before any push, and returns there when the home
     is free; only the user's own drag or nudge of a control gives it a new home. The pure functions are
     `rowsOf`, `dropIntoRow` and `repackRow` in `OnCardLayoutMath`.
@@ -573,7 +604,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     grid, so changing a control's style never leaves a row of one.
   - *Drag below the card to hide.* While a control is being dragged a dashed **Drop to hide** area fades in
     over the strip under the card (120 ms; no fade under Reduce Motion), drawn in the outline's own accent
-    dashes. With the pointer below the card's bottom edge the area gets a stronger wash and no group is washed (a group lit on the way down goes out), the control stays
+    dashes. With the pointer below the card's bottom edge the area gets a stronger wash and no slot is lit (every group dims, see [the drop target](edit-layout-drop-target.md)), the control stays
     where it last was inside the card, and releasing hides it exactly as Hide from card or Backspace does
     (it shrinks away from where it was, goes to the More row, is listed in Add control, is announced
     "Cutoff hidden" and is one undo step). Moving back above the edge cancels that and the control follows
@@ -598,16 +629,16 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     (`ShrinkGhost::travelTo`). A control hidden any other way (Backspace, the panel) has no entry and comes back
     in place.
   - *Following the card.* When an undo, a redo or Auto-arrange moves the card being edited, editing goes on and
-    the view pans to it, only if the card plus its Add strip would leave the visible area, and by the least that
+    the view pans to it, only if the tab, the card or its Add strip would leave the visible area, and by the least that
     shows it whole with a 24 px margin (eased over 220 ms with `easeInOutCubic`; at once under Reduce Motion or
     Animations Off). Nothing pans while a mouse button is down, and the pan stops if something else moves the
     view (`CardLayoutOnCardEditorFollow.cpp`, using only the public view calls of `GraphEditor`). Starting an edit
     on a second module ends the first one's edit with no dialog: its changes stay, one Cmd+Z each.
-  - *Moving between groups.* Drag a control over another group (the pointer is what counts; that group gets a
-    faint wash and its controls' guides) and drop: the control, with its widget, label and range, leaves its
+  - *Moving between groups.* Drag a control over another group (the pointer is what counts; that group becomes the
+    [drop target](edit-layout-drop-target.md), its controls' guides show) and drop: the control, with its widget, label and range, leaves its
     group's items for the target's, free-positioned where the row plan above lands it, sized as the target group
     sizes it, with the target's cells placed by the same plan (a full group wraps its trailing cell into a new
-    row, never overlaps). A control from another group joins the row under the pointer whenever the row's boxes and
+    row, never overlaps; the groups beneath [make room](edit-layout-drop-target.md#the-groups-beneath-make-room)). A control from another group joins the row under the pointer whenever the row's boxes and
     its own fit the content width side by side, flush if need be: the Filter card's large Cutoff knob dropped on
     the Level row (Key Track, Level) or the Pan row (Mix, Pan) sits on that row, between or after the controls as
     aimed, and only a row that has no room even flush wraps it below. While the drag lasts the group it left keeps
@@ -653,7 +684,8 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   - *Ending.* **Done** keeps the layout; **Cancel** or Esc writes back the layout the card opened with
     (the node's raw stored value, or none) and records nothing. The editor also closes if its card's
     module is removed or the canvas goes. One session at a time: opening it on another card ends the
-    running one as Done. The running session hangs on the GraphEditor's property set
+    running one as Done, and the ended one stays alive until its close has played, so its tab and outlines fade out
+    instead of vanishing. The sessions hang on the GraphEditor's property set
     (`OnCardEditorOwner.cpp`, the way `ModuleCardLayoutBinding` hangs the store) and dies with it. The
     overlay fades in over 160 ms and out over 110 ms (a plain 80 ms either way under Reduce Motion).
   - *The per-control panel (built).* Right-click, double-click or Return on a control opens one small panel
@@ -662,7 +694,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     **Show as** is a row of joined buttons (`CardSegmentedSwitch`) naming only the kinds of widget that suit the
     parameter (Knob, Fader, Toggle, Menu, Segmented, Stepper; the list's `widgetChoicesFor` folded by
     `widgetKindOf`), hidden when there is one kind. A knob also gets a **Size** row, Small | Large (`knob` or
-    `knobLarge`: the large one draws a 60 px dial in a taller cell, the small a 38 px dial), and a fader a
+    `knobLarge`: the large one draws a 60 px dial in a taller cell, the small a 38 px dial under a 3 px caption gap), and a fader a
     **Direction** row, Vertical | Horizontal (`faderV` or `faderH`); a vertical fader also gets a **Size** row
     (titled "Fader size"), Short | Long (`faderV` or `faderVLong`: 96 or 144 px of travel), hidden once the fader
     lies down (Horizontal from a long fader gives `faderH`, Vertical from `faderH` gives the short `faderV`). Only
@@ -749,7 +781,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     through the same layout edit; a control the footer draws by itself (the Poly toggle) is listed in the
     footer section the first time one of its fields is changed. A tab section stays a tab section. Switching
     the tab strip while editing re-reads the outlines (`CardBody::onTabSelected`): the old tab's outlines go and the
-    new tab's appear. The tab strip itself, the group headers and the chrome pills (Show Scope and the like)
+    new tab's appear. The tab strip itself, the group headers and the chrome pills (Show Envelope Graph and the like)
     get no outline, and a tab's controls cannot be moved, nor tabs added, renamed, reordered or removed.
   - *Not built yet:* adding or removing groups, renaming or reordering tabs, moving a group sideways (groups
     are a vertical stack), and rebinding the group keys (Alt+Up and Alt+Down are fixed).
@@ -878,8 +910,8 @@ tooltip naming the full parameter name when the label was shortened or renamed.
   pushes a neighbour and gives it back; a code dim rule follows its predicate and comes only with the
   code default; choice and bool conditions match value strings and "true"/"false".
 - `Tests/UI/Graph/CardBody/CardBodyFooterTests.cpp` (built): the footer row places a Poly pill, a
-  horizontal Level fader and the Show Scope pill in one row under the body and above More; a card
-  without a footer keeps its chrome rows; the Filter footer with Show Response and Spectrum; and the
+  horizontal Level fader in one row under the body and above More, with Show Scope a header chip, never in the row; a card
+  without a footer has no Show Scope row; the Filter keeping its picture icons with a footer; and the
   size estimate equals the real card for layouts with a swap, conditional sections, More and a footer.
 - `Tests/UI/Graph/CardBody/CardBodyLayoutTests.cpp` (built: order, measure == apply, estimate, More
   row, no height change on a knob drag): automatic layout reproduces today's order and

@@ -7,6 +7,9 @@
 
 #include "../CardLayoutEditorTestHelpers.h"
 #include "Modules/FilterModule.h"
+#include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardLayoutOverride.h"
+#include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutAddPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h"
@@ -26,6 +29,7 @@ using synth::ui::CardLayoutOutline;
 struct OnCardRig : EditorCanvas {
     OnCardRig() {
         synth::ui::setReducedMotionForTest(true);
+        canvas.editor.setVisible(true); // the overlay hangs on the GraphEditor, which a press has to pass through
         CardLayoutOnCardEditor::setControlPanelLauncherForTest(
             [this](std::unique_ptr<juce::Component> panel) { panelLaunched = std::move(panel); });
     }
@@ -49,6 +53,61 @@ struct OnCardRig : EditorCanvas {
         return dynamic_cast<CardLayoutOnCardEditor*>(launched.get());
     }
 };
+
+/** An Oscillator drawn as stacked rows (Pitch, Unison, Output, the footer), the way the on-card editor's row tests were
+ *  written: the editor edits row layouts, and the Oscillator's built-in default is a lane grid now. A stored layout
+ *  based on the current revision, so nothing about it reads as stale. */
+inline synth::CardLayout rowOscillatorLayout() {
+    using namespace synth::cardlayout;
+    constexpr int kQuad = 4;
+    synth::CardLayout layout;
+    layout.basedOn = juce::String("Oscillator@4");
+    layout.sections = {
+        section("waveform", std::nullopt, {param("waveform", synth::CardWidget::Segmented)}),
+        section("pitch", juce::String("Pitch"),
+                {param("octave"), param("coarse"), param("fine"),
+                 showWhen(param("glide"), "rateMode", {"Follow notes"}),
+                 showWhen(labelled(param("fixedRate"), "Fixed"), "rateMode", {"Fixed"})},
+                kQuad),
+        section("unison", juce::String("Unison"),
+                {param("unison"), param("detune"), param("blend"), param("width"),
+                 dimUnless(param("pulseWidth"), "waveform", {"Square"})},
+                kQuad),
+        section("output", juce::String("Output"), {param("level"), param("pan")}),
+        footer({}),
+    };
+    return layout;
+}
+
+/** True when `stored` is still the row layout addRowOscillator gave the card: nothing the editor did is left. */
+inline bool isUntouchedRowOscillator(const std::optional<synth::CardLayout>& stored) {
+    return stored.has_value() &&
+           juce::JSON::toString(stored->toVar()) == juce::JSON::toString(rowOscillatorLayout().toVar());
+}
+
+/** An ADSR drawn as one row of five faders under its Velocity fader and Threshold view: the shape the editor's row
+ *  tests were written for (the ADSR's built-in default is a lane grid now, which the editor does not drag). */
+inline synth::CardLayout rowAdsrLayout() {
+    using namespace synth::cardlayout;
+    synth::CardLayout layout;
+    layout.basedOn = juce::String("ADSR@2");
+    layout.sections = {section("stages", std::nullopt,
+                               {param("attack", synth::CardWidget::FaderV), param("hold", synth::CardWidget::FaderV),
+                                param("decay", synth::CardWidget::FaderV), param("sustain", synth::CardWidget::FaderV),
+                                param("release", synth::CardWidget::FaderV)},
+                               5),
+                       section("trigger", std::nullopt,
+                               {param("velocity", synth::CardWidget::FaderH), view(synth::CardView::Threshold)}),
+                       footer({})};
+    return layout;
+}
+
+inline NodeID addRowOscillator(OnCardRig& rig, int x = 0, int y = 0) {
+    const auto layout = rowOscillatorLayout();
+    const auto id = rig.canvas.add(std::make_unique<OscillatorModule>(), x, y, layout);
+    rig.canvas.editor.updateComponents();
+    return id;
+}
 
 /** One press-drag-release on a control's outline, in the overlay's coordinates. */
 class Pointer {
@@ -168,10 +227,10 @@ inline void clickRow(CardLayoutAddRow& row) {
     row.mouseUp(eventAtScreen(row, at, 0));
 }
 
-/** Drags a row out of the panel and releases it over `to` (overlay pixels). */
+/** Drags a row out of the panel and releases it over `to` (card pixels). */
 inline void dragRowTo(CardLayoutOnCardEditor& editor, CardLayoutAddRow& row, juce::Point<int> to) {
     const auto from = row.localPointToGlobal(row.getLocalBounds().getCentre());
-    const auto target = editor.localPointToGlobal(to);
+    const auto target = editor.localPointToGlobal(to + CardLayoutOnCardEditor::cardOffset());
     constexpr int left = juce::ModifierKeys::leftButtonModifier;
     row.mouseDown(eventAtScreen(row, from, left));
     row.mouseDrag(eventAtScreen(row, (from + target) / 2, left));

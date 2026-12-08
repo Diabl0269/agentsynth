@@ -1,9 +1,9 @@
 # Keyboard Shortcuts
 
 Shortcuts are configurable in **Settings → Keyboard Shortcuts** (`Source/UI/Settings/ShortcutsSettingsTab.h/.cpp`).
-`ShortcutManager` (`Source/ShortcutManager/ShortcutManager.h`) registers **138 actions** across eight categories —
-**General** (56, app-wide or routed per focused editor), **Graph** (15), **Timeline** (35), **Piano Roll** (14),
-**Mixer** (5), **Layout Editor** (12), **EQ** (13, [shortcuts-eq.md](shortcuts-eq.md)) and **Track Header** (1), **Sampler Map** (1, `samplerMapPlaySelected`: P plays the selected recording while the Sampler's map window has focus) — every one rebindable, including keys that used to be hardcoded: nudge/transpose/octave, note navigation, quantise, the snap toggle, the loop keys and the seven tool digits. Click a row's binding button to rebind it (button turns orange, "Press a key…"); pressing
+`ShortcutManager` (`Source/ShortcutManager/ShortcutManager.h`) registers **158 actions**, grouped by category —
+**General** (57, app-wide or routed per focused editor), **Graph** (15), **Timeline** (35), **Piano Roll** (14),
+**Mixer** (5), **Layout Editor** (22), **EQ** (13, [shortcuts-eq.md](shortcuts-eq.md)) and **Track Header** (1), **AI Panel** (3, [shortcuts-ai-panel.md](shortcuts-ai-panel.md)), **Sampler Map** (1, `samplerMapPlaySelected`: P plays the selected recording while the Sampler's map window has focus), **Shape Editor** (7, [shortcuts-shape-editor.md](shortcuts-shape-editor.md)) — every one rebindable, including keys that used to be hardcoded: nudge/transpose/octave, note navigation, quantise, the snap toggle, the loop keys and the seven tool digits. Click a row's binding button to rebind it (button turns orange, "Press a key…"); pressing
 any key except Escape commits it, swapping with whatever action in the **same category** already
 held that key. The tab groups rows into one collapsible section per category with a search box
 above them (matches against both the action's description and its current binding text — "cmd"
@@ -39,24 +39,25 @@ when reasoning about a key that "does nothing."
 | Cmd+M (macOS) / Ctrl+Alt+M (Windows, Linux) | Toggle Mod Matrix — off the Mac Cmd is Ctrl, and Ctrl+M belongs to Toggle Metronome |
 | Cmd+K | Search Everything (`openCommandPalette`) — opens the [command palette](../layout/command-palette.md), one search over every action, view, module, track, marker, on/off setting, recent project and preset; type + to add a track, module or preset. A second press closes it. The top bar's Search button runs the same action |
 | Opt+Cmd+K | Toggle Minimap — moved off Cmd+K for the palette; a saved Cmd+K moves here once (`migrateMinimapOptCmdK`, only while it still holds exactly Cmd+K and nothing else holds Opt+Cmd+K; a user's own key stays) |
-| Ctrl+A (macOS) / Cmd+Shift+A (elsewhere) | Toggle AI Panel — moved off Cmd+A so Select All could take the platform-standard chord. One of the very few per-platform defaults: on macOS Ctrl is a real separate modifier, on Windows/Linux JUCE's Cmd IS Ctrl so Ctrl+A would collide with Select All |
+| Ctrl+A (macOS) / Cmd+Shift+A (elsewhere) | Toggle AI Panel — moved off Cmd+A so Select All could take the platform-standard chord. Ctrl+Shift+K (macOS) / Cmd+Shift+Alt+K (elsewhere) is Toggle Knowledge for this song (`toggleKnowledge`), the AI panel's per-song "Use Knowledge" switch ([knowledge](../ai/knowledge.md)). One of the very few per-platform defaults: on macOS Ctrl is a real separate modifier, on Windows/Linux JUCE's Cmd IS Ctrl so Ctrl+A would collide with Select All |
 | Cmd+B, Cmd+Opt+B | Toggle Module Library / Sound Browser: the sidebar's two views ([states](../layout/sound-browser.md#shortcuts)) |
 | Cmd+J | Toggle Bottom Panel (`toggleBottomPanel`) — the ONE show/hide toggle for the whole bottom-docked panel; reopens on whichever tab was last active, and closing it hides the Canvas too while that is a tab. A press that opens the pane leaves keyboard focus on its tab strip; one that closes it while focus was inside moves focus to the view in the main area. Cmd+T is released (a saved Cmd+T moves to Cmd+J once, see below). See [`timeline/timeline.md`](../timeline/timeline.md#docking-toggle-and-the-bottom-dock) |
 | Cmd+1 / Cmd+2 / Cmd+3 | Show the tab at that place of the tab strip (`showDockTab1`/`2`/`3`) — the key follows the position, so dragging a tab to a new place re-keys it (`BottomDockComponent::tabAtKeyPosition`; the strip's hint overlay and tooltips show the same number). Opens the dock if it's hidden and switches to the tab; a second press is a no-op (only Cmd+J closes the dock), and for a docked tab keyboard focus lands on the tab strip. A detached tab keeps its number: the key raises its window and focuses its panel (with the Mixer in both places, the second window is raised and the docked copy focused). Any other target first brings the main window forward, so the key also works from inside a detached window. A key that lands on the main window itself (nothing focused: right after launch, or after an in-place editor closes) is forwarded to the main component, so these keys work then too. The per-view actions (`toggleTimelinePanel`/`toggleMixerPanel`/`toggleMidiRemotePanel`/`showCanvas`) stay rebindable, unbound by default. See [`docs/mixer/panel.md#the-tab-strip`](../mixer/panel.md#the-tab-strip) |
 | Cmd+0 | Focus Main View (`focusMainView`) — brings the main window forward and focuses the view in the main area, whichever it is; consistent however views are added or reordered |
-| Opt+Cmd+1 / 2 / 3 | Show the tab at that place in the Main Area (`swapDockTab1ToMain`/`2`/`3`) — the keys behind each tab's swap icon: the tab trades places with the view in the main area (the main window comes forward first), and a screen reader hears "<View> in the main area". The digit is the tab's Cmd+digit. A tab in its own window or the Mixer outside the Tab placement is refused: nothing changes (Ctrl+Alt+1..3 off the Mac). The icon's tooltip names Shift+Return and the live key; the per-view swap actions (`swapTimelineToMain` ...) stay, unbound. Related: Detach Main View (`detachMainView`, **View** menu and the command palette, rebindable, unbound by default) — opens the view in the main area (Timeline, Mixer or Controllers) in its own window; the Canvas takes the main area and the view returns to it when its window is docked back (Esc, Cmd+W or its Dock back button). Enabled only while one of those three fills the main area: the canvas has no window of its own. With the Mixer's "both places" preference on, it still moves the real Mixer panel (there is no second view to open from the main area) |
+| Opt+Cmd+1 / 2 / 3 | Show the tab at that place in the Main Area (`swapDockTab1ToMain`/`2`/`3`) — the keys behind each tab's swap icon: the tab trades places with the view in the main area (the main window comes forward first), and a screen reader hears "<View> in the main area". The digit is the tab's Cmd+digit. A tab in its own window or the Mixer outside the Tab placement is refused: nothing changes (Ctrl+Alt+1..3 off the Mac). The icon's tooltip names Shift+Return and the live key; the per-view swap actions (`swapTimelineToMain` ...) stay, unbound. Related: Detach Main View (`detachMainView`, **View** menu and the command palette, rebindable, unbound by default) — opens the view in the main area in its own window; the Canvas (or, when the Canvas itself left, another view: [the canvas window](../layout/chrome.md#the-canvas-window)) takes the main area and the view returns to it when its window is docked back (Esc, Cmd+W or its Dock back button). Enabled only while some other view could then fill the main area. With the Mixer's "both places" preference on, it still moves the real Mixer panel (there is no second view to open from the main area) |
 | Cmd+Shift+B | Show/Hide Side Pane (`toggleSidePane`) — toggles the ACTIVE bottom-panel tab's left side pane (the Mixer and the Timeline have one). With the bottom panel hidden it opens the panel and makes sure the pane is open; a no-op when the active tab has no pane. View menu item "Show/Hide Side Pane"; each pane's toggle button shows the key in its Cmd-hold hint and tooltip. See [`layout/side-pane.md`](../layout/side-pane.md) |
 | Cmd+A | Select All in Focused Editor (actionId/`AppCommands` name still `selectAllModules` — see "Surface routing" below) |
 | Cmd+Opt+S | Save Selection as Snippet |
 | Cmd+C | Copy (Selected Modules, or — see "Surface routing" below — the timeline's selected clips/notes) |
-| Cmd+V | Paste (Modules, or the copied clips/notes) |
+| Cmd+V; Option+Cmd+V | Paste (Modules, or the copied clips/notes); Option+Cmd+V is Paste and Grow Section (`pasteGrowSection`): on the timeline's clips the same paste, but a clip that would run past its section's end makes the section (every repeat) longer by whole bars instead of being trimmed, one undo step; elsewhere plain Paste, active only with copied clips on the timeline |
 | Cmd+D | Duplicate (Selected Modules, the selected clips/notes, the selected points of the focused automation lane, or the focused automation lane itself: [picks a parameter for the copy](../timeline/automation.md#change-parameter-and-duplicate)) |
 | Cmd+X | Cut — Copy then delete, as ONE undo step (Selected Modules, or the timeline's selected clips/notes; see "Surface routing" below) |
 | Cmd+R (macOS) / Ctrl+Shift+R (Windows, Linux) | Repeat — off the Mac Cmd is Ctrl, and Ctrl+R belongs to Record. Prompts for a count (1–64) via an `AlertWindow` and creates that many back-to-back copies of the selection, tiled forward one selection-span at a time, as ONE undo step. Timeline-only: inactive on the Graph surface (see below) |
+| L | Toggle Looping (`transportToggleLoop`), keeping the loop's bounds: the transport bar's Loop button, from every focus region (graph, mixer, library, timeline, a pop-out window). A focused text field types the letter instead. See [**Transport family**](#transport-family) |
 | Space | Play / Stop (toggle the timeline transport); it stays the song's key in the Sounds view, where the rebindable Shift+Space (`soundPreviewToggle`, ⇧Space on a Mac) plays or stops the sound preview |
 | Ctrl+M | Toggle Metronome (`transportToggleMetronome`) on every platform. On macOS a REAL Control, so Cmd+M stays Toggle Mod Matrix; on Windows/Linux Mod Matrix moved to Ctrl+Alt+M — see [**Transport family**](#transport-family) |
 | Ctrl+R | Record (`transportRecord`) on every platform. On macOS a REAL Control, so Cmd+R stays Repeat; on Windows/Linux Repeat moved to Ctrl+Shift+R — see [**Transport family**](#transport-family) |
-| *(unbound)* | Play / Stop / Toggle Looping / Return to Start / Move Cursor Back or Forward (Beat, Bar) / Jump to Loop Start or End / Jump to Next or Previous Marker — see [**Transport family**](#transport-family) below |
+| *(unbound)* | Play / Stop / Return to Start / Move Cursor Back or Forward (Beat, Bar) / Jump to Loop Start or End / Jump to Next or Previous Marker — see [**Transport family**](#transport-family) below |
 | *(unbound)* | Select Next / Previous Module, Select Next / Previous Track — see [**Selection stepping**](#selection-stepping) below |
 | Cmd+= | Zoom In (routed per focused surface — see [**Zoom**](#zoom) below) |
 | Cmd+- | Zoom Out |
@@ -131,6 +132,7 @@ and the key share one function), never a second copy of the menu:
 | Mixer panel | The focused column's header menu (Pin left / Pin right / Unpin, and Duplicate Track on a track's strip), at the column. Nothing with no column focused |
 | Graph canvas | The selected card's menu when exactly one module is selected, at the card; otherwise the canvas menu at the middle of the view. Nothing while focus is in the Mod Matrix |
 | Module library | The keyboard-focused row's menu, at the row. Only snippet rows have one (Delete Snippet) |
+| Sounds view | The selected row's menu, beside the row: a sound's ([Sound menu](../layout/sound-browser.md)), a saved shape's or your own folder's |
 | MIDI Remote panel | The selected controller's menu (Rename, Export, Delete, feedback output), at its row in the Controllers list |
 
 A new surface opts in by implementing the provider on the component that is, or contains, the focused one; no per-surface key handling is needed.
@@ -279,8 +281,10 @@ Every transport verb is promoted to a command-dispatched `AppCommands` action �
 [`midi-remote.md`](midi-remote.md#action-targets) prerequisite for a controller hardware button to trigger
 one via `ApplicationCommandManager::invokeDirectly`. All of them are **General**, and ship **unbound**
 by default (no default keypress) — they exist first as command/MIDI-Remote targets, and a user may
-still bind one from Settings like any other action. The two exceptions are **Record** and **Toggle
-Metronome**: they default to a literal **Ctrl+R** and **Ctrl+M** on every platform (Option+letter types
+still bind one from Settings like any other action. **Global or panel-scoped:** a transport verb (Space, **Toggle Looping**
+on bare **L**) is a General command dispatched from any focus; a view toggle (J, F, P) is a global timeline surface key
+that also works from any focus while the timeline shows ([where a key acts](shortcuts-key-scope.md)); a
+focused text field, or the Sounds list (it types to search), takes a plain letter first. The other exceptions are **Record** and **Toggle Metronome**: they default to a literal **Ctrl+R** and **Ctrl+M** on every platform (Option+letter types
 characters in text fields on the Mac, and Alt+letter is menu-mnemonic territory on Windows). On macOS Control is
 a distinct physical key, so Cmd+R Repeat and Cmd+M Toggle Mod Matrix are untouched; on Windows/Linux, where Cmd
 is Ctrl, those two moved to Ctrl+Shift+R and Ctrl+Alt+M to free the chords. Holding Ctrl (Cmd on Windows/Linux)
@@ -297,7 +301,7 @@ which repairs installs where the first version kept them in memory only. `Shortc
 | `transportPlay` | Play | `TransportService::play()` if not already playing (a direction, not a toggle) |
 | `transportStop` | Stop | `TransportService::stop()` if currently playing |
 | `transportTogglePlayStop` | Play / Stop | **Alias, not a new action** — `AppCommands::getCommandForAction` resolves it straight to the existing `togglePlayback` command id. It is not a registered/rebindable id of its own and has no row in Settings; `togglePlayback` keeps its own Space binding untouched (see "Why the locator jumps are on plain Option+digit" above for why a default never migrates a persisted key, and why this alias is a lookup rather than a rename) |
-| `transportToggleLoop` | Toggle Looping | Triggers the transport bar's own loop button — the exact `setLoop(start, end, !looping)` verb the surface-resolved `timelineToggleLoop` key already performs, which keeps working unchanged |
+| `transportToggleLoop` | Toggle Looping | Bare **L** by default. Triggers the transport bar's own loop button (`setLoop(start, end, !looping)`), from any focus region. With the timeline closed a toast over the canvas says "Loop on" / "Loop off" (the state read after the click) with a "Show timeline" action; Record and Metronome do the same, and the timeline-only keys (snap grid, track step) answer "Timeline is closed" ([toast](../layout/chrome.md#toast)). It replaced the timeline-only surface key `timelineToggleLoop`; the one-shot `ShortcutManager::migrateLoopKeyToTransport` moves an install's saved key for that id (bare L, a rebind, or none) onto this action while it is still unbound, and removes the old id from the settings file |
 | `transportRecord` | Record | Triggers the transport bar's own Record button, so it reaches `MainComponent::handleRecordToggle`'s armed-track gate exactly as a mouse click would — never bypassed |
 | `transportToggleMetronome` | Toggle Metronome | Triggers the transport bar's own metronome button, so its persisted `timelineMetronomeEnabled` state stays authoritative |
 | `transportReturnToStart` | Return to Start | `TransportService::locateBeat(0)` — relocates only, does not stop. The transport bar's Return to Start button runs this same command ([`transport.md`](../timeline/transport.md#return-to-start-button)) |
@@ -370,7 +374,7 @@ Cmd+Backspace never fires while typing.
 
 | ← / → / ↑ / ↓ | Select the nearest card in that direction (`canvasSelectCardLeft` / `Right` / `Up` / `Down`). See [**Canvas card keys**](#canvas-card-keys) |
 | Alt+← / → / ↑ / ↓ | Move the selected cards one grid step (`canvasMoveCardLeft` / `Right` / `Up` / `Down`), one undo step |
-| Return | Enter the selected card: focus goes to its first control (`canvasEnterCard`) |
+| Return | Enter the selected card: focus goes to its first control; on a focused knob or fader, open its modulation menu (`canvasEnterCard`) |
 
 Besides the card keys, Graph holds only the seven command verbs that mean nothing on any other surface — auto-arrange,
 save-selection-as-snippet, grouping/ungrouping/collapsing/folding-and-packing a macro, and locating Master —
@@ -407,7 +411,7 @@ commands, so they appear in Settings > Keyboard Shortcuts and a rebind takes eff
 |---|---|---|
 | ← → ↑ ↓ | `canvasSelectCard{Left,Right,Up,Down}` | Selects the nearest visible card whose centre lies on that side, centre to centre, scoring distance along the arrow plus twice the distance across it (`Source/UI/Graph/CardNavigation.h`). Nothing selected picks the first card in [selection-stepping](#selection-stepping) order. No card that way: consumed, nothing changes. Pans the view only when the card is off-screen. A multi-selection moves from its last-added card. Falls through on an empty canvas |
 | Alt+← → ↑ ↓ | `canvasMoveCard{Left,Right,Up,Down}` | Moves the selected cards one 8 px grid step through the same commit a mouse drag makes (`finalizeModuleDrag`, or the group's rigid-body `finalizeSelectionDrag`), one undo step. A spot taken by another card resolves to the nearest free slot, as a drop there would. Falls through with nothing selected, and does nothing for a selected collapsed macro (the arrows only ever land on module cards) |
-| Return | `canvasEnterCard` | Moves keyboard focus to the selected card's first control. Falls through with nothing selected |
+| Return | `canvasEnterCard` | Moves keyboard focus to the selected card's first control. On a focused knob or fader it opens that control's [modulation menu](../modules/modulation.md#the-mod-dot-menu). Falls through with nothing selected |
 
 Inside a card: Tab and Shift+Tab walk its controls in reading order (body first, then the header buttons);
 Escape, Tab on the last control and Shift+Tab on the first all return focus to the canvas with the card still
@@ -451,13 +455,15 @@ Two different kinds of binding share this category — see
 means for rebinding.
 
 **Panel keys** (surface-resolved — consulted directly by `TimelinePanelComponent::keyPressed()`,
-and, for the loop-selection key, `TimelineClipLaneArea::keyPressed()` too):
+and, for the loop-selection key, `TimelineClipLaneArea::keyPressed()` too; L is the global `transportToggleLoop`).
+J, F, P, the tool digits, the shapes, Cmd+Left/Right and the locator keys are **global**: they work from any area that
+passes the key on (the canvas, the mixer, the library, a tool window) while the timeline shows, and say "Timeline is
+closed" when it does not ([where a key acts](shortcuts-key-scope.md)):
 
 | Shortcut | Action |
 |----------|--------|
 | J | Toggle Snap (grid magnetism) — the chosen division survives underneath, and so do the grid LINES (see below); shared with the piano roll (one binding, `timelineSnapToggle`, whichever surface has focus) and with the curve window and the Filter shape editor, where it flips only that window's own Snap button (the shape editor's covers both directions) and never the timeline's; those two windows' Snap mode picker (Time and level, Time only, Level only) keeps its mode across J. Cubase's snap key; **Q** is Cubase's *quantise*, which is what the roll uses it for |
-| L | Toggle Looping, keeping the existing bounds — the transport bar's loop button |
-| F | Toggle Follow Playhead (`timelineFollowPlayheadToggle`) — mirrors the transport strip's follow button; panel-scoped like J/L/P, so it works whichever timeline surface (lanes or roll) has focus. **Ctrl+F** (macOS) / **Ctrl+Alt+F** (Windows, Linux) cycles the mode, `timelineFollowModeCycle`: Page (jump a screenful when the playhead leaves the view, the default) or Smooth (the view scrolls so the playhead stays pinned at one point of the width). Off the Mac Cmd is Ctrl, so Ctrl+F would be Cmd+F (Focus Library Search) and the chord takes Alt too ([playhead](../timeline/playhead.md#follow-modes)) |
+| F | Toggle Follow Playhead (`timelineFollowPlayheadToggle`) — mirrors the transport strip's follow button; global like J/P, so it works whichever surface has focus. **Ctrl+F** (macOS) / **Ctrl+Alt+F** (Windows, Linux) cycles the mode, `timelineFollowModeCycle`: Page (jump a screenful when the playhead leaves the view, the default) or Smooth (the view scrolls so the playhead stays pinned at one point of the width). Off the Mac Cmd is Ctrl, so Ctrl+F would be Cmd+F (Focus Library Search) and the chord takes Alt too ([playhead](../timeline/playhead.md#follow-modes)) |
 | P | Loop the Selection — sets the transport loop to the selected clips' (or, with the roll open, the selected notes', else the edited clip's) span. Whether it also arms looping is `Settings → Preferences → "Timeline: P (loop selection) also switches looping on"` (default on; off = locators only). On a focused track header that has a Poly toggle, P is instead Poly On or Off for Focused Track (`trackHeaderTogglePoly`, its own **Track Header** category so the two P keys do not collide): the [voice toggle's](../timeline/tracks.md#the-monopoly-switch) click, one undo step |
 | 1 / 3 / 4 / 5 / 7 / 8 | Switch the active edit tool: 1 Select, 3 Split, 4 Glue, 5 Erase, 7 Mute, 8 Draw (Cubase's own numbering — see [`timeline/edit-tools.md`](../timeline/edit-tools.md#numbering)). 1 again while Select is the tool steps the clip edge Sizing mode ([edit tools](../timeline/edit-tools.md#the-sizing-field)) |
 | Shift+1 .. Shift+6 | Pick the Draw tool and a shape: 1 Free, 2 Line, 3 Sine, 4 Triangle, 5 Saw, 6 Square (`timelineShapeFree` .. `timelineShapeSquare`, titled "Free Draw Shape", "Line Shape", ...). With a lane range selected the shape is also stamped over it. Pressing the Draw key again while Draw is the tool steps to the next shape, wrapping ([automation](../timeline/automation.md#draw-shapes-and-the-lane-range)). Stored as Shift plus the digit; `keyPressMatches` maps the `!`..`^` macOS delivers back to the digit. Shift+digit was never bound before, so no saved setting shadows these |
@@ -625,17 +631,9 @@ it. Option is also the one modifier family immune to the macOS shifted-character
 (`charactersIgnoringModifiers` *does* ignore Option), so these two need no rescue at all.
 Pinned by `ShortcutManagerTest.APersistedCommandBindingShadowsASurfaceActionOnTheSameChord`.
 
-**Reachability: a surface action needs focus inside its own panel — except these two.** A surface
-action only runs if the focused component is inside the owning panel's subtree, because that is how
-JUCE bubbles an unhandled key. Under the timeline panel, the things that take keyboard focus are the
-clip lane area, the piano roll, and each track header row; the ruler and the transport
-bar still do not. So setting the locators by dragging the ruler (the obvious way to do it) left focus on the canvas and
-the keystroke died in `MainComponent::keyPressed`, which only dispatches commands.
-`MainComponent::keyPressed` therefore ends with a **last-chance forward** of a two-id whitelist
-(`forwardsToTimelinePanel`) back into `TimelinePanelComponent::keyPressed`. Deliberately a whitelist
-and not a blanket forward: forwarding everything the panel resolves would make its bare letters and
-tool digits (J/L/P/F, 1/2/3/4/5/7/8) fire while the graph canvas has focus, which is a different
-feature with its own design question.
+**Reachability.** Setting the locators by dragging the ruler leaves focus on the canvas, so the keystroke starts
+outside the timeline. Both jumps are global surface actions, so `MainComponent::keyPressed` runs them on the timeline
+from any area that passed the key on ([where a key acts](shortcuts-key-scope.md)).
 
 Both jumps are **surface**-resolved rather than commands: a locator jump acts on the timeline's own
 transport and means nothing on any other surface. A **degenerate or unset** span
@@ -724,6 +722,7 @@ dispatched through `ApplicationCommandManager`:
 | Option+Shift+Q | Fit Notes to Key (`pianoRollQuantisePitches`) — snaps the selected notes' PITCHES (or all notes when nothing is selected) into the scale picked in Scale Assist, via `MusicalScale::snapPitch`. Falls THROUGH (returns `false`) when no scale is chosen: "No scale" has nothing to quantise into. Matched BEFORE bare Q, since it is the more specific chord |
 | J | Toggle Snap — grid magnetism on/off, the **shared** `timelineSnapToggle` the timeline panel also uses (one binding, one key, whichever surface has focus; deliberately NOT duplicated into a piano-roll action, since two "Toggle Snap" rows on the same key flipping the same flag is a Settings list nobody could reason about). **Magnetism only: the chosen grid stays VISIBLE either way**. The roll's own Snap header chip was removed as redundant with the timeline toolbar's own Snap button — both read/write this same shared flag by reference, and J remains the roll's own control for it |
 | Ctrl+S | Toggle the Scale Assist panel (`pianoRollToggleScalePanel`) — real Control, not Cmd (Cmd+S stays the app's save); inert while a text field inside the panel has focus |
+| Shift+Space | **Play or Stop the Clip** (`drumMachinePlayClip`, ⇧Space on a Mac), the same binding in the piano roll and the drum machine: loops the open clip even with the song stopped; plain Space stays the song's play key. See [`timeline/piano-roll.md`](../timeline/piano-roll.md#play-clip) |
 | Ctrl+V (macOS) / Cmd+Shift+V (Windows, Linux) | **Show or Hide Velocity Strip** (`pianoRollToggleVelocityLane`) — the Velocity header chip's twin. A real Control on macOS, where Cmd+V is Paste; on Windows/Linux JUCE's Cmd *is* Ctrl, so Ctrl+V would be Paste and those platforms take Cmd+Shift+V instead — the same per-platform split as the AI panel's Ctrl+A / Cmd+Shift+A. Inert while a text field (the header's velocity box) has focus. See [`timeline/piano-roll.md`](../timeline/piano-roll.md#velocity-strip) |
 | Option+S | **Show Only Scale Notes** (`pianoRollToggleScaleFilter`) — collapses the out-of-scale rows out of the grid, and makes ↑/↓ step by scale degree (above). One modifier away from Ctrl+S on purpose: adjacent verbs on adjacent chips should rhyme, and modifier equality is exact so they cannot collide. Remembered per clip; falls through with no clip open |
 
@@ -802,26 +801,11 @@ arrows: see [`mixer/panel.md`](../mixer/panel.md#side-pane-zones-and-visibility)
 
 ## Layout Editor
 
-The card layout editor's list ([module-card-layout.md](../layout/module-card-layout.md#editing-a-layout))
-resolves the first four itself (`CardLayoutEditorComponent`'s row keys) while one of its rows has focus,
-and the on-card editor resolves the arrow-key actions (`CardLayoutOnCardEditor`) while a control's outline
-has focus; the editor is the only thing focused while it is open, so they share keys freely with every
-other category. Up/Down between rows are fixed list keys, and Escape is left to the panel's CallOutBox,
-which closes it; in the on-card editor Escape ends a drag, else cancels the session (not an action).
-
-| Shortcut (macOS) | Windows / Linux | Action |
-|------------------|-----------------|--------|
-| Space | Space | Show or Hide the Control on the Card (`layoutEditorToggleShown`) |
-| Cmd+Up | Ctrl+Up | Move the Control Up (`layoutEditorMoveUp`), into the group above at a group's top |
-| Cmd+Down | Ctrl+Down | Move the Control Down (`layoutEditorMoveDown`), into the group below at a group's end |
-| Return | Return | Rename the Control (`layoutEditorRename`), or the focused group's title |
-| Left / Right / Up / Down | Left / Right / Up / Down | Nudge the Control 1 pixel on the card (`layoutEditorNudgeLeft`, `layoutEditorNudgeRight`, `layoutEditorNudgeUp`, `layoutEditorNudgeDown`) |
-| Shift+Left / Right / Up / Down | Shift+Left / Right / Up / Down | Nudge the Control 8 pixels (`layoutEditorNudgeLeftBig`, `layoutEditorNudgeRightBig`, `layoutEditorNudgeUpBig`, `layoutEditorNudgeDownBig`) |
-| Backspace (also Delete) | Backspace (also Delete) | Remove the Control from the Card (`layoutEditorRemoveControl`), on the on-card editor's focused control: the same as Hide from card, one undo step |
+The on-card editor's keys (22 actions: move, nudge, remove, and the lane card's slot and nudge keys) are listed in [shortcuts-layout-editor.md](shortcuts-layout-editor.md).
 
 ## Command vs surface actions
 
-The 136 actions split into two kinds, and telling them apart is the key to reasoning about "why
+The 144 actions split into two kinds, and telling them apart is the key to reasoning about "why
 doesn't this key do anything":
 
 - **Command-dispatched** (71 actions) — every General action (including the transport family
@@ -830,16 +814,19 @@ doesn't this key do anything":
   returns a real `juce::CommandID` for these; `MainComponent` implements
   `ApplicationCommandTarget`, so they appear in the native menu bar, drive toolbar tooltip text, and
   their enabled/disabled state is whatever `getCommandInfo` reports.
-- **Surface-resolved** (65 actions) — the canvas's nine card keys (`canvasSelectCard*`, `canvasMoveCard*`,
+- **Surface-resolved** (64 actions) — the canvas's nine card keys (`canvasSelectCard*`, `canvasMoveCard*`,
   `canvasEnterCard`, resolved by `CanvasCardKeyboard::keyPressed`), the timeline panel's own keys (`timelineSnapToggle`,
-  `timelineToggleLoop`, `timelineLoopSelection`, `timelineFollowPlayheadToggle`, `timelineFollowModeCycle`, the six
+  `timelineLoopSelection`, `timelineFollowPlayheadToggle`, `timelineFollowModeCycle`, the six
   `timelineTool*` digits, and the two `timelineJumpToLocator*` keys), the four track-header
   keys (`timelineMuteFocusedTrack`/`timelineSoloFocusedTrack`/`timelineArmFocusedTrack`/`timelineMonitorFocusedTrack`), the seven
-  clip-keyboard keys (`timelineClip*`), every piano roll action, the five `mixer*` actions and the thirteen `layoutEditor*` keys. `AppCommands::getCommandForAction` returns `AppCommands::kNoCommand` (`0`,
+  clip-keyboard keys (`timelineClip*`), every piano roll action, the five `mixer*` actions and the twenty-two `layoutEditor*` keys. `AppCommands::getCommandForAction` returns `AppCommands::kNoCommand` (`0`,
   `juce::ApplicationCommandManager`'s own "not a command" value) for every one of these — they are
   never dispatched through the command manager at all. Instead, the owning component's own
   `keyPressed()` calls a small `matchesAction(key, actionId, fallback)` helper that reads
   `ShortcutManager::getBinding(actionId)` directly.
+
+**Where a key acts** (command, global or panel-scoped, and how "no clash" is decided):
+[shortcuts-key-scope.md](shortcuts-key-scope.md).
 
 **Strict resolution.** With a `ShortcutManager` installed, `matchesAction` requires
 `binding.isValid() && key == binding` — there is no fallback to the hardcoded default once a
@@ -876,6 +863,7 @@ find in a rebinding list. Each surface's own `keyPressed()` hardcodes them direc
 | Shortcut | Context | Action |
 |----------|---------|--------|
 | Escape | AI panel, request in flight | Cancel the in-flight AI request (same as the Cancel button — actually aborts it, see [`ai/ollama-provider.md`](../ai/ollama-provider.md#request-cancellation)) |
+| Escape | AI panel, keyboard on the follow-up suggestions | Hide the suggestions for this chat; never stops a request or a build ([`ai/chat-component.md`](../ai/chat-component.md#follow-ups)) |
 | Escape | Canvas, modules selected | Clear the selection |
 | Delete / Backspace | Canvas, modules selected | Delete every selected module (one undo step) |
 | Escape | Clip lanes, clips selected | Clear the clip selection |
@@ -988,8 +976,7 @@ overlay is `ShortcutHintOverlay` (`Source/UI/Chrome/ShortcutHint/`), a full-wind
 
 Covered today: the toolbar's Library, New, Save, Load, Settings, Undo, Redo, Auto-arrange, Minimap,
 Mod Matrix, AI Panel and Show/Hide Panel buttons; the dock tabs; the timeline transport bar's
-play/stop, record, loop and metronome buttons (loop shows the bare L of `timelineToggleLoop`, or the
-`transportToggleLoop` binding while L is unbound); the timeline's seven edit-tool buttons, Snap and Follow
+play/stop, record, loop (`transportToggleLoop`, bare L) and metronome buttons; the timeline's seven edit-tool buttons, Snap and Follow
 playhead (`TimelinePanelComponent::getShortcutHintTargets()` is the one list, so a new shortcut button there is
 labelled by adding it to it; the per-row M/S/R buttons act on the focused row and are not labelled, and neither are the mixer's per-row bypass buttons, whose tooltips name B instead); the status bar's play/stop; the mixer toolbar's
 Inserts, Sends and EQ toggles; and, while a clip is open, the piano roll's Quantise, Quantise length,

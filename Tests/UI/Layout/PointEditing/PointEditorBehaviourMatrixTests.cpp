@@ -38,6 +38,10 @@ constexpr const char* kFixedShape = "an envelope curve has a fixed set of points
 constexpr const char* kRipple = "a fixed curve moves a point by its segment length and carries the later ones along";
 constexpr const char* kBandSlots = "an EQ band is a slot that crosses others freely; there is no re-sorting to stop";
 
+constexpr const char* kNoUndoHost =
+    "this row has no undo manager; the mod curve and shape window rows run the same editor through one";
+constexpr const char* kNoSlots = "its points are not numbered slots: they are only ever in axis order";
+constexpr const char* kNoReadout = "it draws no floating value readout over a dot";
 constexpr const char* kNoSegment = "no segment between points to bend";
 
 const std::vector<Cell> kNotApplicable = {
@@ -47,8 +51,29 @@ const std::vector<Cell> kNotApplicable = {
     {"Curve editor (fixed)", "edge-scroll", kFixedView},
     {"Curve editor (fixed)", "duplicate", kFixedShape},
     {"Curve editor (fixed)", "delete-next", kFixedShape},
+    {"Curve editor (fixed)", "backspace-deletes", kFixedShape},
     {"Curve editor (fixed)", "double-click-add", kFixedShape},
+    {"Curve editor (fixed)", "double-click-delete", kFixedShape},
+    {"Curve editor (fixed)", "line-eases-on-add-delete", kFixedShape},
+    {"Morph map", "line-eases-on-add-delete", "a 2D map draws no line through its dots"},
+    {"EQ curve", "line-eases-on-add-delete",
+     "the curve is drawn from its bands and is always continuous: there is no line through the dots to re-form"},
     {"Curve editor (fixed)", "right-click-menu", "a fixed point has no menu: nothing can be deleted"},
+    {"Curve editor (fixed)", "undo-delete-reselects", kFixedShape},
+    {"Curve editor (free)", "undo-delete-reselects", kNoUndoHost},
+    {"EQ curve", "undo-delete-reselects", kNoUndoHost},
+    {"Curve editor (free)", "delete-next-renumbered", kNoSlots},
+    {"Curve editor (fixed)", "delete-next-renumbered", kFixedShape},
+    {"Mod curve editor", "delete-next-renumbered", kNoSlots},
+    {"Automation lane", "delete-next-renumbered", kNoSlots},
+    {"Curve editor (shape window)", "delete-next-renumbered", kNoSlots},
+    {"Morph map", "delete-next-renumbered", kNoSlots},
+    {"Curve editor (free)", "readout-visibility", kNoReadout},
+    {"Curve editor (fixed)", "readout-visibility", kNoReadout},
+    {"Mod curve editor", "readout-visibility", kNoReadout},
+    {"Automation lane", "readout-visibility", kNoReadout},
+    {"Curve editor (shape window)", "readout-visibility", kNoReadout},
+    {"Morph map", "readout-visibility", kNoReadout},
     {"Morph map", "box-select", "a 2D map keeps one selected dot"},
     {"Morph map", "shift-extend", "a 2D map has no order to extend along"},
     {"Morph map", "edge-scroll", "the map is drawn whole and a dot clamps inside it"},
@@ -66,10 +91,7 @@ const std::vector<Cell> kNotApplicable = {
 };
 
 // Behaviours an editor has not got yet. May only shrink.
-const std::vector<MissingCell> kMissingBehaviours = {
-    {"Automation lane", "box-cursor-last-added", "a lane box leaves the cursor where it was", "FRO2180"},
-    {"Automation lane", "click-one-of-group", "a plain click on one of a group keeps the group", "FRO2180"},
-};
+const std::vector<MissingCell> kMissingBehaviours = {};
 
 const Cell* findNotApplicable(const std::string& editor, const std::string& behaviour) {
     for (const auto& cell : kNotApplicable)

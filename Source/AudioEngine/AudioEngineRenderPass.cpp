@@ -2,6 +2,8 @@
 // slicing, the device-input snapshot and the feedback guard.
 
 #include "AudioEngine.h"
+#include "AudioEngine/TrackWorkerRender.h"
+#include "RealtimeScope.h"
 #include "Timeline/MidiRecorder.h"
 #include <algorithm>
 #include <bit>
@@ -145,7 +147,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
 
     // MIDI messages from collector are already in midiMessages.
 
+    renderingDeviceBlock_ = true;
     renderNextBlock(buffer, midiMessages);
+    renderingDeviceBlock_ = false;
 }
 
 // Returns once every render pass that had already started has finished — the handshake an owner
@@ -217,6 +221,8 @@ void AudioEngine::renderNextBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     // read of the borrowed midiCaptureSink_ / automationRecordState_ pointers below — see
     // drainAudioCallbacks(), which is what an owner destroying either of them waits on.
     const ScopedRenderPass renderPassGuard(renderPassesStarted_, renderPassesFinished_);
+    // Armed only in the run-rtsan build: an allocation, lock or I/O below is reported with its call stack.
+    const synth::RealtimeScope realtimeScope;
 
     // Off by default, in which case this is one pass over the whole buffer and the
     // behaviour is byte-identical to what it was before slicing existed. The scratch check is a
@@ -366,7 +372,20 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     transport.setMixerPanLawCompensatedForBlock(mixerPanLaw_.load(std::memory_order_relaxed) ==
                                                 synth::MixerPanLaw::Compensated);
 
-    mainProcessorGraph.processBlock(buffer, midiMessages);
+    // A live device block may render on the track workers (the app's Render cores setting; never offline, so a
+    // bounce stays byte-identical); they fall back here whenever they cannot take the block or the graph's topology
+    // changed since their plan was built. A project at rest (stopped, no MIDI, output silent for a moment) also
+    // renders here, so the workers sleep instead of waking on every device block: the output is the same bits, and
+    // Play, a note or any sound puts the next block back on the workers.
+    const bool blockPlaying = transport.getCurrentBlockInfo().playing;
+    const bool blockHasMidi = !midiMessages.isEmpty() || midiSourcedBlock_.count > 0;
+    if (!renderingDeviceBlock_ || trackWorkers_->restGate().atRest(blockPlaying, blockHasMidi) ||
+        !trackWorkers_->render(buffer, midiMessages, mainProcessorGraph.getPlayHead())) {
+        // The graph's own bookkeeping is JUCE's; each module re-arms the sanitizer for its own render
+        // (ModuleBase::processBlock).
+        const synth::RealtimePause graphIsJuces;
+        mainProcessorGraph.processBlock(buffer, midiMessages);
+    }
 
     // Every strip slot records what its channel strip just tapped, anchored where pushInputTakes anchored.
     inputRecorder_.pushStripSlots(buffer.getNumSamples(), transport.getCurrentBlockInfo().blockStartSample);
@@ -379,7 +398,10 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         const int numSamples = buffer.getNumSamples();
         const float left = buffer.getMagnitude(0, 0, numSamples);
         outputMeterLatches_[0].storeBlockPeak(left);
-        outputMeterLatches_[1].storeBlockPeak(numChannels > 1 ? buffer.getMagnitude(1, 0, numSamples) : left);
+        const float right = numChannels > 1 ? buffer.getMagnitude(1, 0, numSamples) : left;
+        outputMeterLatches_[1].storeBlockPeak(right);
+        trackWorkers_->restGate().noteBlock(blockPlaying, blockHasMidi, std::max(left, right), numSamples,
+                                            transport.getCurrentBlockInfo().sampleRate);
     }
 
     transport.setDeviceInputForBlock(nullptr, 0, 0);

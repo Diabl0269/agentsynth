@@ -1,7 +1,9 @@
 #pragma once
 
 #include "AIChatComponent.h"
+#include "SelectableChatText.h"
 #include "StepIcons.h"
+#include "UI/Layout/TextLinkButton.h"
 
 namespace synth {
 
@@ -10,8 +12,9 @@ namespace synth {
 // AIIntegrationService::applyProjectEdit as one undo step. A plan the engine refused shows the
 // reason and no Apply. Below that, a details toggle (the per-change list and the plan's JSON) and
 // the thumbs feedback the patch card used to carry. A plan whose patch part is a complete patch of its own also
-// gets "Save as preset", which asks for a name and writes just that patch as a preset file, never touching the
-// project (AIChatComponent::savePlanAsPreset, docs/ai/plan-preset.md).
+// gets an enabled "Save as preset" (any other plan with an Apply shows it off, with the reason as its tooltip), which
+// asks for a name and writes just that patch as a preset file, never touching the project
+// (AIChatComponent::savePlanAsPreset, docs/ai/plan-preset.md).
 //
 // To a screen reader the card is a group named "Edit plan"; the preview label carries the text as
 // its description. Every button is a Tab stop with the accent focus ring AppLookAndFeel draws, a
@@ -30,7 +33,11 @@ public:
     // The one line a plan with repairs shows under its preview: "1 detail skipped: <first note>", "(and N more)"
     // after it when there are several. "skipped" when every note dropped something, else "adjusted". Empty for none.
     static juce::String buildNotesLine(const juce::StringArray& notes, int skippedCount);
+    // The header line: "Edit plan", or "Edit plan - took 21.1s" when the answer's time is known (a negative time is
+    // unknown).
+    static juce::String headerText(int responseMs);
     void parentHierarchyChanged() override { applyThemeColours(); }
+    void lookAndFeelChanged() override;
 
     // The kind of change a preview sentence describes (its icon): the kind named earliest in the sentence, a module
     // when none is named. Static and pure so a test can pin the table.
@@ -56,17 +63,18 @@ private:
     void fillDetails();
     int previewHeight(int width) const;
     int notesHeight(int width) const;
+    // The details panel's height: what its lines need at `width`, up to kDetailsHeight (a short plan gets a short
+    // panel, a long one scrolls).
+    int detailsHeight(int width) const;
     void relayout();
     int commentRowSlot() const;
 
     static constexpr int kPadding = 8;
     static constexpr int kRowGap = 8;
     static constexpr int kHeaderHeight = 20;
-    static constexpr int kButtonRowHeight = 28;
+    // The editor keeps 2 px free at its right edge (SelectableChatText): measuring takes them off the width.
+    static constexpr int kEditorSlack = 2;
     static constexpr int kFeedbackRowHeight = 24;
-    static constexpr int kDetailsButtonWidth = 110;
-    static constexpr int kApplyButtonWidth = 88;
-    static constexpr int kSaveButtonWidth = 112;
     static constexpr int kDetailsHeight = 240;
     static constexpr int kIconSize = 18;
     static constexpr int kIconGap = 6;
@@ -76,21 +84,27 @@ private:
     const juce::String planJson;
     const bool canSavePreset; // planOk and the patch part validates as a patch of its own
     bool presetSaved = false;
+    bool saveRowShown =
+        false; // the Save as preset button exists: enabled for a patch of its own, else off with a reason
     juce::StringArray previewLines;
     juce::String notesLine; // "1 detail skipped: ..."; empty when the plan needed no repair
     bool isExpanded = false;
     // What the details panel shows, held until it first opens (see fillDetails).
     juce::String planSummary;
+    juce::StringArray
+        detailsLines; // the first lines of planSummary: enough to size the panel without laying it all out
     bool detailsFilled = false;
     AIChatComponent::PatchRatingUiState currentRating = AIChatComponent::PatchRatingUiState::None;
     RateCallback onRate;
 
-    juce::Label headerLabel;
-    juce::Label previewLabel;
+    // Selectable (a drag selects, Cmd+C copies) and not Tab stops: the card's Tab order is its buttons.
+    SelectableChatText headerLabel;
+    SelectableChatText previewLabel;
     std::vector<std::unique_ptr<synth::ui::StepIconView>> rowIcons; // one per preview line, none for a refused plan
     int textInset() const { return rowIcons.empty() ? 0 : kIconSize + kIconGap; }
-    juce::Label notesLabel;
-    juce::TextButton detailsButton;
+    SelectableChatText notesLabel;
+    synth::ui::TextLinkButton detailsButton{"Show details", juce::Justification::centredLeft,
+                                            synth::ui::TextLinkRole::Secondary};
     std::unique_ptr<juce::TextButton> applyButton;
     juce::TextButton savePresetButton;
     juce::TextButton thumbsUpButton;

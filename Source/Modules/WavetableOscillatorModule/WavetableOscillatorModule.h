@@ -79,14 +79,16 @@ public:
     static constexpr int kGateBase = kPolyModCVBase + kNumModCV; // 23: poly Gate fan, 8 wide
     static constexpr int kJackInputs = kGateBase + kNumVoices;   // 31: the jacks' channels, mono and poly
     /** The knobs that take a cable and have no jack, one channel each after the jacks. Append only. */
-    static constexpr std::array<synth::ModTargetSpec, 1> kModTargets{{{"unison", synth::ModRead::NoteOn}}};
+    static constexpr std::array<synth::ModTargetSpec, 2> kModTargets{
+        {{"unison", synth::ModRead::NoteOn}, {"fmAmount", synth::ModRead::Live}}};
     static constexpr int kUnisonCvChannel = kJackInputs; // 31, the same in mono and poly
+    static constexpr int kFmCvChannel = kJackInputs + 1; // 32, the FM knob's cable
     static constexpr int kNumInputs = kJackInputs + (int)kModTargets.size();
     // A LITERAL, not derived from the input count: it must never move, saved Audio R routings depend on
     // raw output channel 23. The poly Gate fan aliases the Audio R block exactly (like the Oscillator's
     // ch14-19), so it is scanned before any write or clear.
     static constexpr int kRightBase = 23;
-    static constexpr int kNumOutputs = kNumInputs; // 32: audio to 30, then silent pass-through channels
+    static constexpr int kNumOutputs = kNumInputs; // 33: audio to 30, then silent pass-through channels
     static_assert(kNumOutputs >= kNumInputs, "outputs must cover every input channel");
 
     /** Raw channel carrying jack `jack`'s CV, for the current voice mode. */
@@ -140,10 +142,7 @@ public:
     // -------------------------------------------------------------------------
     // Table geometry
     // -------------------------------------------------------------------------
-    // Table geometry, the Wavetable storage type and TableBuilder live in
-    // WavetableTableBuilder.h/.cpp (split, to get this header under the file-size cap).
-    // These aliases/forwards keep every existing WavetableOscillatorModule::X call site (this
-    // class's own methods, tests, static_asserts below) compiling unchanged.
+    // Forwards to WavetableTableBuilder.h, so WavetableOscillatorModule::X call sites keep compiling.
     static constexpr int kFrameSize = wavetable::kFrameSize;
     static constexpr int kMaxFrames = 64;             // frames retained from a loaded file
     static constexpr int kBuiltInFrames = 32;         // frames per built-in table
@@ -211,10 +210,7 @@ public:
 
     LogicalPort mapInputChannel(int raw) const override;
 
-    /** Audio L lives on the voice block (ch0, or ch0-7 in poly) and Audio R on a dedicated
-        block starting at kRightBase, so neither output ever collides with a mod-CV input
-        channel. Poly fans both blocks eight wide, which is what lets a poly patch carry a
-        stereo unison stack into the Voice Mixer. */
+    /** Audio L on the voice block (ch0, or ch0-7 in poly), Audio R from kRightBase; poly fans both eight wide. */
     LogicalPort mapOutputChannel(int raw) const override;
 
     bool isAutoPromotableModTarget(int dstChannel) const override;
@@ -239,16 +235,8 @@ public:
     // -------------------------------------------------------------------------
     // Wavetable loading (message thread)
     // -------------------------------------------------------------------------
-    /** Reads an audio file as a wavetable and hands it to the audio thread.
-
-        Files whose length is a whole number of kFrameSize frames are split into that many
-        frames (the Serum convention); anything shorter is treated as a single cycle and
-        resampled to kFrameSize. At most kMaxFrames evenly spaced frames are kept, so a
-        256-frame file still spans its whole morph range.
-
-        Returns false and leaves the current table untouched if the file cannot be read.
-        Does not change any parameter — callers that want the new table to sound must also
-        select the "Loaded File" choice. Message thread only. */
+    /** Reads `file` as a wavetable and hands it to the audio thread; false (table untouched) when it cannot. Selects
+        nothing: a caller that wants it heard also picks "Loaded File". Message thread only. */
     bool loadWavetableFile(const juce::File& file);
     /** Reads and builds `file` as `mode` cuts it; null when it cannot. Any thread: it touches no module. */
     static TablePtr decodeWavetableFile(const juce::File& file, ImportMode mode);
@@ -272,12 +260,10 @@ public:
         return juce::isPositiveAndBelow(index, folderEntries.size()) ? folderEntries[index] : juce::File();
     }
 
-    /** Loads entry `index` of the scanned folder. Returns false (and leaves the cursor
-        alone) when the index is out of range or the file cannot be read. */
+    /** Loads entry `index` of the scanned folder; false (cursor unmoved) when out of range or unreadable. */
     bool selectWavetableAt(int index);
 
-    /** Steps the folder cursor by `delta` entries, wrapping at both ends. Skips over files
-        that fail to load so one bad wav cannot wedge the browser. */
+    /** Steps the folder cursor by `delta` entries, wrapping, and skips files that fail to load. */
     bool stepWavetable(int delta);
 
     bool nextWavetable() { return stepWavetable(1); }
@@ -375,6 +361,7 @@ private:
     struct StackState {
         float phase[MAX_UNISON]{};       // slave phase, what actually reads the table
         float masterPhase[MAX_UNISON]{}; // drives Sync's reset and Formant's window
+        float fmPhase[MAX_UNISON]{};     // each voice's FM modulator, restarted with it
         float subPhase = 0.0f;
         Decimator decimator[2];     // one per stereo leg -- panning happens before decimation
         synth::LowBandTrim lowTrim; // takes the in-phase start's extra low band back out; a ghost keeps its own
@@ -388,10 +375,11 @@ private:
             for (int u = 0; u < MAX_UNISON; ++u) {
                 float p = startPhase;
                 if (count > 1)
-                    p += spread * (float)u / (float)count;
+                    p += spread * (float)synth::unisonSpreadSlot(u, count) / (float)count;
                 p = synth::unisonRestartPhase(p, randomAmount, draws[u]);
                 phase[u] = p;
                 masterPhase[u] = p;
+                fmPhase[u] = 0.0f;
             }
             subPhase = startPhase - std::floor(startPhase);
             lowTrim = {};
@@ -401,7 +389,7 @@ private:
 
         void resetSyncPhases() {
             for (int u = 0; u < MAX_UNISON; ++u)
-                phase[u] = masterPhase[u] = 0.0f;
+                phase[u] = masterPhase[u] = fmPhase[u] = 0.0f;
         }
     };
 
@@ -439,24 +427,13 @@ private:
     static const std::array<TablePtr, kNumBuiltIns>& builtInTables();
     static std::array<TablePtr, kNumBuiltIns> buildBuiltInTables();
 
-    /** Splits mono sample data into single-cycle frames and builds their mip pyramids.
-
-        `mode` decides how the file is cut:
-          - Auto          whole kFrameSize blocks when the file is long enough, else one cycle
-          - Fixed256..2048 whole blocks of that size, analysed at their own size
-          - SingleCycle   the entire file resampled to one cycle
-          - PitchDetect   autocorrelation finds the period, then blocks of that period
-          - Spectral      like Auto, but every frame is resynthesised zero-phase */
+    /** Splits mono sample data into single-cycle frames, cut as `mode` says, and builds their mip pyramids. */
     static TablePtr buildTableFromSamples(const float* samples, int numSamples, const juce::String& name,
                                           const juce::String& sourcePath, ImportMode mode);
     static bool isPowerOfTwo(int v);
     /** Linear-resamples srcLen samples into exactly dstLen samples. */
     static void resample(const float* samples, int srcLen, float* out, int dstLen);
-    /** Estimates the waveform period in samples by normalised autocorrelation.
-
-        Only the first few thousand samples are searched — a wavetable source is periodic from
-        the start, and bounding the search keeps the O(n·lag) scan cheap. Falls back to
-        kFrameSize when nothing correlates well enough, so a non-periodic file still imports. */
+    /** The waveform period in samples (normalised autocorrelation), or kFrameSize when nothing correlates. */
     static int detectPeriod(const float* samples, int numSamples);
 
     // -------------------------------------------------------------------------
@@ -752,6 +729,16 @@ private:
         }
     }
 
+    // FM (WavetableOscillatorModuleFm.cpp): a sine at Ratio x each unison voice's pitch phase-modulates its read.
+    static constexpr float kFmMaxDeviation = 1.5f; ///< peak frequency swing at full FM, in multiples of the note
+    static constexpr int kFmMaxRatio = 8;
+    /** Peak frequency swing (multiples of the note) for an FM amount of 0..1. */
+    static float fmDeviationFor(float amount);
+    /** How much faster than 1x an FM read sweeps the table, for mip selection; `dt` is cycles per sample. */
+    static float fmRateFactor(float deviation, int ratio, float dt);
+    /** `deviation` faded out as the modulator (`ratio` x `dt`) nears Nyquist, where its sidebands would fold. */
+    static float fmDeviationAt(float deviation, int ratio, float dt);
+
     /** Reads the table for one sub-oscillator, applying the active warp.
         PWM is handled here rather than in warpPhaseMap because it needs two table reads. */
     static float readWarped(const Wavetable& wt, int mip, float posFrames, float master, Warp mode, float amount,
@@ -803,6 +790,8 @@ private:
         bool oversample = false;
         float subOctaveRatio = 0.5f; // -1 octave
         float subPosition = 0.0f;    // scan position of the sub's shape in Basic Shapes
+        bool fm = false;             // any FM in this block
+        int fmRatio = 1;
         // Per-block voicing gains (width/blend move slowly; their CV lands at block rate).
         int renderCount = 1;  // voices that still sound, leaving ones included
         synth::UnisonMix mix; // the voice gains and their ramps over the block
@@ -818,6 +807,7 @@ private:
         float mipRateScale = 1.0f;
         float posFrames = 0.0f;
         float warpAmount = 0.0f;
+        float fmIndex = 0.0f; // radians of phase swing / 2 pi, this sample
         float subLevel = 0.0f;
         float subPosFrames = 0.0f;
         bool hermite = false;
@@ -843,6 +833,9 @@ private:
 
     /** Fills the per-sample parameter ramps for this block. */
     void fillParameterRamps(int numSamples);
+    /** Caches the FM cable and fills the FM ramp; call before the CV channels are cleared. */
+    void cacheFmCable(const juce::AudioBuffer<float>& buffer, int cacheLen, int numSamples);
+    void fillFmRamp(int numSamples);
 
     /** Gathers the voice-independent settings for this block, including the unison gain
         mix. Width and Blend land at block rate: they are voicing settings whose CV does
@@ -918,6 +911,7 @@ private:
     juce::SmoothedValue<float> smoothedWarp;
     juce::SmoothedValue<float> smoothedSub;
     juce::SmoothedValue<float> smoothedPan;
+    juce::SmoothedValue<float> smoothedFm;
 
     // Table handoff
     juce::SpinLock tableLock;    // guards pendingTable / retiredTable only
@@ -941,6 +935,9 @@ private:
     std::array<float, kMaxBlock> warpRamp{};
     std::array<float, kMaxBlock> subRamp{};
     std::array<float, kMaxBlock> panRamp{};
+    std::array<float, kMaxBlock> fmRamp{};  ///< FM amount + cable, 0..1
+    std::array<float, kMaxBlock> fmCable{}; ///< the FM cable, cached before the CV channels clear
+    bool fmCableActive = false;
     std::array<float, kMaxBlock> freqRamp{};
     std::array<bool, kMaxBlock> syncResetCache{};
     // Somewhere to dump Audio R when the host hands us fewer channels than we declare.
@@ -948,6 +945,7 @@ private:
     std::array<float, MAX_VOICES> pitchCV{};
 
     float blockPeakWarpAmount = 0.0f;
+    float blockPeakFmAmount = 0.0f;
     float lastSyncSample = 0.0f;
     std::atomic<float> liveScanPosition{-1.0f}; ///< audio -> UI; below 0 means at rest (show the knob)
     std::atomic<float> liveWarpAmount{-1.0f};   ///< audio -> UI, as liveScanPosition
@@ -985,6 +983,8 @@ private:
     juce::AudioParameterChoice* syncModeParam = nullptr;
     juce::AudioParameterChoice* importModeParam = nullptr;
     juce::AudioParameterChoice* interpolationParam = nullptr;
+    juce::AudioParameterFloat* fmAmountParam = nullptr;
+    juce::AudioParameterInt* fmRatioParam = nullptr;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(WavetableOscillatorModule)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableOscillatorModule)

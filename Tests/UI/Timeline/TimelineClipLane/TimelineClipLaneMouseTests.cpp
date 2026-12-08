@@ -3,6 +3,7 @@
 #include "../../Layout/ViewportDragFollow.h"
 #include "TimelineClipLaneTestFixture.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 TEST(TimelineClipLaneInteractionTest, DragMoveSnapsAndIsOneUndoStep) {
     ClipLaneFixture f;
@@ -518,7 +519,7 @@ void dragRightEdge(ClipLaneFixture& f, synth::ClipId clipId, double beats) {
 }
 } // namespace
 
-TEST(TimelineClipLaneSectionCapTest, ResizingPastTheSectionEndStopsThereAndTellsOnce) {
+TEST(TimelineClipLaneSectionCapTest, ResizingPastTheSectionEndStopsThereWithTheHintAndNoToast) {
     ClipLaneFixture f;
     const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
     const auto clipId = f.doc.addClip(trackId, 2.0, 4.0, "Clip"); // [2, 6) inside a section [0, 8)
@@ -530,8 +531,9 @@ TEST(TimelineClipLaneSectionCapTest, ResizingPastTheSectionEndStopsThereAndTells
 
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->startBeat, 2.0);
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 6.0) << "stopped at the section's end";
-    ASSERT_EQ(toasts.size(), 1u) << "once per gesture, however many drag events held the cap";
-    EXPECT_EQ(toasts[0], "To make this clip longer, make the section longer first.");
+    EXPECT_TRUE(toasts.empty()) << "the hint said it during the drag";
+    EXPECT_TRUE(f.lane.getLimitHint().wasShown());
+    EXPECT_TRUE(f.lane.getLimitHint().getShownText().isEmpty()) << "gone on release";
     ASSERT_TRUE(f.undo.canUndo());
     f.undo.undo();
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 4.0);
@@ -577,11 +579,9 @@ void dragBody(ClipLaneFixture& f, synth::ClipId clipId, double beats, int extraF
     f.lane.mouseUp(leftDrag(f.lane, dragged, anchor, extraFlags));
 }
 
-constexpr const char* kTrimmedToast =
-    "This clip now ends at its section's end. Make the section longer to keep it whole.";
 } // namespace
 
-TEST(TimelineClipLaneSectionCapTest, MovingAClipPastTheSectionEndTrimsItAndTellsOnce) {
+TEST(TimelineClipLaneSectionCapTest, MovingAClipPastTheSectionEndTrimsItWithTheHintAndNoToast) {
     ClipLaneFixture f;
     const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
     const auto clipId = f.doc.addClip(trackId, 2.0, 4.0, "Clip"); // [2, 6) inside a section [0, 8)
@@ -593,8 +593,8 @@ TEST(TimelineClipLaneSectionCapTest, MovingAClipPastTheSectionEndTrimsItAndTells
 
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->startBeat, 5.0) << "the start stays where it was dropped";
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 3.0) << "the end is trimmed to the section's";
-    ASSERT_EQ(toasts.size(), 1u);
-    EXPECT_EQ(toasts[0], kTrimmedToast);
+    EXPECT_TRUE(toasts.empty());
+    EXPECT_TRUE(f.lane.getLimitHint().wasShown());
     ASSERT_TRUE(f.undo.canUndo());
     f.undo.undo();
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->startBeat, 2.0);
@@ -621,27 +621,73 @@ TEST(TimelineClipLaneSectionCapTest, TheMovePreviewAlreadyShowsTheTrimmedLength)
     f.lane.mouseUp(leftDrag(f.lane, dragged, anchor));
 }
 
-TEST(TimelineClipLaneSectionCapTest, CopyDraggingAClipPastTheSectionEndTrimsTheCopy) {
+// Option (the copy-drag key) makes the section longer so the copy fits whole; plain drag keeps the trim.
+TEST(TimelineClipLaneSectionCapTest, OptionCopyDragPastTheSectionEndGrowsTheSectionAndKeepsTheWholeCopy) {
     ClipLaneFixture f;
     const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
     const auto clipId = f.doc.addClip(trackId, 2.0, 4.0, "Clip");
-    ASSERT_TRUE(f.doc.makeSection(0.0, 8.0, "starter", 0xff00ff00, 0.5).isValid());
+    const auto section = f.doc.makeSection(0.0, 8.0, "starter", 0xff00ff00, 0.5);
+    ASSERT_TRUE(section.isValid());
     std::vector<juce::String> toasts;
     f.lane.onClipCappedBySection = [&toasts](const juce::String& m) { toasts.push_back(m); };
 
-    dragBody(f, clipId, 3.0, juce::ModifierKeys::altModifier);
+    dragBody(f, clipId, 3.0, juce::ModifierKeys::altModifier); // the copy wants [5, 9), the section ends at 8
 
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 4.0) << "the original is untouched";
     const auto* track = f.doc.getTrackForClip(clipId);
     ASSERT_EQ(track->clips.size(), 2u);
     const synth::Clip* copy = track->clips[0].id == clipId ? &track->clips[1] : &track->clips[0];
     EXPECT_DOUBLE_EQ(copy->startBeat, 5.0);
-    EXPECT_DOUBLE_EQ(copy->lengthBeats, 3.0);
+    EXPECT_DOUBLE_EQ(copy->lengthBeats, 4.0) << "the whole clip, not trimmed";
+    EXPECT_DOUBLE_EQ(f.doc.getSection(section)->lengthBeats, 12.0) << "one bar longer, so it ends at a bar";
     ASSERT_EQ(toasts.size(), 1u);
-    EXPECT_EQ(toasts[0], kTrimmedToast);
+    EXPECT_EQ(toasts[0], "Section made longer to fit the clip.");
+
+    ASSERT_TRUE(f.undo.canUndo());
     f.undo.undo();
-    EXPECT_EQ(f.doc.getTrackForClip(clipId)->clips.size(), 1u) << "one undo step removes the copy";
+    EXPECT_EQ(f.doc.getTrackForClip(clipId)->clips.size(), 1u) << "undo takes the copy away";
+    EXPECT_DOUBLE_EQ(f.doc.getSection(section)->lengthBeats, 8.0) << "and the section goes back, in the same step";
+    EXPECT_FALSE(f.undo.canUndo()) << "one undo step";
+}
+
+TEST(TimelineClipLaneSectionCapTest, OptionCopyDragGrowsEveryRepeatAndShiftsTheMusicAfterThem) {
+    ClipLaneFixture f;
+    const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
+    const auto clipId = f.doc.addClip(trackId, 2.0, 4.0, "Clip");
+    const auto section = f.doc.makeSection(0.0, 8.0, "starter", 0xff00ff00, 0.5);
+    ASSERT_TRUE(section.isValid());
+    ASSERT_TRUE(f.doc.placeSection(section, 8.0, synth::SectionDropMode::MakeRoom, 0.5).isValid());
+    const auto afterId = f.doc.addClip(trackId, 20.0, 2.0, "After");
+
+    dragBody(f, clipId, 3.0, juce::ModifierKeys::altModifier);
+
+    EXPECT_DOUBLE_EQ(f.doc.getSection(section)->lengthBeats, 12.0);
+    ASSERT_EQ(f.doc.getPlacements().size(), 2u);
+    EXPECT_DOUBLE_EQ(f.doc.getPlacements()[1].startBeat, 12.0) << "the repeat stays touching the first";
+    EXPECT_DOUBLE_EQ(f.doc.getClip(afterId)->startBeat, 28.0) << "later music follows both repeats' growth";
+    f.undo.undo();
+    EXPECT_DOUBLE_EQ(f.doc.getSection(section)->lengthBeats, 8.0);
+    EXPECT_DOUBLE_EQ(f.doc.getPlacements()[1].startBeat, 8.0);
+    EXPECT_DOUBLE_EQ(f.doc.getClip(afterId)->startBeat, 20.0);
     EXPECT_FALSE(f.undo.canUndo());
+}
+
+TEST(TimelineClipLaneSectionCapTest, TheOptionCopyPreviewDrawsTheWholeClipPastTheSectionEnd) {
+    ClipLaneFixture f;
+    const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
+    const auto clipId = f.doc.addClip(trackId, 2.0, 4.0, "Clip");
+    ASSERT_TRUE(f.doc.makeSection(0.0, 8.0, "starter", 0xff00ff00, 0.5).isValid());
+
+    const auto anchor = centreOf(f.lane.getClipRect(clipId));
+    const juce::Point<float> dragged(anchor.x + 120.0f, anchor.y);
+    f.lane.mouseDown(leftClick(f.lane, anchor, juce::ModifierKeys::altModifier));
+    f.lane.mouseDrag(leftDrag(f.lane, {anchor.x + 20.0f, anchor.y}, anchor, juce::ModifierKeys::altModifier));
+    f.lane.mouseDrag(leftDrag(f.lane, dragged, anchor, juce::ModifierKeys::altModifier));
+
+    const auto ghosts = f.lane.getDragGhostRectsForTest();
+    ASSERT_EQ(ghosts.size(), 1u);
+    EXPECT_EQ(ghosts[0].getWidth(), f.lane.getClipRect(clipId).getWidth()) << "same length as the clip: not trimmed";
+    f.lane.mouseUp(leftDrag(f.lane, dragged, anchor, juce::ModifierKeys::altModifier));
 }
 
 TEST(TimelineClipLaneSectionCapTest, MovingInsideTheSectionIsUnchangedAndSilent) {
@@ -673,7 +719,7 @@ TEST(TimelineClipLaneSectionCapTest, WithoutSectionsMovingIsUncappedAndSilent) {
     EXPECT_EQ(toasts, 0);
 }
 
-TEST(TimelineClipLaneSectionCapTest, TheLeftEdgeStopsAtTheSectionStartAndTellsOnce) {
+TEST(TimelineClipLaneSectionCapTest, TheLeftEdgeStopsAtTheSectionStartWithTheHintAndNoToast) {
     ClipLaneFixture f;
     const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
     const auto section = f.doc.makeSection(0.0, 8.0, "starter", 0xff00ff00, 0.5);
@@ -687,8 +733,8 @@ TEST(TimelineClipLaneSectionCapTest, TheLeftEdgeStopsAtTheSectionStartAndTellsOn
 
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->startBeat, 8.0);
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 6.0) << "the end stays put";
-    ASSERT_EQ(toasts.size(), 1u);
-    EXPECT_EQ(toasts[0], "To make this clip longer, make the section longer first.");
+    EXPECT_TRUE(toasts.empty());
+    EXPECT_TRUE(f.lane.getLimitHint().wasShown());
     f.undo.undo();
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->startBeat, 10.0);
     EXPECT_FALSE(f.undo.canUndo());
@@ -705,4 +751,85 @@ TEST(TimelineClipLaneSectionCapTest, WithoutSectionsTheLeftEdgeIsUncappedAndSile
 
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->startBeat, 5.0);
     EXPECT_EQ(toasts, 0);
+}
+
+// ---- The hint beside the pointer while a drag is held by the section's end ----
+
+namespace {
+struct HeldHintScene {
+    ClipLaneFixture f;
+    synth::ClipId clipId;
+
+    HeldHintScene() {
+        const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
+        clipId = f.doc.addClip(trackId, 2.0, 4.0, "Clip"); // [2, 6) inside a section [0, 8)
+        f.doc.makeSection(0.0, 8.0, "starter", 0xff00ff00, 0.5);
+    }
+    juce::String hint() const { return f.lane.getLimitHint().getShownText(); }
+    juce::Point<float> rightEdge() const {
+        const auto rect = f.lane.getClipRect(clipId);
+        return {(float)rect.getRight() - 3.0f, (float)rect.getCentreY()};
+    }
+};
+} // namespace
+
+TEST(TimelineClipLaneLimitHintTest, AnEdgeDragShowsItOnlyWhileHeld) {
+    HeldHintScene s;
+    const auto edge = s.rightEdge();
+    s.f.lane.mouseDown(leftClick(s.f.lane, edge));
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, edge.translated(40.0f, 0.0f), edge));
+    EXPECT_TRUE(s.hint().isEmpty()) << "still inside the section";
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, edge.translated(200.0f, 0.0f), edge));
+    EXPECT_EQ(s.hint(), "Make the section longer first");
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, edge.translated(200.0f, 0.0f), edge, juce::ModifierKeys::shiftModifier));
+    EXPECT_EQ(s.hint(), "Make the section longer first") << "Shift changes nothing";
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, edge.translated(40.0f, 0.0f), edge));
+    EXPECT_TRUE(s.hint().isEmpty()) << "dragged back";
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, edge.translated(200.0f, 0.0f), edge));
+    s.f.lane.mouseUp(leftDrag(s.f.lane, edge.translated(200.0f, 0.0f), edge));
+    EXPECT_TRUE(s.hint().isEmpty());
+}
+
+TEST(TimelineClipLaneLimitHintTest, AMoveShowsItAndOptionTogglesItOff) {
+    HeldHintScene s;
+    const auto anchor = centreOf(s.f.lane.getClipRect(s.clipId));
+    const auto past = anchor.translated(120.0f, 0.0f);
+    s.f.lane.mouseDown(leftClick(s.f.lane, anchor));
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, past, anchor));
+    EXPECT_EQ(s.hint(), "Hold Option to grow the section");
+    s.f.lane.modifierKeysChanged(juce::ModifierKeys(juce::ModifierKeys::altModifier));
+    EXPECT_TRUE(s.hint().isEmpty()) << "a copy grows the section instead";
+    s.f.lane.modifierKeysChanged(juce::ModifierKeys());
+    EXPECT_EQ(s.hint(), "Hold Option to grow the section");
+    s.f.lane.mouseUp(leftDrag(s.f.lane, past, anchor));
+    EXPECT_TRUE(s.hint().isEmpty());
+}
+
+TEST(TimelineClipLaneLimitHintTest, EscAndAToolSwitchTakeItAway) {
+    HeldHintScene s;
+    const auto edge = s.rightEdge();
+    const auto past = edge.translated(200.0f, 0.0f);
+    s.f.lane.mouseDown(leftClick(s.f.lane, edge));
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, past, edge));
+    ASSERT_FALSE(s.hint().isEmpty());
+    EXPECT_TRUE(s.f.lane.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_TRUE(s.hint().isEmpty());
+
+    s.f.lane.mouseDown(leftClick(s.f.lane, edge));
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, past, edge));
+    ASSERT_FALSE(s.hint().isEmpty());
+    s.f.lane.setActiveTool(synth::ui::EditTool::Draw);
+    EXPECT_TRUE(s.hint().isEmpty());
+}
+
+TEST(TimelineClipLaneLimitHintTest, ADrawPastTheSectionEndShowsIt) {
+    HeldHintScene s;
+    s.f.lane.setActiveTool(synth::ui::EditTool::Draw);
+    const juce::Point<float> from(260.0f, centreOf(s.f.lane.getClipRect(s.clipId)).y); // beat 6.5
+    const auto past = from.translated(160.0f, 0.0f);
+    s.f.lane.mouseDown(leftClick(s.f.lane, from));
+    s.f.lane.mouseDrag(leftDrag(s.f.lane, past, from));
+    EXPECT_EQ(s.hint(), "Make the section longer first");
+    s.f.lane.mouseUp(leftDrag(s.f.lane, past, from));
+    EXPECT_TRUE(s.hint().isEmpty());
 }

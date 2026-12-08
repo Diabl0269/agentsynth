@@ -1,7 +1,10 @@
 #include "CurveEditorComponent.h"
 
 #include "CurveEditorStateProbe.h"
+#include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
 #include <cmath>
@@ -19,11 +22,10 @@ CurveEditorComponent::CurveEditorComponent() {
         "moves the selection and stops at a neighbour, Alt and Shift with Left or Right moves one point past it, "
         "Control Shift with an arrow moves it finely, Up and Down change its level, Control "
         "T inserts a point after the current one, Delete removes it.");
-    setTooltip("Curve editor: Left/Right pick a point, Shift+Left/Right select several, Alt+arrows move them "
-               "(Ctrl+Shift+arrows: finely), Up/Down change the level, Ctrl+T inserts a point after the current one, "
-               "Delete removes them, Cmd+A selects all, Cmd+C copies, Cmd+V pastes, Cmd+D duplicates. Mouse: "
-               "drag points and bend handles, Shift-click adds a point to the selection, double-click to add or "
-               "remove a point");
+    // The tip is the name, the mouse add and the two move chords; the full list is the description above and the module
+    // help (docs/modules/modulation.md "Curve editor keys"). A long how-to hid the whole editor on a recording.
+    setTooltip("Curve editor: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
+               ": finely)");
     keyHold_.speedFactor = [this](KeyAxis) { return keyDragSpeedFactor(); };
     keyHold_.onFrame = [this] { applyKeyDrag(false); };
     keyHold_.onEnd = [this] { endKeyDrag(); };
@@ -31,6 +33,7 @@ CurveEditorComponent::CurveEditorComponent() {
         into.setProperty("cursor", laneCursorKind(getMouseCursor()));
         const auto pen = getDrawPen();
         into.setProperty("drawPen", pen.has_value() ? juce::String(drawShapeName(*pen)) : juce::String());
+        into.setProperty("drawChip", draw_.chipText()); // the live chip of a stroke in flight ("8 peaks, ...")
     });
     addAndMakeVisible(*cursorProbe_);
 }
@@ -39,16 +42,27 @@ CurveEditorGeometry CurveEditorComponent::currentGeometry() const {
     CurveGeometryConfig config = geometryConfig_;
     if (!config.explicitVisibleRange.has_value() && dragFrozenRange_.has_value())
         config.explicitVisibleRange = dragFrozenRange_;
-    return CurveEditorGeometry(model_, getLocalBounds().toFloat(), config);
+    return CurveEditorGeometry(model_, plotBounds(), config);
+}
+
+juce::Rectangle<float> CurveEditorComponent::plotBounds() const {
+    const auto bounds = getLocalBounds().toFloat();
+    // A whole number of pixels, as the ring sweep counts the band, so the plot's edges and lines stay on pixel columns.
+    const float inset = std::floor(focusRingInset(synth::theme::themeOf(*this)));
+    return bounds.getWidth() > 2.0f * inset + 8.0f && bounds.getHeight() > 2.0f * inset + 8.0f ? bounds.reduced(inset)
+                                                                                               : bounds;
 }
 
 void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
     draw_.cancel(); // a stroke in flight was drawn on the old curve
     const auto placesBefore = glideMoved ? nodePositions() : std::vector<juce::Point<float>>();
     const auto bendsBefore = glideMoved ? drawnBends() : std::vector<float>();
-    auto lineBefore = glideMoved ? lineBeforeEdit() : std::vector<juce::Point<float>>();
+    auto drawnBefore = glideMoved ? drawnBeforeEdit() : EditBefore{};
     const int oldNumNodes = model_.getNumNodes();
     const CurveMode oldMode = model_.getMode();
+    // An undo of a delete or redo of an add (and the reverse) is one dot more or less: keep the others steady.
+    const auto singleEdit = glideMoved ? singleDotEdit(model_, model) : std::nullopt;
+    const CurveModel modelBefore = glideMoved ? model_ : CurveModel{};
     model_ = std::move(model);
 
     const int newNumNodes = model_.getNumNodes();
@@ -69,13 +83,16 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         hoveredKind_ = CurveHitKind::None;
         hoveredIndex_ = -1;
         selection_ = {};
+        topNode_ = -1; // the indices name other points now
         pendingToggleIndex_ = -1;
         pendingCollapseIndex_ = -1;
+        if (glideMoved && topologyChanged && model_.getMode() == oldMode)
+            selectRestoredNodes(modelBefore);
     }
     if (topologyChanged) {
-        if (glideMoved)
-            glideLineFrom(std::move(lineBefore));
-        else {
+        if (glideMoved) {
+            glideLineFrom(std::move(drawnBefore), singleEdit.has_value() ? *singleEdit : EditMorph());
+        } else {
             pointTween_.clear();
             bendTween_.clear();
             morphTween_.clear();
@@ -85,6 +102,11 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
     } else if (glideMoved) {
         glideNodesFrom(placesBefore);
         glideBendsFrom(bendsBefore);
+        glideHandlesFrom(std::move(drawnBefore.handles), false);
+    }
+    if (!glideMoved) {
+        handleTween_.clear();
+        handlesBefore_.clear();
     }
     repaint();
     refreshAccessibilityValue();
@@ -135,8 +157,20 @@ void CurveEditorComponent::setFillBaselineLevel(float level) {
 void CurveEditorComponent::setPlayhead(std::optional<CurvePlayhead> playhead) {
     if (playhead_ == playhead)
         return;
+    // The marker is a hairline down the editor plus a dot, both drawn at paint time from the playhead and the
+    // current geometry, so the strips it leaves and takes are all that change; a curve edit repaints whole itself.
+    if (playhead_.has_value())
+        repaint(playheadMarkerBounds(*playhead_));
     playhead_ = playhead;
-    repaint();
+    if (playhead_.has_value())
+        repaint(playheadMarkerBounds(*playhead_));
+}
+
+juce::Rectangle<int> CurveEditorComponent::playheadMarkerBounds(const CurvePlayhead& playhead) const {
+    const float x = currentGeometry().playheadPosition(playhead).x;
+    // The dot reaches 4 px either side of x and the hairline is one px from (int)x; 1 px more for the dot's soft edge.
+    const auto plot = plotBounds();
+    return juce::Rectangle<float>(x - 5.0f, plot.getY(), 10.0f, plot.getHeight()).getSmallestIntegerContainer();
 }
 
 void CurveEditorComponent::beginGesture() {
@@ -150,7 +184,7 @@ void CurveEditorComponent::endGesture() {
 }
 
 CurveHitResult CurveEditorComponent::hitTest(juce::Point<float> point) const {
-    return currentGeometry().hitTest(point);
+    return currentGeometry().hitTest(point, stackOrder());
 }
 
 juce::Point<double> CurveEditorComponent::snapModelPoint(const CurveEditorGeometry&, juce::Point<double> point,
@@ -242,10 +276,10 @@ int CurveEditorComponent::insertPointAt(juce::Point<float> point, bool bypassSna
     const juce::Point<double> snapped =
         snapModelPoint(geometry, {geometry.timeForX(point.x), (double)geometry.levelForY(point.y)}, bypassSnap);
 
-    auto lineBefore = lineBeforeEdit();
+    auto drawnBefore = drawnBeforeEdit();
     const int index = model_.addPoint(snapped.x, (float)snapped.y);
     if (index >= 0)
-        glideLineFrom(std::move(lineBefore), {true, index, index - 1, index});
+        glideLineFrom(std::move(drawnBefore), {true, index});
     setSelectedIndex(index);
     if (onPointsChanged)
         onPointsChanged();
@@ -269,16 +303,17 @@ bool CurveEditorComponent::removeNode(int index) {
         return false;
 
     beginGesture();
-    auto lineBefore = lineBeforeEdit();
+    auto drawnBefore = drawnBeforeEdit();
     const bool removed = model_.removePoint(index);
     if (removed) {
-        glideLineFrom(std::move(lineBefore), {true, -1, index - 1, index - 1});
+        glideLineFrom(std::move(drawnBefore), {true, -1});
         std::vector<int> kept;
         for (const int j : selection_.selected())
             if (j != index)
                 kept.push_back(j > index ? j - 1 : j);
         const auto shift = [index](int j) { return j > index ? j - 1 : j; };
         const int anchor = selection_.anchor().value_or(-1);
+        topNode_ = topNode_ == index ? -1 : shift(topNode_); // the same point stays on top
         setSelection(std::move(kept), cursorIndex() == index ? -1 : shift(cursorIndex()),
                      anchor == index ? -1 : shift(anchor));
         if (onPointsChanged)
@@ -438,9 +473,11 @@ void CurveEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) {
     }
     if (model_.getMode() != CurveMode::Free)
         return;
-    if (hit.kind == CurveHitKind::Node)
-        removeNode(hit.index);
-    else if (!(onEmptyDoubleClick && onEmptyDoubleClick(e)))
+    if (hit.kind == CurveHitKind::Node) {
+        // Same path as Delete: just this dot goes, and the selection moves to the next one.
+        setSelectedIndex(hit.index);
+        removeSelectedNodes();
+    } else if (!(onEmptyDoubleClick && onEmptyDoubleClick(e)))
         addPointAt(e.position, e.mods.isShiftDown());
 }
 

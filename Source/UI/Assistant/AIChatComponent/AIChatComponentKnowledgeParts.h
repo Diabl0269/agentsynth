@@ -1,0 +1,26 @@
+#pragma once
+
+// What the AI panel keeps for the Knowledge notes (docs/ai/knowledge.md). Held behind a pointer so AIChatComponent.h,
+// which most of the app includes, does not pull in the store, the switch and the popover slot.
+
+#include "AI/KnowledgeStore.h"
+#include "AIChatComponent.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeSwitch.h"
+#include "UI/Layout/PopupHost.h"
+
+namespace synth {
+
+struct AIChatComponent::KnowledgeParts {
+    synth::ui::KnowledgeSwitch songSwitch; // "Use Knowledge" for the open song, saved with the project
+    synth::ui::PopoverSlot slot;
+    KnowledgeStore store;
+    struct Listener : public juce::ChangeListener {
+        explicit Listener(AIChatComponent& o)
+            : owner(o) {}
+        void changeListenerCallback(juce::ChangeBroadcaster*) override { owner.syncSongKnowledgeSwitch(true); }
+        AIChatComponent& owner;
+    };
+    std::unique_ptr<Listener> listener;
+};
+
+} // namespace synth

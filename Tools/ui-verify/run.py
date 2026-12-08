@@ -37,7 +37,7 @@ Known pops are listed in `known-pops.txt` (see docs/development/test-mode.md#no-
 `mark: {check: N, name: <slug>}` (N an integer >= 1, name [a-z0-9-]+, unique in the scenario) is the moment a check's
 claim is on screen. It takes one frame held 1.5 s, saves that image as `<out>/proof/<name>.png` (also without `record`)
 and, once the video is written, cuts `<out>/<scenario>-<name>.mp4` from 2.5 s before the mark to 3 s after (4 to 6 s
-long when the video allows). With `record`, each `click` first films the pointer gliding in (four `hover`s from 60 px up-left, 0.1 s a frame; `approach: false` skips it), so a mark right after a click that changes the screen has a clip of before, approach and after. Put it while the popup or hover it shows is still open; the summary lists the stills and clips.
+long when the video allows; `before_s: N`, a number above 0 up to 30, starts it N s before the mark frame instead and ends it with the frame's hold, with no 6 s cap: one clip of a walk of several steps). With `record`, each `click` first films the pointer gliding in (four `hover`s from 60 px up-left, 0.1 s a frame; `approach: false` skips it), so a mark right after a click that changes the screen has a clip of before, approach and after. Put it while the popup or hover it shows is still open; the summary lists the stills and clips.
 
 `glide: {name: <slug>, do: {<command>: {args}}, frames: N}` (needs `record: true`; `frames` 4 to 40, default 12; `crop: {x, y, w, h}` limits the strip image to that part of the frame, in two columns) sends
 the command and then films the screen N times in a row, 0.1 s a frame, instead of the one frame a step normally gets:
@@ -71,8 +71,7 @@ sys.path.insert(0, HERE)
 from agentsynth_testmode import TestModeApp, TestModeError  # noqa: E402
 from ax_dump import write_ax_dump  # noqa: E402
 from project_files import localise_scratch_files  # noqa: E402,F401
-import runner_glide  # noqa: E402
-import runner_realism  # noqa: E402
+import runner_expect, runner_generated, runner_glide, runner_points, runner_realism  # noqa: E402
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
@@ -85,7 +84,7 @@ DEFAULT_OUT = os.path.join(HERE, "out")
 SETTINGS_FILE = "Agent Synth.settings"
 EXPECT_KEYS = {"id", "contains", "above", "exists", "count", "within_ms"}
 UNCHANGED_BY = {"expect", "screenshot", "getState", "list", "ping", "copyFixture", "mark", "glide", "slow_motion", "remember"}  # no video frame after these
-NOT_CHECKED_AFTER = UNCHANGED_BY | {"restart", "quit", "wait", "mouseDown", "mouseMoveHeld", "keyDown"}  # no stale-pixel check
+NOT_CHECKED_AFTER = UNCHANGED_BY | {"restart", "quit", "wait", "mouseDown", "mouseMoveHeld", "keyDown", "holdModifiers"}  # no stale-pixel check
 APPROACH_OFFSET = 60  # px up and left of the click point the recorded pointer starts from
 APPROACH_STEPS = 4  # hovers (and frames) before a recorded click
 POP_CHECKED = {"click", "drag", "key", "wheel", "mouseUp", "keyUp"}  # protocol actions that can change the window; a glide's `do` too
@@ -215,11 +214,12 @@ def parse_scenario(text, name="scenario", path=None):
     except yaml.YAMLError as error:
         raise ScenarioError("%s: not valid YAML: %s" % (name, error))
     settings = {}
-    motion = record = False
+    motion = record = test_account = False
     save_project = stale = record_target = pop_check = realism = None
     if isinstance(document, dict):
         stale = _stale_pixel_option(document.get("stale_pixel_check"), name)
         motion = bool(document.get("motion"))
+        test_account = document.get("test_account")
         record = bool(document.get("record"))
         record_target = _record_target_option(document.get("record_target"), name)
         pop_check = _pop_check_option(document, motion, name)
@@ -251,13 +251,21 @@ def parse_scenario(text, name="scenario", path=None):
             _check_glide(args, index, name, record, glide_names)
         if command == "slow_motion":
             _check_slow_motion(args, index, name)
+        if command == runner_generated.GENERATE:
+            try:
+                steps.extend(runner_generated.expand_generate_project(args, index, name))
+            except ValueError as error:
+                raise ScenarioError(str(error))
+            continue
         steps.append((str(command), args))
     try:
         runner_realism.check_feed_visual(steps, name)
         runner_reopen.check_project_paths(steps, name)
     except (runner_realism.RealismError, ValueError) as error:
         raise ScenarioError(str(error))
-    return Scenario(name, steps, settings, path, motion, record, save_project, stale, record_target, pop_check, realism)
+    scenario = Scenario(name, steps, settings, path, motion, record, save_project, stale, record_target, pop_check, realism)
+    scenario.test_account = bool(test_account)  # launch signed in as the fixed test account
+    return scenario
 
 
 def load_scenarios(target):
@@ -339,14 +347,9 @@ def check_expect(args, app, remembered=None):
         if args.get("exists") is False:
             problems.append("%r exists but should not" % args["id"])
         for field, want in equals.items():
-            if isinstance(want, dict) and "remembered" in want:
-                if want["remembered"] not in (remembered or {}):
-                    problems.append("nothing remembered as %r" % want["remembered"])
-                    continue
-                want = remembered[want["remembered"]]
-            got = state.get(field, "<missing>")
-            if got != want:
-                problems.append("%s of %r: expected %r, got %r" % (field, args["id"], want, got))
+            problem = runner_expect.compare_field(args["id"], field, want, state.get(field, "<missing>"), remembered)
+            if problem:
+                problems.append(problem)
         for field, needle in (args.get("contains") or {}).items():
             got = str(state.get(field, ""))
             if str(needle).lower() not in got.lower():
@@ -403,6 +406,7 @@ class Runner:
         self.slowed = False  # a slow_motion step set a factor above 1 on the running instance
         self.slow_factor = 1.0  # the factor that step set
         self._step_instant = None  # the running step's `instant` reason
+        self.glide_anchor = None  # the first glide since the last mark (runner_glide.note_glide)
         self.marks = []  # [{check, name, still, clip, start}] in step order; `clip` fills in once the video is written
         self.variables = {"FIXTURES": FIXTURES, "OUT": out_dir}
         self.remembered = {}  # `remember` steps: name -> the field value read then, for an `expect` of {remembered: name}
@@ -412,6 +416,8 @@ class Runner:
         extra = {"extra_args": ["--automation-motion"]} if self.scenario.motion or realistic else {}
         if self.visible or realistic:
             extra["visible"] = True
+        if getattr(self.scenario, "test_account", False):
+            extra["test_account"] = True
         return extra
 
     def _launch(self):
@@ -466,6 +472,8 @@ class Runner:
             reply["regionX"], reply["regionY"], reply["regionW"], reply["regionH"], reply["regionPixels"], reply["framesSeen"])
         if instant:
             return ""
+        if command == "glide" and runner_glide.watch_was_blind(self, reply):
+            return ""
         if known:
             print("ui-verify: %s: known pop after %s at step %s (%s): %s" % (self.scenario.name, command, label, known[0], known[1]))
             return ""
@@ -504,14 +512,24 @@ class Runner:
         """After an edit: undo, then redo, each under a watch and each must animate too. After an undo the order is
         redo, then undo: undoing first would undo the edit before it, or nothing when the stack is empty, and the redo
         that follows would then put back the edit the step had just undone. Returns a failure message."""
+        answered = {}
         for suffix, button in reversed(UNDO_STEPS) if self._is_undo(command, args) else UNDO_STEPS:
             label = "%d%s" % (index, suffix)
             self.app.call("popWatchStart")
+            self.app.reset()
             self.app.call("click", id=button)
+            answered[suffix] = (self.app.slowest or (0, 0, ""))[1]
             self._record(index, "click", {"id": button}, {"step": label}, True)
             _, message = self._pop_check(index, label, "%s (%s)" % ("undo" if suffix == "u" else "redo", command), instant)
             if message:
                 self.pop_problems.append("step %s: %s" % (label, message))
+        slow = runner_realism.restore_ratio_message(answered.get("u", 0), answered.get("r", 0))
+        if slow and "stall" in self.exempt:
+            print("note: step %d (%s) %s, but %s is listed in known-realism-fails.txt" % (index, command, slow, self.scenario.name), file=sys.stderr)
+            return ""
+        if slow:
+            self._record(index, command, {}, None, False, slow)
+            return slow
         return ""
 
     def _step(self, index, command, args, instant=None):
@@ -581,20 +599,10 @@ class Runner:
         return entry
 
     def _point(self, component, x, y):
-        """A point local to `component` (default its centre) in window coordinates, or None outside the main window."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        window = self.app.call("getState", id="window")["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return (px, py) if 0 <= px < window["w"] and 0 <= py < window["h"] else None
+        return runner_points.point(self.app, component, x, y)
 
     def _screen_point(self, component, x, y):
-        """A point local to `component` as (screen x, screen y, component bounds): the coordinates every getState
-        reports, relative to the main window's corner and not clipped to it, so a point in another window resolves."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return px, py, bounds
+        return runner_points.screen_point(self.app, component, x, y)
 
     def _recorded_drag(self, args):
         """The `drag` command's own press, moves and release, one command each so a frame fits between them. A drag
@@ -687,7 +695,9 @@ class Runner:
             raise TestModeError("mark %s: no frame could be taken" % args["name"])
         ax = write_ax_dump(self.app, os.path.splitext(still)[0] + ".ax.json")
         reply = {"check": args["check"], "name": args["name"], "still": still, "clip": None, "ax": ax}
-        self.marks.append(dict(reply, start=start))
+        glide = runner_glide.mark_anchor(self, args, start) or {}
+        self.marks.append(dict(reply, start=start, before_s=glide.get("before_s", args.get("before_s")), crop=glide.get("crop"),
+                          anchored="before_s" in glide))
         self.marks[-1]["reply"] = reply  # the run log's entry, completed when the clip is cut
         return reply
 
@@ -703,7 +713,7 @@ class Runner:
             self._record(index, command, args, None, ok, message)
             return ok, "expect %s: %s" % (json.dumps(args), message) if not ok else ""
         if command == "remember":
-            reply = {args["as"]: app.call("getState", id=args["id"]).get(args.get("field", "value"))}
+            reply = {args["as"]: runner_expect.read_remembered(app, args)}
             self.remembered.update(reply)
         elif command == "wait":
             reply = app.call("waitForIdle", **args)
@@ -819,7 +829,8 @@ class Runner:
             if mark["start"] is None:
                 continue
             clip = os.path.join(self.out_dir, "%s-%s.mp4" % (self.scenario.name, mark["name"]))
-            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip)
+            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip, before_s=mark["before_s"],
+                                                       crop=mark["crop"], anchored=mark["anchored"])
             if cut:
                 mark["reply"]["clip"] = clip
             else:

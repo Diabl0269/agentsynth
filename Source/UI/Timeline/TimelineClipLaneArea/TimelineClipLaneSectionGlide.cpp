@@ -9,6 +9,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/MotionOrigin.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include <algorithm>
 
 namespace synth::ui {
 
@@ -35,15 +36,38 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
     const double glideMs = anyLeaving ? ClipLaneEnterExit::kExitMs : KeyedRectTween::kMs;
     std::vector<std::int64_t> arriving;
     int survivors = 0;
+    // A clip a drop put down glides only from where its drag drew it (dropShown_), so it stays where it was let go. A
+    // copy the drop's own stamp rewrote under a new id is the same picture: it is matched by where its ghost was, and
+    // the copy it replaced leaves without a shrink (`landed`).
+    std::vector<ClipPlace> landed;
+    const auto fromDrop = [&](std::int64_t id, const ClipPlace& place, bool isNew) {
+        const auto to = rectOf(place);
+        auto shown = dropShown_.find(id);
+        if (shown == dropShown_.end() && isNew) {
+            shown = std::find_if(dropShown_.begin(), dropShown_.end(),
+                                 [&](const auto& kv) { return kv.second.toNearestInt() == to.toNearestInt(); });
+            if (shown != dropShown_.end())
+                landed.push_back(place);
+        }
+        if (shown == dropShown_.end())
+            return false;
+        if (shown->second.toNearestInt() == to.toNearestInt())
+            clipGlide_->erase(id);
+        else
+            clipGlide_->retarget(id, shown->second, to, true, glideMs);
+        return true;
+    };
     for (const auto& [id, place] : now) {
         const auto was = clipPlaces_.find(id);
         if (was == clipPlaces_.end()) {
+            if (fromDrop(id, place, true))
+                continue;
             if (change.covers(place.start) && enterExit_->knewTrack(tracks[(size_t)place.row].id))
                 arriving.push_back(id);
             continue;
         }
         ++survivors;
-        if (was->second == place || !change.covers(place.start))
+        if (was->second == place || !change.covers(place.start) || fromDrop(id, place, false))
             continue;
         const auto starts = noteStartsNow.find(id);
         noteGlide_[id] = synth::classifyClipNoteGlide(
@@ -57,7 +81,8 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
     std::vector<ClipLaneEnterExit::Ghost> leaving;
     std::vector<ClipPlace> leftFrom;
     for (const auto& [id, place] : clipPlaces_) {
-        if (now.find(id) != now.end() || !change.covers(place.start))
+        if (now.find(id) != now.end() || !change.covers(place.start) ||
+            std::find(landed.begin(), landed.end(), place) != landed.end())
             continue;
         const auto* ghost = enterExit_->remembered(id);
         if (ghost == nullptr || doc_->getTrack(ghost->track) == nullptr)

@@ -150,6 +150,10 @@ void placeAutomatically(juce::AudioProcessor& module, CardBodyPlan& plan) {
             section.items.push_back(i);
     for (int index : section.items)
         plan.items[(size_t)index].section = 0;
+    // The Parametric EQ card lays its Mix, Pan and Output out itself as an Out lane: the small dials.
+    if (typeOf(module) == ModuleType::ParametricEQ)
+        for (int index : section.items)
+            plan.items[(size_t)index].small = plan.items[(size_t)index].kind == CardBodyItem::Kind::Knob;
     plan.sections.push_back(std::move(section));
 }
 
@@ -217,6 +221,7 @@ struct SectionPlacer {
         planned.section = sectionIndex;
         planned.when = source.when;
         planned.at = source.at;
+        planned.nudge = source.nudge;
         planned.range = source.range;
         planned.momentary = source.momentary;
         if (source.at && !section.footer)
@@ -225,7 +230,8 @@ struct SectionPlacer {
             applyFooterKind(planned);
         else if ((section.row || section.lane || section.mode) && planned.kind == CardBodyItem::Kind::Toggle)
             planned.pill = true;
-        planned.small = section.outLane && planned.kind == CardBodyItem::Kind::Knob;
+        planned.small = (section.outLane || section.smallKnobs) && planned.kind == CardBodyItem::Kind::Knob;
+        planned.underColumns = section.lane && !section.outLane && source.underColumns;
         section.items.push_back(index);
         if (!source.when.has_value() || source.when->effect != CardConditionEffect::Show) {
             openGroupParam.clear();
@@ -311,7 +317,7 @@ void placeAlternate(CardBodyPlan& plan, int index, const CardParamItem& source, 
     if (source.label.has_value() && source.label->trim().isNotEmpty())
         caption = source.label->trim();
     if (kind == primary.kind && caption == primary.caption && source.range == primary.range) {
-        plan.items[(size_t)index].alsoIn.push_back({sectionIndex, source.at});
+        plan.items[(size_t)index].alsoIn.push_back({sectionIndex, source.at, source.nudge});
         section.items.push_back(index);
     } else {
         CardBodyItem twin = primary;
@@ -322,6 +328,7 @@ void placeAlternate(CardBodyPlan& plan, int index, const CardParamItem& source, 
         twin.range = source.range;
         twin.section = sectionIndex;
         twin.at = source.at;
+        twin.nudge = source.nudge;
         twin.when = source.when;
         plan.items.push_back(twin);
         section.items.push_back((int)plan.items.size() - 1);
@@ -361,6 +368,7 @@ void placeItem(juce::AudioProcessor& module, const CardLayout& layout, const Car
         auto& planned = plan.items[(size_t)index];
         planned.kind = kindOf(planned, *p, placer.section);
         planned.widgetAsked = p->widget;
+        planned.sync = p->widget == CardWidget::Sync && planned.kind == CardBodyItem::Kind::Toggle;
         if (p->label.has_value() && p->label->trim().isNotEmpty())
             planned.caption = p->label->trim();
         if (!layout.hidden.contains(p->paramId)) {
@@ -383,7 +391,7 @@ void placeItem(juce::AudioProcessor& module, const CardLayout& layout, const Car
 }
 
 // The Poly toggle is card chrome on a card with a footer: unless the layout places or hides it, it
-// joins the footer row (as Show Scope does) instead of the More row.
+// joins the footer row instead of the More row.
 void placePolyInFooter(const CardLayout& layout, CardBodyPlan& plan, const std::set<int>& named) {
     const int poly = plan.findParam("poly");
     if (poly < 0 || named.count(poly) > 0 || layout.hidden.contains("poly"))
@@ -395,6 +403,25 @@ void placePolyInFooter(const CardLayout& layout, CardBodyPlan& plan, const std::
         SectionPlacer placer{plan, section, s, {}};
         placer.place(poly, CardParamItem{});
         return;
+    }
+}
+
+// A Sync button sits at the end of the caption of the control after it in its section: that control (or the first
+// member of the swap group it belongs to) is the button's host, once per section that lists the button.
+void bindSyncHosts(CardBodyPlan& plan) {
+    for (const auto& section : plan.sections) {
+        for (size_t at = 0; at < section.items.size(); ++at) {
+            auto& button = plan.items[(size_t)section.items[at]];
+            if (!button.sync)
+                continue;
+            for (size_t next = at + 1; next < section.items.size(); ++next) {
+                const auto& host = plan.items[(size_t)section.items[next]];
+                if (host.sync || host.consumed || host.kind == CardBodyItem::Kind::View)
+                    continue;
+                button.syncHosts.push_back(section.items[next]);
+                break;
+            }
+        }
     }
 }
 
@@ -483,6 +510,7 @@ void placeFromLayout(juce::AudioProcessor& module, const CardLayout& layout, Car
         section.row = source->presentation == CardPresentation::Row && !section.footer;
         section.lane = source->presentation == CardPresentation::Lane && !section.footer;
         section.outLane = section.lane && source->id == CardSection::kOutLaneId;
+        section.smallKnobs = section.lane && !section.outLane && source->smallKnobs;
         section.mode =
             hasLanes && source->id == CardSection::kModeRowId && source->presentation == CardPresentation::Grid;
         plan.sections.push_back(std::move(section));
@@ -495,6 +523,7 @@ void placeFromLayout(juce::AudioProcessor& module, const CardLayout& layout, Car
     placePolyInFooter(layout, plan, named);
     settleSwapFaders(plan);
     groupAlternatives(plan);
+    bindSyncHosts(plan);
     for (int i = 0; i < (int)plan.items.size(); ++i)
         if (plan.items[(size_t)i].kind != CardBodyItem::Kind::View && named.count(i) == 0 &&
             plan.items[(size_t)i].section < 0 && !plan.items[(size_t)i].consumed)
@@ -633,6 +662,7 @@ std::optional<CardBodyItem::Kind> cardBodyKindFor(const juce::RangedAudioParamet
     case CardWidget::Auto:
     case CardWidget::Toggle:
     case CardWidget::Choice:
+    case CardWidget::Sync:
         return automatic;
     }
     return automatic;
@@ -642,6 +672,10 @@ juce::String CardBodyItem::captionText() const {
     if (caption.has_value())
         return *caption;
     return param != nullptr ? param->getName(100) : juce::String();
+}
+
+bool CardBodyItem::isLaneSync(const CardBodyPlan& plan) const {
+    return sync && section >= 0 && plan.sections[(size_t)section].lane && !syncHosts.empty();
 }
 
 int CardBodyPlan::findParam(const juce::String& paramId) const {

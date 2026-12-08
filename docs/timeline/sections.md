@@ -59,7 +59,8 @@ open in the piano roll, and by the Settings toggle below.
     or the dragged block's far edge against one within 12 px, a result inside a block goes to its nearer edge).
   Holding Option when the drag starts makes it a copy (copy cursor; the original stays and the drop calls
   `placeSection`), otherwise it moves (`movePlacement`). The mode is make-room unless the cover setting is on;
-  Shift flips it, and the preview changes the moment Shift goes down or up (`modifierKeysChanged`); the release's
+  Shift flips it, and the preview changes the moment Shift goes down or up (`modifierKeysChanged`, and the drag's
+  own frames read the held keys too, so a still pointer needs no event); the release's
   own Shift decides the drop. Esc, or releasing above the strip, cancels with nothing written and eases the blocks
   back. One drop is one undo step; the ghost settles over 140 ms onto the drop line while the real block stays
   hidden, so it never shows in two places. Clip lanes redraw at the drop (they do not preview the move).
@@ -104,7 +105,7 @@ open in the piano roll, and by the Settings toggle below.
   flight.
 - **Block menu** (right-click a block): Rename, Change colour, Place again after this, Place again at the end,
   Make unique (only when the section plays more than once), Select its clips, Remove (keep the music), Delete
-  and bars, close up what touches it. "Place again after this" names what it will do with the setting: "(insert)" or "(replace what is there)"; "Place again at the end" has nothing to cover. Each choice is
+  and bars, close up what touches it. "Place again after this" names what it will do with the setting: "(insert)" or "(replace the sections there)"; "Place again at the end" has nothing to cover. Each choice is
   one undo step. The headless seams are the protected `openSectionContextMenu` and the public
   `applySectionMenuChoice`. A **Variation** submenu follows Make unique, with the same items as the chip's menu.
 - **Variation chip:** every block shows a rounded chip at its right end with the letter it plays (A, B...),
@@ -157,13 +158,16 @@ open in the piano roll, and by the Settings toggle below.
   component) that exists only while the hint shows. A make-room move of a group with unselected blocks between its
   members adds ", the section between comes too" (or ", the N sections between come too"). The words are true for
   earlier and later drops and for groups. The pill is sized by the longest phrase the drag can show, so the Shift
-  cross-fade never resizes it. Hidden when the pointer is above the strip or after Esc. Its opacity follows the lift;
+  cross-fade never resizes it. A notch (5 px tall) on the
+  pill's strip-facing edge (flipped when the pill is above) points at the drop line's x (`dropHintShape`, one path with
+  the pill, so it moves and fades with it). Near a strip end the pill stays inside the strip: the corner beside the line
+  squares off as far as the notch needs and the notch's base is cut at the pill's side, so the tip stays exact. Hidden when the pointer is above the strip or after Esc. Its opacity follows the lift;
   when Shift flips the mode the old words fade into the new over 120 ms (`SectionStripMotion::startHintSwap`). While a
   block is carried, the original keeps no selection outline or focus ring (its ghost wears them), so Shift's cover
   mode, which leaves the dimmed original in place, shows no stray box there. Test seam `getDropHintTextForTest`;
   guards `TimelineSectionStripDropHintTest.TheWordsNeverIntersectASectionTheGhostOrTheDropLine` and
   `SectionDropHintLook.*` (every line position and window edge; contrast against the strip, the lane and every grey
-  section in all four themes).
+  section in all four themes; the notch's tip on the line within 0.5 px for every drag kind, both strip ends included).
 - **After a delete:** the section after the deleted one (else the one before it) is selected and carries the focus
   ring, so the keys keep working from where they were (`SectionDeleteSurvivor`); a delete of several picks one
   survivor, and only when the strip is empty does the whole-strip ring show. Undo restores the old selection.
@@ -263,7 +267,7 @@ placement with the lowest start; its content is stamped onto every other placeme
 
 A clip made by a gesture (an empty-lane double-click or the Draw tool) is cut at the end of the placement it
 starts in (`TimelineDoc::capToPlacementEnd`), so a new clip never crosses into the next section for this sync to
-rewrite. Dragging an existing clip's right edge past its section's end, or its left edge before the section's start, stops there and, on release, toasts "To make this clip longer, make the section longer first." (`TimelineClipLaneArea::resizeHeldBySection_`). Moving, copy-dragging, nudging by keyboard, pasting or duplicating a clip so it would run past its section's end trims the clip's end to it (`TimelineDoc::capClipToPlacement`, same undo step) and toasts "This clip now ends at its section's end. Make the section longer to keep it whole." (linked duplicates are not trimmed). In the piano roll, Extend (the prompt after resizing notes past the clip end) stops at the section's end with the same "To make this clip longer, make the section longer first." toast, and a clip already ending there gets the toast instead of the prompt.
+rewrite. Dragging an existing clip's right edge past its section's end, or its left edge before the section's start, stops there; while it is held a small text beside the pointer says "Make the section longer first" (`SectionLimitHint`, over `PointValueBubble`: it follows the pointer, fades out when dragged back, released, cancelled or hidden, and adds no toast). The Draw tool's drag past the end shows the same text. A plain move drag whose drop would trim a clip shows "Hold Option to grow the section" instead of a toast. Moving (by drag, with the hint above and no toast), copy-dragging, nudging by keyboard, pasting or duplicating a clip so it would run past its section's end trims the clip's end to it (`TimelineDoc::capClipToPlacement`, same undo step) and, outside a move drag, toasts "This clip now ends at its section's end. Hold Option to make the section longer instead." (linked duplicates are not trimmed). An Option copy-drag or Paste and Grow Section (Option+Cmd+V) instead makes the section longer (`TimelineDoc::growSectionsToFit`: to whole bars, every repeat by the same amount, later music and blocks shift, one undo step) and the clip keeps its length; the strip's blocks ease their right edge to the new length (`TimelineSectionStrip::lengthGlide_`, same time and curve as a block gliding to a new start; Reduce Motion and Animations Off follow the shared tween). In the piano roll, Extend (the prompt after resizing notes past the clip end) stops at the section's end, and a clip already ending there gets no prompt. While a note's edge drag is past a clip end that Extend could not follow, the hint "Make the section longer first" shows beside the pointer and no toast follows the release; a held Extend without the hint toasts "To make this clip longer, make the section longer first.".
 
 One edit is one revision, one notification and one undo step. `getSectionStampRevision()` and
 `getLastStampedPlacements()` (runtime only) tell a UI which placements were rewritten.

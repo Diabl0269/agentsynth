@@ -7,6 +7,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
 #include "GraphEditorInternal.h"
+#include "UI/Graph/CardOrder.h"
 
 #include "Modules/MacroMidiInletModule.h"
 #include "Modules/MacroOutletModule.h"
@@ -71,7 +72,9 @@ int stereoPairRightLeg(const ModuleBase* dest, int leftRaw, int destVisibleJack)
 // A MONO source dropped there lands on Left alone (one leg, sourceStride 1) — render-time
 // L/Mono normalling (AudioEngine::refreshNormalling) fills Right for as long as it stays unpatched,
 // which is also what the "reconnect the chain" heal lands on for a mono chain healed
-// straight into Audio Output.
+// straight into Audio Output. A poly voice fan (Audio, more than two voices) dropped on Left or Right SUMS
+// every voice onto that one leg (destStride 0), the voice mix of a poly synth; Right then borrows Left by
+// normalling. Only Audio sums: poly CV never does.
 GraphEditor::PolyLink GraphEditor::resolvePolyLink(const ModuleBase* source, int sourceVisibleJack,
                                                    const ModuleBase* dest, int destVisibleJack) {
     PolyLink link{sourceVisibleJack, destVisibleJack, 1};
@@ -140,6 +143,16 @@ GraphEditor::PolyLink GraphEditor::resolvePolyLink(const ModuleBase* source, int
                 sourceStride = 1;
             }
 
+            // A poly voice fan into a collapsed stereo pair on ch0/ch1 (an FX or Gate's one Audio jack) sums every
+            // voice onto Left, and Right borrows Left by normalling (AudioEngine::refreshNormalling). Pairing voice 0
+            // with Left and voice 1 with Right played one note of a chord on each side and dropped the rest.
+            if (s.voiceSpan > 2 && s.role == PortRole::Audio && d.voiceSpan == 2 && d.role == PortRole::Audio &&
+                d.rawStride == 1) {
+                voiceCount = s.voiceSpan;
+                sourceStride = s.rawStride;
+                destStride = 0;
+            }
+
             // Collapsed stereo source (span 2) dropped on dest jack 0: fan L→L / R→R when the
             // dest actually has a second audio channel (Audio Output, Dual I/O). A mono Filter
             // jack 0 must not steal its Cutoff CV on ch1.
@@ -173,6 +186,15 @@ GraphEditor::PolyLink GraphEditor::resolvePolyLink(const ModuleBase* source, int
         }
     }
 
+    // A poly voice fan into a graph I/O leg sums: the pairing above would keep voice 0 only.
+    if (dest == nullptr && destVisibleJack >= 0 && destVisibleJack <= 1) {
+        for (const auto& s : sourceTargets) {
+            if (s.role == PortRole::Audio && s.voiceSpan > 2) {
+                return PolyLink{s.rawHeadChannel, destVisibleJack, s.voiceSpan, s.rawStride, /*destStride=*/0};
+            }
+        }
+    }
+
     return link;
 }
 
@@ -196,7 +218,7 @@ bool moduleCardTakesCable(const juce::OwnedArray<ModuleComponent>& cards, const 
     }
     if (fromInput || isMidi)
         return false;
-    for (auto* comp : cards) // offerHostedModTarget: the first card under the point decides
+    for (auto* comp : synth::ui::cardsTopDown(cards)) // offerHostedModTarget: the top card under the point decides
         if (comp != nullptr && comp->isVisible() && comp != source &&
             comp->getLocalBounds().contains(comp->getLocalPoint(nullptr, screenPos))) {
             auto* hosted = dynamic_cast<synth::HostedPluginModule*>(comp->getModule());
@@ -328,8 +350,8 @@ std::optional<ModuleComponent::Port> claimHostedModSlot(ModuleComponent& card, M
 // A cable from `source` released over a plugin card's body (the knobs were checked first): open the parameter search
 // there. True when a picker opened, so no other drop rule runs; the cable lands only if the person picks.
 bool offerHostedModTarget(GraphEditor& editor, ModuleComponent& source, int sourceJack, juce::Point<int> screenPos) {
-    for (auto* card : editor.getModuleComponents()) {
-        if (card == nullptr || !card->isVisible() || card == &source ||
+    for (auto* card : synth::ui::cardsTopDown(editor.getModuleComponents())) {
+        if (!card->isVisible() || card == &source ||
             !card->getLocalBounds().contains(card->getLocalPoint(nullptr, screenPos)))
             continue;
         auto* hosted = dynamic_cast<synth::HostedPluginModule*>(card->getModule());

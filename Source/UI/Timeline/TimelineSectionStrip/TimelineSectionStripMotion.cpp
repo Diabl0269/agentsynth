@@ -99,6 +99,20 @@ void TimelineSectionStrip::trackChangesForMotion() {
             continue;
         }
         ++survivors;
+        // A section made longer (an Option drop or paste) or put back by an undo: the block's right edge glides to its
+        // new length, the same time and curve as a block gliding to a new start.
+        if (motionPrimed_ && !(replaceCount != lastReplaceCount_ && !restored)) { // never for a load
+            const auto before = std::find_if(knownSpans_.begin(), knownSpans_.end(),
+                                             [&](const auto& span) { return span.id == placement.id.value; });
+            const auto* section = doc_->getSection(placement.section);
+            if (before != knownSpans_.end() && section != nullptr) {
+                const double was = before->end - before->start;
+                if (std::abs(was - section->lengthBeats) > sectionstrip::kBarEpsilon)
+                    lengthGlide_->retarget(placement.id.value,
+                                           lengthGlide_->drawnAt(placement.id.value, {(float)was, 0.0f}),
+                                           {(float)section->lengthBeats, 0.0f}, false, glideMs);
+            }
+        }
         if (motionPrimed_ && !hasDragPlan_ && std::abs(known->second - placement.startBeat) > sectionstrip::kBarEpsilon)
             dropGlide_->retarget(placement.id.value,
                                  dropGlide_->drawnAt(placement.id.value, {(float)known->second, 0.0f}),
@@ -170,7 +184,7 @@ void TimelineSectionStrip::paintBlockDrag(juce::Graphics& g) const {
 
     if (dragging && !dragOutside_) {
         g.setColour(colors.accent);
-        g.fillRect((float)xAtBeat(dragPlan_.landing) - kDropLineWidth * 0.5f, 0.0f, kDropLineWidth, (float)getHeight());
+        g.fillRect(dropLineX() - kDropLineWidth * 0.5f, 0.0f, kDropLineWidth, (float)getHeight());
     }
 
     const auto nameFont = synth::theme::AppLookAndFeel::uiSemiBoldFont(11.0f);
@@ -219,10 +233,27 @@ void TimelineSectionStrip::paintBlockDrag(juce::Graphics& g) const {
         paintGhost(*block, at, isAnchor(*block));
 }
 
+float TimelineSectionStrip::dropLineX() const { return (float)xAtBeat(dragPlan_.landing); }
+
+bool TimelineSectionStrip::dropHintRoomBelow() const {
+    const auto* top = getTopLevelComponent();
+    if (top == nullptr || top == this)
+        return true;
+    const float bottom = top->getLocalPoint(this, juce::Point<float>(0.0f, (float)getHeight())).y;
+    return bottom + kHintGap + kHintPillH <= (float)top->getHeight();
+}
+
+juce::Point<float> TimelineSectionStrip::getDropHintNotchTipForTest() const { return dropHintShape().notchTip; }
+
+// The pill's outline with its notch at the drop line.
+sectionstrip::DropHintShape TimelineSectionStrip::dropHintShape() const {
+    return sectionstrip::dropHintShape(dropHintPillRect(), dropLineX(), dropHintRoomBelow());
+}
+
 // What a release now would do, in words, in a pill under the strip (above it when the window has no room below), at the
-// drop line's x, in the theme's inverse colours so it never reads as a section block. Its opacity follows the lift so
-// it fades in and out with the drag; when Shift flips the mode the old words fade into the new. The pill never sits on
-// a section, so no block, ghost or drop line is ever hidden by it.
+// drop line's x with a notch pointing at it, in the theme's inverse colours so it never reads as a section block. Its
+// opacity follows the lift so it fades in and out with the drag; when Shift flips the mode the old words fade into the
+// new. The pill never sits on a section, so no block, ghost or drop line is ever hidden by it.
 void TimelineSectionStrip::updateDropHint() {
     const juce::String words =
         SectionDropWords::hint(dragMakeRoom_, dragCopy_, dropMovesOthers(), (int)dragPlan_.carried.size());
@@ -265,13 +296,8 @@ juce::Rectangle<float> TimelineSectionStrip::dropHintPillRect() const {
     float textW = std::max(widthOf(dropHint_), swapping ? widthOf(dropHintFrom_) : 0.0f);
     for (const auto& phrase : SectionDropWords::hintsFor(dragCopy_, dragBetweenCount()))
         textW = std::max(textW, widthOf(phrase));
-    bool below = true;
-    if (const auto* top = getTopLevelComponent(); top != nullptr && top != this) {
-        const float bottom = top->getLocalPoint(this, juce::Point<float>(0.0f, (float)getHeight())).y;
-        below = bottom + kHintGap + kHintPillH <= (float)top->getHeight();
-    }
-    return sectionstrip::dropHintPillRect((float)xAtBeat(dragPlan_.landing), textW + 2.0f * kHintPadX,
-                                          (float)getWidth(), getHeight(), below);
+    return sectionstrip::dropHintPillRect(dropLineX(), textW + 2.0f * kHintPadX, (float)getWidth(), getHeight(),
+                                          dropHintRoomBelow());
 }
 
 // The click-through layer the pill is painted on: the strip clips its own children and paint to its bounds, and the
@@ -322,9 +348,10 @@ void TimelineSectionStrip::paintDropHint(juce::Graphics& g, float lift) const {
     const auto pill = dropHintPillRect();
     g.setFont(hintFont());
     g.setColour(look.fill.withAlpha(lift));
-    g.fillRoundedRectangle(pill, pill.getHeight() * 0.5f);
+    const auto outline = dropHintShape().outline;
+    g.fillPath(outline);
     g.setColour(look.rim.withAlpha(lift));
-    g.drawRoundedRectangle(pill, pill.getHeight() * 0.5f, 1.0f);
+    g.strokePath(outline, juce::PathStrokeType(1.0f));
     const auto text = pill.reduced(kHintPadX, 0.0f).toNearestInt();
     if (swapping) {
         g.setColour(look.text.withAlpha(lift * (1.0f - swap)));

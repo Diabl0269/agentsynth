@@ -10,6 +10,12 @@ namespace synth::songsteps {
 // kMaxDetailLines tracks or lanes with a count of how many were left out. Empty when the envelope holds none of it.
 juce::String buildSongDetailsText(const juce::var& envelope, const std::vector<PlanSection>& sections);
 
+/** The opening lines of a built song's details: "Your request: <prompt>" (the words the song was asked with, cut at
+ *  kMaxPromptChars) and, when the plan says the server built around a given melody, a line naming it and saying its
+ *  clip is still on the timeline. Empty prompt and no melody give an empty string. */
+juce::String songOriginText(const juce::String& prompt, const juce::String& melodyName, bool builtAroundMelody);
+
+inline constexpr int kMaxPromptChars = 400;
 inline constexpr int kMaxDetailLines = 40;
 
 } // namespace synth::songsteps

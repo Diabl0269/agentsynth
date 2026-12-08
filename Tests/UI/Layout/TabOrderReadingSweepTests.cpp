@@ -32,18 +32,18 @@ struct KnownGap {
 
 const std::vector<KnownGap> kKnownGaps = {
     // By design the chat is input first (the prompt field, Send, Cancel, then the messages); New Chat, at the top,
-    // comes last.
-    {"aiPanel / AIChatComponent: Chat messages before New Chat", "DELIBERATE"},
+    // comes last (the usage widget, first in the title bar, with it).
+    {"aiPanel / AIChatComponent: Chat messages before Sign in", "DELIBERATE"},
     // By design the chat is input first (the prompt field, Send, Cancel, then the messages).
     {"aiPanel / AIChatComponent: Send before Chat messages", "DELIBERATE"},
     // By design the chat is input first (the prompt field, Send, Cancel, then the messages); New Chat, at the top,
-    // comes last.
-    {"aiPanel [piano roll open] / AIChatComponent: Chat messages before New Chat", "DELIBERATE"},
+    // comes last (the usage widget, first in the title bar, with it).
+    {"aiPanel [piano roll open] / AIChatComponent: Chat messages before Sign in", "DELIBERATE"},
     // By design the chat is input first (the prompt field, Send, Cancel, then the messages).
     {"aiPanel [piano roll open] / AIChatComponent: Send before Chat messages", "DELIBERATE"},
     // By design the chat is input first (the prompt field, Send, Cancel, then the messages); New Chat, at the top,
-    // comes last.
-    {"aiPanel [drum machine open] / AIChatComponent: Chat messages before New Chat", "DELIBERATE"},
+    // comes last (the usage widget, first in the title bar, with it).
+    {"aiPanel [drum machine open] / AIChatComponent: Chat messages before Sign in", "DELIBERATE"},
     // By design the chat is input first (the prompt field, Send, Cancel, then the messages).
     {"aiPanel [drum machine open] / AIChatComponent: Send before Chat messages", "DELIBERATE"},
     // A 2D map: its dots and its cursor are points on a plane, with no reading order between them (the map owns an

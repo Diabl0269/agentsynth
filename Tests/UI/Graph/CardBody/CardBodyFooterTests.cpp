@@ -2,8 +2,8 @@
 //
 // Source/UI/Graph/CardBody/CardBodyFooter.cpp: a layout's footer section (CardSection::kFooterId) is
 // one compact row at the bottom of the body, above the More row. A toggle is the small pill, a level a
-// horizontal fader, and the card's chrome toggles (Show Scope, Show Response) join the row as pills; a
-// card without a footer keeps its chrome rows. Also the size estimate against a real card for layouts
+// horizontal fader, and the card's chrome toggles (Show Envelope Graph) join the row as pills; Show Scope
+// is a chip in the card header, never in the footer. Also the size estimate against a real card for layouts
 // with conditions, a footer and a More row.
 
 #include "../GraphEditor/GraphEditorTestHelpers.h"
@@ -12,6 +12,7 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
@@ -36,7 +37,7 @@ bool isPill(const juce::Component& component) {
 juce::ToggleButton* chromeToggle(ModuleComponent& card, const juce::String& text) {
     for (auto* child : card.getChildren())
         if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child);
-            toggle != nullptr && toggle->getButtonText() == text)
+            toggle != nullptr && (toggle->getButtonText() == text || toggle->getTitle() == text))
             return toggle;
     return nullptr;
 }
@@ -58,7 +59,7 @@ TEST(CardBodyFooter, ThePillWidthComesFromTheEmbeddedFontSoItIsTheSameOnEveryPla
     EXPECT_EQ(synth::theme::AppLookAndFeel::togglePillWidth("Show Scope"), 79);
 }
 
-TEST(CardBodyFooter, TheFooterRowHoldsAPillAFaderAndTheChromeToggles) {
+TEST(CardBodyFooter, TheFooterRowHoldsAPillAndAFaderAndNoShowScope) {
     CardCanvas canvas;
     const auto id = canvas.add(std::make_unique<OscillatorModule>(), 0, 0, oscillatorWithFooter());
     canvas.editor.updateComponents();
@@ -68,29 +69,30 @@ TEST(CardBodyFooter, TheFooterRowHoldsAPillAFaderAndTheChromeToggles) {
 
     auto* poly = dynamic_cast<juce::ToggleButton*>(body->findWidget("poly"));
     auto* level = dynamic_cast<synth::ui::CardFader*>(body->findWidget("level"));
-    auto* scope = chromeToggle(*card, synth::cardbody::kShowScopeText);
     ASSERT_NE(poly, nullptr);
     ASSERT_NE(level, nullptr) << "a footer level is a horizontal fader";
-    ASSERT_NE(scope, nullptr);
+    EXPECT_EQ(chromeToggle(*card, synth::ui::actiontext::kShowScope)->getParentComponent(), card)
+        << "Show Scope is the header chip, a child of the card itself";
+    EXPECT_LT(chromeToggle(*card, synth::ui::actiontext::kShowScope)->getY(), ModuleComponent::kHeaderHeight);
+    EXPECT_FALSE(isPill(*chromeToggle(*card, synth::ui::actiontext::kShowScope)));
     EXPECT_TRUE(isPill(*poly)) << "Poly joins the footer as a pill";
-    EXPECT_TRUE(isPill(*scope));
     EXPECT_EQ(level->getSliderStyle(), juce::Slider::LinearHorizontal);
 
-    // One row: every footer item's vertical centre on one line, below the body, inside the card.
+    // A footer row holds items on one line; the footer's gaps are wide enough for Edit Layout's outlines (kFooterGap).
     const int rowCentre = level->getBounds().getCentreY();
-    for (auto* item : std::initializer_list<juce::Component*>{poly, scope}) {
-        EXPECT_TRUE(item->isVisible());
-        EXPECT_EQ(item->getBounds().getCentreY(), rowCentre);
-        EXPECT_TRUE(card->getLocalBounds().contains(item->getBounds()));
-        EXPECT_FALSE(item->getBounds().intersects(level->getBounds()));
-    }
-    EXPECT_FALSE(poly->getBounds().intersects(scope->getBounds()));
+    EXPECT_TRUE(poly->isVisible());
+    if (poly->getBounds().getCentreY() != rowCentre)
+        EXPECT_EQ(poly->getBounds().getCentreY(),
+                  level->getBottom() + synth::cardbody::kFooterRowGap + synth::cardbody::kFooterRowHeight / 2)
+            << "a wrapped row";
+    EXPECT_TRUE(card->getLocalBounds().contains(poly->getBounds()));
+    EXPECT_FALSE(poly->getBounds().intersects(level->getBounds()));
     EXPECT_GT(level->getY(), body->findWidget("fine")->getBottom()) << "the footer sits under the body";
     ASSERT_TRUE(body->hasMoreRow()) << "unison, detune, pan, pulse width and glide fold into More";
     EXPECT_GE(body->getMoreButton()->getY(), level->getBottom()) << "the More row stays under the footer";
 
     // Keyboard, focus ring, name and tooltip are the toggle's own.
-    for (auto* pill : {poly, scope}) {
+    for (auto* pill : {poly}) {
         EXPECT_TRUE(pill->getWantsKeyboardFocus());
         EXPECT_TRUE(pill->getTitle().isNotEmpty());
         EXPECT_TRUE(pill->getTooltip().isNotEmpty());
@@ -109,22 +111,22 @@ TEST(CardBodyFooter, ALongVerticalFaderInTheFooterStillBecomesAHorizontalFader) 
     EXPECT_EQ(plan.items[(size_t)plan.findParam("level")].kind, synth::CardBodyItem::Kind::FaderH);
 }
 
-TEST(CardBodyFooter, ACardWithoutAFooterKeepsItsChromeRows) {
+TEST(CardBodyFooter, ACardWithoutAFooterHasNoShowScopeRowAndKeepsItsPolyAsAControl) {
     CardCanvas canvas;
     const auto plain = canvas.add(std::make_unique<OscillatorModule>(), 0, 0,
                                   layoutOf({section("main", std::nullopt, {param("waveform"), param("octave")})}));
     const auto withFooter = canvas.add(std::make_unique<OscillatorModule>(), 400, 0, oscillatorWithFooter());
     canvas.editor.updateComponents();
-    auto* scope = chromeToggle(*canvas.card(plain), synth::cardbody::kShowScopeText);
-    ASSERT_NE(scope, nullptr);
-    EXPECT_FALSE(isPill(*scope));
-    EXPECT_EQ(scope->getWidth(), canvas.card(plain)->getWidth() - 2 * synth::cardbody::kContentMargin)
-        << "a full-width row, as before";
+    for (const auto id : {plain, withFooter}) {
+        auto* scope = chromeToggle(*canvas.card(id), synth::ui::actiontext::kShowScope);
+        ASSERT_NE(scope, nullptr);
+        EXPECT_FALSE(isPill(*scope));
+        EXPECT_LT(scope->getBottom(), ModuleComponent::kHeaderHeight) << "a header chip, not a row or a pill";
+    }
     EXPECT_FALSE(isPill(*canvas.card(plain)->getCardBody()->findWidget("poly")));
-    EXPECT_TRUE(isPill(*chromeToggle(*canvas.card(withFooter), synth::cardbody::kShowScopeText)));
 }
 
-TEST(CardBodyFooter, TheFilterFooterHoldsShowResponseAndOpensItsViewAboveTheRows) {
+TEST(CardBodyFooter, TheFilterKeepsShowResponseAndSpectrumOnItsPictureEvenWithAFooter) {
     CardCanvas canvas;
     const auto layout =
         layoutOf({section("main", std::nullopt, {param("filterType"), param("cutoff"), param("resonance")}),
@@ -136,15 +138,11 @@ TEST(CardBodyFooter, TheFilterFooterHoldsShowResponseAndOpensItsViewAboveTheRows
     auto* spectrum = chromeToggle(*card, synth::ui::actiontext::kShowSpectrum);
     ASSERT_NE(response, nullptr);
     ASSERT_NE(spectrum, nullptr);
-    EXPECT_TRUE(isPill(*response));
-    const int height = card->getHeight();
-
-    response->setToggleState(true, juce::sendNotificationSync);
-    response->onClick();
-    EXPECT_TRUE(spectrum->isVisible()) << "Show Spectrum joins the row once the response is open";
-    EXPECT_GT(card->getHeight(), height);
+    EXPECT_FALSE(isPill(*response)) << "an icon on the picture, not a footer pill";
+    EXPECT_FALSE(isPill(*spectrum));
+    EXPECT_TRUE(spectrum->isVisible()) << "the picture is shown by default";
     auto* level = card->getCardBody()->findWidget("outputLevel");
-    EXPECT_GE(spectrum->getY(), level->getY()) << "in the footer (wrapped onto a second row when it is full)";
+    EXPECT_LT(spectrum->getBottom(), level->getY()) << "above the footer's row";
     EXPECT_TRUE(card->getLocalBounds().contains(spectrum->getBounds()));
     EXPECT_GE(level->getY(), card->getCardBody()->findWidget("resonance")->getBottom());
 }

@@ -35,7 +35,10 @@ enum class CardWidget {
     Stepper,
     FaderVLong,
     XYPad,
-    Button
+    Button,
+    /** A bool drawn as the small "Sync" button at the end of the caption of the control that follows it in its lane
+     *  (lit = synced); it takes no cell of its own. */
+    Sync
 };
 
 /** A read-only visual a v2 section can hold. */
@@ -74,6 +77,10 @@ struct CardCondition {
 
 /** One parameter in a v2 section. `node` is reserved (a member uuid for a future custom module). */
 struct CardParamItem {
+    /** The most a stored nudge may be off in either axis, a sanity bound far past any card; a file with more is
+     *  refused. The card keeps the control on itself when it lays out. */
+    static constexpr int kMaxNudge = 2000;
+
     juce::String paramId;
     int indexHint = -1; ///< Kept from v1 slots: the rescue key for id-less hosted parameters.
     std::optional<juce::String> node;
@@ -83,6 +90,9 @@ struct CardParamItem {
     std::optional<CardCondition> when;
     /** Top-left of the item's cell (caption and widget) from the section's content origin, in card pixels. */
     std::optional<juce::Point<int>> at;
+    /** Stored offset of a lane cell from its packed place, in px (at most kMaxNudge either way); ignored outside a lane
+     *  section, and never a position: the cell always has its lane slot. */
+    std::optional<juce::Point<int>> nudge;
     /** Narrows a knob or fader to this min..max, in the parameter's own units. */
     std::optional<juce::Range<double>> range;
     /** An `XYPad` item only: the parameter the pad's vertical axis drives (`paramId` drives the horizontal one). The
@@ -90,11 +100,14 @@ struct CardParamItem {
     std::optional<juce::String> yParamId;
     /** A `Button` item only: the button is held (on while pressed, back off on release) instead of toggling. */
     bool momentary = false;
+    /** A lane item only: its cell sits under the lane's columns, centred on them, instead of being a column cell. */
+    bool underColumns = false;
 
     bool operator==(const CardParamItem& other) const noexcept {
         return paramId == other.paramId && indexHint == other.indexHint && node == other.node &&
                widget == other.widget && label == other.label && span == other.span && when == other.when &&
-               at == other.at && range == other.range && yParamId == other.yParamId && momentary == other.momentary;
+               at == other.at && nudge == other.nudge && range == other.range && yParamId == other.yParamId &&
+               momentary == other.momentary && underColumns == other.underColumns;
     }
 };
 
@@ -130,10 +143,14 @@ struct CardSection {
     CardPresentation presentation = CardPresentation::Grid;
     std::optional<CardCondition> visibleWhen;
     std::vector<CardItem> items;
+    /** A lane only (not the Out lane, which always has it): its knobs are drawn small and stack in the whole band, as
+     *  the Out lane's do, from its top. */
+    bool smallKnobs = false;
 
     bool operator==(const CardSection& other) const noexcept {
         return id == other.id && title == other.title && columns == other.columns &&
-               presentation == other.presentation && visibleWhen == other.visibleWhen && items == other.items;
+               presentation == other.presentation && visibleWhen == other.visibleWhen && items == other.items &&
+               smallKnobs == other.smallKnobs;
     }
 };
 

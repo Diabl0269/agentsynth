@@ -4,6 +4,7 @@
 #include "AutomationBinding.h"
 #include "InstrumentTrackOpReader.h"
 #include "MidiClipFile.h"
+#include "TimelineOpsClear.h"
 #include "TimelineOpsNotes.h"
 #include "TimelineOpsSections.h"
 #include "TimelineOpsTempoMarkers.h"
@@ -463,6 +464,8 @@ TimelineOpsResult runPlaceClips(const juce::String& where, juce::DynamicObject& 
 
     int placedNotes = 0;
     juce::StringArray windows;
+    // One refresh of the timeline for the whole op, not one per clip and note (a song places thousands).
+    TimelineDoc::NotificationBatch oneNotification(doc);
     for (const auto& clip : pending) {
         const ClipId clipId = doc.addClip(trackId, clip.startBeat, clip.lengthBeats, clip.name);
         if (!clipId.isValid())
@@ -830,11 +833,16 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
             result = hostOp(where, runMakeSectionOp(*opObj, doc, sectionOps));
         else if (opName == "placeSection")
             result = hostOp(where, runPlaceSectionOp(*opObj, doc, sectionOps));
-        else
+        else if (opName == "clearRange") {
+            juce::String phrase;
+            result = hostOp(where, runClearRangeOp(*opObj, doc, phrase));
+            if (result.ok)
+                parts.add(phrase);
+        } else
             result = fail(index + " asks for unknown operation \"" + opName +
                           "\". The operations are \"addTrack\", \"addInstrumentTrack\", \"placeClips\", \"writeLane\", "
-                          "\"placeMidiClip\", \"setTempo\", \"setSongKey\", \"addMarker\", \"makeSection\" and "
-                          "\"placeSection\".");
+                          "\"placeMidiClip\", \"setTempo\", \"setSongKey\", \"addMarker\", \"makeSection\", "
+                          "\"placeSection\" and \"clearRange\".");
 
         if (!result.ok)
             return result;
@@ -896,6 +904,8 @@ TimelineOpsResult TimelineOps::validate(const juce::var& envelope, const Timelin
 //    which records it in the batch's undo step; addMarker (runAddMarker) adds a named marker to the document.
 //  - makeSection / placeSection (runMakeSectionOp / runPlaceSectionOp, TimelineOpsSections.cpp) turn bars that
 //    already hold clips into a named section and play it again elsewhere, both inside the batch's one undo step.
+//  - clearRange (runClearRangeOp, TimelineOpsClear.cpp) removes the clips of a span first, so a placeClips after it
+//    replaces the old music instead of stacking on it, inside the same undo step.
 TimelineOpsResult TimelineOps::apply(const juce::var& envelope, TimelineDoc& doc,
                                      const juce::AudioProcessorGraph& graph, AppUndoManager& undo,
                                      TimelineOpsHost* host) {

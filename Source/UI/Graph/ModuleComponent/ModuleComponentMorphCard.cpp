@@ -1,7 +1,8 @@
 // ModuleComponentMorphCard.cpp -- builds the Custom section of the cards whose Custom type is a list of shapes on a
 // morph map (the Filter's Custom type, the LFO's Custom shape): the morph map, the Edit shapes button and the Show
-// Morph Map pill, which live in MorphShapesCard. ModuleComponent is declared in ModuleComponent.h; the rest of its
-// implementation lives in the sibling ModuleComponent*.cpp units.
+// Morph Map pill, which live in MorphShapesCard. The Morph X / Y knobs are ordinary body knobs in every state; the
+// map's sliders move the same parameters and show their modulation, read-only. ModuleComponent is declared in
+// ModuleComponent.h; the rest of its implementation lives in the sibling ModuleComponent*.cpp units.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ConnectionIndex.h"
 #include "CardKnobSlider.h"
@@ -48,7 +49,7 @@ synth::ui::FilterShapesAdapter::PitchHooks filterPitchHooks(GraphEditor& owner, 
     return hooks;
 }
 
-/** The parameter the module's modulation target on `channel` drives (the hidden Morph X / Y knob's). */
+/** The parameter the module's modulation target on `channel` drives (the Morph X / Y knob's). */
 const juce::RangedAudioParameter* morphStripParam(ModuleBase* module, int channel) {
     if (module == nullptr)
         return nullptr;
@@ -87,44 +88,6 @@ std::vector<synth::ui::MorphMap::StripModulation> morphStripModulation(GraphEdit
 }
 } // namespace
 
-/** Makes each map slider carry a fader's modulation gestures. Everything but the hit zones is the knob wiring
-    (wireCardControlGestures, on the hidden Morph knob); the zones are the slider's modulation bar and landing dot,
-    and the mod-dot press names the slider (not the hidden knob) so the amount readout appears beside it. */
-void ModuleComponent::wireMorphStripGestures() {
-    auto* mb = dynamic_cast<ModuleBase*>(module);
-    for (const int channel : {morphCard_->axisChannel(synth::ui::MorphMap::Axis::X),
-                              morphCard_->axisChannel(synth::ui::MorphMap::Axis::Y)}) {
-        auto* param = const_cast<juce::RangedAudioParameter*>(morphStripParam(mb, channel));
-        const int knob = sliderParams.indexOf(param);
-        if (knob < 0)
-            continue;
-        auto& gestures = morphCard_->stripGestures(channel);
-        wireCardControlGestures(*sliders[knob], gestures, param);
-        const auto axis = morphCard_->axisForChannel(channel);
-        auto* map = &morphCard_->getMap();
-        const auto onDot = [this, map, axis](const juce::MouseEvent& e) {
-            const float scale = hitToleranceScale();
-            const float reach = kKnobLandingDotDiameter * 0.5f * scale + 4.0f * scale;
-            return map->stripAnchor(axis).getDistanceFrom(e.position) <= reach;
-        };
-        gestures.wantsModAmountGesture = [this, param, map, axis](const juce::MouseEvent& e) {
-            return firstAttenuverterForChannel(destChannelForBoundParam(param)).uid != 0 &&
-                   (map->modBarAt(e.position) == axis || (e.mods.isAltDown() && map->stripAt(e.position) == axis));
-        };
-        gestures.wantsModDotGesture = [this, param, channel, onDot](const juce::MouseEvent& e) {
-            return !e.mods.isCommandDown() && firstAttenuverterForChannel(destChannelForBoundParam(param)).uid != 0 &&
-                   getModDotButton(channel) != nullptr && onDot(e);
-        };
-        gestures.wantsCablePickupGesture = [this, channel, onDot](const juce::MouseEvent& e) {
-            return getModDotButton(channel) != nullptr && onDot(e);
-        };
-        gestures.onModDotGesture = [this, channel](const juce::MouseEvent& e, int phase) {
-            if (auto* strip = morphCard_->stripControlFor(channel))
-                owner.getModDot().routeGesture(nodeId, channel, *strip, getModDotButton(channel), e, phase);
-        };
-    }
-}
-
 synth::ui::ShapeDropTarget* ModuleComponent::shapeDropTarget() { return morphCard_.get(); }
 
 void ModuleComponent::createMorphShapesCard() {
@@ -143,41 +106,28 @@ void ModuleComponent::createMorphShapesCard() {
         showContextMenuHook_(menu);
         menuAnchor_.reset();
     };
-    // A map slider's right-click (card or window) opens the usual knob menu of the hidden Morph knob it stands in for.
+    // A map slider's right-click (card or window) opens the usual knob menu of the Morph knob it moves.
     host.stripMenu = [this](int channel, juce::Rectangle<int> screenArea) {
         auto* param =
             const_cast<juce::RangedAudioParameter*>(morphStripParam(dynamic_cast<ModuleBase*>(module), channel));
         showAutomateMenuForSlider(param, screenArea);
     };
     host.rememberView = [this](const std::function<void(synth::CardViewState&)>& edit) { rememberCardView(edit); };
-    // The Morph X / Y knobs are the card body's "custom" (Filter) or "morph" (LFO) section.
-    const char* knobSection = filter != nullptr ? "custom" : "morph";
-    host.hideMorphKnobs = [this, knobSection](bool hidden) {
-        if (cardBody_ != nullptr)
-            cardBody_->setSectionHidden(knobSection, hidden);
-    };
     host.title = [this] { return cardTitle(); };
-    host.landingDotDiameter = kKnobLandingDotDiameter;
     host.stripModulation = [this](int channel) {
         auto* mb = dynamic_cast<ModuleBase*>(module);
         return morphStripModulation(owner, nodeId, morphStripParam(mb, channel), channel);
     };
-    host.modDotTooltip = [this](int channel) {
-        auto* button = getModDotButton(channel);
-        return button != nullptr ? button->getTooltip() : juce::String();
-    };
     host.appProperties = [this] { return owner.getModDot().host.appProperties; };
     host.shortcuts = [this] { return owner.getCardKeyboard().getShortcutManager(); };
     auto& graph = owner.getAudioEngine().getGraph();
-    // The constructor styles the footer toggles before this card exists, so its pill is styled here.
+    // The pills sit in their own row under Edit shapes on every card, in the footer's pill style.
     const auto stylePill = [this] {
-        if (cardBody_ != nullptr && cardBody_->hasFooter()) {
-            synth::ui::setTogglePillStyle(morphCard_->getToggle(), true);
-            if (morphCard_->hasCurveView())
-                synth::ui::setTogglePillStyle(morphCard_->getCurveToggle(), true);
-        }
+        synth::ui::setTogglePillStyle(morphCard_->getToggle(), true);
+        if (morphCard_->hasCurveView())
+            synth::ui::setTogglePillStyle(morphCard_->getCurveToggle(), true);
     };
-    host.mapPlace = filter != nullptr ? "under the response view" : "under the curve editor";
+    host.mapPlace = filter != nullptr ? "under Edit shapes, above the curve" : "under Edit shapes";
     if (filter != nullptr) {
         host.curveView = true;
         host.customActive = [filter] { return filter->getCurrentFilterType() == FilterModule::kCustomTypeIndex; };
@@ -198,7 +148,6 @@ void ModuleComponent::createMorphShapesCard() {
                 morphCard_->openEditor(morphCard_->nearestShapeToCursor());
         };
         stylePill();
-        wireMorphStripGestures();
         return;
     }
     host.customActive = [this] { return lfoShapeIsCustom(module); };
@@ -207,7 +156,6 @@ void ModuleComponent::createMorphShapesCard() {
         std::make_shared<synth::ui::LfoShapesAdapter>(*lfo, undoManager, graph, nodeId, cardTitle()),
         LFOModule::kMorphXChannel, LFOModule::kMorphYChannel);
     stylePill();
-    wireMorphStripGestures();
 }
 
 /** Opens (or raises) the shape list editor of this card's module on `shapeIndex`. */

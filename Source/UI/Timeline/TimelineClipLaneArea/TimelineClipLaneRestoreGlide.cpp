@@ -106,6 +106,13 @@ void TimelineClipLaneArea::glideRestoredClips() {
             clipGlide_->erase(id);
         }
     enterExit_->dropReturned([&](std::int64_t id) { return now.find(id) != now.end(); });
+    if (restored) { // clips an undo put back are selected, as the lane's dots are
+        std::vector<synth::ClipId> returned;
+        for (const auto& [id, place] : now)
+            if (clipPlaces_.find(id) == clipPlaces_.end())
+                returned.push_back(synth::ClipId{id});
+        selectReturnedClips(returned);
+    }
 
     if (change.animates)
         glideChangedClips(change, now, noteStartsNow);

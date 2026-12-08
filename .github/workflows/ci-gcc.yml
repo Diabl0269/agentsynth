@@ -46,6 +46,11 @@ jobs:
     steps:
     - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
+    # Seconds instead of a full compile: the same FRO2066 shape found by a text scan, so it fails
+    # before the dependency install and also runs in scripts/ci-local.sh (no GCC needed there).
+    - name: Check unique_ptr members of incomplete types
+      run: bash scripts/tests/check-incomplete-unique-ptr.test.sh && bash scripts/check-incomplete-unique-ptr.sh
+
     - name: Install Dependencies
       timeout-minutes: 15
       run: bash scripts/ci-install-linux-deps.sh

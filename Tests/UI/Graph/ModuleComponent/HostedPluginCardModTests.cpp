@@ -6,6 +6,7 @@
 
 #include "../../../StubPluginInstance.h"
 #include "../CardBody/CardBodyTestHelpers.h"
+#include "../ModDot/SlotKnobPanel.h"
 #include "../ModMatrixPickerFirstRow.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/ModuleTitle.h"
@@ -62,6 +63,20 @@ std::vector<StubParamSpec> tenParams() {
     return specs;
 }
 
+// A plugin whose saved state follows its parameter values, like a real one: a modulated parameter that moves changes
+// what the graph snapshot holds.
+class StateTrackingStub : public StubPluginInstance {
+public:
+    using StubPluginInstance::StubPluginInstance;
+    void getStateInformation(juce::MemoryBlock& destData) override {
+        juce::String state;
+        for (auto* param : getParameters())
+            state << juce::String(param->getValue(), 4) << ",";
+        destData.reset();
+        destData.append(state.toRawUTF8(), state.getNumBytesAsUTF8());
+    }
+};
+
 struct PluginCanvas : CardCanvas {
     StubBackend backend;
     NodeID lfoId, pluginId;
@@ -69,7 +84,7 @@ struct PluginCanvas : CardCanvas {
 
     PluginCanvas() {
         backend.setFactory(
-            [] { return std::make_unique<StubPluginInstance>(2, 2, "Mod Plugin", 0xC0DE02, "VST3", tenParams()); });
+            [] { return std::make_unique<StateTrackingStub>(2, 2, "Mod Plugin", 0xC0DE02, "VST3", tenParams()); });
         lfoId = add(std::make_unique<LFOModule>(), 0, 0);
         auto owned = std::make_unique<HostedPluginModule>();
         hosted = owned.get();
@@ -478,8 +493,11 @@ TEST(HostedPluginCardModTest, APluginKnobsModDotSitsWhereABuiltInKnobsDoes) {
     canvas.editor.updateComponents();
     auto* filterCard = canvas.card(filterId);
     filterCard->setTopLeftPosition(0, 500);
-    auto* cutoff = filterCard->getCardBody()->findWidget("cutoff");
+    // Resonance: a regular knob, as a plugin card draws (the Cutoff is the Filter's one large knob).
+    auto* cutoff = filterCard->getCardBody()->findWidget("resonance");
     ASSERT_NE(cutoff, nullptr);
+    const int resonanceChannel =
+        dynamic_cast<ModuleBase*>(filterCard->getModule())->modulationChannelForParam("resonance");
 
     canvas.dropCableAt(canvas.knobPoint("p2"));
     canvas.dropCableAt(filterCard->getPosition() + cutoff->getBounds().getCentre());
@@ -489,7 +507,7 @@ TEST(HostedPluginCardModTest, APluginKnobsModDotSitsWhereABuiltInKnobsDoes) {
     filterCard->syncModDotButtons();
 
     auto* pluginDot = canvas.card(canvas.pluginId)->getModDotButton(canvas.hosted->modChannelForParam("p2"));
-    auto* filterDot = filterCard->getModDotButton(1); // Filter Cutoff's CV channel
+    auto* filterDot = filterCard->getModDotButton(resonanceChannel);
     ASSERT_NE(pluginDot, nullptr) << "the modulated plugin knob gets a mod dot";
     ASSERT_NE(filterDot, nullptr);
     ASSERT_NE(pluginDot->getKnob(), nullptr);
@@ -675,4 +693,128 @@ TEST(HostedPluginCardModTest, TheReconciledKnobIsThisInstancesAndAKnobHiddenLate
     source.apply(layout, /*allOfType*/ false);
     loaded.editor.updateComponents();
     EXPECT_FALSE(loaded.hasKnob("p9"));
+}
+
+namespace {
+
+juce::Slider& hostedKnob(PluginCanvas& canvas, const juce::String& paramId) {
+    for (auto* child : canvas.card(canvas.pluginId)->getChildren())
+        if (child->getComponentID() == "hostedKnob:" + paramId)
+            return *dynamic_cast<juce::Slider*>(child);
+    jassertfalse;
+    static juce::Slider missing;
+    return missing;
+}
+
+} // namespace
+
+TEST(HostedPluginCardModTest, ReturnOnAnUnmodulatedPluginKnobOpensItsMenuAndEscLeavesNoSlotAndNoUndoStep) {
+    PluginCanvas canvas;
+    slot_knob_test::Panel panel(canvas);
+    const bool couldUndo = canvas.undo.canUndo();
+    auto& card = *canvas.card(canvas.pluginId);
+    ASSERT_TRUE(slot_knob_test::focusByTab(card, hostedKnob(canvas, "p2")));
+
+    EXPECT_TRUE(card.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    ASSERT_NE(panel.get(), nullptr);
+    EXPECT_EQ(canvas.hosted->modChannelForParam("p2"), -1) << "opening claims nothing";
+    panel.get()->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+    panel.held.reset();
+
+    EXPECT_EQ(canvas.hosted->modChannelForParam("p2"), -1);
+    EXPECT_EQ(canvas.undo.canUndo(), couldUndo);
+    EXPECT_TRUE(slot_knob_test::shiftF10FirstItem(canvas, card).startsWith("Modulate '"));
+}
+
+TEST(HostedPluginCardModTest, AFirstSourceFromThePluginKnobsMenuClaimsTheSlotAndUndoFreesIt) {
+    PluginCanvas canvas;
+    slot_knob_test::Panel panel(canvas);
+    auto& card = *canvas.card(canvas.pluginId);
+    const auto menu = rightClickOnCard(card, hostedKnob(canvas, "p2"));
+    juce::PopupMenu::MenuItemIterator it(menu);
+    ASSERT_TRUE(it.next());
+    ASSERT_TRUE(it.getItem().text.startsWith("Modulate '"));
+    it.getItem().action();
+    ASSERT_NE(panel.get(), nullptr);
+
+    panel.addSource(canvas.lfoId);
+
+    const int channel = canvas.hosted->modChannelForParam("p2");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(canvas.routedTo(channel));
+    EXPECT_EQ(panel.get()->destChannel(), channel);
+
+    canvas.undo.undo();
+    panel.get()->syncFromGraph();
+    EXPECT_EQ(canvas.hosted->modChannelForParam("p2"), -1);
+    EXPECT_FALSE(canvas.routedTo(channel));
+}
+
+TEST(HostedPluginCardModTest, ANewModuleAsAPluginKnobsFirstSourceKeepsTheClaimedSlot) {
+    PluginCanvas canvas;
+    slot_knob_test::Panel panel(canvas);
+    auto& card = *canvas.card(canvas.pluginId);
+    ASSERT_TRUE(slot_knob_test::focusByTab(card, hostedKnob(canvas, "p2")));
+    ASSERT_TRUE(card.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+
+    panel.get()->pickNewModule("LFO", 0);
+
+    const int channel = canvas.hosted->modChannelForParam("p2");
+    ASSERT_GE(channel, 0);
+    EXPECT_EQ(canvas.engine.getModulationRoutings().size(), 1u);
+}
+
+// Regression test for FRO2571: the ring on a slot knob vanished at once when its last source went and freed the slot.
+TEST(HostedPluginCardModTest, ThePluginKnobsRingFadesOutOnUndoAndBackInOnRedo) {
+    PluginCanvas canvas;
+    slot_knob_test::expectRingFadesOut(
+        canvas, canvas.pluginId, canvas.lfoId, hostedKnob(canvas, "p2"), [&canvas] { canvas.undo.undo(); },
+        /*redo*/ true);
+}
+
+TEST(HostedPluginCardModTest, ThePluginKnobsRingFadesOutWhenItsLastSourceIsRemoved) {
+    PluginCanvas canvas;
+    slot_knob_test::expectRingFadesOut(
+        canvas, canvas.pluginId, canvas.lfoId, hostedKnob(canvas, "p2"),
+        [&canvas] {
+            const int channel = canvas.hosted->modChannelForParam("p2");
+            const auto sources = synth::ui::knobModSources(canvas.editor, canvas.pluginId, channel);
+            ASSERT_EQ(sources.size(), 1u);
+            canvas.editor.getModDot().removeSource(canvas.pluginId, channel, sources[0].attenuverterId);
+        },
+        /*redo*/ false);
+}
+
+// A right press on a modulated knob only asks for the card's menu: it opens no change gesture, so the modulation moving
+// the parameter meanwhile is not recorded as an edit and the next undo takes back the cable (bug kind
+// menu-press-opens-gesture).
+TEST(HostedPluginCardModTest, ARightPressOnAModulatedPluginKnobAddsNoUndoStepSoTheNextUndoRemovesTheCable) {
+    PluginCanvas canvas;
+    canvas.dropCableAt(canvas.knobPoint("p2"));
+    const int channel = canvas.hosted->modChannelForParam("p2");
+    ASSERT_GE(channel, 0);
+    auto& card = *canvas.card(canvas.pluginId);
+    auto& knob = hostedKnob(canvas, "p2");
+    auto* param = canvas.hosted->findInstanceParameter("p2");
+    ASSERT_NE(param, nullptr);
+    const int serial = canvas.undo.getEditSerial();
+
+    const auto at = knob.getLocalBounds().getCentre().toFloat();
+    const auto event = [&](juce::ModifierKeys mods) {
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, mods, 0.0f, 0.0f, 0.0f, 0.0f,
+                                0.0f, &knob, &knob, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1,
+                                false);
+    };
+    const juce::ModifierKeys right(juce::ModifierKeys::rightButtonModifier);
+    card.setShowContextMenuHookForTest([](juce::PopupMenu&) {});
+    knob.mouseDown(event(right));
+    card.mouseDown(event(right));
+    param->setValue(0.9f); // the modulation moves the parameter while the button is down
+    knob.mouseUp(event(right));
+    card.setShowContextMenuHookForTest(nullptr);
+
+    EXPECT_EQ(canvas.undo.getEditSerial(), serial) << "a right press is not an edit";
+    canvas.undo.undo();
+    canvas.editor.updateComponents();
+    EXPECT_FALSE(canvas.routedTo(channel)) << "the first undo takes the cable back";
 }

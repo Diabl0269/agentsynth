@@ -26,7 +26,8 @@ constexpr int kKeyLabelWidth = 34 + kCaptionGap;
 constexpr int kKeyWidth = 240;
 constexpr int kRootLabelWidth = 38 + kCaptionGap;
 constexpr int kRootWidth = 170;
-// The Root box lists C1 to B6; the default root is A2 (110 Hz), the board's example.
+// The Root box lists C1 to B6. Until a note is picked the root is the song key's (A2, 110 Hz, with no song key);
+// Playing note falls back to A2 before the first note is heard.
 constexpr int kFirstRootNote = 24;
 constexpr int kLastRootNote = 95;
 constexpr int kDefaultRootNote = 45;
@@ -71,8 +72,7 @@ PitchGridRows::PitchGridRows(ShapeListAdapter& adapter)
     styleLabel(keyLabel_, "Key");
     styleLabel(rootLabel_, "Root");
 
-    kind_.setTooltip("Grid: what the curve snaps to across frequency: octave steps, notes or the harmonics of a note "
-                     "(Off: free)");
+    kind_.setTooltip("Grid: what the curve snaps to: octave steps, notes or harmonics (Off: free)");
     level_.setTooltip("Level: snap levels to this many dB (Off: free)");
     steps_.setTooltip("Steps: how fine the octave lines are (1/12 is one semitone)");
     snap_.setTitle("Snap");
@@ -176,8 +176,7 @@ void PitchGridRows::load() {
         ownKey_ = synth::keyFromVar(juce::JSON::parse(savedKey));
     songKey_ = adapter_.getSongKey();
     const int rootId = loadText(props, gridRootKey(kind)).getIntValue();
-    root_.setSelectedId(root_.indexOfItemId(rootId) >= 0 ? rootId : rootIdOf(kDefaultRootNote),
-                        juce::dontSendNotification);
+    root_.setSelectedId(root_.indexOfItemId(rootId) >= 0 ? rootId : kRootSongKey, juce::dontSendNotification);
     playedHz_ = adapter_.getPlayedNoteHz();
     refreshKeyField();
     updateRootTooltip();
@@ -250,8 +249,7 @@ std::optional<CurveEditorComponent::CurveGrid> PitchGridRows::grid() const {
 
 void PitchGridRows::refreshSnapTooltips(const WindowSnapKey& key) {
     snap_.setTooltip(key.tooltip(SnapToggleButton::tooltipLead() +
-                                 ": points land on the grid's lines and the level lines. Off: the lines stay as a "
-                                 "guide and points move freely. Shift while dragging is always free"));
+                                 ": points land on the grid lines (Shift while dragging is always free)"));
     snapMode_.setTooltipDecorator([key](const juce::String& text) { return key.tooltip(text); });
 }
 
@@ -314,7 +312,7 @@ void PitchGridRows::refreshKeyField() { key_.setState(followSongKey_, songKey_, 
 
 // The Root box says what Playing note needs: the Filter's Pitch input, like the per-note modes.
 void PitchGridRows::updateRootTooltip() {
-    juce::String tip = "Root: harmonics are counted from this note. Playing note follows each note the Filter plays";
+    juce::String tip = "Root: harmonics count from this note";
     if (root_.getSelectedId() == kRootPlaying && adapter_.pitchInput() != PitchInput::Connected)
         tip += " (needs a Pitch cable)";
     root_.setTooltip(tip);

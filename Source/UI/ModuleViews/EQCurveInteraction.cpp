@@ -13,20 +13,26 @@ namespace {
 using Module = ParametricEQModule;
 } // namespace
 
+// What is seen is what is grabbed: the stack is walked from the top, and the first dot whose painted disc covers the
+// point wins. Only off every disc does the nearest centre within the wider grab radius count.
 int EQCurveComponent::hitTestBand(juce::Point<float> p) const {
-    int best = -1;
-    float bestDistanceSq = kHitRadius * kHitRadius;
-    for (int b = 0; b < Module::kMaxBands; ++b) {
+    const auto order = getStackOrder();
+    int nearest = -1;
+    float nearestDistanceSq = kHitRadius * kHitRadius;
+    for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        const int b = *it;
         if (!lastBands[(size_t)b].enabled)
             continue;
         const float distanceSq = bandPosition(lastBands[(size_t)b]).getDistanceSquaredFrom(p);
-        // On a tie the selected band wins, so a stack of dots never traps the one being edited.
-        if (distanceSq < bestDistanceSq || (distanceSq <= bestDistanceSq && b == selectedBand)) {
-            best = b;
-            bestDistanceSq = distanceSq;
+        const float disc = kHandleRadius + kDotActiveGrow * getHaloLook(b) + 1.0f; // 1: half the ring's stroke
+        if (distanceSq <= disc * disc)
+            return b;
+        if (distanceSq < nearestDistanceSq || (nearest < 0 && distanceSq <= nearestDistanceSq)) {
+            nearest = b;
+            nearestDistanceSq = distanceSq;
         }
     }
-    return best;
+    return nearest;
 }
 
 // Slots 1-4 keep their home-frequency picking (and their own types); past four the lowest free slot is reused as a
@@ -116,27 +122,35 @@ void EQCurveComponent::removeBand(int band) {
     if (hold_->selection.contains(band)) { // it leaves the selection; the others stay
         auto rest = hold_->selection.selected();
         rest.erase(std::remove(rest.begin(), rest.end(), band), rest.end());
-        const int cursor = rest.empty() ? -1 : (selectedBand == band ? rest.back() : selectedBand);
-        setSelection(std::move(rest), cursor, cursor);
+        if (rest.empty()) {
+            selectNextAfterRemoval(band); // the sole selection was deleted: the next chip takes it, as Delete does
+        } else {
+            const int cursor = selectedBand == band ? rest.back() : selectedBand;
+            setSelection(std::move(rest), cursor, cursor);
+        }
     }
 }
 
 void EQCurveComponent::dragBandTo(int band, juce::Point<float> p) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
+    raiseBands({}, band);
     eqModule.setBandFreq(band, freqAtX(p.x));
     eqModule.setBandGain(band, gainAtY(p.y));
     refreshFromModule();
+    holdReadout(band);
 }
 
 void EQCurveComponent::nudgeBandQ(int band, float amount) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
+    raiseBands({}, band);
     const float updated = lastBands[(size_t)band].q * std::pow(2.0f, amount);
     beginGesture();
     eqModule.setBandQ(band, updated);
     endGesture();
     refreshFromModule();
+    holdReadout(band);
 }
 
 // Every selected band that is on moves, each stopping at its own limit; the dots ease to their new places. A press that
@@ -278,6 +292,7 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
             hold_->box.press(e.getPosition(), additive, hold_->selection.selected());
         return;
     }
+    raiseBands({}, dragBand);
     if (e.mods.isAltDown() &&
         !e.mods.isPopupMenu()) { // Option-click auditions the dot (and ends it) instead of dragging
         const int band = std::exchange(dragBand, -1);

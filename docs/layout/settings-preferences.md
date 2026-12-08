@@ -27,28 +27,34 @@ the Settings window is.
   with the drop-down's own font plus the look-and-feel's text insets, `AppLookAndFeel::comboBoxWidthToFitItems`),
   so the filter field gets the rest. The Settings window cannot be dragged narrower than
   `SettingsWindow::kMinWidth`, where the field still shows its whole hint.
-- **Keyboard**: Tab reaches every control; Up / Down also walk them (clamped at the ends), Right / Left tick
-  or untick a focused check box, and Left / Right fold or unfold a focused section header in the All view.
+- **On/off rows are switches** (`AppLookAndFeel::kSwitchToggleProperty`, set on every toggle the moment it joins the
+  rows), the same pill and glide as the Cmd+K setting rows ([theming](theming.md#themed-widgets)). A tick box means
+  "selected", so no preference uses one. A caption under a switch row indents by `synth::ui::kSwitchToggleTextX`.
+- **Keyboard**: Tab reaches every control; Up / Down also walk them (clamped at the ends), Right / Left switch
+  a focused on/off row on or off, and Left / Right fold or unfold a focused section header in the All view.
   Down onto a drop-down, then Down again changes its selection (Tab moves on). The keys are fixed, not
   rebindable. → [`accessibility.md`](../development/accessibility.md#arrow-keys-in-lists-of-controls)
 - Typing in the filter searches **every** category (a row matches on its label, button text or tooltip)
-  and disables the drop-down until the filter is cleared. Esc clears it.
+  and disables the drop-down until the filter is cleared. Esc clears it; Esc in an empty filter, or in any number
+  box of the tab, closes the window.
 - The tab opens on the category you last picked and remembers it across Settings windows and launches
   (user setting `preferencesCategory`, saved as the name "All", "Graph", "Timeline", "Files", "Mixer",
-  "Panels", "MidiRemote", "Plugins" or "Privacy"). With nothing saved, or a value that names none of them, it opens on All.
+  "Panels", "MidiRemote", "Plugins", "Privacy", "AI" or "Knowledge"). With nothing saved, or a value that names none of them, it opens on All.
 - **Tab keys**: Cmd+1..9 switches the Settings window's tabs, also from the filter field (Left / Right on the
   focused tab strip step through them). → [`shortcuts.md`](../control/shortcuts.md#switching-tabs)
 
 | Category | Rows |
 | --- | --- |
 | Graph | smart connections, double-click to disconnect, show curves on cables (`showCurvesOnCables`, default off, restored at startup), alignment guides, draw cables on top of modules, Dual I/O default + per-module overrides, macro auto-ports, macro toggles, reconnect the chain on delete |
-| Timeline | Duplicate points (where Cmd+D puts copies of selected points: right after the last point, one point-spacing after, or the next grid line; user setting `duplicatePointsPlacement`; [`automation-points.md`](../timeline/automation-points.md#duplicating)), loop-locator toggles, what dropping a Sections-strip block on other music does (pushes the music later or covers it; Shift does the other one), ask before removing an LFO's last destination, "Record also starts playback", "Follow playhead point", natural scrolling, zoom direction, piano roll key labels, play the scale when browsing keys (`playScaleWhenBrowsingKeys`, default on; [song-key](../timeline/song-key.md#hearing-a-key)) |
+| Timeline | the tool-name hint switch and its duration (Short, Normal or Long; [`edit-tools.md`](../timeline/edit-tools.md#the-tool-selected-hint)), Duplicate points (where Cmd+D puts copies of selected points: right after the last point, one point-spacing after, or the next grid line; user setting `duplicatePointsPlacement`; [`automation-points.md`](../timeline/automation-points.md#duplicating)), loop-locator toggles, what dropping a Sections-strip block on other music does (pushes the music later or covers it; Shift does the other one), ask before removing an LFO's last destination, "Record also starts playback", "Follow playhead point", natural scrolling, zoom direction, piano roll key labels, play the scale when browsing keys (`playScaleWhenBrowsingKeys`, default on; [song-key](../timeline/song-key.md#hearing-a-key)), Hear notes while editing (`hearNotesWhileEditing`, default on; [piano-roll](../timeline/piano-roll.md#note-audition)) |
 | Files & Autosave | autosave on/interval/backups, patch save location (per project / shared folder / chosen folder + Choose...) |
 | Mixer | auto-create channel on connect, default track presets, mixer placement |
-| Panels & Windows | panel detach mode, animations (Follow system / Full / Reduced / Off; [`animation.md`](animation.md#reduced-motion)), show info tooltips (off hides tooltips that explain a control; helper tips such as the mixer sources badge keep showing; [`animation.md`](animation.md#tooltips)), show button labels (on by default; off leaves only the icons on the top bar, the canvas toolbar, the Timeline's Add Track and Snap buttons and the Mixer's toolbar buttons, the tooltip still names the button and its key; [`chrome.md`](chrome.md#show-button-labels)) |
+| Panels & Windows | panel detach mode, animations (Follow system / Full / Reduced / Off; [`animation.md`](animation.md#reduced-motion)), show info tooltips (off hides tooltips that explain a control; helper tips such as the mixer sources badge keep showing; [`animation.md`](animation.md#tooltips)), show button labels (on by default; off leaves only the icons on the top bar, the canvas toolbar, the Timeline's Add Track and Snap buttons and the Mixer's toolbar buttons, the tooltip still names the button and its key; [`chrome.md`](chrome.md#show-button-labels)); the four Sound list: show BPM / bars / length / key switches ([row details](sound-browser.md#the-sounds-view)) |
 | MIDI Remote | default takeover, badges |
 | Plugins | "Unload plugins while the Mac sleeps" (on by default, user setting `unloadPluginsDuringSleep`): each hosted plugin is saved and unloaded before sleep and reloaded on wake ([`plugin-layer.md`](../architecture/plugin-layer.md#when-a-plugin-takes-the-app-down)) |
 | Privacy | share anonymous usage statistics (off by default), a "What we collect" link, and while opted in "Your usage statistics ID" with a Copy ID button ([`usage-statistics.md`](../development/usage-statistics.md)) |
+| AI | "Show follow-up suggestions" (on by default, user setting `showFollowUpSuggestions`; [`chat-component.md`](../ai/chat-component.md#follow-ups)) |
+| Knowledge | "Use my Knowledge" (the AI Knowledge card's master switch, the same state), "Learn from my edits" (default on; only the switch exists), "Learned notes" with a Delete learned notes button, "Everything" with a Delete all Knowledge button (both ask first; Delete all offers Undo in a toast), and a footer saying what is read ([`knowledge.md`](../ai/knowledge.md#preferences--knowledge)) |
 
 ## How it is built
 
@@ -122,8 +128,17 @@ A new **category** needs a `Category` enumerator (before `All`; bump `kNumSectio
 The Plugins group (`PreferencesSettingsTabPluginSleep.cpp`) sits between MIDI Remote and Privacy: its controls are built
 from the tail of `setupPatchSaveLocationControls()` and its layout is called from the tail of `layoutMidiRemoteGroup`; both then chain on to the Privacy group.
 
+The AI group (`PreferencesSettingsTabAI.cpp`) is the last category: `layoutContent` calls it after the mixer chain, and
+its control is built just before the category picker. The switch follows the settings file while the tab is open.
+
+The Knowledge group (`PreferencesSettingsTabKnowledge.cpp`) is the last category: its controls are built from the tail
+of `setupUsageStatsControls()` (just before the category picker, after the AI controls) and `layoutContent` lays it out
+right after the AI group. `SettingsWindow` gives the tab the app's `KnowledgeStore`
+(`setKnowledge`) and the app's undo (`setKnowledgeUndo`); the tab listens to the store, so the rows follow the card.
+Its two toggles are in the Cmd+K palette (`TabSetting` rows in `MainComponentCommandPalette.cpp`).
+
 The Privacy group (`PreferencesSettingsTabUsageStats.cpp`) is chained like the MIDI Remote one: its controls are built
-from the tail of `setupPluginSleepControls()` (which then builds the category picker) and its layout is called from
+from the tail of `setupPluginSleepControls()` and its layout is called from
 the tail of `layoutPluginSleepGroup`. The toggle is the one writer of `shareUsageStats`; it also creates or deletes the
 usage statistics id and queue file at once, so the id row is accurate even where no service is running. The id row (label
 and Copy ID) is never shown while sharing is off, whatever the filter says. "What we collect" opens the privacy page
@@ -151,7 +166,7 @@ and MIDI folded.
 
 | Section | Holds | Header summary |
 |---|---|---|
-| Device | output device with Test, input device where separate, a collapsed Advanced row (interface type, sample rate, buffer size, Control panel), Bluetooth notes | "48000 Hz · 256 samples (5.3 ms) · CoreAudio" |
+| Device | output device with Test, input device where separate, a collapsed Advanced row (interface type, sample rate, buffer size, Control panel, Render cores), Bluetooth notes | "48000 Hz · 256 samples (5.3 ms) · CoreAudio" |
 | Inputs | the table below | "<device> · N jacks" |
 | Remembered interfaces | every interface the app has seen | none |
 | Outputs | output channel ticks (at least one stays on) | none |
@@ -171,6 +186,16 @@ follows, so the sections below slide. A Bluetooth output, found by CoreAudio's t
 (`synth::audio::isBluetoothDevice`, macOS only), shows a one-line note under the Output row (fixed rate, added delay);
 a Bluetooth device picked as the input shows a warning in the warning colour (its microphone puts AirPods into a
 low-quality call mode).
+
+**Render cores.** The last Advanced row, a drop-down like Sample rate and Buffer size (same `name()` helper: caption,
+`setTitle` "Render cores", tooltip, Tab stop with the combo focus ring): how many CPU cores play the tracks, "Auto (N
+cores)" (every core but one, at most 4), "1 core (off)", then "2 cores" up to the machine's physical cores (no fixed cap).
+Saved under the user setting `renderCores` (0 Auto, n cores; default 0, Auto: a graph edit is heard from the next
+block exactly as on one core, see the engine doc) and applied at once through
+`AudioSettingsSource::setRenderCores`: the engine swaps its track workers in under the playing device, so nothing
+restarts and nothing clicks. It is shown even with no device open, and never in the plugin (the host owns the
+threads). Bounces and exports always render on one core. What it buys is headroom before a big project crackles, not a
+lower Activity Monitor percentage; see [Multi-core render](../architecture/audio-engine.md#multi-core-render-track-workers).
 
 **Switching device.** An output pick opens the device with what the user last had on it (sample rate, buffer size and
 output channels, saved per device by `AudioEngine::rememberOpenDeviceSettings` whenever the user's own setup changes,

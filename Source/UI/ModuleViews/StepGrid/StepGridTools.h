@@ -7,6 +7,8 @@
 
 namespace synth::ui {
 
+class HearNotes; // UI/Layout/HearNotes.h
+
 /**
  * The pattern tools row above the step grid: Randomize, shift left and right, Reverse, Double, move up and down a scale
  * note, Fit to scale, right-aligned in 24 px chips. Each button is a Tab stop with a focus ring; Space or Enter acts.
@@ -24,6 +26,10 @@ public:
     StepGridTools();
     ~StepGridTools() override;
 
+    /** The "Hear notes while editing" toggle, at the row's left end and first in the Tab order. */
+    HearNotes& getHearNotes() noexcept { return *hearNotes_; }
+    void setHearNotesSettings(juce::ApplicationProperties* settings);
+
     juce::Button& getButton(Tool tool) noexcept;
     const juce::Button& getButton(Tool tool) const noexcept;
     /** The words a button's tooltip and accessibility name say. */
@@ -39,6 +45,7 @@ public:
 
 private:
     class ToolButton;
+    std::unique_ptr<HearNotes> hearNotes_;
     std::array<std::unique_ptr<ToolButton>, kToolCount> buttons_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StepGridTools)

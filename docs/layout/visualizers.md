@@ -59,6 +59,8 @@ in the traditional DAW idiom. It is used twice over the same module — inline o
 the pop-out `EQWindow` — and both views stay in sync automatically, each one's timer picking the
 other's edits up on its next tick.
 
+The plot is drawn into the component's bounds reduced by the focus ring's inset (stroke plus gap, `focusRingInset`), and the frequency/gain mapping, hit tests, dots and readouts use that same rectangle (`plotArea()`, `xForFreq`, `yForDb`), so the ring frames the whole plot and the curve stays inside it; a response past the plot's top or bottom is clipped to it. `FocusRingSweepTests` rule 5 checks every custom-painted plot the same way.
+
 On the card the curve is 150 px tall and laid out *beside* the port labels (`x` from 88 to
 `width - 88`, starting at `y = 60`) rather than below them. The labels occupy only a narrow gutter
 down each edge, so on a six-input module this reclaims about 125 px of otherwise dead space at the
@@ -67,27 +69,28 @@ top of the card.
 **Gestures.** Every band starts disabled, so the curve starts empty with a "Double-click to add
 an EQ point" hint. The curve shows all 24 slots (it reads them through the module's band snapshots, so the card's
 parameter hiding does not apply to it). A dot's ring takes its band's kind colour (`EQBandKinds.h`, the fixed `eqKind*`
-theme tokens: bell, shelf, cut, notch, tilt, band pass); the selected dot takes the accent halo and (only while it is the one selected band) a floating readout
-above it, faded in and out (the type's glyph in a kind-coloured pill, frequency, gain, Q).
+theme tokens: bell, shelf, cut, notch, tilt, band pass), nudged toward white or black until it keeps 3:1 against the surface and against the spectrum fill (`eqDotRingColour`), so it reads in every built-in theme; the dot is 9 px in radius (`EQCurveComponent::kHandleRadius`, the one number for painting, hit test and readout offset) with its band number at 10 pt, centred on the ink's centroid (`drawLabelCentredOn`), not the box middle; the selected or hovered dot grows 1.5 px and takes an accent halo (5 px, 0.45 alpha) plus an accent ring just outside its own ring; a floating readout
+above a dot shows while the pointer is over the dot or its chip, while it is dragged, and for one second after the last change of one band (a key nudge or hold, a Q step, a drag), never for a selection alone and never for a group; it is faded in and out (the type's glyph in a kind-coloured pill, frequency, gain, Q).
 
 | Gesture | Effect |
 |---|---|
 | Double-click empty space | Adds a point: slots 1-4 by home frequency (`findBandForNewPoint`), then the lowest free slot as a Bell parked at the click (`findFreeBand`), up to 24 |
 | Double-click a point | Removes it (disables that band; its settings are kept) |
+| Overlapping points | The band touched last (press, drag, key or wheel edit, selection by mouse, keys or chip) is drawn on top, with its halo and readout; bands never touched keep slot order. A press grabs the topmost dot drawn under the pointer (`getStackOrder`, `hitTestBand`). The order belongs to the view: the card and the window each keep their own, and it is not saved |
 | Drag a point | Sets frequency (x) and gain (y); dragging one of several selected bands moves them all by the same octaves and dB (each stops at its own limit) |
 | Drag a box on empty space | Selects the bands inside it (Shift, Cmd or Ctrl adds); a bare click on empty space clears the selection; Shift- or Cmd-click on a dot adds or removes it |
 | Scroll over a point | Widens or narrows it (Q), multiplicatively |
-| Right-click a point | Opens the type menu (`EQBandTypeMenu`, through `launchPopover`, growing from the dot): the eight types, and for a cut the nine slopes. A choice is one undo step |
-| Hover | Halos the handle and shows its floating readout |
+| Right-click a point | Opens the type menu (`EQBandTypeMenu`, through `launchPopover`, growing from the dot): the eight types, and for a cut the nine slopes, with "Delete band" under the types (the same removal as Backspace, one undo step). A choice is one undo step |
+| Hover | Halos the handle and shows its floating readout; hovering the band's chip does the same to its dot |
 | Click elsewhere in the card or window | Clears the selection (a press on a control or the curve is theirs) |
 
 **Band strip and type pill.** `EQBandStrip` sits under the curve in the pop-out window: one chip per band that is on
-(plus the selected band while it is off, at 35%) in frequency order, showing the band number and the type's response-curve glyph (`paintEqBandTypeGlyph`, see below; test mode still reports the label "7 Bell"), tinted by kind, and a
+(plus the selected band while it is off, at 35%) in creation order (the band number, ascending: 1 2 3 as shown), showing the band number and the type's response-curve glyph (`paintEqBandTypeGlyph`, see below; test mode still reports the label "7 Bell"), tinted by kind, and a
 trailing + chip that adds a Bell in the widest gap. Pressing a chip selects the band and the selection follows the curve
-both ways (`EQCurveComponent::Listener`). Chips glide (`KeyedRectTween`) when bands pass each other, wrap to more rows
+both ways (`EQCurveComponent::Listener`). Chips glide (`KeyedRectTween`) when one is added or removed or the row wraps (a band dragged past a neighbour changes nothing in the strip), wrap to more rows
 when the width asks for it, and are named like "Band 7, Bell, 2.4 kHz"; Left/Right walk the chips, Up/Down are
-`ArrowKeyNavigation`, Return presses; Left/Right between chips also select that band (the + chip leaves the selection alone). Double-clicking a chip, or right-click > Delete band, removes its band (one undo step; the keyboard path is the curve's Remove Band action). The + chip is pinned at the right edge of the first row and never moves; the band chips flow left of it. The chip order is display only: a chip is always its band index.
-A new chip grows out of its own middle; a chip whose band left shrinks into its middle and is deleted once it lands
+`ArrowKeyNavigation`, Return presses; every other EQ key (Alt+arrows with their holds, Up/Down, S, T, Cmd+D, +) acts on the focused chip's band through `EQBandStrip::forwardKeyToCurve` (the + chip passes on only the add key); Left/Right between chips also select that band (the + chip leaves the selection alone). Delete on a focused chip removes its band and moves the keys and the selection to the next chip; double-clicking a chip, or right-click > Delete band, removes its band (the next chip takes the selection; one undo step; the keyboard path is the curve's Remove Band action). The + chip is pinned at the right edge of the first row and never moves; the band chips flow left of it. The chip order is the band number, never the frequency: a chip is always its band index, so a band added later sits last, just before the + chip, and Left/Right, the accessible names, the dot numbers and Delete's next selection all follow that one order (`shownBandsInOrder`); Shift+arrow and Cmd+A still run along the frequency axis, as the dots do. Research: FabFilter Pro-Q numbers bands by creation and never renumbers them; Ableton EQ Eight, Logic Channel EQ and Cubase Frequency have fixed numbered bands and state no order rule.
+A new chip grows out of its own middle at the end of the row; a chip whose band left shrinks into its middle and is deleted once it lands
 (`retireChip`, `pruneLeaving`). Scenarios: `eq-bands-strip.yaml` (add, type, remove, undo of each) and
 `eq-bands-card-mixer.yaml` (the card's knobs follow the selected chip; the Mixer thumbnail's count badge and tooltip).
 `EQBandTypePill` shows the selected band's type as its glyph and a small chevron, in the kind colour, and opens the same menu; its tooltip and accessible title name the type ("Bell. Band type: press to change it (T)").
@@ -116,9 +119,9 @@ before the app's own commands, so Cmd+D copies the band instead of duplicating t
 | S | Solo the selected band (toggle) |
 | T | Open the selected band's type menu beside its dot |
 | + (also Shift+=, number pad +) | Add a Bell in the widest gap |
-| Backspace | Switch the selected bands off (they stay selected, so Return can bring one back) |
+| Backspace | Remove the selected bands like Delete: the next chip along (else the last one left) takes the selection; Return switches one off and on instead |
 | Cmd+D | Duplicate: copy the band into the lowest free slot, two semitones up, and select the copy; one undo step; nothing when all 24 are on |
-| 1-4, Return, Page Up / Page Down, Delete, Escape | Fixed: select band 1-4 and switch it on; switch on or off; Q narrower / wider; remove the selection and select the next band up in frequency (else the last one left); end this curve's solo |
+| 1-4, Return, Page Up / Page Down, Delete, Escape | Fixed: select band 1-4 and switch it on; switch on or off; Q narrower / wider; remove the selection and select the next chip along (else the last one left); end this curve's solo |
 
 **Solo.** S, the headphones button in the pop-out footer (and on the card's band row) and Option-click on a dot audition one band through
 `ParametricEQModule::setSoloBand`. The soloed dot gets a bright outer ring and the other dots dim, eased through a
@@ -218,6 +221,13 @@ and a centred "No Signal" empty-state text in `textDisabled` when the buffer pea
 0.02. That empty state **replaces** the waveform path draw entirely — the `return` is early, so no
 waveform is drawn on silence.
 
+**A stereo module's scope and analyzer show the mid of both legs.** With Dual I/O split and a right leg in the block,
+the module pushes `(left + right) / 2` (`VisualBuffer::pushLegs`, which uses `pushStereoBlock`): with a balance pan to one side the other leg is near silent, and a left-only tap would show
+"No Signal" while the right plays. A joined or mono module keeps the left leg, which is the same signal. The Parametric
+EQ, Distortion, Bitcrusher, Pitch Shifter, Ring Modulator, Filter (scope and spectrum), VCA and a stereo Macro Out
+port tap this way; control-signal taps (envelopes, LFOs, comparators) and the oscillators stay on one channel. Guard:
+`StereoScopeTap.*` in `Tests/FX/StereoScopeTapTests.cpp`.
+
 **It costs nothing while nobody can see it.** Its 60 Hz timer runs only while the scope itself is visible
 (`visibilityChanged`), and a tick inside a hidden card or panel returns before it reads the buffer. A tick repaints
 only when the copied waveform differs from the one drawn, so a silent or held signal repaints nothing. Every card
@@ -293,6 +303,20 @@ reading changes by a tenth of a dB, so a card buffered to an image is not invali
 [`../modules/fx-modules.md#compressor-module`](../modules/fx-modules.md#compressor-module) and
 [`../modules/fx-modules.md#limiter-module`](../modules/fx-modules.md#limiter-module).
 
+## Band meters
+
+`Source/Modules/BandMeterSource.h`. The multiband counterpart of the gain-reduction meter: a module with bands (the
+Multiband Compressor) implements `BandMeterSource` (`getNumMeterBands`, `getMeterBandName`, and per band
+`getBandCutDb` and `getBandLiftDb`, positive decibels, lock-free atomic loads) and feeds it once per block through
+`synth::BandMeters`, one `synth::GainReductionMeter` per band and direction, so each reading takes a deeper value at
+once and falls at 40 dB/s. The card shows it in the same `gainReduction` view: `CardBodyViews.cpp` builds a
+`BandMeterComponent` instead of the single bar when the module is a `BandMeterSource` (and sizes the view to match). It
+draws a caption ("Band gain") and one row per band whose bar is centred on 0 dB: the cut fills left in the
+gain-reduction colour, the lift fills right in the accent, each full at 24 dB, with both readings at the bar's ends.
+Read-only (not a Tab stop) with a title, description and tooltip; the same own 20 Hz timer, gated on showing and
+`isScrolledOutOfView`, repainting only when a reading changes by a tenth of a dB. See
+[`../modules/fx-modules.md#multiband-compressor-module`](../modules/fx-modules.md#multiband-compressor-module).
+
 ## WavetableDisplayComponent
 
 `Source/UI/ModuleViews/WavetableDisplayComponent.h`. The wavetable frame view on the `Wavetable`
@@ -343,12 +367,29 @@ publish it, one relaxed atomic per value stored once per block), never the store
 cable or LFO moves the sound. The guard `DisplaysShowModulatedValue`
 (`Tests/UI/ModuleViews/DisplaysShowModulatedValueTests.cpp`) finds every file under
 `Source/UI/ModuleViews/` that paints or ticks and fails until it is registered with what it shows (a
-live value, a live signal, editor data, or a known base-value display); a live-value display must
-read a `getModulated...`/`getCurrent...` getter, and no display outside the known list may read a
+live value, a live signal, editor data, a live-fed display, or a known base-value display); a
+live-value display must read a `getModulated...`/`getCurrent...` getter, and a live-fed one (the Morph map
+cursor, card and shape window: painted from a value `ShapeMapController::syncCursor` feeds from
+`ModuleShapesAdapter::getCursor`) has its feeder read `getModulated...` for both the Filter and the LFO, and no display outside the known list may read a
 stored value (`->get()`, `getValue()`, `getScanPosition()`...) in `paint` or `timerCallback`. The
-known list still on the stored value (shrink-only, never added to): the Sampler waveform's start and
-loop markers, the EQ curve, the Morph map cursor (card and shape window), the knob mod ring, and the
-ADSR graph.
+known list of displays still on the stored value is empty and stays empty. Where each display gets its live value:
+the Sampler waveform's playhead and granular scan position (`SamplerModule::getPlayheadPosition`, Position CV included),
+the EQ curve (`ParametricEQModule::getBandSnapshots`, the resolved band values), and the ADSR graph
+(`ADSRModule::getModulatedAttack/Hold/Decay/Release/Sustain`, glided at the card's 15 Hz tick; dragging a node shifts
+only its knob by the drag's change, so the handle stays under the pointer). The knob mod ring's tip is the live modulated
+value; its resting arc end and depth band come from the knob on purpose (how far it could move).
+
+**A live value never rescales its display's axis.** Only the thing that moves moves: an axis fitted to the modulated
+value would swim under a CV (the whole grid breathing with one cable). `DisplaysShowModulatedValue` registers every
+`Source/UI` file that reads a `getModulated...` getter with its axis rule: fixed (the filter response's 20 Hz-20 kHz, the
+wavetable's frame positions), none (the Morph cursor feeds), or fitted to the knobs, which needs a frame test holding
+the grid still under a CV. The ADSR graph is the knob-fitted one: its time axis is the knob total plus the editor's
+usual 10% headroom (`setVisibleRangeOverride`), so a cabled stage's node and the nodes after it slide on a still grid.
+A modulated envelope longer than that axis grows it once, to 1.25 times the reach, and it stays grown while the
+modulation runs; after about half a second with every stage on its knob (the cable removed, undone or silent) the axis
+fits the knobs again. A stage whose knob is zero is drawn 3% of the axis wide instead of the editor's fixed-width zero
+segment, so a CV lifting it off zero never shifts the grid (`ModuleComponentEnvelopeCardTests.cpp`). This is how Serum's
+lock-to-fit and Logic's Sculpture autozoom behave: the view fits what you set, not the modulation.
 
 ## CurveEditorComponent
 
@@ -430,8 +471,13 @@ Five display and interaction rules:
   leaves headroom to the right of the last node to drag it further out. This is what keeps a
   fixed-topology envelope's hold-end node separately grabbable from its attack-peak even when hold
   is 0 ms — the two are never pixel-coincident.
-- **Hit-testing picks the nearest node within `kHitRadiusPx` (10 px); on an exact pixel tie the
-  EARLIER node index wins.** Nodes take priority over bend handles, checked first and
+- **Overlapping nodes stack by what was touched last.** The selection's cursor point (press, drag, key,
+  box) is painted above everything and stays there after a deselect, then the other selected points, then
+  the rest in index order (`stackOrder`). A press takes the topmost dot drawn under the pointer, else the
+  nearest within `kHitRadiusPx` (10 px), a tie going to the higher one (`pickStacked`, `PointStack.h`).
+  The order is view state: not saved, no undo step. An automation lane follows the same rule (`handleStackOrder`,
+  `hitTestHandle`): the last point under its selection cursor on top and drawn even in a crowd, then selected, then
+  drawn, then crowded-out points, later beats above earlier. Nodes take priority over bend handles, checked first and
   unconditionally, so a handle is never returned while any node is in radius. A node with neither
   axis movable — a Fixed-topology origin, for example — is never hit.
 - **No bend handle on a zero-duration segment, a non-bendable segment, or one whose start and end
@@ -521,9 +567,15 @@ focus ring over the painted dots, the `PianoRollHeaderChip` idea); an arrow move
 bigger one) and, held, glides it on (`MorphMapGlide`, the timeline cursor glide's curve at 0.15 to 1.2 map units a
 second; two arrows are diagonal; one gesture for the whole hold; a refresh keeps the existing `Stop`s so the focused one
 survives), Return opens a dot's menu (Edit first), Delete removes it and focuses the next dot, F2 renames it, Shift+F10 opens its menu (a slider's too), Escape returns to the map.
+A press on a dot, the cursor or a slider (and a key step on any of them) shows a value readout beside the map (`MorphMapDragReadout.cpp`): the bare number ("0.42") for a slider, "X: 0.40, Y: 0.62" for the cursor and a dot, two decimals like the XY pad. It never covers the map: it is a `PointerChip` (a click-through child of the top-level component, so the map does not clip it) placed below the map under the X thumb, left of it level with the Y thumb, right of it level with a dot or the cursor, and on the opposite or another side when the window has no room or another control is there. It fades 160 ms in and 110 ms out, stays while the button is held, and after a key step lingers 1.2 s; hover tips are held off meanwhile. Test mode reports `dragReadout`, `dragReadoutAlpha`, `dragReadoutOverMap` and `topDot` (the dot painted on top) on `morphMapState`. Tests: `MorphMapNamesTests.cpp` (guard `TheReadoutNeverCoversTheMapAndStaysInTheWindow`), `scenarios/morph-map-drag-readout.yaml`.
+Overlapping dots stack by what was touched last (press, drag, key step, Tab or screen-reader focus, a pick by the
+owner): that dot is painted on top, and a press takes the topmost dot drawn under the pointer, else the nearest
+(`getStackOrder`, `dotAt`). Untouched dots keep list order; a rename keeps its level. Each map (card, shape window)
+keeps its own order, which is not saved and adds no undo step. The cursor is always above the dots.
 These keys belong to the focused control, so they are documented here and not rebindable actions
 ([accessibility](../development/accessibility.md#the-rule)). Thin sliders hug the bottom edge (Morph X) and the left edge
 (Morph Y), 10 px thick with the thumb at the cursor; a press, drag or arrow key sets that one coordinate, through the
-cursor's callbacks. The right edge is left empty (the plot is symmetric left and right) for a future third axis. A cable
-dropped on a slider drives that parameter (`stripAt`, `stripAnchor`, `setDropHighlight`). Tab order: the map, each
+cursor's callbacks. The right edge is left empty (the plot is symmetric left and right) for a future third axis. Beside each slider a thin bar shows the Morph knob's modulation, read-only; a cable never
+lands on a slider (it lands on the Morph X / Y knob), and a right-click opens that knob's menu (`stripAt`,
+`stripAnchor`). Tab order: the map, each
 dot, the cursor, the X slider, the Y slider.

@@ -148,3 +148,46 @@ TEST(MixerAutomationMarkerTests, MasterFaderFollowsItsLaneToo) {
     EXPECT_FALSE(column.isFaderAutomatedMarkerShownForTest());
     EXPECT_FALSE(slider.getTooltip().contains("Automated"));
 }
+
+// Kind readout-misattributed: a number painted under a control is read as that control's value. The strip's pan knob
+// shows its own pan ("L 100", "C", "R 100") and the peak readout under it carries its unit.
+TEST(MixerPanValueTest, StripShowsItsPanBesideTheKnobAndFollowsIt) {
+    ColumnFixture f;
+    auto& pan = f.column.getPanSliderForTest();
+    auto& text = f.column.getPanValueTextForTest();
+    EXPECT_EQ(text.getTextForTest(), "C");
+    EXPECT_TRUE(text.isVisible());
+    EXPECT_FALSE(text.getBounds().intersects(pan.getBounds())) << "the value sits beside the knob, not over it";
+    EXPECT_GT(text.getWidth(), 20);
+
+    pan.setValue(-1.0, juce::sendNotificationSync);
+    EXPECT_EQ(text.getTextForTest(), "L 100");
+    pan.setValue(1.0, juce::sendNotificationSync);
+    EXPECT_EQ(text.getTextForTest(), "R 100");
+}
+
+// The number is painted bare; the unit is in the tooltip and the accessible name and value.
+TEST(MixerPanValueTest, PeakReadoutCarriesItsUnit) {
+    ColumnFixture f;
+    f.column.refreshMeter(0.1f);
+    auto& readout = f.column.getMeterReadoutForTest();
+    EXPECT_EQ(readout.getPaintedText(), "-inf") << "no unit painted in the field";
+    EXPECT_TRUE(readout.getTooltip().contains("Peak -inf dB")) << readout.getTooltip();
+
+    readout.updatePeak(-12.4f);
+    EXPECT_EQ(readout.getPaintedText(), "-12.4");
+    EXPECT_TRUE(readout.getTooltip().contains("Peak -12.4 dB")) << readout.getTooltip();
+    EXPECT_TRUE(readout.getTitle().containsIgnoreCase("peak"));
+    if (auto* handler = readout.getAccessibilityHandler())
+        EXPECT_EQ(handler->getValueInterface()->getCurrentValueAsString(), "-12.4 dB");
+}
+
+TEST(MixerPanValueTest, PanValueFieldIsNotAMouseTargetAndHiddenFromScreenReaders) {
+    ColumnFixture f;
+    auto& text = f.column.getPanValueTextForTest();
+    bool onSelf = true, onChildren = true;
+    text.getInterceptsMouseClicks(onSelf, onChildren);
+    EXPECT_FALSE(onSelf);
+    EXPECT_FALSE(text.isAccessible());
+    EXPECT_TRUE(f.column.getPanSliderForTest().isAccessible()) << "the knob announces the value";
+}

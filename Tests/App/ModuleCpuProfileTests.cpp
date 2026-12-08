@@ -7,6 +7,8 @@
 // PROFILE_PROJECT=<bundle> (default ~/Music/AgentSynth/Load test.agsproj), PROFILE_BLOCKS=<n> (default 2000) and
 // PROFILE_IDLE=1 renders with the transport stopped (the idle cost of an open project) and
 // PROFILE_NO_SHORTCUTS=1 renders the reference paths (synth::RenderShortcuts off) to compare against, and
+// PROFILE_WORKERS=<n> renders on n track workers (the multi-core render; 0 or unset is single-thread),
+// PROFILE_PACED=1 waits out each block's real-time length between blocks, as a real device does, and
 // PROFILE_SPIN=<s> to keep rendering for that long after the timed pass, to attach `sample $(pgrep -n Tests)` to for
 // the per-module split. DISABLED_GraphNodeOverheadProfile times the graph's own cost per node with processors that do
 // no work.
@@ -20,12 +22,14 @@
 #include "Modules/RenderShortcuts.h"
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -135,8 +139,13 @@ void profileProjectRender(const juce::File& original, int blocks) {
         return;
     }
     juce::MessageManager::getInstance()->runDispatchLoopUntil(50); // any deferred graph rebuild lands first
+    if (const char* workers = std::getenv("PROFILE_WORKERS"))      // the multi-core render: that many track workers
+        engine.setTrackWorkerCount(std::atoi(workers));
     synth::test::FakeAudioIODevice fake(2, 2, 0, 0);
     engine.audioDeviceAboutToStart(&fake);
+    if (engine.getTrackWorkerCount() > 0)
+        std::printf("[workers] %d active=%d\n", engine.getTrackWorkerCount(),
+                    engine.isTrackWorkerRenderActive() ? 1 : 0);
     const bool idle = std::getenv("PROFILE_IDLE") != nullptr;
     if (!idle)
         engine.getTransport().play();
@@ -151,14 +160,25 @@ void profileProjectRender(const juce::File& original, int blocks) {
     std::uint64_t hash = 1469598103934665603ull; // FNV-1a over every output sample's bits: the bit-identity check
     const auto mix = [&hash](const std::vector<float>& channel) {
         for (float v : channel) {
+            if (v == 0.0f)
+                v = 0.0f; // -0 and +0 are the same sample value; a skipped block writes +0 where the full path can
+                          // write -0
             hash ^= std::bit_cast<std::uint32_t>(v);
             hash *= 1099511628211ull;
         }
     };
+    // PROFILE_PACED=1 waits out each block's real-time length, as a device does, so the core idles between blocks
+    // the way it does in the app (and may clock down); unpaced, the bench renders back to back on a busy core.
+    const bool paced = std::getenv("PROFILE_PACED") != nullptr;
+    const double blockUs = 1.0e6 * synth::test::kFakeDeviceBlockSize / synth::test::kFakeDeviceSampleRate;
+    const double pacedStart = nowUs();
     for (int i = 0; i < blocks; ++i) {
         const double t0 = nowUs();
         driver.block();
         times.push_back(nowUs() - t0);
+        if (paced)
+            std::this_thread::sleep_for(
+                std::chrono::microseconds((long long)std::max(0.0, pacedStart + (i + 1) * blockUs - nowUs())));
         for (float v : driver.outL)
             outEnergy += (double)v * v;
         mix(driver.outL);
@@ -166,10 +186,11 @@ void profileProjectRender(const juce::File& original, int blocks) {
     }
     const auto s = summarise(times);
     const double budgetUs = 1.0e6 * synth::test::kFakeDeviceBlockSize / synth::test::kFakeDeviceSampleRate;
-    std::printf("[render] %s %s nodes=%d blocks=%d block=512@48k mean=%.1fus median=%.1fus p99=%.1fus max=%.1fus "
+    std::printf("[render] %s %s%s nodes=%d blocks=%d block=512@48k mean=%.1fus median=%.1fus p99=%.1fus max=%.1fus "
                 "(%.1f%% of the %.0fus budget) outRms=%.4f hash=%016llx\n",
-                original.getFileName().toRawUTF8(), idle ? "idle" : "playing", (int)engine.getGraph().getNumNodes(),
-                blocks, s.meanUs, s.medianUs, s.p99Us, s.maxUs, 100.0 * s.meanUs / budgetUs, budgetUs,
+                original.getFileName().toRawUTF8(), idle ? "idle" : "playing", paced ? " paced" : "",
+                (int)engine.getGraph().getNumNodes(), blocks, s.meanUs, s.medianUs, s.p99Us, s.maxUs,
+                100.0 * s.meanUs / budgetUs, budgetUs,
                 std::sqrt(outEnergy / (blocks * (double)synth::test::kFakeDeviceBlockSize)), (unsigned long long)hash);
     std::fflush(stdout);
     printTrackCut(engine.getGraph());
@@ -183,6 +204,62 @@ void profileProjectRender(const juce::File& original, int blocks) {
     }
     synth::RenderShortcuts::setEnabled(true);
     engine.getTransport().stop();
+}
+
+// Idle before a play against idle after it: renders the stopped project, plays PROFILE_PLAY_BLOCKS blocks, stops,
+// renders PROFILE_SETTLE_BLOCKS more for the tails to die away, then the same idle window again, and prints each
+// window's mean block time and how many modules slept per block (RenderShortcuts::sleptBlocks).
+void profileIdleAfterPlay(const juce::File& original, int blocks) {
+    const ProjectCopy copy(original);
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 1000);
+    auto& engine = mc.getAudioEngine();
+    engine.suspendDeviceCallback();
+    if (copy.dir == juce::File() || !mc.openProjectForTest(copy.dir)) {
+        std::printf("[after-play] could not open %s\n", original.getFullPathName().toRawUTF8());
+        return;
+    }
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    synth::test::FakeAudioIODevice fake(2, 2, 0, 0);
+    engine.audioDeviceAboutToStart(&fake);
+    DeviceDriver driver(engine);
+    const auto window = [&](const char* label) {
+        if (const char* spin = std::getenv("PROFILE_SPIN")) { // a `sample` of each window: attach on this line
+            std::printf("[spin] %s\n", label);
+            std::fflush(stdout);
+            for (const double until = nowUs() + 1.0e6 * std::atof(spin); nowUs() < until;)
+                driver.block();
+        }
+        std::vector<double> times;
+        const unsigned slept0 = synth::RenderShortcuts::sleptBlocks();
+        double energy = 0.0;
+        for (int i = 0; i < blocks; ++i) {
+            const double t0 = nowUs();
+            driver.block();
+            times.push_back(nowUs() - t0);
+            for (float v : driver.outL)
+                energy += (double)v * v;
+        }
+        const auto s = summarise(times);
+        std::printf("[after-play] %s mean=%.1fus median=%.1fus sleeps/block=%.2f outRms=%.3g\n", label, s.meanUs,
+                    s.medianUs, (double)(synth::RenderShortcuts::sleptBlocks() - slept0) / blocks,
+                    std::sqrt(energy / (blocks * 512.0)));
+        std::fflush(stdout);
+    };
+    const auto envInt = [](const char* name, int fallback) {
+        const char* v = std::getenv(name);
+        return v != nullptr ? std::atoi(v) : fallback;
+    };
+    for (int i = 0; i < 200; ++i)
+        driver.block();
+    window("idle-before");
+    engine.getTransport().play();
+    for (int i = 0, n = envInt("PROFILE_PLAY_BLOCKS", 2800); i < n; ++i)
+        driver.block();
+    engine.getTransport().stop();
+    for (int i = 0, n = envInt("PROFILE_SETTLE_BLOCKS", 1900); i < n; ++i)
+        driver.block();
+    window("idle-after");
 }
 
 // A processor that does nothing, so a graph of them times the graph alone.
@@ -254,4 +331,13 @@ TEST(ModuleCpuBench, DISABLED_GraphNodeOverheadProfile) {
                     nullUs / n, attUs, attUs / n);
     }
     std::fflush(stdout);
+}
+
+TEST_F(ChannelFlowTest, DISABLED_IdleAfterPlayProfile) {
+    const char* path = std::getenv("PROFILE_PROJECT");
+    const auto project = path != nullptr ? juce::File(path)
+                                         : juce::File::getSpecialLocation(juce::File::userMusicDirectory)
+                                               .getChildFile("AgentSynth/Load test.agsproj");
+    const char* n = std::getenv("PROFILE_BLOCKS");
+    profileIdleAfterPlay(project, n != nullptr ? std::atoi(n) : 1000);
 }

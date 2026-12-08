@@ -1,0 +1,62 @@
+# Feature: while a Draw box is held on a timeline automation lane (Snap off), the "N cycles" chip rides beside the mouse
+# pointer.
+#
+# What a user does: opens the timeline with a Cutoff lane, picks Draw and Sine, turns Snap off and drags a box; the chip
+# follows the pointer, flips at the window's right edge, and with Option held counts cycles while following.
+# Proof marks (all check 2): lane-chip-follows-pointer, lane-chip-flipped-at-edge, lane-chip-option-drag. The run ends
+# with a press made while the lane's own hover tip is up: the tip must go.
+record: true
+motion: true
+save_project: cycle chip lane
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  - click: {id: timelineToolDraw, button: right}
+  - wait: {settleMs: 400}
+  - click: {id: timelineShapeRowSine}
+  - wait: {settleMs: 400}
+  - click: {id: timelineToolDraw}
+  - wait: {settleMs: 400}
+  - click: {id: timelineSnapToggle, instant: "Snap is a switch: the button and the grid change at once"}
+  - expect: {id: timelineSnapToggle, toggleState: false, within_ms: 1000}
+  - hover: {id: statusBarStrip}                              # off the Snap button, so its tip is gone
+  - wait: {settleMs: 600}
+  - mouseDown: {id: automationLaneEditor, x: 20, y: 32}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 80, y: 24}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 140, y: 18}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 200, y: 12}
+  - wait: {settleMs: 400}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 260, y: 8}
+  - wait: {settleMs: 400}
+  - expect: {id: drawPointerChip, pointerChipAlpha: 1, within_ms: 1000}
+  - mark: {check: 2, name: lane-chip-follows-pointer, before_s: 5}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 260, y: 8}   # holds still, so the clip ends on the gesture
+  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: 8}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 1150, y: 8}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: lane-chip-flipped-at-edge}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 260, y: 8}
+  - wait: {settleMs: 300}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 260, y: 8, mods: [alt]}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 260, y: -30, mods: [alt]}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 260, y: -60, mods: [alt]}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: lane-chip-option-drag}
+  - mouseUp: {id: automationLaneEditor, x: 260, y: -60}
+  - wait: {settleMs: 600}
+  - hover: {id: automationLaneEditor, x: 400, y: 20}
+  - expect: {id: tooltipWindow, contains: {tipText: "double-click"}, within_ms: 3000}
+  - mouseDown: {id: automationLaneEditor, x: 400, y: 30}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 520, y: 8}
+  - expect: {id: tooltipWindow, tipText: "", within_ms: 600}
+  - wait: {settleMs: 600}                                     # the tip and the chip finish their fades
+  - screenshot: {id: screen, name: no-tip-during-drag}
+  - mouseUp: {id: automationLaneEditor, x: 520, y: 8}
+  - wait: {settleMs: 400}

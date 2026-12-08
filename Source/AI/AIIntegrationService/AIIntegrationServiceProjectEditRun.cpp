@@ -9,6 +9,7 @@
 
 #include "AI/PatchEval.h"
 #include "AI/ProjectGenerate/ParamNameRepair.h"
+#include "AI/ProjectGenerate/SongBarRepair.h"
 #include "AI/ProjectGenerate/SongLayout.h"
 #include "AI/SoundShapeChecks.h"
 #include "Modules/DrumKit/DrumKitModule.h"
@@ -312,7 +313,9 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
     // A local model may answer with the production prompt's "song" layout (the hosted server expands it before
     // the app sees it, so a hosted answer never carries one): expand it into ordinary timelineOps first.
     juce::StringArray songNotes;
-    const juce::var expanded = projectgenerate::expandSong(rawRoot, &songNotes);
+    // First the small-model habit of a pattern that goes quiet part way: its written bars repeat.
+    const juce::var expanded =
+        projectgenerate::expandSong(projectgenerate::repairSongBars(rawRoot, songNotes), &songNotes);
     // A small local model writes real parameters under invented names ("filterType_id"): read them as the real ones.
     juce::var named = expanded;
     projectgenerate::repairInventedParamNames(named, songNotes);
@@ -321,7 +324,9 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
         out.notes.push_back({PlanNote::Kind::Repaired, {}, line});
     juce::StringArray doubled;
     const juce::var rewired = soundshape::repairSequencerWiring(named, doubled);
-    const juce::var root = soundshape::dropDoubledClipNotes(rewired, doubled, existingTrackCount);
+    const juce::var deduped = soundshape::dropDoubledClipNotes(rewired, doubled, existingTrackCount);
+    // Then notes that would not play: a pitch no drum has, a pattern cut into one clip per beat.
+    const juce::var root = soundshape::repairNotePatterns(deduped, request, doubled, existingTrackCount);
     for (const auto& line : doubled)
         out.notes.push_back({PlanNote::Kind::Repaired, {}, line});
     if (const auto accents = soundshape::checkAccents(expanded, request); !accents.pass)
@@ -349,6 +354,18 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
                 op->removeProperty("nodeId");
                 out.notes.push_back(
                     {PlanNote::Kind::Repaired, {}, "a stray module id on a " + opName + " operation was left out"});
+            }
+            // A Drum Kit or Sampler shapes its own sound, so TimelineOps refuses an "envelope" on its track; a small
+            // model adds one anyway. The track is what was asked for, so the envelope is left out.
+            if (auto* op = ops->getReference(i).getDynamicObject();
+                op != nullptr && opName == "addInstrumentTrack" && op->hasProperty("envelope") &&
+                TimelineOps::instrumentOwnsItsEnvelope(op->getProperty("instrument").toString())) {
+                const auto instrument = op->getProperty("instrument").toString();
+                op->removeProperty("envelope");
+                out.notes.push_back(
+                    {PlanNote::Kind::Repaired,
+                     {},
+                     "an envelope on a " + instrument + " track was left out: it shapes its own sound"});
             }
             // Anything malformed rides in phase 3, where TimelineOps names the problem.
             const bool trackOp = isTrackCreatingOp(opName);
@@ -663,6 +680,68 @@ juce::String runPatch(const Plan& plan, const juce::var& root, juce::AudioProces
     return {};
 }
 
+// A track's default Filter sits bypassed, so a patch that moves it (cutoff or resonance, set or modulated) without
+// saying anything about "bypassed" would change nothing audible. Such a Filter is turned on.
+void turnOnMovedFilters(const juce::var& root, juce::AudioProcessorGraph& graph, const PatchIdScope& scope,
+                        const std::map<int, juce::AudioProcessorGraph::NodeID>& idMap, std::vector<PlanNote>& notes) {
+    const auto filterFor = [&](const juce::var& idVar) -> ModuleBase* {
+        juce::uint32 id = 0;
+        if (!readPlanId(idVar, id))
+            return nullptr;
+        juce::AudioProcessorGraph::NodeID nodeId{id};
+        if (auto bound = scope.boundIds.find(id); bound != scope.boundIds.end())
+            nodeId = bound->second;
+        else if (auto mapped = idMap.find((int)id); mapped != idMap.end())
+            nodeId = mapped->second;
+        auto* node = graph.getNodeForId(nodeId);
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        return module != nullptr && module->getName().startsWith("Filter") ? module : nullptr;
+    };
+    std::set<ModuleBase*> moved, stated;
+    if (auto* nodes = root.getProperty("nodes", {}).getArray())
+        for (const auto& entry : *nodes)
+            if (auto* module = filterFor(entry.getProperty("id", {}))) {
+                const auto params = entry.getProperty("params", {});
+                if (params.hasProperty("bypassed"))
+                    stated.insert(module);
+                else if (params.hasProperty("cutoff") || params.hasProperty("resonance"))
+                    moved.insert(module);
+            }
+    if (auto* modulations = root.getProperty("modulations", {}).getArray())
+        for (const auto& entry : *modulations)
+            if (auto* module = filterFor(entry.getProperty("dest", {}))) {
+                const auto param = entry.getProperty("destParam", {}).toString();
+                const int port = entry.getProperty("destPort", -1);
+                if (param == "cutoff" || param == "resonance" ||
+                    (port >= 0 && (port == module->modulationChannelForParam("cutoff") ||
+                                   port == module->modulationChannelForParam("resonance"))))
+                    moved.insert(module);
+            }
+    for (auto* module : moved)
+        if (module->isBypassed() && stated.count(module) == 0) {
+            module->setBypassed(false);
+            notes.push_back({PlanNote::Kind::Repaired, {}, "the Filter it changes was off, so it was turned on"});
+        }
+}
+
+// The same for an automation lane: a sweep written onto a bypassed Filter's cutoff or resonance would be silent.
+void turnOnSweptFilters(const juce::var& envelope, juce::AudioProcessorGraph& graph, std::vector<PlanNote>& notes) {
+    const auto* ops = envelope.getProperty("timelineOps", {}).getArray();
+    if (ops == nullptr)
+        return;
+    for (const auto& op : *ops) {
+        const auto param = op.getProperty("paramId", {}).toString();
+        if (op.getProperty("op", {}).toString() != "writeLane" || (param != "cutoff" && param != "resonance"))
+            continue;
+        auto* node = nodeForUuid(graph, op.getProperty("nodeUuid", {}).toString());
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        if (module != nullptr && module->getName().startsWith("Filter") && module->isBypassed()) {
+            module->setBypassed(false);
+            notes.push_back({PlanNote::Kind::Repaired, {}, "the Filter it automates was off, so it was turned on"});
+        }
+    }
+}
+
 // Phase 3's preparation of the writeLane ops, on a fresh copy in every run (the preview's uuids are the scratch
 // graph's, never the live one's). A "nodeId" becomes the "nodeUuid" of the node that id now denotes, so TimelineOps
 // only ever sees uuids; then each lane is checked against the graph and its values clamped into the parameter's
@@ -765,6 +844,8 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
         if (const auto error = runPatch(plan, patchRoot, graph, scope, checkStructure, idMap, out, router);
             error.isNotEmpty())
             return fail(error);
+    if (plan.hasPatch && out.merge)
+        turnOnMovedFilters(patchRoot, graph, scope, idMap, out.notes);
 
     // 3. Every other op, in list order, with nodeId references resolved to uuids.
     if (!plan.otherOps.isVoid()) {
@@ -779,6 +860,7 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
             if (nothingLeft || (plan.hasTrackOps && (kept == nullptr || !placesNotes(*kept))))
                 return fail(firstBadDetailError(out.notes));
         }
+        turnOnSweptFilters(ops, graph, out.notes);
         if (!ops.isVoid())
             if (const auto error = runOps(ops, index, doc, graph, buildHost, preview); error.isNotEmpty())
                 return fail(error);

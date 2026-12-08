@@ -6,6 +6,8 @@
 // declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this directory hold the rest.
 
 #include "TimelineClipLaneArea.h"
+#include "UI/Timeline/SectionCapMessages.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
@@ -88,6 +90,31 @@ void TimelineClipLaneArea::paintSizingReadout(juce::Graphics& g, juce::Rectangle
     g.setColour(juce::Colours::white);
     g.setFont(font);
     g.drawText(text, pill, juce::Justification::centred, false);
+}
+
+const SectionLimitHint& TimelineClipLaneArea::getLimitHint() const noexcept { return *limitHint_; }
+
+// The same tests the release applies: an edge drag held at its placement, a plain move whose drop
+// capClipToPlacement would trim (an Option copy grows the section instead), or a draw the commit cuts.
+void TimelineClipLaneArea::refreshLimitHint() {
+    const auto cut = [this](double start, double end) { return doc_->capToPlacementEnd(start, end) < end - 1e-9; };
+    const char* text = nullptr;
+    if (doc_ == nullptr) {
+    } else if (dragMode_ == DragMode::ResizeRight || dragMode_ == DragMode::ResizeLeft) {
+        if (resizeHeldBySection_)
+            text = kSectionLimitEdgeHint;
+    } else if (dragMode_ == DragMode::Draw) {
+        if (drawDragged_ && cut(drawAnchorBeat_, drawEndBeat_))
+            text = kSectionLimitEdgeHint;
+    } else if (dragMode_ == DragMode::Move && !copyDrag_ &&
+               (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0)) {
+        for (const auto& origin : dragClips_) {
+            const double start = origin.originalStart + previewDeltaBeats_;
+            if (cut(start, start + origin.lengthBeats))
+                text = kSectionLimitMoveHint;
+        }
+    }
+    limitHint_->update(text, lastDragPointer_.toFloat());
 }
 
 } // namespace synth::ui

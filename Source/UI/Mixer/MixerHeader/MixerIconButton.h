@@ -2,6 +2,7 @@
 
 #include "UI/Layout/SpaceClaimingButton.h"
 #include "UI/Theme/IconLibrary.h"
+#include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -25,14 +26,20 @@ public:
 
     juce::String getTooltip() override;
     void lookAndFeelChanged() override;
+    void parentHierarchyChanged() override;
+    void visibilityChanged() override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
 
 private:
     void applyImages();
+    bool imagesAreStale() const;
+    std::array<juce::Colour, 3> imageColoursNow() const;
 
     synth::theme::Icon icon_ = synth::theme::Icon::MixerSources;
     bool hasIcon_ = false;
+    const juce::LookAndFeel* imagesLookAndFeel_ = nullptr;
+    std::array<juce::Colour, 3> imagesColours_{}; // the theme colours the images were built from
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerIconButton)
 };

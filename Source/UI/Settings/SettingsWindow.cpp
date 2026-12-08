@@ -15,6 +15,7 @@
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Settings/SoundPacks/SoundPacksSettingsTab.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <cmath>
 
 //==============================================================================
 // AISettingsTab - AI configuration interface
@@ -36,9 +37,9 @@ public:
         // Hosted mode sends the prompt and current patch off this machine to Agent Synth's
         // servers; local (Ollama) mode never leaves it. See also the same disclosure next to the
         // model picker in AIChatComponent, which most users see far more often than this dialog.
-        providerCombo.setTooltip(juce::String::fromUTF8("Local (Ollama) processing stays on this machine. Hosted mode "
-                                                        "sends your prompt and current patch to Agent Synth's servers "
-                                                        "for processing \xe2\x80\x94 see ") +
+        providerCombo.setTooltip(juce::String("Local (Ollama) processing stays on this machine. Hosted mode "
+                                              "sends your prompt and current patch to Agent Synth's servers "
+                                              "for processing: see ") +
                                  juce::String(synth::branding::kWebsiteUrl) + "/privacy.");
 
         // Built once and reused by selectedDescriptor() below: populating the combo from a
@@ -74,6 +75,14 @@ public:
 
         addAndMakeVisible(hostLabel);
         addAndMakeVisible(hostEditor);
+        // With the hosted server the address stays out of sight: the row reads "Official" instead (an empty saved
+        // address means the default, so a later change of the default reaches everyone).
+        addChildComponent(officialLabel);
+        officialLabel.setText("Official", juce::dontSendNotification);
+        officialLabel.setComponentID("aiHostOfficial");
+        officialLabel.setTitle("Server address: Official");
+        officialLabel.setTooltip("The official Agent Synth server. Choose Custom server address... to use another.");
+        officialLabel.setInterceptsMouseClicks(false, true);
         hostEditor.setTitle("AI provider host");
         hostEditor.setTooltip("Address of the AI provider's server. Press Return to apply.");
         synth::ui::removeHiddenTabStops(hostEditor);
@@ -176,7 +185,7 @@ public:
         // "we do not use your prompts to
         // train AI models" promise in the privacy policy this deliberately doesn't touch).
         // Disabled + "sign in required" tooltip when signed out, same gating precedent as
-        // AccountRow/PlanBadge reading AccountService's published state.
+        // AccountRow reading AccountService's published state.
         addAndMakeVisible(promptLearningToggle);
         promptLearningToggle.setButtonText(
             juce::String::fromUTF8("Help improve AgentSynth - share my hosted-mode prompts for product learning"));
@@ -214,17 +223,31 @@ public:
 
     void lookAndFeelChanged() override { applyHostMessageColour(); }
 
+    // The provider is already shown in the combo one row up, so the address label is one fixed phrase for every
+    // provider: a label built from a provider name ("Remote (hosted) Host:") was wider than its column and elided.
+    static constexpr const char* kHostLabelText = "Server address:";
+
+    // One label column for the whole tab, never narrower than 100 px and wide enough for the address label in the
+    // current font and theme, so no label is ever cut and the fields stay aligned.
+    int labelColumnWidth() const {
+        const auto textWidth =
+            static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(hostLabel.getFont(), kHostLabelText)));
+        return juce::jmax(100, textWidth + 14);
+    }
+
     void resized() override {
         auto bounds = getLocalBounds().reduced(10);
+        const int labelWidth = labelColumnWidth();
 
         auto providerRow = bounds.removeFromTop(25);
-        providerLabel.setBounds(providerRow.removeFromLeft(100));
+        providerLabel.setBounds(providerRow.removeFromLeft(labelWidth));
         providerCombo.setBounds(providerRow);
 
         bounds.removeFromTop(30);
         auto hostRow = bounds.removeFromTop(25);
-        hostLabel.setBounds(hostRow.removeFromLeft(100));
+        hostLabel.setBounds(hostRow.removeFromLeft(labelWidth));
         hostEditor.setBounds(hostRow);
+        officialLabel.setBounds(hostRow);
 
         auto hostedRow = bounds.removeFromTop(28).withTrimmedTop(3);
         useHostedButton.setBounds(hostedRow.removeFromLeft(150));
@@ -234,12 +257,12 @@ public:
         // The gap above the history row carries the host field's message, so no row below moves.
         hostMessage.setBounds(bounds.removeFromTop(30).withTrimmedTop(4));
         auto historyRow = bounds.removeFromTop(25);
-        historyRetentionLabel.setBounds(historyRow.removeFromLeft(100));
+        historyRetentionLabel.setBounds(historyRow.removeFromLeft(labelWidth));
         historyRetentionCombo.setBounds(historyRow.removeFromLeft(150));
 
         bounds.removeFromTop(30);
         auto requestTimeoutRow = bounds.removeFromTop(25);
-        requestTimeoutLabel.setBounds(requestTimeoutRow.removeFromLeft(100));
+        requestTimeoutLabel.setBounds(requestTimeoutRow.removeFromLeft(labelWidth));
         requestTimeoutCombo.setBounds(requestTimeoutRow.removeFromLeft(150));
 
         bounds.removeFromTop(30);
@@ -254,6 +277,14 @@ public:
 
         if (!validateHost(providerId == "remote", newHost, keepFocusOnRefusal))
             return; // refused: the saved address and the live provider stay as they were
+
+        // Typing the official address is the same as choosing Official: store empty (the default), so it follows
+        // the app's default from then on.
+        if (providerId == "remote" && newHost.isNotEmpty() && isOfficialAddress(newHost)) {
+            newHost = {};
+            hostEditor.setText({}, juce::dontSendNotification);
+            customServerRevealed = false;
+        }
 
         appProperties.getUserSettings()->setValue("aiProvider", providerId);
         appProperties.getUserSettings()->setValue(hostKey, newHost);
@@ -427,6 +458,11 @@ private:
                                                                      : juce::String("http://localhost:11434");
     }
 
+    static bool isOfficialAddress(const juce::String& address) {
+        const auto strip = [](juce::String a) { return a.trim().trimCharactersAtEnd("/").toLowerCase(); };
+        return strip(address) == strip(synth::branding::kApiBaseUrl);
+    }
+
     bool remoteHostIsCustom() const {
         return appProperties.getUserSettings()->getValue("remoteHost").trim().isNotEmpty();
     }
@@ -454,11 +490,13 @@ private:
                 fade.snapTo(shown);
         };
         fadeTo(hostFade, showHost);
+        fadeTo(officialFade, isRemote && !customServerRevealed);
         fadeTo(customServerFade, isRemote && !customServerRevealed);
-        fadeTo(useHostedFade, !isRemote || remoteHostIsCustom());
+        // Shown as soon as the address box is open, not only once an address is saved: a choice that cannot be
+        // undone in place is a trap.
+        fadeTo(useHostedFade, !isRemote || remoteHostIsCustom() || customServerRevealed);
         hostRowSettled = true;
-        hostLabel.setText(descriptor != nullptr ? (descriptor->displayName + " Host:") : juce::String("Host:"),
-                          juce::dontSendNotification);
+        hostLabel.setText(kHostLabelText, juce::dontSendNotification);
     }
 
     juce::ApplicationProperties& appProperties;
@@ -485,7 +523,9 @@ private:
     bool hostMessageIsError = false;
     juce::TextButton customServerButton;
     juce::TextButton useHostedButton;
-    synth::ui::FadeVisibility hostFade{&hostLabel, &hostEditor};
+    juce::Label officialLabel;
+    synth::ui::FadeVisibility hostFade{&hostEditor};
+    synth::ui::FadeVisibility officialFade{&officialLabel};
     synth::ui::FadeVisibility customServerFade{&customServerButton};
     synth::ui::FadeVisibility useHostedFade{&useHostedButton};
     bool hostRowSettled = false;
@@ -547,6 +587,7 @@ SettingsWindow::SettingsWindow(juce::AudioDeviceManager& deviceManager, juce::Ap
 
     auto* preferencesSettingsTab = new PreferencesSettingsTab(appProperties);
     preferencesSettingsTab->setGraphEditor(graphEditor);
+    preferencesSettingsTab->setKnowledge(&aiChatComponent.getKnowledgeStore());
     preferencesTab = preferencesSettingsTab;
     tabs.addTab("Preferences", juce::Colours::transparentBlack, preferencesSettingsTab, true);
 
@@ -643,6 +684,11 @@ void SettingsWindow::setUrlOpener(std::function<void(const juce::URL&)> opener) 
 void SettingsWindow::setUsageStatsCardAllowed(bool allowed) {
     if (preferencesTab != nullptr)
         preferencesTab->setUsageStatsCardAllowed(allowed);
+}
+
+void SettingsWindow::setKnowledgeUndo(std::function<void()> undo) {
+    if (preferencesTab != nullptr)
+        preferencesTab->setKnowledgeUndo(std::move(undo));
 }
 
 SettingsWindow::~SettingsWindow() {

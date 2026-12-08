@@ -75,6 +75,8 @@ class KeyedTween;
 using KeyedRectTween = KeyedTween<juce::Rectangle<float>>;
 class ClipLaneEnterExit;
 class EdgeScrollTimer;
+class SectionLimitHint;
+class FadeAmount;
 class RestoreWatch;
 struct ClipColourGlide;
 struct ClipLaneChange;
@@ -193,19 +195,15 @@ public:
     // falls through like any other unhandled key.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
 
-    // Fired whenever an edge-scroll tick (see below) or any other in-drag mechanism moves the
-    // SHARED TimelineViewState out from under a drag. Non-owning; may be unset. The owner
-    // (TimelinePanelComponent) wires this to its ruler_.repaint() + repaint() pair — the same two
-    // repaints every other viewState_ scroll/zoom writer in that class already issues — because
-    // this component has no reference to the ruler and no business repainting it directly.
+    // Fired when an in-drag mechanism (edge scroll) moves the shared TimelineViewState; may be unset. The owner
+    // repaints the ruler and panel: this component has no reference to the ruler.
     std::function<void()> onViewScrolledByDrag;
     /** Fired at the start of every mouse press on the clip lanes; may be unset. */
     std::function<void()> onPressed;
 
-    // Whether a Move/Resize(-Left/-Right) drag is currently in flight — the panel's follow-playhead
-    // guard reads this so a drag in progress and an auto-scroll page-flip never fight over
-    // firstVisibleBeat in the same 100ms. Marquee/Draw/Range are deliberately excluded: none drags
-    // an EXISTING clip's position, so none is what follow-playhead needs to stay clear of.
+    // Whether a Move/Resize drag is in flight (follow-playhead must not page under it; Marquee, Draw and Range drag
+    // no existing clip, so they do not count).
+    const SectionLimitHint& getLimitHint() const noexcept;
     bool isDragInProgress() const noexcept {
         return dragMode_ == DragMode::Move || dragMode_ == DragMode::ResizeLeft || dragMode_ == DragMode::ResizeRight;
     }
@@ -337,10 +335,10 @@ public:
     // A Stretch edge drop on an AUDIO clip, with its new span; the owner records it. Unset: the clip resizes instead.
     std::function<void(synth::ClipId, double newStartBeat, double newLengthBeats)> onAudioClipStretchRequested;
 
-    // Fired when the user picks "Relink audio…" from an audio clip's context menu. Non-owning; may
-    // be unset, in which case the menu item is simply never offered (see showClipContextMenu). See
-    // TimelineClipLaneEditTools.cpp for why this is a callback rather than a ClipContextChoice.
+    // An audio clip's "Relink audio..." and "Convert to melody" menu items, hidden when unset (why callbacks, not
+    // choices: TimelineClipLaneEditTools.cpp). Convert gets the clip and whether to snap to key and grid, else as sung.
     std::function<void(synth::ClipId)> onRelinkAudioRequested;
+    std::function<void(synth::ClipId, bool snapToKey)> onConvertToMelodyRequested;
     // Fired after "New variation of this part" with the placement now playing it and the toast text to show.
     std::function<void(synth::PlacementId, const juce::String&)> onVariationAdded;
     std::function<void(const juce::String&)> onClipCappedBySection; // a clip trimmed or held at its section's edge
@@ -603,13 +601,12 @@ public:
     std::optional<SplitPreview> getSplitPreviewForTest() const;
     // The Draw tool's ghost rect while a drag is in flight, or an empty rect.
     juce::Rectangle<int> getDrawGhostRectForTest() const;
-    // Whether the in-flight Select-tool move drag is an Alt copy-drag (originals stay put, ghosts
-    // move) rather than a plain move.
+    // Whether the in-flight move drag is an Alt copy-drag rather than a plain move.
     bool isCopyDragForTest() const noexcept { return dragMode_ == DragMode::Move && copyDrag_; }
-    // The destination rects the copy-drag ghosts occupy right now, in dragClips_ order — empty
-    // unless a copy-drag is in flight. See TimelineClipLanePainting.cpp for why this shares its
-    // geometry with the actual paint call.
+    // The rects the copy-drag ghosts occupy now, in dragClips_ order; empty unless a copy-drag is in flight.
     std::vector<juce::Rectangle<int>> getDragGhostRectsForTest() const;
+    // How firmly the copy ghosts are drawn now, 0 to 1.
+    float getCopyGhostFadeForTest() const noexcept;
     // The (startBeat, lengthBeats) a clip PAINTS at this instant (a drag's preview); nullopt: no such id.
     std::optional<std::pair<double, double>> getEffectiveGeometryForTest(synth::ClipId id) const;
     // Where a clip is drawn right now (trails its place while a restore or snapped drag step glides).
@@ -686,6 +683,7 @@ private:
     std::optional<ClipHit> hitTestClip(juce::Point<int> pos) const;
     std::vector<std::pair<synth::ClipId, juce::Rectangle<int>>> collectClipRects() const;
     void glideRestoredClips();
+    void selectReturnedClips(const std::vector<synth::ClipId>& returned);
     void paintClipGhosts(juce::Graphics& g, const TimelineRowLayout& layout);
     juce::Rectangle<int> drawnClipRect(synth::ClipId id, juce::Rectangle<int> resting) const;
     // The x a note's resting `restingX` is drawn at while the clip glides from its old place (RestoreGlide.cpp).
@@ -766,6 +764,10 @@ private:
     void applyToolCursor();
     /** Grab (copy while Alt-copying) cursor once a Move drag has actually moved the clips. */
     void updateMoveCursor();
+    // Option pressed or released mid-drag: switches a Move drag between copy and move (DragGlide.cpp).
+    void setCopyDrag(bool copy);
+    // Where each clip a drag shows moving rests now.
+    std::map<std::int64_t, juce::Rectangle<float>> dragRestRects() const;
 
     // ---- Inline rename ----
     // Tears the editor down and, when `commit`, pushes its text through renameClip().
@@ -852,6 +854,7 @@ private:
         bool operator==(const ClipPlace&) const = default;
     };
     std::map<std::int64_t, ClipPlace> clipPlaces_;
+    std::map<std::int64_t, juce::Rectangle<float>> dropShown_; // a drop's clips and copies as its drag drew them
     using NoteStartsById = std::map<std::int64_t, std::vector<synth::ClipNoteStart>>;
     void glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                            const NoteStartsById& noteStartsNow);
@@ -888,14 +891,11 @@ private:
     DragMode dragMode_ = DragMode::None;
     synth::ClipId activeClip_;
     juce::Point<int> mouseDownPos_;
-    // The beat under the pointer at mouseDown (viewState_.xToBeat(mouseDownPos_.x)), captured
-    // alongside the pixel position — see TimelineClipLaneMouse.cpp's
-    // updateDragPreviewFromLastPointer() for why every drag delta is computed from this rather
-    // than from a pixel offset.
+    // The beat under the pointer at mouseDown; every drag delta is computed from this, not from a pixel offset
+    // (see updateDragPreviewFromLastPointer).
     double mouseDownBeat_ = 0.0;
-    // The last pointer position mouseDrag() saw, in this component's local coordinates — what an
-    // auto-scroll tick (which has no MouseEvent of its own) re-derives the drag preview from,
-    // rather than from a synthesized one.
+    // The last pointer position mouseDrag() saw (local): what an auto-scroll tick, which has no MouseEvent,
+    // re-derives the drag preview from.
     juce::Point<int> lastDragPointer_;
     std::unique_ptr<EdgeScrollTimer> edgeScroll_; // the edge scroll's clock and the drag's edge intent
 
@@ -903,23 +903,23 @@ private:
     // pointer move share), easing the drawn clips onto each new snapped step.
     void updateDragPreviewFromLastPointer();
     void stepDragPreview();
+    void refreshLimitHint();
+    std::unique_ptr<SectionLimitHint> limitHint_;
     // Arms/disarms the edge-scroll timer for the CURRENT lastDragPointer_/dragMode_. Called after
     // every mouseDrag update and once from mouseUp.
     void updateAutoScrollArming();
 
-    // Deferred-deselect (see class comment): a plain press on empty lane space that never becomes
-    // a drag clears the selection on mouseUp; one that DOES move promotes to a marquee instead.
+    // Deferred-deselect (see class comment): a plain press on empty space that never drags clears on mouseUp.
     bool pendingEmptyClick_ = false;
 
     // ---- Move preview (one or many clips, one shared snapped delta) ----
     std::vector<DragOrigin> dragClips_;
     double previewDeltaBeats_ = 0.0;
-    // The whole selection's shared row offset, 0 unless EVERY dragged clip's destination row
-    // accepts its payload — see updateDragPreviewFromLastPointer (TimelineClipLaneMouse.cpp) for
-    // why the group clamps together rather than dropping only the clips that would fit.
+    // The selection's shared row offset, 0 unless EVERY dragged clip's destination row accepts its payload.
     int previewRowDelta_ = 0;
     // Alt held NOW (re-read every drag event) — see mouseDown (TimelineClipLaneMouse.cpp) for the copy-drag contract.
     bool copyDrag_ = false;
+    std::unique_ptr<FadeAmount> copyGhostFade_; // the copy ghosts' fade
 
     // ---- Edit tool ----
     EditTool activeTool_ = EditTool::Select;
@@ -946,7 +946,7 @@ private:
     void cancelDrawGesture();
 
     // ---- Keyboard clip mode ----
-    synth::ClipId keyboardClip_;
+    synth::ClipId keyboardClip_, lostKeyboardClip_; // the latter: the keyboard clip a delete took
     juce::String announcedKeyboardText_;
 
     // ---- Inline rename ----

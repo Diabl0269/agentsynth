@@ -35,8 +35,20 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "pianoRollTransposeDown",
         "pianoRollToggleScalePanel",
         "pianoRollToggleVelocityLane",
+        // AIChatTitleBar::handleShortcut
+        "aiNewChat",
+        "aiHistory",
+        "aiExportChat",
         // SamplerMapBlocks::keyPressed
         "samplerMapPlaySelected",
+        // ShapeListEditor::keyPressed (ShapeToolKeys)
+        "shapeEditorToolSelect",
+        "shapeEditorToolFree",
+        "shapeEditorToolLine",
+        "shapeEditorToolSine",
+        "shapeEditorToolTriangle",
+        "shapeEditorToolSaw",
+        "shapeEditorToolSquare",
         // DrumMachineComponent::keyPressed
         "drumMachineToggleHit",
         "drumMachineToggleAccent",
@@ -81,6 +93,15 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "layoutEditorNudgeUpBig",
         "layoutEditorNudgeDownBig",
         "layoutEditorRemoveControl",
+        "layoutEditorLanePrevSlot",
+        "layoutEditorLaneNextSlot",
+        "layoutEditorLaneSlotUp",
+        "layoutEditorLaneSlotDown",
+        "layoutEditorLaneNudgeLeft",
+        "layoutEditorLaneNudgeRight",
+        "layoutEditorLaneNudgeUp",
+        "layoutEditorLaneNudgeDown",
+        "layoutEditorLaneNudgeReset",
         // EQCurveComponent::keyPressed
         "eqSelectPrev",
         "eqSelectNext",
@@ -107,7 +128,6 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "canvasEnterCard",
         // TimelinePanelComponent::keyPressed (also consults timelineSnapToggle, shared with the roll)
         "timelineSnapToggle",
-        "timelineToggleLoop",
         "timelineLoopSelection",
         "timelineFollowPlayheadToggle",
         "timelineFollowModeCycle",

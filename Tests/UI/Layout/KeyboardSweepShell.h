@@ -129,20 +129,23 @@ protected:
         if (nativeWindowsAbortHere())
             GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
         MainComponentTest::SetUp();
-        // The sweeps press the piano roll's header chips, and the roll saves what they toggle (scale panel, velocity
-        // strip) and the heights the layout was dragged to (timeline panel, velocity lane) to the one settings file
-        // every test in the process opens: put the values back, or the next sweep opens a roll in the state this one
-        // left (a short scale panel scrolls its controls), and which one runs first decides what it can reach.
-        const juce::StringArray pianoRollKeys{"pianoRollScalePanelVisible", "pianoRollVelocityLaneVisible",
-                                              "timelinePanelHeight", "pianoRollVelocityLaneHeight"};
-        pianoRollPrefs_.emplace(pianoRollKeys);
+        // The sweeps press real keys on every control, and several save what they toggle (the piano roll's scale panel,
+        // velocity strip and dragged heights, the Mixer's section toggles, the metronome) to the one settings file
+        // every test in the process, and a shard's re-run, opens: put the values back, or a later test opens a mixer
+        // with its sections hidden, or a roll whose short scale panel scrolls its controls.
+        const juce::StringArray sweptKeys{"pianoRollScalePanelVisible", "pianoRollVelocityLaneVisible",
+                                          "timelinePanelHeight",        "pianoRollVelocityLaneHeight",
+                                          "mixerSectionInsertsHidden",  "mixerSectionSendsHidden",
+                                          "mixerSectionEqHidden",       "mixerSectionInsertsHeight",
+                                          "mixerSectionSendsHeight",    "timelineMetronomeEnabled"};
+        sweptPrefs_.emplace(sweptKeys);
         {
-            // Every sweep starts from the roll's defaults (scale panel closed, velocity strip shown, default heights),
-            // not from what the last run, or the developer, left saved.
+            // Every sweep starts from the defaults (scale panel closed, velocity strip shown, every mixer section
+            // shown, default heights), not from what the last run, or the developer, left saved.
             juce::ApplicationProperties props;
             props.setStorageParameters(synth::test::userSettingsTestOptions());
             if (auto* settings = props.getUserSettings()) {
-                for (const auto& key : pianoRollKeys)
+                for (const auto& key : sweptKeys)
                     settings->removeValue(key);
                 settings->saveIfNeeded();
             }
@@ -163,13 +166,26 @@ protected:
         mc_->addToDesktop(juce::ComponentPeer::windowIsTemporary);
         mc_->setVisible(true);
         mc_->resized();
+        // Undo is switched on by MainComponent's 10 Hz timer, not by the edits above: until a tick it is not a stop, so
+        // a sweep that walks the toolbar first misses it and then reports it as never reached.
+        auto* undo = findById(*mc_, "undoButton");
+        ASSERT_NE(undo, nullptr);
+        ASSERT_TRUE(synth::test::waitUntil([&] { return undo->isEnabled() == mc_->getUndoManager().canUndo(); }));
+    }
+    static juce::Component* findById(juce::Component& root, const juce::String& id) {
+        if (root.getComponentID() == id)
+            return &root;
+        for (auto* child : root.getChildren())
+            if (auto* found = findById(*child, id))
+                return found;
+        return nullptr;
     }
     void TearDown() override {
         if (mc_ == nullptr)
             return;
         closeMenus();
         mc_.reset();
-        pianoRollPrefs_.reset();
+        sweptPrefs_.reset();
         juce::LookAndFeel::setDefaultLookAndFeel(previousDefault_);
         synth::ui::PopupMotion::setEnabled(popupMotionWas_);
         KeyboardReachFixture::TearDown();
@@ -179,7 +195,7 @@ protected:
     synth::theme::AppLookAndFeel lookAndFeel_;
     juce::LookAndFeel* previousDefault_ = nullptr;
     bool popupMotionWas_ = true;
-    std::optional<synth::test::PersistedKeysGuard> pianoRollPrefs_;
+    std::optional<synth::test::PersistedKeysGuard> sweptPrefs_;
 };
 
 } // namespace synth::test::keyboard_sweep

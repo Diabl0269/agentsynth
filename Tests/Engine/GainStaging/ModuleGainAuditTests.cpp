@@ -24,6 +24,7 @@
 #include "Modules/FX/FlangerModule.h"
 #include "Modules/FX/GateModule.h"
 #include "Modules/FX/LimiterModule.h"
+#include "Modules/FX/MultibandCompressorModule.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/PhaserModule.h"
 #include "Modules/FX/PitchShifterModule.h"
@@ -161,6 +162,7 @@ std::vector<ModuleSpec> buildModuleRegistry() {
     specs.push_back({"Flanger", [] { return std::make_unique<FlangerModule>(); }, fx01});
     specs.push_back({"Gate", [] { return std::make_unique<GateModule>(); }, fx01});
     specs.push_back({"Limiter", [] { return std::make_unique<LimiterModule>(); }, fx01});
+    specs.push_back({"Multiband Compressor", [] { return std::make_unique<MultibandCompressorModule>(); }, fx01});
     specs.push_back({"Parametric EQ", [] { return std::make_unique<ParametricEQModule>(); }, fx01});
     specs.push_back({"Phaser", [] { return std::make_unique<PhaserModule>(); }, fx01});
     specs.push_back({"Pitch Shifter", [] { return std::make_unique<PitchShifterModule>(); }, fx01});
@@ -302,6 +304,10 @@ const std::vector<AllowEntry>& allowList() {
         {"Channel Strip", "send2Level", 13.0, "Send level fader, same -60..+12 dB range as the main fader."},
         {"Channel Strip", "send3Level", 13.0, "Send level fader, same -60..+12 dB range as the main fader."},
         {"Channel Strip", "send4Level", 13.0, "Send level fader, same -60..+12 dB range as the main fader."},
+        {"Channel Strip", "pan", 6.1,
+         "A stereo strip's default pan mode moves the whole sound (docs/mixer/mixer.md#stereo-pan-mode): a hard pan "
+         "plays both legs on one side, so this audit's identical legs sum to +6.02 dB on that leg (+3 dB in total "
+         "power); uncorrelated legs keep the centred track's loudness (RandombientPanLegs measures it)."},
         // Explicit gain-restoration controls.
         {"Compressor", "makeupGain", 41.0,
          "Makeup Gain is an explicit -20..+40 dB gain-restoration control "
@@ -320,6 +326,11 @@ const std::vector<AllowEntry>& allowList() {
          "limiting) also means MORE automatic makeup gain, by JUCE's own design (a loudness-"
          "maximizing limiter, not a passive ceiling). Measured worst case at threshold=-20dB "
          "(min) is +7.61 dB with a 0.5-amplitude sine. Worth knowing, not a LimiterModule bug."},
+        // Multiband Compressor: each band's Gain is an explicit -24..+24 dB control on that band after its compression
+        // (an OTT's per-band output trim). Measured +10.08 dB for Mid Gain at max on the 220 Hz sine, which sits in the
+        // mid band; the band's own downward compression takes part of the +24 back. Low and High Gain stay under +6 dB
+        // on the audit's signals, and Depth, Threshold, Upward and Downward too.
+        {"Multiband Compressor", "midGain", 10.6, "Mid Gain is an explicit +/-24 dB gain control on the mid band."},
         {"Parametric EQ", "outputGain", 24.5,
          "Output trim is an explicit +/-24 dB gain control (ParametricEQModule::kMaxGainDb); "
          "measured exactly +24.00 dB at max, matching the parameter's own range precisely."},

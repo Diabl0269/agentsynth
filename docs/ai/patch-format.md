@@ -25,7 +25,7 @@ model, and presets, snippets and undo snapshots all persist it.
   - `type`: the module's factory type name (`"Oscillator"`, `"Filter"`, `"ADSR"`).
   - `params`: optional key/value pairs for the module's parameters.
     A param left out takes the module's current default (an Oscillator or Wavetable with only `unison` set gets the default Detune, Blend, Width and Rand).
-- **`connections`** — the signal flow: `src`/`srcPort` to `dst`/`dstPort`, ports by index. A MIDI connection (a Sequencer or other MIDI source to an instrument) uses `srcPort` -1 and `dstPort` -1; a port index past a module's audio ports builds no cable (silently), so a sequencer cable written as port 0 to port 0 would be lost (edit plans repair that one case, see [timeline-ops](timeline-ops.md#one-edit-plan)).
+- **`connections`** — the signal flow: `src`/`srcPort` to `dst`/`dstPort`, ports by index. A MIDI connection (a Sequencer or other MIDI source to an instrument) uses `srcPort` -1 and `dstPort` -1; a port index past a module's audio ports builds no cable (silently), so a sequencer cable written as port 0 to port 0 to an instrument would be lost (the Sequencer's `srcPort` 0 is its Mod CV jack, meant for a modulation target such as a Filter's cutoff) (edit plans repair that one case, see [timeline-ops](timeline-ops.md#one-edit-plan)).
 - **`modulations`** — optional control routings, each created as an attenuverter between source and
   destination: `source`, optional `sourcePort` (default 0), `dest`, optional `amount` (-1 to 1,
   default 1) and `bypass`, and the destination channel named by **`destPort` or `destParam`** (see
@@ -151,7 +151,7 @@ untrusted door. Tests: `Tests/AI/FilterCustomShapesTrustTests.cpp`.
 
 Per step (all optional; a field left out is its default, a step left out keeps the factory pattern): `pitch` 0..127,
 `on`, `gate` 0.05..1, `velocity` 1..127, `chance` 0..100, `repeat` 1..8, `slide` (Sequencer only), `nudge`
--0.5..0.5, `condition` (`"hit/of"`, both 1..8, hit at most of), `filter` 0..1 (Sequencer only, sent as CC 74) and
+-0.5..0.5, `condition` (`"hit/of"`, both 1..8, hit at most of), `filter` 0..1 (Sequencer only, sent as CC 74 and as the Sequencer's Mod CV jack (the card calls this lane Mod, and `repeat` its Ratchet lane), `srcPort` 0) and
 `chord` (Poly Sequencer only: `Unison`, `Major`, `Minor`, `Maj7`, `Min7`, `5ths`, `Octs`, `Random`, `Scale Triad`,
 `Scale Seventh`, `Scale Sus2`, `Scale Sus4`, `Scale Add9`, `Scale Sixth`, `Dom7`, `Dim`, `Aug`, `Sus2`, `Sus4`,
 `Sixth`, `Min6`, `Add9`, `Dim7`, `HalfDim7`, `MinMaj7`). `seed` (optional, 32 bits) fixes the chance rolls and the
@@ -171,10 +171,14 @@ Those ids are no longer parameters, but `ModuleBase::adoptLegacyParams` reads th
 `isLegacyParamId` lets `validatePatch` accept them instead of rejecting an unknown key. `state` is applied after
 `params`, so a node carrying both ends with the state.
 
-Nothing in `getPatchSchema()` advertises `state` (not even the LFO curve: the schema's node
-properties are a union across module types, so it cannot say "only on an LFO"), so a constrained
-decoder is never invited to emit one; a caller that knows the curve format, such as the hosted song
-builder, sends it explicitly.
+`getPatchSchema()` (the vendored envelope, `Source/AI/generated/PatchEnvelopeSchema.g.h`) offers `state` as an optional node
+property: a sequencer's pattern (`steps`) or an LFO's Custom curve (`points`). The schema's node properties are a union across
+module types, so it cannot say "only on an LFO"; the hosted server checks that pairing (a curve only on an LFO node, steps only on
+a Sequencer or Poly Sequencer) and repairs a stray one before the answer is sent, and the app ignores any other module's `state`
+from a model anyway. `validatePatch` does not read `state`; the module clamps it. A project edit plan (the chat's Apply) takes
+the same route: its nodes are applied untrusted, so an LFO's curve previews and applies, and a Sampler's `state` is still
+dropped (`Tests/AI/LfoCurveTrustTests.cpp`, `AIChatComponentEditPlanTests.cpp`). The hosted `project.generate` prompt teaches the
+curve from prompt version 14; the app pins that version in `kProjectGeneratePromptVersion` once the server serving it is live.
 
 A `Hosted Plugin` node's `state` also carries the optional key `"cardLayout"` (the per-instance
 knob layout, see [`../control/plugin-card-layout.md`](../control/plugin-card-layout.md)): trusted-only

@@ -1,6 +1,6 @@
 // TimelinePanelShortcuts.cpp
 //
-// Panel-scoped keyboard shortcut dispatch: matchesAction() and keyPressed() -- edit-tool
+// The timeline panel's keyboard shortcut dispatch: matchesAction() and keyPressed() -- edit-tool
 // digits, snap/loop/follow-playhead toggles, loop-locator jumps, loop-the-selection.
 // TimelinePanelComponent is declared in TimelinePanelComponent.h; sibling
 // TimelinePanel*.cpp files in this directory hold the rest of the class.
@@ -138,9 +138,10 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         }
     }
 
-    // Panel-scoped transport/snap keys. These fire when the key was NOT consumed by the focused
-    // child (JUCE bubbles unhandled keys up the parent chain), so they cover every focus target
-    // inside the timeline — track headers, the lanes, the roll (which consumes Q itself).
+    // The view-wide keys. They fire when the key was NOT consumed by the focused child (JUCE bubbles
+    // unhandled keys up the parent chain), so they cover every focus target inside the timeline —
+    // track headers, the lanes, the roll (which consumes Q itself) — and MainComponent forwards them
+    // here from any other area that passed them on too (they are global in ShortcutScope.cpp).
 
     // J = toggle grid magnetism (Cubase's snap key). Shares "timelineSnapToggle" with the roll: one
     // binding, one key, whichever surface has focus. Deliberately NOT Q any more — Q is Cubase's
@@ -153,17 +154,11 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
 
-    // L = toggle looping, keeping the existing bounds — exactly the transport bar's loop button.
-    if (matchesAction(key, "timelineToggleLoop", plainKey('l')) && transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
-        transport_->setLoop(snap.loopStartPpq, snap.loopEndPpq, !snap.looping);
-        ruler_.repaint();
-        sectionStrip_->repaint();
-        return true;
-    }
+    // Bare L (loop) is not handled here: it is the General command transportToggleLoop, which MainComponent
+    // dispatches from every focus region, this panel's included.
 
-    // F = follow playhead on/off — the transport strip's follow button as a key, panel-scoped for
-    // the same reason as Q: it has to work whichever timeline surface has focus, the roll included
+    // F = follow playhead on/off — the transport strip's follow button as a key; global like J: it
+    // works whichever surface has focus, the roll included
     // (setFollowPlayheadEnabled already persists the choice and forwards the flag into the roll).
     if (matchesAction(key, "timelineFollowPlayheadToggle", plainKey('f'))) {
         setFollowPlayheadEnabled(!isFollowPlayheadEnabled());
@@ -187,13 +182,9 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     // also what "no locators yet" looks like) is a no-op that returns false, so the keystroke stays
     // available to whatever else might claim it rather than being silently swallowed.
     //
-    // REACHABILITY: this method only runs when the
-    // focused component is INSIDE this panel's subtree (JUCE bubbles an unhandled key up the parent
-    // chain), and the only thing under this panel that takes keyboard focus is the clip lane area
-    // (and the roll). Setting locators by dragging the RULER — the obvious way to do it — leaves
-    // focus wherever it was, so the keystroke never reached here at all.
-    // MainComponent::keyPressed forwards these two ids back to this panel as its last act for
-    // exactly that reason; see its `forwardsToTimelinePanel` list.
+    // REACHABILITY: setting locators by dragging the RULER — the obvious way to do it — leaves
+    // focus wherever it was, so the keystroke usually starts outside this panel. Both ids are global
+    // (ShortcutScope.cpp): MainComponent forwards them here from any area that passed them on.
     if (transport_ != nullptr) {
         const juce::ModifierKeys alt{juce::ModifierKeys::altModifier};
         const bool toStart = matchesAction(key, "timelineJumpToLocator1", juce::KeyPress('1', alt, 0));

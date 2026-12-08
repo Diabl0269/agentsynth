@@ -8,7 +8,7 @@ side (routes, token, prices) is the hosted service's own song steps doc; this pa
 
 1. `AIIntegrationService::planSong` posts `/v1/song/plan` (`RemoteProvider::sendRouteRequest`): the prompt, the chosen
    Length (`short`/`medium`/`long`) and Detail (`light`/`full`/`rich`), and, when re-planning, `previousPlan` (the plan
-   object kept verbatim from the earlier reply), plus `songKey` (the same `"D Dorian (D E F G A B C)"` text `project.generate` gets) when the project has a song key. Both requests (plan and build) also carry `instruments`, the names in
+   object kept verbatim from the earlier reply), plus `songKey` (the same `"D Dorian (D E F G A B C)"` text `project.generate` gets) when the project has a song key, plus `melody` when a melody clip is selected (see "A given melody" below). Both requests (plan and build) also carry `instruments`, the names in
    `TimelineOps::kAuthorableInstrumentTypes` (so Noise, Pluck and Mallet are offered only to apps that can build them;
    an older app sends nothing and the service keeps its old list). The reply is a plan, its price in uses and a signed token. Nothing is spent.
 2. The chat shows a **song plan card** (`SongPlanCard`): title, `3:20 · 174 BPM · 7 sections`, a section strip (a
@@ -60,8 +60,88 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 Both are standalone components in `Source/UI/Assistant/AIChatComponent/` (design system: `SongPlanCard`,
 `BuildStepsCard`, `StepIcons`). The state they show lives in the message (`MessageData::song`), never in the card, because
 the chat rebuilds its bubbles on a redraw. Step icons (`StepIcons.h`) move only while their step runs; see
-[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds "Show details" (`songsteps::buildSongDetailsText`, `SongDetailsText.h`: a line per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::detailsText`) and the thumbs feedback. Undo is the project's own (one step, as the card says). The edit-plan card's rows carry the same kind icons, still before Apply,
+[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetailsText`, `SongDetailsText.h`: a line per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::detailsText`) and the thumbs feedback. Undo is the project's own (one step, as the card says). The edit-plan card's rows carry the same kind icons, still before Apply,
 animated once in order on Apply.
+
+## Apply again
+
+A built card offers **Apply again** (`songApplyAgain`): the song's edit plan goes through `applyProjectEdit` once more,
+as one undo step, with no request and no uses spent. The plan applied is the one kept (the plan's `setSongKey` included).
+It works after an Undo or after the song's tracks are deleted. While a track of the same name is still there the plan
+is refused, as any plan would be, and the line under the button says to undo or delete them first. That line says what
+happened on the last press.
+
+The saved chat keeps what the card shows (plan and details) in a `<!-- built-song:... -->` marker after the edit plan
+(`AIChatComponentSongReapply.cpp`), so a chat reopened from local history shows the song card with its button, without
+the steps list or follow-up suggestions. The marker is removed before the turns go back to the model. A chat saved
+without it still shows the applied edit-plan card. On Pro, whose History is the server's, such chats are taken from this
+computer: [history.md](history.md#pro-songs).
+
+## The song card
+
+### A given melody
+
+With exactly one MIDI clip selected on the timeline (for example the one "Convert to melody" made from a hum), a NEW
+song plan request carries `melody`: `{name, bars, notes, bpm}`. `name` is the clip's name (cut at 60 characters), `bars`
+is the clip's length in 4/4 bars rounded up and held to 1 to 8, `notes` is space-separated `start:length:pitch:velocity`
+tokens in beats from the clip's start (at most 3 decimals, trailing zeros trimmed, sorted by start then pitch), and
+`bpm` is the transport tempo. Muted notes are left out; only the first 8 bars go (a note starting later is dropped, one
+running past is shortened); at most 2000 notes; a clip left with no note sends no melody. An audio clip, several selected
+clips or none send nothing (`givenMelodyFromNotes`, `givenMelodyFromSelection`, `AIIntegrationService::setGivenMelodySource`).
+A re-plan never carries it: the server keeps the first plan's melody.
+
+When the server built around it, the plan has `melody: {track, name, bars, notes, bpm}` (`SongPlan::melodyTrack`,
+read only when `track` names one of the plan's tracks) and the plan card adds a line under the key line, `The "Lead"
+track plays your melody "Hum melody" (4 bars), note for note.` (`planMelodyText`). A server that ignores the field returns no
+`plan.melody`; the card then says, as a plain notice and not a feature announcement (a server that lags the app is a version skew, never a pre-announced feature), `Your melody "Hum melody" was not used: the server planned the song without it.` The sent
+melody's name is kept on `SongSession::sentMelodyName`, through re-plans.
+
+Both cards start the same way: the **song's name**, then a line with its **length, tempo (BPM) and key** (`planMetaText`,
+for example "3:20 · 174 BPM · A minor · 7 sections"), so the tempo and key are in the header from the plan on through the
+build to the built song. When the plan has sections in a different key than the song's (a `key` on a section, read as
+`PlanSection::key`), the plan card adds a line under it, "Key A minor, changes to C major at bar 17 (Chorus)"
+(`planKeyChangesText`; none for a single key). Below that the build card shows its state, the step running now and a progress bar, then two
+folds in the app's standard fold header (`FoldSectionHeader`, the Settings tabs' header, so the arrow, the focus ring and
+the "expanded / collapsed" name are shared):
+
+- **Steps**, with "2 of 9 done" as its summary: a sunken box (`StepBlockBox`, `StepBlocks.h`) with **one block per step**.
+  A block is the step's kind art in the kind's own colour, with a small check once done; the running step has a highlight
+  ring that glides from block to block. The blocks wrap onto further rows; past 200 px the box scrolls vertically, so 30
+  steps never run off the side or clip. Each block is a Tab stop (arrows move between them) with a name and a tooltip
+  (what the step is and what it did).
+- **Details** (once built): opens with `Your request: <the prompt>` (cut at 400 characters) and, when the plan says the server built around a given melody, `Made from your melody "<name>": its clip is still on the timeline, untouched.` (`songOriginText`; the build merges into the project, so the hum's audio clip and its melody clip are never removed), then the track-by-track text.
+
+**Colour by kind.** `stepKindColour` (`StepIcons.h`) gives each of the eleven step kinds one colour from the theme's own
+tokens (the cable category hues, the warning colour for Fix, the violet hue for Mix, the neutral ink for Plan), so it
+holds in every theme including Daylight. Cards, blocks and the running icon all ask it; nothing is drawn in a colour of
+its own. `StepKindColour.EveryKindHasItsOwnColourInEveryTheme` keeps the eleven apart.
+
+**The sections strip** (plan card) has a caption, "Sections", a tooltip saying that a block's width is its length in bars,
+and each block shows its name and bars (shortened, never one letter). Hovering a block says what goes into it, one
+short line each (`songsteps::sectionTipText`, `SongSectionTip.h`; the shared tooltip window shows the newlines): the
+name and bars, then how full the plan means the section to be, in plain words ("Planned light, like a verse"; one
+vocabulary, `EnergyWords.h`: 1 sparse and quiet like a breakdown, 2 light like a verse, 3 to build up like a pre-chorus,
+4 full like a chorus or drop, 5 as full as it gets like the peak). The energy number is the AI's own plan (the server's
+plan prompt asks for 1 quiet to 5 full); nothing measures the audio, so no surface shows it as a score ("N of 5") or
+compares it with the other sections, and the line says nothing about which tracks play. Then
+"Plays: " and the tracks, and what the plan says the section does. Every line
+starts with a capital.
+
+**Thumbs position.** A small row of two icon-only thumbs, **right-aligned to the card content's right edge, under
+the finished content**; it fades in when the song is built, after the Steps and Details folds.
+The chat apps (ChatGPT, Claude) put the rating at the right end of the action row under an answer, so the thumbs sit
+there too, and the edit-plan card's rating row is on the same side with the same gap (`ThumbButton::kGap`) so every
+rating row agrees (`TheRatingRowIsRightAlignedOnTheSongCardAndTheEditPlanCard`). The thumbs are drawn with paths
+(`ThumbButton`), not text glyphs; a picked one is filled (green like, red dislike), a second press on it takes the
+pick back, and a comment row, full width, opens under the row once one is picked.
+
+**Follow-ups.** The card ends with the thumbs. A built song's follow-up suggestions are the chat's own row under the
+reply ([Follow-ups](chat-component.md#follow-ups)); when the reply carries none, `songsteps::songFollowUps(plan)`
+(`SongFollowUps.h`, pure) gives a change request, a key or arrangement change and a question. While the latest message
+is a built song the input's hint reads "Ask for a change to this song, or ask why". A message typed or pressed after a
+built song is an ordinary one: on a hosted provider it asks for an edit plan through `project.generate`, and no
+suggestion contains a song word, so it never starts a new song plan
+(`SongFollowUps.AreThreeShortPlainSuggestionsThatNeverReadAsANewSong`).
 
 ## Real instruments
 

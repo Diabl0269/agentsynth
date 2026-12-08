@@ -5,6 +5,7 @@
 // spelling still compiles.
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TimelineOps.h" // InstrumentTrackInsert
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_graphics/juce_graphics.h>
 #include <vector>
@@ -57,6 +58,8 @@ struct InstrumentChainBuild {
     juce::Point<int> chainSourcePosition;
     juce::String voiceMixerUuid, polyMidiUuid, adsrUuid, vcaUuid, filterUuid;
     std::vector<juce::String> insertUuids; // effect inserts, in chain order (timelineOps only)
+    bool planHasFilterInsert = false;      // the plan's Filter is the track's only one: no default Filter stage
+    std::vector<synth::InstrumentTrackInsert> channelInserts; // inserts the channel's own stages take over
 };
 
 /** Message-thread state of one armed-Audio-track take, from the Record-on click to the commit. Every take in

@@ -266,8 +266,9 @@ jobs:
     # is guaranteed to equal the tag that gets published for it — see CMakeLists.txt's comment on
     # SYNTH_MARKETING_VERSION. SYNTH_BUILD_NUMBER becomes CFBundleVersion, the value Sparkle
     # actually compares to decide an update is available (see CMakeLists.txt's comment on
-    # SYNTH_BUILD_NUMBER for why that's still kept as a separate value). run_number is known
-    # before this step runs and increases every run, so it stays correct regardless of what tag
+    # SYNTH_BUILD_NUMBER for why that's still kept as a separate value). run_number (plus the
+    # repo variable BUILD_NUMBER_OFFSET, a fixed base, 0 when unset) is known before this step
+    # runs and increases every run, so it stays correct regardless of what tag
     # the release job mints afterwards. SYNTH_SPARKLE_PUBLIC_KEY / SYNTH_WINSPARKLE_PUBLIC_KEY
     # read from repo VARIABLES (not secrets — both are the public half of their key pair) that
     # don't exist yet; see docs/development/auto-update.md. Both are harmless no-ops on the OSes where they're
@@ -281,7 +282,7 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           -DAGENTSYNTH_AUTOMATION=OFF \
           -DSYNTH_MARKETING_VERSION=${{ needs.version.outputs.version }} \
-          -DSYNTH_BUILD_NUMBER=${{ github.run_number }} \
+          -DSYNTH_BUILD_NUMBER=$(( ${{ github.run_number }} + ${{ vars.BUILD_NUMBER_OFFSET || 0 }} )) \
           -DSYNTH_SPARKLE_PUBLIC_KEY="${{ vars.SPARKLE_PUBLIC_KEY }}" \
           -DSYNTH_WINSPARKLE_PUBLIC_KEY="${{ vars.WINSPARKLE_PUBLIC_KEY }}"
 
@@ -582,7 +583,8 @@ jobs:
 
       # A build that pins a system-prompt version the live service has not deployed yet cannot answer AI requests
       # until the deploy lands, so it must not become a release. Fails here, before any tag or release exists. A
-      # service that cannot be reached or read only warns (the script prints ::warning::); never blocks on the network.
+      # service that cannot be reached, or answers with passing trouble, only warns (the script prints ::warning::); an
+      # answer the script cannot read fails, so the check is never skipped unnoticed.
       - name: Check prompt pins against the live service
         run: bash scripts/check-prompt-pins.sh
 
@@ -936,7 +938,7 @@ jobs:
       # Hand-templated rather than tool-generated (see "Fetch WinSparkle tools" above). WinSparkle
       # documents itself as sharing Sparkle's appcast format/namespace, so this mirrors the shape
       # Sparkle's generate_appcast produces for a single release. sparkle:version is the same
-      # SYNTH_BUILD_NUMBER (github.run_number) baked into the exe's own VERSIONINFO resource via
+      # SYNTH_BUILD_NUMBER (github.run_number + BUILD_NUMBER_OFFSET) baked into the exe's own VERSIONINFO resource via
       # BUILD_VERSION in CMakeLists.txt's juce_add_gui_app call — NOT independently confirmed that
       # WinSparkle reads that resource for its own "current version" comparison rather than some
       # other mechanism; flag this as the first thing to check if update detection doesn't trigger
@@ -947,11 +949,13 @@ jobs:
           REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.release.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
+          BUILD_NUMBER_OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '0' }}
           SIGNATURE_ATTRS: ${{ steps.sign.outputs.signature-attrs }}
         run: |
           $downloadUrl = "https://github.com/$env:REPO/releases/download/$env:RELEASE_TAG/AgentSynthSetup.exe"
           $pubDate = [DateTime]::UtcNow.ToString("ddd, dd MMM yyyy HH:mm:ss +0000")
           $shortVersion = "$env:RELEASE_TAG".TrimStart("v") # same form as the macOS feed (0.447.0)
+          $buildNumber = [int]$env:RUN_NUMBER + [int]$env:BUILD_NUMBER_OFFSET # same as SYNTH_BUILD_NUMBER
           $xml = @"
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -961,7 +965,7 @@ jobs:
                 <title>$env:RELEASE_TAG</title>
                 <pubDate>$pubDate</pubDate>
                 <enclosure url="$downloadUrl"
-                           sparkle:version="$env:RUN_NUMBER"
+                           sparkle:version="$buildNumber"
                            sparkle:shortVersionString="$shortVersion"
                            $env:SIGNATURE_ATTRS
                            type="application/octet-stream" />

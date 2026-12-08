@@ -6,7 +6,7 @@ namespace synth::ui {
 
 namespace {
 
-constexpr int kLinkH = 18;
+constexpr int kLinkH = 20; // the Show sources pill
 constexpr int kGap = 2;
 constexpr float kCreditSize = 11.5f;
 

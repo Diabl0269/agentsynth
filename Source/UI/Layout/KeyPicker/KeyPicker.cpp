@@ -47,11 +47,21 @@ private:
     std::function<void(juce::DynamicObject&)> fill_;
 };
 
-int KeyPicker::preferredHeight(bool followRow, bool previewRow, bool fitRow) {
+// A restricted picker (Major and Minor only) is as tall as its few rows; the full list keeps its fixed, scrolling box.
+int KeyPicker::listHeightForRows() const {
+    if (options_.onlyScales.isEmpty())
+        return kListHeight;
+    int height = 0;
+    for (const auto& row : rows_)
+        height += row->preferredHeight();
+    return juce::jmin(kListHeight, height);
+}
+
+int KeyPicker::preferredHeight(bool followRow, bool previewRow, bool fitRow, int listHeight) {
     const int follow = followRow ? kFollowHeight + kGap : 0;
     const int preview = previewRow ? kPreviewHeight + kGap : 0;
     const int fit = fitRow ? kButtonHeight + kGap : 0;
-    return kPad + follow + preview + fit + kSearchHeight + kGap + kKeyboardHeight + kGap + kListHeight + kGap +
+    return kPad + follow + preview + fit + kSearchHeight + kGap + kKeyboardHeight + kGap + listHeight + kGap +
            kPlayScaleHeight + kGap + kStatusHeight + kGap + kButtonHeight + kPad;
 }
 
@@ -82,8 +92,10 @@ KeyPicker::KeyPicker(Options options, std::function<void(std::optional<MusicalSc
 
     search_->setComponentID("keyPickerSearch");
     search_->setTitle("Search keys");
-    search_->setSearchTooltip("Type a root and a scale, like d dor. Up and Down move, Return picks, Escape closes.");
-    search_->setPlaceholder("Search keys, e.g. d dor");
+    const juce::String example = options_.onlyScales.isEmpty() ? "d dor" : "a min";
+    search_->setSearchTooltip("Type a root and a scale, like " + example +
+                              ". Up and Down move, Return picks, Escape closes.");
+    search_->setPlaceholder("Search keys, e.g. " + example);
     search_->setExplicitFocusOrder(2);
     search_->onTextChange = [this] { applyFilter(); };
     search_->onNavigationKey = [this](const juce::KeyPress& key) { return sendKey(key); };
@@ -116,7 +128,7 @@ KeyPicker::KeyPicker(Options options, std::function<void(std::optional<MusicalSc
     detectButton_->onClick = [this] { clickDetect(); };
     addChildComponent(*detectButton_);
 
-    noKey_ = std::make_unique<KeyPickerButton>("No key", "Turn the song key off");
+    noKey_ = std::make_unique<KeyPickerButton>(options_.noKeyText, options_.noKeyTooltip);
     noKey_->setExplicitFocusOrder(8);
     noKey_->onClick = [this] { clickNoKey(); };
     addChildComponent(*noKey_);
@@ -130,7 +142,8 @@ KeyPicker::KeyPicker(Options options, std::function<void(std::optional<MusicalSc
 
     buildRows();
     applyColours();
-    setSize(kWidth, preferredHeight(options_.showFollowRow, options_.showPreviewSound, options_.showFitProject));
+    setSize(kWidth, preferredHeight(options_.showFollowRow, options_.showPreviewSound, options_.showFitProject,
+                                    listHeightForRows()));
     ready_ = true;
 
     stateProbe_ = std::make_unique<KeyPickerStateProbe>([this](juce::DynamicObject& into) { fillTestModeState(into); });
@@ -272,9 +285,16 @@ void KeyPicker::buildRows() {
         rows_.back()->onHover = [this](KeyPickerRow& r) { hoverRow(r); };
         rowColumn_.addAndMakeVisible(*rows_.back());
     };
+    const auto offered = [this](const char* name) {
+        return options_.onlyScales.isEmpty() || options_.onlyScales.contains(name);
+    };
     for (const auto& group : keyScaleGroups()) {
+        if (std::none_of(group.scales.begin(), group.scales.end(), offered))
+            continue;
         addHeader(group.title);
         for (const char* name : group.scales) {
+            if (!offered(name))
+                continue;
             const int index = scalePresetIndex(name);
             if (index >= 0)
                 addScale(name, presets[(size_t)index].mask);
@@ -513,7 +533,7 @@ void KeyPicker::setHighlight(int index) {
 void KeyPicker::moveHighlight(int delta) {
     const int count = (int)visibleItemRows().size();
     if (count > 0)
-        setHighlight(juce::jlimit(0, count - 1, highlighted_ + (delta < 0 ? -1 : 1)));
+        setHighlight((highlighted_ + (delta < 0 ? -1 : 1) + count) % count); // wraps, like the other search lists
 }
 
 void KeyPicker::highlightKey(const MusicalScale& key) {

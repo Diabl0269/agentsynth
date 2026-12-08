@@ -2,6 +2,7 @@
 
 #include "CardLayoutAddPanel.h"
 #include "CardLayoutControlPanel.h"
+#include "CardLayoutDropChip.h"
 #include "CardLayoutEditBar.h"
 #include "CardLayoutGroupHandle.h"
 #include "CardLayoutHideZone.h"
@@ -9,6 +10,7 @@
 #include "OnCardCells.h"
 #include "OnCardGroupMove.h"
 #include "OnCardLayoutMath.h"
+#include "UI/Graph/CardBody/CardBodyRaise.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -21,12 +23,20 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 class AppUndoManager;
 class GraphEditor;
 class ModuleComponent;
 class ShortcutManager;
+
+namespace synth::cardbody {
+struct LaneGridView;
+struct LaneCellView;
+struct LanePreview;
+} // namespace synth::cardbody
 
 namespace synth::ui {
 
@@ -55,9 +65,15 @@ class CardLayoutOnCardEditor final
     , private juce::AsyncUpdater
     , private juce::Timer {
 public:
-    /** The strip under the card that holds "+ Add control": the overlay reaches this far past the card. */
+    /** The "+ Add control" row: the overlay reaches this far past the card's bottom. */
     static constexpr int kAddStripHeight = 30;
+    /** The overlay reaches this far above the card's top, where the edit bar's tab stands. Card pixels are overlay
+     *  pixels less `cardOffset()`: cells, guides, slots and drags are all card pixels. */
+    static constexpr int kTabRoom = CardLayoutEditTab::kRoom;
+    static juce::Point<int> cardOffset() noexcept { return {0, kTabRoom}; }
     static constexpr int kTimeTempoWidth = 120;
+    /** A nudge written by keys waits this long after the last key, so a held arrow is one write. */
+    static constexpr int kNudgeSettleMs = 250;
 
     /** Opens an editor over node `nodeId`'s card and adds it to the card's parent; null when the card
      *  is not drawn from layout data. `shortcuts` may be null (the default keys apply). */
@@ -92,9 +108,18 @@ public:
     CardLayoutOutline* getOutlineForTest(const juce::String& paramId) const;
     /** The control's cell on the card now (card pixels); empty when it has none. */
     juce::Rectangle<int> getCellRectForTest(const juce::String& paramId) const;
+    std::map<juce::String, std::pair<juce::Rectangle<int>, int>> getChromeRectsForTest() const;
     /** The open control panel, or null once it is closed. */
     CardLayoutControlPanel* getControlPanelForTest() const { return panel_.getComponent(); }
     CardLayoutEditBar& getEditBarForTest() noexcept { return editBar_; }
+    CardLayoutEditTab& getEditTabForTest() noexcept { return editTab_; }
+    /** The entrance as on screen; with setForceAnimateForTest, stepFadeForTest drives it. */
+    void playEntranceForTest() { playEntrance(); }
+    /** Puts the overlay's fade (and the tab's slide) at `elapsedMs`; nothing when none runs. */
+    void stepFadeForTest(double elapsedMs) {
+        if (auto frame = fadeFrame_)
+            frame(elapsedMs);
+    }
     juce::TextButton& getAddButtonForTest() noexcept { return addControl_; }
     CardSegmentedSwitch& getTimeTempoSwitchForTest() noexcept { return timeTempo_; }
     /** The open Add control panel, or null once it is closed. */
@@ -128,9 +153,37 @@ public:
     const CardLayoutHideZone& getHideZoneForTest() const noexcept { return hideZone_; }
     /** The group (plan section) washed as the drop target now, or -1 when none is. */
     int getDropSectionForTest() const noexcept { return dropSection_; }
+    /** Where a drop would land now: the dashed slot the target group has opened (overlay pixels); empty when no drag is
+     *  live or the pointer is below the card (then only the hide area is lit). */
+    juce::Rectangle<int> getDropSlotForTest() const noexcept { return slot_; }
+    /** The dashed landing frame as painted (card pixels). */
+    juce::Rectangle<int> getDropFrameForTest() const noexcept { return fadingSlot_; }
+    /** The chip's words naming the slot ("Stages, line 2"). */
+    const juce::String& getDropSlotNameForTest() const noexcept { return slotName_; }
+    /** How many landing spots are lit now: the slot, or the hide area below the card; 0 outside a drag, never 2. */
+    int getLitSlotCountForTest() const;
+    /** How many groups are painted at full strength / dimmed now (a dim is on once it has faded in). */
+    int getDimmedSectionCountForTest() const;
+    int getUndimmedSectionCountForTest() const;
+    std::vector<juce::Rectangle<int>> getEmptySlotsForTest() const;
+    /** How far the drag's dim and slot have faded in (0..1). */
+    float getDragFadeForTest() const noexcept { return dragFade_; }
+    /** Puts the drag's dim, slot and chip fade at progress `t` (0..1), as a frame would. */
+    void applyDragFadeFrameForTest(float t) { applyDragFadeFrame(t); }
     /** The area of the group holding `paramId`'s control, in this overlay's coordinates. */
     juce::Rectangle<int> getSectionAreaOfForTest(const juce::String& paramId) const;
     bool hasPendingNudgeForTest() const noexcept { return !nudgeKey_.isEmpty(); }
+    // ---- Lane card seams ---------------------------------------------------------------------
+    /** A lane control's keyed free move not yet written (the control's id; empty when none). */
+    const juce::String& getPendingLaneNudgeKeyForTest() const noexcept { return laneNudge_.key; }
+    /** The drag is a free placement (Shift held), and where a lane drop would land now (plan section and slot, -1 for
+     * none). */
+    bool isNudgingForTest() const noexcept { return drag_.moving && drag_.lane.nudging; }
+    /** The chip naming the slot a lane drop would take ("Time lane, slot 2", with ", card widens" when it grows the
+     * card). */
+    const juce::String& getLaneChipForTest() const noexcept { return drag_.lane.chip; }
+    int getLaneDropSectionForTest() const noexcept { return drag_.lane.valid ? drag_.lane.section : -1; }
+    int getLaneDropSlotForTest() const noexcept { return drag_.lane.valid ? drag_.lane.slot : -1; }
     /** Animates as if on screen (the editor is not showing in a test). */
     void setForceAnimateForTest(bool force) noexcept { forceAnimateForTest_ = force; }
     int getShrinkGhostCountForTest() const noexcept { return ghosts_.size(); }
@@ -171,6 +224,17 @@ private:
                            const ShortcutManager* shortcuts);
 
     using CellRects = std::vector<std::pair<int, juce::Rectangle<int>>>;
+    /** What a drag of a lane cell holds besides the grid drag's own state. */
+    struct LaneDrag {
+        bool nudging = false;        ///< Shift was held as it began: the pointer moves the control inside its cell.
+        bool valid = false;          ///< A drop now would put the control in lane `section` at `slot`.
+        bool widens = false;         ///< ...and the card would grow to hold the lanes.
+        int section = -1;            ///< The lane (plan section) under the pointer.
+        int slot = 0;                ///< Its place among that lane's other cells.
+        juce::Point<int> startNudge; ///< The control's free offset at the press.
+        juce::Point<int> nudge;      ///< Its offset now, kept on the card (a free-placing drag).
+        juce::String chip;           ///< The words naming the slot.
+    };
     struct Drag {
         int cell = -1;
         bool pressed = false;
@@ -184,6 +248,11 @@ private:
         std::vector<std::pair<int, juce::Rectangle<int>>> placed; // the target group's other cells at the last preview
         juce::Rectangle<int> droppedRect;                         // where the last preview put the dragged cell
         juce::Rectangle<int> zoneFrom; // where the dragged cell stood in the card when it moved onto the hide zone
+        std::vector<juce::Rectangle<int>>
+            shown; // where every cell is heading (its drawn rect once it has glided there)
+        std::map<juce::String, juce::Rectangle<int>> keyBaseline; // every group title and view at the press
+        std::map<juce::String, juce::Rectangle<int>> keyShown;    // where each of them is heading
+        LaneDrag lane;
     };
 
     // ---- Session and sync (CardLayoutOnCardEditor.cpp) -----------------------------------------
@@ -191,7 +260,8 @@ private:
     void attachTo(ModuleComponent& card);
     void syncToCard();
     void syncAfterOutsideChange();
-    void followCard(); ///< Pans the canvas to keep the card in view (CardLayoutOnCardEditorFollow.cpp).
+    void
+    followCard(bool tabOnly = false); ///< Pans the canvas to keep the card in view (CardLayoutOnCardEditorFollow.cpp).
     // ---- The canvas follows a drag held at its edge (CardLayoutOnCardEditorFollow.cpp) ------
     void followDragAt(juce::Point<int> screenPos, std::function<bool(juce::Point<int>)> reaim);
     juce::Point<int> keptInCanvasView(juce::Point<int> local) const;
@@ -231,6 +301,19 @@ private:
     void cancelDrag();
     void endDrag();
     void setHideZoneShown(bool shown);
+    // ---- The drop target while dragging (CardLayoutOnCardEditorDropTarget.cpp) --------------------
+    void showDropTarget(bool shown);
+    void updateDropSlot();
+    void placeDropChip();
+    juce::Rectangle<int> dropFrameFor(juce::Rectangle<int> slot) const;
+    void applyDropFade();
+    bool sectionTakesDims(int section) const;
+    int sectionCount() const;
+    int litSection() const;
+    juce::String slotNameFor(int section, juce::Rectangle<int> slot) const;
+    void paintDropTarget(juce::Graphics& g) const;
+    void paintEmptySlots(juce::Graphics& g) const;
+    /** The empty slots drawn now (a titled group with nothing in it), overlay pixels. */
     void hideDragged(int cell, juce::Rectangle<int> zoneFrom);
     void commitMove(int cell, juce::Rectangle<int> dropped, juce::Rectangle<int> start, bool announceMove);
     juce::Rectangle<int> homeRectOf(int cell) const;
@@ -263,6 +346,59 @@ private:
         bool easeIn = false;
     };
     void startGlide(std::vector<Move> moves);
+
+    /** The neighbours of a dragged control glide aside as the preview plans them: one Move per cell on the
+     *  drop's own struct and kPushMs, each on its own clock, retargeted from where it is drawn so a fast back and
+     *  forth never jumps. Runs on the same pump and frame hook as startGlide, which absorbs it when it takes over. */
+    struct PreviewGlide {
+        Move move;
+        double startedMs = 0.0; ///< On the preview pump's clock.
+    };
+    void glideNeighbourTo(int cell, juce::Rectangle<int> want);
+    /** Everything under the target group moves down by what the drop grows the target by, so a row that wraps or a
+     *  new line never lands on the group beneath (CardLayoutOnCardEditorDragRoom.cpp). */
+    struct Room {
+        int top = 0;  ///< What stood at or below this y at the press moves down.
+        int grow = 0; ///< By this much; 0 when the drop leaves the target no taller.
+    };
+    Room roomForDrop(int target) const;
+    void glideRoomKeys(const Room& room);
+    void readKeyBaseline();
+    void glidePreviewTo(const juce::String& key, juce::Rectangle<int> from, juce::Rectangle<int> want);
+    juce::Rectangle<int> keyRectOf(const juce::String& key) const;
+    std::vector<std::tuple<juce::String, juce::Component*, int>> chromeOf() const;
+    juce::Component* chromeComponentOf(const juce::String& key) const;
+    void stepPreviewGlides(float elapsedMs);
+    void stopPreviewGlides();
+
+    // ---- Lane cards: slots, free placement and keys (CardLayoutOnCardEditorLaneDrag.cpp, ...LaneNudge.cpp,
+    // ...LaneKeyboard.cpp)
+    cardbody::LaneGridView laneViewNow() const;
+    static const cardbody::LaneCellView* laneCellFor(const cardbody::LaneGridView& view, const juce::String& key);
+    juce::String laneName(int planSection, int lane) const;
+    juce::Rectangle<int> laneAreaOf(int planSection) const;
+    bool beginLaneDrag();
+    void dragLaneTo(juce::Point<int> pointer);
+    void previewLaneCells(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview);
+    std::optional<CardLayout> laneDropLayout() const;
+    void commitLaneDrop(int cell, const CardLayout& layout, const LaneDrag& lane);
+    void dragLaneNudge(juce::Point<int> pointer);
+    void commitLaneNudge(int cell, juce::Rectangle<int> start, juce::Point<int> nudge, bool announceIt);
+    bool handleLaneKey(const juce::String& key, const juce::KeyPress& press);
+    void moveLaneByKey(const juce::String& key, int step, bool crossLanes);
+    void nudgeLaneByKey(const juce::String& key, int dx, int dy);
+    void resetLaneNudgeOf(const juce::String& key);
+    void flushLaneNudge();
+    /** A lane cell's packed place and the area it may be placed in (both card pixels), and the offset it is drawn at.
+     */
+    struct LaneFreeSpot {
+        juce::Rectangle<int> packed;
+        juce::Rectangle<int> area;
+        juce::Point<int> shown;
+    };
+    std::optional<LaneFreeSpot> laneFreeSpotOf(const juce::String& key) const;
+    void raisePlacedOutlines();
+    void applyDragFadeFrame(float t);
 
     // ---- Groups: move (CardLayoutOnCardEditorGroupMove.cpp) and rename (...GroupRename.cpp) ---------
     /** One group of a run as it stood at the press: its strip and what is drawn in it (card pixels). */
@@ -297,6 +433,27 @@ private:
     void cancelRename();
     juce::Rectangle<int> groupBlockOf(int planSection) const;
     void moveKeyTo(const juce::String& key, juce::Rectangle<int> rect);
+    // ---- A lane card's own parts and its edge (CardLayoutOnCardEditorLaneDrag.cpp) --------------
+    bool isLaneCard() const;
+    static bool isLaneKey(const juce::String& key);
+    juce::Component* laneComponentOf(const juce::String& key) const;
+    juce::Rectangle<int> laneKeyRect(const juce::String& key) const;
+    void moveLaneKeyTo(const juce::String& key, juce::Rectangle<int> rect);
+    /** Every lane title, divider and rule, view, loose widget and the card's own bounds, as drawn now. */
+    void readLaneShapes(std::map<juce::String, juce::Rectangle<int>>& into) const;
+    /** The card drawn at `bounds` with its layout held (its content is placed by the glide keys). */
+    void drawCardAt(juce::Rectangle<int> bounds);
+    /** Ends the hold: the card is back at its laid-out bounds and lays itself out. */
+    void settleCard();
+    /** settleCard, once the card is drawn at its laid-out bounds again. */
+    void settleCardIfHome();
+    /** The width the card is laid out at, whatever it is drawn at now. */
+    int laidOutContentWidth() const;
+    /** A glide key sent towards `want` during a drag, from where it is drawn. */
+    void glideKeyTo(const juce::String& key, juce::Rectangle<int> want);
+    void previewLaneChrome(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview);
+    juce::Rectangle<int> laneContentRect(juce::Rectangle<int> stood, int widthChange, int heightChange,
+                                         int gridBottom) const;
     bool hasMoveTarget(const juce::String& key) const;
 
     // ---- The per-control panel (CardLayoutOnCardEditorPanel.cpp) ---------------------------------
@@ -357,7 +514,14 @@ private:
     int editableSectionAt(int y) const;
     juce::Point<int> addedCellSize(int planSection, const juce::String& paramId) const;
     std::vector<juce::Rectangle<int>> occupiedIn(int planSection) const;
-    juce::Rectangle<int> cardArea() const { return getLocalBounds().withTrimmedBottom(kAddStripHeight); }
+    juce::Rectangle<int> cardArea() const { return {0, 0, getWidth(), getHeight() - kTabRoom - kAddStripHeight}; }
+    static juce::Rectangle<int> toOverlay(juce::Rectangle<int> card) { return card + cardOffset(); }
+    juce::Point<int> cardPointOf(const juce::MouseEvent& e) {
+        return e.getEventRelativeTo(this).getPosition() - cardOffset();
+    }
+    void placeOver(juce::Rectangle<int> card);
+    void updateMinimapRoom(bool wanted);
+    void playEntrance();
 
     // ---- Preset and Apply to (CardLayoutOnCardEditorScope.cpp) -----------------------------------
     juce::PopupMenu buildApplyToMenu() const;
@@ -417,6 +581,7 @@ private:
     bool applyToAll_ = false; ///< Every write goes to the type's default, not this module.
 
     CardLayoutEditBar editBar_;
+    CardLayoutEditTab editTab_{editBar_};
     CardLayoutHideZone hideZone_; ///< Fades in under the card while a control is dragged.
     ReorderFramePump hideZonePump_{*this};
     juce::OwnedArray<CardLayoutOutline> outlines_;
@@ -449,16 +614,40 @@ private:
 
     Drag drag_;
     std::vector<oncard::Guide> guides_;
+    float dragFade_ = 0.0f;     ///< How far the drag's dim and slot have faded in.
+    juce::Rectangle<int> slot_; ///< The slot a drop would fill, lit while a control is dragged inside the card.
+    juce::String slotName_;     ///< The chip naming the slot.
+    CardLayoutDropChip dropChip_;
+    juce::Rectangle<int> fadingSlot_; ///< The dashed frame as painted; it stays while it fades out.
+    juce::String coverKey_;           ///< The dragged control whose own outline the frame stands in for.
+    ReorderFramePump dragFadePump_{*this};
     int dropSection_ = -1; ///< A group other than the dragged control's own that a drop would move it into.
     ReorderCancelKey escapeKey_;
     juce::String nudgeKey_; ///< The control with a nudge not yet written; empty when none.
+    /** A lane control's free move made by keys and not yet written: the control, its cell's rect and offset when the
+     * first key came, the offset now, and how many keys this batch has taken. */
+    struct LaneNudgePending {
+        juce::String key;
+        juce::Rectangle<int> startRect;
+        juce::Point<int> startNudge;
+        juce::Point<int> nudge;
+        int presses = 0;
+    };
+    LaneNudgePending laneNudge_;
+    cardbody::RaisedParts liftedParts_; // the control being placed freely, above its neighbours until written or not
+    float dragFadeFrom_ = 0.0f;
+    float dragFadeTo_ = 0.0f;
     juce::Rectangle<int> nudgeStart_;
     juce::String lastAnnouncement_;
 
     ReorderFramePump fadePump_{*this};
+    std::function<void(double)> fadeFrame_;                ///< The fade in flight at `elapsedMs`; empty when none.
+    juce::Component::SafePointer<juce::Component> canvas_; ///< The card's parent, whose transform the overlay takes.
     ReorderFramePump glidePump_{*this};
-    std::function<void()> finishGlide_;     ///< Lands the glide in flight at once; empty when none.
-    std::function<void(float)> glideFrame_; ///< The glide in flight at `elapsedMs`; empty when none.
+    std::function<void()> finishGlide_;       ///< Lands the glide in flight at once; empty when none.
+    std::vector<PreviewGlide> previewGlides_; ///< The drag preview's neighbours in flight (see glideNeighbourTo).
+    double previewNow_ = 0.0;                 ///< How far their pump has run (ms).
+    std::function<void(float)> glideFrame_;   ///< The glide in flight at `elapsedMs`; empty when none.
     ReorderFramePump followPump_{*this};
     std::function<void(float)> followFrame_; ///< The view's pan after the card at `elapsedMs`; empty when none runs.
     ReorderFramePump addFadePump_{*this};
@@ -480,6 +669,9 @@ private:
     std::map<juce::String, juce::Point<int>> hiddenFrom_;
     std::vector<juce::Component::SafePointer<juce::Component>> pendingHideParts_; ///< Its widget and caption.
     bool forceAnimateForTest_ = false;
+    juce::Rectangle<int> cardRest_; ///< The card's laid-out bounds while it is drawn at others (drawCardAt).
+    bool cardHeld_ = false;
+    bool sizingCard_ = false; ///< Our own setBounds on the card is running.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardLayoutOnCardEditor)
 };

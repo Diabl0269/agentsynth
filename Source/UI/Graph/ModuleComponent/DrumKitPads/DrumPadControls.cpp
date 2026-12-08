@@ -32,7 +32,31 @@ bool DrumPadControls::PadKnob::keyPressed(const juce::KeyPress& key) {
         onEscape();
         return true;
     }
+    if (valueForKey(key).has_value())
+        takeHold();
     return CardKnobSlider::keyPressed(key);
+}
+
+// juce::Slider reads where a drag starts from before it reports the drag, so the knob has to be on the real value
+// before the base class sees the press; onDragStart is too late.
+void DrumPadControls::PadKnob::mouseDown(const juce::MouseEvent& e) {
+    takeHold();
+    CardKnobSlider::mouseDown(e);
+}
+
+void DrumPadControls::PadKnob::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    takeHold();
+    CardKnobSlider::mouseWheelMove(e, wheel);
+}
+
+// The glide is dropped first (onUserValue), then the knob is drawn on the parameter without writing to it.
+void DrumPadControls::PadKnob::takeHold() {
+    if (param_ == nullptr)
+        return;
+    if (onUserValue)
+        onUserValue();
+    showProportion(valueToProportionOfLength(param_->convertFrom0to1(param_->getValue())));
+    setAlpha(1.0f);
 }
 
 bool DrumPadControls::ShownSwitch::keyPressed(const juce::KeyPress& key) {
@@ -96,7 +120,7 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
     addAndMakeVisible(tuneKeyLabel_);
     tuneKey_ = std::make_unique<FollowKeyField>();
     tuneKey_->setComponentID("drumPadTuneScale");
-    tuneKey_->setWhat("Tune scale", "Tune snaps to this key's notes, 0 being its root, so a tuned drum stays in key.");
+    tuneKey_->setWhat("Tune scale", "Tune snaps to this key's notes.");
     tuneKey_->setNoKeyText("No scale");
     tuneKey_->onPickOwn = [this](std::optional<synth::MusicalScale> key) {
         if (onTuneKeyPick)
@@ -207,7 +231,9 @@ void DrumPadControls::bind(int index) {
     bindingKnobs_ = false;
     if (glideBinding_)
         startRingFade(old);
+    rebinding_ = true;
     refresh();
+    rebinding_ = false;
 }
 
 void DrumPadControls::refreshShownSwitch() {
@@ -217,9 +243,10 @@ void DrumPadControls::refreshShownSwitch() {
     // A pad Show all brought back is visible but not chosen: unticked until the person ticks it.
     shown_.setToggleState(kit_.padKept(bound_), juce::dontSendNotification);
     shown_.setTitle("Show on card: " + pad.name);
-    shown_.setTooltip("Show " + pad.name +
-                      " on the card, in the clip editor and in the drum machine even when Show all is off. Off hides "
-                      "it; it still plays (H on the pads)");
+    shown_.setTooltip("Show " + pad.name + " on the card and in the editors even when Show all is off (H)");
+    shown_.setDescription("Show " + pad.name +
+                          " on the card, in the clip editor and in the drum machine even when Show all is off. Off "
+                          "hides it; it still plays (H on the pads)");
 }
 
 void DrumPadControls::refresh() {
@@ -266,10 +293,10 @@ void DrumPadControls::refreshNote(const synth::drums::Pad& pad) {
     note_.setValue(pad.note);
     note_.setValueText(synth::drums::noteName(pad.note) + " (" + juce::String(pad.note) + ")");
     note_.setTitle("Plays on key for " + pad.name);
-    note_.setTooltip(pad.name + " plays when this note arrives: a key, a clip or a controller sending " +
-                     synth::drums::noteName(pad.note) +
-                     ". It sets which key triggers the pad, not the drum's pitch (Tune does). Type a note such as C1 "
-                     "or a number; Cmd-click resets.");
+    note_.setTooltip(pad.name + " plays when this note arrives (" + synth::drums::noteName(pad.note) +
+                     "), not the drum's pitch (Tune does)");
+    note_.setDescription("A key, a clip or a controller sending this note triggers the pad. Type a note such as C1 or "
+                         "a number; Cmd-click resets");
     noteCaption_.setTooltip({});
 }
 
@@ -285,10 +312,14 @@ void DrumPadControls::refreshTuneKey() {
     tuneKey_->setState(table.tuneFollowsSong, songKey ? songKey() : std::nullopt, table.tuneKey);
 }
 
-// The Sound row names what the pad plays; an instrument pad adds Open and its pitch.
+// The Sound row names what the pad plays; an instrument pad adds Open and its pitch. A change to the bound pad's own
+// sound cross-fades the text on the pad marks' timing; picking another pad changes it at once.
 void DrumPadControls::refreshSoundRow(const synth::drums::Pad& pad) {
     auto [name, detail] = describeSound ? describeSound(bound_) : std::make_pair(pad.name, juce::String());
-    sound_.setInstrument(name, detail);
+    if (rebinding_)
+        sound_.setInstrument(name, detail);
+    else
+        sound_.setInstrumentFaded(name, detail);
     sound_.setTitle("Sound for " + pad.name + ", " + name + (detail.isNotEmpty() ? ", " + detail : juce::String()));
     sound_.setTooltip("Choose what " + pad.name + " plays: a file, a built-in drum or an instrument (Enter)");
     open_.setTexts("Open " + name + " on the canvas", "Show the instrument " + pad.name + " plays on the canvas");

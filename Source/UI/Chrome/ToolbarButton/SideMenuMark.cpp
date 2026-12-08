@@ -1,6 +1,5 @@
 #include "SideMenuMark.h"
 
-#include "UI/Timeline/TrackColour.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -9,48 +8,26 @@ namespace synth::ui {
 
 namespace {
 constexpr float kNotchDisabledAlpha = 0.4f;
-constexpr float kMinNotchContrast = 3.5f; // above the 3:1 the notch must reach, for the fill's own variation
 constexpr int kHoldDragPx = 4;
 // The rounded corner cuts the triangle's tip by radius * (sqrt 2 - 1) along the diagonal; the leg grows by twice that
 // (2 - sqrt 2) a radius, past a 3.5 px base, so the visible notch keeps its depth on a round chip.
 constexpr float kLegPerRadius = 0.586f;
 constexpr float kLegBase = 3.5f;
-
-float worstContrast(juce::Colour ink, std::initializer_list<juce::Colour> fills) {
-    float worst = 21.0f;
-    for (const auto fill : fills)
-        worst = std::min(worst, colourContrast(ink, fill));
-    return worst;
-}
 } // namespace
 
-// The theme inks are tried first so the notch looks like part of the theme; the lit accent chip can swallow the
-// primary text, so the best of the four wins, and a fill none of them reads on gets plain black or white.
-juce::Colour sideMenuNotchInk(const synth::theme::Colors& colours, std::initializer_list<juce::Colour> fills) {
-    const juce::Colour candidates[] = {colours.iconInk, colours.iconPaper, colours.textPrimary, colours.bg0};
-    auto best = candidates[0];
-    for (const auto& candidate : candidates)
-        if (worstContrast(candidate, fills) > worstContrast(best, fills))
-            best = candidate;
-    if (worstContrast(best, fills) >= kMinNotchContrast)
-        return best;
-    for (const auto fallback : {juce::Colours::black, juce::Colours::white})
-        if (worstContrast(fallback, fills) > worstContrast(best, fills))
-            best = fallback;
-    return best;
-}
+juce::Colour sideMenuNotchInk(const synth::theme::Theme& theme) noexcept { return theme.colors.menuNotch; }
 
 float sideMenuNotchLegFor(float chipRadius) noexcept {
     return std::max(kSideMenuNotchLeg, kLegPerRadius * chipRadius + kLegBase);
 }
 
-// The notch is part of the chip: clipped to the chip's rounded border (squashed with it while pressed) and sitting in
+// The notch is part of the chip: clipped to the chip inside its border (squashed with it while pressed) and sitting in
 // its lower-right corner, outside the glyph's box.
 void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float chipRadius, juce::Point<float> squash,
-                        juce::Colour ink, bool enabled) {
+                        juce::Colour ink, bool enabled, float borderInset) {
     const auto squashTransform = juce::AffineTransform::scale(squash.x, squash.y, chip.getCentreX(), chip.getCentreY());
     juce::Path chipPath;
-    chipPath.addRoundedRectangle(chip, chipRadius);
+    chipPath.addRoundedRectangle(chip.reduced(borderInset), juce::jmax(0.0f, chipRadius - borderInset));
     chipPath.applyTransform(squashTransform);
     juce::Path notch;
     const float leg = sideMenuNotchLegFor(chipRadius);
@@ -65,8 +42,9 @@ void paintSideMenuNotch(juce::Graphics& g, juce::Rectangle<float> chip, float ch
 }
 
 bool isInSideMenuCorner(juce::Point<int> point, juce::Rectangle<int> chipBounds) noexcept {
-    return juce::Rectangle<int>(chipBounds.getRight() - kSideMenuCornerSize,
-                                chipBounds.getBottom() - kSideMenuCornerSize, kSideMenuCornerSize, kSideMenuCornerSize)
+    // On a very small chip the corner stops short of the centre, so a press on the glyph is never a menu press.
+    const int size = std::min(kSideMenuCornerSize, std::min(chipBounds.getWidth(), chipBounds.getHeight()) / 2 - 1);
+    return juce::Rectangle<int>(chipBounds.getRight() - size, chipBounds.getBottom() - size, size, size)
         .contains(point);
 }
 

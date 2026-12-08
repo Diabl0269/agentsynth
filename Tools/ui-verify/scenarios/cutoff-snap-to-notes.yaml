@@ -11,7 +11,7 @@ save_project: cutoff-snap-to-notes
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {settleMs: 600}
-  - click: {id: window, x: 1019, y: 411}                       # the Filter Type combo
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -27,7 +27,8 @@ steps:
   - click: {id: "card:Filter > Cutoff", button: right}
   - wait: {settleMs: 500}
   - screenshot: {id: menu, name: knob-menu}
-  # Arrow keys reach the popup: Automate, MIDI Learn, Snap to notes (opens its Free / Notes / By key submenu).
+  # Arrow keys reach the popup: Modulate, Automate, MIDI Learn, Snap to notes (opens its Free / Notes / By key submenu).
+  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}

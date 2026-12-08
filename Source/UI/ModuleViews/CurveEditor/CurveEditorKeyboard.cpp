@@ -54,7 +54,9 @@ bool CurveEditorComponent::moveSelectionBy(double dx, float dy, bool bypassSnap,
         return false;
     const auto selectedBefore = selection_.selected();
     const auto positionsBefore = selectionPositions();
+    auto handlesBefore = drawnBendHandles(currentGeometry());
     const auto easeToResult = [&] {
+        glideHandlesIfTheyChange(std::move(handlesBefore));
         const auto positionsAfter = selectionPositions();
         if (easeMs <= 0.0 || positionsAfter.size() != positionsBefore.size())
             return;
@@ -150,6 +152,10 @@ bool CurveEditorComponent::keyPressed(const juce::KeyPress& key) {
         draw_.cancel(); // Escape drops a stroke in flight and writes nothing
         return true;
     }
+    // `[` and `]` step the pen's cycle count (a drag in flight or the next stroke), like Option+up/down.
+    // A KeyPress compares its modifiers too, so only the bare bracket keys step (Cmd+[ and Ctrl+[ stay with the app).
+    if (draw_.getPen().has_value() && (key == juce::KeyPress('[') || key == juce::KeyPress(']')))
+        return draw_.stepCount(key == juce::KeyPress(']') ? 1 : -1);
     if (draw_.getPen().has_value() && key == juce::KeyPress::returnKey && onPenApply)
         return onPenApply();
     const auto action = pointKeyAction(key);

@@ -8,6 +8,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include <algorithm>
@@ -53,6 +54,8 @@ TEST_F(ModuleComponentTest, CurveViewIsShownByDefaultWithSeveralShapes) {
     EXPECT_TRUE(rig.curve().isVisible());
     EXPECT_TRUE(rig.custom().getCurveToggle().getToggleState());
     EXPECT_EQ(rig.custom().getCurveToggle().getButtonText(), "Show Curve");
+    // The card's own tip replaces the curve editor's, so it names the fine move itself.
+    EXPECT_TRUE(rig.curve().getTooltip().contains(synth::ui::fineChordLabel())) << rig.curve().getTooltip();
 }
 
 // Regression test for FRO1334: the Custom card had no way to see the shape under the morph cursor.
@@ -93,7 +96,7 @@ TEST_F(ModuleComponentTest, DraggingAPointInTheCurveViewIsOneUndoStepAndTheSound
     ASSERT_EQ(rig.custom().curveViewShape(), 1);
     auto& curve = rig.curve();
     ASSERT_GT(curve.getWidth(), 0);
-    const CurveEditorGeometry geometry(curve.getModel(), curve.getLocalBounds().toFloat(), [] {
+    const CurveEditorGeometry geometry(curve.getModel(), curve.plotBounds(), [] {
         CurveGeometryConfig config;
         config.explicitVisibleRange = 1.0;
         config.zeroSegmentPx = 0.0f;
@@ -735,7 +738,7 @@ TEST_F(ModuleComponentTest, DraggingInTheCurveViewWritesTheSelectedDotAndLeavesT
     rig.moveCursor(defaults.shapes[0].position[0], defaults.shapes[0].position[1]);
     clickDot(rig, 2);
     auto& curve = rig.curve();
-    const CurveEditorGeometry geometry(curve.getModel(), curve.getLocalBounds().toFloat(), [] {
+    const CurveEditorGeometry geometry(curve.getModel(), curve.plotBounds(), [] {
         CurveGeometryConfig config;
         config.explicitVisibleRange = 1.0;
         config.zeroSegmentPx = 0.0f;

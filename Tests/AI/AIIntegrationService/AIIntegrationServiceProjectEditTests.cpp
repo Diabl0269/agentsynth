@@ -248,23 +248,24 @@ TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeIdThatIsALiveUidIsLeftOut) {
     EXPECT_TRUE(result.notes.joinIntoString("\n").contains("left out")) << result.notes.joinIntoString("\n");
 }
 
-TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeOnASamplerTrackIsRejectedWithItsId) {
+// the plan drops a self-enveloped instrument's envelope with a note instead of refusing the whole plan.
+TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeOnASamplerTrackIsLeftOutWithANote) {
     const auto result = service->previewProjectEdit(parse(R"({"timelineOps": [
         {"op": "addInstrumentTrack", "name": "Keys", "instrument": "Sampler", "envelope": {"id": 9}}]})"));
-    EXPECT_FALSE(result.ok);
-    EXPECT_TRUE(result.message.startsWith("timelineOps[0] (addInstrumentTrack): Sampler tracks have no envelope"))
-        << result.message;
+    ASSERT_TRUE(result.ok) << result.message;
+    EXPECT_TRUE(result.notes.joinIntoString("\n").contains("an envelope on a Sampler track was left out"))
+        << result.notes.joinIntoString("\n");
 }
 
-// An older server still writes an LFO's speed as "rate". The app has no such parameter (it is "rateHz"),
-// so the plan's preview is rejected with a message naming the real ids, never silently applied with the default.
-TEST_F(AIIntegrationServiceProjectEditTest, PlanWithAnLfoRateParamIsRejectedNamingTheRealIds) {
+// An older server still writes an LFO's speed as "rate". The app has no such parameter (it is "rateHz"): the
+// parameter is left out with a note saying so, never silently applied, and the rest of the plan still applies.
+TEST_F(AIIntegrationServiceProjectEditTest, PlanWithAnLfoRateParamLeavesItOutAndSaysSo) {
     const auto result = service->previewProjectEdit(
         parse(R"({"mode": "merge", "nodes": [{"id": 7100, "type": "LFO", "params": {"rate": 2}}],
                   "connections": []})"));
-    EXPECT_FALSE(result.ok);
-    EXPECT_TRUE(result.message.contains("Unknown parameter")) << result.message;
-    EXPECT_TRUE(result.message.contains("rateHz")) << result.message;
+    ASSERT_TRUE(result.ok) << result.message;
+    const juce::String notes = result.notes.joinIntoString("\n");
+    EXPECT_TRUE(notes.contains("\"rate\"") && notes.contains("left out")) << notes;
 }
 
 TEST_F(AIIntegrationServiceProjectEditTest, ReservedIdThatIsALiveUidIsLeftOut) {
@@ -498,13 +499,12 @@ TEST_F(AIIntegrationServiceProjectEditTest, HostedRequestIsProjectGenerateWithTh
         EXPECT_EQ(juce::JSON::toString(body[key]), juce::JSON::toString(arrange[key])) << key;
     EXPECT_EQ(juce::JSON::toString(service->buildProjectRequestBody("a wobbly bass")), juce::JSON::toString(body));
     EXPECT_EQ((int)arrange["promptVersion"], 2) << "the timeline.generate prompt that teaches the drum-hit note fields";
-    EXPECT_EQ((int)body["promptVersion"], 12)
-        << "the server prompt with one player per part and a MIDI sequencer cable";
+    EXPECT_EQ((int)body["promptVersion"], 13) << "the server prompt that asks for follow-up suggestions";
 
     service->setProjectPromptVersion(3); // the eval harness measuring a newer server prompt
     EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 3);
     service->setProjectPromptVersion(0);
-    EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 12) << "0 restores the default";
+    EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 13) << "0 restores the default";
 }
 
 TEST_F(AIIntegrationServiceProjectEditTest, LocalRequestComposesTheSameSectionsAndOffersTheWidenedSchema) {
@@ -813,6 +813,58 @@ TEST_F(AIIntegrationServiceProjectEditTest, ProjectEditSchemaOffersTheSongLayout
     EXPECT_FALSE(schema.getProperty("required", {}).getArray()->contains("song"));
     const juce::String json = juce::JSON::toString(schema, true);
     EXPECT_FALSE(json.contains("{}")) << "an empty subschema mangles Ollama's grammar";
+}
+
+namespace {
+juce::Array<juce::var> opNames(const juce::var& schema) {
+    return *schema.getProperty("properties", {})
+                .getProperty("timelineOps", {})
+                .getProperty("items", {})
+                .getProperty("properties", {})
+                .getProperty("op", {})
+                .getProperty("enum", {})
+                .getArray();
+}
+} // namespace
+
+// A small local model offered placeClips wrote whole tracks as one or two bars of JSON note objects: slow and mostly
+// invalid. The song grammar leaves the compact pattern strings as the only way to write notes.
+TEST_F(AIIntegrationServiceProjectEditTest, LocalSongSchemaRequiresTheSongLayoutAndHasNoNoteObjectClipOps) {
+    const juce::var song = AIStateMapper::getLocalSongSchema();
+    const auto* required = song.getProperty("required", {}).getArray();
+    ASSERT_NE(required, nullptr);
+    EXPECT_TRUE(required->contains("song"));
+    EXPECT_TRUE(required->contains("timelineOps"));
+    EXPECT_TRUE(required->contains("nodes"));
+    const auto ops = opNames(song);
+    for (const char* gone : {"placeClips", "placeMidiClip", "makeSection", "placeSection"})
+        EXPECT_FALSE(ops.contains(gone)) << gone;
+    for (const char* kept : {"addInstrumentTrack", "writeLane", "addTrack"})
+        EXPECT_TRUE(ops.contains(kept)) << kept;
+    EXPECT_FALSE(song.getProperty("properties", {})
+                     .getProperty("timelineOps", {})
+                     .getProperty("items", {})
+                     .getProperty("properties", {})
+                     .hasProperty("clips"));
+    EXPECT_FALSE(juce::JSON::toString(song, true).contains("{}")) << "an empty subschema mangles Ollama's grammar";
+    EXPECT_TRUE(opNames(AIStateMapper::getProjectEditSchema()).contains("placeClips")) << "the edit schema keeps it";
+}
+
+TEST_F(AIIntegrationServiceProjectEditTest, ALocalSongRequestOffersTheSongSchemaAndOtherRequestsTheEditSchema) {
+    auto providerPtr = std::make_unique<PlanCapturingProvider>();
+    providerPtr->hosted = false;
+    auto* provider = providerPtr.get();
+    service->setProvider(std::move(providerPtr));
+
+    service->setLocalSongRequest(true);
+    service->sendProjectMessage("make a house track", {});
+    EXPECT_TRUE(provider->lastSchema.getProperty("required", {}).getArray()->contains("song"));
+    EXPECT_FALSE(opNames(provider->lastSchema).contains("placeClips"));
+
+    service->setLocalSongRequest(false);
+    service->sendProjectMessage("a wobbly bass", {});
+    EXPECT_FALSE(provider->lastSchema.getProperty("required", {}).getArray()->contains("song"));
+    EXPECT_TRUE(opNames(provider->lastSchema).contains("placeClips"));
 }
 
 namespace {

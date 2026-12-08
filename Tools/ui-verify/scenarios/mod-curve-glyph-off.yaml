@@ -1,0 +1,33 @@
+# With Animations Off a modulation curve's glyphs land on a new curve at once (docs/layout/glyph-morph.md).
+#
+# What a user does (Mod Matrix open, "Show curves on cables" on, the curve's Enlarge window open):
+#   - With motion on, clicks Exp: the Mod Matrix row's curve chip is morphing right after the click (the control: the
+#     check below can see a morph).
+#   - Switches Animations to Off and clicks S-curve: right after the click the chip is not morphing and its glyph's
+#     middle sample is S-curve's landed 0.5 (glyphMid is read as last painted, so it waits for the next paint).
+# No `motion: true`, so no undo/redo pop-watch runs between a click and its expect; mod-curve-glyph-morph.yaml films the
+# morphs themselves.
+# Proof mark: 4 off-lands.
+record: true
+settings:
+  showCurvesOnCables: true
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: toggleModMatrix}
+  - wait: {}
+  - click: {id: modCurve}
+  - wait: {}
+  - click: {id: "Enlarge curve editor"}
+  - wait: {}
+  - expect: {id: modCurveWindow, showing: true, within_ms: 2000}
+  - look: {motion: full}
+  - click: {id: "modCurveWindow > Exp curve", approach: false}
+  - expect: {id: "modCurve > curveChipState", morphing: true, within_ms: 0}
+  - expect: {id: "modCurve > curveChipState", morphing: false, within_ms: 3000}
+  - look: {motion: "off"}
+  - click: {id: "modCurveWindow > S-curve curve", approach: false}
+  - expect: {id: "modCurve > curveChipState", morphing: false, within_ms: 0}
+  - expect: {id: "modCurve > curveChipState", glyphMid: "0.500", within_ms: 300}
+  - mark: {check: 4, name: off-lands}
+  - look: {motion: full}

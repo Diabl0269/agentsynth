@@ -13,6 +13,7 @@
 #include "Auth/InMemoryTokenStore.h"
 #include "Branding.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponent.h"
+#include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
 #include "UI/Assistant/AccountRow.h"
 #include <cmath>

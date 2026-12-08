@@ -1,6 +1,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Layout/HoverTipBlock.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -109,9 +110,7 @@ std::optional<juce::Point<int>> syntheticPointer() { return syntheticPointerPosi
 } // namespace
 
 juce::Point<float> AppTooltipWindow::pointerIn(const juce::Component& c) {
-    if (const auto pointer = syntheticPointer())
-        return c.getLocalPoint(nullptr, *pointer).toFloat();
-    return c.getMouseXYRelative().toFloat();
+    return synth::ui::pointerIn(c).toFloat(); // the free function (PointerState.h), not this member
 }
 
 // juce puts the tip where it read the OS cursor, just before this call: with a synthetic pointer set, put it at that
@@ -180,6 +179,13 @@ void AppTooltipWindow::blockHoverTips(bool block) noexcept {
 }
 
 bool AppTooltipWindow::hoverTipsBlocked() noexcept { return hoverTipBlocks() > 0; }
+
+void HoverTipBlock::set(bool block) noexcept {
+    if (block == held_)
+        return;
+    held_ = block;
+    AppTooltipWindow::blockHoverTips(block);
+}
 
 juce::String AppTooltipWindow::withoutDrawnName(const juce::Component& c, const juce::String& tip) {
     const auto name = c.getProperties()[kNameDrawnBeside].toString();

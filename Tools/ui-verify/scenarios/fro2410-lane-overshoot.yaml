@@ -1,0 +1,329 @@
+# Dragging a lane line segment past the lane edge and turning back: the line eased evenly into the Hold / Jump, and
+# on the way back it moved again within ~5 px of the turn instead of walking the whole overshoot back with nothing moving
+# and then lurching (FRO2410).
+#
+# What a user does (fixture lane-top-falling.agsproj, the lane made taller, as in fro2292): presses the middle of the
+# falling line, drags down pixel by pixel to 40 px past the lane's bottom edge (the lane is 157 px tall) (a Jump at the end row), turns back and
+# pulls up 20 px slowly: by about 6 px back the line is a curve again. Releases, undoes, then the same upward: 40 px past
+# the top (the Hold at the start row), back down 20 px.
+# Proof marks: 1 down-start, 2 down-at-step, 3 down-back-1, 4 down-back-3, 5 down-back-6, 6 down-back-20,
+# 7 up-start, 8 up-at-step, 9 up-back-1, 10 up-back-3, 11 up-back-6, 12 up-back-20.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: fro2410-lane-overshoot
+steps:
+  - openProject: {path: "${FIXTURES}/lane-top-falling.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - mouseDown: {id: dockResizeHandle, y: 2}
+  - mouseMoveHeld: {id: dockResizeHandle, y: -330}
+  - mouseUp: {id: dockResizeHandle, y: 2, instant: "the dock edge settles as the panel stops growing"}
+  - wait: {}
+  - mouseDown: {id: laneHeightHandle, y: 2}
+  - mouseMoveHeld: {id: laneHeightHandle, y: 182}
+  - mouseUp: {id: laneHeightHandle, y: 2}
+  - wait: {}
+  - click: {id: timelineToolSelect, instant: "the lane height handle's hover line clears as the pointer leaves it"}
+  - expect: {id: automationLaneState, points: 2, firstBend: straight, firstSegmentRows: "8 123"}
+  - mouseDown: {id: automationLaneEditor, x: 288, y: 66}
+  - mark: {check: 1, name: down-start}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 67, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 68, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 69, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 70, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 71, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 72, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 73, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 74, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 75, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 76, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 77, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 78, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 79, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 80, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 81, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 82, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 83, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 84, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 85, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 86, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 87, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 88, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 89, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 90, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 91, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 92, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 93, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 94, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 95, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 96, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 97, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 98, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 99, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 100, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 101, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 102, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 103, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 104, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 105, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 106, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 107, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 108, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 109, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 110, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 111, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 112, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 113, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 114, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 115, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 116, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 117, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 118, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 119, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 120, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 121, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 122, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 123, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 124, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 125, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 126, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 127, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 128, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 129, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 130, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 131, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 132, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 133, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 134, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 135, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 136, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 137, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 138, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 139, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 140, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 141, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 142, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 143, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 144, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 145, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 146, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 147, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 148, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 149, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 150, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 151, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 152, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 153, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 154, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 155, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 156, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 157, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 158, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 159, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 160, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 161, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 162, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 163, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 164, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 165, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 166, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 167, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 168, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 169, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 170, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 171, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 172, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 173, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 174, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 175, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 176, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 177, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 178, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 179, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 180, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 181, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 182, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 183, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 184, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 185, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 186, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 187, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 188, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 189, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 190, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 191, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 192, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 193, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 194, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 195, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 196, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 197, captured: true}
+  - expect: {id: automationLaneState, dragging: true, bendShape: jump}
+  - mark: {check: 2, name: down-at-step}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 196, captured: true}
+  - mark: {check: 3, name: down-back-1}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 195, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 194, captured: true}
+  - mark: {check: 4, name: down-back-3}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 193, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 192, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 191, captured: true}
+  - mark: {check: 5, name: down-back-6}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 190, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 189, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 188, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 187, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 186, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 185, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 184, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 183, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 182, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 181, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 180, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 179, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 178, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 177, captured: true}
+  - mark: {check: 6, name: down-back-20}
+  - mouseUp: {id: automationLaneEditor, x: 288, y: 177, instant: "the drag stroke settles to the committed stroke"}
+  - wait: {}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: automationLaneState, firstBend: straight, jumpSegments: 0, holdSegments: 0}
+  - mouseDown: {id: automationLaneEditor, x: 288, y: 66}
+  - mark: {check: 7, name: up-start}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 65, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 64, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 63, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 62, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 61, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 60, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 59, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 58, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 57, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 56, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 55, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 54, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 53, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 52, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 51, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 50, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 49, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 48, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 47, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 46, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 45, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 44, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 43, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 42, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 41, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 40, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 39, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 38, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 37, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 36, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 35, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 34, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 33, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 32, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 31, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 30, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 29, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 28, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 27, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 26, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 25, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 24, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 23, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 22, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 21, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 20, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 19, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 18, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 17, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 16, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 15, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 14, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 13, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 12, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 11, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 10, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 9, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 8, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 7, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 6, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 5, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 4, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 3, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 2, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 1, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: 0, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -1, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -2, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -3, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -4, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -5, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -6, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -7, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -8, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -9, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -10, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -11, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -12, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -13, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -14, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -15, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -16, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -17, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -18, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -19, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -20, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -21, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -22, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -23, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -24, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -25, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -26, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -27, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -28, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -29, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -30, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -31, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -32, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -33, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -34, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -35, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -36, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -37, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -38, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -39, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -40, captured: true}
+  - expect: {id: automationLaneState, dragging: true, bendShape: hold}
+  - mark: {check: 8, name: up-at-step}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -39, captured: true}
+  - mark: {check: 9, name: up-back-1}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -38, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -37, captured: true}
+  - mark: {check: 10, name: up-back-3}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -36, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -35, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -34, captured: true}
+  - mark: {check: 11, name: up-back-6}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -33, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -32, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -31, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -30, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -29, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -28, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -27, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -26, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -25, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -24, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -23, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -22, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -21, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 288, y: -20, captured: true}
+  - mark: {check: 12, name: up-back-20}
+  - mouseUp: {id: automationLaneEditor, x: 288, y: -20, instant: "the drag stroke settles to the committed stroke"}
+  - wait: {}

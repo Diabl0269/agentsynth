@@ -8,6 +8,7 @@
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AutomationLaunch.h"
 #include "MainComponent.h"
+#include "MainComponentGivenMelody.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
@@ -21,6 +22,7 @@
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
+#include "UI/Timeline/ToolHintDuration.h"
 
 // The dock's persisted-visible flag used to be keyed "timelinePanelVisible" (the dock only ever
 // showed the Timeline). Runs once, before restorePanelPreferences() ever reads
@@ -254,6 +256,11 @@ void MainComponent::wireAiChatAndAccount() {
     aiService.setScopeContext(&graphEditor.getMacros(), [this] { return graphEditor.getSelectedNodes(); });
     // An AI edit waits for a project to finish loading, as a canvas edit does (same refusal, same status message).
     aiService.setEditGate([this] { return graphEditor.getLoadReveal().refuseEdit(); });
+    // A new song request carries the one selected MIDI clip's notes, so the plan is built around that melody.
+    aiService.setGivenMelodySource([this] {
+        const auto bpm = audioEngine.getTransport().getPositionSnapshot().bpm;
+        return givenMelodyFromSelection(timelineDoc, timelinePanel.getClipSelection(), bpm);
+    });
     aiService.setTimelineOpsApplyCallback([this](const juce::var& envelope) {
         return synth::TimelineOps::apply(envelope, timelineDoc, audioEngine.getGraph(), undoManager, &timelineOpsHost_);
     });
@@ -261,9 +268,12 @@ void MainComponent::wireAiChatAndAccount() {
     // Wire the account row/dialog up BEFORE attemptSilentSignIn() so the wiring is live for any
     // state changes that arrive from it (sign-in surface for the AI panel).
     aiChatComponent.setAccountService(&accountService);
+    aiChatComponent.setShortcutManager(&shortcutManager);
     // The AI button's cable pulses while a request is out.
     aiChatComponent.onWaitingChanged = [this](bool waiting) { toggleAiPanelButton.setBusy(waiting); };
     accountService.attemptSilentSignIn();
+    if (synth::AccountService::isTestAccountAllowed())
+        accountService.signInAsTestAccount(); // test mode's fixed account; refused unless the store is memory-only
 
     aiService.addListener(this);
     undoManager.setGraphEditor(&graphEditor);
@@ -295,7 +305,9 @@ void MainComponent::wireGraphEditorCallbacks() {
         toast_->show(synth::ToastSurface::timeline, message);
     };
     // Picking a tool names it in the status bar (the panel decides when: a real change, and the Settings switch on).
-    timelinePanel.onToolHint = [this](const juce::String& hint) { statusBar.showMessage(hint); };
+    timelinePanel.onToolHint = [this](const juce::String& hint) {
+        statusBar.showMessage(hint, synth::ui::toolHintMilliseconds(appProperties.getUserSettings()));
+    };
     graphEditor.getPolyChain().trackProvider = [this] {
         std::vector<synth::PolyTrackRef> tracks;
         for (const auto& track : timelineDoc.getTracks())
@@ -764,6 +776,8 @@ bool MainComponent::initialiseAudioEngine() {
     audioEngine.getMetronome().setMuted(
         synth::isMuteMetronomeRequested(juce::JUCEApplicationBase::getCommandLineParameterArray(),
                                         juce::SystemStats::getEnvironmentVariable(synth::kMuteMetronomeEnvVar, {})));
+    // Settings > Audio's Render cores, before the device first starts so its first block can use the workers.
+    audioSettingsSource_.applySavedRenderCores();
 
     // Audio device state. Guarded the same way the engine-lifecycle block below is: on the plugin
     // path the host owns the device (there is not even an Audio tab), so this app's settings file

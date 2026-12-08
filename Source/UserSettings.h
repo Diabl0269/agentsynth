@@ -146,4 +146,7 @@ inline constexpr const char* kSoundBrowserGetMoreOpenSettingKey = "soundBrowserG
  *  default); the tempo always follows the song. */
 inline constexpr const char* kSoundBrowserMatchKeySettingKey = "soundBrowserMatchKey";
 
+/** Whether the AI chat offers follow-up suggestions under its latest reply ("1", the default) or not ("0"). */
+inline constexpr const char* kShowFollowUpSuggestionsSettingKey = "showFollowUpSuggestions";
+
 } // namespace synth

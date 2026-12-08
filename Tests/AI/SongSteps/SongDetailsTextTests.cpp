@@ -81,3 +81,19 @@ TEST(SongDetailsText, ALongListOfLanesIsCutWithACountOfWhatWasLeftOut) {
     EXPECT_EQ(lines.size(), kMaxDetailLines + 1);
     EXPECT_EQ(lines[lines.size() - 1], juce::String("... and 3 more automation lanes"));
 }
+
+TEST(SongDetailsText, TheOriginLinesQuoteThePromptAndNameTheMelodyOnlyWhenTheServerBuiltAroundIt) {
+    EXPECT_TRUE(songOriginText("", "Hum melody", false).isEmpty());
+    EXPECT_EQ(songOriginText("  a calm tune ", "Hum melody", false), juce::String("Your request: a calm tune"));
+    const auto lines = juce::StringArray::fromLines(songOriginText("house at 110 bpm", "Hum melody", true));
+    ASSERT_EQ(lines.size(), 2);
+    EXPECT_EQ(lines[0], juce::String("Your request: house at 110 bpm"));
+    EXPECT_TRUE(lines[1].contains("Made from your melody \"Hum melody\""));
+}
+
+TEST(SongDetailsText, ALongPromptIsCutAndNeverSpansLines) {
+    const auto text = songOriginText("a\nb " + juce::String::repeatedString("x", 600), {}, false);
+    EXPECT_FALSE(text.contains("\n"));
+    EXPECT_TRUE(text.endsWith("..."));
+    EXPECT_LE(text.length(), 14 + kMaxPromptChars + 3);
+}

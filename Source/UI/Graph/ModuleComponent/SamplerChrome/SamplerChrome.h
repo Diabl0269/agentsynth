@@ -64,6 +64,13 @@ public:
     /** Runs an edit of the instrument's regions as ONE undo step (see SamplerModule::editInstrumentRegions). */
     bool editRegionsUndoably(const std::vector<synth::sampler::RegionSpec>& specs);
     void openPicker() { row_.openPicker(); }
+    /** A double-click on the card outside every control opens the map while the Sampler plays an instrument. */
+    bool openEditorOnCardDoubleClick() override {
+        if (!isInstrumentMode())
+            return false;
+        openMap();
+        return true;
+    }
     /** Opens the instrument map window out of the card, or brings the open one forward. */
     void openMap();
     /** The open map's content; null while the map is closed (or when a test hook took it). */

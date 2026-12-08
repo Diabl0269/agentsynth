@@ -181,19 +181,23 @@ TEST(CardLayoutEditorBuiltIn, SearchFiltersTheRowsButKeepsTheGroupHeaders) {
     const auto id = addAutomaticFilter(rig);
     auto* editor = rig.openList(id);
     ASSERT_NE(editor, nullptr);
-    editor->setSearchTextForTest("res");
-    EXPECT_EQ(editor->getVisibleRowCountForTest(), 2);
+    editor->setSearchTextForTest("resonance");
+    ASSERT_EQ(editor->getVisibleRowCountForTest(), 3) << "Resonance and Resonance Mode under their header";
     EXPECT_EQ(editor->getVisibleRowParamIdForTest(0), "#0");
-    EXPECT_EQ(editor->getVisibleRowParamIdForTest(1), "resonance");
+    const juce::StringArray rows{editor->getVisibleRowParamIdForTest(1), editor->getVisibleRowParamIdForTest(2)};
+    EXPECT_TRUE(rows.contains("resonance"));
+    EXPECT_TRUE(rows.contains("resonanceMode"));
 }
 
 TEST(CardLayoutEditorBuiltIn, ATypeDefaultWrittenElsewhereRelaysOutTheOpenCardsOfThatTypeOnly) {
     EditorCanvas rig;
-    const auto filter = rig.add(std::make_unique<FilterModule>(), 0, 0);
+    // Added without the row layout `add` gives a Filter: an instance override would win over the type default.
+    const auto filter = rig.canvas.add(std::make_unique<FilterModule>(), 0, 0);
     const auto osc = rig.add(std::make_unique<OscillatorModule>(), 600, 0);
     auto* oscCardBefore = rig.card(osc);
     auto* filterCard = rig.card(filter);
-    const auto layout = cardbody_test::automaticLayoutHiding(*rig.canvas.processor(filter), {"resonance"});
+    auto layout = EditorCanvas::rowFilterLayout();
+    layout.hidden = {"resonance"};
 
     ASSERT_TRUE(rig.store.setDefault("Filter", layout));
     EXPECT_NE(rig.card(filter), filterCard) << "the Filter card was rebuilt";

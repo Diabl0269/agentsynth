@@ -1,7 +1,7 @@
 // ModuleComponentCardView.cpp -- the optional panels a card can open (Show Scope, Show Response, Show
-// Spectrum): what a click on each toggle does, remembering the choice on the module, and reopening the
-// panels when a card is built. ModuleComponent is declared in ModuleComponent.h; the rest of its
-// implementation lives in the sibling ModuleComponent*.cpp units.
+// Spectrum; on a Filter the last two are the icons on its picture): what a click on each toggle does, remembering the
+// choice on the module, and reopening the panels when a card is built. ModuleComponent is declared in
+// ModuleComponent.h; the rest of its implementation lives in the sibling ModuleComponent*.cpp units.
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/FilterModule.h"
@@ -11,6 +11,12 @@
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
 using namespace detail;
+
+// The same address is not enough: an undo can build a new module where a removed one stood, and a card kept for it
+// would later detach from the freed one's parameters. `live` must be a processor the graph holds right now.
+bool ModuleComponent::isBoundTo(const juce::AudioProcessor* live) const {
+    return live == module && serialOf(live) == moduleSerial_;
+}
 
 // The panel choices live on the module, not the card: a card is rebuilt on every graph reconcile, and
 // the module is what the project saves (as the node's "cardView" key, see CardViewState).
@@ -50,24 +56,30 @@ void ModuleComponent::fadeBlock(synth::CardBlockFade& block, bool show) {
     block.setShown(show, settlingFootprint_, [this] { updateLayout(); }, [this] { owner.handleModuleResized(this); });
 }
 
-// The body of a click on "Show Scope", and of restoring it: one path, so a restored scope opens exactly as
-// a clicked one does.
+// The body of a click on the header's Show Scope chip, and of restoring it: one path, so a restored scope opens exactly
+// as a clicked one does.
 void ModuleComponent::setScopeShown(bool show) {
     rememberCardView([show](synth::CardViewState& state) { state.showScope = show; });
     fadeBlock(scopeFade_, show); // the card's height changed: neighbours make room (a restore is ignored)
 }
 
-// Hiding the response view also hides and clears its spectrum backdrop, which is back to the card default.
-void ModuleComponent::setResponseShown(bool show) {
+// Hiding the response view also hides and clears its spectrum backdrop, which is back to the card default. The
+// picture is shown unless the module remembers it hidden: showing it again forgets the choice (the default), hiding it
+// saves an explicit false so a reloaded project keeps it folded.
+void ModuleComponent::setResponseShown(bool show, bool remember) {
     if (spectrumToggle != nullptr && !show) {
         spectrumToggle->setToggleState(false, juce::dontSendNotification);
         freqResponseComponent->setShowSpectrum(false);
     }
-    rememberCardView([show](synth::CardViewState& state) {
-        state.showResponse = show;
-        if (!show)
-            state.showSpectrum.reset();
-    });
+    if (remember)
+        rememberCardView([show](synth::CardViewState& state) {
+            if (show)
+                state.showResponse.reset();
+            else
+                state.showResponse = false;
+            if (!show)
+                state.showSpectrum.reset();
+        });
     fadeBlock(responseFade_, show);
 }
 
@@ -93,14 +105,16 @@ void ModuleComponent::restoreCardView() {
         scopeToggle->setToggleState(true, juce::dontSendNotification);
         setScopeShown(true);
     }
-    if (state.showResponse && freqResponseToggle != nullptr) {
-        freqResponseToggle->setToggleState(true, juce::dontSendNotification);
-        setResponseShown(true);
+    // The Filter's picture starts shown (createFilterPicture); a project that hid it keeps it folded, at once.
+    if (!state.responseShown() && freqResponseToggle != nullptr) {
+        freqResponseToggle->setToggleState(false, juce::dontSendNotification);
+        responseFade_.get()->snapTo(false);
+        updateLayout();
     }
     if (morphCard_ != nullptr)
         morphCard_->sync();
     if (state.showSpectrum.has_value() && spectrumToggle != nullptr) {
-        const bool spectrumOn = *state.showSpectrum && (eqCurveComponent != nullptr || state.showResponse);
+        const bool spectrumOn = *state.showSpectrum && (eqCurveComponent != nullptr || state.responseShown());
         spectrumToggle->setToggleState(spectrumOn, juce::dontSendNotification);
         setSpectrumShown(spectrumOn);
     }

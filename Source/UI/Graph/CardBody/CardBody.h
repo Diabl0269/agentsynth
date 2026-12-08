@@ -56,13 +56,17 @@ public:
     int layoutFooter(int y, const cardbody::BodyGeometry& g, bool apply,
                      const std::vector<juce::ToggleButton*>& chromeToggles) const;
 
+    /** True when the layout has a mode row (a lane grid's top row); the card's chrome toggles then join it. */
+    bool hasModeRow() const { return plan_.hasModeRow(); }
+    /** Gives the mode row the card's chrome toggles (Show Envelope Graph), as pills at its right end after the layout's
+     * own controls; null entries are skipped. A body without a mode row keeps them for the card to place. */
+    void setModeRowChromeToggles(const std::vector<juce::ToggleButton*>& toggles);
+
     // ---- Conditions ------------------------------------------------------------------------------
     /** True for a swap-group member out of view only because a sibling is shown in its cell. */
     bool isSwappedOut(const juce::Component& widget) const;
     /** True for a More-row control that is still fading out after the row was folded: it no longer takes a cable. */
     bool isFoldingAway(const juce::Component& widget) const;
-    /** Hides (or restores) the section with this id regardless of its condition; unknown ids are ignored. */
-    void setSectionHidden(const juce::String& sectionId, bool hidden);
     /** Re-reads every condition now; on a change, re-lays out the card (and makes room if it grew). */
     void refreshConditions();
     /** The Macros card: puts each knob's own name on its caption and screen-reader title (a rename, an undo, a load).
@@ -207,6 +211,7 @@ private:
     void createButton(CardBodyItem& item, juce::RangedAudioParameter& param);
     juce::Label* addCaption(CardBodyItem& item, juce::RangedAudioParameter& param, juce::Justification justification);
     void createSectionHeaders();
+    void mergeRepeatedCaption(const CardBodyPlan::Section& section);
     void createTabStrips();
     void createMoreButton();
     void applyVisibility();
@@ -216,7 +221,9 @@ private:
         struct Part {
             int item;
             juce::Rectangle<int> rect;
-            juce::Image image;
+            // The widget and its caption are pictured apart: the box around both can hold a neighbour (Sync).
+            juce::Image image, captionImage;
+            juce::Rectangle<int> widgetRect, captionRect;
         };
         std::vector<Part> shown;
     };

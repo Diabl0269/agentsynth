@@ -87,8 +87,8 @@ later message. The user's own turn stays.
 ### Publish before connect
 
 **The provider does not use `juce::URL::createInputStream()`, and must not start.** A chat request
-sets `"stream": false`, so Ollama sends *nothing at all* — not even response headers — until the
-entire generation is finished. That means `connect()`, not `read()`, is where a request spends
+(every kind except an edit plan, see below) sets `"stream": false`, so Ollama sends *nothing at
+all* — not even response headers — until the entire generation is finished. That means `connect()`, not `read()`, is where a request spends
 essentially all of its time. `createInputStream()` connects internally and only hands the stream
 back afterwards, so a factory built on it cannot expose the stream until the generation it was
 supposed to cancel has already completed.
@@ -130,6 +130,18 @@ Locked by `OllamaProviderTest.CancelledRequestInvokesCallbackWithCancelledKind`,
 > hit Cancel, and confirm the input frees immediately and the next message is answered without
 > delay. A regression here is invisible to the suite, because the mock path still passes.
 
+### Edit plans stream, so a blank runaway is cut off
+
+An edit-plan request (`isEditPlanSchema`) sends `"stream": true` and `readChatAnswer` reads the reply
+as newline-delimited chunks: the `message.content` pieces add up to the answer, and the last chunk
+(`done: true`) carries the token counts and timings. Ollama's JSON-schema grammar allows free
+whitespace between tokens, so a model that closes its last string early can write blanks until the
+4096-token cap (about 48 s of nothing on gemma4:e4b-mlx, roughly 1 whole track in 10). When the
+answer's trailing run of whitespace passes 200 characters the provider aborts the stream (the same
+`abortStream` path as Cancel) and delivers a `Schema` error within seconds. Every other request keeps
+`"stream": false` and reads one object, which the same reader accepts. Locked by
+`OllamaProviderStreaming.*`.
+
 ## Edit plans on Ollama
 
 `AIIntegrationService::sendProjectMessage` on a local provider sends the app's own small prompt
@@ -156,10 +168,34 @@ to the module table. The model then answers with the `"song"` layout (named patt
 notes, then sections that play them) and `SongLayout` expands it into clips before the preview, the way the hosted
 service does. Any other request gets the shorter prompt without it.
 
+A song request also gets its own grammar, `AIStateMapper::getLocalSongSchema()`: `"song"` is required and the
+note-object clip ops (`placeClips`, `placeMidiClip`, `makeSection`, `placeSection`) are left out of the operation list.
+Offered both, gemma4:e4b-mlx wrote 7 of 10 whole tracks as `placeClips` with one JSON object per note (about three
+times the tokens per note, one or two bars instead of a song) and 4 of 10 were valid. With the song grammar all 10
+were songs, 9 of 10 valid, 7 of 10 shape-ok (6 before), median answer 22 s against 27 s on the same quiet machine
+(10 requests, seed 42, temperature 0; the suite's `analytics/ai-evals/2026-11-26-fro2317-song-grammar/`). Locked by
+`AIIntegrationServiceProjectEditTest.LocalSongSchemaRequiresTheSongLayoutAndHasNoNoteObjectClipOps` and
+`ALocalSongRequestOffersTheSongSchemaAndOtherRequestsTheEditSchema`.
+
+**Judging whole-track speed when the Mac is busy.** Read the answer tokens, not the wall time: the time is answer
+tokens divided by decode speed, plus 3 to 11 s to read the 5,800-token prompt once per module table (later requests
+reuse Ollama's cached prefix). A whole track is about 1,400 answer tokens (1,050 to 1,800), so it stays under a minute
+while decode speed stays above about 25 tokens/s; gemma4:e4b-mlx decodes at 57 to 83 tokens/s. A run that comes in
+slower with the same token counts is machine load, not the request. The confirmation run of the shipped path (main
+f486f6e, 10 requests, seed 42, temperature 0, load average 4 to 7; the suite's
+`analytics/ai-evals/2026-11-26-fro2363-track-confirm/`): 9 of 10 answered, 8 valid, 7 shape-ok, median 16.5 s, median
+1,389 answer tokens, 83 tokens/s, slowest 28 s. The tenth wrote blank space and was stopped after 14 s (see
+"Edit plans stream" above) instead of running to the 4,096-token cap.
+
 **Repairs on the way in** (`projectedit`, before validation, each listed as a repaired note on the plan): a parameter
-written under an invented spelling ("filterType_id", "cutoff_1") is read as the real one
-(`ParamNameRepair::repairInventedParamNames`); "poly" inside the instrument parameters moves to the track and a second
-new track with a name already used in the answer is numbered (`repairTrackOpSlips`); a cutoff aimed at a missing id or
+written under an invented spelling ("filterType_id", "cutoff_1", "attackDiv_placeholder") is read as the real one,
+also in a modulation's "destParam", and a key that matches no parameter of its module is left out with a note instead of
+rejecting the plan (`ParamNameRepair::repairInventedParamNames`); "poly" inside the instrument parameters moves to the track and a second
+new track with a name already used in the answer is numbered (`repairTrackOpSlips`). The same function leaves out what would
+sink a whole song or build a silent part: a plain "addTrack" restating a new instrument track (same name, or an empty one named by a word of it); an "addTrack" sharing an earlier
+new track's "instrumentId" (that track takes its name); a restated track (kept, numbered, when a cable, modulation or lane
+names its modules), or an effect module written as a track, that no clips go to; and a "writeLane" with no points. No track is left out when an op names tracks by index. In a "song", a track none of
+whose patterns any section plays gets its first pattern added to the fullest sections (`repairSongBars`). A cutoff aimed at a missing id or
 at the track's own instrument goes to the track's Filter. The validator itself is never relaxed.
 
 Measured on gemma4:e4b, 5 sound-design requests x 3 runs, temperature 0 (`--local-prompt minimal|full` on the eval
@@ -186,8 +222,14 @@ model 5 minutes after the last answer, and reloading a multi-GB model costs far 
 system prompt stays the first message, unchanged between requests, so Ollama's cached prompt prefix is reused;
 keep anything that varies per request (the user message, the project context) after it. The debug log prints
 `prompt_eval` against `eval` seconds from each response (`OllamaProvider::describeTimings`), which tells a slow
-prompt from a slow generation. Locked by `OllamaProviderTest.SendPromptAsksOllamaToKeepTheModelLoaded` and
-`OllamaProviderTimings.SeparatesPromptProcessingFromGeneration`.
+prompt from a slow generation. Each successful answer also carries Ollama's own counters to the caller as
+`AIResponse::usage` (prompt and answer tokens, and the seconds each took; `OllamaProvider::usageFrom`). The eval
+harness records them per answer and prints the median answer tokens and the decode speed: wall time on a busy Mac
+swings two to three times for the same answer, the token counts do not. Locked by
+`OllamaProviderTest.SendPromptAsksOllamaToKeepTheModelLoaded`,
+`OllamaProviderTimings.SeparatesPromptProcessingFromGeneration`,
+`OllamaProviderUsage.ReadsTokenCountsAndDurationsAndLeavesMissingOnesUnknown` and
+`OllamaProviderTest.ASuccessfulAnswerCarriesTheServersTokenCounts`.
 
 ## Runaway answers on the edit-plan path
 
@@ -198,7 +240,7 @@ guards end it early, and both apply only to the edit-plan request (the one whose
 
 - `options.num_predict` is capped at 4096 tokens (`editPlanTokenLimit`). A plan that long is not a plan, and the
   cut-off JSON fails to read as a plain error in seconds instead of at the timeout.
-- `AIStateMapper::getProjectEditSchema()` bounds every integer to +-100000 and every free string to 256 characters
+- `AIStateMapper::getProjectEditSchema()` bounds every integer to +-100000000 (live node ids start at 900000 and must be writable) and every free string to 256 characters
   (`boundRunawayValues`), so the decoder cannot emit unbounded digits or text. The shipped patch schema
   (`getPatchSchema()`) is not changed.
 
@@ -266,3 +308,56 @@ a time. The harness has no flag to pick a prompt subset (it always replays the 4
   Then run the three remaining models as listed above.
 
 No code change came out of this attempt.
+
+### Third attempt, 2026-11-22: idle server, first real measurement
+
+Harness `--mode patch --seed 42 --temperature 0 --runs 1`, no `--think`, Ollama 0.40.12, server idle (`/api/ps` empty,
+no other job). The harness now takes `--only a,b` and `--limit N` to replay a prompt subset.
+
+- **`gemma4:12b-it-qat` (GGUF) never answers here.** 10 of 10 patch prompts timed out at 120 s, and so did a plain
+  request with no schema ("say hi in 3 words", no reply in 150 s) on the idle server. So the 2026-11-19 and
+  2026-11-21 timeouts were not queueing or runaway structured output: this model hangs on any request on this
+  machine. Do not use it for the investigation until that is fixed (a stuck GGUF runner, not the schema).
+- **`gemma4:e4b-mlx` works (plain request in 3 s), first 20 prompts: 14 applied, 5 never applied, 1 provider
+  error.** All 14 applied patches passed the shape checks. The 5 rejections are wrong parameter names, not leaked
+  reasoning: `"rate"` (4 prompts, the same LFO name the hosted catalog repair fixes, FRO1469) and `"steps"` (1).
+  No prompt produced leaked prose or a garbled key like `"attack,"`.
+- **`qwen3.5:4b-mlx`:** a plain request took 85 s because it thinks first; not run through the harness.
+- **Not reproduced.** Neither model shows the leak, and `gpt-oss:20b` is still not installed. Ruled out: queueing as the
+  cause of the earlier timeouts. Not ruled out: the leak on the original model, a larger `num_ctx`, `--mode timeline`.
+- **Next step:** install `gpt-oss:20b` (or ask Tal which model the leak was seen on), then run `--mode timeline` and
+  the full 40 prompts on it with `--timeout-ms 120000`.
+
+### Fourth attempt, 2026-11-23: the original model, small Gemma and Llama 4
+
+Harness `--mode patch --limit 20` and `--mode timeline`, `--runs 1 --seed 42 --temperature 0`, no `--think`, Ollama 0.40.12,
+idle server. Patch mode applied 13 of 20 (`gemma4:e4b-mlx`), 15 of 20 (`gemma4:e2b-mlx`) and 1 of 20 (`gpt-oss:20b`).
+
+- **The corruption reproduces on `gpt-oss:20b`, as garbled keys, not leaked prose.** Answers came back with escaped quotes
+  fused into keys (`"resonance\": 0.4"`, `"sustain\": 0.2, "`), so the patch is rejected as `Root is not an object`. 17 of 20
+  patch requests and all 8 timeline requests hit the 180 s timeout; the answers that did come back took 4 to 7 minutes,
+  and two re-run with a 15-minute timeout still failed to apply. Most of that time is hidden reasoning, since the answers are about 1.4 k characters.
+- **Both small Gemma models corrupt keys too:** `scaleRoot_`, `scaleRootB`, `scale_Choice`, `rate_choice`. Median answer
+  79 s (`e2b`) and 106 s (`e4b`). Timeline ops were rejected in 4 of 8 (`e2b`) and 3 of 7 (`e4b`) answers.
+- **Llama 4:** the smallest build is Scout (109 B, 67 GB, about 90 s cold load). On 3 prompts: 2 applied, 1 timed out at 600 s,
+  171 to 195 s per answer. Too slow and too large to be a small-model candidate; not run further.
+- **Next step:** make a local answer fast (well under a minute) before running more comparisons.
+
+### Fifth attempt, 2026-12-01: cause found, fixed with per-module closed keys
+
+Harness `--mode patch --limit N` and `--mode project`, `--runs 1 --seed 42 --temperature 0`, no `--think`, Ollama 0.40.12.
+
+- **Cause:** the patch schema's `params` was `additionalProperties: true`, so a key could be any string, escaped quotes
+  included. The garbled keys of the fourth attempt (`"resonance\": 0.4"`, `scale_Choice`, `rate`) are legal under that
+  grammar; the grammar bound, the key set did not. Nothing leaked from the reasoning. A closed `properties` set binds on
+  both runners (ggml and MLX); `propertyNames` (enum or pattern) does not bind on ggml.
+- **A shared key set failed twice:** all 353 ids in one `params` object fail to compile on ggml (`HTTP 400 failed to parse
+  grammar`; 200 compile), and on `gemma4:e4b-mlx` it applied 7 of 20 patches, down from 13 to 14, because another
+  module's id became legal.
+- **Fix:** `nodes[].items` becomes an `anyOf` with one branch per module (its `type`, and its own parameters only); see
+  [structured output](structured-output.md#the-params-openness-tradeoff). Local requests only.
+- **After:** `gemma4:e4b-mlx` patch mode applied 20 of 20 (13 to 14 before), `gpt-oss:20b` applied 6 of 6 of the first 6
+  prompts (1 of 20 before, most timing out). `--mode project` on `gemma4:e4b-mlx`: 4 of 5 valid, none rejected for an
+  unknown parameter, median 27 s per answer.
+- **Not measured:** `--mode timeline` and `--mode track`, and `gpt-oss:20b` beyond 6 prompts or in project mode. Not closed:
+  the `params` inside a timeline op (`inserts[]`, `instrumentParams`, `envelope`).

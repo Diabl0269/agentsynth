@@ -181,6 +181,7 @@ const std::vector<ModuleConfig>& moduleConfigs() {
         {/*factoryName*/ "Distortion", false, "", 2},
         {/*factoryName*/ "Limiter", false, "", 2},
         {/*factoryName*/ "Pitch Shifter", false, "", 2},
+        {/*factoryName*/ "Multiband Compressor", false, "", 2},
         {/*factoryName*/ "Compressor",
          false,
          "",

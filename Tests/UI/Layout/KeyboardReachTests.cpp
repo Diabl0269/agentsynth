@@ -16,11 +16,13 @@
 #include "UI/Chrome/ToolbarComponent.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -29,6 +31,7 @@
 #if defined(__GNUG__)
 #include <cxxabi.h>
 #endif
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <iostream>
 #include <map>
@@ -36,6 +39,7 @@
 #include <set>
 #include <string>
 #include <typeinfo>
+#include <vector>
 
 using synth::test::theme_sweep::dialogSurfaces;
 using synth::test::theme_sweep::SweepEnvironment;
@@ -664,4 +668,199 @@ TEST_F(StripPressReach, APressMovesTheStripRingToWhereTheKeysActAndAStripKeyBrin
     ASSERT_TRUE(click(first.getHeaderForTest(), first.getHeaderForTest().getLocalBounds().getCentre()));
     EXPECT_TRUE(panel.hasKeyboardFocus(false)) << "a press on the strip's header leaves the keys with the strip";
     EXPECT_EQ(rings(), (std::pair{true, false}));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Bare L toggles the loop from every focus region, the way Space plays from every region: Loop is the General command
+// transportToggleLoop, which MainComponent dispatches for any key no focused surface claimed. A focused text field
+// takes the letter first, so typing an L never touches the loop.
+
+namespace global_loop_key {
+
+const juce::KeyPress kBareL('l', juce::ModifierKeys(), 'l');
+
+class ClickCounter : public juce::Button::Listener {
+public:
+    void buttonClicked(juce::Button*) override { ++clicks; }
+    int clicks = 0;
+};
+
+// The key walks up the parent chain from `start`, each keyPressed in turn, as the window delivers it.
+void pressFrom(juce::Component& start, const juce::KeyPress& key) {
+    for (auto* at = &start; at != nullptr; at = at->getParentComponent())
+        if (at->keyPressed(key))
+            break;
+    synth::test::flushMessageQueue(); // the command and the loop button's click are both posted
+}
+
+// The first editable text field under `root` whose own and every ancestor's visibility is on (a headless window is not
+// on the desktop, so isShowing() is false for everything).
+juce::TextEditor* firstVisibleTextField(juce::Component& root) {
+    for (auto* child : root.getChildren()) {
+        if (!child->isVisible())
+            continue;
+        if (auto* field = dynamic_cast<juce::TextEditor*>(child); field != nullptr && !field->isReadOnly())
+            return field;
+        if (auto* inner = firstVisibleTextField(*child))
+            return inner;
+    }
+    return nullptr;
+}
+
+} // namespace global_loop_key
+
+class GlobalLoopKey : public KeyboardReachFixture {
+protected:
+    void SetUp() override {
+        KeyboardReachFixture::SetUp();
+        mc_->getTimelinePanel().getTransportBar().getLoopButton().addListener(&counter_);
+    }
+    void TearDown() override {
+        mc_->getTimelinePanel().getTransportBar().getLoopButton().removeListener(&counter_);
+        KeyboardReachFixture::TearDown();
+    }
+    global_loop_key::ClickCounter counter_;
+};
+
+// Regression test for AGE182: L toggled the loop only while the timeline panel had focus, because it was a timeline
+// surface key; from the graph, the mixer or the library nothing happened.
+TEST_F(GlobalLoopKey, BareLTogglesTheLoopOnceFromEveryRegionInEveryMainView) {
+    std::set<std::string> missing;
+    for (const Tab view : {Tab::Canvas, Tab::Timeline, Tab::Mixer, Tab::MidiRemote}) {
+        mc_->setMainViewForTest(view);
+        mc_->resized();
+        for (const auto& region : openRegions()) {
+            mc_->setMainViewForTest(view);
+            if (!region.isCurrentlyOpen() && region.open)
+                region.open();
+            mc_->resized();
+            const int before = counter_.clicks;
+            global_loop_key::pressFrom(*region.root, global_loop_key::kBareL);
+            if (counter_.clicks != before + 1)
+                missing.insert((region.id + " [view " + juce::String((int)view) + "] clicks " +
+                                juce::String(counter_.clicks - before))
+                                   .toStdString());
+        }
+    }
+    for (const auto& region : missing)
+        ADD_FAILURE() << "bare L did not toggle the loop exactly once from " << region;
+}
+
+TEST_F(GlobalLoopKey, TypingLInATextFieldTypesTheLetterAndLeavesTheLoopAlone) {
+    mc_->setMainViewForTest(Tab::Canvas);
+    mc_->resized();
+    auto* field = global_loop_key::firstVisibleTextField(mc_->getLibrarySidebarForTest());
+    ASSERT_NE(field, nullptr) << "the library shows its search field";
+    field->setText({}, false);
+    const int before = counter_.clicks;
+    global_loop_key::pressFrom(*field, global_loop_key::kBareL);
+    EXPECT_EQ(counter_.clicks, before) << "the field took the letter";
+    EXPECT_EQ(field->getText(), "l");
+}
+
+// Rebinding the one Loop action moves the key everywhere: the old L stops, the new key works from the canvas.
+TEST_F(GlobalLoopKey, ARebindMovesTheGlobalKey) {
+    auto& shortcuts = mc_->getShortcutManager();
+    const auto original = shortcuts.getBinding("transportToggleLoop");
+    const juce::KeyPress bareK('k', juce::ModifierKeys(), 'k');
+    ASSERT_TRUE(shortcuts.getConflictingAction("transportToggleLoop", bareK).isEmpty());
+    shortcuts.setBinding("transportToggleLoop", bareK);
+    mc_->setMainViewForTest(Tab::Canvas);
+    mc_->resized();
+    const int before = counter_.clicks;
+    global_loop_key::pressFrom(*mc_, global_loop_key::kBareL);
+    EXPECT_EQ(counter_.clicks, before);
+    global_loop_key::pressFrom(*mc_, bareK);
+    EXPECT_EQ(counter_.clicks, before + 1);
+    shortcuts.setBinding("transportToggleLoop", original);
+}
+
+namespace {
+
+// The keyboard-reach shell, so the mixer panel holds real keyboard focus as it does in the app.
+class MixerTopBarTabReach : public synth::test::keyboard_sweep::KeyboardDesktopShell {
+protected:
+    void openMixer() {
+        mc_->simulateAddAudioTrackClick();
+        mc_->setMainViewForTest(Tab::Canvas);
+        mc_->ensureBottomDockOpen();
+        mc_->getBottomDock().setActiveTab(Tab::Mixer);
+        mc_->resized();
+        panel_ = &mc_->getBottomDock().getMixerPanel();
+        ASSERT_TRUE(synth::test::waitUntil(
+            [&] {
+                auto* column = panel_->getStripColumnForTest(0);
+                return panel_->isShowing() && column != nullptr && column->getHeight() > 200;
+            },
+            3000));
+        ASSERT_TRUE(synth::test::real_keys::takeFocus(*panel_))
+            << "this machine would not give the window the keyboard";
+    }
+    synth::ui::KeyRing& ring() { return panel_->getTopBarRingForTest(); }
+    synth::ui::MixerPanelComponent* panel_ = nullptr;
+};
+
+const juce::KeyPress kTabKey(juce::KeyPress::tabKey, juce::ModifierKeys::noModifiers, 0);
+const juce::KeyPress kShiftTabKey(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0);
+const juce::KeyPress kRightKey(juce::KeyPress::rightKey, juce::ModifierKeys::noModifiers, 0);
+
+} // namespace
+
+// Regression test for FRO2464: Tab walked every top-bar button one by one; the top bar is one Tab stop now (the
+// painted ring), the arrows move inside it, the next Tab leaves for the next region, and Shift+Tab steps back.
+TEST_F(MixerTopBarTabReach, TabEntersTheTopBarOnceAndTheArrowsMoveInsideIt) {
+    ASSERT_NO_FATAL_FAILURE(openMixer());
+    auto& toolbar = panel_->getToolbarForTest();
+
+    ASSERT_FALSE(ring().isActive());
+    EXPECT_TRUE(panel_->keyPressed(kTabKey)) << "Tab on the root enters the top bar";
+    ASSERT_TRUE(ring().isActive());
+    const auto stops = ring().getStops();
+    ASSERT_GT(stops.size(), 4u);
+    EXPECT_EQ(ring().getRingedStop(), stops.front()) << "on the first stop";
+    EXPECT_TRUE(panel_->hasKeyboardFocus(false)) << "the root keeps the keyboard; the ring is painted";
+
+    // Right walks the toolbar's section toggles in reading order, then the rest of the bar.
+    std::vector<juce::Component*> walked{ring().getRingedStop()};
+    for (size_t i = 1; i < stops.size(); ++i) {
+        ASSERT_TRUE(panel_->keyPressed(kRightKey));
+        walked.push_back(ring().getRingedStop());
+    }
+    EXPECT_EQ(walked, stops) << "the arrows reach every stop Tab used to walk, in the same order";
+    for (const auto section :
+         {synth::ui::MixerSection::Inserts, synth::ui::MixerSection::Sends, synth::ui::MixerSection::Eq})
+        EXPECT_NE(std::find(stops.begin(), stops.end(), &toolbar.getSectionToggle(section)), stops.end());
+    for (auto* button : {static_cast<juce::Component*>(&toolbar.getResetMetersButtonForTest()),
+                         static_cast<juce::Component*>(&toolbar.getAddBusButtonForTest())})
+        EXPECT_NE(std::find(stops.begin(), stops.end(), button), stops.end()) << button->getName();
+
+    EXPECT_FALSE(panel_->keyPressed(kTabKey)) << "the second Tab is not the panel's: the region cycle moves on";
+    EXPECT_FALSE(ring().isActive()) << "and the ring is off, so the bar is one stop however many buttons it holds";
+}
+
+TEST_F(MixerTopBarTabReach, ShiftTabFromTheRingReturnsToTheRootAndFromTheRootLeavesBackwards) {
+    ASSERT_NO_FATAL_FAILURE(openMixer());
+    ASSERT_TRUE(panel_->keyPressed(kTabKey));
+    ASSERT_TRUE(ring().isActive());
+
+    EXPECT_TRUE(panel_->keyPressed(kShiftTabKey)) << "Shift+Tab from the ring is the panel's";
+    EXPECT_FALSE(ring().isActive());
+    EXPECT_TRUE(panel_->hasKeyboardFocus(false)) << "back on the panel root";
+
+    EXPECT_FALSE(panel_->keyPressed(kShiftTabKey)) << "Shift+Tab from the root leaves for the previous region";
+    EXPECT_FALSE(ring().isActive()) << "without entering the bar";
+}
+
+TEST_F(MixerTopBarTabReach, ATabInTheRealEventPathEntersTheBarThenLeavesTheMixer) {
+    ASSERT_NO_FATAL_FAILURE(openMixer());
+    using synth::test::real_keys::deliver;
+    EXPECT_TRUE(deliver(*panel_, kTabKey).handled);
+    EXPECT_TRUE(ring().isActive()) << "the first Tab, through the window's own dispatch, rings the bar";
+    EXPECT_TRUE(panel_->hasKeyboardFocus(false));
+
+    const auto second = deliver(*panel_, kTabKey);
+    EXPECT_FALSE(ring().isActive());
+    EXPECT_TRUE(second.handled) << "the region cycle took the second Tab";
+    EXPECT_NE(second.handledBy.getComponent(), panel_);
+    EXPECT_FALSE(panel_->hasKeyboardFocus(true)) << "focus is in the next region now";
 }

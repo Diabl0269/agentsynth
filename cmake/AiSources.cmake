@@ -9,6 +9,8 @@ target_sources(Core PRIVATE
     Source/AI/SoundShapeChecks.cpp
     Source/AI/ProjectGenerate/SongLayout.h
     Source/AI/ProjectGenerate/SongLayout.cpp
+    Source/AI/ProjectGenerate/SongBarRepair.h
+    Source/AI/ProjectGenerate/SongBarRepair.cpp
     Source/AI/ProjectGenerate/LocalProjectPrompt.h
     Source/AI/ProjectGenerate/LocalProjectPrompt.cpp
     Source/AI/ProjectGenerate/ParamNameRepair.h
@@ -17,7 +19,14 @@ target_sources(Core PRIVATE
     Source/AI/ChatTranscript.cpp
     Source/AI/SongSteps/SongSteps.h
     Source/AI/SongSteps/SongSteps.cpp
+    Source/AI/SongSteps/SongStepsMelody.cpp
     Source/AI/SongSteps/SongDetailsText.h
     Source/AI/SongSteps/SongDetailsText.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceSongSteps.cpp
+    Source/AI/KnowledgeNote.h
+    Source/AI/KnowledgeNote.cpp
+    Source/AI/KnowledgeProjectDoc.h
+    Source/AI/KnowledgeProjectDoc.cpp
+    Source/AI/KnowledgeStore.h
+    Source/AI/KnowledgeStore.cpp
 )

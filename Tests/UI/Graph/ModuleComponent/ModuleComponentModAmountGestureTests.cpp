@@ -16,6 +16,7 @@
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -51,6 +52,19 @@ void showGainAsKnob(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph:
     synth::setCardLayoutOverride(graph, nullptr, vcaId, layout);
 }
 
+// The VCA's Gain as the horizontal fader these gestures are about (its designed default is the Out lane's small knob).
+void showGainAsFader(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID vcaId) {
+    synth::CardParamItem gain;
+    gain.paramId = "gain";
+    gain.widget = synth::CardWidget::FaderH;
+    synth::CardSection section;
+    section.id = "main";
+    section.items.emplace_back(gain);
+    synth::CardLayout layout;
+    layout.sections = {section};
+    synth::setCardLayoutOverride(graph, nullptr, vcaId, layout);
+}
+
 struct Fixture {
     AudioEngine engine;
     AppUndoManager undo;
@@ -72,6 +86,8 @@ struct Fixture {
         attenId = engine.addModRouting(lfoId, 0, vcaId, 1); // LFO CV -> atten -> VCA.gain (ch1)
         if (gainAsKnob)
             showGainAsKnob(graph, vcaId);
+        else
+            showGainAsFader(graph, vcaId);
 
         editor->updateComponents();
         sizeModuleComponents(*editor);
@@ -243,12 +259,12 @@ TEST_F(ModuleComponentTest, CmdPickupGestureOnTheLandingDotStartsARealConnection
     EXPECT_NE(attenuverterAmountParam(graph, f.attenId), nullptr);
 }
 
-// The VCA's designed default draws Gain as a horizontal fader, whose dot sits left of the
+// A VCA card with Gain drawn as a horizontal fader (a stored layout), whose dot sits left of the
 // bar. A press there, delivered through the card the way a mouse delivers it, must drag the amount like a knob's dot.
 TEST_F(ModuleComponentTest, DraggingTheDotOfTheDefaultGainFaderAdjustsTheAmountNotTheFader) {
     Fixture f(/*gainAsKnob=*/false);
     ASSERT_NE(f.gainKnob, nullptr);
-    ASSERT_NE(dynamic_cast<synth::ui::CardFader*>(f.gainKnob), nullptr) << "the default layout is a fader";
+    ASSERT_NE(dynamic_cast<synth::ui::CardFader*>(f.gainKnob), nullptr) << "the stored layout draws a fader";
     auto* amount = attenuverterAmountParam(f.engine.getGraph(), f.attenId);
     ASSERT_NE(amount, nullptr);
     amount->setValueNotifyingHost(amount->convertTo0to1(0.5f));
@@ -273,4 +289,37 @@ TEST_F(ModuleComponentTest, DraggingTheDotOfTheDefaultGainFaderAdjustsTheAmountN
 
     EXPECT_GT(amount->get(), amountBefore) << "dragging up on the dot raises the amount";
     EXPECT_DOUBLE_EQ(f.gainKnob->getValue(), gainBefore) << "the fader's own value never moves";
+}
+
+// Bug kind menu-press-opens-gesture: every CardKnobSlider (built-in, hosted and drum pad knobs are all this widget)
+// leaves a right press to the card's context menu, so no change gesture opens and the value stays.
+TEST(CardKnobSliderMenuPress, ARightPressOpensNoDragAndNoGesture) {
+    struct Counter : juce::Slider::Listener {
+        void sliderValueChanged(juce::Slider*) override { ++changes; }
+        void sliderDragStarted(juce::Slider*) override { ++drags; }
+        int drags = 0;
+        int changes = 0;
+    } counter;
+    synth::ui::CardKnobSlider knob;
+    knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    knob.setRange(0.0, 1.0);
+    knob.setValue(0.25, juce::dontSendNotification);
+    knob.setBounds(0, 0, 60, 60);
+    knob.addListener(&counter);
+
+    const auto at = knob.getLocalBounds().getCentre().toFloat();
+    for (const auto mods : {juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier)}) {
+        const auto event = [&](juce::Point<float> position, bool dragged) {
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), position, mods, 0.0f, 0.0f, 0.0f,
+                                    0.0f, 0.0f, &knob, &knob, juce::Time::getCurrentTime(), at,
+                                    juce::Time::getCurrentTime(), 1, dragged);
+        };
+        knob.mouseDown(event(at, false));
+        knob.mouseDrag(event(at - juce::Point<float>(0.0f, 20.0f), true));
+        knob.mouseUp(event(at - juce::Point<float>(0.0f, 20.0f), true));
+    }
+
+    EXPECT_EQ(counter.drags, 0);
+    EXPECT_EQ(counter.changes, 0);
+    EXPECT_DOUBLE_EQ(knob.getValue(), 0.25);
 }

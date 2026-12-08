@@ -1,0 +1,35 @@
+# The AI pane shows it is alive while it waits, says the monthly uses once, and explains how full a section is
+# planned, in plain words. Checks 1 to 3.
+#
+# What a user does: signed in on the Free test account, opens the AI pane. A plan card that is being updated shows a
+# pulsing dot beside "Updating the plan" (check 1). The usage count lives in the title bar's usage widget only and the card
+# does not repeat it (check 2). Resting on the last section block shows "Planned as full as it gets, like
+# the peak", with no score (check 3).
+test_account: true
+record: true
+motion: true
+pop_check: {off: "the dot fades in with its line through the shared fade; the proof is the dot beside the text, not the fade itself"}
+save_project: ai pane alive usage energy
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: replanning}
+  - wait: {settleMs: 600}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - expect: {id: planUpdatingDot, showing: true, within_ms: 3000}
+  - mark: {check: 1, name: updating-plan-has-a-dot}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan}
+  - wait: {settleMs: 600}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - expect: {id: aiUsageWidget, showing: true, within_ms: 3000}
+  - mark: {check: 2, name: usage-said-once}
+  - glide: {name: pointer-onto-drop, frames: 16, do: {hover: {id: "songSection:Drop"}}}   # the pointer comes in from outside the card
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Planned as full as it gets"}}
+  - mark: {check: 3, name: energy-in-producer-words}

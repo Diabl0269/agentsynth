@@ -34,8 +34,10 @@ StepGridComponent::StepGridComponent(SequencerModuleBase& module)
     , lastSeen_(module.getPattern()) {
     setComponentID("stepGrid");
     setTitle("Step grid");
-    setTooltip("Step grid: click a pad to turn a step on or off, drag in a lane to draw values. Arrow keys move, "
-               "Up and Down change the value, Space turns the step on or off");
+    setTooltip("Step grid: click a pad to toggle a step, drag in a lane to draw values. Arrows move");
+    setDescription("Up and Down change the value, Space turns the step on or off");
+    if (module.isPoly())
+        setHelpText("Click a chord label or press Enter on the pitch lane to choose a chord for the step");
     setWantsKeyboardFocus(true);
     reveal_ = revealsOf(lanes_);
     seenGeneration_ = module.patternGeneration();
@@ -122,8 +124,10 @@ double StepGridComponent::columnWidth() const {
     return std::max(1.0, (double)(getWidth() - kGutterWidth - kRightMargin) / (double)kColumns);
 }
 
-double StepGridComponent::columnLeft(int step) const {
-    return (double)kGutterWidth + ((double)step - (double)slidePos_ * kColumns) * columnWidth();
+double StepGridComponent::columnLeft(int step) const { return columnLeftAt((double)step); }
+
+double StepGridComponent::columnLeftAt(double step) const {
+    return (double)kGutterWidth + (step - (double)slidePos_ * kColumns) * columnWidth();
 }
 
 int StepGridComponent::stepAtX(int x) const {
@@ -347,6 +351,13 @@ void StepGridComponent::addTestModeState(juce::DynamicObject& into) const {
     }
     into.setProperty("playedNotes", played.joinIntoString(","));
     into.setProperty("outlinedSteps", outlined.joinIntoString(","));
+    if (module_.isPoly()) {
+        const auto label = chordLabelBounds(0);
+        into.setProperty("chordLabel1", juce::String(label.getX()) + " " + juce::String(label.getY()) + " " +
+                                            juce::String(label.getWidth()) + " " + juce::String(label.getHeight()));
+        into.setProperty("hoveredChordStep", hoverChordStep_ + 1);
+        into.setProperty("chordHover", chordHover_.value());
+    }
 }
 
 void StepGridComponent::focusGained(FocusChangeType) { repaint(); }

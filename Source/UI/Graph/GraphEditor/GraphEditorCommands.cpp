@@ -7,8 +7,10 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
+#include "GraphEditorCableCurveChips.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
+#include "ModRingPump.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
 
@@ -21,6 +23,8 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include <algorithm>
+#include <optional>
 
 using namespace detail;
 
@@ -76,7 +80,10 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 
     // Snap the drop point so an inserted group lands on the same grid as everything else. The
     // snippet's own internal offsets are preserved relative to it.
-    auto dropPos = synth::LayoutUtil::snap(canvasPos);
+    // Never above the origin wall, nor nearer its left side than kWallCableRoom (Paste Here near the edge): a card
+    // there is unpainted, or has its input jacks cut off with no cable visible.
+    auto dropPos = synth::LayoutUtil::snap(
+        {juce::jmax(synth::LayoutUtil::kWallCableRoom, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
@@ -109,7 +116,10 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 // deliberately does not.
 bool GraphEditor::insertClipboardPayload(const juce::var& payload, juce::Point<int> canvasPos) {
     auto& graph = audioEngine.getGraph();
-    auto dropPos = synth::LayoutUtil::snap(canvasPos);
+    // Never above the origin wall, nor nearer its left side than kWallCableRoom (Paste Here near the edge): a card
+    // there is unpainted, or has its input jacks cut off with no cable visible.
+    auto dropPos = synth::LayoutUtil::snap(
+        {juce::jmax(synth::LayoutUtil::kWallCableRoom, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
@@ -255,6 +265,10 @@ void GraphEditor::showCanvasContextMenu(juce::Point<int> canvasPos, std::optiona
 bool GraphEditor::showContextMenuForKeyboardFocus() {
     if (modMatrix.hasKeyboardFocus(true))
         return false;
+
+    for (auto* card : getModuleComponents()) // a focused knob has its own menu
+        if (card->isVisible() && card->showFocusedControlMenu())
+            return true;
 
     if (selection.size() == 1) {
         const auto selectedId = selection.getSelected().front();
@@ -582,6 +596,52 @@ bool GraphEditor::isPortConnected(ModuleComponent* module, int portIndex, bool i
                    : !smartConnections_.isOutputJackFree(nodeId, portIndex, isMidi);
 }
 
+namespace {
+
+// One user-visible cable touching a module whose Poly just flipped, described in jack terms so it survives the
+// raw-channel reshuffle. An N-voice fan collapses into a single wire.
+struct PolyRewireWire {
+    juce::AudioProcessorGraph::NodeID farNodeId;
+    int farVisibleJack = 0;
+    int ownVisibleJack = 0;
+    bool ownIsSource = false;
+    juce::AudioProcessorGraph::NodeID attenuverterNodeId; // invalid when the cable is direct
+    float attenuverterAmount = 1.0f;
+    synth::ModCurve attenuverterCurve;
+    std::vector<juce::AudioProcessorGraph::Connection> rawEdges;
+    bool dropped = false; // torn down and not rebuilt: the toggled module's Right leg folded into its Left fan
+};
+
+// A split module's Left and Right jacks both cabled into one joined stereo pair (an FX or Gate's single Audio jack):
+// each lands on its own leg of the pair, every voice summed there. resolvePolyLink alone would broadcast a mono Left
+// (and Right) onto both legs, and pair a poly fan's voice 0 with Left and voice 1 with Right, so a split Filter's two
+// legs would reach the pair mixed into one. Empty for any other wire.
+std::optional<GraphEditor::PolyLink> legMatchedLinkIntoJoinedPair(const ModuleBase& toggled, const PolyRewireWire& w,
+                                                                  const std::vector<PolyRewireWire>& wires,
+                                                                  const ModuleBase* far) {
+    if (!w.ownIsSource || far == nullptr || !toggled.isDualIO() || toggled.rightAudioLegChannel() <= 0)
+        return std::nullopt;
+    const bool otherLegThere = std::any_of(wires.begin(), wires.end(), [&](const PolyRewireWire& o) {
+        return o.ownIsSource && o.farNodeId == w.farNodeId && o.farVisibleJack == w.farVisibleJack &&
+               o.ownVisibleJack != w.ownVisibleJack && o.attenuverterNodeId.uid == 0;
+    });
+    if (!otherLegThere)
+        return std::nullopt;
+    for (const auto& s : toggled.getJackTargets(w.ownVisibleJack, false)) {
+        const bool left = s.rawHeadChannel == 0;
+        const bool right = s.rawHeadChannel == toggled.rightAudioLegChannel();
+        if (s.role != PortRole::Audio || (!left && !right))
+            continue;
+        for (const auto& d : far->getJackTargets(w.farVisibleJack, true))
+            if (d.role == PortRole::Audio && d.voiceSpan == 2)
+                return GraphEditor::PolyLink{s.rawHeadChannel, d.rawHeadChannel + (right ? d.rawStride : 0),
+                                             s.voiceSpan, s.rawStride, /*destStride=*/0};
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 // Re-evaluates every connection touching `module` after its "poly" parameter changed, so the
 // graph matches the module's new channel layout: mono wires fan out to N voices when both ends
 // are poly, fans collapse back to one wire when poly is switched off, and wires move to the raw
@@ -620,19 +680,7 @@ void GraphEditor::rewireForPolyChange(ModuleComponent* module, const std::vector
                    : rawChannel;
     };
 
-    // One user-visible cable touching the toggled module, described in jack terms so it survives the
-    // raw-channel reshuffle. An N-voice fan collapses into a single Wire.
-    struct Wire {
-        juce::AudioProcessorGraph::NodeID farNodeId;
-        int farVisibleJack = 0;
-        int ownVisibleJack = 0;
-        bool ownIsSource = false;
-        juce::AudioProcessorGraph::NodeID attenuverterNodeId; // invalid when the cable is direct
-        float attenuverterAmount = 1.0f;
-        synth::ModCurve attenuverterCurve;
-        std::vector<juce::AudioProcessorGraph::Connection> rawEdges;
-    };
-    std::vector<Wire> wires;
+    std::vector<PolyRewireWire> wires;
 
     const auto connections = graph.getConnections();
 
@@ -697,14 +745,14 @@ void GraphEditor::rewireForPolyChange(ModuleComponent* module, const std::vector
             farVisibleJack = ownIsSource ? farModule->mapInputChannel(farChannel).visibleJackIndex
                                          : farModule->mapOutputChannel(farChannel).visibleJackIndex;
 
-        auto existing = std::find_if(wires.begin(), wires.end(), [&](const Wire& w) {
+        auto existing = std::find_if(wires.begin(), wires.end(), [&](const PolyRewireWire& w) {
             return w.farNodeId == farNodeId && w.farVisibleJack == farVisibleJack &&
                    w.ownVisibleJack == ownVisibleJack && w.ownIsSource == ownIsSource &&
                    w.attenuverterNodeId == attenuverterNodeId;
         });
 
         if (existing == wires.end()) {
-            Wire w;
+            PolyRewireWire w;
             w.farNodeId = farNodeId;
             w.farVisibleJack = farVisibleJack;
             w.ownVisibleJack = ownVisibleJack;
@@ -722,6 +770,18 @@ void GraphEditor::rewireForPolyChange(ModuleComponent* module, const std::vector
     if (wires.empty())
         return;
 
+    // A pair cabled into a graph I/O node's Left and Right becomes ONE summed fan on Left once its source is poly;
+    // Right borrows Left by normalling, so the right-leg wire goes.
+    for (auto& w : wires) {
+        const auto left = std::find_if(wires.begin(), wires.end(), [&](const PolyRewireWire& l) {
+            return l.ownIsSource && l.farNodeId == w.farNodeId && l.farVisibleJack == 0;
+        });
+        auto* far = graph.getNodeForId(w.farNodeId);
+        w.dropped = w.ownIsSource && w.farVisibleJack == 1 && w.rawEdges.size() == 1 && left != wires.end() &&
+                    far != nullptr && dynamic_cast<ModuleBase*>(far->getProcessor()) == nullptr &&
+                    resolvePolyLink(toggled, left->ownVisibleJack, nullptr, 0).voiceCount > 2;
+    }
+
     // Tear every affected cable down first, so a fan that moves onto channels another cable used to
     // occupy cannot collide with the version of itself we are about to rebuild.
     for (const auto& w : wires) {
@@ -734,7 +794,7 @@ void GraphEditor::rewireForPolyChange(ModuleComponent* module, const std::vector
 
     for (const auto& w : wires) {
         auto* farNode = graph.getNodeForId(w.farNodeId);
-        if (farNode == nullptr)
+        if (farNode == nullptr || w.dropped)
             continue;
         auto* farModule = dynamic_cast<ModuleBase*>(farNode->getProcessor());
 
@@ -745,7 +805,8 @@ void GraphEditor::rewireForPolyChange(ModuleComponent* module, const std::vector
         const auto sourceId = w.ownIsSource ? nodeId : w.farNodeId;
         const auto destId = w.ownIsSource ? w.farNodeId : nodeId;
 
-        const auto link = resolvePolyLink(sourceModule, sourceJack, destModule, destJack);
+        const auto link = legMatchedLinkIntoJoinedPair(*toggled, w, wires, farModule)
+                              .value_or(resolvePolyLink(sourceModule, sourceJack, destModule, destJack));
 
         // Only a single mono cable may sit behind an attenuverter; a fan is always direct, and a
         // structural pitch/gate source is never wrapped (see carriesStructuralSignal).
@@ -779,7 +840,10 @@ void GraphEditor::rewireForPolyChange(ModuleComponent* module, const std::vector
 
 void GraphEditor::timerCallback() {
     cachedModRoutings = audioEngine.getModulationRoutings();
-    cachedModDisplayInfo = audioEngine.getModulationDisplayInfo(cachedModRoutings);
+    auto rebuilt = audioEngine.getModulationDisplayInfo(cachedModRoutings);
+    modRingPump_->routingsRebuilt(rebuilt); // a moving routing starts the rings' frames
+    cachedModDisplayInfo = std::move(rebuilt);
+    modRingPump_->tick();
     // Mod dots follow the routing set; layout changes re-sync from the card's own layout pass.
     if (modDot_->recountIfRoutingsChanged(cachedModRoutings)) {
         const ModuleComponent::JackLayoutPass pass; // each card reads its targets and knob anchors once
@@ -798,7 +862,8 @@ void GraphEditor::timerCallback() {
     if (content.connectionAnimPhase >= 1.0f)
         content.connectionAnimPhase -= 1.0f;
     canvasMemo_->tick(); // keeps the cable memo, refreshes cable activity, repaints, refits the frame if cards moved
-    portPanel_->tick();  // after the memo, so the open panel lists the cables as they are now
+    synth::ui::cable_curve_chips::repaintMorphing(*this, content); // only while a chip's curve morphs
+    portPanel_->tick(); // after the memo, so the open panel lists the cables as they are now
 
     // Pressing or RELEASING Ctrl is not a mouse move, and suggestions were only recomputed from
     // updateDragPreview — so a drag that stopped moving kept showing a stale insert preview after

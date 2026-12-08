@@ -3,8 +3,8 @@
 // Guard for the module design language (docs/layout/module-card-layout.md#lane-presentation): every built-in default
 // card layout is a lane grid with the zones in one order, the roles in one order, the Out lane last with Mix, Pan and
 // Output, nothing near a lane's hairline, nothing touching, no wide spare block in a lane, every control on the card,
-// and Tab going column first. A type that has not moved to lanes yet is in kNotYetMigrated with its reason; that list
-// only shrinks (a listed type that already has lanes fails, so the entry is removed the day its family moves).
+// and Tab going column first. A type exempt from lanes by design is in kExempt with its reason (only Macros);
+// the list never grows, and a listed type that has lanes fails.
 #include "../../GraphEditor/GraphEditorTestHelpers.h"
 #include "../CardBodyTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -12,6 +12,8 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -22,26 +24,49 @@ using synth::CardSection;
 
 namespace {
 
-// Types whose default layout is not a lane grid yet, and why. Never add a type here.
-const std::map<juce::String, const char*>& notYetMigrated() {
-    static const std::map<juce::String, const char*> kNotYetMigrated = [] {
+// Types whose default layout is deliberately not a lane grid, and why. Never add a type here.
+const std::map<juce::String, const char*>& exemptFromLanes() {
+    static const std::map<juce::String, const char*> kExempt = [] {
         std::map<juce::String, const char*> list;
-        for (const char* type :
-             {"Oscillator",    "Filter",      "VCA",      "ADSR",      "Amp Env", "Filter Env", "LFO",
-              "Compressor",    "Gate",        "Limiter",  "Wavetable", "Sampler", "Sequencer",  "Poly Sequencer",
-              "Macros",        "Noise",       "Drum Kit", "Pluck",     "Mallet",  "Poly MIDI",  "Envelope Follower",
-              "Sample & Hold", "Voice Mixer", "Math"})
-            list[type] = "own family, later";
+        list["Macros"] = "a numbered controller bank: column-first lanes would put Macro 2 under Macro 1; its own "
+                         "Row/Grid/Faders/XY presets";
         return list;
     }();
-    return kNotYetMigrated;
+    return kExempt;
 }
 
+// The module's output controls, by parameter id: the Out lane holds those the module has (a VCA's Level is "gain").
+const std::vector<juce::String> kOutControlIds = {"mix",        "pan",     "outputLevel", "level",
+                                                  "makeupGain", "ceiling", "gain"};
+
+bool isOutControlId(const juce::String& id) {
+    return std::find(kOutControlIds.begin(), kOutControlIds.end(), id) != kOutControlIds.end();
+}
+
+// True when the module has any output control: a card that has none (an envelope, a Math, an Envelope Follower) has no
+// Out lane, and its last lane is a role lane.
+bool hasOutControl(const juce::String& type) {
+    auto module = synth::AIStateMapper::createModule(type);
+    return module != nullptr && std::any_of(kOutControlIds.begin(), kOutControlIds.end(), [&](const juce::String& id) {
+               return findParameterByID(module.get(), id) != nullptr;
+           });
+}
+
+// A card whose one control group is a single lane (a Drum Kit's pads, a VCA's or Voice Mixer's Level, a Math's Clip, a
+// Poly MIDI's voice rules) has one lane, not two.
+bool isSingleLane(const juce::String& type) {
+    return type == "Drum Kit" || type == "VCA" || type == "Voice Mixer" || type == "Math" || type == "Poly MIDI";
+}
+
+// A mode row wider than the lanes under it spreads them by at most this much more.
+constexpr int kLaneSlack = 8;
 constexpr int kKnobCell = 60; // the widest spare block a lane may leave beside its content
 
 // The lane roles in their order down the card's lanes; a lane's id names its roles joined by "-".
 int roleRank(const juce::String& role) {
-    static const juce::StringArray order = {"hero", "pitch", "shape", "time", "motion", "voice"};
+    // "custom" is a lane a type shows only in its Custom mode (the Filter's Morph X / Y).
+    // "bands" is a multiband module's per-band controls (the Multiband Compressor's gains and split points).
+    static const juce::StringArray order = {"hero", "pitch", "shape", "time", "motion", "custom", "bands", "voice"};
     return order.indexOf(role);
 }
 
@@ -52,6 +77,14 @@ std::vector<int> roleRanks(const juce::String& laneId) {
     for (const auto& role : roles)
         ranks.push_back(roleRank(role));
     return ranks;
+}
+
+// A section of nothing but views: the picture on top of a lane grid.
+bool isPicture(const synth::CardSection& section) {
+    return section.presentation != CardPresentation::Lane && section.id != CardSection::kModeRowId &&
+           !section.items.empty() &&
+           std::all_of(section.items.begin(), section.items.end(),
+                       [](const synth::CardItem& item) { return std::holds_alternative<synth::CardViewItem>(item); });
 }
 
 bool hasLanes(const synth::CardLayout& layout) {
@@ -80,11 +113,28 @@ std::vector<const synth::CardBodyItem*> shownLaneItems(const synth::CardBodyPlan
 
 } // namespace
 
+// An empty mode row would be a blank band of height under the header: a layout either puts something in its mode row or
+// has none.
+TEST(ModuleDesignLanguage, NoDefaultLayoutHasAnEmptyModeRow) {
+    const auto& defaults = synth::DefaultCardLayouts::builtIn();
+    int withModeRow = 0;
+    for (const auto& type : libraryTypes()) {
+        const auto* entry = defaults.find(type);
+        if (entry == nullptr)
+            continue;
+        for (const auto& section : entry->layout.sections)
+            if (section.id == synth::CardSection::kModeRowId) {
+                ++withModeRow;
+                EXPECT_FALSE(section.items.empty()) << type << " has a mode row with nothing in it";
+            }
+    }
+    EXPECT_GT(withModeRow, 5) << "the guard is reaching the layouts that have a mode row";
+}
+
 TEST(ModuleDesignLanguage, EveryDefaultLayoutIsALaneGridInTheOneOrder) {
     const auto& defaults = synth::DefaultCardLayouts::builtIn();
-    for (const auto& [type, reason] : notYetMigrated())
-        EXPECT_NE(defaults.find(type), nullptr)
-            << type << " is in kNotYetMigrated but has no default layout: remove it";
+    for (const auto& [type, reason] : exemptFromLanes())
+        EXPECT_NE(defaults.find(type), nullptr) << type << " is exempt but has no default layout: remove it";
     int checked = 0;
     for (const auto& type : libraryTypes()) {
         const auto* entry = defaults.find(type);
@@ -92,19 +142,22 @@ TEST(ModuleDesignLanguage, EveryDefaultLayoutIsALaneGridInTheOneOrder) {
             continue;
         SCOPED_TRACE(type.toStdString());
         const auto& layout = entry->layout;
-        if (notYetMigrated().count(type) > 0) {
-            EXPECT_FALSE(hasLanes(layout)) << "has lanes now: remove it from kNotYetMigrated";
+        if (exemptFromLanes().count(type) > 0) {
+            EXPECT_FALSE(hasLanes(layout)) << "has lanes now: it is exempt and must not";
             continue;
         }
         ++checked;
         if (!hasLanes(layout)) {
-            ADD_FAILURE() << type << ": a default layout that is not a lane grid belongs in kNotYetMigrated";
+            ADD_FAILURE() << type << ": a default layout that is not a lane grid is not exempt: it must be a lane grid";
             continue;
         }
 
-        // Zones: an optional mode row, then the lanes, the Out lane last, no footer.
+        // Zones: an optional picture (a view-only section: the dynamics cards' gain-reduction meter), an optional mode
+        // row, then the lanes, the Out lane last, no footer.
         size_t at = 0;
         const auto& sections = layout.sections;
+        if (isPicture(sections[at]))
+            ++at;
         if (sections[at].id == CardSection::kModeRowId)
             ++at;
         std::vector<const CardSection*> lanes;
@@ -113,45 +166,57 @@ TEST(ModuleDesignLanguage, EveryDefaultLayoutIsALaneGridInTheOneOrder) {
             EXPECT_NE(sections[at].id, CardSection::kFooterId) << "no footer";
             lanes.push_back(&sections[at]);
         }
-        ASSERT_GE(lanes.size(), 2u);
-        EXPECT_EQ(lanes.back()->id, CardSection::kOutLaneId) << "the Out lane is the last lane";
+        const bool hasOut = hasOutControl(type);
+        ASSERT_GE(lanes.size(), isSingleLane(type) ? 1u : 2u) << "a card with one control group has one lane";
+        if (hasOut)
+            EXPECT_EQ(lanes.back()->id, CardSection::kOutLaneId) << "the Out lane is the last lane";
         for (size_t i = 0; i + 1 < lanes.size(); ++i)
             EXPECT_NE(lanes[i]->id, CardSection::kOutLaneId) << "the Out lane is only ever last";
+        if (!hasOut)
+            EXPECT_NE(lanes.back()->id, CardSection::kOutLaneId) << type << " has no output control: no Out lane";
 
         // Lane roles run hero, pitch, shape, time, motion, voice.
         int previous = -1;
-        for (size_t i = 0; i + 1 < lanes.size(); ++i)
+        for (size_t i = 0; i + (hasOut ? 1 : 0) < lanes.size(); ++i)
             for (int rank : roleRanks(lanes[i]->id)) {
                 EXPECT_GE(rank, 0) << "unknown lane role in " << lanes[i]->id;
                 EXPECT_GE(rank, previous) << "lane roles out of order at " << lanes[i]->id;
                 previous = rank;
             }
 
-        // The Out lane: Mix, Pan, Output in that order, and those three nowhere else.
+        // The Out lane: the in-order subset of Mix, Pan and the output control (Output on an effect, Level on a source,
+        // Makeup on a compressor, Ceiling on a limiter) that the module has, and those nowhere else.
         std::vector<juce::String> out;
-        for (const auto& item : lanes.back()->items)
-            if (const auto* param = std::get_if<synth::CardParamItem>(&item))
-                out.push_back(param->paramId);
-        EXPECT_EQ(out, (std::vector<juce::String>{"mix", "pan", "outputLevel"}));
+        if (hasOut)
+            for (const auto& item : lanes.back()->items)
+                if (const auto* param = std::get_if<synth::CardParamItem>(&item))
+                    out.push_back(param->paramId);
+        const auto rank = [](const juce::String& id) { return id == "mix" ? 0 : id == "pan" ? 1 : 2; };
+        if (hasOut) {
+            ASSERT_FALSE(out.empty());
+            for (size_t i = 0; i < out.size(); ++i) {
+                EXPECT_TRUE(isOutControlId(out[i])) << out[i] << " is not an Out control";
+                if (i > 0)
+                    EXPECT_LT(rank(out[i - 1]), rank(out[i])) << "Out order is Mix, Pan, then the output control";
+            }
+            EXPECT_NE(rank(out.back()), 1) << "the Out lane ends with the output control, not Pan";
+        }
         for (size_t i = 0; i < sections.size(); ++i)
             if (sections[i].id != CardSection::kOutLaneId)
                 for (const auto& item : sections[i].items)
                     if (const auto* param = std::get_if<synth::CardParamItem>(&item))
-                        EXPECT_TRUE(param->paramId != "mix" && param->paramId != "pan" &&
-                                    param->paramId != "outputLevel")
-                            << param->paramId << " belongs in the Out lane";
-        EXPECT_TRUE(std::none_of(layout.hidden.begin(), layout.hidden.end(), [](const juce::String& id) {
-            return id == "mix" || id == "pan" || id == "outputLevel";
-        })) << "no Out control in More";
+                        EXPECT_FALSE(isOutControlId(param->paramId)) << param->paramId << " belongs in the Out lane";
+        EXPECT_TRUE(std::none_of(layout.hidden.begin(), layout.hidden.end(), isOutControlId))
+            << "no Out control in More";
     }
-    EXPECT_GE(checked, 9) << "the effect cards are checked";
+    EXPECT_GE(checked, 20) << "the effect and source cards are checked";
 }
 
 TEST(ModuleDesignLanguage, EveryLaneCardKeepsItsControlsClearOfTheRulesAndEachOtherAndInsideTheCard) {
     const auto& defaults = synth::DefaultCardLayouts::builtIn();
     for (const auto& type : libraryTypes()) {
         const auto* entry = defaults.find(type);
-        if (entry == nullptr || notYetMigrated().count(type) > 0 || !hasLanes(entry->layout))
+        if (entry == nullptr || exemptFromLanes().count(type) > 0 || !hasLanes(entry->layout))
             continue;
         SCOPED_TRACE(type.toStdString());
         CardCanvas canvas;
@@ -165,7 +230,8 @@ TEST(ModuleDesignLanguage, EveryLaneCardKeepsItsControlsClearOfTheRulesAndEachOt
 
         for (const auto* item : items) {
             SCOPED_TRACE(item->param->paramID.toStdString());
-            EXPECT_TRUE(card->getLocalBounds().contains(boxOf(*item))) << "inside the card";
+            EXPECT_TRUE(card->getLocalBounds().contains(boxOf(*item)))
+                << "inside the card " << card->getLocalBounds().toString() << ": " << boxOf(*item).toString();
         }
 
         // The rules between lanes: each lane section but the first owns one, on its left.
@@ -173,7 +239,7 @@ TEST(ModuleDesignLanguage, EveryLaneCardKeepsItsControlsClearOfTheRulesAndEachOt
         for (const auto& section : plan.sections)
             if (section.lane && section.divider != nullptr && !section.divider->getBounds().isEmpty())
                 rules.push_back(section.divider->getBounds());
-        EXPECT_GE(rules.size(), 1u);
+        EXPECT_GE(rules.size(), isSingleLane(type) ? 0u : 1u);
         for (const auto& rule : rules)
             for (const auto* item : items) {
                 const auto box = boxOf(*item);
@@ -184,6 +250,16 @@ TEST(ModuleDesignLanguage, EveryLaneCardKeepsItsControlsClearOfTheRulesAndEachOt
                 EXPECT_GE(gap, synth::cardbody::kLaneClear)
                     << item->param->paramID << " is within " << synth::cardbody::kLaneClear << " px of a rule";
             }
+
+        // A lane's title and the hairline under it stay clear of every control box, value boxes included (the Out
+        // lane's corner readouts sit just under them).
+        for (const auto& section : plan.sections)
+            for (const juce::Component* part :
+                 {(const juce::Component*)section.header, (const juce::Component*)section.titleRule})
+                if (part != nullptr && !part->getBounds().isEmpty())
+                    for (const auto* item : items)
+                        EXPECT_FALSE(boxOf(*item).expanded(0, 1).intersects(part->getBounds()))
+                            << item->param->paramID << " touches the title or rule of lane " << section.id;
 
         // Nothing touches: two controls in different cells are at least a pixel apart.
         for (size_t a = 0; a < items.size(); ++a)
@@ -214,8 +290,10 @@ TEST(ModuleDesignLanguage, EveryLaneCardKeepsItsControlsClearOfTheRulesAndEachOt
             const int left = range.getStart() - edges[slot] - (slot > 0 ? synth::cardbody::kLaneClear : 0);
             const int right =
                 edges[slot + 1] - range.getEnd() - (slot + 1 < extent.size() ? synth::cardbody::kLaneClear : 0);
-            EXPECT_LE(left, kKnobCell) << "lane " << lane << " leaves a spare block on its left";
-            EXPECT_LE(right, kKnobCell) << "lane " << lane << " leaves a spare block on its right";
+            if (extent.size() < 2)
+                continue; // a card with one lane (the Drum Kit's Out) is carried by what sits under it
+            EXPECT_LE(left, kKnobCell + kLaneSlack) << "lane " << lane << " leaves a spare block on its left";
+            EXPECT_LE(right, kKnobCell + kLaneSlack) << "lane " << lane << " leaves a spare block on its right";
             ++slot;
         }
     }
@@ -225,7 +303,7 @@ TEST(ModuleDesignLanguage, TabGoesDownAColumnThenAcrossTheLanesAndTheModeRowCome
     const auto& defaults = synth::DefaultCardLayouts::builtIn();
     for (const auto& type : libraryTypes()) {
         const auto* entry = defaults.find(type);
-        if (entry == nullptr || notYetMigrated().count(type) > 0 || !hasLanes(entry->layout))
+        if (entry == nullptr || exemptFromLanes().count(type) > 0 || !hasLanes(entry->layout))
             continue;
         SCOPED_TRACE(type.toStdString());
         CardCanvas canvas;
@@ -255,23 +333,108 @@ TEST(ModuleDesignLanguage, TabGoesDownAColumnThenAcrossTheLanesAndTheModeRowCome
     }
 }
 
+namespace {
+
+// Every component under `root` (not only its direct children) that names itself Show Scope, by title or text.
+void collectShowScope(juce::Component& root, std::vector<juce::Component*>& found) {
+    for (auto* child : root.getChildren()) {
+        const auto* button = dynamic_cast<juce::Button*>(child);
+        if (child->getTitle() == synth::ui::actiontext::kShowScope ||
+            (button != nullptr && button->getButtonText() == synth::ui::actiontext::kShowScope))
+            found.push_back(child);
+        collectShowScope(*child, found);
+    }
+}
+
+juce::Component* headerButton(ModuleComponent& card, const juce::String& name) {
+    for (auto* child : card.getChildren())
+        if (child->getName() == name && dynamic_cast<juce::DrawableButton*>(child) != nullptr)
+            return child;
+    return nullptr;
+}
+
+} // namespace
+
+// Show Scope is one icon chip in the card header on every module that has a scope, packed in 24 px steps from the
+// right: delete, bypass, mute (when the module has one), then the chip, then Dual I/O (when present). Nothing else on
+// the card (body, footer, mode row) carries Show Scope.
+TEST(ModuleDesignLanguage, ShowScopeIsOneHeaderChipOnEveryModuleWithAScopeNextToMute) {
+    int withScope = 0;
+    int withoutMute = 0;
+    int withDualIO = 0;
+    for (const auto& type : libraryTypes()) {
+        SCOPED_TRACE(type.toStdString());
+        CardCanvas canvas;
+        const auto id = canvas.add(synth::AIStateMapper::createModule(type), 0, 0);
+        canvas.editor.updateComponents();
+        auto* card = canvas.card(id);
+        ASSERT_NE(card, nullptr);
+        std::vector<juce::Component*> named;
+        collectShowScope(*card, named);
+        auto* chip = card->findChildWithID("scopeToggle");
+        if (chip == nullptr) {
+            EXPECT_TRUE(named.empty()) << "a card with no scope has no Show Scope anywhere";
+            continue;
+        }
+        ++withScope;
+        ASSERT_EQ(named.size(), 1u) << "exactly one Show Scope, and it is the chip";
+        EXPECT_EQ(named.front(), chip);
+        EXPECT_EQ(chip->getParentComponent(), card) << "a child of the card, in the header";
+
+        auto* mute = headerButton(*card, "Mute");
+        auto* dualIO = headerButton(*card, "Dual I/O");
+        auto* bypass = headerButton(*card, "Bypass");
+        auto* del = headerButton(*card, "Delete");
+        ASSERT_NE(bypass, nullptr);
+        ASSERT_NE(del, nullptr);
+        const int width = card->getWidth();
+        EXPECT_EQ(del->getX(), width - 26);
+        EXPECT_EQ(bypass->getX(), width - 50);
+        int slotX = width - 74;
+        if (mute != nullptr) {
+            EXPECT_EQ(mute->getX(), slotX) << "mute is next to bypass";
+            slotX -= 24;
+        } else {
+            ++withoutMute;
+        }
+        const juce::Rectangle<int> slot(slotX, 2, 22, 20);
+        EXPECT_EQ(chip->getBounds(),
+                  slot.withSizeKeepingCentre(synth::ui::CardIconToggle::kSize, synth::ui::CardIconToggle::kSize))
+            << "the chip sits in the slot left of " << (mute != nullptr ? "mute" : "bypass");
+        if (dualIO != nullptr) {
+            ++withDualIO;
+            EXPECT_EQ(dualIO->getX(), slotX - 24) << "Dual I/O is one slot further left";
+        }
+        EXPECT_TRUE(chip->getWantsKeyboardFocus());
+        EXPECT_EQ(chip->getTitle(), synth::ui::actiontext::kShowScope);
+        EXPECT_TRUE(dynamic_cast<juce::Button*>(chip)->getTooltip().isNotEmpty());
+    }
+    EXPECT_GT(withScope, 10) << "the guard is reaching the cards that have a scope";
+    EXPECT_GT(withoutMute, 0) << "it covers a card with no Mute (the chip then sits left of Bypass)";
+    EXPECT_GT(withDualIO, 0) << "it covers a card with Dual I/O";
+}
+
 // The lane grid's pure steps (CardBodyLanes.h): packing columns, sharing spare width, the card width.
 using Columns = std::vector<std::vector<int>>;
 
 TEST(LanePacker, ColumnsFillTopToBottomBeforeTheNextColumnStarts) {
-    // Knob cells are 76 high in a 152 band: two fit a column, the third starts the next.
-    EXPECT_EQ(synth::cardbody::packLaneColumns({76, 76, 76}, synth::cardbody::kLaneBandHeight), (Columns{{0, 1}, {2}}));
-    EXPECT_EQ(synth::cardbody::packLaneColumns({76, 76, 76, 76, 76}, synth::cardbody::kLaneBandHeight),
+    // Knob cells are 76 high in a 166 band: two fit a column, the third starts the next.
+    EXPECT_EQ(synth::cardbody::packLaneColumns({76, 76, 76}, synth::cardbody::kLaneStackBand), (Columns{{0, 1}, {2}}));
+    EXPECT_EQ(synth::cardbody::packLaneColumns({76, 76, 76, 76, 76}, synth::cardbody::kLaneStackBand),
               (Columns{{0, 1}, {2, 3}, {4}}));
     // A cell that does not fit what is left of the column goes to the next one; a tall cell takes its own column.
-    EXPECT_EQ(synth::cardbody::packLaneColumns({100, 76}, synth::cardbody::kLaneBandHeight), (Columns{{0}, {1}}));
-    EXPECT_EQ(synth::cardbody::packLaneColumns({152, 76}, synth::cardbody::kLaneBandHeight), (Columns{{0}, {1}}));
-    EXPECT_TRUE(synth::cardbody::packLaneColumns({}, synth::cardbody::kLaneBandHeight).empty());
+    EXPECT_EQ(synth::cardbody::packLaneColumns({100, 76}, synth::cardbody::kLaneStackBand), (Columns{{0}, {1}}));
+    EXPECT_EQ(synth::cardbody::packLaneColumns({152, 76}, synth::cardbody::kLaneStackBand), (Columns{{0}, {1}}));
+    EXPECT_TRUE(synth::cardbody::packLaneColumns({}, synth::cardbody::kLaneStackBand).empty());
+    // A lane of several columns is balanced: the Sequencer's Time lane (BPM, Rate, Steps) puts Rate over Steps beside
+    // BPM instead of BPM over Rate beside Steps.
+    EXPECT_EQ(synth::cardbody::packLaneColumns({89, 55, 55}, synth::cardbody::kLaneStackBand + 13),
+              (Columns{{0}, {1, 2}}));
 }
 
 TEST(LanePacker, ALoneCellIsItsOwnColumnSoTheLaneCentresIt) {
     // One cell is one column holding one cell; the lane layout centres a column narrower than its slot.
-    const auto columns = synth::cardbody::packLaneColumns({76}, synth::cardbody::kLaneBandHeight);
+    const auto columns = synth::cardbody::packLaneColumns({76}, synth::cardbody::kLaneStackBand);
     ASSERT_EQ(columns.size(), 1u);
     EXPECT_EQ(columns[0], std::vector<int>({0}));
 }
@@ -322,7 +485,7 @@ std::vector<Expected> expectations() {
     return {
         {"Delay",
          {{"tempoSync", "time", "timeDiv"}, {"feedback", "pingPong"}, kOut},
-         {{"tempoSync", Kind::Segmented},
+         {{"tempoSync", Kind::Toggle},
           {"time", Kind::KnobLarge},
           {"timeDiv", Kind::Choice},
           {"pingPong", Kind::Toggle},
@@ -443,7 +606,9 @@ TEST(EffectsDefaultLayout, TheDelayTempoSyncSwapsTimeForItsDivisionInOneCell) {
     flip(canvas, id, "tempoSync", 1.0f);
     EXPECT_TRUE(division->isVisible());
     EXPECT_FALSE(time->isVisible());
-    EXPECT_EQ(division->getPosition(), time->getPosition()) << "the swap keeps its cell";
+    EXPECT_EQ(division->getX(), time->getX()) << "the swap keeps its cell";
+    EXPECT_LE(std::abs(division->getBounds().getCentreY() - time->getBounds().getCentreY()), 1)
+        << "the one-row division is centred in the dial's cell";
     EXPECT_EQ(card->getBounds(), cardBounds);
     EXPECT_EQ(widget(canvas, id, "feedback")->getBounds(), feedbackBounds);
     flip(canvas, id, "tempoSync", 0.0f);
@@ -516,4 +681,48 @@ TEST(EffectsDefaultLayout, ChorusAndFlangerRelabelCentreDelayAndKeepTheFullNameI
         EXPECT_EQ(label->getText(), "Delay");
         EXPECT_EQ(label->getTooltip(), "Centre Delay");
     }
+}
+
+// Regression test for FRO2324: the Limiter's Ceiling title lost the tail of its g. A caption is at least as tall as its
+// font (ascent plus descent), so a descender is never cut.
+TEST(CaptionHeightFit, EveryCaptionOnEveryCardIsTallEnoughForItsFont) {
+    std::set<juce::String> types;
+    for (const auto& type : libraryTypes())
+        types.insert(type);
+    for (const auto& type : synth::DefaultCardLayouts::builtIn().types())
+        types.insert(type);
+    ASSERT_GT(types.size(), 20u);
+
+    int captions = 0;
+    for (const auto& type : types) {
+        for (const bool moreOpen : {false, true}) {
+            SCOPED_TRACE(type + (moreOpen ? " more=open" : " more=folded"));
+            CardCanvas canvas;
+            auto processor = synth::AIStateMapper::createModule(type);
+            if (processor == nullptr)
+                continue;
+            const auto id = canvas.add(std::move(processor), 0, 0);
+            canvas.editor.updateComponents();
+            auto* card = canvas.card(id);
+            ASSERT_NE(card, nullptr);
+            auto* body = card->getCardBody();
+            if (body == nullptr)
+                continue;
+            if (moreOpen)
+                body->setMoreUnfolded(true);
+            for (const auto& item : body->getPlan().items) {
+                auto* label = dynamic_cast<juce::Label*>(item.label);
+                if (label == nullptr || !label->isVisible() || label->getBounds().isEmpty() ||
+                    label->getText().isEmpty())
+                    continue;
+                const auto font = label->getFont();
+                const int textHeight = (int)std::ceil(font.getAscent() + font.getDescent());
+                EXPECT_GE(label->getHeight(), textHeight)
+                    << "caption \"" << label->getText().toStdString() << "\" is " << label->getHeight()
+                    << " px tall for a " << textHeight << " px font";
+                ++captions;
+            }
+        }
+    }
+    EXPECT_GT(captions, 100);
 }

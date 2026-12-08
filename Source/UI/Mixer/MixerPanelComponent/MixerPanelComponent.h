@@ -45,6 +45,7 @@ struct MixerSnapshot;
 } // namespace synth
 
 namespace synth::ui {
+
 class ColourPickerPopup;
 class MixerColumnComponent;
 class MixerSendList;
@@ -125,7 +126,12 @@ public:
 
     /** Each of these is one undo step and rebuilds the mixer. `channelId` is a MixerViewDoc id. */
     void pinChannel(const juce::String& channelId, synth::MixerZone zone);
-    /** Moves `channelId` to the place `targetId` holds: tracks via onMoveTrack, buses in the saved bus order. */
+    /** A side-pane drop into another group: `channelId` joins `zone` just before `beforeId` (last when empty), as one
+     *  undo step. A pinned group saves the slot in the view document; Scrolling follows the tracks' order, so a track
+     *  or bus drop there moves it in that order within the same step. */
+    void dropChannelInZone(const juce::String& channelId, synth::MixerZone zone, const juce::String& beforeId);
+    /** Moves `channelId` to the place `targetId` holds: in a pinned group, in that group's saved order; otherwise
+     * tracks via onMoveTrack and buses in the saved bus order. */
     void moveChannelWithinZone(const juce::String& channelId, const juce::String& targetId);
     void setChannelHidden(const juce::String& channelId, bool hidden);
     void showAllChannels();
@@ -588,6 +594,9 @@ private:
     void setRowFocus(std::optional<MixerRowRef> row);
     /** Keeps the row focus valid after the rows or the sections shown changed under it. */
     void reconcileRowFocus();
+    /** After a rebuild: puts the keys on the row an add just made (set by noteRowAdded), once. */
+    void applyPendingAddedRow();
+    void noteRowAdded(ColumnEntry::Kind column, const juce::String& uuid, MixerRowKind kind, int key);
     void syncRowVisuals();
     void refreshRowAccessibility();
     juce::Rectangle<int> focusedRowBounds() const;
@@ -616,6 +625,7 @@ private:
     void assignZones();
     Zone& zoneFor(synth::MixerZone zone) noexcept;
     juce::Component& zoneContentFor(synth::MixerZone zone) noexcept;
+    std::vector<juce::String> zoneChannelIds(synth::MixerZone zone) const;
     /** Lays the zone viewports, dividers and scrolling viewport out inside `area`; returns the column height. */
     int layoutZones(juce::Rectangle<int> area, bool scrollsVertically);
     void syncVerticalScroll(juce::Viewport& source);
@@ -696,6 +706,7 @@ private:
     std::unique_ptr<juce::Component> focusedColumnProbe_;
     void fillFocusedColumnState(juce::DynamicObject& into) const;
     KeyRing topBarRing_{*this, [this] { return topBarStops(); }, KeyRing::Order::given};
+    bool handleTopBarTab(const juce::KeyPress& key); // Tab enters the top bar as one group (MixerPanelKeyboard.cpp)
     // Hears every press inside the panel (a nested listener), so a click on any control in a column focuses it.
     struct ClickFocus : juce::MouseListener {
         explicit ClickFocus(MixerPanelComponent& o)
@@ -752,6 +763,13 @@ private:
     std::vector<ColumnEntry> columnEntries_;
     int focusedColumnIndex_ = -1;
     std::optional<MixerRowRef> rowFocus_; // set only while the focused column's rows hold the keys
+    struct AddedRow {
+        ColumnEntry::Kind column = ColumnEntry::Kind::Strip;
+        juce::String uuid;
+        MixerRowKind kind = MixerRowKind::Insert;
+        int key = 0; // an insert's node id, a send's slot
+    };
+    std::optional<AddedRow> pendingAddedRow_;
 
     // Delete and undo motion: the picture of the columns taken before a removal, which channels the rebuilds added and
     // removed, and the overlay that plays them.

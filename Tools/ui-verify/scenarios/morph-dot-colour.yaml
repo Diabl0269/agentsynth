@@ -29,7 +29,7 @@ steps:
   - key: {keys: cmd+-}
   - key: {keys: cmd+-}
   - wait: {}
-  - click: {id: window, x: 633, y: 363}                       # the Filter Type combo at this zoom
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}
@@ -41,6 +41,7 @@ steps:
   - key: {keys: return}
   - wait: {}
   - expect: {id: morphDot0, exists: true, within_ms: 5000}
+  - expect: {id: morphMap, visible: true, within_ms: 5000}     # the map is built hidden too, so existing is not enough
   - click: {id: morphDot0}                                    # a click on a dot gives it the keyboard
   - expect: {id: morphDot0, hasFocus: true, within_ms: 2000}
   - screenshot: {id: window, name: 1-dot-focused}

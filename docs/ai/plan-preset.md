@@ -1,6 +1,6 @@
 # Save a plan's patch as a preset
 
-A plan whose patch stands on its own gets a **Save as preset** button on its edit-plan card. It keeps a sound you
+A plan whose patch stands on its own gets an enabled **Save as preset** button on its edit-plan card. Any other plan that has an Apply (a merge whose modulation points at a module the plan's own track ops build, a plan that edits modules already in the project) shows the same button disabled, with a tooltip saying why ("Save as preset needs a plan that is a complete patch on its own. This one changes modules already in the project or builds tracks, so it can only be applied."); the reason shows only as a hover tooltip on the disabled button, never as text on the card; a disabled button is not a Tab stop, and a click that reaches it does nothing. A refused plan has no Apply and no button. It keeps a sound you
 like without applying it: the project is never touched, no undo step is recorded, and Apply still works afterwards.
 
 ## What is saved
@@ -35,7 +35,7 @@ preference); nothing is listed in a separate browser, so Open Patch is where the
 
 ## On the card
 
-The button has its own row under Show details and Apply (the narrowest chat has no room for a third button beside them), is a Tab stop right after Apply, and is named "Save patch as preset".
+The button sits outlined just left of Apply in the card's one action row (Show details at the far left; see "Where an AI card's buttons go" in [chat-component.md](chat-component.md)), is the Tab stop between Show details and Apply, and is named "Save patch as preset".
 After a save it reads a disabled "Saved" (name "Preset saved"), the status bar says "Saved preset: <name>", and a
 redraw of the conversation keeps that state for the session. A failed save adds an assistant message saying why.
 Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentEditPlanTests.cpp` (Save as preset, `PlanPresetTest`).

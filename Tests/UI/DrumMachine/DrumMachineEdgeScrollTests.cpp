@@ -98,6 +98,23 @@ TEST(DrumMachineEdgeScroll, AStrokeHeldAtTheRightEdgeScrollsTheGridAndPaintsTheC
          [&] { past->grid.mouseUp(leftDrag(past->grid, pastAt(40.0f), pastPress)); }});
 }
 
+// Regression test for FRO2646: a pointer held exactly at, or past, the grid's right edge stopped painting. The
+// stroke's point sat half a pixel inside the region, which rounds to a pixel outside it, so cellAt refused it and only
+// the cells of the first jump were painted.
+TEST(DrumMachineEdgeScroll, AStrokeHeldPastTheRightEdgePaintsEveryCellToTheClipsEnd) {
+    for (const float past : {0.0f, 1.0f, 40.0f}) {
+        EdgeFixture f;
+        const auto press = centreOf(f.grid.cellBounds(f.grid.rowOfPitch(42), 0));
+        const juce::Point<float> at{static_cast<float>(f.grid.gridRegion().getRight()) + past, press.y};
+        f.grid.mouseDown(leftClick(f.grid, press));
+        f.grid.mouseDrag(leftDrag(f.grid, at, press));
+        for (int i = 0; i < 600; ++i)
+            f.grid.tickEdgeScrollForTest(1.0 / 120.0); // a 120 Hz display: a step is smaller than the sampling pitch
+        f.grid.mouseUp(leftDrag(f.grid, at, press));
+        EXPECT_EQ(f.countAt(42), 32) << "pointer " << past << " px past the edge: every step to the clip's end";
+    }
+}
+
 TEST(DrumMachineEdgeScroll, EscapeStopsAHeldStrokeAndWritesNothing) {
     EdgeFixture f;
     const auto press = centreOf(f.grid.cellBounds(f.grid.rowOfPitch(42), 0));

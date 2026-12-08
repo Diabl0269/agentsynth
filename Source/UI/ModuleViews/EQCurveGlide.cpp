@@ -16,13 +16,16 @@ struct EQCurveComponent::GlideState {
     explicit GlideState(juce::Component& owner)
         : glide(owner)
         , soloEase(owner)
-        , readoutEase(owner) {}
+        , readoutEase(owner)
+        , haloEase(owner) {}
     synth::ui::EqBandGlide glide;
     synth::ui::RestoreWatch restoreWatch;
     synth::ui::KeyedPointTween soloEase; // per band: (soloed, dimmed by another's solo), keyed by the band
     std::array<juce::Point<float>, ParametricEQModule::kMaxBands> soloRest{};
     synth::ui::KeyedPointTween readoutEase; // per band: (readout shown, 0), keyed by the band
     std::array<juce::Point<float>, ParametricEQModule::kMaxBands> readoutRest{};
+    synth::ui::KeyedPointTween haloEase; // per band: (halo and accent ring lit, 0), keyed by the band
+    std::array<juce::Point<float>, ParametricEQModule::kMaxBands> haloRest{};
     int soloApplied = -1;
 };
 
@@ -78,8 +81,26 @@ synth::ui::KeyedTween<juce::Point<float>>& EQCurveComponent::getReadoutEaseForTe
     return glide_->readoutEase;
 }
 
-// The readout of the hovered band, of the band being dragged, and of the selected band while it is the only one
-// selected. A group has no single value to show, so the box of two dots the cursor sits on shows nothing.
+synth::ui::KeyedTween<juce::Point<float>>& EQCurveComponent::getHaloEaseForTest() noexcept { return glide_->haloEase; }
+
+// The readout of the hovered band (its chip too), of the band being dragged, and of a band a single-band change
+// touched in the last second. Selection alone shows nothing, and a group has no single value to show.
+void EQCurveComponent::holdReadout(int band) {
+    if (band < 0 || band >= ParametricEQModule::kMaxBands)
+        return;
+    constexpr double kReadoutHoldMs = 1000.0;
+    readoutHoldUntilMs_[(size_t)band] =
+        (readoutClock_ ? readoutClock_() : juce::Time::getMillisecondCounterHiRes()) + kReadoutHoldMs;
+    syncReadouts();
+}
+
+void EQCurveComponent::setChipHoveredBand(int band) {
+    if (band == chipHoveredBand_)
+        return;
+    chipHoveredBand_ = band;
+    syncReadouts();
+}
+
 std::vector<int> EQCurveComponent::getReadoutBands() const {
     std::vector<int> bands;
     const auto add = [&](int band) {
@@ -87,9 +108,12 @@ std::vector<int> EQCurveComponent::getReadoutBands() const {
             bands.push_back(band);
     };
     add(hoveredBand);
+    add(chipHoveredBand_);
     add(dragBand);
-    if (hold_->selection.size() == 1)
-        add(selectedBand);
+    const double now = readoutClock_ ? readoutClock_() : juce::Time::getMillisecondCounterHiRes();
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
+        if (readoutHoldUntilMs_[(size_t)b] > now)
+            add(b);
     return bands;
 }
 
@@ -101,9 +125,27 @@ float EQCurveComponent::getReadoutLook(int band) const {
     return juce::jlimit(0.0f, 1.0f, alpha < 1.0f ? rest.x * alpha : glide_->readoutEase.drawnAt(band, rest).x);
 }
 
+// A dot's halo and accent ring (hovered or selected) light and clear the same way: the drawn value trails the wanted
+// one.
+float EQCurveComponent::getHaloLook(int band) const {
+    const auto rest = glide_->haloRest[(size_t)band];
+    const float alpha = glide_->haloEase.alphaFor(band);
+    return juce::jlimit(0.0f, 1.0f, alpha < 1.0f ? rest.x * alpha : glide_->haloEase.drawnAt(band, rest).x);
+}
+
 void EQCurveComponent::syncReadouts() {
     const auto wanted = getReadoutBands();
     bool changed = false;
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
+        const juce::Point<float> lit(b == hoveredBand || hold_->selection.contains(b) ? 1.0f : 0.0f, 0.0f);
+        const auto before = glide_->haloRest[(size_t)b];
+        if (lit == before)
+            continue;
+        glide_->haloEase.retarget((synth::ui::KeyedPointTween::Key)b,
+                                  glide_->haloEase.drawnAt((synth::ui::KeyedPointTween::Key)b, before), lit, true);
+        glide_->haloRest[(size_t)b] = lit;
+        changed = true;
+    }
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
         const juce::Point<float> rest(std::find(wanted.begin(), wanted.end(), b) != wanted.end() ? 1.0f : 0.0f, 0.0f);
         const auto before = glide_->readoutRest[(size_t)b];
@@ -190,6 +232,25 @@ void EQCurveComponent::syncBands(const ParametricEQModule::BandSnapshots& bands,
         }
     }
     glide_->glide.sync(lastBands, lastOutputGainDb, bands, outputGainDb, restored, glideMoves_);
+    if (restored) { // undo brings a deleted band back selected (keys have it); redo hands the selection on as Delete
+                    // did
+        int turnedOn = -1;
+        bool selectedTurnedOff = false;
+        int offBand = -1;
+        for (size_t b = 0; b < bands.size(); ++b) {
+            if (bands[b].enabled && !lastBands[b].enabled)
+                turnedOn = (int)b;
+            if (!bands[b].enabled && lastBands[b].enabled && hold_->selection.contains((int)b)) {
+                selectedTurnedOff = true;
+                offBand = std::max(offBand, (int)b);
+            }
+        }
+        lastBands = bands;
+        if (turnedOn >= 0)
+            setSelection({turnedOn}, turnedOn, turnedOn);
+        else if (selectedTurnedOff)
+            selectNextAfterRemoval(offBand);
+    }
     lastBands = bands;
     lastOutputGainDb = outputGainDb;
     recomputeMagnitudes();

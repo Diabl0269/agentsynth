@@ -54,6 +54,10 @@ const char* persistedName(ShortcutCategory category) {
         return "TrackHeader";
     case ShortcutCategory::SamplerMap:
         return "SamplerMap";
+    case ShortcutCategory::AIChat:
+        return "AIChat";
+    case ShortcutCategory::ShapeEditor:
+        return "ShapeEditor";
     }
     return "";
 }

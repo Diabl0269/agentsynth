@@ -9,8 +9,12 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorToolbar.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorLibrary.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorDraw.cpp
+    Source/UI/ModuleViews/ShapeEditor/ShapeDrawPenButton.cpp
+    Source/UI/ModuleViews/ShapeEditor/ShapeToolKeys.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeDrawPenButton.h
     Source/UI/ModuleViews/ShapeEditor/ShapeDrawStroke.h
+    Source/UI/ModuleViews/ShapeEditor/CycleCountStepper.h
+    Source/UI/ModuleViews/ShapeEditor/CycleCountStepper.cpp
     Source/UI/ModuleViews/CurveEditor/CurveDrawGesture.h
     Source/UI/ModuleViews/CurveEditor/CurveDrawGesture.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorDraw.cpp
@@ -33,6 +37,7 @@ include(cmake/PointEditingSources.cmake)
 include(cmake/SongKeySources.cmake)
 include(cmake/ColourPickerSources.cmake)
 include(cmake/CommandRowSources.cmake)
+include(cmake/SongCardSources.cmake)
 include(cmake/ButtonTooltipSources.cmake) # appends the shared button words and the tooltip rule helper
 # The modulation curve views keep their own list for the same reason.
 include(cmake/ModCurveUISources.cmake)

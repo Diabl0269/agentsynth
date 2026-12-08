@@ -27,12 +27,25 @@ void paintGripDots(juce::Graphics& g, juce::Rectangle<float> grip) {
 CardLayoutOutline::CardLayoutOutline(juce::String paramId, juce::String caption)
     : juce::Button(paramId)
     , paramId_(std::move(paramId)) {
+    setComponentID(idFor(paramId_));
     setWantsKeyboardFocus(true);
     setMouseClickGrabsKeyboardFocus(false);
     setCaption(caption);
 }
 
-void CardLayoutOutline::setCell(juce::Rectangle<int> cell) { setBounds(cell.expanded(kPad)); }
+juce::String CardLayoutOutline::idFor(const juce::String& paramId) { return "layoutOutline:" + paramId; }
+
+// The component reaches kPad past the cell, and further right and down where the control's ink does: a lane Sync button
+// sits at the end of its host's caption, past the cell, and its outline must not be clipped by the component.
+void CardLayoutOutline::setCell(juce::Rectangle<int> cell) {
+    auto bounds = cell.expanded(kPad);
+    if (!widgetInk_.isEmpty()) {
+        const auto reach = widgetInk_.expanded(kCaptionRoom);
+        bounds.setRight(juce::jmax(bounds.getRight(), cell.getX() + (int)std::ceil(reach.getRight())));
+        bounds.setBottom(juce::jmax(bounds.getBottom(), cell.getY() + (int)std::ceil(reach.getBottom())));
+    }
+    setBounds(bounds);
+}
 
 void CardLayoutOutline::setCaption(const juce::String& caption) {
     caption_ = caption;
@@ -41,10 +54,23 @@ void CardLayoutOutline::setCaption(const juce::String& caption) {
         setTooltip("Switches between the Time and Tempo looks you are editing. Right-click for options");
         return;
     }
+    if (lane_ && !panelOnly_) {
+        setTitle(caption + ", layout: drag to move, Alt plus arrows to move, Return for options");
+        setTooltip("Drag to a lane slot (Shift+drag places it anywhere on the card, Alt+arrows move it by slot, "
+                   "Shift+Alt+arrows place it freely, Backspace removes). Right-click for options");
+        return;
+    }
     setTitle(caption + (panelOnly_ ? ", layout: Return for options" : ", layout: drag to move, Return for options"));
     setTooltip(panelOnly_
                    ? "Backspace removes. Right-click for options"
                    : "Drag to move (arrow keys nudge, Shift for 8px, Backspace removes). Right-click for options");
+}
+
+void CardLayoutOutline::setLane(bool lane) {
+    if (lane == lane_)
+        return;
+    lane_ = lane;
+    setCaption(caption_);
 }
 
 void CardLayoutOutline::setPanelOnly(bool panelOnly) {
@@ -74,11 +100,23 @@ static_assert((float)synth::cardbody::kCaptionSideInset - (float)CardLayoutOutli
                   CardLayoutOutline::kCaptionRoom,
               "a caption's side inset must hold the outline's caption room");
 
+void CardLayoutOutline::setFrameCover(float cover) {
+    if (frameCover_ == cover)
+        return;
+    frameCover_ = cover;
+    repaint();
+}
+
+// The control's own pixels, not its cell: a cell is as wide as its column, so an outline drawn on it left a wide knob
+// cell's sides far from the dial while its value box ran across the bottom line.
 juce::Rectangle<float> CardLayoutOutline::getOutlineArea() const {
-    auto area = getHitArea();
+    juce::Rectangle<float> area;
+    const auto add = [&area](juce::Rectangle<float> r) { area = area.isEmpty() ? r : area.getUnion(r); };
+    if (!widgetInk_.isEmpty())
+        add(widgetInk_.translated((float)kPad, (float)kPad).expanded(kCaptionRoom));
     if (!captionText_.isEmpty())
-        area = area.getUnion(captionText_.translated((float)kPad, (float)kPad).expanded(kCaptionRoom));
-    return area;
+        add(captionText_.translated((float)kPad, (float)kPad).expanded(kCaptionRoom, kCaptionRoom + kCaptionRoomAbove));
+    return area.isEmpty() ? getHitArea() : area;
 }
 
 juce::Rectangle<float> CardLayoutOutline::getHitArea() const {
@@ -104,6 +142,22 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     if (lift_ > 0.0f)
         juce::DropShadow(juce::Colours::black.withAlpha(0.35f * lift_), 8, {0, 2})
             .drawForRectangle(g, area.getSmallestIntegerContainer());
+    // The Sync switch of an ADSR card sits inside Atk's outline: a frame of its own there would be a second line over
+    // the first, so it draws one only to show the mouse or the keyboard on it.
+    if (frameCover_ >= 1.0f || (passThrough_ && solid <= 0.0f))
+        return;
+    const juce::Graphics::ScopedSaveState state(g);
+    const bool fading = frameCover_ > 0.0f;
+    if (fading)
+        g.beginTransparencyLayer(1.0f - frameCover_);
+    paintFrame(g, area, focused, solid);
+    if (fading)
+        g.endTransparencyLayer();
+}
+
+void CardLayoutOutline::paintFrame(juce::Graphics& g, juce::Rectangle<float> area, bool focused, float solid) {
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto accent = theme.colors.accent;
     if (solid > 0.0f) {
         g.setColour(accent.withAlpha(kHoverWash * solid));
         g.fillRoundedRectangle(area, kCornerRadius);
@@ -121,15 +175,22 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
         g.setColour(accent.withAlpha(solid));
         g.drawRoundedRectangle(area.reduced(0.75f), kCornerRadius, 1.5f);
     }
-    paintFocusRing(g, area, *this, kCornerRadius);
+    // The ring keeps the stroke's inner edge and grows outward, so a thick ring takes none of the content's clear room.
+    const float grow = std::max(0.0f, focusRingThickness(theme) - kStroke);
+    paintFocusRing(g, area.expanded(grow), *this, kCornerRadius + grow);
 
     if (panelOnly_ || passThrough_)
         return;
     const auto grip = getGripArea();
+    // The grip sits in the outline's bottom-right corner, so that corner follows the outline's own arc.
+    juce::Path gripPath;
+    const auto gripBody = grip.reduced(0.5f);
+    gripPath.addRoundedRectangle(gripBody.getX(), gripBody.getY(), gripBody.getWidth(), gripBody.getHeight(),
+                                 kCornerRadius, kCornerRadius, false, false, false, true);
     g.setColour(theme.colors.surfaceHi);
-    g.fillRect(grip);
+    g.fillPath(gripPath);
     g.setColour(accent);
-    g.drawRect(grip, 1.0f);
+    g.strokePath(gripPath, juce::PathStrokeType(1.0f));
     paintGripDots(g, grip);
 }
 
@@ -170,11 +231,13 @@ void CardLayoutOutline::mouseDown(const juce::MouseEvent& e) {
 }
 
 void CardLayoutOutline::mouseDrag(const juce::MouseEvent& e) {
+    dragTipBlock_.set(true);
     if (onDrag)
         onDrag(e);
 }
 
 void CardLayoutOutline::mouseUp(const juce::MouseEvent& e) {
+    dragTipBlock_.set(false);
     if (onRelease)
         onRelease(e);
 }

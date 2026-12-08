@@ -1,0 +1,128 @@
+# FRO2501 (was FRO2370), FRO2563: the Draw pen's menu notch (the small triangle in its lower-right corner) keeps its corner shape
+# and reads against the timeline toolbar beside the pen's edge in every theme, unlit and lit: it takes the theme's
+# menuNotch ink (the lightest theme ink on the dark themes, the text ink on Daylight), never a tone of the lit chip that
+# merged with the dark bar and read as a cut corner. Per theme the pen goes unlit to lit as a filmed glide
+# (pen-lit-<theme>-strip), the pointer moves away, and the still themes-<theme> shows the lit pen on the real toolbar,
+# plus an 8x zoom of the pen (pen-lit-<theme>-zoom). Each theme is picked in Settings > Appearance, as in
+# lit-toggle-ring-and-notch. FRO2563: the notch takes the mid ink inside the pen's border, and hovering Trim
+# (trim-hover-<theme>-strip and -zoom) shows a backdrop exactly as tall as its icon square.
+record: true
+save_project: fro2501-menu-notch
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  # obsidian: the Draw pen lit on the real timeline toolbar
+  - key: {keys: cmd+t}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
+  - key: {keys: escape}
+  - wait: {}
+  - glide: {name: pen-lit-obsidian, frames: 12, do: {click: {id: timelineToolDraw}}}
+  - expect: {id: timelineToolDraw, toggleState: true}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-obsidian-zoom, scale: 8}
+  - mark: {check: 1, name: themes-obsidian}
+  - glide: {name: trim-hover-obsidian, frames: 12, do: {hover: {id: timelineClipSizing}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineClipSizing, name: trim-hover-obsidian-zoom, scale: 8}
+  - mark: {check: 2, name: trim-obsidian}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  - expect: {id: timelineToolDraw, toggleState: false}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  # neon: the Draw pen lit on the real timeline toolbar
+  - key: {keys: cmd+t}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
+  - key: {keys: escape}
+  - wait: {}
+  - glide: {name: pen-lit-neon, frames: 12, do: {click: {id: timelineToolDraw}}}
+  - expect: {id: timelineToolDraw, toggleState: true}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-neon-zoom, scale: 8}
+  - mark: {check: 1, name: themes-neon}
+  - glide: {name: trim-hover-neon, frames: 12, do: {hover: {id: timelineClipSizing}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineClipSizing, name: trim-hover-neon-zoom, scale: 8}
+  - mark: {check: 2, name: trim-neon}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  - expect: {id: timelineToolDraw, toggleState: false}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  # warm: the Draw pen lit on the real timeline toolbar
+  - key: {keys: cmd+t}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
+  - key: {keys: escape}
+  - wait: {}
+  - glide: {name: pen-lit-warm, frames: 12, do: {click: {id: timelineToolDraw}}}
+  - expect: {id: timelineToolDraw, toggleState: true}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-warm-zoom, scale: 8}
+  - mark: {check: 1, name: themes-warm}
+  - glide: {name: trim-hover-warm, frames: 12, do: {hover: {id: timelineClipSizing}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineClipSizing, name: trim-hover-warm-zoom, scale: 8}
+  - mark: {check: 2, name: trim-warm}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  - expect: {id: timelineToolDraw, toggleState: false}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  # daylight: the Draw pen lit on the real timeline toolbar
+  - key: {keys: cmd+t}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
+  - key: {keys: escape}
+  - wait: {}
+  - glide: {name: pen-lit-daylight, frames: 12, do: {click: {id: timelineToolDraw}}}
+  - expect: {id: timelineToolDraw, toggleState: true}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineToolDraw, name: pen-lit-daylight-zoom, scale: 8}
+  - mark: {check: 1, name: themes-daylight}
+  - glide: {name: trim-hover-daylight, frames: 12, do: {hover: {id: timelineClipSizing}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelineClipSizing, name: trim-hover-daylight-zoom, scale: 8}
+  - mark: {check: 2, name: trim-daylight}
+  - hover: {id: window, x: 800, y: 250}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  - expect: {id: timelineToolDraw, toggleState: false}
+  - key: {keys: cmd+t}
+  - wait: {}

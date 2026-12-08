@@ -1,7 +1,7 @@
 # A cable's end jumped when its card's More row folded or unfolded.
 #
 # What a user does:
-#   1. Starts a new project, adds a Delay and an LFO, opens the Delay's More row.
+#   1. Starts a new project, adds a Delay and an LFO, hides the Delay's Pan into the More row and opens the row.
 #   2. Drags the LFO's output onto the Delay's Pan (a More-row knob): the cable ends on the knob's ring.
 #   3. Folds the row: the cable end glides to the left edge of the More button over the fade (110 ms), and no
 #      animation is left running after it.
@@ -10,6 +10,7 @@
 # frame by frame. The scenario checks both resting places and records the toggle for the pictures.
 # Needs the app to be the active application (the library search field must have keyboard focus).
 motion: true
+pop_check: {ignore: ["card:LFO"]}   # the LFO card's activity light follows its output on its own
 record: true
 save_project: cable-end-glide
 steps:
@@ -37,9 +38,17 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
+  - click: {id: "card:Delay > Pan", button: right, instant: "the focus ring moves to the canvas panel"}   # Pan is reached only through its knob; hide it into the More row
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}                                          # "Hide from card" (after Modulate, Automate, MIDI Learn)
+  - key: {keys: return}
+  - wait: {settleMs: 500}
   - click: {id: "card:Delay > cardMoreRow"}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Delay > Pan"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Delay > Pan"}
   - wait: {}
   - expect: {id: "card:Delay", contains: {cabledTargets: Pan}, within_ms: 3000}
   - expect: {id: "card:Delay", contains: {cableEndOnKnob: "true", cableEndGliding: "false"}, within_ms: 3000}

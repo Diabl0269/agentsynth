@@ -105,6 +105,36 @@ TEST(AIStateMapperTest, PolySequencerSurvivesRoundTrip) {
     EXPECT_EQ(reloaded.getNodes().getUnchecked(0)->getProcessor()->getName(), "Poly Sequencer");
 }
 
+// A new Filter saves its Resonance Mode as "Whole Shape" and loads it back; a saved Filter without the key (written
+// before the mode existed) loads Peak, and the same JSON on the untrusted path keeps the Whole Shape default.
+TEST(AIStateMapperTest, FilterResonanceModeRoundTripsAndAnOldSaveLoadsPeak) {
+    juce::AudioProcessorGraph graph;
+    ASSERT_NE(graph.addNode(synth::AIStateMapper::createModule("Filter")), nullptr);
+    juce::var json = synth::AIStateMapper::graphToJSON(graph);
+    auto node = nodeWithId(json, (int)graph.getNodes().getUnchecked(0)->nodeID.uid);
+    auto* params = node.getDynamicObject()->getProperty("params").getDynamicObject();
+    ASSERT_NE(params, nullptr);
+    EXPECT_EQ(params->getProperty("resonanceMode").toString(), "Whole Shape");
+
+    auto modeOf = [](juce::AudioProcessorGraph& g) {
+        auto* choice = dynamic_cast<juce::AudioParameterChoice*>(
+            findParameterByID(g.getNodes().getUnchecked(0)->getProcessor(), "resonanceMode"));
+        return choice != nullptr ? choice->getCurrentChoiceName() : juce::String();
+    };
+    juce::AudioProcessorGraph reloaded;
+    ASSERT_TRUE(synth::AIStateMapper::applyJSONToGraph(json, reloaded, /*clearExisting=*/true, /*trusted=*/true));
+    EXPECT_EQ(modeOf(reloaded), "Whole Shape");
+
+    params->removeProperty("resonanceMode");
+    juce::AudioProcessorGraph old;
+    ASSERT_TRUE(synth::AIStateMapper::applyJSONToGraph(json, old, /*clearExisting=*/true, /*trusted=*/true));
+    EXPECT_EQ(modeOf(old), "Peak");
+
+    juce::AudioProcessorGraph authored;
+    ASSERT_TRUE(synth::AIStateMapper::applyJSONToGraph(json, authored, /*clearExisting=*/true, /*trusted=*/false));
+    EXPECT_EQ(modeOf(authored), "Whole Shape");
+}
+
 // Golden: the exact paramIDs every factory module exposes.
 //
 // paramIDs are this app's real parameter ABI — presets, undo snapshots, AI patches and (next)
@@ -135,6 +165,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Chorus", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
         {"Comparator", "bypassed, muted, trigThreshold"},
         {"Compressor", "attack, bypassed, dualIO, knee, makeupGain, mix, muted, pan, ratio, release, threshold"},
+        {"Multiband Compressor",
+         "bypassed, depth, downward, dualIO, highGain, highSplit, lowGain, lowSplit, midGain, muted, "
+         "outputLevel, pan, threshold, time, upward"},
         {"Delay", "bypassed, dualIO, feedback, mix, muted, outputLevel, pan, pingPong, tempoSync, time, "
                   "timeDiv"},
         {"Distortion", "bypassed, drive, dualIO, mix, muted, outputLevel, oversampling, pan, type"},
@@ -162,7 +195,7 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
         {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morphX, morphY, "
-                   "muted, outputLevel, pan, poly, resonance, shift"},
+                   "muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
         {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
                        "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
@@ -248,9 +281,10 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Track In", "bypassed"},
         {"VCA", "bypassed, dualIO, gain, muted, poly"},
         {"Voice Mixer", "bypassed, dualIO, level"},
-        {"Wavetable", "blend, bypassed, coarse, detune, dualIO, fine, importMode, interpolation, level, muted, "
-                      "octave, pan, phase, poly, position, randomPhase, spread, stack, subLevel, subOctave, "
-                      "subShape, syncMode, table, unison, warp, warpAmount, width"},
+        {"Wavetable",
+         "blend, bypassed, coarse, detune, dualIO, fine, fmAmount, fmRatio, importMode, interpolation, "
+         "level, muted, octave, pan, phase, poly, position, randomPhase, spread, stack, subLevel, subOctave, "
+         "subShape, syncMode, table, unison, warp, warpAmount, width"},
     };
 
     const auto keys = synth::AIStateMapper::moduleFactoryTypeNames();
@@ -282,26 +316,47 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
 // any registration changes the list and MUST consciously update the golden below, either by adding
 // the new type here or by adding it to kNonAuthorableModuleTypes in AIStateMapper/AIStateMapperInternal.h.
 TEST(AIStateMapperTest, AuthorableModuleTypesGolden) {
-    const juce::StringArray golden = {"ADSR",          "Amp Env",
-                                      "Audio Input",   "Audio Output",
-                                      "Bitcrusher",    "Chorus",
-                                      "Comparator",    "Compressor",
-                                      "Delay",         "Distortion",
-                                      "Drum Kit",      "Envelope Follower",
-                                      "External MIDI", "Filter",
-                                      "Filter Env",    "Flanger",
-                                      "Gate",          "LFO",
-                                      "Limiter",       "MIDI Keyboard",
-                                      "Macros",        "Mallet",
-                                      "Math",          "Midi Input",
-                                      "Noise",         "Oscillator",
-                                      "Parametric EQ", "Phaser",
-                                      "Pitch Shifter", "Pluck",
-                                      "Poly MIDI",     "Poly Sequencer",
-                                      "Reverb",        "Ring Modulator",
-                                      "Sample & Hold", "Sampler",
-                                      "Sequencer",     "VCA",
-                                      "Voice Mixer",   "Wavetable"};
+    const juce::StringArray golden = {"ADSR",
+                                      "Amp Env",
+                                      "Audio Input",
+                                      "Audio Output",
+                                      "Bitcrusher",
+                                      "Chorus",
+                                      "Comparator",
+                                      "Compressor",
+                                      "Delay",
+                                      "Distortion",
+                                      "Drum Kit",
+                                      "Envelope Follower",
+                                      "External MIDI",
+                                      "Filter",
+                                      "Filter Env",
+                                      "Flanger",
+                                      "Gate",
+                                      "LFO",
+                                      "Limiter",
+                                      "MIDI Keyboard",
+                                      "Macros",
+                                      "Mallet",
+                                      "Math",
+                                      "Midi Input",
+                                      "Multiband Compressor",
+                                      "Noise",
+                                      "Oscillator",
+                                      "Parametric EQ",
+                                      "Phaser",
+                                      "Pitch Shifter",
+                                      "Pluck",
+                                      "Poly MIDI",
+                                      "Poly Sequencer",
+                                      "Reverb",
+                                      "Ring Modulator",
+                                      "Sample & Hold",
+                                      "Sampler",
+                                      "Sequencer",
+                                      "VCA",
+                                      "Voice Mixer",
+                                      "Wavetable"};
 
     const auto actual = synth::AIStateMapper::authorableModuleTypes();
     EXPECT_EQ(actual.joinIntoString(", "), golden.joinIntoString(", "))

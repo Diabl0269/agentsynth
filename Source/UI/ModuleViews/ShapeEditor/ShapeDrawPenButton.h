@@ -2,29 +2,37 @@
 
 // ShapeDrawPenButton.h -- the shape window's Draw button: a text button that also shows the chosen pen's icon (the same
 // DrawShapeIcons the timeline's pen button and the flyout rows use) and lights while a pen is on. The icon and the word
-// are drawn centred together as one group.
-#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
+// are drawn centred together as one group. A right-click or a held press asks for the tool list while a pen is on.
+#include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <optional>
 
 namespace synth::ui {
 
+class SideMenuGesture;
+
 class ShapeDrawPenButton : public juce::TextButton {
 public:
-    using juce::TextButton::TextButton;
+    explicit ShapeDrawPenButton(const juce::String& name);
+    ~ShapeDrawPenButton() override;
 
-    /** The pen the button shows; none is the button at rest (the last pen's icon, dimmed). */
-    void setPen(std::optional<DrawShape> pen, DrawShape lastShape) {
-        if (pen_ == pen && shape_ == (pen.value_or(lastShape)))
-            return;
-        pen_ = pen;
-        shape_ = pen.value_or(lastShape);
-        setToggleState(pen.has_value(), juce::dontSendNotification);
-        repaint();
-    }
+    /** The pen the button shows; none is the button at rest (the last pen's icon, dimmed). A change crossfades the
+     *  icon (at once under Animations: Off or off screen). */
+    void setPen(std::optional<DrawShape> pen, DrawShape lastShape);
     std::optional<DrawShape> getPen() const noexcept { return pen_; }
     DrawShape getShownShape() const noexcept { return shape_; }
+    /** 0..1: how far the icon's crossfade has got (1 at rest). */
+    float getCrossfade() const noexcept { return crossfade_; }
+
+    /** A right-click or a held press: the owner opens the tool list. */
+    std::function<void()> onOpenMenu;
+    /** After a hold opened the list, the release lands here (screen position). */
+    std::function<void(juce::Point<int>)> onHoldReleased;
+    bool isHoldGestureDown() const noexcept;
+    SideMenuGesture& getMenuGesture() noexcept { return *gesture_; }
 
     static constexpr int kIconSize = 14;
     /** The space between the icon and the word. */
@@ -36,39 +44,25 @@ public:
     struct ContentLayout {
         juce::Rectangle<float> icon, text;
     };
-    ContentLayout contentLayout() {
-        const float height = (float)getHeight();
-        const auto font = getLookAndFeel().getTextButtonFont(*this, getHeight());
-        const float wanted = juce::GlyphArrangement::getStringWidth(font, getButtonText());
-        const float room = juce::jmax(0.0f, (float)getWidth() - 2.0f * kMinSidePad - kIconSize - kIconGap);
-        const float textWidth = juce::jmin(wanted, room);
-        const float group = (float)kIconSize + kIconGap + textWidth;
-        const float left = juce::jmax(kMinSidePad, ((float)getWidth() - group) * 0.5f);
-        return {juce::Rectangle<float>(left, (height - kIconSize) * 0.5f, (float)kIconSize, (float)kIconSize),
-                juce::Rectangle<float>(left + kIconSize + kIconGap, 0.0f, textWidth, height)};
-    }
+    ContentLayout contentLayout();
 
-    // The word goes through the look-and-feel's own button text (its colours, hover ease and dimming), shifted right so
-    // that the icon and the word together sit centred.
-    void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
-        auto& laf = getLookAndFeel();
-        laf.drawButtonBackground(g, *this, findColour(getToggleState() ? buttonOnColourId : buttonColourId),
-                                 highlighted, down);
-        const auto layout = contentLayout();
-        {
-            juce::Graphics::ScopedSaveState state(g);
-            g.addTransform(
-                juce::AffineTransform::translation(layout.text.getCentreX() - (float)getWidth() * 0.5f, 0.0f));
-            laf.drawButtonText(g, *this, highlighted, down);
-        }
-        const auto& colors = synth::theme::themeOf(*this).colors;
-        paintDrawShapeIcon(g, shape_, layout.icon, pen_.has_value() ? findColour(textColourOnId) : colors.textPrimary,
-                           pen_.has_value() ? 1.0f : 0.55f);
-    }
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
 
 private:
+    void paintPenIcon(juce::Graphics& g, juce::Rectangle<float> area) const;
+
     std::optional<DrawShape> pen_;
     DrawShape shape_ = DrawShape::Free;
+    DrawShape previousShape_ = DrawShape::Free;
+    bool previousLit_ = false;
+    float crossfade_ = 1.0f;
+    juce::VBlankAnimatorUpdater vblank_;
+    AnimationDriver fade_;
+    std::unique_ptr<SideMenuGesture> gesture_;
 };
 
 } // namespace synth::ui

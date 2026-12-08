@@ -5,6 +5,7 @@
 #include "Modules/Shapes/LockFreeHandoff.h"
 #include "SequencerCables.h"
 #include "SequencerClock.h"
+#include "SequencerLanes.h"
 #include "SequencerPattern.h"
 #include "SequencerPlayer.h"
 #include "SequencerPreview.h"
@@ -81,7 +82,15 @@ public:
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
 
+    /** The mono Sequencer's one output channel: the Filter lane as a stepped CV, 0..1, changing on the sample each
+       played step's note-on fires. Appended below any later output; the Poly Sequencer has none. */
+    static constexpr int kFilterOutputChannel = 0;
+
     int getVisibleInputPortCount() const override { return 0; }
+    int getVisibleOutputPortCount() const override { return poly_ ? 0 : 1; }
+    juce::String getOutputPortLabel(int) const override { return kSequencerModLaneName; }
+    LogicalPort mapOutputChannel(int raw) const override;
+    bool isModSourceBipolar() const override { return false; }
     juce::String getInputPortLabel(int i) const override { return mods_.label(i); }
     LogicalPort mapInputChannel(int raw) const override { return mods_.portOf(raw); }
     std::vector<ModulationTarget> getModulationTargets() const override { return mods_.targets(); }
@@ -103,6 +112,7 @@ protected:
 private:
     SequencerSettings readSettings() const;
     void renderPattern(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
+    void writeFilterJack(juce::AudioBuffer<float>& buffer);
     void stopOutput(juce::MidiBuffer& midi);
     void updateSnap(const SequencerPattern& pattern);
 

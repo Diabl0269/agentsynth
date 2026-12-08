@@ -84,6 +84,9 @@ ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout);
 
 class ToolbarButton : public juce::DrawableButton {
 public:
+    /** A button with a side-menu notch paints it here: after the chip's fills and before its border and focus ring, so
+     *  both run unbroken over it. */
+    virtual void paintMarkUnderBorder(juce::Graphics&) const {}
     explicit ToolbarButton(const juce::String& name);
     ~ToolbarButton() override;
 
@@ -158,11 +161,17 @@ private:
     void retarget(Fade& fade, float target, double inMs, double outMs);
     void updateLoop();
     void startLoopCycle();
+    void refreshArtIfLookChanged();
+    void buildArt();
+    bool artIsStale() const;
+    std::array<juce::Colour, 7> artColoursNow() const;
 
     synth::theme::Icon icon_ = synth::theme::Icon::kCount;
     ToolbarGroup group_ = ToolbarGroup::View;
     ToolbarButtonLayout layout_ = ToolbarButtonLayout::Stacked;
     bool contentCentred_ = false;
+    const juce::LookAndFeel* artLookAndFeel_ = nullptr;
+    std::array<juce::Colour, 7> artColours_{}; // the theme colours the art was built from
     ToolbarIconArt restArt_;
     ToolbarIconArt litArt_;
     std::array<ToolbarPartMotion, 2> motion_{};

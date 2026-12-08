@@ -291,6 +291,116 @@ void paintLink(juce::Graphics& g, juce::Rectangle<float> area) {
                  juce::PathStrokeType(2.2f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+// A loudspeaker with two waves, on a 24 x 24 grid drawn at 14 px like Link.
+void paintSpeaker(juce::Graphics& g, juce::Rectangle<float> area) {
+    const float side = std::min(14.0f, std::min(area.getWidth(), area.getHeight()));
+    const auto square = juce::Rectangle<float>(side, side).withCentre(area.getCentre());
+    const auto place = juce::AffineTransform::scale(side / 24.0f).translated(square.getX(), square.getY());
+    juce::Path body;
+    body.startNewSubPath(3.0f, 9.0f);
+    body.lineTo(7.0f, 9.0f);
+    body.lineTo(12.0f, 4.0f);
+    body.lineTo(12.0f, 20.0f);
+    body.lineTo(7.0f, 15.0f);
+    body.lineTo(3.0f, 15.0f);
+    body.closeSubPath();
+    g.fillPath(body, place);
+    juce::Path waves;
+    const float from = juce::MathConstants<float>::pi * 0.25f;
+    const float to = juce::MathConstants<float>::pi * 0.75f;
+    for (const float radius : {4.5f, 9.0f})
+        waves.addCentredArc(12.0f, 12.0f, radius, radius, 0.0f, from, to, true);
+    g.strokePath(waves, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), place);
+}
+
+// The AI panel's icons share one frame: a 16 x 16 grid drawn at 14 px (never larger, so a bigger button keeps the same
+// drawing), a 1.6 line with round ends and joins.
+struct LineFrame {
+    juce::Rectangle<float> square;
+    float scale;
+    juce::Point<float> at(float x, float y) const { return {square.getX() + x * scale, square.getY() + y * scale}; }
+    juce::PathStrokeType stroke() const {
+        return juce::PathStrokeType(1.6f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    }
+};
+
+LineFrame lineFrame(juce::Rectangle<float> area) {
+    const float side = std::min(14.0f, std::min(area.getWidth(), area.getHeight()));
+    const auto square = juce::Rectangle<float>(side, side).withCentre(area.getCentre());
+    return {square, side / 16.0f};
+}
+
+void paintPlus(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.startNewSubPath(f.at(8, 2.5f));
+    path.lineTo(f.at(8, 13.5f));
+    path.startNewSubPath(f.at(2.5f, 8));
+    path.lineTo(f.at(13.5f, 8));
+    g.strokePath(path, f.stroke());
+}
+
+void paintClock(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.addEllipse(juce::Rectangle<float>(12.0f * f.scale, 12.0f * f.scale).withCentre(f.at(8, 8)));
+    path.startNewSubPath(f.at(8, 4.6f));
+    path.lineTo(f.at(8, 8));
+    path.lineTo(f.at(10.4f, 9.5f));
+    g.strokePath(path, f.stroke());
+}
+
+void paintExport(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.startNewSubPath(f.at(2.5f, 9.5f)); // the tray: open at the top, the arrow leaves through it
+    path.lineTo(f.at(2.5f, 13.5f));
+    path.lineTo(f.at(13.5f, 13.5f));
+    path.lineTo(f.at(13.5f, 9.5f));
+    path.startNewSubPath(f.at(8, 10.5f)); // the arrow
+    path.lineTo(f.at(8, 2));
+    path.startNewSubPath(f.at(4.8f, 5.2f));
+    path.lineTo(f.at(8, 2));
+    path.lineTo(f.at(11.2f, 5.2f));
+    g.strokePath(path, f.stroke());
+}
+
+void paintSend(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.startNewSubPath(f.at(14, 2));
+    path.lineTo(f.at(2, 7.2f));
+    path.lineTo(f.at(6.8f, 9.2f));
+    path.lineTo(f.at(8.8f, 14));
+    path.closeSubPath();
+    path.startNewSubPath(f.at(14, 2));
+    path.lineTo(f.at(6.8f, 9.2f));
+    g.strokePath(path, f.stroke());
+}
+
+void paintRetry(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    const auto centre = f.at(8, 8);
+    const float radius = 5.2f * f.scale;
+    path.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, juce::MathConstants<float>::halfPi * 0.9f,
+                       juce::MathConstants<float>::twoPi + 0.35f, true);
+    path.startNewSubPath(f.at(13.4f, 2.6f));
+    path.lineTo(f.at(13.0f, 6.3f));
+    path.lineTo(f.at(9.4f, 5.6f));
+    g.strokePath(path, f.stroke());
+}
+
+void paintPerson(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.addEllipse(juce::Rectangle<float>(5.2f * f.scale, 5.2f * f.scale).withCentre(f.at(8, 5.2f)));
+    const auto shoulders = f.at(8, 14);
+    path.addCentredArc(shoulders.x, shoulders.y, 5.2f * f.scale, 4.4f * f.scale, 0.0f,
+                       -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+    g.strokePath(path, f.stroke());
+}
+
 // The social marks are the website's SVG drawings: a path set on a square grid (16 for the GitHub mark, 20 for the
 // rest), drawn at up to 18 px like the site. `stroke` is the line width on that grid, 0 for a filled mark.
 struct SocialShape {
@@ -433,6 +543,27 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Link:
         paintLink(g, area);
+        break;
+    case Glyph::Speaker:
+        paintSpeaker(g, area);
+        break;
+    case Glyph::Plus:
+        paintPlus(g, area);
+        break;
+    case Glyph::Clock:
+        paintClock(g, area);
+        break;
+    case Glyph::Export:
+        paintExport(g, area);
+        break;
+    case Glyph::Send:
+        paintSend(g, area);
+        break;
+    case Glyph::Person:
+        paintPerson(g, area);
+        break;
+    case Glyph::Retry:
+        paintRetry(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

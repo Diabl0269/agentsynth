@@ -4,6 +4,7 @@
 #include "MorphShapesCard.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include <cmath>
 
@@ -31,9 +32,9 @@ int nearestShape(const std::vector<ShapeItem>& shapes, juce::Point<float> cursor
 
 void MorphShapesCard::setUpCurveView() {
     curveView_.setTitle("Filter shape curve");
-    curveView_.setTooltip("Shape of the selected dot: drag its points to reshape it (double-click empty space opens "
-                          "the shape editor). With the morph cursor selected it shows the dot under the cursor; "
-                          "between dots it shows the blend the filter uses, read-only");
+    curveView_.setTooltip("Dot's shape: drag points (" + fineChordLabel() + ": finely), double-click opens editor");
+    curveView_.setDescription("With the morph cursor selected it shows the dot under the cursor; between dots it "
+                              "shows the blend the filter uses, read-only");
     // A shape dropped on the curve replaces the curve of the selected dot (else the one nearest the cursor), as Pick
     // shape.
     curveView_.dropHooks.accepts = [this](synth::shapes::ShapeKind kind) { return acceptsShapeDrop(kind); };

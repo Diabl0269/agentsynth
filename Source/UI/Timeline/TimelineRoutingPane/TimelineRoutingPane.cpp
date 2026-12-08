@@ -13,7 +13,7 @@ constexpr int kPad = 8;
 constexpr int kHeaderHeight = 34;
 constexpr int kHeadingHeight = 16;
 constexpr int kButtonHeight = 24;
-constexpr int kLinkHeight = 18;
+constexpr int kLinkHeight = 20; // a Secondary pill is 20 px high
 constexpr int kChipHeight = 22;
 constexpr int kNoteHeight = 42;
 constexpr int kRowGap = 4;
@@ -24,8 +24,8 @@ juce::String chevron() { return juce::String::fromUTF8("\xE2\x80\xBA"); }
 } // namespace
 
 TimelineRoutingPane::TimelineRoutingPane()
-    : showOnCanvas_("Show on canvas " + chevron())
-    , showInMixer_("Show in mixer " + chevron()) {
+    : showOnCanvas_("Show on canvas " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary)
+    , showInMixer_("Show in mixer " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary) {
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("timelineRoutingPane");
     // A control fading in or out resizes its row from the fade's progress, so the rows below slide.
@@ -274,7 +274,7 @@ void TimelineRoutingPane::layoutSections() {
         y += kRowGap;
     }
     if (const float p = showOnCanvasFade_.progress(); p > 0.0f)
-        showOnCanvas_.setBounds(row(scaled(kLinkHeight, p)));
+        showOnCanvas_.setBounds(row(scaled(kLinkHeight, p)).withWidth(showOnCanvas_.getIdealWidth()));
     endSection();
 
     if (const float p = midiInputFade_.progress(); p > 0.0f) {
@@ -299,7 +299,7 @@ void TimelineRoutingPane::layoutSections() {
     if (const float p = channelFade_.progress(); p > 0.0f) {
         channelChip_.setBounds(row(scaled(kChipHeight, p)));
         y += scaled(kRowGap, p);
-        showInMixer_.setBounds(row(scaled(kLinkHeight, p)));
+        showInMixer_.setBounds(row(scaled(kLinkHeight, p)).withWidth(showInMixer_.getIdealWidth()));
     }
     if (const float p = channelFade_.progress(); p < 1.0f) {
         layout_.noChannelAlpha = 1.0f - p;

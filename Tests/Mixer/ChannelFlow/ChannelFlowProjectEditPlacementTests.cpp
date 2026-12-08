@@ -133,7 +133,10 @@ TEST_F(ChannelFlowTest, PlanLfoModulatingAnExistingFilterLandsLeftOfIt) {
     EXPECT_LE(lfoCard.getRight(), filterCard.getX()) << "left of the Filter it modulates";
     EXPECT_GE(lfoCard.getY(), filterCard.getY()) << "on the Filter's row, or walked down from it";
     EXPECT_EQ(lfoCard.getY(), filterCard.getY()) << "the row left of the Filter is free here";
-    EXPECT_EQ(lfoCard.getRight() + synth::LayoutUtil::kLayerGapX, filterCard.getX()) << "one column gap away";
+    // The card's snapped to the grid, so its gap is a column gap to within one grid step.
+    EXPECT_LE(std::abs(filterCard.getX() - lfoCard.getRight() - synth::LayoutUtil::kLayerGapX),
+              synth::LayoutUtil::kGridSize / 2)
+        << "one column gap away";
     EXPECT_EQ(overlapsPL(mc, lfo), 0);
 }
 
@@ -153,7 +156,10 @@ TEST_F(ChannelFlowTest, PlanChainWithNoPositionsLaysOutLeftToRight) {
     const auto vca = cardOfPL(mc, newNodeOfTypePL(graph, "VCA", before));
     ASSERT_FALSE(osc.isEmpty() || filter.isEmpty() || vca.isEmpty());
     EXPECT_EQ(osc.getRight() + synth::LayoutUtil::kLayerGapX, filter.getX()) << "Filter right of Osc";
-    EXPECT_EQ(filter.getRight() + synth::LayoutUtil::kLayerGapX, vca.getX()) << "VCA right of Filter";
+    // Columns start on the grid; the 308-wide Filter ends off it, so its column's right edge rounds up.
+    const int gridUp = synth::LayoutUtil::kGridSize;
+    EXPECT_EQ((filter.getRight() + synth::LayoutUtil::kLayerGapX + gridUp - 1) / gridUp * gridUp, vca.getX())
+        << "VCA right of Filter";
     EXPECT_EQ(filter.getY(), osc.getY()) << "one row";
     EXPECT_EQ(vca.getY(), filter.getY()) << "one row";
     for (const auto& type : {"Oscillator", "Filter", "VCA"})

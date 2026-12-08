@@ -25,6 +25,7 @@ to absolute beats via `clip->startBeat` and back.
 | `PianoRollEditTools.cpp` | Editing gestures, the edit-tool verbs, split-tool hover preview, tool cursors |
 | `PianoRollAccessibility.cpp` | The focused note and its ring, the grid's screen-reader value, the keyboard buttons over the header chips (`PianoRollHeaderChip.h`) |
 | `PianoRollAudition.cpp` | Keys-column audition, note audition, clip-overrun after resize, tooltips |
+| `PianoRollClipPreview.cpp` | Play clip: gives the shared `ClipLoopPreview` this clip's range |
 | `PianoRollClipboardAndKeys.cpp` | The note clipboard and arrow-key editing (nudge/transpose/navigate) |
 | `PianoRollMouse.cpp` | Mouse handling and edge-auto-scroll |
 | `PianoRollCopyDrag.cpp` | Option+drag note copy: live copy/move toggle, ghost painting and settle tween, commit, Esc cancel |
@@ -73,7 +74,8 @@ at the keys column's right edge, zoomed so the whole clip fits the grid width, c
 A drawn "◀ Clips" back button (top-left of the header strip) and Escape (when nothing is selected —
 a first Escape only clears the selection) both call the roll's own `requestClose()`, which closes
 itself immediately, so `isOpen()` is accurate even with no owner wired, and fires
-`onCloseRequested`; the panel wires that to `closePianoRoll()`, which re-shows `clipLaneArea_`.
+`onCloseRequested`; the panel wires that to `closePianoRoll()`, which re-shows `clipLaneArea_`. The chip and the
+clip name after it are shared with the drum machine's header (`UI/Layout/ClipEditorHeader.h`).
 
 If the edited clip disappears from the doc — any mutation, from any path, since
 `TimelinePanelComponent::timelineChanged()` calls `pianoRoll_.refreshFromDoc()` on every doc
@@ -287,7 +289,10 @@ interaction, and view-state changes — no timer.
 Everything below is `EditTool::Select`'s table; the other five tools replace it entirely (see
 **Edit tools**). Each previews locally — a member delta, length or velocity read back by `paint()`
 through `effectiveGeometryFor()` — and commits ONCE via `AppUndoManager::recordTimelineChange` on
-mouse-up, so a multi-note move, scrub or delete is one undo step.
+mouse-up, so a multi-note move, scrub or delete is one undo step. **Undo of a delete selects the notes it returns** (the
+roll sees an undo or redo through `RestoreWatch`, diffs its note ids and scrolls the first returned note into view; one
+returned note is the focused note, so Alt+Left/Right and Delete act on it); a redo that deletes them again leaves nothing
+selected, as Delete does. A paste, duplicate or edit from another view never takes the selection.
 
 | Gesture | Effect |
 |---|---|
@@ -305,7 +310,7 @@ mouse-up, so a multi-note move, scrub or delete is one undo step.
 | **Cmd**+drag on a note's BODY | Moves it, and the rest of the selection, with the grid **BYPASSED** — the note follows the raw beat under the pointer. One modifier, one meaning: Cmd on a note says "do this smoothly", whichever part of it you grabbed. Latched at mouse-down (`moveUnquantized_`), never re-read from the live modifiers |
 | **Cmd**+CLICK on a note (no drag) | Additive-select **toggle**: adds an unselected note, removes an already-selected one. Cmd+click and Cmd+drag are indistinguishable at mouse-down, so the note is ADDED immediately (the move needs it in the selection) and mouse-up completes the toggle *only if nothing moved* — the same deferred-classification trick `pendingEmptyClick_` uses for the empty-grid press. A Cmd+drag therefore never deselects what it is moving |
 | **Ctrl**+vertical-drag on a note (macOS) / **Ctrl+Alt**+vertical-drag (Windows, Linux) | Scrubs velocity, ~1/px, clamped to `[1, 127]` independently per note (a multi-selection scrubs all by the same delta). Off Cmd because Cmd means "unsnapped" on both halves of a note, and one modifier meaning "smooth" on the right edge and "change the volume" two pixels to its left is ambiguous; off Option because Option is the copy drag below. The chord is `isVelocityScrubChord` (`PianoRollInternal.h`): `(ctrl && !command) \|\| (ctrl && alt)` — on macOS JUCE's `isCommandDown()` is Cmd and `isCtrlDown()` is Ctrl, so plain Ctrl matches; on Windows/Linux Cmd IS Ctrl, so plain Ctrl is the unsnapped move and the scrub is Ctrl+Alt. Tested BEFORE the Cmd and Option branches. Still additive, never a toggle |
-| **Option**+drag on a note's BODY | **Copy drag**: the originals stay put at full opacity and a ghost of the grabbed note (or of the whole selection when it is part of it; otherwise the grabbed note becomes the selection first) follows the pointer through the same move machinery — shared snap, row snapping, edge auto-scroll. The ghost is a raised surface (~0.85 opacity, 1 px accent border, soft shadow). Release commits the copies at the dropped positions in ONE undo step (built and committed through the clipboard's `buildPastedNotes`/`commitPastedNotes`, so muted/channel/velocity carry over and clip-edge clipping is a paste's) and **selects the copies**; zero net movement commits nothing. Option is re-read on every drag event (and on a bare key change via `modifierKeysChanged`), so pressing or releasing it mid-drag flips copy and move in place without restarting the drag. **Esc** cancels a copy or a move drag: nothing is committed and there is no undo step. The cursor is the copy cursor while copying. The right edge is unaffected (Option there is a plain resize). On drop the ghost's raised look eases out over 140 ms (easeOutCubic); on Esc a copy ghost flies back to its origin and fades over 140 ms (easeInCubic), on the roll's existing VBlank updater — see `PianoRollCopyDrag.cpp` |
+| **Option**+drag on a note's BODY | **Copy drag**: the originals stay put at full opacity and a ghost of the grabbed note (or of the whole selection when it is part of it; otherwise the grabbed note becomes the selection first) follows the pointer through the same move machinery — shared snap, row snapping, edge auto-scroll. The ghost is a raised surface (~0.85 opacity, 1 px accent border, soft shadow). Release commits the copies at the dropped positions in ONE undo step (built and committed through the clipboard's `buildPastedNotes`/`commitPastedNotes`, so muted/channel/velocity carry over and clip-edge clipping is a paste's) and **selects the copies**; zero net movement commits nothing. Option is re-read on every drag event (and on a bare key change via `modifierKeysChanged`, and on every display frame of the drag, so a still pointer needs no event), so pressing or releasing it mid-drag flips copy and move in place without restarting the drag. **Esc** cancels a copy or a move drag: nothing is committed and there is no undo step. The cursor is the copy cursor while copying. The right edge is unaffected (Option there is a plain resize). On drop the ghost's raised look eases out over 140 ms (easeOutCubic); on Esc a copy ghost flies back to its origin and fades over 140 ms (easeInCubic), on the roll's existing VBlank updater — see `PianoRollCopyDrag.cpp` |
 | **Quantise** chip (or the bare `Q` key) | **One-shot quantise**: snaps the SELECTED notes' starts to the chosen division (per-note `moveNote`, one mutation lambda — `TimelineDoc::quantiseNotes` has no note-subset overload); with **nothing selected it quantises every note in the clip** via `quantiseNotes` directly. Reads `divisionBeatsRaw()`, so it works even while snap is off — cleaning up free-hand notes is its whole point. Flashes on every press, and writes NO undo step when the clip is already quantised, since `recordTimelineChange` drops no-op mutations |
 | **Quantise Length** chip (or `Alt+Q`) | **Quantise selected note LENGTHS to the grid** — the length twin of bare `Q`: same selection-vs-all branching (per-note `resizeNote` in one mutation lambda when something is selected, `TimelineDoc::quantiseNoteLengths` directly when nothing is), same `divisionBeatsRaw()` grid source, same `isQuantiseEnabled()` gate. Rounds each note's `lengthBeats` to the nearest positive multiple of the grid, **floored at one grid unit so a note can never become zero-length**. Flashes on every press |
 | **Fit notes to key** chip (or `Option+Shift+Q`; the chip enum and action id keep the name Quantise Pitches) | **Fit notes to the clip's key** (its own key, or the song key it follows): `quantisePitchesToActiveScale()` snaps the selected notes' PITCHES — or every note in the clip when nothing is selected — via `MusicalScale::snapPitch`, leaving starts and the selection untouched. An ACTION chip, never lit, but painted dimmed (`isPitchQuantiseEnabled()`) when it would do nothing: no key for this clip (neither its own nor the song's), or an empty clip. A click with no key is silently inert; the KEY falls THROUGH (`keyPressed` returns `false`) in the same case. **This chip is its ONLY entry point** besides the key |
@@ -324,13 +329,27 @@ entirely at `mouseDown`. JUCE dispatches `mouseDoubleClick` from `internalMouseU
 second `mouseDown`/`mouseUp` pair — so the deselect, or the select-a-note, has already happened by
 the time the create or delete runs; the double-click is the last word either way.
 
+## Play clip
+
+The header has the same "Play clip" button as the [drum machine](drum-machine.md#play-clip), after the view switch and
+before the chips, at the same x on a Drum Kit track. Both are one control (`Source/UI/Layout/ClipLoopPreview`): words,
+shortcut (`drumMachinePlayClip`, ⇧Space on a Mac, from the grid and from every header control), lit state, and the
+cross-fade between the song's playhead line and the loop's. Plain Space stays the song's play key. The loop stops when
+the roll closes, opens another clip, switches to the drum machine or the project changes.
+
 ## Header chips
 
 **Eight** drawn chips — not child `juce::Button`s; they are painted shapes hit-tested by position,
 `HeaderButtonId` — left to right: **"Clips"** (back), **Quantise**, **Quantise Length**, **Quantise
 Pitches**, **"Scale"**, **Show Only Scale Notes**, **"Velocity"**, **"Humanize"**. The three
 quantise verbs (position, length, pitch) are grouped together in that order. Right after
-"Humanize" sits the one real child control, the velocity value box (see **Velocity strip**).
+"Humanize" sits the velocity value box, a real child control (see **Velocity strip**).
+
+On a clip of a Drum Kit track the header also shows the **"Drum machine | Piano roll" switch** after "Clips" (a
+`CardSegmentedSwitch`, not a chip), the same one the [drum machine](drum-machine.md) has, with "Piano roll" lit. It
+takes the same x, width and height as there: the timeline panel hands the drum toolbar's rect to the roll
+(`setViewSwitchSlot`). A header too narrow for the controls after it moves the switch left, towards "Clips". Return or
+a click on "Drum machine" opens the same clip in the drum machine (focus on the switch stays on the switch); other clips show no switch.
 
 Each is a `juce::Rectangle<int>` member carved in `resized()` and resolved through the single seam
 `headerButtonBoundsFor(which)`, which `updateHeaderButtonHover()` and `paintHeader()`'s hover wash
@@ -464,6 +483,14 @@ The state is remembered in the properties file under `"pianoRollVelocityLaneVisi
 shown), restored by `setPropertiesFile`; with no properties file it is session-only.
 
 ## Note audition
+
+**Hear notes while editing** (`Source/UI/Layout/HearNotes`, user setting `hearNotesWhileEditing`, on by default, one
+setting for every project and every note editor) is a lit speaker toggle in the piano roll's header, the drum machine's
+header and the step grid's tools row; it is also a Preferences switch and a Cmd+K entry. With it on, every edit that
+adds or moves a note sounds it: here a double-click or Draw-tool add, a press or drag on a note, an arrow-key move, and
+a paste or duplicate; an edit with no button held releases the note after 300 ms. With it off none of these sound. Only
+note-ons are gated, never note-offs. The keys column always plays: pressing a key edits nothing.
+`Tests/UI/NoteEditing/HearNotesTests.cpp` lists every editor's gestures; a new one adds a row there.
 
 "Clicking a note plays it." `PianoRollComponent::onAuditionNote(int pitch, float velocity01, bool
 on)` fires `true` on a mouse-down that hits a note (Select tool only — an Erase, Mute, Split or

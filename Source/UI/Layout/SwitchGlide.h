@@ -86,18 +86,23 @@ public:
 
     /** Draws the switch in `pill` at the current amount. */
     void paint(juce::Graphics& g, juce::Rectangle<float> pill, const Colours& colours) const {
+        paintAt(g, pill, colours, now_);
+    }
+
+    /** Draws a switch at `amount` (0 off, 1 on) for an owner that eases the amount itself (a themed toggle button). */
+    static void paintAt(juce::Graphics& g, juce::Rectangle<float> pill, const Colours& colours, float amount) {
         const float radius = pill.getHeight() * 0.5f;
-        if (now_ > 0.0f) {
-            g.setColour(colours.onFill.withMultipliedAlpha(now_));
+        if (amount > 0.0f) {
+            g.setColour(colours.onFill.withMultipliedAlpha(amount));
             g.fillRoundedRectangle(pill, radius);
         }
-        if (now_ < 1.0f) {
-            g.setColour(colours.offLine.withMultipliedAlpha(1.0f - now_));
+        if (amount < 1.0f) {
+            g.setColour(colours.offLine.withMultipliedAlpha(1.0f - amount));
             g.drawRoundedRectangle(pill.reduced(0.5f), radius, 1.0f);
         }
         const float knob = pill.getHeight() - 4.0f;
-        g.setColour(colours.offLine.interpolatedWith(colours.onKnob, now_));
-        g.fillEllipse(knobX(pill, now_), pill.getY() + 2.0f, knob, knob);
+        g.setColour(colours.offLine.interpolatedWith(colours.onKnob, amount));
+        g.fillEllipse(knobX(pill, amount), pill.getY() + 2.0f, knob, knob);
     }
 
     /** How far the switch has eased: 0 off, 1 on. */

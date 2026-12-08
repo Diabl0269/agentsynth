@@ -58,7 +58,9 @@ TEST(OnCardEditorDrag, DroppingOutputLevelSixtyPixelsRightWritesItsPositionAndGi
 // must not move the view.
 TEST(OnCardEditorDrag, AViewInTheDraggedGroupStaysWhereItWasAfterTheWrite) {
     OnCardRig rig;
-    const auto id = rig.add(std::make_unique<ADSRModule>());
+    // The row form keeps the Velocity fader and the Threshold view in one group, the shape this guards.
+    const auto id = rig.canvas.add(std::make_unique<ADSRModule>(), 0, 0, rowAdsrLayout());
+    rig.canvas.editor.updateComponents();
     auto* card = rig.card(id);
     const auto& plan = card->getCardBody()->getPlan();
     const int velocity = plan.findParam("velocity");
@@ -106,7 +108,7 @@ TEST(OnCardEditorDrag, ALeftEdgeThreePixelsOffAnotherControlsSnapsToItAndCommand
     // The tone group in two columns: Cutoff and Resonance on the first row, Drive alone on the second, so Drive has
     // room to move beside the others.
     OnCardRig rig;
-    auto layout = synth::DefaultCardLayouts::builtIn().find("Filter")->layout;
+    auto layout = EditorCanvas::rowFilterLayout();
     for (auto& section : layout.sections)
         if (section.id == "tone")
             section.columns = 2;
@@ -204,7 +206,7 @@ TEST(OnCardEditorDrag, AControlStaysInsideItsGroupsContentWidthAndBelowItsTop) {
 // Regression test for FRO639: a neighbour pushed out of a full row stayed out for good.
 TEST(OnCardEditorDrag, DraggingUnisonBackReturnsThePushedNeighboursToTheirOriginalRects) {
     OnCardRig rig;
-    const auto id = rig.add(std::make_unique<OscillatorModule>());
+    const auto id = addRowOscillator(rig);
     auto* editor = rig.openOnCard(id);
     ASSERT_NE(editor, nullptr);
     const auto unison = editor->getCellRectForTest("unison");
@@ -233,7 +235,7 @@ TEST(OnCardEditorDrag, DraggingUnisonBackReturnsThePushedNeighboursToTheirOrigin
 
 TEST(OnCardEditorDrag, AControlTheUserMovedKeepsItsNewHomeWhenAnotherIsDroppedOnIt) {
     OnCardRig rig;
-    const auto id = rig.add(std::make_unique<OscillatorModule>());
+    const auto id = addRowOscillator(rig);
     auto* editor = rig.openOnCard(id);
     ASSERT_NE(editor, nullptr);
     const auto detune = editor->getCellRectForTest("detune");
@@ -266,7 +268,7 @@ namespace {
 
 struct OscOpen {
     OnCardRig rig;
-    NodeID id = rig.add(std::make_unique<OscillatorModule>());
+    NodeID id = addRowOscillator(rig);
     CardLayoutOnCardEditor* editor = rig.openOnCard(id);
 
     juce::Rectangle<int> cell(const juce::String& key) const { return editor->getCellRectForTest(key); }
@@ -314,8 +316,9 @@ TEST(OnCardEditorRows, ADragOutOfTheRowAndBackLeavesTheRowAsItWas) {
         open.expectTidy(keys);
     }
     {
+        // Back to where the row stood, wherever the first drop left the control: the row height is not a constant here.
         Pointer pointer(*open.editor, "unison");
-        pointer.moveBy(-away, kCommand);
+        pointer.moveBy(before["unison"].getCentre() - open.cell("unison").getCentre(), kCommand);
         pointer.release();
     }
     open.expectTidy(keys);
@@ -337,10 +340,10 @@ TEST(OnCardEditorRows, DroppingBelowTheGroupsLastRowStartsANewRowAndShowsAGuideT
     pointer.moveBy({0, bottom + 3 - open.cell("unison").getCentreY()}, kCommand);
     ASSERT_FALSE(open.editor->getGuidesForTest().empty()) << "the new-row band shows a guide";
     EXPECT_FALSE(open.editor->getGuidesForTest().front().vertical);
-    EXPECT_EQ(open.editor->getGuidesForTest().front().position, bottom + synth::ui::oncard::kControlGap);
+    EXPECT_EQ(open.editor->getGuidesForTest().front().position, bottom + synth::ui::oncard::kRowGap);
     pointer.release();
 
-    EXPECT_EQ(open.cell("unison").getY(), bottom + synth::ui::oncard::kControlGap);
+    EXPECT_EQ(open.cell("unison").getY(), bottom + synth::ui::oncard::kRowGap);
     open.expectTidy(keys);
 }
 
@@ -423,8 +426,8 @@ namespace {
 
 struct AdsrOpen {
     OnCardRig rig;
-    NodeID id = rig.add(std::make_unique<ADSRModule>());
-    CardLayoutOnCardEditor* editor = rig.openOnCard(id);
+    NodeID id = rig.canvas.add(std::make_unique<ADSRModule>(), 0, 0, rowAdsrLayout());
+    CardLayoutOnCardEditor* editor = (rig.canvas.editor.updateComponents(), rig.openOnCard(id));
     const std::vector<juce::String> stages{"attack", "hold", "decay", "sustain", "release"};
 
     juce::Rectangle<int> cell(const juce::String& key) const { return editor->getCellRectForTest(key); }
@@ -621,7 +624,7 @@ const char* const kSavedOscLayout =
 
 struct SavedOsc {
     OnCardRig rig;
-    NodeID id = rig.add(std::make_unique<OscillatorModule>());
+    NodeID id = addRowOscillator(rig);
     CardLayoutOnCardEditor* editor = nullptr;
 
     SavedOsc() {
