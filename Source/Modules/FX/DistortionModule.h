@@ -55,6 +55,10 @@ public:
 
         smoothedMakeupGain.reset(sampleRate, 0.05); // 50ms smoothing
         smoothedMakeupGain.setCurrentAndTargetValue(1.0f);
+        onsetGapSamples = juce::roundToInt(sampleRate * kOnsetGapSeconds);
+        quietSamples = onsetGapSamples;
+        onsetWindowSamples = juce::roundToInt(sampleRate * kOnsetWindowSeconds);
+        onsetSamples = onsetWindowSamples;
 
         juce::dsp::ProcessSpec spec;
         spec.sampleRate = sampleRate;
@@ -88,6 +92,7 @@ public:
             return;
 
         if (isMuted()) {
+            quietSamples = onsetGapSamples;
             buffer.clear();
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
@@ -95,6 +100,7 @@ public:
         }
 
         if (isBypassed()) {
+            quietSamples = onsetGapSamples;
             for (int ch = 2; ch < numChannels; ++ch)
                 buffer.clear(ch, 0, numSamples);
             if (auto* vb = getVisualBuffer())
@@ -195,18 +201,54 @@ public:
 
         float rmsWet = std::sqrt(sumWetSq / (numSamples * 2.0f));
         float rmsDry = std::sqrt(sumDrySq / (numSamples * 2.0f));
-        float targetMakeup = (rmsWet > 1e-4f) ? (rmsDry / rmsWet) : 1.0f;
-        if (std::isnan(targetMakeup) || std::isinf(targetMakeup))
-            targetMakeup = 1.0f;
-        targetMakeup = juce::jlimit(0.01f, 1.0f, targetMakeup);
-        smoothedMakeupGain.setTargetValue(targetMakeup);
+        // A silent block holds the last gain. For the first 100 ms after a pause the gain follows a short (10 ms)
+        // measure of the note itself: the slow ramp would let the attack through uncompensated (from the old gain) or
+        // leave it dull (the gain a rising attack needs rises with it).
+        const bool sounding = rmsDry > kSilenceRms;
+        if (sounding && quietSamples >= onsetGapSamples) {
+            onsetSumDry = onsetSumWet = 0.0f;
+            onsetSamples = 0;
+        }
+        const bool atOnset = sounding && onsetSamples < onsetWindowSamples;
+        int newSamples = numSamples;
+        if (atOnset && quietSamples > 0) { // the note may start late in this block: count from where it does
+            int first = 0;
+            while (first < numSamples - 1 && std::abs(dryBuffer.getSample(0, first)) <= kSilenceRms &&
+                   std::abs(dryBuffer.getSample(1, first)) <= kSilenceRms)
+                ++first;
+            newSamples -= first;
+        }
+        const float startMakeup = smoothedMakeupGain.getCurrentValue();
+        const bool fromSilence = quietSamples >= onsetGapSamples;
+        if (rmsWet > kSilenceRms) {
+            float targetMakeup = rmsDry / rmsWet;
+            if (atOnset) {
+                const float keep = std::exp(-(float)numSamples / (float)juce::jmax(1, onsetGapSamples / 2));
+                onsetSumDry = onsetSumDry * keep + sumDrySq;
+                onsetSumWet = onsetSumWet * keep + sumWetSq;
+                onsetSamples += newSamples;
+                targetMakeup = std::sqrt(onsetSumDry / onsetSumWet);
+            }
+            if (std::isnan(targetMakeup) || std::isinf(targetMakeup))
+                targetMakeup = 1.0f;
+            targetMakeup = juce::jlimit(0.01f, 1.0f, targetMakeup);
+            if (atOnset)
+                smoothedMakeupGain.setCurrentAndTargetValue(targetMakeup);
+            else
+                smoothedMakeupGain.setTargetValue(targetMakeup);
+        }
+        quietSamples = sounding ? 0 : juce::jmin(onsetGapSamples, quietSamples + numSamples);
 
         // Wet/dry blend at 1x rate
         float* wetPtrs[2] = {buffer.getWritePointer(0), buffer.getWritePointer(1)};
         const float* dryPtrs[2] = {dryBuffer.getReadPointer(0), dryBuffer.getReadPointer(1)};
 
+        const int glideSamples = juce::jmax(1, juce::jmin(numSamples, onsetGapSamples / 4));
         for (int i = 0; i < numSamples; ++i) {
             float makeup = smoothedMakeupGain.getNextValue();
+            // Onset blocks glide from the last block's gain; the very first one out of silence starts on its own.
+            if (atOnset && !fromSilence)
+                makeup = startMakeup + (makeup - startMakeup) * juce::jmin(1.0f, (float)(i + 1) / (float)glideSamples);
             float mixMod = cvMixActive ? cvMix[i] : 0.0f;
             float rawMix = juce::jlimit(0.0f, 1.0f, smoothedMix.getNextValue() + mixMod);
 
@@ -286,6 +328,11 @@ public:
     }
 
 private:
+    static constexpr float kSilenceRms = 1e-4f;
+    // Shorter gaps (a zero crossing in a tiny block) are not a pause.
+    static constexpr double kOnsetGapSeconds = 0.02;
+    static constexpr double kOnsetWindowSeconds = 0.1;
+
     static float applyWaveshaper(float input, float drive, int type) {
         // Soft clipper
         if (type == 0) {
@@ -318,6 +365,12 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMix;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMakeupGain;
     juce::dsp::DelayLine<float> latencyDelay{4096};
+    int onsetGapSamples = 0;
+    int quietSamples = 0; // consecutive silent input samples, capped at onsetGapSamples
+    int onsetWindowSamples = 0;
+    int onsetSamples = 0; // samples measured since the note started after a pause
+    float onsetSumDry = 0.0f;
+    float onsetSumWet = 0.0f;
 
     juce::AudioParameterFloat* driveParam = nullptr;
     juce::AudioParameterFloat* mixParam = nullptr;

@@ -334,7 +334,7 @@ On a card, every module that blends shows its Mix: Filter in an Output section (
   - **Hard** (type 1): Hard clipper — scales input by drive then clips to a threshold that tightens as drive increases.
   - **Foldback** (type 2): Folds the signal back at a fixed threshold of ±0.8 after scaling by drive.
 - **Oversampling**: Configurable oversampling mode (Off, 2x, 4x) using FIR equiripple half-band filters (`filterHalfBandFIREquiripple`) to reduce aliasing. A latency-compensation delay line keeps the dry signal aligned for wet/dry mixing. Default is 2x (backward-compatible).
-- **Makeup Gain**: Automatic dynamic makeup gain (computed per-block from RMS ratio of dry vs. wet, clamped 0.01–1.0 linear, 50 ms smoothing). Not a user-visible parameter.
+- **Makeup Gain**: Automatic dynamic makeup gain (computed per-block from RMS ratio of dry vs. wet, clamped 0.01–1.0 linear, 50 ms smoothing). A silent block holds the last gain, and for the first 100 ms after 20 ms of silence (or after prepare, bypass or mute) the gain follows a 10 ms measure of the note with no slow ramp, so a note after a pause keeps its own envelope, no hotter and no duller (`DistortionOnset.*`). Not a user-visible parameter.
 - **Parameters**: Drive (1–20), Mix (0–1), Type (Soft/Hard/Foldback), Oversampling (Off/2x/4x), Level (0–1). Level is applied after the wet/dry mix and before the scope push, so the visualiser shows the real output.
 - **CV Inputs**: Drive (ch2), Mix (ch3).
 
