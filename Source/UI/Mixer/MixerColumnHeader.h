@@ -22,8 +22,8 @@
 // Two real buttons sit in the row: the colour dot at the left (click, Return or Space opens the colour picker,
 // docs/mixer/panel.md#the-colour-dot) and, only on a channel something plays into, the sources badge at the right
 // of the name (hover shows who plays into it, docs/mixer/panel.md#the-sources-badge). Both are Tab stops with a
-// screen-reader name and a tooltip. A third sits at the far right of every channel and Master header: the target
-// button of the timeline's track headers, "Edit on canvas" (docs/mixer/edit-on-canvas.md).
+// screen-reader name and a tooltip. A third, on every channel and Master header, is the target button of the
+// timeline's track headers, "Edit on canvas", in the "show" icon column (docs/mixer/edit-on-canvas.md).
 //
 // The name is also double-click-to-rename in place -- nameLabel_ reuses the exact
 // juce::Label(false, true, false) + onTextChange pattern TimelineTrackHeaderComponent::nameLabel_
@@ -104,6 +104,10 @@ public:
     TrackShowModuleButton& getEditOnCanvasButtonForTest() noexcept { return editOnCanvasButton_; }
     MixerColourDot& getColourDotForTest() noexcept { return colourDot_; }
     MixerIconButton& getSourcesButtonForTest() noexcept { return sourcesButton_; }
+    /** Where the link glyph is painted; empty when none shows. */
+    juce::Rectangle<int> getLinkBadgeBoundsForTest() const {
+        return linkedBadgeVisible_ && !busBadgeVisible_ ? layoutSlots().badge : juce::Rectangle<int>();
+    }
 
     // Named setDisplayName/getDisplayName, not setName/getName -- juce::Component already declares
     // a virtual setName()/getName() pair for its OWN (debug/accessibility) component name, and
@@ -168,8 +172,8 @@ public:
      *  undoing a live edit the label is still showing. */
     void restoreDisplayName() { nameLabel_.setText(name_, juce::dontSendNotification); }
 
-    /** docs/mixer/mixer.md#channels-follow-audio-not-tracks: a small link glyph next to the name when this strip is
-     * linked to a track; `trackName` names it in the tooltip/AX text (empty reads "Linked to a track"). */
+    /** docs/mixer/mixer.md#channels-follow-audio-not-tracks: a small link glyph in the right icon column when this
+     * strip is linked to a track; `trackName` names it in the tooltip/AX text (empty reads "Linked to a track"). */
     void setLinkedTrack(bool linked, const juce::String& trackName) {
         if (linkedBadgeVisible_ == linked && linkedTrackName_ == trackName)
             return;
@@ -178,7 +182,7 @@ public:
         badgesChanged();
     }
 
-    /** A "BUS" badge in place of the link glyph when this column is a group/send bus -- a bus has no track
+    /** A "BUS" badge left of Edit on canvas when this column is a group/send bus -- a bus has no track
      * to link to, so the two are mutually exclusive by construction (see docs/mixer/sends-and-buses.md). */
     void setBusBadgeVisible(bool visible) {
         if (busBadgeVisible_ == visible)
@@ -336,47 +340,11 @@ public:
     }
 
 private:
-    // Where every part of the row sits, left to right: the colour dot, the name, then (right to left) the
-    // linked/bus badge, the receives badge, the sources button and the Edit on canvas button. Painting the badges
-    // and placing the child components both read this, so they can never drift apart; the name label takes
-    // whatever is left.
+    // Where every part of the row sits; painting and child placement both read it, so they cannot drift apart.
     struct Slots {
         juce::Rectangle<int> dot, name, editOnCanvas, badge, receives, sources, pluginOff;
     };
-    Slots layoutSlots() const {
-        Slots slots;
-        auto bounds = getLocalBounds().reduced(4);
-        if (colour_.getAlpha() > 0)
-            slots.dot = bounds.removeFromLeft(kDotButtonWidth);
-        if (busBadgeVisible_)
-            slots.badge = bounds.removeFromRight(kBusBadgeWidth);
-        else if (linkedBadgeVisible_)
-            slots.badge = bounds.removeFromRight(kLinkBadgeWidth);
-        if (!receivesFrom_.isEmpty())
-            slots.receives = bounds.removeFromRight(kReceivesBadgeWidth);
-        if (!sources_.isEmpty())
-            slots.sources = bounds.removeFromRight(kSourcesBadgeWidth);
-        // The switched-off-plugin badge opens its slot with its fade, the way the track header's does.
-        if (const int width = juce::roundToInt(static_cast<float>(kSourcesBadgeWidth) * pluginOffBadge_.progress());
-            width > 0)
-            slots.pluginOff = bounds.removeFromRight(width);
-        const bool hasBadges = !slots.badge.isEmpty() || !slots.receives.isEmpty() || !slots.sources.isEmpty() ||
-                               !slots.pluginOff.isEmpty();
-        // The button sits left of the badges so the name is its only neighbour on the left, a caption gap away.
-        if (editOnCanvasButton_.isVisible()) {
-            if (hasBadges)
-                bounds.removeFromRight(kPartGap);
-            slots.editOnCanvas = bounds.removeFromRight(kEditOnCanvasWidth);
-        }
-        // The name keeps off the dot (a part gap: the dot's click target is wider than the 10 px it paints) and
-        // a caption gap off the first thing to its right.
-        if (!slots.dot.isEmpty())
-            bounds.removeFromLeft(kPartGap);
-        if (!slots.editOnCanvas.isEmpty() || hasBadges)
-            bounds.removeFromRight(kCaptionGap);
-        slots.name = bounds;
-        return slots;
-    }
+    Slots layoutSlots() const;
 
     // The screen-reader name and the tooltip follow the channel's name, like the colour dot's title.
     void refreshEditOnCanvasTexts() {
@@ -422,11 +390,11 @@ private:
     static constexpr int kLinkBadgeWidth = 16;
     static constexpr int kReceivesBadgeWidth = 22;
     static constexpr int kSourcesBadgeWidth = 16;
-    static constexpr int kEditOnCanvasWidth = 16;
     // The least that is not touching, and the design system's space unit a caption keeps to its control (the same
     // values as MixerSectionLayout's, which this header leaves out to keep its reach small).
     static constexpr int kPartGap = 1;
     static constexpr int kCaptionGap = 6;
+    static constexpr int kInset = 4;           // left, top and bottom; the right edge belongs to the icon columns
     static constexpr int kDotButtonWidth = 16; // the painted dot is 10 px wide, centred, so the target is larger
 
     juce::Colour colour_; // alpha 0 by default -- see setColour()

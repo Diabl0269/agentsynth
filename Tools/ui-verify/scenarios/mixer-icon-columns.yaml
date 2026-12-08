@@ -1,0 +1,38 @@
+# Feature: a mixer column's right-hand icons stand in two straight lines. The header's link glyph, each insert row's
+# bypass and each send row's "x" share one; the header's "Edit on canvas" and each insert row's "Show on canvas" share
+# the other. A bus and Master have no link glyph, so their right column is empty and "Edit on canvas" stays put.
+#
+# What a user does:
+#   1. Starts a new project, adds an Oscillator track (a linked channel with module inserts) and opens the Mixer tab.
+#   2. Clicks the strip's "+ Send" row and picks "New bus...": the channel gets a send, and a bus column appears.
+#   3. Adds a Limiter on Master from its "+ Insert" row (proof 1: channel, bus and Master with their icons lined up).
+record: true
+save_project: mixer-icon-columns
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - click: {id: mixerSendList, x: 20, y: 10}                  # the strip's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                         # the menu's first item, "New bus..."
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "Bus 1 colour", field: title, equals: 1}, within_ms: 2000}
+  - click: {id: mixerPanel, x: 1470, y: 59}                  # Master's "+ Insert" row
+  - wait: {}
+  - type: {text: limiter}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Master", contains: {focusedRow: "Insert 1, Limiter"}, within_ms: 2000}
+  - key: {keys: escape}                                      # leave the row, so no focus ring sits in the proof
+  - wait: {}
+  - hover: {id: statusBarStrip}                              # no tooltip over the columns
+  - wait: {}
+  - mark: {check: 1, name: icon-columns}
+  - screenshot: {name: icon-columns-window}

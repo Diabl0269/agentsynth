@@ -1,12 +1,27 @@
 # Edit on canvas
 
 Every strip, bus and Master column header has an **Edit on canvas** button (`TrackShowModuleButton`, the same
-control as the timeline row's target button, component id `mixerEditOnCanvas`) on the right of the name row, 6 px after the name and before any link, bus, receives or sources badge. It is
+control as the timeline row's target button, component id `mixerEditOnCanvas`) at the right of the name row, in the
+show [icon column](#icon-columns): after any plugin-off, sources, receives or BUS badge, before the link glyph. It is
 there whatever the chain is, and "+ Insert" never turns into it. A click selects the channel's macro on the canvas
 (or, for a branching chain, its first boxed module's macro) and flies the canvas to centre it
 (`MixerPanelComponent::revealOnCanvas`, `GraphEditor::flyViewTo`: 200 ms, at once under Reduce Motion or Animations Off), so the button always shows something. It is a Tab stop with the focus ring,
 named "Edit <channel> on canvas", Return or Space press it, and its tooltip says what it does. The Direct column has
 none.
+
+## Icon columns
+
+A strip's right-hand icons stand in two straight lines. `Source/UI/Mixer/MixerIconColumns.h` holds the widths the
+header and the rows share:
+
+| Column | Width | Header | Insert row | Send row |
+|---|---|---|---|---|
+| Right (toggle) | 18 px | link glyph, centred | bypass | "x" |
+| Left of it (show) | 16 px | Edit on canvas | Show on canvas | (controls of its own) |
+
+The header holds both columns whether or not a link glyph shows (a bus and Master leave the right one empty), so Edit
+on canvas never moves. Badges stack to its left (BUS, receives, sources, plugin-off, right to left) and only the name
+shrinks. The keyboard order stays colour dot, name, Edit on canvas, plugin-off, sources.
 
 ## Insert and send rows
 
@@ -18,6 +33,6 @@ call as the unfold, so the macro opens while the view travels (card bounds are f
 fold settles only if the module's centre moved. Split
 and dry rows have no button.
 
-A send row has no button: at the 140 px column width the controls already leave the name about 32 px. The single
+A send row has no button: at the 140 px column width the controls already leave the name about 24 px. The single
 click that opens the row's target menu has a **Show <bus> on canvas** item instead, which calls the same
 `onFocusModule` path for the bus the send feeds. It is disabled when the send has no target.

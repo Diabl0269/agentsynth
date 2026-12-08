@@ -210,13 +210,14 @@ Macro port colours (FRO32) do not follow the track.
 
 ### Column badges
 
-The mixer column header shows at most two small badges to the right of the channel's name
-(`MixerColumnHeader`, FRO355):
+The mixer column header shows small badges to the right of the channel's name (`MixerColumnHeader`, FRO355). The link
+glyph stands in the header's right [icon column](edit-on-canvas.md#icon-columns), past Edit on canvas; BUS and receives
+stand left of that button:
 
 - **Link glyph** (two interlocking links, accent colour) — this channel is **linked** to a track
   under the rule above. Tooltip: "Linked to track Bass". It replaced an earlier cryptic "+R" label.
 - **BUS** — the column is a group/send bus ([`sends-and-buses.md`](sends-and-buses.md#a-bus-is-a-channel-strip));
-  shown instead of the link glyph, since a bus has no track to link to.
+  never together with the link glyph, since a bus has no track to link to.
 - **Receives** (an arrow plus a count) — other strips send into this track channel. Tooltip:
   "Receives sends from: Drums, Keys". Receiving a send never unlinks a track or makes it a bus.
 

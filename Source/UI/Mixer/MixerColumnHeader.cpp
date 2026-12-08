@@ -2,6 +2,7 @@
 // pull RestoredColourGlide.h into every file that shows a mixer column.
 #include "UI/Mixer/MixerColumnHeader.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Mixer/MixerIconColumns.h"
 
 namespace synth::ui {
 
@@ -69,6 +70,15 @@ MixerColumnHeader::MixerColumnHeader() {
     };
     refreshEditOnCanvasTexts();
 
+    // Keyboard and screen-reader order. Pinned, because "Edit on canvas" stands to the right of the plugin-off and
+    // sources buttons (its icon column) and is still reached before them.
+    int order = 0;
+    for (juce::Component* part :
+         {static_cast<juce::Component*>(&colourDot_), static_cast<juce::Component*>(&nameLabel_),
+          static_cast<juce::Component*>(&editOnCanvasButton_), static_cast<juce::Component*>(&pluginOffBadge_),
+          static_cast<juce::Component*>(&sourcesButton_)})
+        part->setExplicitFocusOrder(++order);
+
     nameLabel_.onTextChange = [this] {
         // name_ deliberately NOT updated here -- it stays the last value an external
         // setDisplayName() committed until either a rebuild calls setDisplayName() again with
@@ -81,6 +91,49 @@ MixerColumnHeader::MixerColumnHeader() {
 }
 
 MixerColumnHeader::~MixerColumnHeader() = default;
+
+// Left to right: the colour dot, the name, the badges (plugin-off, sources, receives, BUS), then the two icon columns
+// the rows below use (MixerIconColumns.h): "Edit on canvas" in the show column and the link glyph centred in the
+// right one. Both columns are held whenever the button shows, so neither icon moves as a badge comes or goes; a
+// badge only takes width from the name. Without the button the right column is held only for a link glyph.
+MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
+    Slots slots;
+    auto bounds = getLocalBounds().reduced(0, kInset).withTrimmedLeft(kInset);
+    if (colour_.getAlpha() > 0)
+        slots.dot = bounds.removeFromLeft(kDotButtonWidth);
+    const bool linked = linkedBadgeVisible_ && !busBadgeVisible_;
+    const bool canEdit = editOnCanvasButton_.isVisible();
+    if (canEdit || linked) {
+        const auto column = bounds.removeFromRight(mixer_columns::kToggleColumnWidth);
+        if (linked)
+            slots.badge = column.withSizeKeepingCentre(kLinkBadgeWidth, column.getHeight());
+    }
+    if (canEdit)
+        slots.editOnCanvas = bounds.removeFromRight(mixer_columns::kShowColumnWidth);
+
+    // The switched-off-plugin badge opens its slot with its fade, the way the track header's does.
+    const int pluginOffWidth = juce::roundToInt(static_cast<float>(kSourcesBadgeWidth) * pluginOffBadge_.progress());
+    const bool hasBadges = busBadgeVisible_ || !receivesFrom_.isEmpty() || !sources_.isEmpty() || pluginOffWidth > 0;
+    if (canEdit && hasBadges)
+        bounds.removeFromRight(kPartGap);
+    if (busBadgeVisible_)
+        slots.badge = bounds.removeFromRight(kBusBadgeWidth);
+    if (!receivesFrom_.isEmpty())
+        slots.receives = bounds.removeFromRight(kReceivesBadgeWidth);
+    if (!sources_.isEmpty())
+        slots.sources = bounds.removeFromRight(kSourcesBadgeWidth);
+    if (pluginOffWidth > 0)
+        slots.pluginOff = bounds.removeFromRight(pluginOffWidth);
+
+    // The name keeps off the dot (a part gap: the dot's click target is wider than the 10 px it paints) and
+    // a caption gap off the first thing to its right.
+    if (!slots.dot.isEmpty())
+        bounds.removeFromLeft(kPartGap);
+    if (canEdit || linked || hasBadges)
+        bounds.removeFromRight(kCaptionGap);
+    slots.name = bounds;
+    return slots;
+}
 
 void MixerColumnHeader::setColour(juce::Colour colour, bool restored) {
     if (colour_ == colour)

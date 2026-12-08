@@ -7,6 +7,7 @@
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerRowLookGlide.h"
 #include "UI/Mixer/MixerRowsMotion.h"
 #include "UI/Mixer/MixerSections/MixerSectionViewport.h"
@@ -535,7 +536,8 @@ juce::String MixerInsertList::tooltipAt(juce::Point<int> mouse) const {
 int MixerInsertList::getPreferredHeight() const noexcept { return contentHeight(); }
 
 int MixerInsertList::rowButtonsWidth(const synth::MixerInsertEntry& entry) const noexcept {
-    return entry.kind == Kind::Module ? kBypassWidth + kShowWidth : kBypassWidth;
+    return entry.kind == Kind::Module ? mixer_columns::kToggleColumnWidth + mixer_columns::kShowColumnWidth
+                                      : mixer_columns::kToggleColumnWidth;
 }
 
 int MixerInsertList::rowIndexAt(juce::Point<int> position) const {
@@ -742,7 +744,7 @@ void MixerInsertList::paint(juce::Graphics& g) {
     if (hoverGap_ >= 0) {
         // The line between the two rows, with a "+" in the middle: an add lands right there.
         const int y = hoverGap_ < (int)visible_.size() ? rowTop(hoverGap_) : listedRowsHeight();
-        const auto line = juce::Rectangle<int>(4, y - 1, getWidth() - kBypassWidth - 8, 2);
+        const auto line = juce::Rectangle<int>(4, y - 1, getWidth() - mixer_columns::kToggleColumnWidth - 8, 2);
         g.setColour(accent);
         g.fillRect(line);
         const auto dot = juce::Rectangle<float>(14.0f, 14.0f).withCentre(line.getCentre().toFloat());
@@ -767,14 +769,17 @@ void MixerInsertList::placeRows() {
         if (bypassButtons_[(size_t)i] == nullptr)
             continue;
         const auto row = drawBounds(i);
-        bypassButtons_[(size_t)i]->setBounds(row.withHeight(kRowHeight).removeFromRight(kBypassWidth).reduced(1));
+        bypassButtons_[(size_t)i]->setBounds(
+            row.withHeight(kRowHeight).removeFromRight(mixer_columns::kToggleColumnWidth).reduced(1));
         bypassButtons_[(size_t)i]->setAlpha(lookGlide_->alphaFor(i));
         bypassButtons_[(size_t)i]->setVisible(row.getHeight() >= kRowHeight / 2);
         if (i == lifted)
             bypassButtons_[(size_t)i]->toFront(false);
         if (auto* show = showButtons_[(size_t)i].get()) {
-            show->setBounds(
-                row.withHeight(kRowHeight).withTrimmedRight(kBypassWidth).removeFromRight(kShowWidth).reduced(0, 1));
+            show->setBounds(row.withHeight(kRowHeight)
+                                .withTrimmedRight(mixer_columns::kToggleColumnWidth)
+                                .removeFromRight(mixer_columns::kShowColumnWidth)
+                                .reduced(0, 1));
             show->setVisible(row.getHeight() >= kRowHeight / 2);
             if (i == lifted)
                 show->toFront(false);

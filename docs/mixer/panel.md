@@ -27,8 +27,8 @@ kinds and queries — is headless, in `Source/Mixer/MixerModel/`.
 ### The sources badge
 
 What plays into a channel is a small **sources badge** in the column header (`MixerIconButton` with
-`Icon::MixerSources`, an arrow running into a bracket), at the right of the name next to the link glyph, BUS tag
-and receives badge. It shows only on a channel with sources (a feeding track's name, or a bus's feeding strips) that
+`Icon::MixerSources`, an arrow running into a bracket), at the right of the name next to the BUS tag and
+receives badge, left of Edit on canvas ([icon columns](edit-on-canvas.md#icon-columns)). It shows only on a channel with sources (a feeding track's name, or a bus's feeding strips) that
 are not just the channel's own name -- a linked channel named after its one track already says so with the link
 glyph. Hovering it shows the full list, "Plays into this channel: Osc 6, Track 2"; the same words are its
 screen-reader title and description, and the header's own description lists them too. **There is no row under the
