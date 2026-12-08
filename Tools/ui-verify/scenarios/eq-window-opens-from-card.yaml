@@ -1,8 +1,10 @@
 # FRO2652: a double-click on the Parametric EQ card's empty background opens the larger EQ window; a double-click on
-# the curve still adds a band and opens nothing.
+# the curve still adds a band and opens nothing. A second double-click on the card makes no second window, and the E
+# key on the card selected with the keyboard opens it too.
 #
 # What a user does: opens a project with an EQ card, double-clicks the curve (a band is added, no window), then
-# double-clicks the card's empty background (the EQ window opens).
+# double-clicks the card's empty background (the EQ window opens), double-clicks it again, closes the window, steps
+# off the card and back with the arrow keys and presses E.
 record: true
 save_project: eq-window-from-card
 steps:
@@ -18,3 +20,21 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
   - mark: {check: 2, name: card-background-opens-window}
+  - click: {id: "card:Parametric EQ 2", x: 6, y: 100, clicks: 2}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true}
+  - mark: {check: 3, name: second-double-click-no-second-window}
+  # One close leaves no EQ window, so the second double-click made no second one.
+  - key: {keys: cmd+w, target: eqWindowCurve}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - click: {id: "card:Parametric EQ 2", x: 6, y: 100}
+  - key: {keys: left}
+  - wait: {settleMs: 600}
+  - key: {keys: right}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: card-selected-with-the-keyboard}
+  - key: {keys: e}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - mark: {check: 5, name: e-opens-window}

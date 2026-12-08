@@ -227,6 +227,8 @@ juce::String canvasCardActionName(const juce::String& actionId) {
         return "Move Selected Cards Down";
     if (actionId == "canvasEnterCard")
         return "Enter Card / Knob's Modulation Menu";
+    if (actionId == "cardOpenEditor")
+        return "Open Card Editor";
     return {};
 }
 

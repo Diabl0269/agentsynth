@@ -298,6 +298,8 @@ void ShortcutManager::addGraphDefaultBindings() {
     bindings["canvasMoveCardUp"] = juce::KeyPress(juce::KeyPress::upKey, alt, 0);
     bindings["canvasMoveCardDown"] = juce::KeyPress(juce::KeyPress::downKey, alt, 0);
     bindings["canvasEnterCard"] = juce::KeyPress(juce::KeyPress::returnKey, none, 0);
+    // Bare E, the mixer's own "open this EQ" key; the two sit in different focus areas.
+    bindings["cardOpenEditor"] = juce::KeyPress('e', none, 0);
 }
 
 void ShortcutManager::addTimelineDefaultBindings() {

@@ -4,6 +4,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/CardEditorKeyButton.h"
 
 namespace synth::ui {
 
@@ -24,6 +25,8 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     , sampler_(sampler)
     , waveform_(sampler)
     , row_(host, sampler, sampler, {})
+    , editMapButtonOwned_(std::make_unique<CardEditorKeyButton<juce::TextButton>>("Edit map"))
+    , editMapButton_(*editMapButtonOwned_)
     , strip_(sampler) {
     auto& card = *host_.card;
     loadButton_.setTooltip("Load an audio file (WAV, AIFF, FLAC, Ogg) into this Sampler");
@@ -35,7 +38,7 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
         return strip_.getCaptionText();
     };
     editMapButton_.setTitle("Edit map");
-    synth::ui::setButtonTooltip(editMapButton_, "See every recording on the keys and velocity layers, and change them");
+    synth::ui::setButtonTooltip(editMapButton_, "See and edit the recordings");
     editMapButton_.onClick = [this] { openMap(); };
 
     // The order is the tab order and the child order the card goldens pin.

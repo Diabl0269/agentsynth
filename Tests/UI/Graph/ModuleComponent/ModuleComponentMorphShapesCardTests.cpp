@@ -4,6 +4,7 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../Layout/PartsMoveSurface.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
+#include "CardPopOutRoutes.h"
 #include "ModuleComponentTestFixture.h"
 #include "Modules/Filter/CustomFilterCutoff.h"
 #include "Modules/FilterModule.h"
@@ -568,3 +569,34 @@ std::unique_ptr<Surface> makeMorphMapToggleSurface(bool filter, bool show) {
 }
 
 } // namespace parts_move_test
+
+namespace {
+
+// The LFO and Filter cases of the card editor route guard (CardPopOutRoutesTests.cpp): they need the shapes window.
+void expectShapesWindowRoutes(std::unique_ptr<juce::AudioProcessor> processor, const char* paramId, int customIndex) {
+    auto* choice = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(processor.get(), paramId));
+    ASSERT_NE(choice, nullptr) << paramId;
+    *choice = customIndex;
+    cardbody_test::CardCanvas canvas;
+    const auto id = canvas.add(std::move(processor), 0, 0);
+    canvas.editor.updateComponents();
+
+    juce::StringArray opened;
+    std::unique_ptr<synth::ui::ShapeListEditor> shapes;
+    synth::ui::test_hooks::shapeEditorWindowHookForTest() = [&](std::unique_ptr<synth::ui::ShapeListEditor> editor) {
+        shapes = std::move(editor);
+        opened.add("shapes");
+    };
+    card_routes_test::expectThreeRoutes(canvas, id, opened, [&shapes] { shapes.reset(); }, "shapes");
+    synth::ui::test_hooks::shapeEditorWindowHookForTest() = nullptr;
+}
+
+} // namespace
+
+TEST(CardPopOutRoutes, LfoOnTheCustomShape) {
+    expectShapesWindowRoutes(std::make_unique<LFOModule>(), "shape", LFOModule::kCustomShapeIndex);
+}
+
+TEST(CardPopOutRoutes, FilterOnTheCustomType) {
+    expectShapesWindowRoutes(std::make_unique<FilterModule>(), "filterType", FilterModule::kCustomTypeIndex);
+}

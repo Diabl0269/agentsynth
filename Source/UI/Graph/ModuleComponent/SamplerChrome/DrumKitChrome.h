@@ -36,6 +36,7 @@ public:
 
     InstrumentPickerRow& getRow() noexcept { return row_; }
     juce::Button& getDrumMachineButton() noexcept { return drumMachineButton_; }
+    juce::Button* editorButton() override { return drumMachineButton_.isEnabled() ? &drumMachineButton_ : nullptr; }
     DrumKitPadsSection& getPads() noexcept { return pads_; }
     /** Re-reads whether a track plays the kit and enables the button to match. */
     void refreshDrumMachineButton();
@@ -47,7 +48,8 @@ private:
     DrumKitModule& kit_;
     InstrumentChrome::Host host_;
     InstrumentPickerRow row_;
-    juce::TextButton drumMachineButton_{"Drum machine"};
+    std::unique_ptr<juce::TextButton> drumMachineButtonOwned_; // a CardEditorKeyButton, made in the .cpp
+    juce::TextButton& drumMachineButton_;
     DrumKitPadsSection pads_;
     int pollsSinceRefresh_ = 0;
     int captionCount_ = 0;

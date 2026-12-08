@@ -133,7 +133,8 @@ private:
     int morphYChannel_;
     ShapeWindowMap map_; ///< the map, which also takes a dragged library shape
 
-    juce::TextButton editButton_{"Edit shapes"};
+    std::unique_ptr<juce::TextButton> editButtonOwned_; // a CardEditorKeyButton, made in the .cpp
+    juce::TextButton& editButton_;
     juce::TextButton pickButton_{actiontext::kPickShape};
     juce::ToggleButton toggle_{"Show Morph Map"};
     std::unique_ptr<ShapeMapController> controller_;

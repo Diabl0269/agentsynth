@@ -372,6 +372,7 @@ Cmd+Backspace never fires while typing.
 | F2 / Option+R (Alt+R off the Mac) | Rename (`renameSelectedModule`, and `renameSelectedModuleAlt` for the second key; one command) — opens the inline name editor of whatever name has focus: a focused timeline track header's name, a focused mixer column's name (also inside a detached mixer window), else the one selected module card; Return commits, Escape cancels. It never fires while a text editor has focus (on macOS Option+R types a symbol there). F2 needs Fn on a Mac laptop unless "Use F1, F2, etc. keys as standard function keys" is on, which is why Option+R exists; both are rebindable |
 | Cmd+Alt+R (macOS) / Ctrl+Alt+R (Windows, Linux) | Replace Module With... (`replaceSelectedModule`) — opens the searchable "Replace with..." picker over the one selected module card (not Audio Input/Output). In the timeline it swaps what the lane is about instead: with a modulator row focused it opens the row's Change source picker, with an automation lane header or editor focused the lane's Change parameter picker, both right there (greyed out where the picker could not open). To replace a lane's module, use Show on canvas, then the chord. Cmd+R is Repeat and Ctrl+R is Record, so neither was free for it |
 
+| E | Open Card Editor (`cardOpenEditor`): the editor window of the card that holds focus, else the one selected card: the Parametric EQ window, the Sampler's instrument map (Instrument mode), the shape editor (LFO or Filter on Custom), the Drum Kit's drum machine (with a track), a hosted plugin's editor. The same as the card's editor button or a double-click on its background ([card editor routes](../layout/module-card.md#card-editor-routes)). A command, so the command palette lists it; it acts only while focus is on the canvas, and a text field keeps the letter |
 | ← / → / ↑ / ↓ | Select the nearest card in that direction (`canvasSelectCardLeft` / `Right` / `Up` / `Down`). See [**Canvas card keys**](#canvas-card-keys) |
 | Alt+← / → / ↑ / ↓ | Move the selected cards one grid step (`canvasMoveCardLeft` / `Right` / `Up` / `Down`), one undo step |
 | Return | Enter the selected card: focus goes to its first control; on a focused knob or fader, open its modulation menu (`canvasEnterCard`) |
@@ -403,7 +404,7 @@ genuinely different verb from either grouping or toggling.
 ### Canvas card keys
 
 With the canvas focused (Tab to the Canvas region, or click empty canvas), the keyboard drives the same
-selection the mouse does; the selected card's accent border is its focus ring. All nine are Graph-category
+selection the mouse does; the selected card's accent border is its focus ring. All but E (a command, see the table above) are Graph-category
 surface actions resolved by `CanvasCardKeyboard::keyPressed` (`Source/UI/Graph/CanvasCardKeyboard/`), not
 commands, so they appear in Settings > Keyboard Shortcuts and a rebind takes effect at once.
 

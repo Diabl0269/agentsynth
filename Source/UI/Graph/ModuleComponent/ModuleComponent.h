@@ -861,14 +861,14 @@ public:
     void applyLfoWavePreset(int presetIndex); // replaces the whole wave, one undo step
     void applyLfoWaveTool(int toolIndex);     // 0-3: LfoCustomWave::Tool; 4: Reset to Default
     void setLfoGridDivisions(int n);          // 0: grid Off (no snap); else {n, min(n, 8)}, snap on
-    /** Opens (or raises) this card's shape list editor on `shapeIndex`; null without one or when a test hook took it.
-     */
+    /** Opens (or raises) the shape list editor on `shapeIndex`; null without one or when a test hook took it. */
     juce::DialogWindow* openShapesWindow(int shapeIndex = 0);
 
     // ---- Parametric EQ card ----
-    /** Opens the pop-out EQ editor, or raises it when it is already open. Public so the mixer's EQ key
-     *  reaches the same window the card's "Open EQ Window" button does. */
+    /** Opens the pop-out EQ editor, or raises it when it is already open (the mixer's EQ key calls it too). */
     void openEqWindow();
+    /** The button that opens this card's editor window now; null when the card offers none. */
+    juce::Button* cardEditorButton() const;
 
 private:
     /** Paints the "mapped" badge on every registered control that has one, and the armed control's
