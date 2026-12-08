@@ -173,6 +173,8 @@ public:
      *  channel mute button, so a test can click it through the real mouse path. */
     juce::Button* getMuteButtonForTest(int rowIndex) const;
     int getRowCountForTest() const noexcept { return (int)entries_.size(); }
+    /** Where the row's "x" is painted and pressed. */
+    juce::Rectangle<int> getRemoveBoundsForTest(int rowIndex) const;
     /** The transparent, name-only "Add send" proxy -- see AddSendAccessibilityProxy's own
      *  comment. Always exists; only actually reachable (setVisible(true)) while canAddSend(). */
     juce::Component& getAddSendAccessibilityComponentForTest() noexcept { return addSendProxy_; }
@@ -239,7 +241,6 @@ private:
     static constexpr int kToggleWidth = 26;
     static constexpr int kMuteWidth = 16;
     static constexpr int kBypassWidth = 16;
-    static constexpr int kRemoveWidth = 14;
     // Painted (not a real component) only when a row is mono -- see paint()'s own comment.
     static constexpr int kMonoMarkerWidth = 6;
 

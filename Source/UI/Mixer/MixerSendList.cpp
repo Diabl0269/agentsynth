@@ -16,6 +16,7 @@
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <utility>
 
@@ -31,6 +32,7 @@ ChannelStripModule* stripAt(juce::AudioProcessorGraph& graph, NodeID id) {
 } // namespace
 
 void MixerSendList::setUpChildren() {
+    setComponentID("mixerSendList");
     setInterceptsMouseClicks(true, true);
     addSendProxy_.setInterceptsMouseClicks(false, false);
     addSendProxy_.setTitle("Add send");
@@ -258,7 +260,7 @@ void MixerSendList::paintRow(juce::Graphics& g, int rowIndex, float lift) {
     paintReorderLift(g, row.toFloat(), lift, surface, accent);
 
     const float rowAlpha = rowGlideAlpha(rowIndex);
-    auto remove = row.removeFromRight(kRemoveWidth);
+    auto remove = row.removeFromRight(mixer_columns::kToggleColumnWidth);
     g.setColour(muted.withMultipliedAlpha(rowAlpha));
     g.drawText("x", remove, juce::Justification::centred, false);
 
@@ -333,7 +335,7 @@ void MixerSendList::placeRows() {
     for (int i = 0; i < (int)rows_.size(); ++i) {
         auto& row = rows_[(size_t)i];
         auto bounds = getLocalBounds().withY((int)std::lround(rowTop(i))).withHeight(kRowHeight);
-        bounds.removeFromRight(kRemoveWidth + kToggleWidth);
+        bounds.removeFromRight(mixer_columns::kToggleColumnWidth + kToggleWidth);
         if (row.muteButton != nullptr)
             row.muteButton->setBounds(bounds.removeFromRight(kMuteWidth).reduced(1));
         if (row.bypassButton != nullptr)
@@ -362,7 +364,8 @@ bool MixerSendList::isNameArea(juce::Point<int> position) const {
     // toggle and the target name, so a press never reaches this list on any of them -- only the
     // shape of the "everything past them is the name" test moves.
     const int fromRight = getWidth() - position.x;
-    return fromRight > kRemoveWidth + kToggleWidth + kMuteWidth + kBypassWidth + kKnobWidth + kPanKnobWidth;
+    return fromRight >
+           mixer_columns::kToggleColumnWidth + kToggleWidth + kMuteWidth + kBypassWidth + kKnobWidth + kPanKnobWidth;
 }
 
 void MixerSendList::updateHoverCursor(juce::Point<int> position) {
@@ -407,9 +410,9 @@ void MixerSendList::mouseDown(const juce::MouseEvent& event) {
     }
 
     const int fromRight = getWidth() - event.x;
-    if (fromRight <= kRemoveWidth)
+    if (fromRight <= mixer_columns::kToggleColumnWidth)
         removeRow(row);
-    else if (fromRight <= kRemoveWidth + kToggleWidth)
+    else if (fromRight <= mixer_columns::kToggleColumnWidth + kToggleWidth)
         togglePreFaderForRow(row);
     else if (isNameArea(event.getPosition())) {
         // A press on the name area could be a plain click (open the target menu, as before) or the

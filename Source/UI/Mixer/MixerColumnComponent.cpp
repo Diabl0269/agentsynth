@@ -686,6 +686,8 @@ MixerRowsMotion::Snapshot MixerColumnComponent::captureRowSnapshot(const synth::
     snapshot.insertLooks = insertList_.drawnRowLooks();
     snapshot.sendLooks = sendList_.drawnRowLooks();
     snapshot.name = header_.getDisplayName();
+    snapshot.sourcesBadge = header_.getSources().isNotEmpty();
+    snapshot.receivesCount = header_.getReceivesCount();
     return snapshot;
 }
 
@@ -708,6 +710,7 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
         insertList_.startLookGlide(before.insertLooks, !restored);
     if (!sendsPlayed)
         sendList_.startLookGlide(before.sendLooks, !restored);
+    header_.fadeBadgesFrom(before.sourcesBadge, before.receivesCount);
     if (!restored)
         return;
     header_.forceNameGlideForTest(MixerRowsMotion::lookGlideForced());
