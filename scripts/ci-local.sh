@@ -533,6 +533,10 @@ else
         dep="$(basename "$dep_src" -src | tr '[:lower:]' '[:upper:]')"
         ci_flags_args+=("-DFETCHCONTENT_SOURCE_DIR_$dep=$REPO_ROOT/$dep_src")
     done
+    # Sources borrowed from the main checkout are not under this build's _deps, only in its cache.
+    while IFS= read -r cached; do
+        ci_flags_args+=("-D${cached%%:*}=${cached#*=}")
+    done < <(grep '^FETCHCONTENT_SOURCE_DIR_.*=.' "$BUILD_DIR/CMakeCache.txt" 2>/dev/null || true)
     # Pch.cmake refuses a precompiled header next to a ccache base_dir, which CI never sets but a
     # developer's ~/.ccache may; clear it for this one configure only.
     CCACHE_BASEDIR="" cmake -S . ${ci_flags_args[@]+"${ci_flags_args[@]}"} || fail "configure with CI's flags failed (see above): CI's configure step would fail the same way."
