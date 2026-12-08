@@ -31,34 +31,109 @@ bool isPlainNote(SequencerChord chord) {
            chord == SequencerChord::Random;
 }
 
+// The lead-sheet ladder of a chord quality's name suffix (chordQualities in MusicalScale.h): the short symbol and the
+// triad suffix and the compact quality mark, each empty when that rung adds nothing (Bmadd9 has no shorter standard
+// symbol and goes to Bm; a major chord's triad is its root alone). A minor chord ends on the lead-sheet minus (F#-)
+// before the bare root, so a narrow column never shows a minor chord as a major one; dim, half-dim and aug already
+// keep their own mark in the triad rung.
+struct SuffixLadder {
+    const char* suffix;
+    juce::String shortSymbol;
+    juce::String triad;
+    juce::String compact; // the lead-sheet mark that keeps the quality when no suffix fits: "-" for a minor chord
+};
+
+const std::vector<SuffixLadder>& suffixLadders() {
+    static const juce::String halfDim = juce::String::fromUTF8("\xC3\xB8"); // o-slash, half-diminished
+    static const juce::String dim = juce::String::fromUTF8("\xC2\xB0");     // degree sign, diminished
+    static const std::vector<SuffixLadder> table = {
+        {"m7b5", halfDim + "7", halfDim},
+        {"dim7", dim + "7", dim},
+        {"mMaj7", "mM7", "m", "-"},
+        {"maj7#5", "+M7", "+"},
+        {"maj7", "M7", ""},
+        {"dim", dim, dim},
+        {"aug", "+", "+"},
+        {"sus4", "sus", ""},
+        {"m7", "", "m", "-"},
+        {"madd9", "", "m", "-"},
+        {"m6", "", "m", "-"},
+        {"m", "", "m", "-"},
+    };
+    return table;
+}
+
+// The rungs below `name`, longest first and each different from the one before, ending at `root`.
+std::vector<juce::String> ladderBelow(const juce::String& name, const juce::String& root,
+                                      std::initializer_list<juce::String> between) {
+    std::vector<juce::String> rungs;
+    juce::String last = name;
+    for (const auto& rung : between)
+        if (rung.isNotEmpty() && rung != last && rung != root)
+            rungs.push_back(last = rung);
+    if (root != name)
+        rungs.push_back(root);
+    return rungs;
+}
+
+ChordLabel builtChordLabel(const ScaleChord& built, const MusicalScale& scale) {
+    ChordLabel label;
+    label.name = chordName(built);
+    if (!scale.isChromatic() && scale.mask != 0)
+        label.numeral = romanNumeral(scale, built);
+    const juce::String root = pitchClassName(built.rootPitch);
+    const auto* quality = synth::detail::findChordQuality(synth::detail::chordIntervals(built));
+    juce::String shortSymbol, triad, compact;
+    if (quality != nullptr)
+        for (const auto& rung : suffixLadders())
+            if (juce::String(quality->nameSuffix) == rung.suffix) {
+                shortSymbol = rung.shortSymbol.isEmpty() ? juce::String() : root + rung.shortSymbol;
+                triad = rung.triad.isEmpty() ? juce::String() : root + rung.triad;
+                compact = rung.compact.isEmpty() ? juce::String() : root + rung.compact;
+            }
+    label.shorter = ladderBelow(label.name, root, {shortSymbol, triad, compact});
+    return label;
+}
+
 } // namespace
 
-juce::String fitChordName(const juce::String& name, float maxWidth) {
+juce::String shortChordName(const ChordLabel& label, float maxWidth) {
     using synth::theme::AppLookAndFeel;
     constexpr float kFont = 11.0f;
-    if ((float)AppLookAndFeel::uiTextWidth(name, kFont) <= maxWidth)
-        return name;
-    const juce::String ellipsis = juce::String::charToString(0x2026);
-    for (int keep = name.length() - 1; keep > 0; --keep) {
-        const auto cut = name.substring(0, keep).trimEnd() + ellipsis;
-        if ((float)AppLookAndFeel::uiTextWidth(cut, kFont) <= maxWidth)
-            return cut;
-    }
-    return {};
+    if (label.shorter.empty() || (float)AppLookAndFeel::uiTextWidth(label.name, kFont) <= maxWidth)
+        return label.name;
+    for (const auto& rung : label.shorter)
+        if ((float)AppLookAndFeel::uiTextWidth(rung, kFont) <= maxWidth)
+            return rung;
+    return label.shorter.back();
+}
+
+float widestRootWidth() {
+    float widest = 0.0f;
+    for (int pitchClass = 0; pitchClass < 12; ++pitchClass)
+        widest = std::max(widest, (float)synth::theme::AppLookAndFeel::uiTextWidth(pitchClassName(pitchClass), 11.0f));
+    return widest;
+}
+
+ChordLabel noteLabel(int pitch) {
+    ChordLabel label{noteName(pitch), {}, {}};
+    label.shorter = ladderBelow(label.name, pitchClassName(pitch), {});
+    return label;
 }
 
 ChordLabel chordLabelFor(SequencerChord chord, int playedRoot, const MusicalScale& scale, std::uint32_t seed,
                          int stepIndex) {
     if (chord == SequencerChord::Unison)
-        return {noteName(playedRoot), {}};
-    if (isPlainNote(chord))
-        return {noteName(playedRoot) + " " + chordId(chord), {}};
-    const auto built = scaleChordOf(chord, playedRoot, scale, seed, stepIndex);
-    ChordLabel label;
-    label.name = chordName(built);
-    if (!scale.isChromatic() && scale.mask != 0)
-        label.numeral = romanNumeral(scale, built);
-    return label;
+        return noteLabel(playedRoot);
+    if (isPlainNote(chord)) {
+        // "G#3 5ths": the octave goes first, then the kind. The power-chord symbol "G#5" is not a rung: beside the
+        // grid's octave-numbered note names it reads as the note G#5.
+        const juce::String root = pitchClassName(playedRoot);
+        ChordLabel label{noteName(playedRoot) + " " + chordId(chord), {}, {}};
+        label.shorter = ladderBelow(label.name, root, {root + " " + chordId(chord)});
+        return label;
+    }
+    return builtChordLabel(scaleChordOf(chord, playedRoot, scale, seed, stepIndex), scale);
 }
 
 ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale) {

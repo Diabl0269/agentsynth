@@ -1,0 +1,49 @@
+# A key-focused Poly Sequencer chord step shows its column ring, and hovering its name draws the pill inside the ring
+# with a gap on every side: ring and pill never touch, in each of the four themes. The screen reader hears the full chord
+# name with its numeral.
+#
+# What a user does: opens a saved project in C major whose step 1 holds Bm7b5, gives the grid the keys and presses Home
+# (step 1's ring), then moves the pointer onto step 1's name (the pill), and switches the theme.
+# Proof marks: check 2, ring and pill on step 1 with a gap between them, in obsidian, neon, warm and daylight
+# (ring-and-pill-<theme>).
+record: true
+record_target: {id: stepGrid, scale: 3}
+motion: true
+save_project: fro2419 poly sequencer chords in c major
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2419-poly-chords-c-major.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: stepGrid, showing: true, within_ms: 3000}
+  - click: {id: stepGrid, x: 20, y: 120, instant: "the focus ring moves to the canvas panel"}
+  - wait: {settleMs: 300}
+  - key: {keys: home, instant: "the ring moves to step 1"}
+  - slow_motion: {factor: 8}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - wait: {settleMs: 1500}
+  - glide: {name: ring-pill-obsidian, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 14}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - mark: {check: 2, name: ring-and-pill-obsidian}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - expect: {id: stepGrid, hoveredChordStep: 0, within_ms: 1000}
+  - look: {theme: neon}
+  - wait: {settleMs: 1500}
+  - glide: {name: ring-pill-neon, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 14}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - mark: {check: 2, name: ring-and-pill-neon}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - expect: {id: stepGrid, hoveredChordStep: 0, within_ms: 1000}
+  - look: {theme: warm}
+  - wait: {settleMs: 1500}
+  - glide: {name: ring-pill-warm, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 14}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - mark: {check: 2, name: ring-and-pill-warm}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - expect: {id: stepGrid, hoveredChordStep: 0, within_ms: 1000}
+  - look: {theme: daylight}
+  - wait: {settleMs: 1500}
+  - glide: {name: ring-pill-daylight, do: {hover: {id: stepGrid, x: 59, y: 79}}, frames: 14}  # Daylight's larger pad puts the name below the bar
+  - mark: {check: 2, name: ring-and-pill-daylight}
+  - expect: {id: stepGrid, contains: {chordNamesShown: "Bø"}}

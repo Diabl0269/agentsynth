@@ -97,6 +97,13 @@ public:
     void auditionChord(int step, std::optional<SequencerChord> chord);
     /** The label's hit rectangle for `step` in this component's coordinates; empty when no label is drawn. */
     juce::Rectangle<int> chordLabelBounds(int step) const;
+    /** The outer edge of `step`'s label pill as drawn (the hit rectangle lies inside it); empty when none is drawn. */
+    juce::Rectangle<float> chordPillBounds(int step) const;
+    /** The clear width between a chord label and each of its column's edges, for the current theme. */
+    float chordLabelPad() const;
+    /** The width a label's name is fitted to: the narrowest pill less its outline on each side, the same on every step.
+     */
+    float chordTextRoom(int step) const;
     /** The step whose chord label the pointer is over (-1 none), and how far its hover outline has eased in (0..1). */
     int hoveredChordStepForTest() const noexcept { return hoverChordStep_; }
     float chordHoverAmountForTest() const noexcept { return chordHover_.value(); }
@@ -274,6 +281,7 @@ private:
     juce::Rectangle<float> outlineRectFor(int step, int written, int played, juce::Rectangle<int> lane) const;
     juce::Rectangle<float> pitchBarRect(int step, float played, juce::Rectangle<int> lane) const;
     juce::Rectangle<float> chordLabelRect(const juce::Rectangle<float>& bar, juce::Rectangle<int> lane, int step) const;
+    bool labelsShown() const;
     void paintLabel(juce::Graphics& g, const stepgrid::ChordLabel& label, juce::Rectangle<float> area,
                     float alpha) const;
     void paintStepLabel(juce::Graphics& g, int step, int playedRoot, juce::Rectangle<float> area) const;

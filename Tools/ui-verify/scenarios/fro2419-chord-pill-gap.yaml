@@ -1,0 +1,43 @@
+# The hover pill around a Poly Sequencer chord name stands clear of its column's edges with a visible gap, in each of the
+# four themes, and the names too wide for the card's columns show a shorter chord symbol (G#m7b5 as G# with the
+# half-diminished o-slash, Dmaj7 as DM7), never an ellipsis; Daylight's thicker ring leaves less room (F#m shows as F#-, the lead-sheet minus, so a minor chord never reads as major).
+#
+# What a user does: opens a saved project whose Poly Sequencer has a sharp chord on every step, moves the pointer onto
+# the name above step 1 (the accent pill eases in), and looks again after switching the theme.
+# Proof marks: check 1, the pill eased in around G#'s name with a gap to the column's edges, in obsidian, neon, warm and
+# daylight (pill-gap-<theme>); and the Daylight view where minor chords show the minus (minor-chord-minus); the slowed clip shows the pill easing in.
+record: true
+record_target: {id: stepGrid, scale: 3}
+motion: true
+save_project: fro2419 poly sequencer chords
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2419-poly-chords.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: stepGrid, showing: true, within_ms: 3000}
+  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#m|C#°|DM7|D#m|B|G#|C|G#ø|F#m|C#°|DM7|D#m|B|G#2|A+"}
+  - slow_motion: {factor: 8}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - wait: {settleMs: 300}
+  - glide: {name: pill-in-obsidian, do: {hover: {id: stepGrid, x: 59, y: 93}}, frames: 14}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - mark: {check: 1, name: pill-gap-obsidian}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - look: {theme: neon}
+  - wait: {settleMs: 800}
+  - glide: {name: pill-in-neon, do: {hover: {id: stepGrid, x: 59, y: 93}}, frames: 14}
+  - mark: {check: 1, name: pill-gap-neon}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - look: {theme: warm}
+  - wait: {settleMs: 800}
+  - glide: {name: pill-in-warm, do: {hover: {id: stepGrid, x: 59, y: 93}}, frames: 14}
+  - mark: {check: 1, name: pill-gap-warm}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - look: {theme: daylight}
+  - wait: {settleMs: 800}
+  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#-|C#°|D|D#-|B|G#|C|G#ø|F#-|C#°|D|D#-|B|G#2|A+"}
+  - mark: {check: 1, name: minor-chord-minus}  # Daylight's narrow room: the minor chords F#m and D#m show F#- and D#-
+  - glide: {name: pill-in-daylight, do: {hover: {id: stepGrid, x: 59, y: 93}}, frames: 14}
+  - mark: {check: 1, name: pill-gap-daylight}

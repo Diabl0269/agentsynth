@@ -175,6 +175,16 @@ TEST(StepGridChordPicker, TheMonoSequencerHasNoPickerAndTheStepReadsItsChordAlou
     pattern.steps[0].chord = SequencerChord::Dom7;
     poly.module->setPattern(pattern);
     EXPECT_NE(poly.grid->describeFocus().indexOf(", chord "), -1);
+
+    // Regression test for FRO2419: the screen reader hears the full name and the numeral, never the shortened form.
+    poly.useOwnKey();
+    poly.setChoice("scale", "Major");
+    pattern.steps[0].pitch = 59; // B in C major: Bm7b5, the half-diminished vii
+    pattern.steps[0].chord = SequencerChord::ScaleSeventh;
+    poly.module->setPattern(pattern);
+    poly.grid->poll();
+    EXPECT_NE(poly.grid->describeFocus().indexOf(", chord Bm7b5 (vii" + juce::String::fromUTF8("\xC3\xB8") + "7)"), -1)
+        << poly.grid->describeFocus();
 }
 
 namespace {
@@ -290,6 +300,12 @@ TEST(StepGridChordPicker, OnlyTheChipThePointerRestsOnPlaysAndTheKeysAuditionToo
 TEST(StepGridChordPicker, TheChordLabelShowsItIsClickableWhenHovered) {
     synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
     SeqCard c("Poly Sequencer");
+    c.useOwnKey();
+    c.setChoice("scale", "Major");
+    auto seventh = c.module->getPattern();
+    seventh.steps[2].chord = SequencerChord::ScaleSeventh; // on G in C major: G7, V7
+    c.module->setPattern(seventh);
+    c.grid->poll();
     const int steps = 8;
     for (int step = 0; step < steps; ++step)
         EXPECT_FALSE(c.grid->chordLabelBounds(step).isEmpty()) << "step " << step << " has a label rect";
@@ -302,7 +318,8 @@ TEST(StepGridChordPicker, TheChordLabelShowsItIsClickableWhenHovered) {
     c.grid->mouseMove(mouseAt(*c.grid, label, juce::ModifierKeys()));
     EXPECT_EQ(c.grid->hoveredChordStepForTest(), 2);
     EXPECT_EQ(c.grid->getMouseCursor(), juce::MouseCursor(juce::MouseCursor::PointingHandCursor));
-    EXPECT_EQ(c.grid->getTooltip(), "Click to choose a chord (Enter on the keyboard)");
+    // Regression test for FRO2419: the tip names the chord in full with its numeral, whatever the column shows.
+    EXPECT_EQ(c.grid->getTooltip(), "G7 (V7). Click to choose a chord (Enter on the keyboard)");
     synth::ui::FadeAmount::stepAllForTest(0.5f);
     const float halfway = c.grid->chordHoverAmountForTest();
     EXPECT_GT(halfway, 0.0f) << "the outline eases in";
