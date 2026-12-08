@@ -1,0 +1,117 @@
+// ExitEnterListWithSpaceTests.cpp: a new item and the space it takes are one movement
+// (ExitEnterListPlan::moveWithSpace). At every moment the new slices fill exactly the room that has opened for them, on
+// the way in and on the way out (bug kind: motion-out-of-step).
+#include "UI/Layout/ExitEnterList/ExitEnterListMotion.h"
+#include "UI/Layout/ReducedMotion.h"
+#include <gtest/gtest.h>
+
+using synth::ui::ExitEnterListItem;
+using synth::ui::ExitEnterListMotion;
+using synth::ui::ExitEnterListPlan;
+using synth::ui::ExitEnterListRow;
+using synth::ui::ExitEnterTimeline;
+using synth::ui::ListAxis;
+
+namespace {
+
+// A, then three new rows pasted under it, then B.
+std::vector<ExitEnterListRow> pasted() {
+    return {{"A", 0, 40}, {"x", 40, 40}, {"y", 80, 60}, {"z", 140, 40}, {"B", 180, 40}};
+}
+std::vector<ExitEnterListRow> plain() { return {{"A", 0, 40}, {"B", 40, 40}}; }
+const std::set<juce::String> kNew{"x", "y", "z"};
+
+ExitEnterListMotion::Job jobFor(std::vector<ExitEnterListItem> items) {
+    ExitEnterListMotion::Job job;
+    job.axis = ListAxis::Vertical;
+    job.area = {0, 0, 100, 300};
+    job.picture = juce::Image(juce::Image::ARGB, 100, 300, true);
+    job.items = std::move(items);
+    return job;
+}
+
+// The new rows sit between A and B with no overlap, and their lengths add up to the room B has made.
+void expectRowsFillTheSpace(const ExitEnterListMotion& motion) {
+    const auto b = motion.drawnRectFor("B");
+    ASSERT_TRUE(b.has_value());
+    float edge = 40.0f; // A's end: the paste slot, which does not move
+    float total = 0.0f;
+    for (const auto& key : {"x", "y", "z"}) {
+        const auto row = motion.drawnRectFor(key);
+        if (!row)
+            continue;
+        EXPECT_NEAR(row->getY(), edge, 0.01f) << key << " overlaps its neighbour or leaves a hole";
+        edge = row->getBottom();
+        total += row->getHeight();
+    }
+    EXPECT_NEAR(total, b->getY() - 40.0f, 0.01f);
+}
+
+struct ReducedGuard {
+    explicit ReducedGuard(bool on) { synth::ui::setReducedMotionForTest(on); }
+    ~ReducedGuard() { synth::ui::setReducedMotionForTest(std::nullopt); }
+};
+
+} // namespace
+
+TEST(ExitEnterListWithSpace, NewRowsFillTheOpeningSpaceAtEveryMoment) {
+    ReducedGuard reduced(false);
+    auto items = ExitEnterListPlan::forInsertion(pasted(), {"x", "y", "z"}, 300.0f);
+    ASSERT_TRUE(ExitEnterListPlan::moveWithSpace(items, kNew));
+    const auto timeline = ExitEnterListPlan::timelineFor(items);
+    EXPECT_TRUE(timeline.together);
+    EXPECT_FALSE(timeline.reverse);
+    EXPECT_FALSE(timeline.outline);
+    EXPECT_DOUBLE_EQ(timeline.totalMs(), ExitEnterTimeline::kWithSpaceMs);
+
+    juce::Component host;
+    ExitEnterListMotion motion(host);
+    ASSERT_TRUE(motion.start(jobFor(items)));
+    for (const double fraction : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+        SCOPED_TRACE(fraction);
+        motion.applyAtMs(ExitEnterTimeline::kWithSpaceMs * fraction);
+        expectRowsFillTheSpace(motion);
+    }
+    EXPECT_FLOAT_EQ(motion.drawnRectFor("B")->getY(), 180.0f);
+    EXPECT_FLOAT_EQ(motion.drawnRectFor("y")->getHeight(), 60.0f);
+}
+
+TEST(ExitEnterListWithSpace, LeavingRowsShrinkAsTheSpaceCloses) {
+    ReducedGuard reduced(false);
+    auto items = ExitEnterListPlan::forRemoval(pasted(), plain(), 300.0f);
+    ASSERT_TRUE(ExitEnterListPlan::moveWithSpace(items, kNew));
+    const auto timeline = ExitEnterListPlan::timelineFor(items);
+    EXPECT_TRUE(timeline.together);
+    EXPECT_TRUE(timeline.reverse);
+
+    juce::Component host;
+    ExitEnterListMotion motion(host);
+    ASSERT_TRUE(motion.start(jobFor(items)));
+    for (const double fraction : {0.0, 0.25, 0.5, 0.75}) {
+        SCOPED_TRACE(fraction);
+        motion.applyAtMs(ExitEnterTimeline::kWithSpaceMs * fraction);
+        expectRowsFillTheSpace(motion);
+    }
+    motion.applyAtMs(ExitEnterTimeline::kWithSpaceMs);
+    EXPECT_FALSE(motion.drawnRectFor("x").has_value());
+    EXPECT_FLOAT_EQ(motion.drawnRectFor("B")->getY(), 40.0f);
+}
+
+TEST(ExitEnterListWithSpace, OneUnknownRowKeepsThePlainSequence) {
+    auto items = ExitEnterListPlan::forInsertion(pasted(), {"x", "y", "z"}, 300.0f);
+    EXPECT_FALSE(ExitEnterListPlan::moveWithSpace(items, {"x", "y"}));
+    EXPECT_FALSE(ExitEnterListPlan::timelineFor(items).together);
+}
+
+TEST(ExitEnterListWithSpace, ReduceMotionFadesInPlaceAsBefore) {
+    ReducedGuard reduced(true);
+    auto items = ExitEnterListPlan::forInsertion(pasted(), {"x", "y", "z"}, 300.0f);
+    ASSERT_TRUE(ExitEnterListPlan::moveWithSpace(items, kNew));
+    juce::Component host;
+    ExitEnterListMotion motion(host);
+    ASSERT_TRUE(motion.start(jobFor(items)));
+    EXPECT_FALSE(motion.timeline().together);
+    motion.applyAtMs(ExitEnterTimeline::kGapMs + ExitEnterTimeline::kGrowMs * 0.5);
+    EXPECT_FLOAT_EQ(motion.drawnRectFor("y")->getY(), 80.0f);
+    EXPECT_FLOAT_EQ(motion.drawnRectFor("y")->getHeight(), 60.0f);
+}

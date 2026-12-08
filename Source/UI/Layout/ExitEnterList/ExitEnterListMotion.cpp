@@ -129,8 +129,11 @@ juce::Image ExitEnterListMotion::pictureOf(juce::Component& source, juce::Rectan
 bool ExitEnterListMotion::start(Job job) {
     driver_.stop(updater_);
     finishNow();
-    timeline_ = ExitEnterListPlan::timelineFor(job.items);
     reduced_ = prefersReducedMotion();
+    if (reduced_) // nothing grows or slides together: each slice fades in its own place
+        for (auto& item : job.items)
+            item.withSpace = false;
+    timeline_ = ExitEnterListPlan::timelineFor(job.items);
     if (timeline_.together && reduced_)
         timeline_.togetherMs = ExitEnterTimeline::kTogetherFadeMs;
     if (timeline_.totalMs() <= 0.0 || job.area.isEmpty() || job.picture.isNull())

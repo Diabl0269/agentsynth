@@ -31,6 +31,7 @@ void addTail(std::vector<ExitEnterListItem>& items, float srcEnd, float pictureE
 std::vector<ExitEnterListItem> ExitEnterListPlan::forRemoval(const std::vector<Row>& before,
                                                              const std::vector<Row>& after, float pictureExtent) {
     std::vector<Item> items;
+    float removedAbove = 0.0f;
     for (const auto& b : before) {
         Item item;
         item.key = b.key;
@@ -40,7 +41,8 @@ std::vector<ExitEnterListItem> ExitEnterListPlan::forRemoval(const std::vector<R
             item.toStart = a->start;
         } else {
             item.role = Item::Role::Exit;
-            item.toStart = b.start;
+            item.toStart = b.start - removedAbove; // where its leading edge ends up if it shrinks with its space
+            removedAbove += b.extent;
         }
         items.push_back(item);
     }
@@ -61,7 +63,7 @@ std::vector<ExitEnterListItem> ExitEnterListPlan::forInsertion(const std::vector
         item.extent = a.extent;
         if (std::find(added.begin(), added.end(), a.key) != added.end()) {
             item.role = Item::Role::Enter;
-            item.fromStart = a.start;
+            item.fromStart = a.start - addedAbove; // its leading edge before any of the new slices has room
             addedAbove += a.extent;
         } else {
             item.fromStart = a.start - addedAbove;
@@ -113,6 +115,15 @@ bool ExitEnterListPlan::forRemovalIntoSource(const std::vector<Row>& before, con
     return true;
 }
 
+bool ExitEnterListPlan::moveWithSpace(std::vector<Item>& items, const std::set<juce::String>& keys) {
+    const auto changes = [](const Item& i) { return i.role != Item::Role::Stay; };
+    if (std::any_of(items.begin(), items.end(), [&](const Item& i) { return changes(i) && keys.count(i.key) == 0; }))
+        return false;
+    for (auto& item : items)
+        item.withSpace = changes(item);
+    return true;
+}
+
 ExitEnterTimeline ExitEnterListPlan::timelineFor(const std::vector<Item>& items) {
     ExitEnterTimeline timeline;
     for (const auto& item : items)
@@ -123,6 +134,17 @@ ExitEnterTimeline ExitEnterListPlan::timelineFor(const std::vector<Item>& items)
                 timeline.reverse ? ExitEnterTimeline::kIntoSourceMs : ExitEnterTimeline::kOutOfSourceMs;
             timeline.hasEnter = item.role == Item::Role::Enter;
             timeline.hasExit = timeline.reverse;
+            timeline.outline = false;
+            return timeline;
+        }
+    for (const auto& item : items)
+        if (item.withSpace) {
+            timeline.together = true;
+            timeline.reverse = item.role == Item::Role::Exit;
+            timeline.togetherMs = ExitEnterTimeline::kWithSpaceMs;
+            timeline.hasEnter = !timeline.reverse;
+            timeline.hasExit = timeline.reverse;
+            timeline.hasGap = true;
             timeline.outline = false;
             return timeline;
         }
@@ -156,6 +178,17 @@ ExitEnterListPlan::Drawn travelling(const ExitEnterListItem& item, float out, bo
     d.lift = out < 1.0f ? 1.0f - out : 0.0f;
     return d;
 }
+// A slice that grows or shrinks with its space: it is drawn centred in exactly the room open for it, so it never lies
+// over a neighbour. `shown` is the share of it that is there, `moved` how far its leading edge has gone, both 0..1.
+std::optional<ExitEnterListPlan::Drawn> fillingSpace(const ExitEnterListItem& item, float shown, float moved) {
+    if (shown <= 0.0f)
+        return std::nullopt;
+    ExitEnterListPlan::Drawn d;
+    d.extent = item.extent;
+    d.scale = shown;
+    d.start = item.fromStart + (item.toStart - item.fromStart) * moved - item.extent * (1.0f - shown) * 0.5f;
+    return d;
+}
 } // namespace
 
 std::optional<ExitEnterListPlan::Drawn>
@@ -166,6 +199,9 @@ ExitEnterListPlan::drawnAt(const Item& item, const ExitEnterTimeline::Frame& fra
             return std::nullopt;
         return travelling(item, std::clamp(out, 0.0f, 1.0f), reducedMotion);
     }
+    if (item.withSpace)
+        return item.role == Item::Role::Enter ? fillingSpace(item, frame.grow, frame.gap)
+                                              : fillingSpace(item, 1.0f - frame.exit, frame.exit);
     Drawn d;
     d.extent = item.extent;
     if (item.role == Item::Role::Stay) {

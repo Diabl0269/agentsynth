@@ -6,6 +6,7 @@
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/DetachablePanelHost/DockBackSlot.h"
 #include "UI/Layout/EdgeResizeHandle.h"
+#include "UI/Layout/ExitEnterList/ExitEnterListMemory.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListMotion.h"
 #include "UI/Layout/FadeOutPicture.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -728,10 +729,9 @@ private:
     void noteTrackSetChange(const std::vector<synth::Track>& tracks);
     std::optional<TrackListPicture> pendingTrackPicture_;
     std::vector<juce::String> trackRowsAdded_, trackRowsRemoved_;
-    bool trackInsertArmed_ = false;        // an add or duplicate is under way: the rebuild's new rows grow in
-    bool trackSetRestored_ = false;        // the last track-set change was an undo or redo
-    std::int64_t originsReplaceSeen_ = -1; // the doc's replace count when duplicateOrigins_ was last valid
-    synth::ui::ExitEnterListPlan::SourceOf duplicateOrigins_; // track key -> the track it was copied from
+    bool trackInsertArmed_ = false; // an add or duplicate is under way: the rebuild's new rows grow in
+    bool trackSetRestored_ = false; // the last track-set change was an undo or redo
+    synth::ui::ExitEnterListMemory trackMotionMemory_; // which track rows are new or copies
     synth::ui::ExitEnterListMotion trackListMotion_{*this};
 
     ReorderDragAnimator trackReorder_;
