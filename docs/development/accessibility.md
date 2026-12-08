@@ -3,6 +3,8 @@
 Every control in the app must work for someone who never touches a mouse or who hears the UI through
 a screen reader. The coverage test (below) keeps the gaps from growing.
 
+Which key does what across the app (arrows, Option+arrows, Tab, delete, warning dialogs): [keyboard rules](../control/keyboard-rules.md).
+
 ## The rule
 
 Every new or changed control:
@@ -216,11 +218,8 @@ itself with `synth::ui::EditorTabWalk` (`Source/UI/Layout/EditorTabWalk.h`): the
 screen order, and the Tab after a full walk leaves the region
 ([focus.md](../timeline/focus.md#clip-editor-tab-walk)). `Tests/UI/Layout/EditorHeaderTabReachTests.cpp` checks every
 header control of every clip editor is landed on, named and tooltipped; a new editor adds one row there.
-The Mixer claims Tab the same way (`MixerPanelComponent::tabWalk_`, home is the panel root): Tab from the panel walks
-the side pane button, Inserts, Sends, EQ, Reset Meters, Add Bus, the side pane's filter and chips and the pan law
-button, then comes back to the panel, and the next Tab leaves for the next region; the walk uses the region cycle's own
-keys, so a rebind moves it too (`MixerTopBarTabReach` in `KeyboardReachTests.cpp`). Cmd+Up (`mixerFocusTopBar`) still puts the top-bar ring
-on the same stops.
+The Mixer does not walk its top bar: Tab on the panel puts the key ring on it and the next Tab leaves for the next
+region ([Mixer top bar keys](../mixer/top-bar-keys.md#tab-the-top-bar-is-one-stop)).
 
 ## Dialogs: Tab order, hidden stops, Escape
 
