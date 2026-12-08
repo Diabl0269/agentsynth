@@ -182,7 +182,7 @@ public:
         badgesChanged();
     }
 
-    /** A "BUS" badge left of Edit on canvas when this column is a group/send bus -- a bus has no track
+    /** A "BUS" tag in the right icon column when this column is a group/send bus -- a bus has no track
      * to link to, so the two are mutually exclusive by construction (see docs/mixer/sends-and-buses.md). */
     void setBusBadgeVisible(bool visible) {
         if (busBadgeVisible_ == visible)
@@ -262,7 +262,7 @@ public:
         g.setFont(juce::Font(juce::FontOptions(11.0f)));
         if (busBadgeVisible_) {
             g.setColour(text.withAlpha(0.7f));
-            g.drawText("BUS", slots.badge, juce::Justification::centred, false);
+            g.drawFittedText("BUS", slots.badge, juce::Justification::centred, 1, 0.7f);
         } else if (linkedBadgeVisible_) {
             paintLinkGlyph(g, slots.badge.toFloat(), accent);
         }
@@ -386,7 +386,6 @@ private:
         g.drawRoundedRectangle(link.withCentre(centre.translated(2.5f, 0.0f)), 2.2f, 1.2f);
     }
 
-    static constexpr int kBusBadgeWidth = 26;
     static constexpr int kLinkBadgeWidth = 16;
     static constexpr int kReceivesBadgeWidth = 22;
     static constexpr int kSourcesBadgeWidth = 16;

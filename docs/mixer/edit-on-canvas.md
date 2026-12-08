@@ -2,7 +2,7 @@
 
 Every strip, bus and Master column header has an **Edit on canvas** button (`TrackShowModuleButton`, the same
 control as the timeline row's target button, component id `mixerEditOnCanvas`) at the right of the name row, in the
-show [icon column](#icon-columns): after any plugin-off, sources, receives or BUS badge, before the link glyph. It is
+show [icon column](#icon-columns): after any plugin-off, sources or receives badge, before the link glyph or BUS tag. It is
 there whatever the chain is, and "+ Insert" never turns into it. A click selects the channel's macro on the canvas
 (or, for a branching chain, its first boxed module's macro) and flies the canvas to centre it
 (`MixerPanelComponent::revealOnCanvas`, `GraphEditor::flyViewTo`: 200 ms, at once under Reduce Motion or Animations Off), so the button always shows something. It is a Tab stop with the focus ring,
@@ -16,11 +16,11 @@ header and the rows share:
 
 | Column | Width | Header | Insert row | Send row |
 |---|---|---|---|---|
-| Right (toggle) | 18 px | link glyph, centred | bypass | "x" |
+| Right (toggle) | 18 px | link glyph, or a bus's BUS tag | bypass | "x" |
 | Left of it (show) | 16 px | Edit on canvas | Show on canvas | (controls of its own) |
 
-The header holds both columns whether or not a link glyph shows (a bus and Master leave the right one empty), so Edit
-on canvas never moves. Badges stack to its left (BUS, receives, sources, plugin-off, right to left) and only the name
+The header holds both columns whether or not anything shows in the right one (Master leaves it empty), so Edit
+on canvas never moves. Badges stack to its left (receives, sources, plugin-off, right to left) and only the name
 shrinks. The keyboard order stays colour dot, name, Edit on canvas, plugin-off, sources.
 
 ## Insert and send rows

@@ -92,10 +92,10 @@ MixerColumnHeader::MixerColumnHeader() {
 
 MixerColumnHeader::~MixerColumnHeader() = default;
 
-// Left to right: the colour dot, the name, the badges (plugin-off, sources, receives, BUS), then the two icon columns
-// the rows below use (MixerIconColumns.h): "Edit on canvas" in the show column and the link glyph centred in the
-// right one. Both columns are held whenever the button shows, so neither icon moves as a badge comes or goes; a
-// badge only takes width from the name. Without the button the right column is held only for a link glyph.
+// Left to right: the colour dot, the name, the badges (plugin-off, sources, receives), then the two icon columns the
+// rows below use (MixerIconColumns.h): "Edit on canvas" in the show column and, in the right one, the link glyph or a
+// bus's BUS tag (a bus has no track, so never both). Both columns are held whenever the button shows, so neither icon
+// moves as a badge comes or goes; a badge only takes width from the name.
 MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
     Slots slots;
     auto bounds = getLocalBounds().reduced(0, kInset).withTrimmedLeft(kInset);
@@ -103,9 +103,11 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
         slots.dot = bounds.removeFromLeft(kDotButtonWidth);
     const bool linked = linkedBadgeVisible_ && !busBadgeVisible_;
     const bool canEdit = editOnCanvasButton_.isVisible();
-    if (canEdit || linked) {
+    if (canEdit || linked || busBadgeVisible_) {
         const auto column = bounds.removeFromRight(mixer_columns::kToggleColumnWidth);
-        if (linked)
+        if (busBadgeVisible_)
+            slots.badge = column;
+        else if (linked)
             slots.badge = column.withSizeKeepingCentre(kLinkBadgeWidth, column.getHeight());
     }
     if (canEdit)
@@ -113,11 +115,9 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
 
     // The switched-off-plugin badge opens its slot with its fade, the way the track header's does.
     const int pluginOffWidth = juce::roundToInt(static_cast<float>(kSourcesBadgeWidth) * pluginOffBadge_.progress());
-    const bool hasBadges = busBadgeVisible_ || !receivesFrom_.isEmpty() || !sources_.isEmpty() || pluginOffWidth > 0;
+    const bool hasBadges = !receivesFrom_.isEmpty() || !sources_.isEmpty() || pluginOffWidth > 0;
     if (canEdit && hasBadges)
         bounds.removeFromRight(kPartGap);
-    if (busBadgeVisible_)
-        slots.badge = bounds.removeFromRight(kBusBadgeWidth);
     if (!receivesFrom_.isEmpty())
         slots.receives = bounds.removeFromRight(kReceivesBadgeWidth);
     if (!sources_.isEmpty())
@@ -129,7 +129,7 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
     // a caption gap off the first thing to its right.
     if (!slots.dot.isEmpty())
         bounds.removeFromLeft(kPartGap);
-    if (canEdit || linked || hasBadges)
+    if (canEdit || linked || busBadgeVisible_ || hasBadges)
         bounds.removeFromRight(kCaptionGap);
     slots.name = bounds;
     return slots;

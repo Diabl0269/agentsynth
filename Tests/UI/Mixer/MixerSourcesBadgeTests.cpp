@@ -123,8 +123,8 @@ TEST(MixerSourcesBadgeTest, TheNameKeepsRoomAndTheBadgeNeverOverlapsIt) {
     const auto name = header.getNameLabelForTest().getBounds();
     ASSERT_FALSE(badge.isEmpty());
     EXPECT_FALSE(badge.intersects(name));
-    // The narrowest everyday header: a bus keeps both icon columns (the right one empty), the BUS tag and the badge.
-    EXPECT_GE(name.getWidth(), 32) << "even on a bus (BUS tag and sources badge) the name still has room";
+    // The narrowest everyday header: a bus keeps both icon columns (BUS in the right one) and the badge.
+    EXPECT_GE(name.getWidth(), 40) << "even on a bus (BUS tag and sources badge) the name still has room";
 }
 
 // The switched-off plugin badge (docs/mixer/plugin-off-badge.md): the same row of the header as the sources badge, and
@@ -375,7 +375,7 @@ TEST(MixerIconColumnsTest, ALinkedChannelsHeaderIconsStandOverItsRowIconsWhateve
     expectHeaderOnColumns(column, column.getHeaderForTest(), rows, "channel");
 }
 
-TEST(MixerIconColumnsTest, ABusAndMasterKeepEditOnCanvasInTheShowColumnWithTheRightColumnEmpty) {
+TEST(MixerIconColumnsTest, ABusAndMasterKeepEditOnCanvasInTheShowColumn) {
     HeaderRig rig;
     auto* master = rig.panel().getMasterColumnForTest();
     ASSERT_NE(master, nullptr);
