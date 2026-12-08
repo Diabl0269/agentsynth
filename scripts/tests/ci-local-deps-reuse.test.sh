@@ -92,6 +92,17 @@ assert_args "reuse: all three sources, pins match" \
     "-DFETCHCONTENT_SOURCE_DIR_SPARKLE=$WORK/main/build-ci-local/_deps/sparkle-src"
 assert_message "reuse: message names all three sources" "JUCE, GOOGLETEST, SPARKLE"
 
+# --- the header-only Signalsmith sources are reused too (their fetch is a full git clone) -----
+reset
+make_pins "$WORK/worktree" "set(JUCE_TAG 1.2.3)"
+make_pins "$WORK/main" "set(JUCE_TAG 1.2.3)"
+make_dep_src "$WORK/main" "build-ci-local" "signalsmith_stretch"
+make_dep_src "$WORK/main" "build-ci-local" "signalsmith_linear"
+deps_reuse_compute "$WORK/worktree" "$WORK/main" "build-ci-local"
+assert_args "reuse: both Signalsmith sources" \
+    "-DFETCHCONTENT_SOURCE_DIR_SIGNALSMITH_STRETCH=$WORK/main/build-ci-local/_deps/signalsmith_stretch-src" \
+    "-DFETCHCONTENT_SOURCE_DIR_SIGNALSMITH_LINEAR=$WORK/main/build-ci-local/_deps/signalsmith_linear-src"
+
 # --- partial reuse: only some sources have been fetched in the main checkout ------------------
 reset
 make_pins "$WORK/worktree" "set(JUCE_TAG 1.2.3)"

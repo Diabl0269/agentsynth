@@ -30,7 +30,7 @@
 # rather than requiring the caller to special-case it. CI_LOCAL_NO_DEPS_REUSE=1 opts out
 # unconditionally; deps_reuse_compute checks it itself so callers never duplicate that logic.
 
-DEPS_REUSE_NAMES=(JUCE GOOGLETEST SPARKLE)
+DEPS_REUSE_NAMES=(JUCE GOOGLETEST SPARKLE SIGNALSMITH_STRETCH SIGNALSMITH_LINEAR)
 
 # deps_reuse_juce_is_patched <worktree_root> <juce_src>
 #

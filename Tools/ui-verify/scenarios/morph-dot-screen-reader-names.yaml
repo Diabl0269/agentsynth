@@ -26,7 +26,7 @@ steps:
   - key: {keys: cmd+-}
   - key: {keys: cmd+-}
   - wait: {}
-  - click: {id: window, x: 628, y: 420}                       # the Filter Type combo at this zoom
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}
@@ -38,6 +38,7 @@ steps:
   - key: {keys: return}
   - wait: {}
   - expect: {id: morphDot0, exists: true, within_ms: 5000}
+  - expect: {id: morphMap, visible: true, within_ms: 5000}     # the map is built hidden too, so existing is not enough
   - expect: {id: morphDot0, contains: {title: "Dot 1 of 3, shape "}}
   - expect: {id: morphDot0, contains: {title: "position X "}}
   - click: {id: morphDot0}

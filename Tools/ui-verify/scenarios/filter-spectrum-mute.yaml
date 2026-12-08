@@ -49,7 +49,7 @@ steps:
   - wait: {}
   - drag: {from: "card:Oscillator > Audio output", to: "card:Filter > Audio input"}
   - wait: {}
-  - click: {id: "card:Filter", x: 110, y: 238}                 # the Filter Type combo (no id: its label shares the title), in the card's own coordinates
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}

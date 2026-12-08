@@ -39,7 +39,7 @@ steps:
   - key: {keys: cmd+z}
   - wait: {settleMs: 600}
   - screenshot: {id: window, name: filter-card-after-undo}
-  - click: {id: window, x: 493, y: 391}                        # the LFO Shape combo
+  - click: {id: "card:LFO > Shape"}                           # the LFO Shape combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
