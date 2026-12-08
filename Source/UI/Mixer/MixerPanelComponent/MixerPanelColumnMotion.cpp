@@ -59,6 +59,11 @@ MixerPanelComponent::columnSources(const std::vector<juce::String>& keys,
     return out;
 }
 
+void MixerPanelComponent::armColumnInsertMotion() {
+    noteColumnsLeaving();
+    columnInsertArmed_ = true;
+}
+
 void MixerPanelComponent::noteColumnsLeaving() {
     columnMotion_.finishNow();
     pendingColumnPicture_.reset();
@@ -182,6 +187,9 @@ void MixerPanelComponent::finishColumnChange() {
             return;
         job.picture = pending->image;
         job.pictureScale = pending->scale;
+        float scale = 1.0f;
+        job.otherPicture = ExitEnterListMotion::pictureOf(*this, area, scale);
+        job.otherRows = after;
         if (!columnSetRestored_ ||
             !ExitEnterListPlan::forRemovalIntoSource(pending->rows, after, columnSources(removed, pending->feeders),
                                                      extent, job.items)) {
@@ -191,6 +199,10 @@ void MixerPanelComponent::finishColumnChange() {
         }
     } else {
         job.picture = ExitEnterListMotion::pictureOf(*this, area, job.pictureScale);
+        if (pending) {
+            job.otherPicture = pending->image;
+            job.otherRows = pending->rows;
+        }
         std::map<juce::String, std::vector<synth::TrackId>> feeders;
         for (const auto& entry : columnEntries_)
             feeders[entry.channelId] = entry.feedingTracks;

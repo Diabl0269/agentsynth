@@ -312,7 +312,7 @@ public:
     void noteColumnsLeaving();
     /** Before an add or duplicate that spans several rebuilds: the column that arrives grows in once they have all
      *  landed. The arm lasts until the next finishColumnChange(). */
-    void armColumnInsertMotion() noexcept { columnInsertArmed_ = true; }
+    void armColumnInsertMotion(); // call before the add: it pictures the columns as they stand
     void finishColumnChange();
     /** `copy` is a duplicate of `source`: the copy's column comes out of the source's column (and, on undo, goes back
      *  into it) in one movement with the others. Call before finishColumnChange(). */

@@ -40,6 +40,11 @@ void TimelinePanelComponent::noteDuplicateOrigin(synth::TrackId copy, synth::Tra
     trackMotionMemory_.origins[keyFor(copy)] = keyFor(source);
 }
 
+void TimelinePanelComponent::armTrackInsertMotion() {
+    noteTracksLeaving();
+    trackInsertArmed_ = true;
+}
+
 void TimelinePanelComponent::noteTracksLeaving() {
     trackListMotion_.finishNow();
     pendingTrackPicture_.reset();
@@ -116,6 +121,9 @@ void TimelinePanelComponent::finishTrackListChange() {
             return;
         job.picture = pending->image;
         job.pictureScale = pending->scale;
+        float scale = 1.0f;
+        job.otherPicture = ExitEnterListMotion::pictureOf(*this, area, scale);
+        job.otherRows = after;
         if (!trackSetRestored_ || !ExitEnterListPlan::forRemovalIntoSource(
                                       pending->rows, after, trackMotionMemory_.origins, extent, job.items)) {
             job.items = ExitEnterListPlan::forRemoval(pending->rows, after, extent);
@@ -124,6 +132,10 @@ void TimelinePanelComponent::finishTrackListChange() {
         }
     } else {
         job.picture = ExitEnterListMotion::pictureOf(*this, area, job.pictureScale);
+        if (pending) {
+            job.otherPicture = pending->image;
+            job.otherRows = pending->rows;
+        }
         if (!ExitEnterListPlan::forInsertionFromSource(after, added, trackMotionMemory_.origins, extent, job.items)) {
             job.items = ExitEnterListPlan::forInsertion(after, added, extent);
             ExitEnterListPlan::moveWithSpace(job.items, trackMotionMemory_.newKeys);

@@ -550,7 +550,7 @@ public:
      *  armTrackInsertMotion() before an add or a duplicate makes the new row grow in the same way (the rows below make
      *  room first); the arm lasts until the next finishTrackListChange(). */
     void noteTracksLeaving();
-    void armTrackInsertMotion() noexcept { trackInsertArmed_ = true; }
+    void armTrackInsertMotion(); // call before the add: it pictures the list as it stands
     void finishTrackListChange();
     /** `copy` is a duplicate of `source`: its row comes out of the source row (and, on undo, goes back into it) in one
      *  movement with the rows below, instead of growing out of nothing. Call before finishTrackListChange(). */
