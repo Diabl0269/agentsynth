@@ -6,7 +6,7 @@
 #   1. Starts a new project, adds an Oscillator track (a linked channel with module inserts) and opens the Mixer tab.
 #   2. Clicks the strip's "+ Send" row and picks "New bus...": the channel gets a send, and a bus column appears.
 #   3. Adds a Limiter on Master from its "+ Insert" row (proof 1: channel, bus and Master with their icons lined up).
-#   4. Removes the send with its "x" and undoes: the bus's receives badge leaves and returns, and Edit on canvas, the
+#   4. Removes the send with its "x" and undoes: the bus's sources badge fades out and back in, and Edit on canvas, the
 #      link glyph and BUS stay where they are (proofs 2 and 3).
 #   5. Presses the empty space of the linked strip's header: the selection ring stays clear of the link glyph (proof 4).
 #   6. Opens and closes the colour picker from the dot, then presses Tab twice onto Edit on canvas (proof 5).
@@ -16,7 +16,7 @@
 record: true
 save_project: mixer-icon-columns
 motion: true
-pop_check: {off: "the proofs are where the header icons sit while a badge comes and goes, not how the badge arrives"}
+pop_check: {off: "setup step 7 (adding the track) lands in one frame; the two badge steps passed with only its undo replay off"}
 settings:
   shortcut_focusNextRegion: "0:0"
   shortcut_focusPrevRegion: "0:0"

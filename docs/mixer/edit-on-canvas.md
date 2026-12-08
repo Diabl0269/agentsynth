@@ -21,7 +21,10 @@ header and the rows share:
 
 The header holds both columns whether or not anything shows in the right one (Master leaves it empty), so Edit
 on canvas never moves. Badges stack to its left (receives, sources, plugin-off, right to left) and only the name
-shrinks. The keyboard order stays colour dot, name, Edit on canvas, plugin-off, sources.
+shrinks. The plugin-off, sources and receives badges each fade in and out, and their slot opens and closes with the
+fade (none under Animations Off). A send change rebuilds the column, so the new header fades from what the replaced one
+showed (`MixerColumnHeader::fadeBadgesFrom`). The keyboard order stays colour dot, name, Edit on canvas, plugin-off,
+sources.
 
 ## Insert and send rows
 

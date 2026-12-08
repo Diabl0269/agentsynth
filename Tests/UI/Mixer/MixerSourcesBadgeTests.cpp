@@ -127,6 +127,61 @@ TEST(MixerSourcesBadgeTest, TheNameKeepsRoomAndTheBadgeNeverOverlapsIt) {
     EXPECT_GE(name.getWidth(), 40) << "even on a bus (BUS tag and sources badge) the name still has room";
 }
 
+// Regression test for AGE361: removing or restoring a send rebuilds the column, and its badge popped.
+TEST(MixerSourcesBadgeTest, ARebuiltColumnFadesItsBadgeOutAndInAndTheSlotFollows) {
+    FadeAnimateGuard animate;
+    HeaderRig rig;
+    rig.panel().setVisible(true);
+    rig.panel().forceColumnMotionForTest(true);
+    auto header = [&rig]() -> synth::ui::MixerColumnHeader& { return rig.busColumn()->getHeaderForTest(); };
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    const auto edit = header().getEditOnCanvasButtonForTest().getBounds();
+    const int fullWidth = header().getSourcesButtonForTest().getWidth();
+    const int nameWithBadge = header().getNameLabelForTest().getWidth();
+    ASSERT_GT(fullWidth, 0);
+
+    for (const bool returning : {false, true}) {
+        if (returning)
+            rig.firstColumn().getSendList().addSendTo(rig.bus);
+        else
+            rig.firstColumn().getSendList().removeRow(0);
+        rig.panel().rebuild(); // off screen the panel leaves the rebuild to its owner
+        auto& badge = header().getSourcesButtonForTest();
+        ASSERT_TRUE(badge.isVisible()) << returning;
+        EXPECT_EQ(badge.getAlpha(), returning ? 0.0f : 1.0f) << "frame 0 is what was on screen";
+        synth::ui::FadeVisibility::stepAllForTest(0.5f);
+        EXPECT_NEAR(badge.getAlpha(), 0.5f, 0.01f) << returning;
+        EXPECT_NEAR(badge.getWidth(), fullWidth / 2, 1) << "the slot opens and closes with the fade";
+        EXPECT_EQ(header().getEditOnCanvasButtonForTest().getBounds(), edit) << returning;
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_EQ(badge.isVisible(), returning);
+        EXPECT_EQ(header().getNameLabelForTest().getWidth() == nameWithBadge, returning);
+    }
+}
+
+TEST(MixerSourcesBadgeTest, TheReceivesBadgeFadesFromTheReplacedHeaderAndLandsAtOnceWhenAnimationsAreOff) {
+    juce::Component parent;
+    synth::ui::MixerColumnHeader header;
+    parent.addAndMakeVisible(header);
+    header.setSize(160, 28);
+    auto& badge = header.getReceivesBadgeForTest();
+    {
+        FadeAnimateGuard full;
+        header.fadeBadgesFrom(false, 2); // the new column receives nothing, the old one showed "2"
+        EXPECT_TRUE(badge.isVisible());
+        EXPECT_EQ(badge.count, 2) << "it fades out still saying what it said";
+        const int whole = badge.getWidth();
+        synth::ui::FadeVisibility::stepAllForTest(0.5f);
+        EXPECT_NEAR(badge.getAlpha(), 0.5f, 0.01f);
+        EXPECT_NEAR(badge.getWidth(), whole / 2, 1);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_FALSE(badge.isVisible());
+    }
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    header.fadeBadgesFrom(false, 2);
+    EXPECT_FALSE(badge.isVisible()) << "Animations off: no fade";
+}
+
 // The switched-off plugin badge (docs/mixer/plugin-off-badge.md): the same row of the header as the sources badge, and
 // on the timeline track header.
 namespace {

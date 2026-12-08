@@ -46,6 +46,8 @@ public:
         /** The rows as they were drawn, and the strip's name: what an undo or redo glides from (MixerRowLookGlide). */
         std::vector<MixerRowLook> insertLooks, sendLooks;
         juce::String name;
+        bool sourcesBadge = false; // the header badges the replaced column showed, which the new one fades from
+        int receivesCount = 0;
     };
 
     explicit MixerRowsMotion(juce::Component& host);

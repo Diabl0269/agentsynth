@@ -280,6 +280,7 @@ a compact **"receives" badge** — a small arrow plus the number of strips sendi
 tooltip lists them ("Receives sends from: Drums, Keys"). The names come from
 `MixerColumn::receivesFrom`, the Strip-kind twin of a bus's `busSources`; the header's tooltip and
 accessible description spell every badge out in words (see [`mixer.md`](mixer.md#column-badges)).
+The badge fades in and out with its slot ([icon columns](edit-on-canvas.md#icon-columns)).
 
 On a source column a compact `MixerSendList` sits under the insert list: one row per active slot — a
 target-bus button, a rotary level knob attached straight onto `sendNLevel`, a rotary **pan knob**

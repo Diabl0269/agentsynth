@@ -54,6 +54,12 @@ MixerColumnHeader::MixerColumnHeader() {
             onHeaderClicked();
     };
 
+    addChildComponent(receivesBadge_);
+    sourcesFade_.onFrame = receivesFade_.onFrame = [this] {
+        resized();
+        repaint();
+    };
+
     addChildComponent(pluginOffBadge_);
     pluginOffBadge_.setComponentID("mixerPluginOffBadge");
     pluginOffBadge_.onClick = [this] {
@@ -113,15 +119,20 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
     if (canEdit)
         slots.editOnCanvas = bounds.removeFromRight(mixer_columns::kShowColumnWidth);
 
-    // The switched-off-plugin badge opens its slot with its fade, the way the track header's does.
-    const int pluginOffWidth = juce::roundToInt(static_cast<float>(kSourcesBadgeWidth) * pluginOffBadge_.progress());
-    const bool hasBadges = !receivesFrom_.isEmpty() || !sources_.isEmpty() || pluginOffWidth > 0;
+    // Each badge opens and closes its slot with its fade, the way the track header's plugin-off badge does.
+    const auto opened = [](int width, float progress) {
+        return juce::roundToInt(static_cast<float>(width) * progress);
+    };
+    const int receivesWidth = opened(kReceivesBadgeWidth, receivesFade_.progress());
+    const int sourcesWidth = opened(kSourcesBadgeWidth, sourcesFade_.progress());
+    const int pluginOffWidth = opened(kSourcesBadgeWidth, pluginOffBadge_.progress());
+    const bool hasBadges = receivesWidth > 0 || sourcesWidth > 0 || pluginOffWidth > 0;
     if (canEdit && hasBadges)
         bounds.removeFromRight(kPartGap);
-    if (!receivesFrom_.isEmpty())
-        slots.receives = bounds.removeFromRight(kReceivesBadgeWidth);
-    if (!sources_.isEmpty())
-        slots.sources = bounds.removeFromRight(kSourcesBadgeWidth);
+    if (receivesWidth > 0)
+        slots.receives = bounds.removeFromRight(receivesWidth);
+    if (sourcesWidth > 0)
+        slots.sources = bounds.removeFromRight(sourcesWidth);
     if (pluginOffWidth > 0)
         slots.pluginOff = bounds.removeFromRight(pluginOffWidth);
 
@@ -133,6 +144,30 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
         bounds.removeFromRight(kCaptionGap);
     slots.name = bounds;
     return slots;
+}
+
+// A small right-pointing arrow (audio arriving) followed by the sender count.
+void MixerReceivesBadge::paint(juce::Graphics& g) {
+    auto badge = getLocalBounds().toFloat();
+    const auto arrow = badge.removeFromLeft(9.0f);
+    g.setColour(synth::theme::themeOf(*this).colors.textPrimary.withAlpha(0.7f));
+    g.drawArrow({arrow.getX(), arrow.getCentreY(), arrow.getRight(), arrow.getCentreY()}, 1.2f, 5.0f, 4.0f);
+    g.setFont(juce::Font(juce::FontOptions(11.0f)));
+    g.drawText(juce::String(count), badge, juce::Justification::centred, false);
+}
+
+// A send change rebuilds the column, so the header that holds the new badges was never on screen with the old ones:
+// each fade is first put where the replaced header was, then run to what this one holds. FadeVisibility lands at once
+// under Animations Off.
+void MixerColumnHeader::fadeBadgesFrom(bool hadSources, int receivesCount) {
+    if (receivesFrom_.isEmpty())
+        receivesBadge_.count = receivesCount;
+    sourcesFade_.snapTo(hadSources);
+    sourcesFade_.setShown(sources_.isNotEmpty());
+    receivesFade_.snapTo(receivesCount > 0);
+    receivesFade_.setShown(!receivesFrom_.isEmpty());
+    resized();
+    repaint();
 }
 
 void MixerColumnHeader::setColour(juce::Colour colour, bool restored) {

@@ -38,6 +38,17 @@ namespace synth::ui {
 
 class RestoredColourGlide;
 
+/** The painted arrow and sender count of a header's "receives sends" badge; the header's own words describe it. */
+class MixerReceivesBadge : public juce::Component {
+public:
+    MixerReceivesBadge() {
+        setInterceptsMouseClicks(false, false);
+        setAccessible(false);
+    }
+    void paint(juce::Graphics& g) override;
+    int count = 0; // the last non-zero sender count, so a fade-out still has it to draw
+};
+
 class MixerColumnHeader
     : public juce::Component
     , public juce::SettableTooltipClient {
@@ -197,8 +208,17 @@ public:
         if (receivesFrom_ == sources)
             return;
         receivesFrom_ = sources;
+        if (!sources.isEmpty())
+            receivesBadge_.count = sources.size();
+        receivesBadge_.repaint();
+        receivesFade_.setShown(!sources.isEmpty());
         badgesChanged();
     }
+    int getReceivesCount() const noexcept { return receivesFrom_.size(); }
+
+    /** For a header that replaces one in a rebuild, once on screen: fades each badge from what the old one showed. */
+    void fadeBadgesFrom(bool hadSources, int receivesCount);
+    MixerReceivesBadge& getReceivesBadgeForTest() noexcept { return receivesBadge_; }
 
     /** Whether double-click-to-rename is armed at all. Direct and Master have no
      *  ChannelStripModule name (Direct has no node; Master is a MasterModule) for a rename to write
@@ -259,22 +279,12 @@ public:
         }
 
         const auto slots = layoutSlots();
-        g.setFont(juce::Font(juce::FontOptions(11.0f)));
         if (busBadgeVisible_) {
             g.setColour(text.withAlpha(0.7f));
             g.setFont(juce::Font(juce::FontOptions(9.0f))); // small enough to clear both edges of its column
             g.drawText("BUS", slots.badge, juce::Justification::centred, false);
-            g.setFont(juce::Font(juce::FontOptions(11.0f)));
         } else if (linkedBadgeVisible_) {
             paintLinkGlyph(g, slots.badge.toFloat(), accent);
-        }
-        if (!receivesFrom_.isEmpty()) {
-            // A small right-pointing arrow (audio arriving) followed by the sender count.
-            auto badge = slots.receives.toFloat();
-            const auto arrow = badge.removeFromLeft(9.0f);
-            g.setColour(text.withAlpha(0.7f));
-            g.drawArrow({arrow.getX(), arrow.getCentreY(), arrow.getRight(), arrow.getCentreY()}, 1.2f, 5.0f, 4.0f);
-            g.drawText(juce::String(receivesFrom_.size()), badge, juce::Justification::centred, false);
         }
         // The name itself is nameLabel_ (a real child component, so double-click can turn it into a
         // live text editor) -- resized() positions it over exactly this same reduction of bounds
@@ -292,6 +302,7 @@ public:
         const auto slots = layoutSlots();
         colourDot_.setBounds(slots.dot);
         sourcesButton_.setBounds(slots.sources);
+        receivesBadge_.setBounds(slots.receives);
         pluginOffBadge_.setBounds(slots.pluginOff);
         editOnCanvasButton_.setBounds(slots.editOnCanvas);
         nameLabel_.setBounds(slots.name);
@@ -418,6 +429,8 @@ private:
     TrackShowModuleButton editOnCanvasButton_;
     FadeVisibility colourDotFade_{&colourDot_}; // the dot and the badge fade as a colour or sources appear
     FadeVisibility sourcesFade_{&sourcesButton_};
+    MixerReceivesBadge receivesBadge_;
+    FadeVisibility receivesFade_{&receivesBadge_};
     PluginOffBadge pluginOffBadge_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerColumnHeader)
