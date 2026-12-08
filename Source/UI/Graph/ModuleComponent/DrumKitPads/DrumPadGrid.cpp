@@ -547,11 +547,12 @@ juce::Rectangle<float> DrumPadGrid::colourDotBounds(juce::Rectangle<int> tile) {
 }
 
 // The kind mark at the top band's right: a wave for a file pad, piano keys for an instrument pad, each
-// 12 px wide.
+// 12 px wide. On a short tile the keys stand lower than 12 px, to stay clear of a parked cable's dot.
 juce::Rectangle<float> DrumPadGrid::kindMarkBounds(juce::Rectangle<int> tile, bool instrument) {
     const auto top = topBand(tile);
     const auto right = top.withLeft(top.getRight() - 12.0f);
-    return instrument ? right.withSizeKeepingCentre(12.0f, 12.0f) : right.reduced(0.0f, 1.0f);
+    const float keys = tile.getHeight() < kTallPad ? 9.0f : 12.0f;
+    return instrument ? right.withSizeKeepingCentre(12.0f, keys) : right.reduced(0.0f, 1.0f);
 }
 
 // A parked cable's dot stands on the tile's right edge, level with its middle.
