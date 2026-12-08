@@ -8,6 +8,7 @@
 #include "Modules/VCAModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModMatrixComponent.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
 
 class ModMatrixTest : public ::testing::Test {
@@ -817,4 +818,39 @@ TEST_F(ModMatrixTest, AResizeMidSlideRetargetsWhereTheMatrixLands) {
     editor.completeModMatrixSlideForTest();
 
     EXPECT_EQ(editor.getModMatrix().getBounds(), juce::Rectangle<int>(600, 0, 600, 900));
+}
+
+// A theme switch re-colours a row that already exists: the amount's number was left in the old theme's text colour,
+// near-white on the light theme.
+TEST_F(ModMatrixTest, ARowsAmountNumberFollowsAThemeSwitch) {
+    engine.getGraph().clear();
+    auto lfo = engine.getGraph().addNode(std::make_unique<LFOModule>());
+    auto filter = engine.getGraph().addNode(std::make_unique<FilterModule>());
+    engine.addModRouting(lfo->nodeID, 0, filter->nodeID, 1);
+
+    synth::theme::AppLookAndFeel lnf;
+    synth::theme::Theme theme;
+    lnf.applyTheme(theme);
+    ModMatrixComponent matrix(engine);
+    matrix.setLookAndFeel(&lnf);
+    matrix.setBounds(0, 0, 600, 400);
+    matrix.updateRowsFromGraph();
+
+    theme.colors.textPrimary = juce::Colour(0xff112233);
+    lnf.applyTheme(theme);
+    matrix.sendLookAndFeelChange();
+
+    std::function<juce::Label*(juce::Component&)> findNumber = [&](juce::Component& c) -> juce::Label* {
+        for (auto* child : c.getChildren()) {
+            if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getText() == "1.00")
+                return label;
+            if (auto* found = findNumber(*child))
+                return found;
+        }
+        return nullptr;
+    };
+    auto* number = findNumber(matrix);
+    ASSERT_NE(number, nullptr);
+    EXPECT_EQ(number->findColour(juce::Label::textColourId), theme.colors.textPrimary);
+    matrix.setLookAndFeel(nullptr);
 }

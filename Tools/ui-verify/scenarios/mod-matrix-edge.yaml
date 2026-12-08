@@ -1,0 +1,50 @@
+# The Mod Matrix has a visible 1 px edge on its left side, over the title, rows and empty space, and the edge slides
+# with the panel (docs/layout/chrome.md, "Mod matrix panel"). The minimap's frame uses the same edge colour.
+#
+# What a user does: opens a project with a modulation, presses Show Matrix, hides and shows it again, and looks at it
+# in the four themes at Depth Flat and Rich.
+# Proof marks: 1 edge-slides-in. Stills: edge-<theme>-<depth>.
+record: true
+motion: true
+save_project: AGE379 test
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - look: {theme: obsidian, depth: soft}
+  - slowMotion: {factor: 6}
+  - glide: {name: show-matrix, frames: 30, do: {click: {id: toggleModMatrix}}}
+  - wait: {}
+  - expect: {id: modMatrix, showing: true}
+  - glide: {name: hide-matrix, frames: 30, do: {click: {id: toggleModMatrix}}}
+  - wait: {}
+  - slowMotion: {factor: 1}
+  - click: {id: toggleModMatrix}
+  - wait: {}
+  - mark: {check: 1, name: edge-slides-in}
+  - wait: {}
+  - look: {theme: obsidian, depth: flat}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-obsidian-flat}
+  - look: {theme: obsidian, depth: rich}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-obsidian-rich}
+  - look: {theme: neon, depth: flat}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-neon-flat}
+  - look: {theme: neon, depth: rich}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-neon-rich}
+  - look: {theme: warm, depth: flat}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-warm-flat}
+  - look: {theme: warm, depth: rich}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-warm-rich}
+  - look: {theme: daylight, depth: flat}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-daylight-flat}
+  - look: {theme: daylight, depth: rich}
+  - wait: {}
+  - screenshot: {id: screen, name: edge-daylight-rich}
+  - look: {theme: obsidian, depth: soft}
+  - wait: {}
