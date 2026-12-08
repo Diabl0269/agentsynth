@@ -4,6 +4,7 @@
 #include "Modules/Shapes/MorphShapes.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
@@ -31,7 +32,9 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     , module_(module)
     , adapter_(std::move(adapter))
     , morphXChannel_(morphXChannel)
-    , morphYChannel_(morphYChannel) {
+    , morphYChannel_(morphYChannel)
+    , editButtonOwned_(std::make_unique<CardEditorKeyButton<juce::TextButton>>("Edit shapes"))
+    , editButton_(*editButtonOwned_) {
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     controller_->onEdit = [this](int index) { openEditor(index); };
     controller_->onChanged = [this] {

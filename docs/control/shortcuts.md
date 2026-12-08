@@ -372,6 +372,7 @@ Cmd+Backspace never fires while typing.
 | F2 / Option+R (Alt+R off the Mac) | Rename (`renameSelectedModule`, and `renameSelectedModuleAlt` for the second key; one command) — opens the inline name editor of whatever name has focus: a focused timeline track header's name, a focused mixer column's name (also inside a detached mixer window), else the one selected module card; Return commits, Escape cancels. It never fires while a text editor has focus (on macOS Option+R types a symbol there). F2 needs Fn on a Mac laptop unless "Use F1, F2, etc. keys as standard function keys" is on, which is why Option+R exists; both are rebindable |
 | Cmd+Alt+R (macOS) / Ctrl+Alt+R (Windows, Linux) | Replace Module With... (`replaceSelectedModule`) — opens the searchable "Replace with..." picker over the one selected module card (not Audio Input/Output). In the timeline it swaps what the lane is about instead: with a modulator row focused it opens the row's Change source picker, with an automation lane header or editor focused the lane's Change parameter picker, both right there (greyed out where the picker could not open). To replace a lane's module, use Show on canvas, then the chord. Cmd+R is Repeat and Ctrl+R is Record, so neither was free for it |
 
+| E | Open Card Editor (`cardOpenEditor`): the editor window of the card that holds focus, else the one selected card: the Parametric EQ window, the Sampler's instrument map (Instrument mode), the shape editor (LFO or Filter on Custom), the Drum Kit's drum machine (with a track), a hosted plugin's editor. The same as the card's editor button or a double-click on its background ([card editor routes](../layout/module-card.md#card-editor-routes)). A command, so the command palette lists it; it acts only while focus is on the canvas, and a text field keeps the letter |
 | ← / → / ↑ / ↓ | Select the nearest card in that direction (`canvasSelectCardLeft` / `Right` / `Up` / `Down`). See [**Canvas card keys**](#canvas-card-keys) |
 | Alt+← / → / ↑ / ↓ | Move the selected cards one grid step (`canvasMoveCardLeft` / `Right` / `Up` / `Down`), one undo step |
 | Return | Enter the selected card: focus goes to its first control; on a focused knob or fader, open its modulation menu (`canvasEnterCard`) |
@@ -403,7 +404,7 @@ genuinely different verb from either grouping or toggling.
 ### Canvas card keys
 
 With the canvas focused (Tab to the Canvas region, or click empty canvas), the keyboard drives the same
-selection the mouse does; the selected card's accent border is its focus ring. All nine are Graph-category
+selection the mouse does; the selected card's accent border is its focus ring. All but E (a command, see the table above) are Graph-category
 surface actions resolved by `CanvasCardKeyboard::keyPressed` (`Source/UI/Graph/CanvasCardKeyboard/`), not
 commands, so they appear in Settings > Keyboard Shortcuts and a rebind takes effect at once.
 
@@ -567,6 +568,7 @@ thickness the same way a track-header row does. Clicks focus a column too: [stri
 | Enter | Select the focused column's macro (or bare node, if unboxed) on the canvas — mirrors clicking the column |
 | Down | Move into the focused column's insert, send and EQ rows (`mixerEnterRows`) — see [Mixer row navigation](#mixer-row-navigation). With no column focused, or nothing to enter, the key is left unhandled. Tab stays the app-wide region cycle |
 | E | Open the focused strip's EQ window (`mixerOpenEq`) — only while the EQ section is shown and the strip has a Parametric EQ insert |
+| Shift+B | Bypass the focused strip's EQ (`mixerToggleEqBypass`), the button beside its curve. One undo step. Same conditions as E; works in row mode too ([EQ bypass](../mixer/eq-thumbnail.md#bypassing-the-eq-from-the-strip)) |
 | C, Option+Shift+Left / Option+Shift+Right, H | The focused strip's colour picker (`mixerOpenColour`), its pan a tenth left or right per press, one undo step each (`mixerPanLeft`, `mixerPanRight`), and hiding the column, the focus moving to its neighbour (`mixerToggleChannelHidden`; in the side pane's list H shows or hides the cursor row); [strip focus](../mixer/strip-focus.md#colour) |
 | M | Mute Focused Track (`timelineMuteFocusedTrack`) — same action id and `performTrackEdit`-equivalent undo bracket the Timeline row's M key uses; Master has its own mute, Direct has none |
 | S | Solo Focused Track (`timelineSoloFocusedTrack`) — strips only, always through `AudioEngine::setChannelStripSoloed`, never a direct `setSoloed()` (`Source/CLAUDE.md`'s mixer-solo invariant); no-op on Direct/Master |
@@ -599,7 +601,7 @@ announces it ("Send to Reverb Bus, -6.0 dB", "Insert 2, Compressor").
 | Left / Right | Lower / raise the focused send's level by 1.0 dB (Shift: 0.1 dB); one undo step per press, through the parameter's change gesture. No-op on an insert row (the arrows never walk columns while rows hold the keys) |
 | Return | On an insert, select its module on the canvas; on the EQ row, select the EQ, exactly what the curve's click does |
 | Delete / Backspace | Remove the focused send or insert through the same path its menu uses; one undo step. A branching insert chain is read-only and keeps its rows. Focus moves to a surviving row, or back to the column when none is left |
-| B | Bypass the focused row (`mixerToggleRowBypass`): an insert's module, or the send's own bypass. One undo step; B again toggles it back. Claimed only in row mode |
+| B | Bypass the focused row (`mixerToggleRowBypass`): an insert's module, or the send's own bypass. One undo step; B again toggles it back. On the EQ row it bypasses the EQ. Claimed only in row mode |
 | Alt+Up / Alt+Down | Move the focused insert or send up or down one place (`mixerMoveRowUp` / `mixerMoveRowDown`, rebindable); one undo step, focus follows the row, and the moved inserts' cards trade places on the canvas ([row motion](../mixer/row-motion.md#the-canvas-follows-a-reorder)). Swallowed where the drag would refuse (split and dry rows, across paths, front of a bus chain) and on the EQ row. On a track strip, Option+Left / Option+Right moves the selected strips one place, Cmd+Space toggles the strip's track and Cmd+Backspace deletes the selected tracks ([strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) |
 | Esc | Back to column mode |
 
@@ -789,7 +791,7 @@ name the current binding ("Hide Sends  (Ctrl+S)") and follow a rebind. The other
 | Down | Down | Enter Mixer Insert, Send and EQ Rows (`mixerEnterRows`; an install that kept the old Tab moves to Down once) |
 | Shift+Up / Shift+Down | same | Raise / Lower Mixer Fader (`mixerNudgeFaderUp`, `mixerNudgeFaderDown`); Alt added: 0.1 dB |
 | E / C / H, Option+Shift+Left / Option+Shift+Right | same | Open Mixer EQ (`mixerOpenEq`) / Change Mixer Channel Colour (`mixerOpenColour`) / Hide or Show Mixer Channel (`mixerToggleChannelHidden`), Pan Mixer Channel Left / Right (`mixerPanLeft`, `mixerPanRight`) |
-| B, Alt+Up / Alt+Down | same | Bypass Mixer Send or Insert (`mixerToggleRowBypass`), Move Mixer Row Up / Down (`mixerMoveRowUp`, `mixerMoveRowDown`) |
+| B, Shift+B, Alt+Up / Alt+Down | same | Bypass Mixer Send or Insert (`mixerToggleRowBypass`), Bypass Mixer EQ (`mixerToggleEqBypass`), Move Mixer Row Up / Down (`mixerMoveRowUp`, `mixerMoveRowDown`) |
 | Cmd+Up | Ctrl+Up | Focus the Mixer Top Bar (`mixerFocusTopBar`): a key ring over the toolbar buttons, the side pane's filter and chips and the master pan law ([top bar keys](../mixer/top-bar-keys.md)) |
 
 **Real Control on macOS, Ctrl+Alt elsewhere.** Cmd+S is Save and Cmd+I / Cmd+E are taken, so macOS uses

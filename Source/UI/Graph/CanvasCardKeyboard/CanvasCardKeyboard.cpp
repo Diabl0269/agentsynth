@@ -76,7 +76,37 @@ bool CanvasCardKeyboard::keyPressed(const juce::KeyPress& key) {
     }
     if (matches(key, "canvasEnterCard", juce::KeyPress(juce::KeyPress::returnKey)))
         return enterSelectedCard();
+    if (matches(key, "cardOpenEditor", juce::KeyPress('e', juce::ModifierKeys::noModifiers, 0)))
+        return openCardEditor(juce::Component::getCurrentlyFocusedComponent());
     return false;
+}
+
+// The key is also a command (so the command palette lists it), which reaches this from anywhere no one took the key:
+// the focus test keeps it a canvas key, so E in a mixer column with no EQ never opens a card's window out of view.
+juce::Button* CanvasCardKeyboard::cardEditorButtonFor(const juce::Component* focused) const {
+    if (focused != nullptr && focused != &editor_ && !editor_.isParentOf(focused) && !focused->isParentOf(&editor_))
+        return nullptr;
+    if (dynamic_cast<const juce::TextEditor*>(focused) != nullptr)
+        return nullptr;
+    ModuleComponent* card = nullptr;
+    for (auto* candidate : editor_.getModuleComponents())
+        if (candidate != nullptr && focused != nullptr && (candidate == focused || candidate->isParentOf(focused)))
+            card = candidate;
+    if (card == nullptr)
+        card = getSingleSelectedCard();
+    return card != nullptr && card->isVisible() ? card->cardEditorButton() : nullptr;
+}
+
+bool CanvasCardKeyboard::canOpenCardEditor(const juce::Component* focused) const {
+    return cardEditorButtonFor(focused) != nullptr;
+}
+
+bool CanvasCardKeyboard::openCardEditor(const juce::Component* focused) {
+    auto* button = cardEditorButtonFor(focused);
+    if (button == nullptr || !button->onClick)
+        return false;
+    button->onClick();
+    return true;
 }
 
 // Only visible cards count, as for selectAdjacentModule: a collapsed macro hides its members. A

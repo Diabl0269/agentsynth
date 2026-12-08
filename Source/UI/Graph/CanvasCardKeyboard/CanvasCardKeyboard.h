@@ -52,7 +52,14 @@ public:
     bool renameSelectedModule();
     bool replaceSelectedModule();
 
+    /** Whether "cardOpenEditor" can act with keyboard focus on `focused` (null: none): focus must be on the canvas,
+     *  inside it or on a parent of it, and the card holding focus, else the one selected card, must offer an editor. */
+    bool canOpenCardEditor(const juce::Component* focused) const;
+    /** Opens that card's editor window, exactly as its editor button does. False when canOpenCardEditor() is. */
+    bool openCardEditor(const juce::Component* focused);
+
 private:
+    juce::Button* cardEditorButtonFor(const juce::Component* focused) const;
     bool matches(const juce::KeyPress& key, const char* actionId, const juce::KeyPress& fallback) const;
     bool focusIsInsideACanvasChild() const;
 

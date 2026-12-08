@@ -98,7 +98,8 @@ const std::vector<Row>& rows() {
             panel("Ctrl+S is also the piano roll's Scale panel on the Mac and Ctrl+Alt+S Save Snippet elsewhere"));
         add({"mixerEnterRows", "mixerFocusTopBar"}, panel(kNavigation));
         add({"mixerOpenEq", "mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
-             "mixerNudgeFaderUp", "mixerNudgeFaderDown", "mixerToggleRowBypass", "mixerMoveRowUp", "mixerMoveRowDown"},
+             "mixerNudgeFaderUp", "mixerNudgeFaderDown", "mixerToggleRowBypass", "mixerToggleEqBypass",
+             "mixerMoveRowUp", "mixerMoveRowDown"},
             panel(kFocusedItem));
 
         // ---- Panel: editors and tool windows.

@@ -16,7 +16,7 @@ type Parametric EQ size 560x512
   child 14 component id="" at 490,264 58x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 15 component id="" at 483,248 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 16 toggle id="" at 429,63 18x18 visible=1 title="Show Spectrum" tip="Show Spectrum: Draw the EQ's live output behind the curve" focusOrder=0 wantsFocus=1
-  child 17 toggle id="eqPopOut" at 451,63 18x18 visible=1 title="Open EQ Window" tip="Open EQ Window: Edit this EQ in a larger resizable window" focusOrder=0 wantsFocus=1
+  child 17 toggle id="eqPopOut" at 451,63 18x18 visible=1 title="Open EQ Window" tip="Open EQ Window: Edit in a larger window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
   child 18 drawableButton id="" at 510,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 19 drawableButton id="" at 486,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 20 drawableButton id="" at 534,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1

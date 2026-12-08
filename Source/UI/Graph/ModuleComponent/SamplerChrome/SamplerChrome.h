@@ -64,13 +64,7 @@ public:
     /** Runs an edit of the instrument's regions as ONE undo step (see SamplerModule::editInstrumentRegions). */
     bool editRegionsUndoably(const std::vector<synth::sampler::RegionSpec>& specs);
     void openPicker() { row_.openPicker(); }
-    /** A double-click on the card outside every control opens the map while the Sampler plays an instrument. */
-    bool openEditorOnCardDoubleClick() override {
-        if (!isInstrumentMode())
-            return false;
-        openMap();
-        return true;
-    }
+    juce::Button* editorButton() override { return isInstrumentMode() ? &editMapButton_ : nullptr; }
     /** Opens the instrument map window out of the card, or brings the open one forward. */
     void openMap();
     /** The open map's content; null while the map is closed (or when a test hook took it). */
@@ -101,7 +95,8 @@ private:
     juce::TextButton loadButton_{"Load Sample..."};
     juce::Label nameLabel_{"Sample", juce::String()};
     InstrumentPickerRow row_;
-    juce::TextButton editMapButton_{"Edit map"};
+    std::unique_ptr<juce::TextButton> editMapButtonOwned_; // a CardEditorKeyButton, made in the .cpp
+    juce::TextButton& editMapButton_;
     SamplerKeyStrip strip_;
     FadeVisibility sampleFade_{&waveform_, &loadButton_, &nameLabel_};
     FadeVisibility instrumentFade_{&row_.picker(), &editMapButton_, &row_.caption(), &strip_};

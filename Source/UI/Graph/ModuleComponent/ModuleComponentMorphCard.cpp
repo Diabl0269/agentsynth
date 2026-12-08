@@ -13,6 +13,7 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "MorphShapesCard/MorphShapesCard.h"
+#include "SamplerChrome/InstrumentChrome.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardBody.h"
@@ -161,4 +162,19 @@ void ModuleComponent::createMorphShapesCard() {
 /** Opens (or raises) the shape list editor of this card's module on `shapeIndex`. */
 juce::DialogWindow* ModuleComponent::openShapesWindow(int shapeIndex) {
     return morphCard_ != nullptr ? morphCard_->openEditor(shapeIndex) : nullptr;
+}
+
+// Every route into a card's editor window (its button, a double-click on the card, the "cardOpenEditor" key) presses
+// the button this answers, so the three can never open different things. A card gains the other two routes by
+// answering its button here.
+juce::Button* ModuleComponent::cardEditorButton() const {
+    if (eqPopOutButton != nullptr)
+        return eqPopOutButton.get();
+    if (instrumentChrome_ != nullptr)
+        return instrumentChrome_->editorButton();
+    if (morphCard_ != nullptr && morphCard_->getEditButton().isVisible())
+        return &morphCard_->getEditButton();
+    if (openPluginEditorButton != nullptr && openPluginEditorButton->isEnabled())
+        return openPluginEditorButton.get();
+    return nullptr;
 }

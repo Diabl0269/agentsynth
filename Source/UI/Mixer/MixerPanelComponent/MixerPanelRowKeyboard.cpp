@@ -177,8 +177,10 @@ bool MixerPanelComponent::removeFocusedRow() {
 // triggers destroys that list, so nothing may touch it afterwards; reconcileRowFocus() re-derives the row (and so its
 // screen-reader text, which now says "bypassed") from the new lists.
 bool MixerPanelComponent::toggleFocusedRowBypass() {
-    if (!rowFocus_.has_value() || rowFocus_->kind == MixerRowKind::Eq)
-        return true; // the EQ is bypassed from its insert row
+    if (!rowFocus_.has_value())
+        return true;
+    if (rowFocus_->kind == MixerRowKind::Eq)
+        return toggleFocusedEqBypass();
     const auto row = *rowFocus_;
     if (row.kind == MixerRowKind::Send) {
         if (auto* sends = focusedSendList())
@@ -186,6 +188,18 @@ bool MixerPanelComponent::toggleFocusedRowBypass() {
     } else if (auto* inserts = focusedInsertList()) {
         inserts->toggleBypassForRow(row.index);
     }
+    reconcileRowFocus();
+    refreshRowAccessibility();
+    return true;
+}
+
+// The focused strip's EQ bypass button, from the column or any of its rows; unhandled with no EQ curve shown. The
+// column may be rebuilt by it, so nothing may touch it afterwards.
+bool MixerPanelComponent::toggleFocusedEqBypass() {
+    auto* column = focusedEqColumn();
+    if (column == nullptr)
+        return false;
+    column->toggleEqBypass();
     reconcileRowFocus();
     refreshRowAccessibility();
     return true;
@@ -443,11 +457,15 @@ juce::Rectangle<int> MixerPanelComponent::focusedRowBounds() const {
     if (!rowFocus_.has_value())
         return {};
     if (rowFocus_->kind == MixerRowKind::Eq) {
-        const auto* column = focusedEqColumn();
+        auto* column = focusedEqColumn();
         if (column == nullptr)
             return {};
         const auto& curve = column->getEqThumbnail();
-        return getLocalArea(&curve, curve.getLocalBounds()).getIntersection(getLocalBounds());
+        auto row = getLocalArea(&curve, curve.getLocalBounds());
+        // The row is the curve and its bypass button, as an insert row is its name and its button.
+        if (auto& bypass = column->getEqBypassButton(); bypass.isVisible())
+            row = row.getUnion(getLocalArea(&bypass, bypass.getLocalBounds()));
+        return row.getIntersection(getLocalBounds());
     }
     juce::Component* list = nullptr;
     juce::Rectangle<int> row;

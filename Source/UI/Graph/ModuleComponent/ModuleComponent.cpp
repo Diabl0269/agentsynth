@@ -38,6 +38,7 @@
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrolledOutOfView.h"
@@ -249,8 +250,8 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         addAndMakeVisible(spectrumToggle.get());
 
         // The two icons sit over the curve's top right corner, so they paint after it.
-        eqPopOutButton = std::make_unique<synth::ui::CardIconToggle>(
-            synth::ui::CardIconToggle::Glyph::window, "Open EQ Window", "Edit this EQ in a larger resizable window");
+        eqPopOutButton = std::make_unique<synth::ui::CardEditorKeyButton<synth::ui::CardIconToggle>>(
+            synth::ui::CardIconToggle::Glyph::window, "Open EQ Window", "Edit in a larger window");
         eqPopOutButton->setComponentID("eqPopOut");
         eqPopOutButton->setClickingTogglesState(false); // it opens a window; it holds no state
         eqPopOutButton->onClick = [this] { openEqWindow(); };

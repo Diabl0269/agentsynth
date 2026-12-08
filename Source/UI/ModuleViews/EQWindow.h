@@ -10,6 +10,16 @@
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+class EQWindow;
+
+namespace synth::ui::test_hooks {
+/** When set, opening hands the editor to this instead of creating a window (which cannot open on a headless runner). */
+inline std::function<void(std::unique_ptr<EQWindow>)>& eqWindowHookForTest() {
+    static std::function<void(std::unique_ptr<EQWindow>)> hook;
+    return hook;
+}
+} // namespace synth::ui::test_hooks
+
 /** Dialog content for the pop-out Parametric EQ editor.
  *
  *  The module card's inline curve is necessarily small; this hosts a second EQCurveComponent on

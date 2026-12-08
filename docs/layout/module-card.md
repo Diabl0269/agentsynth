@@ -806,3 +806,13 @@ The card also implements `FileDragAndDropTarget` for audio files, routing drops 
 import path as the Load button. A Sampler's single-file drop and its Load Sample button replace the sample in ONE undo step
 (`SamplerChrome::loadSampleUndoably`), and the waveform plays its replace motion. The card is a `SoundDropAdapter` too,
 so a Sound dragged from the Sounds view lands the same way ([sound-browser](sound-browser.md#dragging-a-sound)).
+
+## Card editor routes
+
+A card with a larger editor opens it three ways, all pressing one button (`ModuleComponent::cardEditorButton()`): the
+button itself, a double-click on the card's background (no control, not the header, not a jack) and the E key
+(`cardOpenEditor`, rebindable). The cards: Parametric EQ (Open EQ Window), Sampler in Instrument mode (Edit map), LFO
+and Filter on Custom (Edit shapes), Drum Kit with a track (Drum machine), Hosted Plugin with a loaded plugin (Open
+Editor). The button's tooltip names the other two routes and follows a rebind (`CardEditorKeyButton`). A new card
+editor button joins `cardEditorButton()`; `CardPopOutRoutesTests` fails an "Open ..." or "Edit ..." card button that
+does not (its one exception is Edit Layout..., which edits the card in place).

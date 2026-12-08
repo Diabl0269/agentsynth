@@ -64,9 +64,9 @@ public:
         float alpha = 0.0f;
     };
     virtual std::optional<LeavingRing> leavingPadRing(const juce::String& /*paramId*/) const { return std::nullopt; }
-    /** A double-click on the card outside every control: opens the chrome's editor window (the Sampler's instrument
-     *  map). True when it did; false for a chrome with no editor or a mode that has none. */
-    virtual bool openEditorOnCardDoubleClick() { return false; }
+    /** The button that opens the chrome's editor (the Sampler's instrument map, the Drum Kit's drum machine); null
+     *  for a chrome or a mode that has none now. */
+    virtual juce::Button* editorButton() { return nullptr; }
     /** The module is already freed: give up any parameter attachment without touching its parameters (leaks it). */
     virtual void releaseBindings() {}
 

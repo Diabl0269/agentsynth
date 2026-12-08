@@ -123,7 +123,7 @@ TEST(MixerZonesKeyboardTests, MixerControlsTheAuditFoundUnnamedNowCarryNames) {
     ASSERT_NE(column, nullptr);
     const auto name = column->getTitle();
     EXPECT_EQ(column->getHeaderForTest().getNameLabelForTest().getTitle(), name + " name");
-    EXPECT_EQ(column->getEqThumbnailForTest().getTitle(), name + " EQ curve");
+    EXPECT_EQ(column->getEqThumbnailForTest().getTitle(), name + " EQ curve, bypassed") << "a new EQ is bypassed";
     EXPECT_EQ(r.panel->getMasterColumnForTest()->getMeterReadoutForTest().getTitle(), "Master peak");
 }
 

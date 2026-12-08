@@ -79,6 +79,7 @@ const char* const kShapeTool =
 /** Every printable-key default binding and how it treats a focused text field. */
 const std::map<juce::String, TypingPolicy>& typingPolicy() {
     static const std::map<juce::String, TypingPolicy> policy{
+        {"cardOpenEditor", {nullptr, kSurfaceLocal}},
         {"drumMachinePlayClip", {nullptr, kSurfaceLocal}},
         {"eqAddBand", {nullptr, kSurfaceLocal}},
         {"eqSolo", {nullptr, kSurfaceLocal}},
@@ -89,6 +90,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"mixerOpenEq", {nullptr, kSurfaceLocal}},
         {"mixerToggleChannelHidden", {nullptr, kSurfaceLocal}},
         {"mixerToggleRowBypass", {nullptr, kSurfaceLocal}},
+        {"mixerToggleEqBypass", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantise", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantiseLength", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantisePitches", {nullptr, kSurfaceLocal}},

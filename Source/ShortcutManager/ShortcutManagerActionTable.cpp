@@ -92,14 +92,14 @@ void spliceFocusTransportRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"focusTransportBar", ShortcutCategory::General});
 }
 
-// The focused column's own keys follow Open Mixer EQ: its colour picker, its pan, hiding it and its fader nudge.
+// The focused column's own keys follow Open Mixer EQ: its EQ bypass, colour picker, pan, hiding it and its fader nudge.
 template <class Entry>
 void spliceMixerColumnRows(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "mixerOpenEq"; });
     std::vector<Entry> columnRows;
-    for (const char* id : {"mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
-                           "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
+    for (const char* id : {"mixerToggleEqBypass", "mixerOpenColour", "mixerPanLeft", "mixerPanRight",
+                           "mixerToggleChannelHidden", "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
         columnRows.push_back({id, ShortcutCategory::Mixer});
     rows.insert(at + 1, columnRows.begin(), columnRows.end());
 }
@@ -163,6 +163,15 @@ void appendShapeEditorRows(std::vector<Entry>& rows) {
         rows.push_back(Entry{id, ShortcutCategory::ShapeEditor});
 }
 
+// Open Card Editor follows Enter Card, the other key that goes into the selected card. A command, so the command
+// palette lists it; CanvasCardKeyboard keeps it to the canvas.
+template <class Entry>
+void spliceCardEditorRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "canvasEnterCard"; });
+    rows.insert(at + 1, Entry{"cardOpenEditor", ShortcutCategory::Graph});
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
     spliceCommandPaletteRow(rows);
@@ -178,6 +187,7 @@ void spliceRows(std::vector<Entry>& rows) {
     spliceLaneRows(rows);
     appendAIChatRows(rows);
     appendShapeEditorRows(rows);
+    spliceCardEditorRow(rows);
 }
 
 } // namespace

@@ -5,6 +5,7 @@
 #include "MixerColumnHeader.h"
 #include "MixerEqThumbnail.h"
 #include "MixerFader.h"
+#include "MixerHeader/MixerIconButton.h"
 #include "MixerInsertList/MixerInsertList.h"
 #include "MixerMeter.h"
 #include "MixerMeterReadout.h"
@@ -146,6 +147,10 @@ public:
     /** The node of the first Parametric EQ among the inserts (the one the thumbnail shows); invalid when none. */
     juce::AudioProcessorGraph::NodeID getEqNodeId() const noexcept { return eqNodeId_; }
     juce::String getEqNodeUuid() const { return eqNodeUuid_; }
+    /** Toggles the shown EQ's bypass as one undo step; the rebuild it causes may destroy this column. */
+    void toggleEqBypass();
+    MixerIconButton& getEqBypassButton() noexcept { return eqBypassButton_; }
+    std::function<juce::String()> eqBypassShortcutText;
 
     /** The strip's key-focus ring (the shared FocusRing): MixerPanelComponent sets it while the panel holds the keys on
      *  this column, read from real focus (the panel, not the column, holds the focus). */
@@ -352,6 +357,10 @@ private:
     void rebindControls();
     void refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq);
     void layoutSections(const MixerSectionLayout::Geometry& geometry, juce::Rectangle<int> inner);
+    void setUpEqBypass();
+    void refreshEqBypass();
+    void layoutEqSection(juce::Rectangle<int> area, bool hidden, float open);
+    void playEqBypassMotion(const juce::String& previousUuid, float previousDim);
     void refreshMuteSoloAccessibility(ModuleBase* module, ChannelStripModule* strip);
 
     /** header_.onNameEdited's handler -- see MixerColumnHeader.h's own class comment for the rename
@@ -445,6 +454,7 @@ private:
     MixerColumnHeader header_;
     MixerInsertList insertList_;
     MixerEqThumbnail eqThumbnail_;
+    MixerIconButton eqBypassButton_{"mixerEqBypass"};
     MixerSendList sendList_;
     MixerRowsMotion rowsMotion_{*this};
     // Used only until setSectionLayout() hands over the panel's shared one (a standalone column).

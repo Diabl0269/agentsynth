@@ -349,6 +349,7 @@ add_executable(Tests
     UI/Graph/ModuleComponent/ModuleComponentInteractionTests.cpp
     UI/Graph/ModuleComponent/ReplaceWithPickerTests.cpp
     UI/Graph/ModuleComponent/SamplerInstrumentCardTests.cpp
+    UI/Graph/ModuleComponent/CardPopOutRoutesTests.cpp
     UI/Graph/ModuleComponent/SamplerMapAuditionTests.cpp
     UI/Graph/ModuleComponent/DrumKitCardTests.cpp
     UI/Graph/ModuleComponent/DrumKitPadsCardTests.cpp
@@ -915,7 +916,6 @@ if(WIN32)
     target_sources(Tests PRIVATE ../Source/Update/WinSparkleUpdateManager.cpp)
     target_include_directories(Tests PRIVATE "${SYNTH_WINSPARKLE_DIR}/include")
     target_link_libraries(Tests PRIVATE "${SYNTH_WINSPARKLE_DIR}/x64/Release/WinSparkle.lib")
-
     add_custom_command(TARGET Tests POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${SYNTH_WINSPARKLE_DIR}/x64/Release/WinSparkle.dll"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Layout/FadeAmount.h"
 #include <array>
 #include <atomic>
 #include <functional>
@@ -95,6 +96,13 @@ public:
      *  seam with the EQ node's own uuid, exactly like a column header click or the insert list's
      *  own "Edit on canvas" link. */
     std::function<void()> onClicked;
+    /** Fires when the bound EQ's bypass changes, not when an EQ is bound. */
+    std::function<void()> onBypassedChanged;
+    bool isBypassed() const noexcept { return cachedBypassed_; }
+    /** How dimmed the curve is drawn: 0 live, 1 bypassed, between while it eases. */
+    float getDimAmount() const noexcept { return dim_.value(); }
+    /** Eases from `from` to the current state, for a curve that replaces one drawn that way. */
+    void glideDimFrom(float from);
     bool handlesPressAt(juce::Point<int>) const { return onClicked != nullptr; }
 
     /** Number of times recompute() has actually run -- proves the "recompute only on parameter
@@ -141,6 +149,7 @@ private:
 
     std::vector<float> cachedMagnitudesDb_;
     bool cachedBypassed_ = false;
+    FadeAmount dim_{*this};
     int bandCount_ = 0;
     int soloBand_ = -1;
     int recomputeCount_ = 0;
