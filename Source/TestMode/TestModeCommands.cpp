@@ -191,6 +191,21 @@ StepResult cmdHover(const juce::var& args, Scratch&, int) {
     return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
 }
 
+// The content of the window holding `id` becomes width x height, as a drag on the window's corner would make it (a
+// native title bar's corner is not a component, so no `drag` reaches it).
+StepResult cmdResizeWindow(const juce::var& args, Scratch&, int) {
+    const auto found = lookupArg(args, "id");
+    if (found.component == nullptr)
+        return StepResult::failed(found.error);
+    auto* window = dynamic_cast<juce::ResizableWindow*>(found.component->getTopLevelComponent());
+    const int width = static_cast<int>(args.getProperty("width", 0));
+    const int height = static_cast<int>(args.getProperty("height", 0));
+    if (window == nullptr || width <= 0 || height <= 0)
+        return StepResult::failed("resizeWindow needs an id inside a resizable window, and a width and height");
+    window->setContentComponentSize(width, height);
+    return StepResult::done(object({{"width", width}, {"height", height}}));
+}
+
 // One held-button step apart from the others, so a scenario can read the app with the button still down. `press`
 // arrives first and then presses, as a hand does; a release is sent where the pointer ends up.
 StepResult sendHeldMouse(const juce::var& args, bool buttonDown, bool arriveFirst) {
@@ -614,6 +629,7 @@ CommandTable CommandTable::standard() {
     table.add("click", {cmdClick});
     table.add("wheel", {cmdWheel});
     table.add("hover", {cmdHover});
+    table.add("resizeWindow", {cmdResizeWindow});
     table.add("mouseDown", {cmdMouseDown});
     table.add("mouseMoveHeld", {cmdMouseMoveHeld});
     table.add("mouseUp", {cmdMouseUp});

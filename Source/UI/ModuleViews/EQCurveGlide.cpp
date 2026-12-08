@@ -6,6 +6,7 @@
 
 #include "AppUndoManager.h"
 #include "EQCurveHoldState.h"
+#include "EQDotMetrics.h"
 #include "EqBandGlide.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
@@ -55,12 +56,14 @@ EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
     setWantsKeyboardFocus(true);
     setTitle("EQ curve");
     setDescription("Parametric EQ response with up to 24 bands");
+    synth::ui::registerEqCurve(*this);
     startTimerHz(30);
 }
 
 // A solo this curve started ends with it, so audio never stays soloed with nothing on screen to end it.
 EQCurveComponent::~EQCurveComponent() {
     stopTimer();
+    synth::ui::unregisterEqCurve(*this);
     if (ownsSolo_ && eqModule.getSoloBand() == ownedSoloBand_)
         eqModule.clearSolo();
 }
@@ -272,5 +275,9 @@ void EQCurveComponent::timerCallback() {
 
     syncSolo();
     syncReadouts(); // a band switched off, or on, elsewhere
+    if (const float scale = dotScale(); scale != polledScale_) {
+        polledScale_ = scale;
+        repaint();
+    }
     spectrumTick();
 }

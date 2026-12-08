@@ -66,8 +66,9 @@ void EQCurveComponent::paint(juce::Graphics& g) {
         paintCurve(g, w, h);
         if (eqModule.getEnabledBandCount() == 0 && w >= 150.0f) {
             g.setColour(colors.textMuted.withAlpha(0.75f));
-            g.setFont(juce::Font(11.0f));
-            g.drawText("Double-click to add an EQ point", 0, (int)(h * 0.5f) + 8, (int)w, 16,
+            const float s = dotScale();
+            g.setFont(juce::Font(11.0f * s));
+            g.drawText("Double-click to add an EQ point", 0, (int)(h * 0.5f + 8.0f * s), (int)w, (int)(16.0f * s),
                        juce::Justification::centred, false);
         }
     }
@@ -90,7 +91,9 @@ void EQCurveComponent::paintGrid(juce::Graphics& g, float w, float h) const {
     g.drawHorizontalLine((int)dbToYStatic(0.0f, h), 0.0f, w);
 
     // Only the decade marks get a label, so a narrow card stays readable.
-    g.setFont(juce::Font(9.5f));
+    const float s = dotScale();
+    const int labelW = juce::roundToInt(48.0f * s), labelH = juce::roundToInt(12.0f * s);
+    g.setFont(juce::Font(9.5f * s));
     g.setColour(colors.textMuted);
     const struct {
         float freq;
@@ -99,18 +102,19 @@ void EQCurveComponent::paintGrid(juce::Graphics& g, float w, float h) const {
     for (const auto& lbl : hzLabels) {
         const float x = FrequencyGrid::freqToX(lbl.freq, w);
         if (lbl.freq >= 10000.0f)
-            g.drawText(lbl.label, (int)x - 45, 2, 48, 12, juce::Justification::right, false);
+            g.drawText(lbl.label, (int)x - labelW + 3, 2, labelW, labelH, juce::Justification::right, false);
         else
-            g.drawText(lbl.label, (int)x + 3, 2, 48, 12, juce::Justification::left, false);
+            g.drawText(lbl.label, (int)x + 3, 2, labelW, labelH, juce::Justification::left, false);
     }
 
-    g.setFont(juce::Font(9.0f));
+    g.setFont(juce::Font(9.0f * s));
     const struct {
         float db;
         const char* label;
     } dbLabels[] = {{24.0f, "+24"}, {12.0f, "+12"}, {0.0f, "0"}, {-12.0f, "-12"}, {-24.0f, "-24"}};
     for (const auto& lbl : dbLabels)
-        g.drawText(lbl.label, 3, (int)dbToYStatic(lbl.db, h) - 6, 28, 12, juce::Justification::left, false);
+        g.drawText(lbl.label, 3, (int)dbToYStatic(lbl.db, h) - labelH / 2, juce::roundToInt(28.0f * s), labelH,
+                   juce::Justification::left, false);
 }
 
 void EQCurveComponent::paintCurve(juce::Graphics& g, float w, float h) const {
@@ -148,6 +152,7 @@ void EQCurveComponent::paintCurve(juce::Graphics& g, float w, float h) const {
 // below 1) is smaller, so it grows from or shrinks into the curve.
 void EQCurveComponent::paintDots(juce::Graphics& g, juce::Rectangle<float> plot) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
+    const float s = dotScale();
     for (const int b : getStackOrder()) {
         const auto& band = dotBands_[(size_t)b];
         if (!band.enabled)
@@ -158,29 +163,29 @@ void EQCurveComponent::paintDots(juce::Graphics& g, juce::Rectangle<float> plot)
         const float bx = juce::jlimit(plot.getX(), plot.getRight(), centre.x);
         const float by = juce::jlimit(plot.getY(), plot.getBottom(), centre.y);
         const float lit = getHaloLook(b);
-        const float radius = (kHandleRadius + kDotActiveGrow * lit) * (0.35f + 0.65f * dotAlpha);
+        const float radius = (kHandleRadius + kDotActiveGrow * lit) * (0.35f + 0.65f * dotAlpha) * s;
 
         if (lit > 0.0f) {
-            const float halo = radius + kDotHaloWidth;
+            const float halo = radius + kDotHaloWidth * s;
             g.setColour(colors.accent.withAlpha(kDotHaloAlpha * dotAlpha * lit));
             g.fillEllipse(bx - halo, by - halo, halo * 2.0f, halo * 2.0f);
             // The accent ring stands just outside the dot's own ring, so the selection reads without the halo.
-            const float accentRing = radius + 1.0f + kDotAccentRingPx * 0.5f;
+            const float accentRing = radius + (1.0f + kDotAccentRingPx * 0.5f) * s;
             g.setColour(colors.accent.withAlpha(dotAlpha * lit));
-            g.drawEllipse(bx - accentRing, by - accentRing, accentRing * 2.0f, accentRing * 2.0f, kDotAccentRingPx);
+            g.drawEllipse(bx - accentRing, by - accentRing, accentRing * 2.0f, accentRing * 2.0f, kDotAccentRingPx * s);
         }
         if (soloLook.x > 0.0f) {
-            const float outer = radius + 5.0f * soloLook.x;
+            const float outer = radius + 5.0f * soloLook.x * s;
             g.setColour(colors.textPrimary.withAlpha(soloLook.x * dotAlpha_[(size_t)b]));
-            g.drawEllipse(bx - outer, by - outer, outer * 2.0f, outer * 2.0f, 2.0f);
+            g.drawEllipse(bx - outer, by - outer, outer * 2.0f, outer * 2.0f, 2.0f * s);
         }
         g.setColour(colors.bg1.withMultipliedAlpha(dotAlpha));
         g.fillEllipse(bx - radius, by - radius, radius * 2.0f, radius * 2.0f);
         g.setColour(dotRingColour(b).withMultipliedAlpha(dotAlpha));
-        g.drawEllipse(bx - radius, by - radius, radius * 2.0f, radius * 2.0f, 2.0f);
+        g.drawEllipse(bx - radius, by - radius, radius * 2.0f, radius * 2.0f, 2.0f * s);
 
         g.setColour(colors.textPrimary.withMultipliedAlpha(dotAlpha));
-        synth::ui::drawLabelCentredOn(g, juce::String(b + 1), juce::Font(kDotNumberPt), {bx, by});
+        synth::ui::drawLabelCentredOn(g, juce::String(b + 1), juce::Font(kDotNumberPt * s), {bx, by});
 
         if (const float look = getReadoutLook(b); look > 0.0f && getWidth() >= 150 && lastBands[(size_t)b].enabled)
             paintReadout(g, b, plot, look);
@@ -192,33 +197,36 @@ void EQCurveComponent::paintDots(juce::Graphics& g, juce::Rectangle<float> plot)
 void EQCurveComponent::paintReadout(juce::Graphics& g, int band, juce::Rectangle<float> plot, float look) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto& snap = dotBands_[(size_t)band];
-    const juce::Font font(10.0f);
+    const float s = dotScale();
+    const juce::Font font(10.0f * s);
+    const float height = kReadoutHeight * s;
     const auto values = FrequencyGrid::formatHzLabel(snap.freqHz) + "  " + juce::String(snap.gainDb, 1) + "dB  Q" +
                         juce::String(snap.q, 2);
-    const float typeW = kReadoutGlyphPillW;
-    const float valuesW = juce::GlyphArrangement::getStringWidth(font, values) + 8.0f;
-    const float total = typeW + valuesW + 4.0f;
+    const float typeW = kReadoutGlyphPillW * s;
+    const float valuesW = juce::GlyphArrangement::getStringWidth(font, values) + 8.0f * s;
+    const float total = typeW + valuesW + 4.0f * s;
 
     const auto centre = bandPosition(snap);
     const float x = juce::jlimit(plot.getX() + 2.0f, std::max(plot.getX() + 2.0f, plot.getRight() - total - 2.0f),
                                  centre.x - total * 0.5f);
-    float y = centre.y - kHandleRadius - kReadoutGap - kReadoutHeight;
+    const float offset = (kHandleRadius + kReadoutGap) * s;
+    float y = centre.y - offset - height;
     if (y < plot.getY() + 2.0f)
-        y = centre.y + kHandleRadius + kReadoutGap;
-    y = juce::jlimit(plot.getY() + 2.0f, std::max(plot.getY() + 2.0f, plot.getBottom() - kReadoutHeight - 2.0f), y);
+        y = centre.y + offset;
+    y = juce::jlimit(plot.getY() + 2.0f, std::max(plot.getY() + 2.0f, plot.getBottom() - height - 2.0f), y);
 
     const float alpha = dotAlpha_[(size_t)band] * look;
-    const juce::Rectangle<float> box(x, y, total, kReadoutHeight);
+    const juce::Rectangle<float> box(x, y, total, height);
     g.setColour(colors.surface.withAlpha(0.92f * alpha));
-    g.fillRoundedRectangle(box, kReadoutHeight * 0.5f);
+    g.fillRoundedRectangle(box, height * 0.5f);
     g.setColour(colors.border.withAlpha(alpha));
-    g.drawRoundedRectangle(box.reduced(0.5f), kReadoutHeight * 0.5f, 1.0f);
+    g.drawRoundedRectangle(box.reduced(0.5f), height * 0.5f, 1.0f);
 
-    const juce::Rectangle<float> pill(x + 2.0f, y + 2.0f, typeW, kReadoutHeight - 4.0f);
+    const juce::Rectangle<float> pill(x + 2.0f * s, y + 2.0f * s, typeW, height - 4.0f * s);
     g.setColour(dotColour(band).withAlpha(alpha));
     g.fillRoundedRectangle(pill, pill.getHeight() * 0.5f);
     // The type is a response-curve glyph; while the type morphs the old one fades out as the new one fades in.
-    const auto glyphArea = juce::Rectangle<float>(14.0f, 10.0f).withCentre(pill.getCentre());
+    const auto glyphArea = juce::Rectangle<float>(14.0f * s, 10.0f * s).withCentre(pill.getCentre());
     const auto glyphInk = synth::ui::eqBandKindInk(colors).withAlpha(alpha);
     const float morph = juce::jlimit(0.0f, 1.0f, typeMorph_);
     if (morph > 0.0f && morphFromType_[(size_t)band] != snap.type)
@@ -227,7 +235,7 @@ void EQCurveComponent::paintReadout(juce::Graphics& g, int band, juce::Rectangle
     synth::ui::paintEqBandTypeGlyph(g, glyphArea, glyphInk.withMultipliedAlpha(1.0f - morph), snap.type);
     g.setFont(font);
     g.setColour(colors.textPrimary.withAlpha(alpha));
-    g.drawText(values, juce::Rectangle<float>(x + typeW + 4.0f, y, valuesW, kReadoutHeight).toNearestInt(),
+    g.drawText(values, juce::Rectangle<float>(x + typeW + 4.0f * s, y, valuesW, height).toNearestInt(),
                juce::Justification::centred, false);
 }
 

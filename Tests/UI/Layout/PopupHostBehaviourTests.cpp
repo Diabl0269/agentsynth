@@ -30,6 +30,7 @@
 #include "UI/MidiRemote/ActionPicker/ActionPickerComponent.h"
 #include "UI/MidiRemote/AddController/AddControllerPopover.h"
 #include "UI/ModuleViews/EQBandTypeMenu.h"
+#include "UI/ModuleViews/EQKeyList.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeStackPanel.h"
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
@@ -122,6 +123,7 @@ std::vector<ContentEntry> contentEntries() {
         {"KeyPicker", keyPicker, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},
+        {"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, nullptr},
         {"DrumIdeasPanel", [] { return std::make_unique<DrumIdeasPanel>([] { return DrumIdeasContext{}; }); }, nullptr},
         {"DrawShapeFlyout",
          [] { return std::make_unique<DrawShapeFlyout>(DrawShape::Free, DrawShapeFlyout::HintFn{}, [](DrawShape) {}); },

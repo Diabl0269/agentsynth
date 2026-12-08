@@ -19,15 +19,13 @@ constexpr int kMaxTipChars = 90;
 
 // A tooltip that is allowed to run longer, matched by its opening words. This list only shrinks: never add to it,
 // shorten the tip and move the words to the accessible description or the module help. What is left is not a sentence
-// (a file path shown as the destination) or names each key as the user has bound it (the EQ window hint).
+// (a file path shown as the destination).
 struct AllowedTip {
     const char* tipStart;
     const char* why;
 };
 
 const std::vector<AllowedTip> kAllowed = {
-    {"Double-click the curve to add or r",
-     "the EQ window hint: it names each key as the user has bound it (EQShortcuts test)"},
     {"/", "a file path shown as the destination, not a sentence"},
     {"C:\\", "a file path shown as the destination, not a sentence"},
 };

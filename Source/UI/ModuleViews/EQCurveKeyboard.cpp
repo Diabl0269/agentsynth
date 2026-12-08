@@ -73,6 +73,10 @@ constexpr float kGainStepDb = 1.0f;
 constexpr float kQStepOctaves = 0.25f;
 } // namespace
 
+juce::KeyPress EQCurveComponent::bindingFor(const ShortcutManager* manager, const char* actionId) {
+    return manager == nullptr ? defaultKey(actionId) : manager->getBinding(actionId);
+}
+
 juce::String EQCurveComponent::keyHint(const ShortcutManager* manager, const char* actionId) {
     return shortcutHintFor(manager, actionId, defaultKey(actionId));
 }
@@ -80,7 +84,7 @@ juce::String EQCurveComponent::keyHint(const ShortcutManager* manager, const cha
 // A manager that has never heard of an id answers with an invalid binding, which means "no key"; the default is only
 // for a curve with no manager at all.
 bool EQCurveComponent::matchesAction(const juce::KeyPress& key, const char* actionId) const {
-    const auto binding = shortcuts_ == nullptr ? defaultKey(actionId) : shortcuts_->getBinding(actionId);
+    const auto binding = bindingFor(shortcuts_, actionId);
     return binding.isValid() && (ShortcutManager::keyPressMatches(binding, key) || plusKeyArrives(binding, key));
 }
 
@@ -97,10 +101,12 @@ bool EQCurveComponent::matchesStepAction(const juce::KeyPress& key, const char* 
     return fine;
 }
 
-// The name, the keys to pick and move a band and the fine move chord; the rest of the keys (the rebindable EQ actions
-// in Settings, EQ) and the mouse gestures are in the module help (docs/modules/fx-modules.md, "Parametric EQ curve
-// keys"), not in a hover tip that covers the plot.
+// Over a dot, its two mouse gestures; elsewhere the name, the keys to pick and move a band and the fine move chord.
+// The rest of the keys and gestures are in the EQ window's hint line and key list and the module help
+// (docs/modules/fx-modules.md, "Parametric EQ curve keys"), not in a hover tip that covers the plot.
 juce::String EQCurveComponent::getTooltip() {
+    if (hoveredBand >= 0)
+        return "Band " + juce::String(hoveredBand + 1) + ": drag to move, scroll for width";
     juce::StringArray parts;
     const auto add = [&](const char* a, const char* b, const char* what) {
         const auto first = keyHint(shortcuts_, a), second = keyHint(shortcuts_, b);
