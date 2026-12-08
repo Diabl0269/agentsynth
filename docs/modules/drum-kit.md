@@ -82,7 +82,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
 - **Grid.**
   - Four pads a row, pad 1 top left. Pads are 44 px tall up to 16 pads, 38 px above.
   - Each pad shows a colour dot (`drumLaneForPitch`, the drum machine's lane colours) and a kind mark in the accent: a
-    wave for a file, a box for an instrument.
+    wave for a file, piano keys for an instrument (both 12 px wide, at the same place).
   - The pad's name sits under them, cut with an ellipsis.
   - The picked pad has an accent ring that slides 120 ms to a new pick.
 - **Mouse and keys.**
@@ -200,7 +200,7 @@ back.
 
 ### Pad marks and sound text
 
-The mark at a pad tile's top right (a wave for an audio-file pad, a box for an instrument pad; a built-in or kit pad has
+The mark at a pad tile's top right (a wave for an audio-file pad, piano keys for an instrument pad; a built-in or kit pad has
 none) and the Sound row's text animate when the bound pad's kind or sound changes, by menu, Return on the Sound row,
 drop, Undo or Redo (the same edit, so the keyboard animates like the mouse).
 
@@ -209,8 +209,7 @@ drop, Undo or Redo (the same edit, so the keyboard animates like the mouse).
   same clock (`markfade::alphaAt`, `Source/UI/Layout/MarkFade.h`). Reduce Motion is an 80 ms fade; Animations Off, off
   screen and the first layout paint the final state at once.
 - **Per pad.** `DrumPadGrid` keeps one opacity per pad and mark (`markAlpha`). A change during a fade starts from the
-  opacity the mark has now, a refresh that changes no mark leaves the fade alone, and every fade ends fully drawn. A
-  new mark (an instrument icon) is one more `Mark` entry.
+  opacity the mark has now, a refresh that changes no mark leaves the fade alone, and every fade ends fully drawn.
 - **Not a change.** Picking another pad changes the Sound row's text at once; only an edit of the bound pad fades it.
 - **Test mode.** The grid reports `markFading`, `pickedMarkPercent` and `pickedWavePercent`; the pad panel reports
   `soundTextFading` and `soundTextPercent` (and `moving` covers the text fade). Scenario:
@@ -241,6 +240,9 @@ deliberate: the graph does not change, and the module plays wherever its cables 
   Tune (the mono Oscillator is a free-running source, so the note sets its pitch; behind a VCA and ADSR it needs the fan above), Pluck, Mallet, and a Sampler that has
   a sample loaded. Poly MIDI turns the note into pitch and gate voltages for other modules and has no audio of its own.
   `DrumKitInstrumentPadsRender` renders every listed module this way, so a module added to the menu is checked at once.
+- **Words.** An instrument pad's tooltip reads "Plays <module> on your canvas, no cable needed: ..." and its spoken
+  name "<pad> pad, instrument, plays <module> on your canvas, 3 of 8"; once the module is gone both say it was removed
+  and the pad is silent.
 - **Open** selects the module's card and centres the canvas on it (or on its collapsed macro).
 - Bypass, stop and all-notes-off release every held instrument note.
 

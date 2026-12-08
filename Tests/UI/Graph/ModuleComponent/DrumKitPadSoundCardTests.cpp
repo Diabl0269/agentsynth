@@ -174,6 +174,24 @@ TEST(DrumKitPadSoundCard, ADeletedInstrumentLeavesThePadSilentAndTheRowSaysSo) {
     EXPECT_TRUE(s.pads().controls().soundButton().getTitle().contains("removed"));
 }
 
+TEST(DrumKitPadSoundCard, AnInstrumentPadsHoverAndSpokenNameSayWhatItPlaysAndThatItNeedsNoCable) {
+    Scene s;
+    s.choose(2, s.pluckTitle());
+    auto& grid = s.pads().grid();
+    EXPECT_EQ(grid.padTooltip(2), "Plays " + s.pluckTitle() +
+                                      " on your canvas, no cable needed: click to play, Shift+click to pick without "
+                                      "sound, right-click for its sound");
+    EXPECT_EQ(grid.padCell(2).getTitle(),
+              s.pluckTitle() + " pad, instrument, plays " + s.pluckTitle() + " on your canvas, 3 of 8");
+
+    const auto name = s.kit().pad(2).name;
+    s.canvas.engine.getGraph().removeNode(s.pluckId);
+    s.canvas.engine.refreshMidiWiring();
+    s.poll();
+    EXPECT_EQ(grid.padTooltip(2), name + " was removed, so this pad is silent: right-click for another sound");
+    EXPECT_EQ(grid.padCell(2).getTitle(), name + " pad, instrument, removed, silent, 3 of 8");
+}
+
 TEST(DrumKitPadSoundCard, ResetToKitSoundIsOneUndoStep) {
     Scene s;
     s.choose(1, "Clap");
@@ -363,11 +381,11 @@ TEST(DrumKitPadSoundCard, AFileToInstrumentChangeCrossFadesTheTwoMarks) {
     grid.markDriverForTest().stepForTest(40.0);
     EXPECT_GT(grid.markAlpha(0, Mark::Wave), 0.0f);
     EXPECT_LT(grid.markAlpha(0, Mark::Wave), 1.0f);
-    EXPECT_GT(grid.markAlpha(0, Mark::Box), 0.0f);
-    EXPECT_LT(grid.markAlpha(0, Mark::Box), 1.0f);
+    EXPECT_GT(grid.markAlpha(0, Mark::Keys), 0.0f);
+    EXPECT_LT(grid.markAlpha(0, Mark::Keys), 1.0f);
     grid.markDriverForTest().completeForTest();
     EXPECT_FLOAT_EQ(grid.markAlpha(0, Mark::Wave), 0.0f);
-    EXPECT_FLOAT_EQ(grid.markAlpha(0, Mark::Box), 1.0f);
+    EXPECT_FLOAT_EQ(grid.markAlpha(0, Mark::Keys), 1.0f);
 }
 
 TEST(DrumKitPadSoundCard, ARefreshMidFadeEndsWithTheMarkFullyDrawn) {

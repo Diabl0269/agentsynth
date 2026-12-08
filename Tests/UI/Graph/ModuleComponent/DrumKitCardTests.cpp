@@ -526,7 +526,7 @@ TEST(ParkedDotClearance, PadDotKeepsOffTheColourDotAndKindMarkOnTallAndShortTile
         EXPECT_NEAR((float)tile.getRight() - dot.getRight(), synth::ui::kParkedEdgeMargin, 0.01f);
         EXPECT_FALSE(dot.intersects(DrumPadGrid::colourDotBounds(tile))) << "off the colour dot";
         EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, false))) << "off the file's wave mark";
-        EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, true))) << "off the instrument's box mark";
+        EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, true))) << "off the instrument's keys mark";
         EXPECT_FALSE(dot.expanded(1.0f).intersects(DrumPadGrid::nameBounds(tile).toFloat().reduced(0.0f, 1.0f)))
             << "off the name's letters";
         if (height == DrumPadGrid::kTallPad)
