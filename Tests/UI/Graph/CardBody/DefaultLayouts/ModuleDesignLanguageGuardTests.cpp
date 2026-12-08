@@ -414,6 +414,35 @@ TEST(ModuleDesignLanguage, ShowScopeIsOneHeaderChipOnEveryModuleWithAScopeNextTo
     EXPECT_GT(withDualIO, 0) << "it covers a card with Dual I/O";
 }
 
+// Tab and the screen reader walk every card header left to right, as it reads (the scope chip is shorter than the
+// buttons beside it, so sorting by top edge put it last).
+TEST(ModuleDesignLanguage, TabWalksEveryCardHeaderLeftToRight) {
+    int withScope = 0;
+    for (const auto& type : libraryTypes()) {
+        SCOPED_TRACE(type.toStdString());
+        CardCanvas canvas;
+        const auto id = canvas.add(synth::AIStateMapper::createModule(type), 0, 0);
+        canvas.editor.updateComponents();
+        auto* card = canvas.card(id);
+        ASSERT_NE(card, nullptr);
+        const auto expectLeftToRight = [card](const std::vector<juce::Component*>& walk) {
+            int lastX = -1;
+            for (auto* stop : walk) {
+                if (stop->getParentComponent() != card || stop->getBottom() > ModuleComponent::kHeaderHeight ||
+                    dynamic_cast<juce::Button*>(stop) == nullptr)
+                    continue; // only the header's buttons
+                EXPECT_GT(stop->getX(), lastX) << "goes back to " << stop->getTitle() << " / " << stop->getName();
+                lastX = stop->getX();
+            }
+        };
+        expectLeftToRight(card->getKeyboardControls());
+        expectLeftToRight(card->createFocusTraverser()->getAllComponents(card));
+        if (card->findChildWithID("scopeToggle") != nullptr)
+            ++withScope;
+    }
+    EXPECT_GT(withScope, 10) << "the guard is reaching the headers that have the scope chip";
+}
+
 // The lane grid's pure steps (CardBodyLanes.h): packing columns, sharing spare width, the card width.
 using Columns = std::vector<std::vector<int>>;
 
