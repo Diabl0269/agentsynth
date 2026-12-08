@@ -18,11 +18,11 @@ steps:
   - click: {id: timelineAddTrackButton}
   - wait: {}
   - click: {id: "modMatrixPicker > Oscillator, Track"}
-  - expect: {id: trackVoiceToggle, bounds: {x: 71, y: 774, w: 20, h: 20}, within_ms: 1}
-  - expect: {id: trackChannelChip, bounds: {x: 94, y: 773, w: 80, h: 23}, within_ms: 1}
-  - expect: {id: trackShowModuleButton, bounds: {x: 177, y: 774, w: 20, h: 20}, within_ms: 1}
+  - expect: {id: trackVoiceToggle, bounds: {x: 91, y: 801, w: 20, h: 20}, within_ms: 1}
+  - expect: {id: trackChannelChip, bounds: {x: 114, y: 801, w: 100, h: 21}, within_ms: 1}
+  - expect: {id: trackShowModuleButton, bounds: {x: 217, y: 801, w: 20, h: 20}, within_ms: 1}
   - screenshot: {name: oscillator-first-frame}
   - wait: {}
-  - expect: {id: trackVoiceToggle, bounds: {x: 71, y: 774, w: 20, h: 20}}      # nothing moves after the first frame
-  - expect: {id: trackChannelChip, bounds: {x: 94, y: 773, w: 80, h: 23}}
+  - expect: {id: trackVoiceToggle, bounds: {x: 91, y: 801, w: 20, h: 20}}      # nothing moves after the first frame
+  - expect: {id: trackChannelChip, bounds: {x: 114, y: 801, w: 100, h: 21}}
   - screenshot: {name: oscillator-settled}

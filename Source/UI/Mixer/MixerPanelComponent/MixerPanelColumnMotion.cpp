@@ -59,6 +59,11 @@ MixerPanelComponent::columnSources(const std::vector<juce::String>& keys,
     return out;
 }
 
+void MixerPanelComponent::armColumnInsertMotion() {
+    noteColumnsLeaving();
+    columnInsertArmed_ = true;
+}
+
 void MixerPanelComponent::noteColumnsLeaving() {
     columnMotion_.finishNow();
     pendingColumnPicture_.reset();
@@ -83,8 +88,10 @@ void MixerPanelComponent::noteColumnSetComing(const synth::MixerSnapshot& snapsh
     autoColumnFinish_ = false;
     const bool restoring = undoManager_ != nullptr && undoManager_->isRestoring();
     const bool loaded = doc_ != nullptr && doc_->getReplaceCount() != replaceCountSeen_ && !restoring;
-    if (loaded)
-        duplicateOrigins_.clear(); // a loaded project's track ids mean nothing to the old ones
+    if (loaded) { // a loaded project's ids mean nothing to the old ones
+        duplicateOrigins_.clear();
+        newColumns_.clear();
+    }
     if (doc_ != nullptr)
         replaceCountSeen_ = doc_->getReplaceCount();
     if (loaded || catchingUp_ || !canAnimateColumnMotion() || viewport_.getBounds().isEmpty() || viewDoc_ == nullptr)
@@ -113,8 +120,11 @@ void MixerPanelComponent::noteColumnSetComing(const synth::MixerSnapshot& snapsh
     const bool scopeOpen = pendingColumnPicture_.has_value() || columnInsertArmed_;
     if (removed > 0 && !pendingColumnPicture_)
         noteColumnsLeaving();
-    else if (added > 0)
+    else if (added > 0) {
+        if (!pendingColumnPicture_)
+            noteColumnsLeaving(); // an undo or redo: picture the columns before they are pushed along
         columnInsertArmed_ = true;
+    }
     autoColumnFinish_ = !scopeOpen;
 }
 
@@ -127,11 +137,13 @@ void MixerPanelComponent::noteColumnSetChange(const std::vector<juce::String>& a
         return;
     columnMotion_.finishNow();
     columnSetRestored_ = undoManager_ != nullptr && undoManager_->isRestoring();
-    if (!columnSetRestored_ && pendingColumnPicture_) // a column the user removes is no copy any more
-        for (const auto& key : removed)
+    if (!columnSetRestored_ && pendingColumnPicture_) // a column the user removes is no new one or copy any more
+        for (const auto& key : removed) {
+            newColumns_.erase(key);
             if (const auto fed = pendingColumnPicture_->feeders.find(key); fed != pendingColumnPicture_->feeders.end())
                 for (const auto track : fed->second)
                     duplicateOrigins_.erase(track.value);
+        }
     if (!pendingColumnPicture_ && !columnInsertArmed_ && !columnSetRestored_)
         return;
     for (const auto& key : added)
@@ -145,6 +157,8 @@ void MixerPanelComponent::finishColumnChange() {
     auto added = std::exchange(columnsAdded_, {});
     auto removed = std::exchange(columnsRemoved_, {});
     columnInsertArmed_ = false;
+    if (!columnSetRestored_ && removed.empty())
+        newColumns_.insert(added.begin(), added.end());
     if (!canAnimateColumnMotion() || viewport_.getBounds().isEmpty())
         return;
 
@@ -176,17 +190,30 @@ void MixerPanelComponent::finishColumnChange() {
             return;
         job.picture = pending->image;
         job.pictureScale = pending->scale;
+        float scale = 1.0f;
+        job.otherPicture = ExitEnterListMotion::pictureOf(*this, area, scale);
+        job.otherRows = after;
         if (!columnSetRestored_ ||
             !ExitEnterListPlan::forRemovalIntoSource(pending->rows, after, columnSources(removed, pending->feeders),
-                                                     extent, job.items))
+                                                     extent, job.items)) {
             job.items = ExitEnterListPlan::forRemoval(pending->rows, after, extent);
+            if (columnSetRestored_)
+                ExitEnterListPlan::moveWithSpace(job.items, newColumns_);
+        }
     } else {
         job.picture = ExitEnterListMotion::pictureOf(*this, area, job.pictureScale);
+        if (pending) {
+            job.otherPicture = pending->image;
+            job.otherRows = pending->rows;
+        }
         std::map<juce::String, std::vector<synth::TrackId>> feeders;
         for (const auto& entry : columnEntries_)
             feeders[entry.channelId] = entry.feedingTracks;
-        if (!ExitEnterListPlan::forInsertionFromSource(after, added, columnSources(added, feeders), extent, job.items))
+        if (!ExitEnterListPlan::forInsertionFromSource(after, added, columnSources(added, feeders), extent,
+                                                       job.items)) {
             job.items = ExitEnterListPlan::forInsertion(after, added, extent);
+            ExitEnterListPlan::moveWithSpace(job.items, newColumns_);
+        }
     }
     columnMotion_.start(std::move(job));
 }

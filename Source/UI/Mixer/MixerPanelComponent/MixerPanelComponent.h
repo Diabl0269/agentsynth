@@ -312,7 +312,7 @@ public:
     void noteColumnsLeaving();
     /** Before an add or duplicate that spans several rebuilds: the column that arrives grows in once they have all
      *  landed. The arm lasts until the next finishColumnChange(). */
-    void armColumnInsertMotion() noexcept { columnInsertArmed_ = true; }
+    void armColumnInsertMotion(); // call before the add: it pictures the columns as they stand
     void finishColumnChange();
     /** `copy` is a duplicate of `source`: the copy's column comes out of the source's column (and, on undo, goes back
      *  into it) in one movement with the others. Call before finishColumnChange(). */
@@ -791,6 +791,7 @@ private:
     std::optional<ColumnPicture> pendingColumnPicture_;
     std::vector<juce::String> columnsAdded_, columnsRemoved_;
     std::map<std::int64_t, std::int64_t> duplicateOrigins_; // copy track id -> source track id
+    std::set<juce::String> newColumns_;                     // added by the user: each grows and shrinks with its space
     bool columnSetRestored_ = false;                        // the last column-set change was an undo or redo
     bool columnInsertArmed_ = false; // an add or duplicate is under way: the rebuild's new columns grow in
     bool columnMotionForced_ = false;

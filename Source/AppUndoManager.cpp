@@ -152,7 +152,7 @@ private:
     bool restore(const juce::var& state) {
         if (beforeRestore)
             beforeRestore();
-        if (tracksLeaving && timelineRestoreDropsTrack(doc, state))
+        if (tracksLeaving && timelineRestoreChangesTracks(doc, state))
             tracksLeaving(); // the track list pictures its rows while they are still there
         const bool ok = doc.fromVar(state);
         jassert(ok); // a var this class produced must always be accepted by fromVar

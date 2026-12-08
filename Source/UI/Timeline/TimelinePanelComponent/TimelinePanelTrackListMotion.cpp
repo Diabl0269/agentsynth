@@ -37,7 +37,12 @@ juce::Rectangle<int> TimelinePanelComponent::trackListMotionArea() const {
 }
 
 void TimelinePanelComponent::noteDuplicateOrigin(synth::TrackId copy, synth::TrackId source) {
-    duplicateOrigins_[keyFor(copy)] = keyFor(source);
+    trackMotionMemory_.origins[keyFor(copy)] = keyFor(source);
+}
+
+void TimelinePanelComponent::armTrackInsertMotion() {
+    noteTracksLeaving();
+    trackInsertArmed_ = true;
 }
 
 void TimelinePanelComponent::noteTracksLeaving() {
@@ -63,17 +68,15 @@ void TimelinePanelComponent::noteTrackSetChange(const std::vector<synth::Track>&
         trackRowsRemoved_.clear();
     }
     trackSetRestored_ = undoManager_ != nullptr && undoManager_->isRestoring();
-    if (!trackSetRestored_ && doc_ != nullptr && originsReplaceSeen_ != doc_->getReplaceCount()) {
-        originsReplaceSeen_ = doc_->getReplaceCount(); // a project was loaded: its ids mean nothing to the old ones
-        duplicateOrigins_.clear();
-    }
-    if (!trackSetRestored_) { // a track the user removes is no copy any more: its undo grows it back where it stood
-        const auto stillThere = [&tracks](const juce::String& key) {
-            return std::any_of(tracks.begin(), tracks.end(),
-                               [&key](const synth::Track& t) { return keyFor(t.id) == key; });
-        };
-        for (auto it = duplicateOrigins_.begin(); it != duplicateOrigins_.end();)
-            it = stillThere(it->first) ? std::next(it) : duplicateOrigins_.erase(it);
+    if (!trackSetRestored_) {
+        if (doc_ != nullptr)
+            trackMotionMemory_.forgetIfReplaced(doc_->getReplaceCount());
+        // A track the user removes is no new row or copy any more: its undo grows it back where it stood.
+        for (const auto* header : trackHeaderList_.headers) {
+            const auto id = header->getTrackId();
+            if (std::none_of(tracks.begin(), tracks.end(), [id](const synth::Track& t) { return t.id == id; }))
+                trackMotionMemory_.forget(keyFor(id));
+        }
     }
     if (!pendingTrackPicture_ && !trackInsertArmed_ && !trackSetRestored_)
         return;
@@ -97,6 +100,8 @@ void TimelinePanelComponent::finishTrackListChange() {
     const auto added = std::exchange(trackRowsAdded_, {});
     const auto removed = std::exchange(trackRowsRemoved_, {});
     trackInsertArmed_ = false;
+    if (!trackSetRestored_ && removed.empty())
+        trackMotionMemory_.newKeys.insert(added.begin(), added.end());
     if (doc_ == nullptr || !canAnimateTrackGlide() || clipEditorOpen() || added.empty() == removed.empty())
         return; // nothing came or went, or both did (lands at once)
 
@@ -116,13 +121,25 @@ void TimelinePanelComponent::finishTrackListChange() {
             return;
         job.picture = pending->image;
         job.pictureScale = pending->scale;
-        if (!trackSetRestored_ ||
-            !ExitEnterListPlan::forRemovalIntoSource(pending->rows, after, duplicateOrigins_, extent, job.items))
+        float scale = 1.0f;
+        job.otherPicture = ExitEnterListMotion::pictureOf(*this, area, scale);
+        job.otherRows = after;
+        if (!trackSetRestored_ || !ExitEnterListPlan::forRemovalIntoSource(
+                                      pending->rows, after, trackMotionMemory_.origins, extent, job.items)) {
             job.items = ExitEnterListPlan::forRemoval(pending->rows, after, extent);
+            if (trackSetRestored_)
+                ExitEnterListPlan::moveWithSpace(job.items, trackMotionMemory_.newKeys);
+        }
     } else {
         job.picture = ExitEnterListMotion::pictureOf(*this, area, job.pictureScale);
-        if (!ExitEnterListPlan::forInsertionFromSource(after, added, duplicateOrigins_, extent, job.items))
+        if (pending) {
+            job.otherPicture = pending->image;
+            job.otherRows = pending->rows;
+        }
+        if (!ExitEnterListPlan::forInsertionFromSource(after, added, trackMotionMemory_.origins, extent, job.items)) {
             job.items = ExitEnterListPlan::forInsertion(after, added, extent);
+            ExitEnterListPlan::moveWithSpace(job.items, trackMotionMemory_.newKeys);
+        }
     }
     trackListMotion_.start(std::move(job));
 }

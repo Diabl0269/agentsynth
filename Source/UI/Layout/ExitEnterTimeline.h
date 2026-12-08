@@ -15,9 +15,9 @@
 // not have (nothing moved, nothing deleted) has zero length. Reduce Motion swaps the shrink/grow for a plain fade
 // (`ghostScale` stays 1, `ghostAlpha` carries the progress); the gap and outline phases are unchanged.
 //
-// `together` is the one exception to "never together": a copy that comes out of its original (or goes back into it on
-// undo) and the others making room are one movement. Every phase then reads the same eased progress over one span
-// (docs/layout/duplicate-motion.md).
+// `together` is the exception to "never together": a new row or column and the space it takes (and the undo and redo
+// of that), or a copy coming out of its original, are one movement. Every phase then reads the same eased progress
+// over one span (docs/layout/animation.md, docs/layout/duplicate-motion.md).
 namespace synth::ui {
 
 struct ExitEnterTimeline {
@@ -28,6 +28,7 @@ struct ExitEnterTimeline {
     static constexpr double kOutOfSourceMs = 240.0;
     static constexpr double kIntoSourceMs = 200.0;
     static constexpr double kTogetherFadeMs = 80.0; // Reduce Motion: the rows are in place, the copy only fades
+    static constexpr double kWithSpaceMs = 200.0;   // a new row growing with the space it takes, and back
 
     bool hasExit = false;
     bool hasGap = false;
@@ -36,8 +37,8 @@ struct ExitEnterTimeline {
     bool outline = true;
     /** The grow overshoots by the 8% bounce (easeOutBackGrow) and settles, the way a new card lands. */
     bool bounce = false;
-    /** One movement over `togetherMs`: eased progress for exit, gap and grow alike (`reverse`: going back into the
-     *  original, eased in, else coming out of it, eased out). No outline. */
+    /** One movement over `togetherMs`: eased progress for exit, gap and grow alike (`reverse`: leaving, eased in, else
+     *  arriving, eased out). No outline. */
     bool together = false;
     bool reverse = false;
     double togetherMs = kOutOfSourceMs;

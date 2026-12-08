@@ -186,6 +186,7 @@ set(SYNTH_UNITY_SKIP
     Tests/UI/Layout/DetachablePanelHost/DetachedPanelWindowCloseKeysTests.cpp
     Tests/UI/Layout/DetachablePanelHost/DetachedPanelWindowTests.cpp
     Tests/UI/Layout/ExitEnterList/ExitEnterListFromSourceTests.cpp
+    Tests/UI/Layout/ExitEnterList/ExitEnterListWithSpaceTests.cpp
     Tests/UI/Layout/IconButtonTests.cpp
     Tests/UI/Library/ModuleLibraryKeyboardNavTests.cpp
     Tests/UI/Library/ModuleLibraryScrollTests.cpp

@@ -246,12 +246,34 @@ TEST(MixerPanelColumnMotion, AddingATrackGrowsItsColumnAndRowInAndAnUndoStillShr
     ASSERT_TRUE(rig.motion().isRunning());
     EXPECT_TRUE(rig.motion().timeline().hasEnter);
     EXPECT_FALSE(rig.motion().timeline().hasExit);
-    EXPECT_TRUE(rig.mc.getTimelinePanel().getTrackListMotionForTest().timeline().hasEnter);
+    auto& rows = rig.mc.getTimelinePanel().getTrackListMotionForTest();
+    EXPECT_TRUE(rows.timeline().hasEnter);
+    EXPECT_TRUE(rig.motion().timeline().together) << "the column grows as its space opens";
+    EXPECT_TRUE(rows.timeline().together);
+    EXPECT_DOUBLE_EQ(rig.motion().timeline().totalMs(), rows.timeline().totalMs()) << "strip and row in step";
 
     rig.motion().finishNow();
-    rig.mc.getTimelinePanel().getTrackListMotionForTest().finishNow();
+    rows.finishNow();
     ASSERT_TRUE(rig.mc.getUndoManager().undo());
     EXPECT_TRUE(rig.motion().timeline().hasExit);
+    EXPECT_TRUE(rig.motion().timeline().together);
+    EXPECT_TRUE(rig.motion().timeline().reverse);
+    EXPECT_TRUE(rows.timeline().together);
+}
+
+// Without a picture of the columns as they stood, a column pushed past the edge would vanish on the first frame.
+TEST(MixerPanelColumnMotion, AddItsUndoAndItsRedoAllPictureBothSidesOfTheChange) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    rig.mc.simulateAddAudioTrackClick();
+    EXPECT_TRUE(rig.motion().hasOtherPicture()) << "add";
+    rig.motion().finishNow();
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    EXPECT_TRUE(rig.motion().hasOtherPicture()) << "undo";
+    rig.motion().finishNow();
+    ASSERT_TRUE(rig.mc.getUndoManager().redo());
+    EXPECT_TRUE(rig.motion().hasOtherPicture()) << "redo";
+    EXPECT_TRUE(rig.motion().timeline().together);
 }
 
 TEST(MixerPanelColumnMotion, AddingAMidiTrackGrowsItsRowIn) {

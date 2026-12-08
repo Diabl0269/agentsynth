@@ -62,6 +62,22 @@ public:
         return it == job_.items.end() ? nullptr : &*it;
     }
 
+    struct Source {
+        const juce::Image& picture;
+        float start;
+    };
+    // Which picture holds `item`'s whole slice, and where in it.
+    Source sourceOf(const ExitEnterListItem& item) const {
+        const float length = static_cast<float>(job_.axis == ListAxis::Vertical ? getHeight() : getWidth());
+        const bool cutOff = item.srcStart < 0.0f || item.srcStart + item.extent > length;
+        if (cutOff && item.role == ExitEnterListItem::Role::Stay && !item.isTail() && job_.otherPicture.isValid())
+            for (const auto& row : job_.otherRows)
+                if (row.key == item.key)
+                    return {job_.otherPicture, row.start};
+        return {job_.picture, item.srcStart};
+    }
+
+    bool hasOtherPicture() const noexcept { return job_.otherPicture.isValid(); }
     ExitEnterTimeline::Frame frame() const noexcept { return frame_; }
     const std::vector<ExitEnterListItem>& items() const noexcept { return job_.items; }
 
@@ -77,18 +93,26 @@ public:
             const auto slot = slotOf(*d);
             if (d->lift > 0.0f)
                 paintReorderLift(g, scaled(slot, d->scale), d->lift, job_.background, job_.accent);
+            const auto source = sourceOf(item);
             const auto src =
                 job_.axis == ListAxis::Vertical
-                    ? juce::Rectangle<float>(0.0f, item.srcStart, static_cast<float>(getWidth()), item.extent)
-                    : juce::Rectangle<float>(item.srcStart, 0.0f, item.extent, static_cast<float>(getHeight()));
-            const auto pixels = (src * px).getSmallestIntegerContainer().getIntersection(job_.picture.getBounds());
+                    ? juce::Rectangle<float>(0.0f, source.start, static_cast<float>(getWidth()), item.extent)
+                    : juce::Rectangle<float>(source.start, 0.0f, item.extent, static_cast<float>(getHeight()));
+            const auto wanted = (src * px).getSmallestIntegerContainer();
+            const auto pixels = wanted.getIntersection(source.picture.getBounds());
             if (pixels.isEmpty())
                 continue;
             {
                 juce::Graphics::ScopedSaveState state(g);
                 g.reduceClipRegion(slot.getSmallestIntegerContainer());
                 g.setOpacity(d->alpha);
-                g.drawImage(job_.picture.getClippedImage(pixels), scaled(slot, d->scale),
+                const auto whole = scaled(slot, d->scale);
+                const auto sx = whole.getWidth() / static_cast<float>(wanted.getWidth());
+                const auto sy = whole.getHeight() / static_cast<float>(wanted.getHeight());
+                g.drawImage(source.picture.getClippedImage(pixels),
+                            {whole.getX() + static_cast<float>(pixels.getX() - wanted.getX()) * sx,
+                             whole.getY() + static_cast<float>(pixels.getY() - wanted.getY()) * sy,
+                             static_cast<float>(pixels.getWidth()) * sx, static_cast<float>(pixels.getHeight()) * sy},
                             juce::RectanglePlacement::stretchToFit);
                 if (d->lift > 0.0f) { // the raised edge stays on top of the picture
                     g.setColour(job_.accent.withMultipliedAlpha(d->lift));
@@ -129,8 +153,11 @@ juce::Image ExitEnterListMotion::pictureOf(juce::Component& source, juce::Rectan
 bool ExitEnterListMotion::start(Job job) {
     driver_.stop(updater_);
     finishNow();
-    timeline_ = ExitEnterListPlan::timelineFor(job.items);
     reduced_ = prefersReducedMotion();
+    if (reduced_) // nothing grows or slides together: each slice fades in its own place
+        for (auto& item : job.items)
+            item.withSpace = false;
+    timeline_ = ExitEnterListPlan::timelineFor(job.items);
     if (timeline_.together && reduced_)
         timeline_.togetherMs = ExitEnterTimeline::kTogetherFadeMs;
     if (timeline_.totalMs() <= 0.0 || job.area.isEmpty() || job.picture.isNull())
@@ -157,6 +184,10 @@ void ExitEnterListMotion::finishNow() {
 void ExitEnterListMotion::applyAtMs(double elapsedMs) {
     if (overlay_ != nullptr)
         overlay_->setFrame(timeline_.at(elapsedMs), reduced_);
+}
+
+bool ExitEnterListMotion::hasOtherPicture() const noexcept {
+    return overlay_ != nullptr && overlay_->hasOtherPicture();
 }
 
 juce::Component* ExitEnterListMotion::overlayComponent() const noexcept { return overlay_.get(); }

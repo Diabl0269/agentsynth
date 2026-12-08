@@ -547,10 +547,10 @@ public:
      *  remove tracks (a delete, or an undo/redo that drops one) and finishTrackListChange() once the change and every
      *  re-sync it caused have landed: a removed row shrinks away and the rows below close the gap; a row an undo
      *  brings back is made room for, grows back and gets a fading outline. Both are no-ops off screen.
-     *  armTrackInsertMotion() before an add or a duplicate makes the new row grow in the same way (the rows below make
-     *  room first); the arm lasts until the next finishTrackListChange(). */
+     *  armTrackInsertMotion() before an add or a duplicate makes the new row grow as the rows below make room, in one
+     *  movement; the arm lasts until the next finishTrackListChange(). */
     void noteTracksLeaving();
-    void armTrackInsertMotion() noexcept { trackInsertArmed_ = true; }
+    void armTrackInsertMotion(); // call before the add: it pictures the list as it stands
     void finishTrackListChange();
     /** `copy` is a duplicate of `source`: its row comes out of the source row (and, on undo, goes back into it) in one
      *  movement with the rows below, instead of growing out of nothing. Call before finishTrackListChange(). */
@@ -728,10 +728,9 @@ private:
     void noteTrackSetChange(const std::vector<synth::Track>& tracks);
     std::optional<TrackListPicture> pendingTrackPicture_;
     std::vector<juce::String> trackRowsAdded_, trackRowsRemoved_;
-    bool trackInsertArmed_ = false;        // an add or duplicate is under way: the rebuild's new rows grow in
-    bool trackSetRestored_ = false;        // the last track-set change was an undo or redo
-    std::int64_t originsReplaceSeen_ = -1; // the doc's replace count when duplicateOrigins_ was last valid
-    synth::ui::ExitEnterListPlan::SourceOf duplicateOrigins_; // track key -> the track it was copied from
+    bool trackInsertArmed_ = false; // an add or duplicate is under way: the rebuild's new rows grow in
+    bool trackSetRestored_ = false; // the last track-set change was an undo or redo
+    synth::ui::ExitEnterListMemory trackMotionMemory_; // which track rows are new or copies
     synth::ui::ExitEnterListMotion trackListMotion_{*this};
 
     ReorderDragAnimator trackReorder_;
