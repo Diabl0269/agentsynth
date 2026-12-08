@@ -3,7 +3,8 @@
 # the accent fill). Every ring has the theme's one thickness and gap.
 #
 # What a user does, in the dark theme and in the light one:
-#   1. Selects the Filter card, presses Return, then Tab along it to its header buttons (Dual I/O, Mute, Bypass, Delete).
+#   1. Selects the Filter card, presses Return, then Tab along it to its header buttons (Dual I/O, Show Scope, Mute,
+#      Bypass, Delete: left to right).
 #   2. Sets the Filter to Custom, which shows the Morph Map, and tabs onto it.
 #   3. Presses Cmd+1 and Cmd+2: the bottom panel opens on its tab strip and the focused tab shows the ring.
 motion: true
@@ -35,6 +36,10 @@ steps:
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Dual I/O", hasFocus: true}
   - mark: {check: 1, name: dark-dual-io-ring}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Filter > Show Scope", hasFocus: true}
+  - mark: {check: 1, name: dark-show-scope-ring}
   - key: {keys: tab}
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Mute", hasFocus: true}
@@ -70,6 +75,10 @@ steps:
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Dual I/O", hasFocus: true}
   - mark: {check: 1, name: light-dual-io-ring}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Filter > Show Scope", hasFocus: true}
+  - mark: {check: 1, name: light-show-scope-ring}
   - key: {keys: tab}
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Mute", hasFocus: true}

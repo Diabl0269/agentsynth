@@ -83,7 +83,9 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
         if (cardBody_ != nullptr)
             if (const auto band = synth::cardBodyModeRowBand(*cardBody_); band && band->contains(area.getCentreY()))
                 y = band->getStart();
-        return std::make_tuple(area.getY() < kHeaderHeight ? 1 : 0, y, x, laneRank, afterOwner);
+        // The header is one line too: the scope chip is shorter than the buttons beside it, so its top edge is lower.
+        const bool inHeader = area.getY() < kHeaderHeight;
+        return std::make_tuple(inHeader ? 1 : 0, inHeader ? 0 : y, x, laneRank, afterOwner);
     };
     std::stable_sort(stops.begin(), stops.end(),
                      [&key](juce::Component* a, juce::Component* b) { return key(a) < key(b); });

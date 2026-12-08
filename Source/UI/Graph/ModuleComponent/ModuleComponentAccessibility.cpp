@@ -53,7 +53,7 @@ public:
 // The accessibility tree lists a container's children through its focus traverser, whose stock walk skips a
 // disabled component. A control a rule greys out must stay in the tree (named, reporting disabled), so this
 // walk is the stock one without the enabled filter: visible children, in explicit order, then
-// always-on-top, then top-to-bottom and left-to-right.
+// always-on-top, then top-to-bottom and left-to-right. The card header counts as one line.
 class CardTreeTraverser final : public juce::FocusTraverser {
 public:
     juce::Component* getDefaultComponent(juce::Component* parent) override {
@@ -80,9 +80,13 @@ private:
         for (auto* child : parent->getChildren())
             if (child->isVisible())
                 kids.push_back(child);
-        std::stable_sort(kids.begin(), kids.end(), [](const juce::Component* a, const juce::Component* b) {
-            return std::make_tuple(order(a), a->isAlwaysOnTop() ? 0 : 1, a->getY(), a->getX()) <
-                   std::make_tuple(order(b), b->isAlwaysOnTop() ? 0 : 1, b->getY(), b->getX());
+        const bool onCard = dynamic_cast<const ModuleComponent*>(parent) != nullptr;
+        const auto line = [onCard](const juce::Component* c) {
+            return onCard && c->getBottom() <= ModuleComponent::kHeaderHeight ? 0 : c->getY();
+        };
+        std::stable_sort(kids.begin(), kids.end(), [&line](const juce::Component* a, const juce::Component* b) {
+            return std::make_tuple(order(a), a->isAlwaysOnTop() ? 0 : 1, line(a), a->getX()) <
+                   std::make_tuple(order(b), b->isAlwaysOnTop() ? 0 : 1, line(b), b->getX());
         });
         for (auto* kid : kids) {
             out.push_back(kid);
