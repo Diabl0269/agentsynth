@@ -41,6 +41,7 @@ void expectRowsFillTheSpace(const ExitEnterListMotion& motion) {
         if (!row)
             continue;
         EXPECT_NEAR(row->getY(), edge, 0.01f) << key << " overlaps its neighbour or leaves a hole";
+        EXPECT_FLOAT_EQ(row->getWidth(), 100.0f) << key << " fills the opening across the list";
         edge = row->getBottom();
         total += row->getHeight();
     }

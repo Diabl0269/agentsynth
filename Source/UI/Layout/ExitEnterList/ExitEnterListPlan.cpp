@@ -178,15 +178,15 @@ ExitEnterListPlan::Drawn travelling(const ExitEnterListItem& item, float out, bo
     d.lift = out < 1.0f ? 1.0f - out : 0.0f;
     return d;
 }
-// A slice that grows or shrinks with its space: it is drawn centred in exactly the room open for it, so it never lies
-// over a neighbour. `shown` is the share of it that is there, `moved` how far its leading edge has gone, both 0..1.
+// A slice that grows or shrinks with its space: it is exactly as long as the room open for it and keeps its full width
+// across the list, so it never lies over a neighbour or leaves part of the opening empty. `shown` is the share of its
+// length that is there, `moved` how far its leading edge has gone, both 0..1.
 std::optional<ExitEnterListPlan::Drawn> fillingSpace(const ExitEnterListItem& item, float shown, float moved) {
     if (shown <= 0.0f)
         return std::nullopt;
     ExitEnterListPlan::Drawn d;
-    d.extent = item.extent;
-    d.scale = shown;
-    d.start = item.fromStart + (item.toStart - item.fromStart) * moved - item.extent * (1.0f - shown) * 0.5f;
+    d.extent = item.extent * shown;
+    d.start = item.fromStart + (item.toStart - item.fromStart) * moved;
     return d;
 }
 } // namespace
