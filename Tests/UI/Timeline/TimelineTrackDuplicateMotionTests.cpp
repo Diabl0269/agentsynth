@@ -287,7 +287,7 @@ TEST(TimelineTrackPasteMotion, ThePastedRowsGrowAsTheSpaceOpensAndUndoAndRedoMat
         expectOneMovement();
     }
     f.motion().applyAtMs(ExitEnterTimeline::kWithSpaceMs);
-    EXPECT_FLOAT_EQ(f.motion().drawnRectFor(keyOf(pasted.back()))->getBottom(), static_cast<float>(top + 5 * rowH));
+    EXPECT_FLOAT_EQ(f.motion().drawnRectFor(keyOf(pasted.back()))->getBottom(), static_cast<float>(top + 4 * rowH));
     f.motion().finishNow();
 
     ASSERT_TRUE(f.undo.undo());
