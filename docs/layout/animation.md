@@ -275,7 +275,7 @@ every surface that animates a delete:
   Add Track or Duplicate Track, and the redo that brings it back), and when a track is deleted: its own channel is deleted
   with it, so its column shrinks away in step with the row (exit 180 ms, then the gap), and Cmd+Z makes room, grows it
   back and fades the outline round the column (on top of its picture, all four sides, not the gap after it). Adding or pasting a track is one movement of 200 ms, no outline: the rows and columns after it make
-  room while the new ones grow in exactly the space opened so far (`ExitEnterListPlan::moveWithSpace`; `MainComponent::TrackGrowInScope` arms `armTrackInsertMotion` for the rows), and Cmd+Z and redo of that add run the same way (a track the user then deletes goes back to the shrink-then-close above);
+  room while the new ones grow in exactly the space opened so far (`ExitEnterListPlan::moveWithSpace`; `MainComponent::TrackGrowInScope` arms `armTrackInsertMotion` for the rows), and Cmd+Z and redo of that add run the same way (a track the user then deletes goes back to the shrink-then-close above); a row or column the change pushes out of view (or pulls into it) is drawn from the picture of the other state, so it slides past the edge instead of vanishing;
   a duplicate comes out of its original instead ([duplicate-motion.md](duplicate-motion.md)). The mixer arms nothing: each panel sees a column come or go in
   its own rebuild ([column motion](../mixer/row-motion.md#column-motion)), as do its insert and send rows.
   The panels do not animate their real rows. A picture of the list is cut into one slice per row (`ExitEnterListPlan`, pure)
