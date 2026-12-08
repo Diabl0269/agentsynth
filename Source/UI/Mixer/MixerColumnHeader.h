@@ -262,7 +262,9 @@ public:
         g.setFont(juce::Font(juce::FontOptions(11.0f)));
         if (busBadgeVisible_) {
             g.setColour(text.withAlpha(0.7f));
-            g.drawFittedText("BUS", slots.badge, juce::Justification::centred, 1, 0.7f);
+            g.setFont(juce::Font(juce::FontOptions(9.0f))); // small enough to clear both edges of its column
+            g.drawText("BUS", slots.badge, juce::Justification::centred, false);
+            g.setFont(juce::Font(juce::FontOptions(11.0f)));
         } else if (linkedBadgeVisible_) {
             paintLinkGlyph(g, slots.badge.toFloat(), accent);
         }
