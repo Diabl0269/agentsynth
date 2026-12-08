@@ -87,6 +87,8 @@ public:
     /** Resolves the keys through `manager` (null: the shipped defaults). Must outlive this. */
     void setShortcutManager(const ShortcutManager* manager) noexcept { shortcuts_ = manager; }
     const ShortcutManager* getShortcutManager() const noexcept { return shortcuts_; }
+    /** The key that runs EQ action `actionId` now: the live binding, else with no manager the default. */
+    static juce::KeyPress bindingFor(const ShortcutManager* manager, const char* actionId);
     /** The key that runs EQ action `actionId` as it reads now ("S", "Cmd+D"); empty when unbound. */
     static juce::String keyHint(const ShortcutManager* manager, const char* actionId);
     juce::String getTooltip() override;

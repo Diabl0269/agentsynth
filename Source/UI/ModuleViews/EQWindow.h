@@ -4,6 +4,7 @@
 #include "EQBandStrip.h"
 #include "EQBandTypePill.h"
 #include "EQCurveComponent.h"
+#include "EQHintLine.h"
 #include "EQSoloButton.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/DialogKeyboard.h"
@@ -20,23 +21,17 @@
  *  Follows the SettingsWindow pattern: this is just the content Component; the caller wraps it in
  *  a juce::DialogWindow via PopupMotion::launchDialog().
  *
- *  Layout: the curve, the band strip under it (EQBandStrip), then the toolbar: the spectrum toggle, a reserved
- *  empty slot for the Compare and Suggest buttons, the selected band's type pill, the solo (headphones) button and
- *  the hint.
+ *  Layout: the curve, the hint line (EQHintLine), the band strip (EQBandStrip), then the toolbar: the spectrum toggle,
+ *  a reserved empty slot for the Compare and Suggest buttons, the selected band's type pill and the solo (headphones)
+ *  button.
  *
  *  Keyboard: Tab visits the curve (which edits with the keys listed on EQCurveComponent, S solos and Escape ends a
- *  solo first), the band chips, the spectrum toggle, the type pill and the solo button; Escape closes the window. A
+ *  solo first), the All keys link, the band chips, the spectrum toggle, the type pill and the solo button; Escape
+ *  closes the window. A
  *  solo the window's curve started ends when the window closes. A press on the window's empty area (not on the curve,
  *  a chip, a button or a knob) clears the band selection.
  */
 class EQWindow : public juce::Component {
-    /** A label whose tooltip is built when the pointer rests on it, so it can name keys as they are bound then. */
-    class LiveTipLabel : public juce::Label {
-    public:
-        std::function<juce::String()> liveTooltip;
-        juce::String getTooltip() override { return liveTooltip ? liveTooltip() : juce::Label::getTooltip(); }
-    };
-
 public:
     explicit EQWindow(ParametricEQModule& eq) {
         curve = std::make_unique<EQCurveComponent>(eq);
@@ -63,20 +58,17 @@ public:
         spectrumToggle.onClick = [this] { curve->setShowSpectrum(spectrumToggle.getToggleState()); };
         addAndMakeVisible(spectrumToggle);
 
-        hint.setText("Double-click adds or removes", juce::dontSendNotification);
-        hint.liveTooltip = [this] { return hintTooltip(); };
-        hint.setJustificationType(juce::Justification::centredLeft);
-        hint.setInterceptsMouseClicks(false, true);
-        addAndMakeVisible(hint);
+        hint = std::make_unique<synth::ui::EQHintLine>(*curve);
+        addAndMakeVisible(*hint);
 
-        setSize(820, 470);
+        setSize(820, 494); // the curve keeps its 820x470-window size; the hint line adds the rest
     }
 
     ~EQWindow() override = default;
 
-    /** Keeps the hosting window no smaller than the footer needs: the toggle, type pill and hint side by side. The
+    /** Keeps the hosting window no smaller than the footer needs: the toggle and the type pill. The
      *  limits go on after the window has been sized to this content: set while the window is being built, they clamped
-     *  it to the smallest size and the window opened at 480 x 320 instead of 820 x 470. */
+     *  it to the smallest size and the window opened at 480 x 320 instead of its own size. */
     void parentHierarchyChanged() override {
         if (auto* window = findParentComponentOfClass<juce::ResizableWindow>())
             juce::MessageManager::callAsync([safe = juce::Component::SafePointer<juce::ResizableWindow>(window)] {
@@ -90,22 +82,21 @@ public:
         auto footer = area.removeFromBottom(26);
         spectrumToggle.setBounds(footer.removeFromLeft(130));
         footer.removeFromLeft(kFooterGap);
-        // The reserved slot gives way first when the window is narrow, so the pill and hint never overlap the toggle.
-        const int slotWidth =
-            std::clamp(footer.getWidth() - kTypePillWidth - kSoloButtonWidth - kHintMinWidth - 3 * kFooterGap, 0,
-                       kReservedToolbarSlotWidth);
+        // The reserved slot gives way first when the window is narrow, so the pill never overlaps the toggle.
+        const int slotWidth = std::clamp(footer.getWidth() - kTypePillWidth - kSoloButtonWidth - 2 * kFooterGap, 0,
+                                         kReservedToolbarSlotWidth);
         reservedToolbarSlot = footer.removeFromLeft(slotWidth);
         if (slotWidth > 0)
             footer.removeFromLeft(kFooterGap);
         typePill->setBounds(footer.removeFromLeft(kTypePillWidth).withSizeKeepingCentre(kTypePillWidth, 22));
         footer.removeFromLeft(kFooterGap);
         soloButton->setBounds(footer.removeFromLeft(kSoloButtonWidth).withSizeKeepingCentre(kSoloButtonWidth, 22));
-        footer.removeFromLeft(kFooterGap);
-        hint.setBounds(footer);
         area.removeFromBottom(6);
         const int stripHeight = std::min(strip->heightForWidth(area.getWidth()), area.getHeight() / 3);
         strip->setBounds(area.removeFromBottom(stripHeight));
-        area.removeFromBottom(6);
+        area.removeFromBottom(kHintGap);
+        hint->setBounds(area.removeFromBottom(synth::ui::EQHintLine::kHeight));
+        area.removeFromBottom(kHintGap);
         curve->setBounds(area);
     }
 
@@ -130,7 +121,10 @@ public:
     void setUndoManager(AppUndoManager* manager) { curve->setUndoManager(manager); }
 
     /** Resolves the curve's keys, and every tooltip that names one, through `manager`. Must outlive this window. */
-    void setShortcutManager(const ShortcutManager* manager) { curve->setShortcutManager(manager); }
+    void setShortcutManager(const ShortcutManager* manager) {
+        curve->setShortcutManager(manager);
+        hint->followShortcuts();
+    }
 
     /** Forwards the undo bracketing hooks to the hosted curve. */
     void setGestureCallbacks(std::function<void()> onStart, std::function<void()> onEnd) {
@@ -145,7 +139,7 @@ public:
     static constexpr int kFooterGap = 6;
     static constexpr int kMinWidth = 480;
     static constexpr int kMinHeight = 320;
-    static constexpr int kHintMinWidth = 170;
+    static constexpr int kHintGap = 4;
     juce::Rectangle<int> getReservedToolbarSlot() const { return reservedToolbarSlot; }
 
     // Testing hooks
@@ -153,35 +147,17 @@ public:
     synth::ui::EQBandStrip& getStrip() { return *strip; }
     synth::ui::EQBandTypePill& getTypePill() { return *typePill; }
     synth::ui::EQSoloButton& getSoloButton() { return *soloButton; }
-    juce::Label& getHintForTest() { return hint; }
+    synth::ui::EQHintLine& getHintForTest() { return *hint; }
     juce::ToggleButton& getSpectrumToggle() { return spectrumToggle; }
 
 private:
-    juce::String hintTooltip() const {
-        const auto* manager = curve->getShortcutManager();
-        juce::StringArray keys;
-        const auto add = [&](const char* id, const char* what) {
-            const auto key = EQCurveComponent::keyHint(manager, id);
-            if (key.isNotEmpty())
-                keys.add(key + " " + what);
-        };
-        add("eqSolo", "solos");
-        add("eqTypeMenu", "sets the type");
-        add("eqAddBand", "adds");
-        add("eqDuplicateBand", "duplicates");
-        add("eqRemoveBand", "removes");
-        return "Double-click the curve to add or remove a band; right-click a band to set its type; Option-click solos "
-               "it. Keys on the selected band: " +
-               keys.joinIntoString(", ");
-    }
-
     std::unique_ptr<EQCurveComponent> curve;
     std::unique_ptr<synth::ui::EQBandStrip> strip;
     std::unique_ptr<synth::ui::EQBandTypePill> typePill;
     std::unique_ptr<synth::ui::EQSoloButton> soloButton;
+    std::unique_ptr<synth::ui::EQHintLine> hint; // after curve, which it listens to
     juce::Rectangle<int> reservedToolbarSlot;
     juce::ToggleButton spectrumToggle;
-    LiveTipLabel hint;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQWindow)
 };

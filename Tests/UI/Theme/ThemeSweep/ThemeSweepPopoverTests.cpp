@@ -10,6 +10,7 @@
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
+#include "UI/ModuleViews/EQKeyList.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
@@ -74,6 +75,7 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return card;
                         },
                         {}});
+        list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
         for (const char* name :
@@ -205,5 +207,24 @@ TEST(ThemeSweepPopovers, TheLitGenreChipReadsAndShowsItsAccentBorderInEveryTheme
         EXPECT_LT(distance(borderOf(lit), theme.colors.accent), distance(borderOf(plain), theme.colors.accent))
             << theme.id << ": the border is the accent";
         content->setLookAndFeel(nullptr);
+    }
+}
+
+// The EQ window's key list is opaque and follows the theme, and its words, the window's hint line (muted, on the same
+// window colour) and the "All keys" link all read there.
+TEST(ThemeSweepPopovers, TheEqKeyListAndHintLineReadInEveryTheme) {
+    juce::MessageManager::getInstance();
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        synth::ui::EQKeyList list(nullptr);
+        env.anchor().addAndMakeVisible(list);
+        const auto image = renderToImage(list);
+        writeSweepPng("popover-eq-keys", theme.id, image);
+        const auto background = synth::theme::windowBackgroundFor(theme);
+        EXPECT_EQ(image.getPixelAt(list.getWidth() / 2, list.getHeight() - 5), background) << theme.id;
+        EXPECT_GE(contrastRatio(theme.colors.textMuted, background), kMinTextContrast) << theme.id;
+        EXPECT_GE(contrastRatio(theme.colors.textPrimary, theme.colors.surfaceHi), kMinTextContrast) << theme.id;
+        EXPECT_GE(contrastRatio(theme.colors.accent, background), 3.0) << theme.id << ": the bold link";
+        list.setLookAndFeel(nullptr);
     }
 }

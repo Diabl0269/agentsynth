@@ -74,6 +74,8 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/EQCurvePaint.cpp",
          {Shows::LiveFed, "the curve, fed from ParametricEQModule::getBandSnapshots (resolved band values)"}},
         {"Source/UI/ModuleViews/EQBandTypeMenu.cpp", {Shows::EditorData, "the band type menu"}},
+        {"Source/UI/ModuleViews/EQHintLine.cpp", {Shows::EditorData, "the words for the selection"}},
+        {"Source/UI/ModuleViews/EQKeyList.cpp", {Shows::EditorData, "the key bindings"}},
         {"Source/UI/ModuleViews/EQCurveGlide.cpp", {Shows::LiveFed, "the curve glide, fed from getBandSnapshots"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp",
          {Shows::LiveFed, "the cursor, fed by ShapeMapController from the adapter"}},

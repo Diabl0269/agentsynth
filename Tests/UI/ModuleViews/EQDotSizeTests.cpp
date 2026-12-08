@@ -10,7 +10,7 @@ namespace {
 
 // The card curve's size (ModuleComponentEQCard.cpp) and the EQ window's smallest and opening content sizes.
 constexpr int kCardCurveW = 384, kCardCurveH = 150;
-constexpr int kOpenW = 820, kOpenH = 470;
+constexpr int kOpenW = 820, kOpenH = 494;
 
 // How far from a dot's centre a press still grabs it, in the curve's own pixels.
 float grabRadius(EQCurveComponent& curve) {
