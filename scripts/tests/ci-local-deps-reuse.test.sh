@@ -103,6 +103,16 @@ assert_args "reuse: both Signalsmith sources" \
     "-DFETCHCONTENT_SOURCE_DIR_SIGNALSMITH_STRETCH=$WORK/main/build-ci-local/_deps/signalsmith_stretch-src" \
     "-DFETCHCONTENT_SOURCE_DIR_SIGNALSMITH_LINEAR=$WORK/main/build-ci-local/_deps/signalsmith_linear-src"
 
+# --- a cached source dir that is gone (its checkout was removed) is forgotten -----------------
+reset
+mkdir -p "$WORK/main/alive-src" "$WORK/worktree/build-ci-local"
+printf '%s\n' "FETCHCONTENT_SOURCE_DIR_JUCE:PATH=$WORK/main/alive-src" \
+    "FETCHCONTENT_SOURCE_DIR_SPARKLE:PATH=$WORK/removed-worktree/sparkle-src" \
+    "FETCHCONTENT_SOURCE_DIR_GOOGLETEST:PATH=" >"$WORK/worktree/build-ci-local/CMakeCache.txt"
+deps_reuse_stale_args "$WORK/worktree/build-ci-local/CMakeCache.txt"
+DEPS_REUSE_ARGS=(${DEPS_STALE_ARGS[@]+"${DEPS_STALE_ARGS[@]}"})
+assert_args "stale: only the missing source dir is forgotten" "-UFETCHCONTENT_SOURCE_DIR_SPARKLE"
+
 # --- partial reuse: only some sources have been fetched in the main checkout ------------------
 reset
 make_pins "$WORK/worktree" "set(JUCE_TAG 1.2.3)"

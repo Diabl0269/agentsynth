@@ -488,6 +488,14 @@ fi
 # A plain build re-runs CMake by itself when a CMake input changed, so an explicit configure only
 # matters the first time and when the flags here change.
 cmake_key="$(content_key CMakeLists.txt cmake Tests/CMakeLists.txt 'Tests/*.cmake' scripts/ci-local.sh)"
+# shellcheck source=scripts/lib/deps-reuse.sh
+source "$REPO_ROOT/scripts/lib/deps-reuse.sh"
+deps_reuse_stale_args "$BUILD_DIR/CMakeCache.txt"
+if [ "${#DEPS_STALE_ARGS[@]}" -gt 0 ]; then
+    echo "ci-local: forgetting cached dependency sources that no longer exist: ${DEPS_STALE_ARGS[*]}"
+    cmake_args+=("${DEPS_STALE_ARGS[@]}")
+    rm -f "$BUILD_DIR"/.gate-configured-*
+fi
 if [ "$FIRST_CONFIGURE" = true ] || [ ! -f "$BUILD_DIR/.gate-configured-$cmake_key" ]; then
     rm -f "$BUILD_DIR"/.gate-configured-*
     cmake -S . ${cmake_args[@]+"${cmake_args[@]}"}

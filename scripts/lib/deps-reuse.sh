@@ -1,7 +1,7 @@
 # scripts/lib/deps-reuse.sh — sourced by scripts/ci-local.sh, not executed directly.
 #
 # WHY THIS EXISTS: a freshly created git worktree's first `cmake` configure has nothing in its
-# own build-ci-local/_deps -- FetchContent re-downloads JUCE (~600 MB), GoogleTest and Sparkle
+# own build-ci-local/_deps -- FetchContent re-downloads JUCE (~600 MB), GoogleTest, Sparkle and Signalsmith
 # from scratch, originally observed taking 15-20 minutes before a single line of C++ compiles
 # (network-dependent -- measured at 4m 12.7s on the machine this was fixed on, see
 # docs/development/local-ci.md
@@ -44,6 +44,24 @@ deps_reuse_juce_is_patched() {
         (cd "$juce_src" && git apply --check --reverse --ignore-whitespace "$patch") >/dev/null 2>&1 || return 1
     done
     return 0
+}
+
+# deps_reuse_stale_args <cmake_cache>
+#
+# A borrowed source path stays in CMakeCache.txt after the checkout it points into is removed, and every later
+# configure then fails. Sets DEPS_STALE_ARGS to a -U flag per cached source dir that no longer exists, so CMake
+# forgets it and fetches the source itself.
+deps_reuse_stale_args() {
+    local cache="$1" line name path
+    DEPS_STALE_ARGS=()
+    [ -f "$cache" ] || return 0
+    while IFS= read -r line; do
+        name="${line%%:*}"
+        path="${line#*=}"
+        if [ -n "$path" ] && [ ! -d "$path" ]; then
+            DEPS_STALE_ARGS+=("-U$name")
+        fi
+    done < <(grep '^FETCHCONTENT_SOURCE_DIR_' "$cache" || true)
 }
 
 # deps_reuse_compute <worktree_root> <main_checkout_root> <build_dir_name>

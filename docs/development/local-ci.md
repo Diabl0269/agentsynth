@@ -227,6 +227,8 @@ cmake, no compiler and no real worktree needed:
   `_SIGNALSMITH_LINEAR` pointing at `<main checkout>/build-ci-local/_deps/<lowercase name>-src` for whichever of those the main
   checkout has already fetched. Partial reuse is fine — a source CMake still fetches on either side
   is fetched normally.
+- A cached `FETCHCONTENT_SOURCE_DIR_*` whose folder is gone (it pointed into a removed checkout) is dropped
+  before the next configure, so the build fetches that source itself instead of failing.
 - JUCE is reused only when every `cmake/patches/*.patch` of the worktree is already applied to the main
   checkout's copy (`git apply --check --reverse`): a reused source dir skips FetchContent's patch step, so an
   unpatched copy would build without the patch ([`juce-patches.md`](juce-patches.md)). The other sources are
