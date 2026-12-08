@@ -541,7 +541,10 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   card pixels are overlay pixels less `cardOffset()`; it is a child of `GraphEditor` just above the canvas, wearing the
   canvas's transform, so a card at the canvas's top wall still shows a tab that can be clicked. Opening pans down, eased,
   when the tab would be cut off at the top of the view, and the mini map slides away while it would lie over the tab (the
-  user's choice is kept). Under the card is also a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
+  user's choice is kept). Opening also moves every card that overlaps the edited one, or is within the 12 px clearance,
+  clear of it (`clearCrowding`, the [make-room rules](layout.md#making-room-when-something-grows)). That is no undo step
+  and Done and Cancel keep it, so undoing a change made here never puts a card back under the one being edited
+  (`OnCardEditorNeighbours`). Under the card is also a strip with a **+ Add control** button; on an ADSR, Amp Env or Filter Env card
   that strip also holds a "Controls" switch with **Shared** and **Separate** segments, left of Add control
   (it shows only while the layout still has its stages) and rewrites the stages group at once,
   like any other edit of the session, so Cancel undoes it, and it is one undo step. The card's own Sync switch

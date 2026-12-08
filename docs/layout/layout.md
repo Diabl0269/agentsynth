@@ -292,7 +292,9 @@ glue (`buildLayoutUnits`, `moveUnitBy`, `makeRoomFor`) lives in `MacroGroupContr
 - **Only what the growth covers.** A card resized in place remembers the size it had when the canvas last settled it
   (`MacroGroupController::noteModuleSize`, `LayoutUnit::grewFrom`). A unit already within the 12 px clearance of that old
   rect was crowded before the resize, so it stays: a toggle that changes nothing, or a card that grows away from a
-  neighbour it already touched, moves no one. A project saved with cards overlapping a little therefore keeps them.
+  neighbour it already touched, moves no one. A project saved with cards overlapping a little therefore keeps them, until
+  Edit Layout is opened on one of them, which clears its neighbours
+  ([module-card-layout.md](module-card-layout.md#editing-a-layout)).
 - **Cascade.** A pushed unit pushes what it now overlaps in the same direction, so a row of
   neighbours shifts together. A unit reached twice ends up as far as the further push needs.
   Nothing ever moves back, so the cascade always settles.

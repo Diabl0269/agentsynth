@@ -6,6 +6,7 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -25,6 +26,14 @@ constexpr int kAddGap = 4;
 juce::Rectangle<int> overlayBoundsFor(juce::Rectangle<int> card) {
     return card.withTop(card.getY() - CardLayoutOnCardEditor::kTabRoom)
         .withBottom(card.getBottom() + CardLayoutOnCardEditor::kAddStripHeight);
+}
+
+// Cards crowding the one about to be edited are cleared as the session opens, outside any undo record: left to the
+// reflow of a write, the move would join that write's step and undoing the change would put them back under the card.
+// A zero noted size makes the reflow count all of the card's footprint, not only what it has grown over since.
+void clearCrowding(GraphEditor& editor, ModuleComponent& card) {
+    editor.getMacroController().noteModuleSize(card.getNodeId(), {});
+    editor.handleModuleResized(&card);
 }
 
 } // namespace
@@ -118,6 +127,7 @@ std::unique_ptr<CardLayoutOnCardEditor> CardLayoutOnCardEditor::open(GraphEditor
         std::unique_ptr<CardLayoutOnCardEditor> opened(new CardLayoutOnCardEditor(editor, undo, nodeId, shortcuts));
         opened->attachTo(*comp);
         editor.getCardGlide().setCardExempt(nodeId.uid, true);
+        clearCrowding(editor, *comp);
         // An undo or redo rebuilds the card; the editor re-syncs to it before the restore returns, so no frame shows
         // the restored layout under outlines still at the old one.
         if (undo != nullptr)
