@@ -20,6 +20,7 @@
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PanelEdge.h"
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -146,9 +147,9 @@ struct ModMatrixComponent::ModRow
     void comboBoxChanged(juce::ComboBox* comboBox) override;
     void lookAndFeelChanged() override;
 
-    // Re-applies the themed bypass/delete icons; called from the constructor and again from
+    // The themed colours and bypass/delete icons; called from the constructor and again from
     // lookAndFeelChanged() on every theme switch (mirrors ModuleComponent::applyHeaderButtonIcons).
-    void applyButtonIcons();
+    void applyThemeLook();
 
     ModMatrixComponent& owner;
     juce::AudioProcessorGraph::NodeID attenuverterId;
@@ -366,7 +367,11 @@ void ModMatrixComponent::paint(juce::Graphics& g) {
 
 // Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
 // comment in the header for why this can't just be tacked onto the end of paint() above.
-void ModMatrixComponent::paintOverChildren(juce::Graphics& g) { synth::ui::paintFocusRegionOutline(*this, g); }
+void ModMatrixComponent::paintOverChildren(juce::Graphics& g) {
+    g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
+    g.fillRect(0, 0, 1, getHeight()); // the exposed side, over every header and row
+    synth::ui::paintFocusRegionOutline(*this, g);
+}
 
 void ModMatrixComponent::resized() {
     auto area = getLocalBounds();
@@ -520,15 +525,6 @@ ModMatrixComponent::ModRow::ModRow(ModMatrixComponent& o, juce::AudioProcessorGr
         amountValueLabel.setText(juce::String(amountSlider.getValue(), 2), juce::dontSendNotification);
     };
 
-    // Slider colours from theme tokens when the themed LnF is installed; otherwise leave the
-    // ColourId defaults (the LnF maps them in applyTheme(), so explicit literals are not needed).
-    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&owner.getLookAndFeel())) {
-        const auto& colors = lf->getTheme().colors;
-        amountSlider.setColour(juce::Slider::thumbColourId, colors.knobPointer);
-        amountSlider.setColour(juce::Slider::trackColourId, colors.accent);
-        amountSlider.setColour(juce::Slider::backgroundColourId, colors.surface);
-        amountValueLabel.setColour(juce::Label::textColourId, colors.textPrimary);
-    }
     amountValueLabel.setJustificationType(juce::Justification::centredRight);
     amountValueLabel.setFont(12.0f);
 
@@ -562,17 +558,11 @@ ModMatrixComponent::ModRow::ModRow(ModMatrixComponent& o, juce::AudioProcessorGr
     bypassToggle->setClickingTogglesState(true);
     bypassToggle->setTooltip("Bypass modulation");
     deleteButton->setTooltip("Remove this modulation routing");
-    // Keep only the semantic on-colour from the theme (bypass-active = warning). The off-state
-    // and base colours re-skin via the LnF ColourId mapping. When unthemed, leave defaults.
-    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&owner.getLookAndFeel())) {
-        const auto& colors = lf->getTheme().colors;
-        bypassToggle->setColour(juce::DrawableButton::backgroundOnColourId, colors.warning.withAlpha(0.35f));
-    }
     bypassToggle->setComponentID(synth::ui::modmatrix_ids::kBypass);
     deleteButton->setComponentID(synth::ui::modmatrix_ids::kDelete);
     amountSlider.setTooltip("Modulation amount, from -1 to +1. Up and Down nudge it.");
     applyRowNames(0);
-    applyButtonIcons();
+    applyThemeLook();
 
     // Attach to attenuverter params
     if (auto* node = owner.audioEngine.getGraph().getNodeForId(attenuverterId)) {
@@ -654,14 +644,23 @@ void ModMatrixComponent::ModRow::paint(juce::Graphics& g) {
     g.fillRect(0, getHeight() - 1, getWidth(), 1);
 }
 
-void ModMatrixComponent::ModRow::lookAndFeelChanged() { applyButtonIcons(); }
+void ModMatrixComponent::ModRow::lookAndFeelChanged() { applyThemeLook(); }
 
-void ModMatrixComponent::ModRow::applyButtonIcons() {
+void ModMatrixComponent::ModRow::applyThemeLook() {
     // Headless-safe: when our themed LnF is not installed (unit tests), buttons remain blank
     // (no image set). The DrawableButton still exists and functions correctly without an image.
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&owner.getLookAndFeel());
     if (lf == nullptr)
         return;
+
+    const auto& colors = lf->getTheme().colors;
+    amountSlider.setColour(juce::Slider::thumbColourId, colors.knobPointer);
+    amountSlider.setColour(juce::Slider::trackColourId, colors.accent);
+    amountSlider.setColour(juce::Slider::backgroundColourId, colors.surface);
+    amountValueLabel.setColour(juce::Label::textColourId, colors.textPrimary);
+    // Only the semantic on-colour (bypass active = warning); the rest re-skins through the LnF's ColourIds.
+    if (bypassToggle)
+        bypassToggle->setColour(juce::DrawableButton::backgroundOnColourId, colors.warning.withAlpha(0.35f));
 
     if (bypassToggle) {
         if (auto d = lf->getIcon(synth::theme::Icon::ModuleBypass))

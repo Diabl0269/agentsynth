@@ -1,6 +1,7 @@
 #include "MinimapComponent.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PanelEdge.h"
 
 namespace synth::ui {
 
@@ -108,7 +109,7 @@ void MinimapComponent::paint(juce::Graphics& g) {
     const auto& m = synth::theme::themeOf(*this).metrics;
     const auto bg0 = c.bg0;
     const auto bg1 = c.bg1;
-    const auto border = c.border;
+    const auto border = synth::theme::panelEdgeColour(c);
     const auto accent = c.accent;
     const float cornerRadius = m.cornerRadius;
     const float borderWidth = m.borderWidth;
