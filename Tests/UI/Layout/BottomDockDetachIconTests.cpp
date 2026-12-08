@@ -261,13 +261,15 @@ TEST_F(BottomDockDetachIconTest, TheIconIsAButtonInsideTheTabAndTheStripStaysOne
     }
 }
 
-// The glyph is a path, so it draws in the headless build too: a window outline with an arrow leaving its top-right
-// corner, which is a different picture from the swap arrows.
-TEST(BottomDockDetachGlyph, DrawsAWindowWithAnArrowLeavingItsTopRightCorner) {
+// The glyph is a path, so it draws in the headless build too: a box open at its top right with an arrow leaving
+// through the opening, which is a different picture from the swap arrows.
+TEST(BottomDockDetachGlyph, DrawsABoxWithAnArrowLeavingItsTopRightCorner) {
     const auto render = [](synth::theme::Glyph glyph) {
-        juce::Image image(juce::Image::ARGB, 22, 19, true);
-        juce::Graphics g(image);
-        synth::theme::paintGlyph(g, glyph, image.getBounds().toFloat(), juce::Colours::white);
+        juce::Image image(juce::Image::ARGB, 22, 19, true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            synth::theme::paintGlyph(g, glyph, image.getBounds().toFloat(), juce::Colours::white);
+        }
         return image;
     };
     const auto detach = render(synth::theme::Glyph::Detach);
@@ -281,6 +283,50 @@ TEST(BottomDockDetachGlyph, DrawsAWindowWithAnArrowLeavingItsTopRightCorner) {
         }
     EXPECT_GT(inked, 15);
     EXPECT_GT(differing, 10);
-    EXPECT_GT(detach.getPixelAt(15, 3).getAlpha(), 0) << "the arrow head, top right";
+    EXPECT_GT(detach.getPixelAt(15, 4).getAlpha(), 100) << "the arrow head, top right";
     EXPECT_EQ(detach.getPixelAt(1, 1).getAlpha(), 0) << "the top-left corner is empty";
+}
+
+// The detach glyph keeps the margin of the other 16-grid line icons, so it does not read as a size bigger than its
+// neighbours. Drawn eight times larger than life, so a fraction of a pixel of overhang shows.
+TEST(BottomDockDetachGlyph, StaysInsideTheSameInsetAsThePlusAndExportIcons) {
+    constexpr int kScale = 8;
+    const auto inkBounds = [](synth::theme::Glyph glyph) {
+        juce::Image image(juce::Image::ARGB, 14 * kScale, 14 * kScale, true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            g.addTransform(juce::AffineTransform::scale((float)kScale));
+            synth::theme::paintGlyph(g, glyph, juce::Rectangle<float>(0, 0, 14, 14), juce::Colours::white);
+        }
+        juce::RectangleList<int> ink;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y).getAlpha() > 100)
+                    ink.addWithoutMerging({x, y, 1, 1});
+        return ink.getBounds();
+    };
+    const auto allowed = inkBounds(synth::theme::Glyph::Plus).getUnion(inkBounds(synth::theme::Glyph::Export));
+    const auto detach = inkBounds(synth::theme::Glyph::Detach);
+    ASSERT_FALSE(detach.isEmpty());
+    EXPECT_TRUE(allowed.expanded(1).contains(detach))
+        << "detach " << detach.toString() << " outside " << allowed.toString();
+}
+
+// The row sign for a source outside the macro is 12 px, smaller than the button: every part of the glyph still draws.
+TEST(BottomDockDetachGlyph, StillShowsBoxAndArrowAtTheModulatorRowSize) {
+    juce::Image image(juce::Image::ARGB, 12, 12, true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        synth::theme::paintGlyph(g, synth::theme::Glyph::Detach, juce::Rectangle<float>(0, 0, 12, 12),
+                                 juce::Colours::white);
+    }
+    const auto inked = [&](juce::Rectangle<int> area) {
+        int count = 0;
+        for (int y = area.getY(); y < area.getBottom(); ++y)
+            for (int x = area.getX(); x < area.getRight(); ++x)
+                count += image.getPixelAt(x, y).getAlpha() > 60 ? 1 : 0;
+        return count;
+    };
+    EXPECT_GT(inked({0, 6, 6, 6}), 5) << "the box's bottom-left corner";
+    EXPECT_GT(inked({6, 0, 6, 6}), 5) << "the arrow head";
 }

@@ -253,27 +253,6 @@ void paintSwap(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, juce::PathStrokeType(1.6f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
-// A window with an arrow leaving its top-right corner, on the 24 x 24 grid of the app's "open in window" artwork,
-// drawn at 14 px like the swap glyph.
-void paintDetach(juce::Graphics& g, juce::Rectangle<float> area) {
-    const float side = std::min(14.0f, std::min(area.getWidth(), area.getHeight()));
-    const auto square = juce::Rectangle<float>(side, side).withCentre(area.getCentre());
-    const float scale = side / 24.0f;
-    const auto at = [&](float x, float y) {
-        return juce::Point<float>(square.getX() + x * scale, square.getY() + y * scale);
-    };
-    const float thickness = 2.2f * scale;
-    const juce::PathStrokeType stroke(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-    g.drawRoundedRectangle(juce::Rectangle<float>(at(3, 7), at(16, 21)), 1.5f * scale, thickness);
-    juce::Path arrow;
-    arrow.startNewSubPath(at(9, 15));
-    arrow.lineTo(at(21, 3));
-    arrow.startNewSubPath(at(15, 3));
-    arrow.lineTo(at(21, 3));
-    arrow.lineTo(at(21, 9));
-    g.strokePath(arrow, stroke);
-}
-
 // Two linked pill-shaped rings in a row, turned a quarter of a right angle, on a 24 x 24 grid drawn at 14 px like the
 // other fixed-size glyphs.
 void paintLink(juce::Graphics& g, juce::Rectangle<float> area) {
@@ -313,7 +292,7 @@ void paintSpeaker(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(waves, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), place);
 }
 
-// The AI panel's icons share one frame: a 16 x 16 grid drawn at 14 px (never larger, so a bigger button keeps the same
+// The line icons share one frame: a 16 x 16 grid drawn at 14 px (never larger, so a bigger button keeps the same
 // drawing), a 1.6 line with round ends and joins.
 struct LineFrame {
     juce::Rectangle<float> square;
@@ -362,6 +341,31 @@ void paintExport(juce::Graphics& g, juce::Rectangle<float> area) {
     path.startNewSubPath(f.at(4.8f, 5.2f));
     path.lineTo(f.at(8, 2));
     path.lineTo(f.at(11.2f, 5.2f));
+    g.strokePath(path, f.stroke());
+}
+
+// A box open at its top right with an arrow leaving through the opening: open this in its own window.
+void paintDetach(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    const float pi = juce::MathConstants<float>::pi;
+    juce::Path path;
+    const auto corner = [&](float cx, float cy, float from, float to) {
+        const auto centre = f.at(cx, cy);
+        path.addCentredArc(centre.x, centre.y, 1.5f * f.scale, 1.5f * f.scale, 0.0f, from, to);
+    };
+    path.startNewSubPath(f.at(6.5f, 3));
+    path.lineTo(f.at(4, 3));
+    corner(4, 4.5f, 2.0f * pi, 1.5f * pi);
+    path.lineTo(f.at(2.5f, 11.5f));
+    corner(4, 11.5f, 1.5f * pi, pi);
+    path.lineTo(f.at(11, 13));
+    corner(11, 11.5f, pi, 0.5f * pi);
+    path.lineTo(f.at(12.5f, 9.5f));
+    path.startNewSubPath(f.at(8.5f, 7.5f)); // the arrow
+    path.lineTo(f.at(13.5f, 2.5f));
+    path.startNewSubPath(f.at(9.5f, 2.5f));
+    path.lineTo(f.at(13.5f, 2.5f));
+    path.lineTo(f.at(13.5f, 6.5f));
     g.strokePath(path, f.stroke());
 }
 

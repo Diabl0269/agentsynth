@@ -1,0 +1,43 @@
+# The detach icon on a bottom panel tab: a box with an arrow leaving its top right corner, in every theme, at rest and
+# hovered (checks 1 to 4, one per theme).
+#
+# What a user does: opens a project, presses Cmd+J and moves the pointer onto the icon left of the swap arrows on the
+# Mixer tab.
+record: true
+motion: true
+save_project: FRO2465 detach icon
+steps:
+  - look: {theme: obsidian}
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - expect: {id: "Detach Mixer to its own window", showing: true}
+  - hover: {id: window, x: 800, y: 400, instant: "the pointer leaves the tab"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: obsidian-rest}
+  - glide: {name: obsidian-hover, frames: 12, crop: {x: 930, y: 652, w: 190, h: 40}, do: {hover: {id: "Detach Mixer to its own window"}}}
+  - mark: {check: 1, name: obsidian-detach-icon}
+  - screenshot: {name: obsidian-hover}
+  - look: {theme: neon, instant: "the theme is swapped between cases"}
+  - hover: {id: window, x: 800, y: 400, instant: "the pointer leaves the tab"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: neon-rest}
+  - glide: {name: neon-hover, frames: 12, crop: {x: 930, y: 652, w: 190, h: 40}, do: {hover: {id: "Detach Mixer to its own window"}}}
+  - mark: {check: 2, name: neon-detach-icon}
+  - screenshot: {name: neon-hover}
+  - look: {theme: warm, instant: "the theme is swapped between cases"}
+  - hover: {id: window, x: 800, y: 400, instant: "the pointer leaves the tab"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: warm-rest}
+  - glide: {name: warm-hover, frames: 12, crop: {x: 930, y: 652, w: 190, h: 40}, do: {hover: {id: "Detach Mixer to its own window"}}}
+  - mark: {check: 3, name: warm-detach-icon}
+  - screenshot: {name: warm-hover}
+  - look: {theme: daylight, instant: "the theme is swapped between cases"}
+  - hover: {id: window, x: 800, y: 400, instant: "the pointer leaves the tab"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: daylight-rest}
+  - glide: {name: daylight-hover, frames: 12, crop: {x: 930, y: 652, w: 190, h: 40}, do: {hover: {id: "Detach Mixer to its own window"}}}
+  - mark: {check: 4, name: daylight-detach-icon}
+  - screenshot: {name: daylight-hover}
+  - expect: {id: "Detach Mixer to its own window", contains: {tooltip: "Detach Mixer to its own window"}}
