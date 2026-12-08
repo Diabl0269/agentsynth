@@ -46,8 +46,9 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: 1-chord-set}
-  - drag: {from: "card:Oscillator", fromX: 406, fromY: 58, to: "card:Audio Output", toX: 10, toY: 58}
+  - drag: {from: "card:Oscillator > jack:out:Audio", to: "card:Audio Output", toX: 10, toY: 58}
   - wait: {settleMs: 800}
+  - expect: {id: "card:Audio Output", contains: {audioFrom: "Oscillator"}}
   - mark: {check: 1, name: chord-cable-into-output}
   - screenshot: {name: 2-cabled-into-output}
   - click: {id: Run}

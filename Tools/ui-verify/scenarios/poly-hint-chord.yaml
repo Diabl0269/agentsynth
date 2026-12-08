@@ -51,7 +51,10 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: polyHint, showing: true, within_ms: 2000}
   - screenshot: {name: 3-undone}
-  # FRO1546: the chord label shows it is clickable, and a click opens the chord list.
+  # FRO1546: the chord label shows it is clickable, and a click opens the chord list. The canvas is panned right first: the
+  # arranged card can reach under the library, and a hover there lands on the library, not on the label.
+  - drag: {from: window, fromX: 1300, fromY: 450, to: window, toX: 1550, toY: 450}
+  - wait: {settleMs: 600}
   - getState: {id: stepGrid}
   - hover: {id: stepGrid, x: 59, y: 145}
   - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
