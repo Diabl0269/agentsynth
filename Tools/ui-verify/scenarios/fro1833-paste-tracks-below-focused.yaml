@@ -30,3 +30,6 @@ steps:
   - glide: {name: undo-paste, frames: 14, do: {key: {keys: cmd+z}}}
   - wait: {timeoutMs: 5000, settleMs: 500}
   - mark: {check: 1, name: undo-closes-the-space}
+  - glide: {name: redo-paste, frames: 16, do: {key: {keys: shift+cmd+z}}}
+  - wait: {timeoutMs: 5000, settleMs: 500}
+  - mark: {check: 1, name: redo-opens-again}

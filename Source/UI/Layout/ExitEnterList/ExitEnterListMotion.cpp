@@ -77,6 +77,7 @@ public:
         return {job_.picture, item.srcStart};
     }
 
+    bool hasOtherPicture() const noexcept { return job_.otherPicture.isValid(); }
     ExitEnterTimeline::Frame frame() const noexcept { return frame_; }
     const std::vector<ExitEnterListItem>& items() const noexcept { return job_.items; }
 
@@ -183,6 +184,10 @@ void ExitEnterListMotion::finishNow() {
 void ExitEnterListMotion::applyAtMs(double elapsedMs) {
     if (overlay_ != nullptr)
         overlay_->setFrame(timeline_.at(elapsedMs), reduced_);
+}
+
+bool ExitEnterListMotion::hasOtherPicture() const noexcept {
+    return overlay_ != nullptr && overlay_->hasOtherPicture();
 }
 
 juce::Component* ExitEnterListMotion::overlayComponent() const noexcept { return overlay_.get(); }

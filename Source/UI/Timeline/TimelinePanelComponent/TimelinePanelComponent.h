@@ -547,8 +547,8 @@ public:
      *  remove tracks (a delete, or an undo/redo that drops one) and finishTrackListChange() once the change and every
      *  re-sync it caused have landed: a removed row shrinks away and the rows below close the gap; a row an undo
      *  brings back is made room for, grows back and gets a fading outline. Both are no-ops off screen.
-     *  armTrackInsertMotion() before an add or a duplicate makes the new row grow in the same way (the rows below make
-     *  room first); the arm lasts until the next finishTrackListChange(). */
+     *  armTrackInsertMotion() before an add or a duplicate makes the new row grow as the rows below make room, in one
+     *  movement; the arm lasts until the next finishTrackListChange(). */
     void noteTracksLeaving();
     void armTrackInsertMotion(); // call before the add: it pictures the list as it stands
     void finishTrackListChange();

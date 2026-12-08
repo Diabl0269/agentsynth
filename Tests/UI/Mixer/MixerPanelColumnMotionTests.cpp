@@ -261,6 +261,21 @@ TEST(MixerPanelColumnMotion, AddingATrackGrowsItsColumnAndRowInAndAnUndoStillShr
     EXPECT_TRUE(rows.timeline().together);
 }
 
+// Without a picture of the columns as they stood, a column pushed past the edge would vanish on the first frame.
+TEST(MixerPanelColumnMotion, AddItsUndoAndItsRedoAllPictureBothSidesOfTheChange) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    rig.mc.simulateAddAudioTrackClick();
+    EXPECT_TRUE(rig.motion().hasOtherPicture()) << "add";
+    rig.motion().finishNow();
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    EXPECT_TRUE(rig.motion().hasOtherPicture()) << "undo";
+    rig.motion().finishNow();
+    ASSERT_TRUE(rig.mc.getUndoManager().redo());
+    EXPECT_TRUE(rig.motion().hasOtherPicture()) << "redo";
+    EXPECT_TRUE(rig.motion().timeline().together);
+}
+
 TEST(MixerPanelColumnMotion, AddingAMidiTrackGrowsItsRowIn) {
     ReducedMotionGuard guard(false);
     Rig rig(true);

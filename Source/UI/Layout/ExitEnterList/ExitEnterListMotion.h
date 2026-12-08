@@ -62,6 +62,7 @@ public:
     /** The outline alpha of `key` now (0 when none). */
     float outlineAlphaFor(const juce::String& key) const;
     bool isReducedMotion() const noexcept { return reduced_; }
+    bool hasOtherPicture() const noexcept;
     juce::Component* overlayComponent() const noexcept;
 
 private:

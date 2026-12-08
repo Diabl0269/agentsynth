@@ -120,8 +120,11 @@ void MixerPanelComponent::noteColumnSetComing(const synth::MixerSnapshot& snapsh
     const bool scopeOpen = pendingColumnPicture_.has_value() || columnInsertArmed_;
     if (removed > 0 && !pendingColumnPicture_)
         noteColumnsLeaving();
-    else if (added > 0)
+    else if (added > 0) {
+        if (!pendingColumnPicture_)
+            noteColumnsLeaving(); // an undo or redo: picture the columns before they are pushed along
         columnInsertArmed_ = true;
+    }
     autoColumnFinish_ = !scopeOpen;
 }
 
