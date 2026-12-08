@@ -1,7 +1,7 @@
-// A Stereo strip's pan mode (docs/mixer/mixer.md#stereo-pan-mode). Whole, the default, moves the whole stereo sound:
-// hard left plays both input legs on the left, hard right mirrors it sample for sample, and centre is bit for bit
-// what Balance gives. Balance turns the other leg down only. A Mono strip ignores the mode. The mode is trusted extra
-// state ("panMode"), absent meaning Whole, and a change glides through the strip's smoothers instead of clicking.
+// A Stereo strip's pan mode (docs/mixer/mixer.md#stereo-pan-mode). Balance, the default, turns the other leg down only.
+// Whole moves the whole stereo sound: hard left plays both input legs on the left, hard right mirrors it sample for
+// sample, and centre is bit for bit what Balance gives. A Mono strip ignores the mode. The mode is trusted extra state
+// ("panMode"), absent meaning Balance, and a change glides through the strip's smoothers instead of clicking.
 //
 // Kind: leg-asymmetry. A wide unison sound panned hard left played one leg's voices and hard right the other's, so
 // the two sides sounded different (the left brighter); in Whole mode both sides play the same sum.
@@ -53,29 +53,29 @@ juce::AudioBuffer<float> lastInput(int blocks = 40) { return legs(blocks - 1); }
 
 using namespace stereo_pan_mode_tests;
 
-TEST(StereoPanMode, WholeIsTheDefaultAndAbsentStateReadsAsWhole) {
+TEST(StereoPanMode, BalanceIsTheDefaultAndAbsentStateReadsAsBalance) {
     ChannelStripModule strip;
-    EXPECT_EQ(strip.getStereoPanMode(), synth::StereoPanMode::Whole);
-    strip.setStereoPanMode(synth::StereoPanMode::Balance);
+    EXPECT_EQ(strip.getStereoPanMode(), synth::StereoPanMode::Balance);
+    strip.setStereoPanMode(synth::StereoPanMode::Whole);
     auto* state = new juce::DynamicObject();
     state->setProperty("shape", "stereo");
     strip.setExtraState(juce::var(state)); // saved before the mode existed: no "panMode"
-    EXPECT_EQ(strip.getStereoPanMode(), synth::StereoPanMode::Whole);
+    EXPECT_EQ(strip.getStereoPanMode(), synth::StereoPanMode::Balance);
 }
 
 TEST(StereoPanMode, ModeRoundTripsThroughExtraState) {
     ChannelStripModule a;
-    a.setStereoPanMode(synth::StereoPanMode::Balance);
+    a.setStereoPanMode(synth::StereoPanMode::Whole);
     const auto saved = a.getExtraState();
-    EXPECT_EQ(saved.getProperty("panMode", {}).toString(), "balance");
+    EXPECT_EQ(saved.getProperty("panMode", {}).toString(), "whole");
     ChannelStripModule b;
     b.setExtraState(saved);
-    EXPECT_EQ(b.getStereoPanMode(), synth::StereoPanMode::Balance);
+    EXPECT_EQ(b.getStereoPanMode(), synth::StereoPanMode::Whole);
 }
 
 TEST(StereoPanMode, CentreIsBitIdenticalToBalance) {
     ChannelStripModule whole, balance;
-    balance.setStereoPanMode(synth::StereoPanMode::Balance);
+    whole.setStereoPanMode(synth::StereoPanMode::Whole);
     whole.prepareToPlay(kRate, kBlock);
     balance.prepareToPlay(kRate, kBlock);
     const auto a = settle(whole), b = settle(balance), in = lastInput();
@@ -88,6 +88,7 @@ TEST(StereoPanMode, CentreIsBitIdenticalToBalance) {
 
 TEST(StereoPanMode, HardLeftPlaysBothLegsOnTheLeft) {
     ChannelStripModule strip;
+    strip.setStereoPanMode(synth::StereoPanMode::Whole);
     strip.prepareToPlay(kRate, kBlock);
     setPan(strip, -1.0f);
     const auto out = settle(strip), in = lastInput();
@@ -100,6 +101,8 @@ TEST(StereoPanMode, HardLeftPlaysBothLegsOnTheLeft) {
 // Guard: what a hard left pan plays on the left is exactly what a hard right pan plays on the right.
 TEST(StereoPanMode, HardLeftMirrorsHardRightSampleForSample) {
     ChannelStripModule left, right;
+    left.setStereoPanMode(synth::StereoPanMode::Whole);
+    right.setStereoPanMode(synth::StereoPanMode::Whole);
     left.prepareToPlay(kRate, kBlock);
     right.prepareToPlay(kRate, kBlock);
     setPan(left, -1.0f);
@@ -113,6 +116,7 @@ TEST(StereoPanMode, HardLeftMirrorsHardRightSampleForSample) {
 
 TEST(StereoPanMode, HalfLeftMovesTheRightLegToTheCentre) {
     ChannelStripModule strip;
+    strip.setStereoPanMode(synth::StereoPanMode::Whole);
     strip.prepareToPlay(kRate, kBlock);
     setPan(strip, -0.5f);
     const auto out = settle(strip), in = lastInput();
@@ -139,7 +143,7 @@ TEST(StereoPanMode, AMonoStripIgnoresTheMode) {
     ChannelStripModule whole, balance;
     ASSERT_TRUE(whole.setShape(ChannelStripModule::Shape::Mono));
     ASSERT_TRUE(balance.setShape(ChannelStripModule::Shape::Mono));
-    balance.setStereoPanMode(synth::StereoPanMode::Balance);
+    whole.setStereoPanMode(synth::StereoPanMode::Whole);
     whole.prepareToPlay(kRate, kBlock);
     balance.prepareToPlay(kRate, kBlock);
     setPan(whole, -0.5f);

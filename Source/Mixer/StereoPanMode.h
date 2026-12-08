@@ -4,23 +4,23 @@
 #include <juce_core/juce_core.h>
 
 // StereoPanMode.h (docs/mixer/mixer.md#stereo-pan-mode): what a Stereo-shaped ChannelStripModule's "pan" does, chosen
-// per strip. Whole (the default) moves the whole stereo sound: the image narrows as the knob turns, and at a hard pan
-// both input legs play on that one side, so a wide source sounds the same panned hard left as hard right. Balance
-// turns the other leg down only, so a hard pan plays one leg's content (what every stereo strip did before the mode
-// existed). A Mono-shaped strip ignores the mode; its pan follows the project's pan law (MixerPanLaw.h). Persisted in
-// the strip's trusted extra state as "panMode" ("whole"/"balance"); absent means Whole.
+// per strip. Balance (the default, as in Cubase, Logic and Ableton) turns the other leg down only, so a hard pan plays
+// one leg's content. Whole moves the whole stereo sound: the image narrows as the knob turns, and at a hard pan both
+// input legs play on that one side, so a wide source sounds the same panned hard left as hard right. A Mono-shaped
+// strip ignores the mode; its pan follows the project's pan law (MixerPanLaw.h). Persisted in the strip's trusted
+// extra state as "panMode" ("whole"/"balance"); absent means Balance.
 
 namespace synth {
 
-enum class StereoPanMode { Whole, Balance };
+enum class StereoPanMode { Balance, Whole };
 
 inline juce::String stereoPanModeToString(StereoPanMode mode) {
-    return mode == StereoPanMode::Balance ? "balance" : "whole";
+    return mode == StereoPanMode::Whole ? "whole" : "balance";
 }
 
-/** Anything other than the exact "balance" string (absent or garbled included) reads as Whole. */
+/** Anything other than the exact "whole" string (absent or garbled included) reads as Balance. */
 inline StereoPanMode stereoPanModeFromString(const juce::String& text) {
-    return text == "balance" ? StereoPanMode::Balance : StereoPanMode::Whole;
+    return text == "whole" ? StereoPanMode::Whole : StereoPanMode::Balance;
 }
 
 /** How much of each input leg reaches each output leg: `leftToLeft` is the left input on the left output, and so on.

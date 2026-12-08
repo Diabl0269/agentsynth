@@ -104,13 +104,12 @@ TEST(ChannelStripCable, AGainCableMovesTheFaderAndNeverTheKnob) {
     EXPECT_NEAR(knob, 0.0f, 1e-3f);
 }
 
-TEST(ChannelStripCable, APanCableMovesAStereoStripsSound) {
+TEST(ChannelStripCable, APanCableBalancesAStereoStrip) {
     ChannelStripModule strip;
     strip.prepareToPlay(kRate, kBlock);
     const auto hardRight = runStrip(strip, 0.5f, 0.5f, "pan", 1.0f);
-    // The default stereo pan mode moves the whole sound: both legs play on the right.
     EXPECT_NEAR(hardRight.getSample(0, kBlock - 1), 0.0f, 1e-4f);
-    EXPECT_NEAR(hardRight.getSample(kRight, kBlock - 1), 1.0f, 1e-4f);
+    EXPECT_NEAR(hardRight.getSample(kRight, kBlock - 1), 0.5f, 1e-4f);
 }
 
 TEST(ChannelStripCable, ASendLevelAndPanCableReachTheSendLegs) {

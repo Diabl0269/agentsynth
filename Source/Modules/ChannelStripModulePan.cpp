@@ -4,8 +4,8 @@
 // A Stereo strip's pan mode (docs/mixer/mixer.md#stereo-pan-mode), out of the header so the mode's header reaches only
 // the files that use it.
 
-static_assert(static_cast<int>(synth::StereoPanMode::Whole) == 0,
-              "ChannelStripModule value-initialises its mode, which must land on Whole, the default");
+static_assert(static_cast<int>(synth::StereoPanMode::Balance) == 0,
+              "ChannelStripModule value-initialises its mode, which must land on Balance, the default");
 
 // The fader and pan as one input-leg to output-leg matrix: a Stereo strip in Whole mode moves both legs
 // (synth::wholeSoundPanMatrix); otherwise the pan law scales each leg on its own side and nothing crosses.
@@ -32,7 +32,7 @@ void ChannelStripModule::retargetGainAndPan(bool snap) {
 
 juce::String ChannelStripModule::stereoPanModeText() const { return synth::stereoPanModeToString(getStereoPanMode()); }
 
-// Absent (a strip saved before the mode existed) or garbled reads as Whole, the default.
+// Absent (a strip saved before the mode existed) or garbled reads as Balance, the default.
 void ChannelStripModule::readStereoPanMode(const juce::var& text) {
     setStereoPanMode(synth::stereoPanModeFromString(text.toString()));
 }
