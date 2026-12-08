@@ -111,12 +111,15 @@ void AppUndoManager::setRestoreHooks(std::function<void()> beforeRestore, std::f
     afterRestore_ = std::move(afterRestore);
 }
 
-// True when restoring `state` (a TimelineDoc::toVar snapshot) into `doc` would drop a track it has now.
-bool timelineRestoreDropsTrack(const synth::TimelineDoc& doc, const juce::var& state) {
+// True when restoring `state` (a TimelineDoc::toVar snapshot) into `doc` would drop a track it has now or bring one
+// back.
+bool timelineRestoreChangesTracks(const synth::TimelineDoc& doc, const juce::var& state) {
     const juce::var trackList = state.getProperty("tracks", juce::var());
     const auto* tracks = trackList.getArray();
     if (tracks == nullptr)
         return false;
+    if (tracks->size() != static_cast<int>(doc.getTracks().size()))
+        return true;
     for (const auto& current : doc.getTracks()) {
         const bool kept = std::any_of(tracks->begin(), tracks->end(), [&current](const juce::var& track) {
             return static_cast<juce::int64>(track.getProperty("id", juce::var())) ==
@@ -129,11 +132,11 @@ bool timelineRestoreDropsTrack(const synth::TimelineDoc& doc, const juce::var& s
 }
 
 // Hooks for the track list's delete and undo motion (docs/layout/animation.md "Delete and undo animation"):
-// `tracksLeaving` fires once per undo/redo step, before a restore that drops a track, while its row and column are
-// still on screen; `trackListSettled` fires after every undo/redo step once everything is restored and re-synced.
-// MainComponent installs both and calls them itself around a track delete. getRestoreSerial() counts the steps that
-// took effect, so a view that follows the document on a tick can tell a row an undo brought back from one the user just
-// added.
+// `tracksLeaving` fires once per undo/redo step, before a restore that drops or brings back a track, while the old rows
+// and columns are still on screen; `trackListSettled` fires after every undo/redo step once everything is restored and
+// re-synced. MainComponent installs both and calls them itself around a track delete. getRestoreSerial() counts the
+// steps that took effect, so a view that follows the document on a tick can tell a row an undo brought back from one
+// the user just added.
 void AppUndoManager::setTrackListHooks(std::function<void()> tracksLeaving, std::function<void()> trackListSettled) {
     tracksLeaving_ = std::move(tracksLeaving);
     trackListSettled_ = std::move(trackListSettled);

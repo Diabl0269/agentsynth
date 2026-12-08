@@ -270,6 +270,7 @@ TEST(TimelineTrackPasteMotion, ThePastedRowsGrowAsTheSpaceOpensAndUndoAndRedoMat
         ASSERT_TRUE(f.motion().isRunning());
         ASSERT_TRUE(f.motion().timeline().together);
         EXPECT_FALSE(f.motion().timeline().outline);
+        EXPECT_TRUE(f.motion().hasOtherPicture()) << "rows pushed out of view need the other state's picture";
         for (const double fraction : {0.25, 0.5, 0.75}) {
             f.motion().applyAtMs(ExitEnterTimeline::kWithSpaceMs * fraction);
             float opened = 0.0f;
