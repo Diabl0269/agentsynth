@@ -310,6 +310,7 @@ public:
     };
     std::vector<HeaderCaptionForTest> headerCaptionsForTest() const;
     WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
+    juce::Rectangle<int> getBackButtonBoundsForTest() const { return backButton_.getBounds(); }
 
     // ---- juce::Component ----
     void paint(juce::Graphics& g) override;

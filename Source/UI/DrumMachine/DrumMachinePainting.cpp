@@ -190,7 +190,10 @@ void DrumMachineComponent::paintToolbar(juce::Graphics& g) {
     g.setColour(theme.colors.border);
     g.drawHorizontalLine(kToolbarHeight - 1, 0.0f, static_cast<float>(getWidth()));
     const auto* c = clip();
-    paintClipEditorName(g, theme, nameBounds_.withTrimmedLeft(3), c != nullptr ? c->name : juce::String());
+    const int nameLeft = clipEditorNameLeft(backButton_.getBounds());
+    paintClipEditorName(g, theme,
+                        {nameLeft, nameBounds_.getY(), nameBounds_.getRight() - nameLeft, nameBounds_.getHeight()},
+                        c != nullptr ? c->name : juce::String());
     g.setFont(captionFont(theme));
     g.setColour(theme.colors.textMuted);
     // Right-justified inside the rect minus the gap, so the text ends one caption gap short of its control.
