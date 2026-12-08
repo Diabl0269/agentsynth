@@ -138,6 +138,8 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
     // Rebindable, Mixer category: the focused column's EQ window and colour picker.
     if (matchesAction(key, "mixerOpenEq", juce::KeyPress('e', juce::ModifierKeys::noModifiers, 0)))
         return openFocusedEq();
+    if (matchesAction(key, "mixerToggleEqBypass", juce::KeyPress('b', juce::ModifierKeys::shiftModifier, 0)))
+        return toggleFocusedEqBypass();
     if (matchesAction(key, "mixerOpenColour", juce::KeyPress('c', juce::ModifierKeys::noModifiers, 0)))
         return openFocusedColour();
 

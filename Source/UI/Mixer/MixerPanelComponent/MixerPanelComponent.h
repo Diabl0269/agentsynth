@@ -451,6 +451,7 @@ private:
     ColourRoute colourRouteFor(const std::vector<synth::TrackId>& feedingTracks, const juce::String& uuid) const;
     void openColourPicker(const juce::String& uuid, juce::Rectangle<int> dotScreenBounds);
     juce::String bypassShortcutText() const;
+    juce::String eqBypassShortcutText() const;
     juce::String colourShortcutText() const;
     bool openFocusedColour();
     bool panFocused(float delta);
@@ -587,6 +588,7 @@ private:
     bool foldFocusedRow(bool open);
     bool removeFocusedRow();
     bool toggleFocusedRowBypass();
+    bool toggleFocusedEqBypass();
     bool moveFocusedRow(int delta);
     bool openFocusedRow();
     bool openFocusedEq();

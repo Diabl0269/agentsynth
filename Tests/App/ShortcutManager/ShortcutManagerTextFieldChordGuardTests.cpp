@@ -90,6 +90,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"mixerOpenEq", {nullptr, kSurfaceLocal}},
         {"mixerToggleChannelHidden", {nullptr, kSurfaceLocal}},
         {"mixerToggleRowBypass", {nullptr, kSurfaceLocal}},
+        {"mixerToggleEqBypass", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantise", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantiseLength", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantisePitches", {nullptr, kSurfaceLocal}},

@@ -568,6 +568,7 @@ thickness the same way a track-header row does. Clicks focus a column too: [stri
 | Enter | Select the focused column's macro (or bare node, if unboxed) on the canvas — mirrors clicking the column |
 | Down | Move into the focused column's insert, send and EQ rows (`mixerEnterRows`) — see [Mixer row navigation](#mixer-row-navigation). With no column focused, or nothing to enter, the key is left unhandled. Tab stays the app-wide region cycle |
 | E | Open the focused strip's EQ window (`mixerOpenEq`) — only while the EQ section is shown and the strip has a Parametric EQ insert |
+| Shift+B | Bypass the focused strip's EQ (`mixerToggleEqBypass`), the button beside its curve. One undo step. Same conditions as E; works in row mode too ([EQ bypass](../mixer/eq-thumbnail.md#bypassing-the-eq-from-the-strip)) |
 | C, Option+Shift+Left / Option+Shift+Right, H | The focused strip's colour picker (`mixerOpenColour`), its pan a tenth left or right per press, one undo step each (`mixerPanLeft`, `mixerPanRight`), and hiding the column, the focus moving to its neighbour (`mixerToggleChannelHidden`; in the side pane's list H shows or hides the cursor row); [strip focus](../mixer/strip-focus.md#colour) |
 | M | Mute Focused Track (`timelineMuteFocusedTrack`) — same action id and `performTrackEdit`-equivalent undo bracket the Timeline row's M key uses; Master has its own mute, Direct has none |
 | S | Solo Focused Track (`timelineSoloFocusedTrack`) — strips only, always through `AudioEngine::setChannelStripSoloed`, never a direct `setSoloed()` (`Source/CLAUDE.md`'s mixer-solo invariant); no-op on Direct/Master |
@@ -600,7 +601,7 @@ announces it ("Send to Reverb Bus, -6.0 dB", "Insert 2, Compressor").
 | Left / Right | Lower / raise the focused send's level by 1.0 dB (Shift: 0.1 dB); one undo step per press, through the parameter's change gesture. No-op on an insert row (the arrows never walk columns while rows hold the keys) |
 | Return | On an insert, select its module on the canvas; on the EQ row, select the EQ, exactly what the curve's click does |
 | Delete / Backspace | Remove the focused send or insert through the same path its menu uses; one undo step. A branching insert chain is read-only and keeps its rows. Focus moves to a surviving row, or back to the column when none is left |
-| B | Bypass the focused row (`mixerToggleRowBypass`): an insert's module, or the send's own bypass. One undo step; B again toggles it back. Claimed only in row mode |
+| B | Bypass the focused row (`mixerToggleRowBypass`): an insert's module, or the send's own bypass. One undo step; B again toggles it back. On the EQ row it bypasses the EQ. Claimed only in row mode |
 | Alt+Up / Alt+Down | Move the focused insert or send up or down one place (`mixerMoveRowUp` / `mixerMoveRowDown`, rebindable); one undo step, focus follows the row, and the moved inserts' cards trade places on the canvas ([row motion](../mixer/row-motion.md#the-canvas-follows-a-reorder)). Swallowed where the drag would refuse (split and dry rows, across paths, front of a bus chain) and on the EQ row. On a track strip, Option+Left / Option+Right moves the selected strips one place, Cmd+Space toggles the strip's track and Cmd+Backspace deletes the selected tracks ([strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) |
 | Esc | Back to column mode |
 
@@ -790,7 +791,7 @@ name the current binding ("Hide Sends  (Ctrl+S)") and follow a rebind. The other
 | Down | Down | Enter Mixer Insert, Send and EQ Rows (`mixerEnterRows`; an install that kept the old Tab moves to Down once) |
 | Shift+Up / Shift+Down | same | Raise / Lower Mixer Fader (`mixerNudgeFaderUp`, `mixerNudgeFaderDown`); Alt added: 0.1 dB |
 | E / C / H, Option+Shift+Left / Option+Shift+Right | same | Open Mixer EQ (`mixerOpenEq`) / Change Mixer Channel Colour (`mixerOpenColour`) / Hide or Show Mixer Channel (`mixerToggleChannelHidden`), Pan Mixer Channel Left / Right (`mixerPanLeft`, `mixerPanRight`) |
-| B, Alt+Up / Alt+Down | same | Bypass Mixer Send or Insert (`mixerToggleRowBypass`), Move Mixer Row Up / Down (`mixerMoveRowUp`, `mixerMoveRowDown`) |
+| B, Shift+B, Alt+Up / Alt+Down | same | Bypass Mixer Send or Insert (`mixerToggleRowBypass`), Bypass Mixer EQ (`mixerToggleEqBypass`), Move Mixer Row Up / Down (`mixerMoveRowUp`, `mixerMoveRowDown`) |
 | Cmd+Up | Ctrl+Up | Focus the Mixer Top Bar (`mixerFocusTopBar`): a key ring over the toolbar buttons, the side pane's filter and chips and the master pan law ([top bar keys](../mixer/top-bar-keys.md)) |
 
 **Real Control on macOS, Ctrl+Alt elsewhere.** Cmd+S is Save and Cmd+I / Cmd+E are taken, so macOS uses

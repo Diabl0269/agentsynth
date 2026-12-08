@@ -62,6 +62,8 @@ void MixerEqThumbnail::setEqModule(ParametricEQModule* eq, juce::AudioProcessorG
 
     lastBands_->bands = eq_->getBandSnapshots();
     lastOutputGainDb_ = eq_->getOutputGainDb();
+    cachedBypassed_ = eq_->isBypassed();
+    dim_.snapTo(cachedBypassed_); // a newly bound EQ is drawn as it is
     setVisible(true);
     recompute(); // synchronous, so the first paint after binding already has data
     refreshSolo();
@@ -134,9 +136,19 @@ void MixerEqThumbnail::recompute() {
     // The curve is summed from the DRAWN bands, which trail the real ones while an undo or redo glides.
     const auto drawn = glide_->drawn(lastBands_->bands, lastOutputGainDb_);
     cachedMagnitudesDb_ = EqResponseCurve::compute(drawn.curve, drawn.outputGainDb);
-    cachedBypassed_ = eq_->isBypassed();
+    if (const bool bypassed = eq_->isBypassed(); bypassed != cachedBypassed_) {
+        cachedBypassed_ = bypassed;
+        dim_.setShown(bypassed);
+        if (onBypassedChanged)
+            onBypassedChanged();
+    }
     refreshBandCount();
     ++recomputeCount_;
+}
+
+void MixerEqThumbnail::glideDimFrom(float from) {
+    dim_.snapTo(from > 0.5f);
+    dim_.setShown(cachedBypassed_);
 }
 
 // The count is of the real bands (not the glide's drawn ones). Tooltip and accessibility description say the same.
@@ -172,7 +184,7 @@ void MixerEqThumbnail::paint(juce::Graphics& g) {
 
     // Bypassed reads dimmed -- MixerInsertList::paint's own bypassed convention (textDisabled,
     // here also at reduced alpha since this is a filled shape rather than text).
-    const auto fillColour = cachedBypassed_ ? disabled.withAlpha(0.4f) : accent.withAlpha(0.4f);
+    const auto fillColour = accent.interpolatedWith(disabled, dim_.value()).withAlpha(0.4f);
 
     const int numPoints = (int)cachedMagnitudesDb_.size();
     const float zeroY =
@@ -210,7 +222,7 @@ void MixerEqThumbnail::paintBadge(juce::Graphics& g) const {
     const auto badge = juce::Rectangle<float>((float)(getWidth() - textW - 10), 2.0f, (float)textW + 8.0f, 12.0f);
     g.setColour(colors.surface.withAlpha(0.85f));
     g.fillRoundedRectangle(badge, badge.getHeight() * 0.5f);
-    g.setColour(cachedBypassed_ ? colors.textDisabled : colors.textPrimary);
+    g.setColour(colors.textPrimary.interpolatedWith(colors.textDisabled, dim_.value()));
     g.setFont(font);
     g.drawText(text, badge.toNearestInt(), juce::Justification::centred, false);
 }

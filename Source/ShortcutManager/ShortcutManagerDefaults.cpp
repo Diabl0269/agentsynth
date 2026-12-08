@@ -618,6 +618,8 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     bindings["mixerToggleChannelHidden"] = juce::KeyPress('h', juce::ModifierKeys::noModifiers, 0);
     // Bare B bypasses the focused send or insert row; it is only read while a row holds the panel's row focus.
     bindings["mixerToggleRowBypass"] = juce::KeyPress('b', juce::ModifierKeys::noModifiers, 0);
+    // Shift+B -- the focused strip's EQ bypass, from the column itself (B belongs to the focused row).
+    bindings["mixerToggleEqBypass"] = juce::KeyPress('b', juce::ModifierKeys::shiftModifier, 0);
     // Alt+Up / Alt+Down move the focused row one place within its list (the zones pane's own Alt+Up/Down is a
     // different focus region, so the two never meet).
     bindings["mixerMoveRowUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0);
