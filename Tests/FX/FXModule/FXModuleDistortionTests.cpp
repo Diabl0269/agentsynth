@@ -294,56 +294,67 @@ TEST(DistortionOnset, ANoteAfterSilenceStartsNoHotterThanItSettles) {
             for (int type = 0; type < 3; ++type)
                 for (int oversampling = 0; oversampling < 3; ++oversampling)
                     // Where inside a block the note starts: its first sample, mid-block, its last few samples.
-                    for (int offset : {0, blockSize / 2 + 9, blockSize - 3}) {
-                        DistortionModule m;
-                        *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&m, "drive")) = 16.0f;
-                        *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&m, "mix")) = 1.0f;
-                        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&m, "type")) = type;
-                        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&m, "oversampling")) =
-                            oversampling;
-                        m.prepareToPlay(rate, blockSize);
+                    for (int offset : {0, blockSize / 2 + 9, blockSize - 3})
+                        for (double attack : {0.0, 0.03}) { // a hard start and a synth envelope's rise
+                            DistortionModule m;
+                            *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&m, "drive")) = 16.0f;
+                            *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&m, "mix")) = 1.0f;
+                            *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&m, "type")) = type;
+                            *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&m, "oversampling")) =
+                                oversampling;
+                            m.prepareToPlay(rate, blockSize);
 
-                        const int note = (int)(rate * 0.4);
-                        const int pause = (int)(rate * 1.0) / blockSize * blockSize;
-                        const int first = pause + offset;
-                        const int second = (first + note + pause) / blockSize * blockSize + offset;
-                        const int total = second + note + blockSize;
-                        std::vector<float> out((size_t)total);
+                            const int note = (int)(rate * 0.4);
+                            const int pause = (int)(rate * 1.0) / blockSize * blockSize;
+                            const int first = pause + offset;
+                            const int second = (first + note + pause) / blockSize * blockSize + offset;
+                            const int total = second + note + blockSize;
+                            std::vector<float> in((size_t)total), out((size_t)total);
 
-                        juce::AudioBuffer<float> buffer(6, blockSize);
-                        juce::MidiBuffer midi;
-                        for (int start = 0; start < total; start += blockSize) {
-                            buffer.clear();
-                            for (int i = 0; i < blockSize; ++i)
-                                for (int onset : {first, second}) {
-                                    const int n = start + i - onset;
-                                    if (n >= 0 && n < note) {
-                                        const float x = 0.5f * (float)std::sin(juce::MathConstants<double>::twoPi *
-                                                                               55.0 * n / rate);
-                                        buffer.setSample(0, i, x);
-                                        buffer.setSample(1, i, x);
+                            juce::AudioBuffer<float> buffer(6, blockSize);
+                            juce::MidiBuffer midi;
+                            for (int start = 0; start < total; start += blockSize) {
+                                buffer.clear();
+                                for (int i = 0; i < blockSize; ++i)
+                                    for (int onset : {first, second}) {
+                                        const int n = start + i - onset;
+                                        if (n >= 0 && n < note) {
+                                            const float rise = (float)juce::jmin(1.0, (n + 1) / (attack * rate + 1.0));
+                                            const float x =
+                                                0.5f * rise *
+                                                (float)std::sin(juce::MathConstants<double>::twoPi * 55.0 * n / rate);
+                                            if (start + i < total)
+                                                in[(size_t)(start + i)] = x;
+                                            buffer.setSample(0, i, x);
+                                            buffer.setSample(1, i, x);
+                                        }
                                     }
-                                }
-                            m.processBlock(buffer, midi);
-                            for (int i = 0; i < blockSize && start + i < total; ++i)
-                                out[(size_t)(start + i)] = buffer.getSample(0, i);
-                        }
-
-                        const auto db = [&](int onset, double from, double to) {
-                            const int a = onset + (int)(rate * from), b = onset + (int)(rate * to);
-                            double sum = 0.0;
-                            for (int i = a; i < b; ++i)
-                                sum += (double)out[(size_t)i] * out[(size_t)i];
-                            return juce::Decibels::gainToDecibels(std::sqrt(sum / (b - a)), -200.0);
-                        };
-                        for (int onset : {first, second})
-                            for (double from : {0.0, 0.02}) {
-                                const double jump = db(onset, from, from + 0.04) - db(onset, 0.2, 0.36);
-                                // No pop above, and no audibly soft start below (Foldback in tiny blocks sits near -2).
-                                ASSERT_TRUE(jump < 1.5 && jump > -2.5)
-                                    << jump << " dB: rate " << rate << " block " << blockSize << " type " << type
-                                    << " os " << oversampling << " offset " << offset
-                                    << (onset == first ? " first note" : " after silence") << " from " << from << " s";
+                                m.processBlock(buffer, midi);
+                                for (int i = 0; i < blockSize && start + i < total; ++i)
+                                    out[(size_t)(start + i)] = buffer.getSample(0, i);
                             }
-                    }
+
+                            const auto db = [&](const std::vector<float>& v, int onset, double from, double to) {
+                                const int a = onset + (int)(rate * from), b = onset + (int)(rate * to);
+                                double sum = 0.0;
+                                for (int i = a; i < b; ++i)
+                                    sum += (double)v[(size_t)i] * v[(size_t)i];
+                                return juce::Decibels::gainToDecibels(std::sqrt(sum / (b - a)), -200.0);
+                            };
+                            for (int onset : {first, second})
+                                for (double from : {0.0, 0.02}) {
+                                    // The note's own rise is the reference: output against input, each against its
+                                    // sustain.
+                                    const double jump =
+                                        (db(out, onset, from, from + 0.04) - db(out, onset, 0.2, 0.36)) -
+                                        (db(in, onset, from, from + 0.04) - db(in, onset, 0.2, 0.36));
+                                    // No pop above, and no audibly soft start below (Foldback in tiny blocks sits near
+                                    // -2).
+                                    ASSERT_TRUE(jump < 1.5 && jump > -2.5)
+                                        << jump << " dB: rate " << rate << " block " << blockSize << " type " << type
+                                        << " os " << oversampling << " offset " << offset << " attack " << attack
+                                        << (onset == first ? " first note" : " after silence") << " from " << from
+                                        << " s";
+                                }
+                        }
 }
