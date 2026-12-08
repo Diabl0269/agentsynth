@@ -124,6 +124,10 @@ DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumK
         // between them stays the section's fixed one.
         into.setProperty("controlsToCaptionGap", controls_.getY() - caption_.getBottom());
     };
+    grid_.instrumentName = [this](int index) {
+        const auto [name, detail] = describeSound(index);
+        return detail == "instrument" ? name : juce::String();
+    };
     grid_.onToggleShown = [this](int index) { setPadShown(index, !kit_.padKept(index)); };
     controls_.onShownChanged = [this](int index, bool shown) { setPadShown(index, shown); };
     controls_.onEscape = [this] { grid_.grabKeyboardFocus(); };

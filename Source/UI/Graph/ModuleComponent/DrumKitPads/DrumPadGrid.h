@@ -82,9 +82,12 @@ public:
     /** The pad a sound being dragged would land on now, or -1. */
     int dropTarget() const noexcept { return dropTarget_; }
 
-    /** The kind marks at a tile's top right: a wave for a file pad, a box for an instrument pad. Each has its own
-     *  opacity per pad, so a later mark (an instrument icon) plugs in as one more entry. */
-    enum class Mark { Wave = 0, Box = 1 };
+    /** The title of the module instrument pad `index` plays, empty when it is gone. */
+    std::function<juce::String(int index)> instrumentName;
+
+    /** The kind marks at a tile's top right: a wave for a file pad, piano keys for an instrument pad. Each has its own
+     *  opacity per pad. */
+    enum class Mark { Wave = 0, Keys = 1 };
     static constexpr int kMarkCount = 2;
     /** How opaque pad `index`'s `mark` is drawn now: 0 to 1, a fade follows a change of the pad's kind. */
     float markAlpha(int index, Mark mark) const noexcept;
@@ -134,6 +137,7 @@ private:
     friend class Cell;
 
     void paintPad(juce::Graphics& g, int index, juce::Rectangle<int> area) const;
+    juce::String linkedModule(int index) const;
     void moveRingTo(int index, bool animate);
     void setDropTarget(int index);
     bool isSoundDragLive() const;

@@ -27,10 +27,14 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: test loop}
   - wait: {}
-  - wait: {settleMs: 2500}
+  # The search runs in the background: wait for its row, or the drag starts on an empty list.
+  - expect: {id: soundBrowser, contains: {firstStopText: loop}, within_ms: 10000}
   - key: {keys: down}
   - wait: {}
-  - screenshot: {id: "card:Drum Kit", name: before-drop-no-mark}
+  - wait: {settleMs: 2500}
+  # A paint of the list first: without one a drag now and then starts before its row is laid out.
+  - screenshot: {id: soundBrowser, name: browser-before-drag}
+  - screenshot: {name: window-before-drag}
   - drag: {from: soundBrowser, fromX: 80, fromY: 72, to: "card:Drum Kit > drumPads", toX: 95, toY: 22}
   - wait: {}
   - getState: {id: "card:Drum Kit > drumPads"}

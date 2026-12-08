@@ -49,7 +49,7 @@ int markOf(PadKind kind) {
     case PadKind::File:
         return (int)DrumPadGrid::Mark::Wave;
     case PadKind::Instrument:
-        return (int)DrumPadGrid::Mark::Box;
+        return (int)DrumPadGrid::Mark::Keys;
     case PadKind::Kit:
     case PadKind::BuiltIn:
         break;
@@ -67,6 +67,19 @@ void paintWaveMark(juce::Graphics& g, juce::Rectangle<float> r) {
                     r.getCentreY() - std::sin(t * juce::MathConstants<float>::twoPi) * r.getHeight() * 0.5f);
     }
     g.strokePath(wave, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+// The instrument mark: piano keys, three white keys in an outline with the two black keys filled from its top.
+void paintKeysMark(juce::Graphics& g, juce::Rectangle<float> r) {
+    constexpr float kStroke = 1.4f;
+    const auto frame = r.reduced(kStroke * 0.5f);
+    g.drawRoundedRectangle(frame, 1.0f, kStroke);
+    const float blackWidth = frame.getWidth() * 0.22f;
+    const float blackBottom = frame.getY() + frame.getHeight() * 0.58f;
+    for (const float x : {frame.getX() + frame.getWidth() / 3.0f, frame.getRight() - frame.getWidth() / 3.0f}) {
+        g.fillRect(juce::Rectangle<float>(x - blackWidth * 0.5f, frame.getY(), blackWidth, blackBottom - frame.getY()));
+        g.fillRect(juce::Rectangle<float>(x - 0.5f, blackBottom, 1.0f, frame.getBottom() - blackBottom));
+    }
 }
 
 } // namespace
@@ -184,13 +197,29 @@ int DrumPadGrid::padAt(juce::Point<int> p) const {
     return -1;
 }
 
+// The module an instrument pad reaches, or empty: not an instrument pad, or its module is gone.
+juce::String DrumPadGrid::linkedModule(int index) const {
+    return kit_.pad(index).kind == PadKind::Instrument && instrumentName ? instrumentName(index) : juce::String();
+}
+
 juce::String DrumPadGrid::padTitle(int index) const {
-    return kit_.pad(index).name + " pad, " + kindWords(kit_, index) + ", " + juce::String(slotOf(index) + 1) + " of " +
+    auto words = kindWords(kit_, index);
+    if (kit_.pad(index).kind == PadKind::Instrument) {
+        const auto module = linkedModule(index);
+        words << (module.isNotEmpty() ? ", plays " + module + " on your canvas" : juce::String(", removed, silent"));
+    }
+    return kit_.pad(index).name + " pad, " + words + ", " + juce::String(slotOf(index) + 1) + " of " +
            juce::String(visibleCount());
 }
 
 juce::String DrumPadGrid::padTooltip(int index) const {
-    return kit_.pad(index).name + ": click to play, Shift+click to pick without sound, right-click for its sound";
+    const juce::String gestures = "click to play, Shift+click to pick without sound, right-click for its sound";
+    if (kit_.pad(index).kind != PadKind::Instrument)
+        return kit_.pad(index).name + ": " + gestures;
+    const auto module = linkedModule(index);
+    if (module.isEmpty())
+        return kit_.pad(index).name + " was removed, so this pad is silent: right-click for another sound";
+    return "Plays " + module + " on your canvas, no cable needed: " + gestures;
 }
 
 juce::String DrumPadGrid::getTooltip() {
@@ -517,11 +546,13 @@ juce::Rectangle<float> DrumPadGrid::colourDotBounds(juce::Rectangle<int> tile) {
     return {top.getX(), top.getCentreY() - kDot * 0.5f, kDot, kDot};
 }
 
-// The kind mark at the top band's right: a wave for a file pad, a box for an instrument pad.
+// The kind mark at the top band's right: a wave for a file pad, piano keys for an instrument pad, each
+// 12 px wide. On a short tile the keys stand lower than 12 px, to stay clear of a parked cable's dot.
 juce::Rectangle<float> DrumPadGrid::kindMarkBounds(juce::Rectangle<int> tile, bool instrument) {
     const auto top = topBand(tile);
-    return instrument ? top.withLeft(top.getRight() - 9.0f).withSizeKeepingCentre(9.0f, 9.0f)
-                      : top.withLeft(top.getRight() - 12.0f).reduced(0.0f, 1.0f);
+    const auto right = top.withLeft(top.getRight() - 12.0f);
+    const float keys = tile.getHeight() < kTallPad ? 9.0f : 12.0f;
+    return instrument ? right.withSizeKeepingCentre(12.0f, keys) : right.reduced(0.0f, 1.0f);
 }
 
 // A parked cable's dot stands on the tile's right edge, level with its middle.
@@ -558,9 +589,9 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
         g.setColour(c.accent.withMultipliedAlpha(a));
         paintWaveMark(g, kindMarkBounds(area, false));
     }
-    if (const float a = markAlpha(index, Mark::Box); a > 0.0f) {
+    if (const float a = markAlpha(index, Mark::Keys); a > 0.0f) {
         g.setColour(c.accent.withMultipliedAlpha(a));
-        g.drawRect(kindMarkBounds(area, true), 1.4f);
+        paintKeysMark(g, kindMarkBounds(area, true));
     }
 
     g.setColour(c.textPrimary);
@@ -612,11 +643,13 @@ void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
     const auto& pad = kit_.pad(picked_);
     into.setProperty("pickedName", pad.name);
     into.setProperty("pickedKind", kindWords(kit_, picked_));
+    into.setProperty("pickedTitle", padTitle(picked_));
+    into.setProperty("pickedTooltip", padTooltip(picked_));
     into.setProperty("pickedSound", pad.sound);
     into.setProperty("soundOutline", isShowingSoundOutline());
     into.setProperty("dropTargetPad", dropTarget_ + 1);
     into.setProperty("markFading", isMarkFading());
-    const float marked = std::max(markAlpha(picked_, Mark::Wave), markAlpha(picked_, Mark::Box));
+    const float marked = std::max(markAlpha(picked_, Mark::Wave), markAlpha(picked_, Mark::Keys));
     into.setProperty("pickedMarkPercent", juce::roundToInt(marked * 100.0f));
     into.setProperty("pickedWavePercent", juce::roundToInt(markAlpha(picked_, Mark::Wave) * 100.0f));
     if (addAreaTestState)
