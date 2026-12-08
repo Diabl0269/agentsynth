@@ -19,7 +19,7 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 600}
-  - click: {id: window, x: 493, y: 391}                        # the LFO Shape combo
+  - click: {id: "card:LFO > Shape"}                           # the LFO Shape combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}

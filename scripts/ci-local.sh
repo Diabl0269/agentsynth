@@ -488,6 +488,14 @@ fi
 # A plain build re-runs CMake by itself when a CMake input changed, so an explicit configure only
 # matters the first time and when the flags here change.
 cmake_key="$(content_key CMakeLists.txt cmake Tests/CMakeLists.txt 'Tests/*.cmake' scripts/ci-local.sh)"
+# shellcheck source=scripts/lib/deps-reuse.sh
+source "$REPO_ROOT/scripts/lib/deps-reuse.sh"
+deps_reuse_stale_args "$BUILD_DIR/CMakeCache.txt"
+if [ "${#DEPS_STALE_ARGS[@]}" -gt 0 ]; then
+    echo "ci-local: forgetting cached dependency sources that no longer exist: ${DEPS_STALE_ARGS[*]}"
+    cmake_args+=(${DEPS_STALE_ARGS[@]+"${DEPS_STALE_ARGS[@]}"})
+    rm -f "$BUILD_DIR"/.gate-configured-*
+fi
 if [ "$FIRST_CONFIGURE" = true ] || [ ! -f "$BUILD_DIR/.gate-configured-$cmake_key" ]; then
     rm -f "$BUILD_DIR"/.gate-configured-*
     cmake -S . ${cmake_args[@]+"${cmake_args[@]}"}
@@ -525,6 +533,10 @@ else
         dep="$(basename "$dep_src" -src | tr '[:lower:]' '[:upper:]')"
         ci_flags_args+=("-DFETCHCONTENT_SOURCE_DIR_$dep=$REPO_ROOT/$dep_src")
     done
+    # Sources borrowed from the main checkout are not under this build's _deps, only in its cache.
+    while IFS= read -r cached; do
+        ci_flags_args+=("-D${cached%%:*}=${cached#*=}")
+    done < <(grep '^FETCHCONTENT_SOURCE_DIR_.*=.' "$BUILD_DIR/CMakeCache.txt" 2>/dev/null || true)
     # Pch.cmake refuses a precompiled header next to a ccache base_dir, which CI never sets but a
     # developer's ~/.ccache may; clear it for this one configure only.
     CCACHE_BASEDIR="" cmake -S . ${ci_flags_args[@]+"${ci_flags_args[@]}"} || fail "configure with CI's flags failed (see above): CI's configure step would fail the same way."
