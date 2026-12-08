@@ -56,11 +56,11 @@ Read from the code, not re-tested in the running app. Paths are under `Source/`.
 | --- | --- | --- |
 | Swing and Humanise fields (drum header) | All four arrows change the value; Option+Left/Right step to the neighbour (`UI/Graph/CardWidgets/CardStepper.cpp`, `UI/Layout/EditorTabWalk.cpp`) | Follows |
 | Drum machine / Piano roll switch (both headers) | Left/Right walk the header, Return switches, Space stays play/stop (`UI/Graph/CardWidgets/CardSegmentedSwitch.cpp`) | Follows |
-| Drum grid | Arrows move the cell; Shift+Left/Right carry the hit; Option+Left/Right set the row's length (`UI/DrumMachine/DrumMachineKeys.cpp`, `UI/DrumMachine/DrumMachineRowLength.cpp`) | Differs: Shift moves the item because Option is taken. Open decision |
-| Piano roll notes | Arrows move notes; Option+Left/Right pick the next note (`UI/PianoRoll/PianoRollComponent/PianoRollZoom.cpp`) | Differs: the pair is swapped. Open decision |
+| Drum grid | Arrows move the cell; Shift+Left/Right carry the hit; Option+Left/Right set the row's length (`UI/DrumMachine/DrumMachineKeys.cpp`, `UI/DrumMachine/DrumMachineRowLength.cpp`) | Differs: Shift moves the item because Option is taken. Kept as it is for now |
+| Piano roll notes | Arrows move notes; Option+Left/Right pick the next note (`UI/PianoRoll/PianoRollComponent/PianoRollZoom.cpp`) | Differs: the pair is swapped. Kept as it is for now |
 | Settings tabs, dialogs, side panes, AI and MIDI Remote panels | A control that keeps its arrows keeps them, and any modified arrow is ignored (`UI/Layout/ArrowKeyNavigation.cpp`, `UI/Layout/FocusStepWithin.h`) | No Option+arrow step |
 | Module card controls | Tab walks them; the canvas ignores arrows from inside a card (`UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.cpp`) | No Option+arrow step |
-| Clip editor headers (Tab) | Tab walks each control, then leaves (`UI/Layout/EditorTabWalk.cpp`) | Differs: not one Tab stop. Open decision |
+| Clip editor headers (Tab) | Tab walks each control, then leaves (`UI/Layout/EditorTabWalk.cpp`) | Differs: not one Tab stop. Kept as it is for now |
 | Track delete (timeline row) | Cmd+Backspace asks first; plain Backspace and Delete do nothing (`UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.cpp`, `MainComponent/MainComponentTrackDelete.cpp`) | Differs: needs a chord. The row menu's Delete asks only when a macro is involved |
 | Track delete (mixer strip) | Same Cmd+Backspace binding and question (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`) | Differs: needs a chord |
 | Macro delete (canvas) | Backspace or Delete; asks only when a track plays the macro (`UI/Graph/GraphEditor/GraphEditorCommands.cpp`, `MainComponent/MainComponentMacroDelete.cpp`) | Follows |
