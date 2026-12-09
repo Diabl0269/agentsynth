@@ -83,8 +83,7 @@ steps:
   - click: {id: "Off"}
   - wait: {settleMs: 300}
   - remember: {id: voiceMonitorState, field: noteOns, as: onsBefore}
-  - click: {id: timelineTransportRecord}
-  - click: {id: timelineTransportPlayStop}
+  - click: {id: timelineTransportRecord}                      # Record implies Play: the take starts here
   - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
   - expect: {id: voiceMonitorState, noteOns: {differsFrom: onsBefore}, within_ms: 6000}
   - expect: {id: statusBar, voices: 0}
@@ -95,4 +94,7 @@ steps:
   - mark: {check: 1, name: monitor-off-take}
   # The recorded clip holds the notes Convert to MIDI finds in the same hum (the hum-to-melody scenario's list).
   - expect: {id: timelineClipPitches, clipPitches: "Take:60,62,64,65,67,69,71,72", within_ms: 5000}
+  - click: {id: timelineClipLaneArea, x: 100, y: 28, clicks: 2}   # opens the clip: the piano roll shows its notes
+  - wait: {settleMs: 800}
   - mark: {check: 2, name: voice-take-notes}
+  - expect: {id: timelineClipPitches, clipPitches: "Take:60,62,64,65,67,69,71,72", within_ms: 5000}
