@@ -46,10 +46,13 @@ const std::vector<Row>& rows() {
                 r.emplace_back(id, scope);
         };
         // ---- Global: the timeline's view-wide keys, from any focus while the timeline shows.
-        add({"timelineSnapToggle", "timelineLoopSelection", "timelineFollowPlayheadToggle", "timelineFollowModeCycle",
-             "timelineToolSelect", "timelineToolRange", "timelineToolSplit", "timelineToolGlue", "timelineToolErase",
-             "timelineToolMute", "timelineToolDraw", "timelineShapeFree", "timelineShapeLine", "timelineShapeSine",
-             "timelineShapeTriangle", "timelineShapeSaw", "timelineShapeSquare", "timelineMakeSection"},
+        add({"timelineSnapToggle",      "timelineLoopSelection", "timelineFollowPlayheadToggle",
+             "timelineFollowModeCycle", "timelineGlideBack",     "timelineGlideForward",
+             "timelineToolSelect",      "timelineToolRange",     "timelineToolSplit",
+             "timelineToolGlue",        "timelineToolErase",     "timelineToolMute",
+             "timelineToolDraw",        "timelineShapeFree",     "timelineShapeLine",
+             "timelineShapeSine",       "timelineShapeTriangle", "timelineShapeSaw",
+             "timelineShapeSquare",     "timelineMakeSection"},
             global(KeyOwner::timeline));
         // A locator jump needs no view: the transport shows where it went. The glides are held keys driven by animation
         // frames, which a closed timeline never gets, so they stay view-only.
