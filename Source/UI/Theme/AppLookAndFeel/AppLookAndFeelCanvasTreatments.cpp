@@ -140,21 +140,13 @@ void AppLookAndFeel::drawModulePanelBody(juce::Graphics& g, juce::Rectangle<floa
         g.setColour(c.border);
         g.drawRoundedRectangle(body, radius, m.borderWidth);
     }
-
-    // Glass inner highlight line just inside the top edge.
-    if (cardPaintsTopHighlight(theme, selected)) {
-        g.setColour(juce::Colours::white.withAlpha(0.10f));
-        g.drawHorizontalLine((int)body.getY() + 1, body.getX() + radius, body.getRight() - radius);
-    }
-
-    paintCardRim(g, body, radius, theme); // Rich only: the light from the top left
 }
 
 void AppLookAndFeel::drawModulePanelTitle(juce::Graphics& g, juce::Rectangle<float> bounds, int headerHeight,
                                           const juce::String& title, bool selected, bool bypassed) {
     const auto& c = theme.colors;
     const auto header = synth::ui::cardBodyRect(bounds).withHeight((float)headerHeight);
-    // Plain text in the module's own case. It sits clear of the border, halo, rim and top highlight (all hug the
+    // Plain text in the module's own case. It sits clear of the border, halo and rim (all hug the
     // card's edge), so drawing it after the body gives the pixels it had when the body drew around it.
     g.setColour(selected ? c.accent : (bypassed ? c.textDisabled : c.textPrimary));
     g.setFont(juce::Font(juce::FontOptions(theme.type.h2, juce::Font::bold)));

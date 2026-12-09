@@ -113,7 +113,7 @@ TEST_F(ModuleComponentTest, ARealMouseClickOnTheHeaderScopeChipOpensAndClosesThe
     auto* scope = findChildOfType<ScopeComponent>(card);
     ASSERT_NE(chip, nullptr);
     ASSERT_NE(scope, nullptr);
-    ASSERT_LT(chip->getBottom(), ModuleComponent::kHeaderHeight) << "the chip lives in the header";
+    ASSERT_LT(chip->getBounds().getCentreY(), ModuleComponent::kHeaderHeight) << "the chip lives in the header";
 
     const auto centre = chip->getLocalBounds().getCentre().toFloat();
     const auto now = juce::Time::getCurrentTime();

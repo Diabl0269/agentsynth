@@ -35,8 +35,10 @@ juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button)
     const auto full = button.getLocalBounds().toFloat();
     const float middleY = juce::jmax(0.0f, (full.getHeight() - spec.chipHeight) * 0.5f);
     if (button.isInline()) {
-        const float x = button.getButtonText().isEmpty() ? full.getCentreX() - spec.chipWidth * 0.5f
-                                                         : spec.inlineLeftInset + button.getInlineContentOffset();
+        const float room = synth::ui::toolbarChipRingRoom(button.getLayout(), button.getButtonText().isNotEmpty());
+        const float x = button.getButtonText().isEmpty()
+                            ? full.getCentreX() - spec.chipWidth * 0.5f
+                            : spec.inlineLeftInset + room + button.getInlineContentOffset();
         return {x, middleY, spec.chipWidth, spec.chipHeight};
     }
     const float top = button.getButtonText().isNotEmpty() ? kChipTop : middleY;
@@ -66,7 +68,8 @@ std::pair<juce::Rectangle<float>, float> toolbarBackdrop(const synth::ui::Toolba
         return {body, theme.metrics.pillRadius};
     const auto chip = toolbarChipBounds(button);
     // A centred button (Add Track) stops as far short of its right edge as its content stands in from the left.
-    return {chip.withRight(body.getRight() - button.getInlineContentOffset()),
+    const float room = synth::ui::toolbarChipRingRoom(button.getLayout(), true);
+    return {chip.withRight(body.getRight() - room - button.getInlineContentOffset()),
             synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
 }
 

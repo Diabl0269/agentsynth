@@ -4,6 +4,7 @@
 // asks the card for it follows.
 #include "HostedOutputsStrip.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -97,6 +98,10 @@ void OutputFoldLine::paintButton(juce::Graphics& g, bool highlighted, bool down)
     synth::ui::paintFocusRing(g, area.reduced(0.0f, 1.0f), *this, 3.0f);
 }
 
+namespace {
+constexpr int kOutputsChipSlot = 3; // the header slot left of delete, bypass and mute
+}
+
 // ---- HostedOutputsStrip ----------------------------------------------------------------------------------------
 
 HostedOutputsStrip::HostedOutputsStrip(juce::Component& card, HostedPluginModule& module, Callbacks callbacks)
@@ -110,7 +115,7 @@ HostedOutputsStrip::HostedOutputsStrip(juce::Component& card, HostedPluginModule
     foldLine_.addMouseListener(&card_, false); // a right click on it reaches the card's menu, like the header buttons
     card_.addChildComponent(foldLine_);
 
-    button_ = std::make_unique<juce::DrawableButton>("Outputs", juce::DrawableButton::ImageFitted);
+    button_ = std::make_unique<CardChipButton<juce::DrawableButton>>("Outputs", juce::DrawableButton::ImageFitted);
     button_->setComponentID("outputsButton");
     button_->setTitle("Outputs");
     button_->setTooltip("Outputs - choose which of this plugin's outputs show on the card");
@@ -385,14 +390,16 @@ void HostedOutputsStrip::layout() {
         foldLine_.setAlpha(lineAlphaNow());
         foldLine_.setInterceptsMouseClicks(lineAlpha1_ > 0.0f, false);
     }
-    button_->setBounds(card_.getWidth() - 98, 2, 22, 20);
+    button_->setBounds(cardHeaderChipBounds(card_.getWidth(), kOutputsChipSlot));
 }
 
 void HostedOutputsStrip::syncButton() { button_->setVisible(module_.hasMultipleOutputBuses()); }
 
 void HostedOutputsStrip::setIcon(const juce::Drawable* icon) {
-    if (icon != nullptr)
-        button_->setImages(icon);
+    if (icon == nullptr)
+        return;
+    const auto& theme = synth::theme::themeOf(card_);
+    setCardChipImages(*button_, *icon, theme.colors.textMuted, theme, false);
 }
 
 } // namespace synth::ui

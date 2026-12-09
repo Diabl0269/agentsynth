@@ -597,9 +597,9 @@ convention for the pattern.
 
 ## The toolbar
 
-`MixerPanelComponent` owns a 24 px `MixerPanelToolbar` (`MixerPanelComponent/MixerPanelToolbar.{h,cpp}`)
+`MixerPanelComponent` owns a 32 px `MixerPanelToolbar` (`MixerPanelComponent/MixerPanelToolbar.{h,cpp}`)
 along its top edge, so the row belongs to the panel and follows it into every placement: the docked
-tab, the Own panel and a detached window (the columns get `panel height - 24`, see
+tab, the Own panel and a detached window (the columns get `panel height - 32`, see
 `requiredPanelHeight()`). It sits outside the horizontally scrolling viewport, so it stays put while
 columns scroll, and it is shown even with no columns -- `Add Bus` is how an empty mixer gets its first
 bus.
@@ -608,7 +608,9 @@ bus.
   (a sidebar glyph, accent wash while the pane is open); Cmd+Shift+B does the same.
 - **Left, after it: Inserts / Sends / EQ toggles.** Compact inline `ToolbarButton`s ([inline
   buttons](../layout/chrome.md#inline-buttons)): an accent icon chip with the name beside it, solid with a faint pill
-  while on. On means the section is shown. A click calls `MixerSectionLayout::toggleHidden` -- the same commit and
+  while on. A captioned compact chip keeps `kCompactChipRingRoom` (4.5 px) clear inside its button on every side (the
+  bar is 32 px tall for it), so the focus ring a click gives it stands off the lit tile and the tile is the same size
+  focused or not. On means the section is shown. A click calls `MixerSectionLayout::toggleHidden` -- the same commit and
   persist path a hidden section's strip uses. The layout stays the source of truth: the toggles are re-read
   from it after every layout change (`MixerPanelToolbar::refresh()`), so clicking a column's
   collapsed strip flips the toggle back on. Their accessible names are "Inserts", "Sends" and "EQ"
@@ -618,7 +620,7 @@ bus.
 - **Right: Reset Meters and Add Bus.** Inline `ToolbarButton`s too (violet and amber chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
   `resetAllMeterReadouts()`; "Add Bus" calls `createBus()` then `rebuild()`, so the new bus's column is there at once.
 - **Labels.** "Show button labels" applies here: off, each button is its icon chip alone (name in the tooltip, bar
-  still 24 px, accessible names unchanged), live in a detached window too (`setToolbarLabelsShown`).
+  still 32 px, accessible names unchanged), live in a detached window too (`setToolbarLabelsShown`).
 - **Tab stops.** The three toggles, Reset Meters and Add Bus are each their own Tab stop, with a name and a tooltip;
   see [Header controls and names](#header-controls-and-names). Tab on the mixer enters them as one group and the arrows move inside it ([top bar keys](top-bar-keys.md#tab-the-top-bar-is-one-stop)).
 

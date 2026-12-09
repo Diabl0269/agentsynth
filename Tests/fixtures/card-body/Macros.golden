@@ -1,7 +1,7 @@
 type Macros size 560x292
-  child 0 drawableButton id="" at 510,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 486,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 534,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 0 drawableButton id="" at 507,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 483,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 531,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 3 component id="Controllers" at 150,59 78x24 visible=1 title="Controllers" tip="Controllers: click an arrow or Up/Down to step, double-click types, Cmd-click resets" focusOrder=0 wantsFocus=1
   child 4 label id="" at 150,38 200x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 5 knob id="M1" at 12,130 119x58 visible=1 title="M1" tip="M1" focusOrder=0 wantsFocus=1

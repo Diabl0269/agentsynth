@@ -22,6 +22,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -221,6 +222,14 @@ void checkNearTouch(const std::vector<juce::Component*>& visible, const std::set
     }
 }
 
+// What a component occupies for a click: a header chip's component is larger than its slot, to give its focus ring
+// room.
+juce::Rectangle<int> occupied(const juce::Component& c) {
+    const bool chip = c.getProperties()[synth::ui::kCardChipProperty] || c.getComponentID() == "scopeToggle";
+    return chip ? c.getBounds().withSizeKeepingCentre(synth::ui::kCardChipHitSide, synth::ui::kCardChipHitSide)
+                : c.getBounds();
+}
+
 void checkCard(ModuleComponent& card, const juce::String& context, bool custom = false) {
     std::vector<juce::Component*> visible;
     for (auto* child : card.getChildren())
@@ -240,7 +249,7 @@ void checkCard(ModuleComponent& card, const juce::String& context, bool custom =
     for (size_t i = 0; i < visible.size(); ++i)
         for (size_t j = i + 1; j < visible.size(); ++j)
             if (!onPicture(*visible[i], *visible[j]))
-                EXPECT_FALSE(visible[i]->getBounds().intersects(visible[j]->getBounds()))
+                EXPECT_FALSE(occupied(*visible[i]).intersects(occupied(*visible[j])))
                     << context << "\n  " << name(*visible[i]) << "\n  overlaps " << name(*visible[j]);
 
     const auto parts = bodyParts(card);

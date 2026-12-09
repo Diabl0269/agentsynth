@@ -9,6 +9,7 @@
 #include "ModuleComponentEQBandRow.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/AppShortcutRelay.h"
@@ -69,10 +70,14 @@ void ModuleComponent::layoutParametricEQ() {
         // Show Spectrum and Open EQ Window: small icon toggles in the curve's top right corner.
         constexpr int kSize = synth::ui::CardIconToggle::kSize;
         const int right = kPortGutter + curveW - kIconInset;
+        const auto room = synth::ui::kCardChipRoom;
         if (eqPopOutButton)
-            eqPopOutButton->setBounds(right - kSize, kCurveTop + kIconInset, kSize, kSize);
+            eqPopOutButton->setBounds(
+                juce::Rectangle<int>(right - kSize, kCurveTop + kIconInset, kSize, kSize).expanded(room));
         if (spectrumToggle)
-            spectrumToggle->setBounds(right - 2 * kSize - kIconGap, kCurveTop + kIconInset, kSize, kSize);
+            spectrumToggle->setBounds(
+                juce::Rectangle<int>(right - 2 * kSize - kIconGap, kCurveTop + kIconInset, kSize, kSize)
+                    .expanded(room));
     }
 
     int y = kContentTop;

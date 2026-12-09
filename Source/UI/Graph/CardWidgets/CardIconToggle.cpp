@@ -1,6 +1,7 @@
 // CardIconToggle.cpp -- see CardIconToggle.h.
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -9,10 +10,7 @@
 
 namespace synth::ui {
 
-namespace {
-constexpr float kCorner = 4.0f;
-constexpr float kGlyphInset = 3.0f;
-} // namespace
+static_assert(CardIconToggle::kSize == kCardChipSide, "the chip is the shared chip");
 
 CardIconToggle::CardIconToggle(Glyph glyph, const juce::String& name, const juce::String& explanation)
     : juce::ToggleButton()
@@ -21,29 +19,22 @@ CardIconToggle::CardIconToggle(Glyph glyph, const juce::String& name, const juce
     setWantsKeyboardFocus(true);
     setClickingTogglesState(true);
     setButtonTooltip(*this, explanation);
+    getProperties().set(kCardChipProperty, true);
+}
+
+bool CardIconToggle::hitTest(int x, int y) {
+    return getLocalBounds().withSizeKeepingCentre(kCardChipHitSide, kCardChipHitSide).contains(x, y);
 }
 
 void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down) {
-    const auto& colors = synth::theme::themeOf(*this).colors;
-    // The fill, edge and ink ease between unlit and lit (and hover) rather than snapping.
+    const auto& theme = synth::theme::themeOf(*this);
+    // The fill, edge and ink ease between unlit and lit (and hover) rather than snapping. The component is larger than
+    // the chip, so the ring stands off the chip in its own room and a lit fill never changes size with focus.
     const auto amounts = ButtonStateEase::update(*this, highlighted, down);
-    const bool lit = amounts.on >= 1.0f;
-    const auto blend = [&](auto colourFor) { return ButtonStateEase::blend(amounts, colourFor); };
-    // A lit chip is the accent to its edge, which would swallow the ring: while the ring shows, the chip steps in from
-    // it (focusSteppedFill) and the glyph keeps its place.
-    const auto full = getLocalBounds().toFloat().reduced(1.0f);
-    const auto area =
-        lit ? focusSteppedFill(*this, synth::theme::themeOf(*this), full, getLocalBounds().toFloat()) : full;
-    // A chip with its own surface, so the icon reads over the picture's curve and grid behind it.
-    g.setColour(blend([&](bool on, bool hot, bool pressed) {
-        return on ? colors.accent : colors.surface.withAlpha(0.92f).brighter(hot || pressed ? 0.12f : 0.0f);
-    }));
-    g.fillRoundedRectangle(area, kCorner);
-    g.setColour(blend([&](bool on, bool, bool) { return on ? colors.accent : colors.border; }));
-    g.drawRoundedRectangle(area, kCorner, 1.0f);
-    const auto ink =
-        blend([&](bool on, bool hot, bool) { return on ? colors.bg0 : (hot ? colors.textPrimary : colors.textMuted); });
-    const auto glyphArea = full.reduced(kGlyphInset);
+    const auto chip = cardChipIn(getLocalBounds());
+    paintCardChipSurface(g, theme, amounts, chip);
+    const auto ink = cardChipInk(theme, amounts);
+    const auto glyphArea = chip.reduced(kCardChipGlyphInset);
     if (glyph_ == Glyph::response)
         paintResponseGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::spectrum)
@@ -52,7 +43,7 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
         paintScopeGlyph(g, glyphArea, ink);
     else
         paintWindowGlyph(g, glyphArea, ink);
-    paintFocusRing(g, getLocalBounds().toFloat(), *this, kCorner);
+    paintCardChipRing(g, *this, chip);
 }
 
 } // namespace synth::ui

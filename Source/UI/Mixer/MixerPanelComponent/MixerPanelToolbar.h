@@ -18,7 +18,9 @@ namespace synth::ui {
 
 class MixerPanelToolbar : public juce::Component {
 public:
-    static constexpr int kHeight = 24;
+    /** A compact chip (20 px) plus its ring room (kCompactChipRingRoom each side) and the ring's 1 px inset, plus the
+     *  1 px divider under the row. */
+    static constexpr int kHeight = 32;
 
     MixerPanelToolbar();
 

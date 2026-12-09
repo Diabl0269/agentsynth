@@ -139,7 +139,7 @@ same for every theme, and a `depth` key in a theme file is ignored ([theming](th
 | Value | Visual effect |
 |---|---|
 | `"flat"` | Obsidian: flat fill plus a soft drop shadow. Clean and efficient. |
-| `"glass"` | Neon: translucent surface fill, a top-edge highlight and an optional glow bloom — the graph canvas shows through the cards. Set the `surface` alpha below `FF` (for example `#991E1238`) to let light through. |
+| `"glass"` | Neon: translucent surface fill, a frosted top-edge gradient and an optional glow bloom — the graph canvas shows through the cards. Set the `surface` alpha below `FF` (for example `#991E1238`) to let light through. |
 | `"textured"` | Warm: gradient fill plus a subtle vertical striation overlay, a brushed-metal feel. Keep `texture` above 0 to see the effect. |
 
 ### glow (float, 0-1)

@@ -61,14 +61,6 @@ void paintCardInnerShade(juce::Graphics& g, juce::Rectangle<float> body, float r
     g.restoreState();
 }
 
-void paintCardRim(juce::Graphics& g, juce::Rectangle<float> body, float radius, const Theme& theme) {
-    if (theme.treatment.depth != DepthLevel::Rich)
-        return;
-    const auto tones = cardDepthTones(theme);
-    g.setColour(tones.rimTop);
-    g.drawHorizontalLine((int)body.getY() + 1, body.getX() + radius, body.getRight() - radius);
-}
-
 void paintCardHeaderSeam(juce::Graphics& g, juce::Rectangle<float> header, const Theme& theme) {
     if (theme.treatment.depth != DepthLevel::Rich)
         return;
@@ -77,11 +69,6 @@ void paintCardHeaderSeam(juce::Graphics& g, juce::Rectangle<float> header, const
         return;
     g.setColour(tones.seam);
     g.drawHorizontalLine((int)header.getBottom() + 1, header.getX(), header.getRight());
-}
-
-void paintCardRichLight(juce::Graphics& g, juce::Rectangle<float> body, float radius, const Theme& theme) {
-    paintCardInnerShade(g, body, radius, theme);
-    paintCardRim(g, body, radius, theme);
 }
 
 } // namespace synth::theme
