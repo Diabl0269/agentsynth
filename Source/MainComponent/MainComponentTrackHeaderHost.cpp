@@ -13,6 +13,7 @@
 #include "Modules/ChannelStripModule.h"
 #include "Modules/TimelineMidiSourceModule.h" // auditionTrackNote pushes into the bound Track In node
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "TestMode/AutomationHiding.h"
 #include "Timeline/AutomationBinding.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
@@ -400,7 +401,13 @@ void MainComponent::auditionTrackNote(synth::TrackId forTrack, int pitch, int ve
 
 bool MainComponent::isPluginScanInProgress() const { return getPluginScanService().isScanning(); }
 
-void MainComponent::ensureInstrumentPluginsScanned() { maybeStartEagerPluginScan(); }
+// A test-mode launch never scans the installed plugins (Main.cpp skips the startup scan the same way), so a
+// track header's instrument list does not start one either.
+void MainComponent::ensureInstrumentPluginsScanned() {
+    if (synth::testmode::isAutomationRun())
+        return;
+    maybeStartEagerPluginScan();
+}
 
 // The colour picker's favourites shelf persists here: the only TrackHeaderHost override that isn't
 // graph/timeline plumbing (see ColourPickerPopup.h).

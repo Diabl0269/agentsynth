@@ -22,6 +22,7 @@
 #include "Modules/VCAModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/PluginScanService.h"
+#include "TestMode/AutomationHiding.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -327,6 +328,30 @@ TEST_F(ChannelFlowTest, PluginInstrumentMenuShowsScanningThenNoInstrumentPlugins
     const auto* noneItem = findMenuItemByTextCFT(secondOpen, "No instrument plugins found");
     ASSERT_NE(noneItem, nullptr);
     EXPECT_FALSE(noneItem->isEnabled);
+}
+
+// A test-mode launch never scans the installed plugins (docs/development/test-mode.md): opening the add-track
+// menu there must not start the eager scan the way it does in the real app.
+TEST_F(ChannelFlowTest, PluginInstrumentMenuStartsNoScanInATestModeRun) {
+    struct AutomationRunScope {
+        AutomationRunScope() { synth::testmode::setAutomationRun(true); }
+        ~AutomationRunScope() { synth::testmode::setAutomationRun(false); }
+    } scope;
+
+    InstrumentPluginStubBackendCFT backend;
+    synth::HostedPluginBackend::ScopedDefault installed(&backend);
+
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    mc.getPluginScanService().setCandidateSource([](const juce::String& format) {
+        return format == "VST3" ? juce::StringArray("/plugins/Any.vst3") : juce::StringArray();
+    });
+
+    juce::PopupMenu menu = mc.getTimelinePanel().buildAddTrackMenu();
+    EXPECT_FALSE(mc.getPluginScanService().isScanning()) << "a test-mode run must not scan the installed plugins";
+    EXPECT_EQ(findMenuItemByTextCFT(menu, "Scanning for plugins..."), nullptr);
+    EXPECT_NE(mc.getStatusBar().getTransientMessageForTest(), juce::String("Scanning for plugins..."));
 }
 
 // ============================================================================
