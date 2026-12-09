@@ -11,8 +11,9 @@
 // The Device section: the output device (with a Test button) and, where inputs and outputs are separate, the input
 // device, all from the juce::AudioDeviceManager. A collapsed Advanced row holds the device type (where there is more
 // than one), the sample rate, the buffer size, the interface's control panel and Render cores (how many CPU cores play
-// the tracks). A Bluetooth output gets a one-line note, and a Bluetooth input a warning. The header summary reads
-// "48000 Hz . 256 samples (5.3 ms) . CoreAudio".
+// the tracks). A Bluetooth output gets a one-line note, and a Bluetooth input a warning with a button that switches to
+// a wired microphone; all three fade in and out. A pick in the Input box is remembered as the user's own. The header
+// summary reads "48000 Hz . 256 samples (5.3 ms) . CoreAudio".
 class AudioDeviceSection : public AudioSettingsSection {
 public:
     AudioDeviceSection(juce::AudioDeviceManager& deviceManager, AudioSettingsSource& source);
@@ -30,8 +31,8 @@ public:
     std::function<void(bool open)> onAdvancedToggled;
     /** Called whenever preferredHeight changes without a refresh (the Advanced fade); the owner re-lays out. */
     std::function<void()> onLayoutChanged;
-    /** Whether the named device is a Bluetooth one; a test replaces the CoreAudio lookup. */
-    std::function<bool(const juce::String& deviceName)> isBluetooth;
+    /** Whether the named device is a Bluetooth or built-in one; the source's answers, which a test may replace. */
+    std::function<bool(const juce::String& deviceName)> isBluetooth, isBuiltIn;
 
     /** Called with the picked device's name and JUCE's error when it will not open; unset, an alert shows them. */
     std::function<void(const juce::String& deviceName, const juce::String& error)> onOpenFailed;
@@ -46,6 +47,8 @@ public:
     AudioAdvancedToggle& getAdvancedToggleForTest() { return advancedToggle_; }
     juce::Label& getBluetoothNoteForTest() { return bluetoothNote_; }
     juce::Label& getMicWarningForTest() { return micWarning_; }
+    juce::TextButton& getUseWiredMicButtonForTest() { return useWiredMic_; }
+    float micWarningProgressForTest() const { return micWarningFade_.progress(); }
     juce::Label& getAdvancedHintForTest() { return advancedHint_; }
     float advancedProgressForTest() const { return advancedFade_.progress(); }
 
@@ -56,7 +59,10 @@ private:
     juce::String openPicked(juce::AudioDeviceManager::AudioDeviceSetup setup,
                             const synth::AudioInputLayoutStore::DeviceSettings& remembered, bool isInput);
     void updateNotes(const juce::AudioDeviceManager::AudioDeviceSetup& setup, bool separate);
-    int noteHeight(const juce::Label& note, int width) const;
+    int noteHeight(const juce::Label& note, const synth::ui::FadeVisibility& fade, int width) const;
+    int micButtonHeight() const;
+    synth::audio::Transports transports() const;
+    void useWiredMicrophone();
     int advancedRows() const;
 
     juce::AudioDeviceManager& deviceManager_;
@@ -67,6 +73,10 @@ private:
     juce::TextButton test_{"Test"};
     juce::TextButton controlPanel_{"Control panel"};
     juce::Label bluetoothNote_, micWarning_;
+    juce::TextButton useWiredMic_{"Use built-in microphone"};
+    synth::ui::FadeVisibility bluetoothNoteFade_{&bluetoothNote_};
+    synth::ui::FadeVisibility micWarningFade_{&micWarning_};
+    synth::ui::FadeVisibility useWiredMicFade_{&useWiredMic_};
     juce::Label advancedHint_; // under Advanced while no device is open, so the open row is never empty
     AudioAdvancedToggle advancedToggle_;
     juce::Component advanced_; // holds the device type, sample rate, buffer size and control panel

@@ -3,6 +3,8 @@
 
 #include "AudioEngine/DeviceInputEnable.h"
 
+synth::audio::Transports AudioSettingsSource::transports() { return {}; }
+
 AudioInterfaceInfo DeviceManagerSettingsSource::currentInterface() {
     AudioInterfaceInfo info;
     info.deviceType = deviceManager_.getCurrentAudioDeviceType();

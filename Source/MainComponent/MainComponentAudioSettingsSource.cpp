@@ -1,6 +1,7 @@
 // Concern: the engine-backed source of the Settings Audio tab.
 #include "MainComponent/MainComponentAudioSettingsSource.h"
 
+#include "AudioEngine/AudioBluetooth.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/RenderCores.h"
 
@@ -35,6 +36,8 @@ void EngineSettingsSource::noteOpenInterface() {
 }
 
 synth::AudioInputLayoutStore& EngineSettingsSource::layoutStore() { return engine_.getInputLayoutStore(); }
+
+synth::audio::Transports EngineSettingsSource::transports() { return engine_.getDeviceTransports(); }
 
 float EngineSettingsSource::readInputPeak(int jack) { return engine_.readInputPeak(jack); }
 

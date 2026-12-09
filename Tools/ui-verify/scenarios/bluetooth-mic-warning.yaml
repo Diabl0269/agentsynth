@@ -1,0 +1,40 @@
+# A Bluetooth microphone as the input shows why it is a bad idea and offers the built-in one; both fade in and out.
+#
+# What a user does: opens Settings (Cmd+,), Audio, picks the AirPods in Input: the warning and a "Use built-in
+# microphone" button fade in under it. Clicks the button: the input becomes the built-in microphone and both fade away.
+# The microphones are the silent test device's fakes, so no real device is asked about. The animations are slowed so
+# the fades are seen frame by frame.
+motion: true
+record: true
+save_project: bluetooth mic warning
+settings:
+  audio:
+    inputs:
+      - {name: Test built-in microphone, transport: builtin}
+      - {name: Test AirPods, transport: bluetooth}
+steps:
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Audio"}
+  - wait: {}
+  - expect: {id: audioMicWarning, showing: false}
+  - click: {id: audioInputDevice}
+  - wait: {}
+  - key: {keys: down}                                          # from "No device" to the built-in microphone
+  - key: {keys: down}                                          # to the AirPods
+  - slow_motion: {factor: 3}
+  - glide: {name: warning-in, frames: 32, crop: {x: 550, y: 290, w: 500, h: 180}, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
+  - click: {id: "settingsTab:Audio"}                           # puts the Input box's tooltip away
+  - wait: {}
+  - expect: {id: audioMicWarning, showing: true}
+  - expect: {id: audioUseWiredMic, showing: true, text: Use built-in microphone}
+  - mark: {check: 1, name: bluetooth-warning}
+  - slow_motion: {factor: 3}
+  - glide: {name: warning-out, frames: 32, crop: {x: 550, y: 290, w: 500, h: 180}, do: {click: {id: audioUseWiredMic}}}
+  - slow_motion: {factor: 1}
+  - click: {id: "settingsTab:Audio"}
+  - wait: {}
+  - expect: {id: audioInputDevice, text: Test built-in microphone}
+  - expect: {id: audioMicWarning, showing: false}
+  - mark: {check: 1, name: built-in-picked}

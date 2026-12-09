@@ -28,6 +28,7 @@ class AppUndoManager;
 
 namespace synth::ui {
 
+class BluetoothMicNote;
 class RestoredColourGlide;
 
 class TimelineRoutingPane
@@ -101,6 +102,7 @@ public:
     juce::Button& getAudioInputButtonForTest() noexcept { return audioInput_; }
     bool isAudioInputShownForTest() const noexcept { return audioInput_.isVisible(); }
     AudioInputRowText getAudioInputTextForTest() const { return view_.audioInput; }
+    juce::Label& getBluetoothMicNoteForTest() noexcept;
     CardSegmentedSwitch& getMonitorSwitchForTest() noexcept { return monitorSwitch_; }
     InputLevelMeter& getInputMeterForTest() noexcept { return inputMeter_; }
     /** Replaces launching the picker's CallOutBox when "MIDI destinations" is clicked. */
@@ -149,6 +151,7 @@ private:
         juce::String inputChannelText; // "Any channel" or "Channel N"
         bool isAudio = false;
         AudioInputRowText audioInput;
+        bool onlyBluetoothMic = false;
         int meterFirst = 0, meterCount = 0; // the device inputs the level meter shows; no meter when 0
         int monitorIndex = 0;               // a synth::MonitorMode
         bool hasChannel = false;
@@ -222,6 +225,7 @@ private:
     RoutingComboButton midiDestinations_{"MIDI destinations"};
     RoutingComboButton audioInput_{"Audio input"};
     InputLevelMeter inputMeter_;
+    std::unique_ptr<BluetoothMicNote> bluetoothMicNote_;
     CardSegmentedSwitch monitorSwitch_{"Monitor", {"Auto", "On", "Off"}};
     ChannelChipComponent channelChip_;
     TextLinkButton showInMixer_;

@@ -22,6 +22,7 @@ void TimelineRoutingPane::computeAudioInput(const synth::Track& track) {
     const auto status = inputs != nullptr ? inputs->getAudioInputStatus() : synth::AudioInputStatus{};
     view_.audioInput = describeAudioInput(track.audioInput, status, audioInputTrackSources());
     view_.monitorIndex = static_cast<int>(track.monitorMode);
+    view_.onlyBluetoothMic = status.onlyBluetoothInputs;
     const bool liveDevice = track.audioInput.kind == synth::AudioInputChoice::Kind::Device && !view_.audioInput.warning;
     const auto resolved = synth::resolveAudioInput(track.audioInput, status);
     view_.meterFirst = liveDevice ? resolved.firstChannel : 0;

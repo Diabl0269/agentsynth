@@ -2,11 +2,15 @@
 
 It becomes the `audioDeviceState` setting, a juce::AudioDeviceManager DEVICESETUP of the Silent device type that a
 silent launch restores (Source/MainComponent/MainComponentSetup.cpp). Every key is optional.
+
+`inputs: [{name, transport}]` (transport: bluetooth, builtin or wired) gives the device fake microphones that record
+silence; the first is the system default (Source/AudioEngine/SilentAudioDeviceInputs.h).
 """
 
 from scenario_checks import ScenarioError
 
 DEFAULTS = {"rate": 44100, "block": 512, "latency": 0}
+TRANSPORTS = ("bluetooth", "builtin", "wired")
 SETUP = ('<DEVICESETUP deviceType="Silent" audioOutputDeviceName="Silent test output" audioDeviceRate="%d" '
          'audioDeviceBufferSize="%d" silentOutputLatency="%d"/>')
 
@@ -18,14 +22,31 @@ def apply_audio_setting(settings, name="scenario"):
     audio = settings["audio"]
     if not isinstance(audio, dict):
         raise ScenarioError("%s: `settings.audio` must be a mapping of rate, block and latency" % name)
-    unknown = sorted(set(audio) - set(DEFAULTS))
+    unknown = sorted(set(audio) - set(DEFAULTS) - {"inputs"})
     if unknown:
-        raise ScenarioError("%s: `settings.audio` takes rate, block and latency, not %s" % (name, ", ".join(map(str, unknown))))
-    values = dict(DEFAULTS, **audio)
+        raise ScenarioError("%s: `settings.audio` takes rate, block, latency and inputs, not %s" % (name, ", ".join(map(str, unknown))))
+    inputs = _inputs_attribute(audio.get("inputs", []), name)
+    values = dict(DEFAULTS, **{k: v for k, v in audio.items() if k != "inputs"})
     for key, value in values.items():
         if isinstance(value, bool) or not isinstance(value, int) or value < (0 if key == "latency" else 1):
             raise ScenarioError("%s: `settings.audio.%s` must be a %s integer, got %r" % (
                 name, key, "0 or more" if key == "latency" else "positive", value))
     result = {k: v for k, v in settings.items() if k != "audio"}
-    result["audioDeviceState"] = SETUP % (values["rate"], values["block"], values["latency"])
+    setup = SETUP % (values["rate"], values["block"], values["latency"])
+    result["audioDeviceState"] = setup[:-2] + inputs + "/>"
     return result
+
+
+def _inputs_attribute(inputs, name):
+    """The ` silentInputs="..."` attribute for a list of {name, transport}, or "" for none."""
+    if not isinstance(inputs, list):
+        raise ScenarioError("%s: `settings.audio.inputs` must be a list of {name, transport}" % name)
+    items = []
+    for item in inputs:
+        device = item.get("name") if isinstance(item, dict) else None
+        transport = item.get("transport", "wired") if isinstance(item, dict) else None
+        if not isinstance(device, str) or not device or set(device) & set('|;<>&"') or transport not in TRANSPORTS:
+            raise ScenarioError("%s: `settings.audio.inputs` needs a plain name and a transport of %s, got %r" % (
+                name, ", ".join(TRANSPORTS), item))
+        items.append("%s|%s" % (device, transport))
+    return ' silentInputs="%s"' % ";".join(items) if items else ""
