@@ -1,3 +1,4 @@
+#include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 
 namespace synth {
@@ -16,6 +17,9 @@ juce::String AIChatComponent::songMarkerFor(const MessageData& data) {
     auto* saved = new juce::DynamicObject();
     saved->setProperty("plan", data.song->reply.plan.raw);
     saved->setProperty("details", data.song->detailsText);
+    saved->setProperty("detailsRows", data.song->details);
+    saved->setProperty("melodyClip", (juce::int64)data.song->sentMelodyClip);
+    saved->setProperty("melodyName", data.song->sentMelodyName);
     // Base64, so nothing in a title or a description can close the comment or a code fence.
     return kSongMarkerStart + juce::Base64::toBase64(juce::JSON::toString(juce::var(saved), true)) + kSongMarkerEnd;
 }
@@ -43,6 +47,11 @@ void AIChatComponent::restoreBuiltSong(MessageData& data, const juce::var& saved
         return;
     session->phase = SongSession::Phase::built;
     session->detailsText = saved.getProperty("details", {}).toString();
+    session->details = saved.getProperty("detailsRows", {});
+    session->sentMelodyName = saved.getProperty("melodyName", {}).toString();
+    session->sentMelodyClip = (juce::int64)saved.getProperty("melodyClip", 0);
+    // A saved chat can be opened in another project, where that id names some other clip.
+    session->melodyClipNeedsNameMatch = true;
     session->canApplyAgain = true;
     session->fadeInPending = false;
     data.song = session;

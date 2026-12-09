@@ -236,6 +236,9 @@ public:
     std::function<juce::String()> currentProjectName;
     // The finished song card's Play button: the host plays the project from the start.
     std::function<void()> onPlaySong;
+    // The built song card's Show clip: the host scrolls the timeline to this clip, the melody the song was built
+    // around, and selects it. Only asked while the clip is in the open project.
+    std::function<void(synth::ClipId)> onShowMelodyClip;
 
     // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
     // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
@@ -255,11 +258,12 @@ public:
     void showAssistantAnswerForTesting(const juce::String& content, int tookMs = -1);
     // Test mode: shows a song card as the chat would at `phase` ("plan", "building" or "built") for the plan in
     // `planDataJson` (the data of a plan reply), with `stepCount` generated steps of which `stepsDone` are finished.
-    // `sentMelodyName` is the melody the request carried, for the plan card's melody line.
+    // `sentMelodyName` is the melody the request carried, for the plan card's melody line, and `melodyClip` the
+    // timeline clip id it came from (0: unknown), for the built card's Show clip.
     // False, with nothing shown, when the plan or the phase is not usable.
     bool showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
                                 int stepsDone, const juce::String& sentMelodyName = {},
-                                const juce::String& envelopeJson = {});
+                                const juce::String& envelopeJson = {}, std::int64_t melodyClip = 0);
 
     // Testing hook: returns the currently configured request timeout, in milliseconds.
     int getRequestTimeoutMsForTesting() const { return requestTimeoutMs; }
@@ -735,7 +739,11 @@ private:
         std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay, onApplyAgain;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
         std::function<std::optional<juce::Colour>(const juce::String&)> trackColour; // the dots
+        std::function<bool()> melodyClipPresent;                                     // the Details' Show clip
+        std::function<bool()> onShowMelodyClip;
     };
+    // The melody clip of a built song when it is still in the open project, else an invalid id (SongSession).
+    synth::ClipId songMelodyClip(const SongSession& session) const;
     SongHooks makeSongHooks(size_t i);
     // Follow-up suggestions (AIChatComponentFollowUps.cpp). The row is one component the message list keeps across
     // redraws; syncFollowUps() decides whether it shows, and resetFollowUps() starts it over for another chat.

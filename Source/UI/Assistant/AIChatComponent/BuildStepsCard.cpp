@@ -1,8 +1,7 @@
 #include "BuildStepsCard.h"
+#include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
-#include "DetailsPanelStyle.h"
-#include "EditPlanDetailsText.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <cmath>
@@ -20,7 +19,6 @@ constexpr int kClockWidth = 44;
 constexpr int kNowIconSize = 34;
 constexpr float kHeightMs = 300.0f;
 constexpr int kFeedbackRowHeight = 24;
-constexpr int kDetailsPanelHeight = 160;
 
 juce::String cardDot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
@@ -120,12 +118,9 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     commentSaveButton.setTooltip("Send your feedback comment");
     commentSaveButton.onClick = [this] { notifyRate(); };
 
-    addChildComponent(detailsDisplay);
-    detailsDisplay.setMultiLine(true);
-    detailsDisplay.setReadOnly(true);
-    detailsDisplay.setTitle("Song details");
-    detailsDisplay.setTooltip("What was built, track by track");
-    synth::ui::removeHiddenTabStops(detailsDisplay);
+    addChildComponent(detailsRows);
+    detailsRows.setTooltip("What was built, track by track. Cmd+C copies it.");
+    detailsRows.onShowClip = [this] { showMelodyClip(); };
 
     detailsFoldFade_.onFrame = [this] { layoutChanged(); };
     thumbsFade_.onFrame = [this] { layoutChanged(); };
@@ -341,7 +336,6 @@ void BuildStepsCard::styleFeedbackControls() {
     thumbsUpButton.setSelected(session.rating == 1);
     thumbsDownButton.setSelected(session.rating == 2);
     commentField.setTextToShowWhenEmpty("Optional: why? (Enter to send)", c.textMuted);
-    synth::detailspanel::style(detailsDisplay, c);
 }
 
 void BuildStepsCard::setRating(int rating) {
@@ -360,26 +354,43 @@ void BuildStepsCard::notifyRate() {
 // The details text is laid out the first time the panel opens, not when the card is built.
 void BuildStepsCard::setDetailsOpen(bool open, bool animate) {
     session.detailsOpen = open;
-    if (open && !detailsFilled) {
-        detailsFilled = true;
-        detailsDisplay.setText(buildEditPlanDetailsText(session.detailsText.isNotEmpty()
-                                                            ? session.detailsText
-                                                            : juce::String("No further details for this song.")),
-                               juce::dontSendNotification);
-    }
+    if (open)
+        fillDetails(); // read again at each opening: the melody's clip may have gone since
     detailsFold.setOpen(open);
     detailsFade_.setShown(open);
     if (animate)
         layoutChanged();
 }
 
+void BuildStepsCard::fillDetails() {
+    detailsFilled = true;
+    auto details = songsteps::SongDetails::fromVar(session.details);
+    if (details.isEmpty())
+        details = songsteps::SongDetails::fromPlainText(session.detailsText);
+    const bool clipThere = actions.melodyClipPresent && actions.melodyClipPresent();
+    detailsRows.setDetails(details, clipThere, actions.trackColour);
+}
+
+// Show clip: the host scrolls the timeline to the melody's clip. A clip that has gone since the row was drawn turns the
+// row into "not in this project".
+void BuildStepsCard::showMelodyClip() {
+    if (actions.onShowMelodyClip && actions.onShowMelodyClip())
+        return;
+    fillDetails();
+    layoutChanged();
+}
+
+int BuildStepsCard::detailsPanelHeight(int inner) const {
+    return detailsFilled ? detailsRows.heightFor(inner) : 2 * SongDetailsRows::kPadY;
+}
+
 // The Details fold, its panel, the thumbs row and the comment row: each opens with its own fade and a height that
 // follows it.
-int BuildStepsCard::feedbackHeight() const {
+int BuildStepsCard::feedbackHeight(int inner) const {
     const float fold = detailsFoldFade_.progress();
     const float thumbs = thumbsFade_.progress();
     return juce::roundToInt((float)(synth::ui::kFoldSectionHeaderHeight + kGap) * fold) +
-           juce::roundToInt((float)(kDetailsPanelHeight + kGap) * detailsFade_.progress() * fold) +
+           juce::roundToInt((float)(detailsPanelHeight(inner) + kGap) * detailsFade_.progress() * fold) +
            juce::roundToInt((float)(kThumbRowHeight + kGap) * thumbs) +
            juce::roundToInt((float)(kFeedbackRowHeight + kGap) * commentFade_.progress() * thumbs);
 }
@@ -486,9 +497,9 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         detailsFold.setBounds(kPadding, y, inner, synth::ui::kFoldSectionHeaderHeight);
         const float fold = detailsFoldFade_.progress();
         const int panelY = y + juce::roundToInt((float)(synth::ui::kFoldSectionHeaderHeight + kGap) * fold);
-        detailsDisplay.setBounds(kPadding, panelY, inner, kDetailsPanelHeight);
+        detailsRows.setBounds(kPadding, panelY, inner, detailsPanelHeight(inner));
         const int thumbsY =
-            panelY + juce::roundToInt((float)(kDetailsPanelHeight + kGap) * detailsFade_.progress() * fold);
+            panelY + juce::roundToInt((float)(detailsPanelHeight(inner) + kGap) * detailsFade_.progress() * fold);
         // Icon-only, at the right end of the row (the card content's right edge), like the rating of the chat apps.
         const int right = kPadding + inner;
         thumbsDownButton.setBounds(right - ThumbButton::kSize, thumbsY, ThumbButton::kSize, kThumbRowHeight);
@@ -499,7 +510,7 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         commentSaveButton.setBounds(commentRow.removeFromRight(55).reduced(2));
         commentField.setBounds(commentRow.reduced(2));
     }
-    y += feedbackHeight();
+    y += feedbackHeight(inner);
 
     // The same action row as the other AI cards (CardActionRow): Cancel is the outlined stop button at the far left.
     // Cancel while building, Apply again once built: one row, whichever is showing.

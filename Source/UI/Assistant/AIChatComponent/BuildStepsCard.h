@@ -3,6 +3,7 @@
 #include "SongCardBase.h"
 #include "SongCardSummary.h"
 #include "SongCardThumbs.h"
+#include "SongDetailsRows.h"
 #include "SongPlayButton.h"
 #include "SongSession.h"
 #include "StepBlocks.h"
@@ -32,6 +33,11 @@ public:
         std::function<void()> onApplyAgain;
         // The colour the timeline gives the built track of this name, for the finished card's dots.
         SongTrackDots::ColourLookup trackColour;
+        // Whether the melody the song was built around still has its clip in the open project (the Details row then
+        // offers Show clip), and Show clip itself: the host scrolls the timeline to the clip and selects it. It returns
+        // false when the clip is gone, and the row then says so.
+        std::function<bool()> melodyClipPresent;
+        std::function<bool()> onShowMelodyClip;
         std::function<void(bool open)> onListToggled;
         // A thumbs pick (1 up, 2 down, 0 none) or a sent comment on the built song.
         std::function<void(int rating, const juce::String& comment)> onRate;
@@ -73,7 +79,8 @@ public:
     bool detailsButtonShownForTesting() const { return detailsFold.isVisible(); }
     bool detailsOpenForTesting() const { return session.detailsOpen; }
     void toggleDetailsForTesting() { detailsFold.onClick(); }
-    juce::String detailsShownTextForTesting() const { return detailsDisplay.getText(); }
+    juce::String detailsShownTextForTesting() const { return detailsRows.plainText(); }
+    SongDetailsRows& detailsRowsForTesting() { return detailsRows; }
     synth::ui::FoldSectionHeader& stepsFoldForTesting() { return stepsFold; }
     synth::ui::FoldSectionHeader& detailsFoldForTesting() { return detailsFold; }
     ThumbButton& thumbForTesting(bool up) { return up ? thumbsUpButton : thumbsDownButton; }
@@ -96,7 +103,10 @@ private:
     void styleFeedbackControls();
     void parentHierarchyChanged() override;
     void lookAndFeelChanged() override;
-    int feedbackHeight() const;
+    int feedbackHeight(int inner) const;
+    int detailsPanelHeight(int inner) const;
+    void fillDetails();
+    void showMelodyClip();
 
     SongSession& session;
     Actions actions;
@@ -130,12 +140,13 @@ private:
     synth::ui::FoldSectionHeader detailsFold{"Details"};
     ThumbButton thumbsUpButton{true}, thumbsDownButton{false};
     juce::TextButton commentSaveButton;
-    juce::TextEditor commentField, detailsDisplay;
+    juce::TextEditor commentField;
+    SongDetailsRows detailsRows;
     bool detailsFilled = false;
     synth::ui::FadeVisibility detailsFoldFade_{&detailsFold};
     synth::ui::FadeVisibility thumbsFade_{&thumbsUpButton, &thumbsDownButton};
     synth::ui::FadeVisibility commentFade_{&commentField, &commentSaveButton};
-    synth::ui::FadeVisibility detailsFade_{&detailsDisplay};
+    synth::ui::FadeVisibility detailsFade_{&detailsRows};
 };
 
 } // namespace synth

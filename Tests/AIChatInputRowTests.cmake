@@ -5,6 +5,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentInputRowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatCardActionRowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/SongCardTipsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/SongDetailsRowsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentHistoryNamesTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/NoEmDashTests.cpp
 )

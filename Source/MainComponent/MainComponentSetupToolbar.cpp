@@ -138,6 +138,18 @@ void MainComponent::addCanvasAndPanels() {
         commandManager.invokeDirectly(AppCommands::transportReturnToStart, false);
         commandManager.invokeDirectly(AppCommands::transportPlay, false);
     };
+    // The song card's Show clip: the Timeline comes up if it is not showing, then scrolls to the melody's clip.
+    aiChatComponent.onShowMelodyClip = [this](synth::ClipId clip) {
+        showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline);
+        timelinePanel.revealClip(clip);
+        // A dock that is still sliding open has no height to scroll a track row into yet: reveal again once it lands.
+        if (timelineSlide_.getProgress() < 1.0f)
+            juce::Timer::callAfterDelay(kPanelSlideMs + 80,
+                                        [safe = juce::Component::SafePointer<MainComponent>(this), clip] {
+                                            if (safe != nullptr)
+                                                safe->timelinePanel.revealClip(clip);
+                                        });
+    };
     aiChatComponent.onPresetSaved = [this](const juce::String& name) {
         statusBar.showMessage("Saved preset: " + name);
         countUsage(synth::telemetry::Feature::PresetSaved);

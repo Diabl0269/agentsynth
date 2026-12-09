@@ -16,6 +16,9 @@ givenMelodyFromSelection(const synth::TimelineDoc& doc, const synth::ui::ClipSel
     notes.reserve(clip->notes.size());
     for (const auto& n : clip->notes)
         notes.push_back({n.startBeat, n.lengthBeats, n.pitch, n.velocity, n.muted});
-    return synth::songsteps::givenMelodyFromNotes(clip->name, notes, clip->lengthBeats,
-                                                  bpm > 0.0 ? bpm : kMelodyFallbackBpm);
+    auto melody = synth::songsteps::givenMelodyFromNotes(clip->name, notes, clip->lengthBeats,
+                                                         bpm > 0.0 ? bpm : kMelodyFallbackBpm);
+    if (melody)
+        melody->clipId = clip->id.value;
+    return melody;
 }

@@ -80,12 +80,12 @@ std::vector<TrackInfo> readTracks(const juce::Array<juce::var>& ops) {
     return tracks;
 }
 
-juce::String trackLine(const TrackInfo& track) {
-    juce::String line = track.name.isNotEmpty() ? track.name : juce::String("Track");
-    line << ": ";
-    line << (track.modules.isEmpty() ? juce::String("no sound modules") : track.modules.joinIntoString(", "));
-    line << ", " << plural(track.notes, "note", "notes");
-    return line;
+juce::String trackName(const TrackInfo& track) { return track.name.isNotEmpty() ? track.name : juce::String("Track"); }
+
+juce::String trackRest(const TrackInfo& track) {
+    juce::String rest = track.modules.isEmpty() ? juce::String("no sound modules") : track.modules.joinIntoString(", ");
+    rest << ", " << plural(track.notes, "note", "notes");
+    return rest;
 }
 
 juce::String sectionsLine(const std::vector<PlanSection>& sections) {
@@ -147,7 +147,15 @@ juce::String laneLine(const juce::var& op, const std::map<int, juce::String>& no
 
 } // namespace
 
-juce::String buildSongDetailsText(const juce::var& envelope, const std::vector<PlanSection>& sections) {
+SongDetails buildSongDetails(const juce::String& prompt, const juce::String& melodyName,
+                             const juce::String& melodyTrack, const juce::var& envelope,
+                             const std::vector<PlanSection>& sections) {
+    SongDetails details;
+    const auto words = prompt.trim().replaceCharacters("\r\n", "  ");
+    details.request = words.length() > kMaxPromptChars ? words.substring(0, kMaxPromptChars) + "..." : words;
+    details.melodyName = melodyTrack.isNotEmpty() ? melodyName : juce::String();
+    details.melodyTrack = melodyTrack;
+
     juce::Array<juce::var> ops;
     if (auto* list = envelope.getProperty("timelineOps", {}).getArray())
         ops = *list;
@@ -156,37 +164,109 @@ juce::String buildSongDetailsText(const juce::var& envelope, const std::vector<P
         for (const auto& node : *nodes)
             nodeTypes[(int)node.getProperty("id", -1)] = node.getProperty("type", {}).toString();
 
-    juce::StringArray lines;
     const auto tracks = readTracks(ops);
-    for (size_t i = 0; i < tracks.size() && (int)i < kMaxDetailLines; ++i)
-        lines.add(trackLine(tracks[i]));
+    for (size_t i = 0; i < tracks.size() && (int)i < kMaxDetailLines; ++i) {
+        const auto name = trackName(tracks[i]);
+        details.tracks.push_back({name, trackRest(tracks[i]), melodyTrack.isNotEmpty() && name == melodyTrack});
+    }
     if (tracks.size() > (size_t)kMaxDetailLines)
-        lines.add("... and " + plural((int)tracks.size() - kMaxDetailLines, "more track", "more tracks"));
+        details.notes.add("... and " + plural((int)tracks.size() - kMaxDetailLines, "more track", "more tracks"));
 
     const auto sectionsText = sectionsLine(sections);
     if (sectionsText.isNotEmpty())
-        lines.add(sectionsText);
+        details.notes.add(sectionsText);
 
     int lanes = 0;
     for (const auto& op : ops)
         if (op.getProperty("op", {}).toString() == "writeLane") {
             if (++lanes <= kMaxDetailLines)
-                lines.add("Automation: " + laneLine(op, nodeTypes, sections));
+                details.notes.add("Automation: " + laneLine(op, nodeTypes, sections));
         }
     if (lanes > kMaxDetailLines)
-        lines.add("... and " + plural(lanes - kMaxDetailLines, "more automation lane", "more automation lanes"));
+        details.notes.add("... and " +
+                          plural(lanes - kMaxDetailLines, "more automation lane", "more automation lanes"));
+    return details;
+}
+
+juce::String SongDetails::melodyLine(bool clipInProject) const {
+    if (!builtAroundMelody())
+        return {};
+    const auto quoted = melodyName.isNotEmpty() ? " \"" + melodyName + "\"" : juce::String();
+    if (!clipInProject)
+        return "Your melody" + quoted + " is not in this project";
+    return "Your melody" + quoted + " plays on " + melodyTrack;
+}
+
+juce::String SongDetails::plainText(bool clipInProject) const {
+    juce::StringArray lines;
+    if (request.isNotEmpty())
+        lines.add("Your request: " + request);
+    if (builtAroundMelody())
+        lines.add(melodyLine(clipInProject) + (clipInProject ? ". Its clip is still in the project." : "."));
+    for (const auto& track : tracks)
+        lines.add(track.name + ": " + track.rest);
+    lines.addArray(notes);
     return lines.joinIntoString("\n");
 }
 
-juce::String songOriginText(const juce::String& prompt, const juce::String& melodyName, bool builtAroundMelody) {
-    juce::StringArray lines;
-    const auto words = prompt.trim().replaceCharacters("\r\n", "  ");
-    if (words.isNotEmpty())
-        lines.add("Your request: " +
-                  (words.length() > kMaxPromptChars ? words.substring(0, kMaxPromptChars) + "..." : words));
-    if (builtAroundMelody)
-        lines.add("Made from your melody \"" + melodyName + "\": its clip is still on the timeline, untouched.");
-    return lines.joinIntoString("\n");
+juce::var SongDetails::toVar() const {
+    auto* object = new juce::DynamicObject();
+    object->setProperty("request", request);
+    object->setProperty("melodyName", melodyName);
+    object->setProperty("melodyTrack", melodyTrack);
+    juce::Array<juce::var> trackList;
+    for (const auto& track : tracks) {
+        auto* t = new juce::DynamicObject();
+        t->setProperty("name", track.name);
+        t->setProperty("rest", track.rest);
+        t->setProperty("melody", track.playsMelody);
+        trackList.add(juce::var(t));
+    }
+    object->setProperty("tracks", trackList);
+    juce::Array<juce::var> noteList;
+    for (const auto& line : notes)
+        noteList.add(line);
+    object->setProperty("notes", noteList);
+    return juce::var(object);
+}
+
+SongDetails SongDetails::fromVar(const juce::var& saved) {
+    SongDetails details;
+    if (!saved.isObject())
+        return details;
+    details.request = saved.getProperty("request", {}).toString();
+    details.melodyName = saved.getProperty("melodyName", {}).toString();
+    details.melodyTrack = saved.getProperty("melodyTrack", {}).toString();
+    if (auto* list = saved.getProperty("tracks", {}).getArray())
+        for (const auto& t : *list)
+            details.tracks.push_back({t.getProperty("name", {}).toString(), t.getProperty("rest", {}).toString(),
+                                      (bool)t.getProperty("melody", false)});
+    if (auto* list = saved.getProperty("notes", {}).getArray())
+        for (const auto& line : *list)
+            details.notes.add(line.toString());
+    return details;
+}
+
+SongDetails SongDetails::fromPlainText(const juce::String& text) {
+    SongDetails details;
+    for (const auto& line : juce::StringArray::fromLines(text))
+        if (line.trim().isNotEmpty())
+            // Older saved songs claim the clip is still there, which was only ever known when the song was built.
+            details.notes.add(line.replace(": its clip is still on the timeline, untouched.", "."));
+    return details;
+}
+
+juce::String buildSongDetailsText(const juce::var& envelope, const std::vector<PlanSection>& sections) {
+    return buildSongDetails({}, {}, {}, envelope, sections).plainText(true);
+}
+
+juce::String songOriginText(const juce::String& prompt, const juce::String& melodyName, const juce::String& melodyTrack,
+                            bool clipInProject) {
+    SongDetails origin;
+    origin.request = buildSongDetails(prompt, {}, {}, {}, {}).request;
+    origin.melodyName = melodyName;
+    origin.melodyTrack = melodyTrack;
+    return origin.plainText(clipInProject);
 }
 
 } // namespace synth::songsteps

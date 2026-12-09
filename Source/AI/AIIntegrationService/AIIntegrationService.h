@@ -200,7 +200,8 @@ public:
         Kind kind = Kind::failed;
         songsteps::PlanReply reply;
         AIProvider::AIError error;
-        juce::String sentMelodyName; // the melody the request carried, empty when it carried none
+        juce::String sentMelodyName;     // the melody the request carried, empty when it carried none
+        std::int64_t sentMelodyClip = 0; // that melody's timeline clip id (0 when none)
     };
     using SongPlanCallback = std::function<void(const SongPlanOutcome&)>;
 

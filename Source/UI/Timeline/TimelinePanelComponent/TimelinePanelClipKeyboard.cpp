@@ -111,6 +111,15 @@ bool TimelinePanelComponent::enterTrackClips(synth::TrackId trackId) {
     return true;
 }
 
+// The reveal the clip keyboard already does for a clip it lands on: select it, bring it on screen in time and in track
+// row. No keyboard focus moves, so the caller keeps it.
+bool TimelinePanelComponent::revealClip(synth::ClipId id) {
+    if (doc_ == nullptr || doc_->getClip(id) == nullptr)
+        return false;
+    clipLaneArea_.setKeyboardClip(id);
+    return true;
+}
+
 // Keeps the focused-track index on the keyboard clip's row, so Escape and a later Up/Down from the
 // header continue from where the clips left off.
 void TimelinePanelComponent::followKeyboardClip(synth::ClipId id) {
