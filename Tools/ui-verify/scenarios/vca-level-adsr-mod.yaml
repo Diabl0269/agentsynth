@@ -1,0 +1,20 @@
+# The VCA's Level knob takes an envelope like every other knob: dropped on Level, the ADSR lands on the knob's own
+# modulation (it adds to Level), not on the CV jack (the gate, which multiplies).
+#
+# What a user does: opens a project where a Sequencer plays an Oscillator through a VCA whose Level is 0%, with an
+# ADSR that reaches nothing, then drags the ADSR's Env output onto the VCA's Level knob. The card lists the cable on
+# Level and the CV jack stays empty, so the note follows the envelope at Level 0 (VCALevelMod tests render the sound).
+record: true
+save_project: vca-level-adsr-mod
+steps:
+  - copyFixture: {name: vca-level-mod.agsproj}
+  - openProject: {path: "${SCRATCH}/vca-level-mod.agsproj"}
+  - wait: {settleMs: 1500}                     # the cards finish laying out before the drag aims at the knob
+  - expect: {id: "card:VCA", exists: true}
+  - expect: {id: "card:ADSR", exists: true}
+  - drag: {from: "card:ADSR", fromX: 435, fromY: 65, to: "card:VCA > Level"}   # the Env jack, card-local (a recorded drag aims at a jack by its card)
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: adsr-on-vca-level}
+  - expect: {id: "card:VCA", contains: {cabledTargets: Level}, within_ms: 3000}
+  - expect: {id: "card:VCA", contains: {cableEnds: knob, cabledInputs: Level}, within_ms: 3000}
+  - screenshot: {id: "card:VCA", name: "vca-level-cabled"}

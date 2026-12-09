@@ -102,10 +102,10 @@ TEST_F(ModuleComponentTest, TheDotTooltipMentionsTheDoubleClick) {
     EXPECT_TRUE(f.vcaCard->getModDotButton(f.gainChannel)->getTooltip().endsWith("Double-click to remove"));
 }
 
-// A VCA whose gain is not shown as a knob keeps a visible CV jack for it, the jack the double-click lands on.
+// The VCA's CV jack is a visible gutter jack with no knob: the jack the double-click lands on.
 TEST_F(ModuleComponentTest, DoubleClickingAVisibleCvJackRemovesJustTheOneChainAndAnAudioJackStillDisconnects) {
     NoMotion motion;
-    Fixture f(/*modulated*/ true, /*gainAsKnob*/ false);
+    Fixture f(/*modulated*/ true, /*gainAsKnob*/ false, /*designedLayout*/ false, /*onCvJack*/ true);
     auto* mb = dynamic_cast<ModuleBase*>(f.vcaCard->getModule());
     ASSERT_NE(mb, nullptr);
     const int cvJack = mb->mapInputChannel(f.gainChannel).visibleJackIndex;
@@ -138,7 +138,7 @@ TEST_F(ModuleComponentTest, DoubleClickingAVisibleCvJackRemovesJustTheOneChainAn
 
 TEST_F(ModuleComponentTest, DoubleClickingAVisibleCvJackWithSeveralSourcesOpensTheHighlightedPanel) {
     NoMotion motion;
-    Fixture f(true, false);
+    Fixture f(true, false, false, /*onCvJack*/ true);
     f.addSecondLfo();
     auto* mb = dynamic_cast<ModuleBase*>(f.vcaCard->getModule());
     const int cvJack = mb->mapInputChannel(f.gainChannel).visibleJackIndex;

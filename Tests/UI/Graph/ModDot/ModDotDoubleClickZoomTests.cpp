@@ -96,7 +96,7 @@ TEST_F(ModuleComponentTest, DoubleClickingAModulatedKnobsDotRemovesItsSourceAtEv
 TEST_F(ModuleComponentTest, DoubleClickingAVisibleCvJackRemovesItsChainAtEveryZoom) {
     NoMotion motion;
     for (const float zoom : kZooms) {
-        Fixture f(true, false);
+        Fixture f(true, false, false, /*onCvJack*/ true);
         zoomTo(*f.editor, *f.vcaCard, zoom);
         auto* mb = dynamic_cast<ModuleBase*>(f.vcaCard->getModule());
         const int cvJack = mb->mapInputChannel(f.gainChannel).visibleJackIndex;
