@@ -6,7 +6,8 @@
 # D natural minor (the hum is C major) keeps every sounding pitch in the scale; with no song key the pane says so and
 # offers "Use <key>".
 # Proof marks: 1 voice-follows (hum playing, the synth following), 2 snap-to-key (right after the click), 3 key-suggestion
-# (right after the suggestion appears).
+# (right after the suggestion appears), 4 monitor-off-records (Monitor Off, take recording, instrument silent), 5 notes-words
+# (the Notes switch reads Exact pitch / Snap to key).
 record: true
 motion: true
 save_project: live hum monitor
@@ -75,3 +76,20 @@ steps:
   - expect: {id: timelineTransportSongKey, text: C Major, within_ms: 2000}
   - wait: {settleMs: 600}
   - testInput: {stop: true}
+  # Monitor Off still records: the switch says so, a take records the hum, the instrument stays silent.
+  - expect: {id: monitorSwitch, contains: {tooltip: Off still records}}
+  - expect: {id: voiceNotesSwitch, contains: {tooltip: Exact pitch}}
+  - mark: {check: 5, name: notes-words}
+  - click: {id: Off}
+  - wait: {settleMs: 300}
+  - remember: {id: voiceMonitorState, field: noteOns, as: onsBefore}
+  - click: {id: timelineTransportRecord}
+  - click: {id: timelineTransportPlayStop}
+  - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
+  - expect: {id: voiceMonitorState, noteOns: {differsFrom: onsBefore}, within_ms: 6000}
+  - expect: {id: statusBar, voices: 0}
+  - mark: {check: 4, name: monitor-off-records}
+  - wait: {settleMs: 1500}
+  - testInput: {wait: finished}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 800}
