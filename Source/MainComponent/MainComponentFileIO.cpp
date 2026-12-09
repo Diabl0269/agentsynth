@@ -349,7 +349,7 @@ void MainComponent::promptAutosaveRecovery(std::function<void(AutosaveRecoveryCh
     }
 
     auto options = juce::MessageBoxOptions()
-                       .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                       .withIconType(juce::MessageBoxIconType::WarningIcon)
                        .withTitle("Recover Unsaved Changes")
                        .withMessage("An autosave from a previous session was found for this project. "
                                     "Restore it, or discard it and open the last saved version?")
@@ -566,7 +566,7 @@ void MainComponent::promptUnsavedChanges(const juce::String& actionLabel,
     }
 
     auto options = juce::MessageBoxOptions()
-                       .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                       .withIconType(juce::MessageBoxIconType::WarningIcon)
                        .withTitle("Unsaved Changes")
                        .withMessage(actionLabel + " will discard unsaved changes to \"" + currentPatchName_ + "\".")
                        .withButton("Save")

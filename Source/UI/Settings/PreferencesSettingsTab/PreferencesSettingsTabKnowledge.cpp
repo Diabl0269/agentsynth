@@ -21,7 +21,7 @@ juce::String notesWord(int count) { return juce::String(count) + (count == 1 ? "
 void askWithAlert(const juce::String& title, const juce::String& message, const juce::String& confirmLabel,
                   std::function<void()> onConfirm) {
     const auto options = juce::MessageBoxOptions()
-                             .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                             .withIconType(juce::MessageBoxIconType::WarningIcon)
                              .withTitle(title)
                              .withMessage(message)
                              .withButton(confirmLabel)

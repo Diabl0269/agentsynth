@@ -43,6 +43,12 @@ void MidiRemotePanelComponent::commitDetectStep(const std::optional<synth::Contr
 
 // ---- Encoder auto-detect ---------------------------------------------------------------------------
 
+// Auto-detect's "Next" is a step with nothing to lose; every other cancellable prompt here deletes or replaces
+// something, so a new caller gets the warning sign unless it is added to the question side on purpose.
+juce::MessageBoxIconType MidiRemotePanelComponent::promptIconFor(const juce::String& confirmLabel) {
+    return confirmLabel == "Next" ? juce::MessageBoxIconType::QuestionIcon : juce::MessageBoxIconType::WarningIcon;
+}
+
 // `confirmLabel` names the OK button of a cancellable prompt: "Next" suits auto-detect's steps, but a
 // destructive confirm must say what it does ("Delete", "Replace").
 void MidiRemotePanelComponent::showPrompt(const juce::String& title, const juce::String& message, bool cancellable,
@@ -55,8 +61,8 @@ void MidiRemotePanelComponent::showPrompt(const juce::String& title, const juce:
     // events that arrive WHILE its prompt is up.
     const auto options =
         cancellable
-            ? juce::MessageBoxOptions::makeOptionsOkCancel(juce::MessageBoxIconType::QuestionIcon, title, message,
-                                                           confirmLabel, "Cancel", this)
+            ? juce::MessageBoxOptions::makeOptionsOkCancel(promptIconFor(confirmLabel), title, message, confirmLabel,
+                                                           "Cancel", this)
             : juce::MessageBoxOptions::makeOptionsOk(juce::MessageBoxIconType::InfoIcon, title, message, "OK", this);
     juce::Component::SafePointer<MidiRemotePanelComponent> safeThis(this);
     juce::AlertWindow::showAsync(options, [safeThis, done = std::move(done)](int result) {

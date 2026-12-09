@@ -150,6 +150,8 @@ public:
         return controllerSurface_.isControlPulsingForTest(controlId);
     }
 
+    /** The icon of a cancellable prompt with this OK button: a question only for auto-detect's "Next". */
+    static juce::MessageBoxIconType promptIconFor(const juce::String& confirmLabel);
     /** Every prompt this panel raises (auto-detect steps, import conflict/invalid) goes through this
      *  when set, instead of an AlertWindow. `done(true)` = the OK button. */
     using PromptHook = std::function<void(const juce::String& title, const juce::String& message, bool cancellable,
