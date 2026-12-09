@@ -118,6 +118,10 @@ drags (they edit a value), and the minimap drag (it moves the view itself). A ne
 canvas gets a row here and a gesture in `CanvasEdgeScrollGestureTests.cpp`, which presses, drags, holds and releases
 each one through its real mouse handlers.
 
+- **Pointer.** The scroller reads the pointer itself (`synth::ui::pointerPosition()`), never `getScreenPosition()` of an
+  event that reached a card: the card's handler has already moved the card under the event by the time the canvas's
+  global listener hears it, so that position lies one drag step past the pointer and a quick move across the view read as
+  being in the edge zone. Guard: `CanvasEdgeScrollRealPointer.*` (real events through a native window's peer).
 - **Speed.** `canvasEdgePanTarget` (`CanvasEdgeScroll.h`, pure) gives zero in the middle of the view and a speed that
   grows linearly over the outer 48 px (a third of a small view at most) up to `kCanvasEdgeMaxPxPerSec` (660 screen px a
   second) at the edge or past it, one axis at a time, on the timeline's `edgeScrollVelocity` curve. The pan runs on the
