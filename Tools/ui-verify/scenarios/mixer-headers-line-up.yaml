@@ -1,0 +1,78 @@
+# Feature: every Mixer column header (a track, a bus, Direct, Master) starts its name at the same x. Master shows a small
+# speaker and Direct a small cable in the place where a track shows its colour dot; the marks are labels, not buttons.
+#
+# What a user does:
+#   1. Starts a new project, adds an Oscillator track and opens the Mixer tab.
+#   2. Clicks the strip's "+ Send" row and picks "New bus...": a bus column appears beside the track, Direct and Master.
+#   3. Goes to the Timeline tab and back to the Mixer (proof 1: the four headers side by side, names on one line).
+#   4. Clicks Master's name: the keys go to the Master column, exactly as a click on a track's name does for that track.
+#   5. Switches to the Neon, Warm and Daylight themes (stills: the marks read in every theme).
+# The two focus-region keys are unbound for this run so Tab walks the track header's own controls.
+record: true
+save_project: mixer-headers-line-up
+settings:
+  shortcut_focusNextRegion: "0:0"
+  shortcut_focusPrevRegion: "0:0"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                  # the strip's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                         # the menu's first item, "New bus..."
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "Bus 1 colour", field: title, equals: 1}, within_ms: 2000}
+  - key: {keys: escape}                                       # leave the send row, so no ring sits in the proof
+  - wait: {}
+
+  # 3. The four headers, names on one line.
+  - click: {id: Timeline}
+  - wait: {settleMs: 600}
+  - click: {id: Mixer}
+  - hover: {id: statusBarStrip}                               # no tooltip over the headers
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, headerNameX: "Oscillator 1:23,Bus 1:23,Direct:23,Master:23"}
+  - mark: {check: 1, name: headers-line-up}
+  - screenshot: {name: headers-line-up}
+  - screenshot: {name: headers-line-up-2x, scale: 2}
+
+  # 4. Keys: Tab walks a track header's own controls (dot, name, Edit on canvas); a click on Master's name gives the
+  #    keys to the Master column the same way a track name does. The marks add no stop.
+  - click: {id: Oscillator 1 colour}
+  - wait: {}
+  - key: {keys: escape}
+  - wait: {}
+  - expect: {id: Oscillator 1 colour, hasFocus: true, within_ms: 2000}
+  - key: {keys: tab}
+  - expect: {id: Oscillator 1 name, hasFocus: true}
+  - key: {keys: tab}
+  - expect: {id: Edit Oscillator 1 on canvas, hasFocus: true}
+  - click: {id: "Master name"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Master"}
+  - mark: {check: 1, name: master-takes-the-keys}
+  - screenshot: {name: master-takes-the-keys}
+
+  # 5. Every theme.
+  - key: {keys: escape}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: neon-headers}
+  - screenshot: {name: neon-headers, scale: 2}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - screenshot: {name: warm-headers, scale: 2}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: daylight-headers}
+  - screenshot: {name: daylight-headers, scale: 2}
+  - expect: {id: mixerFocusedColumn, headerNameX: "Oscillator 1:23,Bus 1:23,Direct:23,Master:23"}

@@ -39,6 +39,7 @@ MixerMasterColumn::MixerMasterColumn() {
     setTitle("Master");
     addAndMakeVisible(header_);
     header_.setDisplayName("Master");
+    header_.setKindMark(MixerColumnHeader::KindMark::Master);
     header_.setRenameEnabled(false); // Master is a MasterModule, not a ChannelStripModule -- no strip name field
     insertViewport_.setList(insertList_);
     addAndMakeVisible(insertViewport_);

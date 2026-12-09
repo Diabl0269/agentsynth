@@ -292,6 +292,24 @@ void paintSpeaker(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(waves, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), place);
 }
 
+// A short cable, an open plug at the left and a filled one at the right, on a 24 x 24 grid drawn at 14 px like Link.
+void paintCable(juce::Graphics& g, juce::Rectangle<float> area) {
+    const float side = std::min(14.0f, std::min(area.getWidth(), area.getHeight()));
+    const auto square = juce::Rectangle<float>(side, side).withCentre(area.getCentre());
+    const auto place = juce::AffineTransform::scale(side / 24.0f).translated(square.getX(), square.getY());
+    const juce::PathStrokeType stroke(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    juce::Path open;
+    open.addEllipse(2.0f, 9.0f, 6.0f, 6.0f);
+    g.strokePath(open, stroke, place);
+    juce::Path filled;
+    filled.addEllipse(16.0f, 9.0f, 6.0f, 6.0f);
+    g.fillPath(filled, place);
+    juce::Path line;
+    line.startNewSubPath(8.0f, 12.0f);
+    line.lineTo(16.0f, 12.0f);
+    g.strokePath(line, stroke, place);
+}
+
 // The line icons share one frame: a 16 x 16 grid drawn at 14 px (never larger, so a bigger button keeps the same
 // drawing), a 1.6 line with round ends and joins.
 struct LineFrame {
@@ -573,6 +591,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Speaker:
         paintSpeaker(g, area);
+        break;
+    case Glyph::Cable:
+        paintCable(g, area);
         break;
     case Glyph::Plus:
         paintPlus(g, area);

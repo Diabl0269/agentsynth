@@ -39,6 +39,13 @@ header, and its keyboard focus ring is the shared one `AppLookAndFeel::drawDrawa
 
 ### The colour dot
 
+Every column kind's header (track strip, bus, Master, Direct) holds the dot's slot at its left, so every name starts
+at the same x and the header row reads as one line. Master and Direct have no colour: they paint a **kind mark** in
+that slot instead, a speaker on Master and a cable on Direct, in the BUS tag's grey (`MixerColumnHeader::setKindMark`,
+`Glyph::Speaker` / `Glyph::Cable`). The mark is a label, not a control: no click, no Tab stop, no screen-reader node
+(the column's own title already names it), and no colour stripe. Direct keeps no "Edit on canvas" target, so its name
+takes that space. Guard: `MixerColumnHeaderLayoutTest` (in `Tests/UI/Mixer/MixerColourDotTests.cpp`) enumerates every column kind's header height and name x.
+
 The coloured dot at the left of a header is a real button (`MixerColourDot`), not painted swatch. Clicking it, Return
 while it has focus, or **C** on the focused column ([strip focus](strip-focus.md#colour)) opens the picker of its source:
 

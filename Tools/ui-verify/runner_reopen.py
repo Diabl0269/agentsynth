@@ -24,7 +24,7 @@ UI_ONLY_FIELDS = {"showing", "visible", "hasFocus", "bounds", "tooltip", "select
                   "focusedRow", "focusedRowIndex", "zonesCursor", "outlinedStrip", "tipText", "tipAtPointer", "message",
                   "pickedPad", "pickedKind", "modDots", "modHoverChipAlpha", "cableEndOnKnob", "nameFits", "compactLook",
                   "pixelsPerSemitone", "frameRunning", "frameCount", "firstRowText", "firstStopText", "severity",
-                  "filterSpectrumAtFloor", "dotsOutsideView"}
+                  "filterSpectrumAtFloor", "dotsOutsideView", "headerNameX"}
 # Components of the window's view, not of the project: an editor, panel or pop-up a fresh app does not have open (or
 # opens in its own default look). A check on one is not compared after the reopen; the id is its first segment (`a > b`).
 UI_ONLY_IDS = {"drumMachineState", "curveEditorState", "controllerSurfaceState", "timelineClipSizingState", "eqWindowStrip",
