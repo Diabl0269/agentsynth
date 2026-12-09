@@ -239,6 +239,9 @@ void ModMatrixPicker::refreshRows(int highlightId) {
         return -1;
     };
     const int was = ticked();
+    std::vector<int> listed;
+    for (int i = 0; i < (int)visibleItems_.size(); ++i)
+        listed.push_back(itemAtVisible(i).id);
     const int top = viewport_.getViewPositionY();
     searchEditor_->setText({}, juce::dontSendNotification);
     applyFilter();
@@ -246,6 +249,14 @@ void ModMatrixPicker::refreshRows(int highlightId) {
     for (int i = 0; i < (int)visibleItems_.size(); ++i)
         if (itemAtVisible(i).id == highlightId)
             setHighlight(i);
+    // Rows the cleared filter brings back open their place, as rows do when a typed filter changes.
+    for (const auto& entry : entries_)
+        if (entry.row != nullptr && !entry.header &&
+            std::find(listed.begin(), listed.end(), items_[(size_t)entry.item].id) == listed.end()) {
+            entry.row->fade.snapTo(false);
+            entry.row->fade.setShown(true);
+        }
+    layoutEntries();
     const int now = ticked();
     if (was == now)
         return;

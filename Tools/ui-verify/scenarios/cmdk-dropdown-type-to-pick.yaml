@@ -28,7 +28,7 @@ steps:
   - wait: {}
   - expect: {id: "modMatrixPicker > Warm Console, current", exists: true}
   - mark: {check: 4, name: theme-applied-and-list-still-open}
-  - key: {keys: up}
+  - key: {keys: up, instant: "the highlight moves one row at once, as in every list"}
   - glide: {name: second-theme, frames: 12, instant: "the theme swap repaints the whole window at once", do: {key: {keys: return}}}
   - wait: {}
   - expect: {id: "modMatrixPicker > Back, Theme choices", exists: true}
