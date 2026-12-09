@@ -77,12 +77,15 @@ public:
     /** The row list the panel's keyboard row focus walks (MixerPanelRowKeyboard.cpp). */
     MixerInsertList& getInsertList() noexcept { return insertList_; }
     MixerInsertList& getInsertListForTest() noexcept { return insertList_; }
+    MixerRowsMotion& getRowsMotion() noexcept { return rowsMotion_; }
     MixerRowsMotion& getRowsMotionForTest() noexcept { return rowsMotion_; }
     /** Plays the insert-row motion in a headless run, where the column is never showing. */
     void forceRowMotionForTest(bool on) noexcept { rowMotionForced_ = on; }
     /** True for the setColumn() of a rebuild that an undo or redo caused: the rows it keeps glide (MixerRowLookGlide).
      */
     void setRestoreRebuild(bool restoring) noexcept { restoreRebuild_ = restoring; }
+    /** The insert rows added so far, for the next setColumn(): they grow and shrink with their space. */
+    void setAddedInsertRows(const std::set<juce::String>& keys) { addedInsertRows_ = keys; }
     MixerColumnHeader& getHeaderForTest() noexcept { return header_; }
     /** Sets the callback for a right-click on the header (the pin menu). */
     void setHeaderContextMenu(std::function<void(const juce::MouseEvent&)> callback);
@@ -217,6 +220,7 @@ private:
     std::vector<synth::MixerInsertEntry> shownInserts_; // what insertList_ was last given
     bool rowMotionForced_ = false;
     bool restoreRebuild_ = false;
+    std::set<juce::String> addedInsertRows_;
     MixerSectionLayout ownSectionLayout_; // until setSectionLayout() hands over the panel's
     MixerSectionLayout* sectionLayout_ = &ownSectionLayout_;
     MixerSectionViewport insertViewport_;

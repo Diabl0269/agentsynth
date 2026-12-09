@@ -124,6 +124,26 @@ bool ExitEnterListPlan::moveWithSpace(std::vector<Item>& items, const std::set<j
     return true;
 }
 
+bool ExitEnterListArrivals::observe(const std::vector<juce::String>& keys, bool restored) {
+    std::set<juce::String> now(keys.begin(), keys.end());
+    if (now == known_)
+        return false;
+    if (!restored) {
+        bool left = false;
+        for (const auto& key : known_)
+            if (now.count(key) == 0) {
+                newKeys_.erase(key);
+                left = true;
+            }
+        if (!left)
+            for (const auto& key : now)
+                if (known_.count(key) == 0)
+                    newKeys_.insert(key);
+    }
+    known_ = std::move(now);
+    return true;
+}
+
 ExitEnterTimeline ExitEnterListPlan::timelineFor(const std::vector<Item>& items) {
     ExitEnterTimeline timeline;
     for (const auto& item : items)

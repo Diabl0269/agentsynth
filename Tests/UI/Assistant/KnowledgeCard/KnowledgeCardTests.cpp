@@ -1,5 +1,6 @@
 // Concern: the Knowledge card -- its words, its rows and their switches, the keys (Up/Down, Space, Enter, Delete, Esc),
 // editing, the live last line, the master switch, and that every control can be reached by a click that lands on it.
+#include "../../Layout/ExitEnterList/OneMovement.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <gtest/gtest.h>
@@ -224,4 +225,36 @@ TEST(KnowledgeCard, ARowsButtonsAreTheTopmostComponentAtTheirCentres) {
         const auto centre = rig.card.getLocalPoint(button, button->getLocalBounds().getCentre());
         EXPECT_EQ(rig.card.getComponentAt(centre), button) << button->getComponentID();
     }
+}
+
+// A note added to the list grows with the space it takes; removing it still shrinks it first, then closes the gap.
+TEST(KnowledgeCard, AnAddedNoteGrowsWithItsSpaceAndARemovedOneStillShrinksFirst) {
+    juce::MessageManager::getInstance();
+    Rig rig;
+    rig.addNote("First");
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+    synth::ui::setReducedMotionForTest(false);
+    rig.card.forceRowMotionForTest(true);
+
+    const auto id = rig.store.addNote("Second", Reach::Everywhere);
+    ASSERT_NE(rig.card.rowMotionForTest(), nullptr);
+    synth::test::expectRowMovesWithItsSpace(*rig.card.rowMotionForTest(), id, false);
+    rig.card.rowMotionForTest()->finishNow();
+
+    // What the app's undo and redo of that add do.
+    const auto added = rig.store.state();
+    auto without = added;
+    without.notes.pop_back();
+    rig.store.restoreState(without);
+    synth::test::expectRowMovesWithItsSpace(*rig.card.rowMotionForTest(), id, true);
+    rig.card.rowMotionForTest()->finishNow();
+    rig.store.restoreState(added);
+    synth::test::expectRowMovesWithItsSpace(*rig.card.rowMotionForTest(), id, false);
+    rig.card.rowMotionForTest()->finishNow();
+
+    rig.store.removeNote(id);
+    ASSERT_TRUE(rig.card.rowMotionForTest()->isRunning());
+    EXPECT_FALSE(rig.card.rowMotionForTest()->timeline().together);
+    EXPECT_TRUE(rig.card.rowMotionForTest()->timeline().hasExit);
+    synth::ui::setReducedMotionForTest(std::nullopt);
 }

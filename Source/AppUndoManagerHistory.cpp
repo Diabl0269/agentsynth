@@ -66,7 +66,7 @@ void AppUndoManager::endRestore(bool did) {
     glideScope_.reset(); // arms the slide from the captured bounds to the restored ones
     restoring_ = false;
     if (did) {
-        ++editSerial_;
+        editSerialAtRestore_ = ++editSerial_;
         ++restoreSerial_;
     }
 }

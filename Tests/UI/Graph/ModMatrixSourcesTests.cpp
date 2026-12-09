@@ -6,6 +6,7 @@
 // removed (Add Modulation, undo, redo) grows in or shrinks away through the shared ExitEnterListMotion
 // (ModMatrixRowMotion.cpp); Tools/ui-verify/scenarios/mod-matrix-edits-no-pop.yaml runs it on screen.
 
+#include "../Layout/ExitEnterList/OneMovement.h"
 #include "ModMatrixCanvasHelpers.h"
 
 #include "Modules/PolyMidiModule.h"
@@ -38,6 +39,8 @@ struct RowMotionRig {
     ~RowMotionRig() { synth::ui::setAnimationMode(savedMode); }
     synth::ui::ExitEnterListMotion* motion() { return c.matrix().getRowMotionForTest(); }
     bool running() { return motion() != nullptr && motion()->isRunning(); }
+    static juce::String keyOf(NodeID id) { return juce::String(id.uid); }
+    void update() { c.matrix().updateRowsFromGraph(); } // what the 10 Hz tick does
     void finish() {
         if (motion() != nullptr)
             motion()->finishNow();
@@ -149,4 +152,60 @@ TEST(ModMatrixRowMotion, ReduceMotionPlaysTheSharedReducedMotion) {
     synth::ui::setReducedMotionForTest(std::nullopt);
     ASSERT_TRUE(r.running());
     EXPECT_TRUE(r.motion()->isReducedMotion());
+}
+
+// A row the user added and the space it takes are one movement, forwards, on undo and on redo.
+TEST(ModMatrixRowMotion, AnAddedRowGrowsWithItsSpaceAndSoDoItsUndoAndRedo) {
+    synth::ui::setReducedMotionForTest(false);
+    RowMotionRig r;
+    const auto id = r.c.addRow();
+    ASSERT_TRUE(r.running());
+    synth::test::expectRowMovesWithItsSpace(*r.motion(), r.keyOf(id), false);
+    r.finish();
+
+    ASSERT_TRUE(r.c.undo.undo());
+    r.update();
+    ASSERT_TRUE(r.running());
+    synth::test::expectRowMovesWithItsSpace(*r.motion(), r.keyOf(id), true);
+    r.finish();
+
+    ASSERT_TRUE(r.c.undo.redo());
+    r.update();
+    ASSERT_TRUE(r.running());
+    synth::test::expectRowMovesWithItsSpace(*r.motion(), r.keyOf(id), false);
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+// An undo the matrix has not looked at yet does not turn the next Add into a restore.
+TEST(ModMatrixRowMotion, AnAddRightAfterAnUnrelatedUndoStillGrowsWithItsSpace) {
+    synth::ui::setReducedMotionForTest(false);
+    RowMotionRig r;
+    auto& graph = r.c.engine.getGraph();
+    r.c.undo.recordStructuralChange(graph, [&] { graph.removeNode(r.c.spare); });
+    ASSERT_TRUE(r.c.undo.undo());
+    const auto id = r.c.addRow();
+    ASSERT_TRUE(r.running());
+    synth::test::expectRowMovesWithItsSpace(*r.motion(), r.keyOf(id), false);
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+TEST(ModMatrixRowMotion, DeletingARowStillShrinksThenClosesAndItsUndoMakesRoomFirst) {
+    synth::ui::setReducedMotionForTest(false);
+    RowMotionRig r;
+    const auto id = r.c.addRow();
+    r.finish();
+    auto& graph = r.c.engine.getGraph();
+    r.c.undo.recordStructuralChange(graph, [&] { graph.removeNode(id); });
+    r.update();
+    ASSERT_TRUE(r.running());
+    EXPECT_FALSE(r.motion()->timeline().together);
+    EXPECT_TRUE(r.motion()->timeline().hasExit);
+    r.finish();
+
+    ASSERT_TRUE(r.c.undo.undo());
+    r.update();
+    ASSERT_TRUE(r.running());
+    EXPECT_FALSE(r.motion()->timeline().together);
+    EXPECT_TRUE(r.motion()->timeline().hasEnter);
+    synth::ui::setReducedMotionForTest(std::nullopt);
 }

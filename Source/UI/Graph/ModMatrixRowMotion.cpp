@@ -1,7 +1,7 @@
 // Concern: ModMatrixComponent's motion when a routing row is added or removed (Add Modulation, a row's delete button,
 // undo and redo of either, a source created from a row's picker): the row grows in, or shrinks away, and the rows
-// below make room, through the shared ExitEnterListMotion the mixer's rows and the timeline's tracks use. Rows that
-// change in place, or that both come and go in one refresh, land at once.
+// below make room (as one movement for a row that was added), through the shared ExitEnterListMotion the mixer's rows
+// and the timeline's tracks use. Rows that change in place, or that both come and go in one refresh, land at once.
 #include "ModMatrixRowMotion.h"
 #include "ModMatrixComponent.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListMotion.h"
@@ -39,6 +39,12 @@ void ModMatrixComponent::playRowMotion(std::unique_ptr<synth::ui::ModMatrixRowSn
         rowMotion_ = std::make_unique<synth::ui::ExitEnterListMotion>(*this);
     rowMotion_->finishNow();
     const auto after = rowMotionRows();
+    std::vector<juce::String> now;
+    for (const auto& row : after)
+        now.push_back(row.key);
+    if (rowArrivals_ == nullptr)
+        rowArrivals_ = std::make_unique<synth::ui::ExitEnterListArrivals>();
+    rowArrivals_->observe(now, undoManager != nullptr && undoManager->isLatestStepRestore());
     std::vector<juce::String> added, removed;
     for (const auto& row : after)
         if (std::find(startKeys.begin(), startKeys.end(), row.key) == startKeys.end())
@@ -67,6 +73,7 @@ void ModMatrixComponent::playRowMotion(std::unique_ptr<synth::ui::ModMatrixRowSn
         job.picture = synth::ui::ExitEnterListMotion::pictureOf(*this, area, job.pictureScale);
         job.items = synth::ui::ExitEnterListPlan::forInsertion(after, added, extent);
     }
+    synth::ui::ExitEnterListPlan::moveWithSpace(job.items, rowArrivals_->newKeys());
     rowMotion_->start(std::move(job));
 }
 

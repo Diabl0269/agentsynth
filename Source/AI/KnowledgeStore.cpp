@@ -182,6 +182,7 @@ void KnowledgeStore::restoreState(const State& state) {
         return;
     state_ = state;
     saveGlobal();
+    const juce::ScopedValueSetter<bool> restoring(restoring_, true);
     sendSynchronousChangeMessage();
 }
 

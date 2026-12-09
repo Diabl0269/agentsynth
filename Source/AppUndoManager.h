@@ -284,6 +284,8 @@ public:
     bool undo();
     bool redo();
     bool isRestoring() const noexcept { return restoring_; }
+    /** True while an undo or redo runs, and after it until the next edit begins: for a view that catches up later. */
+    bool isLatestStepRestore() const noexcept { return restoring_ || editSerial_ == editSerialAtRestore_; }
     /** True inside an undo/redo step whose after-restore hook will run (an action has fired fireBeforeRestore()). */
     bool isRestoringWithAfterHook() const noexcept { return restoring_ && stepHooksOpen_; }
     void clearUndoHistory() { undoManager.clearUndoHistory(); }
@@ -347,9 +349,11 @@ private:
     // See getEditSerial(). Incremented by performAction() and by a successful undo/redo.
     int editSerial_ = 0;
     int restoreSerial_ = 0;
-    int groupDepth_ = 0; // > 0 inside a ScopedUndoGroup: beginTransaction() opens nothing new
+    int editSerialAtRestore_ = -1; // editSerial_ after the last undo or redo, -1 once an edit begins
+    int groupDepth_ = 0;           // > 0 inside a ScopedUndoGroup: beginTransaction() opens nothing new
     // The one place a record*Change call opens its undo transaction, so a ScopedUndoGroup can fold them into one.
     void beginTransaction(const juce::String& name = {}) {
+        editSerialAtRestore_ = -1; // an edit has begun: a view it rebuilds mid-edit is not showing a restore
         if (groupDepth_ == 0)
             undoManager.beginNewTransaction(name);
     }

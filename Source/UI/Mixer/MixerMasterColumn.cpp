@@ -135,7 +135,7 @@ void MixerMasterColumn::setInsertEntries(const synth::MixerColumn& column) {
         insertViewport_.setContentHeight(insertList_.getPreferredHeight());
         played = rowsMotion_.play(MixerRowsMotion::List::Inserts, rowsBefore,
                                   MixerRowsMotion::rowsIn(insertViewport_, insertList_.motionRows()),
-                                  synth::theme::themeOf(*this).colors.surfaceHi);
+                                  synth::theme::themeOf(*this).colors.surfaceHi, addedInsertRows_);
     }
     if (changed && !played)
         insertList_.startLookGlide(looksBefore, !restoreRebuild_);
