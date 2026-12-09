@@ -156,6 +156,15 @@ public:
     juce::Rectangle<float> ghostRectFor(uint32_t nodeUid) const noexcept;
     /** The phase timeline of the live animation. */
     const synth::ui::ExitEnterTimeline& timeline() const noexcept { return timeline_; }
+    /** Cables after their card (docs/layout/animation.md): how long until every card the live animation brings in has
+     *  grown, which is how long cables arriving with it are held. 0 with nothing entering, and for a step that also
+     *  takes cards away (exit and entry keep one movement). */
+    double msUntilEntersGrown() const noexcept;
+    /** The other half: cables leaving with a card pull back first. A timeline that only takes cards away and has not
+     *  started yet holds its exit for `ms` (ExitEnterTimeline::leadMs); true when it did. */
+    bool leadExitsBy(double ms);
+    /** Runs `fn` once the outermost open Scope has closed and armed its timeline (at once when none is open). */
+    void afterScopes(std::function<void()> fn);
 
     /** Test seam: one driver frame at driver value `t` (the eased glide, or the phased timeline's linear 0..1),
      *  including the repaint request, exactly as the VBlank runs it. */
@@ -199,6 +208,7 @@ public:
         Scope& operator=(const Scope&) = delete;
 
     private:
+        void endOutermost();
         CardGlideAnimator& animator_;
     };
 
@@ -257,6 +267,7 @@ private:
     synth::ui::AnimationDriver driver_;
     float progress_ = 0.0f;
     int depth_ = 0;
+    std::vector<std::function<void()>> afterScopes_;
     int armCount_ = 0;
     std::vector<Candidate> candidates_;
     std::vector<std::pair<juce::Component::SafePointer<juce::Component>, uint32_t>> enterRequests_; // noteEnter
@@ -265,6 +276,7 @@ private:
     std::set<uint32_t> preexistingMacros_; // every macro card there when the Scope opened, shown or not
     synth::ui::ExitEnterTimeline timeline_;
     synth::ui::ExitEnterTimeline::Frame frame_;
+    double elapsedMs_ = 0.0; // where the phased timeline was last applied
     bool phased_ = false;
     bool restoring_ = false;
     bool reducedMotion_ = false;

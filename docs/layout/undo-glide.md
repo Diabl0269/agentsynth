@@ -11,6 +11,25 @@ An undo or redo moves every changed visual property (position, size, colour, cou
 
 `KeyedColourTween` (`Layout/KeyGlide/KeyedColourTween.h`) is `KeyedTween` over `TweenColour` (linear 0..1 channels), so it has the same 160 ms `easeOutCubic`, the same Animations Off, hidden-owner and Reduce Motion rules (a colour lands at once under Reduce Motion: `fadeWhenReduced` is false) and the default whole-owner repaint. The morph map keys each dot's RESOLVED colour (the picked one, else its palette slot) in `colourTween_` and starts a glide only on a restore with the same dot count; the live colour picker preview stays instant. The shape window's chips glide the same way (each chip owns a tween), triggered by the same `RestoreWatch`. A track's colour glides on every surface that shows it, each on its own `RestoredColourGlide` (`Layout/KeyGlide/RestoredColourGlide.h`: a `KeyedColourTween` plus the app's `RestoreWatch`), so the header stripe and swatch, the clips, the mixer strip's dot and stripe, the automation lane stripe and curve, and the modulator row's tag move in step without shared state; a section's colour (its strip blocks and the lane edge lines), a marker's (its flag and stem), the By hand key strip's shape dots and the routing pane's track stripe glide the same way; a macro's colour (its open border and name chip, its collapsed card, and the card of a macro its track's colour picker recolours with the track) and each port's jack (card and docked widget) glide on one `MacroColourGlide` (`Graph/MacroGroupController/MacroColourGlide.h`, owned by `MacroGroupController`, synced from `syncMacroCards`); every fill derives from the drawn colour, the model keeps the resting one. Guards: the `Morph map dot colour`, `Shape window chip colour` and `Track colour (...)`, `Automation lane colour (header)` and `Modulator row colour`, `Section colour (strip)`, `Ruler marker colour`, `Per-note key strip colour` and `Track colour (routing pane)`, `Module card colour`, `Macro card colour`, `Macro port colour` and `Linked macro colour` entries in `UndoGlideSurfaces`; the shrink-only `colourSurfacesNotYetCovered()` is empty, and a new colour surface needs an entry, not a line there.
 
+## Cables after their card
+
+A cable that runs to another card is not a part of either: it draws out once both of its
+ends are there, as the project load reveal and the macro expand already do. A structural edit that brings a card in
+with cables (the Poly pill and the track header's Poly switch, a module dropped on a cable, the mixer's add, the redo
+of each) grows
+the card fully first, then its cables grow (or the cable it was dropped on splits) out of its jacks: the cable motion
+is held for the card's grow (`CableRetractAnimator::setHoldMs`, from `CardGlideAnimator::msUntilEntersGrown`, the
+`ExitEnterTimeline` phases, no constant of its own). The edit that takes the card away (its undo, Poly off, the Delete
+key) runs the other way round: the cables pull back (or run together) first, and the card's timeline waits for them
+before it shrinks and its neighbours close up (`ExitEnterTimeline::leadMs`, set to the cable motion's 220 ms, 80 ms
+under Reduce Motion, by `CardGlideAnimator::leadExitsBy`). Reduce Motion keeps the order with plain fades. Neighbours that
+make room slide during the hold, before the card grows; the cable being split stays whole until then. Only the
+shrink waits: a module taken out of a macro still slides from the first frame (its undo and redo), and a step that both
+adds and removes cards keeps one movement for both. The cables are diffed after the card glide's Scope has
+closed on every path (`GraphEditorCableRetract.cpp`). Guard: `Tests/UI/Graph/CablesAfterTheirCardTests.cpp`, one
+sweep over every edit that adds a card plus cables and its undo, in full motion and Reduce Motion; a new such edit
+adds a case there.
+
 ## Where it lives
 
 - **Graph cards.** Both open a `CardGlideAnimator::Scope` around the restore. The scope captures every card's bounds
@@ -23,7 +42,9 @@ An undo or redo moves every changed visual property (position, size, colour, cou
   (it comes to life instead: [project load reveal](animation.md#project-load-reveal)).
 - **A forward edit that adds or removes cards glides the same way.** The Poly click (the pill and the track header's
   switch) brackets its change with the same `Scope(restore=true)` and `retractCablesGoneSince(..., growAdded=true)`
-  / `glideHullsFrom`, so the Poly MIDI card grows in and its cables grow out like Cmd+Z of it. The registry of such
+  / `glideHullsFrom`, so the Poly MIDI card grows in and its cables grow out like Cmd+Z of it: the card first, then the
+  cables, and on the way back the cables first, then the card (the cables are diffed after the Scope closes,
+  [cables after their card](animation.md#motion-rules)). The registry of such
   entry points is `structuralEdits()` in `Tests/UI/Layout/UndoGlideSurfacesTests.cpp`; a new structural click adds a row.
 - **Edit Layout controls.** While the on-card layout editor is open, the card an undo or redo rebuilds gives the
   editor's controls the same treatment: `CardLayoutOnCardEditor` remembers each cell's rect before the re-sync and

@@ -35,6 +35,9 @@ going: one cable becomes two, or two become one. They move that way instead of r
 - **Reduce Motion** is the plain 80 ms fade: the old cable or cables out, the new ones in, with no geometry change.
 - Cables that are not a chain keep their ordinary motion; the insert and the delete arm nothing but the chain
   (`GraphEditor::morphCablesSince`). Undo and redo of either use the same chains through `retractCablesGoneSince`.
+- **Order.** The halves of a split wait until the dropped card has grown in, then run to it; the halves of a join (the
+  Delete key, the undo of an insert) run together first, then the card shrinks away and the row closes up
+  ([cables after their card](animation.md#motion-rules)).
 - A card still gliding when the cables run is followed by the halves' live ends; the ends that stay put are where they
   were drawn when the change was made.
 
