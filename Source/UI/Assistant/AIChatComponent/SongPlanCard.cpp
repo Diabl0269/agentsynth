@@ -22,11 +22,9 @@ constexpr int kSoundsBarHeight = 6;
 constexpr int kDotSize = 8; // the busy dot beside a status line
 constexpr int kDotGap = 6;
 // The melody line: a note glyph then the text, inside a quiet accent wash.
-enum class MelodyLook { Band, Rule };
-constexpr MelodyLook kMelodyLook = MelodyLook::Band;
 constexpr int kGlyphSide = 14;
 constexpr int kTopPad = 5;
-constexpr int kGlyphInset = kMelodyLook == MelodyLook::Band ? 8 : 9;
+constexpr int kGlyphInset = 8;
 constexpr int kMelodyTextLeft = kGlyphInset + kGlyphSide + 6;
 constexpr int kMelodyRightPad = 8;
 
@@ -122,15 +120,10 @@ public:
         const auto glyphBox =
             juce::Rectangle<float>((float)kGlyphSide, (float)kGlyphSide)
                 .withCentre({(float)(kGlyphInset + kGlyphSide / 2), (float)(kTopPad + glyphRowHeight / 2)});
-        if (kMelodyLook == MelodyLook::Band) {
-            g.setColour(c.accent.withAlpha(0.18f));
-            g.fillRoundedRectangle(b.reduced(0.5f), 6.0f);
-            g.setColour(c.accent.withAlpha(0.55f));
-            g.drawRoundedRectangle(b.reduced(0.5f), 6.0f, 1.0f);
-        } else {
-            g.setColour(c.accent);
-            g.fillRoundedRectangle(b.withWidth(3.0f), 1.5f);
-        }
+        g.setColour(c.accent.withAlpha(0.18f));
+        g.fillRoundedRectangle(b.reduced(0.5f), 6.0f);
+        g.setColour(c.accent.withAlpha(0.55f));
+        g.drawRoundedRectangle(b.reduced(0.5f), 6.0f, 1.0f);
         synth::theme::paintGlyph(g, synth::theme::Glyph::Note, glyphBox, c.accent);
     }
 
