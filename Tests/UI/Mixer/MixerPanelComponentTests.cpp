@@ -678,7 +678,7 @@ TEST(MixerChipSweepTest, ALitMixerChipFillsTheSameBoxFocusedAndUnfocused) {
                     chip->setToggleState(true, juce::dontSendNotification);
                     synth::ui::ButtonStateEase::stepAllForTest(1.0f);
                     const auto image = render(toolbar);
-                    const auto fillColour = image.getPixelAt(tile.getX() + 2, tile.getCentreY());
+                    const auto fillColour = chipsweep::dominantColour(image, tile.reduced(2));
                     const auto fillBox = boxOf(image, tile.expanded(1), [&](int x, int y) {
                         return channelDiff(image.getPixelAt(x, y), fillColour) <= kLitTolerance;
                     });

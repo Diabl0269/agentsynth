@@ -12,6 +12,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
 
 namespace chipsweep {
 
@@ -51,6 +52,24 @@ inline juce::Rectangle<int> boxOf(const juce::Image& img, juce::Rectangle<int> a
                 y1 = std::max(y1, y);
             }
     return x1 < 0 ? juce::Rectangle<int>() : juce::Rectangle<int>(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+}
+
+// The colour most pixels of `area` have: the fill of a chip, whatever strokes of the glyph or antialiasing sit on any
+// one pixel (a single sampled pixel can land on a glyph stroke).
+inline juce::Colour dominantColour(const juce::Image& img, juce::Rectangle<int> area) {
+    std::map<juce::uint32, int> counts;
+    area = area.getIntersection(img.getBounds());
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            ++counts[img.getPixelAt(x, y).getARGB()];
+    juce::uint32 best = 0;
+    int bestCount = -1;
+    for (const auto& [argb, n] : counts)
+        if (n > bestCount) {
+            best = argb;
+            bestCount = n;
+        }
+    return juce::Colour(best);
 }
 
 inline juce::Point<float> centreOf(juce::Rectangle<int> r) {

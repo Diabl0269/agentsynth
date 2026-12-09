@@ -484,6 +484,10 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                 Window window(*card);
                 const auto chips = headerChips(*card);
                 ASSERT_GE(chips.size(), 3u) << "delete, bypass and at least one more";
+                // The sweep measures painting. A click would run the chip's action (Show Scope grows the card on a fade
+                // that outlives the render), so each state is measured on a card that stays as it was built.
+                for (const auto& chip : chips)
+                    chip.button->onClick = nullptr;
 
                 std::optional<juce::Point<float>> squareSize;
                 for (const auto& chip : chips) {
@@ -529,7 +533,7 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                         // The glyph: what differs from the chip's own fill inside the chip, less its border.
                         if (state == State::Unlit || state == State::Lit) {
                             const auto inner = box.reduced(2);
-                            const auto fill = image.getPixelAt(box.getX() + 2, box.getCentreY());
+                            const auto fill = dominantColour(image, inner);
                             const auto glyph = boxOf(image, inner, [&](int x, int y) {
                                 return channelDiff(image.getPixelAt(x, y), fill) > 40;
                             });
@@ -546,7 +550,7 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                         if (chip.button->getClickingTogglesState() &&
                             (state == State::Lit || state == State::ClickFocused || state == State::KeyFocused)) {
                             const auto chipBox = synth::ui::cardChipIn(area).toNearestInt();
-                            const auto fillColour = image.getPixelAt(chipBox.getX() + 2, chipBox.getCentreY());
+                            const auto fillColour = dominantColour(image, chipBox.reduced(2));
                             const auto fillBox = boxOf(image, chipBox, [&](int x, int y) {
                                 return channelDiff(image.getPixelAt(x, y), fillColour) <= 6;
                             });
@@ -608,6 +612,8 @@ TEST(CardHeaderChipSweepTest, APictureChipsLitFillIsTheSameBoxFocusedOrNot) {
                     if (toggle == nullptr || toggle->getComponentID() == "scopeToggle" || !toggle->isVisible())
                         continue;
                     ++chips;
+                    toggle->onClick =
+                        nullptr; // a click would fold the picture or open a window; only painting is measured
                     SCOPED_TRACE(toggle->getTitle());
                     const auto area = toggle->getBounds();
                     EXPECT_EQ(area.getWidth(), synth::ui::kCardChipComponentSide) << "ring room around the chip";
@@ -620,7 +626,7 @@ TEST(CardHeaderChipSweepTest, APictureChipsLitFillIsTheSameBoxFocusedOrNot) {
                         synth::ui::ButtonStateEase::stepAllForTest(1.0f);
                         const auto image = render(*card);
                         const auto chipBox = synth::ui::cardChipIn(area).toNearestInt();
-                        const auto fillColour = image.getPixelAt(chipBox.getX() + 2, chipBox.getCentreY());
+                        const auto fillColour = dominantColour(image, chipBox.reduced(2));
                         const auto isFill = [&](int x, int y) {
                             return channelDiff(image.getPixelAt(x, y), fillColour) <= 6;
                         };
