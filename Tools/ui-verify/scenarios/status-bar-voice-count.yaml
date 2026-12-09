@@ -44,7 +44,7 @@ steps:
   - audioPump: {run: true}
   - wait: {settleMs: 400}
   # Only a sound that reaches Audio Output counts, so cable the Sampler to it first.
-  - drag: {from: "card:Sampler", fromX: 456, fromY: 54, to: "card:Audio Output", toX: 8, toY: 56}
+  - drag: {from: "card:Sampler > jack:out:Audio", to: "card:Audio Output > jack:in:L / Mono"}
   - wait: {settleMs: 5000}                                     # past any status message, so the count shows
   - mouseDown: {id: "card:Sampler", x: 135, y: 160}
   - wait: {settleMs: 500}

@@ -129,6 +129,22 @@ class ReopenTests(unittest.TestCase):
         self.assertEqual(launches[0][1], launches[1][1])
         self.assertEqual(launches[1][1], {"extra_args": ["--automation-motion"]})
 
+    def test_the_second_app_starts_with_the_scenarios_settings(self):
+        queue = [DrawingApp(knob(5)), DrawingApp(knob(5))]
+        seen = []
+
+        def factory(app_path, settings_dir=None, **extra):
+            path = os.path.join(settings_dir, run.SETTINGS_FILE)
+            seen.append(open(path, encoding="utf-8").read() if os.path.exists(path) else None)
+            return queue.pop(0)
+
+        scenario = run.parse_scenario("settings: {pluginScanList: x}\n" + SAVE % ("", KEEPS), "demo")
+        with tempfile.TemporaryDirectory() as out:
+            ok, message = run.Runner(None, out, scenario, app_factory=factory, known_pops={}, known_realism={}).run()
+        self.assertTrue(ok, message)
+        self.assertEqual(seen[1], seen[0])
+        self.assertIn("pluginScanList", seen[1])
+
     def test_a_scenario_that_slows_motion_still_ends_cleanly(self):
         text = SAVE % ("", "  - slow_motion: {factor: 2}\n" + KEEPS)
         (ok, message), _, _ = run_with(text, DrawingApp(knob(5)), DrawingApp(knob(5)))

@@ -50,7 +50,7 @@ steps:
   - hover: {id: "card:Wavetable", x: 20, y: 100}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: fm-knob}
-  - mouseDown: {id: "card:LFO", x: 304, y: 58}                  # the LFO's CV output jack
+  - mouseDown: {id: "card:LFO > jack:out:CV"}                  # the LFO's CV output jack
   - mouseMoveHeld: {id: "card:Wavetable > FM"}
   - mouseMoveHeld: {id: "card:Wavetable > FM"}
   - mouseUp: {id: "card:Wavetable > FM"}

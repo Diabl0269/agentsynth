@@ -18,7 +18,7 @@ steps:
   - remember: {id: morphCursor, field: bounds, as: rest0}
   - wait: {settleMs: 800}
   - expect: {id: morphCursor, bounds: {remembered: rest0}}      # no cable yet: the cursor stays on the knob
-  - mouseDown: {id: "card:LFO 2", x: 351, y: 56}                # the slow LFO's output jack
+  - mouseDown: {id: "card:LFO 2 > jack:out:CV"}                # the slow LFO's output jack
   - mouseMoveHeld: {id: "Morph X"}                             # the LFO card's Morph X knob
   - mouseMoveHeld: {id: "Morph X"}
   - mouseUp: {id: "Morph X"}

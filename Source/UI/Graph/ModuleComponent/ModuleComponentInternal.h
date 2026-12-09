@@ -11,6 +11,7 @@
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
+#include "UI/Graph/JackInset.h"
 #include <cmath>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -133,14 +134,7 @@ inline bool isAudioOutputIONode(juce::AudioProcessor* module) {
     return io != nullptr && io->getType() == IOProcessor::audioOutputNode;
 }
 
-/** The label beside Audio Output input jack `jack`; `rightFollowsLeft` is the engine's normalling. */
-inline juce::String audioOutputJackLabel(int jack, bool rightFollowsLeft) {
-    if (jack == 0)
-        return "L / Mono";
-    if (jack == 1)
-        return rightFollowsLeft ? "Right (follows L)" : "Right";
-    return "In " + juce::String(jack);
-}
+using synth::ui::audioOutputJackLabel;
 
 /** The label beside input jack `jack` of `module`; `outputRightFollowsLeft` is the engine's Audio Output normalling. */
 inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool outputRightFollowsLeft) {

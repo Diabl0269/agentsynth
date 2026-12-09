@@ -23,7 +23,7 @@ steps:
   - wait: {}
   - drag: {from: "card:LFO", fromX: 100, fromY: 14, to: window, toX: 1000, toY: 120}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 304, fromY: 56, to: "card:Drum Kit > Level: Kick"}   # the LFO's CV jack, top right of its card
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Kit > Level: Kick"}   # the LFO's CV jack, top right of its card
   - wait: {}
   - expect: {id: "card:Drum Kit", contains: {cabledTargets: "Pad 1 Level"}, within_ms: 3000}
   - click: {id: "card:Drum Kit > drumPads", x: 95, y: 20, mods: [shift]}   # pad 2, the Snare, quietly

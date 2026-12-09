@@ -33,7 +33,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - mouseDown: {id: "card:LFO", x: 268, y: 56}
+  - mouseDown: {id: "card:LFO > jack:out:CV"}
   - mouseMoveHeld: {id: "card:Wavetable > Position"}
   - mouseMoveHeld: {id: "card:Wavetable > Position"}
   - mouseUp: {id: "card:Wavetable > Position"}

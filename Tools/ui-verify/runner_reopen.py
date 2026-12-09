@@ -99,12 +99,14 @@ def describe(args, app, list_ids):
     return dict({"id": args["id"]}, **{field: state.get(field, "<missing>") for field in wanted})
 
 
-def reopen_message(app_factory, app_path, bundle, expects, before, remembered, run_expect, list_ids, extra):
+def reopen_message(app_factory, app_path, bundle, expects, before, remembered, run_expect, list_ids, extra, seed):
     """"" when every expect holds again in a fresh app that opened `bundle`, else the message with both states.
-    `before` is describe() of each expect read in the scenario's own app; `extra` are the app factory's launch arguments (motion, visible)."""
+    `before` is describe() of each expect read in the scenario's own app; `extra` are the app factory's launch arguments (motion, visible);
+    `seed(settings_dir)` writes the scenario's own settings (a plugin scan list the project needs), as for its first app."""
     settings = tempfile.mkdtemp(prefix="agentsynth-reopen-")
     app = None
     try:
+        seed(settings)
         app = app_factory(app_path, settings_dir=settings, **extra)
         app.start()
         app.call("openProject", path=bundle)

@@ -31,7 +31,10 @@ steps:
   - drag: {from: window, fromX: 1300, fromY: 450, to: window, toX: 1200, toY: 800}
   - wait: {settleMs: 300}
   - click: {id: Hide Minimap}
-  - drag: {from: "card:Poly Sequencer", fromX: 550, fromY: 38, to: "card:Oscillator", toX: 10, toY: 38}
+  - drag: {from: window, fromX: 900, fromY: 450, to: window, toX: 1300, toY: 350}   # the Oscillator's Midi In sits under the library: bring it out
+  - drag: {from: "card:Poly Sequencer > jack:out:Midi Out", to: "card:Oscillator > jack:in:Midi In"}
+  - expect: {id: "card:Oscillator", midiFrom: "Poly Sequencer", within_ms: 3000}
+  - drag: {from: window, fromX: 1300, fromY: 350, to: window, toX: 1120, toY: 430}   # pan back: the card's hint and steps in view
   - wait: {settleMs: 300}
   - expect: {id: polyHint, showing: true, within_ms: 2000}
   - click: {id: polyHintLink}
@@ -46,7 +49,7 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: 1-chord-set}
-  - drag: {from: "card:Oscillator > jack:out:Audio", to: "card:Audio Output", toX: 10, toY: 58}
+  - drag: {from: "card:Oscillator > jack:out:Audio", to: "card:Audio Output > jack:in:L / Mono"}
   - wait: {settleMs: 800}
   - expect: {id: "card:Audio Output", contains: {audioFrom: "Oscillator"}}
   - mark: {check: 1, name: chord-cable-into-output}

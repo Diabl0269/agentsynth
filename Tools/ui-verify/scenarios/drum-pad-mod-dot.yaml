@@ -53,12 +53,12 @@ steps:
   - click: {id: "card:Drum Kit > drumPads", x: 95, y: 20, mods: [shift], instant: "the picked pad's name, sound and knob values change in the editor below the tiles"}   # pad 2 (Snare), quietly
   - wait: {}
   - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, within_ms: 1500}
-  - drag: {from: "card:LFO", fromX: 304, fromY: 56, to: "card:Drum Kit > Level: Snare"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Kit > Level: Snare"}
   - wait: {}
   - click: {id: "card:Drum Kit > drumPads", x: 30, y: 20, mods: [shift], instant: "the picked pad's name, sound and knob values change in the editor below the tiles"}   # pad 1 (Kick)
   - wait: {}
   - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, within_ms: 1500}
-  - drag: {from: "card:LFO 2", fromX: 304, fromY: 56, to: "card:Drum Kit > Level: Kick"}
+  - drag: {from: "card:LFO 2 > jack:out:CV", to: "card:Drum Kit > Level: Kick"}
   - wait: {}
   - expect: {id: "card:Drum Kit", contains: {modDots: "Level: Kick modulation"}, within_ms: 3000}
   - getState: {id: "card:Drum Kit"}
