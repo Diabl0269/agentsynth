@@ -1,5 +1,5 @@
 # The song plan card's melody line is easy to notice: a note glyph and a wash in the theme's accent behind the words, in
-# every theme. Check 1 (one still per theme: melody-line-obsidian, -neon, -warm, -daylight).
+# every theme. Check 1 (one still per theme: melody-line-obsidian, -neon, -warm, -daylight). Check 2 films the line fading in with the card (melody-line-fade-in, a strip of in-between frames).
 #
 # What a user does: selects the melody clip "Hum melody" and asks the AI chat for a song; the plan card's melody line,
 # under the meta line, reads 'The "Lead" track plays your melody "Hum melody" (4 bars), note for note.' with the accent
@@ -53,3 +53,10 @@ steps:
   - expect: {id: "Melody", showing: true, contains: {text: "note for note"}}
   - expect: {id: planMelodyAccent, showing: true}
   - mark: {check: 1, name: melody-line-daylight}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1420, y: 640}
+  - glide: {name: melody-line-fade-in, frames: 14, crop: {x: 1310, y: 195, w: 280, h: 120}, do: {songCard: {phase: plan, sentMelody: "Hum melody", plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}}}
+  - wait: {settleMs: 700}
+  - expect: {id: planMelodyAccent, showing: true}
+  - mark: {check: 2, name: melody-line-landed}
