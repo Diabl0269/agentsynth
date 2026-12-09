@@ -262,10 +262,15 @@ TEST_F(ToolbarButtonTest, AnInlineChipsLeftCornersMatchItsRightOnes) {
         useTheme(themeAt(base, DepthLevel::Soft));
         auto& b = make(Icon::ActionNew, ToolbarGroup::File, "New");
         b.setLayout(synth::ui::ToolbarButtonLayout::InlineStrip);
-        b.setSize(80, 19);
+        b.setSize(80, 28);
         b.setToggleState(true, juce::dontSendNotification);
         const auto img = render(b);
-        const auto chip = synth::theme::toolbarChipBounds(b).toNearestInt();
+        // The chip stands at a half pixel (its ring room is 4.5 px): both sides are measured from the pixel its edge
+        // half covers.
+        const auto exact = synth::theme::toolbarChipBounds(b);
+        const auto chip = juce::Rectangle<int>::leftTopRightBottom(
+            (int)std::floor(exact.getX()), (int)std::floor(exact.getY()), (int)std::ceil(exact.getRight()),
+            (int)std::ceil(exact.getBottom()));
         for (int dy = 0; dy < 4; ++dy)
             for (int dx = 0; dx < 4; ++dx)
                 for (const int y : {chip.getY() + dy, chip.getBottom() - 1 - dy}) {

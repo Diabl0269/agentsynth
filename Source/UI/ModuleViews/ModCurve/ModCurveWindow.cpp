@@ -17,6 +17,10 @@ namespace synth::ui {
 namespace {
 constexpr int kWindowPad = 12;
 constexpr int kWindowRowH = 26;
+// The bottom row is as tall as its Snap chip needs (the 24 px chip plus its focus ring room); the other controls stay
+// kWindowRowH tall, centred in it. The hint sits 2 px above it (6 less the 4 px the centred controls stand in).
+constexpr int kBottomRowH = 24 + kChipRingPad;
+constexpr int kHintGap = 2;
 constexpr int kHintH = 32;
 constexpr int kGridLabelW = 34;
 constexpr int kGridW = 70;
@@ -124,7 +128,7 @@ ModCurveWindowContent::ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget>
     for (auto* fade : {&messageFade_, &swapFade_})
         fade->repaintArea = [this] { return hintArea(); };
     swapFade_.snapTo(true);
-    setSize(580, 440);
+    setSize(580, 445); // 5 more than 440: the chip row below it grew by 9, its gap shrank by 4
 }
 
 void ModCurveWindowContent::refreshSnapTooltip() {
@@ -197,7 +201,8 @@ void ModCurveWindowContent::close() {
 void ModCurveWindowContent::focusFirstControl() { chips_.front()->grabKeyboardFocus(); }
 
 juce::Rectangle<int> ModCurveWindowContent::hintArea() const {
-    return {kWindowPad, getHeight() - kWindowPad - kWindowRowH - 6 - kHintH, getWidth() - 2 * kWindowPad, kHintH};
+    return {kWindowPad, getHeight() - kWindowPad - kBottomRowH - kHintGap - kHintH, getWidth() - 2 * kWindowPad,
+            kHintH};
 }
 
 ModCurveWindowContent::HintAlphas ModCurveWindowContent::hintAlphas() const {
@@ -229,8 +234,9 @@ void ModCurveWindowContent::lookAndFeelChanged() {
 
 void ModCurveWindowContent::resized() {
     auto area = getLocalBounds().reduced(kWindowPad);
-    auto bottom = area.removeFromBottom(kWindowRowH);
-    area.removeFromBottom(6 + kHintH);
+    const auto bottomRow = area.removeFromBottom(kBottomRowH);
+    auto bottom = bottomRow.withSizeKeepingCentre(bottomRow.getWidth(), kWindowRowH);
+    area.removeFromBottom(kHintGap + kHintH);
     auto top = area.removeFromTop(kWindowRowH);
     area.removeFromTop(8);
     view_.setBounds(area);
@@ -242,9 +248,12 @@ void ModCurveWindowContent::resized() {
     doneButton_.setBounds(bottom.removeFromRight(90));
     bottom.removeFromRight(8);
     resetButton_.setBounds(bottom.removeFromRight(90));
-    snapButton_.setBounds(bottom.removeFromLeft(snapButton_.getPreferredWidth()));
+    // The two chips are as tall as the whole bottom row, for their ring room.
+    snapButton_.setBounds(
+        bottom.removeFromLeft(snapButton_.getPreferredWidth()).withY(bottomRow.getY()).withHeight(kBottomRowH));
     bottom.removeFromLeft(kBottomGap / 2);
-    snapModeButton_.setBounds(bottom.removeFromLeft(snapModeButton_.getFixedWidth()));
+    snapModeButton_.setBounds(
+        bottom.removeFromLeft(snapModeButton_.getFixedWidth()).withY(bottomRow.getY()).withHeight(kBottomRowH));
     bottom.removeFromLeft(kBottomGap * 2);
     gridLabel_.setBounds(bottom.removeFromLeft(kGridLabelW));
     bottom.removeFromLeft(kLabelGap);

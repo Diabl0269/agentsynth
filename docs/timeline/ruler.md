@@ -1,7 +1,7 @@
 # Timeline Ruler and Markers
 
 `Source/UI/Timeline/TimelineRulerComponent.h/.cpp` (`synth::ui::TimelineRulerComponent`) is a thin
-strip (`Metrics::timelineRulerHeight` = 30) docked at the top of the lanes region, under the 24 px [Sections strip](sections.md) (the strip and
+strip (`Metrics::timelineRulerHeight` = 35) docked at the top of the lanes region, under the 24 px [Sections strip](sections.md) (the strip and
 the ruler share one x and width): bar and beat
 ticks, the loop brace, marker flags, and the two drag gestures that seek the playhead and set the
 loop range.
@@ -152,7 +152,7 @@ less than `kMinNumbersRowHeight`), and everything below it belongs to markers. T
 ONE place the split lives — `paint()` centres its labels in it and `buildMarkerFlags()` starts the
 band where it ends, so a number and a flag can never be handed overlapping rows.
 
-**Why the strip is 30 px rather than 24.** At 24 the two rows had to share a strip sized for one,
+**Why the strip is 35 px rather than 24.** (30 until FRO2698 gave the Add Track chip beside it its focus ring room: the 5 px went to the numbers row, now 22 px, the band stays 13.) At 24 the two rows had to share a strip sized for one,
 which squeezed the flag to 9 px with a 9 pt label — barely visible. At 30 the numbers get 17 px
 (comfortable for the 11 pt bar font) and the band gets 13. `Metrics::timelineRulerHeight` has
 exactly one production consumer, `TimelinePanelComponent::resized`, which carries the same literal

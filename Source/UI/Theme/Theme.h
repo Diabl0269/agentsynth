@@ -202,14 +202,16 @@ struct Metrics {
     // name label down to a handful of pixels next to the fold arrow and lane badge; 200 leaves room for an LFO
     // modulator row's shape combo beside a sync-rate combo that now lists "1/128".
     int timelineTrackHeaderWidth{240}; // code-only; not parsed from user JSON; leaves "AI Pad A" whole beside M/S/R
-    // 34 (was 28): grown so TimelineTransportBar's glyph buttons (kButtonSize 22->26) actually
-    // render larger instead of being clamped back down by the strip height.
-    int timelineTransportBarHeight{34}; // code-only; not parsed from user JSON
+    // 35 (was 34, 28 before that): the glyph buttons (TimelineTransportBar kButtonSize 22->26) need more than 28, and
+    // the Snap and Sizing chips (24 px) need their focus ring room: 24 + kChipRingPad (11) tall, with no bar margin.
+    int timelineTransportBarHeight{35}; // code-only; not parsed from user JSON
     // 30, up from 24: the strip carries TWO tiled rows now — the bar/beat numbers and the marker
     // band below them (see TimelineRulerComponent's rulerLabelRowHeight). At 24 the marker flag had
-    // to be squeezed to 9 px, which is where "the flag is barely visible" came from; 30 gives the
-    // numbers 17 px and the flags 13. Code-only; not parsed from user JSON.
-    int timelineRulerHeight{30};
+    // to be squeezed to 9 px, which is where "the flag is barely visible" came from; 30 gave the
+    // numbers 17 px and the flags 13; 35 lets the Add Track chip (24 px) stands in the track header column
+    // beside the ruler and needs 24 + kChipRingPad (11) of height; the extra 5 px go to the numbers row (22 px).
+    // Code-only; not parsed from user JSON.
+    int timelineRulerHeight{35};
     // The Sections strip above the ruler: one row of section blocks (3 px inset above and below, so an 18 px block).
     // Code-only, like the ruler's height; not parsed from user JSON.
     int timelineSectionStripHeight{24};

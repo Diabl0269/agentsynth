@@ -296,7 +296,7 @@ TEST_F(ToolbarButtonTest, InlineWithoutACaptionIsJustACentredChip) {
     EXPECT_TRUE(b.getButtonText().isEmpty());
     EXPECT_EQ(b.getTitle(), "Add Bus") << "the screen-reader name stays the full name";
     EXPECT_EQ(synth::theme::toolbarChipBounds(b).getCentreX(), b.getWidth() * 0.5f);
-    EXPECT_LE(b.getPreferredWidth(), 30) << "icon-only is narrow";
+    EXPECT_LE(b.getPreferredWidth(), 24 + synth::ui::kChipRingPad) << "icon-only is the chip and its ring room";
 }
 
 TEST_F(ToolbarButtonTest, InlineWidthFollowsTheCaption) {
@@ -314,9 +314,9 @@ TEST_F(ToolbarButtonTest, ACentredInlineButtonKeepsChipAndCaptionTogether) {
     auto& b = make(Icon::ToolbarAddTrack, ToolbarGroup::Edit, "Add Track");
     b.setLayout(ToolbarButtonLayout::Inline);
     b.setContentCentred(true);
-    b.setSize(b.getPreferredWidth() + 100, 26);
+    b.setSize(b.getPreferredWidth() + 100, 35);
     EXPECT_NEAR(b.getInlineContentOffset(), 50.0f, 1.0f);
-    EXPECT_NEAR(synth::theme::toolbarChipBounds(b).getX(), 51.0f, 1.0f);
+    EXPECT_NEAR(synth::theme::toolbarChipBounds(b).getX(), 51.0f + synth::ui::kChipRingRoom, 1.0f);
 
     b.setContentCentred(false);
     EXPECT_EQ(b.getInlineContentOffset(), 0.0f);
@@ -325,8 +325,8 @@ TEST_F(ToolbarButtonTest, ACentredInlineButtonKeepsChipAndCaptionTogether) {
 TEST_F(ToolbarButtonTest, ALitCaptionedInlineButtonSitsOnAFaintPill) {
     auto& b = make(Icon::ToolbarSnap, ToolbarGroup::Edit, "Snap");
     b.setLayout(ToolbarButtonLayout::Inline);
-    b.setSize(b.getPreferredWidth(), 30);
-    const juce::Point<int> pillOnly{b.getWidth() - 2, b.getHeight() / 2}; // right of the caption
+    b.setSize(b.getPreferredWidth(), 35);
+    const juce::Point<int> pillOnly{b.getWidth() - 7, b.getHeight() / 2}; // right of the caption, inside the ring room
     const auto bg = theme().colors.bg0;
     const auto hue = synth::ui::toolbarGroupHue(theme(), ToolbarGroup::Edit);
 

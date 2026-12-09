@@ -37,10 +37,10 @@ TEST(TimelinePanelToolbarButtonsTest, AddTrackAndSnapShowTheirNameBesideTheIconA
         EXPECT_LE(chip.getBottom(), (float)b->getHeight()) << "chip and caption share one row";
         EXPECT_LT(chip.getRight(), (float)b->getWidth());
     }
-    EXPECT_EQ(panel.getTransportBarBounds().getHeight(), 34);
-    EXPECT_LE(snap.getHeight(), 34);
+    EXPECT_EQ(panel.getTransportBarBounds().getHeight(), 35);
+    EXPECT_LE(snap.getHeight(), 35);
     const int stripHeight = panel.getTrackHeaderViewport().getY() - panel.getTrackHeaderBounds().getY();
-    EXPECT_EQ(stripHeight, 24 + 30) << "the Add Track strip is as tall as the Sections strip plus the ruler";
+    EXPECT_EQ(stripHeight, 24 + 35) << "the Add Track strip is as tall as the Sections strip plus the ruler";
     EXPECT_LE(addTrack.getHeight(), stripHeight);
     EXPECT_TRUE(juce::Rectangle<int>(0, 0, panel.getTrackHeaderBounds().getWidth(), stripHeight)
                     .contains(addTrack.getBounds().translated(-panel.getTrackHeaderBounds().getX(),
@@ -63,9 +63,9 @@ TEST(TimelinePanelToolbarButtonsTest, WithLabelsOffTheButtonsAreIconsOnlyAndTheB
     EXPECT_TRUE(snap.getTooltip().containsIgnoreCase("Snap on/off")) << snap.getTooltip();
     EXPECT_TRUE(snap.getTooltip().contains("(j)")) << "the shortcut stays in the tooltip";
     EXPECT_LT(snap.getWidth(), labelledSnapWidth);
-    EXPECT_EQ(panel.getTransportBarBounds().getHeight(), 34);
-    EXPECT_LE(snap.getHeight(), 34);
-    EXPECT_EQ(panel.getTrackHeaderViewport().getY() - panel.getTrackHeaderBounds().getY(), 24 + 30);
+    EXPECT_EQ(panel.getTransportBarBounds().getHeight(), 35);
+    EXPECT_LE(snap.getHeight(), 35);
+    EXPECT_EQ(panel.getTrackHeaderViewport().getY() - panel.getTrackHeaderBounds().getY(), 24 + 35);
 
     panel.setToolbarLabelsShown(true);
     EXPECT_EQ(panel.getSnapToggleButton().getButtonText(), "Snap");
@@ -100,14 +100,14 @@ TEST(TimelinePanelResizeTest, InternalLayoutHoldsAtDoubleHeight) {
     const auto trackHeader = panel.getTrackHeaderBounds();
     const auto lanes = panel.getLanesBounds();
     EXPECT_EQ(transport.getUnion(trackHeader).getUnion(lanes), panel.getLocalBounds());
-    EXPECT_EQ(transport.getHeight(), 34) << "the transport strip keeps its metric height";
+    EXPECT_EQ(transport.getHeight(), 35) << "the transport strip keeps its metric height";
     EXPECT_EQ(lanes.getHeight(), lanesAtDefault + 220) << "the extra height all goes to the lanes";
     EXPECT_EQ(transport.getY(), 0) << "no handle overlaps the strip: it starts at the panel's own top edge";
 
-    // The clip lanes still fill the lanes region below the 30 px ruler — the rect the grid is
+    // The clip lanes still fill the lanes region below the 35 px ruler — the rect the grid is
     // painted into, so clips stay aligned with it at any height. (30, up from 24: the strip now
     // tiles a numbers row and a marker band — see Theme::Metrics::timelineRulerHeight.)
-    EXPECT_EQ(panel.getClipLaneArea().getBounds(), lanes.withTrimmedTop(24 + 30))
+    EXPECT_EQ(panel.getClipLaneArea().getBounds(), lanes.withTrimmedTop(24 + 35))
         << "the 24 px Sections strip, then the ruler";
     // The ROLL shares the same rect, except for how much of the ruler band it claims: it owns the
     // vertical run above the ruler when its chip toolbar is showing, so that top edge belongs to
@@ -118,7 +118,7 @@ TEST(TimelinePanelResizeTest, InternalLayoutHoldsAtDoubleHeight) {
     EXPECT_EQ(roll.getWidth(), lanes.getWidth());
     EXPECT_EQ(roll.getBottom(), lanes.getBottom());
     EXPECT_GE(roll.getY(), lanes.getY());
-    EXPECT_LE(roll.getY(), lanes.getY() + 24 + 30);
+    EXPECT_LE(roll.getY(), lanes.getY() + 24 + 35);
     // The header list fills the taller viewport even with no tracks (no gap under the last row).
     ASSERT_NE(panel.getTrackHeaderViewport().getViewedComponent(), nullptr);
     EXPECT_GE(panel.getTrackHeaderViewport().getViewedComponent()->getHeight(),

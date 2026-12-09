@@ -313,11 +313,11 @@ Own panel/Window (`setMixerTabEnabled(false)`), since those placements have thei
 detach state.
 
 **In Tab placement neither host draws its own header** (`setEmbeddedHeader(true)`): the dock's
-28 px tab strip (`BottomDockComponent::kTabStripHeight`) carries each tab's own detach icon, and the header
+33 px tab strip (`BottomDockComponent::kTabStripHeight`) carries each tab's own detach icon, and the header
 (a "Dock back" button) is gone: the DETACHED window shows the panel alone, and its toolbar carries "Dock back".
 
 **The dock resizes from every tab** (FRO231). One `synth::ui::PanelResizeHandle` lives on the
-dock's own top edge, so every tab resizes the dock like the Timeline does. It overlaps the top 5 px of the tab strip (the strip stays 28 px; tab buttons are laid out below it, so a grab never lands on one) and
+dock's own top edge, so every tab resizes the dock like the Timeline does. It overlaps the top 5 px of the tab strip (the strip stays 33 px; tab buttons are laid out below it, so a grab never lands on one) and
 reports the total dock height through `BottomDockComponent::onResizeHeight` /
 `onResizeHeightCommitted`. The dock carves nothing for the Mixer: `Add Bus`/Reset Meters live in the
 mixer panel's own [toolbar](#the-toolbar), so the tab strip's width split never depends on the
@@ -608,7 +608,7 @@ bus.
   (a sidebar glyph, accent wash while the pane is open); Cmd+Shift+B does the same.
 - **Left, after it: Inserts / Sends / EQ toggles.** Compact inline `ToolbarButton`s ([inline
   buttons](../layout/chrome.md#inline-buttons)): an accent icon chip with the name beside it, solid with a faint pill
-  while on. A captioned compact chip keeps `kCompactChipRingRoom` (4.5 px) clear inside its button on every side (the
+  while on. A captioned compact chip keeps `kChipRingRoom` (4.5 px) clear inside its button on every side (the
   bar is 32 px tall for it), so the focus ring a click gives it stands off the lit tile and the tile is the same size
   focused or not. On means the section is shown. A click calls `MixerSectionLayout::toggleHidden` -- the same commit and
   persist path a hidden section's strip uses. The layout stays the source of truth: the toggles are re-read
