@@ -5,12 +5,12 @@
 # hums (test mode plays the hum fixture into input 1). The track plays the melody; Notes -> Snap to key with the song key
 # D natural minor (the hum is C major) keeps every sounding pitch in the scale; with no song key the pane says so and
 # offers "Use <key>".
-# Proof marks: 1 voice-follows (hum playing, the synth following), 2 snap-to-key (right after the click), 3 key-suggestion
-# (right after the suggestion appears), 4 monitor-off-records (Monitor Off, take recording, instrument silent), 5 notes-words
-# (the Notes switch reads Exact pitch / Snap to key).
+# Proof marks: 1 monitor-off-take (Monitor Off, the take is recorded and its clip is on the timeline), 2 voice-take-notes (the
+# clip holds Convert's notes), 3 voice-follows (hum playing, the synth following), 4 snap-to-key (right after the click),
+# 5 key-suggestion (right after the suggestion appears), 6 notes-words (the Notes switch reads Exact pitch / Snap to key).
 record: true
 motion: true
-save_project: live hum monitor
+save_project: "fro2675 voice take"
 steps:
   - click: {id: New empty project}
   - wait: {}
@@ -44,7 +44,7 @@ steps:
   - wait: {settleMs: 300}
   - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
   - expect: {id: voiceMonitorState, above: {noteOns: 2}, within_ms: 6000}
-  - mark: {check: 1, name: voice-follows}
+  - mark: {check: 3, name: voice-follows}
   - wait: {settleMs: 800}
   - expect: {id: voiceMonitorState, snap: false}
   - testInput: {wait: finished}
@@ -59,7 +59,7 @@ steps:
   - screenshot: {name: snap-clicked}
   - expect: {id: voiceMonitorState, snap: true, within_ms: 2000}
   - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
-  - mark: {check: 2, name: snap-to-key}
+  - mark: {check: 4, name: snap-to-key}
   - wait: {settleMs: 1500}
   - testInput: {wait: finished}
   # No song key: the pane says it plays exact pitch and offers the key the hum suggests.
@@ -70,7 +70,7 @@ steps:
   - expect: {id: voiceKeyCaption, showing: true, within_ms: 2000}
   - expect: {id: voiceKeySuggestion, showing: true, within_ms: 4000}
   - expect: {id: voiceKeySuggestion, text: Use C Major}
-  - mark: {check: 3, name: key-suggestion}
+  - mark: {check: 5, name: key-suggestion}
   - wait: {settleMs: 800}
   - click: {id: voiceKeySuggestion}
   - expect: {id: timelineTransportSongKey, text: C Major, within_ms: 2000}
@@ -79,8 +79,8 @@ steps:
   # Monitor Off still records: the switch says so, a take records the hum, the instrument stays silent.
   - expect: {id: monitorSwitch, contains: {tooltip: Off still records}}
   - expect: {id: voiceNotesSwitch, contains: {tooltip: Exact pitch}}
-  - mark: {check: 5, name: notes-words}
-  - click: {id: Off}
+  - mark: {check: 6, name: notes-words}
+  - click: {id: "Off"}
   - wait: {settleMs: 300}
   - remember: {id: voiceMonitorState, field: noteOns, as: onsBefore}
   - click: {id: timelineTransportRecord}
@@ -88,10 +88,11 @@ steps:
   - testInput: {file: "${FIXTURES}/hum-melody.agsproj/Audio/hum.wav", channel: 0}
   - expect: {id: voiceMonitorState, noteOns: {differsFrom: onsBefore}, within_ms: 6000}
   - expect: {id: statusBar, voices: 0}
-  - mark: {check: 4, name: monitor-off-records}
   - wait: {settleMs: 1500}
   - testInput: {wait: finished}
   - click: {id: timelineTransportPlayStop}
   - wait: {settleMs: 800}
+  - mark: {check: 1, name: monitor-off-take}
   # The recorded clip holds the notes Convert to MIDI finds in the same hum (the hum-to-melody scenario's list).
   - expect: {id: timelineClipPitches, clipPitches: "Take:60,62,64,65,67,69,71,72", within_ms: 5000}
+  - mark: {check: 2, name: voice-take-notes}

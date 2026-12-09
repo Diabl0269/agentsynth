@@ -20,7 +20,7 @@ steps:
   - expect: {id: timelineRoutingPane, showing: true, within_ms: 2000}
   - drag: {from: dockResizeHandle, to: window, fromX: 800, fromY: 2, toX: 800, toY: 300}   # room for the whole pane
   - wait: {}
-  - click: {id: window, x: 95, y: 509}                        # the Input select
+  - click: {id: window, x: 95, y: 509}                        # the source select
   - wait: {settleMs: 500}                                     # the menu fades in before it takes keys
   - key: {keys: down}                                         # No input
   - key: {keys: down}                                         # Turn on its inputs
