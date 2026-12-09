@@ -351,7 +351,7 @@ next is running, `built` the finished card with its details and thumbs; `envelop
 
 `accountUsage {state, used?, limit?, periodStart?}` sets what the usage widget in the AI panel's title bar reads: `signedOut`
 gives the Sign in pill, `free` or `pro` the pie (full and red at `used` equal to `limit`), and the details card opens from it
-(`Tools/ui-verify/scenarios/ai-usage-widget.yaml`).
+(`Tools/ui-verify/scenarios/ai-usage-widget.yaml`; `ai-usage-widget-shapes.yaml` saves the pill and the pie's round focus ring and hover wash).
 
 `aiServer {mode?, text?}` installs a scripted hosted provider (`Source/TestMode/TestModeScriptedProvider.cpp`), so a
 request typed into the chat takes its real path: `ok` answers with `text` (a plan request gets a 7-use plan, and a build

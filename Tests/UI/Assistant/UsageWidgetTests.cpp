@@ -20,6 +20,7 @@
 #include "UI/Settings/AccountSettingsTab.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
+#include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -260,6 +261,183 @@ TEST(UsageWidgetTest, SitsAtTheRightEndOfTheSlotBesideNewChatInPillAndPieAtEvery
             EXPECT_GE(w.getX(), bar.usageSlotBounds().getX()) << "never drawn over the name";
         }
     }
+}
+
+// ---- what is painted: the pill's text and the pie's ring
+// ----------------------------------------------------------------------------------
+
+namespace {
+
+juce::Image paintWidget(UsageWidget& w) {
+    juce::Image image(juce::Image::ARGB, w.getWidth(), w.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    w.paintEntireComponent(g, false);
+    return image;
+}
+
+} // namespace
+
+namespace {
+
+// The columns the pill's text covers (pixels near the primary text colour, middle rows), as {first, last}.
+std::pair<int, int> inkSpan(const juce::Image& image, juce::Colour text) {
+    int first = 1 << 20, last = -1;
+    const int midY = image.getHeight() / 2;
+    for (int x = 0; x < image.getWidth(); ++x)
+        for (int y = midY - 6; y <= midY + 6; ++y) {
+            const auto c = image.getPixelAt(x, y);
+            if (c.getAlpha() > 200 && std::abs((int)c.getRed() - (int)text.getRed()) < 30 &&
+                std::abs((int)c.getGreen() - (int)text.getGreen()) < 30 &&
+                std::abs((int)c.getBlue() - (int)text.getBlue()) < 30) {
+                first = juce::jmin(first, x);
+                last = juce::jmax(last, x);
+            }
+        }
+    return {first, last};
+}
+
+juce::Image paintPillAt(int width) {
+    juce::Component parent;
+    UsageWidget widget;
+    parent.addAndMakeVisible(widget);
+    parent.setSize(400, 38);
+    widget.setSummary(UsageSummary::signedOutSummary());
+    widget.completeAnimationsForTest();
+    widget.setBounds(0, 7, width, UsageWidget::kHeight);
+    return paintWidget(widget);
+}
+
+} // namespace
+
+// Regression test for AGE389: "Sign in" lost its last letter when the pill was a few pixels narrower than its text.
+TEST(UsageWidgetPaintTest, TheSignInPillShowsEveryLetterAtEveryWidthItIsGiven) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    UsageWidget probe;
+    probe.setSummary(UsageSummary::signedOutSummary());
+    probe.completeAnimationsForTest();
+    const auto text = synth::theme::themeOf(probe).colors.textPrimary;
+    const auto whole = inkSpan(paintPillAt(probe.preferredWidth() + 30), text);
+    ASSERT_GT(whole.second, whole.first);
+    for (int width = probe.minimumWidth(); width <= probe.preferredWidth() + 4; ++width) {
+        const auto span = inkSpan(paintPillAt(width), text);
+        EXPECT_NEAR(span.second - span.first, whole.second - whole.first, 1) << "pill " << width << " wide";
+        EXPECT_LT(span.second, width) << "inside the pill";
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+TEST(UsageWidgetPaintTest, InTheTitleBarThePillIsWholeOrAbsentAtEveryBarWidth) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    const auto text = look.getTheme().colors.textPrimary;
+    UsageWidget probe;
+    probe.setSummary(UsageSummary::signedOutSummary());
+    probe.completeAnimationsForTest();
+    const auto whole = inkSpan(paintPillAt(probe.preferredWidth() + 30), text);
+    for (int barWidth = 120; barWidth <= 460; barWidth += 3) {
+        synth::AIChatTitleBar bar;
+        bar.setSize(barWidth, synth::AIChatTitleBar::kHeight);
+        bar.usageWidget().setSummary(UsageSummary::signedOutSummary());
+        bar.usageWidget().completeAnimationsForTest();
+        auto& w = bar.usageWidget();
+        if (w.getWidth() == 0)
+            continue; // no room: none of it is allowed
+        EXPECT_GE(w.getWidth(), w.minimumWidth()) << "bar " << barWidth;
+        const auto span = inkSpan(paintWidget(w), text);
+        EXPECT_NEAR(span.second - span.first, whole.second - whole.first, 1) << "bar " << barWidth;
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+TEST(UsageWidgetPaintTest, ThePillAtTheDefaultPanelWidthIsItsFullWidth) {
+    synth::AIChatTitleBar bar;
+    bar.setSize(300, synth::AIChatTitleBar::kHeight);
+    bar.usageWidget().setSummary(UsageSummary::signedOutSummary());
+    bar.usageWidget().completeAnimationsForTest();
+    EXPECT_EQ(bar.usageWidget().getWidth(), bar.usageWidget().preferredWidth());
+}
+
+namespace {
+
+// The extent (left, right, top, bottom) of the ring: the pixels that are the accent.
+struct RingExtent {
+    int left = 1 << 20, right = -1, top = 1 << 20, bottom = -1;
+};
+
+RingExtent ringExtent(const juce::Image& image, juce::Colour accent) {
+    RingExtent e;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const auto c = image.getPixelAt(x, y);
+            if (c.getAlpha() > 200 && std::abs((int)c.getRed() - (int)accent.getRed()) < 24 &&
+                std::abs((int)c.getGreen() - (int)accent.getGreen()) < 24 &&
+                std::abs((int)c.getBlue() - (int)accent.getBlue()) < 24) {
+                e.left = juce::jmin(e.left, x);
+                e.right = juce::jmax(e.right, x);
+                e.top = juce::jmin(e.top, y);
+                e.bottom = juce::jmax(e.bottom, y);
+            }
+        }
+    return e;
+}
+
+} // namespace
+
+// Regression test for AGE390: the pie's focus ring was a 28 x 24 stadium.
+TEST(UsageWidgetPaintTest, ThePiesFocusRingIsACircleNotAStadium) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    synth::ui::setFocusRingsShownForTest(true);
+    WidgetRig rig(known(7, 30));
+    auto& w = rig.widget;
+    ASSERT_EQ(w.getWidth(), UsageWidget::kPieWidth) << "the touch area stays 28 wide";
+    const auto accent = synth::theme::themeOf(w).colors.accent;
+    // Mask the pie (accent slice) out: draw a pie at 0 used so only the ring is accent.
+    rig.widget.setSummary(known(0, 30));
+    rig.widget.completeAnimationsForTest();
+    const auto image = paintWidget(w);
+    const auto e = ringExtent(image, accent);
+    synth::ui::setFocusRingsShownForTest(false);
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    ASSERT_GE(e.right, 0) << "no ring painted";
+    const int width = e.right - e.left + 1;
+    const int height = e.bottom - e.top + 1;
+    EXPECT_EQ(width, height) << "a circle is as wide as it is tall";
+    EXPECT_EQ(e.left, w.getWidth() - 1 - e.right) << "centred left to right";
+    EXPECT_EQ(e.top, w.getHeight() - 1 - e.bottom) << "centred top to bottom";
+}
+
+// Regression test for AGE390: the pie's hover wash was a 28 x 22 stadium.
+TEST(UsageWidgetPaintTest, TheHoverWashOnThePieIsACircle) {
+    WidgetRig rig(known(0, 30));
+    auto& w = rig.widget;
+    juce::Image image(juce::Image::ARGB, w.getWidth(), w.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        w.paintButton(g, true, false);
+    }
+    // The wash reaches the left edge of a 28 x 22 stadium at mid height; a 22 px circle leaves 3 px bare there.
+    const int midY = w.getHeight() / 2;
+    EXPECT_EQ(image.getPixelAt(1, midY).getAlpha(), 0) << "the wash is not wider than the widget is tall";
+    EXPECT_GT(image.getPixelAt(w.getWidth() / 2, 2).getAlpha(), 0) << "but it does reach the top of the circle";
+}
+
+TEST(UsageWidgetPaintTest, ThePillsFocusRingStillFollowsThePillsOutline) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    synth::ui::setFocusRingsShownForTest(true);
+    WidgetRig rig(UsageSummary::signedOutSummary());
+    auto& w = rig.widget;
+    const auto accent = synth::theme::themeOf(w).colors.accent;
+    const auto image = paintWidget(w);
+    const auto e = ringExtent(image, accent);
+    synth::ui::setFocusRingsShownForTest(false);
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    ASSERT_GE(e.right, 0);
+    EXPECT_EQ(e.left, 0);
+    EXPECT_EQ(e.right, w.getWidth() - 1) << "the ring still spans the whole pill";
+    EXPECT_GT(e.right - e.left, e.bottom - e.top);
 }
 
 // ---- keys and the real mouse path

@@ -186,11 +186,13 @@ void AIChatTitleBar::resized() {
 }
 
 // The widget sits at the right end of its slot, next to New chat, as wide as it wants now (pie, pill, or between while
-// it cross-fades) and never wider than the slot.
+// it cross-fades) and never wider than the slot; a pill squeezes to fit a short slot and gives way below its minimum.
 void AIChatTitleBar::placeUsage() {
-    const int width = juce::jmax(0, juce::jmin(usage_.preferredWidth(), usageSlot_.getWidth()));
+    int width = juce::jmax(0, juce::jmin(usage_.preferredWidth(), usageSlot_.getWidth()));
+    if (width < usage_.minimumWidth())
+        width = 0; // too little room for the pill whole: none of it, never a cut word
     usage_.setBounds(juce::Rectangle<int>(width, UsageWidget::kHeight)
-                         .withCentre({usageSlot_.getRight() - width / 2, getHeight() / 2}));
+                         .withPosition(usageSlot_.getRight() - width, (getHeight() - UsageWidget::kHeight) / 2));
 }
 
 void AIChatTitleBar::paint(juce::Graphics& g) {
