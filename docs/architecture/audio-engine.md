@@ -67,8 +67,7 @@ insensitive) — `MainComponent::initialiseAudioEngine()` checks both once, up f
   saved setup was handed to `setSilentDeviceState()` (below), which it restores with
   `deviceManager.initialise(0, 2, state, true)` instead. JUCE creates the platform device types only while its type list is empty, so none is
   ever created and the process holds no real audio device. `SilentAudioIODevice`
-  (`Source/AudioEngine/SilentAudioDevice.*`) is stereo output with two inputs ("Test input 1" and "2", off until the app turns them on, silent until test mode's `testInput` feeds one, see [test-mode](../development/test-mode.md#test-input)), 44.1/48/88.2/96 kHz, 64 to 2048
-  (`Source/AudioEngine/SilentAudioDevice.*`) is stereo output only (a scenario may add [fake silent microphones](../development/test-mode.md), `SilentAudioDeviceInputs.*`), 44.1/48/88.2/96 kHz, 64 to 2048
+  (`Source/AudioEngine/SilentAudioDevice.*`) is stereo output with two inputs ("Test input 1" and "2", off until the app turns them on, silent until test mode's `testInput` feeds one, see [test-mode](../development/test-mode.md#test-input)) Besides the two test inputs a scenario may add [fake silent microphones](../development/test-mode.md) (`SilentAudioDeviceInputs.*`); it runs at 44.1/48/88.2/96 kHz, 64 to 2048
   blocks (512 default; any value opens at the nearest offered one), an output latency (0 by
   default, `setOutputLatency()`, the `silentOutputLatency` attribute of a restored setup; the engine
   caches it at the next start, as with a driver); its own high-priority thread calls the engine's callback
