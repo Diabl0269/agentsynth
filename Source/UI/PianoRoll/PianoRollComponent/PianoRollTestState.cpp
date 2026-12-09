@@ -3,6 +3,7 @@
 
 #include "PianoRollComponent.h"
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
@@ -23,8 +24,13 @@ public:
     }
     // `pixelsPerBeat` and `pixelsPerSemitone`: the roll's zoom on both axes. `selectedNotes`: how many notes are
     // selected; `focusedNote`: whether one note holds the focus.
-    // `limitHint`: the section-limit text beside the pointer, empty when hidden.
+    // `limitHint`: the section-limit text beside the pointer, empty when hidden. `clipLoop`: Play clip's button is lit;
+    // `clipLoopRunning`: the track's module runs the loop; `clipLoopWaiting`: it starts once the song has stopped.
     void addTestModeState(juce::DynamicObject& into) const override {
+        const auto& loop = roll_.getClipLoop();
+        into.setProperty("clipLoop", loop.isPlaying());
+        into.setProperty("clipLoopRunning", loop.isLoopRunning());
+        into.setProperty("clipLoopWaiting", loop.isWaitingForSongStop());
         into.setProperty("heard", roll_.getHearNotesCount());
         into.setProperty("limitHint", roll_.getLimitHint().getShownText());
         into.setProperty("pixelsPerBeat", roll_.getPixelsPerBeat());

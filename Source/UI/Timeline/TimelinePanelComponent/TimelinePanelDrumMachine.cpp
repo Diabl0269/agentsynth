@@ -5,6 +5,7 @@
 #include "AppUndoManager.h"
 #include "ClipEditorReach.h"
 #include "TimelinePanelComponent.h"
+#include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
@@ -125,6 +126,11 @@ void TimelinePanelComponent::wireClipPreview() {
                        : std::numeric_limits<double>::quiet_NaN();
         };
         editor.onClipPreviewChanged = [this](bool playing) { playhead_.setClipPreviewActive(playing); };
+        // Play clip with the song playing switches to the clip: the song stops here, and the editor starts its loop
+        // from updateFromTransport once the transport reads stopped.
+        editor.onStopSongForClipPreview = [this] {
+            return transport_ != nullptr && transport_->getPositionSnapshot().playing && transport_->stop();
+        };
     };
     wire(drum_->grid, [this] { return drum_->grid.getClipId(); });
     wire(pianoRoll_, [this] { return pianoRoll_.getClipId(); });

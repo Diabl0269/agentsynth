@@ -371,6 +371,7 @@ public:
     bool isLocalPlayheadActive() const override { return isOpen(); }
     /** Play clip: the button and the running loop; the hooks to wire are ClipLoopHooks. */
     ClipLoopPreview& getClipLoop() noexcept { return *clipLoop_; }
+    const ClipLoopPreview& getClipLoop() const noexcept { return *clipLoop_; }
     HearNotes& getHearNotes() noexcept { return *hearNotes_; }
     int getHearNotesCount() const noexcept;
     void setPlayheadBeat(double absoluteBeat) override;

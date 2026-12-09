@@ -435,8 +435,7 @@ void DrumMachineComponent::paintOverChildren(juce::Graphics& g) {
 
 //==============================================================================
 void DrumMachineComponent::setTransportPlaying(bool playing) {
-    if (playing)
-        stopClipPreview(); // the song plays alone
+    clipLoop_->transportChanged(playing); // the song plays alone, or hands over to a Play clip pressed while it played
     if (playing_ == playing)
         return;
     playing_ = playing;

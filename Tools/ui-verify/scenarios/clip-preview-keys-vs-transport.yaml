@@ -1,0 +1,78 @@
+# Play clip and the song's Play key take turns cleanly, in the piano roll and the drum machine, and the Play clip button
+# always says what the track's module really does (`clipLoop` is the lit button, `clipLoopRunning` the module's loop).
+#
+# What a user does:
+#   1. Opens a Drum Kit track's clip in the piano roll. Shift+Space: the clip loops, the button reads Stop clip.
+#   2. Space: the song plays and the loop ends; the button goes back to Play clip at once.
+#   3. Shift+Space with the song playing: the song stops and the clip loops (never silence).
+#   4. Shift+Space stops the loop. Space, Space (song plays, stops), Shift+Space loops the clip again, Shift+Space stops.
+#   5. The same switch in the drum machine view of the clip.
+motion: true
+record: true
+save_project: clip-preview-keys-vs-transport
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 251, y: 62}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - click: {id: drumViewSwitch, x: 140, y: 9}
+  - wait: {}
+  - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - audioPump: {run: true}
+  - expect: {id: pianoRollPlayClip, text: "Play clip", toggleState: false}
+  # 1. Shift+Space loops the clip.
+  - key: {keys: shift+space, target: timelinePianoRoll}
+  - expect: {id: pianoRollPlayClip, text: "Stop clip", toggleState: true, within_ms: 1500}
+  - expect: {id: pianoRollZoomState, clipLoop: true, clipLoopRunning: true, within_ms: 1500}
+  # 2. Space plays the song: the loop ends and the button says so at once.
+  - key: {keys: space, target: timelinePianoRoll}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
+  - expect: {id: pianoRollPlayClip, text: "Play clip", toggleState: false, within_ms: 500}
+  - expect: {id: pianoRollZoomState, clipLoop: false, clipLoopRunning: false, within_ms: 500}
+  - wait: {settleMs: 600}
+  # 3. Shift+Space with the song playing switches to the clip.
+  - glide: {name: song-to-clip, frames: 24, crop: {x: 0, y: 680, w: 1600, h: 160}, do: {key: {keys: shift+space, target: timelinePianoRoll}}}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 1500}
+  - expect: {id: pianoRollPlayClip, text: "Stop clip", toggleState: true, within_ms: 1500}
+  - expect: {id: pianoRollZoomState, clipLoop: true, clipLoopRunning: true, clipLoopWaiting: false, within_ms: 1500}
+  - mark: {check: 1, name: song-to-clip}
+  - screenshot: {name: song-to-clip}
+  # 4. Shift+Space stops the loop; after the song played and stopped, Shift+Space loops again and stops again.
+  - key: {keys: shift+space, target: timelinePianoRoll}
+  - expect: {id: pianoRollZoomState, clipLoop: false, clipLoopRunning: false, within_ms: 1500}
+  - key: {keys: space, target: timelinePianoRoll}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
+  - key: {keys: space, target: timelinePianoRoll}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 1500}
+  - key: {keys: shift+space, target: timelinePianoRoll}
+  - expect: {id: pianoRollZoomState, clipLoop: true, clipLoopRunning: true, within_ms: 1500}
+  - expect: {id: pianoRollPlayClip, text: "Stop clip", toggleState: true}
+  - key: {keys: shift+space, target: timelinePianoRoll}
+  - expect: {id: pianoRollZoomState, clipLoop: false, clipLoopRunning: false, within_ms: 1500}
+  - expect: {id: pianoRollPlayClip, text: "Play clip", toggleState: false}
+  # 5. The drum machine view of the same clip: Space plays the song, Shift+Space switches to the clip.
+  - key: {keys: return, target: pianoRollViewSwitch}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 2000}
+  - key: {keys: space, target: timelineDrumMachine}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - glide: {name: drum-song-to-clip, frames: 24, crop: {x: 0, y: 680, w: 1600, h: 160}, do: {key: {keys: shift+space, target: timelineDrumMachine}}}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 1500}
+  - expect: {id: drumPlayClip, text: "Stop clip", toggleState: true, within_ms: 1500}
+  - expect: {id: drumMachineState, clipLoop: true, clipLoopRunning: true, within_ms: 1500}
+  - mark: {check: 1, name: drum-song-to-clip}
+  - screenshot: {name: drum-song-to-clip}
+  - key: {keys: space, target: timelineDrumMachine}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
+  - expect: {id: drumMachineState, clipLoop: false, clipLoopRunning: false, within_ms: 500}
+  - expect: {id: drumPlayClip, text: "Play clip", toggleState: false}
+  # The saved project opens stopped, so the run ends with the song stopped.
+  - key: {keys: space, target: timelineDrumMachine}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 1500}
