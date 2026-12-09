@@ -238,6 +238,11 @@ void SongDetailsRows::mouseUp(const juce::MouseEvent& e) {
     menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer());
 }
 
-void SongDetailsRows::copyAll() const { juce::SystemClipboard::copyTextToClipboard(plain_); }
+void SongDetailsRows::copyAll() const {
+    if (copySink_)
+        copySink_(plain_);
+    else
+        juce::SystemClipboard::copyTextToClipboard(plain_);
+}
 
 } // namespace synth

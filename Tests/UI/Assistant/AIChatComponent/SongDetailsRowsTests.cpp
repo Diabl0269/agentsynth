@@ -130,9 +130,10 @@ TEST(SongDetailsRows, TheRowsCopyAsPlainTextWithCommandC) {
     auto* card = rig.show(rig.clip.value);
     ASSERT_NE(card, nullptr);
     auto& rows = card->detailsRowsForTesting();
-    juce::SystemClipboard::copyTextToClipboard("before");
+    juce::String copied = "before";
+    rows.setCopySinkForTesting([&copied](const juce::String& text) { copied = text; });
     EXPECT_TRUE(rows.keyPressed(juce::KeyPress('c', juce::ModifierKeys::commandModifier, 0)));
-    EXPECT_EQ(juce::SystemClipboard::getTextFromClipboard(), rows.plainText());
+    EXPECT_EQ(copied, rows.plainText());
     EXPECT_EQ(rows.getDescription(), rows.plainText()) << "a screen reader reads the same text";
     EXPECT_TRUE(rows.getWantsKeyboardFocus());
 }

@@ -35,6 +35,8 @@ public:
     int heightFor(int width) const;
     /** The same content as plain text (what Cmd+C copies and a screen reader reads). */
     juce::String plainText() const { return plain_; }
+    /** Where Cmd+C sends the text; the system clipboard unless a test swaps it. */
+    void setCopySinkForTesting(std::function<void(const juce::String&)> sink) { copySink_ = std::move(sink); }
 
     /** The Show clip button was pressed. */
     std::function<void()> onShowClip;
@@ -80,6 +82,7 @@ private:
     SongTrackDots::ColourLookup trackColour_;
     std::vector<Row> rows_;
     juce::String plain_;
+    std::function<void(const juce::String&)> copySink_;
     synth::ui::TextLinkButton showClip_{"Show clip", juce::Justification::centred, synth::ui::TextLinkRole::Secondary};
 };
 
