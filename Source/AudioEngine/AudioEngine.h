@@ -544,7 +544,7 @@ public:
     void releaseUnconnectedHostedModSlots();
     void toggleModBypass(juce::AudioProcessorGraph::NodeID attenuverterNodeID);
     bool isModBypassed(juce::AudioProcessorGraph::NodeID attenuverterNodeID) const;
-    void updateModuleNames();
+    void updateModuleNames(const std::set<juce::AudioProcessorGraph::NodeID>* only = nullptr);
     void ensureMidiDeviceOpen(const juce::String& deviceName);
     // Device *names*; a no-op in Hosted mode. Caller picks which, this only opens them.
     void openMidiDevicesForRemote(const std::vector<juce::String>& deviceNames);
