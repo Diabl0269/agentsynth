@@ -1,0 +1,36 @@
+# The usage widget's two shapes in the AI panel's title bar: the signed-out "Sign in" pill reads in full (every letter, with
+# padding to its right), and the signed-in pie's focus ring and hover wash are circles, not stadiums. Check 1: the pill.
+# Check 2: the pie with its keyboard focus ring. Check 3: the pie under the pointer.
+#
+# What a user does: opens the AI panel signed out and looks at the pill. Signs in on the Free plan, moves focus onto the pie
+# with the arrow key from New chat, then rests the pointer on it.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the pill's text and the pie's ring shape, not a pop of the pane"}
+save_project: ai usage widget shapes
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: signedOut}
+  - expect: {id: aiUsageWidget, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: aiTitleBar, name: pill-signed-out}
+  - screenshot: {id: aiUsageWidget, name: pill-signed-out-widget}
+  - mark: {check: 1, name: sign-in-pill-whole}
+  - accountUsage: {state: free, used: 7}
+  - wait: {settleMs: 600}
+  - click: {id: aiNewChatButton}
+  - key: {keys: left}
+  - wait: {settleMs: 300}
+  - screenshot: {id: aiUsageWidget, name: pie-focus-ring}
+  - mark: {check: 2, name: pie-focus-ring-round}
+  - hover: {id: aiUsageWidget}
+  - wait: {settleMs: 400}
+  - screenshot: {id: aiUsageWidget, name: pie-hover-wash}
+  - mark: {check: 3, name: pie-hover-wash-round}

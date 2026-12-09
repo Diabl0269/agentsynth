@@ -358,6 +358,88 @@ TEST(UsageWidgetPaintTest, ThePillAtTheDefaultPanelWidthIsItsFullWidth) {
     EXPECT_EQ(bar.usageWidget().getWidth(), bar.usageWidget().preferredWidth());
 }
 
+namespace {
+
+// The extent (left, right, top, bottom) of the ring: the pixels that are the accent.
+struct RingExtent {
+    int left = 1 << 20, right = -1, top = 1 << 20, bottom = -1;
+};
+
+RingExtent ringExtent(const juce::Image& image, juce::Colour accent) {
+    RingExtent e;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const auto c = image.getPixelAt(x, y);
+            if (c.getAlpha() > 200 && std::abs((int)c.getRed() - (int)accent.getRed()) < 24 &&
+                std::abs((int)c.getGreen() - (int)accent.getGreen()) < 24 &&
+                std::abs((int)c.getBlue() - (int)accent.getBlue()) < 24) {
+                e.left = juce::jmin(e.left, x);
+                e.right = juce::jmax(e.right, x);
+                e.top = juce::jmin(e.top, y);
+                e.bottom = juce::jmax(e.bottom, y);
+            }
+        }
+    return e;
+}
+
+} // namespace
+
+// Regression test for AGE390: the pie's focus ring was a 28 x 24 stadium.
+TEST(UsageWidgetPaintTest, ThePiesFocusRingIsACircleNotAStadium) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    synth::ui::setFocusRingsShownForTest(true);
+    WidgetRig rig(known(7, 30));
+    auto& w = rig.widget;
+    ASSERT_EQ(w.getWidth(), UsageWidget::kPieWidth) << "the touch area stays 28 wide";
+    const auto accent = synth::theme::themeOf(w).colors.accent;
+    // Mask the pie (accent slice) out: draw a pie at 0 used so only the ring is accent.
+    rig.widget.setSummary(known(0, 30));
+    rig.widget.completeAnimationsForTest();
+    const auto image = paintWidget(w);
+    const auto e = ringExtent(image, accent);
+    synth::ui::setFocusRingsShownForTest(false);
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    ASSERT_GE(e.right, 0) << "no ring painted";
+    const int width = e.right - e.left + 1;
+    const int height = e.bottom - e.top + 1;
+    EXPECT_EQ(width, height) << "a circle is as wide as it is tall";
+    EXPECT_EQ(e.left, w.getWidth() - 1 - e.right) << "centred left to right";
+    EXPECT_EQ(e.top, w.getHeight() - 1 - e.bottom) << "centred top to bottom";
+}
+
+// Regression test for AGE390: the pie's hover wash was a 28 x 22 stadium.
+TEST(UsageWidgetPaintTest, TheHoverWashOnThePieIsACircle) {
+    WidgetRig rig(known(0, 30));
+    auto& w = rig.widget;
+    juce::Image image(juce::Image::ARGB, w.getWidth(), w.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        w.paintButton(g, true, false);
+    }
+    // The wash reaches the left edge of a 28 x 22 stadium at mid height; a 22 px circle leaves 3 px bare there.
+    const int midY = w.getHeight() / 2;
+    EXPECT_EQ(image.getPixelAt(1, midY).getAlpha(), 0) << "the wash is not wider than the widget is tall";
+    EXPECT_GT(image.getPixelAt(w.getWidth() / 2, 2).getAlpha(), 0) << "but it does reach the top of the circle";
+}
+
+TEST(UsageWidgetPaintTest, ThePillsFocusRingStillFollowsThePillsOutline) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    synth::ui::setFocusRingsShownForTest(true);
+    WidgetRig rig(UsageSummary::signedOutSummary());
+    auto& w = rig.widget;
+    const auto accent = synth::theme::themeOf(w).colors.accent;
+    const auto image = paintWidget(w);
+    const auto e = ringExtent(image, accent);
+    synth::ui::setFocusRingsShownForTest(false);
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    ASSERT_GE(e.right, 0);
+    EXPECT_EQ(e.left, 0);
+    EXPECT_EQ(e.right, w.getWidth() - 1) << "the ring still spans the whole pill";
+    EXPECT_GT(e.right - e.left, e.bottom - e.top);
+}
+
 // ---- keys and the real mouse path
 // ------------------------------------------------------------------------------------
 

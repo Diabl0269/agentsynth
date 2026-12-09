@@ -51,6 +51,11 @@ PillLayout pillLayoutFor(float width, float textWidth) {
     return layout;
 }
 
+juce::Rectangle<float> lerpRect(juce::Rectangle<float> a, juce::Rectangle<float> b, float t) {
+    return {lerp(a.getX(), b.getX(), t), lerp(a.getY(), b.getY(), t), lerp(a.getWidth(), b.getWidth(), t),
+            lerp(a.getHeight(), b.getHeight(), t)};
+}
+
 } // namespace
 
 UsageWidget::UsageWidget()
@@ -196,6 +201,15 @@ void UsageWidget::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     const auto bounds = getLocalBounds().toFloat();
     const float hover = down ? 1.0f : (highlighted ? 0.7f : 0.0f);
 
+    // The hover wash and the focus ring follow the pill's outline while the pill shows and a circle while the pie
+    // shows, blended through the cross-fade by the same share preferredWidth uses.
+    const float total = pill_ + pie_;
+    const float pieShare = total > 0.0f ? pie_ / total : (summary_.signedOut ? 0.0f : 1.0f);
+    const auto circleArea = bounds.withSizeKeepingCentre((float)kHeight, (float)kHeight);
+    const auto ringRect = lerpRect(bounds, circleArea, pieShare);
+    const auto washRect = lerpRect(bounds.withSizeKeepingCentre(bounds.getWidth(), (float)kHeight - 2.0f),
+                                   circleArea.reduced(1.0f), pieShare);
+
     if (pill_ > 0.0f) {
         g.saveState();
         g.beginTransparencyLayer(pill_);
@@ -238,8 +252,7 @@ void UsageWidget::paintButton(juce::Graphics& g, bool highlighted, bool down) {
         g.beginTransparencyLayer(pie_);
         if (hover > 0.0f) {
             g.setColour(colours.surfaceHi.withAlpha(0.8f * hover));
-            g.fillRoundedRectangle(bounds.withSizeKeepingCentre((float)kPieWidth, (float)kHeight - 2.0f),
-                                   ((float)kHeight - 2.0f) * 0.5f);
+            g.fillRoundedRectangle(washRect, washRect.getHeight() * 0.5f);
         }
         const auto disc =
             juce::Rectangle<float>((float)kPieDiameter, (float)kPieDiameter).withCentre(bounds.getCentre());
@@ -265,7 +278,7 @@ void UsageWidget::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     }
 
     if (pill_ + pie_ > 0.0f) {
-        synth::ui::paintFocusRing(g, bounds, *this, bounds.getHeight() * 0.5f);
+        synth::ui::paintFocusRing(g, ringRect, *this, ringRect.getHeight() * 0.5f);
     }
 }
 
