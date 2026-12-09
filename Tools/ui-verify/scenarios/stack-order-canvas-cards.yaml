@@ -32,7 +32,7 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: "card:Filter", selected: true}
   - expect: {id: "card:Delay", selected: false}
-  - click: {id: window, x: 1037, y: 500}           # the Delay's Output knob, beside the Filter
+  - click: {id: window, x: 1037, y: 500}           # the Delay's Output knob, beside the Filter   # not a jack
   - wait: {settleMs: 800}
   - mark: {check: 1, name: knob-press-raises-card}
   - click: {id: window, x: 870, y: 500}

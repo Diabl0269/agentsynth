@@ -11,7 +11,7 @@ steps:
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
   - screenshot: {name: before}
-  - mouseDown: {id: window, x: 1030, y: 420}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 800, y: 500}
   - mouseMoveHeld: {id: window, x: 400, y: 560}
   - glide: {name: cable-held-at-edge, frames: 16, do: {mouseMoveHeld: {id: window, x: 203, y: 560}}}

@@ -36,7 +36,7 @@ steps:
   - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 1300, fromY: 280, toX: 1300, toY: 420}   # pan down so the Distortion sits under the ADSR
   - wait: {}
   - expect: {id: "card:Distortion", bounds: {x: 842, y: 345, w: 116, h: 165}}
-  - mouseDown: {id: window, x: 1482, y: 113}                  # the Parametric EQ's audio output
+  - mouseDown: {id: "card:Parametric EQ > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 1442, y: 129}
   - mouseMoveHeld: {id: window, x: 1403, y: 145}
   - mouseMoveHeld: {id: window, x: 1363, y: 161}

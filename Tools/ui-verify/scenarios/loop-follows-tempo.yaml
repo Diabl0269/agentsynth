@@ -25,7 +25,8 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: test loop}
   - wait: {}
-  - key: {keys: down}                                        # selects the loop row
+  - key: {keys: down}                                        # the search field's Down reaches the Filters button first
+  - key: {keys: down}                                        # then the loop row
   - expect: {id: soundBrowser, contains: {selectedName: "test loop"}}
   - key: {keys: return}                                      # loads it into the selected audio track
   - wait: {}

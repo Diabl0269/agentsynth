@@ -18,6 +18,7 @@ steps:
   - accountUsage: {state: free, used: 7}
   - click: {id: "Message to the AI assistant"}
   - type: {text: "make me a dark techno song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}   # Return before Send is ready sends nothing
   - glide: {name: plan-arrives, do: {key: {keys: return}}}
   - expect: {id: planBuildButton, showing: true, within_ms: 8000}
   - accountUsage: {state: signedOut}

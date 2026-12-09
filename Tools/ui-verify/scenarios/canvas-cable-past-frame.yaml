@@ -23,7 +23,7 @@ steps:
   - key: {keys: "cmd+-"}
   - key: {keys: "cmd+-"}
   - wait: {settleMs: 600}
-  - mouseDown: {id: window, x: 987, y: 461}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 1200, y: 480}
   - mouseMoveHeld: {id: window, x: 1500, y: 500}
   - expect: {id: canvasEdgeLimitMarker, pastFrame: right, within_ms: 3000}
