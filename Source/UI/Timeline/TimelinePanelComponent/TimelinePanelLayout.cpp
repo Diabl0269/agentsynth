@@ -411,8 +411,8 @@ void TimelinePanelComponent::resized() {
     trackListMotion_.finishNow(); // its picture is of the old geometry
     // Themed metrics with literal fallbacks for the headless test path (same pattern as
     // MainComponent::resized()).
-    int transportBarHeight = 34;
-    int rulerHeight = 30; // keep in step with Theme::Metrics::timelineRulerHeight
+    int transportBarHeight = 35; // keep in step with Theme::Metrics::timelineTransportBarHeight
+    int rulerHeight = 35;        // keep in step with Theme::Metrics::timelineRulerHeight
     if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel())) {
         const auto& m = lf->getTheme().metrics;
         transportBarHeight = m.timelineTransportBarHeight;
@@ -457,9 +457,9 @@ void TimelinePanelComponent::resized() {
     auto headerColumn = trackHeaderBounds_;
     const auto strip = headerColumn.removeFromTop(
         std::max(kAddTrackButtonHeight, gridLanesBounds_.getY() - trackHeaderBounds_.getY()));
-    // The button is as tall as its 24 px chip needs; the strip itself does not grow.
-    // ... and stops one pixel short of the width handle that runs down the column's right edge.
-    auto addArea = strip.withTrimmedTop(stripHeight).reduced(2);
+    // The button is as tall as the ruler (35 px: its 24 px chip and the ring room, kChipRingPad); the strip itself does
+    // not grow. ... and stops one pixel short of the width handle that runs down the column's right edge.
+    auto addArea = strip.withTrimmedTop(stripHeight).reduced(2, 0);
     addArea.setRight(std::min(addArea.getRight(), trackHeaderWidthHandle_.getX() - 1));
     addTrackButton_.setBounds(addArea);
     trackHeaderViewport_.setBounds(headerColumn);
@@ -537,13 +537,14 @@ void TimelinePanelComponent::layoutTransportRow() {
     if (dockBack_ != nullptr)
         dockBack_->setBounds(transportBar.removeFromRight(DockBackSlot::kButtonWidth).reduced(2));
     snapCombo_.setBounds(transportBar.removeFromRight(kSnapComboWidth).reduced(2));
-    snapToggleButton_.setBounds(transportBar.removeFromRight(snapToggleButton_.getPreferredWidth() + 4).reduced(2));
+    // The chips (Snap, Sizing) fill the bar's height: their 24 px chip plus the ring room is the bar.
+    snapToggleButton_.setBounds(transportBar.removeFromRight(snapToggleButton_.getPreferredWidth() + 4).reduced(2, 0));
     // Follow-playhead sits immediately left of the snap toggle — see its member comment.
     followPlayheadButton_.setBounds(transportBar.removeFromRight(kFollowPlayheadButtonWidth).reduced(2));
     // The Sizing field, then the tool strip, sit immediately left of the snap controls: all are "how the next edit
     // behaves" chrome, so they read as one group, and none pushes the transport controls off their left-aligned
     // home. The tools are laid out left-to-right in EditTool order (1, 2, 3, 4, 5, 7, 8).
-    clipSizingButton_->setBounds(transportBar.removeFromRight(clipSizingButton_->getFixedWidth() + 4).reduced(2));
+    clipSizingButton_->setBounds(transportBar.removeFromRight(clipSizingButton_->getFixedWidth() + 4).reduced(2, 0));
     auto toolStrip = transportBar.removeFromRight(kEditToolButtonWidth * (int)kAllEditTools.size());
     for (auto tool : kAllEditTools)
         if (auto* button = getToolButton(tool))

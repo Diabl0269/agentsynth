@@ -42,7 +42,7 @@ TEST(ThemeSweepGlyphs, TheClipSizingButtonDrawsItsOwnIconPerModeInEveryThemeAtOn
         SweepEnvironment env(theme);
         synth::ui::ClipSizingButton field;
         field.setLookAndFeel(&env.lookAndFeel());
-        field.setSize(field.getFixedWidth(), 28);
+        field.setSize(field.getFixedWidth(), 35);
         std::vector<juce::Image> images;
         for (const auto mode : kModes) {
             field.choose(mode);
@@ -86,7 +86,10 @@ TEST(ThemeSweepGlyphs, TheClipSizingNotchSitsInTheChipCornerAndNeverReachesTheGl
                 const auto chip = synth::theme::toolbarChipBounds(field).toNearestInt();
                 const int leg =
                     (int)synth::ui::sideMenuNotchLegFor(synth::ui::toolbarChipSpec(field.getLayout()).chipRadius);
-                const auto corner = chip.withTrimmedLeft(chip.getWidth() - leg).withTrimmedTop(chip.getHeight() - leg);
+                // The chip stands at a half pixel (its ring room is 4.5 px), so the notch's antialiasing may touch one
+                // pixel more.
+                const auto corner =
+                    chip.withTrimmedLeft(chip.getWidth() - leg).withTrimmedTop(chip.getHeight() - leg).expanded(1);
                 const auto withNotch = renderToImage(field);
                 const auto without = renderToImage(plain);
                 const juce::String label = juce::String(theme.id) + " / " + synth::clipSizingModeKey(mode) +

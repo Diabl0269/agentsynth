@@ -40,8 +40,8 @@ ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout) {
     return {30.0f, 24.0f, 7.0f, 19.0f, 10.5f, 0.0f, 0.0f, 0.0f};
 }
 
-float toolbarChipRingRoom(ToolbarButtonLayout layout, bool captioned) {
-    return captioned && layout == ToolbarButtonLayout::InlineCompact ? kCompactChipRingRoom : 0.0f;
+float toolbarChipRingRoom(ToolbarButtonLayout layout) {
+    return layout == ToolbarButtonLayout::Stacked ? 0.0f : kChipRingRoom;
 }
 
 ToolbarButton::ToolbarButton(const juce::String& name)
@@ -83,11 +83,13 @@ int ToolbarButton::getPreferredWidth() const { return getPreferredWidthFor(getBu
 
 int ToolbarButton::getPreferredWidthFor(const juce::String& text) const {
     const auto spec = toolbarChipSpec(layout_);
-    if (text.isEmpty() || !isInline())
+    if (!isInline())
         return (int)std::ceil(spec.chipWidth) + 4;
+    if (text.isEmpty())
+        return (int)std::ceil(spec.chipWidth) + kChipRingPad;
     const auto font = synth::theme::AppLookAndFeel::uiSemiBoldFont(spec.captionSize);
     const int textWidth = juce::GlyphArrangement::getStringWidthInt(font, text);
-    const float room = toolbarChipRingRoom(layout_, true);
+    const float room = toolbarChipRingRoom(layout_);
     return (int)std::ceil(spec.inlineLeftInset + spec.chipWidth + spec.inlineGap + spec.inlineRightPad + 2.0f * room) +
            textWidth + 1;
 }

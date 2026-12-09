@@ -37,6 +37,7 @@
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
 #include "KeyboardReachFixture.h"
 #include "SweepPlatform.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
@@ -204,6 +205,10 @@ struct CaptionPair {
 };
 
 bool isPairable(const juce::Component& c) {
+    // A toolbar button carries its own caption: no label above or beside it names it (the Add Track chip, which fills
+    // its strip so its focus ring has room, sits just under the transport bar's labels).
+    if (dynamic_cast<const synth::ui::ToolbarButton*>(&c) != nullptr)
+        return false;
     return dynamic_cast<const juce::Slider*>(&c) != nullptr || dynamic_cast<const juce::ComboBox*>(&c) != nullptr ||
            dynamic_cast<const juce::Button*>(&c) != nullptr || dynamic_cast<const juce::TextEditor*>(&c) != nullptr;
 }

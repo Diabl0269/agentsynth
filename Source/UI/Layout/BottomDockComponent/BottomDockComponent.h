@@ -388,7 +388,7 @@ public:
     bool hitTest(int x, int y) override;
 
     /** Total tab-strip height, including the top PanelResizeHandle::kHeight px the handle overlaps. */
-    static constexpr int kTabStripHeight = 28;
+    static constexpr int kTabStripHeight = 33;
     /** How far a tab's label and icons sit in from its edge, in px: the focus ring and its gap band lie in that
      *  margin, so they never touch what the tab shows. */
     static int tabContentInset(const synth::theme::Theme& theme);

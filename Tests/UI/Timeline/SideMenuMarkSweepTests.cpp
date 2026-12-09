@@ -545,7 +545,7 @@ TEST(SideMenuNotchBorder, ACaptionedInlineButtonsBackdropIsExactlyAsTallAsItsIco
                         lf.applyTheme(theme);
                         auto b = maker();
                         b->setLookAndFeel(&lf);
-                        b->setSize(b->getPreferredWidth(), 30);
+                        b->setSize(b->getPreferredWidth(), 35);
                         b->setVisible(true);
                         const auto chip = synth::theme::toolbarChipBounds(*b);
                         const auto rest = paintOnBar(*b, theme.colors.bg0);
@@ -578,7 +578,7 @@ TEST(SideMenuNotchBorder, ACentredCaptionedButtonsHoverBackdropStandsInEquallyOn
     add.setLayout(synth::ui::ToolbarButtonLayout::Inline);
     add.setButtonText("Add");
     add.setContentCentred(true);
-    add.setSize(add.getPreferredWidth() + 80, 30);
+    add.setSize(add.getPreferredWidth() + 80, 35);
     add.setVisible(true);
     const auto chip = synth::theme::toolbarChipBounds(add);
     const auto rest = paintOnBar(add, theme.colors.bg0);
@@ -589,6 +589,6 @@ TEST(SideMenuNotchBorder, ACentredCaptionedButtonsHoverBackdropStandsInEquallyOn
     for (int x = 0; x < hovered.getWidth(); ++x)
         if (rest.getPixelAt(x, y) != hovered.getPixelAt(x, y))
             right = x + 1;
-    EXPECT_NEAR(right, add.getWidth() - 1.0f - add.getInlineContentOffset(), 1.0f);
+    EXPECT_NEAR(right, add.getWidth() - 1.0f - synth::ui::kChipRingRoom - add.getInlineContentOffset(), 1.0f);
     add.setLookAndFeel(nullptr);
 }

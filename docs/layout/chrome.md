@@ -184,8 +184,8 @@ screen reader and a hover still name each button. Tests: `Tests/UI/Chrome/Canvas
 
 The Timeline and Mixer toolbars have no room for a caption under the chip, so their buttons are `ToolbarButton`s in an
 inline layout (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the caption to its right, in one row, so
-no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's 34 px bar and its Add Track
-strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 24 px bar). The look-and-feel paints them
+no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's 35 px transport bar and its Add Track
+strip, the pitch grid's and mod curve window's rows) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 32 px bar). Every inline chip, captioned or not, stands in a button `kChipRingPad` (11 px) larger than it both ways, so its focus ring has permanent room (`kChipRingRoom` 4.5 px plus the ring's 1 px inset on every side) and a lit chip's fill is the same box focused after a click, focused by key and unfocused; the bars above are sized to it (the chip rows of the pitch grid and the mod curve window are 35 px). The look-and-feel paints them
 with the same chip, glyph roles, hover, press and lit tweens as the top bar; a lit toggle with a caption also sits on a
 faint pill of its group colour. A captioned inline button's pill and hover ground are exactly as tall as its chip, with the
 chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box, with corners no rounder than the chip's. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
@@ -233,8 +233,8 @@ is a `MainComponent` child like the canvas, and is laid out by `MainComponent::l
 `CanvasToolbar::kHeight` (44 px, the top bar's height, so a captioned button gets the same room as on the top bar) of the main area when the
 canvas is the main view. In a rectangle so short that 44 px would be over half of it, the strip takes half, so the canvas never vanishes.
 **When the canvas is a panel tab there is one header, not two:** the three buttons shrink to caption-less
-`ToolbarButtonLayout::InlineStrip` chips (28 px each, names and shortcuts in the tooltips and screen-reader titles) and sit at the right end of the dock's tab
-strip, as 19 px chips centred in the 23 px row under the resize handle (`CanvasToolbar::setInStrip`, `stripWidth()`). The dock reserves that end
+`ToolbarButtonLayout::InlineStrip` chips (35 px each, names and shortcuts in the tooltips and screen-reader titles) and sit at the right end of the dock's tab
+strip, as 35 x 28 px buttons (a 24 x 17 chip and its ring room) filling the 28 px row under the resize handle (`CanvasToolbar::setInStrip`, `stripWidth()`). The dock reserves that end
 (`BottomDockComponent::setStripAccessoryWidth`, `getStripAccessoryBounds`: the tabs share what is left) and the canvas takes the
 whole tab body. The strip is raised directly above the dock in the child order (`raiseAboveBottomDock`) so the tab strip does not paint over it, and the strip draws no ground or rule of its own there.
 Swapping the canvas into the main area gives the captions and the 44 px row back (`applyToolbarLabels`). It is

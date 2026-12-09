@@ -5,6 +5,7 @@
 #include "../../TestWait.h"
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "../Layout/ChipSweepSupport.h"
+#include "../SourceScan.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -12,10 +13,13 @@
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/MasterModule.h"
+#include "UI/Chrome/CanvasToolbar/CanvasToolbar.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/PanelResizeHandle.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerMasterColumn.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
@@ -23,7 +27,10 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/Theme.h"
+#include "UI/Timeline/ClipSizingButton.h"
+#include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
+#include <regex>
 #include <vector>
 
 namespace {
@@ -632,29 +639,16 @@ TEST(MixerValueFieldTest, PeakFieldFadesToTheClipColourAndBack) {
 // ---- Lit mixer chips (bug kinds painted-ignores-own-shape, focus-ring-box) ----
 //
 // A lit captioned chip (Inserts, Sends, EQ) is one box with and without focus: a click gives it focus and the ring
-// stands off the tile, which has permanent room for it.
-
-namespace {
-using namespace chipsweep;
-
-// A lit tile at Rich carries light and shade layers, so its fill is the pixels within this of its colour.
-constexpr int kLitTolerance = 70;
-
-synth::theme::Theme themeWithDepth(synth::theme::Theme theme, synth::theme::DepthLevel level) {
-    theme.treatment.depth = level;
-    return theme;
-}
-} // namespace
+// stands off the tile, which has permanent room for it. The other inline chips are in
+// Tests/UI/Mixer/MixerPanelComponentTests.cpp.
 
 TEST(MixerChipSweepTest, ALitMixerChipFillsTheSameBoxFocusedAndUnfocused) {
+    using namespace chipsweep;
     const AnimationsOff animationsOff;
     int checked = 0;
-    for (const auto& base : synth::theme::builtInThemes())
-        for (const auto level : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
-            const auto theme = themeWithDepth(base, level);
-            SCOPED_TRACE(base.id.toStdString() + (level == synth::theme::DepthLevel::Rich ? " Rich" : " Soft"));
-            synth::theme::AppLookAndFeel lf;
-            lf.applyTheme(theme);
+    forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            SCOPED_TRACE(label);
             synth::ui::MixerPanelToolbar toolbar;
             toolbar.setLookAndFeel(&lf);
             toolbar.setSize(700, synth::ui::MixerPanelToolbar::kHeight);
@@ -666,41 +660,133 @@ TEST(MixerChipSweepTest, ALitMixerChipFillsTheSameBoxFocusedAndUnfocused) {
                 ASSERT_NE(chip, nullptr);
                 ASSERT_TRUE(chip->getButtonText().isNotEmpty() && chip->isVisible());
                 SCOPED_TRACE(chip->getButtonText().toStdString());
-                chip->refreshArt();
-                const auto tile =
-                    synth::theme::toolbarChipBounds(*chip).toNearestInt().translated(chip->getX(), chip->getY());
-                juce::Rectangle<int> unfocused;
-                for (const auto state : {State::Lit, State::ClickFocused, State::KeyFocused, State::Hover}) {
-                    SCOPED_TRACE(name(state));
-                    rest(*chip);
-                    chip->setToggleState(true, juce::dontSendNotification);
-                    drive(*chip, state, window, true);
-                    chip->setToggleState(true, juce::dontSendNotification);
-                    synth::ui::ButtonStateEase::stepAllForTest(1.0f);
-                    const auto image = render(toolbar);
-                    const auto fillColour = chipsweep::dominantColour(image, tile.reduced(2));
-                    const auto fillBox = boxOf(image, tile.expanded(1), [&](int x, int y) {
-                        return channelDiff(image.getPixelAt(x, y), fillColour) <= kLitTolerance;
-                    });
-                    ASSERT_FALSE(fillBox.isEmpty());
-                    // Whole: the fill reaches the chip's own box.
-                    EXPECT_GE(fillBox.getWidth(), tile.getWidth() - 2);
-                    EXPECT_GE(fillBox.getHeight(), tile.getHeight() - 2);
-                    if (state == State::Lit)
-                        unfocused = fillBox;
-                    else if (state != State::Hover)
-                        EXPECT_EQ(fillBox, unfocused) << "the lit tile does not shrink while focused";
-                    // The ring clears the tile: the tile sits inside the button with room for the ring.
-                    const auto inset = (int)std::ceil(synth::ui::focusRingInset(theme) - synth::ui::kFocusRingGap +
-                                                      synth::ui::kFocusFillGap);
-                    EXPECT_GE(tile.getX() - chip->getX(), inset);
-                    EXPECT_GE(tile.getY() - chip->getY(), inset);
-                    EXPECT_LE(tile.getBottom(), chip->getBottom() - inset);
-                    ++checked;
-                }
-                rest(*chip);
+                checked += expectLitChipWhole(toolbar, *chip, theme, window, true);
             }
             toolbar.setLookAndFeel(nullptr);
-        }
+        });
     EXPECT_GT(checked, 40);
+}
+
+// ---- The other inline chips ----
+// Every ToolbarButton in an Inline, InlineCompact or InlineStrip layout stands in a button with permanent room for its
+// focus ring, so a lit chip's fill is the same box focused after a click, focused by key and unfocused. A new call site
+// that sets an inline layout fails the scan by name until it is added here with its sweep.
+
+using chipsweep::AnimationsOff;
+using chipsweep::expectLitChipWhole;
+using chipsweep::forEveryThemeAndDepth;
+using chipsweep::Window;
+using synth::ui::ToolbarButton;
+using synth::ui::ToolbarButtonLayout;
+
+TEST(MixerChipSweepTest, EveryInlineLayoutHasRingRoomAroundItsChipCaptionedOrNot) {
+    const AnimationsOff animationsOff;
+    int measured = 0;
+    forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            SCOPED_TRACE(label);
+            for (const auto layout :
+                 {ToolbarButtonLayout::Inline, ToolbarButtonLayout::InlineCompact, ToolbarButtonLayout::InlineStrip})
+                for (const bool captioned : {true, false}) {
+                    const auto spec = synth::ui::toolbarChipSpec(layout);
+                    SCOPED_TRACE("layout " + std::to_string((int)layout) + (captioned ? " captioned" : " icon only"));
+                    juce::Component root;
+                    root.setLookAndFeel(&lf);
+                    auto* chip = new ToolbarButton("chip");
+                    root.addAndMakeVisible(chip);
+                    chip->setLayout(layout);
+                    chip->setIcon(synth::theme::Icon::ToolbarSnap, synth::ui::ToolbarGroup::Edit);
+                    chip->setClickingTogglesState(false);
+                    chip->setWantsKeyboardFocus(true);
+                    if (captioned)
+                        chip->setButtonText("Snap");
+                    // The least that fits: the chip and its room, and no more.
+                    const int height = (int)spec.chipHeight + synth::ui::kChipRingPad;
+                    root.setSize(chip->getPreferredWidth(), height);
+                    chip->setBounds(root.getLocalBounds());
+                    Window window(root);
+                    measured += expectLitChipWhole(root, *chip, theme, window, true);
+                    root.setLookAndFeel(nullptr);
+                    delete chip;
+                }
+        });
+    EXPECT_GT(measured, 100);
+}
+
+TEST(MixerChipSweepTest, TheTimelineTransportRowChipsAreAsTallAsTheirChipAndRingRoom) {
+    const AnimationsOff animationsOff;
+    int measured = 0;
+    forEveryThemeAndDepth([&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf,
+                              const std::string& label) {
+        SCOPED_TRACE(label);
+        synth::ui::TimelinePanelComponent panel;
+        panel.setLookAndFeel(&lf);
+        panel.setSize(1400, 600);
+        panel.resized();
+        Window window(panel);
+        struct Site {
+            const char* name;
+            ToolbarButton* button;
+            bool clickable; // a click on Snap only flips the view; Add Track and Sizing do something
+        };
+        for (const auto& site :
+             {Site{"Add Track", &panel.getAddTrackButton(), false}, Site{"Snap", &panel.getSnapToggleButton(), true},
+              Site{"Sizing", &panel.getClipSizingButton(), false}}) {
+            SCOPED_TRACE(site.name);
+            ASSERT_TRUE(site.button->isShowing());
+            EXPECT_GE(site.button->getHeight(),
+                      (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
+                          synth::ui::kChipRingPad);
+            measured += expectLitChipWhole(panel, *site.button, theme, window, site.clickable);
+        }
+        panel.setLookAndFeel(nullptr);
+    });
+    EXPECT_GT(measured, 40);
+}
+
+TEST(MixerChipSweepTest, TheDockStripChipsHaveRingRoomInTheRowBelowTheResizeHandle) {
+    const AnimationsOff animationsOff;
+    int measured = 0;
+    forEveryThemeAndDepth([&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf,
+                              const std::string& label) {
+        SCOPED_TRACE(label);
+        synth::ui::CanvasToolbar toolbar;
+        toolbar.setLookAndFeel(&lf);
+        ASSERT_TRUE(toolbar.setInStrip(true));
+        const int row = synth::ui::BottomDockComponent::kTabStripHeight - synth::ui::PanelResizeHandle::kHeight;
+        toolbar.setSize(synth::ui::CanvasToolbar::stripWidth(), row);
+        toolbar.resized();
+        Window window(toolbar);
+        for (int slot = 0; slot < synth::ui::CanvasToolbar::NumSlots; ++slot) {
+            auto& chip = toolbar.buttonAt((synth::ui::CanvasToolbar::Slot)slot);
+            SCOPED_TRACE(chip.getName());
+            if (!chip.isVisible())
+                continue;
+            EXPECT_GE(chip.getHeight(), (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::InlineStrip).chipHeight +
+                                            synth::ui::kChipRingPad);
+            measured += expectLitChipWhole(toolbar, chip, theme, window, false);
+        }
+        toolbar.setLookAndFeel(nullptr);
+    });
+    EXPECT_GT(measured, 40);
+}
+
+// Every file that sets an inline layout is one swept above (or the mixer bar's test). A new one fails by name.
+TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
+    const std::regex inlineLayout(R"(setLayout\(\s*(synth::ui::)?ToolbarButtonLayout::Inline)");
+    const std::map<std::string, std::string> swept = {
+        {"Source/UI/Chrome/CanvasToolbar/CanvasToolbar.cpp", "the dock strip chips (InlineStrip, icon only)"},
+        {"Source/UI/Chrome/ToolbarButton/SnapModeButton.cpp", "the Snap mode picker: pitch grid, mod curve window"},
+        {"Source/UI/ModuleViews/ModCurve/ModCurveWindow.cpp", "the mod curve window's Snap"},
+        {"Source/UI/ModuleViews/ShapeEditor/PitchGridRows.cpp", "the pitch grid's Snap"},
+        {"Source/UI/Mixer/MixerPanelComponent/MixerPanelToolbar.cpp", "the mixer bar (MixerChipSweepTest)"},
+        {"Source/UI/Timeline/ClipSizingButton.cpp", "the timeline's Sizing"},
+        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelLayout.cpp", "the timeline's Add Track and Snap"},
+    };
+    for (const auto& [file, text] : synth::test::source_scan::sourceTexts())
+        if (std::regex_search(text, inlineLayout))
+            EXPECT_TRUE(swept.count(file) > 0)
+                << file
+                << " sets an inline ToolbarButton layout: give its chip room for the focus ring "
+                   "(kChipRingPad) and add a sweep here";
 }
