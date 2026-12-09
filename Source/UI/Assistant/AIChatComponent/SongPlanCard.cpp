@@ -123,9 +123,9 @@ public:
             juce::Rectangle<float>((float)kGlyphSide, (float)kGlyphSide)
                 .withCentre({(float)(kGlyphInset + kGlyphSide / 2), (float)(kTopPad + glyphRowHeight / 2)});
         if (kMelodyLook == MelodyLook::Band) {
-            g.setColour(c.accent.withAlpha(0.14f));
+            g.setColour(c.accent.withAlpha(0.18f));
             g.fillRoundedRectangle(b.reduced(0.5f), 6.0f);
-            g.setColour(c.accent.withAlpha(0.45f));
+            g.setColour(c.accent.withAlpha(0.55f));
             g.drawRoundedRectangle(b.reduced(0.5f), 6.0f, 1.0f);
         } else {
             g.setColour(c.accent);
