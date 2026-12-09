@@ -139,7 +139,7 @@ minimum**:
   `juce::ApplicationProperties`, absent by default — absence is what makes the metric the default.
   Written **once per gesture**, on drag end, never per pixel.
 - **The value is the total dock-carve height** — the whole `BottomDockComponent`, tab strip
-  (`BottomDockComponent::kTabStripHeight`, 22 px) included. The dock's handle is the dock's own and
+  (`BottomDockComponent::kTabStripHeight`, 33 px) included. The dock's handle is the dock's own and
   measures from the dock's pinned bottom edge, so it already reports that total and
   `MainComponentSetupTimeline.cpp`'s `bottomDock.onResizeHeight` / `onResizeHeightCommitted` wiring
   passes it straight to `setTimelinePanelHeight()` with no translation. A height persisted before

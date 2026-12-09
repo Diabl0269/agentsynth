@@ -82,12 +82,14 @@ struct ToolbarChipSpec {
 };
 ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout);
 
-// The clear band a captioned chip keeps inside its button on every side, so the focus ring (stroke plus gap, at most
+// The clear band an inline chip keeps inside its button on every side, so the focus ring (stroke plus gap, at most
 // this much on every built-in theme) stands off the lit tile and the tile is the same size with and without focus.
-// Only the compact inline layout (the mixer bar) has the height for it; the button is chip height plus twice this plus
-// the ring's own inset tall.
-inline constexpr float kCompactChipRingRoom = 4.5f;
-float toolbarChipRingRoom(ToolbarButtonLayout layout, bool captioned);
+// Every inline layout has it, captioned or not (the mixer bar, the transport row, the pitch grid and mod curve rows,
+// the dock strip); the button is the chip plus twice this plus the ring's own 1 px inset on each side (kChipRingRoom
+// * 2 + 2 = 11 px more than the chip, both ways). Stacked has none: its bar is sized by the top bar.
+inline constexpr float kChipRingRoom = 4.5f;
+inline constexpr int kChipRingPad = 11; // 2 * (kChipRingRoom + the ring's 1 px inset)
+float toolbarChipRingRoom(ToolbarButtonLayout layout);
 
 class ToolbarButton : public juce::DrawableButton {
 public:

@@ -1,5 +1,6 @@
 // The Filter card's small curve view of the shape under the morph cursor: on a dot it shows and edits that shape
 // (one undo step per drag), between dots it shows the blend and refuses edits, and the Show Curve pill is remembered.
+#include "../../Layout/ChipSweepSupport.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorSurfaces.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "ModuleComponentTestFixture.h"
@@ -773,4 +774,31 @@ TEST_F(ModuleComponentTest, SelectingTheCursorAgainBringsBackTheViewThatFollowsT
 
     rig.moveCursor(defaults.shapes[1].position[0], defaults.shapes[1].position[1]);
     EXPECT_EQ(rig.custom().curveViewShape(), 1) << "and on a dot, that dot";
+}
+
+// The curve window's Snap and Snap mode chips keep room for their focus ring (the other inline chips are swept in
+// MixerPanelComponentTests.cpp).
+TEST_F(ModuleComponentTest, TheModCurveWindowSnapChipsHaveRingRoomSoALitChipStaysWholeAfterAClick) {
+    const chipsweep::AnimationsOff animationsOff;
+    int measured = 0;
+    chipsweep::forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            SCOPED_TRACE(label);
+            BoxRig rig;
+            ModCurveWindowContent content(rig.target);
+            content.setLookAndFeel(&lf);
+            content.setSize(580, 445);
+            content.resized();
+            chipsweep::Window window(content);
+            for (ToolbarButton* chip : {static_cast<ToolbarButton*>(&content.snapButton()),
+                                        static_cast<ToolbarButton*>(&content.snapModeButton())}) {
+                SCOPED_TRACE(chip->getName());
+                ASSERT_TRUE(chip->isShowing());
+                EXPECT_GE(chip->getHeight(), (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
+                                                 synth::ui::kChipRingPad);
+                measured += chipsweep::expectLitChipWhole(content, *chip, theme, window, false);
+            }
+            content.setLookAndFeel(nullptr);
+        });
+    EXPECT_GT(measured, 20);
 }

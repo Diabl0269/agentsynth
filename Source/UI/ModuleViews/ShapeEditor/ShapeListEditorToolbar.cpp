@@ -160,8 +160,7 @@ void ShapeListEditor::layoutToolbar(juce::Rectangle<int> row) {
     if (pitchRows_ != nullptr) {
         // Two rows: the grid's own across the whole width, its second row's free right end holding the toggles.
         pitchRows_->setBounds(row);
-        row = row.withTrimmedTop(PitchGridRows::kRowHeight + PitchGridRows::kRowGap)
-                  .withTrimmedLeft(PitchGridRows::kSecondRowWidth);
+        row = row.withTrimmedTop(PitchGridRows::kSecondRowTop).withTrimmedLeft(PitchGridRows::kSecondRowWidth);
     }
     if (spectrumToggle_ != nullptr)
         spectrumToggle_->setBounds(row.removeFromRight(kToggleWidth));

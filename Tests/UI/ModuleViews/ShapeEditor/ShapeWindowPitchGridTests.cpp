@@ -5,6 +5,7 @@
 #include "../../../TestSettingsHelpers.h"
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
+#include "../../Layout/ChipSweepSupport.h"
 #include "../../Layout/SnapButtonExpect.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Filter/CustomFilterShapes.h"
@@ -875,4 +876,36 @@ TEST(ShapeWindowSongKeyRoot, WithNoSongKeySourceSongKeyRootIsA2AndTheLfoWindowHa
     EXPECT_FALSE(lfoAdapter->getSongKey().has_value());
     ShapeListEditor lfoEditor(lfoAdapter, 0);
     EXPECT_EQ(lfoEditor.getPitchRows(), nullptr) << "the LFO's grid is note lengths: no Root";
+}
+
+// The Snap and Snap mode chips of the first row keep room for their focus ring, so a lit chip stays whole after a
+// click.
+TEST(MixerChipSweepTest, ThePitchGridSnapChipsHaveRingRoom) {
+    const chipsweep::AnimationsOff animationsOff;
+    int measured = 0;
+    chipsweep::forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            SCOPED_TRACE(label);
+            ShapeRig rig;
+            synth::ui::ShapeListEditor editor(rig.adapter, 0);
+            editor.setLookAndFeel(&lf);
+            editor.setSize(1600, 500); // wide enough that the first row keeps both chips whole
+            editor.resized();
+            auto* rows = editor.getPitchRows();
+            ASSERT_NE(rows, nullptr);
+            synth::ui::pitchgrid::Choice choice; // a grid is chosen, so the Snap chip is usable
+            choice.kind = synth::ui::pitchgrid::Kind::harmonics;
+            rows->setChoice(choice);
+            chipsweep::Window window(editor);
+            for (ToolbarButton* chip :
+                 {static_cast<ToolbarButton*>(&rows->getSnap()), static_cast<ToolbarButton*>(&rows->getSnapMode())}) {
+                SCOPED_TRACE(chip->getName());
+                ASSERT_TRUE(chip->isShowing());
+                EXPECT_GE(chip->getHeight(), (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
+                                                 synth::ui::kChipRingPad);
+                measured += chipsweep::expectLitChipWhole(editor, *chip, theme, window, false);
+            }
+            editor.setLookAndFeel(nullptr);
+        });
+    EXPECT_GT(measured, 40);
 }
