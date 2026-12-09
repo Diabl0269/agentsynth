@@ -29,6 +29,14 @@ void DeviceManagerSettingsSource::noteOpenInterface() {
         store_.touch(info.deviceType, info.deviceName);
 }
 
+// The manager rescans on a plug or unplug and broadcasts, which is what refreshes the tab.
+bool DeviceManagerSettingsSource::isInterfacePresent(const juce::String& deviceType, const juce::String& deviceName) {
+    for (auto* type : deviceManager_.getAvailableDeviceTypes())
+        if (type->getTypeName() == deviceType)
+            return type->getDeviceNames(true).contains(deviceName) || type->getDeviceNames(false).contains(deviceName);
+    return false;
+}
+
 void DeviceManagerSettingsSource::setInputsUsed(int firstJack, int numJacks, bool used) {
     const auto info = currentInterface();
     if (info.deviceName.isEmpty())

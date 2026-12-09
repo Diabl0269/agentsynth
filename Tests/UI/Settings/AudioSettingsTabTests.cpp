@@ -5,6 +5,7 @@
 #include "../../TestWait.h"
 #include "../Accessibility/AccessibilitySettingsFixture.h"
 #include "../Accessibility/TabOrderHelpers.h"
+#include "AudioEngine/SilentAudioDevice.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Settings/AudioSettingsTab/AudioSettingsTab.h"
 #include "UI/Settings/SettingsWindow.h"
@@ -40,6 +41,7 @@ public:
             store.touch(info.deviceType, info.deviceName);
     }
     synth::AudioInputLayoutStore& layoutStore() override { return store; }
+    bool isInterfacePresent(const juce::String&, const juce::String& name) override { return present.contains(name); }
     float readInputPeak(int jack) override { return peaks[(size_t)jack]; }
     void setInputsUsed(int first, int count, bool used) override {
         usedCalls.push_back({first, count, used});
@@ -54,6 +56,7 @@ public:
 
     AudioInterfaceInfo info;
     synth::AudioInputLayoutStore store;
+    juce::StringArray present;
     std::array<float, 8> peaks{};
     std::vector<UsedCall> usedCalls;
     std::vector<AudioMidiDevice> midiIn{{"a", "Keystation 49", true}, {"b", "nanoKONTROL2", false}};
@@ -329,6 +332,34 @@ TEST_F(AudioSettingsTabTest, RememberedInterfacesListsAnUnpluggedDeviceAndForget
     EXPECT_EQ(source.store.getName(kType, source.info.deviceName, 0), "Vocal mic")
         << "only that interface is forgotten";
     EXPECT_EQ(list.getNumRowsForTest(), 1);
+}
+
+TEST_F(AudioSettingsTabTest, ARememberedInterfaceThatIsPluggedInButNotChosenIsNotCalledNotConnected) {
+    source.store.setName(kType, "Scarlett 4i4", 0, "Guitar");
+    source.present.add("Scarlett 4i4");
+    auto tab = makeTab();
+    auto& list = tab->getInterfacesForTest();
+
+    AudioInterfacesList::Row* other = nullptr;
+    for (int i = 0; i < list.getNumRowsForTest(); ++i)
+        if (list.getRowForTest(i).deviceName == "Scarlett 4i4")
+            other = &list.getRowForTest(i);
+    ASSERT_NE(other, nullptr);
+    EXPECT_FALSE(other->inUse);
+    EXPECT_EQ(other->status, juce::String("not in use") + juce::String::fromUTF8(" \xC2\xB7 ") + "names kept");
+    EXPECT_NE(other->forget, nullptr);
+}
+
+TEST_F(AudioSettingsTabTest, TheDeviceManagerSourceKnowsWhichInterfacesThisMachineHas) {
+    juce::AudioDeviceManager manager;
+    manager.addAudioDeviceType(std::make_unique<synth::SilentAudioDeviceType>()); // so no platform type is created
+    DeviceManagerSettingsSource real(manager);
+    auto* type = manager.getAvailableDeviceTypes().getFirst();
+    const auto name = type->getDeviceNames(false)[0];
+
+    EXPECT_TRUE(real.isInterfacePresent(type->getTypeName(), name));
+    EXPECT_FALSE(real.isInterfacePresent(type->getTypeName(), "Scarlett 4i4"));
+    EXPECT_FALSE(real.isInterfacePresent("Another type", name));
 }
 
 // The hidden "no interface" note once kept its slot, so a single remembered interface was laid out below the

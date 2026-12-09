@@ -226,8 +226,8 @@ control is a Tab stop in row order (pair button, then the row's name, level and 
 title ("Pair In 1 and In 2 as one stereo input", "Name for In 1", "In 1 level", "Use In 1") and a tooltip.
 
 **Remembered interfaces.** One row per entry in `AudioInputLayoutStore`: a green dot and bold name for the interface
-in use ("in use · N inputs named"), a grey dot and "not connected · names kept" (warning colour) for the others,
-each with a "Forget <name>" link except the one in use.
+in use ("in use · N inputs named"), and a grey dot for the others, "not in use · names kept" for one that is plugged
+in and "not connected · names kept" (warning colour) for one that is not (`isInterfacePresent`), each with a "Forget <name>" link except the one in use.
 
 **Where the layout lives.** `AudioInputLayoutStore` (Core, `Source/AudioEngine/`) is keyed by device type plus
 device name and holds pairs, names, the device's last rate, buffer size and output channels, and last-used time. It is pure data with no JUCE audio calls; `MainComponent`
