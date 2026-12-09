@@ -783,13 +783,18 @@ and "Turn on its inputs" while they are off; never Whole mix or another track, s
 one undo step, the same as on an Audio track. The code is `TimelineRoutingPaneAudioInput.cpp` and
 `TimelineRoutingPaneVoice.cpp`; the words are `VoiceInputWords.h`.
 
-Under Monitor, a **Notes** switch (As sung, Snap to key) shows only while the track has a voice input; it appears and
-goes with the shared fade. As sung plays the exact pitch; Snap to key moves each note to the song key. Each change is
-one undo step. While Snap to key is on and the song has no key, the notes play as sung and a line says so: "No song key
-- playing as sung". Once you have hummed enough, a link "Use D Dorian" offers the key your humming fits best; a click
+Under Monitor, a **Notes** switch (Exact pitch, Snap to key) shows only while the track has a voice input; it appears and
+goes with the shared fade. Exact pitch plays the pitch you sing, unchanged; Snap to key moves each note to the song key. Each change is
+one undo step. While Snap to key is on and the song has no key, the notes play at the exact pitch and a line says so: "No song key
+- playing exact pitch". Once you have hummed enough, a link "Use D Dorian" offers the key your humming fits best; a click
 sets the song key (undo puts it back, as with the transport bar's Key field) and forgets the notes the suggestion came
 from. The pane reads the song key and the suggestion on its 15 Hz meter tick and repaints only when one changed.
 Everything is a pane keyboard stop in order (Voice in, Monitor, Notes, the link).
+
+**Monitor Off still records.** As on an Audio track, a take records whatever the Monitor says: with the track armed
+and the transport recording, the hum is followed into the take either way, and Monitor decides only whether the
+track's instrument plays it live (Off: silent while you sing, the clip holds your notes and plays them back). The
+Monitor switch's tooltip says "Off still records". A Monitor change in the middle of a note never leaves a note held.
 
 ## The automation fold arrow
 

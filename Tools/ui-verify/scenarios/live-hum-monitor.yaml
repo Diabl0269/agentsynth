@@ -1,5 +1,5 @@
 # Feature: a MIDI track can take a voice input. It follows a hummed melody live (monitor), and Notes can snap what is
-# sung to the song key; with no song key and Snap on, the pane offers the key the hum suggests.
+# hummed to the song key; with no song key and Snap on, the pane offers the key the hum suggests.
 #
 # What a user does: opens the side pane on a synth track, picks Voice in -> Turn on its inputs -> In 1, arms the track and
 # hums (test mode plays the hum fixture into input 1). The track plays the melody; Notes -> Snap to key with the song key
@@ -61,7 +61,7 @@ steps:
   - mark: {check: 2, name: snap-to-key}
   - wait: {settleMs: 1500}
   - testInput: {wait: finished}
-  # No song key: the pane says it plays as sung and offers the key the hum suggests.
+  # No song key: the pane says it plays exact pitch and offers the key the hum suggests.
   - click: {id: timelineTransportSongKey}
   - expect: {id: keyPicker, showing: true, within_ms: 2000}
   - click: {id: "No key"}

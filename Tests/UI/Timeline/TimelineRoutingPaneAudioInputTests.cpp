@@ -451,12 +451,12 @@ TEST(TimelineRoutingPaneVoiceTest, TheCaptionAndSuggestionShowOnlyWhileSnappingW
     auto& pane = f.pane();
     auto& caption = pane.getVoiceKeyCaptionForTest();
     auto& use = pane.getVoiceKeySuggestionForTest();
-    EXPECT_FALSE(caption.isVisible()) << "As sung needs no key";
+    EXPECT_FALSE(caption.isVisible()) << "Exact pitch needs no key";
 
     pane.applyVoiceNotesChoice(1);
     ASSERT_TRUE(f.doc.getTrack(id)->voiceSnapToKey);
     EXPECT_TRUE(caption.isVisible());
-    EXPECT_EQ(caption.getText(), "No song key - playing as sung");
+    EXPECT_EQ(caption.getText(), "No song key - playing exact pitch");
     EXPECT_FALSE(use.isVisible()) << "nothing hummed yet, so no key to suggest";
 
     f.host.inputs.voice.suggestedKey = dDorian();

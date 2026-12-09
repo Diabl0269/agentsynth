@@ -524,8 +524,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("Relink audio...", [this, id] { onRelinkAudioRequested(id); });
     }
     if (clip->assetRef.isNotEmpty() && onConvertToMelodyRequested) {
-        menu.addItem("Convert to melody (as sung)", [this, id] { onConvertToMelodyRequested(id, false); });
-        menu.addItem("Convert to melody (snap to key and grid)", [this, id] { onConvertToMelodyRequested(id, true); });
+        menu.addItem("Convert to MIDI", [this, id] { onConvertToMelodyRequested(id, false); });
+        menu.addItem("Convert to MIDI, snapped", [this, id] { onConvertToMelodyRequested(id, true); });
     }
     addRenderToAudioItem(menu, renderSpansForClips(id));
     return menu;

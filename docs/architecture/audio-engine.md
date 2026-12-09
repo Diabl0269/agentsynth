@@ -215,18 +215,20 @@ Live device input reaching the graph makes a mic → speaker loop *possible* the
 
 A MIDI track whose input is a device channel (`Track::hasVoiceInput`) follows the voice. Each render pass,
 `AudioEngine::renderPass` runs `LiveHumMonitor::runPass` after the device input and monitor context are published
-and before MIDI capture. For every voice track in the snapshot that `monitorHearsInput` says hears its input (and
-whose input is on the open device) it feeds the input to that track's `LiveHumFollower` (a YIN `PitchTracker`
+and before MIDI capture. For every voice track in the snapshot that `monitorHearsInput` says hears its input, or
+that is armed while a take records (Monitor Off still records, like an Audio track), and whose input is on the open
+device, it feeds the input to that track's `LiveHumFollower` (a YIN `PitchTracker`
 plus a causal note state machine: a note starts after a few steady voiced frames, changes with hysteresis, ends
 after a short gap). The note on/off events, with sample offsets, go two places:
 
 - the `VoiceNoteTable` on the transport carrier (`setVoiceNotesForBlock`), which that track's Track In node merges
-  into its own MIDI output (`synth::TrackInVoice`, channel 1), so its instrument plays about 0.1 s behind the voice;
+  into its own MIDI output (`synth::TrackInVoice`, channel 1), so its instrument plays about 0.1 s behind the voice
+  (only while the monitor hears the input; a record-only take has no entry, so the node is silent and releases);
 - the callback's sourced MIDI block on the track's own lane `voice:<trackId>`, so a take on that track records them.
 
-Stopping (disarm, monitor Off, input None, track removed, snap setting changed, Track In bypassed, muted or
+Stopping (disarm, monitor Off while not recording, input None, track removed, snap setting changed, Track In bypassed, muted or
 unbound) releases the sounding note exactly once. With `voiceSnap` and a song key, pitches snap to the key's
-scale; otherwise they are kept as sung. Notes held 0.15 s or more feed per-track key weights
+scale; otherwise they are kept at the exact pitch. Notes held 0.15 s or more feed per-track key weights
 (`suggestedVoiceKey` after about a second). The audio path never allocates: slots, tables and the tracker buffer
 are sized in `prepare`/`reset`.
 

@@ -206,3 +206,91 @@ TEST(LiveHumMonitorTest, AutoMonitorWhilePlayingWithoutRecordingReleasesTheNoteO
     EXPECT_EQ(rig.ons(), 1) << "nothing starts again while the rule is false";
     EXPECT_EQ(rig.offs(), 1) << "released once, not once per block";
 }
+
+// Monitor Off on an armed voice track still records the hum. The take holds the notes and the Track In node
+// (its gate) hears nothing.
+TEST(LiveHumMonitorTest, MonitorOffWhileRecordingStillRecordsTheNotesAndTheInstrumentStaysSilent) {
+    HumRig rig({57, 57, 64, 64});
+    ASSERT_TRUE(rig.ready);
+    ASSERT_TRUE(rig.doc.setTrackMonitorMode(rig.track, synth::MonitorMode::Off));
+    rig.engine.publishTimeline(rig.doc);
+    synth::MidiRecorder recorder;
+    rig.engine.setMidiCaptureSink(&recorder);
+    ASSERT_TRUE(rig.engine.getTransport().play());
+    rig.engine.setRecordingEngaged(true);
+    rig.run(2);
+    const int lane = rig.engine.getMidiInputSources().sourceFor(synth::voiceLaneName(rig.track));
+    recorder.startRecording({{rig.track, lane, 0}}, rig.engine.getTransport().getPositionSnapshot().ppq);
+    bool everHigh = false;
+    for (int b = 0; b < 200; ++b)
+        everHigh = rig.run(1) || everHigh;
+    rig.engine.setMidiCaptureSink(nullptr);
+    EXPECT_FALSE(everHigh) << "the instrument gets no notes while Monitor is Off";
+    EXPECT_GE(rig.ons(), 2);
+    EXPECT_EQ(rig.ons(), rig.offs());
+
+    AppUndoManager undo;
+    ASSERT_TRUE(recorder.stopAndCommit(rig.doc, undo));
+    const auto* track = rig.doc.getTrack(rig.track);
+    ASSERT_NE(track, nullptr);
+    ASSERT_EQ(track->clips.size(), 1u);
+    std::set<int> pitches;
+    for (const auto& note : track->clips[0].notes)
+        pitches.insert(note.pitch);
+    EXPECT_EQ(pitches.count(57), 1u);
+    EXPECT_EQ(pitches.count(64), 1u);
+}
+
+// Monitor Off with no recording stays silent and starts nothing (the follower runs only to record).
+TEST(LiveHumMonitorTest, MonitorOffWithoutRecordingStartsNothing) {
+    HumRig rig;
+    ASSERT_TRUE(rig.ready);
+    ASSERT_TRUE(rig.doc.setTrackMonitorMode(rig.track, synth::MonitorMode::Off));
+    rig.engine.publishTimeline(rig.doc);
+    EXPECT_FALSE(rig.run(40));
+    EXPECT_EQ(rig.ons(), 0);
+}
+
+// Flipping Monitor on and off in the middle of a note, while recording: the note is never stuck on the instrument or
+// in the take, and the take's note-off is owed exactly once.
+TEST(LiveHumMonitorTest, FlippingMonitorMidNoteWhileRecordingLeavesNoStuckNote) {
+    HumRig rig;
+    ASSERT_TRUE(rig.ready);
+    rig.engine.getTransport().play();
+    rig.engine.setRecordingEngaged(true);
+    ASSERT_TRUE(rig.settle()) << "Monitor On: the note sounds";
+    ASSERT_EQ(rig.ons(), 1);
+
+    ASSERT_TRUE(rig.doc.setTrackMonitorMode(rig.track, synth::MonitorMode::Off));
+    rig.engine.publishTimeline(rig.doc);
+    EXPECT_FALSE(rig.run(4)) << "Monitor Off mid-note: the instrument lets go";
+    EXPECT_EQ(rig.offs(), 0) << "the take still holds the note";
+    EXPECT_EQ(rig.engine.getLiveHumMonitor().soundingPitch(rig.track), 57);
+
+    ASSERT_TRUE(rig.doc.setTrackMonitorMode(rig.track, synth::MonitorMode::On));
+    rig.engine.publishTimeline(rig.doc);
+    rig.run(4); // Monitor On again mid-note: the instrument waits for the next note, nothing is stuck
+
+    rig.run(500); // the 4 s hum ends in silence: every note ends
+    EXPECT_FALSE(rig.run(8)) << "no note is left sounding on the instrument";
+    EXPECT_GE(rig.ons(), 1);
+    EXPECT_EQ(rig.offs(), rig.ons()) << "one note-off for every note-on";
+    EXPECT_EQ(rig.engine.getLiveHumMonitor().soundingPitch(rig.track), -1);
+}
+
+// Recording stopped with Monitor Off mid-note: the take's note-off is sent once, not left held.
+TEST(LiveHumMonitorTest, StoppingTheTakeWithMonitorOffReleasesTheHeldNoteOnce) {
+    HumRig rig;
+    ASSERT_TRUE(rig.ready);
+    ASSERT_TRUE(rig.doc.setTrackMonitorMode(rig.track, synth::MonitorMode::Off));
+    rig.engine.publishTimeline(rig.doc);
+    rig.engine.getTransport().play();
+    rig.engine.setRecordingEngaged(true);
+    rig.run(40);
+    ASSERT_EQ(rig.engine.getLiveHumMonitor().soundingPitch(rig.track), 57);
+    ASSERT_EQ(rig.ons(), 1);
+    rig.engine.setRecordingEngaged(false);
+    rig.run(8);
+    EXPECT_EQ(rig.engine.getLiveHumMonitor().soundingPitch(rig.track), -1);
+    EXPECT_EQ(rig.offs(), 1);
+}

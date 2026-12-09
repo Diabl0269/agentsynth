@@ -54,7 +54,8 @@ TimelineRoutingPane::TimelineRoutingPane()
     audioInput_.setDescription(
         "The input this track records from. Opens a menu to choose one, the whole mix, or none.");
     audioInput_.onClick = [this] { openAudioInputMenu(); };
-    monitorSwitch_.setTooltip("Hear this track's input live. Auto: while the track is armed and stopped or recording.");
+    monitorSwitch_.setTooltip(
+        "Hear this track's input live. Auto: while the track is armed and stopped or recording. Off still records.");
     monitorSwitch_.setDescription(
         "Whether this track plays its input live: Auto, On or Off. Left and Right change it.");
     monitorSwitch_.onChange = [this](int index) { applyMonitorChoice(index); };

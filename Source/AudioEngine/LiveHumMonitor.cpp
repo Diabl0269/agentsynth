@@ -116,9 +116,13 @@ void LiveHumMonitor::runTrack(Slot& slot, const TimelineSnapshot::TrackInfo& tra
     const auto& block = transport.getCurrentBlockInfo();
     const float* input = transport.getDeviceInputForDeviceChannel(track.inputFirstChannel);
     const int samples = std::min(numSamples, transport.getNumDeviceInputSamples());
-    const bool hears =
-        monitorHearsInput(static_cast<MonitorMode>(track.monitorMode), track.armed, block.playing, context.recording) &&
-        onOpenDevice(track, context) && input != nullptr && samples > 0;
+    const bool usable = onOpenDevice(track, context) && input != nullptr && samples > 0;
+    const bool hears = usable && monitorHearsInput(static_cast<MonitorMode>(track.monitorMode), track.armed,
+                                                   block.playing, context.recording);
+    // Monitor Off still records, like an Audio track: an armed track follows the voice into its take lane while the
+    // transport records, and only the Track In node (the table entry) waits for the monitor.
+    const bool captures = usable && track.armed && context.recording;
+    VoiceNoteTable::Entry* nodeEntry = hears ? entry : nullptr;
 
     // Snapping follows the song key; a change of either (or of the key itself) ends the note on the old setting.
     const std::uint32_t packed = transport.getSongKeyPacked();
@@ -135,22 +139,22 @@ void LiveHumMonitor::runTrack(Slot& slot, const TimelineSnapshot::TrackInfo& tra
         }
     }
 
-    if (!hears) {
+    if (!hears && !captures) {
         stop(slot, sourced, passOffset, entry);
     } else {
         slot.running = true;
         melody::LiveNoteEvent events[VoiceNoteTable::kMaxEvents];
         const int count = slot.follower.process(input, samples, snapping ? slot.snapTable.data() : nullptr, events,
                                                 VoiceNoteTable::kMaxEvents);
-        emit(slot, events, count, sourced, passOffset, entry);
+        emit(slot, events, count, sourced, passOffset, nodeEntry);
     }
 
     if (slot.follower.keyWeightsVersion() != slot.publishedVersion)
         publishWeights(slot);
     const int sounding = slot.follower.soundingPitch();
     slot.sounding.store(sounding, std::memory_order_relaxed);
-    if (entry != nullptr && (entry->count > 0 || sounding >= 0)) {
-        entry->sounding = sounding;
+    if (nodeEntry != nullptr && (nodeEntry->count > 0 || sounding >= 0)) {
+        nodeEntry->sounding = sounding;
         ++table_.count;
     }
 }

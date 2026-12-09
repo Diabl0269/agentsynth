@@ -10,7 +10,7 @@ namespace synth::ui::voice_words {
 
 inline juce::String inputHeading() { return "Voice in"; }
 inline juce::String notesHeading() { return "Notes"; }
-inline juce::String asSung() { return "As sung"; }
+inline juce::String exactPitch() { return "Exact pitch"; }
 inline juce::String snapToKey() { return "Snap to key"; }
 
 inline juce::String inputTitle(const juce::String& value) { return "Voice in, " + value; }
@@ -23,15 +23,17 @@ inline juce::String inputTooltip(bool warning, const juce::String& note) {
 }
 
 inline juce::String notesDescription() {
-    return "Whether the instrument plays the notes as sung or snaps them to the song key. Left and Right change it.";
+    return "Whether the instrument plays the exact pitch you sing or snaps the notes to the song key. Left and Right "
+           "change it.";
 }
 inline juce::String notesTooltip() {
-    return "As sung plays the exact pitch you sing. Snap to key moves each note to the nearest note of the song key.";
+    return "Exact pitch plays the pitch you sing, unchanged. Snap to key moves each note to the nearest note of the "
+           "song key.";
 }
 
-inline juce::String noKeyCaption() { return "No song key - playing as sung"; }
+inline juce::String noKeyCaption() { return "No song key - playing exact pitch"; }
 inline juce::String noKeyTooltip() {
-    return "Snap to key needs a song key, so the notes play as sung until it has one.";
+    return "Snap to key needs a song key, so the notes play at the exact pitch until it has one.";
 }
 inline juce::String useKeyText(const synth::MusicalScale& key) { return "Use " + synth::keyDisplayName(key); }
 inline juce::String useKeyTooltip(const synth::MusicalScale& key) {

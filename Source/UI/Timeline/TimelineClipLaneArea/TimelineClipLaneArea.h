@@ -338,8 +338,8 @@ public:
     // A Stretch edge drop on an AUDIO clip, with its new span; the owner records it. Unset: the clip resizes instead.
     std::function<void(synth::ClipId, double newStartBeat, double newLengthBeats)> onAudioClipStretchRequested;
 
-    // An audio clip's "Relink audio..." and "Convert to melody" menu items, hidden when unset (why callbacks, not
-    // choices: TimelineClipLaneEditTools.cpp). Convert gets the clip and whether to snap to key and grid, else as sung.
+    // An audio clip's "Relink audio..." and "Convert to MIDI" menu items, hidden when unset (why callbacks, not
+    // choices: TimelineClipLaneEditTools.cpp). Convert gets the clip and whether to snap to key and grid, else exact.
     std::function<void(synth::ClipId)> onRelinkAudioRequested;
     std::function<void(synth::ClipId, bool snapToKey)> onConvertToMelodyRequested;
     // Fired after "New variation of this part" with the placement now playing it and the toast text to show.

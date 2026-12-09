@@ -32,7 +32,7 @@ constexpr double kMinKeyNoteSec = 0.15;   // shorter notes do not count towards 
 
 int clampPitch(int pitch) { return std::clamp(pitch, 0, 127); }
 
-// Loudness -45..-12 dBFS onto velocity 60..120, the same ramp as Convert to melody.
+// Loudness -45..-12 dBFS onto velocity 60..120, the same ramp as Convert to MIDI.
 int velocityFor(float rmsDb) {
     const double t = std::clamp(((double)rmsDb + 45.0) / 33.0, 0.0, 1.0);
     return (int)std::lround(60.0 + t * 60.0);

@@ -1,4 +1,4 @@
-// Concern: "Convert to melody" in the app: a recorded hum on an audio clip becomes a new instrument track with a MIDI
+// Concern: "Convert to MIDI" in the app: a recorded hum on an audio clip becomes a new instrument track with a MIDI
 // clip of its notes, in one undo step, after an analysis that runs off the message thread.
 #include "../../TestWait.h"
 #include "../../Timeline/HumSynth.h"

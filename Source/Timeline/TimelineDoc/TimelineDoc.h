@@ -243,7 +243,7 @@ struct Track {
     AudioInputChoice audioInput; // Audio tracks: what a take records (None records nothing). MIDI tracks: a Device
                                  // choice is the voice input
     MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks and MIDI tracks with a voice input
-    bool voiceSnapToKey = false;                 // voice input: notes snap to the song key (false = as sung)
+    bool voiceSnapToKey = false;                 // voice input: notes snap to the song key (false = exact pitch)
     /** A MIDI track hearing a device input follows the voice: its instrument plays the notes hummed into it. */
     bool hasVoiceInput() const noexcept {
         return kind == TrackKind::Midi && audioInput.kind == AudioInputChoice::Kind::Device;

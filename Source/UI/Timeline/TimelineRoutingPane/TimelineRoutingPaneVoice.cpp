@@ -1,4 +1,4 @@
-// Concern: TimelineRoutingPane's Voice in row extras (MIDI tracks) -- the Notes switch (As sung / Snap to key), the
+// Concern: TimelineRoutingPane's Voice in row extras (MIDI tracks) -- the Notes switch (Exact pitch / Snap to key), the
 // one-line "no song key" caption, the "Use <key>" suggestion and the test-mode probe of the live voice note.
 // The row's input button, meter and Monitor switch are the Audio track's (TimelineRoutingPaneAudioInput.cpp).
 // docs/timeline/tracks.md#voice-in
@@ -37,7 +37,8 @@ void TimelineRoutingPane::setupVoiceControls() {
     addAndMakeVisible(*voiceProbe_);
 }
 
-// The song key is read with the track's choice: Snap to key with no song key plays as sung, and the pane says so.
+// The song key is read with the track's choice: Snap to key with no song key plays at the exact pitch, and the pane
+// says so.
 void TimelineRoutingPane::computeVoice(const synth::Track& track) {
     view_.hasVoiceInput = track.hasVoiceInput();
     view_.voiceSnap = view_.hasVoiceInput && track.voiceSnapToKey;

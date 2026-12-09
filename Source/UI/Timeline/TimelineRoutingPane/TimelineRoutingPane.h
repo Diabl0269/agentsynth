@@ -72,7 +72,7 @@ public:
     void applyAudioInputChoice(int menuId);
     /** The Monitor switch's segments, in order: Auto, On, Off (synth::MonitorMode's order). */
     void applyMonitorChoice(int index);
-    /** The Notes switch's segments: 0 = As sung, 1 = Snap to key. One undoable track edit (voice tracks only). */
+    /** The Notes switch's segments: 0 = Exact pitch, 1 = Snap to key. One undoable track edit (voice tracks only). */
     void applyVoiceNotesChoice(int index);
     /** "Use <key>": sets the song key to the key the humming fits best (the transport bar's undoable path) and forgets
      *  the notes the suggestion was built from. */
@@ -159,11 +159,12 @@ private:
         bool inputDeviceMissing = false;
         juce::String inputChannelText; // "Any channel" or "Channel N"
         bool isAudio = false;
-        bool hasInputRow = false;    // the Input / Voice in row: an Audio track, or a MIDI track (a voice input)
-        juce::String inputHeading;   // "Input" (Audio) or "Voice in" (MIDI)
-        bool hasVoiceInput = false;  // a MIDI track with a device input: the Notes row shows
-        bool voiceSnap = false;      // the track's voiceSnapToKey
-        bool songKeyMissing = false; // snapping with no song key: the notes play as sung, and the pane says so
+        bool hasInputRow = false;   // the Input / Voice in row: an Audio track, or a MIDI track (a voice input)
+        juce::String inputHeading;  // "Input" (Audio) or "Voice in" (MIDI)
+        bool hasVoiceInput = false; // a MIDI track with a device input: the Notes row shows
+        bool voiceSnap = false;     // the track's voiceSnapToKey
+        bool songKeyMissing =
+            false; // snapping with no song key: the notes play at the exact pitch, and the pane says so
         std::optional<synth::MusicalScale> suggestedKey; // offered while songKeyMissing
         AudioInputRowText audioInput;
         int meterFirst = 0, meterCount = 0; // the device inputs the level meter shows; no meter when 0
@@ -249,7 +250,7 @@ private:
     RoutingComboButton audioInput_{"Audio input"};
     InputLevelMeter inputMeter_;
     CardSegmentedSwitch monitorSwitch_{"Monitor", {"Auto", "On", "Off"}};
-    CardSegmentedSwitch voiceNotes_{"Notes", {"As sung", "Snap to key"}};
+    CardSegmentedSwitch voiceNotes_{"Notes", {"Exact pitch", "Snap to key"}};
     MutedCaption voiceKeyCaption_;
     TextLinkButton voiceKeySuggestion_{juce::String("Use key")};
     std::unique_ptr<juce::Component> voiceProbe_; // test mode's "voiceMonitorState"

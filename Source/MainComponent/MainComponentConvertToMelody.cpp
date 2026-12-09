@@ -1,4 +1,4 @@
-// MainComponentConvertToMelody.cpp -- "Convert to melody" (docs/timeline/clips.md#convert-to-melody). The audio range
+// MainComponentConvertToMelody.cpp -- "Convert to MIDI" (docs/timeline/clips.md#convert-to-midi). The audio range
 // is read and analysed on a background thread with its own reader; the result comes back to the message thread, which
 // re-checks the clip and adds the track, clip and notes in one undo step.
 #include "MainComponentConvertToMelody.h"

@@ -1,6 +1,6 @@
 #pragma once
 
-// "Convert to melody" on an audio clip's menu: the off-thread analysis and the one-undo-step result. A friend of
+// "Convert to MIDI" on an audio clip's menu: the off-thread analysis and the one-undo-step result. A friend of
 // MainComponent, so each takes the component first. Message thread only, except the analysis it launches.
 
 #include "Timeline/Melody/MelodyQuantize.h"
