@@ -13,6 +13,7 @@ STEP = re.compile(r"\b(drag|mouseDown|click): \{([^{}]*)\}")
 PAIR = re.compile(r"(\w+): *(\"[^\"]*\"|[^,]*)")
 
 HEADER_BOTTOM = 30  # a press above this is on the card's header: a card move or a header button, not a jack
+NOT_A_JACK = "# not a jack"  # the opt-out for a body press the rule mistakes for one
 FIRST_ROWS_BOTTOM = 75  # the first jack rows
 INPUT_GUTTER = 20  # an input jack's dot is 10 px in from the left edge
 OUTPUT_GUTTER_FROM = 250  # an output jack's dot is 10 px in from the right edge of a card at least this wide
@@ -32,6 +33,8 @@ def _number(args, key):
 def jack_by_position(line):
     """True when the line presses or drops on a jack by card pixels. A heuristic over where jacks sit: a drag that
     leaves a card from below its header, a drag that ends in a card's input gutter, or a press in a first jack row."""
+    if NOT_A_JACK in line:
+        return False
     for command, body in STEP.findall(line.split(" #")[0]):
         args = {key: value.strip().strip('"') for key, value in PAIR.findall(body)}
         if command == "drag":
@@ -65,7 +68,7 @@ class ScenarioClickTargetTests(unittest.TestCase):
         self.assertEqual(_lines_matching(COMBO_BY_POSITION.search), [], "click the combo by id instead")
 
     def test_no_scenario_cables_a_jack_at_fixed_coordinates(self):
-        self.assertEqual(_lines_matching(jack_by_position), [], "name the jack (card:X > jack:out:<label>) instead")
+        self.assertEqual(_lines_matching(jack_by_position), [], "name the jack (card:X > jack:out:<label>) instead; a body press ends in `# not a jack`")
 
     def test_the_jack_rule_refuses_card_pixels(self):
         for line in (
@@ -82,6 +85,7 @@ class ScenarioClickTargetTests(unittest.TestCase):
             '- drag: {from: "card:ADSR", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -200, toY: 200}',
             '- drag: {from: "card:Filter", fromX: 120, fromY: 10, to: "card:Filter", toX: 120, toY: 130}',
             '- mouseDown: {id: "card:Sampler", x: 135, y: 160}',
+            '- click: {id: "card:Oscillator 1", x: 720, y: 70}   # not a jack',
         ):
             self.assertFalse(jack_by_position(line), line)
 
