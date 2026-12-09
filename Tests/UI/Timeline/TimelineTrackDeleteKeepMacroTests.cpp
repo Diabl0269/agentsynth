@@ -1,5 +1,5 @@
 // TimelineTrackDeleteKeepMacroTests.cpp: deleting a track whose macro would go with it asks Remove macro / Keep macro /
-// Cancel (Remember my choice) from every route (the row menu, Cmd+Backspace, several selected rows). Keep macro drops
+// Cancel (Remember my choice) from every route (the row menu, Backspace, several selected rows). Keep macro drops
 // only the track row: the macro, its modules, its bound node, its mixer strip and every cable stay, the strip shows as
 // a channel no track feeds, and Cmd+Z brings the track back in one step. Drives a real off-screen MainComponent through
 // the row's real menu item and key, with the dialog answered by hand through its test hook. The plain question for a
@@ -120,7 +120,7 @@ protected:
         s.timeline = doc().toVar();
         return s;
     }
-    // A header's context-menu Delete item, then Cmd+Backspace on a header.
+    // A header's context-menu Delete item, then Backspace on a header.
     void clickDeleteMenuItem(int index) {
         auto* header = mc.getTimelinePanel().getTrackHeaderAt(index);
         ASSERT_NE(header, nullptr);
@@ -128,8 +128,7 @@ protected:
     }
     bool pressCmdBackspace(int index) {
         auto* header = mc.getTimelinePanel().getTrackHeaderAt(index);
-        return header != nullptr &&
-               header->keyPressed(juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::commandModifier, 0));
+        return header != nullptr && header->keyPressed(juce::KeyPress(juce::KeyPress::backspaceKey));
     }
     void answerMacro(DeleteTrackMacroChoice choice, bool remember = false) {
         ASSERT_TRUE(macroPending) << "no macro question is open";
@@ -267,7 +266,7 @@ TEST_F(KeepMacroFixture, ATrackWithNoMacroKeepsItsOldBehaviour) {
     mc.simulateAddMidiTrackClick();
     EXPECT_TRUE(pressCmdBackspace(static_cast<int>(trackCount()) - 1));
     EXPECT_EQ(macroAsked, 0);
-    EXPECT_EQ(plainAsked, 1) << "Cmd+Backspace asks the plain question";
+    EXPECT_EQ(plainAsked, 1) << "Backspace asks the plain question";
 }
 
 TEST_F(KeepMacroFixture, RememberKeepStopsTheQuestionAndKeepsTheMacroEveryTime) {

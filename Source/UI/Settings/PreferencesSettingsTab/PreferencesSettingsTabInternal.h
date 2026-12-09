@@ -58,7 +58,7 @@ constexpr const char* kTimelineAskBeforeRemovingLfoKey = "timelineAskBeforeRemov
 constexpr const char* kTimelineRemoveLastSourceChoiceKey = "timelineRemoveLastSourceChoice";
 
 // Read at use time by MainComponent::deleteTrackAfterConfirm and deleteMacrosOfTracks (kAskBeforeDeletingTrackKey in
-// DeleteTrackConfirm.h is the same string). DEFAULT TRUE: Cmd+Backspace on a track row, and deleting a track's macro,
+// DeleteTrackConfirm.h is the same string). DEFAULT TRUE: the delete key on a track row, and deleting a track's macro,
 // ask first; the dialogs' "Don't ask again" / "Remember my choice" boxes turn this off.
 constexpr const char* kTimelineAskBeforeDeletingTrackKey = "timelineAskBeforeDeletingTrack";
 // The answer the macro-delete dialog's "Remember my choice" box stored ("keep" or "remove";

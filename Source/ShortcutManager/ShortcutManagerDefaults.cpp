@@ -446,10 +446,11 @@ void ShortcutManager::addTimelineDefaultBindings() {
                              juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier |
                                  juce::ModifierKeys::shiftModifier,
                              0);
-    // Cmd+Backspace deletes the focused track row. Bare Backspace/Delete on clips and the canvas stay fixed keys
-    // outside this table; the row claims only the Cmd chord, and only while it has focus.
+    // Backspace deletes the focused track (a row or a mixer strip), asking first; Delete counts too while this is
+    // the binding (DeleteTrackKey.h). Backspace/Delete on clips and the canvas are fixed keys outside this table; a
+    // track claims the key only while it has focus.
     bindings["timelineDeleteFocusedTrack"] =
-        juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::commandModifier, 0);
+        juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::noModifiers, 0);
     // Alt+Up / Down move the focused automation lane within its track, or the focused modulator row, the way the
     // canvas moves a card and the mixer a row: every "move this item one place" action is Alt+arrow. No other
     // timeline action is on Alt+Up/Down; a curve editor with points selected keeps the chord for the points.

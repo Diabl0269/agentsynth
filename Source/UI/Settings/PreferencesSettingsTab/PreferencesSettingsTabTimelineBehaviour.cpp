@@ -180,7 +180,7 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
         appProperties.getUserSettings()->getBoolValue(kTimelineAskBeforeDeletingTrackKey, true),
         juce::dontSendNotification);
     askBeforeDeletingTrackToggle.setTooltip(
-        "On (the default): deleting a track with Cmd+Backspace / Ctrl+Backspace, or the macro it plays, asks first.\n"
+        "On (the default): deleting a track with Backspace or Delete, or the macro it plays, asks first.\n"
         "Off: deletes straight away; Cmd+Z / Ctrl+Z brings it back.\n"
         "Turning it off from a macro's window keeps the answer you gave there; turning it on here forgets it.\n"
         "The track menu's Delete Track never asks.");

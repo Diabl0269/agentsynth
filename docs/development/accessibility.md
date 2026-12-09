@@ -77,7 +77,7 @@ right-click, Shift+F10 (`KeyboardContextMenuProvider`) or Return on the focused 
 shape icon) is named and tooltipped but is not a Tab stop; the control it mirrors stays the one that edits.
 A lane header's control chips, its "+" button and the "+" row's buttons are Tab stops with a name and a tooltip ("Name: what it does"); in Edit controls Left/Right walk the chips and Alt+Left/Right move one, as the arrows of a list of controls ([`lane-controls.md`](../timeline/lane-controls.md)).
 
-The track row's Cmd+Backspace question is an alert window: Delete is the default button (Return confirms; Cmd+Z undoes it),
+The question that Backspace or Delete on a track row (or mixer strip) asks is an alert window: Delete is the default button (Return confirms; Cmd+Z undoes it),
 Escape cancels, Tab reaches the **Don't ask again** box (named, tooltipped, with the preference's way back) and **Delete**,
 and every button draws the shared focus ring. It appears and disappears with the popup motion
 ([animation](../layout/animation.md#popup-windows)); the shared window is `showConfirmDontAsk` (`ConfirmDontAskDialog.h`; its box reads at 3:1 on the window in every theme and lines up with the message text, see [theming](../layout/theming.md#themed-widgets)); the LFO-removal question adds a **Keep module** button between

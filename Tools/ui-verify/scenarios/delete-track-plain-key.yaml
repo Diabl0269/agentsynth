@@ -1,0 +1,60 @@
+# A focused track deletes with the same keys as everything else: Backspace or Delete, asking first, on a timeline row
+# and on a mixer strip. Return answers the question and Cmd+Z brings the track back.
+#
+# What a user does:
+#   1. Opens a project with three audio tracks (fixture cross-track-lanes.agsproj), shows the timeline, selects the
+#      first row and presses Delete: the question opens and nothing has changed yet.
+#   2. Presses Escape, then Backspace on the same row: the question opens again; Return deletes (two rows left).
+#   3. Presses Cmd+Z: the row is back.
+#   4. Shows the mixer, presses a strip's header and presses Backspace: the same question; Return deletes the strip.
+#   5. Presses Cmd+Z: the strip is back.
+motion: true
+record: true
+save_project: delete-track-plain-key
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - waitForIdle: {settleMs: 1000}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - click: {id: trackNameLabel}
+  - key: {keys: delete, instant: "the question opens over the window and the focus outline leaves the panel"}
+  - wait: {}
+  - expect: {id: "Remove macro", showing: true, within_ms: 2000}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}}
+  - mark: {check: 1, name: delete-key-asks}
+  - key: {keys: escape}
+  - wait: {}
+  - click: {id: trackNameLabel}
+  - key: {keys: backspace, instant: "the question opens over the window and the focus outline leaves the panel"}
+  - wait: {}
+  - expect: {id: "Remove macro", showing: true, within_ms: 2000}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 2000}
+  - mark: {check: 2, name: return-deletes-the-row}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - mark: {check: 3, name: undo-brings-the-row-back}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  # The second strip's header: its name is also the timeline row's, so it is pressed by its place in the panel.
+  - click: {id: mixerPanel, x: 390, y: 37}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 2", within_ms: 2000}
+  - key: {keys: backspace, target: mixerPanel, instant: "the question opens over the window and the focus outline leaves the panel"}
+  - wait: {}
+  - expect: {id: "Remove macro", showing: true, within_ms: 2000}
+  - mark: {check: 4, name: strip-backspace-asks}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 3000}
+  - mark: {check: 4, name: strip-gone}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 3000}
+  - mark: {check: 5, name: undo-brings-the-strip-back}

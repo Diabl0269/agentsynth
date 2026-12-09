@@ -268,7 +268,7 @@ every surface that animates a delete:
   the ghosts and snapshots, the cables on gliding cards, and the retracting cable ghosts, never the whole canvas.
 - **Off-screen:** ghosts are made only while the canvas is showing (`Hooks::canAnimate`), so headless tests see the
   final state synchronously; tests force it with `setForceAnimateForTest` and step `applyTimelineAtMs`.
-- **Timeline track rows and mixer columns** (`Source/UI/Layout/ExitEnterList/`). Deleting a track (Cmd+Backspace or
+- **Timeline track rows and mixer columns** (`Source/UI/Layout/ExitEnterList/`). Deleting a track (Backspace, Delete or
   the row menu) shrinks its whole row on the timeline, header and the lane line beside it, toward its centre, and the
   rows below then close the gap. Cmd+Z (and a redo of an add) reverses it: the gap opens, the row grows back, a 1 px
   accent outline fades. A mixer column moves the same way, sideways, whenever it really leaves or returns (the undo of
@@ -464,7 +464,7 @@ above its anchor slides up; a submenu beside its parent row slides sideways; a w
 pointer inside it, or a dialog opened from the keyboard, slides down. Reduce motion is
 `synth::ui::prefersReducedMotion()` (`ReducedMotion.h`): the Animations preference (below), which follows macOS Reduce motion by default; other platforms do not read a system setting yet and answer false. It is read each time a popup shows or hides.
 
-The confirmations with a **Don't ask again** box (removing an LFO, deleting a track with Cmd+Backspace) are one
+The confirmations with a **Don't ask again** box (removing an LFO, deleting a track with Backspace or Delete) are one
 window, `showConfirmDontAsk` (`Source/UI/Chrome/ConfirmDontAskDialog.{h,cpp}`), which attaches `PopupMotion`, so they fade
 in and out like any alert (`showConfirmChoice`: a second button, own box label). `buildConfirmChoiceWindow` builds and lays it out without showing it: the box's left edge is the message text's left edge (`kAlertTextLeft`) and the box is as wide as the text, so its label reads left-aligned under the message. The deleted track's row then shrinks away, like the menu's Delete Track.
 

@@ -556,7 +556,8 @@ private:
     void focusColumnFromClick(const juce::MouseEvent& e);
     bool duplicateFocusedTrack(); // the Duplicate key: the focused strip's one feeding track
     // Selection, delete and move (MixerPanelTrackSelection.cpp): the timeline's conventions on the strips.
-    bool deleteFocusedTracks();             // Cmd+Backspace
+    bool deleteFocusedTracks(); // Backspace or Delete
+    bool mayDeleteTrackFrom(const juce::Component* focused) const;
     bool toggleFocusedTrackSelection();     // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip

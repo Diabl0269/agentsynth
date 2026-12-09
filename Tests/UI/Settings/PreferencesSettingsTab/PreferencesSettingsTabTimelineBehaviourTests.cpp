@@ -273,7 +273,7 @@ TEST_F(PreferencesSettingsTabTest, ClickingTheAskBeforeDeletingTrackToggleWrites
                 toggle = tb;
     ASSERT_NE(toggle, nullptr);
     EXPECT_TRUE(toggle->getToggleState());
-    EXPECT_TRUE(toggle->getTooltip().contains("Cmd+Backspace"));
+    EXPECT_TRUE(toggle->getTooltip().contains("Backspace or Delete"));
     EXPECT_EQ(toggle->getButtonText(), "Ask before deleting a track or its macro") << "it covers macro deletes too";
     EXPECT_TRUE(toggle->getTooltip().contains("macro"));
     toggle->setToggleState(false, juce::sendNotificationSync); // what a click does

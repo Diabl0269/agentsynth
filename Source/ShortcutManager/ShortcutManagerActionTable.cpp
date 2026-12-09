@@ -346,7 +346,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             // The focused automation lane up or down within its track (Alt+Up / Down).
             {"timelineMoveLaneUp", ShortcutCategory::Timeline},
             {"timelineMoveLaneDown", ShortcutCategory::Timeline},
-            // Deletes the focused track header's track, after a question that can be turned off (Cmd+Backspace).
+            // Deletes the focused track, after a question that can be turned off (Backspace or Delete).
             {"timelineDeleteFocusedTrack", ShortcutCategory::Timeline},
             // Piano roll — consulted by PianoRollComponent::keyPressed only.
             {"pianoRollNudgeLeft", ShortcutCategory::PianoRoll},

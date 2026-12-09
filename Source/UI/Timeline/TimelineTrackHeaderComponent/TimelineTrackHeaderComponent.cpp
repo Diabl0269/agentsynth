@@ -12,6 +12,7 @@
 #include "UI/Layout/RenameKey.h"
 #include "UI/Mixer/MixerHeader/PluginOffBadge.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/DeleteTrackKey.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
@@ -40,7 +41,6 @@ const juce::KeyPress kTogglePluginWindowKey('e', juce::ModifierKeys::ctrlModifie
 const juce::KeyPress kIncreaseHeightKey('=', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kDecreaseHeightKey('-', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kResetHeightKey('0', juce::ModifierKeys::altModifier, 0);
-const juce::KeyPress kDeleteTrackKey(juce::KeyPress::backspaceKey, juce::ModifierKeys::commandModifier, 0);
 // Pixel distance a background mouseDrag must cross before it commits to a track-reorder
 // drag rather than staying a plain click-to-select — small enough to feel immediate, large enough
 // that an ordinary click's jitter never starts one.
@@ -341,7 +341,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     setTitle(t->name);
     setTooltip("Right-click, Shift+F10 or Return for the track menu; " +
                bindingText("timelineDuplicateFocusedTrack", kDuplicateKey) + " duplicates the track, " +
-               bindingText("timelineDeleteFocusedTrack", kDeleteTrackKey) + " deletes it, " +
+               bindingText("timelineDeleteFocusedTrack", synth::ui::defaultDeleteTrackKey()) + " deletes it, " +
                bindingText("timelineShowFocusedTrackModule", kShowModuleKey) + " shows its module, " +
                bindingText("timelineToggleFocusedTrackPluginWindow", kTogglePluginWindowKey) +
                " opens or closes a plugin's window");
@@ -674,9 +674,10 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
         }
         return true;
     }
-    // Cmd+Backspace deletes THIS row's track (after the host's question). Only a focused row sees the key, so
-    // Backspace and Delete on clips and the canvas are untouched; the Automation section header has no track to delete.
-    if (!isSectionHeader() && matchesAction(key, "timelineDeleteFocusedTrack", kDeleteTrackKey)) {
+    // Backspace or Delete deletes THIS row's track (after the host's question). Only a focused row sees the key, so
+    // Backspace and Delete on clips and the canvas are untouched; the name editor keeps its own editing keys, and the
+    // Automation section header has no track to delete.
+    if (!isSectionHeader() && !isTextEditorFocused() && synth::ui::isDeleteTrackKey(shortcuts_, key)) {
         if (host_ != nullptr)
             host_->deleteTrackAfterConfirm(trackId_);
         return true;
@@ -837,7 +838,8 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     juce::PopupMenu::Item deleteItem("Delete Track");
     deleteItem.itemID = kDeleteTrackMenuId;
     if (!isSectionHeader())
-        deleteItem.shortcutKeyDescription = bindingText("timelineDeleteFocusedTrack", kDeleteTrackKey);
+        deleteItem.shortcutKeyDescription =
+            bindingText("timelineDeleteFocusedTrack", synth::ui::defaultDeleteTrackKey());
     menu.addItem(std::move(deleteItem));
     return menu;
 }

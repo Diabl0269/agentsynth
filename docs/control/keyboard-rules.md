@@ -33,8 +33,8 @@ What they do depends on what has the keys:
 ## Delete keys
 
 - Backspace or Delete, with no modifier, deletes the selected thing, and undo brings it back.
-- Deleting a whole track uses the same keys and asks first, not a different chord **(proposed)**. The existing
-  "don't ask" preference still turns the question off.
+- Deleting a whole track uses the same keys and asks first, not a different chord. The existing "don't ask"
+  preference still turns the question off.
 - A modifier may change how something is deleted (Shift+Delete on a range also closes the gap), never be needed to
   delete. A text field keeps its own editing keys.
 
@@ -61,8 +61,8 @@ Read from the code, not re-tested in the running app. Paths are under `Source/`.
 | Settings tabs, dialogs, side panes, AI and MIDI Remote panels | A control that keeps its arrows keeps them, and any modified arrow is ignored (`UI/Layout/ArrowKeyNavigation.cpp`, `UI/Layout/FocusStepWithin.h`) | No Option+arrow step |
 | Module card controls | Tab walks them; the canvas ignores arrows from inside a card (`UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.cpp`) | No Option+arrow step |
 | Clip editor headers (Tab) | Tab walks each control, then leaves (`UI/Layout/EditorTabWalk.cpp`) | Differs: not one Tab stop. Kept as it is for now |
-| Track delete (timeline row) | Cmd+Backspace asks first; plain Backspace and Delete do nothing (`UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.cpp`, `MainComponent/MainComponentTrackDelete.cpp`) | Differs: needs a chord. The row menu's Delete asks only when a macro is involved |
-| Track delete (mixer strip) | Same Cmd+Backspace binding and question (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`) | Differs: needs a chord |
+| Track delete (timeline row) | Backspace or Delete asks first (`UI/Timeline/DeleteTrackKey.h`, `UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.cpp`, `MainComponent/MainComponentTrackDelete.cpp`); the row menu's Delete asks only when a macro is involved | Follows |
+| Track delete (mixer strip) | Same binding and question; a focused row, the top bar ring and the side pane list never delete the track (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`) | Follows |
 | Macro delete (canvas) | Backspace or Delete; asks only when a track plays the macro (`UI/Graph/GraphEditor/GraphEditorCommands.cpp`, `MainComponent/MainComponentMacroDelete.cpp`) | Follows |
 | Confirm dialogs (Keep macro, Keep track) | Return is bound to the first button, Escape cancels; no arrow handling (`UI/Chrome/ConfirmDontAskDialog.cpp`) | No Left/Right. Return with Keep macro focused is untested |
 | Mixer arrows | Left/Right pick a strip, Down enters its rows, Option+arrows move strips and rows, Delete removes a row (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`, `MixerPanelRowKeyboard.cpp` beside it) | Differs: Down leaves the top bar for a strip but Up does not go back (Cmd+Up does) |

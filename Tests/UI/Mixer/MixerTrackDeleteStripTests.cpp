@@ -1,7 +1,7 @@
 // MixerTrackDeleteStripTests.cpp: deleting a track also deletes its mixer strip, in the same undo step, and Cmd+Z
 // brings both back with the strip's settings, sends and place; the mixer column leaves and returns through the column
 // motion. Drives a real off-screen MainComponent: the timeline row's Delete Track menu item, then the app's undo
-// manager. The strips' track selection, Cmd+Backspace and Option+Left/Right on them are at the end.
+// manager. The strips' track selection, Backspace and Option+Left/Right on them are at the end.
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "../Timeline/DeleteTrackMacroAutoAnswer.h"
 #include "AI/AIProvider.h"
@@ -443,26 +443,26 @@ TEST(MixerTrackSelection, TheArrowKeysCarryTheSelectionAndCmdSpaceTogglesTheFocu
     EXPECT_EQ(rig.selected(), Tracks({t[1]})) << "and puts it back";
 }
 
-TEST(MixerTrackSelection, CmdBackspaceAsksOnceThenDeletesTheSetInOneUndoStep) {
+TEST(MixerTrackSelection, BackspaceAsksOnceThenDeletesTheSetInOneUndoStep) {
     SelRig rig;
     const auto t = rig.ids();
     rig.press(2);
     rig.press(1, kCmd);
-    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, kCmd));
+    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, 0));
     EXPECT_EQ(rig.macroAsked, 1) << "one question for the set";
     EXPECT_EQ(rig.ids(), Tracks({t[0], t[3]}));
     ASSERT_TRUE(rig.undo().undo());
     EXPECT_EQ(rig.ids(), t) << "ONE Cmd+Z brings both back";
 }
 
-TEST(MixerTrackSelection, CmdBackspaceOnAnUnselectedStripDeletesOnlyThatOneAndTheAskSettingIsHonoured) {
+TEST(MixerTrackSelection, BackspaceOnAnUnselectedStripDeletesOnlyThatOneAndTheAskSettingIsHonoured) {
     SelRig rig;
     const auto t = rig.ids();
     rig.press(3);
     ASSERT_TRUE(rig.key(juce::KeyPress::leftKey, 0)); // 3 -> 2: the arrow selects it
     ASSERT_EQ(rig.selected(), Tracks({t[2]}));
     rig.settings().setValue(kSelAskKey, "0"); // "ask before deleting" off: the stored answer (remove) applies
-    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, kCmd));
+    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, 0));
     EXPECT_EQ(rig.macroAsked, 0) << "the preference switched the question off";
     EXPECT_EQ(rig.ids(), Tracks({t[0], t[1], t[3]}));
 }
@@ -739,6 +739,41 @@ TEST(MixerTrackSelection, ADeleteFromAStripActsOnWhatTheStripsShowNotOnTheTimeli
     rig.press(0);
     rig.mc.getTimelinePanel().selectTracks({t[0], t[1], t[2]}, t[0]); // picked on the timeline, not on the strips
     ASSERT_FALSE(rig.stripSelected(0));
-    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, kCmd));
+    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, 0));
     EXPECT_EQ(rig.ids(), Tracks({t[1], t[2], t[3]})) << "only the focused strip's track goes";
+}
+
+TEST(MixerTrackSelection, DeleteAndBackspaceInRowModeRemoveTheRowAndNeverTheTrack) {
+    SelRig rig;
+    const auto t = rig.ids();
+    rig.press(0);
+    ASSERT_TRUE(rig.key(juce::KeyPress::downKey, 0)) << "into the strip's rows";
+    // More presses than there are rows: the last ones land on "+ Insert" or the EQ row and still go nowhere else.
+    for (int i = 0; i < 6; ++i) {
+        EXPECT_TRUE(rig.key(i % 2 == 0 ? juce::KeyPress::deleteKey : juce::KeyPress::backspaceKey, 0));
+        EXPECT_EQ(rig.ids(), t);
+    }
+    EXPECT_EQ(rig.macroAsked, 0) << "no track question was ever asked";
+}
+
+TEST(MixerTrackSelection, DeleteWhileTheRingIsOnTheTopBarLeavesTheTrack) {
+    SelRig rig;
+    const auto t = rig.ids();
+    rig.press(0);
+    ASSERT_TRUE(rig.key(juce::KeyPress::upKey, kCmd)) << "the ring is on the top bar";
+    rig.key(juce::KeyPress::backspaceKey, 0);
+    rig.key(juce::KeyPress::deleteKey, 0);
+    EXPECT_EQ(rig.ids(), t);
+    EXPECT_EQ(rig.macroAsked, 0);
+}
+
+TEST(MixerTrackSelection, PlainDeleteOnAStripAsksToDeleteItsTrack) {
+    SelRig rig;
+    const auto t = rig.ids();
+    rig.press(1);
+    ASSERT_TRUE(rig.key(juce::KeyPress::deleteKey, 0));
+    EXPECT_EQ(rig.macroAsked, 1);
+    EXPECT_EQ(rig.ids(), Tracks({t[0], t[2], t[3]}));
+    ASSERT_TRUE(rig.undo().undo());
+    EXPECT_EQ(rig.ids(), t);
 }
