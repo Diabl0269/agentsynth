@@ -7,6 +7,7 @@
 #include "Modules/CardViewState.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "StepGridCardFixture.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"

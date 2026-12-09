@@ -13,6 +13,7 @@
 #include "Modules/ADSRModule.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"

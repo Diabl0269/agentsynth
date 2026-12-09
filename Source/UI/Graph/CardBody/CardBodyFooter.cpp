@@ -5,6 +5,7 @@
 // placed, from the same text widths. docs/layout/module-card.md#the-footer-row.
 #include "CardBody.h"
 #include "CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 

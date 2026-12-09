@@ -7,6 +7,7 @@
 #include "MacroSet.h"
 #include "Modules/FilterModule.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/ControlStyleNodeOverride.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/ControlStyle/ControlStyleMenu.h"

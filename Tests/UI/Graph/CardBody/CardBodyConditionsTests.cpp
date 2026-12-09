@@ -11,6 +11,7 @@
 #include "CardBodyTestHelpers.h"
 #include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
 #include "UI/Layout/LayoutUtil.h"

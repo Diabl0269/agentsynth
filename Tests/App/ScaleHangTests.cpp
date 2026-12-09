@@ -11,6 +11,7 @@
 #include "Modules/LFOModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "StallProbe.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModMatrixComponent.h"
 #include "UI/Graph/ModMatrixPicker.h"

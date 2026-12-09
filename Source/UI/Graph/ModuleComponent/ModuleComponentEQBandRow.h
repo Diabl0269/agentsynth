@@ -4,6 +4,7 @@
 // the Parametric EQ card's band strip and selected-band row. Nothing outside those units should include this header.
 
 #include "ModuleComponent.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLanes.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/UIAnimation.h"

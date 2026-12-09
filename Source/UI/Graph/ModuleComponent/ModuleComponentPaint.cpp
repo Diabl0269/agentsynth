@@ -16,6 +16,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "PolarityJackMark.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/PolarityMarks.h"
 #include "UI/Graph/CardOutline.h"

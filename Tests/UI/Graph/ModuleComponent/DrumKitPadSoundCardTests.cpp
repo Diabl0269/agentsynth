@@ -9,6 +9,7 @@
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/Pluck/PluckModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
 #include "UI/Library/SoundBrowser/SoundDragState.h"

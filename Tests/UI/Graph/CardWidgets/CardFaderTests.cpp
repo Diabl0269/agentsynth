@@ -14,6 +14,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/VCAModule.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"

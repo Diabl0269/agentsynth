@@ -7,6 +7,7 @@
 #include "CardLayoutOnCardEditor.h"
 #include "OnCardLaneMove.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/PointerState.h"

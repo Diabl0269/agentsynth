@@ -7,6 +7,7 @@
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/PolarityMarks.h"

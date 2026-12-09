@@ -20,6 +20,7 @@
 #include "Modules/Pluck/PluckModule.h"
 #include "Modules/Sampler/SoundPackLibrary.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
