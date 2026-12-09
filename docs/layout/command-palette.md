@@ -64,12 +64,14 @@ is reopened.
 
 | App | A pick in a choices list | Escape |
 |---|---|---|
-| VS Code theme picker | Up/Down preview the theme, Return selects it and closes ([docs](https://code.visualstudio.com/docs/configure/themes)) | leaves the picker |
-| Raycast | an action runs from the list | closes the action panel or goes back from a submenu ([manual](https://manual.raycast.com/action-panel)) |
+| VS Code theme picker | Up/Down preview the theme, Return selects it and closes ([docs](https://code.visualstudio.com/docs/configure/themes)) | puts the old theme back (third-party guides; the official docs do not say) |
+| Raycast | Return runs the highlighted action | by default clears the search and goes back; from a submenu, back to the panel ([manual](https://manual.raycast.com/action-panel), [changelog](https://www.raycast.com/changelog/macos-v1/1-84-0)) |
+| Spotlight | not confirmed | not confirmed |
+| Cubase Key Commands search | not confirmed | not confirmed |
 | Here | applies and stays | one level back, keeps what was picked |
 
-A launcher closes after running one thing; a setting is often tried several times before it feels right, so here Return
-applies and stays, and Escape only steps back. With no preview on Up/Down there is nothing for Escape to undo.
+Launchers close or step back around one action, and Escape reverts only where Up/Down preview something unpicked. Here
+nothing is previewed and a setting is often tried several times, so Return applies and stays and Escape only steps back.
 
 ## Order
 

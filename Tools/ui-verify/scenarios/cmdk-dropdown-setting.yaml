@@ -30,7 +30,7 @@ steps:
   - wait: {}
   - expect: {id: "modMatrixPicker > Back, Smart connections choices", exists: true}
   - expect: {id: "modMatrixPicker > All module moves, current", exists: true}
-  - key: {keys: up, instant: "the highlight moves one row at once, as in every list"}
+  - key: {keys: up, instant: "only the highlight moves one row, at once, as in every list"}
   - glide: {name: tick-moves, frames: 12, do: {key: {keys: return}}}     # the tick fades up one row
   - wait: {}
   - expect: {id: "modMatrixPicker > When main I/O is free, current", exists: true}
