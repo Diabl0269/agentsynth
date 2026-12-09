@@ -4,8 +4,8 @@
 #   1. Presses Cmd+K and types "theme": the Theme row shows its current choice.
 #   2. Presses Return: the choices slide in from the right, the first one already highlighted.
 #   3. Types "warm": only Warm Console is left, highlighted.
-#   4. Presses Return: the theme changes to Warm Console and the bar steps back (sliding in from the left) to the
-#      first list, where the Theme row now reads Warm Console.
+#   4. Presses Return: the theme changes to Warm Console and the themes stay listed, the filter cleared and Warm
+#      Console ticked and highlighted. Another pick (Up, Return) re-themes again. Escape steps back to the first list.
 record: true
 motion: true
 save_project: fro2026 test
@@ -24,8 +24,16 @@ steps:
   - type: {text: warm}
   - wait: {}
   - mark: {check: 3, name: typing-narrows-to-warm}
-  - glide: {name: warm-picked, frames: 12, instant: "the theme swap repaints the whole window at once", do: {key: {keys: return}}}    # picks the first match, back to the first list
+  - glide: {name: warm-picked, frames: 12, instant: "the theme swap repaints the whole window at once", do: {key: {keys: return}}}    # picks the first match, the list stays
   - wait: {}
-  - mark: {check: 4, name: theme-applied-and-back-on-first-list}
+  - expect: {id: "modMatrixPicker > Warm Console, current", exists: true}
+  - mark: {check: 4, name: theme-applied-and-list-still-open}
+  - key: {keys: up}
+  - glide: {name: second-theme, frames: 12, instant: "the theme swap repaints the whole window at once", do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Back, Theme choices", exists: true}
+  - mark: {check: 5, name: second-theme-same-list}
+  - key: {keys: escape}
+  - wait: {}
   - key: {keys: escape}
   - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}

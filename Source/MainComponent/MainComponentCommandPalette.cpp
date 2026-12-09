@@ -265,7 +265,12 @@ void MainComponentCommandPalette::pickChoice(int choiceIndex) {
     if (setting.entry < entries_.size())
         entries_[setting.entry].hint = setting.currentText;
     rememberPick(setting.key);
-    leaveChoices();
+    // The list stays open to try another: the tick moves, a typed filter clears and the highlight stays on this choice.
+    if (palette_ == nullptr || closing_)
+        return;
+    palette_->getPicker().refreshRows(synth::ui::kPaletteChoiceBase + 1 + choiceIndex);
+    juce::AccessibilityHandler::postAnnouncement(setting.currentText + ", current",
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
 void MainComponentCommandPalette::leaveChoices() {

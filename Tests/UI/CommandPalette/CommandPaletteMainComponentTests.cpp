@@ -197,7 +197,7 @@ TEST_F(CommandPaletteWindowTest, APlusRowAddsWhatTheAddListAdds) {
 }
 
 // A dropdown setting: Return on its row opens its choices in the same bar (a heading row, then the choices), typing
-// narrows them, Return picks one, and the bar steps back to the first list with the setting changed.
+// narrows them, Return picks one and the choices stay open to try another; Escape steps back to the first list.
 TEST_F(CommandPaletteWindowTest, ADropdownSettingIsSetFromItsChoicesInTheSameBar) {
     auto& engine = mc_->getGraphEditor().getSmartConnections();
     engine.setSmartConnectionMode(GraphEditor::SmartConnectionMode::NewAndUnwired);
@@ -225,6 +225,24 @@ TEST_F(CommandPaletteWindowTest, ADropdownSettingIsSetFromItsChoicesInTheSameBar
     EXPECT_EQ(engine.getSmartConnectionMode(), GraphEditor::SmartConnectionMode::AllMoves);
     EXPECT_EQ(mc_->getAppPropertiesForTest().getUserSettings()->getValue("smartConnectionMode"), "AllMoves");
     EXPECT_TRUE(palette().isOpen());
+    texts = picker().getVisibleItemTextsForTest();
+    ASSERT_EQ(texts.size(), 5u) << "the choices stay open, the typed filter cleared";
+    EXPECT_EQ(picker().getSearchTextForTest(), "");
+    EXPECT_TRUE(picker().isVisibleItemTickedForTest(4)) << "the tick moved to the picked choice";
+    EXPECT_FALSE(picker().isVisibleItemTickedForTest(3));
+    EXPECT_EQ(picker().getHighlightedItemIndexForTest(), 4) << "the highlight stays on the picked row";
+
+    // A second pick, straight from the same list.
+    picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::upKey));
+    picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey));
+    EXPECT_EQ(engine.getSmartConnectionMode(), GraphEditor::SmartConnectionMode::NewAndUnwired);
+    EXPECT_EQ(picker().getHighlightedItemIndexForTest(), 3);
+    EXPECT_TRUE(picker().isVisibleItemTickedForTest(3));
+
+    picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::escapeKey));
+    EXPECT_TRUE(palette().isOpen());
+    EXPECT_EQ(engine.getSmartConnectionMode(), GraphEditor::SmartConnectionMode::NewAndUnwired)
+        << "Esc reverts nothing";
     EXPECT_EQ(picker().getSearchTextForTest(), "smart connections") << "back on the first list, as it was left";
     EXPECT_EQ(picker().getVisibleItemTextsForTest().front(), "Smart connections");
 }
@@ -256,7 +274,6 @@ TEST_F(CommandPaletteWindowTest, ThePickedChoiceIsWrittenWhereTheSettingsFieldRe
     picker().chooseVisibleItemForTest(1);
     EXPECT_EQ(settings->getIntValue("autosaveIntervalMinutes", 0), 10);
 
-    picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey)); // Return on the top match opens it again
     ASSERT_EQ(picker().getVisibleItemTextsForTest().front(), "Autosave interval");
     picker().chooseVisibleItemForTest(0); // the heading row is the way back
     EXPECT_EQ(picker().getVisibleItemTextsForTest().size(), 1u);
@@ -282,6 +299,10 @@ TEST_F(CommandPaletteWindowTest, ThePickedThemeIsAppliedAtOnce) {
     const auto wanted = texts[(size_t)other];
     picker().chooseVisibleItemForTest(other);
     EXPECT_EQ(themes.getActiveTheme().name, wanted);
+    EXPECT_TRUE(palette().isOpen());
+    EXPECT_EQ(picker().getVisibleItemTextsForTest(), texts) << "the themes stay listed through the re-skin";
+    EXPECT_TRUE(picker().isVisibleItemTickedForTest(other));
+    EXPECT_EQ(picker().getHighlightedItemIndexForTest(), other);
     mc_.reset(); // before the theme manager and look and feel it points at
 }
 
@@ -304,7 +325,10 @@ TEST_F(CommandPaletteWindowTest, TypingInAChoicesListNarrowsItAndReturnPicksTheF
     EXPECT_EQ(picker().getHighlightedItemIndexForTest(), 1) << "the first match is highlighted";
     picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey));
     EXPECT_EQ(themes.getActiveTheme().name, "Warm Console");
-    EXPECT_TRUE(picker().getListSlideForTest() <= 0.0f) << "the list comes back from the left (or lands in place)";
+    EXPECT_EQ(picker().getSearchTextForTest(), "") << "the filter clears and the full list is back";
+    const int row = picker().getHighlightedItemIndexForTest();
+    EXPECT_EQ(picker().getVisibleItemTextsForTest()[(size_t)row], "Warm Console") << "highlight stays on the pick";
+    EXPECT_TRUE(picker().isHighlightInViewForTest()) << "and is scrolled into view";
     mc_.reset(); // before the theme manager and look and feel it points at
 }
 
@@ -583,6 +607,7 @@ TEST_F(CommandPaletteWindowTest, KnobAndFaderStylesAreFoundByNameAndSetFromTheir
     EXPECT_EQ(now.faderStyle, KnobStyle::Classic) << "the fader row is its own setting";
     EXPECT_EQ(settingHint("Knob style"), "Ring");
 
+    picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::escapeKey)); // back to the first list
     picker().setSearchTextForTest("fader style");
     ASSERT_EQ(picker().getVisibleItemTextsForTest().front(), "Fader style");
     picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey));

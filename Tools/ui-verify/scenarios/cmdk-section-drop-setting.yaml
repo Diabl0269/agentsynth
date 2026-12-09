@@ -3,7 +3,8 @@
 # What a user does:
 #   1. Presses Cmd+K and types "section drop": the Setting row shows its current choice (Insert) at the right.
 #   2. Presses Return: the two choices show in the same bar, the current one ticked.
-#   3. Types "replace" and presses Return: the bar steps back and the row now shows "Replace what is there".
+#   3. Types "replace" and presses Return: the tick moves and the choices stay; Escape steps back and the row now
+#      shows "Replace what is there".
 record: true
 motion: true
 save_project: fro2106 section drop
@@ -23,6 +24,9 @@ steps:
   - wait: {}
   - mark: {check: 2, name: section-drop-choices}
   - glide: {name: choice-picked, frames: 12, do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Replace what is there, current", exists: true}
+  - key: {keys: escape}
   - wait: {}
   - expect: {id: "modMatrixPicker > Timeline: dropping a section on other music, Replace what is there, Setting", exists: true}
   - mark: {check: 3, name: section-drop-new-value}

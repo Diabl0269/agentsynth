@@ -4,9 +4,9 @@
 #   1. Presses Cmd+K and types "smart connections": its row shows the current choice at the right.
 #   2. Presses Return: the list swaps in the same bar to a heading row (back chevron, "Smart connections", Esc) over
 #      the choices, the current one ticked. (The strip shows the frames of that swap.)
-#   3. Types "all" and presses Return: "All module moves" is picked, the bar steps back to the first list and the row
-#      now shows the new choice.
-#   4. Presses Return, then Escape: Escape goes one level back and the bar stays open; a second Escape closes it.
+#   3. Types "all" and presses Return: "All module moves" is picked, the choices stay open with the typed text cleared
+#      and the tick on the new choice; Up and Return picks another.
+#   4. Presses Escape: one level back, the row shows the new choice; a second Escape closes it.
 record: true
 motion: true
 save_project: fro1702 dropdown
@@ -26,15 +26,17 @@ steps:
   - type: {text: all}
   - wait: {}
   - mark: {check: 3, name: typing-narrows-choices}
-  - glide: {name: choice-picked, frames: 12, do: {key: {keys: return}}}  # picks All module moves, back to the first list
-  - wait: {}
-  - expect: {id: "modMatrixPicker > Smart connections, All module moves, Setting", exists: true}
-  - mark: {check: 4, name: row-shows-new-value}
-  - key: {keys: return}
+  - glide: {name: choice-picked, frames: 12, do: {key: {keys: return}}}  # picks All module moves, the list stays
   - wait: {}
   - expect: {id: "modMatrixPicker > Back, Smart connections choices", exists: true}
+  - expect: {id: "modMatrixPicker > All module moves, current", exists: true}
+  - key: {keys: up}
+  - glide: {name: tick-moves, frames: 12, do: {key: {keys: return}}}     # the tick fades up one row
+  - wait: {}
+  - expect: {id: "modMatrixPicker > When main I/O is free, current", exists: true}
+  - mark: {check: 4, name: second-pick-in-same-list}
   - key: {keys: escape}                                      # one level back, the bar stays open
   - wait: {}
-  - expect: {id: "modMatrixPicker > Smart connections, All module moves, Setting", exists: true}
+  - expect: {id: "modMatrixPicker > Smart connections, When main I/O is free, Setting", exists: true}
   - key: {keys: escape}                                      # the second Escape closes it
   - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
