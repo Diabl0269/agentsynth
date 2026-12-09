@@ -526,7 +526,7 @@ TEST_F(GlobalKeySweep, EveryTimelineKeyWithTheTimelineClosedIsViewOnlyOrViewFree
         if (probe.after)
             probe.after();
     }
-    EXPECT_EQ(viewFree, 4) << "the locator jumps and the cursor glides";
+    EXPECT_EQ(viewFree, 2) << "the two locator jumps";
 }
 
 // Option+1 with no locators set says so, never nothing.

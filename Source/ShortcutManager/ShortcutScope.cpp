@@ -51,9 +51,9 @@ const std::vector<Row>& rows() {
              "timelineToolMute", "timelineToolDraw", "timelineShapeFree", "timelineShapeLine", "timelineShapeSine",
              "timelineShapeTriangle", "timelineShapeSaw", "timelineShapeSquare", "timelineMakeSection"},
             global(KeyOwner::timeline));
-        // The cursor moves need no view: the transport shows where it went.
-        add({"timelineGlideBack", "timelineGlideForward", "timelineJumpToLocator1", "timelineJumpToLocator2"},
-            viewFree(KeyOwner::timeline));
+        // A locator jump needs no view: the transport shows where it went. The glides are held keys driven by animation
+        // frames, which a closed timeline never gets, so they stay view-only.
+        add({"timelineJumpToLocator1", "timelineJumpToLocator2"}, viewFree(KeyOwner::timeline));
         add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane"}, global(KeyOwner::pianoRoll));
         add({"mixerToggleInserts", "mixerToggleEq"}, global(KeyOwner::mixer));
         add({"aiNewChat", "aiHistory", "aiExportChat"}, global(KeyOwner::aiPanel));

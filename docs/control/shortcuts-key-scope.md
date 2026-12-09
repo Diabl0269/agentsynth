@@ -28,9 +28,10 @@ runs first, then `MainComponent::forwardGlobalSurfaceKey` runs the first global 
 by calling that area's own `keyPressed` (so the key does exactly what it does there, with the same toast and the same
 lit tool button). A global action whose area already had the key (focus inside it) is not run twice. A timeline key
 that needs the view (a tool, a draw shape, snap, follow, make section) with the timeline off screen (the dock closed,
-or on another tab) changes nothing and toasts "Timeline is closed" with a Show timeline button. A key that only moves
-the play cursor (the Option+1/2 locator jumps, the Cmd+Left/Right glides) is declared view-free in `ShortcutScope.cpp`
-and works with the timeline closed; a locator jump with no loop locators set toasts "No loop locators set"; the other areas let the key go when they are not open. Tool windows relay a global key
+or on another tab) changes nothing and toasts "Timeline is closed" with a Show timeline button. The Option+1/2 locator jumps only move the play cursor, so they are declared view-free in `ShortcutScope.cpp`
+and work with the timeline closed (with no loop locators set they toast "No loop locators set"); the Cmd+Left/Right
+glides are held keys driven by animation frames, so they stay view-only. The other areas let the key go when they are
+not open. Tool windows relay a global key
 too (`isWindowForwardableShortcut` in `AppShortcutRelay.cpp`), and a detached
 panel's window hands it to `MainComponent::keyPressed`.
 
