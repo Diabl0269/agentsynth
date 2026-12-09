@@ -1,0 +1,36 @@
+# Bug: on the Sequencer card the Hear notes speaker sat alone at the far left of the tools row while the other tool
+# buttons sat at the right.
+#
+# What a user does: adds a Sequencer and looks at the row above the step grid: the speaker and the eight tool buttons
+# are one centred group, evenly spaced, with the speaker first (check 1). Toggling the speaker still works.
+record: true
+save_project: fro2704 sequencer tools centred
+pop_check: {off: "the proof is where the row sits, not a motion"}
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "sequencer"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - expect: {id: "card:Sequencer", exists: true, within_ms: 3000}
+  - drag: {from: "card:Sequencer", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -800, toY: 200}
+  - wait: {settleMs: 300}
+  - hover: {id: window, x: 700, y: 20}
+  - mark: {check: 1, name: centred-row}
+  - screenshot: {id: "card:Sequencer", name: card}
+  - expect: {id: stepGridHearNotes, toggleState: true, within_ms: 3000}
+  - click: {id: stepGridHearNotes}
+  - expect: {id: stepGridHearNotes, toggleState: false}
+  - click: {id: stepGridHearNotes}
+  - expect: {id: stepGridHearNotes, toggleState: true}
