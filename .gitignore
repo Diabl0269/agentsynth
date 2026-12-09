@@ -44,6 +44,7 @@ coverage/
 !scripts/wording-informal-phrases.txt
 !Tools/ui-verify/known-pops.txt
 !Tools/ui-verify/known-realism-fails.txt
+!Tools/ui-verify/known-failing.txt
 .claudignore
 .gemini/
 .claude/settings.local.json

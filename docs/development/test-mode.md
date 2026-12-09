@@ -499,6 +499,13 @@ existing id). A UI change that moves or renames something a scenario uses update
 regression that came back gets a scenario that fails with the fix taken out. The runner's own logic is covered by
 `scripts/tests/ui-verify-run.test.sh`, which needs no app.
 
+**Running every scenario.** Scenarios are not run in CI, so layout changes break some silently. `bash
+Tools/ui-verify/run-all.sh --app <Agent Synth.app> --out <dir> --jobs 3` runs all of them (about 50 minutes; `--only <glob>`
+for a subset), writes `<dir>/results.txt` and the failing names to `<dir>/failures.txt`, and exits 1 on any failure. It must run
+outside the sandbox (the app binds a port). Use 3 workers: 4 give spurious pop and motion failures. Keep the real pointer away
+from the window: a hidden popup menu highlights the row under it. `Tools/ui-verify/known-failing.txt` lists the few that fail
+today, each with its ticket; it only shrinks.
+
 ## Realism rules
 
 The runner keeps a scenario close to a hand and a real app, so a check that passes here does not fail in a person's
