@@ -232,6 +232,25 @@ scale; otherwise they are kept at the exact pitch. Notes held 0.15 s or more fee
 (`suggestedVoiceKey` after about a second). The audio path never allocates: slots, tables and the tracker buffer
 are sized in `prepare`/`reset`.
 
+**The take's frames.** The follower's notes only drive what you hear; the clip a voice track records is built from a
+second `PitchTracker` per slot with Convert to MIDI's own `PitchTrackerSettings` (window 1024, clarity 0.75, 40 dB
+relative gate). While the track is armed, the transport plays and recording is engaged (Monitor On or Off), each pass
+pushes the track's input to it and appends its frames (100 per second, up to 600 s like Convert's analysed audio) to a
+store sized in `prepare()`. The first pass of a take resets the tracker and the count and stores the take's start beat
+and tempo. The store is a seqlock: `takeSerial` is odd while a take resets, `takeCount` (release) publishes the frames.
+
+**The hand-off.** `MidiRecorder` targets for voice tracks carry `voice = true`; `MainComponent` installs a
+`VoiceTakeSource` at record start (`MainComponentConvertToMelody::voiceTakeSource`). At `stopAndCommit` (message
+thread) it calls `LiveHumMonitor::claimTakeFrames` (acquire on the count, a copy, a serial check, once per take), then
+`voiceTakeMelody` = `framesToMelody` (the take-wide level gate, `cutNotes`, `notesToMelody`, the same chain
+`humToMelody` runs for Convert to MIDI) with the track's Notes setting, the song key and the grid, shifted earlier by
+`getRecordingLatencySamples()` read at record start like an audio take. Those notes replace the live lane's notes for
+that target; when no take is available the live lane's notes are recorded as before. Thread contract: only the audio
+thread writes the store, only at a take's start and by appending beyond the published count; it does not touch
+frames `[0, count)` again until the next take starts, which needs the transport to roll with recording engaged, and
+that comes after `stopAndCommit` returned. A start that races a pending commit bumps the serial and the copy fails
+instead of tearing. A take recorded across a loop wrap keeps one continuous time line.
+
 ### Mixer solo gate
 
 Solo on a `Channel Strip` is a **render-time gate, never a parameter write** ([`docs/mixer/mixer.md#solo-is-a-render-time-gate`](../mixer/mixer.md#solo-is-a-render-time-gate)). Each strip keeps its own `soloed_` flag (an atomic, persisted only in trusted extra state); the engine owns `soloedStripCount_`, "how many strips are soloed?", and publishes `count > 0` once per render pass through the same carrier as the monitoring gate above — `TransportService::setMixerSoloActiveForBlock` / `isMixerSoloActiveForBlock()`, set in `renderPass` before the graph runs. While it is set, every non-soloed strip (bypassed or not) and `Master`'s Direct input output silence.

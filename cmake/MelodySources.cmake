@@ -12,6 +12,8 @@ target_sources(Core PRIVATE
     Source/Timeline/Melody/NoteCutter.h
     Source/Timeline/Melody/PitchTracker.cpp
     Source/Timeline/Melody/PitchTracker.h
+    Source/Timeline/Melody/VoiceTakeMelody.cpp
+    Source/Timeline/Melody/VoiceTakeMelody.h
 )
 list(APPEND APPUI_SOURCES
     Source/MainComponent/MainComponentConvertToMelody.cpp

@@ -6,8 +6,10 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <array>
 #include <atomic>
+#include <functional>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+#include <utility>
 #include <vector>
 
 class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
@@ -43,6 +45,13 @@ namespace synth {
  * recording stops is closed at the last event beat seen, with a floor of 1/32 beat so it is never
  * emitted with zero or negative length. A stray NoteOff with no matching NoteOn is ignored. An
  * empty take commits nothing and returns false.
+ *
+ * -- A voice target's notes --
+ * A target with `voice` set records a hummed take. Its clip's notes are NOT the live follower's (which only plays the
+ * instrument while you sing): stopAndCommit() asks the voice take source (setVoiceTakeSource, message thread, called
+ * before startRecording) for the take's notes, built by Convert to MIDI's rules from the same audio, in absolute
+ * beats. Notes starting before the punch-in beat are dropped like a keyboard's pre-roll. When the source has nothing
+ * (it returns false), the target falls back to the live lane's notes as for any other input.
  */
 class MidiRecorder {
 public:
@@ -64,8 +73,20 @@ public:
     struct TakeTarget {
         TrackId track;
         int source = kAnySource;
-        int channel = 0; // 0 = any channel, else 1..16
+        int channel = 0;    // 0 = any channel, else 1..16
+        bool voice = false; // a hummed take: the notes come from the voice take source
     };
+
+    /** One note of a voice take, in absolute beats. */
+    struct VoiceTakeNote {
+        double startBeat = 0.0;
+        double lengthBeats = 0.0;
+        int pitch = 60;
+        int velocity = 100;
+    };
+    /** Fills the voice take's notes for `track`; false when there is no take to read. Message thread only. */
+    using VoiceTakeSource = std::function<bool(TrackId track, std::vector<VoiceTakeNote>& out)>;
+    void setVoiceTakeSource(VoiceTakeSource source) { voiceTakeSource_ = std::move(source); }
 
     /** One device callback's per-device notes, windowed to the render pass `offset`..`offset + length`. */
     struct SourcedNotes {
@@ -146,6 +167,8 @@ private:
 
     // Message-thread-only: each target's track, set by startRecording and read by stopAndCommit.
     std::array<TrackId, kMaxTargets> targetTracks_;
+    std::array<bool, kMaxTargets> targetVoice_{};
+    VoiceTakeSource voiceTakeSource_;
     // Each target's filter, read by the audio thread; atomics so a new take never tears one.
     std::array<std::atomic<int>, kMaxTargets> targetSources_{};
     std::array<std::atomic<int>, kMaxTargets> targetChannels_{};

@@ -533,6 +533,11 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         // punchInBeat is BOTH the recorder's own bookkeeping and the audio-thread filter
         // threshold — captureBlock() drops everything before it, so the pre-roll bars the
         // performer plays along with the click are heard but never committed.
+        // A voice track's clip is built from the take's own pitch frames, shifted back by the same round trip an audio
+        // take is (frozen now, like its tempo).
+        const double latencySeconds =
+            snap.sampleRate > 0.0 ? (double)audioEngine.getRecordingLatencySamples() / snap.sampleRate : 0.0;
+        midiRecorder.setVoiceTakeSource(MainComponentConvertToMelody::voiceTakeSource(*this, latencySeconds));
         midiRecorder.startRecording(midiTargets, punchInBeat);
     } else if (!anyArmed) {
         // Nothing armed: the transport is rolling and the indicator is about to light, but no
@@ -563,7 +568,7 @@ std::vector<synth::MidiRecorder::TakeTarget> MainComponent::collectMidiTakeTarge
         // A voice track records the notes hummed into it (its own lane), never the keyboard or any other input.
         if (track.hasVoiceInput()) {
             targets.push_back(
-                {track.id, audioEngine.getMidiInputSources().sourceFor(synth::voiceLaneName(track.id)), 0});
+                {track.id, audioEngine.getMidiInputSources().sourceFor(synth::voiceLaneName(track.id)), 0, true});
             continue;
         }
         const int source = track.midiInputId.isEmpty() ? synth::MidiRecorder::kAnySource

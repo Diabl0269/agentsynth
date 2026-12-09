@@ -93,3 +93,5 @@ steps:
   - testInput: {wait: finished}
   - click: {id: timelineTransportPlayStop}
   - wait: {settleMs: 800}
+  # The recorded clip holds the notes Convert to MIDI finds in the same hum (the hum-to-melody scenario's list).
+  - expect: {id: timelineClipPitches, clipPitches: "Take:60,62,64,65,67,69,71,72", within_ms: 5000}

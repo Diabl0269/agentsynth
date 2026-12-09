@@ -19,7 +19,16 @@ bool onOpenDevice(const TimelineSnapshot::TrackInfo& track,
 } // namespace
 
 void LiveHumMonitor::prepare(double sampleRate) {
+    sampleRate_ = sampleRate;
+    constexpr std::size_t kCapacity = (std::size_t)(kMaxTakeSeconds * kTakeFramesPerSecond);
     for (auto& slot : slots_) {
+        slot.takeTracker.reset(sampleRate);
+        slot.takeFrames.assign(kCapacity, melody::PitchFrame{});
+        slot.takeScratch.clear();
+        slot.takeScratch.reserve(64);
+        slot.takeSerial.store(0, std::memory_order_relaxed);
+        slot.takeCount.store(0, std::memory_order_relaxed);
+        slot.takeRunning = false;
         slot.follower.prepare(sampleRate);
         slot.follower.clearKeyWeights();
         slot.trackId.store(0, std::memory_order_relaxed);
@@ -61,6 +70,9 @@ LiveHumMonitor::Slot* LiveHumMonitor::claim(std::int64_t trackId) noexcept {
     spare->noteOns.store(0, std::memory_order_relaxed);
     spare->noteOffs.store(0, std::memory_order_relaxed);
     spare->running = false;
+    spare->takeRunning = false;
+    spare->takeClaimed.store(false, std::memory_order_relaxed);
+    spare->takeCount.store(0, std::memory_order_release);
     spare->snapConfig = 0;
     spare->claimed = true;
     spare->trackId.store(trackId, std::memory_order_relaxed);
@@ -139,6 +151,8 @@ void LiveHumMonitor::runTrack(Slot& slot, const TimelineSnapshot::TrackInfo& tra
         }
     }
 
+    captureTake(slot, block, input, samples, captures && block.playing);
+
     if (!hears && !captures) {
         stop(slot, sourced, passOffset, entry);
     } else {
@@ -157,6 +171,57 @@ void LiveHumMonitor::runTrack(Slot& slot, const TimelineSnapshot::TrackInfo& tra
         nodeEntry->sounding = sounding;
         ++table_.count;
     }
+}
+
+// Feeds the take's own tracker (Convert to MIDI's settings). A take starts when capturing begins and ends, for this
+// purpose, when it stops: the frames stay for the message thread until the next start.
+void LiveHumMonitor::captureTake(Slot& slot, const BlockTimeInfo& block, const float* input, int samples,
+                                 bool capturing) noexcept {
+    if (!capturing) {
+        slot.takeRunning = false;
+        return;
+    }
+    if (!slot.takeRunning) {
+        slot.takeRunning = true;
+        slot.takeSerial.fetch_add(1, std::memory_order_acq_rel); // odd: resetting
+        slot.takeTracker.reset(sampleRate_);
+        slot.takeCount.store(0, std::memory_order_relaxed);
+        slot.takeClaimed.store(false, std::memory_order_relaxed);
+        slot.takeStartBeat.store(block.startPpq, std::memory_order_relaxed);
+        const double beatsPerSample = block.beatsPerSample();
+        slot.takeSecondsPerBeat.store(beatsPerSample > 0.0 ? 1.0 / (beatsPerSample * sampleRate_) : 0.5,
+                                      std::memory_order_relaxed);
+        slot.takeSerial.fetch_add(1, std::memory_order_release); // even: settled
+    }
+    constexpr int kChunk = 4096;
+    int count = slot.takeCount.load(std::memory_order_relaxed);
+    const int capacity = (int)slot.takeFrames.size();
+    for (int done = 0; done < samples; done += kChunk) {
+        slot.takeScratch.clear();
+        slot.takeTracker.push(input + done, std::min(kChunk, samples - done), slot.takeScratch);
+        for (const auto& frame : slot.takeScratch)
+            if (count < capacity)
+                slot.takeFrames[(std::size_t)count++] = frame;
+    }
+    slot.takeCount.store(count, std::memory_order_release);
+}
+
+bool LiveHumMonitor::claimTakeFrames(TrackId track, TakeFrames& out) const {
+    const auto* slot = find(track);
+    if (slot == nullptr)
+        return false;
+    const auto serial = slot->takeSerial.load(std::memory_order_acquire);
+    const int count = slot->takeCount.load(std::memory_order_acquire);
+    if ((serial & 1u) != 0 || count <= 0 || slot->takeClaimed.load(std::memory_order_relaxed))
+        return false;
+    out.startBeat = slot->takeStartBeat.load(std::memory_order_relaxed);
+    out.secondsPerBeat = slot->takeSecondsPerBeat.load(std::memory_order_relaxed);
+    out.frames.assign(slot->takeFrames.begin(), slot->takeFrames.begin() + count);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (slot->takeSerial.load(std::memory_order_relaxed) != serial)
+        return false;
+    slot->takeClaimed.store(true, std::memory_order_relaxed);
+    return true;
 }
 
 // Ends whatever the track is playing at the pass's first sample and forgets its audio, so a later start is fresh.

@@ -796,6 +796,16 @@ and the transport recording, the hum is followed into the take either way, and M
 track's instrument plays it live (Off: silent while you sing, the clip holds your notes and plays them back). The
 Monitor switch's tooltip says "Off still records". A Monitor change in the middle of a note never leaves a note held.
 
+**The recorded clip uses Convert to MIDI's note rules.** What you hear while you sing comes from a fast follower that
+decides a note a few frames after it starts, so it can differ slightly from the clip: it may drop a very short or
+gliding note and it lags the voice. The clip is not built from those live notes. During a take the monitor keeps
+the pitch of the input the way Convert to MIDI reads an audio take, and when the take stops the same function
+(`framesToMelody`) cuts the notes: the same notes Convert to MIDI finds in that audio, so converting the audio take
+afterwards gives the same melody. The notes land as early as the audio take does (the input-to-speaker delay is taken
+off, as for an audio take), and Notes works as in Convert's two menu items: Exact pitch keeps the pitch you sang,
+Snap to key uses the song key (or the key found in the notes when the song has none) and the timeline's grid. The take
+keeps the tempo it started at, and notes that start before the punch-in (a count-in) are dropped like a keyboard's.
+
 ## The automation fold arrow
 
 `TrackFoldArrow` (`Source/UI/Timeline/AutomationLanes/`) sits at the left of the name row of every

@@ -3,6 +3,7 @@
 #include "AudioEngine/MidiInputSources.h"
 #include "Music/MusicalScale.h"
 #include "Timeline/Melody/LiveHumFollower.h"
+#include "Timeline/Melody/PitchTracker.h"
 #include "Timeline/TimelineDoc/TimelineTypes.h"
 #include "Timeline/TimelineSnapshot.h"
 #include "Transport/TransportService.h"
@@ -11,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace synth {
 
@@ -26,7 +28,16 @@ inline juce::String voiceLaneName(TrackId id) { return "voice:" + juce::String((
  * them like a keyboard. Whatever stops the voice (disarm, input removed, mode or snap change, track removed) sends its
  * owed note-off in the same pass. At most kMaxSlots voice tracks follow at once. docs/architecture/audio-engine.md.
  *
- * Threads: prepare() message thread with the device stopped; runPass() audio thread; the rest any thread.
+ * The notes of a RECORDED clip are not the follower's: while a track is armed, the transport plays and recording is
+ * engaged, a second PitchTracker with Convert to MIDI's own settings stores the take's pitch frames, and the recorder
+ * turns them into notes with the same rules as Convert (framesToMelody) when the take stops.
+ *
+ * Threads: prepare() message thread with the device stopped; runPass() audio thread; claimTakeFrames() message thread;
+ * the rest any thread. A slot's take store (frames, start, tempo) is written only by the audio thread, and only at the
+ * start of a take (seqlock `takeSerial`: odd while it resets) and by appending frames beyond the published count
+ * `takeCount` (release). The audio thread never touches frames [0, takeCount) again until the next take starts, which
+ * needs the transport to roll with recording engaged: after MidiRecorder::stopAndCommit returned on the message thread
+ * in every normal flow. A start that races a pending commit is caught by the serial and the copy reports failure.
  */
 class LiveHumMonitor {
 public:
@@ -44,6 +55,21 @@ public:
 
     /** This pass's notes, for TransportService::setVoiceNotesForBlock. */
     const VoiceNoteTable& table() const noexcept { return table_; }
+
+    /** Frames per second of the take frames (the tracker's hop is 10 ms). */
+    static constexpr int kTakeFramesPerSecond = 100;
+    /** Longest take whose frames are kept, the same cap Convert to MIDI puts on the audio it analyses. */
+    static constexpr double kMaxTakeSeconds = 600.0;
+
+    /** The pitch frames of the track's current or last take, in Convert to MIDI's tracker settings. */
+    struct TakeFrames {
+        std::vector<melody::PitchFrame> frames;
+        double startBeat = 0.0;      // the transport beat of the take's first sample
+        double secondsPerBeat = 0.5; // the tempo when the take started
+    };
+    /** Message thread. Hands out a copy of the frames [0, count) the audio thread published, once per take: false when
+     *  the track has no take, it was already handed out, or a new take began while copying. */
+    bool claimTakeFrames(TrackId track, TakeFrames& out) const;
 
     /** The key the track's hummed notes best fit, once enough were sung. */
     std::optional<MusicalScale> suggestedVoiceKey(TrackId track) const;
@@ -67,6 +93,16 @@ private:
         bool claimed = false;
         bool seen = false;
         bool running = false; // the follower holds audio of a listening track
+        // The take store (see the class comment).
+        melody::PitchTracker takeTracker;
+        std::vector<melody::PitchFrame> takeFrames; // fixed size in prepare(), written by index
+        std::vector<melody::PitchFrame> takeScratch;
+        std::atomic<std::uint32_t> takeSerial{0};
+        std::atomic<int> takeCount{0};
+        std::atomic<double> takeStartBeat{0.0};
+        std::atomic<double> takeSecondsPerBeat{0.5};
+        mutable std::atomic<bool> takeClaimed{false}; // the message thread took this take's frames
+        bool takeRunning = false;                     // audio thread: a take is being captured
         int lane = MidiInputSources::kNoSource;
         std::uint32_t snapConfig = 0; // the packed song key when snapping, else 0
         std::uint32_t publishedVersion = 0;
@@ -81,6 +117,9 @@ private:
     void emit(Slot& slot, const melody::LiveNoteEvent* events, int count, MidiInputSources::Block& sourced,
               int passOffset, VoiceNoteTable::Entry* entry) noexcept;
     void publishWeights(Slot& slot) noexcept;
+    void captureTake(Slot& slot, const BlockTimeInfo& block, const float* input, int samples, bool capturing) noexcept;
+
+    double sampleRate_ = 48000.0;
 
     std::array<Slot, kMaxSlots> slots_;
     VoiceNoteTable table_;
