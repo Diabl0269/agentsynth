@@ -70,6 +70,10 @@ TEST(PopupMenuPointer, AMenuOpenedUnderTheRealCursorHighlightsTheSyntheticRowNot
     Rig rig;
     if (!rig.show())
         GTEST_SKIP() << "no native window in this environment";
+    // A headless Linux runner can show a window yet report no display; JUCE's menu placement then dereferences a null
+    // display (PopupMenu::MenuWindow::getParentArea), so a menu cannot be opened there at all.
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+        GTEST_SKIP() << "no display is reported in this environment";
     HookScope hook(true);
 
     // Open the menu so its first row lies under the real cursor (the menu starts at the bottom of the target area).
