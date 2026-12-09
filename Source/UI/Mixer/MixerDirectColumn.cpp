@@ -20,6 +20,7 @@ MixerDirectColumn::MixerDirectColumn() {
     setTitle("Direct");
     addAndMakeVisible(header_);
     header_.setDisplayName("Direct");
+    header_.setKindMark(MixerColumnHeader::KindMark::Direct);
     header_.setRenameEnabled(false);     // Direct has no node, so no strip/macro name to write a rename to
     header_.setEditOnCanvasShown(false); // ...and nothing on the canvas to edit
     addAndMakeVisible(makeChannelButton_);

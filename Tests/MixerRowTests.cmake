@@ -11,6 +11,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerInsertListReorderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerRowMoveAndRevealTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerTopBarRingTests.cpp
+    # every column kind's header: same height, same name x, Master/Direct kind marks
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Mixer/MixerColumnHeaderLayoutTests.cpp
     # reorder drags: the order the last drag event showed is the order the drop commits (FRO1316)
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ReorderDragPreviewCommitTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/CardLayoutEditorGripPreviewCommitTests.cpp

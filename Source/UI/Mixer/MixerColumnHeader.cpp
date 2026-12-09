@@ -98,15 +98,15 @@ MixerColumnHeader::MixerColumnHeader() {
 
 MixerColumnHeader::~MixerColumnHeader() = default;
 
-// Left to right: the colour dot, the name, the badges (plugin-off, sources, receives), then the two icon columns the
-// rows below use (MixerIconColumns.h): "Edit on canvas" in the show column and, in the right one, the link glyph or a
-// bus's BUS tag (a bus has no track, so never both). Both columns are held whenever the button shows, so neither icon
-// moves as a badge comes or goes; a badge only takes width from the name.
+// Left to right: the colour dot (or, on Master and Direct, their kind mark), the name, the badges (plugin-off, sources,
+// receives), then the two icon columns the rows below use (MixerIconColumns.h): "Edit on canvas" in the show column
+// and, in the right one, the link glyph or a bus's BUS tag (a bus has no track, so never both). Both columns are held
+// whenever the button shows, so neither icon moves as a badge comes or goes; a badge only takes width from the name.
 MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
     Slots slots;
     auto bounds = getLocalBounds().reduced(0, kInset).withTrimmedLeft(kInset);
-    if (colour_.getAlpha() > 0)
-        slots.dot = bounds.removeFromLeft(kDotButtonWidth);
+    // Held on every header, coloured or not, so every column's name starts at the same x.
+    slots.dot = bounds.removeFromLeft(kDotButtonWidth);
     const bool linked = linkedBadgeVisible_ && !busBadgeVisible_;
     const bool canEdit = editOnCanvasButton_.isVisible();
     if (canEdit || linked || busBadgeVisible_) {
@@ -138,8 +138,7 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
 
     // The name keeps off the dot (a part gap: the dot's click target is wider than the 10 px it paints) and
     // a caption gap off the first thing to its right.
-    if (!slots.dot.isEmpty())
-        bounds.removeFromLeft(kPartGap);
+    bounds.removeFromLeft(kPartGap);
     if (canEdit || linked || busBadgeVisible_ || hasBadges)
         bounds.removeFromRight(kCaptionGap);
     slots.name = bounds;
@@ -173,8 +172,8 @@ void MixerColumnHeader::fadeBadgesFrom(bool hadSources, int receivesCount) {
 void MixerColumnHeader::setColour(juce::Colour colour, bool restored) {
     if (colour_ == colour)
         return;
-    // The dot's presence/absence shifts the name's bounds too, so layout must redo, not
-    // just repaint. An undo or redo (`restored`) eases a colour change between two visible colours; any other
+    // The dot's slot is always held (layoutSlots()), but a kind mark gives way to a colour, so lay out and
+    // repaint. An undo or redo (`restored`) eases a colour change between two visible colours; any other
     // change lands at once.
     const auto was = colour_;
     colour_ = colour;
