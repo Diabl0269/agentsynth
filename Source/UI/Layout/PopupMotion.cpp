@@ -1,4 +1,5 @@
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Chrome/AlertKeys.h"
 
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/DialogMenuKeys.h"
@@ -720,6 +721,8 @@ void PopupMotion::attach(juce::Component& window, popup_motion::Style style) {
     if (window.getProperties().contains(kAttachedProperty))
         return;
     window.getProperties().set(kAttachedProperty, true);
+    if (auto* alert = dynamic_cast<juce::AlertWindow*>(&window))
+        installAlertKeys(*alert);       // every alert passes here once, with its buttons in
     new Impl(window, std::move(style)); // owns itself: deleted by componentBeingDeleted
 }
 

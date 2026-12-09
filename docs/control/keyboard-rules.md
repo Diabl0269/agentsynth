@@ -45,7 +45,8 @@ command; unsure of its current default key and when it asks.
 ## Warning dialogs and menus
 
 - Return presses the default button, Escape cancels, Tab and Shift+Tab walk the tick box and buttons.
-- Left/Right move between the buttons, and Return presses the one with the ring **(proposed)**.
+- Left/Right move between the buttons, and Return presses the one with the ring (`UI/Chrome/AlertKeys.h`, every alert
+  and name prompt). A system message box (the operating system's own window) keeps the system's keys.
 - Pop-up menus: Up/Down move, Return picks, Escape closes.
 
 ## Audit
@@ -64,7 +65,7 @@ Read from the code, not re-tested in the running app. Paths are under `Source/`.
 | Track delete (timeline row) | Backspace or Delete asks first (`UI/Timeline/DeleteTrackKey.h`, `UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.cpp`, `MainComponent/MainComponentTrackDelete.cpp`); the row menu's Delete asks only when a macro is involved | Follows |
 | Track delete (mixer strip) | Same binding and question; a focused row, the top bar ring and the side pane list never delete the track (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`) | Follows |
 | Macro delete (canvas) | Backspace or Delete; asks only when a track plays the macro (`UI/Graph/GraphEditor/GraphEditorCommands.cpp`, `MainComponent/MainComponentMacroDelete.cpp`) | Follows |
-| Confirm dialogs (Keep macro, Keep track) | Return is bound to the first button, Escape cancels; no arrow handling (`UI/Chrome/ConfirmDontAskDialog.cpp`) | No Left/Right. Return with Keep macro focused is untested |
+| Confirm dialogs and name prompts | Left/Right move the ring, Return presses the ringed button (the default from a text field), Escape cancels (`UI/Chrome/AlertKeys.cpp`) | Follows |
 | Mixer arrows | Left/Right pick a strip, Down enters its rows, Option+arrows move strips and rows, Delete removes a row (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`, `MixerPanelRowKeyboard.cpp` beside it) | Differs: Down leaves the top bar for a strip but Up does not go back (Cmd+Up does) |
 | Mixer and Timeline top bars | One Tab stop, arrows move inside (`UI/Layout/KeyRing.cpp`, `UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`) | Follows |
 | Timeline rows and clips | Up/Down walk rows, Right enters clips, Option+Left/Right move a clip, Delete removes clips (`UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKeyboard.cpp`, `TimelineClipLaneSelection.cpp` beside it) | Differs: Left on the first clip stays put instead of going back to the track |

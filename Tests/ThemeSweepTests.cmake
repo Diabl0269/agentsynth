@@ -19,6 +19,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Theme/ThemeSweep/ThemeSweepTooltipTests.cpp
     # Where the confirm dialog puts its tick box for each caller's spec.
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Chrome/ConfirmDontAskDialogLayoutTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Chrome/ConfirmDialogKeyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Theme/ThemeSweep/ThemeSweepTests.cpp
     # The jack edges: an input and an output jack sit the same distance from their edge, in coordinates and in ink (bug kind pair-asymmetry).
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Theme/ThemeSweep/JackInsetSweepTests.cpp
