@@ -33,7 +33,9 @@ constexpr const char* kKeyboardMenu = "opens a menu, and a menu opened by keyboa
 
 using Row = std::pair<const char*, ShortcutScope>;
 
-ShortcutScope global(KeyOwner owner) { return {KeyScope::global, owner, nullptr}; }
+ShortcutScope global(KeyOwner owner) { return {KeyScope::global, owner, nullptr, true}; }
+// A global key that only moves the play cursor: the owner need not show for it to do its job.
+ShortcutScope viewFree(KeyOwner owner) { return {KeyScope::global, owner, nullptr, false}; }
 ShortcutScope panel(const char* reason) { return {KeyScope::panel, KeyOwner::none, reason}; }
 
 const std::vector<Row>& rows() {
@@ -44,15 +46,14 @@ const std::vector<Row>& rows() {
                 r.emplace_back(id, scope);
         };
         // ---- Global: the timeline's view-wide keys, from any focus while the timeline shows.
-        add({"timelineSnapToggle",      "timelineLoopSelection",  "timelineFollowPlayheadToggle",
-             "timelineFollowModeCycle", "timelineGlideBack",      "timelineGlideForward",
-             "timelineToolSelect",      "timelineToolRange",      "timelineToolSplit",
-             "timelineToolGlue",        "timelineToolErase",      "timelineToolMute",
-             "timelineToolDraw",        "timelineShapeFree",      "timelineShapeLine",
-             "timelineShapeSine",       "timelineShapeTriangle",  "timelineShapeSaw",
-             "timelineShapeSquare",     "timelineJumpToLocator1", "timelineJumpToLocator2",
-             "timelineMakeSection"},
+        add({"timelineSnapToggle", "timelineLoopSelection", "timelineFollowPlayheadToggle", "timelineFollowModeCycle",
+             "timelineToolSelect", "timelineToolRange", "timelineToolSplit", "timelineToolGlue", "timelineToolErase",
+             "timelineToolMute", "timelineToolDraw", "timelineShapeFree", "timelineShapeLine", "timelineShapeSine",
+             "timelineShapeTriangle", "timelineShapeSaw", "timelineShapeSquare", "timelineMakeSection"},
             global(KeyOwner::timeline));
+        // The cursor moves need no view: the transport shows where it went.
+        add({"timelineGlideBack", "timelineGlideForward", "timelineJumpToLocator1", "timelineJumpToLocator2"},
+            viewFree(KeyOwner::timeline));
         add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane"}, global(KeyOwner::pianoRoll));
         add({"mixerToggleInserts", "mixerToggleEq"}, global(KeyOwner::mixer));
         add({"aiNewChat", "aiHistory", "aiExportChat"}, global(KeyOwner::aiPanel));
@@ -153,6 +154,11 @@ const juce::StringArray& taggedSurfaceActions() {
         return out;
     }();
     return ids;
+}
+
+bool globalKeyNeedsView(const juce::String& actionId) {
+    const auto scope = shortcutScopeOf(actionId);
+    return !scope || scope->needsView;
 }
 
 juce::StringArray globalActionsForKey(const ShortcutManager& shortcuts, const juce::KeyPress& key) {

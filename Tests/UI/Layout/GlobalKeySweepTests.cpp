@@ -492,6 +492,61 @@ TEST_F(GlobalKeySweep, ATimelineKeyWithTheTimelineOffScreenSaysItIsClosedAndChan
     EXPECT_TRUE(mc_->getBottomDock().isTimelineShowing());
 }
 
+// Every timeline global with the timeline closed is declared view-only (says it is closed, changes nothing) or
+// view-free (does its job: the cursor moves): an undeclared key has no probe here and fails.
+TEST_F(GlobalKeySweep, EveryTimelineKeyWithTheTimelineClosedIsViewOnlyOrViewFreeAndDoesWhatItIsDeclaredTo) {
+    auto* toast = findToast(*mc_);
+    ASSERT_NE(toast, nullptr);
+    mc_->setMainViewForTest(Tab::Canvas);
+    if (mc_->isBottomDockConfiguredVisible())
+        mc_->toggleBottomPanelFromShortcut();
+    mc_->resized();
+    ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+    auto table = probes();
+    int viewFree = 0;
+    for (const auto& action : synth::taggedSurfaceActions()) {
+        const auto scope = synth::shortcutScopeOf(action);
+        if (scope->scope != synth::KeyScope::global || scope->owner != synth::KeyOwner::timeline)
+            continue;
+        auto it = table.find(action);
+        ASSERT_NE(it, table.end()) << action << " has no probe";
+        Probe& probe = it->second;
+        toast->dismissNow();
+        probe.before();
+        deliver(*mc_, keyOf(action));
+        toast->finishMotionForTest();
+        if (synth::globalKeyNeedsView(action)) {
+            EXPECT_FALSE(probe.ran()) << action << " changed a view nobody can see";
+            EXPECT_TRUE(toast->isToastShown()) << action;
+            EXPECT_EQ(toast->getMessageForTest(), "Timeline is closed") << action;
+        } else {
+            ++viewFree;
+            EXPECT_TRUE(probe.ran()) << action << " does nothing with the timeline closed";
+        }
+        if (probe.after)
+            probe.after();
+    }
+    EXPECT_EQ(viewFree, 4) << "the locator jumps and the cursor glides";
+}
+
+// Option+1 with no locators set says so, never nothing.
+TEST_F(GlobalKeySweep, ALocatorJumpWithNoLocatorsAndTheTimelineClosedSaysSo) {
+    auto* toast = findToast(*mc_);
+    ASSERT_NE(toast, nullptr);
+    mc_->setMainViewForTest(Tab::Canvas);
+    if (mc_->isBottomDockConfiguredVisible())
+        mc_->toggleBottomPanelFromShortcut();
+    mc_->resized();
+    ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+    transport().setLoop(0.0, 0.0, false);
+    settleTransport();
+    toast->dismissNow();
+    deliver(*mc_, keyOf("timelineJumpToLocator1"));
+    toast->finishMotionForTest();
+    ASSERT_TRUE(toast->isToastShown());
+    EXPECT_EQ(toast->getMessageForTest(), "No loop locators set");
+}
+
 // A tool window hands a global key to the app (makeAppShortcutRelay), so 2 there picks the timeline tool too.
 TEST_F(GlobalKeySweep, AToolWindowRelaysTheToolKeyToTheTimeline) {
     mc_->setMainViewForTest(Tab::Canvas);

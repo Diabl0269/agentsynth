@@ -22,10 +22,14 @@ struct ShortcutScope {
     KeyScope scope = KeyScope::panel;
     KeyOwner owner = KeyOwner::none;
     const char* reason = nullptr; // set for a panel action
+    bool needsView = true;        // global: false when it only moves the play cursor, so it works with its owner closed
 };
 
 /** The scope of `actionId`; empty for a surface action nobody has tagged yet. */
 std::optional<ShortcutScope> shortcutScopeOf(const juce::String& actionId);
+
+/** True for a global action that acts on its owner's view (a tool, a shape, snap), so a closed owner only says so. */
+bool globalKeyNeedsView(const juce::String& actionId);
 
 /** Every surface action the scope table tags, in table order. */
 const juce::StringArray& taggedSurfaceActions();
