@@ -3,6 +3,7 @@
 #include "UI/Mixer/MixerColumnHeader.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Mixer/MixerIconColumns.h"
+#include "UI/Theme/IconGlyphs.h"
 
 namespace synth::ui {
 
@@ -182,6 +183,13 @@ void MixerColumnHeader::setColour(juce::Colour colour, bool restored) {
     colourDotFade_.setShown(colour.getAlpha() > 0);
     resized();
     repaint();
+}
+
+// Master's speaker is the Audio Output card's; Direct's cable says audio patched straight through.
+void MixerColumnHeader::paintKindMark(juce::Graphics& g, juce::Rectangle<int> area, juce::Colour ink) const {
+    synth::theme::paintGlyph(g,
+                             kindMark_ == KindMark::Master ? synth::theme::Glyph::Speaker : synth::theme::Glyph::Cable,
+                             area.toFloat(), ink);
 }
 
 juce::Colour MixerColumnHeader::getDrawnColour() const { return colourGlide_->drawn(0, colour_); }
