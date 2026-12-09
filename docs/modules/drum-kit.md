@@ -84,7 +84,8 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - Each pad shows a colour dot (`drumLaneForPitch`, the drum machine's lane colours) and a kind mark in the accent: a
     wave for a file, piano keys for an instrument (both 12 px wide, at the same place).
   - The pad's name sits under them, cut with an ellipsis.
-  - The picked pad has an accent ring that slides 120 ms to a new pick.
+  - The picked pad has an accent ring that slides 120 ms to a new pick. A sound dropped on a pad does not slide it: the
+    drop target's outline (same rectangle and 2 px stroke as the ring) becomes the ring in place.
 - **Mouse and keys.**
   - A click plays the pad (a 120 ms flash) and picks it.
   - Shift+click and the arrow keys pick it without a sound. The caption then says "Closed hat picked (no sound)" for
@@ -205,15 +206,18 @@ none) and the Sound row's text animate when the bound pad's kind or sound change
 drop, Undo or Redo (the same edit, so the keyboard animates like the mouse).
 
 - **Motion.** A mark that appears fades in over 160 ms; one that goes fades out over 110 ms; changing between two marks
-  cross-fades (the old one is gone at 110 ms, the new one is full at 160 ms). The Sound row's text cross-fades on the
+  cross-fades (the old one is gone at 110 ms, the new one is full at 160 ms). The wave also grows from its centre
+  outward on the way in and shrinks into the centre on the way out (`waveReveal`, the wave's own opacity as the width of a
+  clip band centred on the mark, so Undo then Redo shrinks then grows); Reduce Motion is the plain fade only. The keys
+  mark only fades. The Sound row's text cross-fades on the
   same clock (`markfade::alphaAt`, `Source/UI/Layout/MarkFade.h`). Reduce Motion is an 80 ms fade; Animations Off, off
   screen and the first layout paint the final state at once.
 - **Per pad.** `DrumPadGrid` keeps one opacity per pad and mark (`markAlpha`). A change during a fade starts from the
   opacity the mark has now, a refresh that changes no mark leaves the fade alone, and every fade ends fully drawn.
 - **Not a change.** Picking another pad changes the Sound row's text at once; only an edit of the bound pad fades it.
-- **Test mode.** The grid reports `markFading`, `pickedMarkPercent` and `pickedWavePercent`; the pad panel reports
+- **Test mode.** The grid reports `markFading`, `pickedMarkPercent`, `pickedWavePercent`, `pickedWaveRevealPercent` and `ringLeft`; the pad panel reports
   `soundTextFading` and `soundTextPercent` (and `moving` covers the text fade). Scenario:
-  `Tools/ui-verify/scenarios/drum-kit-pad-mark-motion.yaml`.
+  `Tools/ui-verify/scenarios/drum-kit-pad-mark-motion.yaml`, `drum-kit-drop-ring-wave.yaml` (drop on another pad, undo, redo).
 
 ### Instrument pads
 

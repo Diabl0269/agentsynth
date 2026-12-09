@@ -1,0 +1,57 @@
+# A sound dropped on a Drum Kit pad keeps the target's ring where it is and grows the wave mark from its centre.
+#
+# What a user does:
+#   1. Opens a project whose Drum Kit pad 1 (the picked one) plays a Pluck and pad 3 plays the built-in Closed hat.
+#   2. Drags a sound from the Sounds view over pad 3 (its accent outline) and drops it.
+#   3. The outline becomes pad 3's picked ring at once (no slide from pad 1) and the wave mark grows from its centre
+#      outward while it fades in (160 ms; filmed in slow motion). Cmd+Z shrinks it into the centre, Cmd+Shift+Z grows it.
+motion: true
+record: true
+save_project: fro2705 pad drop
+settings:
+  soundBrowserFolders: "${FIXTURES}/sounds"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: instrument}, markFading: false, within_ms: 3000}
+  - getState: {id: "Sidebar view"}
+  - click: {id: "Sidebar view", x: 150, y: 12}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Search sounds"}
+  - type: {text: test loop}
+  - wait: {}
+  # The search runs in the background: wait for its row, or the drag starts on an empty list.
+  - expect: {id: soundBrowser, contains: {firstStopText: loop}, within_ms: 10000}
+  - key: {keys: down}
+  - wait: {}
+  - wait: {settleMs: 2500}
+  # A paint of the list first: without one a drag now and then starts before its row is laid out.
+  - screenshot: {id: soundBrowser, name: browser-before-drag}
+  - screenshot: {name: window-before-drag}
+  # A stalled frame moves an animation 16 ms, so 30 frames cover 480 ms: slow motion 3 makes the 160 ms fade fit them.
+  - mouseDown: {id: soundBrowser, x: 80, y: 72}
+  - mouseMoveHeld: {id: soundBrowser, x: 100, y: 90}
+  - mouseMoveHeld: {id: "card:Drum Kit > drumPads", x: 150, y: 30}
+  - mouseMoveHeld: {id: "card:Drum Kit > drumPads", x: 185, y: 22}
+  - wait: {}
+  - slowMotion: {factor: 3}
+  - glide: {name: drop-on-pad-3, frames: 30, crop: {x: 515, y: 362, w: 90, h: 55}, do: {mouseUp: {id: "card:Drum Kit > drumPads", x: 185, y: 22}}}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 3, contains: {pickedKind: audio file}, within_ms: 1500}
+  - mark: {check: 1, name: drop-ring-stays-on-pad-3}
+  - slowMotion: {factor: 1}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 3, markFading: false, pickedWavePercent: 100, pickedWaveRevealPercent: 100, within_ms: 4000}
+  - slowMotion: {factor: 3}
+  - glide: {name: undo-shrinks-wave, frames: 30, crop: {x: 515, y: 362, w: 90, h: 55}, do: {key: {keys: cmd+z}}}
+  - mark: {check: 2, name: undo-shrinks-into-centre}
+  - glide: {name: redo-grows-wave, frames: 30, crop: {x: 515, y: 362, w: 90, h: 55}, do: {key: {keys: cmd+shift+z}}}
+  - slowMotion: {factor: 1}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 3, contains: {pickedKind: audio file}, markFading: false, pickedWaveRevealPercent: 100, within_ms: 4000}
+  - mark: {check: 3, name: redo-grows-again}
+  # The picked pad is not saved, so a reopened project starts on pad 1: the last check holds there too.
+  - click: {id: "card:Drum Kit > drumPads", x: 185, y: 22, mods: [shift]}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", markFading: false, within_ms: 3000}

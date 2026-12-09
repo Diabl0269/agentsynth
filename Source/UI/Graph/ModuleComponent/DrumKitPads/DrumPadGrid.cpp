@@ -358,6 +358,15 @@ void DrumPadGrid::retargetMarks() {
         [this] { stepMarks(1.0f); });
 }
 
+// The wave grows from its centre outward as it fades in and shrinks into the centre as it fades out, on the fade's own
+// clock (so a mid-fade reversal turns round from where it is). Reduce Motion has the plain fade only.
+float DrumPadGrid::waveReveal(int index) const noexcept { return markReduced_ ? 1.0f : markAlpha(index, Mark::Wave); }
+
+juce::Rectangle<float> DrumPadGrid::waveRevealClip(juce::Rectangle<float> mark, float reveal) {
+    const float width = mark.getWidth() * juce::jlimit(0.0f, 1.0f, reveal);
+    return mark.withSizeKeepingCentre(width, mark.getHeight()).expanded(0.0f, 2.0f);
+}
+
 void DrumPadGrid::stepMarks(float t) {
     for (size_t i = 0; i < markAlpha_.size(); ++i)
         for (size_t m = 0; m < (size_t)kMarkCount; ++m)
@@ -481,6 +490,12 @@ void DrumPadGrid::filesDropped(const juce::StringArray& files, int x, int y) {
     setDropTarget(-1);
     if (index < 0 || files.isEmpty())
         return;
+    // The target outline just left; its ring takes over in place (same rectangle and stroke as paintDropOutlines) so
+    // the ring never slides from the old pad.
+    if (const auto here = padBounds(index).toFloat(); !here.isEmpty()) {
+        ringSlide_.stop();
+        ringRect_ = here;
+    }
     pick(index, false);
     if (onFileDropped)
         onFileDropped(index, juce::File(files[0]));
@@ -587,7 +602,10 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     g.fillEllipse(colourDotBounds(area));
     if (const float a = markAlpha(index, Mark::Wave); a > 0.0f) {
         g.setColour(c.accent.withMultipliedAlpha(a));
-        paintWaveMark(g, kindMarkBounds(area, false));
+        const auto wave = kindMarkBounds(area, false);
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(waveRevealClip(wave, waveReveal(index)).getSmallestIntegerContainer());
+        paintWaveMark(g, wave);
     }
     if (const float a = markAlpha(index, Mark::Keys); a > 0.0f) {
         g.setColour(c.accent.withMultipliedAlpha(a));
@@ -622,7 +640,8 @@ void DrumPadGrid::paintDropOutlines(juce::Graphics& g) const {
     for (int i = 0; i < count_; ++i) {
         const bool target = i == dropTarget_;
         g.setColour(target ? c.accent : c.accent.withAlpha(0.35f));
-        g.drawRoundedRectangle(padBounds(i).toFloat().reduced(target ? 1.5f : 1.0f), kCorner, target ? 2.5f : 1.0f);
+        // The target's outline is the picked ring's own rectangle and stroke, so a drop turns it into the ring unseen.
+        g.drawRoundedRectangle(padBounds(i).toFloat().reduced(1.0f), kCorner, target ? 2.0f : 1.0f);
     }
 }
 
@@ -652,6 +671,8 @@ void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
     const float marked = std::max(markAlpha(picked_, Mark::Wave), markAlpha(picked_, Mark::Keys));
     into.setProperty("pickedMarkPercent", juce::roundToInt(marked * 100.0f));
     into.setProperty("pickedWavePercent", juce::roundToInt(markAlpha(picked_, Mark::Wave) * 100.0f));
+    into.setProperty("pickedWaveRevealPercent", juce::roundToInt(waveReveal(picked_) * 100.0f));
+    into.setProperty("ringLeft", ringRect_.getX());
     if (addAreaTestState)
         addAreaTestState(into);
 }

@@ -457,3 +457,98 @@ TEST(DrumKitPadSoundCard, PickingAnotherPadChangesTheSoundTextAtOnce) {
     EXPECT_EQ(s.pads().controls().soundButton().getInstrumentName(), "hit.wav");
     EXPECT_FALSE(s.pads().grid().isMarkFading()) << "nor is it a change of kind";
 }
+
+// ---- A sample drop keeps the ring in place and grows the wave from its centre ----
+
+namespace {
+
+// The grid painted into a software image (the native image type reads back zeros on a Windows runner).
+juce::Image paintGrid(DrumPadGrid& grid) {
+    juce::Image image(juce::Image::ARGB, grid.getWidth(), grid.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    grid.paintEntireComponent(g, false);
+    return image;
+}
+
+} // namespace
+
+// Regression test for FRO2705: a drop slid the picked ring from the old pad.
+TEST(DrumKitPadSoundCard, ADropLeavesTheRingOnTheDropPadAtTheFirstFrameWithAnOutlineThatMatchesIt) {
+    Scene s;
+    FadeAnimateGuard guard;
+    auto& grid = s.pads().grid();
+    ASSERT_EQ(grid.picked(), 0);
+    const auto onPad = grid.padBounds(6).getCentre();
+    SoundDragState::begin(s.wav);
+    const juce::var payload = synth::ui::makeSoundPayload(s.wav.getFullPathName());
+    const juce::DragAndDropTarget::SourceDetails details(payload, nullptr, onPad);
+    grid.itemDragEnter(details);
+    ASSERT_EQ(grid.dropTarget(), 6);
+    const auto during = paintGrid(grid);
+    SoundDragState::end();
+    grid.itemDropped(details);
+    EXPECT_EQ(grid.picked(), 6);
+    EXPECT_EQ(grid.ringBounds(), grid.padBounds(6).toFloat()) << "no slide from pad 1";
+    const auto after = paintGrid(grid);
+    // A sample on the pad's left edge, mid-height: the target's outline and the ring paint the same pixels.
+    const auto pad = grid.padBounds(6);
+    for (int dx = 0; dx < 4; ++dx) {
+        const int x = pad.getX() + dx;
+        const int y = pad.getCentreY();
+        EXPECT_EQ(during.getPixelAt(x, y).getARGB(), after.getPixelAt(x, y).getARGB()) << "column " << dx;
+    }
+    const auto old = grid.padBounds(0);
+    EXPECT_NE(after.getPixelAt(old.getX(), old.getCentreY()), during.getPixelAt(old.getX(), old.getCentreY()))
+        << "the old pad's ring is gone";
+}
+
+TEST(DrumKitPadSoundCard, TheWaveGrowsFromItsCentreAndShrinksIntoItAndReduceMotionOnlyFades) {
+    Scene s;
+    auto& grid = s.pads().grid();
+    const auto mark = DrumPadGrid::kindMarkBounds(grid.padBounds(0), false);
+    {
+        FadeAnimateGuard guard;
+        ASSERT_TRUE(s.pads().setPadFileUndoably(0, s.wav));
+        EXPECT_FLOAT_EQ(grid.waveReveal(0), 0.0f) << "frame 0 shows no wave";
+        grid.markDriverForTest().stepForTest(80.0); // half of 160 ms
+        const float half = grid.waveReveal(0);
+        EXPECT_NEAR(half, 0.5f, 0.1f);
+        const auto clip = DrumPadGrid::waveRevealClip(mark, half);
+        EXPECT_NEAR(clip.getCentreX(), mark.getCentreX(), 0.01f) << "grows from the centre";
+        EXPECT_NEAR(clip.getWidth(), mark.getWidth() * half, 0.01f);
+        EXPECT_GT(clip.getWidth(), 0.0f);
+        EXPECT_LT(clip.getWidth(), mark.getWidth());
+        grid.markDriverForTest().completeForTest();
+        EXPECT_FLOAT_EQ(grid.waveReveal(0), 1.0f);
+        // Undo shrinks it into the centre, then redo grows it again.
+        ASSERT_TRUE(s.canvas.undo.undo());
+        s.poll();
+        grid.markDriverForTest().stepForTest(55.0);
+        EXPECT_NEAR(grid.waveReveal(0), 0.5f, 0.1f);
+        EXPECT_NEAR(DrumPadGrid::waveRevealClip(mark, grid.waveReveal(0)).getCentreX(), mark.getCentreX(), 0.01f);
+        grid.markDriverForTest().completeForTest();
+        EXPECT_FLOAT_EQ(grid.waveReveal(0), 0.0f);
+        ASSERT_TRUE(s.canvas.undo.redo());
+        s.poll();
+        grid.markDriverForTest().stepForTest(40.0);
+        EXPECT_GT(grid.waveReveal(0), 0.0f);
+        EXPECT_LT(grid.waveReveal(0), 1.0f);
+        grid.markDriverForTest().completeForTest();
+    }
+    ASSERT_TRUE(s.canvas.undo.undo());
+    s.poll();
+    FadeAnimateGuard reduced(AnimationMode::reduced);
+    ASSERT_TRUE(s.pads().setPadFileUndoably(0, s.wav));
+    grid.markDriverForTest().stepForTest(40.0);
+    EXPECT_GT(grid.markAlpha(0, Mark::Wave), 0.0f);
+    EXPECT_LT(grid.markAlpha(0, Mark::Wave), 1.0f);
+    EXPECT_FLOAT_EQ(grid.waveReveal(0), 1.0f) << "Reduce Motion is a plain fade: the whole wave, fading";
+}
+
+TEST(DrumKitPadSoundCard, WithAnimationsOffTheWaveIsFullyRevealedAtOnce) {
+    Scene s;
+    FadeAnimateGuard guard(AnimationMode::off);
+    ASSERT_TRUE(s.pads().setPadFileUndoably(0, s.wav));
+    EXPECT_FLOAT_EQ(s.pads().grid().waveReveal(0), 1.0f);
+    EXPECT_FALSE(s.pads().grid().isMarkFading());
+}
