@@ -18,6 +18,9 @@ steps:
   - wait: {settleMs: 300}
   - key: {keys: down}
   - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 500}
   - click: {id: Preset}

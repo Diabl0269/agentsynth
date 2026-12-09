@@ -16,6 +16,7 @@ steps:
   - click: {id: "card:Sequencer > Steps", clicks: 2, instant: "the number field turns into a text editor (a text change)"}
   - wait: {}
   - type: {text: "16", instant: "the typed number replaces the selected one (a text change)"}
+  - slow_motion: {factor: 3}   # the line slides in about 120 ms: film it slowed
   - glide: {name: steps-8-to-16, frames: 12, do: {key: {keys: return}}}
   - wait: {}
   - expect: {id: "card:Sequencer > Steps state", value: 16, editing: false}
