@@ -12,7 +12,7 @@ steps:
   - wait: {settleMs: 1500}                     # the cards finish laying out before the drag aims at the knob
   - expect: {id: "card:VCA", exists: true}
   - expect: {id: "card:ADSR", exists: true}
-  - drag: {from: "card:ADSR", fromX: 435, fromY: 65, to: "card:VCA > Level"}   # the Env jack, card-local (a recorded drag aims at a jack by its card)
+  - drag: {from: "card:ADSR > jack:out:Env", to: "card:VCA > Level"}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: adsr-on-vca-level}
   - expect: {id: "card:VCA", contains: {cabledTargets: Level}, within_ms: 3000}
