@@ -10,6 +10,7 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/VCAModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 
@@ -186,6 +187,33 @@ TEST(CardBodyBinding, CableDraggedOverTheFoldedMoreRowUnfoldsItAndLandsOnTheHidd
     for (const auto& routing : canvas.engine.getModulationRoutings())
         routed |= routing.sourceNodeID == lfoId && routing.destNodeID == filterId && routing.destChannelIndex == 1;
     EXPECT_TRUE(routed) << "the cable landed on the hidden Cutoff knob";
+}
+
+// A modulator dragged onto the VCA's Level knob lands on the knob's own modulation channel, not on the CV jack
+// (the gate), the same drag path every knob drop takes.
+TEST(CardBodyBinding, ModulatorDroppedOnTheVcaLevelKnobLandsOnItsOwnChannel) {
+    CardCanvas canvas;
+    const auto srcId = canvas.add(std::make_unique<LFOModule>(), 0, 0);
+    const auto vcaId = canvas.add(std::make_unique<VCAModule>(), 600, 0);
+    canvas.editor.updateComponents();
+    auto* srcCard = canvas.card(srcId);
+    auto* vcaCard = canvas.card(vcaId);
+    ASSERT_NE(srcCard, nullptr);
+    ASSERT_NE(vcaCard, nullptr);
+    srcCard->setTopLeftPosition(0, 0);
+    vcaCard->setTopLeftPosition(600, 0);
+    auto* knob = vcaCard->getCardBody()->findWidget("gain");
+    ASSERT_NE(knob, nullptr);
+    const auto knobPoint = vcaCard->getPosition() + knob->getBounds().getCentre();
+    canvas.editor.beginConnectionDrag(srcCard, 0, /*isInput*/ false, /*isMidi*/ false, {0, 0});
+    canvas.editor.dragConnection(knobPoint);
+    canvas.editor.endConnectionDrag(knobPoint);
+
+    std::vector<int> channels;
+    for (const auto& routing : canvas.engine.getModulationRoutings())
+        if (routing.sourceNodeID == srcId && routing.destNodeID == vcaId)
+            channels.push_back(routing.destChannelIndex);
+    EXPECT_EQ(channels, std::vector<int>{VCAModule::kLevelCVChannel});
 }
 
 // A cable dragged from an input (disconnect-and-redrag) never lands on a knob, so it does not open

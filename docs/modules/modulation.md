@@ -541,7 +541,8 @@ sliderIndexForModTarget()` turns into a knob index:
 The reverse also holds: a knob can have no jack. The Oscillator's Phase and Rand have none, because they are read once when a note starts; its Fixed rate takes a cable on the knob (ch28, no gutter jack).
 
 A module sets `paramId` whenever its jack label is not the knob's name — the jack is "Rate", the
-knob "Rate"; the VCA's jack is "CV", its knob "Level"; Wavetable's "Warp" jack drives
+knob "Rate"; the VCA's Level knob takes its cable on its own knob-only "Level" channel (its "CV" jack is
+the gate and binds no knob, [modules.md](modules.md#vca-amplifier-module)); Wavetable's "Warp" jack drives
 "Warp Amt". Matching the label against the knob's `componentID` (the parameter's display name) was
 the pre-`paramId` rule, and it silently found nothing on every FX module whose labels carry no
 unit: no ring, and a cable released on the knob fell through to the canvas. `paramId` is a third
@@ -941,7 +942,9 @@ Flanger Rate and Pitch Shifter Pitch and Shift used to add their own scaling (`c
 `cv * 24 semitones`, `cv * 1000 Hz`); they follow the rule now, so a saved patch that cables an LFO
 to one of them sweeps further or less far than before and rings exactly as far as it sounds. The
 Sampler's Pitch jack follows it too (it used to add `cv * 24 semitones`), in Sample, Granular and
-Instrument modes alike.
+Instrument modes alike. So does the VCA's Level knob (it used to multiply: Level 0 times any envelope was silence),
+read per sample because it is the amplitude itself; its CV jack stays a multiplying gate, a separate input
+([modules.md](modules.md#vca-amplifier-module)).
 
 ## Smart cables, poly-bus wires and the mod matrix
 

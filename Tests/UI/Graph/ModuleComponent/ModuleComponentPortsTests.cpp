@@ -210,25 +210,24 @@ TEST_F(ModuleComponentTest, GetPortCenter_ClampsOutOfRangeToLastVisibleJack) {
         << "getPortCenter(5,false).y should clamp to getPortCenter(1,false).y (last visible output jack)";
 }
 
-// VCA's CV jack drives Gain (see ModuleComponentModTargetTests.cpp's
-// VCAGainKnobIsTheCVJacksTarget), so it is knob-bound and must be excluded from the drawn/hit-test
-// list; the remaining jacks (Audio L/R) must still be there, packed with no gap.
+// The Flanger's Rate jack drives its Rate knob, so it is knob-bound and must be excluded from the drawn/hit-test
+// list; the remaining jacks must still be there, packed with no gap.
 TEST_F(ModuleComponentTest, KnobBoundInputJackIsExcludedFromTheDrawnAndHitTestedList) {
     AudioEngine engine;
     GraphEditor editor(engine);
-    VCAModule processor;
+    FlangerModule processor;
     ModuleComponent moduleComponent(&processor, juce::AudioProcessorGraph::NodeID(2), editor);
 
     int knobBoundIndex = -1;
     for (int i = 0; i < processor.getVisibleInputPortCount(); ++i)
         if (moduleComponent.isInputJackKnobBound(i))
             knobBoundIndex = i;
-    ASSERT_GE(knobBoundIndex, 0) << "expected VCA's Gain-bound CV jack to be knob-bound";
+    ASSERT_GE(knobBoundIndex, 0) << "expected a Flanger CV jack to be knob-bound";
 
     const auto drawn = moduleComponent.drawnInputJackIndices();
     EXPECT_EQ(std::find(drawn.begin(), drawn.end(), knobBoundIndex), drawn.end())
         << "a knob-bound jack must not appear in the drawn/hit-tested list";
-    EXPECT_EQ((int)drawn.size(), processor.getVisibleInputPortCount() - 1);
+    EXPECT_LT((int)drawn.size(), processor.getVisibleInputPortCount());
 
     // getPortForPoint must never report the knob-bound jack, wherever it would have been drawn.
     const auto p = moduleComponent.getPortCenter(knobBoundIndex, true);

@@ -1,8 +1,10 @@
 #include "../ClickBoundHelpers.h"
+#include "AudioEngine/SidechainConnections.h"
 #include "Modules/SoftLimit.h"
 #include "Modules/VCAModule.h"
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_audio_processors/juce_audio_processors.h>
 
 class VCAModuleTest : public ::testing::Test {
 protected:
@@ -255,4 +257,161 @@ TEST(VCAModuleScope, SplitScopeShowsASignalOnEitherLegAlone) {
             peak = std::max(peak, std::abs(v));
         EXPECT_GT(peak, 0.1f) << (onRight ? "right leg only" : "left leg only");
     }
+}
+
+// the VCA's Level knob takes modulation like every other knob, and its CV jack stays a gate.
+//
+// Rendered through a real AudioProcessorGraph with real connections and the engine's connection publisher, so an
+// unpatched jack reads what the graph hands it (zeros) and the gate flag comes from the cables, as in the app:
+//   * the knob's modulation (a mod dot lands on kLevelCVChannel) adds in normalised units, so Level 0 plus an
+//     envelope follows the envelope, and Level 1% vs 0% is a 1% step, never silence vs sound;
+//   * a cable in the CV jack still multiplies, so an envelope at 0 between notes is silence whatever Level says;
+//   * with nothing in the CV jack the VCA passes its Level.
+
+namespace vca_level_mod {
+
+using Graph = juce::AudioProcessorGraph;
+using IO = juce::AudioProcessorGraph::AudioGraphIOProcessor;
+constexpr double kRate = 48000.0;
+constexpr int kBlock = 256;
+constexpr float kAudio = 0.5f; // the signal the VCA gates, held flat so the output is the gain itself
+
+// Graph input 0 is the audio, input 1 the control signal; output 0 is the VCA's left output.
+struct VcaRig {
+    Graph graph;
+    VCAModule* vca = nullptr;
+    Graph::NodeID in, out, vcaId;
+
+    VcaRig(float level, bool poly) {
+        graph.setPlayConfigDetails(2, 1, kRate, kBlock);
+        in = graph.addNode(std::make_unique<IO>(IO::audioInputNode))->nodeID;
+        out = graph.addNode(std::make_unique<IO>(IO::audioOutputNode))->nodeID;
+        auto module = std::make_unique<VCAModule>();
+        vca = module.get();
+        for (auto* p : vca->getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p)) {
+                if (ranged->paramID == "gain")
+                    ranged->setValueNotifyingHost(ranged->convertTo0to1(level));
+                if (ranged->paramID == "poly")
+                    ranged->setValueNotifyingHost(poly ? 1.0f : 0.0f);
+            }
+        vcaId = graph.addNode(std::move(module))->nodeID;
+        EXPECT_TRUE(graph.addConnection({{in, 0}, {vcaId, 0}}));
+        EXPECT_TRUE(graph.addConnection({{vcaId, 0}, {out, 0}}));
+    }
+
+    void cableControlTo(int vcaChannel) { EXPECT_TRUE(graph.addConnection({{in, 1}, {vcaId, vcaChannel}})); }
+
+    // Renders one block with the control input held at `control`; returns the last output sample (settled).
+    float render(float control) {
+        synth::publishSidechainConnections(graph);
+        graph.prepareToPlay(kRate, kBlock);
+        juce::AudioBuffer<float> buffer(2, kBlock);
+        juce::MidiBuffer midi;
+        float last = 0.0f;
+        for (int b = 0; b < 4; ++b) { // past the 10 ms Level ramp
+            juce::FloatVectorOperations::fill(buffer.getWritePointer(0), kAudio, kBlock);
+            juce::FloatVectorOperations::fill(buffer.getWritePointer(1), control, kBlock);
+            graph.processBlock(buffer, midi);
+            last = buffer.getSample(0, kBlock - 1);
+        }
+        return last;
+    }
+};
+
+} // namespace vca_level_mod
+
+using vca_level_mod::kAudio;
+using vca_level_mod::VcaRig;
+
+// Regression test for FRO2703: Level 0 with an envelope on the Level knob was silent (Level times CV).
+TEST(VCALevelMod, LevelZeroWithTheKnobModulatedFollowsTheEnvelope) {
+    for (const float env : {0.25f, 0.5f, 1.0f}) {
+        VcaRig rig(0.0f, /*poly*/ false);
+        rig.cableControlTo(VCAModule::kLevelCVChannel);
+        EXPECT_NEAR(rig.render(env), kAudio * env, 1e-4f) << "envelope " << env;
+    }
+}
+
+TEST(VCALevelMod, LevelOnePercentSoundsOnePercentLouderThanZeroNotLikeSwitchingOn) {
+    VcaRig zero(0.0f, false), one(0.01f, false);
+    zero.cableControlTo(VCAModule::kLevelCVChannel);
+    one.cableControlTo(VCAModule::kLevelCVChannel);
+    const float atZero = zero.render(0.5f), atOne = one.render(0.5f);
+    EXPECT_GT(atZero, 0.2f);
+    EXPECT_NEAR(atOne - atZero, kAudio * 0.01f, 1e-4f);
+}
+
+TEST(VCALevelMod, KnobModulationClampsAtTheTopOfTheKnob) {
+    VcaRig rig(0.8f, false);
+    rig.cableControlTo(VCAModule::kLevelCVChannel);
+    EXPECT_NEAR(rig.render(0.5f), kAudio * 1.0f, 1e-4f) << "0.8 + 0.5 clamps to the knob's 100%";
+}
+
+TEST(VCALevelMod, AnEnvelopeInTheCvJackAtZeroIsSilenceWhateverLevelSays) {
+    VcaRig rig(0.5f, false);
+    rig.cableControlTo(1);
+    EXPECT_EQ(rig.render(0.0f), 0.0f) << "between notes the gate is closed";
+    EXPECT_NEAR(rig.render(1.0f), kAudio * 0.5f, 1e-4f) << "the CV jack still multiplies Level";
+}
+
+TEST(VCALevelMod, TheGateStillClosesWhenTheKnobIsModulatedToo) {
+    VcaRig rig(0.0f, false);
+    rig.cableControlTo(1);
+    rig.cableControlTo(VCAModule::kLevelCVChannel);
+    EXPECT_EQ(rig.render(0.0f), 0.0f);
+    EXPECT_NEAR(rig.render(0.5f), kAudio * 0.5f * 0.5f, 1e-4f) << "(Level 0 + 0.5) * gate 0.5";
+}
+
+TEST(VCALevelMod, WithNothingInTheCvJackTheVcaPassesItsLevel) {
+    VcaRig rig(0.5f, false);
+    EXPECT_NEAR(rig.render(0.0f), kAudio * 0.5f, 1e-4f);
+}
+
+TEST(VCALevelMod, PolyLevelZeroWithTheKnobModulatedFollowsTheEnvelope) {
+    VcaRig rig(0.0f, /*poly*/ true);
+    rig.cableControlTo(VCAModule::kLevelCVChannel);
+    EXPECT_NEAR(rig.render(0.5f), kAudio * 0.5f * synth::kPolyVoiceGain, 1e-4f);
+}
+
+TEST(VCALevelMod, PolyEnvelopeInTheCvJackAtZeroIsSilence) {
+    VcaRig rig(0.5f, true);
+    rig.cableControlTo(VCAModule::kPolyCVBase);
+    EXPECT_EQ(rig.render(0.0f), 0.0f);
+    EXPECT_NEAR(rig.render(1.0f), kAudio * 0.5f * synth::kPolyVoiceGain, 1e-4f);
+}
+
+// The mod dot and the Mod Matrix find the channel for a parameter through modulationChannelForParam.
+TEST(VCALevelMod, TheLevelKnobsModulationLandsOnItsOwnChannelNotTheGate) {
+    VCAModule vca;
+    EXPECT_EQ(vca.modulationChannelForParam("gain"), VCAModule::kLevelCVChannel);
+    for (const auto& target : vca.getModulationTargets()) {
+        if (target.channelIndex == 1)
+            EXPECT_EQ(vca.parameterForModTarget(target), nullptr) << "the CV jack rings no knob: it multiplies";
+        if (target.channelIndex == VCAModule::kLevelCVChannel)
+            EXPECT_TRUE(target.knobOnly);
+    }
+    for (const bool poly : {false, true}) {
+        for (auto* p : vca.getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p);
+                ranged != nullptr && ranged->paramID == "poly")
+                ranged->setValueNotifyingHost(poly ? 1.0f : 0.0f);
+        ASSERT_EQ(vca.isPolyMode(), poly);
+        EXPECT_EQ(vca.mapInputChannel(VCAModule::kLevelCVChannel).role, PortRole::ModCV);
+        EXPECT_TRUE(vca.mapInputChannel(VCAModule::kLevelCVChannel).isPolyGroupHead);
+        EXPECT_EQ(vca.getInputPortLabel(vca.mapInputChannel(VCAModule::kLevelCVChannel).visibleJackIndex), "Level")
+            << "the cable list names the knob it modulates";
+    }
+}
+
+TEST(VCALevelMod, PublicationFollowsTheCvCable) {
+    VcaRig rig(0.5f, false);
+    synth::publishSidechainConnections(rig.graph);
+    EXPECT_FALSE(rig.vca->isGateCvConnected());
+    rig.cableControlTo(VCAModule::kLevelCVChannel);
+    synth::publishSidechainConnections(rig.graph);
+    EXPECT_FALSE(rig.vca->isGateCvConnected()) << "the Level knob's channel is not the gate";
+    rig.cableControlTo(1);
+    synth::publishSidechainConnections(rig.graph);
+    EXPECT_TRUE(rig.vca->isGateCvConnected());
 }

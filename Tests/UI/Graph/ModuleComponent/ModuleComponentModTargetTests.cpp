@@ -91,7 +91,8 @@ TEST_F(ModuleComponentTest, CompressorKnobsAreDropTargetsNow) {
     EXPECT_EQ(hit->index, 2);
 }
 
-TEST_F(ModuleComponentTest, VCAGainKnobIsTheCVJacksTarget) {
+// The VCA's Level knob takes its own knob-only modulation channel; the CV jack is the gate and binds no knob.
+TEST_F(ModuleComponentTest, VCALevelKnobIsItsOwnKnobOnlyTarget) {
     AudioEngine engine;
     GraphEditor editor(engine);
     VCAModule vca;
@@ -100,7 +101,12 @@ TEST_F(ModuleComponentTest, VCAGainKnobIsTheCVJacksTarget) {
     auto* gain = findKnob(card, "Level");
     ASSERT_NE(gain, nullptr);
     const auto hit = card.getModTargetPortForPoint(gain->getBounds().getCentre());
-    ASSERT_TRUE(hit.has_value()) << "the VCA's CV jack (labelled \"CV\") drives Level";
-    EXPECT_EQ(hit->index, 1);
-    EXPECT_GE(card.sliderIndexForModTarget(vca.getModulationTargets()[0]), 0);
+    ASSERT_TRUE(hit.has_value()) << "a cable dropped on Level lands on Level's modulation";
+    EXPECT_EQ(hit->index, VCAModule::kLevelCVChannel);
+    for (const auto& target : vca.getModulationTargets()) {
+        if (target.channelIndex == VCAModule::kLevelCVChannel)
+            EXPECT_GE(card.sliderIndexForModTarget(target), 0);
+        if (target.channelIndex == 1)
+            EXPECT_LT(card.sliderIndexForModTarget(target), 0) << "the gate rings no knob";
+    }
 }
