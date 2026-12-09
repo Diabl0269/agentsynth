@@ -27,6 +27,9 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
   - wait: {}
   - expect: {id: "Save patch as preset", hasFocus: true}
   - mark: {check: 4, name: save-button-focus-ring}

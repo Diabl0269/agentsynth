@@ -21,8 +21,9 @@ steps:
   - screenshot: {id: randomizeRangePicker, name: 1-range-before}
   - mouseDown: {id: randomizeRangePicker, x: 90, y: 17}
   - mouseMoveHeld: {id: randomizeRangePicker, x: 75, y: 17}
-  - mouseMoveHeld: {id: randomizeRangePicker, x: 60, y: 17}
-  - mouseUp: {id: randomizeRangePicker, x: 60, y: 17}
+  - mouseMoveHeld: {id: randomizeRangePicker, x: 45, y: 17}
+  - mouseMoveHeld: {id: randomizeRangePicker, x: 32, y: 17}
+  - mouseUp: {id: randomizeRangePicker, x: 32, y: 17}
   - wait: {}
   - expect: {id: randomizeRangePicker, title: "Note range, C1 to C3", within_ms: 1500}
   - screenshot: {id: randomizeRangePicker, name: 2-range-dragged}

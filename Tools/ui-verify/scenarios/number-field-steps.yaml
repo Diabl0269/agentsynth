@@ -22,18 +22,18 @@ steps:
   - screenshot: {id: "card:Sequencer", name: 01-card}
   - screenshot: {id: "card:Sequencer > Steps", name: 02-field, scale: 4}
   # Click the arrows.
-  - click: {id: "card:Sequencer > Steps", x: 70, y: 12}
+  - click: {id: "card:Sequencer > Steps", x: 84, y: 12}
   - wait: {}
   - expect: {id: "card:Sequencer > Steps state", value: 9}
   - click: {id: "card:Sequencer > Steps", x: 12, y: 12}
   - wait: {}
   - expect: {id: "card:Sequencer > Steps state", value: 8}
   # Hold the up arrow: it repeats after the pause and stops on release.
-  - mouseDown: {id: "card:Sequencer > Steps", x: 70, y: 12}
+  - mouseDown: {id: "card:Sequencer > Steps", x: 84, y: 12}
   - expect: {id: "card:Sequencer > Steps state", repeating: true, within_ms: 1000}
   - mark: {check: 1, name: hold-steps-shade-glides}  # the shade edge glides column by column while Steps counts up
   - expect: {id: "card:Sequencer > Steps state", value: 12, within_ms: 3000}
-  - mouseUp: {id: "card:Sequencer > Steps", x: 70, y: 12}
+  - mouseUp: {id: "card:Sequencer > Steps", x: 84, y: 12}
   - getState: {id: "card:Sequencer > Steps state"}
   - expect: {id: "card:Sequencer > Steps state", repeating: false}
   - screenshot: {id: "card:Sequencer > Steps", name: 03-after-hold, scale: 4}
@@ -41,11 +41,11 @@ steps:
   - click: {id: "card:Sequencer > Steps", mods: cmd}
   - wait: {}
   - expect: {id: "card:Sequencer > Steps state", value: 8}
-  - drag: {from: "card:Sequencer > Steps", fromX: 41, fromY: 12, to: "card:Sequencer > Steps", toX: 41, toY: -12}
+  - drag: {from: "card:Sequencer > Steps", fromX: 41, fromY: 12, to: "card:Sequencer > Steps", toX: 41, toY: -10}
   - wait: {}
   - expect: {id: "card:Sequencer > Steps state", value: 18}
   - screenshot: {id: "card:Sequencer > Steps", name: 04-after-drag, scale: 4}
-  - drag: {from: "card:Sequencer > Steps", fromX: 41, fromY: 12, to: "card:Sequencer > Steps", toX: 41, toY: 52, mods: shift}
+  - drag: {from: "card:Sequencer > Steps", fromX: 41, fromY: 12, to: "card:Sequencer > Steps", toX: 41, toY: 72, mods: shift}
   - wait: {}
   - expect: {id: "card:Sequencer > Steps state", value: 16}
   # Type a value: Return commits, Escape cancels.

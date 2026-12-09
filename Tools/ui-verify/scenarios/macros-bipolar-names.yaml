@@ -24,7 +24,6 @@ steps:
   - wait: {settleMs: 400}
   - key: {keys: down}
   - key: {keys: down}
-  - key: {keys: down}
   - key: {keys: return}
   - expect: {id: "card:Macros XY > XY pad", title: "XY pad Cutoff 0.60, Pan bipolar -0.30", within_ms: 3000}
   - expect: {id: cardXYPadState, readout: "Cutoff 0.60, Pan -0.30", bipolarMarkY: 1.0, bipolarMarkX: 0.0}

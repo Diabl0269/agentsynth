@@ -25,6 +25,7 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
+  - key: {keys: down}
   - key: {keys: return}
   - mark: {check: 1, name: new-lfo-name-whole}
   - wait: {settleMs: 600}

@@ -29,13 +29,22 @@ steps:
   - wait: {}
   # The search runs in the background: wait for its row, or the drag starts on an empty list.
   - expect: {id: soundBrowser, contains: {firstStopText: loop}, within_ms: 10000}
+  - key: {keys: down}   # search to the Filters button, then into the list: the first row is selected
   - key: {keys: down}
   - wait: {}
   - wait: {settleMs: 2500}
   # A paint of the list first: without one a drag now and then starts before its row is laid out.
   - screenshot: {id: soundBrowser, name: browser-before-drag}
   - screenshot: {name: window-before-drag}
-  - drag: {from: soundBrowser, fromX: 80, fromY: 72, to: "card:Drum Kit > drumPads", toX: 95, toY: 22}
+  # The recorded `drag` command no longer starts a sound drop from this row, so the drag is written out: press the row
+  # (window point 80, 152), pull to pad 2 (491, 390) and let go.
+  - mouseDown: {id: soundBrowser, x: 80, y: 72}
+  - mouseMoveHeld: {id: window, x: 120, y: 170}
+  - mouseMoveHeld: {id: window, x: 220, y: 240}
+  - mouseMoveHeld: {id: window, x: 340, y: 320}
+  - mouseMoveHeld: {id: window, x: 440, y: 380}
+  - mouseMoveHeld: {id: window, x: 491, y: 390}
+  - mouseUp: {id: window, x: 491, y: 390}
   - wait: {}
   - getState: {id: "card:Drum Kit > drumPads"}
   - getState: {id: "card:Drum Kit > drumPadControls"}
