@@ -32,4 +32,13 @@ inline juce::Rectangle<int> jackLabelBounds(juce::Point<int> centre, bool isInpu
     return {x, centre.y - kJackLabelHeight / 2, kJackLabelWidth, kJackLabelHeight};
 }
 
+/** The label beside Audio Output input jack `jack`; `rightFollowsLeft` is the engine's normalling. */
+inline juce::String audioOutputJackLabel(int jack, bool rightFollowsLeft) {
+    if (jack == 0)
+        return "L / Mono";
+    if (jack == 1)
+        return rightFollowsLeft ? "Right (follows L)" : "Right";
+    return "In " + juce::String(jack);
+}
+
 } // namespace synth::ui

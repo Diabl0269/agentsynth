@@ -28,7 +28,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Reverb > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Reverb > Level"}
   - wait: {}
   - expect: {id: "card:Reverb", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Reverb", name: "Reverb-Level"}
@@ -57,7 +57,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Chorus > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Chorus > Level"}
   - wait: {}
   - expect: {id: "card:Chorus", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Chorus", name: "Chorus-Level"}
@@ -86,7 +86,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Phaser > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Phaser > Level"}
   - wait: {}
   - expect: {id: "card:Phaser", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Phaser", name: "Phaser-Level"}
@@ -115,7 +115,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Flanger > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Flanger > Level"}
   - wait: {}
   - expect: {id: "card:Flanger", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Flanger", name: "Flanger-Level"}
@@ -144,7 +144,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Distortion > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Distortion > Level"}
   - wait: {}
   - expect: {id: "card:Distortion", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Distortion", name: "Distortion-Level"}
@@ -173,7 +173,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Bitcrusher > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Bitcrusher > Level"}
   - wait: {}
   - expect: {id: "card:Bitcrusher", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Bitcrusher", name: "Bitcrusher-Level"}
@@ -202,7 +202,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Pitch Shifter > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Pitch Shifter > Level"}
   - wait: {}
   - expect: {id: "card:Pitch Shifter", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Pitch Shifter", name: "Pitch-Shifter-Level"}
@@ -231,7 +231,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Ring Modulator > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Ring Modulator > Level"}
   - wait: {}
   - expect: {id: "card:Ring Modulator", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Ring Modulator", name: "Ring-Modulator-Level"}
@@ -260,7 +260,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Gate > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Gate > Level"}
   - wait: {}
   - expect: {id: "card:Gate", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Gate", name: "Gate-Level"}
@@ -289,7 +289,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Filter > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Filter > Level"}
   - wait: {}
   - expect: {id: "card:Filter", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Filter", name: "Filter-Level"}
@@ -318,9 +318,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - click: {id: "card:Gate > cardMoreRow"}
-  - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Gate > Pan"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Gate > Pan"}
   - wait: {}
   - expect: {id: "card:Gate", contains: {cabledTargets: Pan}, within_ms: 3000}
   - screenshot: {id: "card:Gate", name: "Gate-Pan"}
@@ -349,9 +347,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - click: {id: "card:Gate > cardMoreRow"}
-  - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Gate > Mix"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Gate > Mix"}
   - wait: {}
   - expect: {id: "card:Gate", contains: {cabledTargets: Mix}, within_ms: 3000}
   - screenshot: {id: "card:Gate", name: "Gate-Mix"}

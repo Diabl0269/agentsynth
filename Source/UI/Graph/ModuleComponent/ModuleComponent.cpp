@@ -114,14 +114,17 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
                     cabledTargets.addIfNotAlreadyThere(target.name);
     into.setProperty("cabledTargets", cabledTargets.joinIntoString(", "));
     // The cards whose audio reaches this one's inputs, so a scenario can tell what a drop wired and what it left alone.
-    juce::StringArray audioFrom;
+    juce::StringArray audioFrom, midiFrom;
     auto& graph = owner.getAudioEngine().getGraph();
     for (const auto& connection : graph.getConnections())
-        if (connection.destination.nodeID == nodeId && !connection.destination.isMIDI())
+        if (connection.destination.nodeID == nodeId)
             if (auto* source = graph.getNodeForId(connection.source.nodeID))
-                audioFrom.addIfNotAlreadyThere(owner.getModuleTitle(source->nodeID, source->getProcessor()));
+                (connection.destination.isMIDI() ? midiFrom : audioFrom)
+                    .addIfNotAlreadyThere(owner.getModuleTitle(source->nodeID, source->getProcessor()));
     audioFrom.sort(true);
+    midiFrom.sort(true);
     into.setProperty("audioFrom", audioFrom.joinIntoString(", "));
+    into.setProperty("midiFrom", midiFrom.joinIntoString(", "));
     // The input jacks with a cable, by the label the card shows (a Pitch jack has no modulation target to list above).
     juce::StringArray cabledInputs;
     if (auto* base = dynamic_cast<ModuleBase*>(module))

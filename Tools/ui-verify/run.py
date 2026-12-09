@@ -796,6 +796,12 @@ class Runner:
         self._record(0, "audioPump", {"run": True}, reply, True)
         return passed, message
 
+    def _write_settings(self, directory):
+        """Writes the scenario's `settings:` into an app's settings folder, before that app starts."""
+        if self.scenario.settings:
+            with open(os.path.join(directory, SETTINGS_FILE), "w", encoding="utf-8") as handle:
+                handle.write(settings_xml(_substitute(self.scenario.settings, self.variables)))
+
     def _reopen_check(self):
         """The saved project, opened in a fresh app, must still hold the scenario's last checks. Returns (passed, message)."""
         bundle = os.path.join(self.out_dir, self.scenario.save_project + ".agsproj")
@@ -809,7 +815,7 @@ class Runner:
         self.slowed = False  # nothing is left to set back
         try:
             message = runner_reopen.reopen_message(self.app_factory, self.app_path, bundle, expects, before, self.remembered,
-                                                   run_expect, list_ids, self._launch_arguments())
+                                                   run_expect, list_ids, self._launch_arguments(), self._write_settings)
         except (TestModeError, OSError) as error:
             message = "the saved project could not be reopened: %s" % error
         self._record(0, "reopenCheck", {"bundle": bundle, "expects": len(expects)}, {"before": before}, not message, message or None)
@@ -885,9 +891,7 @@ class Runner:
         os.makedirs(self.out_dir, exist_ok=True)
         self.settings_dir = tempfile.mkdtemp(prefix="agentsynth-scenario-")
         self.variables["SCRATCH"] = self.settings_dir
-        if self.scenario.settings:
-            with open(os.path.join(self.settings_dir, SETTINGS_FILE), "w", encoding="utf-8") as handle:
-                handle.write(settings_xml(_substitute(self.scenario.settings, self.variables)))
+        self._write_settings(self.settings_dir)
         if self.scenario.record:
             frames_dir = os.path.join(self.settings_dir, "video-frames")
             os.makedirs(frames_dir)

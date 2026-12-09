@@ -13,7 +13,7 @@ steps:
   - key: {keys: space}
   - expect: {id: statusBar, voices: 1, within_ms: 8000}
   - mark: {check: 1, name: connected-one-voice}
-  - click: {id: "card:Pluck", x: 555, y: 56}                     # the Audio output jack: its connections panel
+  - click: {id: "card:Pluck > jack:out:Audio"}                     # the Audio output jack: its connections panel
   - wait: {}
   - expect: {id: "Disconnect all connections", within_ms: 3000}
   - click: {id: "Disconnect all connections"}

@@ -21,11 +21,11 @@ steps:
   - key: {keys: down, instant: "the highlighted search result moves"}
   - key: {keys: return}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Drum Kit > Level: Pluck 1"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Kit > Level: Pluck 1"}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Drum Kit > Tune: Pluck 1"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Kit > Tune: Pluck 1"}
   - wait: {}
-  - glide: {name: jack-panel-opens, frames: 12, do: {click: {id: "card:LFO", x: 268, y: 56}}}
+  - glide: {name: jack-panel-opens, frames: 12, do: {click: {id: "card:LFO > jack:out:CV"}}}
   - wait: {settleMs: 200}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - wait: {settleMs: 300}
