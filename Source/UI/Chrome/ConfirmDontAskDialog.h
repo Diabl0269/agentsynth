@@ -35,7 +35,8 @@ ConfirmChoiceWindow buildConfirmChoiceWindow(const ConfirmDontAskSpec& spec);
 void showConfirmDontAsk(const ConfirmDontAskSpec& spec, std::function<void(bool confirmed, bool dontAskAgain)> done);
 
 /** The same window with the second button (`spec.alternateLabel`, when set) reported apart from the confirm.
- *  `done(choice, boxTicked)` runs once after it closes. Return picks the confirm, Escape cancels. */
+ *  `done(choice, boxTicked)` runs once after it closes. Left/Right move between the buttons, Return presses the ringed
+ *  one (the confirm on open), Escape cancels. */
 void showConfirmChoice(const ConfirmDontAskSpec& spec, std::function<void(ConfirmChoice choice, bool boxTicked)> done);
 
 } // namespace synth::ui

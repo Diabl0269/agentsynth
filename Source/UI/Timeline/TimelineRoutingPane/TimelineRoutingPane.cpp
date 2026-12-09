@@ -88,6 +88,8 @@ TimelineRoutingPane::TimelineRoutingPane()
 TimelineRoutingPane::~TimelineRoutingPane() = default;
 
 bool TimelineRoutingPane::keyPressed(const juce::KeyPress& key) {
+    if (optionStepPane(*this, key))
+        return true;
     const bool plain = !key.getModifiers().isAnyModifierKeyDown();
     if (plain && key.isKeyCode(juce::KeyPress::downKey))
         return stepFocusWithin(*this, +1, nullptr);

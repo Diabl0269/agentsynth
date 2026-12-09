@@ -12,7 +12,7 @@ namespace synth::ui {
 // One instance watches Desktop focus: whenever a juce::TextEditor takes focus the instance listens on it,
 // ahead of the field's own key handling, so no field needs a subclass and fields added later are covered
 // without a call. A key listener also runs before the app's shortcut map further up the parent chain, so a
-// shortcut on Cmd+Backspace (delete the selected track or module) never fires while typing.
+// shortcut on Cmd+Backspace never fires while typing.
 class TextFieldKeys
     : public juce::KeyListener
     , private juce::FocusChangeListener {

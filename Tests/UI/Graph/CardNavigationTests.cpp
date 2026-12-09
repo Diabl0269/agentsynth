@@ -212,3 +212,27 @@ TEST(CanvasCardKeyboard, AltArrowLeavesACollapsedMacrosHiddenMembersAlone) {
     EXPECT_FALSE(c.undo.canUndo());
     EXPECT_EQ(c.savedX("Oscillator"), 40);
 }
+
+TEST(CardNavigation, OptionArrowsMoveASelectedCardButStepBetweenControlsInsideIt) {
+    Canvas canvas;
+    const auto filter = canvas.add(std::make_unique<FilterModule>(), 400, 200);
+    auto* card = canvas.cardFor(filter);
+    ASSERT_NE(card, nullptr);
+    const juce::KeyPress optionDown(juce::KeyPress::downKey, juce::ModifierKeys::altModifier, 0);
+
+    // Inside the card: the keys are on a control, so Option steps to the next one and the card stays where it is.
+    card->setRecordFocusForTest(true);
+    ASSERT_TRUE(card->enterFromKeyboard());
+    const auto stops = card->getKeyboardControls();
+    ASSERT_GT(stops.size(), 1u);
+    const int y = card->getY();
+    EXPECT_TRUE(card->keyPressed(optionDown));
+    EXPECT_EQ(card->getRecordedFocusForTest(), stops[1]);
+    EXPECT_EQ(card->getY(), y);
+
+    // The card itself selected, the keys on the canvas: the same key moves the card.
+    card->setRecordFocusForTest(false);
+    canvas.editor.setSelectedNodes({filter});
+    EXPECT_TRUE(canvas.editor.keyPressed(optionDown));
+    EXPECT_GT(canvas.cardFor(filter)->getY(), y);
+}

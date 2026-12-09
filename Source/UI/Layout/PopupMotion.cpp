@@ -1,4 +1,5 @@
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Chrome/AlertKeys.h"
 
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/DialogMenuKeys.h"
@@ -38,6 +39,8 @@ public:
 
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
         if (dialog_menu_keys::handle(key, *window_))
+            return true;
+        if (auto* content = window_->getContentComponent(); content != nullptr && optionStepWithin(*content, key))
             return true;
         static const juce::KeyPress closeKey('w', juce::ModifierKeys::commandModifier, 0);
         if (key != juce::KeyPress(juce::KeyPress::escapeKey) && key != closeKey)
@@ -720,6 +723,8 @@ void PopupMotion::attach(juce::Component& window, popup_motion::Style style) {
     if (window.getProperties().contains(kAttachedProperty))
         return;
     window.getProperties().set(kAttachedProperty, true);
+    if (auto* alert = dynamic_cast<juce::AlertWindow*>(&window))
+        installAlertKeys(*alert);       // every alert passes here once, with its buttons in
     new Impl(window, std::move(style)); // owns itself: deleted by componentBeingDeleted
 }
 

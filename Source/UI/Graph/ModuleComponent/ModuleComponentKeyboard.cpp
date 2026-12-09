@@ -11,6 +11,7 @@
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/FocusStepWithin.h"
 #include <algorithm>
 #include <tuple>
 
@@ -141,9 +142,12 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
     if (openModMenuFromKey(key, *focused))
         return true;
 
+    // Option+arrows step to the neighbouring control, from a knob or grid that keeps the plain arrows too. A card with
+    // the keys itself never gets here, so the canvas still moves it.
+    const int step = synth::ui::optionStepDirection(key, focused);
     const bool tab = key.getKeyCode() == juce::KeyPress::tabKey;
     const auto mods = key.getModifiers();
-    if (!tab || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
+    if (step == 0 && (!tab || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()))
         return false;
 
     const auto stops = getKeyboardControls();
@@ -154,6 +158,11 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         if (stops[(size_t)i] == focused || stops[(size_t)i]->isParentOf(focused))
             index = i;
     const int count = (int)stops.size();
+    if (step != 0) {
+        if (index >= 0)
+            focusForKeyboard(stops[(size_t)juce::jlimit(0, count - 1, index + step)]);
+        return true;
+    }
     const bool backward = mods.isShiftDown();
     // Stepping off either end leaves the card exactly as Escape does; a stop the card cannot place
     // (index < 0) enters at the first one.

@@ -781,7 +781,7 @@ bypass button on every insert and send row and beside the EQ curve (each a Tab s
 - **Left and Right** walk `focusedColumnIndex_` across the columns in the order they are laid out (left
   zone, scrolling, right zone), clamped, never wrapping; a hidden channel has no column, so it is skipped.
 - **Shift+Up and Shift+Down** (`mixerNudgeFaderUp` / `mixerNudgeFaderDown`, rebindable; Alt added: 0.1 dB) nudge the focused fader 1.0 dB as one undo step via
-  `MixerFader::nudge()` (a change gesture around one `setValueNotifyingHost`, like a drag); the fader's tooltip names the keys. Plain Up on a column does nothing.
+  `MixerFader::nudge()` (a change gesture around one `setValueNotifyingHost`, like a drag); the fader's tooltip names the keys. Plain Up on a column goes to the [top bar](top-bar-keys.md).
 - **Enter** selects the focused column's macro or node on canvas.
 - **A click in a column** focuses it, and **Cmd+D** copies the focused strip's track: [strip focus](strip-focus.md).
 - **M, S and R** resolve the SAME rebindable `timelineMuteFocusedTrack`,

@@ -356,7 +356,8 @@ one is highlighted; on macOS only), and Option+Backspace (Ctrl+Backspace on Wind
 which `juce::TextEditor` already does. Read-only fields ignore both. `synth::ui::TextFieldKeys` (`Source/UI/Layout/`) provides the
 first: `MainComponent` starts one app-wide instance that listens on any `juce::TextEditor` as it takes focus, so no field needs a
 subclass and a field added later is covered without a call. The listener runs before the app's shortcut map, so a shortcut on
-Cmd+Backspace never fires while typing.
+Cmd+Backspace never fires while typing. A text field also keeps plain Backspace and Delete, so a track's delete key
+never fires while its name is being edited.
 
 ## Graph
 
@@ -498,7 +499,7 @@ plumbing the mouse wheel and vertical zoom already use, via `ensureTrackVisible(
 | Ctrl+E | Show Focused Track Module (`timelineShowFocusedTrackModule`) — selects and centres the track's module on the canvas (its instrument when it has one, else its bound node); it never opens a plugin's window, that is the next row's chord ([tracks](../timeline/tracks.md#show-a-tracks-module)). A literal Ctrl on every platform. The Mixer's Show or Hide EQ also carries Ctrl+E on macOS; conflicts are per category and only a focused track row claims the key. The shortcut-hint overlay covers fixed toolbar buttons only, so it has no entry for the per-row button; its tooltip and this table name the key |
 | Ctrl+Cmd+E (macOS) / Ctrl+Alt+E (Windows, Linux) | Toggle Focused Track Plugin Window (`timelineToggleFocusedTrackPluginWindow`) — opens the focused track's hosted-plugin editor window, and the next press closes it; a track without a hosted plugin ignores it ([tracks](../timeline/tracks.md#show-a-tracks-module)). A real Control plus Cmd on the Mac; off the Mac Cmd is Ctrl, so that chord would collapse into Ctrl+E and the key takes Ctrl+Alt+E. Mixer's Ctrl+Alt+E (Show or Hide EQ) is another category |
 | A | Show/Hide Track Automation (`timelineToggleTrackAutomation`) — folds the focused row's automation lanes open or closed, like its fold arrow ([automation](../timeline/automation.md#lane-rows)); bare A is free in every category (every other `a` binding carries a modifier). On a row that is one of several selected tracks it acts on all of them: if the focused row's lanes are open every selected track closes, otherwise every one opens, as one animation ([tracks](../timeline/tracks.md#selecting-several-tracks)). **Cmd+A** on a focused row is Select All Tracks (`timelineSelectAllTracks`): every track, focus stays; the clip lane, canvas and piano roll keep Select All |
-| Cmd+Backspace | Delete Focused Track (`timelineDeleteFocusedTrack`) — deletes the focused row's track as one undo step, after a "Delete track?" question with a Don't ask again box ([tracks](../timeline/tracks.md#row-context-menu)); the question comes back from `Settings → Preferences → "Ask before deleting a track or its macro"`. Bare Backspace/Delete on clips and lanes stay fixed keys and are unaffected |
+| Backspace (or Delete) | Delete Focused Track (`timelineDeleteFocusedTrack`; Delete counts too while the binding is the default Backspace) — deletes the focused row's track as one undo step, after a "Delete track?" question with a Don't ask again box ([tracks](../timeline/tracks.md#row-context-menu)); the question comes back from `Settings → Preferences → "Ask before deleting a track or its macro"`. A saved Cmd+Backspace (the old default) moves to Backspace once. Backspace/Delete on clips and lanes stay fixed keys and are unaffected |
 
 #### Settings and dialog arrow keys
 
@@ -530,7 +531,7 @@ header's Right, `TimelineTrackHeaderComponent::keyPressed`). See
 | Shortcut | Action |
 |----------|--------|
 | → (on a track header or the Timeline region root) | Next Clip (`timelineClipNext`) — enters that track's clips: the first clip starting at or after the playhead, else the track's first. Does nothing on a track with no clips |
-| ← / → (in clip mode) | Previous Clip / Next Clip (`timelineClipPrevious` / `timelineClipNext`) — the neighbour on the same track; the first/last clip stays put |
+| ← / → (in clip mode) | Previous Clip / Next Clip (`timelineClipPrevious` / `timelineClipNext`) — the neighbour on the same track; Left on the first clip goes back to the track header (as Esc does), the last clip stays put |
 | ↑ / ↓ | Clip on Track Above / Below (`timelineClipAbove` / `timelineClipBelow`) — the clip nearest in start time on the closest track above/below that has clips (empty tracks are skipped; an exact tie goes to the earlier clip) |
 | Return | Open Clip in Editor (`timelineClipOpen`) — the same hook a double-click on the clip fires (the piano roll for a MIDI clip) |
 | Alt+← / Alt+→ | Move Clip Earlier / Later by One Grid Step (`timelineClipMoveEarlier` / `timelineClipMoveLater`) — one grid division (the chosen Snap division even with the snap switch off; one beat with Snap Off), one undo step, clamped at beat 0 |
@@ -564,7 +565,7 @@ thickness the same way a track-header row does. Clicks focus a column too: [stri
 | Shortcut | Action |
 |----------|--------|
 | Left / Right | Move focus to the previous/next column (strips, then Direct, then Master), clamped at either end — never wraps. From nothing focused, either direction seeds column 0. Auto-scrolls the focused column into view |
-| Shift+Up / Shift+Down | Nudge the focused fader by 1.0 dB, or 0.1 dB with Alt added, the gain parameter's own interval (`mixerNudgeFaderUp` / `mixerNudgeFaderDown`, rebindable; the fader's tooltip names them; undo: one step, the same `parameterGestureChanged` bracket a mouse drag uses). No-op on Direct (no fader) or with nothing focused. Plain Up on a column does nothing |
+| Shift+Up / Shift+Down | Nudge the focused fader by 1.0 dB, or 0.1 dB with Alt added, the gain parameter's own interval (`mixerNudgeFaderUp` / `mixerNudgeFaderDown`, rebindable; the fader's tooltip names them; undo: one step, the same `parameterGestureChanged` bracket a mouse drag uses). No-op on Direct (no fader) or with nothing focused. Plain Up on a column goes back to the top bar |
 | Enter | Select the focused column's macro (or bare node, if unboxed) on the canvas — mirrors clicking the column |
 | Down | Move into the focused column's insert, send and EQ rows (`mixerEnterRows`) — see [Mixer row navigation](#mixer-row-navigation). With no column focused, or nothing to enter, the key is left unhandled. Tab stays the app-wide region cycle |
 | E | Open the focused strip's EQ window (`mixerOpenEq`) — only while the EQ section is shown and the strip has a Parametric EQ insert |
@@ -602,7 +603,7 @@ announces it ("Send to Reverb Bus, -6.0 dB", "Insert 2, Compressor").
 | Return | On an insert, select its module on the canvas; on the EQ row, select the EQ, exactly what the curve's click does |
 | Delete / Backspace | Remove the focused send or insert through the same path its menu uses; one undo step. A branching insert chain is read-only and keeps its rows. Focus moves to a surviving row, or back to the column when none is left |
 | B | Bypass the focused row (`mixerToggleRowBypass`): an insert's module, or the send's own bypass. One undo step; B again toggles it back. On the EQ row it bypasses the EQ. Claimed only in row mode |
-| Alt+Up / Alt+Down | Move the focused insert or send up or down one place (`mixerMoveRowUp` / `mixerMoveRowDown`, rebindable); one undo step, focus follows the row, and the moved inserts' cards trade places on the canvas ([row motion](../mixer/row-motion.md#the-canvas-follows-a-reorder)). Swallowed where the drag would refuse (split and dry rows, across paths, front of a bus chain) and on the EQ row. On a track strip, Option+Left / Option+Right moves the selected strips one place, Cmd+Space toggles the strip's track and Cmd+Backspace deletes the selected tracks ([strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) |
+| Alt+Up / Alt+Down | Move the focused insert or send up or down one place (`mixerMoveRowUp` / `mixerMoveRowDown`, rebindable); one undo step, focus follows the row, and the moved inserts' cards trade places on the canvas ([row motion](../mixer/row-motion.md#the-canvas-follows-a-reorder)). Swallowed where the drag would refuse (split and dry rows, across paths, front of a bus chain) and on the EQ row. On a track strip, Option+Left / Option+Right moves the selected strips one place, Cmd+Space toggles the strip's track and Backspace or Delete deletes the selected tracks ([strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) |
 | Esc | Back to column mode |
 
 Down is claimed only when a focused column has rows shown. Row mode ends when the panel loses focus.

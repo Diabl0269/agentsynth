@@ -139,9 +139,35 @@ TEST(TimelineClipKeyboardTest, LeftAndRightStepAlongTheSameTrackAndStopAtTheEnds
     EXPECT_TRUE(f.press(leftKey()));
     EXPECT_EQ(f.lane().getKeyboardClip(), f.bass8);
     EXPECT_TRUE(f.press(leftKey()));
-    EXPECT_TRUE(f.press(leftKey()));
     EXPECT_EQ(f.lane().getKeyboardClip(), f.bass0);
     EXPECT_EQ(f.panel.getClipSelection().size(), 1) << "stepping replaces the selection";
+}
+
+TEST(TimelineClipKeyboardTest, LeftOnTheFirstClipGoesBackToTheTrackRow) {
+    ClipKeyboardFixture f;
+    f.enter(0);
+    TrackId returnedTo;
+    const auto previous = f.lane().onReturnToTrackHeaderRequested;
+    f.lane().onReturnToTrackHeaderRequested = [&](TrackId track) {
+        returnedTo = track;
+        if (previous)
+            previous(track);
+    };
+    EXPECT_TRUE(f.press(leftKey()));
+    EXPECT_EQ(returnedTo, f.bass);
+    EXPECT_FALSE(f.lane().getKeyboardClip().isValid()) << "clip mode ended";
+}
+
+TEST(TimelineClipKeyboardTest, OptionLeftOnTheFirstClipStillMovesTheClip) {
+    ClipKeyboardFixture f;
+    f.doc.moveClip(f.bass0, 2.0);
+    f.enter(0);
+    int returns = 0;
+    f.lane().onReturnToTrackHeaderRequested = [&](TrackId) { ++returns; };
+    EXPECT_TRUE(f.press(juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::altModifier, 0)));
+    EXPECT_LT(f.doc.getClip(f.bass0)->startBeat, 2.0);
+    EXPECT_EQ(returns, 0);
+    EXPECT_EQ(f.lane().getKeyboardClip(), f.bass0);
 }
 
 TEST(TimelineClipKeyboardTest, UpAndDownPickTheNearestClipInTimeAndSkipEmptyTracks) {

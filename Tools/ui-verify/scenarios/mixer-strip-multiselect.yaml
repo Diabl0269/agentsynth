@@ -1,11 +1,11 @@
 # Mixer strips select, delete and move like timeline rows: a header press selects its track, Cmd toggles, Shift extends;
-# Cmd+Backspace deletes the set in one undo step; Option+Left/Right moves it one place.
+# Backspace deletes the set in one undo step; Option+Left/Right moves it one place.
 #
 # What a user does:
 #   1. Opens a project with three audio tracks (fixture cross-track-lanes.agsproj) and shows the Mixer tab.
 #   2. Presses Audio 1's header, then Cmd-presses Audio 2's: both strips are washed as selected.
 #   3. Presses Option+Right: the two strips glide one place right (Audio 3 now first). Option+Left brings them back.
-#   4. Presses Cmd+Backspace: one question for the set; Remove macro answers it and both strips are gone.
+#   4. Presses Backspace: one question for the set; Remove macro answers it and both strips are gone.
 #   5. Presses Cmd+Z: both strips come back in one step.
 motion: true
 record: true
@@ -29,7 +29,7 @@ steps:
   - mark: {check: 2, name: set-moved-one-place}
   - key: {keys: alt+left, target: mixerPanel}
   - wait: {settleMs: 900}
-  - key: {keys: cmd+backspace, target: mixerPanel}
+  - key: {keys: backspace, target: mixerPanel}
   - wait: {}
   - expect: {id: "Remove macro", showing: true, within_ms: 2000}
   - mark: {check: 3, name: one-question-for-the-set}
