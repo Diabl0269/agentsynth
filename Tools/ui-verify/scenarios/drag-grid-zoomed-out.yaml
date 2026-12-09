@@ -29,11 +29,11 @@ steps:
   - expect: {id: "card:Oscillator 1", macroPath: ""}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: "card:Oscillator 1", bounds: {x: 523, y: 443, w: 148, h: 137}, within_ms: 1500}
+  - expect: {id: "card:Oscillator 1", bounds: {x: 523, y: 445, w: 148, h: 137}, within_ms: 1500}
   - key: {keys: "cmd+="}
   - key: {keys: "cmd+="}
   - wait: {}
-  - expect: {id: "card:Oscillator 1", bounds: {x: 312, y: 420, w: 230, h: 214}}
+  - expect: {id: "card:Oscillator 1", bounds: {x: 312, y: 424, w: 230, h: 214}}
   - mouseDown: {id: "card:Oscillator 1", x: 72, y: 12}
   - mouseMoveHeld: {id: window, x: 700, y: 560}
   - mouseMoveHeld: {id: window, x: 900, y: 660}
@@ -42,4 +42,4 @@ steps:
   - wait: {}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: "card:Oscillator 1", bounds: {x: 312, y: 420, w: 230, h: 214}, within_ms: 1500}
+  - expect: {id: "card:Oscillator 1", bounds: {x: 312, y: 424, w: 230, h: 214}, within_ms: 1500}

@@ -225,6 +225,7 @@ void TimelineAutomationLanes::sync() {
         glideLanesReorderedByRestore(before);
     if (!held)
         syncModulators();
+    noteRowHeightChanges();
     refreshPooled();
 }
 

@@ -77,6 +77,8 @@ void TimelineAutomationLanes::startBlockMotion() {
         tween.from = tween.now;
     for (auto& [key, tween] : crowdTweens_)
         tween.from = tween.now;
+    for (auto& [row, tween] : heightTweens_)
+        tween.from = tween.now;
     for (auto& leaving : leavingLanes_)
         leaving.presence.from = leaving.presence.now;
     for (auto& leaving : leaving_)
@@ -94,6 +96,8 @@ void TimelineAutomationLanes::frameBlockMotion(float t) {
     for (auto& [key, tween] : arriving_)
         step(tween);
     for (auto& [key, tween] : crowdTweens_)
+        step(tween);
+    for (auto& [row, tween] : heightTweens_)
         step(tween);
     for (auto& leaving : leavingLanes_)
         step(leaving.presence);
@@ -116,6 +120,7 @@ void TimelineAutomationLanes::landBlockMotion() {
             if (const auto tween = crowdTweens_.find(entry.infos[i].key()); tween != crowdTweens_.end())
                 entry.rows[i]->setCrowdMix(tween->second.to);
     crowdTweens_.clear();
+    heightTweens_.clear();
     leavingLanes_.clear();
     leaving_.clear();
     landDragGaps(); // a gap still open (the drag hovers on) stays open

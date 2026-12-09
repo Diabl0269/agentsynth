@@ -435,9 +435,11 @@ TEST(AutomationLanesHeightTest, AModulatorRowTooShortForThreeLinesTakesTheFolded
 
 namespace {
 
-// The row's height from its saved scale, laid out and (when the motion runs) the ease stepped to `t`.
+// The row's height from its saved scale, laid out and (when the motion runs) the ease stepped to `t`. A drag's release
+// shows the height the preview already had, so the height ease a doc write starts is landed first.
 void setRowScale(HeightPanel& f, double scale) {
     ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-1", scale));
+    f.panel.getAutomationLanes().landRowHeightEasesForTest();
     f.panel.resized();
 }
 

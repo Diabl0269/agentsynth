@@ -234,6 +234,7 @@ public:
     bool isBlockMotionAnimating() const noexcept { return blockDriverRunning_; }
     /** Steps the grow and shrink tweens in flight by hand (t is the eased progress 0..1; 1 lands them). */
     void stepBlockMotionForTest(float t);
+    void landRowHeightEasesForTest() { heightTweens_.clear(); } // the height ease only, not the other tweens
     /** Lane blocks still shrinking away after their lane left an open track. */
     int leavingLaneCountForTest() const noexcept { return (int)leavingLanes_.size(); }
     /** Pins the lane glide's clock (ms) so a test can step it; empty restores the real clock. */
@@ -423,7 +424,8 @@ private:
     bool restoredWhileHeld_ = false;  // the held refresh comes from an undo or redo step
     bool glideRestoredOrder_ = false; // set while that refresh runs: a lane whose rows only changed order glides them
     bool blockDriverRunning_ = false;
-    std::int64_t replaceCountSeen_ = -1; // the doc's getReplaceCount() at the last pool sync
+    std::int64_t replaceCountSeen_ = -1;       // the doc's getReplaceCount() at the last pool sync
+    std::int64_t heightReplaceCountSeen_ = -1; // the same, at the last row-height pass
     int modulatorGlideOffset(const juce::String& key) const;
     void frameModulatorGlide(float t);
     void landModulatorGlide();
@@ -507,6 +509,7 @@ private:
     void beginRowHeightDrag(const RowKey& row);
     void dragRowHeight(const RowKey& row, int deltaPx);
     void endRowHeightDrag(const RowKey& row);
+    void noteRowHeightChanges();
     juce::String heightKeysText() const;
     bool isVisibleLane(const synth::Track& track) const;
     int trayExtentOf(synth::LaneId lane) const;
@@ -561,7 +564,9 @@ private:
     std::set<synth::TrackId> collapsedUnassigned_; // Automation tracks the user closed
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneEditor>> editors_;
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneHeaderComponent>> headers_;
-    std::map<RowKey, std::unique_ptr<EdgeResizeHandle>> heightHandles_;   // bottom edge of each lane and modulator row
+    std::map<RowKey, std::unique_ptr<EdgeResizeHandle>> heightHandles_; // bottom edge of each lane and modulator row
+    std::map<RowKey, FoldTween> heightTweens_;   // rows easing to a new height scale (a key, a reset, an undo)
+    std::map<RowKey, double> shownHeightScales_; // each row's scale as last laid out, the start of its next ease
     std::map<synth::TrackId, std::unique_ptr<AddAutomationRow>> addRows_; // one per track with open lanes
     std::map<synth::LaneId, LaneModulators> modulators_;                  // one per visible lane
     std::set<juce::String> collapsedMods_;                                // routing keys of the folded modulator rows
