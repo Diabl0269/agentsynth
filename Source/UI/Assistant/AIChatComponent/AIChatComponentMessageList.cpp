@@ -244,6 +244,8 @@ private:
             actions.onPlay = hooks.onPlay;
             actions.onApplyAgain = hooks.onApplyAgain;
             actions.trackColour = hooks.trackColour;
+            actions.melodyClipPresent = hooks.melodyClipPresent;
+            actions.onShowMelodyClip = hooks.onShowMelodyClip;
             actions.onListToggled = [session](bool open) { session->listOpen = open; };
             actions.onRate = [session, onRate = std::move(onRate)](int rating, const juce::String& comment) {
                 session->rating = rating;
@@ -701,6 +703,21 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
             if (const auto& track = tracks[(size_t)row]; track.name == name)
                 return synth::ui::resolveTrackColour(track.colourArgb, row, track.muted);
         return std::nullopt;
+    };
+    // The session is held by the message, not the card, so the closures hold it too and read the open project each
+    // time.
+    const auto session = i < messages.size() ? messages[i].song : nullptr;
+    hooks.melodyClipPresent = [safeThis, session] {
+        return session != nullptr && safeThis != nullptr && safeThis->songMelodyClip(*session).isValid();
+    };
+    hooks.onShowMelodyClip = [safeThis, session] {
+        if (session == nullptr || safeThis == nullptr)
+            return false;
+        const auto clip = safeThis->songMelodyClip(*session);
+        if (!clip.isValid() || !safeThis->onShowMelodyClip)
+            return false;
+        safeThis->onShowMelodyClip(clip);
+        return true;
     };
     hooks.onReplan = [later, i](int length, int detail) {
         later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });

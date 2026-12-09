@@ -60,7 +60,7 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 Both are standalone components in `Source/UI/Assistant/AIChatComponent/` (design system: `SongPlanCard`,
 `BuildStepsCard`, `StepIcons`). The state they show lives in the message (`MessageData::song`), never in the card, because
 the chat rebuilds its bubbles on a redraw. Step icons (`StepIcons.h`) move only while their step runs; see
-[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetailsText`, `SongDetailsText.h`: a line per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::detailsText`) and the thumbs feedback. Undo is the project's own (one step, as the card says). The edit-plan card's rows carry the same kind icons, still before Apply,
+[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetails`, `SongDetailsText.h`: a row per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::details`, with its plain text in `SongSession::detailsText`; drawn as rows in track colours by `SongDetailsRows`, see [the song card](chat-component.md#the-song-card)) and the thumbs feedback. Undo is the project's own (one step, as the card says). The edit-plan card's rows carry the same kind icons, still before Apply,
 animated once in order on Apply.
 
 ## Apply again
@@ -109,7 +109,7 @@ the "expanded / collapsed" name are shared):
   ring that glides from block to block. The blocks wrap onto further rows; past 200 px the box scrolls vertically, so 30
   steps never run off the side or clip. Each block is a Tab stop (arrows move between them) with a name and a tooltip
   (what the step is and what it did).
-- **Details** (once built): opens with `Your request: <the prompt>` (cut at 400 characters) and, when the plan says the server built around a given melody, `Made from your melody "<name>": its clip is still on the timeline, untouched.` (`songOriginText`; the build merges into the project, so the hum's audio clip and its melody clip are never removed), then the track-by-track text.
+- **Details** (once built): opens with `Your request: <the prompt>` (cut at 400 characters) and, when the plan says the server built around a given melody, `Your melody "<name>" plays on <track>` with a Show clip button (`SongDetails::melodyLine`; the build merges into the project, so the melody clip is not removed by it). The line is only said while the clip is in the open project; otherwise it reads `Your melody "<name>" is not in this project` and has no button. Then the track-by-track rows.
 
 **Colour by kind.** `stepKindColour` (`StepIcons.h`) gives each of the eleven step kinds one colour from the theme's own
 tokens (the cable category hues, the warning colour for Fix, the violet hue for Mix, the neutral ink for Plan), so it

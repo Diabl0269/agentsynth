@@ -83,16 +83,65 @@ TEST(SongDetailsText, ALongListOfLanesIsCutWithACountOfWhatWasLeftOut) {
 }
 
 TEST(SongDetailsText, TheOriginLinesQuoteThePromptAndNameTheMelodyOnlyWhenTheServerBuiltAroundIt) {
-    EXPECT_TRUE(songOriginText("", "Hum melody", false).isEmpty());
-    EXPECT_EQ(songOriginText("  a calm tune ", "Hum melody", false), juce::String("Your request: a calm tune"));
-    const auto lines = juce::StringArray::fromLines(songOriginText("house at 110 bpm", "Hum melody", true));
+    EXPECT_TRUE(songOriginText("", "Hum melody", "", true).isEmpty());
+    EXPECT_EQ(songOriginText("  a calm tune ", "Hum melody", "", true), juce::String("Your request: a calm tune"));
+    const auto lines = juce::StringArray::fromLines(songOriginText("house at 110 bpm", "Hum melody", "Lead", true));
     ASSERT_EQ(lines.size(), 2);
     EXPECT_EQ(lines[0], juce::String("Your request: house at 110 bpm"));
-    EXPECT_TRUE(lines[1].contains("Made from your melody \"Hum melody\""));
+    EXPECT_TRUE(lines[1].startsWith("Your melody \"Hum melody\" plays on Lead"));
+}
+
+// Regression test for FRO2641: the origin line said the melody's clip was "still on the timeline, untouched" from the
+// clip's name alone, even after the clip was deleted or the chat was opened in another project.
+TEST(SongDetailsText, AMelodyWhoseClipIsGoneIsNotClaimedToBeOnTheTimeline) {
+    const auto gone = songOriginText("house", "Hum melody", "Lead", false);
+    EXPECT_FALSE(gone.contains("still on the timeline"));
+    EXPECT_FALSE(gone.contains("still in the project"));
+    EXPECT_TRUE(gone.contains("Your melody \"Hum melody\" is not in this project"));
+    EXPECT_TRUE(songOriginText("house", "Hum melody", "Lead", true).contains("still in the project"));
+}
+
+TEST(SongDetailsText, TheDetailsAreRowsWithTheMelodyTrackMarkedAndTheRestAsNotes) {
+    const auto envelope = juce::JSON::parse(
+        R"({"timelineOps":[{"op":"addInstrumentTrack","name":"Kit","instrument":"Drum Kit"},)"
+        R"({"op":"addInstrumentTrack","name":"Lead","instrument":"Oscillator","inserts":[{"type":"Reverb"}]}]})");
+    const auto details = buildSongDetails("make house", "Hum melody", "Lead", envelope, sections());
+    EXPECT_EQ(details.request, juce::String("make house"));
+    EXPECT_TRUE(details.builtAroundMelody());
+    ASSERT_EQ(details.tracks.size(), (size_t)2);
+    EXPECT_EQ(details.tracks[0].name, juce::String("Kit"));
+    EXPECT_FALSE(details.tracks[0].playsMelody);
+    EXPECT_EQ(details.tracks[1].name, juce::String("Lead"));
+    EXPECT_TRUE(details.tracks[1].playsMelody);
+    EXPECT_EQ(details.tracks[1].rest, juce::String("Oscillator, Reverb, 0 notes"));
+    ASSERT_EQ(details.notes.size(), 1);
+    EXPECT_TRUE(details.notes[0].startsWith("2 sections: Intro 8, Drop 16"));
+    EXPECT_EQ(details.melodyLine(true), juce::String("Your melody \"Hum melody\" plays on Lead"));
+    EXPECT_EQ(details.melodyLine(false), juce::String("Your melody \"Hum melody\" is not in this project"));
+}
+
+TEST(SongDetailsText, ASongWithoutAMelodyHasNoMelodyRowAndTheDetailsSurviveASaveAndLoad) {
+    const auto envelope = juce::JSON::parse(R"({"timelineOps":[{"op":"addInstrumentTrack","name":"Kit"}]})");
+    const auto plain = buildSongDetails("house", "Hum melody", "", envelope, {});
+    EXPECT_FALSE(plain.builtAroundMelody());
+    EXPECT_TRUE(plain.melodyName.isEmpty()) << "a melody the server did not use is not part of the details";
+    EXPECT_TRUE(plain.melodyLine(true).isEmpty());
+
+    const auto built = buildSongDetails("house", "Hum melody", "Kit", envelope, sections());
+    const auto loaded = SongDetails::fromVar(juce::JSON::parse(juce::JSON::toString(built.toVar())));
+    EXPECT_EQ(loaded.plainText(true), built.plainText(true));
+    EXPECT_TRUE(loaded.tracks[0].playsMelody);
+}
+
+TEST(SongDetailsText, AnOlderSavedSongsClaimThatItsClipIsStillThereIsDropped) {
+    const auto details = SongDetails::fromPlainText("Your request: x\nMade from your melody \"A\": its clip is still "
+                                                    "on the timeline, untouched.\nKit: Drum Kit, 3 notes");
+    EXPECT_FALSE(details.plainText(false).contains("still on the timeline"));
+    EXPECT_EQ(details.notes.size(), 3);
 }
 
 TEST(SongDetailsText, ALongPromptIsCutAndNeverSpansLines) {
-    const auto text = songOriginText("a\nb " + juce::String::repeatedString("x", 600), {}, false);
+    const auto text = songOriginText("a\nb " + juce::String::repeatedString("x", 600), {}, {}, false);
     EXPECT_FALSE(text.contains("\n"));
     EXPECT_TRUE(text.endsWith("..."));
     EXPECT_LE(text.length(), 14 + kMaxPromptChars + 3);

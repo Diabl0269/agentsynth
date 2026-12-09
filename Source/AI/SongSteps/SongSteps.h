@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <juce_core/juce_core.h>
 #include <optional>
@@ -121,6 +122,7 @@ struct GivenMelody {
     juce::String notes; // "start:length:pitch:velocity ..." in beats from the clip start, sorted by start then pitch
     double bpm = 120.0;
     int noteCount = 0;
+    std::int64_t clipId = 0; // the timeline clip the notes came from (0 when unknown); never sent to the server
 
     /** The request body's `melody` object. */
     juce::var toVar() const;

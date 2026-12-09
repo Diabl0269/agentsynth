@@ -153,6 +153,7 @@ public:
     // model; the lane area only holds a reference to it (see TimelineClipLaneArea's ctor).
     synth::ui::ClipSelectionModel& getClipSelection() noexcept { return clipSelection_; }
     synth::ui::TimelineClipLaneArea& getClipLaneArea() noexcept { return clipLaneArea_; }
+    bool revealClip(synth::ClipId id); // scrolls to the clip and selects it; false when the doc has none
     // const overload: MainComponent::resolveEditSurface() is const; it only compares addresses.
     const synth::ui::TimelineClipLaneArea& getClipLaneArea() const noexcept { return clipLaneArea_; }
 

@@ -83,37 +83,41 @@ AIProvider::RequestId AIIntegrationService::planSong(const juce::String& text, c
         body->setProperty("songKey", key);
     // Only a new plan carries the melody; a re-plan's server reads it from the previous plan.
     juce::String sentMelodyName;
+    std::int64_t sentMelodyClip = 0;
     if (!previousPlan.isObject() && givenMelodySource) {
         if (const auto melody = givenMelodySource()) {
             body->setProperty("melody", melody->toVar());
             sentMelodyName = melody->name;
+            sentMelodyClip = melody->clipId;
         }
     }
 
     juce::WeakReference<AIIntegrationService> weakThis(this);
-    return provider->sendRouteRequest("/v1/song/plan", juce::var(body.get()),
-                                      [weakThis, callback, sentMelodyName](const AIProvider::AIResponse& response) {
-                                          SongPlanOutcome outcome;
-                                          outcome.sentMelodyName = sentMelodyName;
-                                          outcome.error = response.error;
-                                          if (response.success) {
-                                              juce::String problem;
-                                              if (songsteps::parsePlanReply(response.content, outcome.reply, problem)) {
-                                                  outcome.kind = SongPlanOutcome::Kind::plan;
-                                              } else {
-                                                  outcome.error.kind = AIProvider::AIErrorKind::Schema;
-                                                  outcome.error.message = "Error: " + problem;
-                                              }
-                                          } else if (response.error.httpStatus == 404) {
-                                              // A service that predates the song routes: remember it and let the caller
-                                              // use project.generate.
-                                              if (auto* self = weakThis.get())
-                                                  self->songRoutesMissing = true;
-                                              outcome.kind = SongPlanOutcome::Kind::unsupported;
-                                          }
-                                          if (callback)
-                                              callback(outcome);
-                                      });
+    return provider->sendRouteRequest(
+        "/v1/song/plan", juce::var(body.get()),
+        [weakThis, callback, sentMelodyName, sentMelodyClip](const AIProvider::AIResponse& response) {
+            SongPlanOutcome outcome;
+            outcome.sentMelodyName = sentMelodyName;
+            outcome.sentMelodyClip = sentMelodyClip;
+            outcome.error = response.error;
+            if (response.success) {
+                juce::String problem;
+                if (songsteps::parsePlanReply(response.content, outcome.reply, problem)) {
+                    outcome.kind = SongPlanOutcome::Kind::plan;
+                } else {
+                    outcome.error.kind = AIProvider::AIErrorKind::Schema;
+                    outcome.error.message = "Error: " + problem;
+                }
+            } else if (response.error.httpStatus == 404) {
+                // A service that predates the song routes: remember it and let the caller
+                // use project.generate.
+                if (auto* self = weakThis.get())
+                    self->songRoutesMissing = true;
+                outcome.kind = SongPlanOutcome::Kind::unsupported;
+            }
+            if (callback)
+                callback(outcome);
+        });
 }
 
 AIProvider::RequestId AIIntegrationService::buildSong(const juce::String& requestText,

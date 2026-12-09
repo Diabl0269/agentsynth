@@ -104,7 +104,7 @@ the same card (the engine treats it as a plan with no ops).
 - the details panel when open: the per-change list (`computeDiff` grouped for a merge,
   `summarizePatch` for a replace), filled when it first opens and capped at 20,000 characters. It is as tall as its
   lines need (56 px at least, 240 px at most, then it scrolls) so a three-line plan is not a 240 px box. Its look is one
-  shared helper, `detailspanel::style` (`DetailsPanelStyle.h`), which the built song card's details use too: 12 px text in
+  shared helper, `detailspanel::style` (`DetailsPanelStyle.h`), which the built song card's details panel matches (the song card draws rows, see "Details rows" below, not a text editor): 12 px text in
   `textPrimary`, `bg0` at 60% as the inset fill, a hairline `border`, 10 px by 8 px padding and 1.25 line spacing, all
   from theme tokens and re-applied on a theme switch. The
   plan's JSON is not shown (a full song's is megabytes and froze the UI thread when laid out); it is
@@ -140,6 +140,10 @@ focus ring and stop at the ends, and the screen reader gets the ringed item's ti
 announcement. The summary itself passes clicks through; only the blocks and
 dots take the mouse. `SongCardTipsTests` holds every block and dot on both cards to having a tooltip. When the keyboard is on either row, the ringed mark's tooltip shows beside the row (`synth::ui::KeyboardTip`): it
 follows Left and Right, goes with Escape or the focus, never shows for a mouse click, and obeys Show info tooltips.
+
+**Details rows.** The built card's Details fold shows `SongDetailsRows` (id `songDetailsRows`), not a text box: on the same inset as the edit-plan card's panel, a `You asked` row (muted label, the request cut at 400 characters), a melody row when the plan says the server built around a given melody, one row per built track, then the sections and automation as muted lines. The melody row has the Note glyph on the theme accent and reads `Your melody "<name>" plays on <track>`, the track in its colour behind a dot, with a `Show clip` pill (id `songCardShowMelodyClip`, title "Show your melody clip") under it. A part row is a dot in the track's colour, the track's name in that colour and the modules and note count muted; the melody track's row also carries the Note glyph. Colours are read from the timeline at paint time through the card's `trackColour` lookup (palette order when the card has no project), a track that is gone is muted grey, and the name is pushed toward black or white until it reads on the panel (`readableOn`, 4.5:1) so a pale track colour holds on Daylight. The rows are one Tab stop with the focus ring; Cmd+C (or a right click, "Copy details") copies `SongDetails::plainText`, which is also the accessible description. The edit-plan card keeps its text panel: its lines are free-form changes, not per-track parts.
+
+**Show clip and the missing clip.** The chat stores the melody clip's id in `SongSession::sentMelodyClip` when the plan request is sent (`GivenMelody::clipId`). Whether the clip is still there is asked at each opening of Details and each press (`AIChatComponent::songMelodyClip`, against the open `TimelineDoc`); a session restored from a saved chat also needs the clip to carry the melody's name, because the id may belong to another project. A melody whose clip is gone reads `Your melody "<name>" is not in this project` and has no Show clip. Show clip calls `AIChatComponent::onShowMelodyClip(ClipId)`; `MainComponent` brings the Timeline up if it is hidden and calls `TimelinePanelComponent::revealClip`, which is the clip keyboard's own reveal (`TimelineClipLaneArea::setKeyboardClip`: select the clip, scroll it into view in time and its track row into view). Tests: `SongDetailsRows` in `SongDetailsRowsTests.cpp`.
 
 ## Studio glow
 
