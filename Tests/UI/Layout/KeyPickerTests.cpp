@@ -7,6 +7,7 @@
 #include "Music/SongKey.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"
 #include "UI/Layout/SearchMatch.h"
+#include <algorithm>
 #include <gtest/gtest.h>
 
 namespace {
@@ -161,6 +162,36 @@ TEST(KeyPicker, RelativeIsDisabledForADorianHighlight) {
     EXPECT_FALSE(f.picker->isRelativeEnabled());
     f.picker->clickRelative();
     EXPECT_TRUE(f.picks.empty());
+}
+
+// Regression test for FRO2701: an owner that matches only the exact key (the Sounds filter) got a Relative button
+// anyway.
+TEST(KeyPicker, RelativeButtonIsHiddenAndOutOfTheTabOrderWhenTheOwnerTurnsItOff) {
+    auto isInTabOrder = [](KeyPicker& picker, juce::Component* c) {
+        auto traverser = picker.createFocusTraverser();
+        const auto all = traverser->getAllComponents(&picker);
+        return std::find(all.begin(), all.end(), c) != all.end();
+    };
+
+    auto options = cMajor();
+    options.showRelative = false;
+    Fixture hidden(options);
+    hidden.picker->setSize(420, 400);
+    auto* off = hidden.picker->findChildWithID("keyPickerRelative");
+    ASSERT_NE(off, nullptr);
+    EXPECT_FALSE(off->isVisible());
+    EXPECT_FALSE(isInTabOrder(*hidden.picker, off));
+    // JUCE leaves invisible components out of the accessibility tree (no native window to ask headless).
+    hidden.picker->setSize(500, 400);
+    EXPECT_FALSE(off->isVisible()) << "a resize does not bring it back";
+
+    Fixture shown(cMajor());
+    shown.picker->setSize(420, 400);
+    auto* on = shown.picker->findChildWithID("keyPickerRelative");
+    ASSERT_NE(on, nullptr);
+    EXPECT_TRUE(on->isVisible());
+    EXPECT_FALSE(on->getBounds().isEmpty());
+    EXPECT_TRUE(isInTabOrder(*shown.picker, on));
 }
 
 TEST(KeyPicker, DetectHighlightsTheKeyWithoutPickingAndSaysSo) {
