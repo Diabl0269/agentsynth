@@ -395,6 +395,29 @@ void paintRetry(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+// Two beamed eighth notes: filled heads, a stem up from each and a beam across the tops.
+void paintNote(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    const float headW = 4.4f * f.scale, headH = 3.4f * f.scale, stemH = 8.6f * f.scale;
+    const juce::Point<float> heads[] = {f.at(4.4f, 12.4f), f.at(11.6f, 11.0f)};
+    juce::Path filled;
+    for (const auto& h : heads)
+        filled.addEllipse(juce::Rectangle<float>(headW, headH).withCentre(h));
+    g.fillPath(filled);
+    juce::Path stems;
+    for (const auto& h : heads) {
+        const float x = h.x + headW * 0.5f - 0.5f * f.scale;
+        stems.startNewSubPath(x, h.y);
+        stems.lineTo(x, h.y - stemH);
+    }
+    g.strokePath(stems, f.stroke());
+    const float x0 = heads[0].x + headW * 0.5f - 0.5f * f.scale, x1 = heads[1].x + headW * 0.5f - 0.5f * f.scale;
+    juce::Path beam;
+    beam.startNewSubPath(x0, heads[0].y - stemH);
+    beam.lineTo(x1, heads[1].y - stemH);
+    g.strokePath(beam, juce::PathStrokeType(2.2f * f.scale, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+}
+
 void paintPerson(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
     juce::Path path;
@@ -568,6 +591,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Retry:
         paintRetry(g, area);
+        break;
+    case Glyph::Note:
+        paintNote(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

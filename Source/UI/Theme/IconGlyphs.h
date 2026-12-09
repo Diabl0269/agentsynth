@@ -45,6 +45,7 @@ enum class Glyph {
     Send,   // a paper plane: send the message
     Person, // a head over shoulders: the account, signed in or out
     Retry,  // a circle arrow: send the same request again
+    Note,   // two beamed eighth notes: a melody (the song plan card's melody line)
     // The brand marks of the welcome screen's social links, the same drawings as the website's.
     SocialDiscord,  // a chat bubble with two eyes
     SocialYouTube,  // a rounded screen with a play triangle

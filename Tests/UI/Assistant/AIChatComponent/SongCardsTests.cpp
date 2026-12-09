@@ -371,6 +371,66 @@ TEST(SongPlanCard, TheMelodyLineNamesTheLeadOrSaysTheMelodyWasNotUsedAndIsAbsent
               juce::String("The \"Kit\" track plays your melody \"Hum melody\" (4 bars), note for note."));
 }
 
+TEST(SongPlanCard, TheMelodyLineIsAnAccentedNoteLineThatKeepsItsTextAndStaysBelowTheMetaLine) {
+    auto session = makeSession();
+    SongPlanCard plain(session, {});
+    plain.setSize(280, plain.getRequiredHeight(280));
+    EXPECT_FALSE(plain.melodyAccentShownForTesting()) << "no melody, no accent";
+
+    session.sentMelodyName = "Hum melody";
+    session.reply.plan.melodyTrack = "Lead";
+    session.reply.plan.melodyName = "Hum melody";
+    session.reply.plan.melodyBars = 4;
+    SongPlanCard card(session, {});
+    card.setSize(280, card.getRequiredHeight(280));
+    ASSERT_TRUE(card.melodyAccentShownForTesting());
+    EXPECT_FLOAT_EQ(card.melodyLineProgressForTesting(), 1.0f) << "settled, the line is fully shown";
+    EXPECT_EQ(card.melodyLineForTesting(),
+              juce::String("The \"Lead\" track plays your melody \"Hum melody\" (4 bars), note for note."))
+        << "the words are unchanged";
+
+    // The accent is decorative; the label carries the text for the screen reader.
+    auto& accent = card.melodyAccentForTesting();
+    EXPECT_FALSE(accent.isAccessible());
+    bool self = true, kids = true;
+    accent.getInterceptsMouseClicks(self, kids);
+    EXPECT_FALSE(self || kids);
+    ASSERT_EQ(accent.getParentComponent(), &card);
+    int labelsInside = 0;
+    for (auto* child : card.getChildren())
+        if (child->getTitle() == "Melody") {
+            ++labelsInside;
+            EXPECT_TRUE(child->isAccessible());
+            EXPECT_TRUE(accent.getBounds().contains(child->getBounds())) << "the text sits inside its accent";
+            EXPECT_GT(child->getX(), accent.getX() + 20) << "the note glyph has its own room before the text";
+        }
+    EXPECT_EQ(labelsInside, 1);
+
+    // It sits under the meta line with a gap, so it does not crowd what is above it.
+    EXPECT_GE(accent.getY() - card.metaLabelForTesting().getBottom(), 2);
+
+    // It is painted in the theme's accent colour (a wash plus the glyph), not a colour of its own.
+    const auto accentColour = synth::theme::themeOf(card).colors.accent;
+    juce::Image image(juce::Image::ARGB, accent.getWidth(), accent.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        accent.paintEntireComponent(g, false);
+    }
+    const auto wash = image.getPixelAt(accent.getWidth() - 12, accent.getHeight() / 2);
+    EXPECT_GT(wash.getAlpha(), 20) << "a wash of the accent sits behind the text";
+    EXPECT_NEAR(wash.getRed(), accentColour.getRed(), 6);
+    EXPECT_NEAR(wash.getGreen(), accentColour.getGreen(), 6);
+    EXPECT_NEAR(wash.getBlue(), accentColour.getBlue(), 6);
+    int glyphInk = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 4; x < 26; ++x)
+            if (image.getPixelAt(x, y).getAlpha() > 200)
+                ++glyphInk;
+    EXPECT_GT(glyphInk, 10) << "the note glyph is drawn at the line's left";
+
+    EXPECT_GT(card.getRequiredHeight(280), plain.getRequiredHeight(280) + 20);
+}
+
 TEST(SongPlanCard, NoSectionChipShowsASingleLetterAndEachKeepsItsFullNameAndBars) {
     for (const int width : {120, 200, 260, 280, 400}) {
         auto session = makeSession();
