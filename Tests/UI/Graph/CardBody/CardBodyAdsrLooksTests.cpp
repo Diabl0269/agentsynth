@@ -11,6 +11,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/Envelope/EnvelopeTempoSync.h"
 #include "Modules/LFOModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
 #include "UI/Graph/CardWidgets/CardFader.h"

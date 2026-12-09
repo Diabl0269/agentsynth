@@ -3,6 +3,7 @@
 #include "KnobPainter.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Theme/BipolarMark.h"
 #include "UI/Theme/ControlDepth.h"
 
 namespace synth::theme {
@@ -27,14 +28,28 @@ juce::Rectangle<float> slotRect(juce::Rectangle<float> travel, bool vertical, fl
                     : juce::Rectangle<float>(travel.getWidth() + 2 * kSlotOverhang, thickness).withCentre(centre);
 }
 
-// The part of `slot` (1 px inset) from the travel's start up to the cap centre.
-juce::Rectangle<float> fillRect(juce::Rectangle<float> slot, float sliderPos, bool vertical) {
-    auto fill = slot.reduced(1.0f);
-    if (vertical)
-        fill.setTop(juce::jlimit(fill.getY(), fill.getBottom(), sliderPos));
-    else
-        fill.setRight(juce::jlimit(fill.getX(), fill.getRight(), sliderPos));
-    return fill;
+// The start of `area` along the travel (its bottom for a vertical fader), moved `mark` of the way to its middle.
+float originIn(juce::Rectangle<float> area, bool vertical, float mark) {
+    const float start = vertical ? area.getBottom() : area.getX();
+    const float middle = vertical ? area.getCentreY() : area.getCentreX();
+    return start + (middle - start) * juce::jlimit(0.0f, 1.0f, mark);
+}
+
+// The part of `area` between the fill's origin (the travel's start, or its middle for a bipolar fader) and the cap
+// centre.
+juce::Rectangle<float> spanTo(juce::Rectangle<float> area, float sliderPos, bool vertical, float mark) {
+    const float origin = originIn(area, vertical, mark);
+    const float lo = vertical ? area.getY() : area.getX();
+    const float hi = vertical ? area.getBottom() : area.getRight();
+    const float pos = juce::jlimit(lo, hi, sliderPos);
+    const float a = juce::jmin(origin, pos);
+    const float b = juce::jmax(origin, pos);
+    return vertical ? area.withY(a).withHeight(b - a) : area.withX(a).withWidth(b - a);
+}
+
+// The part of `slot` (1 px inset) from the fill's origin up to the cap centre.
+juce::Rectangle<float> fillRect(juce::Rectangle<float> slot, float sliderPos, bool vertical, float mark) {
+    return spanTo(slot.reduced(1.0f), sliderPos, vertical, mark);
 }
 
 void drawSlot(juce::Graphics& g, juce::Colour body, juce::Colour outline, juce::Rectangle<float> slot) {
@@ -45,24 +60,28 @@ void drawSlot(juce::Graphics& g, juce::Colour body, juce::Colour outline, juce::
     g.drawRoundedRectangle(slot.reduced(0.5f), r - 0.5f, 1.0f);
 }
 
-void drawSolidFill(juce::Graphics& g, juce::Colour colour, juce::Rectangle<float> slot, float sliderPos,
-                   bool vertical) {
-    const auto fill = fillRect(slot, sliderPos, vertical);
+void drawSolidFill(juce::Graphics& g, juce::Colour colour, juce::Rectangle<float> slot, float sliderPos, bool vertical,
+                   float mark) {
+    const auto fill = fillRect(slot, sliderPos, vertical, mark);
     g.setColour(colour);
     g.fillRoundedRectangle(fill, (juce::jmin(slot.getWidth(), slot.getHeight()) - 2.0f) * 0.5f);
 }
 
 // Analog: 11 dots beside the slot, lit in the fader's colour up to the value.
 void drawTickDots(juce::Graphics& g, const Theme& theme, juce::Colour colour, juce::Rectangle<float> travel,
-                  float sliderPos, bool vertical, const Metrics& m) {
+                  float sliderPos, bool vertical, const Metrics& m, float mark) {
     constexpr int kDots = 11;
     const auto centre = travel.getCentre();
     const float off = m.slot * 0.5f + 3.5f;
+    const float origin = originIn(travel, vertical, mark);
+    const float lo = juce::jmin(origin, sliderPos) - 0.5f;
+    const float hi = juce::jmax(origin, sliderPos) + 0.5f;
     for (int i = 0; i < kDots; ++i) {
         const float t = (float)i / (float)(kDots - 1);
         const float along =
             vertical ? travel.getBottom() - t * travel.getHeight() : travel.getX() + t * travel.getWidth();
-        const bool lit = vertical ? along >= sliderPos - 0.5f : along <= sliderPos + 0.5f;
+        const bool lit = mark <= 0.0f ? (vertical ? along >= sliderPos - 0.5f : along <= sliderPos + 0.5f)
+                                      : along >= lo && along <= hi;
         g.setColour(lit ? colour : theme.colors.textDisabled.withAlpha(0.6f));
         const juce::Point<float> at =
             vertical ? juce::Point<float>(centre.x + off, along) : juce::Point<float>(along, centre.y + off);
@@ -71,7 +90,7 @@ void drawTickDots(juce::Graphics& g, const Theme& theme, juce::Colour colour, ju
 }
 
 void drawAnalogSlot(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> travel, float sliderPos,
-                    bool vertical, const Metrics& m, juce::Colour colour) {
+                    bool vertical, const Metrics& m, juce::Colour colour, float mark) {
     const auto& c = theme.colors;
     const auto slot = slotRect(travel, vertical, m.slot);
     drawSlot(g, c.bg0, c.border, slot);
@@ -79,11 +98,12 @@ void drawAnalogSlot(juce::Graphics& g, const Theme& theme, juce::Rectangle<float
     const auto inner = slot.reduced(1.0f);
     g.setColour(juce::Colours::black.withAlpha(0.35f * juce::jlimit(0.0f, 1.0f, theme.treatment.shadow)));
     g.fillRoundedRectangle(vertical ? inner.withWidth(1.5f) : inner.withHeight(1.5f), 0.75f);
-    drawTickDots(g, theme, colour, travel, sliderPos, vertical, m);
-    const auto fill = fillRect(slot, sliderPos, vertical);
-    // 60% at the fill's start, full at the cap.
-    const auto from = vertical ? fill.getBottomLeft() : fill.getTopLeft();
-    const auto to = vertical ? fill.getTopLeft() : fill.getTopRight();
+    drawTickDots(g, theme, colour, travel, sliderPos, vertical, m, mark);
+    const auto fill = fillRect(slot, sliderPos, vertical, mark);
+    // 60% at the fill's start (its origin), full at the cap.
+    const float origin = originIn(slot.reduced(1.0f), vertical, mark);
+    const auto from = vertical ? juce::Point<float>(fill.getX(), origin) : juce::Point<float>(origin, fill.getY());
+    const auto to = vertical ? juce::Point<float>(fill.getX(), sliderPos) : juce::Point<float>(sliderPos, fill.getY());
     if (from.getDistanceFrom(to) > 1.0f)
         g.setGradientFill(juce::ColourGradient(colour.withAlpha(0.6f), from, colour, to, false));
     else
@@ -92,10 +112,10 @@ void drawAnalogSlot(juce::Graphics& g, const Theme& theme, juce::Rectangle<float
 }
 
 void drawNeonSlot(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> travel, float sliderPos, bool vertical,
-                  const Metrics& m, juce::Colour colour) {
+                  const Metrics& m, juce::Colour colour, float mark) {
     const auto slot = slotRect(travel, vertical, m.slot);
     drawSlot(g, theme.colors.bg0, theme.colors.border, slot);
-    const auto fill = fillRect(slot, sliderPos, vertical);
+    const auto fill = fillRect(slot, sliderPos, vertical, mark);
     const auto full = slot.reduced(1.0f);
     const float along = vertical ? full.getHeight() : full.getWidth();
     const float pos01 = along > 0.0f ? (vertical ? fill.getHeight() : fill.getWidth()) / along : 0.0f;
@@ -107,40 +127,36 @@ void drawNeonSlot(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> 
         g.setColour(colour.withAlpha(0.55f * glow * alphas[i]));
         g.fillRoundedRectangle(fill.expanded(grows[i]), radius + grows[i]);
     }
-    drawSolidFill(g, colour, slot, sliderPos, vertical);
+    drawSolidFill(g, colour, slot, sliderPos, vertical, mark);
 }
 
 void drawRingSlot(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> travel, float sliderPos, bool vertical,
-                  juce::Colour colour) {
+                  juce::Colour colour, float mark) {
     const auto slot = slotRect(travel, vertical, 2.0f);
     g.setColour(theme.colors.border);
     g.fillRoundedRectangle(slot, 1.0f);
-    auto fill = slot;
-    if (vertical)
-        fill.setTop(juce::jlimit(slot.getY(), slot.getBottom(), sliderPos));
-    else
-        fill.setRight(juce::jlimit(slot.getX(), slot.getRight(), sliderPos));
+    const auto fill = spanTo(slot, sliderPos, vertical, mark);
     g.setColour(colour);
     g.fillRoundedRectangle(fill, 1.0f);
 }
 
 void drawSlotAndFill(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> travel, float sliderPos,
-                     bool vertical, const Metrics& m, KnobStyle style, juce::Colour colour) {
+                     bool vertical, const Metrics& m, KnobStyle style, juce::Colour colour, float mark) {
     const auto& c = theme.colors;
     switch (style) {
     case KnobStyle::Analog:
-        drawAnalogSlot(g, theme, travel, sliderPos, vertical, m, colour);
+        drawAnalogSlot(g, theme, travel, sliderPos, vertical, m, colour, mark);
         return;
     case KnobStyle::Neon:
-        drawNeonSlot(g, theme, travel, sliderPos, vertical, m, colour);
+        drawNeonSlot(g, theme, travel, sliderPos, vertical, m, colour, mark);
         return;
     case KnobStyle::Ring:
-        drawRingSlot(g, theme, travel, sliderPos, vertical, colour);
+        drawRingSlot(g, theme, travel, sliderPos, vertical, colour, mark);
         return;
     case KnobStyle::Hardware: {
         const auto slot = slotRect(travel, vertical, m.slot);
         drawSlot(g, c.knobSkirt, c.border, slot);
-        drawSolidFill(g, colour, slot, sliderPos, vertical);
+        drawSolidFill(g, colour, slot, sliderPos, vertical, mark);
         return;
     }
     case KnobStyle::Classic:
@@ -148,7 +164,7 @@ void drawSlotAndFill(juce::Graphics& g, const Theme& theme, juce::Rectangle<floa
     }
     const auto slot = slotRect(travel, vertical, m.slot);
     drawSlot(g, c.bg0, c.border, slot);
-    drawSolidFill(g, colour, slot, sliderPos, vertical);
+    drawSolidFill(g, colour, slot, sliderPos, vertical, mark);
 }
 
 juce::Colour capOutline(const Theme& theme, const State& state, juce::Colour restColour) {
@@ -232,12 +248,36 @@ void drawCap(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> cap, 
     }
 }
 
+void drawCentreNotches(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> travel, bool vertical,
+                       const Metrics& m, float mark) {
+    if (mark <= 0.0f)
+        return;
+    const auto [a, b] = centreNotches(travel, vertical, m);
+    g.setColour(theme.colors.textPrimary.withMultipliedAlpha(mark));
+    g.drawLine(a, 1.5f);
+    g.drawLine(b, 1.5f);
+}
+
 void drawFocusRing(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> cap, const Metrics& m) {
     const float reach = synth::ui::kFocusRingGap + synth::ui::focusRingThickness(theme);
     synth::ui::paintFocusRingForTheme(g, theme, cap.expanded(reach), m.radius + reach);
 }
 
 } // namespace
+
+float fillOrigin(juce::Rectangle<float> travel, bool vertical, float mark) { return originIn(travel, vertical, mark); }
+
+// A notch starts 1.5 px off the slot's edge and reaches 4 px out, so it reads as a mark on the track, not a part of
+// its fill, and stays inside the cap's width so the slider's bounds hold it.
+std::pair<juce::Line<float>, juce::Line<float>> centreNotches(juce::Rectangle<float> travel, bool vertical,
+                                                              const Metrics& m) {
+    const auto c = travel.getCentre();
+    const float near = m.slot * 0.5f + 1.5f;
+    const float far = juce::jmin(near + 4.0f, juce::jmax(near + 1.0f, (vertical ? m.capW : m.capH) * 0.5f + 1.0f));
+    if (vertical)
+        return {{c.x - far, c.y, c.x - near, c.y}, {c.x + near, c.y, c.x + far, c.y}};
+    return {{c.x, c.y - far, c.x, c.y - near}, {c.x, c.y + near, c.x, c.y + far}};
+}
 
 juce::Rectangle<float> capBounds(juce::Rectangle<float> travel, float sliderPos, bool vertical, const Metrics& m) {
     const auto centre = travel.getCentre();
@@ -275,7 +315,8 @@ void paint(juce::Graphics& g, const Theme& theme, juce::Rectangle<int> travelBou
     const juce::Colour colour = !state.enabled                      ? theme.colors.textDisabled
                                 : state.valueColour.isTransparent() ? theme.colors.accent
                                                                     : state.valueColour;
-    drawSlotAndFill(g, theme, travel, sliderPos, vertical, m, state.style, colour);
+    drawSlotAndFill(g, theme, travel, sliderPos, vertical, m, state.style, colour, state.bipolarMark);
+    drawCentreNotches(g, theme, travel, vertical, m, state.bipolarMark);
     drawCap(g, theme, cap, vertical, m, state, colour);
     if (greyed)
         g.endTransparencyLayer();
@@ -306,6 +347,7 @@ void AppLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width
                                                          juce::Component::getCurrentlyFocusedComponent()) == nullptr;
     state.style = faderStyleFor(slider);
     state.valueColour = knobValueColour(slider);
+    state.bipolarMark = bipolarMarkOf(slider);
     fader::paint(g, theme, {x, y, width, height}, {slider.getWidth(), slider.getHeight()}, sliderPos, vertical, state);
 }
 

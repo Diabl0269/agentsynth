@@ -1,0 +1,44 @@
+# What a screen reader hears for a Bi controller. On open, the Grid card's Pan (saved Bi) is "Pan, bipolar" with its
+# jack "Pan output, bipolar, -1 to +1", every Uni jack says "0 to 1", and the LFO's CV jack says "bipolar, -1 to +1".
+# Flipping the XY card's Y axis (Pan) to Bi adds "bipolar" to the pad's title while its readout stays plain; flipping
+# the Row card's Cutoff adds "bipolar" to the knob and its jack.
+motion: true
+record: true
+save_project: fro1856 macros bipolar names
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Macros Grid > M2", title: "Pan, bipolar", text: "-30 %"}
+  - expect: {count: {field: title, prefix: "Pan output, bipolar, -1 to +1", equals: 1}}
+  - expect: {count: {field: title, prefix: "Cutoff output, 0 to 1", equals: 4}}
+  - expect: {count: {field: title, prefix: "CV output, bipolar, -1 to +1", equals: 1}}
+  - expect: {id: "card:Macros XY > XY pad", title: "XY pad Cutoff 0.60, Pan 0.35"}
+  - screenshot: {name: names-on-open}
+  - mark: {check: 1, name: names-on-open}
+  - click: {id: "card:Macros XY > XY pad", button: right, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: "card:Macros XY > XY pad", title: "XY pad Cutoff 0.60, Pan bipolar -0.30", within_ms: 3000}
+  - expect: {id: cardXYPadState, readout: "Cutoff 0.60, Pan -0.30", bipolarMarkY: 1.0, bipolarMarkX: 0.0}
+  - expect: {count: {field: title, prefix: "Pan output, bipolar, -1 to +1", equals: 2}}
+  - click: {id: "card:Macros Row > M1", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: "card:Macros Row > M1", title: "Cutoff, bipolar", text: "20 %", within_ms: 3000}
+  - expect: {count: {field: title, prefix: "Cutoff output, bipolar, -1 to +1", equals: 1}}
+  - expect: {count: {field: title, prefix: "Cutoff output, 0 to 1", equals: 3}}
+  - wait: {settleMs: 400}
+  - screenshot: {name: names-after-flips}
+  - mark: {check: 2, name: names-after-flips}

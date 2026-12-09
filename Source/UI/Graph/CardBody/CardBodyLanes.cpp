@@ -11,6 +11,7 @@
 #include "CardBodyLaneGeometry.h"
 #include "CardBodyLaneView.h"
 #include "CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeelFader.h"

@@ -36,14 +36,14 @@ type Macros size 560x292
   child 34 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 35 knob id="M16" at 0,0 0x0 visible=0 title="M16" tip="M16" focusOrder=0 wantsFocus=1
   child 36 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 37 component id="" at 544,52 12x12 visible=1 title="M1 output" tip="" focusOrder=0 wantsFocus=0
-  child 38 component id="" at 544,72 12x12 visible=1 title="M2 output" tip="" focusOrder=0 wantsFocus=0
-  child 39 component id="" at 544,92 12x12 visible=1 title="M3 output" tip="" focusOrder=0 wantsFocus=0
-  child 40 component id="" at 544,112 12x12 visible=1 title="M4 output" tip="" focusOrder=0 wantsFocus=0
-  child 41 component id="" at 544,132 12x12 visible=1 title="M5 output" tip="" focusOrder=0 wantsFocus=0
-  child 42 component id="" at 544,152 12x12 visible=1 title="M6 output" tip="" focusOrder=0 wantsFocus=0
-  child 43 component id="" at 544,172 12x12 visible=1 title="M7 output" tip="" focusOrder=0 wantsFocus=0
-  child 44 component id="" at 544,192 12x12 visible=1 title="M8 output" tip="" focusOrder=0 wantsFocus=0
+  child 37 component id="" at 544,52 12x12 visible=1 title="M1 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
+  child 38 component id="" at 544,72 12x12 visible=1 title="M2 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
+  child 39 component id="" at 544,92 12x12 visible=1 title="M3 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
+  child 40 component id="" at 544,112 12x12 visible=1 title="M4 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
+  child 41 component id="" at 544,132 12x12 visible=1 title="M5 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
+  child 42 component id="" at 544,152 12x12 visible=1 title="M6 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
+  child 43 component id="" at 544,172 12x12 visible=1 title="M7 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
+  child 44 component id="" at 544,192 12x12 visible=1 title="M8 output, 0 to 1" tip="" focusOrder=0 wantsFocus=0
   out 0 550, 58
   out 1 550, 78
   out 2 550, 98

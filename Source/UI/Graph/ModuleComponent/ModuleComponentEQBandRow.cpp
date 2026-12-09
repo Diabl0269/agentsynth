@@ -3,6 +3,7 @@
 // `sliders` / `sliderParams` (mod dots, rings, automation, MIDI Learn) sees the selected band's parameter.
 #include "ModuleComponentEQBandRow.h"
 #include "ModuleComponentInternal.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/LaneHairline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"

@@ -8,6 +8,7 @@
 #include "../../../TestWait.h"
 #include "../CardBody/CardBodyTestHelpers.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/CardWidgets/CardStepperBinding.h"

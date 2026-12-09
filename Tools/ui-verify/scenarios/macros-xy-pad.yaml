@@ -11,7 +11,7 @@ steps:
   - wait: {}
   - wheel: {id: window, x: 800, y: 450, dx: -6.2, dy: 2.7}
   - wait: {}
-  - click: {id: "card:Macros", x: 60, y: 10, button: right}
+  - click: {id: "card:Macros", x: 300, y: 10, button: right}
   - wait: {settleMs: 300}
   - key: {keys: down}
   - key: {keys: down}
@@ -20,7 +20,7 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 500}
-  - click: {id: window, x: 554, y: 188}
+  - click: {id: Preset}
   - wait: {settleMs: 300}
   - screenshot: {id: screen, name: preset-menu-lists-xy}
   - key: {keys: down}
@@ -31,11 +31,11 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 500}
-  - click: {id: window, x: 741, y: 188}
+  - click: {id: Done}
   - wait: {settleMs: 500}
   - screenshot: {name: xy-preset}
   - mark: {check: 1, name: xy-preset-picked}
-  - glide: {name: dot-dragged, frames: 14, do: {drag: {from: "XY pad", fromX: 52, fromY: 52, to: "XY pad", toX: 80, toY: 24}}}
+  - glide: {name: dot-dragged, frames: 14, do: {drag: {from: "card:Macros > XY pad", fromX: 52, fromY: 52, to: "card:Macros > XY pad", toX: 80, toY: 24}}, instant: "the dot follows the pointer at once, nothing animates in between: the stills before and after are the proof"}
   - wait: {settleMs: 500}
   - screenshot: {name: dot-dragged}
   - mark: {check: 2, name: dot-dragged-both-outputs-move}

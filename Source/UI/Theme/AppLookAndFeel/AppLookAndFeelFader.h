@@ -31,6 +31,9 @@ struct State {
     // module-family hue, else accent). A transparent colour means accent.
     KnobStyle style = KnobStyle::Classic;
     juce::Colour valueColour{};
+    // The bipolar mark (BipolarMark.h), 0..1: the fill starts that far from the travel's start towards its middle,
+    // and a notch either side of the slot marks the middle at that opacity.
+    float bipolarMark = 0.0f;
 };
 
 // Size choice from the slider's real bounds. A vertical slider at least kLargeMinWidth wide and
@@ -45,6 +48,13 @@ Metrics metricsFor(bool vertical, int width, int height);
 // travel plus a margin (2 px; 7.5 px for a horizontal fader, the focus ring and a gap), so the cap is never clipped
 // and a horizontal fader's ring stays clear of the value box beside it. Feeds getSliderThumbRadius().
 int thumbRadiusFor(bool vertical, int width, int height);
+
+// Where the fill starts along the travel for `mark` (0 the slot's start, 1 its middle), in paint()'s coordinates.
+float fillOrigin(juce::Rectangle<float> travel, bool vertical, float mark);
+
+// The two centre notches of a bipolar fader, either side of its slot (empty lines when `mark` is 0).
+std::pair<juce::Line<float>, juce::Line<float>> centreNotches(juce::Rectangle<float> travel, bool vertical,
+                                                              const Metrics&);
 
 // The cap rectangle for a cap centre `sliderPos` along `travel` (the same value paint() draws it at).
 juce::Rectangle<float> capBounds(juce::Rectangle<float> travel, float sliderPos, bool vertical, const Metrics&);

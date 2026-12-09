@@ -19,6 +19,7 @@
 #include "Modules/OscillatorModule.h"
 #include "SegmentLabelCheck.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Layout/FocusRing.h"

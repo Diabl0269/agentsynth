@@ -4,6 +4,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/OscillatorModule.h"
 #include "OnCardTestHelpers.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h"

@@ -1,0 +1,25 @@
+# Opening a project builds its marks at once and moves nothing: macros.agsproj (three LFOs, bipolar by default) opens
+# with every card where it was saved, and macros-polarity.agsproj opens with the Grid card's Pan already marked and
+# signed, its jack named for its range, without a fade.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro1856 macros bipolar load
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - wait: {settleMs: 800}
+  - screenshot: {name: macros-opened}
+  - remember: {id: "card:LFO 1", field: bounds, as: lfoBounds}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:LFO 1", bounds: {remembered: lfoBounds}}
+  - mark: {check: 1, name: macros-project-nothing-moved}
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - expect: {id: "card:Macros Grid > M2", title: "Pan, bipolar", bipolarMark: 1.0, text: "-30 %", within_ms: 0}
+  - wait: {settleMs: 1500}   # the card's own arrival glide ends first; what follows is only the mark settling
+  - remember: {id: "card:Macros Grid", field: bounds, as: gridBounds}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Macros Grid", bounds: {remembered: gridBounds}}
+  - expect: {id: "card:Macros Grid > M1", bipolarMark: 0.0}
+  - expect: {count: {field: title, prefix: "CV output, bipolar, -1 to +1", equals: 1}}
+  - mark: {check: 2, name: bipolar-project-opens-marked}

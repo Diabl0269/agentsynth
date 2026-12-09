@@ -7,6 +7,7 @@
 #include "OnCardAddControlModel.h"
 #include "OnCardCells.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
 #include <tuple>

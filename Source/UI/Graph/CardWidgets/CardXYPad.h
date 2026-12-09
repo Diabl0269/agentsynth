@@ -3,6 +3,7 @@
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth::ui {
 
@@ -37,12 +38,18 @@ public:
 
     /** Names the axes and says whether each reads bipolar; repaints and renames the control. */
     void setAxes(const Axis& x, const Axis& y);
+    /** How far each axis shows its bipolar zero line (0..1; it fades with the axis's polarity). */
+    void setBipolarMarks(float x, float y);
+    float getBipolarMarkX() const noexcept { return markX_; }
+    float getBipolarMarkY() const noexcept { return markY_; }
     /** Moves the ring to `x`, `y` (0..1 each) without reporting a change. */
     void setValues(float x, float y);
     float getX() const noexcept { return x_; }
     float getY() const noexcept { return y_; }
-    /** "Cutoff 0.50, Res -0.20": both axes, as the readout, the tooltip and the screen reader say them. */
+    /** "Cutoff 0.50, Res -0.20": both axes, as the readout and the tooltip show them. */
     juce::String describe() const;
+    /** The screen reader's words for the values: describe() with "bipolar" after a bipolar axis's name. */
+    juce::String spokenValues() const;
 
     /** One edit gesture (a drag, a key step) opens and closes around its `onMoved` calls. */
     std::function<void()> onGestureStart;
@@ -75,12 +82,16 @@ private:
     void moveToPixels(juce::Point<float> pixels);
     juce::String valueText(float position, const Axis& axis) const;
     void refreshTitle();
+    void paintZeroLines(juce::Graphics& g) const;
 
     Axis xAxis_{"X", false};
     Axis yAxis_{"Y", false};
     float x_ = 0.5f;
     float y_ = 0.5f;
+    float markX_ = 0.0f;
+    float markY_ = 0.0f;
     bool dragging_ = false;
+    std::unique_ptr<juce::Component> stateProbe_; // test mode: `bipolarMarkX`, `bipolarMarkY` and the drawn `readout`
     FineDrag fine_; // Shift slows a drag; the press itself still puts the ring under the pointer
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardXYPad)

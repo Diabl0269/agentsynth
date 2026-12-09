@@ -14,6 +14,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/MidiKeyboardModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardWidgets/CardFader.h"

@@ -8,6 +8,7 @@
 #include "CardBody.h"
 #include "CardLayoutOverride.h"
 #include "DefaultCardLayouts.h"
+#include "PolarityMenuItem.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
@@ -209,6 +210,8 @@ void appendCardLayoutMenuItems(juce::PopupMenu& menu, GraphEditor& editor, AppUn
 
     if (menu.getNumItems() > 0)
         menu.addSeparator();
+    if (plan.items[(size_t)index].kind != CardBodyItem::Kind::XYPad) // a pad's axes carry it in their submenus
+        appendPolarityMenuItem(menu, editor, undo, nodeId, paramId);
     const bool inMore = std::find(plan.more.begin(), plan.more.end(), index) != plan.more.end();
     menu.addItem(inMore ? "Show on card" : "Hide from card",
                  action(inMore ? CardQuickEdit::ShowOnCard : CardQuickEdit::Hide));

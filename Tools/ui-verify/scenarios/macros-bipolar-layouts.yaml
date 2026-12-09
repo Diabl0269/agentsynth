@@ -1,0 +1,48 @@
+# The same flip on the other built-in layouts: on the Grid card a knob, on the Faders card a fader that then fills
+# from its middle with a notch either side, and on the XY card the pad's Y axis (Pan, from the M2 submenu), which
+# shows a dashed zero line. Each jack gains its plus-minus sign as the control is marked.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro1856 macros bipolar layouts
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - slow_motion: {factor: 3}
+  - click: {id: "card:Macros Grid > M1", button: right, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
+  - wait: {settleMs: 300}
+  - glide: {name: grid-uni-to-bi, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: "card:Macros Grid > M1", title: "Cutoff, bipolar", bipolarMark: 1.0, within_ms: 3000}
+  - mark: {check: 1, name: grid-uni-to-bi}
+  - click: {id: "card:Macros Faders > M2", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
+  - wait: {settleMs: 300}
+  - glide: {name: faders-uni-to-bi, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: "card:Macros Faders > M2", title: "Pan, bipolar", bipolarMark: 1.0, text: "-30 %", within_ms: 3000}
+  - mark: {check: 2, name: faders-uni-to-bi}
+  - click: {id: "card:Macros XY > XY pad", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
+  - wait: {settleMs: 300}
+  - glide: {name: xy-y-uni-to-bi, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: "card:Macros XY > XY pad", contains: {title: "Pan bipolar -0.30"}, within_ms: 3000}
+  - expect: {id: cardXYPadState, bipolarMarkY: 1.0, bipolarMarkX: 0.0}
+  - mark: {check: 3, name: xy-y-uni-to-bi}

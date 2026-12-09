@@ -1,0 +1,36 @@
+# A Macros controller set to Bi from its right-click menu is marked on the control and on its jack: on the Row card,
+# Cutoff's menu offers a Bipolar item; picking it fades in a centre tick at 12 o'clock while the arc's start moves
+# there, the value reads signed and the jack shows a plus-minus sign. Picking it again (now ticked) fades both away.
+# The menu is walked by keys (Modulate, Automate, MIDI Learn, Bipolar); the expect after each pick checks the right
+# item was taken.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro1856 macros bipolar row
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Macros Row > M1", title: "Cutoff", bipolarMark: 0.0, text: "60 %"}
+  - slow_motion: {factor: 3}
+  - click: {id: "card:Macros Row > M1", button: right, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
+  - wait: {settleMs: 300}
+  - glide: {name: row-uni-to-bi, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: "card:Macros Row > M1", title: "Cutoff, bipolar", bipolarMark: 1.0, text: "20 %", within_ms: 3000}
+  - mark: {check: 1, name: row-uni-to-bi}
+  - click: {id: "card:Macros Row > M1", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
+  - wait: {settleMs: 300}
+  - glide: {name: row-bi-to-uni, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: "card:Macros Row > M1", title: "Cutoff", bipolarMark: 0.0, text: "60 %", within_ms: 3000}
+  - mark: {check: 2, name: row-bi-to-uni}

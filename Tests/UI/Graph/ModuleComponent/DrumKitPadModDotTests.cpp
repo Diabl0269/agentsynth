@@ -11,6 +11,7 @@
 #include "../ModDot/SlotKnobPanel.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModDot/ModDotButton.h"

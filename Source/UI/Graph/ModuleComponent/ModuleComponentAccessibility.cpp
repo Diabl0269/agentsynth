@@ -10,6 +10,7 @@
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Graph/CardBody/PolarityMarks.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/TooltipHelpHandler.h"
@@ -231,7 +232,7 @@ void ModuleComponent::syncPortAccessibility() {
         auto label = mb != nullptr ? mb->getOutputPortLabel(i) : ioNode ? ioLabel(i) : juce::String();
         if (label.isEmpty())
             label = "Out " + juce::String(i);
-        jacks.emplace_back(label + " output", getPortCenter(i, false));
+        jacks.emplace_back(label + " output" + synth::polarityRangeWords(*module, i), getPortCenter(i, false));
     }
 
     bool same = (int)jacks.size() == portAccessibles_.size();

@@ -198,6 +198,10 @@ TEST(HearNotesTest, TheSettingIsOnByDefaultSurvivesAReopenAndEveryTogglesShowsIt
     props.getUserSettings()->dispatchPendingMessages();
     EXPECT_FALSE(drum.button().getToggleState());
 
+    // closeFiles() deletes the settings file the toggles listen to: detach them first, or their destructors
+    // remove a listener from freed memory (a read access violation on Windows).
+    roll.setSettings(nullptr);
+    drum.setSettings(nullptr);
     props.closeFiles();
     juce::ApplicationProperties reopened;
     reopened.setStorageParameters(options);

@@ -7,6 +7,7 @@
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "CardBodyTestHelpers.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLaneGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"

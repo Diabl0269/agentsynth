@@ -14,6 +14,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
+#include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
@@ -282,12 +283,31 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudi
     appendModulateItem(menu, ModControl{control, param, channel, {}, {}}, param->getName(100));
 }
 
-// Shift+F10 with a knob (or its dot) focused: that knob's right-click menu beside it, not the card's.
+// Shift+F10 with a knob (or its dot) focused: that knob's right-click menu beside it, not the card's. A Macros card's
+// XY pad and button are no sliders: they open the menu a right click on them opens, beside them too.
 bool ModuleComponent::showFocusedControlMenu() {
     auto target = modControlFor(currentKeyboardFocus());
     auto* slider = dynamic_cast<juce::Slider*>(target.control);
-    if (slider == nullptr)
-        return false;
+    if (slider == nullptr) {
+        auto* focused = currentKeyboardFocus();
+        if (focused == nullptr || !isParentOf(focused))
+            return false;
+        const auto area = focused->getScreenBounds();
+        if (dynamic_cast<synth::ui::CardButton*>(focused) != nullptr) {
+            const auto* entry = midiLearnableRegistry_.find(focused);
+            auto* ranged = entry != nullptr ? dynamic_cast<juce::RangedAudioParameter*>(entry->param) : nullptr;
+            if (ranged != nullptr)
+                showAutomateMenuForSlider(ranged, area);
+            return ranged != nullptr;
+        }
+        if (focused->getComponentID() != "XY pad")
+            return false;
+        menuAnchor_ = area;
+        const bool shown = showMacroWidgetMenu(*focused);
+        menuAnchor_.reset();
+        return shown;
+    }
+
     const auto area = slider->getScreenBounds();
     if (target.param != nullptr) {
         showAutomateMenuForSlider(target.param, area);

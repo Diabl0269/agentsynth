@@ -3,6 +3,7 @@
 // cell is one control, or every member of one swap group, with the Sync button that stands directly before it: they
 // move as one block of consecutive layout items, so the plan still binds the button to its host.
 #include "OnCardLaneMove.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include <algorithm>
 

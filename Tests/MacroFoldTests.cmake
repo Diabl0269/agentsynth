@@ -13,3 +13,6 @@ target_sources(Tests PRIVATE
 # Macro-related AI tests (routing through macro ports, collapsed request context), chained here to keep
 # Tests/CMakeLists.txt under the file-size cap.
 include(${CMAKE_CURRENT_SOURCE_DIR}/AIContextTests.cmake)
+
+# A Macros controller's (and an LFO's) bipolar mark on its control and jack.
+include(${CMAKE_CURRENT_SOURCE_DIR}/PolarityMarkTests.cmake)

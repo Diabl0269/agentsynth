@@ -7,6 +7,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/OscillatorModule.h"
 #include "OnCardTestHelpers.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOutline.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"

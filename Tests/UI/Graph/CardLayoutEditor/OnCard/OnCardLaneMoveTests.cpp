@@ -6,6 +6,7 @@
 // place, and a nudge is stored, cut to a cap and reset by a move.
 
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"

@@ -1,5 +1,6 @@
 #include "PresetManager.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 
 namespace synth {
 

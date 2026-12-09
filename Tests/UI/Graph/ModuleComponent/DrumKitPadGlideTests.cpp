@@ -12,6 +12,7 @@
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "../CardBody/CardCanvas.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 
 namespace {

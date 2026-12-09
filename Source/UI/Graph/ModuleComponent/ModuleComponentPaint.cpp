@@ -14,8 +14,11 @@
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "MorphShapesCard/MorphShapesCard.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "PolarityJackMark.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
+#include "UI/Graph/CardBody/PolarityMarks.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
@@ -64,6 +67,11 @@ int outputGhostJacks(const synth::ui::HostedOutputsStrip* strip, const synth::Ma
 }
 float outputJackAlpha(const synth::ui::HostedOutputsStrip* strip, const synth::MacroJackFade* fade, int jack) {
     return strip != nullptr ? strip->jackAlpha(jack) : (fade != nullptr ? fade->jackAlpha(jack) : 1.0f);
+}
+// How far output `channel`'s bipolar sign shows (PolarityMarks; 0 on a card without a switchable output).
+float polarityMarkOf(const synth::CardBody* body, int channel) {
+    const auto* marks = body != nullptr ? body->polarityMarks() : nullptr;
+    return marks != nullptr ? marks->mark(channel) : 0.0f;
 }
 } // namespace
 
@@ -249,8 +257,8 @@ void ModuleComponent::paint(juce::Graphics& g) {
         else if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(module))
             label = (i == 0) ? "Left" : (i == 1) ? "Right" : "Out " + juce::String(i);
         jackAlpha *= dg != nullptr ? dg->labelAlpha(i, false) : 1.0f;
-        g.setColour(labelColour.withMultipliedAlpha(jackAlpha));
-        g.drawText(label, synth::ui::jackLabelBounds(p, false), juce::Justification::right, false);
+        synth::ui::paintOutputJackLabel(g, synth::theme::themeOf(*this), label, p, labelColour, jackAlpha,
+                                        polarityMarkOf(cardBody_.get(), i));
         drawnJacks.push_back({i, p.toFloat(), label});
     }
     if (dg != nullptr)

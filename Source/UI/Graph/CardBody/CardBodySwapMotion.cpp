@@ -5,6 +5,8 @@
 #include "CardBody.h"
 #include "CardBodyMoreButton.h"
 #include "CardBodySwapTestSeam.h"
+#include "PolarityMarks.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>

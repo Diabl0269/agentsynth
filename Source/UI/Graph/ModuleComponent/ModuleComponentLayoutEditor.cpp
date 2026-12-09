@@ -4,6 +4,7 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
+#include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
@@ -90,6 +91,8 @@ bool ModuleComponent::showMacroWidgetMenu(juce::Component& pad) {
                 safeThis->owner.onAutomateParameterRequested(nodeIdCopy, paramId);
         });
         appendMidiLearnMenuItems(sub, param);
+        sub.addSeparator();
+        synth::appendPolarityMenuItem(sub, owner, undoManager, nodeId, paramId);
         menu.addSubMenu(param->getName(100), sub);
     }
     if (xParam != nullptr)
