@@ -8,6 +8,11 @@ namespace synth::ui::stepgrid {
 
 namespace {
 
+ChordSymbolStyle& styleValue() {
+    static ChordSymbolStyle style = ChordSymbolStyle::standard;
+    return style;
+}
+
 ScaleChord scaleChordOf(SequencerChord chord, int root, const MusicalScale& scale, std::uint32_t seed, int stepIndex) {
     const auto notes = sequencerChordNotes(chord, root, scale, seed, stepIndex);
     ScaleChord out;
@@ -63,6 +68,43 @@ const std::vector<SuffixLadder>& suffixLadders() {
     return table;
 }
 
+// The lead-sheet style of one quality: the full suffix, then the rungs below it (the short symbol, the triad mark and
+// the compact mark, each empty when that rung adds nothing). A minor chord ends on the minus, never on a bare root.
+struct LeadSheetRow {
+    const char* suffix; // the quality's Standard suffix (chordQualities in MusicalScale.h)
+    juce::String name;
+    juce::String shortSymbol;
+    juce::String triad;
+};
+
+const std::vector<LeadSheetRow>& leadSheetRows() {
+    static const juce::String halfDim = juce::String::fromUTF8("\xC3\xB8"); // o-slash
+    static const juce::String dim = juce::String::fromUTF8("\xC2\xB0");     // degree sign
+    static const juce::String delta = juce::String::fromUTF8("\xCE\x94");   // Greek capital delta, major seventh
+    static const std::vector<LeadSheetRow> table = {
+        {"m7b5", halfDim + "7", "", halfDim},
+        {"dim7", dim + "7", "", dim},
+        {"mMaj7", "-" + delta + "7", "", "-"},
+        {"maj7#5", delta + "7#5", "", "+"},
+        {"maj7", delta + "7", "", ""},
+        {"dim", dim, "", dim},
+        {"aug", "+", "", "+"},
+        {"sus4", "sus4", "sus", ""},
+        {"m7", "-7", "", "-"},
+        {"madd9", "-add9", "", "-"},
+        {"m6", "-6", "", "-"},
+        {"m", "-", "", "-"},
+    };
+    return table;
+}
+
+const LeadSheetRow* leadSheetRowFor(const char* suffix) {
+    for (const auto& row : leadSheetRows())
+        if (juce::String(suffix) == row.suffix)
+            return &row;
+    return nullptr;
+}
+
 // The rungs below `name`, longest first and each different from the one before, ending at `root`.
 std::vector<juce::String> ladderBelow(const juce::String& name, const juce::String& root,
                                       std::initializer_list<juce::String> between) {
@@ -78,13 +120,18 @@ std::vector<juce::String> ladderBelow(const juce::String& name, const juce::Stri
 
 ChordLabel builtChordLabel(const ScaleChord& built, const MusicalScale& scale) {
     ChordLabel label;
-    label.name = chordName(built);
+    label.name = styledChordName(built);
     if (!scale.isChromatic() && scale.mask != 0)
         label.numeral = romanNumeral(scale, built);
     const juce::String root = pitchClassName(built.rootPitch);
     const auto* quality = synth::detail::findChordQuality(synth::detail::chordIntervals(built));
     juce::String shortSymbol, triad, compact;
-    if (quality != nullptr)
+    if (quality != nullptr && chordSymbolStyle() == ChordSymbolStyle::leadSheet) {
+        if (const auto* row = leadSheetRowFor(quality->nameSuffix)) {
+            shortSymbol = row->shortSymbol.isEmpty() ? juce::String() : root + row->shortSymbol;
+            triad = row->triad.isEmpty() ? juce::String() : root + row->triad;
+        }
+    } else if (quality != nullptr)
         for (const auto& rung : suffixLadders())
             if (juce::String(quality->nameSuffix) == rung.suffix) {
                 shortSymbol = rung.shortSymbol.isEmpty() ? juce::String() : root + rung.shortSymbol;
@@ -96,6 +143,27 @@ ChordLabel builtChordLabel(const ScaleChord& built, const MusicalScale& scale) {
 }
 
 } // namespace
+
+ChordSymbolStyle chordSymbolStyle() { return styleValue(); }
+
+void setChordSymbolStyle(ChordSymbolStyle style) { styleValue() = style; }
+
+juce::String chordSymbolStyleToString(ChordSymbolStyle style) {
+    return style == ChordSymbolStyle::leadSheet ? "leadSheet" : "standard";
+}
+
+ChordSymbolStyle chordSymbolStyleFromString(const juce::String& text) {
+    return text == "leadSheet" ? ChordSymbolStyle::leadSheet : ChordSymbolStyle::standard;
+}
+
+juce::String styledChordName(const ScaleChord& chord) {
+    if (chordSymbolStyle() == ChordSymbolStyle::standard)
+        return chordName(chord);
+    if (const auto* quality = synth::detail::findChordQuality(synth::detail::chordIntervals(chord)))
+        if (const auto* row = leadSheetRowFor(quality->nameSuffix))
+            return juce::String(synth::detail::sharpNoteName(chord.rootPitch)) + row->name;
+    return chordName(chord);
+}
 
 juce::String shortChordName(const ChordLabel& label, float maxWidth) {
     using synth::theme::AppLookAndFeel;
@@ -146,7 +214,7 @@ ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale) 
                               : "Chords on " + rootName;
 
     const auto inKey = [&](SequencerChord chord) {
-        return ChordChip{chord, chordName(scaleChordOf(chord, rootPitch, scale, 0, 0))};
+        return ChordChip{chord, styledChordName(scaleChordOf(chord, rootPitch, scale, 0, 0))};
     };
     content.rows.push_back({"Triad", {inKey(SequencerChord::ScaleTriad)}});
     content.rows.push_back({"Seventh", {inKey(SequencerChord::ScaleSeventh)}});
@@ -167,7 +235,7 @@ ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale) 
         const auto built = scaleChordOf(chord, rootPitch, scale, 0, 0);
         if (std::find(inKeyNotes.begin(), inKeyNotes.end(), sortedNotes(built)) != inKeyNotes.end())
             continue;
-        borrowed.chips.push_back({chord, chordName(built)});
+        borrowed.chips.push_back({chord, styledChordName(built)});
     }
     content.rows.push_back(std::move(borrowed));
 

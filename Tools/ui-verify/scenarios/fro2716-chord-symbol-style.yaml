@@ -1,0 +1,30 @@
+# Poly Sequencer chord names follow Preferences > Chord symbols at once, no restart: Standard (Dmaj7) then Lead sheet
+# (D with a delta 7), picked from the Cmd+K bar.
+#
+# What a user does: opens a project whose Poly Sequencer has a chord on each step, presses Cmd+K, types "chord symbols",
+# Return, picks Lead sheet, and looks at the names above the bars.
+# Proof marks: check 1 the Standard names (standard-names), check 1 the Lead sheet names (lead-sheet-names).
+record: true
+save_project: chord symbol style
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/poly-sequencer-chord-names.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: stepGrid, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 300, y: 200}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: standard-names}
+  - key: {keys: cmd+k}
+  - wait: {settleMs: 400}
+  - type: {text: chord symbols}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: lead-sheet-names}

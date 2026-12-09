@@ -9,6 +9,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Theme/DepthLevel.h"
 #include "UI/Theme/KnobStyle.h"
 #include "UI/Theme/ThemeManager.h"
@@ -197,6 +198,30 @@ ChoiceSetting makeAnimationsSetting(Env env) {
     return s;
 }
 
+ChoiceSetting makeChordSymbolsSetting(Env env) {
+    using Style = synth::ui::stepgrid::ChordSymbolStyle;
+    static const Style styles[] = {Style::standard, Style::leadSheet};
+    ChoiceSetting s;
+    s.name = "Chord symbols";
+    s.keywords = "chord names poly sequencer maj7 delta lead sheet jazz minus symbol style";
+    s.choices = {"Standard (Cmaj7, Cm7, Cm7b5)", juce::String::fromUTF8("Lead sheet (C\xCE\x94"
+                                                                        "7, C-7, C\xC3\xB8"
+                                                                        "7)")};
+    const auto now = synth::ui::stepgrid::chordSymbolStyleFromString(
+        env.settings.getValue(synth::ui::stepgrid::kChordSymbolStyleKey, "standard"));
+    setCurrent(s, now == Style::leadSheet ? 1 : 0);
+    s.apply = [env](int index) {
+        if (index < 0 || index >= (int)std::size(styles))
+            return;
+        auto* settings = &env.settings;
+        settings->setValue(synth::ui::stepgrid::kChordSymbolStyleKey,
+                           synth::ui::stepgrid::chordSymbolStyleToString(styles[index]));
+        settings->saveIfNeeded();
+        synth::ui::stepgrid::setChordSymbolStyle(styles[index]);
+    };
+    return s;
+}
+
 ChoiceSetting makeDuplicatePointsSetting(Env env) {
     using Placement = synth::ui::DuplicatePlacement;
     static const Placement placements[] = {Placement::afterLast, Placement::onePointSpacing, Placement::nextGridLine};
@@ -286,6 +311,7 @@ std::vector<ChoiceSetting> MainComponentCommandPalette::buildChoiceSettings(Main
     settings.push_back(makeAutosaveSetting(env));
     settings.push_back(makeSectionDropSetting(env));
     settings.push_back(makeAnimationsSetting(env));
+    settings.push_back(makeChordSymbolsSetting(env));
     settings.push_back(makeDuplicatePointsSetting(env));
     settings.push_back(makeMacroAutoPortsSetting(env));
     settings.push_back(makeDepthSetting(env));

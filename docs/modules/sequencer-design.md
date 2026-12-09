@@ -228,6 +228,11 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
   a scale is set and both fit the column, e.g. "Cmaj7" with "Imaj7"; a single note stays the note name. When a chord changes
   (a pick, undo, redo) the old and new label cross-fade in 120 ms (80 under Reduce Motion). The step's screen-reader text
   gains ", chord <name> (<numeral>)", always the full name.
+- **Chord symbol style** (Preferences > Panels & Windows > Chord symbols, also Cmd+K "Chord symbols"; `ChordSymbolStyle`
+  in `StepGridChords`, saved as `chordSymbolStyle`, applied at once to every card and picker chip, no restart): Standard
+  (default) spells the quality out (Dmaj7, Am7, Bm7b5, Cdim); Lead sheet writes the jazz marks (DΔ7, A-7, Bø7, C°, F#-Δ7 for mMaj7). Each style has its own ladder rungs (Lead sheet: A-7 > A- > A, DΔ7 > D), so a narrow column never
+  shows a minor chord as a major one in either. Cmd+K, Preferences and the card agree because the three read one
+  process-wide value. Cubase (Event Display > Chords & Pitches) and Studio One (score chord display) offer a style choice too.
 - **A name too wide for its column shortens along the lead-sheet ladder, never to an ellipsis** (`shortChordName`, the
   rungs in `ChordLabel::shorter`, built from the chord's quality, not by cutting the string): the full name, then the
   short symbol (G#m7b5 to G#ø7, F#mMaj7 to F#mM7, Amaj7#5 to A+M7, Dmaj7 to DM7, Csus4 to Csus, dim to °),

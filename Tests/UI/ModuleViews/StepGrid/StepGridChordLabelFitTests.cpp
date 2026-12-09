@@ -16,6 +16,7 @@ using synth::SequencerChord;
 using synth::theme::AppLookAndFeel;
 using synth::ui::stepgrid::ChordLabel;
 using synth::ui::stepgrid::chordLabelFor;
+using synth::ui::stepgrid::ChordSymbolStyle;
 using synth::ui::stepgrid::shortChordName;
 
 namespace {
@@ -43,6 +44,14 @@ juce::String compactQualityRung(const ChordLabel& label) {
     return {};
 }
 
+// The style is process-wide: put it back after every test here.
+struct StyleGuard {
+    explicit StyleGuard(ChordSymbolStyle style) { synth::ui::stepgrid::setChordSymbolStyle(style); }
+    ~StyleGuard() { synth::ui::stepgrid::setChordSymbolStyle(ChordSymbolStyle::standard); }
+};
+
+const juce::String kDelta = juce::String::fromUTF8("\xCE\x94");
+
 float textWidth(const juce::String& text) { return (float)AppLookAndFeel::uiTextWidth(text, 11.0f); }
 
 ChordLabel labelOn(SequencerChord chord, int root, const synth::MusicalScale& scale = {}) {
@@ -65,10 +74,13 @@ std::vector<ChordLabel> everyChordLabel() {
     const auto cMajor = synth::makeScale(0, 0);
     const auto aHarmonicMinor = synth::makeScale(9, 2); // its III is Cmaj7#5
     std::vector<ChordLabel> labels;
-    for (int chord = 0; chord < synth::kSequencerChordCount; ++chord)
-        for (int root = 36; root < 84; ++root)
-            for (const auto* scale : {&chromatic, &cMajor, &aHarmonicMinor})
-                labels.push_back(chordLabelFor((SequencerChord)chord, root, *scale, 7u, 3));
+    for (const auto style : {ChordSymbolStyle::standard, ChordSymbolStyle::leadSheet}) {
+        StyleGuard guard(style);
+        for (int chord = 0; chord < synth::kSequencerChordCount; ++chord)
+            for (int root = 36; root < 84; ++root)
+                for (const auto* scale : {&chromatic, &cMajor, &aHarmonicMinor})
+                    labels.push_back(chordLabelFor((SequencerChord)chord, root, *scale, 7u, 3));
+    }
     return labels;
 }
 
@@ -220,4 +232,52 @@ TEST(StepGridFocusRing, EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAnd
         EXPECT_EQ(widestRoot, synth::ui::stepgrid::widestRootWidth()) << theme.name;
         c.grid->setLookAndFeel(nullptr);
     }
+}
+
+// Preferences > Chord symbols, Lead sheet: the jazz marks, each name still shortening to its triad mark and its root
+// at every width, and the picker's chips and the spoken name following the style.
+TEST(StepGridChordNames, LeadSheetStyleWritesTheJazzMarksAndStillShortensToTheRoot) {
+    StyleGuard guard(ChordSymbolStyle::leadSheet);
+    EXPECT_EQ(labelOn(SequencerChord::Maj7, 62).name, "D" + kDelta + "7");
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Maj7, 62)),
+              (std::vector<juce::String>{"D" + kDelta + "7", "D"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::HalfDim7, 56)),
+              (std::vector<juce::String>{"G#" + kHalfDim + "7", "G#" + kHalfDim, "G#"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Min7, 57)), (std::vector<juce::String>{"A-7", "A-", "A"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::MinMaj7, 54)),
+              (std::vector<juce::String>{"F#-" + kDelta + "7", "F#-", "F#"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Dim, 60)), (std::vector<juce::String>{"C" + kDim, "C"}));
+    EXPECT_EQ(labelOn(SequencerChord::Dom7, 55).name, "G7") << "a dominant seventh reads the same in both styles";
+    EXPECT_EQ(labelOn(SequencerChord::Minor, 59).name, "B-");
+    EXPECT_EQ(labelOn(SequencerChord::Add9, 59).name, "Badd9");
+
+    const auto cMajor = synth::makeScale(0, 0);
+    const auto content = synth::ui::stepgrid::chordPickerContent(60, cMajor);
+    EXPECT_EQ(content.rows[1].chips[0].name, "C" + kDelta + "7") << "the Seventh chip follows the style";
+    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 59, cMajor).spoken(), "B" + kHalfDim + "7 (vii" + kHalfDim + "7)");
+
+    synth::ui::stepgrid::setChordSymbolStyle(ChordSymbolStyle::standard);
+    EXPECT_EQ(labelOn(SequencerChord::Maj7, 62).name, "Dmaj7");
+    EXPECT_EQ(synth::ui::stepgrid::chordPickerContent(60, cMajor).rows[1].chips[0].name, "Cmaj7");
+    EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyleFromString("garbage"), ChordSymbolStyle::standard);
+    EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyleFromString(
+                  synth::ui::stepgrid::chordSymbolStyleToString(ChordSymbolStyle::leadSheet)),
+              ChordSymbolStyle::leadSheet);
+}
+
+// A style change reaches a Poly Sequencer card that is already on screen: its names repaint within a tick.
+TEST(StepGridChordNames, ACardOnScreenRepaintsItsNamesWhenTheStyleChanges) {
+    StyleGuard guard(ChordSymbolStyle::standard);
+    SeqCard c("Poly Sequencer");
+    auto pattern = c.module->getPattern();
+    pattern.steps[0].chord = SequencerChord::Maj7;
+    pattern.steps[0].pitch = 62;
+    c.module->setPattern(pattern);
+    c.grid->poll();
+    synth::ui::stepgrid::setChordSymbolStyle(ChordSymbolStyle::leadSheet);
+    juce::DynamicObject state;
+    c.grid->poll();
+    c.grid->addTestModeState(state);
+    EXPECT_TRUE(state.getProperty("chordNamesShown").toString().startsWith("D" + kDelta + "7"))
+        << state.getProperty("chordNamesShown").toString();
 }

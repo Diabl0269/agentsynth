@@ -10,6 +10,7 @@
 #include "UI/Layout/FoldAllButton.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include <array>
 #include <functional>
@@ -199,6 +200,9 @@ public:
     // and applies it to the whole app at once (synth::ui::setAnimationMode).
     synth::ui::AnimationMode getAnimationMode() const;
     void setAnimationMode(synth::ui::AnimationMode mode);
+    // The "Chord symbols" combo (Standard / Lead sheet): persists and applies at once to every Poly Sequencer card.
+    synth::ui::stepgrid::ChordSymbolStyle getChordSymbolStyle() const;
+    void setChordSymbolStyle(synth::ui::stepgrid::ChordSymbolStyle style);
     // "Duplicate points" (Timeline): where Cmd+D puts the copies of selected automation or curve points. Setting it
     // persists the choice and applies it to every editor at once (synth::ui::setDuplicatePlacement).
     synth::ui::DuplicatePlacement getDuplicatePlacement() const;
@@ -442,6 +446,7 @@ private:
     void persistShowInfoTooltips(bool enabled);
     void persistShowToolbarLabels(bool enabled);
     void persistAnimationMode(synth::ui::AnimationMode mode);
+    void persistChordSymbolStyle(synth::ui::stepgrid::ChordSymbolStyle style);
     void persistPianoRollKeyLabelMode(bool labelEveryKey);
     void persistPlayScaleOnBrowse(bool enabled);
     void persistHearNotes(bool enabled);
@@ -494,6 +499,9 @@ private:
     void setupPanelDetachModeControls();
     // The "Animations" combo, chained from the tail of setupPanelDetachModeControls() before the info tooltips row.
     void setupAnimationModeControls();
+    // The "Chord symbols" row (...ChordSymbolStyle.cpp), chained from the tail of setupAnimationModeControls() before
+    // the info tooltips row.
+    void setupChordSymbolStyleControls();
     // The "Show info tooltips" row, chained from the tail of setupAnimationModeControls() before the MIDI Remote
     // group.
     void setupInfoTooltipsControls();
@@ -573,7 +581,14 @@ private:
                              const std::function<bool(std::initializer_list<juce::Component*>)>& groupMatches,
                              const std::function<void(std::initializer_list<juce::Component*>, bool)>& setGroupVisible);
 
-    // Lays out the "Show info tooltips" row, chained from layoutAnimationModeGroup() and chaining on to the MIDI
+    // Lays out the "Chord symbols" row, chained from layoutAnimationModeGroup() and chaining on to the info tooltips
+    // row.
+    void layoutChordSymbolStyleGroup(
+        int& y, int contentWidth, bool previousGroupWasVisible,
+        const std::function<bool(std::initializer_list<juce::Component*>)>& groupMatches,
+        const std::function<void(std::initializer_list<juce::Component*>, bool)>& setGroupVisible);
+
+    // Lays out the "Show info tooltips" row, chained from layoutChordSymbolStyleGroup() and chaining on to the MIDI
     // Remote group.
     void
     layoutInfoTooltipsGroup(int& y, int contentWidth, bool previousGroupWasVisible,
@@ -758,6 +773,8 @@ private:
     // "Animations" -- Follow system (default, combo id 1) / Full / Reduced / Off.
     juce::Label animationModeLabel;
     juce::ComboBox animationModeCombo;
+    juce::Label chordSymbolStyleLabel;
+    juce::ComboBox chordSymbolStyleCombo;
     // "Show info tooltips" (default on) and its one-line hint.
     juce::ToggleButton showInfoTooltipsToggle{"Show info tooltips"};
     juce::Label showInfoTooltipsHint;
