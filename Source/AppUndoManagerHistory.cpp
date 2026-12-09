@@ -1,6 +1,7 @@
 // Concern: AppUndoManager's undo and redo of one history step: the restore bracket and hooks around it, and the
 // canvas animation it triggers.
 #include "AppUndoManager.h"
+#include "AudioEngine/AudioEngine.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -55,6 +56,10 @@ bool AppUndoManager::redo() { return applyHistoryStep(true); }
 // a card the restore removes shrinks away and one it creates grows back (CardGlideAnimatorGhosts.cpp).
 void AppUndoManager::beginRestore() {
     restoring_ = true;
+    idsBeforeRestore_.clear();
+    if (graphEditor.getComponent() != nullptr)
+        for (auto* node : graphEditor->getAudioEngine().getGraph().getNodes())
+            idsBeforeRestore_.insert(node->nodeID); // what a restore returns is whatever is not here afterwards
     if (graphEditor.getComponent() != nullptr)
         glideScope_ = std::make_shared<CardGlideAnimator::Scope>(graphEditor->getCardGlide(), /*restore=*/true);
 }

@@ -30,6 +30,7 @@ class AppUndoManager;
 
 namespace synth::ui {
 
+class BluetoothMicNote;
 class RestoredColourGlide;
 
 class TimelineRoutingPane
@@ -108,6 +109,7 @@ public:
     juce::Button& getAudioInputButtonForTest() noexcept { return audioInput_; }
     bool isAudioInputShownForTest() const noexcept { return audioInput_.isVisible(); }
     AudioInputRowText getAudioInputTextForTest() const { return view_.audioInput; }
+    juce::Label& getBluetoothMicNoteForTest() noexcept;
     CardSegmentedSwitch& getMonitorSwitchForTest() noexcept { return monitorSwitch_; }
     CardSegmentedSwitch& getVoiceNotesSwitchForTest() noexcept { return voiceNotes_; }
     juce::Button& getVoiceKeySuggestionForTest() noexcept { return voiceKeySuggestion_; }
@@ -167,6 +169,7 @@ private:
             false; // snapping with no song key: the notes play at the exact pitch, and the pane says so
         std::optional<synth::MusicalScale> suggestedKey; // offered while songKeyMissing
         AudioInputRowText audioInput;
+        bool onlyBluetoothMic = false;
         int meterFirst = 0, meterCount = 0; // the device inputs the level meter shows; no meter when 0
         int monitorIndex = 0;               // a synth::MonitorMode
         bool hasChannel = false;
@@ -249,6 +252,7 @@ private:
     RoutingComboButton midiDestinations_{"MIDI destinations"};
     RoutingComboButton audioInput_{"Audio input"};
     InputLevelMeter inputMeter_;
+    std::unique_ptr<BluetoothMicNote> bluetoothMicNote_;
     CardSegmentedSwitch monitorSwitch_{"Monitor", {"Auto", "On", "Off"}};
     CardSegmentedSwitch voiceNotes_{"Notes", {"Exact pitch", "Snap to key"}};
     MutedCaption voiceKeyCaption_;

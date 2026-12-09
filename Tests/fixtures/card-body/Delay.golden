@@ -1,8 +1,8 @@
 type Delay size 280x337
-  child 0 drawableButton id="" at 230,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 206,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 254,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 182,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+  child 0 drawableButton id="" at 227,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 203,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 251,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 179,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
   child 4 knob id="Time" at 17,180 80x80 visible=1 title="Time" tip="Time" focusOrder=0 wantsFocus=1
   child 5 label id="" at 17,159 42x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 6 knob id="Feedback" at 121,169 66x58 visible=1 title="Feedback" tip="Feedback" focusOrder=0 wantsFocus=1

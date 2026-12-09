@@ -473,18 +473,33 @@ with..." rows show the live binding. Plain Cmd+R is Repeat and Ctrl+R is Record,
 
 ## Header buttons
 
-The header area holds `DrawableButton` instances, not `TextButton`s, and the Show Scope chip, positioned by
-`packHeaderButtons()` (`ModuleComponentPaint.cpp`, called from `resized()`): one helper packs them from the right edge in
-24 px steps (delete, bypass, mute, scope chip, Dual I/O); a button the card lacks takes no slot, and a hidden Dual I/O keeps
-its slot.
+The header area holds one kind of icon chip (`Source/UI/Graph/CardWidgets/CardChipPaint.{h,cpp}`): Dual I/O, Show Scope,
+Mute, Bypass and Delete are all the same 18 px rounded square (corner 4, a surface fill and a border, eased to a solid
+accent fill with a page-coloured glyph while on), centred on the 24 px header (chip y 5 to 23, so neither chip nor glyph
+touches the card's top edge). Show Scope is a `CardIconToggle` (placement `inHeader`); the others are `DrawableButton`s
+marked with `kCardChipProperty`, which `AppLookAndFeel::drawDrawableButton` paints through `paintCardChipButton` (every
+other drawable button keeps its pill). Delete is not a toggle and keeps its red glyph. Each chip component is 28 px square
+(the chip plus `kCardChipRoom` on every side) so the focus ring has permanent room: it stands at the chip plus
+`kFocusFillGap` plus the ring's stroke, the lit fill never steps in when a click gives the chip focus, and the glyph does
+not move. A click lands only in the 22 px square around the chip's centre (`CardChipButton::hitTest`), so neighbouring
+slots do not overlap. Glyphs are `withViewBoxBounds` copies of the icon (bounds are the SVG viewBox, 24 x 24, not the
+ink), set with `setCardChipImages`: muted at rest, primary on hover, the page colour while on. `packHeaderButtons()`
+(`ModuleComponentPaint.cpp`, called from `resized()`) packs them from the right edge in 24 px steps through
+`cardHeaderChipBounds(width, slot)` (delete, bypass, mute, scope chip, Dual I/O); a button the card lacks takes no slot,
+and a hidden Dual I/O keeps its slot. The hosted plugin's Outputs button is the same chip in slot 3; the macro card has no
+header buttons (its mute and bypass are painted badges) and the macro-port widget has none.
 
-| Button | Bounds | Action |
+| Button | Slot (0 = right) | Action |
 |---|---|---|
-| `deleteButton` | `(w-26, 2, 22, 20)` | Calls `owner.requestDeleteModule(nodeId)` — tooltip "Delete module" |
-| `bypassButton` | `(w-50, 2, 22, 20)` | Toggles bypass state — tooltip "Bypass" |
-| `muteButton` | `(w-74, 2, 22, 20)` | Toggles mute state — tooltip "Mute" |
-| `scopeToggle` | `(w-98, 2)`, or `(w-74, 2)` with no mute; an 18 px `CardIconToggle` centred in its 22x20 slot | Every card with a scope (not the Parametric EQ, External MIDI or the macro ports): Show Scope, a chip with the scope glyph that lights while the panel under the controls is open and fades between unlit and lit. A Tab stop with the shared focus ring, named Show Scope, tooltip "Show this module's output as a waveform under its controls". |
-| `dualIOButton` | `(w-122, 2, 22, 20)` with the scope chip and mute, one slot left of whatever precedes it otherwise | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
+| `deleteButton` | 0 | Calls `owner.requestDeleteModule(nodeId)` — tooltip "Delete module" |
+| `bypassButton` | 1 | Toggles bypass state — tooltip "Bypass" |
+| `muteButton` | 2 | Toggles mute state — tooltip "Mute" |
+| `scopeToggle` | 3, or 2 with no mute | Every card with a scope (not the Parametric EQ, External MIDI or the macro ports): Show Scope, a chip with the scope glyph that lights while the panel under the controls is open and fades between unlit and lit. A Tab stop with the shared focus ring, named Show Scope, tooltip "Show this module's output as a waveform under its controls". |
+| `dualIOButton` | one slot left of whatever precedes it | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
+
+`CardHeaderChipSweepTest` (`CardDepthTests.cpp`) renders every chip in every built-in theme at Soft and Rich, unlit, lit,
+hovered and focused by a click and by key: one painted square, centred on the header, its glyph centred and clear of the
+border, the lit fill the same box with and without focus, and no light row along the card's top at Rich.
 
 `requestDeleteModule(NodeID)` is the canonical delete entry point; `deleteButton.onClick` delegates
 to it.
@@ -737,7 +752,8 @@ Standalone build with no device open yet returns an empty string — and is inst
 empty one.
 
 There is no timer: `refreshOutputDeviceInfo()` is called once right after the provider is installed,
-so the card is populated at startup, and again from `AudioEngine::onDeviceStateChanged`, alongside
+so the card is populated at startup. A card built later (New, a load, an undo) gets the line in
+`GraphEditor::updateComponents()`, so it is there from its first frame. It is called again from `AudioEngine::onDeviceStateChanged`, alongside
 the existing `refreshIoModulesAfterDeviceChange()` call that already re-points Audio Input's jacks
 on a device change. `setOutputDeviceInfoText()` repaints — the normal `ZoomFrozenCachedImage`
 invalidation seam, see [rendering](rendering.md) — only when the text actually changed, and is a

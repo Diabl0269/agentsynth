@@ -38,6 +38,7 @@
 #include "KeyboardReachFixture.h"
 #include "SweepPlatform.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -144,7 +145,12 @@ bool hasShowingChild(const juce::Component& c) {
 
 // `c`'s rectangle in `root`'s coordinates, clipped to every ancestor up to and including `root`; empty when not shown.
 juce::Rectangle<int> clippedArea(juce::Component& root, juce::Component& c) {
-    auto area = root.getLocalArea(&c, c.getLocalBounds());
+    // A header chip's component is larger than the chip, to give its focus ring room; only its hit square is its own.
+    const auto own =
+        c.getProperties()[synth::ui::kCardChipProperty]
+            ? c.getLocalBounds().withSizeKeepingCentre(synth::ui::kCardChipHitSide, synth::ui::kCardChipHitSide)
+            : c.getLocalBounds();
+    auto area = root.getLocalArea(&c, own);
     for (auto* p = c.getParentComponent(); p != nullptr; p = p->getParentComponent()) {
         if (!showing(*p) && p != &root)
             return {};

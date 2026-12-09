@@ -192,18 +192,21 @@ void StepGridTools::setAvailability(bool canDouble, bool canFit) {
     getButton(Tool::FitToScale).setEnabled(canFit);
 }
 
-// Right-aligned, vertically centred in the row, 4 px apart.
+// One centred group, vertically centred in the row, 4 px apart: Hear notes first, then the tools in order. When the
+// group is wider than the row it starts at 0 (the right end clips) so buttons never overlap.
 void StepGridTools::resized() {
-    int x = getWidth();
+    int total = kButtonHeight;
+    for (const auto& button : buttons_)
+        total += kButtonGap + button->preferredWidth();
+    int x = juce::jmax(0, (getWidth() - total) / 2);
     const int y = (getHeight() - kButtonHeight) / 2;
-    for (int i = kToolCount - 1; i >= 0; --i) {
-        auto& button = *buttons_[(size_t)i];
-        const int width = button.preferredWidth();
-        x -= width;
-        button.setBounds(x, y, width, kButtonHeight);
-        x -= kButtonGap;
+    hearNotes_->button().setBounds(x, y, kButtonHeight, kButtonHeight);
+    x += kButtonHeight + kButtonGap;
+    for (auto& button : buttons_) {
+        const int width = button->preferredWidth();
+        button->setBounds(x, y, width, kButtonHeight);
+        x += width + kButtonGap;
     }
-    hearNotes_->button().setBounds(0, y, kButtonHeight, kButtonHeight);
 }
 
 } // namespace synth::ui

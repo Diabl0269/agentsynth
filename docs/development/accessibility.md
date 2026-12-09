@@ -426,7 +426,9 @@ switch's segments), and a joined edge stays flush. The bottom dock's tab draws i
 The sweep paints each control's at-rest image with `setFocusFillStepShownForTest(true)`, so the stepped band is part of
 the rest image and only the ring is the difference.
 
-The toggle pill (the footer row's Sync, Poly, Run), the card icon toggle and a lit piano key step in the same way through
+A chip whose fill is the accent to its edge can instead be given permanent room for its ring, so nothing steps in: the card header chips and the chips over a picture (the Filter's and the Parametric EQ's icon toggles; `CardChipPaint.h`) stand in a component 5 px larger on every side and paint the ring at the chip plus `kFocusFillGap` plus the stroke, and a captioned compact toolbar chip (the mixer bar's Inserts, Sends, EQ) sits `kCompactChipRingRoom` inside its button. The lit fill is then the same box with and without focus, so a mouse click, which gives the control keyboard focus, never shrinks it (`CardHeaderChipSweepTest`, `MixerChipSweepTest`). The captioned Inline layouts (the timeline's transport row, the pitch grid and mod curve rows) and the uncaptioned dock strip chips still step in: their bars are 26 to 34 px tall, too short for the ring's room. Such a control does not set `kFocusFillHasOwnBandProperty`.
+
+The toggle pill (the footer row's Sync, Poly, Run) and a lit piano key step in the same way through
 one helper, `focusSteppedFill` (`FocusRing.h`): it limits a fill (and the rim drawn in the accent) to the ring's area less
 the inset, scaled by how far the control has eased on, and the toolbar chip uses it too. `FocusRingSweepTests` also turns
 every toggle-able focusable control ON and asserts the ring still shows at the shared thickness with a band of the surface

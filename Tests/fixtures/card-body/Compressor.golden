@@ -1,9 +1,9 @@
 type Compressor size 316x404
   child 0 component id="" at 12,93 292x28 visible=1 title="Gain reduction meter" tip="Gain reduction: how far the level is being turned down right now" focusOrder=0 wantsFocus=0
-  child 1 drawableButton id="" at 266,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 242,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 290,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 4 drawableButton id="" at 218,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 263,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 239,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 287,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 4 drawableButton id="" at 215,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
   child 5 slider id="Threshold" at 27,215 40x144 visible=1 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
   child 6 label id="" at 12,194 71x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 7 knob id="Ratio" at 99,212 56x58 visible=1 title="Ratio" tip="Ratio" focusOrder=0 wantsFocus=1

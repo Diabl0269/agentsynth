@@ -75,6 +75,7 @@ import runner_expect, runner_generated, runner_glide, runner_points, runner_real
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
+import runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
                              _check_mark, _check_slow_motion)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
@@ -215,8 +216,9 @@ def parse_scenario(text, name="scenario", path=None):
         raise ScenarioError("%s: not valid YAML: %s" % (name, error))
     settings = {}
     motion = record = test_account = False
-    save_project = stale = record_target = pop_check = realism = None
+    save_project = stale = record_target = pop_check = realism = stub = None
     if isinstance(document, dict):
+        stub = runner_stub.check(document.get("stub"), name)
         stale = _stale_pixel_option(document.get("stale_pixel_check"), name)
         motion = bool(document.get("motion"))
         test_account = document.get("test_account")
@@ -264,6 +266,7 @@ def parse_scenario(text, name="scenario", path=None):
     except (runner_realism.RealismError, ValueError) as error:
         raise ScenarioError(str(error))
     scenario = Scenario(name, steps, settings, path, motion, record, save_project, stale, record_target, pop_check, realism)
+    scenario.stub = stub
     scenario.test_account = bool(test_account)  # launch signed in as the fixed test account
     return scenario
 
@@ -891,12 +894,14 @@ class Runner:
         os.makedirs(self.out_dir, exist_ok=True)
         self.settings_dir = tempfile.mkdtemp(prefix="agentsynth-scenario-")
         self.variables["SCRATCH"] = self.settings_dir
+        stub = None
         self._write_settings(self.settings_dir)
         if self.scenario.record:
             frames_dir = os.path.join(self.settings_dir, "video-frames")
             os.makedirs(frames_dir)
             self.recorder = Recorder(frames_dir, self.scenario.record_target)
         try:
+            stub = runner_stub.start(self.scenario.stub)
             passed, message = self._run_steps()
             if self.fed_visual and self.app is not None:
                 passed, message = self._reattach_audio(passed, message)
@@ -909,6 +914,7 @@ class Runner:
                     passed, message = self._reopen_check()
             return passed, message
         finally:
+            runner_stub.stop(stub)
             if self.app is not None:
                 if self.slowed:
                     try:

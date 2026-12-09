@@ -1,9 +1,9 @@
 type Limiter size 320x325
   child 0 component id="" at 12,73 296x28 visible=1 title="Gain reduction meter" tip="Gain reduction: how far the level is being turned down right now" focusOrder=0 wantsFocus=0
-  child 1 drawableButton id="" at 270,2 22x20 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 246,2 22x20 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 294,2 22x20 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 4 drawableButton id="" at 222,2 22x20 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 267,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 243,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 291,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 4 drawableButton id="" at 219,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
   child 5 slider id="Threshold" at 27,166 40x144 visible=1 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
   child 6 label id="" at 12,145 71x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 7 knob id="Release" at 184,209 56x58 visible=1 title="Release" tip="Release" focusOrder=0 wantsFocus=1

@@ -11,8 +11,9 @@ class HearNotes; // UI/Layout/HearNotes.h
 
 /**
  * The pattern tools row above the step grid: Randomize, shift left and right, Reverse, Double, move up and down a scale
- * note, Fit to scale, right-aligned in 24 px chips. Each button is a Tab stop with a focus ring; Space or Enter acts.
- * The row only reports which tool was pressed (onTool) and shows which are enabled; the grid applies them.
+ * note, Fit to scale, in 24 px chips, centred as one group with the Hear notes toggle first. Each button is a Tab stop
+ * with a focus ring; Space or Enter acts. The row only reports which tool was pressed (onTool) and shows which are
+ * enabled; the grid applies them.
  * docs/modules/sequencer-design.md#pattern-tools.
  */
 class StepGridTools : public juce::Component {
@@ -26,7 +27,7 @@ public:
     StepGridTools();
     ~StepGridTools() override;
 
-    /** The "Hear notes while editing" toggle, at the row's left end and first in the Tab order. */
+    /** The "Hear notes while editing" toggle, first in the centred group and in the Tab order. */
     HearNotes& getHearNotes() noexcept { return *hearNotes_; }
     void setHearNotesSettings(juce::ApplicationProperties* settings);
 

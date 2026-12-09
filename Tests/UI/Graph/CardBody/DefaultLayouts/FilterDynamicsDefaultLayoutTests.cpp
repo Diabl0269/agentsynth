@@ -17,6 +17,7 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -147,7 +148,7 @@ TEST(FilterDynamicsDefaultLayout, TheFilterHasThePictureOnTopThenTheModeRowThenT
     ASSERT_NE(scope, nullptr) << "Show Scope is a chip in the card header";
     EXPECT_LT(type->getRight(), poly->getX());
     EXPECT_EQ(poly->getRight(), built.card->getWidth() - synth::cardbody::kContentMargin) << "the right end";
-    EXPECT_LT(scope->getBottom(), ModuleComponent::kHeaderHeight);
+    EXPECT_LT(synth::ui::cardChipIn(scope->getBounds()).getBottom(), ModuleComponent::kHeaderHeight);
     EXPECT_FALSE((bool)scope->getProperties()[synth::theme::AppLookAndFeel::kTogglePillProperty]);
 
     // The lanes, left to right: Hero (Cutoff), Shape (Resonance over Drive), Motion (Key Track), Out (Mix, Pan,
@@ -198,11 +199,13 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_TRUE(spectrum->getWantsKeyboardFocus());
 
     // Both sit inside the picture's top-right corner, the Response icon in the corner itself.
-    EXPECT_TRUE(picture->getBounds().contains(response->getBounds()));
-    EXPECT_TRUE(picture->getBounds().contains(spectrum->getBounds()));
-    EXPECT_EQ(response->getY(), picture->getY() + 3);
-    EXPECT_EQ(response->getRight(), picture->getRight() - 3);
-    EXPECT_LT(spectrum->getRight(), response->getX());
+    // (the painted chip, which stands in the middle of its larger component).
+    const auto chipOf = [](juce::Component* c) { return synth::ui::cardChipIn(c->getBounds()).toNearestInt(); };
+    EXPECT_TRUE(picture->getBounds().contains(chipOf(response)));
+    EXPECT_TRUE(picture->getBounds().contains(chipOf(spectrum)));
+    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3);
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
+    EXPECT_LT(chipOf(spectrum).getRight(), chipOf(response).getX());
     EXPECT_EQ(spectrum->getY(), response->getY());
 
     // The tooltips name the action first and never echo it twice; the title is what a screen reader hears.
@@ -227,8 +230,8 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_TRUE(response->isVisible());
     EXPECT_EQ(built.card->getHeight(),
               shownHeight - (synth::cardbody::kFilterPictureHeight - synth::cardbody::kFilterPictureStripHeight));
-    EXPECT_EQ(response->getY(), picture->getY() + 3) << "the icon stays where it was";
-    EXPECT_EQ(response->getRight(), picture->getRight() - 3);
+    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3) << "the icon stays where it was";
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
     EXPECT_EQ(synth::cardBodyModeRowBand(*built.body)->getStart() - picture->getBottom(), synth::cardbody::kBlockGap)
         << "the gap stays one block gap";
     response->setToggleState(true, juce::sendNotificationSync);

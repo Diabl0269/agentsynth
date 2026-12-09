@@ -363,6 +363,17 @@ TEST(SoundKeyFilterPickerTest, TheKeyFieldOpensTheSharedPickerWithMajorAndMinorO
     EXPECT_EQ(picker->visibleGroupTitles(), std::vector<juce::String>{"Common"});
 }
 
+// Regression test for FRO2701: the filter matches the exact key, so a Relative button there promised more than it did.
+TEST(SoundKeyFilterPickerTest, TheFilterPickerHasNoRelativeButton) {
+    KeyFilterFixture f;
+    auto* picker = f.open();
+    ASSERT_NE(picker, nullptr);
+    picker->setSize(420, 400);
+    auto* relative = picker->findChildWithID("keyPickerRelative");
+    ASSERT_NE(relative, nullptr);
+    EXPECT_FALSE(relative->isVisible());
+}
+
 TEST(SoundKeyFilterPickerTest, APickFiltersByTheExactKeyAndAnyKeyClearsIt) {
     KeyFilterFixture f;
     auto* picker = f.open();

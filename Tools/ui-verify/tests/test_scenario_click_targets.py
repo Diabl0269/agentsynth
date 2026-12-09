@@ -53,6 +53,9 @@ def jack_by_position(line):
     return False
 
 
+WINDOW_JACK_PRESS = re.compile(r"(mouseDown|click): \{[^}]*\bid: *window\b[^}]*\}[^#\n]*#.*\b(jack|output|input)\b", re.IGNORECASE)
+
+
 def _lines_matching(predicate):
     found = []
     for path in sorted(glob.glob(os.path.join(SCENARIOS, "*.yaml"))):
@@ -69,6 +72,14 @@ class ScenarioClickTargetTests(unittest.TestCase):
 
     def test_no_scenario_cables_a_jack_at_fixed_coordinates(self):
         self.assertEqual(_lines_matching(jack_by_position), [], "name the jack (card:X > jack:out:<label>) instead; a body press ends in `# not a jack`")
+
+    def test_no_scenario_presses_a_jack_at_window_coordinates(self):
+        self.assertEqual(_lines_matching(lambda line: NOT_A_JACK not in line and WINDOW_JACK_PRESS.search(line)), [],
+                         "name the jack (card:X > jack:out:<label>) instead of a window pixel")
+
+    def test_the_window_rule_refuses_a_pixel_press_that_names_a_jack(self):
+        self.assertTrue(WINDOW_JACK_PRESS.search("- mouseDown: {id: window, x: 1482, y: 113}   # the EQ's audio output"))
+        self.assertFalse(WINDOW_JACK_PRESS.search('- mouseDown: {id: "card:Parametric EQ > jack:out:Audio"}'))
 
     def test_the_jack_rule_refuses_card_pixels(self):
         for line in (

@@ -123,6 +123,7 @@ void SoundFilterPanel::openKeyPicker() {
     options.current = keyField_->getKey();
     options.what = "Key filter";
     options.onlyScales = {"Major", "Natural Minor"};
+    options.showRelative = false; // the filter matches the exact key only
     options.noKeyText = "Any key";
     options.noKeyTooltip = "Show sounds in every key";
     juce::Component::SafePointer<SoundFilterPanel> self(this);

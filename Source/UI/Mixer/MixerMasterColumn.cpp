@@ -39,6 +39,7 @@ MixerMasterColumn::MixerMasterColumn() {
     setTitle("Master");
     addAndMakeVisible(header_);
     header_.setDisplayName("Master");
+    header_.setKindMark(MixerColumnHeader::KindMark::Master);
     header_.setRenameEnabled(false); // Master is a MasterModule, not a ChannelStripModule -- no strip name field
     insertViewport_.setList(insertList_);
     addAndMakeVisible(insertViewport_);
@@ -435,7 +436,7 @@ void MixerMasterColumn::paint(juce::Graphics& g) {
     g.fillRect(getLocalBounds());
     g.setColour(border);
     g.drawRect(getLocalBounds(), 1);
-    synth::theme::paintCardRichLight(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
+    synth::theme::paintCardInnerShade(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
 }
 
 void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {

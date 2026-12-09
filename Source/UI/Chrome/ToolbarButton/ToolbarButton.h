@@ -82,6 +82,13 @@ struct ToolbarChipSpec {
 };
 ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout);
 
+// The clear band a captioned chip keeps inside its button on every side, so the focus ring (stroke plus gap, at most
+// this much on every built-in theme) stands off the lit tile and the tile is the same size with and without focus.
+// Only the compact inline layout (the mixer bar) has the height for it; the button is chip height plus twice this plus
+// the ring's own inset tall.
+inline constexpr float kCompactChipRingRoom = 4.5f;
+float toolbarChipRingRoom(ToolbarButtonLayout layout, bool captioned);
+
 class ToolbarButton : public juce::DrawableButton {
 public:
     /** A button with a side-menu notch paints it here: after the chip's fills and before its border and focus ring, so

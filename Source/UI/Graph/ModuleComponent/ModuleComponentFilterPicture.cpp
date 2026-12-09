@@ -6,6 +6,7 @@
 #include "ModuleComponent.h"
 #include "Modules/FilterModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
@@ -53,8 +54,10 @@ int ModuleComponent::layoutFilterPicture(int y, int contentX, int contentW, bool
         // Response sits in the corner whether the picture is shown or folded; Spectrum beside it, only while shown.
         constexpr int kSize = synth::ui::CardIconToggle::kSize;
         const int right = contentX + contentW - kIconInset;
-        freqResponseToggle->setBounds(right - kSize, y + kIconInset, kSize, kSize);
-        spectrumToggle->setBounds(right - 2 * kSize - kIconGap, y + kIconInset, kSize, kSize);
+        const auto room = synth::ui::kCardChipRoom;
+        freqResponseToggle->setBounds(juce::Rectangle<int>(right - kSize, y + kIconInset, kSize, kSize).expanded(room));
+        spectrumToggle->setBounds(
+            juce::Rectangle<int>(right - 2 * kSize - kIconGap, y + kIconInset, kSize, kSize).expanded(room));
     }
     return y + height;
 }

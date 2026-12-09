@@ -7,6 +7,7 @@
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/Graph/CardBody/CardBodyLanes.h"
@@ -423,14 +424,15 @@ TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesOnTheCurves
         EXPECT_TRUE(icon->isVisible());
         EXPECT_TRUE(icon->getWantsKeyboardFocus()) << icon->getTitle();
         EXPECT_TRUE(icon->getTooltip().startsWith(icon->getTitle())) << icon->getTooltip();
-        const auto box = icon->getBounds();
+        const auto box = synth::ui::cardChipIn(icon->getBounds()).toNearestInt(); // the painted chip
         EXPECT_TRUE(curve->getBounds().contains(box)) << "on the curve";
         EXPECT_LT(box.getY() - curve->getY(), 8) << "in its top corner";
     }
-    EXPECT_LT(curve->getRight() - window->getBounds().getRight(), 8) << "the window icon is in the right corner";
-    EXPECT_LT(curve->getRight() - spectrum->getBounds().getRight(), 8 + 2 * window->getWidth());
+    const auto chipOf = [](juce::Component* c) { return synth::ui::cardChipIn(c->getBounds()).toNearestInt(); };
+    EXPECT_LT(curve->getRight() - chipOf(window).getRight(), 8) << "the window icon is in the right corner";
+    EXPECT_LT(curve->getRight() - chipOf(spectrum).getRight(), 8 + 2 * chipOf(window).getWidth());
     EXPECT_LT(spectrum->getX(), window->getX());
-    EXPECT_GT(window->getX(), spectrum->getRight());
+    EXPECT_GT(chipOf(window).getX(), chipOf(spectrum).getRight());
 
     const bool shown = curve->getShowSpectrum();
     spectrum->setToggleState(!shown, juce::dontSendNotification);

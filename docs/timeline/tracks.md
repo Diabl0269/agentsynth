@@ -704,6 +704,10 @@ without a menu. The pane reaches the app through ONE accessor, `TrackHeaderHost:
   the jack items give way to a disabled "The inputs of <device> are turned off." and "Turn on its inputs", which
   asks for microphone access and turns every input on (`AudioEngine::enableDeviceInputs`). That lands as a device
   change, which refreshes the pane. No device with inputs at all: a disabled "No audio input device found".
+  A Bluetooth microphone is never chosen over a wired one
+  ([settings](../layout/settings-preferences.md#the-audio-tab)); when every input is Bluetooth, a fading line in
+  the `warning` colour under the Input row says that using it puts the headphones into call mode
+  (`BluetoothMicNote`).
 - **Not connected.** An input picked on another device (or a project from another machine) stays the track's
   input, like an unplugged MIDI controller: "In 1 + 2 (MOTU M4 not connected)" in the `warning` colour, a note
   line "This track records and plays nothing until MOTU M4 is connected." and a ticked menu entry. An input of the

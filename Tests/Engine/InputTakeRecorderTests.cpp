@@ -360,14 +360,48 @@ TEST(InputTakeRecorderTest, ManySlotsDrainOnOneThreadWhileAnotherThreadPushes) {
     audio.join();
 }
 
+// Names ending in "AirPods" are Bluetooth, "Built-in Microphone" is built in.
+synth::audio::Transports namedTransports() {
+    return {[](const juce::String& name) { return name.endsWith("AirPods"); },
+            [](const juce::String& name) { return name == "Built-in Microphone"; }};
+}
+
+juce::String choose(const juce::String& current, const juce::String& output, const juce::StringArray& inputs,
+                    const juce::String& systemDefault, const juce::String& picked = {}) {
+    return synth::chooseInputDeviceToEnable(current, output, inputs, systemDefault, picked, namedTransports());
+}
+
 TEST(DeviceInputEnableTest, PicksTheChosenThenTheOutputDeviceThenTheDefault) {
     const juce::StringArray inputs{"Built-in Microphone", "Scarlett 4i4 USB"};
-    EXPECT_EQ(synth::chooseInputDeviceToEnable("Scarlett 4i4 USB", "Speakers", inputs, "Built-in Microphone"),
-              "Scarlett 4i4 USB");
-    EXPECT_EQ(synth::chooseInputDeviceToEnable({}, "Scarlett 4i4 USB", inputs, "Built-in Microphone"),
-              "Scarlett 4i4 USB")
+    EXPECT_EQ(choose("Scarlett 4i4 USB", "Speakers", inputs, "Built-in Microphone"), "Scarlett 4i4 USB");
+    EXPECT_EQ(choose({}, "Scarlett 4i4 USB", inputs, "Built-in Microphone"), "Scarlett 4i4 USB")
         << "an interface that plays and records keeps one device";
-    EXPECT_EQ(synth::chooseInputDeviceToEnable({}, "Speakers", inputs, "Built-in Microphone"), "Built-in Microphone");
+    EXPECT_EQ(choose({}, "Speakers", inputs, "Built-in Microphone"), "Built-in Microphone");
+}
+
+TEST(DeviceInputEnableTest, NeverPicksABluetoothMicrophoneByItself) {
+    const juce::StringArray inputs{"Tal's AirPods", "USB Mic", "Built-in Microphone"};
+    EXPECT_EQ(choose({}, "Tal's AirPods", inputs, "USB Mic"), "USB Mic") << "the output's own name is Bluetooth";
+    EXPECT_EQ(choose({}, "Tal's AirPods", inputs, "Tal's AirPods"), "Built-in Microphone")
+        << "a Bluetooth system default gives way to the built-in microphone";
+    EXPECT_EQ(choose({}, "Speakers", {"Tal's AirPods", "USB Mic"}, "Tal's AirPods"), "USB Mic");
+}
+
+TEST(DeviceInputEnableTest, ABluetoothCurrentInputStaysOnlyWhenTheUserPickedIt) {
+    const juce::StringArray inputs{"Tal's AirPods", "Built-in Microphone"};
+    EXPECT_EQ(choose("Tal's AirPods", "Speakers", inputs, "Tal's AirPods"), "Built-in Microphone")
+        << "a name JUCE filled in is not a pick";
+    EXPECT_EQ(choose("Tal's AirPods", "Speakers", inputs, "Built-in Microphone", "Tal's AirPods"), "Tal's AirPods");
+}
+
+TEST(DeviceInputEnableTest, UsesBluetoothWhenThereIsNothingElse) {
+    const juce::StringArray inputs{"Tal's AirPods", "Other AirPods"};
+    EXPECT_EQ(choose({}, "Speakers", inputs, "Other AirPods"), "Other AirPods");
+    EXPECT_EQ(choose({}, "Tal's AirPods", inputs, {}), "Tal's AirPods");
+    EXPECT_EQ(choose("Other AirPods", "Tal's AirPods", inputs, "Tal's AirPods"), "Other AirPods");
+    EXPECT_TRUE(synth::onlyBluetoothInputs(inputs, namedTransports()));
+    EXPECT_FALSE(synth::onlyBluetoothInputs({}, namedTransports()));
+    EXPECT_TRUE(synth::wiredInputDevice(inputs, namedTransports()).isEmpty());
 }
 
 TEST(DeviceInputEnableTest, TurnsOnEveryInputUpToEightExplicitly) {

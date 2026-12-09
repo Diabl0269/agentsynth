@@ -56,9 +56,24 @@ public:
     MixerColumnHeader();
     ~MixerColumnHeader() override; // out of line: RestoredColourGlide is incomplete here
 
-    /** An unset (default-constructed, alpha 0) colour shows no dot -- Direct's header has no
-     *  colour of its own (docs/mixer/panel.md#what-the-mixer-shows). */
+    /** An unset (default-constructed, alpha 0) colour shows no dot -- Master and Direct have no colour of their own
+     *  and show their kind mark in its place instead (docs/mixer/panel.md#what-the-mixer-shows). */
     void setColour(juce::Colour colour, bool restored = false);
+
+    /** What a header with no colour shows in the dot's place: a speaker on Master, a cable on Direct. A painted label
+     *  in text grey, not a button: no click, no Tab stop; the column's own name already says what it is. */
+    enum class KindMark { None, Master, Direct };
+    void setKindMark(KindMark mark) {
+        if (kindMark_ == mark)
+            return;
+        kindMark_ = mark;
+        repaint();
+    }
+    KindMark getKindMark() const noexcept { return kindMark_; }
+    /** Where the kind mark is painted; empty when none shows. */
+    juce::Rectangle<int> getKindMarkBoundsForTest() const {
+        return kindMarkShown() ? layoutSlots().dot : juce::Rectangle<int>();
+    }
 
     /** Whether clicking the dot opens a colour picker. A channel with no track or macro to recolour keeps the dot as
      *  a plain swatch: it still paints and is still named, but takes no click and no focus. */
@@ -279,6 +294,8 @@ public:
         }
 
         const auto slots = layoutSlots();
+        if (kindMarkShown())
+            paintKindMark(g, slots.dot, text.withAlpha(0.7f)); // the BUS tag's ink: a label
         if (busBadgeVisible_) {
             g.setColour(text.withAlpha(0.7f));
             g.setFont(juce::Font(juce::FontOptions(9.0f))); // small enough to clear both edges of its column
@@ -409,7 +426,11 @@ private:
     static constexpr int kInset = 4;           // left, top and bottom; the right edge belongs to the icon columns
     static constexpr int kDotButtonWidth = 16; // the painted dot is 10 px wide, centred, so the target is larger
 
+    void paintKindMark(juce::Graphics& g, juce::Rectangle<int> area, juce::Colour ink) const;
+    bool kindMarkShown() const noexcept { return kindMark_ != KindMark::None && colour_.getAlpha() == 0; }
+
     juce::Colour colour_; // alpha 0 by default -- see setColour()
+    KindMark kindMark_ = KindMark::None;
     std::unique_ptr<RestoredColourGlide> colourGlide_;
     juce::String name_;
     // The old name while an undo's rename cross-fade runs (empty otherwise), and how far along it is.

@@ -147,7 +147,7 @@ public:
 
     // Preset Management
     void savePreset(juce::File file);
-    void loadPreset(juce::File file, bool append = false);
+    juce::String loadPreset(juce::File file, bool append = false); // empty on success, else why not
     bool loadFactoryPreset(int index);
     void newPatch();
 

@@ -118,9 +118,11 @@ KeyPicker::KeyPicker(Options options, std::function<void(std::optional<MusicalSc
     addAndMakeVisible(status_);
 
     relative_ = std::make_unique<KeyPickerButton>("Relative key", "Switch to the relative major or minor key");
+    relative_->setComponentID("keyPickerRelative");
     relative_->setExplicitFocusOrder(6);
     relative_->onClick = [this] { clickRelative(); };
-    addAndMakeVisible(*relative_);
+    addChildComponent(*relative_);
+    relative_->setVisible(options_.showRelative);
 
     detectButton_ = std::make_unique<KeyPickerButton>("Detect from notes",
                                                       "Suggest the key that fits the notes in your MIDI clips");
@@ -447,9 +449,12 @@ void KeyPicker::resized() {
         buttons.removeFromRight(kGap);
     if (detect != nullptr)
         detectButton_->setBounds(buttons.removeFromRight(kDetectWidth));
-    if (options_.showNoKey || detect != nullptr)
-        buttons.removeFromRight(kGap);
-    relative_->setBounds(buttons);
+    if (options_.showRelative) {
+        if (options_.showNoKey || detect != nullptr)
+            buttons.removeFromRight(kGap);
+        relative_->setBounds(buttons);
+    }
+    relative_->setVisible(options_.showRelative);
     layoutRowColumn();
 }
 

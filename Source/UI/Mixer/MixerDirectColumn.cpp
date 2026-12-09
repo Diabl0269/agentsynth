@@ -20,6 +20,7 @@ MixerDirectColumn::MixerDirectColumn() {
     setTitle("Direct");
     addAndMakeVisible(header_);
     header_.setDisplayName("Direct");
+    header_.setKindMark(MixerColumnHeader::KindMark::Direct);
     header_.setRenameEnabled(false);     // Direct has no node, so no strip/macro name to write a rename to
     header_.setEditOnCanvasShown(false); // ...and nothing on the canvas to edit
     addAndMakeVisible(makeChannelButton_);
@@ -74,7 +75,7 @@ void MixerDirectColumn::paint(juce::Graphics& g) {
     g.fillRect(getLocalBounds());
     g.setColour(border);
     g.drawRect(getLocalBounds(), 1);
-    synth::theme::paintCardRichLight(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
+    synth::theme::paintCardInnerShade(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
 }
 
 void MixerDirectColumn::paintOverChildren(juce::Graphics& g) {

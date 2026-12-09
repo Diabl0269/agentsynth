@@ -1,5 +1,6 @@
 #include "AppLookAndFeel.h"
 #include "TickToggleMetrics.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/IconButton.h"
@@ -124,6 +125,11 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
     // setImages() (MixerIconButton: muted/textPrimary/accent, mirroring the label ladder below), not
     // from anything painted in here. The top bar's buttons are ToolbarButtons, painted by
     // drawToolbarButton instead.
+    // A card header's icon button is the shared chip, the same as Show Scope (CardChipPaint.h).
+    if (button.getProperties()[synth::ui::kCardChipProperty]) {
+        synth::ui::paintCardChipButton(g, button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+        return;
+    }
     const auto& c = theme.colors;
     const auto& m = theme.metrics;
 

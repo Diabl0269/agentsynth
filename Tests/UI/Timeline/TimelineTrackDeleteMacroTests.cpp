@@ -157,10 +157,15 @@ struct Rig {
         return lfo;
     }
 
+    // A restore renumbers the modules, and an attenuverter is a "Mod Slot" once numbered.
+    static bool isNamed(const juce::String& actual, const juce::String& name) {
+        return actual == name || (name == "Attenuverter" && actual.startsWith("Mod Slot"));
+    }
+
     int countOf(const juce::String& name) {
         int n = 0;
         for (auto* node : graph().getNodes())
-            n += node->getProcessor()->getName() == name ? 1 : 0;
+            n += isNamed(node->getProcessor()->getName(), name) ? 1 : 0;
         return n;
     }
 

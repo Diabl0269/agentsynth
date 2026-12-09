@@ -20,6 +20,7 @@ struct AudioInputStatus {
     // The device's inputs as the user laid them out (pairs and names, AudioInputLayoutStore::slotsFor); empty when
     // Hosted or when no interface is open.
     std::vector<InputSlot> layout;
+    bool onlyBluetoothInputs = false; // every microphone on offer is Bluetooth
     bool isChannelActive(int channel) const noexcept {
         return channel >= 0 && channel < 32 && (activeMask & (std::uint32_t{1} << channel)) != 0;
     }

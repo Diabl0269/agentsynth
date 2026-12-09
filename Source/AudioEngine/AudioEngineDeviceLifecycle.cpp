@@ -6,7 +6,9 @@
 #include "AudioEngine/LiveHumMonitor.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
+#include "AudioEngine/SilentAudioDeviceInputs.h"
 #include "AudioEngine/TrackWorkerRender.h"
+#include "DeviceInputEnable.h"
 #include "DeviceStateInputs.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/AudioInputModule.h"
@@ -157,7 +159,7 @@ void AudioEngine::initialiseDevices(const juce::XmlElement* savedDeviceState) {
     if (silentAudioDevice_) {
         // Restores only a Silent-typed setup handed to setSilentDeviceState (never the user's real device state), and
         // 0 inputs can never ask for a mic. Its `silentOutputLatency` attribute is not JUCE's: it goes to the type.
-        auto type = std::make_unique<synth::SilentAudioDeviceType>();
+        auto type = synth::makeSilentDeviceType(silentDeviceState_.get(), *deviceTransports_);
         if (silentDeviceState_ != nullptr)
             type->setOutputLatency(silentDeviceState_->getIntAttribute("silentOutputLatency", 0));
         deviceManager.addAudioDeviceType(std::move(type));
@@ -178,7 +180,9 @@ void AudioEngine::initialiseDevices(const juce::XmlElement* savedDeviceState) {
         // re-runs with these same counts). Asking for 2 there would silently switch a microphone on
         // for a user who never asked for one. It costs nothing when the saved state IS explicit:
         // juce::AudioDeviceManager::setAudioDeviceSetup re-derives the needed count from the mask.
-        deviceManager.initialise(0, 2, savedDeviceState, /*selectDefaultDeviceOnFailure*/ true);
+        juce::XmlElement state(*savedDeviceState);
+        synth::preferWiredInput(deviceManager, state, inputLayout_.pickedInput(), *deviceTransports_);
+        deviceManager.initialise(0, 2, &state, /*selectDefaultDeviceOnFailure*/ true);
     } else {
         // No saved state — a fresh install, or an existing user who has never touched the Audio
         // tab. This is byte-identical to what initialise() has always done (output only, input

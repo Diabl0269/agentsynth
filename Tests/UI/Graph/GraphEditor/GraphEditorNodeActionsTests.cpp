@@ -655,6 +655,23 @@ TEST_F(GraphEditorTest, RefreshOutputDeviceInfoClearsTextWhenProviderReturnsEmpt
     EXPECT_TRUE(outComp->getOutputDeviceInfoTextForTest().isEmpty());
 }
 
+// A card built after the provider was installed (New, load, undo) carries the line from its first frame.
+TEST_F(GraphEditorTest, AnOutputCardBuiltByNewPatchAlreadyShowsTheDeviceLine) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    editor.setSize(800, 600);
+    editor.setOutputDeviceInfoProvider([] { return juce::String("Test Device - 48 kHz - 2ch"); });
+
+    editor.newPatch();
+
+    ModuleComponent* outComp = nullptr;
+    for (auto* node : engine.getGraph().getNodes())
+        if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(node->getProcessor()) != nullptr)
+            outComp = findModuleComp(editor, node->getProcessor());
+    ASSERT_NE(outComp, nullptr);
+    EXPECT_EQ(outComp->getOutputDeviceInfoTextForTest(), juce::String("Test Device - 48 kHz - 2ch"));
+}
+
 // --- Locate Master ------------------------------------------------------------------------------
 
 static juce::AudioProcessorGraph::Node* findAudioOutputNodeInGraph(juce::AudioProcessorGraph& graph) {
@@ -745,4 +762,38 @@ TEST_F(GraphEditorTest, LocateMasterIsANoOpAndReportsInactiveWithNeitherNode) {
     EXPECT_EQ(editor.locateMasterOrOutput(), GraphEditor::LocateMasterResult::NoTarget);
     EXPECT_TRUE(editor.getSelectedNodes().empty()) << "graceful no-op: nothing gets selected";
     EXPECT_EQ(editor.getVisibleCanvasRect(), viewportBefore) << "graceful no-op: the view must not move";
+}
+
+// Undoing a deletion brings the module back with its numbered name: the restore rebuilds the node from its base type,
+// so without a renumber after it the returned node reads "Chorus" while the others still read "Chorus 1", "Chorus 2".
+TEST_F(GraphEditorTest, UndoingADeleteRenumbersTheModulesSoTheReturnedOneKeepsItsNumber) {
+    AudioEngine engine;
+    AppUndoManager undoMgr;
+    GraphEditor editor(engine, &undoMgr);
+    editor.setSize(900, 600);
+
+    auto& graph = engine.getGraph();
+    const auto first = graph.addNode(std::make_unique<ChorusModule>());
+    const auto second = graph.addNode(std::make_unique<ChorusModule>());
+    const auto third = graph.addNode(std::make_unique<ChorusModule>());
+    engine.updateModuleNames();
+    ASSERT_EQ(first->getProcessor()->getName(), "Chorus 1");
+    ASSERT_EQ(third->getProcessor()->getName(), "Chorus 3");
+
+    const auto before = synth::AIStateMapper::graphToJSON(graph);
+    graph.removeNode(first->nodeID);
+    engine.updateModuleNames();
+    ASSERT_TRUE(undoMgr.recordGraphChangeSince(graph, before));
+
+    ASSERT_TRUE(undoMgr.undo());
+    std::vector<juce::String> names;
+    for (auto* node : graph.getNodes())
+        if (dynamic_cast<ChorusModule*>(node->getProcessor()) != nullptr)
+            names.push_back(node->getProcessor()->getName());
+    std::sort(names.begin(), names.end());
+    ASSERT_EQ(names.size(), 3u);
+    EXPECT_EQ(names[0], "Chorus 1");
+    EXPECT_EQ(names[1], "Chorus 2");
+    EXPECT_EQ(names[2], "Chorus 3");
+    juce::ignoreUnused(second);
 }

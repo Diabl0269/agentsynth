@@ -6,6 +6,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_data_structures/juce_data_structures.h>
 #include <memory>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -358,6 +359,7 @@ private:
             undoManager.beginNewTransaction(name);
     }
     bool restoring_ = false;
+    std::set<juce::AudioProcessorGraph::NodeID> idsBeforeRestore_;
     bool stepHooksOpen_ = false, stepAfterRestorePending_ = false; // see fireBeforeRestore()
     std::shared_ptr<void> glideScope_;                             // a CardGlideAnimator::Scope, see beginRestore()
     void beginRestore();

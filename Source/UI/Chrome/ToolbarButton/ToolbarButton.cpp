@@ -40,6 +40,10 @@ ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout) {
     return {30.0f, 24.0f, 7.0f, 19.0f, 10.5f, 0.0f, 0.0f, 0.0f};
 }
 
+float toolbarChipRingRoom(ToolbarButtonLayout layout, bool captioned) {
+    return captioned && layout == ToolbarButtonLayout::InlineCompact ? kCompactChipRingRoom : 0.0f;
+}
+
 ToolbarButton::ToolbarButton(const juce::String& name)
     : juce::DrawableButton(name, juce::DrawableButton::ImageAboveTextLabel) {}
 
@@ -83,7 +87,9 @@ int ToolbarButton::getPreferredWidthFor(const juce::String& text) const {
         return (int)std::ceil(spec.chipWidth) + 4;
     const auto font = synth::theme::AppLookAndFeel::uiSemiBoldFont(spec.captionSize);
     const int textWidth = juce::GlyphArrangement::getStringWidthInt(font, text);
-    return (int)std::ceil(spec.inlineLeftInset + spec.chipWidth + spec.inlineGap + spec.inlineRightPad) + textWidth + 1;
+    const float room = toolbarChipRingRoom(layout_, true);
+    return (int)std::ceil(spec.inlineLeftInset + spec.chipWidth + spec.inlineGap + spec.inlineRightPad + 2.0f * room) +
+           textWidth + 1;
 }
 
 void ToolbarButton::setIcon(synth::theme::Icon icon, ToolbarGroup group) {

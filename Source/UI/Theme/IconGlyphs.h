@@ -45,12 +45,14 @@ enum class Glyph {
     Send,   // a paper plane: send the message
     Person, // a head over shoulders: the account, signed in or out
     Retry,  // a circle arrow: send the same request again
+    Note,   // two beamed eighth notes: a melody (the song plan card's melody line)
     // The brand marks of the welcome screen's social links, the same drawings as the website's.
-    SocialDiscord,  // a chat bubble with two eyes
-    SocialYouTube,  // a rounded screen with a play triangle
-    SocialGitHub,   // the Octicons mark
-    SocialTikTok,   // a note with a flag
-    SocialInstagram // a rounded square, a lens and a dot
+    SocialDiscord,   // a chat bubble with two eyes
+    SocialYouTube,   // a rounded screen with a play triangle
+    SocialGitHub,    // the Octicons mark
+    SocialTikTok,    // a note with a flag
+    SocialInstagram, // a rounded square, a lens and a dot
+    Cable            // a short cable with a plug at each end: audio patched straight through (the mixer's Direct)
 };
 
 // Fills or strokes `glyph` in `colour`, centred in the shorter side of `area`. Nothing else is drawn.

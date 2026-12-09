@@ -61,6 +61,10 @@ public:
     juce::String metaTextForTesting() const { return metaLabel.getText(); }
     juce::String sectionsCaptionForTesting() const { return sectionsLabel.getText(); }
     juce::String sectionsTooltipForTesting() const;
+    /** The melody line's accent (a note glyph and wash behind the text): shown with the line, none without one. */
+    juce::Component& melodyAccentForTesting();
+    bool melodyAccentShownForTesting() const;
+    float melodyLineProgressForTesting() const;
     juce::Component& titleLabelForTesting() { return titleLabel; }
     juce::Component& metaLabelForTesting() { return metaLabel; }
     juce::Component& detailsFoldForTesting() { return detailsLink; }
@@ -74,6 +78,7 @@ public:
 private:
     class Chips;
     class Choice;
+    class MelodyAccent;
 
     int layoutFor(int width, bool apply) override;
     void applyBuildColours();
@@ -120,6 +125,8 @@ private:
     juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, specialLabel, noticeLabel, costLabel;
     std::unique_ptr<SongSectionStrip> strip;
     std::unique_ptr<Chips> chips;
+    std::unique_ptr<MelodyAccent> melodyAccent;
+    std::unique_ptr<synth::ui::FadeVisibility> melodyFade_; // the accent and its label fade in together, never pop
     std::unique_ptr<Choice> lengthChoice, detailChoice;
     GlyphTextButton buildButton;
     synth::ui::StopButton cancelLink{"Cancel"};

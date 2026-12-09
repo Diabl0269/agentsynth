@@ -26,6 +26,7 @@ MixerPanelToolbar::MixerPanelToolbar() {
         toggle.setIcon(kSectionIcons[i], ToolbarGroup::View);
         toggle.setClickingTogglesState(false); // the layout is the source of truth, see refresh()
         toggle.setWantsKeyboardFocus(true);
+        toggle.setComponentID(juce::String("mixerSection:") + MixerSectionLayout::nameOf(sectionAt(i)));
         toggle.onClick = [this, i] {
             if (layout_ != nullptr)
                 layout_->toggleHidden(sectionAt(i));
@@ -100,9 +101,9 @@ void MixerPanelToolbar::resized() {
         dockBack_->setBounds(area.removeFromRight(DockBackSlot::kButtonWidth).reduced(0, 1));
         area.removeFromRight(kToggleGap * 2);
     }
-    addBusButton_.setBounds(area.removeFromRight(addBusButton_.getPreferredWidth()).reduced(0, 1));
+    addBusButton_.setBounds(area.removeFromRight(addBusButton_.getPreferredWidth()));
     area.removeFromRight(kToggleGap);
-    resetMetersButton_.setBounds(area.removeFromRight(resetMetersButton_.getPreferredWidth()).reduced(0, 1));
+    resetMetersButton_.setBounds(area.removeFromRight(resetMetersButton_.getPreferredWidth()));
 }
 
 void MixerPanelToolbar::paint(juce::Graphics& g) {

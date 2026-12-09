@@ -10,6 +10,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineRoutingPane/TimelineRoutingPane.h"
 #include <algorithm>
@@ -185,6 +186,46 @@ TEST(TimelineRoutingPaneAudioInputTest, AnAudioTrackShowsInputAndMonitorAndAMidi
     f.select(1);
     EXPECT_TRUE(pane.isMidiInputShownForTest());
     EXPECT_EQ(pane.getAudioInputButtonForTest().getButtonText(), "No input") << "a fading section keeps its words";
+}
+
+// When every microphone is Bluetooth, the place that turns inputs on says what that costs.
+TEST(TimelineRoutingPaneAudioInputTest, OnlyBluetoothMicrophonesShowTheCallModeWarning) {
+    AudioPanel f;
+    f.host.inputs.status.onlyBluetoothInputs = true;
+    f.doc.addTrack(TrackKind::Audio, "Vox");
+    f.doc.addTrack(TrackKind::Midi, "Keys");
+    f.select(0);
+    auto& note = f.pane().getBluetoothMicNoteForTest();
+    ASSERT_TRUE(note.isVisible());
+    EXPECT_TRUE(note.getText().contains("call mode"));
+    EXPECT_EQ(note.findColour(juce::Label::textColourId), synth::theme::themeOf(note).colors.warning);
+    EXPECT_GT(note.getHeight(), 0);
+    EXPECT_GE(note.getY(), f.pane().getAudioInputButtonForTest().getBottom());
+    f.select(1);
+    EXPECT_FALSE(note.isVisible()) << "it leaves with the audio section";
+}
+
+// The line fades in, and the rows below it slide down with it instead of jumping.
+TEST(TimelineRoutingPaneAudioInputTest, TheCallModeWarningFadesInAndTheMonitorRowSlides) {
+    AudioPanel f;
+    f.doc.addTrack(TrackKind::Audio, "Vox");
+    f.select(0);
+    auto& note = f.pane().getBluetoothMicNoteForTest();
+    auto& monitor = f.pane().getMonitorSwitchForTest();
+    const int quiet = monitor.getY();
+    f.host.inputs.status.onlyBluetoothInputs = true;
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    f.select(0);
+    EXPECT_TRUE(note.isVisible());
+    EXPECT_FLOAT_EQ(note.getAlpha(), 0.0f);
+    EXPECT_EQ(monitor.getY(), quiet) << "nothing moves on the first frame";
+    synth::ui::FadeVisibility::stepAllForTest(0.5f);
+    const int halfway = monitor.getY();
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+    EXPECT_FLOAT_EQ(note.getAlpha(), 1.0f);
+    EXPECT_GT(halfway, quiet);
+    EXPECT_GT(monitor.getY(), halfway);
 }
 
 TEST(TimelineRoutingPaneAudioInputTest, TheMenuListsMonoAndStereoInputsOfTheOpenDevice) {

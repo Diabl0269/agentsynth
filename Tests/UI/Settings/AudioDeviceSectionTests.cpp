@@ -246,6 +246,70 @@ TEST(AudioDeviceSectionTest, AdvancedWithNoDeviceOpenShowsAHint) {
 }
 
 namespace {
+// "Pods" is the Bluetooth device and "Speakers" the built-in one.
+void fakeTransports(AudioDeviceSection& section) {
+    section.isBluetooth = [](const juce::String& name) { return name == "Pods"; };
+    section.isBuiltIn = [](const juce::String& name) { return name == "Speakers"; };
+    section.refresh();
+}
+} // namespace
+
+// The button beside the warning switches to the built-in microphone, and both then leave.
+TEST(AudioDeviceSectionTest, UseBuiltInMicrophoneSwitchesTheInputAndRemembersThePick) {
+    Rig rig;
+    fakeTransports(*rig.section);
+    auto& button = rig.section->getUseWiredMicButtonForTest();
+    EXPECT_FALSE(button.isVisible());
+    const int quiet = rig.section->preferredHeight(520);
+
+    rig.section->getInputBoxForTest().setSelectedId(2, juce::sendNotificationSync);
+    EXPECT_EQ(rig.source.layoutStore().pickedInput(), "Pods") << "a pick in the box is the user's own";
+    ASSERT_TRUE(button.isVisible());
+    EXPECT_EQ(button.getButtonText(), "Use built-in microphone");
+    EXPECT_EQ(button.getTitle(), button.getButtonText());
+    EXPECT_TRUE(button.getTooltip().isNotEmpty());
+    EXPECT_LE(button.getTooltip().length(), 90);
+    EXPECT_TRUE(button.getWantsKeyboardFocus());
+    EXPECT_GT(rig.section->preferredHeight(520), quiet);
+
+    button.onClick();
+    EXPECT_EQ(rig.manager.getAudioDeviceSetup().inputDeviceName, "Speakers");
+    EXPECT_EQ(rig.source.layoutStore().pickedInput(), "Speakers");
+    EXPECT_FALSE(button.isVisible());
+    EXPECT_FALSE(rig.section->getMicWarningForTest().isVisible());
+    EXPECT_EQ(rig.section->preferredHeight(520), quiet);
+}
+
+// With nothing but Bluetooth there is nowhere to switch to, so the warning stands alone.
+TEST(AudioDeviceSectionTest, NoWiredMicrophoneMeansNoButton) {
+    Rig rig;
+    rig.section->isBluetooth = [](const juce::String&) { return true; };
+    rig.section->isBuiltIn = [](const juce::String&) { return false; };
+    rig.section->refresh();
+    rig.section->getInputBoxForTest().setSelectedId(2, juce::sendNotificationSync);
+    EXPECT_TRUE(rig.section->getMicWarningForTest().isVisible());
+    EXPECT_FALSE(rig.section->getUseWiredMicButtonForTest().isVisible());
+}
+
+// The warning and button fade, and the section grows with them instead of jumping.
+TEST(AudioDeviceSectionTest, TheMicrophoneWarningFadesInAndItsHeightFollows) {
+    Rig rig;
+    fakeTransports(*rig.section);
+    const int quiet = rig.section->preferredHeight(520);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    rig.section->getInputBoxForTest().setSelectedId(2, juce::sendNotificationSync);
+    EXPECT_TRUE(rig.section->getMicWarningForTest().isVisible());
+    EXPECT_FLOAT_EQ(rig.section->micWarningProgressForTest(), 0.0f);
+    EXPECT_EQ(rig.section->preferredHeight(520), quiet) << "nothing moves on the first frame";
+    synth::ui::FadeVisibility::stepAllForTest(0.5f);
+    const int halfway = rig.section->preferredHeight(520);
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+    EXPECT_GT(halfway, quiet);
+    EXPECT_GT(rig.section->preferredHeight(520), halfway);
+}
+
+namespace {
 // A source that renders on several cores, on a machine of `machine` cores (eight by default), and records what the row
 // asks of it.
 struct CoresSource : DeviceManagerSettingsSource {

@@ -9,6 +9,7 @@
 # theme in the gallery (it applies at once; Daylight, below the gallery's first three rows, by Down and Return) and
 # closes Settings. Proof marks, check 1, one still per theme: themes-obsidian, themes-neon, themes-warm,
 # themes-daylight. Each still holds both bubbles, Cancel, Upgrade to Pro and the placeholder.
+stub: ollama_stall   # the runner starts fixtures/ollama_stall_stub.py
 record: true
 save_project: ai chat text themes
 settings:

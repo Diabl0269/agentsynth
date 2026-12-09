@@ -146,4 +146,57 @@ TEST(DeviceStateInputsTest, NoSavedStateNeverEnablesInput) {
 // a null payload for exactly this reason). Skipped; setSavedDeviceState's repair above and
 // synth::stripUnusedInputDevice's direct unit tests above cover the same logic without hardware.
 
+// ============================================================================
+// replaceUnpickedBluetoothInput: the launch rewrite, before the device manager opens anything
+// ============================================================================
+
+std::unique_ptr<juce::XmlElement> rewritten(const juce::String& xml, const juce::String& picked = {},
+                                            const juce::StringArray& inputs = {"AirPods", "Built-in", "USB"},
+                                            int jacks = 1) {
+    auto state = parse(xml);
+    const synth::audio::Transports transports{[](const juce::String& name) { return name == "AirPods"; },
+                                              [](const juce::String& name) { return name == "Built-in"; }};
+    synth::replaceUnpickedBluetoothInput(*state, inputs, "AirPods", picked, transports,
+                                         [jacks](const juce::String&) { return jacks; });
+    return state;
+}
+
+TEST(DeviceStateInputsTest, AnUnpickedBluetoothMicrophoneIsReplacedBeforeLaunch) {
+    const auto state = rewritten(
+        R"(<DEVICESETUP audioOutputDeviceName="AirPods" audioInputDeviceName="AirPods" audioDeviceInChans="1"/>)");
+    EXPECT_EQ(state->getStringAttribute("audioInputDeviceName"), "Built-in");
+    EXPECT_EQ(state->getStringAttribute("audioOutputDeviceName"), "AirPods") << "playback is left alone";
+    EXPECT_EQ(state->getStringAttribute("audioDeviceInChans"), "1");
+}
+
+TEST(DeviceStateInputsTest, AStateNamingNoInputWouldOpenTheBluetoothDefaultSoItIsNamed) {
+    const auto state = rewritten(R"(<DEVICESETUP audioOutputDeviceName="Speakers" audioDeviceInChans="1"/>)");
+    EXPECT_EQ(state->getStringAttribute("audioInputDeviceName"), "Built-in");
+}
+
+TEST(DeviceStateInputsTest, TheChannelMaskStaysWithinTheNewDevice) {
+    const auto two = rewritten(R"(<DEVICESETUP audioInputDeviceName="AirPods" audioDeviceInChans="111"/>)", {},
+                               {"AirPods", "Built-in"}, 2);
+    EXPECT_EQ(two->getStringAttribute("audioDeviceInChans"), "11");
+    const auto beyond = rewritten(R"(<DEVICESETUP audioInputDeviceName="AirPods" audioDeviceInChans="10"/>)");
+    EXPECT_EQ(beyond->getStringAttribute("audioDeviceInChans"), "1") << "an empty mask would switch the inputs off";
+}
+
+TEST(DeviceStateInputsTest, TheLegacyCombinedNameIsSplit) {
+    const auto state = rewritten(R"(<DEVICESETUP audioDeviceName="AirPods" audioDeviceInChans="1"/>)");
+    EXPECT_FALSE(state->hasAttribute("audioDeviceName"));
+    EXPECT_EQ(state->getStringAttribute("audioOutputDeviceName"), "AirPods");
+    EXPECT_EQ(state->getStringAttribute("audioInputDeviceName"), "Built-in");
+}
+
+TEST(DeviceStateInputsTest, APickedOrOnlyBluetoothMicrophoneAndInputsOffAreLeftAlone) {
+    const juce::String on = R"(<DEVICESETUP audioInputDeviceName="AirPods" audioDeviceInChans="1"/>)";
+    EXPECT_EQ(rewritten(on, "AirPods")->getStringAttribute("audioInputDeviceName"), "AirPods");
+    EXPECT_EQ(rewritten(on, {}, {"AirPods"})->getStringAttribute("audioInputDeviceName"), "AirPods");
+    const auto off = rewritten(R"(<DEVICESETUP audioInputDeviceName="AirPods" audioDeviceInChans="0"/>)");
+    EXPECT_EQ(off->getStringAttribute("audioInputDeviceName"), "AirPods");
+    const auto wired = rewritten(R"(<DEVICESETUP audioInputDeviceName="USB" audioDeviceInChans="1"/>)");
+    EXPECT_EQ(wired->getStringAttribute("audioInputDeviceName"), "USB");
+}
+
 } // namespace

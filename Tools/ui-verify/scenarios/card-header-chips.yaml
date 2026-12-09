@@ -1,0 +1,91 @@
+# One header chip on every module card: Dual I/O, Show Scope, Mute, Bypass and Delete are the same 18 px rounded square,
+# centred on the header, with the glyph centred in it and nothing touching the card's top edge; at Depth Rich no white
+# line runs along the card's top; a lit chip is the full accent square whether or not a click gave it focus.
+#
+# What a user does, in each of the four themes at Depth Rich: adds an Oscillator (deleting the last theme's one first, so each lands in the same place), turns Dual I/O, Show Scope and Mute on
+# with the mouse. The three chips light as accent squares with a dark glyph, the same size as Bypass and Delete beside
+# them, and the click's focus ring stands off the last one. Proof marks: check 1, the landed card in each theme
+# (obsidian-rich-header, neon-rich-header, warm-rich-header, daylight-rich-header).
+record: true
+motion: true
+save_project: fro2640 card header
+pop_check: {off: "the proof is the header chips; adding, selecting and deleting a card between themes is not under test"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - look: {theme: obsidian, depth: rich}
+  - click: {id: New empty project}
+  - wait: {}
+  - look: {theme: obsidian, depth: rich}
+  - wait: {settleMs: 400}
+  - click: {id: "canvasToolbar:add"}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
+  - click: {id: "modMatrixPicker > Oscillator, Module"}
+  - wait: {}
+  - expect: {id: "card:Oscillator", exists: true, within_ms: 2000}
+  - glide: {name: obsidian-dual-io, frames: 6, do: {click: {id: "card:Oscillator > Dual I/O"}}}
+  - glide: {name: obsidian-show-scope, frames: 6, do: {click: {id: "card:Oscillator > Show Scope"}}}
+  - glide: {name: obsidian-mute, frames: 6, do: {click: {id: "card:Oscillator > Mute"}}}
+  - expect: {id: "card:Oscillator > Dual I/O", toggleState: 1}
+  - expect: {id: "card:Oscillator > Show Scope", toggleState: 1}
+  - expect: {id: "card:Oscillator > Mute", toggleState: 1}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: obsidian-rich-header}
+  - click: {id: "card:Oscillator", x: 20, y: 10}
+  - key: {keys: delete}
+  - wait: {settleMs: 400}
+  - expect: {count: {prefix: "card:Oscillator", equals: 0}, within_ms: 2000}
+  - look: {theme: neon, depth: rich}
+  - wait: {settleMs: 400}
+  - click: {id: "canvasToolbar:add"}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
+  - click: {id: "modMatrixPicker > Oscillator, Module"}
+  - wait: {}
+  - expect: {id: "card:Oscillator", exists: true, within_ms: 2000}
+  - glide: {name: neon-dual-io, frames: 6, do: {click: {id: "card:Oscillator > Dual I/O"}}}
+  - glide: {name: neon-show-scope, frames: 6, do: {click: {id: "card:Oscillator > Show Scope"}}}
+  - glide: {name: neon-mute, frames: 6, do: {click: {id: "card:Oscillator > Mute"}}}
+  - expect: {id: "card:Oscillator > Dual I/O", toggleState: 1}
+  - expect: {id: "card:Oscillator > Show Scope", toggleState: 1}
+  - expect: {id: "card:Oscillator > Mute", toggleState: 1}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: neon-rich-header}
+  - click: {id: "card:Oscillator", x: 20, y: 10}
+  - key: {keys: delete}
+  - wait: {settleMs: 400}
+  - expect: {count: {prefix: "card:Oscillator", equals: 0}, within_ms: 2000}
+  - look: {theme: warm, depth: rich}
+  - wait: {settleMs: 400}
+  - click: {id: "canvasToolbar:add"}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
+  - click: {id: "modMatrixPicker > Oscillator, Module"}
+  - wait: {}
+  - expect: {id: "card:Oscillator", exists: true, within_ms: 2000}
+  - glide: {name: warm-dual-io, frames: 6, do: {click: {id: "card:Oscillator > Dual I/O"}}}
+  - glide: {name: warm-show-scope, frames: 6, do: {click: {id: "card:Oscillator > Show Scope"}}}
+  - glide: {name: warm-mute, frames: 6, do: {click: {id: "card:Oscillator > Mute"}}}
+  - expect: {id: "card:Oscillator > Dual I/O", toggleState: 1}
+  - expect: {id: "card:Oscillator > Show Scope", toggleState: 1}
+  - expect: {id: "card:Oscillator > Mute", toggleState: 1}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: warm-rich-header}
+  - click: {id: "card:Oscillator", x: 20, y: 10}
+  - key: {keys: delete}
+  - wait: {settleMs: 400}
+  - expect: {count: {prefix: "card:Oscillator", equals: 0}, within_ms: 2000}
+  - look: {theme: daylight, depth: rich}
+  - wait: {settleMs: 400}
+  - click: {id: "canvasToolbar:add"}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
+  - click: {id: "modMatrixPicker > Oscillator, Module"}
+  - wait: {}
+  - expect: {id: "card:Oscillator", exists: true, within_ms: 2000}
+  - glide: {name: daylight-dual-io, frames: 6, do: {click: {id: "card:Oscillator > Dual I/O"}}}
+  - glide: {name: daylight-show-scope, frames: 6, do: {click: {id: "card:Oscillator > Show Scope"}}}
+  - glide: {name: daylight-mute, frames: 6, do: {click: {id: "card:Oscillator > Mute"}}}
+  - expect: {id: "card:Oscillator > Dual I/O", toggleState: 1}
+  - expect: {id: "card:Oscillator > Show Scope", toggleState: 1}
+  - expect: {id: "card:Oscillator > Mute", toggleState: 1}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: daylight-rich-header}

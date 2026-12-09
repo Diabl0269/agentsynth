@@ -36,6 +36,7 @@ public:
         bool following = false;              // that row is on (ticked) instead of a key
         juce::String followDetail;           // muted text at the right of the follow row
         bool showNoKey = true;               // the "No key" button
+        bool showRelative = true;            // the "Relative" button (off where only the exact key matters)
         std::vector<UserScale> userScales;   // a "Your scales" group at the end, each at the picker's root
         juce::String what = "Song key";      // accessible title prefix
         juce::StringArray onlyScales;        // preset names offered (empty = every key scale)

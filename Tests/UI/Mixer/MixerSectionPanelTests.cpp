@@ -588,13 +588,14 @@ TEST_F(MixerSectionPanelTest, ToolbarButtonsShowTheirNameBesideTheIconAndFitTheB
     auto& toolbar = panel().getToolbarForTest();
     const auto buttons = toolbarButtons(toolbar);
     ASSERT_EQ(buttons.size(), 5u);
-    EXPECT_EQ(toolbar.getHeight(), 24);
+    EXPECT_EQ(toolbar.getHeight(), synth::ui::MixerPanelToolbar::kHeight);
     for (size_t i = 0; i < buttons.size(); ++i) {
         auto& b = *buttons[i];
         EXPECT_EQ(b.getButtonText(), kButtonNames[i]) << "the caption is the full name";
         EXPECT_EQ(b.getTitle(), kButtonNames[i]);
         EXPECT_EQ(b.getLayout(), synth::ui::ToolbarButtonLayout::InlineCompact);
-        EXPECT_LE(b.getHeight(), 24) << kButtonNames[i] << " does not make the bar taller";
+        EXPECT_LE(b.getHeight(), synth::ui::MixerPanelToolbar::kHeight)
+            << kButtonNames[i] << " does not make the bar taller";
         EXPECT_GE(b.getWidth(), b.getPreferredWidth()) << kButtonNames[i] << " has room for its caption";
         EXPECT_TRUE(toolbar.getLocalBounds().contains(b.getBounds())) << kButtonNames[i];
         const auto chip = synth::theme::toolbarChipBounds(b);
@@ -610,7 +611,7 @@ TEST_F(MixerSectionPanelTest, WithLabelsOffTheToolbarIsIconsOnlyAndKeepsItsHeigh
     const int labelledWidth = toolbar.getResetMetersButtonForTest().getWidth();
     panel().setToolbarLabelsShown(false);
 
-    EXPECT_EQ(toolbar.getHeight(), 24);
+    EXPECT_EQ(toolbar.getHeight(), synth::ui::MixerPanelToolbar::kHeight);
     const auto buttons = toolbarButtons(toolbar);
     for (size_t i = 0; i < buttons.size(); ++i) {
         auto& b = *buttons[i];
@@ -618,7 +619,7 @@ TEST_F(MixerSectionPanelTest, WithLabelsOffTheToolbarIsIconsOnlyAndKeepsItsHeigh
         EXPECT_EQ(b.getTitle(), kButtonNames[i]) << "the screen-reader name stays the full name";
         EXPECT_TRUE(b.getTooltip().containsIgnoreCase(kButtonNames[i]))
             << "the name is in the tooltip: " << b.getTooltip();
-        EXPECT_LE(b.getHeight(), 24);
+        EXPECT_LE(b.getHeight(), synth::ui::MixerPanelToolbar::kHeight);
         EXPECT_TRUE(toolbar.getLocalBounds().contains(b.getBounds())) << kButtonNames[i];
     }
     EXPECT_LT(toolbar.getResetMetersButtonForTest().getWidth(), labelledWidth);
@@ -661,7 +662,7 @@ TEST_F(MixerSectionPanelTest, ShowButtonLabelsReachesTheTimelineAndTheMixerLiveE
     EXPECT_TRUE(toolbar.getResetMetersButtonForTest().getButtonText().isEmpty()) << "detaching keeps the choice";
     setShowLabelsPreference(*mc, true);
     EXPECT_EQ(toolbar.getResetMetersButtonForTest().getButtonText(), "Reset Meters") << "a detached mixer follows it";
-    EXPECT_EQ(toolbar.getHeight(), 24);
+    EXPECT_EQ(toolbar.getHeight(), synth::ui::MixerPanelToolbar::kHeight);
     EXPECT_EQ(timeline.getSnapToggleButton().getButtonText(), "Snap");
     mc->getBottomDock().getMixerHost().setDetached(false);
 }
