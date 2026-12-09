@@ -1,0 +1,34 @@
+# Feature: several themes can be tried in a row from one Cmd+K list.
+#
+# What a user does:
+#   1. Presses Cmd+K, types "theme", Return: the themes are listed.
+#   2. Picks three themes one after another with Up/Down and Return: the window re-themes each time and the list stays.
+#   3. Clicks a theme: it is applied and ticked the same way.
+#   4. Presses Escape: one level back, the last pick is kept.
+record: true
+motion: true
+save_project: fro2110 themes
+steps:
+  - click: {id: New empty project}                           # the welcome screen
+  - wait: {}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: theme}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Back, Theme choices", exists: true}
+  - key: {keys: down, instant: "the highlight moves one row at once, as in every list"}
+  - glide: {name: pick-1, frames: 8, instant: "the theme swap repaints the whole window at once", do: {key: {keys: return}}}
+  - key: {keys: down, instant: "the highlight moves one row at once, as in every list"}
+  - glide: {name: pick-2, frames: 8, instant: "the theme swap repaints the whole window at once", do: {key: {keys: return}}}
+  - key: {keys: down, instant: "the highlight moves one row at once, as in every list"}
+  - glide: {name: pick-3, frames: 8, instant: "the theme swap repaints the whole window at once", do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Back, Theme choices", exists: true}
+  - mark: {check: 1, name: three-themes-one-list}
+  - click: {id: "modMatrixPicker > Obsidian Studio", instant: "the theme swap repaints the whole window at once"}   # by mouse
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Obsidian Studio, current", exists: true}
+  - mark: {check: 2, name: clicked-theme-ticked}
+  - key: {keys: escape}                                      # one level back, the last pick kept
+  - wait: {}

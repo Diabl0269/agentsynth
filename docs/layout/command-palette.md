@@ -44,9 +44,12 @@ or a click opens its choices **in the same bar**: the list swaps (fades in, 160 
 heading row (a back chevron, the setting's name in bold, "Esc" at its right) over the choices, the current one ticked. The
 search field starts empty and filters the choices as you type, the best match first, and the highlight starts on the
 first choice (never the heading), so "theme", Return, "warm", Return sets Warm Console. Picking writes the same key
-and runs the same live effect as the Settings dropdown (`MainComponentCommandPaletteChoices.cpp`), then the bar steps back
-to the first list with the search text it had, so the row shows its new value. Escape (or the heading row, or Up then
-Return) steps back one level without picking; Escape on the first list closes the bar. A pick joins the recents. The
+and runs the same live effect as the Settings dropdown (`MainComponentCommandPaletteChoices.cpp`), and **the choices stay
+open**, so several can be tried in a row: the tick fades across to the new choice, a typed filter clears, and the highlight
+stays on the picked row (Down, Return tries the next). The pick is already applied; nothing is previewed on Up/Down and
+nothing is reverted. Escape (or the heading row) steps back one level to the first list, with the search text it had, so the
+row shows its new value; Escape on the first list closes the bar. This is every choices list, not only Theme
+(`ModMatrixPicker::refreshRows`). A pick joins the recents. The
 choices' ids sit above the palette entries' (`kPaletteChoiceBase`), so a pick says which level it came from.
 
 Theme lists every theme; a pick becomes the default of its kind (dark or light) and the mode follows, as the Settings
@@ -56,6 +59,19 @@ offer the five looks of the two rows of the Appearance picker and write the same
 Autosave interval offers 1, 2, 5, 10, 15, 30 and 60 minutes (the Settings field takes any whole
 number: another stored value shows at the row's right with no tick). An open Settings window does not refresh until it
 is reopened.
+
+### Why a pick leaves the list open
+
+| App | A pick in a choices list | Escape |
+|---|---|---|
+| VS Code theme picker | Up/Down preview the theme, Return selects it and closes ([docs](https://code.visualstudio.com/docs/configure/themes)) | puts the old theme back (third-party guides; the official docs do not say) |
+| Raycast | Return runs the highlighted action | by default clears the search and goes back; from a submenu, back to the panel ([manual](https://manual.raycast.com/action-panel), [changelog](https://www.raycast.com/changelog/macos-v1/1-84-0)) |
+| Spotlight | not confirmed | not confirmed |
+| Cubase Key Commands search | not confirmed | not confirmed |
+| Here | applies and stays | one level back, keeps what was picked |
+
+Launchers close or step back around one action, and Escape reverts only where Up/Down preview something unpicked. Here
+nothing is previewed and a setting is often tried several times, so Return applies and stays and Escape only steps back.
 
 ## Order
 
