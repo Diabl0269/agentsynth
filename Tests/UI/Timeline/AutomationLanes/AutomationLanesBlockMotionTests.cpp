@@ -10,6 +10,7 @@
 #include "AutomationLanesMenuFixture.h"
 #include "AutomationLanesModulatorHost.h"
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace lane_menu_test;
@@ -369,4 +370,47 @@ TEST(AutomationLanesBlockMotionTest, UnderReduceMotionARemovedRowIsDeletedOnceIt
     ASSERT_TRUE(synth::test::flushMessageQueue());
     EXPECT_EQ(s.lanes().leavingModulatorCountForTest(), 0);
     EXPECT_EQ(picture.getComponent(), nullptr);
+}
+
+// Regression test for FRO2721: a key step, a reset and an undo of a lane row's height set the height in one frame (the
+// rows below and the track below popped); each now eases through the block clock like every other lane motion.
+TEST(AutomationLanesBlockMotionTest, ALaneRowHeightKeyStepAndItsUndoEaseInsteadOfJumping) {
+    BlockScene f;
+    FadeAnimateGuard animate;
+    const int before = f.laneHeight();
+    const int leadY = f.headerY(f.lead);
+
+    ASSERT_TRUE(f.lanes().stepLaneHeight(f.lane, 1));
+    const int after = (int)std::lround(before * f.doc.getLane(f.lane)->heightScale);
+    ASSERT_GT(after, before);
+    EXPECT_TRUE(f.lanes().isBlockMotionAnimating());
+    EXPECT_EQ(f.laneHeight(), before) << "the first frame still shows the old height";
+    EXPECT_EQ(f.headerY(f.lead), leadY);
+
+    f.lanes().stepBlockMotionForTest(0.5f);
+    expectBetween(f.laneHeight(), before, after, "the row is part way taller");
+    expectBetween(f.headerY(f.lead), leadY, leadY + (after - before), "the track below glides with it");
+
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_FALSE(f.lanes().isBlockMotionAnimating());
+    EXPECT_EQ(f.laneHeight(), after);
+    EXPECT_EQ(f.headerY(f.lead), leadY + (after - before));
+
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_TRUE(f.lanes().isBlockMotionAnimating());
+    EXPECT_EQ(f.laneHeight(), after) << "the undone height starts from the one drawn";
+    f.lanes().stepBlockMotionForTest(0.5f);
+    expectBetween(f.laneHeight(), before, after, "the undo eases back");
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(f.laneHeight(), before);
+    EXPECT_EQ(f.headerY(f.lead), leadY);
+}
+
+TEST(AutomationLanesBlockMotionTest, ALaneRowHeightLandsAtOnceUnderReduceMotion) {
+    BlockScene f;
+    FadeAnimateGuard reduced(synth::ui::AnimationMode::reduced);
+    const int before = f.laneHeight();
+    ASSERT_TRUE(f.lanes().stepLaneHeight(f.lane, 1));
+    EXPECT_FALSE(f.lanes().isBlockMotionAnimating());
+    EXPECT_GT(f.laneHeight(), before);
 }

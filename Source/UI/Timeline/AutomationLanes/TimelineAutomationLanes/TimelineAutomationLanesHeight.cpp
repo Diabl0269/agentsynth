@@ -6,6 +6,7 @@
 // It mirrors the track row's height handle (TimelinePanelTrackHeight.cpp).
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
+#include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 #include <algorithm>
@@ -24,6 +25,8 @@ const juce::KeyPress kResetHeightKey('0', juce::ModifierKeys::altModifier, 0);
 double TimelineAutomationLanes::rowHeightScale(const RowKey& row) const {
     if (heightDragLane_.isValid() && heightDragLane_ == row.first && heightDragKey_ == row.second)
         return heightDragScale_;
+    if (const auto tween = heightTweens_.find(row); tween != heightTweens_.end())
+        return (double)tween->second.now;
     const auto* l = doc_ != nullptr ? doc_->getLane(row.first) : nullptr;
     if (l == nullptr)
         return 1.0;
@@ -156,7 +159,8 @@ void TimelineAutomationLanes::endRowHeightDrag(const RowKey& row) {
     if (!(row.first == heightDragLane_) || row.second != heightDragKey_)
         return;
     const double scale = heightDragScale_;
-    if (doc_ != nullptr) { // one undo step; the preview still shows the same height
+    shownHeightScales_[row] = scale; // the preview already shows it: the write that follows eases nothing
+    if (doc_ != nullptr) {           // one undo step; the preview still shows the same height
         if (row.second.isEmpty())
             setLaneHeightScaleUndoable(*doc_, undo_, row.first, scale);
         else
@@ -166,6 +170,45 @@ void TimelineAutomationLanes::endRowHeightDrag(const RowKey& row) {
     heightDragKey_ = {};
     if (onLayoutChanged)
         onLayoutChanged(); // also when the doc did not change (a drag back to where it started)
+}
+
+// Run once per doc change, after the rows are synced: a row whose height scale the doc now holds differently from the
+// last layout (a key step, a double-click reset, an undo or redo) eases there on the block clock, from where it is
+// drawn now, instead of jumping. A drag's own preview and its commit never ease (the preview already shows it), and a
+// project load, Reduce Motion, Animations Off or an off-screen timeline land at once.
+void TimelineAutomationLanes::noteRowHeightChanges() {
+    const bool loaded =
+        doc_->getReplaceCount() != heightReplaceCountSeen_ && (undo_ == nullptr || !undo_->isRestoring());
+    heightReplaceCountSeen_ = doc_->getReplaceCount();
+    const bool animate = canAnimateBlocks() && !loaded;
+    std::map<RowKey, double> now;
+    for (const auto& [lane, entry] : modulators_) {
+        const auto* l = doc_->getLane(lane);
+        if (l == nullptr)
+            continue;
+        now[{lane, {}}] = l->heightScale;
+        for (const auto& info : entry.infos)
+            now[{lane, modulatorOrderKey(info)}] = l->modulatorRowScale(modulatorOrderKey(info));
+    }
+    bool started = false;
+    for (const auto& [row, scale] : now) {
+        const auto shown = shownHeightScales_.find(row);
+        if (shown == shownHeightScales_.end() || shown->second == scale)
+            continue;
+        const auto running = heightTweens_.find(row);
+        const float drawn = running != heightTweens_.end() ? running->second.now : (float)shown->second;
+        if (animate && std::abs(drawn - (float)scale) > 1e-6f) {
+            heightTweens_[row] = {drawn, (float)scale, drawn};
+            started = true;
+        } else {
+            heightTweens_.erase(row);
+        }
+    }
+    for (auto it = heightTweens_.begin(); it != heightTweens_.end();)
+        it = now.count(it->first) == 0 ? heightTweens_.erase(it) : std::next(it);
+    shownHeightScales_ = now;
+    if (started)
+        startBlockMotion();
 }
 
 bool TimelineAutomationLanes::stepRowHeight(const RowKey& row, int direction) {

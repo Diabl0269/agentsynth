@@ -2,7 +2,6 @@
 # failure (a new failure is a ticket, scripts/nightly-scenarios.mjs in the suite files it). Format: `<scenario>  # <ticket>: why`.
 # Remove a line when its scenario passes again.
 drag-card-across-gap-lands-where-dropped  # FRO2721: app regression, a card released at x1390 lands at x1596
-lane-row-resize  # FRO2721: app regression, pop after undo
 drum-kit-instrument-pad-icon  # FRO2722: tooltip swallows the drop of a held recorded drag (flaky)
 cable-peek-holds-neighbours  # FRO2723: flaky, a glide filmed no motion
 macros-knob-curve  # FRO2723: flaky, curve-bent mark has too few distinct frames
