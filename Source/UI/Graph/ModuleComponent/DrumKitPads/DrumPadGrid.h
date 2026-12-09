@@ -91,6 +91,11 @@ public:
     static constexpr int kMarkCount = 2;
     /** How opaque pad `index`'s `mark` is drawn now: 0 to 1, a fade follows a change of the pad's kind. */
     float markAlpha(int index, Mark mark) const noexcept;
+    /** How much of pad `index`'s wave mark is drawn, 0 to 1: it grows from its centre outward on the way in and shrinks
+     *  into it on the way out. Always 1 under Reduce Motion (the mark only fades). */
+    float waveReveal(int index) const noexcept;
+    /** The clip that shows `reveal` of a wave mark at `mark`: a band centred on the mark, full height. */
+    static juce::Rectangle<float> waveRevealClip(juce::Rectangle<float> mark, float reveal);
     /** True while a mark is fading in or out. */
     bool isMarkFading() const noexcept { return markFade_.isRunning(); }
     /** Test seam: the marks' fade, to step or finish it without VBlank frames. */
