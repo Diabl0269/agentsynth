@@ -397,7 +397,9 @@ bool AudioEngine::isModBypassed(juce::AudioProcessorGraph::NodeID attenuverterNo
     return false;
 }
 
-void AudioEngine::updateModuleNames() {
+// Renumbers every module; with `only`, just those nodes take their (whole-graph) numbered name and the rest keep
+// theirs.
+void AudioEngine::updateModuleNames(const std::set<juce::AudioProcessorGraph::NodeID>* only) {
     // Two passes: the total per base type has to be known BEFORE any name is assigned, so a lone
     // instance can be told apart from one that genuinely needs disambiguating. Assigning
     // "<Type> 1" to a module that is the only one of its kind is a spurious rename with no
@@ -406,7 +408,15 @@ void AudioEngine::updateModuleNames() {
     // module the user thinks of as such (a macro's own inlet/outlet port splice on group/ungroup),
     // so a bare "Oscillator" would otherwise pick up a needless "1" the first time any of that
     // incidentally fires, then keep it forever after (recomputed the same way every time).
-    std::vector<std::pair<ModuleBase*, juce::String>> nameable;
+    const auto inScope = [only](const juce::AudioProcessorGraph::Node& node) {
+        return only == nullptr || only->count(node.nodeID) > 0;
+    };
+    struct Nameable {
+        ModuleBase* module;
+        juce::String baseName;
+        bool inScope;
+    };
+    std::vector<Nameable> nameable;
     std::map<juce::String, int> typeCounts;
     std::map<juce::String, int> hostedOrdinals;
     for (auto* node : mainProcessorGraph.getNodes()) {
@@ -417,7 +427,9 @@ void AudioEngine::updateModuleNames() {
             if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(module)) {
                 // Numbered by the plugin it hosts, not by the "Hosted Plugin" type: two Divas are "Diva" and
                 // "Diva 2" (the first stays bare), a Diva and a Serum are both bare.
-                hosted->setInstanceOrdinal(++hostedOrdinals[hosted->getPluginName()]);
+                const int ordinal = ++hostedOrdinals[hosted->getPluginName()];
+                if (inScope(*node))
+                    hosted->setInstanceOrdinal(ordinal);
                 continue;
             }
             juce::String baseName = module->getName();
@@ -427,15 +439,26 @@ void AudioEngine::updateModuleNames() {
             if (baseName.startsWith("Attenuverter"))
                 baseName = "Mod Slot";
             ++typeCounts[baseName];
-            nameable.emplace_back(module, baseName);
+            nameable.push_back({module, baseName, inScope(*node)});
         }
     }
 
+    // A module outside the scope keeps its name, so its number is taken: the scoped ones get the lowest free ones.
+    std::map<juce::String, std::set<int>> taken;
+    for (auto& [module, baseName, scoped] : nameable)
+        if (!scoped)
+            taken[baseName].insert(module->getName().getTrailingIntValue());
     std::map<juce::String, int> indices;
-    for (auto& [module, baseName] : nameable) {
-        if (typeCounts[baseName] <= 1)
+    for (auto& [module, baseName, scoped] : nameable) {
+        if (!scoped)
+            continue;
+        if (typeCounts[baseName] <= 1) {
             module->setModuleName(baseName); // the only one of its kind — no number needed
-        else
-            module->setModuleName(baseName + " " + juce::String(++indices[baseName]));
+            continue;
+        }
+        int& index = indices[baseName];
+        while (taken[baseName].count(++index) > 0) {
+        }
+        module->setModuleName(baseName + " " + juce::String(index));
     }
 }

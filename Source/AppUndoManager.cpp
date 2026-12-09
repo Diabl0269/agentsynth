@@ -552,12 +552,18 @@ private:
 namespace {
 // Every restore that replaces graph or macro state lands here: the module cards' make-room records describe the
 // arrangement that was just replaced (the macro ones are lost with the MacroSet), so they go before the rebuild.
-void refreshCanvasAfterRestore(GraphEditor& ge) {
+void refreshCanvasAfterRestore(GraphEditor& ge, const std::set<juce::AudioProcessorGraph::NodeID>& idsBeforeRestore) {
     ge.getMacroController().clearModuleDisplacements();
+    // The restore rebuilt the returned nodes from their base type ("Track Audio"), so those, and only those, take
+    // their numbered name again; every other module keeps its name, so no card or mixer column is rebuilt for it.
+    // Before the canvas rebuild, so the mixer columns are built with the final names.
+    std::set<juce::AudioProcessorGraph::NodeID> returned;
+    for (auto* node : ge.getAudioEngine().getGraph().getNodes())
+        if (idsBeforeRestore.count(node->nodeID) == 0)
+            returned.insert(node->nodeID);
+    if (!returned.empty())
+        ge.getAudioEngine().updateModuleNames(&returned);
     ge.updateComponents();
-    // The restore rebuilt the returned nodes from their base type ("Track Audio"), so every number is recomputed
-    // here, as after any other graph edit.
-    ge.getAudioEngine().updateModuleNames();
 }
 } // namespace
 
@@ -592,9 +598,9 @@ juce::UndoableAction* AppUndoManager::createGraphSnapshotAction(juce::AudioProce
             if (ge)
                 ge->detachAllModuleComponents();
         },
-        [ge] {
+        [this, ge] {
             if (ge)
-                refreshCanvasAfterRestore(*ge);
+                refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
         },
         [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
         [ge](const NodeIDs& doomed) {
@@ -690,11 +696,11 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
     juce::Component::SafePointer<GraphEditor> ge(graphEditor);
     performAction(new GraphAndMacroSnapshotAction(
         graph, macros, graphBefore, graphAfter, macrosBefore, macrosAfter, preRestore,
-        [ge, postRestore] {
+        [this, ge, postRestore] {
             if (postRestore)
                 postRestore();
             if (ge)
-                refreshCanvasAfterRestore(*ge);
+                refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
         },
         [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); }, /*preRemove=*/nullptr));
     return true;
@@ -880,9 +886,9 @@ void AppUndoManager::pushGraphAndMacroActions(juce::AudioProcessorGraph& graph, 
                 if (ge)
                     ge->detachAllModuleComponents();
             },
-            [ge] {
+            [this, ge] {
                 if (ge)
-                    refreshCanvasAfterRestore(*ge);
+                    refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
             },
             [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
             [ge](const NodeIDs& doomed) {
@@ -892,9 +898,9 @@ void AppUndoManager::pushGraphAndMacroActions(juce::AudioProcessorGraph& graph, 
     } else if (graphChanged) {
         performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter));
     } else if (macrosChanged) {
-        performAction(new MacroSnapshotAction(macros, macrosBefore, macrosAfter, [ge] {
+        performAction(new MacroSnapshotAction(macros, macrosBefore, macrosAfter, [this, ge] {
             if (ge)
-                refreshCanvasAfterRestore(*ge);
+                refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
         }));
     }
 }
