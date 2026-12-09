@@ -57,11 +57,11 @@ steps:
   - click: {id: "Low Shelf"}
   - wait: {settleMs: 500}
   - expect: {id: "eqWindowStrip > eqChip8", exists: true}
-  - expect: {id: "Oscillator 2 EQ curve", contains: {tooltip: "EQ: 8 bands."}}
+  - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 8 bands."}}
   - glide: {name: add-ninth, frames: 14, crop: {x: 389, y: 201, w: 822, h: 498}, do: {click: {id: eqWindowCurve, x: 770, y: 280, clicks: 2}}}
   - wait: {settleMs: 700}
   - expect: {id: "eqWindowStrip > eqChip9", exists: true, within_ms: 2000}
-  - expect: {id: "Oscillator 2 EQ curve", contains: {tooltip: "EQ: 9 bands."}}
+  - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 9 bands."}}
   - mark: {check: 1, name: add-ninth-landed}
   - click: {id: eqWindowCurve, x: 770, y: 280, button: right}
   - wait: {settleMs: 500}
@@ -70,21 +70,21 @@ steps:
   - mark: {check: 2, name: type-notch-landed}
   - glide: {name: remove-ninth, frames: 14, crop: {x: 389, y: 201, w: 822, h: 498}, do: {click: {id: eqWindowCurve, x: 770, y: 280, clicks: 2}}}
   - wait: {settleMs: 700}
-  - expect: {id: "Oscillator 2 EQ curve", contains: {tooltip: "EQ: 8 bands."}, within_ms: 2000}
+  - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 8 bands."}, within_ms: 2000}
   - mark: {check: 3, name: remove-landed}
   - glide: {name: undo-remove, frames: 14, crop: {x: 389, y: 201, w: 822, h: 498}, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
   - wait: {settleMs: 700}
-  - expect: {id: "Oscillator 2 EQ curve", contains: {tooltip: "EQ: 9 bands."}, within_ms: 2000}
+  - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 9 bands."}, within_ms: 2000}
   - mark: {check: 4, name: undo-remove-landed}
   - glide: {name: undo-type, frames: 14, crop: {x: 389, y: 201, w: 822, h: 498}, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
   - wait: {settleMs: 700}
   - mark: {check: 5, name: undo-type-landed}
   - glide: {name: undo-add, frames: 14, crop: {x: 389, y: 201, w: 822, h: 498}, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
   - wait: {settleMs: 700}
-  - expect: {id: "Oscillator 2 EQ curve", contains: {tooltip: "EQ: 8 bands."}, within_ms: 2000}
+  - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 8 bands."}, within_ms: 2000}
   - mark: {check: 6, name: undo-add-landed}
   - key: {keys: "cmd+shift+z", target: eqWindowCurve}
   - wait: {settleMs: 600}
   - key: {keys: "cmd+shift+z", target: eqWindowCurve}
   - wait: {settleMs: 1000}
-  - expect: {id: "Oscillator 2 EQ curve", contains: {tooltip: "EQ: 9 bands."}, within_ms: 2000}
+  - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 9 bands."}, within_ms: 2000}

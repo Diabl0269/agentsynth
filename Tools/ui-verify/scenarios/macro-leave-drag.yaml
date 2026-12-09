@@ -16,7 +16,7 @@ steps:
   - key: {keys: "cmd+-"}
   - key: {keys: "cmd+-"}
   - wait: {}
-  - expect: {id: "card:LFO 3", bounds: {x: 828, y: 101, w: 144, h: 201}}
+  - expect: {id: "card:LFO 3", bounds: {x: 828, y: 101, w: 163, h: 162}}
   - expect: {id: "card:LFO 3", macroPath: "Outer macro > Nested macro"}
   - screenshot: {name: 1-before}
   - mouseDown: {id: "card:LFO 3", x: -30, y: -8}            # the "Nested macro" chip, just above LFO 3

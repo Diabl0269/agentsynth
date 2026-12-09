@@ -18,15 +18,15 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 54}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 54}}
   - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: false}
   - screenshot: {name: rows-before}
   # 2. The drag stops at the smallest size.
   - drag: {from: Resize LFO 1 mod lane on Cutoff, fromX: 100, fromY: 2, to: Resize LFO 1 mod lane on Cutoff, toX: 100, toY: -200}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 27}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 27}}
   - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: true, collapsed: false}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 255, w: 200, h: 54}}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 255, w: 240, h: 54}}
   - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", compactLook: false}
   - screenshot: {name: lfo1-smallest}
   # 3. The key stops where the drag does.
@@ -36,7 +36,7 @@ steps:
   - key: {keys: "alt+-", target: LFO 2 mod lane on Cutoff}
   - key: {keys: "alt+-", target: LFO 2 mod lane on Cutoff}
   - wait: {}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 255, w: 200, h: 27}}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 255, w: 240, h: 27}}
   - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", compactLook: true}
   - screenshot: {name: both-smallest}
   # 4. Back to full size.
@@ -47,6 +47,6 @@ steps:
   - key: {keys: cmd+z}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 54}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 54}}
   - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: false}
   - screenshot: {name: back-to-full}

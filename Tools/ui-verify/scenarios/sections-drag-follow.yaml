@@ -7,6 +7,7 @@
 # and third slide left while dragging and it lands after the third, where the line was. Drags it back over the first
 # block with Shift held: the block it would replace dims. Drags a block to the strip's right edge and holds: the
 # timeline scrolls and the drop line keeps following. Sets a loop and presses Shift+Cmd+J with the strip focused.
+motion: true   # the glides and the drag preview film animations, which test mode switches off otherwise
 record: true
 save_project: sections-drag-follow
 steps:

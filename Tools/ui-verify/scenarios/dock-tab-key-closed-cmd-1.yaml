@@ -8,6 +8,6 @@ steps:
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
   - key: {keys: cmd+1}
-  - expect: {id: Timeline, bounds: {x: 0, y: 661, w: 533, h: 19}, within_ms: 1500}
+  - expect: {id: Timeline, bounds: {x: 0, y: 661, w: 533, h: 23}, within_ms: 1500}
   - expect: {id: Panel tabs, hasFocus: true}
   - screenshot: {name: cmd-1-closed-window}

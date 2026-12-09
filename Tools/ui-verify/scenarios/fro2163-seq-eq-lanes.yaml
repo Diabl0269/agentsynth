@@ -130,17 +130,17 @@ steps:
   - wait: {settleMs: 400}
   - key: {keys: return}
   - wait: {settleMs: 300}
-  - key: {keys: tab}
-  - expect: {id: "card:Parametric EQ > Show Spectrum", hasFocus: true}
+  - expect: {id: "card:Parametric EQ > Show Spectrum", hasFocus: true}   # Return enters the card at its first stop
   - key: {keys: tab}
   - expect: {id: "eqPopOut", hasFocus: true}
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
-  - key: {keys: tab}
-  - key: {keys: tab}
-  - key: {keys: tab}
   - expect: {id: "eqChip2", hasFocus: true}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
@@ -151,16 +151,16 @@ steps:
   - key: {keys: tab}
   - expect: {id: "eqChip12", hasFocus: true}
   - key: {keys: tab}
-  - expect: {id: "card:Parametric EQ > Band 1 on", hasFocus: true}
+  - expect: {id: "12 Peak", hasFocus: true}
   - key: {keys: tab}
   - expect: {id: "eqCardSolo", hasFocus: true}
   - key: {keys: tab}
   - key: {keys: tab}
-  - expect: {id: "B1 Freq", hasFocus: true}
+  - expect: {id: "B12 Freq", hasFocus: true}
   - key: {keys: tab}
-  - expect: {id: "B1 Gain", hasFocus: true}
+  - expect: {id: "B12 Gain", hasFocus: true}
   - key: {keys: tab}
-  - expect: {id: "B1 Q", hasFocus: true}
+  - expect: {id: "B12 Q", hasFocus: true}
   - key: {keys: tab}
   - expect: {id: "Mix", hasFocus: true}
   - key: {keys: tab}

@@ -21,7 +21,7 @@ steps:
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: ""}
   - expect: {count: {prefix: mixerColumnHeaderName, equals: 3}}   # the strip, Direct and Master
-  - click: {id: mixerPanel, x: 310, y: 38}                    # empty space in the strip's header, beside its name
+  - click: {id: mixerPanel, x: 294, y: 38}                    # empty space in the strip's header, beside its name
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1"}
   - screenshot: {name: strip-clicked}
@@ -38,7 +38,7 @@ steps:
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: ""}
   - screenshot: {name: canvas-clicked}
-  - click: {id: mixerPanel, x: 310, y: 38}
+  - click: {id: mixerPanel, x: 294, y: 38}
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1"}
   - key: {keys: cmd+up}

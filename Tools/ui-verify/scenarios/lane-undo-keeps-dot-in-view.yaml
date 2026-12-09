@@ -24,12 +24,14 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: automationLaneState, points: 1, selectedPoints: 1, selectedInView: 1, holding: false}
   - screenshot: {name: after-hold}
-  - glide: {name: undo-follows, frames: 12, crop: {x: 200, y: 730, w: 1400, h: 170}, do: {key: {keys: cmd+z}}}
+  - slow_motion: {factor: 2}   # the follow is short: film it slowed
+  - glide: {name: undo-follows, frames: 24, crop: {x: 200, y: 730, w: 1400, h: 170}, do: {key: {keys: cmd+z}}}
   - wait: {}
   - mark: {check: 1, name: undo-dot-selected-in-view}
   - expect: {id: automationLaneState, points: 1, selectedPoints: 1, selectedInView: 1}
   - screenshot: {name: after-undo}
-  - glide: {name: redo-follows, frames: 12, crop: {x: 200, y: 730, w: 1400, h: 170}, do: {key: {keys: cmd+shift+z}}}
+  - slow_motion: {factor: 2}   # the follow is short: film it slowed
+  - glide: {name: redo-follows, frames: 24, crop: {x: 200, y: 730, w: 1400, h: 170}, do: {key: {keys: cmd+shift+z}}}
   - wait: {}
   - mark: {check: 1, name: redo-dot-selected-in-view}
   - expect: {id: automationLaneState, points: 1, selectedPoints: 1, selectedInView: 1}

@@ -64,6 +64,7 @@ steps:
   - screenshot: {id: commandPalette, name: palette-timeline-query}
   - key: {keys: return}
   - expect: {id: timelinePanel, showing: true, within_ms: 3000}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}  # freed once it fades out; Cmd+K meanwhile would close it
   - wait: {}
   - screenshot: {name: palette-timeline-shown}
   - key: {keys: cmd+k}

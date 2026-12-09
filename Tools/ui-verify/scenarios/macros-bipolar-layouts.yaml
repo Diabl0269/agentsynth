@@ -39,7 +39,6 @@ steps:
   - wait: {settleMs: 400}
   - key: {keys: down}
   - key: {keys: down}
-  - key: {keys: down}
   - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
   - wait: {settleMs: 300}
   - glide: {name: xy-y-uni-to-bi, frames: 32, do: {key: {keys: return}}}

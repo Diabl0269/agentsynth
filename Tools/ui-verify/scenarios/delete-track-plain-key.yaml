@@ -44,7 +44,7 @@ steps:
   - wait: {}
   - expect: {id: mixerPanel, showing: true, within_ms: 3000}
   # The second strip's header: its name is also the timeline row's, so it is pressed by its place in the panel.
-  - click: {id: mixerPanel, x: 390, y: 37}
+  - click: {id: mixerPanel, x: 430, y: 40}
   - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 2", within_ms: 2000}
   - key: {keys: backspace, target: mixerPanel, instant: "the question opens over the window and the focus outline leaves the panel"}
   - wait: {}

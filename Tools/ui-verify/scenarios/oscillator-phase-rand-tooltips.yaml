@@ -16,9 +16,8 @@ steps:
   - click: {id: "card:Oscillator 2 > cardMoreRow"}
   - wait: {}
   - expect: {id: "card:Oscillator 2 > Phase", showing: true, within_ms: 2000}
-  - expect: {id: "card:Oscillator 2 > Phase", contains: {tooltip: "start of every new note"}}
-  - expect: {id: "card:Oscillator 2 > Phase", contains: {tooltip: "not change a note that is already sounding"}}
-  - expect: {id: "card:Oscillator 2 > Rand", contains: {tooltip: "start of every new note"}}
-  - expect: {id: "card:Oscillator 2 > Rand", contains: {tooltip: "not change a note that is already sounding"}}
+  - expect: {id: "card:Oscillator 2 > Phase", contains: {tooltip: "Where each new note starts the wave"}}
+  - expect: {id: "card:Oscillator 2 > Phase", contains: {tooltip: "a sounding note is unchanged"}}
+  - expect: {id: "card:Oscillator 2 > Rand", contains: {tooltip: "randomised on every new note"}}
   - getState: {id: "card:Oscillator 2 > Phase"}
   - screenshot: {id: "card:Oscillator 2", name: oscillator-phase-rand}

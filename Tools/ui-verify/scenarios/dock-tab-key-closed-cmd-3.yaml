@@ -8,6 +8,6 @@ steps:
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
   - key: {keys: cmd+3}
-  - expect: {id: Controllers, bounds: {x: 1066, y: 661, w: 534, h: 19}, within_ms: 1500}
+  - expect: {id: Controllers, bounds: {x: 1066, y: 661, w: 534, h: 23}, within_ms: 1500}
   - expect: {id: Panel tabs, hasFocus: true}
   - screenshot: {name: cmd-3-closed-window}

@@ -24,7 +24,8 @@ steps:
   - wait: {settleMs: 500}
   - screenshot: {name: panel-open}
   - mark: {check: 1, name: panel-has-a-curve-box-and-glyphs-are-straight}
-  - glide: {name: curve-bent, frames: 14, do: {click: {id: "Exp curve"}}}
+  - slow_motion: {factor: 16}
+  - glide: {name: curve-bent, frames: 40, do: {click: {id: "Exp curve"}}}
   - wait: {settleMs: 500}
   - screenshot: {name: curve-bent}
   - mark: {check: 2, name: curve-bent-in-panel-glyph-changes-under-knob}

@@ -13,6 +13,6 @@ steps:
   - key: {keys: cmd+t}
   - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
   - wait: {}
-  - expect: {id: timelineAddTrackButton, bounds: {x: 2, y: 716, w: 196, h: 26}}
+  - expect: {id: timelineAddTrackButton, bounds: {x: 2, y: 744, w: 230, h: 26}}
   - screenshot: {name: cmd-t-closed-window}
   - screenshot: {id: modMatrixPicker, name: cmd-t-closed-picker}

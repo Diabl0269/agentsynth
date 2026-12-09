@@ -49,7 +49,7 @@ steps:
   - wait: {}
   - expect: {id: mixerPanel, showing: true, within_ms: 3000}
   # The first strip's header, pressed by its place in the panel: its name is also the timeline row's.
-  - click: {id: mixerPanel, x: 260, y: 37}
+  - click: {id: mixerPanel, x: 294, y: 40}
   - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 1", within_ms: 2000}
   - wait: {settleMs: 300}
   - key: {keys: up, target: mixerPanel, instant: "a focus ring moves at once, like every other control"}

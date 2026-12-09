@@ -32,6 +32,6 @@ steps:
   - mark: {check: 1, name: macro-deleted}
   - glide: {name: undo-delete-macro, frames: 14, crop: {x: 560, y: 250, w: 560, h: 300}, do: {key: {keys: cmd+z}}}
   - expect: {id: "card:VCA 8", macro: "Plucky Lead copy copy copy copy copy", within_ms: 2000}
-  - expect: {id: "card:VCA 8", bounds: {x: 851, y: 312, w: 68, h: 43}, within_ms: 2000}
+  - expect: {id: "card:VCA 8", bounds: {x: 851, y: 312, w: 68, h: 52}, within_ms: 2000}
   - wait: {timeoutMs: 5000, settleMs: 500}
   - mark: {check: 2, name: macro-back-after-undo}

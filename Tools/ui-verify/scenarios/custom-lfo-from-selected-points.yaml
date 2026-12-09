@@ -41,7 +41,7 @@ steps:
   - expect: {id: automationLaneState, selectedPoints: 1}
   - click: {id: automationLaneState, x: 120, y: 29, button: right}
   - screenshot: {id: menu, name: menu-one-point}
-  - key: {keys: escape}
+  - key: {keys: escape, instant: "the Mixer tab takes its hover colour once the closed menu hands the pointer back (a colour change, no move)"}
   # Two selected points: right-click inside the stretch offers the item and it makes an LFO.
   - click: {id: automationLaneState, x: 48, y: 27}
   - click: {id: automationLaneState, x: 192, y: 29, mods: shift}
@@ -49,8 +49,9 @@ steps:
   - click: {id: automationLaneState, x: 120, y: 29, button: right}
   - wait: {settleMs: 500} # the menu fades in before it takes keys
   - screenshot: {id: menu, name: menu-two-points}
-  # Arrow keys reach the popup (its items carry no ids; the curve header takes no stop): Hold, Linear, then Create
+  # Arrow keys reach the popup (its items carry no ids; the curve header takes no stop): Hold, Jump, Linear, then Create
   # custom LFO.
+  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}

@@ -14,10 +14,10 @@ steps:
   - getState: {id: "card:LFO"}
   - key: {keys: "cmd+l"}
   - wait: {}
-  # The LFO feeds the folded "Oscillator 1" card (top 119) and the open "Oscillator 2" macro (its lowest card, ADSR 2,
-  # ends at 1035 plus the hull): its centre, 456 + 258 / 2 = 585, is the middle of that span, not level with either.
-  - expect: {id: "card:LFO", bounds: {x: -1365, y: 456, w: 185, h: 258}}
-  - expect: {id: "card:Track In 2", bounds: {x: -1054, y: 224, w: 185, h: 67}}
+  # The LFO feeds the folded "Oscillator 1" card and the open "Oscillator 2" macro (its lowest card, ADSR 2,
+  # plus the hull): its centre, 403 + 208 / 2 = 507 on screen, is the middle of that span, not level with either.
+  - expect: {id: "card:LFO", bounds: {x: -1365, y: 403, w: 209, h: 208}}
+  - expect: {id: "card:Track In 2", bounds: {x: -1028, y: 224, w: 185, h: 67}}
   - key: {keys: "cmd+-"}
   - key: {keys: "cmd+-"}
   - key: {keys: "cmd+-"}

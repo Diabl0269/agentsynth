@@ -36,6 +36,8 @@ steps:
   - mark: {check: 2, name: oscillator-captions-clear}
   - key: {keys: escape}
   - wait: {settleMs: 600}
+  - wheel: {id: window, x: 800, y: 450, dx: -2, dy: 2.5}      # Edit Layout on the Oscillator panned the canvas to it: pan back so the Delay is on screen
+  - wait: {settleMs: 500}
   - click: {id: "card:Delay", x: 60, y: 10, button: right}
   - wait: {settleMs: 500}
   - key: {keys: down}

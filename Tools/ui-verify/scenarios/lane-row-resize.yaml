@@ -22,38 +22,44 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
-  - expect: {id: Cutoff automation lane, bounds: {x: 200, y: 164, w: 200, h: 40}}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 204, w: 200, h: 54}}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 258, w: 200, h: 54}}
-  - expect: {id: Resize Cutoff lane, bounds: {x: 200, y: 199, w: 200, h: 5}}
-  - expect: {id: Resize LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 253, w: 200, h: 5}}
-  - expect: {id: Resize LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 302, w: 200, h: 5}}
-  - expect: {id: trackHeightHandleBelowLanes, bounds: {x: 200, y: 307, w: 200, h: 5}}
+  - expect: {id: Cutoff automation lane, bounds: {x: 200, y: 188, w: 240, h: 40}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 54}}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 282, w: 240, h: 54}}
+  - expect: {id: Resize Cutoff lane, bounds: {x: 200, y: 223, w: 240, h: 5}}
+  - expect: {id: Resize LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 277, w: 240, h: 5}}
+  - expect: {id: Resize LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 326, w: 240, h: 5}}
+  - expect: {id: trackHeightHandleBelowLanes, bounds: {x: 200, y: 331, w: 240, h: 5}}
   - expect: {id: Resize LFO 1 mod lane on Cutoff, contains: {tooltip: "resize the LFO 1 mod lane on Cutoff only"}}
   - screenshot: {name: rows-before}
   # 2. One modulator row, by its own strip.
-  - drag: {from: Resize LFO 1 mod lane on Cutoff, fromX: 100, fromY: 2, to: Resize LFO 1 mod lane on Cutoff, toX: 100, toY: 32}
+  - mouseDown: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: 2}
+  - mouseMoveHeld: {id: window, x: 300, y: 295}
+  - mouseMoveHeld: {id: window, x: 300, y: 309}
+  - mouseUp: {id: window, x: 300, y: 309}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 204, w: 200, h: 84}}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 288, w: 200, h: 54}}
-  - expect: {id: Cutoff automation lane, bounds: {x: 200, y: 164, w: 200, h: 40}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 84}}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 312, w: 240, h: 54}}
+  - expect: {id: Cutoff automation lane, bounds: {x: 200, y: 188, w: 240, h: 40}}
   - screenshot: {name: lfo1-dragged}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 204, w: 200, h: 54}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 54}}
   - key: {keys: cmd+shift+z}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 204, w: 200, h: 84}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 84}}
   # 3. The keys on a focused modulator row.
   - key: {keys: "alt+=", target: LFO 2 mod lane on Cutoff}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 204, w: 200, h: 84}}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 288, w: 200, h: 68}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 84}}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 312, w: 240, h: 68}}
   - screenshot: {name: lfo2-taller}
   # 4. The lane's own row.
-  - drag: {from: Resize Cutoff lane, fromX: 100, fromY: 2, to: Resize Cutoff lane, toX: 100, toY: 22}
+  - mouseDown: {id: Resize Cutoff lane, x: 100, y: 2}
+  - mouseMoveHeld: {id: window, x: 300, y: 235}
+  - mouseMoveHeld: {id: window, x: 300, y: 245}
+  - mouseUp: {id: window, x: 300, y: 245}
   - wait: {}
-  - expect: {id: Cutoff automation lane, bounds: {x: 200, y: 164, w: 200, h: 60}}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 224, w: 200, h: 84}}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 308, w: 200, h: 68}}
+  - expect: {id: Cutoff automation lane, bounds: {x: 200, y: 188, w: 240, h: 60}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 248, w: 240, h: 84}}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 332, w: 240, h: 68}}
   - screenshot: {name: lane-dragged}

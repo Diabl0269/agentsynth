@@ -9,16 +9,17 @@
 #   4. Presses Ctrl+R: Record arms and playback does not start. Presses Ctrl+M: the metronome turns on.
 settings:
   shortcutMigration_transportCtrlChords: true      # the first version of the migration already ran here
+  recordStartsPlayback: false                      # Record starts playback by default now; off, Ctrl+R only arms (the claim below)
   shortcut_transportRecord: "0:0"                  # saved as unbound
   shortcut_transportToggleMetronome: "0:0"
 steps:
   - key: {keys: cmd+j}
   - wait: {}
-  - expect: {id: timelineTransportRecord, contains: {tooltip: "Ctrl + R"}}
-  - expect: {id: timelineTransportMetronome, contains: {tooltip: "Ctrl + M"}}
+  - expect: {id: timelineTransportRecord, contains: {tooltip: "⌃ + R"}}
+  - expect: {id: timelineTransportMetronome, contains: {tooltip: "⌃ + M"}}
   - restart: {}
-  - expect: {id: timelineTransportRecord, contains: {tooltip: "Ctrl + R"}, within_ms: 3000}
-  - expect: {id: timelineTransportMetronome, contains: {tooltip: "Ctrl + M"}}
+  - expect: {id: timelineTransportRecord, contains: {tooltip: "⌃ + R"}, within_ms: 3000}
+  - expect: {id: timelineTransportMetronome, contains: {tooltip: "⌃ + M"}}
   - key: {keys: ctrl+r}
   - wait: {}
   - expect: {id: timelineTransportRecord, toggleState: true}

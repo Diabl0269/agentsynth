@@ -104,7 +104,6 @@ steps:
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
-  - key: {keys: tab}
   - expect: {id: "card:Sample & Hold > Rate", hasFocus: true}
   - key: {keys: tab}
   - key: {keys: tab}

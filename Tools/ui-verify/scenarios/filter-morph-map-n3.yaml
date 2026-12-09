@@ -22,7 +22,7 @@ steps:
   - wait: {}
   - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
   - wait: {settleMs: 1200}
-  - click: {id: "card:Filter", x: 138, y: 238}               # the Filter Type menu (its caption shares the name)
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type menu
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -121,7 +121,7 @@ steps:
   # 6. Custom -> LP24: the Morph knobs, Shift, Depth and Resonance Mode leave; Key Track does not jump.
   - screenshot: {id: "card:Filter", name: custom-before-lp24}
   - wait: {settleMs: 1200}
-  - click: {id: window, x: 1040, y: 263}                     # the Filter Type menu on the zoomed-out card
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type menu on the zoomed-out card
   - wait: {settleMs: 600}
   - key: {keys: up}
   - key: {keys: up}
