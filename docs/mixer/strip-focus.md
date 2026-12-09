@@ -29,7 +29,7 @@ A press in a strip's empty send area still opens the Add Send menu as before; th
 
 When another control takes the keyboard (a click on the canvas, or a strip's own control) the ring goes; the column
 keeps its place, and the ring comes back with the keyboard. A strip's control that holds the keys makes its strip the
-focused one (`focusOfChildComponentChanged`), and a strip key it lets bubble (M, Cmd+Backspace, Option+arrows) acts on
+focused one (`focusOfChildComponentChanged`), and a strip key it lets bubble (M, Backspace, Option+arrows) acts on
 that strip and hands the keys back to the panel (`MixerPanelComponent::keyPressed`), so the ring shows where it acted. A pop-up window (a menu) holding the keyboard, or the app going to the background,
 keeps it (`MixerPanelComponent::noteKeyboardMoved`, `MixerPanelRowKeyboard.cpp`).
 
@@ -75,9 +75,11 @@ still the one shared set; the timeline's pick just is not "selected in the mixer
 acts on that strip's track alone (`claimTrackSelection`). Buses, Direct, Master and a strip several tracks feed are not
 selectable.
 
-**Cmd+Backspace** (`timelineDeleteFocusedTrack`) and the header menu's **Delete Track** / **Delete N Tracks** delete the
+**Backspace** or **Delete** (`timelineDeleteFocusedTrack`) and the header menu's **Delete Track** / **Delete N Tracks** delete the
 selected set, or just the focused strip's track when it is not in the set. They go through `deleteTrackAfterConfirm`:
 the same question (Remove or Keep macro when one would go) and the same "ask before deleting" preference, one undo step.
+The key never takes a track while the keys are on something smaller (`mayDeleteTrackFrom`): a focused row (Delete
+removes the row), the top bar ring, the side pane's list, a text field, or a control of an insert, send or EQ row.
 
 **Option+Left / Option+Right** moves the set one place (fixed chords, not rebindable). The order change is the
 timeline's own (`TimelineDoc::moveTrack` inside one `performTrackEdit`, one undo step), and the strips glide with the

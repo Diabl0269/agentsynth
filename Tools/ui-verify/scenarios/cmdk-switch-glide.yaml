@@ -18,11 +18,12 @@ steps:
   - key: {keys: down}                                        # the top match is another row; highlight Natural scrolling
   - wait: {}
   - expect: {id: "modMatrixPicker > Natural scrolling, Setting, on", exists: true}
-  - glide: {name: switch-glide, frames: 12, crop: {x: 900, y: 170, w: 170, h: 32}, do: {key: {keys: return}}}   # on -> off: film the knob sliding
+  - slow_motion: {factor: 3}                                 # a 90 ms slide films too few frames at full speed
+  - glide: {name: switch-glide, frames: 30, crop: {x: 900, y: 170, w: 170, h: 32}, do: {key: {keys: return}}}   # on -> off: film the knob sliding
   - wait: {}
   - expect: {id: "modMatrixPicker > Natural scrolling, Setting, off", exists: true}
   - mark: {check: 1, name: switch-glide}
-  - glide: {name: switch-glide-back, frames: 12, crop: {x: 900, y: 170, w: 170, h: 32}, do: {key: {keys: return}}}   # off -> on: back to the start
+  - glide: {name: switch-glide-back, frames: 30, crop: {x: 900, y: 170, w: 170, h: 32}, do: {key: {keys: return}}}   # off -> on: back to the start
   - wait: {}
   - expect: {id: "modMatrixPicker > Natural scrolling, Setting, on", exists: true}
   - key: {keys: escape}

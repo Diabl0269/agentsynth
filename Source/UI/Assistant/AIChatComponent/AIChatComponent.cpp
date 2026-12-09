@@ -404,6 +404,8 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
         owner.inputField.insertTextAtCaret("\n");
         return true;
     }
+    if (const int step = synth::ui::optionStepDirection(key, &owner.inputField); step != 0)
+        return synth::ui::stepFocusWithin(owner, step, &owner.inputField);
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
     // Once the text spans several lines, Up and Down move the caret between them instead.
@@ -427,6 +429,8 @@ bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
 
+    if (synth::ui::optionStepPane(*this, key))
+        return true;
     // Up and Down step through the panel's controls (FocusStepWithin.h). Controls that exist only sometimes (the
     // account row's Sign in, a reply's Upgrade to Pro) are not attached to paneKeys_, so their keys bubble here.
     auto* focused = juce::Component::getCurrentlyFocusedComponent();

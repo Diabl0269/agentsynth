@@ -1,0 +1,62 @@
+# Option+arrows step to the neighbouring control, so a control that keeps the plain arrows is never a trap, and an
+# arrow that goes in is undone by the opposite arrow.
+#
+# What a user does:
+#   1. Opens Settings, Preferences, puts the keys on the category menu and presses Option+Down: the next control gets
+#      the focus. Option+Up goes back to the menu.
+#   2. Opens a project with a clip and presses Right on the track row to step into its clips, then Left on the first
+#      clip: the keys are back on the track row.
+#   3. Opens a project with three audio tracks, shows the mixer, presses a strip's header and presses Up: the ring is on the top bar. Down returns to the strip.
+motion: true
+record: true
+save_project: option-arrow-steps
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - waitForIdle: {settleMs: 1000}
+  - key: {keys: "cmd+,", instant: "the Settings window opens as its own window"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - waitForIdle: {settleMs: 800}
+  - key: {keys: alt+down, target: "Preferences category", instant: "a focus ring moves at once, like every other control"}
+  - wait: {settleMs: 400}
+  - expect: {id: "Preferences category", hasFocus: false}
+  - mark: {check: 1, name: option-down-leaves-the-menu}
+  - key: {keys: alt+up, instant: "a focus ring moves at once, like every other control"}
+  - wait: {settleMs: 400}
+  - expect: {id: "Preferences category", hasFocus: true}
+  - mark: {check: 1, name: option-up-comes-back}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}
+  - click: {id: trackNameLabel}
+  - key: {keys: right, instant: "the keys step into the clips"}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineClipLaneArea, hasFocus: true}
+  - mark: {check: 2, name: in-the-first-clip}
+  - key: {keys: left, instant: "the keys step back to the track row"}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineTrackHeader, hasFocus: true}
+  - mark: {check: 2, name: left-returns-to-the-track}
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - waitForIdle: {settleMs: 1000}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  # The first strip's header, pressed by its place in the panel: its name is also the timeline row's.
+  - click: {id: mixerPanel, x: 260, y: 37}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 1", within_ms: 2000}
+  - wait: {settleMs: 300}
+  - key: {keys: up, target: mixerPanel, instant: "a focus ring moves at once, like every other control"}
+  - wait: {settleMs: 400}
+  - expect: {id: mixerTopBarRing, topBarRing: "Side pane"}
+  - mark: {check: 3, name: up-goes-to-the-top-bar}
+  - key: {keys: down, target: mixerPanel, instant: "a focus ring moves at once, like every other control"}
+  - wait: {settleMs: 400}
+  - expect: {id: mixerTopBarRing, topBarRing: ""}
+  - mark: {check: 3, name: down-returns-to-the-strip}

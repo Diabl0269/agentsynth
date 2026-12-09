@@ -48,7 +48,8 @@ ConfirmChoiceWindow buildConfirmChoiceWindow(const ConfirmDontAskSpec& spec) {
     return built;
 }
 
-// Return confirms and Escape cancels. The box is read before the window goes, because the window owns it.
+// Return presses the ringed button (the confirm on open) and Escape cancels; AlertKeys.h. The box is read before the
+// window goes, because the window owns it.
 void showConfirmChoice(const ConfirmDontAskSpec& spec, std::function<void(ConfirmChoice, bool)> done) {
     auto built = buildConfirmChoiceWindow(spec);
     auto* window = built.window.release();

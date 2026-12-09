@@ -144,6 +144,8 @@ bool FollowUpRow::keyPressed(const juce::KeyPress& key, juce::Component* origin)
         onHide();
         return true;
     }
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control (the pane keys)
     if (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey)) {
         if (!onStep)
             return false;

@@ -135,6 +135,10 @@ public:
     /** `slideFromX` is where the new rows start, in px right (+) or left (-) of their place, and slide in from while
      * they fade in (a level entered slides in from the right, one left from the left); 0 is a fade only. */
     void reloadRows(const juce::String& query, int slideFromX = 0);
+    /** For a row-source picker whose rows changed under the user (a choice was picked): clears the search field and
+     *  rebuilds the list in place, with no list fade. The view stays where it was, the highlight goes to row
+     *  `highlightId`, and a tick that moved fades across. */
+    void refreshRows(int highlightId);
     /** What the search field holds now. */
     juce::String getSearchText() const;
 
@@ -182,6 +186,8 @@ public:
     std::optional<bool> getVisibleItemSwitchForTest(int index) const;
     /** The row's switch as eased right now (0 off .. 1 on); empty for a row with no switch or none on screen. */
     std::optional<float> getVisibleItemSwitchAmountForTest(int index) const;
+    /** The row's tick as eased right now (0 none .. 1 shown); empty for a row with no component. */
+    std::optional<float> getVisibleItemTickAmountForTest(int index) const;
     /** The nth visible item's action button component, while its row has one in view (else null). */
     juce::Component* getVisibleItemActionButtonForTest(int index) const;
     int getHeightForTest() const noexcept { return getHeight(); }

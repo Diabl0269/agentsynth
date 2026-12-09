@@ -5,6 +5,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/DialogTooltip.h"
+#include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PressBeneath.h"
 #include <map>
@@ -111,6 +112,8 @@ public:
             escape();
             return true;
         }
+        if (synth::ui::optionStepWithin(content_, key))
+            return true;
         return juce::CallOutBox::keyPressed(key);
     }
 

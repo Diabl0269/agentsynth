@@ -14,7 +14,7 @@ struct MixerTrackSelectionHost {
     std::function<bool(synth::TrackId)> isSelected;
     /** A click or key on a strip's track: plain resets the selection to it, Cmd/Ctrl toggles, Shift extends. */
     std::function<void(synth::TrackId, const juce::ModifierKeys&)> select;
-    /** Cmd+Backspace and the menu's Delete: the selected set when `track` is one of several, else `track`. The host
+    /** The delete key and the menu's Delete: the selected set when `track` is one of several, else `track`. The host
      *  asks first (the timeline's question and its "ask before deleting" setting) and deletes in one undo step. */
     std::function<void(synth::TrackId track, bool fromMenu)> deleteTracks;
     /** The whole new track order after a keyboard move; one undo step. */

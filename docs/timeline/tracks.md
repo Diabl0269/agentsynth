@@ -218,7 +218,7 @@ transaction:
 | **Cmd+D** (or the row menu's Duplicate Track) | A copy of every selected track, in the same relative order, after the **last** selected track. The copies become the selection. One audio-graph rebuild for all of them (`GraphRebuildBatch`), not one per track. |
 | **Cmd+C**, then **Cmd+V** on a row | Cmd+C remembers the selected tracks; Cmd+V pastes a copy of each, in order, directly below the row that has focus (the primary track), through the same duplicate path, and selects the copies. A copied track deleted since is skipped. |
 | **A** on a row | The focused row's automation lanes decide for every selected track: open, so all close; closed, so all open. One layout change, so the lanes animate together. The fold arrow click still folds only its own track. |
-| **Cmd+Backspace** (or the row menu's Delete Track; the same on a mixer strip, see [strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) | One confirmation ("Delete 3 tracks?", unless switched off in Preferences), then `deleteTrack` per track, one undo step. |
+| **Backspace** or **Delete** (or the row menu's Delete Track; the same on a mixer strip, see [strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) | One confirmation ("Delete 3 tracks?", unless switched off in Preferences), then `deleteTrack` per track, one undo step. |
 | **M** / **S** button or key | The clicked track toggles as before and every other selected track takes the state it ended in (a linked track's channel strip included), so a mixed selection ends uniform. |
 | Colour swatch | One pick colours every selected track, live preview included. Every selected track that owns its channel macro has the macro recoloured too, inside the same undo step. |
 | Dragging a selected row | Pressing a selected row keeps the selection (a plain click without a drag collapses it on release), and the drop moves the whole selection as a block, keeping its relative order, to where the dragged row lands among the unselected tracks. The grabbed row is the one that lifts; the others glide into place on the drop. |
@@ -817,13 +817,13 @@ The menu's items:
   When the track's macro is shared (another track is bound to a node in it, or another track feeds a strip in it) the
   macro stays and only the track's own node and strip go. A channel other tracks feed too, a bus and any strip no
   track owns stay: only the strip the deleted track alone feeds goes. The menu item asks only when a macro would go with
-  the track (below); **Cmd+Backspace** on the focused row (rebindable `timelineDeleteFocusedTrack`, shown beside the item) runs the same
+  the track (below); **Backspace** or **Delete** on the focused row (rebindable `timelineDeleteFocusedTrack`, shown beside the item) runs the same
   `deleteTrack` after asking "Delete Track 1?" with a **Don't ask again** box, **Delete** as the Return default and
   Escape cancelling (`MainComponent::deleteTrackAfterConfirm`, `DeleteTrackConfirm.{h,cpp}`). Ticking the box on
   Delete writes the user setting `timelineAskBeforeDeletingTrack` (default ON); Settings, Preferences, Timeline
   ("Ask before deleting a track or its macro") turns the question back on. Cmd+Z brings the track back either way.
   **A track whose macro would go with it asks Remove macro / Keep macro / Cancel** from every route (the row menu's Delete,
-  Cmd+Backspace, several selected rows: one question, "Delete 3 tracks?"), on the shared three-way window (`showConfirmChoice`,
+  Backspace or Delete, several selected rows: one question, "Delete 3 tracks?"), on the shared three-way window (`showConfirmChoice`,
   the mirror of "Delete the macro of a track" below; `confirmDeleteTrackMacro`). **Remove macro** (Return) is the delete above. **Keep
   macro** drops only the track row with its clips and lanes: the macro, every module in it, the bound Track In / Track
   Audio node, the mixer strip, the sends and every cable stay as they were, so the macro is a plain macro (its Track In

@@ -77,13 +77,17 @@ right-click, Shift+F10 (`KeyboardContextMenuProvider`) or Return on the focused 
 shape icon) is named and tooltipped but is not a Tab stop; the control it mirrors stays the one that edits.
 A lane header's control chips, its "+" button and the "+" row's buttons are Tab stops with a name and a tooltip ("Name: what it does"); in Edit controls Left/Right walk the chips and Alt+Left/Right move one, as the arrows of a list of controls ([`lane-controls.md`](../timeline/lane-controls.md)).
 
-The track row's Cmd+Backspace question is an alert window: Delete is the default button (Return confirms; Cmd+Z undoes it),
-Escape cancels, Tab reaches the **Don't ask again** box (named, tooltipped, with the preference's way back) and **Delete**,
+The question that Backspace or Delete on a track row (or mixer strip) asks is an alert window: Delete is the default button (focused on open, so Return confirms; Cmd+Z undoes it),
+Left/Right move between the buttons and Return presses the focused one, Escape cancels, Tab reaches the **Don't ask again** box (named, tooltipped, with the preference's way back) and **Delete**,
 and every button draws the shared focus ring. It appears and disappears with the popup motion
 ([animation](../layout/animation.md#popup-windows)); the shared window is `showConfirmDontAsk` (`ConfirmDontAskDialog.h`; its box reads at 3:1 on the window in every theme and lines up with the message text, see [theming](../layout/theming.md#themed-widgets)); the LFO-removal question adds a **Keep module** button between
 Remove LFO and Cancel (Tab order = the visual order) and calls its box **Remember my choice**, named and tooltipped the same way; the "Delete the macro of <track>?" question has the same shape
 with **Keep track** and **Remove track** (Return), and the track-delete question for a track with a macro mirrors it with **Keep macro**
 and **Remove macro** (Return).
+
+Every alert and name prompt shares those keys (`installAlertKeys`, reached through `PopupMotion::attach`). No button
+may keep a window-wide Return shortcut (`Button::addShortcut`): JUCE clicks a shortcut button when the key is
+released, so Return on a focused **Keep** button would also press **Remove**.
 
 ## Module cards
 
@@ -441,6 +445,12 @@ library's rows (`ModuleLibraryInput.cpp`). One helper, `ArrowKeyNavigation`
 | Right / Left | a `juce::ToggleButton` | ticks / unticks it through `setToggleState(..., sendNotification)`, the call a click makes, so the setting is saved and undo steps are recorded as on a click; idempotent; Left does nothing on a radio button |
 | Left / Right | a `synth::ui::FoldableHeader` (a Preferences section header, a Keyboard Shortcuts section header) | folds / unfolds the section |
 
+**Option+arrows** (Alt off the Mac) step like Up/Down (Left/Right too) from every stop, including one that keeps its
+plain arrows, so no menu, slider or list is a trap ([keyboard rules](../control/keyboard-rules.md#optionarrows)). The
+same step works in side panes (`PaneKeys`, `optionStepPane`), popovers, dialogs without this helper, alert windows
+(`optionStepWithin`) and between a module card's controls. A new control that reads arrow key codes itself must return
+false when Alt is down; guards: `OptionStepTests.cpp` (every dialog and card) and `PaneKeysWalk.h` (panes).
+
 **Exception: a search list's highlight wraps.** The "stops at the ends" rule is for moving *focus* between controls.
 The highlighted row of a search list (the picker behind Cmd+K, the Mod Matrix, Replace with, the instrument picker and
 the Add list, `ModMatrixPicker::nextPickable`; the Key picker follows it) is a selection inside one control, and there
@@ -449,7 +459,7 @@ a harness): macOS menus, VS Code quick-open and Raycast wrap; Spotlight is the o
 row, and the three that wrap agree with the app's other lists. One function, so no picker re-implements it; disabled
 rows are skipped across the wrap and headings are never stops. Guard: `ModMatrixPickerWrapTests.cpp`.
 
-Every other key and every arrow with a modifier passes through untouched. Scrolling the newly focused
+Every other key, and an arrow with any other modifier, passes through untouched. Scrolling the newly focused
 control into view is the owner's `ScrollIntoViewOnFocus`.
 
 - **Attached to**: every Settings tab (`SettingsWindow` creates one per tab content), the Export Audio
@@ -461,7 +471,7 @@ control into view is the owner's `ScrollIntoViewOnFocus`.
   which Tab reaches ([module-card-layout.md](../layout/module-card-layout.md#accessibility)).
 - **Native controls keep their arrows.** A `ComboBox`, `Slider` or `TextEditor` consumes the arrows before
   they bubble, so a list can walk onto one but not through it: Down lands on a combo box, the next Down
-  changes the combo's selection, and Tab is what moves on. The macro port rows' swatch and Delete buttons
+  changes the combo's selection, and Option+Down or Option+Down or Tab is what moves on. The macro port rows' swatch and Delete buttons
   likewise keep their own arrows, and the Keyboard Shortcuts rebind button, while it listens, takes every
   key (arrows included) as the new binding.
 - **A `juce::Viewport` is watched too.** `Viewport::keyPressed` consumes Up/Down for scrolling when its
