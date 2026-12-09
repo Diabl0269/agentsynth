@@ -375,8 +375,22 @@ CardGlideAnimator::Scope::Scope(CardGlideAnimator& animator, bool restore)
         animator_.noteMacroBorders();
 }
 
+// The outermost Scope's end arms the timeline first, then runs what waited for it (afterScopes).
 CardGlideAnimator::Scope::~Scope() {
-    if (--animator_.depth_ != 0 || !animator_.hooks_.cards)
+    if (animator_.depth_ == 1) {
+        auto waiting = std::move(animator_.afterScopes_);
+        animator_.afterScopes_.clear();
+        endOutermost();
+        for (auto& fn : waiting)
+            fn();
+        return;
+    }
+    --animator_.depth_;
+}
+
+void CardGlideAnimator::Scope::endOutermost() {
+    --animator_.depth_;
+    if (!animator_.hooks_.cards)
         return;
     const float scale = animator_.hooks_.snapshotScale ? animator_.hooks_.snapshotScale() : 1.0f;
     const auto now = animator_.hooks_.cards();
@@ -397,4 +411,13 @@ CardGlideAnimator::Scope::~Scope() {
     if (animator_.hooks_.repaint)
         animator_.hooks_.repaint();
     animator_.startDriver();
+}
+
+// Cables after their card: a cable diff taken inside a Scope (an insert's drop runs inside the gap's Commit) must wait
+// until the card timeline exists, or it cannot hold for the grow.
+void CardGlideAnimator::afterScopes(std::function<void()> fn) {
+    if (depth_ == 0)
+        fn();
+    else
+        afterScopes_.push_back(std::move(fn));
 }

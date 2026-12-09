@@ -57,6 +57,18 @@ public:
     bool forcesMotionForTest() const noexcept { return forceMotion_; }
     /** How long the armed motion runs: 220 ms, or 80 ms under Reduce Motion. */
     double durationMs() const noexcept { return reduced_ ? kReducedMs : kFullMs; }
+    /** Cables after their card (docs/layout/animation.md): the motion waits `ms` at its start, every cable drawn as on
+     *  its first frame (a growing one not yet drawn, a split still the old cable). arm() clears it. */
+    void setHoldMs(double ms) noexcept { holdMs_ = ms > 0.0 ? ms : 0.0; }
+    double holdMs() const noexcept { return holdMs_; }
+    /** The hold and the motion after it. */
+    double totalMs() const noexcept { return holdMs_ + durationMs(); }
+    /** `elapsedMs` since the motion was armed, the hold included: what the driver and the tests step. */
+    void applyAtMs(double elapsedMs) noexcept {
+        applyTweenAt(static_cast<float>((elapsedMs - holdMs_) / durationMs()));
+    }
+    /** Whether anything leaves: a retracting cable or the halves of a join. */
+    bool hasDepartures() const noexcept { return !ghosts_.empty() || !joinHalves_.empty(); }
 
     /** The ghosts as drawn now: each destination end drawn back toward its source. */
     std::vector<VisibleCable> ghosts() const;
@@ -100,6 +112,7 @@ private:
     std::vector<VisibleCable> ghosts_;
     std::vector<VisibleCable> growing_; // as drawn when armed
     float progress_ = 1.0f;
+    double holdMs_ = 0.0;
     bool forceMotion_ = false;
     bool reduced_ = false;
 };

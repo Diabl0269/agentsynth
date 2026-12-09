@@ -104,6 +104,7 @@ DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumK
     host_.card->addAndMakeVisible(stepper_);
 
     grid_.onPicked = [this](int index, bool played) { picked(index, played); };
+    grid_.onPointerOrFocusChanged = [this] { refreshTargetMark(); };
     grid_.declinesPress = [this](juce::Point<int> p) {
         return host_.isParkedCableDot && host_.isParkedCableDot(host_.card->getLocalPoint(&grid_, p));
     };
@@ -255,6 +256,7 @@ void DrumKitPadsSection::picked(int index, bool played) {
     juce::AccessibilityHandler::postAnnouncement(lastAnnouncement_,
                                                  juce::AccessibilityHandler::AnnouncementPriority::medium);
     controls_.showPad(index, true);
+    refreshTargetMark();
 }
 
 void DrumKitPadsSection::refreshCaption() {

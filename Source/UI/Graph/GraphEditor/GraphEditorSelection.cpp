@@ -259,16 +259,18 @@ void GraphEditor::deleteSelection() {
 
     const auto cablesBefore = snapshotCablesForRetract();
     const auto macroCountBefore = macros.getAll().size();
-    CardGlideAnimator::Scope glideScope(cardGlide_); // each card shrinks away, see noteCardExits
-    noteCardExits(ids);
+    {
+        CardGlideAnimator::Scope glideScope(cardGlide_); // each card shrinks away, see noteCardExits
+        noteCardExits(ids);
+        if (undoManager)
+            undoManager->recordGraphAndMacroChange(graph, macros, doDelete);
+        else
+            doDelete();
+    }
 
-    if (undoManager)
-        undoManager->recordGraphAndMacroChange(graph, macros, doDelete);
-    else
-        doDelete();
-
-    // A delete that removed a macro takes its cables with it: they pull back into their sources while the card shrinks
-    // away, rather than blinking out. Otherwise only the neighbours a delete healed run together into one cable.
+    // A delete that removed a macro takes its cables with it: they pull back into their sources first and then the
+    // card shrinks away, rather than blinking out. Otherwise only the neighbours a delete healed run together into one
+    // cable, before the card shrinks (docs/layout/animation.md "Cables after their card"; the Scope above armed it).
     if (macros.getAll().size() < macroCountBefore)
         retractCablesGoneSince(cablesBefore);
     else

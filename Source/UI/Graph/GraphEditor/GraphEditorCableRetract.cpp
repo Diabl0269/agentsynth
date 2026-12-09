@@ -17,9 +17,19 @@ std::vector<graph_editor_types::VisibleCable> GraphEditor::snapshotCablesForRetr
 // the step brought back grows out of its source jack. Each frame repaints only where the moving wires were and are
 // drawn, never the whole canvas. Animations: Off shows the result at once; Reduce Motion is an alpha fade.
 namespace {
+// Cables after their card (docs/layout/animation.md): a card the same step brings in grows first and its cables then
+// grow out of its jacks, so the cable motion is held until the card glide reports it grown; a step that only takes
+// cards away runs the other way round, the cables pulling back first and the cards' timeline waiting for them. The
+// card glide is armed first on every path (its Scope closes before the cables are diffed), so both are known here.
+void sequenceWithCards(CableRetractAnimator& retract, CardGlideAnimator& cards) {
+    retract.setHoldMs(cards.msUntilEntersGrown());
+    if (retract.holdMs() == 0.0 && retract.hasDepartures())
+        cards.leadExitsBy(retract.durationMs());
+}
+
 // Arms `retract` from the cables drawn before and the cables drawn now, and runs its driver; each frame repaints only
 // where the moving wires were and are drawn.
-void armCableMotion(CableRetractAnimator& retract, synth::ui::AnimationDriver& driver,
+void armCableMotion(CableRetractAnimator& retract, CardGlideAnimator& cards, synth::ui::AnimationDriver& driver,
                     juce::VBlankAnimatorUpdater& updater, juce::Component& canvas,
                     const std::vector<graph_editor_types::VisibleCable>& before,
                     const std::vector<graph_editor_types::VisibleCable>& after, CableRetractAnimator::Options options) {
@@ -29,14 +39,16 @@ void armCableMotion(CableRetractAnimator& retract, synth::ui::AnimationDriver& d
     }
     if (!retract.arm(before, after, options))
         return;
+    sequenceWithCards(retract, cards);
     juce::Component::SafePointer<juce::Component> safeCanvas(&canvas);
+    const double totalMs = retract.totalMs();
     driver.start(
-        updater, retract.durationMs(), [](float t) { return t; },
-        [&retract, safeCanvas](float t) {
+        updater, totalMs, [](float t) { return t; },
+        [&retract, safeCanvas, totalMs](float t) {
             if (safeCanvas == nullptr)
                 return;
             const auto drawnBefore = retract.paintArea();
-            retract.applyTweenAt(t);
+            retract.applyAtMs(static_cast<double>(t) * totalMs);
             safeCanvas->repaint(drawnBefore.getUnion(retract.paintArea()));
         },
         [&retract, safeCanvas] {
@@ -61,7 +73,7 @@ void GraphEditor::retractCablesGoneSince(const std::vector<VisibleCable>& before
                                      : std::vector<juce::AudioProcessorGraph::Connection>{}; // copied only for a glide
     MacroCardComponent::dropCablesPortGlidesCarry(was, content.getMacroCards(), connections);
     MacroCardComponent::dropCablesPortGlidesCarry(now, content.getMacroCards(), connections);
-    armCableMotion(cableRetract_, cableRetractDriverAnim_, vblankUpdater, content, was, now,
+    armCableMotion(cableRetract_, cardGlide_, cableRetractDriverAnim_, vblankUpdater, content, was, now,
                    {growAdded, synth::ui::prefersReducedMotion(), /*morphChains=*/true, /*chainsOnly=*/false});
 }
 
@@ -75,7 +87,8 @@ void GraphEditor::morphCablesSince(const std::vector<VisibleCable>& before) {
         return;
     }
     repaintCanvas(); // drops the cable memo: the diff must see the cables as they are now
-    armCableMotion(cableRetract_, cableRetractDriverAnim_, vblankUpdater, content, before, buildVisibleCables(),
+    armCableMotion(cableRetract_, cardGlide_, cableRetractDriverAnim_, vblankUpdater, content, before,
+                   buildVisibleCables(),
                    {/*growAdded=*/false, synth::ui::prefersReducedMotion(), /*morphChains=*/true, /*chainsOnly=*/true});
 }
 

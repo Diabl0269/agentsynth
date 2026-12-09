@@ -47,6 +47,11 @@ struct ExitEnterTimeline {
      *  not wait for the shrink: a module taken out of a macro stood still for the 180 ms exit of a macro port card
      *  before it slid. A delete keeps the exit first: the others close up into the space it frees. */
     bool exitWithGap = false;
+    /** How long the exit waits: cables that leave with a card pull back first, so none hangs off a card that has
+     *  already shrunk (docs/layout/animation.md "Cables after their card"). A gap that follows the exit waits with it;
+     *  an `exitWithGap` gap still starts at once. Set from the cable motion's own length, 0 when nothing waits; not
+     * used by a `together` timeline. */
+    double leadMs = 0.0;
 
     /** Eased progress of each phase, 0..1. A phase that is absent reads 1 once the time is past its slot. */
     struct Frame {
@@ -63,9 +68,14 @@ struct ExitEnterTimeline {
     double growMs() const noexcept { return hasEnter ? kGrowMs : 0.0; }
     double outlineMs() const noexcept { return hasEnter && outline ? kOutlineMs : 0.0; }
 
-    double beforeGrowMs() const noexcept { return exitWithGap ? std::max(exitMs(), gapMs()) : exitMs() + gapMs(); }
+    double exitEndMs() const noexcept { return leadMs + exitMs(); }
+    double beforeGrowMs() const noexcept {
+        return exitWithGap ? std::max(exitEndMs(), gapMs()) : exitEndMs() + gapMs();
+    }
 
     double totalMs() const noexcept { return together ? togetherMs : beforeGrowMs() + growMs() + outlineMs(); }
+    /** When an entering item has grown, from the start of the animation: what cables arriving with it wait for. */
+    double grownAtMs() const noexcept { return together ? togetherMs : beforeGrowMs() + growMs(); }
 
     /** Where each phase stands `elapsedMs` after the animation began. */
     Frame at(double elapsedMs) const noexcept {
@@ -78,8 +88,8 @@ struct ExitEnterTimeline {
             f.outline = 1.0f;
             return f;
         }
-        f.exit = phase(elapsedMs, 0.0, exitMs(), easeInCubic);
-        f.gap = phase(elapsedMs, exitWithGap ? 0.0 : exitMs(), gapMs(), easeOutCubic);
+        f.exit = phase(elapsedMs, leadMs, exitMs(), easeInCubic);
+        f.gap = phase(elapsedMs, exitWithGap ? 0.0 : exitEndMs(), gapMs(), easeOutCubic);
         double start = beforeGrowMs();
         f.grow = bounce ? phase(elapsedMs, start, growMs(), easeOutBackGrow)
                         : phase(elapsedMs, start, growMs(), easeOutCubic);

@@ -190,6 +190,42 @@ juce::Rectangle<int> DrumPadGrid::padBounds(int index) const {
     return {x, row * (padH + kGap), w, padH};
 }
 
+// The pad under the pointer is what an instrument pad's canvas mark follows (DrumKitPadsSection::refreshTargetMark).
+// Pointing takes over from a pad picked by key.
+// JUCE repeats a pointer report at the same spot when what is under a resting pointer repaints (a fake move); that is
+// no pointing, so a key pick keeps the ring until the pointer really moves.
+void DrumPadGrid::mouseMove(const juce::MouseEvent& e) {
+    const bool sameSpot = lastPointer_ == e.getPosition();
+    lastPointer_ = e.getPosition();
+    if (pickedByKey_ && sameSpot)
+        return;
+    if (const int under = padAt(e.getPosition()); under != hovered_) {
+        hovered_ = under;
+        if (under >= 0)
+            pickedByKey_ = false;
+        if (onPointerOrFocusChanged)
+            onPointerOrFocusChanged();
+    }
+}
+
+void DrumPadGrid::mouseExit(const juce::MouseEvent&) {
+    lastPointer_.reset();
+    if (hovered_ < 0)
+        return;
+    hovered_ = -1;
+    if (onPointerOrFocusChanged)
+        onPointerOrFocusChanged();
+}
+
+void DrumPadGrid::focusGained(FocusChangeType) { repaint(); }
+
+void DrumPadGrid::focusLost(FocusChangeType) {
+    repaint();
+    pickedByKey_ = false;
+    if (onPointerOrFocusChanged)
+        onPointerOrFocusChanged();
+}
+
 int DrumPadGrid::padAt(juce::Point<int> p) const {
     for (const int pad : order_)
         if (padBounds(pad).contains(p))
@@ -420,6 +456,7 @@ void DrumPadGrid::moveRingTo(int index, bool animate) {
 }
 
 void DrumPadGrid::mouseDown(const juce::MouseEvent& e) {
+    pickedByKey_ = false;
     const int index = padAt(e.getPosition());
     if (index < 0)
         return;
@@ -513,7 +550,21 @@ bool DrumPadGrid::keyPressed(const juce::KeyPress& key) {
             onToggleShown(picked_);
         return true;
     }
-    return pickKey(key);
+    // A pad reached by key shows what an instrument pad plays as a pointed-at one does, until the pointer moves, a
+    // click or the grid losing focus takes over (DrumKitPadsSection::refreshTargetMark): the last thing done wins, so a
+    // pointer resting on another pad no longer counts until it moves again.
+    const bool wasByKey = pickedByKey_;
+    const int wasHovered = hovered_;
+    pickedByKey_ = true;
+    hovered_ = -1;
+    if (!pickKey(key)) {
+        pickedByKey_ = wasByKey;
+        hovered_ = wasHovered;
+        return false;
+    }
+    if ((!wasByKey || wasHovered >= 0) && onPointerOrFocusChanged)
+        onPointerOrFocusChanged();
+    return true;
 }
 
 bool DrumPadGrid::pickKey(const juce::KeyPress& key) {

@@ -8,6 +8,7 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadControls.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadSoundMenu.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetMark.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <memory>
@@ -63,6 +64,10 @@ public:
     void setTuneScaleUndoably(bool followSong, const std::optional<synth::MusicalScale>& key);
     /** Shows the module instrument pad `index` plays on the canvas. */
     void showInstrument(int index);
+    /** Lights the card of the instrument the pointed-at pad plays (or the pad picked by key), on the
+     *  canvas; clears it for any other pad. */
+    void refreshTargetMark();
+    const PadTargetMarks& targetMarks() const noexcept { return targetMarks_; }
     /** What pad `index` plays, as {name, detail}: "Pluck 1", "instrument"; a removed module says so. */
     std::pair<juce::String, juce::String> describeSound(int index) const;
     DrumPadSoundMenu& soundMenu() noexcept { return soundMenu_; }
@@ -123,6 +128,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser_;
     std::uint32_t shownLinks_ = 0;
     bool shownOutline_ = false;
+    PadTargetMarks targetMarks_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumKitPadsSection)
 };

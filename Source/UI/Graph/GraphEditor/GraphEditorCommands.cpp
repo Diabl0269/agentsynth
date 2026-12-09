@@ -449,14 +449,16 @@ void GraphEditor::requestDeleteModule(juce::AudioProcessorGraph::NodeID nodeId, 
     };
 
     const auto cablesBefore = snapshotCablesForRetract();
-    CardGlideAnimator::Scope glideScope(cardGlide_); // shrinks away (noteCardExits)
-    noteCardExits({nodeId});
-    // recordUndo=false: a bigger gesture (removing a timeline modulator) already holds the undo record.
-    if (undoManager && recordUndo)
-        undoManager->recordGraphAndMacroChange(graph, macros, doDelete);
-    else
-        doDelete();
-    morphCablesSince(cablesBefore); // the neighbours the delete healed run together into one cable
+    {
+        CardGlideAnimator::Scope glideScope(cardGlide_); // shrinks away (noteCardExits)
+        noteCardExits({nodeId});
+        // recordUndo=false: a bigger gesture (removing a timeline modulator) already holds the undo record.
+        if (undoManager && recordUndo)
+            undoManager->recordGraphAndMacroChange(graph, macros, doDelete);
+        else
+            doDelete();
+    }
+    morphCablesSince(cablesBefore); // the healed neighbours run together into one cable, then the card shrinks away
     repaint();
 }
 

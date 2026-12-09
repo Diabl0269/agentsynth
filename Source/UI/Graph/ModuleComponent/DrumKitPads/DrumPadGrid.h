@@ -15,6 +15,7 @@
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -71,6 +72,12 @@ public:
     void pick(int index, bool play);
     /** Called after every pick with the pad and whether it played. */
     std::function<void(int index, bool played)> onPicked;
+    /** The pad under the pointer, or -1. */
+    int hovered() const noexcept { return hovered_; }
+    /** True when the picked pad was reached by a key and the pointer, a click or a focus loss has not taken over. */
+    bool pickedByKey() const noexcept { return pickedByKey_; }
+    /** The pointer moved onto another pad (or off the pads), a key picked a pad, or the grid lost keyboard focus. */
+    std::function<void()> onPointerOrFocusChanged;
     /** Right-click or Shift+F10 on pad `index` (already picked); `keyboard` anchors the menu at the pad. */
     std::function<void(int index, bool keyboard)> onContextMenu;
     /** A sound was dropped on pad `index`. */
@@ -123,8 +130,10 @@ public:
     void paintOverChildren(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
     bool keyPressed(const juce::KeyPress& key) override;
-    void focusGained(FocusChangeType) override { repaint(); }
-    void focusLost(FocusChangeType) override { repaint(); }
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    void focusGained(FocusChangeType) override;
+    void focusLost(FocusChangeType) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     void addTestModeState(juce::DynamicObject& into) const override;
     bool showContextMenuForKeyboardFocus() override;
@@ -168,6 +177,9 @@ private:
     std::array<std::pair<juce::Rectangle<float>, juce::Rectangle<float>>, synth::drums::kMaxPads> moves_;
     AnimationDriver slide_;
     int picked_ = 0;
+    int hovered_ = -1;
+    bool pickedByKey_ = false;
+    std::optional<juce::Point<int>> lastPointer_; // where the last pointer report was, while it is over the grid
     int auditioned_ = -1;
     int dropTarget_ = -1;
     juce::Rectangle<float> ringRect_;

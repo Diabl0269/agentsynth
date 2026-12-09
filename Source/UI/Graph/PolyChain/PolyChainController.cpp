@@ -245,7 +245,10 @@ void PolyChainController::commit(const std::vector<NodeID>& nodes, bool poly) {
     // The same bracket undo and redo use (AppUndoManager::applyHistoryStep): the card the click adds grows in, the one
     // it removes shrinks away, and the cables it adds or removes grow out of and pull back into their jacks, so a
     // Poly click moves like Cmd+Z of it does (docs/layout/undo-glide.md). The Scope outlives the change and closes
-    // after it; reduced motion and Animations Off are decided inside the shared helpers.
+    // after it; reduced motion and Animations Off are decided inside the shared helpers. The cables are diffed after
+    // the Scope has armed the card, as undo does: the Poly MIDI card grows in first and its cables then grow out of
+    // its jacks; switching back pulls the cables in first and then shrinks the card (docs/layout/animation.md
+    // "Cables after their card").
     const auto cablesBefore = editor_.snapshotCablesForRetract();
     const auto hullsBefore = editor_.snapshotPaintedHulls();
     {
@@ -255,9 +258,9 @@ void PolyChainController::commit(const std::vector<NodeID>& nodes, bool poly) {
             undo->recordGraphAndMacroChange(graph, editor_.getMacros(), change);
         else
             change();
-        editor_.retractCablesGoneSince(cablesBefore, /*growAdded=*/true);
         editor_.glideHullsFrom(hullsBefore);
     }
+    editor_.retractCablesGoneSince(cablesBefore, /*growAdded=*/true);
     auto* undo = editor_.getUndoManager();
     announce(changed, poly, undo != nullptr ? undo->getEditSerial() : 0);
     if (onVoiceGraphChanged)

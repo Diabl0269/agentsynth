@@ -87,6 +87,7 @@ insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet
     }
 
     NodeID added;
+    const auto cablesBefore = editor.snapshotCablesForRetract();
     std::optional<InsertGap::Commit> commit;
     if (armed)
         commit.emplace(gap);
@@ -117,6 +118,10 @@ insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet
     });
     commit.reset();
     gap.clearPending();
+    // Its cables draw out once the card has grown in (docs/layout/undo-glide.md, cables after their card): armed after
+    // the gap's Scope, so the card's timeline is known.
+    if (added.uid != 0)
+        editor.retractCablesGoneSince(cablesBefore, /*growAdded=*/true);
     return added;
 }
 

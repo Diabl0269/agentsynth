@@ -1,0 +1,45 @@
+# Cables after their card: clicking the Oscillator's Poly pill grows the new Poly MIDI card fully first, and only then
+# do its cables grow out of its jacks (and the Track In cables split to it); Cmd+Z pulls the cables back first, then the
+# card shrinks away. Reduce Motion keeps the same order with plain fades. The order on a shared clock is asserted by
+# CablesAfterTheirCardTests; each strip frame is about one presented frame, so 40 frames cover both phases at full speed.
+#
+# What a user does:
+#   1. Opens the "test poly seq" project and switches the Oscillator to Mono (setup).
+#   2. Clicks the Oscillator's Poly pill: the Poly MIDI card grows in, then its cables (a slowed `glide` strip).
+#   3. Presses Cmd+Z: the cables pull in, then the card shrinks away.
+#   4. With Animations on Reduce Motion, the same click and Cmd+Z fade in the same order.
+# Each mark sits on the landed state; proof/<glide>-strip.png is the frames across it.
+motion: true
+pop_check: {undo: false}   # the click's undo is itself under test here, filmed by its own strip
+record: true
+save_project: fro2706 poly card then cables
+steps:
+  - copyFixture: {name: "test-poly-seq.agsproj"}
+  - openProject: {path: "${SCRATCH}/test-poly-seq.agsproj"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Oscillator > Poly", instant: "setup: not under test"}
+  - wait: {settleMs: 1200}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 2000}
+  - screenshot: {id: screen, name: 1-mono}
+  - glide: {name: poly-on-card-then-cables, frames: 40, do: {click: {id: "card:Oscillator > Poly"}}}
+  - wait: {settleMs: 2500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}
+  - mark: {check: 1, name: card-then-cables}
+  - glide: {name: undo-cables-then-card, frames: 40, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 2500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 3000}
+  - mark: {check: 1, name: undo-cables-then-card}
+  - look: {motion: reduced}
+  - wait: {settleMs: 400}
+  - glide: {name: reduced-poly-on, frames: 20, do: {click: {id: "card:Oscillator > Poly"}}}
+  - wait: {settleMs: 1200}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}
+  - mark: {check: 1, name: reduced-card-then-cables}
+  - glide: {name: reduced-undo, frames: 20, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1200}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 3000}
+  - look: {motion: full}
+  # End on the state the check judges: Poly on, the card and its cables in place.
+  - click: {id: "card:Oscillator > Poly"}
+  - wait: {settleMs: 1500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}
