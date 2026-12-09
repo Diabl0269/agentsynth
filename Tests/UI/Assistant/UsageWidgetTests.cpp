@@ -20,6 +20,7 @@
 #include "UI/Settings/AccountSettingsTab.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
+#include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -260,6 +261,101 @@ TEST(UsageWidgetTest, SitsAtTheRightEndOfTheSlotBesideNewChatInPillAndPieAtEvery
             EXPECT_GE(w.getX(), bar.usageSlotBounds().getX()) << "never drawn over the name";
         }
     }
+}
+
+// ---- what is painted: the pill's text and the pie's ring
+// ----------------------------------------------------------------------------------
+
+namespace {
+
+juce::Image paintWidget(UsageWidget& w) {
+    juce::Image image(juce::Image::ARGB, w.getWidth(), w.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    w.paintEntireComponent(g, false);
+    return image;
+}
+
+} // namespace
+
+namespace {
+
+// The columns the pill's text covers (pixels near the primary text colour, middle rows), as {first, last}.
+std::pair<int, int> inkSpan(const juce::Image& image, juce::Colour text) {
+    int first = 1 << 20, last = -1;
+    const int midY = image.getHeight() / 2;
+    for (int x = 0; x < image.getWidth(); ++x)
+        for (int y = midY - 6; y <= midY + 6; ++y) {
+            const auto c = image.getPixelAt(x, y);
+            if (c.getAlpha() > 200 && std::abs((int)c.getRed() - (int)text.getRed()) < 30 &&
+                std::abs((int)c.getGreen() - (int)text.getGreen()) < 30 &&
+                std::abs((int)c.getBlue() - (int)text.getBlue()) < 30) {
+                first = juce::jmin(first, x);
+                last = juce::jmax(last, x);
+            }
+        }
+    return {first, last};
+}
+
+juce::Image paintPillAt(int width) {
+    juce::Component parent;
+    UsageWidget widget;
+    parent.addAndMakeVisible(widget);
+    parent.setSize(400, 38);
+    widget.setSummary(UsageSummary::signedOutSummary());
+    widget.completeAnimationsForTest();
+    widget.setBounds(0, 7, width, UsageWidget::kHeight);
+    return paintWidget(widget);
+}
+
+} // namespace
+
+// Regression test for AGE389: "Sign in" lost its last letter when the pill was a few pixels narrower than its text.
+TEST(UsageWidgetPaintTest, TheSignInPillShowsEveryLetterAtEveryWidthItIsGiven) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    UsageWidget probe;
+    probe.setSummary(UsageSummary::signedOutSummary());
+    probe.completeAnimationsForTest();
+    const auto text = synth::theme::themeOf(probe).colors.textPrimary;
+    const auto whole = inkSpan(paintPillAt(probe.preferredWidth() + 30), text);
+    ASSERT_GT(whole.second, whole.first);
+    for (int width = probe.minimumWidth(); width <= probe.preferredWidth() + 4; ++width) {
+        const auto span = inkSpan(paintPillAt(width), text);
+        EXPECT_NEAR(span.second - span.first, whole.second - whole.first, 1) << "pill " << width << " wide";
+        EXPECT_LT(span.second, width) << "inside the pill";
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+TEST(UsageWidgetPaintTest, InTheTitleBarThePillIsWholeOrAbsentAtEveryBarWidth) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    const auto text = look.getTheme().colors.textPrimary;
+    UsageWidget probe;
+    probe.setSummary(UsageSummary::signedOutSummary());
+    probe.completeAnimationsForTest();
+    const auto whole = inkSpan(paintPillAt(probe.preferredWidth() + 30), text);
+    for (int barWidth = 120; barWidth <= 460; barWidth += 3) {
+        synth::AIChatTitleBar bar;
+        bar.setSize(barWidth, synth::AIChatTitleBar::kHeight);
+        bar.usageWidget().setSummary(UsageSummary::signedOutSummary());
+        bar.usageWidget().completeAnimationsForTest();
+        auto& w = bar.usageWidget();
+        if (w.getWidth() == 0)
+            continue; // no room: none of it is allowed
+        EXPECT_GE(w.getWidth(), w.minimumWidth()) << "bar " << barWidth;
+        const auto span = inkSpan(paintWidget(w), text);
+        EXPECT_NEAR(span.second - span.first, whole.second - whole.first, 1) << "bar " << barWidth;
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+TEST(UsageWidgetPaintTest, ThePillAtTheDefaultPanelWidthIsItsFullWidth) {
+    synth::AIChatTitleBar bar;
+    bar.setSize(300, synth::AIChatTitleBar::kHeight);
+    bar.usageWidget().setSummary(UsageSummary::signedOutSummary());
+    bar.usageWidget().completeAnimationsForTest();
+    EXPECT_EQ(bar.usageWidget().getWidth(), bar.usageWidget().preferredWidth());
 }
 
 // ---- keys and the real mouse path

@@ -30,6 +30,9 @@ public:
 
     /** The width the widget wants now: the pie's area, the pill's width, or between them while it cross-fades. */
     int preferredWidth() const;
+    /** The least width that still shows the widget whole (the pill squeezes its padding and drops its ring to it). A
+     *  slot narrower than this holds no widget. */
+    int minimumWidth() const;
     /** Run when the width changes (a cross-fade runs); the title bar lays out again from it. */
     std::function<void()> onLayoutChange;
 
@@ -47,12 +50,13 @@ public:
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
     void colourChanged() override { repaint(); }
-    void lookAndFeelChanged() override { repaint(); }
+    void lookAndFeelChanged() override;
     void focusGained(FocusChangeType) override { repaint(); }
     void focusLost(FocusChangeType) override { repaint(); }
 
 private:
     int pillWidth() const;
+    float pillShare() const;
     void refreshAccessibleText();
     void animateTo(float pillTarget, float pieTarget, float sliceTarget);
 

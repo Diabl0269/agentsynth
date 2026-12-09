@@ -3,6 +3,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <cmath>
 
 namespace synth {
 
@@ -12,10 +13,43 @@ constexpr float kTextHeight = 11.5f;
 constexpr int kPillPadX = 9;
 constexpr float kRingDiameter = 11.0f; // the pill's dashed empty ring
 constexpr int kRingTextGap = 5;
-constexpr float kReducedMs = 80.0f; // a plain fade under Reduce Motion, as the shared fades do
+constexpr float kReducedMs = 80.0f;  // a plain fade under Reduce Motion, as the shared fades do
+constexpr float kPillMinPadX = 5.0f; // the side padding a narrow slot may squeeze the pill to before the ring goes
 const char* const kPillText = "Sign in";
 
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+juce::Font pillFont() { return synth::theme::AppLookAndFeel::uiSemiBoldFont(kTextHeight); }
+
+// The width "Sign in" is drawn at, as the glyphs lay out (not the whole-pixel width the layout rounds up).
+float pillTextWidth() {
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText(pillFont(), kPillText, 0.0f, 0.0f);
+    return glyphs.getBoundingBox(0, -1, true).getRight();
+}
+
+// Where the pill's parts sit when the pill is `width` wide. At its own width or more: the full padding, the ring, the
+// text left of the right padding. Narrower (a slot that cannot give the pill its width): the padding squeezes, then
+// the ring goes, so the text is never cut.
+struct PillLayout {
+    float padX = (float)kPillPadX;
+    bool ring = true;
+    float textLeft = 0.0f;
+};
+
+PillLayout pillLayoutFor(float width, float textWidth) {
+    PillLayout layout;
+    const float ringSpan = kRingDiameter + (float)kRingTextGap;
+    if (2.0f * layout.padX + ringSpan + textWidth > width) {
+        layout.padX = juce::jlimit(kPillMinPadX, (float)kPillPadX, (width - ringSpan - textWidth) * 0.5f);
+        if (2.0f * layout.padX + ringSpan + textWidth > width) {
+            layout.ring = false;
+            layout.padX = juce::jlimit(0.0f, (float)kPillPadX, (width - textWidth) * 0.5f);
+        }
+    }
+    layout.textLeft = layout.padX + (layout.ring ? ringSpan : 0.0f);
+    return layout;
+}
 
 } // namespace
 
@@ -30,15 +64,26 @@ UsageWidget::UsageWidget()
 UsageWidget::~UsageWidget() = default;
 
 int UsageWidget::pillWidth() const {
-    const auto font = synth::theme::AppLookAndFeel::uiSemiBoldFont(kTextHeight);
+    // One pixel over the text's laid-out width, so rounding can never leave the text a hair too wide for its pill.
     return kPillPadX * 2 + juce::roundToInt(kRingDiameter) + kRingTextGap +
-           juce::GlyphArrangement::getStringWidthInt(font, kPillText);
+           juce::jmax(juce::GlyphArrangement::getStringWidthInt(pillFont(), kPillText),
+                      (int)std::ceil(pillTextWidth())) +
+           1;
+}
+
+float UsageWidget::pillShare() const {
+    const float total = pill_ + pie_;
+    return total > 0.0f ? pill_ / total : (summary_.signedOut ? 1.0f : 0.0f);
 }
 
 int UsageWidget::preferredWidth() const {
-    const float total = pill_ + pie_;
-    const float pillShare = total > 0.0f ? pill_ / total : (summary_.signedOut ? 1.0f : 0.0f);
-    return juce::roundToInt(lerp((float)kPieWidth, (float)pillWidth(), pillShare));
+    return juce::roundToInt(lerp((float)kPieWidth, (float)pillWidth(), pillShare()));
+}
+
+int UsageWidget::minimumWidth() const {
+    // Narrowest a pill still draws "Sign in" whole: its text and a squeezed padding, no ring.
+    const int narrowestPill = (int)std::ceil(pillTextWidth()) + 1 + 2 * (int)kPillMinPadX;
+    return juce::roundToInt(lerp((float)kPieWidth, (float)narrowestPill, pillShare()));
 }
 
 juce::Colour UsageWidget::pieColour() const {
@@ -139,6 +184,12 @@ void UsageWidget::stepAnimationsForTest(double ms) {
     sliceDriver_.stepForTest(ms);
 }
 
+void UsageWidget::lookAndFeelChanged() {
+    repaint();
+    if (onLayoutChange)
+        onLayoutChange(); // a new font changes the pill's width
+}
+
 void UsageWidget::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto& colours = theme.colors;
@@ -156,21 +207,27 @@ void UsageWidget::paintButton(juce::Graphics& g, bool highlighted, bool down) {
         g.drawRoundedRectangle(pill.reduced(0.5f), radius, theme.metrics.borderWidth);
 
         // The dashed empty ring: nothing is signed in, so nothing is used.
-        const auto ring = juce::Rectangle<float>(kRingDiameter, kRingDiameter)
-                              .withCentre({pill.getX() + (float)kPillPadX + kRingDiameter * 0.5f, pill.getCentreY()});
-        juce::Path circle;
-        circle.addEllipse(ring.reduced(0.75f));
-        juce::Path dashed;
-        const float dashes[] = {2.0f, 2.0f};
-        juce::PathStrokeType(1.5f).createDashedStroke(dashed, circle, dashes, 2);
-        g.setColour(colours.textMuted);
-        g.fillPath(dashed);
+        const float textWidth = pillTextWidth();
+        const auto layout = pillLayoutFor(pill.getWidth(), textWidth);
+        if (layout.ring) {
+            const auto ring = juce::Rectangle<float>(kRingDiameter, kRingDiameter)
+                                  .withCentre({pill.getX() + layout.padX + kRingDiameter * 0.5f, pill.getCentreY()});
+            juce::Path circle;
+            circle.addEllipse(ring.reduced(0.75f));
+            juce::Path dashed;
+            const float dashes[] = {2.0f, 2.0f};
+            juce::PathStrokeType(1.5f).createDashedStroke(dashed, circle, dashes, 2);
+            g.setColour(colours.textMuted);
+            g.fillPath(dashed);
+        }
 
         g.setColour(colours.textPrimary);
-        g.setFont(synth::theme::AppLookAndFeel::uiSemiBoldFont(kTextHeight));
+        g.setFont(pillFont());
+        // The text rect runs to the pill's right edge and is never narrower than the text: drawText cuts glyphs that
+        // overrun its rect, and a letter must not go for a pixel of rounding.
+        const float textLeft = pill.getX() + layout.textLeft;
         const auto text = juce::Rectangle<float>(
-            ring.getRight() + (float)kRingTextGap, pill.getY(),
-            pill.getRight() - ring.getRight() - (float)kRingTextGap - (float)kPillPadX + 2.0f, pill.getHeight());
+            textLeft, pill.getY(), juce::jmax(pill.getRight() - textLeft, textWidth + 4.0f), pill.getHeight());
         g.drawText(kPillText, text, juce::Justification::centredLeft, false);
         g.endTransparencyLayer();
         g.restoreState();
