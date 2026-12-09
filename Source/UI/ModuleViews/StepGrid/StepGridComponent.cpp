@@ -328,7 +328,7 @@ juce::String StepGridComponent::describeFocus() const {
     const auto& entry = module_.getPattern().steps[(size_t)step];
     auto text = "Step " + juce::String(step + 1) + " of " + juce::String(steps) + ", " + noteName(playedPitchOf(step));
     if (module_.isPoly() && entry.chord != SequencerChord::Unison)
-        text << ", chord " << labelOf(entry.chord, playedPitchOf(step), step).name;
+        text << ", chord " << labelOf(entry.chord, playedPitchOf(step), step).spoken();
     text << (entry.on ? ", on" : ", off");
     if (focusLane_ != SequencerLane::Pitch)
         text << ", " << laneValueText(focusLane_, entry);
@@ -355,6 +355,19 @@ void StepGridComponent::addTestModeState(juce::DynamicObject& into) const {
         const auto label = chordLabelBounds(0);
         into.setProperty("chordLabel1", juce::String(label.getX()) + " " + juce::String(label.getY()) + " " +
                                             juce::String(label.getWidth()) + " " + juce::String(label.getHeight()));
+        // The name each viewed step's label shows now (its rung of the ladder), "|" between steps, and the column
+        // width.
+        juce::StringArray shown;
+        for (int i = 0; i < kColumns; ++i) {
+            const int step = page_ * kColumns + i;
+            shown.add(
+                chordPillBounds(step).isEmpty()
+                    ? juce::String()
+                    : shortChordName(labelOf(module_.getPattern().steps[(size_t)step].chord, playedPitchOf(step), step),
+                                     chordTextRoom(step)));
+        }
+        into.setProperty("chordNamesShown", shown.joinIntoString("|"));
+        into.setProperty("columnWidth", columnWidth());
         into.setProperty("hoveredChordStep", hoverChordStep_ + 1);
         into.setProperty("chordHover", chordHover_.value());
     }

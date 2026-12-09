@@ -429,7 +429,8 @@ TEST_F(DuplicateTrackModulatorTest, DuplicatingTheCopyAgainWrapsTheSecondCopyToo
 
 // The lane-header path a person takes: "Add automation..." on a parameter, then "Add modulator... -> New LFO" on that
 // lane, then a drawn amount curve. The starter project also holds a free-standing patch with its own Oscillator that
-// the lone track adopts for the picker, so `ownInstrument` picks which "Pulse Width" the person automates.
+// that no track owns (the master never hands a track to what feeds it), so `ownInstrument` picks which "Pulse Width"
+// the person automates.
 class DuplicateTrackLaneHeaderTest : public DuplicateTrackModulatorTest {
 protected:
     struct Setup {
@@ -448,8 +449,20 @@ protected:
         synth::ui::TrackHeaderHost::AutomatableParameter pulseWidth;
         for (const auto& parameter : mc->getAutomatableParametersForTest(setup.track))
             if (parameter.parameterName == "Pulse Width" &&
-                (mc->getGraphEditor().getMacros().findByMember(parameter.nodeUuid) != nullptr) == ownInstrument)
+                mc->getGraphEditor().getMacros().findByMember(parameter.nodeUuid) != nullptr)
                 pulseWidth = parameter;
+        if (!ownInstrument) {
+            // The starter patch is no track's (the master never hands a track to what feeds it), so the track's
+            // picker no longer lists it: address its Oscillator directly, as the explicit-track path allows.
+            pulseWidth.nodeUid = 0;
+            pulseWidth.nodeUuid = {};
+            for (auto* node : graph().getNodes())
+                if (node->getProcessor()->getName() == "Oscillator") {
+                    const auto uuid = synth::AIStateMapper::ensureNodeUuid(node);
+                    if (mc->getGraphEditor().getMacros().findByMember(uuid) == nullptr)
+                        pulseWidth.nodeUuid = uuid;
+                }
+        }
         EXPECT_TRUE(pulseWidth.nodeUuid.isNotEmpty());
         setup.paramId = pulseWidth.paramId;
         const auto lane = mc->addAutomationLaneForTest(setup.track, pulseWidth);

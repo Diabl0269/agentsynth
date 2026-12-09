@@ -357,7 +357,12 @@ every audio input it reads is exactly zero, its DSP state is exactly zero, no sm
 output it would write is zeros; it still does the block's bookkeeping (view pushes, published atomics, CV clears). A
 ringing tail therefore plays out on the full path until denormal flushing makes the state exactly zero; there is no tail
 length guess. The Filter (mono ladder types with zero CV and Pitch, `Filter/FilterModuleSleep.cpp`; Notch, Custom and
-poly never sleep) and the VCA (mono, silent audio and a steady gain) implement it. The bypassed Parametric EQ already
+poly never sleep) and the VCA (mono, silent audio and a steady gain) implement it. A resonant ladder's tail does not
+always reach zero on its own: near zero the tanh table's index is quantised (an ulp of 63.5 is about 4e-6), so the
+feedback loop can hold a limit cycle around 1e-6 for good, and the Filter then never slept again after a note. So
+`ResonantLadder::process` sets a whole state below `kRestFloor` (1e-5, about -100 dBFS) to exact zero at the end of a
+block of exact silence, in every path (live, bounce, sleeping), and `ARingingTailComesToRestAfterSilence`
+(`Tests/Modules/ResonantLadderTests.cpp`) holds it. The bypassed Parametric EQ already
 does no band work beyond clearing its two outputs (it no longer clears its 75 input-only CV channels, which the graph
 hands it read-only or straight from their source). A sleeping block writes +0 where the full path can write -0, so the bench hash
 maps -0 to +0. `Tests/Modules/SilentSleepTests.cpp` compares both paths sample for sample and asserts the sleep ran.
@@ -409,7 +414,7 @@ On by default in the app (Auto; the rule that makes that safe: the end of this s
 each live device block on `n` extra threads, one [track cut](#track-cut) job at a time, while the audio thread works
 through the same jobs. The user sets it as **Render cores** in Settings > Audio > Advanced
 ([settings](../layout/settings-preferences.md#the-audio-tab)): saved as `renderCores` (0 Auto, n cores, default 0, Auto),
-`synth::trackWorkersFor` (`RenderCores.h`) turns it into a worker count (Auto: every core but one, at most 4 cores,
+`synth::trackWorkersFor` (`RenderCores.h`) turns it into a worker count (Auto: every core but one, at most 4 cores; a number is any count up to the machine's cores, no fixed cap,
 so 3 workers on an 8-core Mac; a two-core machine stays single-thread), and `EngineSettingsSource` applies it before
 the first device start and again, at once, on every pick. The engine itself starts with none (tests and the plugin stay
 single-thread); the bench's `PROFILE_WORKERS=<n>` turns them on.
@@ -443,6 +448,15 @@ single-thread); the bench's `PROFILE_WORKERS=<n>` turns them on.
 - **Live only.** The workers render only inside `audioDeviceIOCallbackWithContext` and only between device start and
   stop. A bounce (it stops the device callback first), a stem export and a hosted plugin block always render on the
   single-thread graph.
+- **At rest they sleep.** A live block also renders on the single-thread graph while the project is at rest:
+  `synth::TrackWorkerRestGate` (`TrackWorkerRestGate.h`, owned by `TrackWorkerRender`) says so once the transport is
+  stopped, no MIDI arrives in the block and the output peak has stayed under 1e-5 (about -100 dBFS) for half a second.
+  The workers then get no pass and stay in their kernel wait, instead of waking (and polling 20 µs) on every device
+  block, which cost about ten points of Activity Monitor CPU on an idle Load test project. Play, a MIDI event or any
+  sound puts the very next block back on the workers; the bits are the same either way, so a note from the on-screen
+  keyboard that lands on a resting block only renders that one block on one core.
+  `TrackWorkersSleepWhileTheProjectIsAtRest` (`Tests/Engine/TrackWorkerProjectTests.cpp`) counts the blocks the
+  workers render (`AudioEngine::getTrackWorkerBlocksRendered`) stopped, playing and after a stop.
 - **Determinism.** Workers must not change a bit of the output: `Tests/Engine/TrackJobRunnerTests.cpp` compares the
   plan with JUCE's render on a graph with fan-in, latency, MIDI, bypass and feedback, and
   `Tests/Engine/TrackWorkerProjectTests.cpp` compares the engine's output hash single against multi on saved

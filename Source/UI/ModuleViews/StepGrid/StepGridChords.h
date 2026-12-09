@@ -32,17 +32,28 @@ struct ChordPickerContent {
 ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale);
 
 /** A step's label over its bar: the chord's name, and with a scale its roman numeral. A single note is just the note
- *  name (octave numbering where middle C is C3). */
+ *  name (octave numbering where middle C is C3). `shorter` holds the name's shorter forms, longest first, ending at
+ *  the root's pitch class: G#m7b5 shortens to G# half-diminished 7 (the o-slash symbol), then G# o-slash, then "G#". */
 struct ChordLabel {
     juce::String name;
     juce::String numeral;
+    std::vector<juce::String> shorter;
     juce::String text() const { return numeral.isEmpty() ? name : name + " " + numeral; }
+    /** The full name and the numeral in brackets, for the tooltip and the screen reader: "Dm7 (ii7)". */
+    juce::String spoken() const { return numeral.isEmpty() ? name : name + " (" + numeral + ")"; }
     bool operator==(const ChordLabel&) const = default;
 };
 
-/** `name` as drawn in a label `maxWidth` px wide (11 px text): itself when it fits, else cut with an ellipsis so what
- * is drawn is never wider than the label. */
-juce::String fitChordName(const juce::String& name, float maxWidth);
+/** The longest form of `label`'s name that fits a label `maxWidth` px wide (11 px text): the name itself, else its
+ *  lead-sheet short symbol, its triad, and at last its root, which is shown whole even when wider; never an
+ *  ellipsis. */
+juce::String shortChordName(const ChordLabel& label, float maxWidth);
+
+/** The widest root a name can shorten to ("G#"), in the 11 px label font: the room a label needs at least. */
+float widestRootWidth();
+
+/** The label of a single note `pitch`: "G#3", shortening to "G#". */
+ChordLabel noteLabel(int pitch);
 
 ChordLabel chordLabelFor(SequencerChord chord, int playedRoot, const MusicalScale& scale, std::uint32_t seed,
                          int stepIndex);

@@ -26,6 +26,8 @@ enum CommandIDs {
     toggleModMatrix,
     toggleMinimap,
     toggleAiPanel,
+    // Switches the AI Knowledge notes on or off for the open song (the AI panel's "Use Knowledge" switch).
+    toggleKnowledge,
     autoArrange,
     // Group (smart: groups, or toggles already-grouped macros) / dissolve the selection's macro.
     groupSelection,
@@ -171,7 +173,9 @@ enum CommandIDs {
     detachMainView,
     // Paste in the focused editor; on the timeline clips a paste that runs past its section's end makes the section
     // longer to hold it (Option+Cmd+V), where plain Paste trims the clip.
-    pasteGrowSection
+    pasteGrowSection,
+    // Opens the editor window of the card that holds focus, else the selected one (EQ, instrument map, shapes, plugin).
+    openCardEditor
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

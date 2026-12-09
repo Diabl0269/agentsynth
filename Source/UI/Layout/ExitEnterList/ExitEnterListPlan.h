@@ -1,9 +1,11 @@
 #pragma once
 
 #include "UI/Layout/ExitEnterTimeline.h"
+#include <cstdint>
 #include <juce_graphics/juce_graphics.h>
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 // ExitEnterListPlan.h (docs/layout/animation.md "Delete and undo animation"): the pure half of the row/column motion
@@ -35,7 +37,9 @@ struct ExitEnterListItem {
     float srcStart = 0.0f; // the slice of the picture
     float extent = 0.0f;
     float fromStart = 0.0f; // Stay: the gap phase slides the slice from here ...
-    float toStart = 0.0f;   // ... to here. Exit and Enter slices sit at srcStart.
+    float toStart = 0.0f;   // ... to here. An Exit or Enter slice sits at srcStart unless `withSpace`.
+    // An Enter or Exit slice that grows or shrinks with the space it takes: fromStart..toStart is its leading edge.
+    bool withSpace = false;
     // An Enter or Exit slice that travels: its original's start (where it begins, or where it ends), in the picture.
     bool travels = false;
     float originStart = 0.0f;
@@ -66,6 +70,10 @@ struct ExitEnterListPlan {
     static bool forRemovalIntoSource(const std::vector<Row>& before, const std::vector<Row>& after,
                                      const SourceOf& sourceOf, float pictureExtent, std::vector<Item>& items);
 
+    /** Makes every added or removed slice grow or shrink in step with the space it takes, as one movement. All or
+     *  nothing: false (and `items` untouched) unless every such slice's key is in `keys`. */
+    static bool moveWithSpace(std::vector<Item>& items, const std::set<juce::String>& keys);
+
     /** Which phases the items need: exit if one leaves, enter if one comes back, gap if a slice slides. */
     static ExitEnterTimeline timelineFor(const std::vector<Item>& items);
 
@@ -81,6 +89,30 @@ struct ExitEnterListPlan {
     };
     /** Empty when the slice is not drawn at this moment (an exited item, an item not yet grown). */
     static std::optional<Drawn> drawnAt(const Item& item, const ExitEnterTimeline::Frame& frame, bool reducedMotion);
+};
+
+/** What a list panel remembers about how an item arrived, so the undo and redo of that arrival play the same
+ *  movement. A user's delete forgets the item; a project load forgets everything. */
+struct ExitEnterListMemory {
+    ExitEnterListPlan::SourceOf origins; // copy key -> the key it was copied from
+    std::set<juce::String> newKeys;      // added by the user: each grows and shrinks with its space
+
+    /** Forgets everything when the document's replace count has moved on: old keys mean nothing to a new project. */
+    void forgetIfReplaced(std::int64_t replaceCount) {
+        if (replaceCountSeen_ == replaceCount)
+            return;
+        replaceCountSeen_ = replaceCount;
+        origins.clear();
+        newKeys.clear();
+    }
+
+    void forget(const juce::String& key) {
+        origins.erase(key);
+        newKeys.erase(key);
+    }
+
+private:
+    std::int64_t replaceCountSeen_ = -1;
 };
 
 } // namespace synth::ui

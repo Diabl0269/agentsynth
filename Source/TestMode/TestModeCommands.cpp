@@ -17,6 +17,7 @@
 #include "TestMode/TestModeScreenFrame.h"
 #include "TestMode/TestModeTestInput.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <cmath>
 #if JUCE_WINDOWS
@@ -64,8 +65,8 @@ Lookup lookupArg(const juce::var& args, const char* key) {
     return findComponent(id);
 }
 
-juce::Point<int> localPointArg(const juce::var& args, const juce::Component& c, const char* xKey, const char* yKey) {
-    const auto centre = centreOf(c);
+juce::Point<int> localPointArg(const juce::var& args, const Lookup& found, const char* xKey, const char* yKey) {
+    const auto centre = found.anchor.value_or(centreOf(*found.component));
     return {args.hasProperty(xKey) ? static_cast<int>(args[xKey]) : centre.x,
             args.hasProperty(yKey) ? static_cast<int>(args[yKey]) : centre.y};
 }
@@ -130,7 +131,7 @@ StepResult cmdClick(const juce::var& args, Scratch&, int) {
     const auto button = args.getProperty("button", "left").toString() == "right" ? Button::right : Button::left;
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     const int clicks = args.hasProperty("clicks") ? static_cast<int>(args["clicks"]) : 1;
     if (!click(*found.component, point, button, clicks, keys, error))
         return StepResult::failed(error);
@@ -160,7 +161,7 @@ StepResult cmdWheel(const juce::var& args, Scratch&, int) {
     const auto keys = modifiersArg(args, error);
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     const float dx = args.hasProperty("dx") ? static_cast<float>(static_cast<double>(args["dx"])) : 0.0f;
     const float dy = args.hasProperty("dy") ? static_cast<float>(static_cast<double>(args["dy"])) : 0.0f;
     const bool inertial = static_cast<bool>(args.getProperty("inertial", false));
@@ -184,11 +185,26 @@ StepResult cmdHover(const juce::var& args, Scratch&, int) {
     const auto found = lookupArg(args, "id");
     if (found.component == nullptr)
         return StepResult::failed(found.error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     juce::String error;
     if (!sendMouse({found.component, point, juce::ModifierKeys(), false, Button::left}, error))
         return StepResult::failed(error);
     return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+}
+
+// The content of the window holding `id` becomes width x height, as a drag on the window's corner would make it (a
+// native title bar's corner is not a component, so no `drag` reaches it).
+StepResult cmdResizeWindow(const juce::var& args, Scratch&, int) {
+    const auto found = lookupArg(args, "id");
+    if (found.component == nullptr)
+        return StepResult::failed(found.error);
+    auto* window = dynamic_cast<juce::ResizableWindow*>(found.component->getTopLevelComponent());
+    const int width = static_cast<int>(args.getProperty("width", 0));
+    const int height = static_cast<int>(args.getProperty("height", 0));
+    if (window == nullptr || width <= 0 || height <= 0)
+        return StepResult::failed("resizeWindow needs an id inside a resizable window, and a width and height");
+    window->setContentComponentSize(width, height);
+    return StepResult::done(object({{"width", width}, {"height", height}}));
 }
 
 // One held-button step apart from the others, so a scenario can read the app with the button still down. `press`
@@ -201,7 +217,7 @@ StepResult sendHeldMouse(const juce::var& args, bool buttonDown, bool arriveFirs
     const auto keys = modifiersArg(args, error);
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     // Held-button steps go to the window the press happened in, as the OS sends them, so a move past the window's
     // edge reaches the drag as a real mouse's does; `captured: false` refuses a point outside the target's window.
     const bool captured = static_cast<bool>(args.getProperty("captured", true));
@@ -235,8 +251,8 @@ StepResult cmdDrag(const juce::var& args, Scratch& s, int attempt) {
         if (peer == nullptr || to.component->getPeer() != peer)
             return StepResult::failed("both ends of a drag must be on the same native window");
         auto& top = peer->getComponent();
-        const auto a = top.getLocalPoint(from.component, localPointArg(args, *from.component, "fromX", "fromY"));
-        const auto b = top.getLocalPoint(to.component, localPointArg(args, *to.component, "toX", "toY"));
+        const auto a = top.getLocalPoint(from.component, localPointArg(args, from, "fromX", "fromY"));
+        const auto b = top.getLocalPoint(to.component, localPointArg(args, to, "toX", "toY"));
         s.target = &top;
         s.vars->setProperty("ax", a.x);
         s.vars->setProperty("ay", a.y);
@@ -322,6 +338,21 @@ StepResult cmdKeyDown(const juce::var& args, Scratch&, int) {
     return StepResult::done(object({{"handled", handled}}));
 }
 
+// Changes only the keyboard modifiers the app reads as held, as a key the OS holds but never delivered to the
+// component: no event is sent and no modifierKeysChanged runs. The last pointer position and any held mouse button
+// stay.
+StepResult cmdHoldModifiers(const juce::var& args, Scratch&, int) {
+    juce::String error;
+    const auto keys = modifiersArg(args, error);
+    if (error.isNotEmpty())
+        return StepResult::failed(error);
+    const auto point = lastPointerScreenPoint();
+    if (!point)
+        return StepResult::failed("holdModifiers needs a pointer position: move or press the mouse first");
+    ui::setSyntheticPointer(*point, ui::currentModifiers().withOnlyMouseButtons().withFlags(keys.getRawFlags()));
+    return StepResult::done(object({{"mods", args.getProperty("mods", juce::var())}}));
+}
+
 // A key-up as the OS sends one: the focused component hears that the keys changed, so a hold ends now even with
 // animations off (it would otherwise wait for a frame that never comes).
 void sendKeyUp() {
@@ -351,8 +382,14 @@ StepResult cmdKeyUp(const juce::var& args, Scratch&, int) {
 
 StepResult cmdGetState(const juce::var& args, Scratch&, int) {
     const auto found = lookupArg(args, "id");
-    return found.component != nullptr ? StepResult::done(describeState(*found.component))
-                                      : StepResult::failed(found.error);
+    if (found.component == nullptr)
+        return StepResult::failed(found.error);
+    auto state = describeState(*found.component);
+    // A jack id answers with its card; "anchor" is the jack's centre in the card, where a click with no x/y goes.
+    if (found.anchor.has_value())
+        if (auto* object = state.getDynamicObject())
+            object->setProperty("anchor", pointToVar(*found.anchor));
+    return StepResult::done(state);
 }
 
 // The "screen" id: the main window with every other window of the app and the pointer, as a user sees it.
@@ -593,6 +630,7 @@ CommandTable CommandTable::standard() {
     table.add("click", {cmdClick});
     table.add("wheel", {cmdWheel});
     table.add("hover", {cmdHover});
+    table.add("resizeWindow", {cmdResizeWindow});
     table.add("mouseDown", {cmdMouseDown});
     table.add("mouseMoveHeld", {cmdMouseMoveHeld});
     table.add("mouseUp", {cmdMouseUp});
@@ -600,6 +638,7 @@ CommandTable CommandTable::standard() {
     table.add("key", {cmdKey});
     table.add("keyDown", {cmdKeyDown});
     table.add("keyUp", {cmdKeyUp});
+    table.add("holdModifiers", {cmdHoldModifiers});
     table.add("getState", {cmdGetState});
     table.add("screenshot", {cmdScreenshot});
     table.add("openProject", {cmdOpenProject});

@@ -309,7 +309,7 @@ void MixerPanelComponent::paintColumnDragChrome(juce::Graphics& g) {
 }
 
 // Strip selection, delete and move (the timeline's selection reached through selectionHost()). A strip fed by one
-// track selects it with a header press (Cmd toggles, Shift extends), Cmd+Backspace and the header menu delete the
+// track selects it with a header press (Cmd toggles, Shift extends), Backspace and the header menu delete the
 // selected set through the host (its question, its setting, one undo), and Option+Left/Right moves the set one place
 // with the column drag's motion.
 void MixerPanelComponent::setTrackSelectionHost(MixerTrackSelectionHost host) {
@@ -437,8 +437,8 @@ bool MixerPanelComponent::extendStripSelection(int direction) {
     return true;
 }
 
-// Cmd+Backspace: the host asks (its question, its setting) and deletes the selected set, or the focused strip's track
-// when it is not one of them, in one undo step.
+// Backspace or Delete: the host asks (its question, its setting) and deletes the selected set, or the focused strip's
+// track when it is not one of them, in one undo step.
 bool MixerPanelComponent::deleteFocusedTracks() {
     if (!selectionHost().deleteTracks || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
         return false;

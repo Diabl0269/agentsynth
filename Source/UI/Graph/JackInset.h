@@ -19,8 +19,9 @@ constexpr int jackCentreX(int width, bool isInput) noexcept { return isInput ? k
 /** The gap between a jack dot's edge (radius 5) and its label, the same on both sides. */
 inline constexpr int kJackLabelGap = 5;
 
-/** A label's width and height beside a jack (audio jacks; text is vertically centred on the dot's row). */
-inline constexpr int kJackLabelWidth = 60;
+/** A label's width and height beside a jack (audio jacks; text is vertically centred on the dot's row). The width
+ *  holds the longest port name whole and stops short of a second input column's dot. */
+inline constexpr int kJackLabelWidth = 85;
 inline constexpr int kJackLabelHeight = 20;
 
 /** Where an audio jack's label is drawn: to the right of an input dot, to the left of an output dot. */
@@ -29,6 +30,15 @@ inline juce::Rectangle<int> jackLabelBounds(juce::Point<int> centre, bool isInpu
     const int x =
         isInput ? centre.x + kDotRadius + kJackLabelGap : centre.x - kDotRadius - kJackLabelGap - kJackLabelWidth;
     return {x, centre.y - kJackLabelHeight / 2, kJackLabelWidth, kJackLabelHeight};
+}
+
+/** The label beside Audio Output input jack `jack`; `rightFollowsLeft` is the engine's normalling. */
+inline juce::String audioOutputJackLabel(int jack, bool rightFollowsLeft) {
+    if (jack == 0)
+        return "L / Mono";
+    if (jack == 1)
+        return rightFollowsLeft ? "Right (follows L)" : "Right";
+    return "In " + juce::String(jack);
 }
 
 } // namespace synth::ui

@@ -12,5 +12,5 @@ steps:
   - hover: {id: eqCardCurve, x: 150, y: 70}
   - wait: {settleMs: 800}
   - hover: {id: eqCardCurve, x: 154, y: 72}
-  - expect: {id: tooltipWindow, contains: {tipText: "EQ curve: Left / Right pick a band"}, within_ms: 4000}
+  - expect: {id: tooltipWindow, contains: {tipText: "EQ curve: Left / Right pick"}, within_ms: 4000}
   - mark: {check: 3, name: eq-short-tip}

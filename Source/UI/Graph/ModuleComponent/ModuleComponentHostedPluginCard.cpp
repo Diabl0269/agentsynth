@@ -17,6 +17,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/PluginKnobPicker/HostedParameterCardMenu.h"
 #include "UI/Graph/PluginKnobPicker/PluginKnobPickerComponent.h"
+#include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 using namespace detail;
@@ -261,7 +262,7 @@ void ModuleComponent::HostedCardBinding::wireGestures(HostedParameterAttachment&
 // already live (a card built for an existing node) it is built right here; createControls() ends with
 // updateLayout(), so no re-measure is needed on this path.
 void ModuleComponent::createHostedPluginControls(synth::HostedPluginModule& hosted) {
-    openPluginEditorButton = std::make_unique<juce::TextButton>("Open Editor");
+    openPluginEditorButton = std::make_unique<synth::ui::CardEditorKeyButton<juce::TextButton>>("Open Editor");
     openPluginEditorButton->setComponentID("openPluginEditor");
     openPluginEditorButton->setTooltip("Open this plugin's editor window");
     openPluginEditorButton->setEnabled(hosted.hasInstance());

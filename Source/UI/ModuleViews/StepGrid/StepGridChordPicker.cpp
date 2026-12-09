@@ -215,6 +215,8 @@ void StepGridChordPicker::pickChip(int row, int chip) {
 }
 
 bool StepGridChordPicker::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const int code = key.getKeyCode();
     const int rows = (int)content_.rows.size();
     if (code == juce::KeyPress::returnKey || code == juce::KeyPress::spaceKey) {

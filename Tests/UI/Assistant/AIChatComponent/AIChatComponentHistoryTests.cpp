@@ -9,6 +9,7 @@
 // AIChatComponentArrangeTests.cpp.
 
 #include "../../../TestWait.h"
+#include "AIChatComponentSignInRig.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
 
@@ -18,6 +19,9 @@
 
 namespace {
 
+using ai_chat_sign_in::makeSignInPerformer;
+using ai_chat_sign_in::signInWithPlan;
+using ai_chat_sign_in::waitUntil;
 using synth::ConversationHistorySource;
 using synth::LocalConversation;
 using synth::LocalConversationSummary;
@@ -68,95 +72,6 @@ void configureTestAppProperties(juce::ApplicationProperties& props) {
     options.filenameSuffix = "test";
     options.storageFormat = juce::PropertiesFile::storeAsXML;
     props.setStorageParameters(options);
-}
-
-// Same idiom as PlanBadgeTests.cpp's FakeAuthServer — routes AuthClient's /v1/auth/token,
-// /v1/auth/me, /v1/entitlement calls by URL suffix, enough for AccountService::completeSignIn().
-synth::AuthClient::HttpResult makeStatus(int status, const juce::String& body) {
-    synth::AuthClient::HttpResult result;
-    result.httpStatus = status;
-    result.body = body;
-    return result;
-}
-
-synth::AuthClient::HttpResult makeTransportFailure() {
-    synth::AuthClient::HttpResult result;
-    result.transportFailed = true;
-    result.errorMessage = "offline";
-    return result;
-}
-
-synth::AuthClient::HttpResult makeMeSuccess() {
-    juce::DynamicObject::Ptr obj = new juce::DynamicObject();
-    obj->setProperty("id", "user-1");
-    obj->setProperty("email", "jane@example.com");
-    obj->setProperty("display_name", "Jane");
-    obj->setProperty("created_at", "2024-01-01");
-    return makeStatus(200, juce::JSON::toString(juce::var(obj.get())));
-}
-
-synth::AuthClient::HttpResult makeEntitlementSuccess(const juce::String& plan) {
-    juce::DynamicObject::Ptr usage = new juce::DynamicObject();
-    usage->setProperty("requests_used", 0);
-    usage->setProperty("period_start", "2026-08-01");
-    juce::DynamicObject::Ptr limits = new juce::DynamicObject();
-    limits->setProperty("monthly_requests", 1000);
-    juce::DynamicObject::Ptr obj = new juce::DynamicObject();
-    obj->setProperty("plan", plan);
-    obj->setProperty("status", "active");
-    obj->setProperty("period_end", juce::var());
-    obj->setProperty("cancel_at_period_end", false);
-    obj->setProperty("limits", juce::var(limits.get()));
-    obj->setProperty("usage", juce::var(usage.get()));
-    return makeStatus(200, juce::JSON::toString(juce::var(obj.get())));
-}
-
-synth::AuthClient::HttpResult makeTokenSuccess() {
-    juce::DynamicObject::Ptr obj = new juce::DynamicObject();
-    obj->setProperty("access_token", "at1");
-    obj->setProperty("token_type", "Bearer");
-    obj->setProperty("expires_in", 3600);
-    obj->setProperty("refresh_token", "rt1");
-    return makeStatus(200, juce::JSON::toString(juce::var(obj.get())));
-}
-
-synth::AuthClient::HttpPerformer makeSignInPerformer(const juce::String& plan) {
-    return [plan](const juce::String&, const juce::String& url, const juce::StringPairArray&, const juce::String&, int,
-                  const std::atomic<bool>&) -> synth::AuthClient::HttpResult {
-        if (url.endsWith("/v1/auth/token"))
-            return makeTokenSuccess();
-        if (url.endsWith("/v1/auth/me"))
-            return makeMeSuccess();
-        if (url.endsWith("/v1/entitlement"))
-            return makeEntitlementSuccess(plan);
-        return makeTransportFailure();
-    };
-}
-
-template <typename Predicate>
-bool waitUntil(Predicate predicate, std::chrono::milliseconds timeout = std::chrono::milliseconds{10000}) {
-    const auto deadline = std::chrono::steady_clock::now() + timeout;
-    do {
-        if (predicate())
-            return true;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
-    } while (std::chrono::steady_clock::now() < deadline);
-    return predicate();
-}
-
-// Signs `service` in (device-code-free: reuses the refresh-token grant, same as
-// PlanBadgeTests.cpp) against `plan`, and blocks (via waitUntil) until entitlementKnown.
-void signInWithPlan(synth::AccountService& service, const juce::String& plan) {
-    service.attemptSilentSignIn();
-    ASSERT_TRUE(waitUntil([&] { return service.getSnapshot().entitlementKnown; }));
-    ASSERT_EQ(service.getSnapshot().plan.toLowerCase(), plan.toLowerCase());
-    // publishSnapshot() updates the shared snapshot (what entitlementKnown above just observed)
-    // synchronously on the worker thread, UNDER LOCK, but dispatches onStateChanged (which is what
-    // actually drives AIChatComponent::updateUpsellStrip()/updateDowngradeStrip()) via a SEPARATE
-    // MessageManager::callAsync — so entitlementKnown can flip true one dispatch-loop pump before
-    // that callAsync is actually processed. Pump a bit more to flush it before asserting on
-    // anything that callback updates.
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
 }
 
 // Direct child search (NOT recursive into messageList) — the upsell/downgrade strips are direct
@@ -258,7 +173,7 @@ TEST_F(AIChatComponentTest, HistoryButtonTooltipCarriesUpsellTextOnlyWhenNotPro)
 
     // No AccountService at all: still "not Pro" (see upsellButton's member doc comment), so the
     // tooltip should already carry the upsell text.
-    EXPECT_TRUE(chatComponent.getHistoryButtonTooltipForTesting().contains("saved locally only"));
+    EXPECT_TRUE(chatComponent.getHistoryButtonTooltipForTesting().contains("saved on this computer only"));
 
     auto tokenStore = std::make_unique<synth::InMemoryTokenStore>();
     tokenStore->save("stored-refresh-token");
@@ -268,8 +183,8 @@ TEST_F(AIChatComponentTest, HistoryButtonTooltipCarriesUpsellTextOnlyWhenNotPro)
     signInWithPlan(accountService, "pro");
 
     auto proTooltip = chatComponent.getHistoryButtonTooltipForTesting();
-    EXPECT_FALSE(proTooltip.contains("saved locally only"));
-    EXPECT_TRUE(proTooltip.contains("View, restore, or clear saved conversations"));
+    EXPECT_FALSE(proTooltip.contains("saved on this computer only"));
+    EXPECT_TRUE(proTooltip.startsWith("History"));
 
     chatComponent.setAccountService(nullptr);
 }
@@ -324,7 +239,8 @@ TEST_F(AIChatComponentTest, ProPlanHistoryPanelListsFromCloudBackend) {
     chatComponent.setHistorySourcesForTesting(std::move(localFake), std::move(cloudFake));
 
     chatComponent.simulateHistoryButtonClick();
-    synth::test::waitUntil([&] { return chatComponent.didShowHistoryPopupForTesting(); });
+    // The list opens at once on local rows; the cloud answer then replaces them.
+    synth::test::waitUntil([&] { return chatComponent.lastHistoryPopupWasCloudForTesting(); });
 
     EXPECT_TRUE(chatComponent.didShowHistoryPopupForTesting());
     EXPECT_TRUE(chatComponent.lastHistoryPopupWasCloudForTesting());
@@ -365,7 +281,8 @@ TEST_F(AIChatComponentTest, LapsedFreePlanListsLocallyButShowsDowngradeStripWith
     EXPECT_EQ(findDirectChildLabelContaining(chatComponent, "lapsed"), nullptr);
 
     chatComponent.simulateHistoryButtonClick();
-    synth::test::waitUntil([&] { return chatComponent.didShowHistoryPopupForTesting(); });
+    // The strip waits for the background cloud answer; the list does not.
+    synth::test::waitUntil([&] { return findDirectChildLabelContaining(chatComponent, "lapsed") != nullptr; });
 
     EXPECT_TRUE(chatComponent.didShowHistoryPopupForTesting());
     EXPECT_FALSE(chatComponent.lastHistoryPopupWasCloudForTesting())
@@ -603,16 +520,11 @@ TEST_F(AIChatComponentTest, NewChatClearsCloudConversationIdToo) {
     chatComponent.setSize(400, 600);
 
     juce::TextEditor* inputField = nullptr;
-    juce::TextButton* newChatButton = nullptr;
-    for (auto* child : chatComponent.getChildren()) {
+    auto* newChatButton = &chatComponent.getTitleBar().newChatButton();
+    for (auto* child : chatComponent.getChildren())
         if (auto* editor = dynamic_cast<juce::TextEditor*>(child))
             inputField = editor;
-        else if (auto* button = dynamic_cast<juce::TextButton*>(child))
-            if (button->getButtonText() == "New Chat")
-                newChatButton = button;
-    }
     ASSERT_NE(inputField, nullptr);
-    ASSERT_NE(newChatButton, nullptr);
 
     inputField->setText("hello");
     chatComponent.triggerSend();

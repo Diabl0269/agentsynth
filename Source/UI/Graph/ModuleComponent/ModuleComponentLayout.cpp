@@ -38,6 +38,7 @@ void ModuleComponent::childBoundsChanged(juce::Component* child) {
 }
 
 void ModuleComponent::updateLayout() {
+    layoutHeld_ = false; // a real measure always wins over a drawn-size hold
     if (isMacroPortType(getType(module))) {
         layoutMacroPortWidget();
         return;
@@ -75,7 +76,7 @@ void ModuleComponent::updateLayout() {
     // (doubled knob columns, paired combos). At single width the same content would run past 1150px.
     const auto type = getType(module);
     // A lane grid that needs more than the single width widens its card (CardBodyMeasure asks the same function).
-    // The mode row's pills are the chrome toggles showing now (the Filter's morph pills only in Custom).
+    // The mode row's pills are the chrome toggles showing now (the morph pills have their own row, MorphShapesCard).
     if (cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow())
         cardBody_->setModeRowChromeToggles(footerChromeToggles(/*visibleOnly*/ true));
     const int lanesWidth = cardBody_ != nullptr ? synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()) : 0;
@@ -166,6 +167,10 @@ void ModuleComponent::layoutMacroPortWidget() {
 synth::cardbody::BodyGeometry ModuleComponent::bodyGeometry() const {
     return synth::cardbody::BodyGeometry::forCardWidth(
         getWidth(), getType(module) == ModuleType::MacroControl ? synth::cardbody::kMacroJackGutter : 0);
+}
+
+juce::Rectangle<int> ModuleComponent::freePlaceArea() {
+    return juce::Rectangle<int>::leftTopRightBottom(0, getContentTopY(), getWidth(), getHeight());
 }
 
 int ModuleComponent::getContentTopY() {
@@ -265,8 +270,8 @@ int ModuleComponent::layoutDefaultContent(bool apply) {
     return y + kBottomPadding;
 }
 
-// The Show Scope row and the panel it opens (the Filter's Show Response / Spectrum are icons on its picture). On a card
-// whose layout has a footer row, the toggles are pills in that row instead, under the open panels.
+// The panel Show Scope opens (the toggle is a chip in the card header; the Filter's Show Response / Spectrum are icons
+// on its picture). On a card whose layout has a footer row, the toggles are pills in that row, under the open panels.
 int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply) {
     // The toggles are pills in the footer row, or (a lane card) at the right end of the mode row.
     const bool inModeRow = cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow();
@@ -285,14 +290,12 @@ int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool ap
     if (morphCard_ != nullptr)
         y = morphCard_->layout(y, contentX, contentW, apply, gapAfterControls());
 
-    if (scopeToggle && !footer) {
-        if (apply)
-            scopeToggle->setBounds(contentX, y, contentW, kRowHeight);
-        y += kRowHeight + 2;
-    }
-
     if (scopeComponent && scopeComponent->isVisible()) {
-        y += blockHeight(scopeFade_, gapAfterControls());
+        // The panel is the first thing under the controls unless a toggle row (the ADSR's graph row, the morph card's
+        // edit row) or another block already sits above it.
+        const bool rowAbove = blockAbove || (envelopeGraphToggle && !footer) ||
+                              (morphCard_ != nullptr && morphCard_->getEditButton().isVisible());
+        y += blockHeight(scopeFade_, synth::cardbody::gapUnderBodyControls(rowAbove));
         if (apply)
             scopeComponent->setBounds(contentX, y, contentW, blockHeight(scopeFade_, 100));
         y += blockHeight(scopeFade_, 100);
@@ -304,15 +307,13 @@ int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool ap
     return y;
 }
 
+// The Show Morph Map and Show Curve pills are not here: they sit in their own row under Edit shapes (MorphShapesCard).
 std::vector<juce::ToggleButton*> ModuleComponent::footerChromeToggles(bool visibleOnly) const {
     std::vector<juce::ToggleButton*> toggles;
-    juce::ToggleButton* morphToggle = morphCard_ != nullptr ? &morphCard_->getToggle() : nullptr;
-    juce::ToggleButton* curveToggle =
-        morphCard_ != nullptr && morphCard_->hasCurveView() ? &morphCard_->getCurveToggle() : nullptr;
     // The Filter's Show Response and Show Spectrum are icons on its picture, not pills.
     const bool pictureIcons = freqResponseComponent != nullptr;
     for (auto* toggle : {envelopeGraphToggle.get(), pictureIcons ? nullptr : freqResponseToggle.get(),
-                         pictureIcons ? nullptr : spectrumToggle.get(), morphToggle, curveToggle, scopeToggle.get()})
+                         pictureIcons ? nullptr : spectrumToggle.get()})
         if (toggle != nullptr && (!visibleOnly || toggle->isVisible()))
             toggles.push_back(toggle);
     return toggles;
@@ -327,8 +328,9 @@ bool ModuleComponent::unfoldMoreRowForCableDrag(juce::Point<int> localPoint) {
 // slots) stacks its widget arrays in the generic order -- combos, toggles, knobs -- with the same runs.
 int ModuleComponent::layoutBodyControls(int y, int width, bool apply) {
     using namespace synth::cardbody;
-    const auto g =
-        BodyGeometry::forCardWidth(width, getType(module) == ModuleType::MacroControl ? kMacroJackGutter : 0);
+    auto g = BodyGeometry::forCardWidth(width, getType(module) == ModuleType::MacroControl ? kMacroJackGutter : 0);
+    if (apply)
+        g.freeArea = freePlaceArea();
     if (cardBody_ != nullptr)
         return cardBody_->layout(y, g, apply);
 

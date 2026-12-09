@@ -120,11 +120,13 @@ DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumK
         into.setProperty("chipLit", showAll_.getToggleState());
         into.setProperty("titleRight", stepperLabel_.getRight());
         into.setProperty("stepperX", stepper_.getX());
-        int levelBottom = 0;
-        for (auto* child : host_.card->getChildren())
-            if (child->getComponentID() == "Level")
-                levelBottom = child->getBottom();
-        into.setProperty("levelToStepperGap", stepper_.getY() - levelBottom);
+        // The pad controls (Level, Tune, Decay, Start and the pad's Sound row) sit below the caption row: the gap
+        // between them stays the section's fixed one.
+        into.setProperty("controlsToCaptionGap", controls_.getY() - caption_.getBottom());
+    };
+    grid_.instrumentName = [this](int index) {
+        const auto [name, detail] = describeSound(index);
+        return detail == "instrument" ? name : juce::String();
     };
     grid_.onToggleShown = [this](int index) { setPadShown(index, !kit_.padKept(index)); };
     controls_.onShownChanged = [this](int index, bool shown) { setPadShown(index, shown); };

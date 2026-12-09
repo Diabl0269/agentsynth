@@ -16,6 +16,9 @@ The class is split by concern across that directory:
 | `AIChatComponentSending.cpp` | Routing a request, reading its answer, previewing the plan once |
 | `AIChatComponentProvider.cpp` | Model and provider selection |
 | `AIChatComponentHistory.cpp` | Local and cloud conversation history, the upsell and downgrade strips |
+| `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Knowledge, Export chat) and the panel's wiring of it |
+| `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
+| `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -122,6 +125,86 @@ chat is waiting (Cancel, Escape, read-only input) but shows the build card inste
 timeout does not apply; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
 geometry the bubble measures and places from.
 
+## The song card
+
+A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: no role band and no `Built "<name>".` line, and replies run the full list width). Top to bottom: a round Play button (`SongPlayButton`, id `songPlay`; a click or Space plays the song from the start), the name once with a green `ok` LED before it, `Genre · m:ss` (the genre is left out when the plan has none), a pills row (`SongCardSummary`: BPM, key, track count), a strip of the sections sized by bars and filled by energy, a dot per track, the folded Steps row ("N of N done") and the thumbs. Height comes from `SongCardBase::layoutFor`, as for the other cards.
+
+**Section blocks and track dots.** The strip is `SongSectionStrip`, the same component the plan card draws tall with
+names (`Look::Blocks`, ids `songSection:<name>`); here it is a thin bar (`Look::Bar`, ids `songSummarySection<i>`).
+Each block's tooltip is `songsteps::sectionTipText`: name and length, how full it is planned, what plays. The dots are
+`SongTrackDots` (ids `songSummaryDot<i>`): each tooltip is the track's name, plus the instrument when both fit in 40
+characters. A dot's colour is the timeline's: the track is found by name (names are unique in a song) and resolved with
+`resolveTrackColour` by its row in the timeline document, read at paint time. A dot whose track is no longer in the
+project (deleted or renamed) is muted grey. The strip (on both cards) and the dot row are one Tab stop each; Left and Right move the
+focus ring and stop at the ends, and the screen reader gets the ringed item's tip as the row's description and as an
+announcement. The summary itself passes clicks through; only the blocks and
+dots take the mouse. `SongCardTipsTests` holds every block and dot on both cards to having a tooltip. When the keyboard is on either row, the ringed mark's tooltip shows beside the row (`synth::ui::KeyboardTip`): it
+follows Left and Right, goes with Escape or the focus, never shows for a mouse click, and obeys Show info tooltips.
+
+## Studio glow
+
+`StudioGlow.h` is the light the pane adds, and only light: a 2 px accent to accent-2 line under the title bar, the song and result cards (border mixed 45% toward the accent, a soft band at the edge and an inner top highlight), the song-name glow, the LED and the Play button's halo. `strength(theme)` is the Depth factor (Flat 0, Soft 1, Rich 1.6) times a per-theme gain (Neon loudest, Warm and Daylight softer) and is 0 under reduced motion, so every painter draws the plain card then. At Rich the cards also draw a band 22 px deep instead of 18 and a border mixed 65% toward the accent, so Rich reads louder than Soft; the band's peak alpha and the 1 px border width stay Soft's, so the glow never washes over the card (`StudioGlowCard.RichGlowsAboveSoftButNotLoudInEveryTheme` holds Rich between 1.4 and 2.2 times Soft). `GlowPulse` is the 1.6 s breathing loop the running step (its row and its block) uses; it does not start at strength 0. While Synthy thinks, `ThinkingDots` shows three LED dots in accent that pulse 200 ms apart on a 1.2 s cycle; under reduced motion they hold lit. A pending state never shows as static text: the plan card's "Updating the plan" line keeps its pulsing dot.
+
+## The new-chat greeting
+
+`ChatEmptyState` fills the message area while the chat has no message and no request waits (`AIChatComponent::updateEmptyState`, fading with `FadeVisibility`): the Synthy mark at 128 px in an accent halo (shrunk when the panel is short), "Hey, I'm Synthy", one line of what to ask and three starters with step icons. The greeting fades in as it rises 8 px (`ChatEmptyState::playEntrance`, 240 ms; none under reduced motion or Off). While the box holds one line, Down from it goes to the first starter, on through the three and then to Send; Up goes back the same way. A starter puts its text in the chat box through `prefillInput` and sends nothing; Tab reaches the starters and Return presses one; Space stays play/stop.
+
+## Busy states
+
+Nothing in the pane waits as static text. The one busy indicator is `SpinnerDot` (`SpinnerDot.h`, a small accent dot
+that pulses; held steady under Animations Off): it sits beside the thinking line and in the input row while a request
+waits, on the plan card's status line while the plan updates, on the plan card's sounds line while the pack list is
+checked, a pack installs or a download has no percent yet, and in the account row beside "Signing in...". Each dot fades
+in and out with its line (`FadeVisibility`) and pulses from the first frame of the fade-in to the end of the fade-out. A
+new pending state in the pane gets a dot and a case in the `AIPaneBusySweep` suite in `AIChatComponentWaitingTests.cpp`. The same file holds the tooltip sweep:
+every tooltip under the pane starts with a capital and has no em dash or double space.
+
+## Notices
+
+A failed song build says so in its own build card, not in a notice. When a request cannot go through, one notice stands where the reply would be (`AIChatNotice.h/.cpp`; what picks it and
+what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with no blame and no em dash.
+
+| Notice | When | Buttons |
+|---|---|---|
+| Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
+| Sign in to continue | the hosted service answers `Auth` | Sign in |
+| This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
+| All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
+| That request did not go through | hosted `Network`, `Timeout`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+
+- Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
+  pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
+- A sign-in or sign-out removes the limit and failure notices and a plan card's error line; the two sign-in notices wait
+  for the sign-in.
+- Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
+  (`ChatCrossFade.h`, through `FadeVisibility`).
+- Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
+- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
+  every provider.
+
+## Follow-ups
+
+A row of suggestion chips sits under the latest reply, 16 px below it, outside any card (`FollowUpRow.h/.cpp`; when it
+shows and what a press does is `AIChatComponentFollowUps.cpp`).
+
+- **Look.** A chip is filled with the theme's `surfaceHi` with a 1 px border of at least 3:1 against the chat's
+  background in every theme (the theme's `border` moved toward black or white), 12 px
+  text with 12 px each side; a pressed chip is the accent. The outlined card buttons are unchanged.
+- **Which replies have one.** A reply whose JSON carries a `suggestions` string list (`AIChatComponent::takeFollowUps`
+  keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
+  song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
+  `SongFollowUps.h`. Any other reply has no row: none is made up. Session-only, never saved or replayed.
+- **A press** sends the chip's text as the user's message and costs what any message costs. The chip stays lit while
+  the row fades out (120 ms); the new reply brings its own.
+- **Hiding.** The x (or Escape with the keyboard on the row) swaps the chips for "Suggestions hidden for this chat."
+  and **Never show them**. The chat stays hidden (its id is kept in the settings key `aiFollowUpsHiddenChats`); a new
+  chat shows rows again. Never show them turns off Preferences, AI, "Show follow-up suggestions"
+  (`showFollowUpSuggestions`, on by default), which the open chat follows.
+- **Keys.** Left and Right move across the chips and the x, Return presses, Up and Down step on through the panel.
+  Escape elsewhere keeps cancelling a request, and no key on the row stops a build (there is no row while one runs).
+- The row is one component the message list keeps across redraws, after every bubble, so it can fade; it fades in and
+  out with `FadeVisibility` and the list closes up as it leaves.
+
 ## Response timing marker
 
 Assistant bubbles that end an in-flight wait — a successful reply, a provider error, a cancel, or
@@ -134,6 +217,14 @@ the turns go back to the model, so a reopened chat shows the same time. The chat
 the turn. Patch-retry or apply-failure bubbles and answers saved before this leave `responseMs` at `-1` and omit the
 marker. Format helper:
 `AIChatComponent::formatResponseTime`.
+
+A song turn that built into a project already saved on disk also carries `bundle`, the absolute path of that project
+(asked from the host through `AIChatComponent::currentProjectFile`); an unsaved project leaves the field out, so a
+reader can open the project only when the file names one.
+
+A song turn that built into a project already saved on disk also carries `bundle`, the absolute path of that project
+(asked from the host through `AIChatComponent::currentProjectFile`); an unsaved project leaves the field out, so a
+reader can open the project only when the file names one.
 
 While a request is in flight, the `"AI is thinking..."` status line shows the same formatted elapsed
 time and refreshes on a 500 ms `juce::Timer` tick — label text only, not a full chat redraw. That
@@ -199,10 +290,11 @@ now animated). A bubble that is not on screen snaps.
 ## Where an AI card's buttons go
 
 Every AI card (the edit-plan card, the song plan card, the build steps card) places its actions by one rule: **one row,
-quiet to loud**. A quiet option (Show details) is a text link (`TextLinkButton`) at the far left; a stop action (Cancel
+quiet to loud**. A quiet option (Show details) is a Secondary pill (`TextLinkButton`, [theming](../layout/theming.md)) at the far left; a stop action (Cancel
 on the song plan and on a running build) is an outlined `StopButton` in the same far-left place; a second action is an
 outlined button left of the primary; the primary action is filled with the accent in the right corner. Buttons are
-24 px tall in a 28 px row, 4 px apart, sized to their text. The row never wraps: at the narrowest chat the link loses its
+24 px tall in a 28 px row, 4 px apart, sized to their text: `cardactions::fitWidth` asks the button's look and feel
+for its font, so the measured text is the drawn text (the `AIChatButtonTextFit` tests in `AIChatCardActionRowTests.cpp` sweep the panel's text buttons). The row never wraps: at the narrowest chat the link loses its
 side padding first. Tab follows reading order, left to right. So the edit-plan card reads Show details ... Save as
 preset, Apply; the song plan card Cancel ... Build song; a running build Cancel alone at the left. The shared layout is
 `CardActionRow`; `AIChatCardActionRowTests` sweeps every AI card for it, including that Cancel is the same `StopButton`
@@ -270,6 +362,10 @@ Appends to the debug console are coalesced and the console is length-bounded. Ho
 > multi-second UI freeze; this is guarded by `AIStateMapperTest.PresetLoadDoesNotSpamLogger`. Keep
 > logging to errors and rare events only.
 
+## Knowledge button and song switch
+
+The title bar carries a **Knowledge** icon button right after History (the Pin glyph, the closest existing one; Return or a click opens the card, no rebindable key), and a strip under the bar carries the per-song "Use Knowledge" pill switch, right-aligned (`AIChatComponentKnowledge.cpp`). Both are Tab stops; the button opens the Knowledge card in place. The same master switch and the delete rows are also in Settings > Preferences > Knowledge. Notes may have several lines (Cmd+Enter saves, Enter is a new line). See [knowledge](knowledge.md).
+
 ## Screen reader
 
 The message list is a `ChatMessageViewport` (a `juce::Viewport`): a Tab stop with the accent focus
@@ -280,8 +376,8 @@ the text view inside it is a read-only text field titled "Message text" (so a sc
 copy), while a bubble's card and buttons stay separate controls. The edit-plan card is a **group** titled "Edit plan"; its
 preview text carries the text as its description. Tab goes Show details, Save as preset (when enabled; a disabled
 one is skipped), Apply, in reading order. Apply is a Tab stop with the accent
-focus ring, named "Apply edit plan" with the tooltip "Apply this answer to the project (one undo
-step)"; Save as preset is named "Save patch as preset" ("Preset saved" once
+focus ring, named "Apply edit plan" with the tooltip "Apply this answer to your project. One Undo
+takes it back."; Save as preset is named "Save patch as preset" ("Preset saved" once
 saved) with the tooltip "Save this plan's patch as a preset without applying it to the project"; Show details, the
 thumbs and the comment field are named and tipped too.
 
@@ -291,9 +387,32 @@ chrome follows by position). The input box, Send, Cancel, New Chat, History, Exp
 carry a screen-reader name and a tooltip, checked by the `AIChat` surface of the accessibility
 coverage test ([`docs/development/accessibility.md`](../development/accessibility.md)).
 
+## The title bar
+
+`AIChatTitleBar` is 38 px tall and sits at the top of the panel, with `kChromeGap` (8 px) between it and the message list
+(a layout test keeps the list's top at least that far below the bar). Left: the Synthy mark (32 px, the transparent logo
+copies in `assets/brand/`, picked by pixel scale) and the name in semibold 13.5 px. Right: four icon-only `IconButton`s
+(28 px, 14 px glyphs: Plus, Clock, Pin, Export): New chat, History, Knowledge and Export chat, each named, Tab-reachable (Left and Right
+step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is the usage slot (`usageSlotBounds()`) holding the usage widget, right-aligned next to New chat; Tab
+runs widget, New chat, History, Knowledge, Export chat (explicit focus order, since the traverser sorts by top edge).
+
+**The usage widget** is the one place the pane shows how many uses are left (bug kind same-number-two-sources: the plan card, the
+message list and the pane bottom show none). Signed out: a "Sign in" pill with a dashed ring in every panel state (tooltip "You
+are signed out. Sign in to use Synthy; a free account has 30 uses a month."). Signed in: a 16 px pie, used part in the accent,
+tooltip "7 of 30 uses used this month, 23 left"; at the limit a full pie in the theme `error` colour (Neon and Warm `error` were
+moved off the accent hue for this). A click or Return opens `UsageCard` (uses left, plan, refill date, cost note, and on Free
+a Get Pro link); Space stays the transport, so the widget takes Return and click only. Hidden while the entitlement is
+unknown. Motion: 200 ms pill to pie cross-fade and an eased slice through `synth::ui::motionMs`, 80 ms under Reduce Motion, nothing
+when animation is off. Everything reads `UsageSummary` (`Source/AI/UsageSummary.h`); see [accounts.md](accounts.md).
+
+The keys are rebindable `ShortcutManager` actions (`aiNewChat`, `aiHistory`, `aiExportChat`, see
+[shortcuts.md](../control/shortcuts-ai-panel.md)) handled by the panel while it has focus. History opens its list as a
+popover under the History button, never over it; the button stays lit while the list is open and the list grows out of
+the button and shrinks back into it on every close (Esc, a click outside, picking a chat, a click on the button).
+
 ## Exporting a chat
 
-**Export chat** sits in the top row beside New Chat and History. It opens a save dialog (default name
+**Export chat** is the third icon in the title bar, after New chat and History. It opens a save dialog (default name
 `agent-synth-chat-<yyyy-mm-dd-hhmm>.json`) and writes the open conversation as a JSON file you can inspect or attach to
 a bug report. It is a Tab stop with the accent focus ring, named "Export chat", and disabled, with a tooltip saying to send
 a message first, while the conversation has no message.

@@ -3,6 +3,9 @@
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AIChatComponentTestFixture.h"
+#include "UI/Assistant/AIChatComponent/SongPlanCard.h"
+#include "UI/Assistant/AIChatComponent/SpinnerDot.h"
+#include "UI/Assistant/AIChatComponent/ThinkingDots.h"
 
 namespace {
 juce::TextEditor* findInput(synth::AIChatComponent& chat) {
@@ -317,4 +320,178 @@ TEST(AIChatWaitingFadeTest, UnderAnimationsOffTheThinkingDotStaysSteadyAtFullStr
     synth::test::waitUntil([] { return false; }, 700); // outlasts a pulse half-cycle; nothing to poll for
     EXPECT_EQ(centreAlpha(), before);
     EXPECT_EQ(before, 255);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The pane never shows a pending state as static text: every state that waits for something (a request in flight, a
+// plan updating, the sounds being checked or installed, a sign-in) has a busy dot that is pulsing, and every tooltip in
+// the pane is written in plain words (a capital first, no em dash, no double space). Bug kind static-state-no-progress
+// and wording-informal; the guard is the AIPaneBusySweep suite below, one case per pending state.
+// ---------------------------------------------------------------------------------------------------------------
+
+using synth::SongPlanCard;
+using synth::SongSession;
+using synth::SpinnerDot;
+
+namespace {
+
+constexpr const char* kBusySweepPlan =
+    R"({"plan":{"title":"Plain","bpm":96,"key":"C major","special":"",
+    "sections":[{"name":"Head","bars":16,"energy":3,"chords":"C","description":"theme"}],
+    "tracks":[{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"x","sections":["Head"]}],"lanes":[]},
+    "price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"})";
+
+SongSession busySweepSession(const char* planJson) {
+    SongSession session;
+    juce::String error;
+    EXPECT_TRUE(synth::songsteps::parsePlanReply(planJson, session.reply, error)) << error;
+    session.adoptPlan(session.reply, true);
+    return session;
+}
+
+void expectPulsingInPane(const SpinnerDot& dot, const juce::String& state) {
+    EXPECT_TRUE(dot.isVisible()) << state << ": the busy dot is showing";
+    EXPECT_TRUE(dot.isPulsing()) << state << ": the busy dot is pulsing, not a still picture";
+}
+
+// Every tooltip under `root` and its children, as "owner: text".
+void collectTooltipsInPane(juce::Component& root, std::vector<juce::String>& out) {
+    for (auto* child : root.getChildren()) {
+        if (auto* client = dynamic_cast<juce::TooltipClient*>(child)) {
+            const auto tip = client->getTooltip();
+            if (tip.isNotEmpty())
+                out.push_back(tip);
+        }
+        collectTooltipsInPane(*child, out);
+    }
+}
+
+} // namespace
+
+// Regression test for the plan update showing static text: the card's status line has a pulsing dot while it updates
+// and the dot is gone, and stops, when the plan is back.
+TEST(AIPaneBusySweep, APlanThatIsUpdatingShowsAPulsingDotUntilItIsBack) {
+    FadeAnimateGuard guard;
+    auto session = busySweepSession(kBusySweepPlan);
+    SongPlanCard card(session, {});
+    card.setSize(300, card.getRequiredHeight(300));
+    EXPECT_FALSE(card.noticeDotForTesting().isVisible()) << "nothing pending, nothing spinning";
+
+    session.phase = SongSession::Phase::replanning;
+    card.refresh();
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    expectPulsingInPane(card.noticeDotForTesting(), "plan updating");
+    EXPECT_FLOAT_EQ(card.noticeDotForTesting().getAlpha(), 1.0f);
+
+    session.phase = SongSession::Phase::ready;
+    card.refresh();
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_FALSE(card.noticeDotForTesting().isVisible());
+    EXPECT_FALSE(card.noticeDotForTesting().isPulsing()) << "the pulse stops with the dot";
+}
+
+TEST(AIPaneBusySweep, ThePlanUpdatingDotHoldsSteadyUnderAnimationsOff) {
+    FadeAnimateGuard guard(synth::ui::AnimationMode::off);
+    auto session = busySweepSession(kBusySweepPlan);
+    session.phase = SongSession::Phase::replanning;
+    SongPlanCard card(session, {});
+    card.setSize(300, card.getRequiredHeight(300));
+    EXPECT_TRUE(card.noticeDotForTesting().isVisible());
+    EXPECT_FLOAT_EQ(card.noticeDotForTesting().alphaForTesting(), 1.0f) << "steady, fully drawn";
+}
+
+namespace {
+
+// A sign-in that stays pending: the device code is issued and the token poll answers "not yet" for good.
+synth::AuthClient::HttpResult pendingSignInAnswerInPane(const juce::String& url) {
+    synth::AuthClient::HttpResult result;
+    result.httpStatus = 400;
+    result.body = R"({"error":"authorization_pending"})";
+    if (url.endsWith("/v1/auth/device/code")) {
+        result.httpStatus = 200;
+        result.body =
+            R"({"device_code":"dc1","user_code":"ABCD-1234","verification_uri":"https://agentsynth.app/activate",
+            "verification_uri_complete":"https://agentsynth.app/activate?user_code=ABCD-1234","expires_in":900,"interval":1})";
+    }
+    return result;
+}
+
+} // namespace
+
+TEST(AIPaneBusySweep, ASignInInProgressShowsAPulsingDotBesideSigningIn) {
+    FadeAnimateGuard guard;
+    synth::AccountService service{"http://mock-host:8787",
+                                  [](const juce::String&, const juce::String& url, const juce::StringPairArray&,
+                                     const juce::String&, int,
+                                     const std::atomic<bool>&) { return pendingSignInAnswerInPane(url); },
+                                  std::make_unique<synth::InMemoryTokenStore>()};
+    synth::AccountRow row;
+    row.setSize(300, 28);
+    row.setAccountService(&service);
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    juce::Component* dot = nullptr;
+    for (auto* child : row.getChildren())
+        if (child->getComponentID() == "accountSigningDot")
+            dot = child;
+    ASSERT_NE(dot, nullptr);
+    EXPECT_FALSE(dot->isVisible()) << "signed out: nothing pending";
+
+    service.beginSignIn();
+    synth::test::waitUntil([&] { return service.getSnapshot().state == synth::AccountState::SigningIn; });
+    row.refresh();
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    expectPulsingInPane(*dynamic_cast<SpinnerDot*>(dot), "signing in");
+
+    service.cancelSignIn();
+    synth::test::waitUntil([&] { return service.getSnapshot().state == synth::AccountState::SignedOut; });
+    row.refresh();
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_FALSE(dot->isVisible());
+}
+
+TEST(AIPaneBusySweep, ARequestInFlightShowsAPulsingDotBesideTheThinkingLine) {
+    FadeAnimateGuard guard;
+    AudioEngine engine;
+    synth::AIIntegrationService service(engine.getGraph());
+    service.setProvider(std::make_unique<DeferredPromptProvider>());
+    juce::ApplicationProperties props;
+    juce::PropertiesFile::Options options;
+    options.applicationName = "Test";
+    options.filenameSuffix = "test";
+    options.storageFormat = juce::PropertiesFile::storeAsXML;
+    props.setStorageParameters(options);
+    synth::AIChatComponent chat(service, props);
+    chat.setSize(400, 600);
+    for (auto* child : chat.getChildren())
+        if (auto* editor = dynamic_cast<juce::TextEditor*>(child))
+            editor->setText("hello");
+    chat.triggerSend();
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    auto* dots = dynamic_cast<synth::ThinkingDots*>(chat.getWaitingSpinnerForTesting());
+    ASSERT_NE(dots, nullptr);
+    EXPECT_TRUE(dots->isVisible());
+    EXPECT_TRUE(dots->isPulsing()) << "waiting for an answer: the LED dots are pulsing, not a still picture";
+}
+
+TEST(AIPaneBusySweep, EveryTooltipInThePaneIsInPlainWords) {
+    AudioEngine engine;
+    synth::AIIntegrationService service(engine.getGraph());
+    juce::ApplicationProperties props;
+    juce::PropertiesFile::Options options;
+    options.applicationName = "Test";
+    options.filenameSuffix = "test";
+    options.storageFormat = juce::PropertiesFile::storeAsXML;
+    props.setStorageParameters(options);
+    synth::AIChatComponent chat(service, props);
+    chat.setSize(400, 700);
+    EXPECT_TRUE(chat.showSongCardForTesting(kBusySweepPlan, "plan", 0, 0, {}));
+    std::vector<juce::String> tips;
+    collectTooltipsInPane(chat, tips);
+    ASSERT_GT(tips.size(), 8u) << "the pane's buttons and the plan card's controls were found";
+    for (const auto& tip : tips) {
+        EXPECT_TRUE(juce::CharacterFunctions::isUpperCase(tip[0])) << "starts with a capital: " << tip;
+        EXPECT_FALSE(tip.containsChar(juce::juce_wchar(0x2014))) << "no em dash: " << tip;
+        EXPECT_FALSE(tip.contains("  ")) << "no double space: " << tip;
+        EXPECT_FALSE(tip.containsIgnoreCase("in-flight")) << "plain words: " << tip;
+    }
 }

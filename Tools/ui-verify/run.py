@@ -71,7 +71,7 @@ sys.path.insert(0, HERE)
 from agentsynth_testmode import TestModeApp, TestModeError  # noqa: E402
 from ax_dump import write_ax_dump  # noqa: E402
 from project_files import localise_scratch_files  # noqa: E402,F401
-import runner_expect, runner_generated, runner_glide, runner_realism  # noqa: E402
+import runner_expect, runner_generated, runner_glide, runner_points, runner_realism  # noqa: E402
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
@@ -84,7 +84,7 @@ DEFAULT_OUT = os.path.join(HERE, "out")
 SETTINGS_FILE = "Agent Synth.settings"
 EXPECT_KEYS = {"id", "contains", "above", "exists", "count", "within_ms"}
 UNCHANGED_BY = {"expect", "screenshot", "getState", "list", "ping", "copyFixture", "mark", "glide", "slow_motion", "remember"}  # no video frame after these
-NOT_CHECKED_AFTER = UNCHANGED_BY | {"restart", "quit", "wait", "mouseDown", "mouseMoveHeld", "keyDown"}  # no stale-pixel check
+NOT_CHECKED_AFTER = UNCHANGED_BY | {"restart", "quit", "wait", "mouseDown", "mouseMoveHeld", "keyDown", "holdModifiers"}  # no stale-pixel check
 APPROACH_OFFSET = 60  # px up and left of the click point the recorded pointer starts from
 APPROACH_STEPS = 4  # hovers (and frames) before a recorded click
 POP_CHECKED = {"click", "drag", "key", "wheel", "mouseUp", "keyUp"}  # protocol actions that can change the window; a glide's `do` too
@@ -406,6 +406,7 @@ class Runner:
         self.slowed = False  # a slow_motion step set a factor above 1 on the running instance
         self.slow_factor = 1.0  # the factor that step set
         self._step_instant = None  # the running step's `instant` reason
+        self.glide_anchor = None  # the first glide since the last mark (runner_glide.note_glide)
         self.marks = []  # [{check, name, still, clip, start}] in step order; `clip` fills in once the video is written
         self.variables = {"FIXTURES": FIXTURES, "OUT": out_dir}
         self.remembered = {}  # `remember` steps: name -> the field value read then, for an `expect` of {remembered: name}
@@ -470,6 +471,8 @@ class Runner:
         where = "x %d y %d w %d h %d (%d pixels, %d frames seen)" % (
             reply["regionX"], reply["regionY"], reply["regionW"], reply["regionH"], reply["regionPixels"], reply["framesSeen"])
         if instant:
+            return ""
+        if command == "glide" and runner_glide.watch_was_blind(self, reply):
             return ""
         if known:
             print("ui-verify: %s: known pop after %s at step %s (%s): %s" % (self.scenario.name, command, label, known[0], known[1]))
@@ -596,20 +599,10 @@ class Runner:
         return entry
 
     def _point(self, component, x, y):
-        """A point local to `component` (default its centre) in window coordinates, or None outside the main window."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        window = self.app.call("getState", id="window")["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return (px, py) if 0 <= px < window["w"] and 0 <= py < window["h"] else None
+        return runner_points.point(self.app, component, x, y)
 
     def _screen_point(self, component, x, y):
-        """A point local to `component` as (screen x, screen y, component bounds): the coordinates every getState
-        reports, relative to the main window's corner and not clipped to it, so a point in another window resolves."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return px, py, bounds
+        return runner_points.screen_point(self.app, component, x, y)
 
     def _recorded_drag(self, args):
         """The `drag` command's own press, moves and release, one command each so a frame fits between them. A drag
@@ -702,7 +695,9 @@ class Runner:
             raise TestModeError("mark %s: no frame could be taken" % args["name"])
         ax = write_ax_dump(self.app, os.path.splitext(still)[0] + ".ax.json")
         reply = {"check": args["check"], "name": args["name"], "still": still, "clip": None, "ax": ax}
-        self.marks.append(dict(reply, start=start, before_s=args.get("before_s")))
+        glide = runner_glide.mark_anchor(self, args, start) or {}
+        self.marks.append(dict(reply, start=start, before_s=glide.get("before_s", args.get("before_s")), crop=glide.get("crop"),
+                          anchored="before_s" in glide))
         self.marks[-1]["reply"] = reply  # the run log's entry, completed when the clip is cut
         return reply
 
@@ -718,7 +713,7 @@ class Runner:
             self._record(index, command, args, None, ok, message)
             return ok, "expect %s: %s" % (json.dumps(args), message) if not ok else ""
         if command == "remember":
-            reply = {args["as"]: app.call("getState", id=args["id"]).get(args.get("field", "value"))}
+            reply = {args["as"]: runner_expect.read_remembered(app, args)}
             self.remembered.update(reply)
         elif command == "wait":
             reply = app.call("waitForIdle", **args)
@@ -801,6 +796,12 @@ class Runner:
         self._record(0, "audioPump", {"run": True}, reply, True)
         return passed, message
 
+    def _write_settings(self, directory):
+        """Writes the scenario's `settings:` into an app's settings folder, before that app starts."""
+        if self.scenario.settings:
+            with open(os.path.join(directory, SETTINGS_FILE), "w", encoding="utf-8") as handle:
+                handle.write(settings_xml(_substitute(self.scenario.settings, self.variables)))
+
     def _reopen_check(self):
         """The saved project, opened in a fresh app, must still hold the scenario's last checks. Returns (passed, message)."""
         bundle = os.path.join(self.out_dir, self.scenario.save_project + ".agsproj")
@@ -814,7 +815,7 @@ class Runner:
         self.slowed = False  # nothing is left to set back
         try:
             message = runner_reopen.reopen_message(self.app_factory, self.app_path, bundle, expects, before, self.remembered,
-                                                   run_expect, list_ids, self._launch_arguments())
+                                                   run_expect, list_ids, self._launch_arguments(), self._write_settings)
         except (TestModeError, OSError) as error:
             message = "the saved project could not be reopened: %s" % error
         self._record(0, "reopenCheck", {"bundle": bundle, "expects": len(expects)}, {"before": before}, not message, message or None)
@@ -834,7 +835,8 @@ class Runner:
             if mark["start"] is None:
                 continue
             clip = os.path.join(self.out_dir, "%s-%s.mp4" % (self.scenario.name, mark["name"]))
-            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip, before_s=mark["before_s"])
+            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip, before_s=mark["before_s"],
+                                                       crop=mark["crop"], anchored=mark["anchored"])
             if cut:
                 mark["reply"]["clip"] = clip
             else:
@@ -889,9 +891,7 @@ class Runner:
         os.makedirs(self.out_dir, exist_ok=True)
         self.settings_dir = tempfile.mkdtemp(prefix="agentsynth-scenario-")
         self.variables["SCRATCH"] = self.settings_dir
-        if self.scenario.settings:
-            with open(os.path.join(self.settings_dir, SETTINGS_FILE), "w", encoding="utf-8") as handle:
-                handle.write(settings_xml(_substitute(self.scenario.settings, self.variables)))
+        self._write_settings(self.settings_dir)
         if self.scenario.record:
             frames_dir = os.path.join(self.settings_dir, "video-frames")
             os.makedirs(frames_dir)

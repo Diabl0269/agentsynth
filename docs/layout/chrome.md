@@ -97,7 +97,7 @@ other `DrawableButton`s in the app (the mixer's icon buttons, detach buttons) ke
 - **Ground.** Nothing at rest, `surfaceHi` at 60 percent on hover and 85 percent pressed (radius
   `pillRadius`).
 - **Body box.** The ground, a lit inline button's pill and the focus ring share one rounded box (the bounds less 1 px,
-  at `pillRadius`), and everything the button paints is clipped to it, so no chip corner, glow or pill shows outside the
+  at `pillRadius`; a captioned inline button takes a radius inside its chip's, so its chip's left corners are not cut), and everything the button paints is clipped to it, so no chip corner, glow or pill shows outside the
   ring. `ToolbarFocusRingBoxTests` holds every layout, state, theme and depth to it.
 - **Disabled.** No chip; the glyph at 40 percent.
 - **Motion.** Hover, press and lit each ease (see
@@ -115,7 +115,10 @@ The art is rebuilt from the icon library's untinted originals on every `setIcon`
 on a look-and-feel change), so a theme switch re-colours the whole bar with no accumulated tint. A button given
 its icon before it has a parent (in a constructor) first resolves the default look and feel, so it also rebuilds its
 art when it enters the hierarchy or is shown under a different look and feel (`MixerIconButton` does the same);
-hosts never need their own refresh call.
+hosts never need their own refresh call. The app re-skins its one look and feel in place, so the art also remembers
+the theme colours it was built from: a button that was out of the window during a switch (the Mixer bar before the
+Mixer first shows) finds them changed when it enters, shows or paints, and rebuilds then. Guard:
+`ToolbarButtonTest.AnInPlaceReskinTheButtonDidNotHearStillRecoloursItsGlyph`.
 `applyToolbarIcons()` runs once at the end of `initialiseCommon()`, after every theme switch via
 `changeListenerCallback`, and from `MainComponent::resized()` only when the narrow mode actually
 flips (which changes the captions):
@@ -153,7 +156,9 @@ button stops being navigable (Undo after its last step), the ring passes to the 
 neighbour rather than jumping back to the start.
 
 The focused button wears `paintFocusRing` (the solid accent ring), drawn by the toolbar in the margin
-around the button, since the buttons are siblings that paint above the strip. The region outline on the
+around the button, since the buttons are siblings that paint above the strip. A button spans the strip's full
+height, so above and below it the ring is kept inside the strip (drawn past it, its top and bottom were clipped off);
+`ToolbarKeyboardTest.TheRingShowsAllFourSidesOnEveryButton` holds every slot to all four sides. The region outline on the
 strip stays as before.
 
 **Names.** `MainComponent::applyToolbarLabels` gives every button (the canvas toolbar's too) a screen-reader title and,
@@ -182,7 +187,8 @@ inline layout (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the c
 no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's 34 px bar and its Add Track
 strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 24 px bar). The look-and-feel paints them
 with the same chip, glyph roles, hover, press and lit tweens as the top bar; a lit toggle with a caption also sits on a
-faint pill of its group colour (in the body box above). `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
+faint pill of its group colour. A captioned inline button's pill and hover ground are exactly as tall as its chip, with the
+chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box, with corners no rounder than the chip's. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
 full name) and the caption (the name, or empty when labels are off); `getPreferredWidth()` is the width the caption
 needs, and `setContentCentred(true)` (Add Track) centres chip and caption in a wider button.
 
@@ -207,7 +213,7 @@ them. With labels off the tooltip still names the button ("Add Track: ...", "Sna
 modulation curve window (`modCurveSnapMode`) and the Filter shape editor's grid row (`shapeSnapMode`). It is a
 menu button in the Sizing field's pattern: an icon-only `Inline` chip (Edit group) whose glyph is the mode
 (`Icon::SnapModeBoth`, `SnapModeTime` with vertical lines, `SnapModeLevel` with horizontal lines), the corner notch that
-marks a menu (`paintToolbarMenuNotch`, the 12 px side-menu notch shared with `ClipSizingButton`, inked from the chip's own colour pushed darker on a light chip and lighter on a dark one, no chevron), never lit. A click, a right-click, a press in the corner or a held press, or Enter while
+marks a menu (`paintToolbarMenuNotch`, the 12 px side-menu notch shared with `ClipSizingButton`, in the theme's `menuNotch` ink, set against the toolbar, no chevron), never lit. A click, a right-click, a press in the corner or a held press, or Enter while
 it has focus, opens a menu of **Time and level** (the default), **Time only** and **Level only** with the current one
 ticked. The mode (`SnapMode`, `SnapMode.h`; `snapsTime` / `snapsLevel`) sets `CurveGrid::snapX` / `snapY` for drags and
 keys: Time only leaves the level completely free, Level only the time. The Snap button stays the on/off switch (J flips
@@ -280,7 +286,7 @@ shrinking below the point where toolbar buttons could clip to zero width.
 - Voice count: right-aligned before the mute button slot. Every sound source counts (Sampler in all modes,
   Oscillator, Wavetable, Pluck, Mallet, Drum Kit, Poly MIDI), and a count holds its peak for about 200 ms
   (`synth::VoiceCountLatch`) so a note shorter than the 5 Hz poll still shows.
-- **Messages** (`showMessage`, `showStickyMessage`) replace the centre text for about 2.5 s with a cross-fade and move
+- **Messages** (`showMessage`, `showStickyMessage`) replace the centre text for about 2.5 s (the tool hint has its own duration) with a cross-fade and move
   none of the other fields. The timeline's tool hint (`Range tool (2)` when a tool is picked, switch in Settings,
   Preferences, Timeline; [edit-tools](../timeline/edit-tools.md#the-tool-selected-hint)) is one of them. The bar answers
   test-mode `getState` at id `statusBar` (`message`).
@@ -322,6 +328,7 @@ guard (`statusBarTickCount_`), and repaints only itself.
 - `formatCpu(float fraction)` — fraction is 0..1; `0.756f` becomes `"75.6%"`
 - `formatVoices(int n)` — `0` becomes `"0 voices"`, `1` becomes `"1 voice"`, `8` becomes `"8 voices"`
   The count (`AudioEngine::getDisplayVoiceCount`) sums Poly MIDI voices plus every module implementing `synth::VoiceCountSource` (Sampler Instrument mode, Pluck, Mallet), each reading a count its audio thread published per block. The Sampler, Pluck and Mallet publish notes held (a note fading out after its key came up is not counted); the Drum Kit counts a recorded hit until it ends.
+  Only voices that can be heard count (`synth::findHeardVoiceNodes`): the module needs an audio path to Audio Output, through any effects, macro ports, sends, buses and Master. A cable into a CV, Pitch, Gate or sidechain Key input, or a MIDI cable, is not an audio path. A Poly MIDI module counts when its Pitch or Gate cables lead to a module that has one. Only cables decide it: bypass, mute, solo and faders do not change the count. The walk is redone on the first poll after a graph change.
 - `formatPatch(const juce::String& s)` — empty or whitespace-only becomes `"Untitled"`
 - `formatRoundTrip(double ms, bool available)` — `(12.34, true)` becomes `"RT 12.3 ms"`;
   `(anything, false)` becomes `"RT --"`; negative input clamps to `0.0`
@@ -685,7 +692,7 @@ state).
 screen, so a key that changes it would leave no trace. Loop, Record and Metronome show "Loop on" / "Loop off" and so on,
 the word read from the button's toggle state after the click (never inverted locally), and a timeline-only key (the snap
 grid values and cycle, Select Next / Previous Track) shows "Timeline is closed". Both carry the action "Show timeline",
-which opens it. The toast sits over the canvas. With the timeline showing, no such toast appears, because the control
+which opens it. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing, no such toast appears, because the control
 already shows the state. One helper owns it, `MainComponent::toastHiddenTimeline`
 (`MainComponentHiddenTimelineToast.cpp`); `HiddenTimelineToastTests` walks every Transport and Timeline command.
 
@@ -725,7 +732,8 @@ connections panel's Add destination page (`PortTargetSearchPage`: jacks, knobs a
   the text starts with it, `1` it starts a word, `2` it sits inside a word; the worst word sets the score.
   Pickers use it to pre-highlight the best row.
 - `searchHighlightSpans` + `drawSearchHighlightedText`: every hit of every word, sorted and overlap-merged,
-  drawn bold in the accent colour with nothing behind them. Static, so Reduce Motion needs nothing. A
+  drawn bold in the accent colour with nothing behind them. A text too long for its bounds ends in an
+  ellipsis and never paints outside them. Static, so Reduce Motion needs nothing. A
   box that paints its own rows (library, pickers, action picker, mixer rows) uses the painter; one that only
   hides components (Preferences, Shortcuts) shares just the matcher.
 
@@ -745,6 +753,12 @@ A new search box must use these; do not call `containsIgnoreCase` on the query.
 occupying the right-hand 600 px of the editor
 (`modMatrix.setBounds(getWidth() - 600, 0, 600, getHeight())` in `GraphEditorCanvas.cpp`). Showing
 and hiding is a 220 ms `easeOutCubic` bounds tween on an `AnimationDriver`.
+
+A 1 px edge runs down the panel's exposed left side, drawn in `paintOverChildren` so no header or row covers it, and
+slides with the panel. Its colour is `synth::theme::panelEdgeColour` (`UI/Theme/PanelEdge.h`): `border` mixed half way
+to `textMuted`, because `border` alone is too faint against the canvas. **Every panel floating over the canvas uses it**
+(the minimap's frame too) and keeps 2:1 or more against `bg1` in every theme; `PanelEdgeContrastTests` sweeps them and
+fails when a new canvas overlay is added without joining.
 
 Its rows paint under these rules:
 

@@ -78,8 +78,11 @@ juce::Point<int> CardLayoutOnCardEditor::addedCellSize(int planSection, const ju
     if (item < 0 || planSection < 0 || planSection >= (int)body->getPlan().sections.size())
         return {};
     const auto g = card_->bodyGeometry();
-    return cardBodyCellSize(body->getPlan().items[(size_t)item].kind,
-                            body->getPlan().sections[(size_t)planSection].columns, g);
+    // A control that swaps with others (Rate in Hz or by note) takes the box of the tallest member, as its cell does.
+    const auto& plan = body->getPlan();
+    const int group = plan.items[(size_t)item].swapGroup;
+    const auto kind = group >= 0 ? plan.swapGroups[(size_t)group].cellKind : plan.items[(size_t)item].kind;
+    return cardBodyCellSize(kind, plan.sections[(size_t)planSection].columns, g);
 }
 
 // A place that overlaps nothing and keeps the 8 px gap, as a free position (from the group's content origin).
@@ -135,9 +138,8 @@ void CardLayoutOnCardEditor::fadeInControl(const juce::String& paramId, std::opt
         juce::Rectangle<int> bounds;
     };
     std::vector<Part> parts;
-    for (auto* c : {cells_[(size_t)cell].widget.getComponent(), cells_[(size_t)cell].label.getComponent()})
-        if (c != nullptr)
-            parts.push_back({c, c->getBounds()});
+    for (auto* c : cells_[(size_t)cell].parts())
+        parts.push_back({c, c->getBounds()});
     const auto axis = axisFor(cells_[(size_t)cell].rect);
     const bool reduced = prefersReducedMotion();
     // A control an undo brings back from the hide zone rises out of it: the grow also travels from the zone's centre.
@@ -165,17 +167,13 @@ void CardLayoutOnCardEditor::fadeInControl(const juce::String& paramId, std::opt
     apply(0.0f);
     addFrame_ = apply;
     const double ms = reduced ? kReducedMs : kGrowMs;
-    const auto start = juce::Time::getMillisecondCounterHiRes();
     finishAddFade_ = [this, land] {
         addFadePump_.stop();
         addFrame_ = nullptr;
         land();
     };
-    addFadePump_.run(
-        ms,
-        [apply, start, ms] {
-            apply((float)juce::jlimit(0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - start) / ms));
-        },
+    addFadePump_.runElapsed(
+        ms, [apply, ms](double elapsed) { apply((float)juce::jlimit(0.0, 1.0, elapsed / ms)); },
         [this, land] {
             land();
             finishAddFade_ = nullptr;

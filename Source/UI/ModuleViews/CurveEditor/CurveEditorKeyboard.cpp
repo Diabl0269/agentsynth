@@ -54,7 +54,9 @@ bool CurveEditorComponent::moveSelectionBy(double dx, float dy, bool bypassSnap,
         return false;
     const auto selectedBefore = selection_.selected();
     const auto positionsBefore = selectionPositions();
+    auto handlesBefore = drawnBendHandles(currentGeometry());
     const auto easeToResult = [&] {
+        glideHandlesIfTheyChange(std::move(handlesBefore));
         const auto positionsAfter = selectionPositions();
         if (easeMs <= 0.0 || positionsAfter.size() != positionsBefore.size())
             return;

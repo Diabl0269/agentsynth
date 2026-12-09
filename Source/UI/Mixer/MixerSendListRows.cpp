@@ -6,6 +6,8 @@
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
 #include "Modules/ChannelStripModule.h"
+#include "UI/Layout/PointerState.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerSections/MixerSectionViewport.h"
 #include <algorithm>
 
@@ -107,6 +109,10 @@ std::vector<MixerRowLook> MixerSendList::rowLooks() const {
     return looks;
 }
 
+juce::Rectangle<int> MixerSendList::getRemoveBoundsForTest(int rowIndex) const {
+    return getRowBounds(rowIndex).removeFromRight(mixer_columns::kToggleColumnWidth);
+}
+
 juce::Rectangle<int> MixerSendList::getRowBounds(int rowIndex) const {
     if (rowIndex < 0 || rowIndex >= (int)entries_.size())
         return {};
@@ -163,14 +169,14 @@ bool MixerSendList::nudgeLevel(int rowIndex, float deltaDb) {
 }
 
 juce::String MixerSendList::getTooltip() {
-    const auto position = getMouseXYRelative();
+    const auto position = synth::ui::pointerIn(*this);
     const int row = rowIndexAt(position);
     if (row < 0)
         return canAddSend() && position.y >= (int)entries_.size() * kRowHeight ? "Add a send to a bus" : juce::String();
     const int fromRight = getWidth() - position.x;
-    if (fromRight <= kRemoveWidth)
+    if (fromRight <= mixer_columns::kToggleColumnWidth)
         return "Remove this send";
-    if (fromRight <= kRemoveWidth + kToggleWidth)
+    if (fromRight <= mixer_columns::kToggleColumnWidth + kToggleWidth)
         return "Switch this send between pre-fader and post-fader";
     return "Send to " + entries_[(size_t)row].targetName + ": click to change the target, drag to reorder";
 }

@@ -12,6 +12,7 @@
 #include "UI/Layout/NonModalLabel.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Library/SoundBrowser/SoundDetailFields.h"
 #include "UI/Library/SoundBrowser/SoundFilterChipRow.h"
 #include "UI/Library/SoundBrowser/SoundFilterModel.h"
 #include "UI/Library/SoundBrowser/SoundFilterPanel.h"
@@ -105,6 +106,18 @@ public:
     /** Shows "Add folder..." and the folder menu, and edits the user's folders through `book`. Null shows neither. */
     void setFolderBook(synth::soundbrowser::SoundFolderBook* book);
 
+    /** Which details a sound's row, spoken text and footer list. A change cross-fades the old details into the new
+     *  (`animate` false, or the view not on screen, swaps them at once). */
+    void setDetailFields(const SoundDetailFields& fields, bool animate = true);
+    const SoundDetailFields& getDetailFields() const { return detailFields_; }
+    /** 1 at rest; less while the details cross-fade. */
+    float getDetailFadeForTest() const { return detailFade_; }
+    void completeDetailFadeForTest() { detailAnim_.completeForTest(); }
+    /** What the row at `index` shows at the view's width, and the footer's second line for it. */
+    juce::String shownDetailText(int rowIndex) const;
+    juce::String footerLineForTest(int rowIndex) const;
+    juce::String spokenRowForTest() const;
+
     /** A sound row became the selection (arrow, click). */
     std::function<void(const synth::soundbrowser::SoundEntry&)> onSoundSelected;
     /** Return or a double-click on a sound row. */
@@ -143,7 +156,7 @@ public:
      */
     synth::soundbrowser::LoopTarget loopTargetFor(const synth::soundbrowser::SoundEntry& entry) const;
     /** Test mode: `selectedName`, `selectedDetail` (the row's right-hand text) and `footerLine` (the footer's second
-     *  line) of the selected sound, empty when none is. */
+     *  line) of the selected sound, empty when none is; the sound menu's fields (docs/development/test-mode.md). */
     void addTestModeState(juce::DynamicObject& into) const override;
     float getPreviewGainDb() const { return footer_.getGainDb(); }
     /** Auto-play, Match key or the preview volume was changed by the user. */
@@ -235,6 +248,21 @@ public:
     /** Stat-checks the folders when the app comes back to the front (and when the view shows): a drive that was
      *  unplugged or plugged in rescans, nothing else does. */
     void checkFoldersOnReturn();
+
+    // ---- A sound's menu (SoundBrowserSoundActions.cpp) ----------------------------------------------------------
+    enum class SoundAction { ShowInFinder, CopyPath, ToggleFavourite, TogglePreview };
+    /** The right-click menu of a Sound row (item ids are SoundAction + 1); empty for every other row. */
+    juce::PopupMenu buildSoundMenu(int rowIndex) const;
+    /** Opens that menu at the pointer (`anchor` empty) or at `anchor`, a screen area. */
+    void showSoundMenu(int rowIndex, std::optional<juce::Rectangle<int>> anchor);
+    /** Does what a menu item does to the sound at `rowIndex`; false for any other row or a greyed item. */
+    bool applySoundAction(int rowIndex, SoundAction action);
+    /** Takes the menu instead of opening it; `pick` is its result callback (0 = dismissed). */
+    using SoundMenuHook = std::function<void(juce::PopupMenu&, std::optional<juce::Rectangle<int>> anchor,
+                                             std::function<void(int)> pick)>;
+    void setSoundMenuHookForTest(SoundMenuHook hook) { soundMenuHook_ = std::move(hook); }
+    /** Stands in for the system clipboard. */
+    void setClipboardForTest(std::function<void(const juce::String&)> clipboard) { clipboard_ = std::move(clipboard); }
 
     // Test seams: the native pieces. `picker` answers the folder chooser with a folder (or none); `reveal` stands in
     // for Finder; `foreground` for juce::Process::isForegroundProcess.
@@ -442,6 +470,13 @@ private:
     juce::String packTooltip(const Row& row) const;
     bool packButtonHit(int index, juce::Point<int> p) const;
 
+    // A sound's menu and what leaves the view (SoundBrowserSoundActions.cpp)
+    juce::PopupMenu makeSoundMenu(int rowIndex, bool previewing) const;
+    /** Shows `file` in the file manager; a test-mode run only records it. */
+    void revealFile(const juce::File& file);
+    void copyText(const juce::String& text);
+    int soundRowOfPath(const juce::String& path) const;
+
     // Folders (SoundBrowserFolders.cpp)
     void setupFolders();
     bool beginRename(int rowIndex);
@@ -459,7 +494,7 @@ private:
     /** What Match key does to the selected loop right now; empty for any other sound or with Match key off. */
     juce::String selectedMatchKeyText() const;
     /** The footer's second line for a sound: the Match key text, the key line, then where the sound lives. */
-    juce::String soundFooterLine(const synth::soundbrowser::SoundEntry& entry) const;
+    juce::String soundFooterLine(const synth::soundbrowser::SoundEntry& entry, const SoundDetailFields& fields) const;
 
     // Drag (SoundBrowserDrag.cpp)
     juce::ScaledImage makeSoundDragImage(const juce::String& name) const;
@@ -485,6 +520,10 @@ private:
     std::unique_ptr<ChevronTurn> getMoreTurn_;
     std::function<void(std::function<void(const juce::File&)>)> folderPicker_;
     std::function<void(const juce::File&)> reveal_;
+    std::function<void(const juce::String&)> clipboard_;
+    SoundMenuHook soundMenuHook_;
+    juce::String lastRevealedPath_, lastCopiedText_; // test mode only: what would have left the app
+    bool soundMenuOpen_ = false;
     std::function<bool()> foregroundCheck_;
     std::unique_ptr<juce::FileChooser> chooser_;
     NonModalLabel renameLabel_;
@@ -497,6 +536,9 @@ private:
     float dropGlow_ = 0.0f;
     synth::ui::AnimationDriver dropAnim_;
 
+    SoundDetailFields detailFields_, previousDetailFields_;
+    float detailFade_ = 1.0f;
+    synth::ui::AnimationDriver detailAnim_;
     std::unique_ptr<synth::ui::SearchPillField> search_;
     SoundFilterModel filters_;
     SoundFiltersButton filtersButton_;

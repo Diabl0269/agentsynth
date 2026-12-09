@@ -1,9 +1,11 @@
 #include "ProjectBundle.h"
 
+#include "AI/KnowledgeProjectDoc.h"
 #include "Branding.h"
 #include "MacroPortRepair.h"
 #include "Project/ModuleFileRefs.h"
 #include "Timeline/TimelineReconciler.h"
+#include "UI/Layout/LayoutUtil.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <utility>
@@ -19,13 +21,30 @@ constexpr const char* kMixerPanLawKey = "mixerPanLaw";
 constexpr const char* kMixerViewKey = "mixerView";
 constexpr const char* kTransportKey = "transport";
 constexpr const char* kViewKey = "view";
+constexpr const char* kKnowledgeKey = "knowledge";
+
+// Takes the "knowledge" key out of the project object so the patch validator never sees it (void when absent).
+juce::var detachKnowledge(juce::DynamicObject& root) {
+    const auto value = root.getProperty(kKnowledgeKey);
+    root.removeProperty(kKnowledgeKey);
+    return value;
+}
+
+// A missing or malformed value reads as the default: a note list never blocks opening a project.
+KnowledgeProjectDoc readKnowledge(const juce::var& value) {
+    KnowledgeProjectDoc doc;
+    if (!doc.fromVar(value))
+        doc = KnowledgeProjectDoc();
+    return doc;
+}
 } // namespace
 
 // Nothing may sit left of or above the canvas origin (the wall): a card there is unpainted and unclickable. A project
 // saved by an older build can hold such a card (a Poly MIDI placed a layer gap left of a card at the wall), so a load
-// slides the WHOLE patch right/down by the overshoot, keeping every card's place relative to the others. The saved view
-// is not panned with it: the slid patch shows from its left edge, the card that was past the wall included. A collapsed
-// macro's card counts; an expanded macro's stored bounds mean nothing and only move along.
+// slides the WHOLE patch right by the overshoot plus LayoutUtil::kWallCableRoom (so the furthest-left card has its
+// input cables visible, not a jack on the wall) and down by the overshoot, keeping every card's place relative to the
+// others. The saved view is not panned with it: the slid patch shows from its left edge, the card that was past the
+// wall included. A collapsed macro's card counts; an expanded macro's stored bounds mean nothing and only move along.
 juce::Point<int> ProjectBundle::moveOntoCanvas(juce::AudioProcessorGraph& graph, MacroSet& macros) {
     int minX = 0;
     int minY = 0;
@@ -40,7 +59,8 @@ juce::Point<int> ProjectBundle::moveOntoCanvas(juce::AudioProcessorGraph& graph,
             minX = std::min(minX, macro.bounds.getX());
             minY = std::min(minY, macro.bounds.getY());
         }
-    const juce::Point<int> shift(-minX, -minY);
+    // A patch already on the canvas (x >= 0) is left exactly where it was, even a card hand-dragged to the wall.
+    const juce::Point<int> shift(minX < 0 ? synth::LayoutUtil::kWallCableRoom - minX : 0, -minY);
     if (shift.isOrigin())
         return shift;
     for (auto* node : graph.getNodes()) {
@@ -67,7 +87,8 @@ juce::var ProjectBundle::buildProjectJson(const juce::File& bundleDir, juce::Aud
                                           const TimelineDoc& timeline, PatchDocument& patchDocument,
                                           const MacroSet& macros, const MidiRemoteProjectDoc& midiRemote,
                                           MixerPanLaw panLaw, const MixerViewDoc* mixerView,
-                                          const TransportDoc* transport, const ViewDoc* view) {
+                                          const TransportDoc* transport, const ViewDoc* view,
+                                          const KnowledgeProjectDoc* knowledge) {
     auto json = AIStateMapper::graphToJSON(graph);
     // Module files already inside this bundle are written bundle-relative, so the project keeps
     // working after it is moved, renamed or unzipped elsewhere; outside files stay absolute.
@@ -96,6 +117,8 @@ juce::var ProjectBundle::buildProjectJson(const juce::File& bundleDir, juce::Aud
             rootObj->setProperty(kTransportKey, transport->toVar());
         if (view != nullptr)
             rootObj->setProperty(kViewKey, view->toVar());
+        if (knowledge != nullptr)
+            rootObj->setProperty(kKnowledgeKey, knowledge->toVar());
     }
 
     return json;
@@ -104,8 +127,8 @@ juce::var ProjectBundle::buildProjectJson(const juce::File& bundleDir, juce::Aud
 ProjectLoadResult ProjectBundle::save(const juce::File& bundleDir, juce::AudioProcessorGraph& graph,
                                       const TimelineDoc& timeline, PatchDocument& patchDocument, const MacroSet& macros,
                                       const MidiRemoteProjectDoc& midiRemote, MixerPanLaw panLaw,
-                                      const MixerViewDoc* mixerView, const TransportDoc* transport,
-                                      const ViewDoc* view) {
+                                      const MixerViewDoc* mixerView, const TransportDoc* transport, const ViewDoc* view,
+                                      const KnowledgeProjectDoc* knowledge) {
     if (!bundleDir.exists() && !bundleDir.createDirectory())
         return {false, "io: could not create bundle directory \"" + bundleDir.getFullPathName() + "\"."};
 
@@ -118,7 +141,7 @@ ProjectLoadResult ProjectBundle::save(const juce::File& bundleDir, juce::AudioPr
         return {false, "io: could not create \"" + peaksDir.getFullPathName() + "\"."};
 
     auto json = buildProjectJson(bundleDir, graph, timeline, patchDocument, macros, midiRemote, panLaw, mixerView,
-                                 transport, view);
+                                 transport, view, knowledge);
     if (json.getDynamicObject() == nullptr)
         return {false, "io: graphToJSON did not produce a JSON object."};
 
@@ -160,7 +183,7 @@ ProjectLoadResult ProjectBundle::saveAutosave(const juce::File& bundleDir, juce:
                                               const MacroSet& macros, int maxBackups,
                                               const MidiRemoteProjectDoc& midiRemote, MixerPanLaw panLaw,
                                               const MixerViewDoc* mixerView, const TransportDoc* transport,
-                                              const ViewDoc* view) {
+                                              const ViewDoc* view, const KnowledgeProjectDoc* knowledge) {
     // No Audio/Peaks directory creation, and no touching project.json — an autosave is a sidecar
     // only. bundleDir itself must already exist (a project with no bundle yet has nowhere to put
     // the sidecar; MainComponent's autosave gate requires ProjectBundle::isBundle(currentBundleDir_)
@@ -169,7 +192,7 @@ ProjectLoadResult ProjectBundle::saveAutosave(const juce::File& bundleDir, juce:
         return {false, "io: \"" + bundleDir.getFullPathName() + "\" is not a bundle directory."};
 
     auto json = buildProjectJson(bundleDir, graph, timeline, patchDocument, macros, midiRemote, panLaw, mixerView,
-                                 transport, view);
+                                 transport, view, knowledge);
     if (json.getDynamicObject() == nullptr)
         return {false, "io: graphToJSON did not produce a JSON object."};
 
@@ -190,10 +213,10 @@ bool ProjectBundle::hasAutosave(const juce::File& bundleDir) {
 ProjectLoadResult ProjectBundle::loadAutosave(const juce::File& bundleDir, juce::AudioProcessorGraph& graph,
                                               TimelineDoc& timeline, PatchDocument& patchDocument, MacroSet& macros,
                                               MidiRemoteProjectDoc& midiRemote, MixerPanLaw* outPanLaw,
-                                              MixerViewDoc* outMixerView, TransportDoc* outTransport,
-                                              ViewDoc* outView) {
+                                              MixerViewDoc* outMixerView, TransportDoc* outTransport, ViewDoc* outView,
+                                              KnowledgeProjectDoc* outKnowledge) {
     return loadFromFile(bundleDir.getChildFile(kAutosaveFileName), graph, timeline, patchDocument, macros, midiRemote,
-                        outPanLaw, outMixerView, outTransport, outView);
+                        outPanLaw, outMixerView, outTransport, outView, outKnowledge);
 }
 
 void ProjectBundle::discardAutosave(const juce::File& bundleDir) {
@@ -205,16 +228,17 @@ void ProjectBundle::discardAutosave(const juce::File& bundleDir) {
 ProjectLoadResult ProjectBundle::load(const juce::File& bundleDir, juce::AudioProcessorGraph& graph,
                                       TimelineDoc& timeline, PatchDocument& patchDocument, MacroSet& macros,
                                       MidiRemoteProjectDoc& midiRemote, MixerPanLaw* outPanLaw,
-                                      MixerViewDoc* outMixerView, TransportDoc* outTransport, ViewDoc* outView) {
+                                      MixerViewDoc* outMixerView, TransportDoc* outTransport, ViewDoc* outView,
+                                      KnowledgeProjectDoc* outKnowledge) {
     return loadFromFile(bundleDir.getChildFile(kProjectFileName), graph, timeline, patchDocument, macros, midiRemote,
-                        outPanLaw, outMixerView, outTransport, outView);
+                        outPanLaw, outMixerView, outTransport, outView, outKnowledge);
 }
 
 ProjectLoadResult ProjectBundle::loadFromFile(const juce::File& projectFile, juce::AudioProcessorGraph& graph,
                                               TimelineDoc& timeline, PatchDocument& patchDocument, MacroSet& macros,
                                               MidiRemoteProjectDoc& midiRemote, MixerPanLaw* outPanLaw,
-                                              MixerViewDoc* outMixerView, TransportDoc* outTransport,
-                                              ViewDoc* outView) {
+                                              MixerViewDoc* outMixerView, TransportDoc* outTransport, ViewDoc* outView,
+                                              KnowledgeProjectDoc* outKnowledge) {
     if (!projectFile.existsAsFile())
         return {false, "io: \"" + projectFile.getFullPathName() + "\" does not exist."};
 
@@ -288,6 +312,7 @@ ProjectLoadResult ProjectBundle::loadFromFile(const juce::File& projectFile, juc
         detachedViewVar = rootObj->getProperty(kViewKey);
         rootObj->removeProperty(kViewKey);
     }
+    const juce::var detachedKnowledgeVar = detachKnowledge(*rootObj); // applied below once the rest has passed
     // From here on `json`/`rootObj` is "the patch" — timeline-, macros-, midiRemote-, mixerPanLaw-,
     // mixerView-, transport- and view-stripped.
 
@@ -391,6 +416,9 @@ ProjectLoadResult ProjectBundle::loadFromFile(const juce::File& projectFile, juc
         localView.retainOnly(alive);
         *outMixerView = std::move(localView);
     }
+
+    if (outKnowledge != nullptr)
+        *outKnowledge = readKnowledge(detachedKnowledgeVar);
 
     if (outTransport != nullptr)
         *outTransport = localTransport;

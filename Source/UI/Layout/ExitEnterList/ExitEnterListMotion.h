@@ -34,6 +34,10 @@ public:
         juce::Colour accent;      // the 1 px outline of an item that came back
         float trailingGap = 0.0f; // empty space at the end of each slot, left outside that outline
         std::vector<ExitEnterListItem> items;
+        // The list as it looks on the other side of the change (same area and scale). A row that stays but is cut off
+        // in `picture` is drawn from here, so a row pushed out of view slides out of it instead of vanishing.
+        juce::Image otherPicture;
+        std::vector<ExitEnterListRow> otherRows;
     };
 
     /** Starts the motion; false (and nothing drawn) when the plan has nothing to show. Replaces a running one.
@@ -58,6 +62,7 @@ public:
     /** The outline alpha of `key` now (0 when none). */
     float outlineAlphaFor(const juce::String& key) const;
     bool isReducedMotion() const noexcept { return reduced_; }
+    bool hasOtherPicture() const noexcept;
     juce::Component* overlayComponent() const noexcept;
 
 private:

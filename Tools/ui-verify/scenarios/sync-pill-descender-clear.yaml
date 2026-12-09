@@ -1,0 +1,115 @@
+# The Sync pill's label keeps its whole 'y' inside the pill and clear of the keyboard focus ring, lit or off, and the
+# lane Sync button in Edit Layout is the same pill, lit the same colour as the ADSR card's.
+#
+# What a user does: adds an ADSR, switches Sync on and Tabs onto it (the ring stands off the lit pill, the 'y' tail is
+# clear of it), switches it off (same ring, tail clear). Then opens the Delay card's Edit Layout and looks at its Sync
+# button at the end of the Time caption.
+# Edit Layout: the Attack lane Sync button, lit, is the same pill (check 3).
+# Proof marks: check 1, lit Sync pill with ring (adsr-sync-on-ring); check 2, off pill with ring (adsr-sync-off-ring); check 3, Edit Layout's lit Sync
+# button (adsr-edit-layout-sync-on); checks 4-6, the same lit, Tab-focused pill in Neon, Warm and Daylight.
+record: true
+save_project: sync pill descender clear
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: "adsr"}
+  - wait: {}
+  - key: {keys: down, instant: "the library list's focus ring moves to the next row"}
+  - key: {keys: down, instant: "the library list's focus ring moves to the next row"}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape, instant: "the library search closes"}
+  - expect: {id: "card:ADSR", exists: true, within_ms: 3000}
+  - drag: {from: "card:ADSR", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -200, toY: 200}
+  - wait: {settleMs: 300}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - wait: {settleMs: 300}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:ADSR > Sync", toggleState: true}
+  - key: {keys: tab, target: "card:ADSR > Sync", instant: "the focus ring moves to the next stop"}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - key: {keys: "shift+tab", instant: "the focus ring moves back onto Sync"}
+  - wait: {settleMs: 400}
+  - expect: {id: "card:ADSR > Sync", hasFocus: true}
+  - screenshot: {id: "card:ADSR > Sync", name: sync-obsidian, scale: 8}
+  - mark: {check: 1, name: adsr-sync-on-ring}
+  - key: {keys: return, instant: "the pill switches off, its ring stays"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:ADSR > Sync", toggleState: false, hasFocus: true}
+  - mark: {check: 2, name: adsr-sync-off-ring}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:ADSR > Sync", toggleState: true}
+  - key: {keys: "cmd+,", instant: "the settings window opens; not what this scenario proves"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "the settings tab switches"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme switch repaints the whole window"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the settings window closes"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - click: {id: "card:ADSR > Sync"}
+  - key: {keys: tab, target: "card:ADSR > Sync", instant: "the focus ring moves to the next stop"}
+  - key: {keys: "shift+tab", instant: "the focus ring moves back onto Sync"}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR > Sync", hasFocus: true, toggleState: true}
+  - screenshot: {id: "card:ADSR > Sync", name: sync-neon, scale: 8}
+  - mark: {check: 4, name: adsr-sync-on-ring-neon}
+  - key: {keys: "cmd+,", instant: "the settings window opens; not what this scenario proves"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "the settings tab switches"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the settings window closes"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - click: {id: "card:ADSR > Sync"}
+  - key: {keys: tab, target: "card:ADSR > Sync", instant: "the focus ring moves to the next stop"}
+  - key: {keys: "shift+tab", instant: "the focus ring moves back onto Sync"}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR > Sync", hasFocus: true, toggleState: true}
+  - screenshot: {id: "card:ADSR > Sync", name: sync-warm, scale: 8}
+  - mark: {check: 5, name: adsr-sync-on-ring-warm}
+  - key: {keys: "cmd+,", instant: "the settings window opens; not what this scenario proves"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "the settings tab switches"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window"}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window"}
+  - key: {keys: down, instant: "the gallery selection moves"}
+  - key: {keys: return, instant: "a theme switch repaints the whole window"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the settings window closes"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - click: {id: "card:ADSR > Sync"}
+  - key: {keys: tab, target: "card:ADSR > Sync", instant: "the focus ring moves to the next stop"}
+  - key: {keys: "shift+tab", instant: "the focus ring moves back onto Sync"}
+  - hover: {id: "card:ADSR", x: -40, y: 80}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR > Sync", hasFocus: true, toggleState: true}
+  - screenshot: {id: "card:ADSR > Sync", name: sync-daylight, scale: 8}
+  - mark: {check: 6, name: adsr-sync-on-ring-daylight}
+  - click: {id: "card:ADSR", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: adsr-edit-layout-sync-on}

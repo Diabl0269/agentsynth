@@ -41,6 +41,10 @@ class ShortcutManager;
 // blocks are selected and the verbs on the whole set).
 namespace synth::ui {
 
+namespace sectionstrip {
+struct DropHintShape; // SectionDropHintLook.h
+}
+
 template <typename T>
 class KeyedTween;
 struct TimelineViewState; // Source/UI/Timeline/TimelineViewState.h
@@ -214,6 +218,9 @@ public:
     // The words of the hint the drop line carries now ("Release to ..."); empty unless a drag in flight shows it.
     juce::String getDropHintTextForTest() const { return dropHintShown() ? dropHint_ : juce::String(); }
     juce::Rectangle<float> getDropHintBoundsForTest() const { return dropHintPillRect(); }
+    // Where the pill's notch points, and the x of the accent drop line.
+    juce::Point<float> getDropHintNotchTipForTest() const;
+    float getDropLineXForTest() const { return dropLineX(); }
     std::vector<juce::Rectangle<float>> getPlannedBlockRectsForTest() const { return plannedBlockRects(); }
     // What the block menu's "Place again after this" says with the current setting.
     juce::String getPlaceAgainAfterMenuTextForTest() const { return placeAgainAfterMenuText(); }
@@ -289,6 +296,9 @@ private:
     void paintBlockDrag(juce::Graphics& g) const;
     void paintDropHint(juce::Graphics& g, float lift) const;
     juce::Rectangle<float> dropHintPillRect() const;
+    float dropLineX() const;
+    bool dropHintRoomBelow() const;
+    sectionstrip::DropHintShape dropHintShape() const;
     std::vector<juce::Rectangle<float>> plannedBlockRects() const;
     bool dropHintShown() const noexcept { return blockDragging_ && !dragCancelled_ && !dragOutside_; }
     void updateDropHint();

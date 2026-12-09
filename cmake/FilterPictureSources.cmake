@@ -1,4 +1,4 @@
-# The Filter card's response picture and its two icon toggles (docs/layout/module-card-layout.md#the-filter-picture),
+# The Filter card's response picture and its two icon toggles (docs/layout/filter-picture.md),
 # appended to APPUI_SOURCES (cmake/AppUISources.cmake is at the file-size cap).
 list(APPEND APPUI_SOURCES
     Source/UI/Graph/CardWidgets/CardIconToggle.h

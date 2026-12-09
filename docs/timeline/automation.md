@@ -580,8 +580,8 @@ contrast ratio, keeping its hue. A point being dragged is accent, one the eraser
 every point has a 1 px outline in the lane background so it stays distinct where it sits on the line. Where
 points crowd (a neighbour on either side closer than two handle widths along the time axis, as in a shape stamped at a
 fine grid) their handles are not drawn, so a dense run reads as its curve; the handle under the pointer and
-the one being dragged, scrubbed or erased are always drawn, every point is still hit-tested, and zooming in
-brings the handles back (`AutomationLanes/AutomationHandleDensity.h`). Under
+the one being dragged, scrubbed or erased are always drawn, every point is still hit-tested (overlaps:
+[touched last is on top](../layout/visualizers.md#curveeditorcomponent)), and zooming in brings the handles back (`AutomationLanes/AutomationHandleDensity.h`). Under
 the Draw tool the lane shows the pen cursor ([edit-tools](edit-tools.md#tool-cursors)).
 
 X is the SAME shared `TimelineViewState` the clip lanes use, so it lines up with the playhead
@@ -726,7 +726,7 @@ wrapping after Square.
 
 **The box stamp.** With a periodic shape, a drag on a lane draws a box: its x edges are the press and the
 pointer, both snapped; its y edges are the swing (low and high value). The shape previews inside a dashed box
-with a chip such as "8 cycles · 2 bars". With snap on, one cycle is one snap step (`divisionBeats`): the grid sets
+with a chip such as "8 cycles · 2 bars" beside the pointer ([animation.md](../layout/animation.md#tooltips)). With snap on, one cycle is one snap step (`divisionBeats`): the grid sets
 the cycles. With snap off the count is yours (`AutomationLaneShapeGesture::countApplies`): a cycle is one beat until
 you change it. **Option** held during the drag freezes the box and turns up and down into the count in the same
 width (up: more, down: fewer, 12 px a cycle, `CycleCountStepper`, the same stepper as the shape windows' pen, so the
@@ -735,8 +735,11 @@ note on the lane says how many). The count never passes what fits under the lane
 (`TimelineDoc::kMaxBreakpointsPerLane`, checked with the points the box leaves), so the count asked is the count
 drawn, and the chip adds "(most that fit)" at the limit. With snap on, Option and the keys say "A grid sets the
 cycles: turn Grid Off to change the count" and change nothing. The keys are plain brackets read by the lane (not a
-rebindable action, like the shape windows'), only with Draw followed and a periodic shape, and never while a text
-field has the keyboard. The width is remembered for this lane editor's life, not saved. Esc cancels. On release every point inside the span is replaced by the generated shape in one
+rebindable action, like the shape windows'), and never while a text field has the keyboard. The lane steps them
+with Draw followed and a periodic shape; they are also claimed at the timeline panel (`handleDrawShapeKey`), so with
+Draw as the tool they are taken from every focus owner of the timeline view (a header, the transport, the track
+column): they step the lane drawing a box, else the lane or modulator band holding focus, and are consumed even when
+nothing can step (a Free pen, no lane) so macOS never plays its error beep. The width is remembered for this lane editor's life, not saved. Esc cancels. On release every point inside the span is replaced by the generated shape in one
 `editBreakpoints` call, one undo step.
 
 **Generation** is a pure function, `generateShapePoints(shape, start, end, cycleBeats, lo, hi)`
@@ -870,8 +873,8 @@ sharing means no owner instead of "the earlier track":
 
 1. A track owns what its start node (Track In / Track Audio) reaches through cables, unless another
    track reaches it too (the master bus, a shared effect: unowned).
-2. A node nothing reaches, whose owned cable neighbours all belong to one track, joins it (an
-   instrument feeding the channel, an LFO cabled into a filter's CV jack).
+2. A node nothing reaches, whose owned cable neighbours all belong to one track, joins it (an instrument feeding the
+   channel, an LFO into a filter's CV jack), never through a sink (Master, Audio Output, bus strip: `sinkNodes`).
 3. A pure modulator (modulation consumers, no cable leaving, nothing modulating it) follows what it
    modulates: one owning track, or unowned when its consumers span two. A MIDI retrigger cable into
    it does not claim it.
@@ -980,6 +983,7 @@ LFO reproducing linear, held, bent and skewed-range lanes, the 64-point budget, 
 the range as it was) and `AutomationLanesCustomLfoTests.cpp` (the menu item first, its disabled texts, the command
 against a real `MainComponent`: the new LFO's settings and wave, its row and amount lane, one undo and redo, a second
 row beside an existing LFO, the melt and the row's fade),
+`AutomationLanesAmountIntegrationTests.cpp` (`[` `]` from every focus owner, box live or not, flyout, new lane, band),
 `AutomationLanesShapeTests.cpp` (a sine box at 1/4 snap over a bar is four
 cycles in one undo step, snap off is a cycle per beat, the chip, Option-drag and `[` `]` setting the count with no
 dead step and a rebase at the cap, the count matching the shape windows' pen for the same span, the grid saying it

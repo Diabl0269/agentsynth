@@ -101,7 +101,7 @@ private:
     std::unique_ptr<juce::Component> stateProbe_; // test mode reads severity and message from it
     juce::String message_;
     Severity severity_ = Severity::info;
-    TextLinkButton action_{"Undo", juce::Justification::centred};
+    TextLinkButton action_{"Undo", juce::Justification::centred, synth::ui::TextLinkRole::Secondary};
     std::function<void()> onAction_;
     juce::Rectangle<int> area_;
     bool shown_ = false;

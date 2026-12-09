@@ -148,3 +148,36 @@ TEST(TrackOwnership, UnconnectedNodeIsUnowned) {
     const auto owners = synth::resolveTrackOwners(g, {{kTrack1, "in1"}});
     EXPECT_EQ(owners.count("loose"), 0u);
 }
+
+// Regression test for FRO2670: a Sequencer voice (no Track In) into the master moved under the one other track,
+// because that track owned the master and rule 2 let the whole voice chain join it through its cable into it.
+TEST(TrackOwnership, ASequencerVoiceIntoTheMasterStaysUnownedBesideATrackVoice) {
+    auto g = graphOf({"in1", "drumsOsc", "seq", "osc", "filter", "strip", "master", "out"}, {{"in1", "drumsOsc"},
+                                                                                             {"drumsOsc", "master"},
+                                                                                             {"seq", "osc"},
+                                                                                             {"osc", "filter"},
+                                                                                             {"filter", "strip"},
+                                                                                             {"strip", "master"},
+                                                                                             {"master", "out"}});
+    g.sinkNodes = {"master", "out"};
+    const auto owners = synth::resolveTrackOwners(g, {{kTrack1, "in1"}});
+    EXPECT_EQ(owners.at("drumsOsc"), kTrack1);
+    EXPECT_EQ(owners.at("master"), kTrack1) << "rule 1 still gives the only track that reaches it the master";
+    for (auto n : {"seq", "osc", "filter", "strip"})
+        EXPECT_EQ(owners.count(n), 0u) << n << " belongs to no track";
+}
+
+TEST(TrackOwnership, AVoiceWithoutASinkStillJoinsItsOwnedNeighbour) {
+    auto g = graphOf({"in1", "chan", "inst", "master"}, {{"in1", "chan"}, {"inst", "chan"}, {"chan", "master"}});
+    g.sinkNodes = {"master"};
+    const auto owners = synth::resolveTrackOwners(g, {{kTrack1, "in1"}});
+    EXPECT_EQ(owners.at("inst"), kTrack1)
+        << "a sink elsewhere in the graph changes nothing for a voice feeding a strip";
+}
+
+TEST(TrackOwnership, ABusStripSinkNeverConfersOwnershipOnAFeeder) {
+    auto g = graphOf({"in1", "bus", "feeder"}, {{"in1", "bus"}, {"feeder", "bus"}});
+    g.sinkNodes = {"bus"};
+    const auto owners = synth::resolveTrackOwners(g, {{kTrack1, "in1"}});
+    EXPECT_EQ(owners.count("feeder"), 0u);
+}

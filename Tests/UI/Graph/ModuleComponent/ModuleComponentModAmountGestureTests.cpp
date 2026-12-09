@@ -16,6 +16,7 @@
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -288,4 +289,37 @@ TEST_F(ModuleComponentTest, DraggingTheDotOfTheDefaultGainFaderAdjustsTheAmountN
 
     EXPECT_GT(amount->get(), amountBefore) << "dragging up on the dot raises the amount";
     EXPECT_DOUBLE_EQ(f.gainKnob->getValue(), gainBefore) << "the fader's own value never moves";
+}
+
+// Bug kind menu-press-opens-gesture: every CardKnobSlider (built-in, hosted and drum pad knobs are all this widget)
+// leaves a right press to the card's context menu, so no change gesture opens and the value stays.
+TEST(CardKnobSliderMenuPress, ARightPressOpensNoDragAndNoGesture) {
+    struct Counter : juce::Slider::Listener {
+        void sliderValueChanged(juce::Slider*) override { ++changes; }
+        void sliderDragStarted(juce::Slider*) override { ++drags; }
+        int drags = 0;
+        int changes = 0;
+    } counter;
+    synth::ui::CardKnobSlider knob;
+    knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    knob.setRange(0.0, 1.0);
+    knob.setValue(0.25, juce::dontSendNotification);
+    knob.setBounds(0, 0, 60, 60);
+    knob.addListener(&counter);
+
+    const auto at = knob.getLocalBounds().getCentre().toFloat();
+    for (const auto mods : {juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier)}) {
+        const auto event = [&](juce::Point<float> position, bool dragged) {
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), position, mods, 0.0f, 0.0f, 0.0f,
+                                    0.0f, 0.0f, &knob, &knob, juce::Time::getCurrentTime(), at,
+                                    juce::Time::getCurrentTime(), 1, dragged);
+        };
+        knob.mouseDown(event(at, false));
+        knob.mouseDrag(event(at - juce::Point<float>(0.0f, 20.0f), true));
+        knob.mouseUp(event(at - juce::Point<float>(0.0f, 20.0f), true));
+    }
+
+    EXPECT_EQ(counter.drags, 0);
+    EXPECT_EQ(counter.changes, 0);
+    EXPECT_DOUBLE_EQ(knob.getValue(), 0.25);
 }

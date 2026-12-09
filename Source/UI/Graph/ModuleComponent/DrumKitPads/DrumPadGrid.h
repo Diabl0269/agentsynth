@@ -52,6 +52,12 @@ public:
     /** The picked pad, 0-based; one of the pads within the count. It stays picked after its Shown switch goes off,
      *  so the switch can be turned back on from its controls. */
     int picked() const noexcept { return picked_; }
+    /** Where a pad tile paints its colour dot, name, kind mark and a parked cable's dot, in `tile`'s own space. The dot
+     *  stands on the tile's right edge, level with its middle; the name is trimmed to clear it. */
+    static juce::Rectangle<float> colourDotBounds(juce::Rectangle<int> tile);
+    static juce::Rectangle<int> nameBounds(juce::Rectangle<int> tile);
+    static juce::Rectangle<float> kindMarkBounds(juce::Rectangle<int> tile, bool instrument);
+    static juce::Rectangle<float> parkedDotBounds(juce::Rectangle<int> tile);
     /** H on the grid: asks the owner to flip pad `index`'s Shown switch. */
     std::function<void(int index)> onToggleShown;
     /** How many pads the grid draws (the shown ones within the count). */
@@ -75,6 +81,20 @@ public:
     std::function<void(juce::DynamicObject& into)> addAreaTestState;
     /** The pad a sound being dragged would land on now, or -1. */
     int dropTarget() const noexcept { return dropTarget_; }
+
+    /** The title of the module instrument pad `index` plays, empty when it is gone. */
+    std::function<juce::String(int index)> instrumentName;
+
+    /** The kind marks at a tile's top right: a wave for a file pad, piano keys for an instrument pad. Each has its own
+     *  opacity per pad. */
+    enum class Mark { Wave = 0, Keys = 1 };
+    static constexpr int kMarkCount = 2;
+    /** How opaque pad `index`'s `mark` is drawn now: 0 to 1, a fade follows a change of the pad's kind. */
+    float markAlpha(int index, Mark mark) const noexcept;
+    /** True while a mark is fading in or out. */
+    bool isMarkFading() const noexcept { return markFade_.isRunning(); }
+    /** Test seam: the marks' fade, to step or finish it without VBlank frames. */
+    AnimationDriver& markDriverForTest() noexcept { return markFade_; }
 
     /** Re-reads the pad count, names and kinds. */
     void refresh();
@@ -117,6 +137,7 @@ private:
     friend class Cell;
 
     void paintPad(juce::Graphics& g, int index, juce::Rectangle<int> area) const;
+    juce::String linkedModule(int index) const;
     void moveRingTo(int index, bool animate);
     void setDropTarget(int index);
     bool isSoundDragLive() const;
@@ -127,6 +148,8 @@ private:
     void stepSlide(float t);
     void finishSlide();
     bool pickKey(const juce::KeyPress& key);
+    void retargetMarks();
+    void stepMarks(float t);
 
     DrumKitModule& kit_;
     std::array<std::unique_ptr<Cell>, synth::drums::kMaxPads> cells_;
@@ -146,6 +169,10 @@ private:
     juce::VBlankAnimatorUpdater updater_{this};
     AnimationDriver ringSlide_;
     AnimationDriver flash_;
+    using MarkAlphas = std::array<std::array<float, kMarkCount>, synth::drums::kMaxPads>;
+    MarkAlphas markAlpha_{}, markFrom_{}, markTarget_{};
+    bool markReduced_ = false;
+    AnimationDriver markFade_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumPadGrid)
 };

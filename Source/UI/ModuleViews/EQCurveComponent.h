@@ -52,7 +52,8 @@ public:
     static constexpr float minDb = -30.0f;
     static constexpr float maxDb = 30.0f;
     /** A band dot's radius, in pixels: the one number its painting, hit test, readout offset and type menu share. A
-     *  selected or hovered dot grows by kDotActiveGrow. */
+     *  selected or hovered dot grows by kDotActiveGrow. Every size from here to kHitRadius is multiplied by
+     *  dotScale(). */
     static constexpr float kHandleRadius = 9.0f;
     static constexpr float kDotActiveGrow = 1.5f;
     /** The halo round a selected or hovered dot: its width beyond the ring and its alpha at full opacity. */
@@ -77,9 +78,17 @@ public:
     explicit EQCurveComponent(ParametricEQModule& eq);
     ~EQCurveComponent() override;
 
+    /** For the curve in the EQ window: its dots, hit test and text grow with it and never look smaller than the card's
+     *  (EQDotMetrics.h). The card's curve leaves this off. */
+    void setScalesWithWindow() noexcept { scalesWithWindow_ = true; }
+    /** The factor every dot, hit and text size is multiplied by now: 1 unless it scales with a window. */
+    float dotScale() const;
+
     /** Resolves the keys through `manager` (null: the shipped defaults). Must outlive this. */
     void setShortcutManager(const ShortcutManager* manager) noexcept { shortcuts_ = manager; }
     const ShortcutManager* getShortcutManager() const noexcept { return shortcuts_; }
+    /** The key that runs EQ action `actionId` now: the live binding, else with no manager the default. */
+    static juce::KeyPress bindingFor(const ShortcutManager* manager, const char* actionId);
     /** The key that runs EQ action `actionId` as it reads now ("S", "Cmd+D"); empty when unbound. */
     static juce::String keyHint(const ShortcutManager* manager, const char* actionId);
     juce::String getTooltip() override;
@@ -166,7 +175,12 @@ public:
 
     // ---------- interaction primitives (public so tests can drive them directly) ----------
 
-    /** Nearest ENABLED band whose handle is within kHitRadius of `p`, or -1. */
+    /** The band slots bottom to top, as the dots are painted: the band touched last (press, drag, key or wheel edit,
+     *  selection) is last, so on top; bands never touched keep slot order underneath. */
+    std::array<int, ParametricEQModule::kMaxBands> getStackOrder() const;
+
+    /** The ENABLED band at `p`, or -1: the topmost dot drawn over `p`, else the nearest within kHitRadius *
+     *  dotScale() (a tie goes to the one higher in the stack). */
     int hitTestBand(juce::Point<float> p) const;
 
     /** Adds a band at `p` and selects it; returns its slot, or -1 when all 24 are on. */
@@ -233,8 +247,8 @@ public:
     /** Selects band `band`, switching it on first if it is off. */
     void selectBand(int band);
 
-    /** The bands as the chips show them: the bands that are on, plus the selected band while it is off, in frequency
-     *  order (equal frequencies keep slot order). */
+    /** The bands as the chips show them: the bands that are on, plus the selected band while it is off, in
+     *  creation order (the band number, ascending). */
     std::vector<int> shownBandsInOrder() const;
 
     /** Moves the selection `delta` bands along shownBandsInOrder() (stopping at the first); the first shown band when
@@ -312,9 +326,11 @@ private:
     std::vector<int> movableSelection();
     /** Moves the selected bands to `octaves`/`db` away from their `start` places, each clamped on its own. */
     bool moveBandsFrom(const std::vector<std::pair<int, juce::Point<float>>>& start, float octaves, float db);
-    // Selection (EQCurveSelection.cpp)
+    // Stacking and selection (EQCurveSelection.cpp)
+    /** Puts `bands` on top, keeping their order among themselves, with `top` (-1 for none) above them all. */
+    void raiseBands(std::vector<int> bands, int top);
     std::vector<int> bandsByFrequency() const;
-    void selectNextAfterRemoval(float removedFreqHz);
+    void selectNextAfterRemoval(int removedBand);
     std::vector<int> bandsInBox(juce::Rectangle<float> box) const;
     void dragBoxTo(juce::Point<float> position);
     void dragSelectionTo(juce::Point<float> position);
@@ -370,6 +386,8 @@ private:
     juce::ListenerList<Listener> listeners_;
 
     const ShortcutManager* shortcuts_ = nullptr;
+    bool scalesWithWindow_ = false;
+    float polledScale_ = 1.0f; // dotScale() at the last tick: the card's zoom can change while a window is open
     bool ownsSolo_ = false;
     int ownedSoloBand_ = -1;
     int selectedBand = -1;
@@ -382,6 +400,8 @@ private:
     std::array<double, ParametricEQModule::kMaxBands> readoutHoldUntilMs_{}; // per band: show its readout until then
     std::function<double()> readoutClock_;
     void holdReadout(int band);
+    std::array<juce::uint32, ParametricEQModule::kMaxBands> raisedAt_{}; // when each band was last touched
+    juce::uint32 raiseClock_ = 0;
     int dragBand = -1;
     bool gestureActive = false;
 

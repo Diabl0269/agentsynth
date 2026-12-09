@@ -1,0 +1,23 @@
+# The Bipolar item is reached without a mouse: Tab onto the Row card's Drive knob, Shift+F10 opens its menu beside it,
+# the arrows reach Bipolar and Return flips it.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro1856 macros bipolar keyboard
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - click: {id: "card:Macros Row > M3", instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - wait: {}
+  - expect: {id: "card:Macros Row > M3", hasFocus: true, within_ms: 2000}
+  - glide: {name: shift-f10-menu, frames: 10, do: {key: {keys: shift+f10}}}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: shift-f10-menu}
+  # The keyboard opens the menu with its first item (Modulate) lit: three steps reach Bipolar.
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 3}
+  - glide: {name: keyboard-flip, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: "card:Macros Row > M3", title: "Drive, bipolar", bipolarMark: 1.0, within_ms: 3000}
+  - mark: {check: 2, name: keyboard-flip}

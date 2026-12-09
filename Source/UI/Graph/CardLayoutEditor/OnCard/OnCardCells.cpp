@@ -28,12 +28,14 @@ std::vector<int> membersAt(const CardBodyPlan& plan, const CardBodyPlan::Section
 // A cell for `members`, or nothing when no member is drawn on the card now (a view, an empty swap cell). The
 // cell is the box the card gives its kind, not just the widget in it: a position written for the cell puts that
 // box there and centres the widget in it, so a narrower widget (a fader) must not be taken for the whole box.
-// A footer, tab, lane or mode-row cell never moves and is laid out by its own row, not centred in a box: widening it
-// would push its outline off the card's edge.
+// A footer, tab or mode-row cell never moves; a lane cell moves only to another lane slot. Each is laid out by its own
+// row or lane, not centred in a box: widening it would push its outline off the card's edge.
 bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>& members,
               const cardbody::BodyGeometry& geometry, bool widen, OnCardCell& cell) {
     const auto& section = plan.sections[(size_t)sectionIndex];
-    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.lane || section.mode;
+    cell = {}; // a cell rebuilt narrower starts clean
+    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.mode;
+    cell.lane = section.lane && !cell.panelOnly;
     const CardBodyItem* shown = nullptr;
     for (int member : members) {
         const auto& item = plan.items[(size_t)member];
@@ -50,7 +52,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
         rect = rect.getUnion(shown->label->getBounds());
     const auto box = cardBodyCellSize(shown->kind, section.columns, geometry);
     const int widgetWidth = rect.getWidth();
-    if (widen && !cell.panelOnly && !shown->pill && box.x > widgetWidth)
+    if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);
     cell.key = shown->param->paramID;
     cell.caption = shown->captionText();
@@ -69,6 +71,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
         });
         if (!hosted)
             continue;
+        cell.riders.push_back({item.widget, item.widget->getBounds().translated(-rect.getX(), -rect.getY())});
         const auto ink = widgetInkRect(*item.widget).translated((float)-rect.getX(), (float)-rect.getY());
         if (!ink.isEmpty())
             cell.widgetInk = cell.widgetInk.isEmpty() ? ink : cell.widgetInk.getUnion(ink);
@@ -194,6 +197,27 @@ void placeCell(const OnCardCell& cell, juce::Point<int> topLeft) {
         cell.widget->setBounds(cell.widgetRel.translated(topLeft.x, topLeft.y));
     if (cell.label != nullptr)
         cell.label->setBounds(cell.labelRel.translated(topLeft.x, topLeft.y));
+    for (const auto& rider : cell.riders)
+        if (rider.comp != nullptr)
+            rider.comp->setBounds(rider.rel.translated(topLeft.x, topLeft.y));
+}
+
+std::vector<juce::Component*> OnCardCell::parts() const {
+    std::vector<juce::Component*> out;
+    for (auto* part : {widget.getComponent(), label.getComponent()})
+        if (part != nullptr)
+            out.push_back(part);
+    for (const auto& rider : riders)
+        if (rider.comp != nullptr)
+            out.push_back(rider.comp.getComponent());
+    return out;
+}
+
+juce::Rectangle<int> OnCardCell::drawnRect() const {
+    auto area = rect;
+    for (const auto& rider : riders)
+        area = area.getUnion(rider.rel.translated(rect.getX(), rect.getY()));
+    return area;
 }
 
 CardLayout withCellPositions(CardLayout layout, const std::vector<OnCardCell>& cells,

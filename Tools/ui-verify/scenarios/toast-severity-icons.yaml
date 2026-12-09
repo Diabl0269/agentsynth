@@ -32,7 +32,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Delay", toX: 268, toY: 56}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Delay > jack:out:Audio"}
   - expect: {id: "Error: Connect an output to an input", showing: true, within_ms: 2000}
   - wait: {}
   - expect: {id: toastState, severity: error, within_ms: 2000}

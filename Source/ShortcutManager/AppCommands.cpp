@@ -163,6 +163,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return toggleMinimap;
     if (actionId == "toggleAiPanel")
         return toggleAiPanel;
+    if (actionId == "toggleKnowledge")
+        return toggleKnowledge;
     if (actionId == "autoArrange")
         return autoArrange;
     if (actionId == "groupSelection")
@@ -288,6 +290,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return renameSelectedModule; // the second key is an alias of the one command
     if (actionId == "replaceSelectedModule")
         return replaceSelectedModule;
+    if (actionId == "cardOpenEditor")
+        return openCardEditor;
     if (actionId == "transportPlay")
         return transportPlay;
     if (actionId == "transportStop")

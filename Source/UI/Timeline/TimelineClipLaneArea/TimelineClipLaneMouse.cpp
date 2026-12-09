@@ -8,8 +8,9 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
-#include "UI/Layout/PointerState.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
 #include "Transport/TransportService.h"
@@ -34,6 +35,7 @@ using namespace detail;
 //==============================================================================
 void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
     edgeScroll_->press(e.getPosition());
+    limitHint_->press();
     if (onPressed)
         onPressed();
     grabKeyboardFocus();
@@ -199,7 +201,9 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
 }
 
 // Option flips a live drag on its own, without the pointer moving: a body drag between move and copy, an edge drag
-// between the Sizing field's mode and a one-off stretch.
+// between the Sizing field's mode and a one-off stretch. This is the fast path; the drag's own frames read the live key
+// state too (edgeScroll_->onDragFrame, set in the constructor), for when the OS sends the change elsewhere or not at
+// all.
 void TimelineClipLaneArea::modifierKeysChanged(const juce::ModifierKeys& mods) {
     if (dragMode_ == DragMode::Move) {
         setCopyDrag(mods.isAltDown());
@@ -326,15 +330,6 @@ void TimelineClipLaneArea::autoScrollTick() {
         edgeScroll_->stop();
         return;
     }
-    // JUCE delivers modifierKeysChanged only to the component under the pointer, so with the pointer parked in the edge
-    // zone (often outside the lane) Option is read from the live state here: the tick is the one clock a held drag has.
-    const bool optionDown = currentModifiers().isAltDown();
-    if (dragMode_ == DragMode::Move)
-        setCopyDrag(optionDown);
-    else if (stretchOnce_ != optionDown) {
-        stretchOnce_ = optionDown;
-        repaint();
-    }
     if (edgeScroll_->scrollView(viewState_) == 0.0)
         return; // pinned at beat 0, or easing below a pixel: nothing moved
     // The pointer hasn't moved (no MouseEvent fired this tick) — the view did, so the preview has
@@ -352,6 +347,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     if (dragMode_ == DragMode::None)
         return false;
     edgeScroll_->stop();
+    limitHint_->hide();
 
     switch (dragMode_) {
     case DragMode::Range:
@@ -390,6 +386,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     // it — stopped unconditionally rather than only from the Move/Resize branches below, since a
     // marquee/pendingEmptyClick release reaches this point too and the timer must not care which.
     edgeScroll_->stop();
+    limitHint_->hide(); // it said its piece during the drag: the release adds no toast
 
     if (dragMode_ == DragMode::Range) {
         endRangeGesture();
@@ -420,11 +417,6 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     }
 
     if (doc_ != nullptr) {
-        // The release says why an edge drag stopped, once per gesture, even when the clip was already at the cap
-        // and its length does not change (the toast follows the result, like the lane's other toasts).
-        if ((dragMode_ == DragMode::ResizeRight || dragMode_ == DragMode::ResizeLeft) && resizeHeldBySection_ &&
-            onClipCappedBySection)
-            onClipCappedBySection(kClipEdgeHeldBySectionToast);
         const bool moved = std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0;
         if (dragMode_ == DragMode::Move && moved) {
             // Destination track ids are resolved BEFORE the mutation: track ids and their order
@@ -443,10 +435,25 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                                          : synth::TrackId{});
             }
 
+            // What the drag shows is where the drop lands: a moved clip where it is drawn now, a copy on its ghost.
+            // The commit's refresh glides from there (glideChangedClips), so a drop that also stamps the section's
+            // other repeat does not replay the move from where the clips were before the drag.
+            // A copy is keyed by where its ghost is (negative keys never name a clip): the drop's own stamp can give
+            // the landed copy a new id, or make it in place of a duplicate that never happens.
+            const auto layout = getRowLayout();
+            dropShown_.clear();
+            for (const auto& [id, rest] : dragRestRects())
+                if (!copying)
+                    dropShown_[id] = clipGlide_->drawnAt(id, rest);
+            for (std::size_t i = 0; copying && i < clips.size(); ++i)
+                dropShown_[-(std::int64_t)i - 1] = dragGhostRectFor(layout, clips[i]).toFloat();
+
             std::vector<synth::ClipId> newIds;
-            bool trimmed = false;
             std::vector<synth::SectionGrowth> grown;
-            auto mutate = [this, clips, destTracks, delta, copying, &newIds, &trimmed, &grown] {
+            auto mutate = [this, clips, destTracks, delta, copying, &newIds, &grown] {
+                // One refresh for the whole drop: the lane compares the clips before the drag with where they all
+                // landed, instead of seeing each step (a copy dropped after its source, then moved and restamped).
+                const synth::TimelineDoc::NotificationBatch oneRefresh(*doc_);
                 if (copying) {
                     // Option makes the section longer so every copy fits whole; the drop opens the time first and
                     // the copies land at their starts shifted by what grew before them.
@@ -466,7 +473,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                         // moveClipToTrack onto the clip's OWN track is documented to behave
                         // exactly like moveClip, so the same-lane drag is unchanged by this path.
                         doc_->moveClipToTrack(origin.id, destTracks[i], newStart);
-                        trimmed = doc_->capClipToPlacement(origin.id) || trimmed;
+                        doc_->capClipToPlacement(origin.id);
                         continue;
                     }
                     // duplicateClip drops the copy immediately after its source; the move is what
@@ -482,10 +489,9 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                 undoManager_->recordTimelineChange(*doc_, mutate);
             else
                 mutate();
+            dropShown_.clear();
             if (!grown.empty() && onClipCappedBySection)
                 onClipCappedBySection(kSectionGrownForClipToast);
-            else if (trimmed && onClipCappedBySection)
-                onClipCappedBySection(kClipEndTrimmedBySectionToast);
 
             // A copy-drag ends with the COPIES selected — the user's attention is on what they
             // just made, and the next drag should move it rather than the original.

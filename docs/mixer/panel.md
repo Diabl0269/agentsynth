@@ -15,7 +15,7 @@ names a badge and a header badge, not a fourth column widget.
 
 `MixerPanelComponent` renders one `MixerColumnComponent` per strip in track order, then strips with no
 track by node id, then Direct, then Master. Each column holds a `MixerFader`
-([`docs/mixer/fader.md`](fader.md)), a pan control, M and S buttons, a peak meter
+([`docs/mixer/fader.md`](fader.md)), a pan control (the knob and its own value field as one centred group: "L 100", "C", "R 100", `MixerPanValueText`; [value fields](#value-fields)), M and S buttons, a peak meter
 ([`docs/mixer/meters.md`](meters.md)), an insert list
 ([`docs/mixer/mixer.md`](mixer.md#inserts-in-a-free-form-graph)) and, on a source column, a compact
 send list. **Master's column has the fader, mute button, meter and an insert list, and no pan, solo or
@@ -27,8 +27,8 @@ kinds and queries — is headless, in `Source/Mixer/MixerModel/`.
 ### The sources badge
 
 What plays into a channel is a small **sources badge** in the column header (`MixerIconButton` with
-`Icon::MixerSources`, an arrow running into a bracket), at the right of the name next to the link glyph, BUS tag
-and receives badge. It shows only on a channel with sources (a feeding track's name, or a bus's feeding strips) that
+`Icon::MixerSources`, an arrow running into a bracket), at the right of the name next to the
+receives badge, left of Edit on canvas ([icon columns](edit-on-canvas.md#icon-columns)). It shows only on a channel with sources (a feeding track's name, or a bus's feeding strips) that
 are not just the channel's own name -- a linked channel named after its one track already says so with the link
 glyph. Hovering it shows the full list, "Plays into this channel: Osc 6, Track 2"; the same words are its
 screen-reader title and description, and the header's own description lists them too. **There is no row under the
@@ -763,39 +763,8 @@ row and fader still line up; Direct has none of the rows and stays as it was. A 
 
 ## The EQ curve thumbnail
 
-When a strip's insert chain contains a Parametric EQ, its column shows a small frequency-response
-curve (Cubase's top-mixer-row idiom) — **computed from the EQ's own parameters, never audio**, and
-cached so a busy graph never pays for an unconditional per-tick repaint (`Source/UI/CLAUDE.md`). A bypassed
-EQ draws dimmed; the curve sums every enabled band of the 24 and a rounded badge at its top right counts them (none for 0; tooltip "EQ: N bands. Click to open.", "EQ: 1 band." when singular); a strip with no EQ insert shows no thumbnail; **a strip with two shows the thumbnail
-for only the first one in signal order**, Cubase's own single-slot idiom and a deliberate trim.
-
-- **Curve maths** — `synth::ui::EqResponseCurve::compute` (`Source/UI/Mixer/EqResponseCurve.h`), 48
-  log-spaced points over plus and minus 18 dB, built the way `EQCurveComponent::recomputeMagnitudes()`
-  does: snapshot the bands and output gain once, then sample `ParametricEQModule::responseDb`. **No
-  second approximation of the DSP** — that header's own comment forbids one.
-- **Threading** — `synth::ui::MixerEqThumbnail` registers as a
-  `juce::AudioProcessorParameter::Listener` on every one of the bound EQ's parameters.
-  `parameterValueChanged` can arrive on **any** thread (a CV-modulated bell writes its resolved value
-  from the audio thread), so it only calls the allocation-free, coalescing `juce::AsyncUpdater`; the
-  recompute and repaint happen once, on the message thread, in `handleAsyncUpdate()` — the same
-  thread-hop `HostedPluginModule::InstanceListener` uses for `audioProcessorChanged`. `paint()` reads
-  only the cached magnitudes and bypass flag, never the module, so "no unconditional per-tick repaint"
-  holds by construction: there is no `Timer`.
-- **Undo and redo** glide the curve to the restored bands like the EQ's own curve (`EqBandGlide`,
-  [undo-glide.md](../layout/undo-glide.md#points-dots-and-clips)), re-summing the cached magnitudes on each glide frame.
-- **Destruction and every rebind cancel the pending update and detach every listener** before the
-  module pointer can go stale, the same ordering `MixerFader::unbind()` uses.
-- **Finding the EQ** — `MixerColumnComponent::setColumn()` walks `column.inserts` (already signal
-  ordered) and binds the first `ParametricEQModule` it finds.
-- **Show/hide (FRO352)** — the EQ row is one of the [shared sections](#shared-sections), so its
-  toolbar toggle hides the curve in every column at once and the choice persists app-wide
-  (`mixerSectionEqHidden`). A hidden EQ row leaves a 14 px strip reading "EQ" (or "no EQ") that
-  shows it again on click, and the fader gets the 14 px difference. The thumbnail's bounds go empty
-  while hidden; its `isVisible()` keeps meaning "this column has an EQ".
-- **Click** — forwarded through the column's existing `onEditOnCanvas` seam with the EQ node's own
-  uuid, so `MixerPanelComponent::selectOnCanvas` resolves it exactly like a column header click or the
-  header's "Edit on canvas" button: macro id, then `findByMember`, else the bare node. No new
-  canvas plumbing.
+A strip with a Parametric EQ shows a small response curve of it, with a bypass button beside it:
+[the EQ curve thumbnail](eq-thumbnail.md), including [bypassing the EQ from the strip](eq-thumbnail.md#bypassing-the-eq-from-the-strip).
 
 ## Keyboard navigation and accessibility
 
@@ -805,14 +774,14 @@ the bottom dock with `"timeline"`. `MixerPanelComponent` is the region's focusab
 pan, M and S) — the same focus-trap avoidance `TimelineTrackHeaderComponent` uses, one level higher, since a column hosts
 several controls. The deliberate exceptions are small icon buttons that take no key beyond Return and Space, so every
 other key still bubbles to the panel: the toolbar's buttons, the header's colour dot (Return only: Space still plays) and sources badge, and the
-bypass button on every insert and send row (each a Tab stop with a name, a tooltip and the accent focus ring). The one other focusable element is the side pane's channel list, which has keys of its own ([side pane](#side-pane-zones-and-visibility)) and passes every other key up to the panel.
+bypass button on every insert and send row and beside the EQ curve (each a Tab stop with a name, a tooltip and the accent focus ring). The one other focusable element is the side pane's channel list, which has keys of its own ([side pane](#side-pane-zones-and-visibility)) and passes every other key up to the panel.
 
 `MixerPanelKeyboard.cpp` (`Source/UI/Mixer/MixerPanelComponent/`) owns `keyPressed()`:
 
 - **Left and Right** walk `focusedColumnIndex_` across the columns in the order they are laid out (left
   zone, scrolling, right zone), clamped, never wrapping; a hidden channel has no column, so it is skipped.
 - **Shift+Up and Shift+Down** (`mixerNudgeFaderUp` / `mixerNudgeFaderDown`, rebindable; Alt added: 0.1 dB) nudge the focused fader 1.0 dB as one undo step via
-  `MixerFader::nudge()` (a change gesture around one `setValueNotifyingHost`, like a drag); the fader's tooltip names the keys. Plain Up on a column does nothing.
+  `MixerFader::nudge()` (a change gesture around one `setValueNotifyingHost`, like a drag); the fader's tooltip names the keys. Plain Up on a column goes to the [top bar](top-bar-keys.md).
 - **Enter** selects the focused column's macro or node on canvas.
 - **A click in a column** focuses it, and **Cmd+D** copies the focused strip's track: [strip focus](strip-focus.md).
 - **M, S and R** resolve the SAME rebindable `timelineMuteFocusedTrack`,
@@ -821,6 +790,7 @@ bypass button on every insert and send row (each a Tab stop with a name, a toolt
   `MixerColumnComponent::toggleMuted()`/`toggleSoloed()`/`MixerMasterColumn::toggleMuted()`,
   extracted from the M and S buttons' own `onClick` so a keypress and a real click can never diverge,
   plus an `onArmTrack` callback routed through `MainComponent::performTrackEdit`.
+- **Shift+B** (`mixerToggleEqBypass`, rebindable) [bypasses the focused strip's EQ](eq-thumbnail.md#bypassing-the-eq-from-the-strip).
 - **C**, **Option+Shift+Left/Right** and **H** (rebindable) open the colour picker, pan and hide: [strip focus](strip-focus.md#colour).
 - **Down** (`mixerEnterRows`, rebindable, Mixer category) moves into the focused column's rows --
   [below](#keyboard-walk-through-the-send-and-insert-rows). With no column focused, or no rows to
@@ -835,7 +805,7 @@ bypass button on every insert and send row (each a Tab stop with a name, a toolt
 
 Row focus is panel state (`MixerPanelComponent::rowFocus_`, a `MixerRowRef` of kind and index, in
 `MixerRowFocus.h`), not real focus on a child, so the panel stays the single focusable leaf.
-`MixerPanelRowKeyboard.cpp` owns it. Rows walk in layout order -- inserts, sends, then the EQ curve (one `MixerRowKind::Eq` row while the strip has an EQ: its ring is the curve, its text the curve's title, Return selects the EQ on the canvas as a click does, and B, Delete and Alt+arrows do nothing there) -- and only for sections that are shown: hiding
+`MixerPanelRowKeyboard.cpp` owns it. Rows walk in layout order -- inserts, sends, then the EQ curve (one `MixerRowKind::Eq` row while the strip has an EQ: its ring is the curve, its text the curve's title, Return selects the EQ on the canvas as a click does, B bypasses the EQ, and Delete and Alt+arrows do nothing there) -- and only for sections that are shown: hiding
 a section moves the focus to a row of another, or back to column mode when none is left. Master has insert rows only; Direct has none. A user's pick of an insert or a send puts the row focus on the row just made (the lists report it through `onModuleAdded`/`onSendAdded` while the edit applies, since the edit's own graph change can free the list; the panel applies it after the rebuild, `pendingAddedRow_`), so Alt+Up and Delete act on it at once.
 
 
@@ -883,7 +853,7 @@ the state in words ("Compressor bypass, on", "Bypass send to Reverb Bus, off"), 
 gains ", bypassed" (and is announced when B changes it), and the tooltip names the key through
 `MixerIconButton::tooltipProvider` ("Bypass Compressor  (B)", "Turn Compressor back on  (B)"), computed each time it
 is shown so a rebind needs no rebuild. The key is read only while a row has the panel's row focus; in column mode B
-is not claimed. These per-row buttons act on the focused row, so, like the timeline's M, S and R buttons, they are not
+is not claimed (the strip's EQ has its own key, [Shift+B](eq-thumbnail.md#bypassing-the-eq-from-the-strip)). These per-row buttons act on the focused row, so, like the timeline's M, S and R buttons, they are not
 labelled by the Cmd-hold [shortcut hints](../control/shortcuts.md#shortcut-hints).
 
 ### Header controls and names

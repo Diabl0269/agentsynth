@@ -276,6 +276,8 @@ bool MeterColourStopsEditor::keyPressed(const juce::KeyPress& key) {
     // Compare the KEY CODE alone, not the whole KeyPress (which also matches modifiers) -- Up/
     // Down must be recognised whether or not Shift is held; the modifier is read separately below
     // to pick the nudge size, not to gate which branch runs.
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const int keyCode = key.getKeyCode();
     const int count = (int)stops_.getStops().size();
 

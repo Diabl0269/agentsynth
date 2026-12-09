@@ -1,8 +1,11 @@
 #pragma once
 
+#include "GlyphTextButton.h"
 #include "SongCardBase.h"
+#include "SongSectionStrip.h"
 #include "SongSession.h"
 #include "SoundPacks/SoundPackInstaller.h"
+#include "SpinnerDot.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FoldSectionHeader.h"
 #include "UI/Layout/ProgressStrip.h"
@@ -37,6 +40,10 @@ public:
 
     // Test hooks.
     juce::String buildButtonText() const;
+    juce::Button& buildButtonForTesting() { return buildButton; }
+    juce::String signInCostForTesting() const { return costLabel.isVisible() ? costLabel.getText() : juce::String(); }
+    juce::String noticeTextForTesting() const { return noticeLabel.getText(); }
+    juce::String buildTooltipForTesting() { return buildButton.getTooltip(); }
     juce::Component* sectionSegment(int index) const;
     int sectionSegmentCount() const;
     juce::String sectionSegmentLabelForTesting(int index) const;
@@ -60,10 +67,11 @@ public:
     juce::Button& cancelLinkForTesting() { return cancelLink; }
     juce::Button& continueWithSynthsForTesting() { return continueLink; }
     juce::Component& soundsProgressForTesting() { return soundsProgress; }
+    /** The busy dots beside the status line (the plan is updating) and the sounds line (checking or installing). */
+    SpinnerDot& noticeDotForTesting() { return noticeDot; }
+    SpinnerDot& soundsDotForTesting() { return soundsDot; }
 
 private:
-    class Strip;
-    class Segment;
     class Chips;
     class Choice;
 
@@ -81,6 +89,9 @@ private:
     juce::String packsPhrase(const std::vector<juce::String>& packs) const;
     void installAll(const std::vector<juce::String>& packs);
     bool downloadBusy() const;
+    // Shows or hides one busy dot with its fade; the dot pulses from the first frame of the fade-in to the end of the
+    // fade-out.
+    void setBusyDot(SpinnerDot& dot, synth::ui::FadeVisibility& fade, bool busy);
     void startDownload();
     void refreshOffer();
     void continueWithSynths();
@@ -106,11 +117,11 @@ private:
     SongSession& session;
     Actions actions;
 
-    juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, specialLabel, noticeLabel, usesLabel;
-    std::unique_ptr<Strip> strip;
+    juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, specialLabel, noticeLabel, costLabel;
+    std::unique_ptr<SongSectionStrip> strip;
     std::unique_ptr<Chips> chips;
     std::unique_ptr<Choice> lengthChoice, detailChoice;
-    juce::TextButton buildButton;
+    GlyphTextButton buildButton;
     synth::ui::StopButton cancelLink{"Cancel"};
     synth::ui::FoldSectionHeader detailsLink{"Details"};
     juce::Label detailsLabel;
@@ -121,7 +132,8 @@ private:
     mutable std::optional<std::vector<Installer::Row>> snapshot_;
     juce::Label soundsLabel;
     synth::ui::ProgressStrip soundsProgress;
-    synth::ui::TextLinkButton continueLink{"Continue with synths"};
+    synth::ui::TextLinkButton continueLink{"Continue with synths", juce::Justification::centredLeft,
+                                           synth::ui::TextLinkRole::Primary};
     synth::ui::FadeVisibility soundsFade_{&soundsLabel, &continueLink};
     synth::ui::FadeVisibility soundsBarFade_{&soundsProgress};
     bool awaitingIndex_ = false; // Download first was pressed before the pack list arrived
@@ -130,6 +142,8 @@ private:
     std::unique_ptr<synth::ui::FadeVisibility> controlsFade_;
     synth::ui::FadeVisibility detailsFade_{&detailsLabel};
     synth::ui::FadeVisibility noticeFade_{&noticeLabel};
+    SpinnerDot noticeDot, soundsDot;
+    synth::ui::FadeVisibility noticeDotFade_{&noticeDot}, soundsDotFade_{&soundsDot};
     SongSession::Phase shownPhase;
 };
 

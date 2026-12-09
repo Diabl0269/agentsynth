@@ -3,6 +3,7 @@
 // (dirty tracking, guardUnsavedChanges, autosave scheduling). MainComponent is declared in
 // MainComponent.h; the rest of its implementation lives in the sibling MainComponent*.cpp units
 // next to this one.
+#include "AI/KnowledgeStore.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
@@ -59,10 +60,11 @@ bool MainComponent::saveToFile(const juce::File& file) {
         // The bundle carries the graph, timeline AND macros; PatchDocument comes from the graph
         // editor so the unknown-top-level-key stash a plain preset load filled is re-merged here too.
         const synth::ViewDoc canvasView = graphEditor.getViewDoc();
+        const synth::KnowledgeProjectDoc knowledgeDoc = aiChatComponent.getKnowledgeStore().projectDoc();
         const auto result = synth::ProjectBundle::save(
             file, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
             midiRemoteDoc, audioEngine.getMixerPanLaw(), &bottomDock.getMixerPanel().getViewDoc(),
-            &audioEngine.getTransport().getDocumentState(), &canvasView);
+            &audioEngine.getTransport().getDocumentState(), &canvasView, &knowledgeDoc);
         if (!result.ok) {
             statusBar.showMessage("Save failed: " + result.message);
             return false;
@@ -175,13 +177,14 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     synth::MixerPanLaw loadedPanLaw = synth::MixerPanLaw::Balance;
     synth::MixerViewDoc loadedMixerView;
     synth::TransportDoc loadedTransport;
+    synth::KnowledgeProjectDoc loadedKnowledge;
     // Seeded with the current view: a project that never saved one leaves it where it is.
     synth::ViewDoc loadedView = graphEditor.getViewDoc();
     const auto result = [&] {
         const synth::DeferredAssetLoads::Scope deferDecodes(deferredAssets);
-        return synth::ProjectBundle::load(bundleDir, audioEngine.getGraph(), timelineDoc,
-                                          graphEditor.getPatchDocument(), graphEditor.getMacros(), midiRemoteDoc,
-                                          &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView);
+        return synth::ProjectBundle::load(
+            bundleDir, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
+            midiRemoteDoc, &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView, &loadedKnowledge);
     }();
     // Reconcile the view whatever happened: on failure the load left the graph exactly as it
     // was, and the components still have to come back after the detach above.
@@ -207,6 +210,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     bottomDock.getMixerPanel().getViewDoc() = std::move(loadedMixerView);
     applyLoadedTransport(loadedTransport);
     applyLoadedCanvasView(loadedView); // a view change only: no undo step, never marks the document unsaved
+    aiChatComponent.getKnowledgeStore().loadProjectDoc(loadedKnowledge);
 
     // A freshly loaded project starts every profile on page 1 -- this is a NEW project's
     // assignments, not the ordinary edits publishAssignments() below also handles, which must
@@ -259,12 +263,13 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     synth::MixerPanLaw loadedPanLaw = synth::MixerPanLaw::Balance;
     synth::MixerViewDoc loadedMixerView;
     synth::TransportDoc loadedTransport;
+    synth::KnowledgeProjectDoc loadedKnowledge;
     synth::ViewDoc loadedView = graphEditor.getViewDoc(); // seeded: see loadBundleFromFile
     const auto result = [&] {
         const synth::DeferredAssetLoads::Scope deferDecodes(deferredAssets);
         return synth::ProjectBundle::loadAutosave(
             bundleDir, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
-            midiRemoteDoc, &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView);
+            midiRemoteDoc, &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView, &loadedKnowledge);
     }();
     if (result.ok)
         audioEngine.updateModuleNames(); // a loaded second Diva reads "Diva 2" right away, not on the next edit
@@ -281,6 +286,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     bottomDock.getMixerPanel().getViewDoc() = std::move(loadedMixerView);
     applyLoadedTransport(loadedTransport);
     applyLoadedCanvasView(loadedView); // a view change only: no undo step, never marks the document unsaved
+    aiChatComponent.getKnowledgeStore().loadProjectDoc(loadedKnowledge);
 
     // Same "new project's assignments, reset to page 1" rule as loadBundleFromFile above.
     remoteEngine.resetActivePages();
@@ -500,10 +506,11 @@ void MainComponent::performAutosave() {
             ? kDefaultAutosaveBackupCount
             : juce::jlimit(0, 50, settings->getIntValue(kAutosaveBackupCountKey, kDefaultAutosaveBackupCount));
     const synth::ViewDoc canvasView = graphEditor.getViewDoc();
+    const synth::KnowledgeProjectDoc knowledgeDoc = aiChatComponent.getKnowledgeStore().projectDoc();
     const auto result = synth::ProjectBundle::saveAutosave(
         currentBundleDir_, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
         backupCount, midiRemoteDoc, audioEngine.getMixerPanLaw(), &bottomDock.getMixerPanel().getViewDoc(),
-        &audioEngine.getTransport().getDocumentState(), &canvasView);
+        &audioEngine.getTransport().getDocumentState(), &canvasView, &knowledgeDoc);
     if (result.ok)
         lastAutosavedEditSerial_ = undoManager.getEditSerial();
     else

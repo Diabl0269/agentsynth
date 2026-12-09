@@ -69,6 +69,10 @@ public:
     /** True when the last request built left a track out of the patch it sent; a replace is then applied as a merge. */
     bool lastContextWasCollapsed() const { return lastContextCollapsed_; }
 
+    /** True when the last request went to a local (non-hosted) model about a patch that had modules; its plan or patch
+     *  then always runs as a merge, because a small model's "replace" would wipe the user's sound. */
+    bool lastRequestWasMergeOnly() const { return lastRequestMergeOnly_; }
+
     /** Sets (or clears) the bearer token forwarded to the active provider. Safe to call before a
      *  provider is installed — the value is re-pushed once one is (see setProvider()). */
     void setAuthToken(const juce::String& token);
@@ -96,6 +100,9 @@ public:
         transportService = transport;
         refreshSystemPrompt(); // the timeline tool section is gated on context being present
     }
+
+    /** The timeline installed by setTimelineContext(), or null. */
+    const TimelineDoc* getTimelineDoc() const { return timelineDoc; }
 
     /** Switches the LOCAL model's timeline/automation authoring on or off. `MainComponent` sets
      *  this unconditionally on at startup now that the timeline is GA (there is no more
@@ -226,6 +233,10 @@ public:
      * stream; the server gives the uses back. */
     AIProvider::RequestId buildSong(const juce::String& requestText, const songsteps::PlanReply& reply,
                                     SongBuildCallbacks callbacks);
+
+    /** Where the Knowledge lines of a request come from (the store's `linesToSend`); empty source = none. Read at each
+     *  hosted `patch.generate` and `project.generate` request, never cached. */
+    void setKnowledgeSource(std::function<juce::StringArray()> source) { knowledgeSource = std::move(source); }
 
     /** The `project.generate` request body for `text`; public so tests reproduce the real request. */
     juce::var buildProjectRequestBody(const juce::String& text) const;
@@ -391,6 +402,7 @@ private:
     const MacroSet* scopeMacros_ = nullptr;
     std::function<std::vector<juce::AudioProcessorGraph::NodeID>()> scopeSelection_;
     mutable bool lastContextCollapsed_ = false;
+    mutable bool lastRequestMergeOnly_ = false;
     juce::String currentAuthToken;
     AIProvider::AuthRefresher currentAuthRefresher;
     juce::String currentConversationId;
@@ -418,6 +430,8 @@ private:
     // section, schema extension and targets context only exist once the app explicitly opts in.
     bool timelineToolsEnabled = false;
     int projectPromptVersionOverride = 0;
+    std::function<juce::StringArray()> knowledgeSource;
+    juce::StringArray knowledgeLines() const { return knowledgeSource ? knowledgeSource() : juce::StringArray(); }
     LocalPromptStyle localPromptStyle = LocalPromptStyle::minimal;
     bool localSongRequest = false;
 

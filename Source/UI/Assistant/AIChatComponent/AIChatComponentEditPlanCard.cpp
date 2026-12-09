@@ -87,7 +87,7 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     if (planOk && onApply) {
         applyButton = std::make_unique<juce::TextButton>("Apply");
         applyButton->setTitle("Apply edit plan");
-        applyButton->setTooltip("Apply this answer to the project (one undo step)");
+        applyButton->setTooltip("Apply this answer to your project. One Undo takes it back.");
         // onClick can be invoked on a disabled button (a test, a script), so the guard is here.
         applyButton->onClick = [this, apply = std::move(onApply)] {
             if (!applied && apply())

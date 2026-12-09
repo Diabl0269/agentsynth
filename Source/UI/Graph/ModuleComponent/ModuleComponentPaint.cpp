@@ -14,15 +14,20 @@
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "MorphShapesCard/MorphShapesCard.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "PolarityJackMark.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
+#include "UI/Graph/CardBody/PolarityMarks.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -62,6 +67,11 @@ int outputGhostJacks(const synth::ui::HostedOutputsStrip* strip, const synth::Ma
 }
 float outputJackAlpha(const synth::ui::HostedOutputsStrip* strip, const synth::MacroJackFade* fade, int jack) {
     return strip != nullptr ? strip->jackAlpha(jack) : (fade != nullptr ? fade->jackAlpha(jack) : 1.0f);
+}
+// How far output `channel`'s bipolar sign shows (PolarityMarks; 0 on a card without a switchable output).
+float polarityMarkOf(const synth::CardBody* body, int channel) {
+    const auto* marks = body != nullptr ? body->polarityMarks() : nullptr;
+    return marks != nullptr ? marks->mark(channel) : 0.0f;
 }
 } // namespace
 
@@ -247,8 +257,8 @@ void ModuleComponent::paint(juce::Graphics& g) {
         else if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(module))
             label = (i == 0) ? "Left" : (i == 1) ? "Right" : "Out " + juce::String(i);
         jackAlpha *= dg != nullptr ? dg->labelAlpha(i, false) : 1.0f;
-        g.setColour(labelColour.withMultipliedAlpha(jackAlpha));
-        g.drawText(label, synth::ui::jackLabelBounds(p, false), juce::Justification::right, false);
+        synth::ui::paintOutputJackLabel(g, synth::theme::themeOf(*this), label, p, labelColour, jackAlpha,
+                                        polarityMarkOf(cardBody_.get(), i));
         drawnJacks.push_back({i, p.toFloat(), label});
     }
     if (dg != nullptr)
@@ -478,11 +488,6 @@ std::optional<ModuleComponent::Port> ModuleComponent::getModTargetPortForPoint(j
         }
     }
 
-    // The Filter's morph map shows its Morph X / Y sliders in place of those knobs: a drop on one lands on it.
-    if (morphCard_ != nullptr)
-        if (const auto channel = morphCard_->channelAt(localPoint))
-            return Port{morphCard_->stripBoundsFor(*channel), *channel, /*isInput*/ true, /*isMidi*/ false};
-
     if (thresholdControl != nullptr && thresholdControl->getSlider() != nullptr &&
         thresholdControl->getBounds().contains(localPoint)) {
         for (const auto& t : targets) {
@@ -547,9 +552,6 @@ float ModuleComponent::knobLandingRadiusOffset() const {
 }
 
 std::optional<juce::Point<float>> ModuleComponent::getModTargetKnobAnchor(int destChannel) const {
-    if (morphCard_ != nullptr)
-        if (const auto anchor = morphCard_->anchorFor(destChannel))
-            return anchor;
     if (dynamic_cast<ModuleBase*>(module) == nullptr)
         return std::nullopt;
     std::vector<ModulationTarget> fresh;
@@ -589,8 +591,6 @@ bool ModuleComponent::setModDropTargetChannel(int channelIndex) {
     if (modDropTargetChannel == channelIndex)
         return false;
     modDropTargetChannel = channelIndex;
-    if (morphCard_ != nullptr)
-        morphCard_->setDropChannel(channelIndex);
     repaint();
     return true;
 }
@@ -799,20 +799,20 @@ juce::String ModuleComponent::getTooltip() {
         return hint.isEmpty() ? ownership.port->name : ownership.port->name + " - " + hint;
     }
     if (module != nullptr && dynamic_cast<OscillatorModule*>(module) != nullptr) {
-        const auto port = getPortForPoint(getMouseXYRelative());
+        const auto port = getPortForPoint(synth::ui::pointerIn(*this));
         if (port.has_value() && port->isInput && !port->isMidi && port->index == OscillatorModule::kJackGate)
             return OscillatorModule::restartJackTooltip();
         return {};
     }
     if (module != nullptr && dynamic_cast<WavetableOscillatorModule*>(module) != nullptr) {
-        const auto port = getPortForPoint(getMouseXYRelative());
+        const auto port = getPortForPoint(synth::ui::pointerIn(*this));
         if (port.has_value() && port->isInput && !port->isMidi && port->index == WavetableOscillatorModule::kJackGate)
             return OscillatorModule::restartJackTooltip();
         return {};
     }
     if (module == nullptr || !isAudioOutputIONode(module))
         return {};
-    const auto port = getPortForPoint(getMouseXYRelative());
+    const auto port = getPortForPoint(synth::ui::pointerIn(*this));
     if (!port.has_value() || !port->isInput || port->isMidi)
         return {};
     if (port->index == 0)
@@ -820,6 +820,30 @@ juce::String ModuleComponent::getTooltip() {
     if (port->index == 1)
         return "Right - plays what Left plays until a cable lands here";
     return {};
+}
+
+// The header's icon buttons, packed from the right edge with no gaps: delete, bypass, mute (when the module has one),
+// Show Scope (when the card has a scope), Dual I/O (when present). A button the card lacks takes no slot; a hidden Dual
+// I/O keeps its slot. Attenuverter path: all are null, nothing to place.
+static void packHeaderButtons(int cardWidth, std::initializer_list<juce::Component*> buttons,
+                              const juce::Component* chip) {
+    constexpr int kStep = 24;
+    constexpr int kButtonW = 22;
+    constexpr int kButtonH = 20;
+    constexpr int kButtonY = 2;
+    int right = cardWidth - 4;
+    for (juce::Component* button : buttons) {
+        if (button == nullptr)
+            continue;
+        const juce::Rectangle<int> slot(right - kButtonW, kButtonY, kButtonW, kButtonH);
+        if (button == chip) { // the chip is smaller than the slot: centred in it
+            const int side = synth::ui::CardIconToggle::kSize;
+            button->setBounds(slot.withSizeKeepingCentre(side, side));
+        } else {
+            button->setBounds(slot);
+        }
+        right -= kStep;
+    }
 }
 
 void ModuleComponent::resized() {
@@ -833,19 +857,16 @@ void ModuleComponent::resized() {
         return;
     syncPortAccessibility();
 
-    // Header icon buttons: delete (rightmost) → bypass → mute (when the module has one) → Dual I/O (when present).
-    // Attenuverter path: all four are null → no-op.
-    if (deleteButton)
-        deleteButton->setBounds(getWidth() - 26, 2, 22, 20);
+    packHeaderButtons(getWidth(),
+                      {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()},
+                      scopeToggle.get());
 
-    if (bypassButton)
-        bypassButton->setBounds(getWidth() - 50, 2, 22, 20);
-
-    if (muteButton)
-        muteButton->setBounds(getWidth() - 74, 2, 22, 20);
-
-    if (dualIOButton)
-        dualIOButton->setBounds(getWidth() - (muteButton ? 98 : 74), 2, 22, 20);
+    // Edit Layout is drawing the card at another size on its way to the laid-out one: the body stays where its glide
+    // puts it (setLayoutHeld).
+    if (layoutHeld_) {
+        syncModDotButtons();
+        return;
+    }
 
     if (getType(module) == ModuleType::ParametricEQ) {
         layoutParametricEQ();

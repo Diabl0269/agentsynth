@@ -110,7 +110,6 @@ public:
     /** Primary ctor: ThemeManager/LookAndFeel injected; provider nullptr = the saved pref. Owns its AudioEngine. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
-
     /** Plugin ctor: `externalEngine` is owned by the processor, must outlive this, and its lifecycle is untouched. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf, AudioEngine& externalEngine,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
@@ -201,12 +200,12 @@ public:
     void swapDockTabAtPositionToMain(int position);       // Opt+Cmd+N: the same tab, swapped into the main area
     void focusMainView();                                 // Cmd+0: raises the main window, focuses the main-area view
     static int getMainWindowRaiseCountForTest() noexcept; // all windows; tests compare before and after
-    /** Cmd+J: toggles the pane; an opened pane takes focus on its tab strip, a closing one hands it on. */
-    void toggleBottomPanelFromShortcut();
+    void toggleBottomPanelFromShortcut(); // Cmd+J: an opened pane takes its strip's focus, a closing one hands it on
     /** The open half of showBottomDockTab(), for sites that open without switching tabs. */
     void ensureBottomDockOpen();
     void toastHiddenTimeline(const juce::String& message);   // a closed timeline says so ("Show timeline" opens it)
     bool announceClosedTimelineKey(juce::CommandID command); // a timeline-only key on a closed timeline: toasts, true
+    bool forwardGlobalSurfaceKey(const juce::KeyPress& key); // a global surface action on its owner; true if one ran
     void ensureCanvasShowing(); // before a card is selected or framed: raises its window, or opens the Canvas tab
     void setCanvasDetached(bool detached); // its own window or back; refused while no view could fill the main area
     synth::ui::CanvasWindowController& getCanvasWindow() { return *canvasWindow_; }
@@ -235,6 +234,7 @@ public:
     synth::ui::CanvasToolbar& getCanvasToolbar() { return canvasToolbar_; }
     StatusBarComponent& getStatusBar() { return statusBar; }
     synth::AIChatComponent& getAiChatComponent() { return aiChatComponent; }
+    synth::theme::ThemeManager& getThemeManager() { return *themeManager; }
     ShortcutManager& getShortcutManager() { return shortcutManager; }
     AppUndoManager& getUndoManager() { return undoManager; }
     AudioEngine& getAudioEngine() { return audioEngine; }
@@ -324,8 +324,7 @@ public:
     void simulateToggleMinimapClick();
     void simulateToggleLibraryClick();
     void simulateToggleBottomPanelClick();
-    /** Puts `view` in the main area without the shipped clamp, so the canvas sits in the dock (or, with Canvas, back
-     *  in main), and lays out. Nothing in the app does this yet. False when the dock refuses (a detached view). */
+    /** Puts `view` in main without the shipped clamp (Canvas: puts the canvas back), lays out; false if refused. */
     bool setMainViewForTest(synth::ui::BottomDockComponent::Tab view);
     juce::Component& getMainViewHolderForTest() noexcept { return mainViewHolder_; }
     synth::ui::MainViewSwapMotion& getMainViewSwapMotionForTest() noexcept { return mainViewSwapMotion_; }
@@ -945,6 +944,7 @@ private:
     void restoreCanvasMainView();
     // Applies a loaded project's canvas view; while the canvas sits in the panel it becomes the main-area view.
     void applyLoadedCanvasView(const synth::ViewDoc& view);
+    void wireKnowledge();                 // makes each Knowledge edit an undo step (MainComponentKnowledge.cpp)
     juce::Rectangle<int> mainAreaBounds_; // where layoutMainView last put the main view
     bool canvasInDockLayout_ = false;     // the canvas was last laid into the dock (not the main area)
     bool canvasRecentrePending_ = false;  // it just moved there: fit its view once it is showing and settled

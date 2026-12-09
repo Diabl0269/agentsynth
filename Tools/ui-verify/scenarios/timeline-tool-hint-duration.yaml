@@ -1,0 +1,67 @@
+# The tool-name hint's duration is a setting: Preferences > Timeline "Tool hint duration" (Short, Normal, Long), and the
+# command bar's "Timeline: tool hint duration" row sets the same value. Long keeps the hint past the default's 1.2 s;
+# Short is gone by 0.8 s. Also stills the Preferences rows (the switch and the duration under it).
+record: true
+motion: true
+save_project: fro2212 tool hint
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
+  - key: {keys: escape, instant: "closing the picker lets the startup scan text land in the status bar in one frame; not under test"}
+  # The startup plugin scan writes its progress to the bar; wait until it has finished and cleared.
+  - expect: {id: statusBar, contains: {message: "143/143"}, within_ms: 240000}
+  - expect: {id: statusBar, message: "", within_ms: 30000}
+  # Cmd+K finds the setting by name and lists the three choices.
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: tool hint duration}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - type: {text: Long}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: tool-hint-choices}
+  - mark: {check: 2, name: tool-hint-palette}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - key: {keys: escape}                      # the choices stay open after a pick: back to the first list
+  - wait: {settleMs: 400}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolRange}
+  - expect: {id: statusBar, message: "Range tool (2)", within_ms: 1000}
+  - wait: {settleMs: 1600}
+  - expect: {id: statusBar, message: "Range tool (2)"}   # Long: still up after the default 1.2 s would have ended it
+  - mark: {check: 3, name: tool-hint-long}
+  - expect: {id: statusBar, message: "", within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: tool hint duration}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - type: {text: Short}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - key: {keys: escape}                      # the choices stay open after a pick: back to the first list
+  - wait: {settleMs: 400}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSplit}
+  - expect: {id: statusBar, message: "Split tool (3)", within_ms: 600}
+  - expect: {id: statusBar, message: "", within_ms: 1200}
+  - wait: {settleMs: 600}
+  # Settings shows the same value the command bar set last.
+  - key: {keys: "cmd+,", instant: "the status bar CPU number ticks behind Settings; not under test"}
+  - wait: {settleMs: 600}
+  - click: {id: "settingsTab:Preferences", instant: "the status bar CPU number ticks behind Settings; not under test"}
+  - wait: {}
+  - click: {id: "preferencesUsageStatsCard > No thanks", instant: "the status bar CPU number ticks behind Settings; not under test"}
+  - wait: {settleMs: 600}
+  - click: {id: Filter preferences, instant: "the status bar CPU number ticks behind Settings; not under test"}
+  - type: {text: tool hint, instant: "the status bar CPU number ticks behind Settings; not under test"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: tool-hint-rows}
+  - mark: {check: 1, name: tool-hint-rows}

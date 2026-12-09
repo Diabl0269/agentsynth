@@ -3,7 +3,8 @@
 # the accent fill). Every ring has the theme's one thickness and gap.
 #
 # What a user does, in the dark theme and in the light one:
-#   1. Selects the Filter card, presses Return, then Tab along it to its header buttons (Dual I/O, Mute, Bypass, Delete).
+#   1. Selects the Filter card, presses Return, then Tab along it to its header buttons (Dual I/O, Show Scope, Mute,
+#      Bypass, Delete: left to right).
 #   2. Sets the Filter to Custom, which shows the Morph Map, and tabs onto it.
 #   3. Presses Cmd+1 and Cmd+2: the bottom panel opens on its tab strip and the focused tab shows the ring.
 motion: true
@@ -32,10 +33,13 @@ steps:
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
-  - key: {keys: tab}
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Dual I/O", hasFocus: true}
   - mark: {check: 1, name: dark-dual-io-ring}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Filter > Show Scope", hasFocus: true}
+  - mark: {check: 1, name: dark-show-scope-ring}
   - key: {keys: tab}
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Mute", hasFocus: true}
@@ -68,10 +72,13 @@ steps:
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
-  - key: {keys: tab}
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Dual I/O", hasFocus: true}
   - mark: {check: 1, name: light-dual-io-ring}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Filter > Show Scope", hasFocus: true}
+  - mark: {check: 1, name: light-show-scope-ring}
   - key: {keys: tab}
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Mute", hasFocus: true}
@@ -84,7 +91,7 @@ steps:
   - wait: {settleMs: 300}
   - expect: {id: "card:Filter > Delete", hasFocus: true}
   - mark: {check: 1, name: light-delete-ring}
-  - click: {id: window, x: 928, y: 521}                        # the Filter Type combo (its label shares the title, so no id)
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -127,7 +134,7 @@ steps:
   - wait: {settleMs: 600}
   - hover: {id: "card:Audio Output", x: 140, y: 90}           # the pointer off the toggle, so no tooltip is up
   - wait: {settleMs: 400}
-  - click: {id: window, x: 925, y: 437}                         # the Filter Type combo, zoomed out: the keys start on it
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {settleMs: 400}
   - key: {keys: escape}
   - wait: {settleMs: 300}

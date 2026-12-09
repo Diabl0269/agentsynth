@@ -15,7 +15,10 @@ struct PopoverUser {
 
 inline const std::vector<PopoverUser>& popoverUsers() {
     static const std::vector<PopoverUser> users = {
+        {"Source/UI/Assistant/AIChatComponent/AIChatComponent.h", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp", {"ModMatrixPicker"}},
+        {"Source/UI/Assistant/AIChatComponent/AIChatComponentUsage.cpp", {"UsageCard"}},
+        {"Source/UI/Assistant/AIChatComponent/AIChatComponentKnowledgeParts.h", {"KnowledgeCard"}},
         {"Source/UI/Chrome/ColourPickerPopupShow.cpp", {"ColourPickerPopup"}},
         {"Source/UI/DrumMachine/DrumMachineIdeas.cpp", {"DrumIdeasPanel"}},
         {"Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorPanel.cpp", {"CardLayoutControlPanel"}},
@@ -28,13 +31,18 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Graph/PluginKnobPicker/HostedModTargetPicker.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Layout/FollowKeyField.cpp", {"KeyPicker"}},
+        {"Source/UI/Library/SoundBrowser/SoundFilterPanel.cpp", {"KeyPicker"}},
+        {"Source/UI/Library/SoundBrowser/SoundFilterPanel.h", {"KeyPicker"}},
         {"Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogInternal.h", {"ColourPickerPopup"}},
         {"Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelAssign.cpp", {"ActionPickerComponent"}},
         {"Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp", {"AddControllerPopover"}},
         {"Source/UI/Mixer/MixerInsertList/MixerInsertListEdits.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelColour.cpp", {"ColourPickerPopup"}},
         {"Source/UI/ModuleViews/EQCurveTypeMenu.cpp", {"EQBandTypeMenu"}},
+        {"Source/UI/ModuleViews/EQHintLine.cpp", {"EQKeyList"}},
+        {"Source/UI/ModuleViews/EQHintLine.h", {"EQKeyList"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditor.h", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorDraw.cpp", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorRing.cpp", {"ShapeStackPanel"}},
         {"Source/UI/ModuleViews/StepGrid/StepGridChordActions.cpp", {"StepGridChordPicker"}},
@@ -75,6 +83,8 @@ inline const std::vector<HoverLabelPainter>& hoverLabelPainters() {
     static const std::vector<HoverLabelPainter> painters = {
         // The chip under a knob, painted in ModuleComponent::paintOverChildren; ModDotTooltip's fade rides along.
         {"Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp", "ModChipFade"},
+        // The box every drag readout draws (the morph map's value, the Draw pen's count beside the pointer).
+        {"Source/UI/Layout/PointerChip/DragReadout.cpp", "ShownFade"},
         // The tooltip window: its own window, faded by PopupMotion.
         {"Source/UI/Layout/AppTooltipWindow.cpp", "beginFadeIn"},
     };

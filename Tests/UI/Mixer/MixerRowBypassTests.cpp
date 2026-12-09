@@ -5,10 +5,15 @@
 // key through MixerPanelComponent::keyPressed with a real juce::KeyPress.
 #include "../../TestWait.h"
 #include "MixerHeaderTestRig.h"
+#include "Modules/FX/ParametricEQModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/ButtonStateEase.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Mixer/MixerInsertList/MixerInsertList.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
 
@@ -426,4 +431,162 @@ TEST(MixerRebuildKeepsView, AFocusedRowStaysFocusedAndInViewAfterABypassFromTheK
         const auto frame = surface.viewport().getViewArea();
         EXPECT_TRUE(frame.contains(bounds)) << "the focused row is still in view";
     }
+}
+
+// The bypass button beside a strip's EQ curve and its key (docs/mixer/eq-thumbnail.md): one toggle is one undo step
+// through the EQ's insert row, and the button, the row, the module the canvas card reads and the curve agree after a
+// click, a key, an undo and a redo.
+namespace {
+
+const juce::KeyPress kShiftB('b', juce::ModifierKeys::shiftModifier, 0);
+
+struct EqRig : HeaderRig {
+    // The default chain's EQ starts bypassed; every test begins from a live one.
+    EqRig() {
+        panel().setVisible(true); // a hidden mixer defers the rebuild an undo asks for
+        if (eq()->isBypassed())
+            column().toggleEqBypass();
+        synth::test::flushMessageQueue();
+    }
+    synth::ui::MixerColumnComponent& column() { return firstColumn(); }
+    juce::DrawableButton& button() { return column().getEqBypassButton(); }
+    int eqRow() { return column().getInsertList().rowOfNode(column().getEqNodeId()); }
+    ParametricEQModule* eq() {
+        auto* node = mc.getAudioEngine().getGraph().getNodeForId(column().getEqNodeId());
+        return node != nullptr ? dynamic_cast<ParametricEQModule*>(node->getProcessor()) : nullptr;
+    }
+    /** The module (what the canvas card shows), the button, the insert row and the curve all say `bypassed`. */
+    void expectEverythingSays(bool bypassed) {
+        synth::test::flushMessageQueue();
+        ASSERT_NE(eq(), nullptr);
+        EXPECT_EQ(eq()->isBypassed(), bypassed);
+        EXPECT_EQ(button().getToggleState(), bypassed);
+        EXPECT_TRUE(button().getTitle().endsWith(bypassed ? "EQ bypass, on" : "EQ bypass, off")) << button().getTitle();
+        auto* rowButton = column().getInsertList().getBypassButtonForTest(eqRow());
+        ASSERT_NE(rowButton, nullptr);
+        EXPECT_EQ(rowButton->getToggleState(), bypassed);
+        EXPECT_EQ(column().getEqThumbnail().isBypassed(), bypassed);
+        EXPECT_EQ(column().getEqThumbnail().getTitle().endsWith(", bypassed"), bypassed);
+    }
+};
+
+} // namespace
+
+TEST(MixerEqBypassTest, TheButtonSitsBesideTheCurveInTheInsertRowsBypassColumn) {
+    EqRig rig;
+    ASSERT_TRUE(rig.button().isVisible());
+    auto* rowButton = rig.column().getInsertList().getBypassButtonForTest(rig.eqRow());
+    ASSERT_NE(rowButton, nullptr);
+    const auto inColumn = rig.column().getLocalArea(rowButton, rowButton->getLocalBounds());
+    EXPECT_EQ(rig.button().getX(), inColumn.getX());
+    EXPECT_EQ(rig.button().getWidth(), inColumn.getWidth());
+    EXPECT_EQ(rig.button().getHeight(), 16);
+    EXPECT_LE(rig.column().getEqThumbnail().getRight(), rig.button().getX()) << "the curve gives up the width";
+    EXPECT_TRUE(rig.button().getWantsKeyboardFocus());
+    EXPECT_TRUE(rig.button().getTooltip().contains("(" + ShortcutManager::keyPressToDisplayString(kShiftB) + ")"))
+        << rig.button().getTooltip();
+    EXPECT_LE(rig.button().getTooltip().length(), 90);
+    rig.expectEverythingSays(false);
+}
+
+TEST(MixerEqBypassTest, AClickIsOneUndoStepAndEveryViewAgreesThroughUndoAndRedo) {
+    EqRig rig;
+    clickThroughMouse(rig.button());
+    rig.expectEverythingSays(true);
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    rig.expectEverythingSays(false);
+    ASSERT_TRUE(rig.mc.getUndoManager().redo());
+    rig.expectEverythingSays(true);
+    clickThroughMouse(rig.button());
+    rig.expectEverythingSays(false);
+}
+
+TEST(MixerEqBypassTest, TheInsertRowsButtonAndTheModuleItselfAreFollowed) {
+    EqRig rig;
+    clickThroughMouse(*rig.column().getInsertList().getBypassButtonForTest(rig.eqRow()));
+    rig.expectEverythingSays(true);
+    rig.eq()->setBypassed(false); // any other route: the card, a controller
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(rig.button().getToggleState());
+}
+
+TEST(MixerEqBypassTest, PressingTheButtonOpensNothing) {
+    EqRig rig;
+    int opened = 0;
+    rig.column().onEditOnCanvas = [&opened](const juce::String&) { ++opened; };
+    rig.panel().onOpenEqWindow = [&opened](juce::AudioProcessorGraph::NodeID) { ++opened; };
+    synth::ui::test_hooks::eqWindowHookForTest() = [&opened](std::unique_ptr<EQWindow>) { ++opened; };
+    clickThroughMouse(rig.button());
+    synth::test::flushMessageQueue();
+    synth::ui::test_hooks::eqWindowHookForTest() = nullptr;
+    EXPECT_EQ(opened, 0);
+    rig.expectEverythingSays(true);
+}
+
+TEST(MixerEqBypassTest, ShiftBTogglesFromTheColumnAndBOnTheEqRow) {
+    EqRig rig;
+    ASSERT_TRUE(rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_TRUE(rig.panel().keyPressed(kShiftB));
+    rig.expectEverythingSays(true);
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    rig.expectEverythingSays(false);
+
+    ASSERT_TRUE(rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    for (int i = 0; i < 20; ++i) // down to the last row, the EQ curve
+        rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::downKey));
+    ASSERT_EQ(rig.panel().getFocusedRowForTest()->kind, synth::ui::MixerRowKind::Eq);
+    EXPECT_TRUE(rig.panel().keyPressed(juce::KeyPress('b')));
+    rig.expectEverythingSays(true);
+    EXPECT_TRUE(rig.panel().getFocusedRowDescriptionForTest().endsWith(", bypassed"))
+        << rig.panel().getFocusedRowDescriptionForTest();
+}
+
+TEST(MixerEqBypassTest, TheKeyAndTheTooltipFollowARebind) {
+    EqRig rig;
+    ShortcutManager shortcuts;
+    rig.panel().setShortcutManager(&shortcuts);
+    shortcuts.setBinding("mixerToggleEqBypass", juce::KeyPress('q'));
+    EXPECT_TRUE(rig.button().getTooltip().contains("(Q)")) << rig.button().getTooltip();
+    ASSERT_TRUE(rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_FALSE(rig.panel().keyPressed(kShiftB));
+    EXPECT_TRUE(rig.panel().keyPressed(juce::KeyPress('q')));
+    rig.expectEverythingSays(true);
+    rig.panel().setShortcutManager(nullptr);
+}
+
+TEST(MixerEqBypassTest, HiddenWithTheSectionCollapsedAndWithNoEq) {
+    EqRig rig;
+    ASSERT_TRUE(rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    rig.panel().getSectionLayout().setHidden(synth::ui::MixerSection::Eq, true);
+    EXPECT_FALSE(rig.button().isVisible());
+    EXPECT_FALSE(rig.panel().keyPressed(kShiftB));
+    rig.panel().getSectionLayout().setHidden(synth::ui::MixerSection::Eq, false);
+    EXPECT_TRUE(rig.button().isVisible());
+
+    rig.column().getInsertList().removeRow(rig.eqRow());
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(rig.button().isVisible()) << "no EQ, no button";
+    EXPECT_FALSE(rig.panel().keyPressed(kShiftB));
+}
+
+TEST(MixerEqBypassTest, TheDimAndTheLitButtonEaseAcrossTheRebuildOnAClickAndOnUndo) {
+    EqRig rig;
+    rig.panel().forceColumnMotionForTest(true);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+
+    clickThroughMouse(rig.button());
+    EXPECT_LT(rig.column().getEqThumbnail().getDimAmount(), 0.5f) << "starts from the old, undimmed look";
+    synth::ui::FadeAmount::stepAllForTest(0.5f);
+    EXPECT_NEAR(rig.column().getEqThumbnail().getDimAmount(), 0.5f, 0.01f);
+    EXPECT_LT(synth::ui::ButtonStateEase::current(rig.button()).on, 1.0f) << "the button has not snapped to lit";
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(rig.column().getEqThumbnail().getDimAmount(), 1.0f);
+
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    synth::test::flushMessageQueue();
+    synth::ui::FadeAmount::stepAllForTest(0.5f);
+    EXPECT_GT(rig.column().getEqThumbnail().getDimAmount(), 0.0f) << "an undo eases back too";
+    EXPECT_LT(rig.column().getEqThumbnail().getDimAmount(), 1.0f);
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
 }

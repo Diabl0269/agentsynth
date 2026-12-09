@@ -3,7 +3,8 @@
 # What a user does:
 #   1. Presses Cmd+K and types "depth": the Setting row shows the current level (Soft) at the right.
 #   2. Presses Return: Flat, Soft and Rich show in the same bar, the current one ticked.
-#   3. Types "rich" and presses Return: the window cross-fades to Rich and the row now shows Rich.
+#   3. Types "rich" and presses Return: the window cross-fades to Rich with the choices still open; Escape steps back
+#      and the row now shows Rich.
 record: true
 motion: true
 save_project: fro2149 depth
@@ -23,6 +24,9 @@ steps:
   - type: {text: rich}
   - wait: {}
   - glide: {name: depth-picked, frames: 12, do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Rich, current", exists: true}
+  - key: {keys: escape}
   - wait: {}
   - expect: {id: "modMatrixPicker > Depth, Rich, Setting", exists: true}
   - mark: {check: 3, name: depth-rich-applied}

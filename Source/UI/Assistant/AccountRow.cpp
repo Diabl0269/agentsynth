@@ -1,4 +1,5 @@
 #include "AccountRow.h"
+#include "AIChatComponent/SpinnerDot.h"
 #include "SignInDialog.h"
 
 namespace synth {
@@ -11,12 +12,7 @@ AccountRow::AccountRow() {
     addChildComponent(signInButton);
     signInButton.setButtonText("Sign in");
     signInButton.setTooltip("Sign in to your account");
-    signInButton.onClick = [this] {
-        if (accountService == nullptr)
-            return;
-        accountService->beginSignIn();
-        launchSignInDialog();
-    };
+    signInButton.onClick = [this] { startSignIn(); };
 
     addChildComponent(signOutButton);
     signOutButton.setButtonText("Sign out");
@@ -29,13 +25,22 @@ AccountRow::AccountRow() {
     addChildComponent(statusLabel);
     statusLabel.setJustificationType(juce::Justification::centredLeft);
     statusLabel.setMinimumHorizontalScale(1.0f);
+    signingDot_ = std::make_unique<SpinnerDot>();
+    signingDotFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{signingDot_.get()});
+    addChildComponent(*signingDot_);
+    signingDot_->setSize(8, 8);
+    signingDot_->setAccessible(false); // decorative: the label beside it says "Signing in..."
+    signingDot_->setInterceptsMouseClicks(false, false);
+    signingDot_->setComponentID("accountSigningDot");
+    signingDotFade_->onFrame = [this] { resized(); };
+    signingDotFade_->onHidden = [this] { signingDot_->stopPulse(vblank_); };
 
     // Invisible/zero-height until setAccountService() attaches a real service — this is the
     // default state for every existing caller that doesn't know about accounts yet.
     setVisible(false);
 }
 
-AccountRow::~AccountRow() = default;
+AccountRow::~AccountRow() { signingDot_->stopPulse(vblank_); }
 
 void AccountRow::setAccountService(AccountService* service) {
     accountService = service;
@@ -64,10 +69,22 @@ void AccountRow::refresh() {
         dialog->refresh();
 }
 
+void AccountRow::refreshColours() {
+    if (accountService != nullptr)
+        updateFromSnapshot(accountService->getSnapshot());
+}
+
 void AccountRow::updateFromSnapshot(const AccountSnapshot& snapshot) {
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     const juce::Colour normalText = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;
     const juce::Colour mutedText = lf != nullptr ? lf->getTheme().colors.textMuted : juce::Colours::grey;
+
+    const bool signingIn = snapshot.state == AccountState::SigningIn;
+    signingDotFade_->setShown(signingIn);
+    if (signingIn)
+        signingDot_->startPulse(vblank_);
+    else if (!signingDotFade_->isFading())
+        signingDot_->stopPulse(vblank_);
 
     switch (snapshot.state) {
     case AccountState::SignedOut:
@@ -97,6 +114,13 @@ void AccountRow::updateFromSnapshot(const AccountSnapshot& snapshot) {
     resized();
 }
 
+void AccountRow::startSignIn() {
+    if (accountService == nullptr)
+        return;
+    accountService->beginSignIn();
+    launchSignInDialog();
+}
+
 void AccountRow::launchSignInDialog() {
     if (accountService != nullptr)
         openDialog = synth::launchSignInDialog(*accountService, *this);
@@ -120,6 +144,11 @@ void AccountRow::resized() {
     if (signOutFade_.isShown())
         signOutButton.setBounds(b.removeFromRight(90).reduced(2, 2));
 
+    if (signingDot_->isVisible()) { // covers the fade-out too
+        const int indent = juce::roundToInt(14.0f * signingDotFade_->progress());
+        signingDot_->setTopLeftPosition(0, b.getCentreY() - signingDot_->getHeight() / 2);
+        b.removeFromLeft(indent);
+    }
     statusLabel.setBounds(b);
 }
 

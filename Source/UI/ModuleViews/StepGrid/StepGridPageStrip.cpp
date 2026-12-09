@@ -4,6 +4,7 @@
 #include "StepGridModel.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -54,7 +55,7 @@ void StepGridPageStrip::setPages(int count, int viewed, int playing, int steps) 
 // The bar under the pointer says which steps it holds; elsewhere the strip's own tooltip.
 juce::String StepGridPageStrip::getTooltip() {
     // Only a pointer really over the strip names a page (see StepGridComponent::getTooltip).
-    const int page = isMouseOver(true) ? pageAt(getMouseXYRelative()) : -1;
+    const int page = isMouseOver(true) ? pageAt(synth::ui::pointerIn(*this)) : -1;
     return page >= 0 ? stepgrid::pageDescription(page, steps_) : juce::SettableTooltipClient::getTooltip();
 }
 

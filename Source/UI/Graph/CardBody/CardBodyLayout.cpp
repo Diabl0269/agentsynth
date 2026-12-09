@@ -9,6 +9,7 @@
 #include "CardBodyLanes.h"
 #include "CardBodyLayoutWalk.h"
 #include "CardBodyViews.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"

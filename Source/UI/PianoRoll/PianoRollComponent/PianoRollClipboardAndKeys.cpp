@@ -132,6 +132,7 @@ bool PianoRollComponent::commitPastedNotes(const std::vector<synth::MidiNote>& n
     // The pasted block becomes the selection — the user's next gesture is almost always aimed at
     // what they just placed (drag it, transpose it, paste again further along).
     selection_.setSelection(added);
+    hearNote(added.front());
     repaint();
     return true;
 }
@@ -289,6 +290,7 @@ bool PianoRollComponent::nudgeSelectedNotes(int direction) {
     else
         mutate();
 
+    hearNote(origins.front().id);
     repaint();
     return true; // consumed even when the clamp left nothing to do — the key WAS applicable
 }
@@ -327,6 +329,7 @@ bool PianoRollComponent::transposeSelectedNotes(int semitones) {
     else
         mutate();
 
+    hearNote(origins.front().id);
     repaint();
     return true;
 }
@@ -372,6 +375,7 @@ bool PianoRollComponent::transposeSelectedNotesByRow(int rowDelta) {
     else
         mutate();
 
+    hearNote(origins.front().id);
     repaint();
     return true;
 }

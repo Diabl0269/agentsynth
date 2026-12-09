@@ -11,7 +11,7 @@ save_project: fro2308 cycle count shape window
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {settleMs: 600}
-  - click: {id: window, x: 928, y: 521}                       # the Filter Type combo
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}

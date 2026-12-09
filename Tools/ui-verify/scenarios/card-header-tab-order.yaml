@@ -1,0 +1,44 @@
+# Feature: Tab walks a card's header buttons left to right, as they read: Dual I/O, Show Scope, Mute, Bypass, Delete.
+#
+# What a user does: selects the Filter card, presses Return, then Tabs on to the header and along it. The focus ring
+# moves one button to the right at every press.
+record: true
+motion: true
+save_project: fro2673 header tab order
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter", x: 20, y: 10}                      # select the Filter card by its header
+  - wait: {settleMs: 300}
+  - expect: {id: "card:Filter", selected: true}
+  - key: {keys: return}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - glide: {name: to-dual-io, do: {key: {keys: tab}}}
+  - expect: {id: "card:Filter > Dual I/O", hasFocus: true}
+  - wait: {settleMs: 600}
+  - glide: {name: to-show-scope, do: {key: {keys: tab}}}
+  - expect: {id: "card:Filter > Show Scope", hasFocus: true}
+  - wait: {settleMs: 600}
+  - glide: {name: to-mute, do: {key: {keys: tab}}}
+  - expect: {id: "card:Filter > Mute", hasFocus: true}
+  - wait: {settleMs: 600}
+  - glide: {name: to-bypass, do: {key: {keys: tab}}}
+  - expect: {id: "card:Filter > Bypass", hasFocus: true}
+  - wait: {settleMs: 600}
+  - glide: {name: to-delete, do: {key: {keys: tab}}}
+  - expect: {id: "card:Filter > Delete", hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: header-walked-left-to-right}

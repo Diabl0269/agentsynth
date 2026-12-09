@@ -61,7 +61,8 @@ change invalidates it with the look-and-feel change and nothing repaints at idle
 changed" seam that drops the memo and repaints (`content.repaint()`). **Any new repaint of the
 canvas content must go through `repaintCanvas()`, never `content.repaint()` directly.** The exceptions are animation
 frames that change no cable or move cables themselves: the card glide's `Hooks::repaintArea` (it moves the cables of
-gliding cards inside the memo, see below) and the cable retract, which repaint only their own area with
+gliding cards inside the memo, see below), the cable retract and a cable's curve chip while its curve morphs
+(`cable_curve_chips::repaintMorphing`, [glyph-morph](glyph-morph.md)), which repaint only their own area with
 `content.repaint(area)` and keep the memo. The tick's frame that only moves the flow dots goes through
 `CanvasStaticLayer::repaintOver` instead (next section but one), so it keeps the static layer's picture too.
 
@@ -335,9 +336,31 @@ card's box around it before, with the knob, its label and the canvas under it, w
 playing Load test project. The live layer runs on every paint that crosses the card (the cable
 tick), so a card with no ring returns at once and each ring outside the paint's clip is skipped.
 
+**A control the picture leaves out (a ringed knob or fader, `ModRingFades::heldKnobs`) is drawn by the live layer on
+every frame, ring or no ring**, or it disappears (`ModuleComponentTest.AKnobStaysDrawnOnEveryFrameOfItsRingFadingInAndOut`).
+
 **Anything the live layer draws stays out of the picture, and only a change that only the live layer draws may use
 `repaintLive`.** Guards: `RingRepaint.TheLiveRingLooksLikeTheRingPaintedWithTheCard` (same pixels as the card painted
 whole), `RingRepaint.ARingStepKeepsTheCardsPictureAndPaintsNoKnob`, `RingRepaint.TheCardsPictureLeavesTheRingOut`.
+
+## Animations skip what is out of view
+
+A card panned off the canvas (or beyond any view that clips it) draws nothing, so a display on it that keeps its per-tick
+work only burns the main thread. `synth::ui::isScrolledOutOfView(component)` (`Source/UI/Layout/ScrolledOutOfView.h`) is
+true when an ancestor's bounds clip the component away entirely; it walks the parents once, in the parents' own pixels,
+so a zoomed canvas and a scrolled one are measured alike. A component with no parent, or under a parent not laid out yet
+(an empty box), is never out of view.
+
+Every display that polls a live reading asks it first and returns at once: the filter response, the trigger meter, the
+gain-reduction meter, the sample view, the wavetable view, the scope and the EQ spectrum. The card's activity light also
+repaints only on screen. The check sits before the reading, never after, and the display keeps its last-drawn state, so the
+first tick after it is back sees the difference and repaints (at most one timer period later, 33 to 67 ms). A scope that is
+out of view stops calling `markWatched()`, so a module that sleeps while unwatched may sleep.
+
+Two things are never skipped: state that must stay in step with the model (the EQ's band sync and restore bookkeeping, the
+card's undo and macro polling, a ring's fades), and a display's own frame rate while it is on screen (smoothness bar, no
+caps). A new display with a timer asks `isScrolledOutOfView` as its first line. Guards: `ScrolledOutOfView.*` (in `ScopeTests.cpp`),
+`ScopeTest.AScopeOutsideTheViewReadsNothingAndCatchesUpWhenBack`.
 
 ## All UI animation is time-bounded
 

@@ -1,8 +1,11 @@
 #include "GraphEditorCableCurveChips.h"
 
 #include "GraphEditor.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
+#include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -23,6 +26,7 @@ void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::Vis
         return;
     ModCurveEditTarget target(editor, juce::AudioProcessorGraph::NodeID{cable.id.attenUid});
     const auto curve = target.read().value_or(synth::ModCurve::linear());
+    glyph_morph::observe(target.identity(), curve); // idempotent: the paint is where the chip first sees a change
     const auto& colors = synth::theme::themeOf(editor).colors;
     const auto rect = chipRect(cable);
     const bool bent = !curve.isLinear();
@@ -30,7 +34,20 @@ void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::Vis
     g.fillRoundedRectangle(rect, 4.0f);
     g.setColour(bent ? colors.accent : colors.border);
     g.drawRoundedRectangle(rect.reduced(0.5f), 4.0f, bent ? 1.5f : 1.0f);
-    paintModCurveGlyph(g, rect.reduced(5.0f, 4.0f), curve, bent ? colors.accent : colors.textMuted);
+    paintGlyphLevels(g, rect.reduced(5.0f, 4.0f), glyph_morph::drawn(target.identity()),
+                     bent ? colors.accent : colors.textMuted);
+}
+
+// The chip is painted with the cables (inside the static layer's picture), so the editor's tick repaints just the
+// chip's rectangle while its morph runs: a repaint of its own area that changes no cable, so the memo stays.
+void repaintMorphing(GraphEditor& editor, juce::Component& canvas) {
+    if (!editor.showCurvesOnCables || !glyph_morph::anyNeedsFrame())
+        return;
+    for (const auto& cable : editor.buildVisibleCables())
+        if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
+            glyph_morph::needsFrame(
+                ModCurveEditTarget::identityOf(juce::AudioProcessorGraph::NodeID{cable.id.attenUid})))
+            canvas.repaint(chipRect(cable).expanded(2.0f).getSmallestIntegerContainer());
 }
 
 juce::AudioProcessorGraph::NodeID chipAt(GraphEditor& editor, juce::Point<float> canvasPos) {
@@ -54,6 +71,36 @@ bool press(GraphEditor& editor, juce::Component& canvas, juce::Point<float> canv
             break;
         }
     return true;
+}
+
+PolyBadgeLabel polyBadgeFor(const graph_editor_types::VisibleCable& cable) {
+    PolyBadgeLabel label;
+    label.text = "x" + juce::String(cable.voiceCount);
+    label.width =
+        (float)(int)juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.0f)), label.text) + 8.0f;
+    return label;
+}
+
+juce::String canvasHintTooltip() {
+    return formatShortcutHint(
+        "Patch canvas - drag modules here to build your patch",
+        "Swipe or scroll to pan | Pinch or " + platformCommandKeyName() +
+            "+scroll to zoom | Drag to pan | Shift+drag to select | Double-click mod knob to remove");
+}
+
+juce::String tooltipAt(GraphEditor& editor, juce::Point<float> canvasPos) {
+    if (chipAt(editor, canvasPos).uid != 0)
+        return "Modulation curve: bends how much of the source reaches the target. Click to edit the curve.";
+    std::vector<juce::Rectangle<int>> cards;
+    for (auto* comp : editor.getModuleComponents())
+        if (comp != nullptr && comp->isVisible())
+            cards.push_back(comp->getBounds());
+    for (const auto& cable : editor.buildVisibleCables())
+        if (cable.isPolyBus && cable.voiceCount > 1 &&
+            polyBadgeRect(cable, polyBadgeFor(cable).width, cards).contains(canvasPos))
+            return "Poly bus: " + juce::String(cable.voiceCount) +
+                   " voices travel on this one cable, one per note that can sound at once";
+    return canvasHintTooltip();
 }
 
 std::optional<juce::Rectangle<float>> polyBadgeRectIfClear(const graph_editor_types::VisibleCable& cable, float width,

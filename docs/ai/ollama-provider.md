@@ -191,7 +191,11 @@ f486f6e, 10 requests, seed 42, temperature 0, load average 4 to 7; the suite's
 written under an invented spelling ("filterType_id", "cutoff_1", "attackDiv_placeholder") is read as the real one,
 also in a modulation's "destParam", and a key that matches no parameter of its module is left out with a note instead of
 rejecting the plan (`ParamNameRepair::repairInventedParamNames`); "poly" inside the instrument parameters moves to the track and a second
-new track with a name already used in the answer is numbered (`repairTrackOpSlips`); a cutoff aimed at a missing id or
+new track with a name already used in the answer is numbered (`repairTrackOpSlips`). The same function leaves out what would
+sink a whole song or build a silent part: a plain "addTrack" restating a new instrument track (same name, or an empty one named by a word of it); an "addTrack" sharing an earlier
+new track's "instrumentId" (that track takes its name); a restated track (kept, numbered, when a cable, modulation or lane
+names its modules), or an effect module written as a track, that no clips go to; and a "writeLane" with no points. No track is left out when an op names tracks by index. In a "song", a track none of
+whose patterns any section plays gets its first pattern added to the fullest sections (`repairSongBars`). A cutoff aimed at a missing id or
 at the track's own instrument goes to the track's Filter. The validator itself is never relaxed.
 
 Measured on gemma4:e4b, 5 sound-design requests x 3 runs, temperature 0 (`--local-prompt minimal|full` on the eval
@@ -236,7 +240,7 @@ guards end it early, and both apply only to the edit-plan request (the one whose
 
 - `options.num_predict` is capped at 4096 tokens (`editPlanTokenLimit`). A plan that long is not a plan, and the
   cut-off JSON fails to read as a plain error in seconds instead of at the timeout.
-- `AIStateMapper::getProjectEditSchema()` bounds every integer to +-100000 and every free string to 256 characters
+- `AIStateMapper::getProjectEditSchema()` bounds every integer to +-100000000 (live node ids start at 900000 and must be writable) and every free string to 256 characters
   (`boundRunawayValues`), so the decoder cannot emit unbounded digits or text. The shipped patch schema
   (`getPatchSchema()`) is not changed.
 
@@ -338,3 +342,22 @@ idle server. Patch mode applied 13 of 20 (`gemma4:e4b-mlx`), 15 of 20 (`gemma4:e
 - **Llama 4:** the smallest build is Scout (109 B, 67 GB, about 90 s cold load). On 3 prompts: 2 applied, 1 timed out at 600 s,
   171 to 195 s per answer. Too slow and too large to be a small-model candidate; not run further.
 - **Next step:** make a local answer fast (well under a minute) before running more comparisons.
+
+### Fifth attempt, 2026-12-01: cause found, fixed with per-module closed keys
+
+Harness `--mode patch --limit N` and `--mode project`, `--runs 1 --seed 42 --temperature 0`, no `--think`, Ollama 0.40.12.
+
+- **Cause:** the patch schema's `params` was `additionalProperties: true`, so a key could be any string, escaped quotes
+  included. The garbled keys of the fourth attempt (`"resonance\": 0.4"`, `scale_Choice`, `rate`) are legal under that
+  grammar; the grammar bound, the key set did not. Nothing leaked from the reasoning. A closed `properties` set binds on
+  both runners (ggml and MLX); `propertyNames` (enum or pattern) does not bind on ggml.
+- **A shared key set failed twice:** all 353 ids in one `params` object fail to compile on ggml (`HTTP 400 failed to parse
+  grammar`; 200 compile), and on `gemma4:e4b-mlx` it applied 7 of 20 patches, down from 13 to 14, because another
+  module's id became legal.
+- **Fix:** `nodes[].items` becomes an `anyOf` with one branch per module (its `type`, and its own parameters only); see
+  [structured output](structured-output.md#the-params-openness-tradeoff). Local requests only.
+- **After:** `gemma4:e4b-mlx` patch mode applied 20 of 20 (13 to 14 before), `gpt-oss:20b` applied 6 of 6 of the first 6
+  prompts (1 of 20 before, most timing out). `--mode project` on `gemma4:e4b-mlx`: 4 of 5 valid, none rejected for an
+  unknown parameter, median 27 s per answer.
+- **Not measured:** `--mode timeline` and `--mode track`, and `gpt-oss:20b` beyond 6 prompts or in project mode. Not closed:
+  the `params` inside a timeline op (`inserts[]`, `instrumentParams`, `envelope`).

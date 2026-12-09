@@ -17,7 +17,7 @@ class MixerViewDoc;         // Forward declaration (Source/Mixer/MixerViewDoc.h)
 struct TransportDoc;        // Forward declaration (Source/Transport/TransportDoc.h)
 } // namespace synth
 
-bool timelineRestoreDropsTrack(const synth::TimelineDoc& doc, const juce::var& state);
+bool timelineRestoreChangesTracks(const synth::TimelineDoc& doc, const juce::var& state);
 
 /**
  * @class AppUndoManager

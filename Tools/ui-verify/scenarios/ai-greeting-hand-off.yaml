@@ -1,0 +1,28 @@
+# The new-chat greeting hands the panel to the first message: the greeting fades out before the message list fades in, so
+# no bubble border is ever drawn through "Hey, I'm Synthy". New chat then brings the greeting back alone. Slowed so the
+# strip shows the hand-off frame by frame. Script-driven: no computer use, no real provider.
+record: true
+motion: true
+save_project: ai greeting hand off
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  depthLevel: rich
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 3}
+  - glide: {name: hand-off, frames: 40, do: {songCard: {phase: building, steps: 12, done: 4}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 800}
+  - expect: {id: chatEmptyState, showing: false, within_ms: 3000}
+  - mark: {check: 1, name: song-card-alone, before_s: 6}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: greeting-alone}

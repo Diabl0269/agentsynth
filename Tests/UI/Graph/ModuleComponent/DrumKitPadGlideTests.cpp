@@ -1,8 +1,9 @@
 // DrumKitPadGlideTests.cpp
 // Picking another Drum Kit pad never fades the controls panel: the text changes at once and the four knobs glide from
-// the old pad's values to the new pad's, in a window that is really showing. A drag or a second pick mid-glide goes on
-// from the value drawn, an undo or redo of a knob change glides, and Reduce Motion and Animations Off keep to their
-// rules. Also: the pad's cable ring follows the glide instead of popping.
+// the old pad's values to the new pad's, in a window that is really showing. A second pick mid-glide goes on from the
+// value drawn, a gesture on a knob starts from the parameter's value, an undo or redo of a knob change glides, and
+// Reduce Motion and Animations Off keep to their rules. Also: the pad's cable ring follows the glide instead of
+// popping.
 //
 // Kinds: motion-over-time (a pick or swap moves values, it never fades its container).
 
@@ -11,6 +12,7 @@
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "../CardBody/CardCanvas.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 
 namespace {
@@ -179,19 +181,84 @@ TEST(DrumKitPadGlide, ASecondPickMidGlideGoesOnFromTheValueDrawn) {
     EXPECT_FALSE(scene.panel().isMoving());
 }
 
-TEST(DrumKitPadGlide, ADragMidGlideTakesTheKnobWhereItIsDrawnAndNothingJumpsBack) {
+// A knob taken hold of mid-glide lands on its pad's real value first, so the gesture never writes from the in-between
+// value it was drawing.
+TEST(DrumKitPadGlide, ADragMidGlideWorksFromTheRealValue) {
     GlideScene scene;
     REQUIRE_ON_SCREEN(scene);
     FadeAnimateGuard guard;
     scene.pick(kKick);
     scene.step(50.0);
-    const float drawn = scene.shown(PadParam::Level);
+    ASSERT_GT(scene.shown(PadParam::Level), kKickLevel + 0.1f) << "still gliding";
     auto& knob = scene.panel().knob(PadParam::Level);
-    ASSERT_TRUE(knob.onDragStart);
-    knob.onDragStart();
+    const auto centre = knob.getLocalBounds().getCentre();
+    const auto plain = juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier);
+    knob.mouseDown(makeModuleClickWithMods(knob, centre, plain));
+    EXPECT_NEAR(scene.shown(PadParam::Level), kKickLevel, 0.01f) << "the grabbed knob is on the real value";
+    EXPECT_NEAR(scene.param(kKick, PadParam::Level), kKickLevel, 1e-3f) << "a press alone writes nothing";
+    knob.mouseDrag(makeModuleClickWithMods(knob, centre + juce::Point<int>(0, -20), plain));
+    knob.mouseUp(makeModuleClickWithMods(knob, centre + juce::Point<int>(0, -20), plain));
+    const float dragged = scene.param(kKick, PadParam::Level);
+    EXPECT_GT(dragged, kKickLevel + 0.02f);
+    EXPECT_LT(dragged, kKickLevel + 0.2f) << "the drag started from the real value, not the drawn one";
     scene.step(160.0);
-    EXPECT_NEAR(scene.shown(PadParam::Level), drawn, 0.01f) << "the glide let go of the knob without landing it";
+    EXPECT_NEAR(scene.shown(PadParam::Level), dragged, 0.01f);
     EXPECT_NEAR(scene.shown(PadParam::Tune), kKickLevel, 0.01f) << "the other knobs still arrive";
+}
+
+TEST(DrumKitPadGlide, AnArrowKeyOrWheelMidGlideStepsFromTheRealValue) {
+    GlideScene scene;
+    REQUIRE_ON_SCREEN(scene);
+    FadeAnimateGuard guard;
+    scene.pick(kKick);
+    scene.step(50.0);
+    ASSERT_TRUE(scene.panel().knob(PadParam::Level).keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
+    EXPECT_GT(scene.param(kKick, PadParam::Level), kKickLevel);
+    EXPECT_LT(scene.param(kKick, PadParam::Level), kKickLevel + 0.1f);
+
+    auto& decay = scene.panel().knob(PadParam::Decay);
+    const float real = scene.param(kKick, PadParam::Decay);
+    juce::MouseWheelDetails wheel{};
+    wheel.deltaY = 0.05f;
+    decay.mouseWheelMove(makeModuleClickWithMods(decay, decay.getLocalBounds().getCentre(), juce::ModifierKeys()),
+                         wheel);
+    EXPECT_NEAR(scene.param(kKick, PadParam::Decay), real, 0.1f);
+    EXPECT_NEAR(scene.shown(PadParam::Decay), scene.param(kKick, PadParam::Decay), 0.01f);
+}
+
+// Guard: picking A then B while A's glide runs ends on B and writes no parameter of any pad.
+TEST(DrumKitPadGlide, FastPicksEndOnTheLastPadAndWriteNoParameter) {
+    struct Writes : juce::AudioProcessorParameter::Listener {
+        int count = 0;
+        void parameterValueChanged(int, float) override { ++count; }
+        void parameterGestureChanged(int, bool) override { ++count; }
+    } writes;
+    constexpr int kThird = 2;
+    constexpr float kThirdLevel = 0.55f;
+    GlideScene scene;
+    REQUIRE_ON_SCREEN(scene);
+    scene.set(kThird, PadParam::Level, kThirdLevel);
+    scene.set(kThird, PadParam::Tune, kThirdLevel);
+    scene.set(kThird, PadParam::Decay, kThirdLevel);
+    FadeAnimateGuard guard;
+    std::vector<juce::AudioProcessorParameter*> params;
+    for (const int pad : {kKick, kSnare, kThird})
+        for (const auto which : {PadParam::Level, PadParam::Tune, PadParam::Decay, PadParam::Start})
+            params.push_back(scene.kit().padParameter(pad, which));
+    for (auto* p : params)
+        p->addListener(&writes);
+    scene.pick(kKick);
+    scene.step(50.0);
+    scene.pick(kThird);
+    for (double ms = 0.0; ms <= 200.0; ms += 20.0)
+        scene.step(ms);
+    for (auto* p : params)
+        p->removeListener(&writes);
+    EXPECT_EQ(writes.count, 0);
+    EXPECT_FALSE(scene.panel().isMoving());
+    EXPECT_EQ(scene.panel().boundPad(), kThird);
+    for (const auto which : {PadParam::Level, PadParam::Tune, PadParam::Decay, PadParam::Start})
+        EXPECT_NEAR(scene.shown(which), scene.param(kThird, which), 0.01f);
 }
 
 TEST(DrumKitPadGlide, AKnobChangeAndItsUndoAndRedoGlide) {

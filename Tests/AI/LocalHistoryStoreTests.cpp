@@ -366,3 +366,178 @@ TEST_F(LocalHistoryStorePersistence, ListOfAThousandLongChatsMatchesTheFullParse
     }
     EXPECT_TRUE(sawLongTitle) << "a title longer than the head still lists, through the full parse";
 }
+
+// ---------------------------------------------------------------------------------------
+// A chat's name, pin and project
+// ---------------------------------------------------------------------------------------
+
+namespace {
+LocalConversation namedConversation() {
+    auto c = makeConversation("named-1", "Acid Two-Step Psy Rush", "2026-08-01T12:00:00.000Z");
+    c.titleSource = LocalHistoryStore::kTitleUser;
+    c.pinned = true;
+    c.projectName = "Acid Two-Step Psy Rush";
+    c.projectPath = "/Users/me/Music/Acid \"Two\"-Step.agentsynth";
+    return c;
+}
+} // namespace
+
+TEST(LocalHistoryStoreNaming, TitleSourcePinAndProjectRoundTripThroughVar) {
+    LocalConversation parsed;
+    ASSERT_TRUE(
+        LocalHistoryStore::conversationFromVar(LocalHistoryStore::conversationToVar(namedConversation()), parsed));
+    EXPECT_EQ(parsed.titleSource, LocalHistoryStore::kTitleUser);
+    EXPECT_TRUE(parsed.pinned);
+    EXPECT_EQ(parsed.projectName, "Acid Two-Step Psy Rush");
+    EXPECT_EQ(parsed.projectPath, namedConversation().projectPath);
+}
+
+TEST(LocalHistoryStoreNaming, AFileSavedBeforeTheFieldsExistedReadsAsAutoUnpinnedWithNoProject) {
+    const auto old = juce::JSON::parse(
+        R"({"id":"old","title":"First words","createdAt":"2026-08-01T12:00:00.000Z","updatedAt":"2026-08-01T12:00:00.000Z","messages":[]})");
+    LocalConversation full;
+    ASSERT_TRUE(LocalHistoryStore::conversationFromVar(old, full));
+    LocalConversationSummary summary;
+    ASSERT_TRUE(LocalHistoryStore::summaryFromVar(old, summary));
+    LocalConversationSummary head;
+    ASSERT_TRUE(LocalHistoryStore::summaryFromHead(
+        R"({"id":"old","title":"First words","createdAt":"a","updatedAt":"b","messages":[)", head));
+    for (const auto& c : {full.titleSource, summary.titleSource, head.titleSource})
+        EXPECT_EQ(c, LocalHistoryStore::kTitleAuto);
+    EXPECT_FALSE(full.pinned || summary.pinned || head.pinned);
+    EXPECT_TRUE(full.projectName.isEmpty() && summary.projectName.isEmpty() && head.projectName.isEmpty());
+}
+
+TEST(LocalHistoryStoreNaming, TheHeaderReadFindsTheFieldsWithoutTheMessages) {
+    const auto text = juce::JSON::toString(LocalHistoryStore::conversationToVar(namedConversation()));
+    // Cut right after the start of the messages array: the list never reads further.
+    LocalConversationSummary head;
+    ASSERT_TRUE(LocalHistoryStore::summaryFromHead(text.substring(0, text.indexOf("\"messages\"") + 14), head));
+    EXPECT_EQ(head.titleSource, LocalHistoryStore::kTitleUser);
+    EXPECT_TRUE(head.pinned);
+    EXPECT_EQ(head.projectName, "Acid Two-Step Psy Rush");
+    EXPECT_EQ(head.projectPath, namedConversation().projectPath);
+}
+
+TEST_F(LocalHistoryStorePersistence, ListCarriesTheFieldsAndMatchesTheFullParse) {
+    ASSERT_TRUE(LocalHistoryStore::save(dir, namedConversation(), LocalHistoryStore::kRetainForever));
+    const auto list = LocalHistoryStore::list(dir);
+    ASSERT_EQ(list.size(), 1u);
+    EXPECT_EQ(list[0].titleSource, LocalHistoryStore::kTitleUser);
+    EXPECT_TRUE(list[0].pinned);
+    EXPECT_EQ(list[0].projectName, "Acid Two-Step Psy Rush");
+}
+
+TEST_F(LocalHistoryStorePersistence, RenameKeepsMessagesAndUpdatedAtAndMakesTheTitleTheUsers) {
+    ASSERT_TRUE(LocalHistoryStore::save(dir, makeConversation("r", "First words", "2026-08-01T12:00:00.000Z"),
+                                        LocalHistoryStore::kRetainForever));
+    ASSERT_TRUE(LocalHistoryStore::rename(dir, "r", "  My bass idea  "));
+    LocalConversation loaded;
+    ASSERT_TRUE(LocalHistoryStore::get(dir, "r", loaded));
+    EXPECT_EQ(loaded.title, "My bass idea");
+    EXPECT_EQ(loaded.titleSource, LocalHistoryStore::kTitleUser);
+    EXPECT_EQ(loaded.updatedAt, "2026-08-01T12:00:00.000Z") << "a rename never reorders the list";
+    EXPECT_EQ(loaded.messages.size(), 2u);
+    EXPECT_FALSE(LocalHistoryStore::rename(dir, "r", "   ")) << "an empty name is refused";
+    EXPECT_FALSE(LocalHistoryStore::rename(dir, "missing", "x"));
+}
+
+// The guard for a title or pin going stale: what the person chose survives a save, a read back and a save again.
+TEST_F(LocalHistoryStorePersistence, AUserTitleAndPinSurviveSaveRestoreAndResave) {
+    ASSERT_TRUE(LocalHistoryStore::save(dir, makeConversation("g", "First words", "2026-08-01T12:00:00.000Z"),
+                                        LocalHistoryStore::kRetainForever));
+    ASSERT_TRUE(LocalHistoryStore::rename(dir, "g", "Keep this name"));
+    ASSERT_TRUE(LocalHistoryStore::setPinned(dir, "g", true));
+    LocalConversation restored;
+    ASSERT_TRUE(LocalHistoryStore::get(dir, "g", restored));
+    restored.messages.push_back({"user", "more", "2026-08-02T12:00:00.000Z"});
+    restored.updatedAt = "2026-08-02T12:00:00.000Z";
+    ASSERT_TRUE(LocalHistoryStore::save(dir, restored, LocalHistoryStore::kRetainForever));
+    LocalConversation again;
+    ASSERT_TRUE(LocalHistoryStore::get(dir, "g", again));
+    EXPECT_EQ(again.title, "Keep this name");
+    EXPECT_EQ(again.titleSource, LocalHistoryStore::kTitleUser);
+    EXPECT_TRUE(again.pinned);
+    ASSERT_TRUE(LocalHistoryStore::setPinned(dir, "g", false));
+    ASSERT_TRUE(LocalHistoryStore::get(dir, "g", again));
+    EXPECT_FALSE(again.pinned);
+    EXPECT_EQ(again.messages.size(), 3u);
+}
+
+TEST_F(LocalHistoryStorePersistence, APinnedChatIsNotPrunedByAge) {
+    auto pinned = makeConversation("pinned", "Old but pinned", isoDaysAgo(400));
+    pinned.pinned = true;
+    ASSERT_TRUE(LocalHistoryStore::save(dir, pinned, LocalHistoryStore::kRetainForever));
+    ASSERT_TRUE(LocalHistoryStore::save(dir, makeConversation("old", "Old", isoDaysAgo(400)),
+                                        LocalHistoryStore::kRetainForever));
+    ASSERT_TRUE(LocalHistoryStore::save(dir, makeConversation("trigger", "New", isoDaysAgo(0)), 30));
+    const auto list = LocalHistoryStore::list(dir);
+    std::vector<juce::String> ids;
+    for (const auto& c : list)
+        ids.push_back(c.id);
+    EXPECT_NE(std::find(ids.begin(), ids.end(), "pinned"), ids.end());
+    EXPECT_EQ(std::find(ids.begin(), ids.end(), "old"), ids.end());
+}
+
+TEST_F(LocalHistoryStorePersistence, ACloudRowsOverlayLaysNamePinAndDeleteOverTheServersList) {
+    std::vector<LocalConversationSummary> server;
+    for (const char* id : {"c1", "c2", "c3"}) {
+        LocalConversationSummary s;
+        s.id = id;
+        s.title = juce::String("Server ") + id;
+        server.push_back(s);
+    }
+    ASSERT_TRUE(
+        LocalHistoryStore::editOverlay(dir, "c1", [](LocalHistoryStore::OverlayEntry& e) { e.title = "Mine"; }));
+    ASSERT_TRUE(LocalHistoryStore::editOverlay(dir, "c2", [](LocalHistoryStore::OverlayEntry& e) { e.pinned = true; }));
+    ASSERT_TRUE(LocalHistoryStore::editOverlay(dir, "c3", [](LocalHistoryStore::OverlayEntry& e) { e.hidden = true; }));
+    EXPECT_TRUE(LocalHistoryStore::list(dir).empty()) << "the overlay file is not a conversation";
+    LocalHistoryStore::applyOverlay(server, LocalHistoryStore::loadOverlay(dir));
+    ASSERT_EQ(server.size(), 2u);
+    EXPECT_EQ(server[0].title, "Mine");
+    EXPECT_EQ(server[0].titleSource, LocalHistoryStore::kTitleUser);
+    EXPECT_TRUE(server[1].pinned);
+    EXPECT_EQ(server[1].title, "Server c2");
+    LocalHistoryStore::clearOverlay(dir);
+    EXPECT_TRUE(LocalHistoryStore::loadOverlay(dir).empty());
+}
+
+TEST(LocalHistoryStoreSongMerge, MarksServerRowsAddsLocalOnlyOnesAndLeavesNewerServerThreadsAlone) {
+    const auto record = [](const char* id, const char* cloudId, bool hasSong, const char* updated) {
+        synth::LocalConversationSummary s;
+        s.id = id;
+        s.cloudId = cloudId;
+        s.hasSong = hasSong;
+        s.updatedAt = updated;
+        return s;
+    };
+    const std::vector<synth::LocalConversationSummary> cloud{
+        {"t1", "one", {}, "2026-12-01T10:00:00.000Z"},
+        {"t2", "two", {}, "2026-12-03T10:00:00.000Z"},
+    };
+    const auto merged = synth::LocalHistoryStore::mergeSongChats(
+        cloud,
+        {record("a", "t1", true, "2026-12-01T10:00:05.000Z"), record("b", "t2", true, "2026-12-01T10:00:00.000Z"),
+         record("c", "", true, "2026-12-02T10:00:00.000Z"), record("d", "", false, "2026-12-04T10:00:00.000Z"),
+         record("e", "gone", true, "2026-12-04T10:00:00.000Z")});
+    ASSERT_EQ(merged.size(), 3u);
+    EXPECT_EQ(merged[0].id, "t2");
+    EXPECT_TRUE(merged[0].localId.isEmpty()) << "written later elsewhere: the server's copy stands";
+    EXPECT_EQ(merged[1].id, "c");
+    EXPECT_TRUE(merged[1].localOnly);
+    EXPECT_EQ(merged[2].id, "t1");
+    EXPECT_EQ(merged[2].localId, "a");
+    EXPECT_FALSE(merged[2].localOnly);
+}
+
+TEST(LocalHistoryStoreSongMerge, TheServerThreadAndSongFlagAreReadFromAFilesHead) {
+    synth::LocalConversation conversation;
+    conversation.id = "x";
+    conversation.cloudId = "thread";
+    conversation.hasSong = true;
+    synth::LocalConversationSummary head;
+    ASSERT_TRUE(synth::LocalHistoryStore::summaryFromHead(
+        juce::JSON::toString(synth::LocalHistoryStore::conversationToVar(conversation)), head));
+    EXPECT_EQ(head.cloudId, "thread");
+    EXPECT_TRUE(head.hasSong);
+}

@@ -4,6 +4,7 @@
 #include "../CardBody/CardCanvas.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/SamplerModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
 #include "UI/Library/SoundBrowser/SoundDragState.h"

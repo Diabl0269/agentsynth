@@ -10,6 +10,7 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 
 using namespace cardbody_test;

@@ -11,6 +11,8 @@
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Mixer/MixerColumnComponent.h"
+#include "UI/Mixer/MixerSendList.h"
+#include "UI/Timeline/DeleteTrackKey.h"
 
 namespace synth::ui {
 
@@ -50,6 +52,32 @@ bool MixerPanelComponent::handleTopBarTab(const juce::KeyPress& key) {
     return *forward && onRoot && topBarRing_.enter();
 }
 
+// Delete must never take a whole track while the keys are on something smaller inside the mixer: a focused row (row
+// mode), the top bar's ring, the side pane's list, a text field, or a control belonging to an insert, send or EQ row.
+bool MixerPanelComponent::mayDeleteTrackFrom(const juce::Component* focused) const {
+    if (rowFocus_.has_value() || topBarRing_.isActive() || zonesPane_.hasKeyboardFocus(true))
+        return false;
+    if (dynamic_cast<const juce::TextEditor*>(focused) != nullptr)
+        return false;
+    for (auto* c = focused; c != nullptr && c != this; c = c->getParentComponent())
+        if (dynamic_cast<const MixerInsertList*>(c) != nullptr || dynamic_cast<const MixerSendList*>(c) != nullptr)
+            return false;
+    for (const auto& entry : columnEntries_)
+        if (entry.kind == ColumnEntry::Kind::Strip && entry.component != nullptr &&
+            focused == &static_cast<MixerColumnComponent*>(entry.component)->getEqBypassButton())
+            return false;
+    return true;
+}
+
+bool MixerPanelComponent::enterTopBar() {
+    if (!topBarRing_.enter())
+        return false;
+    if (zonesPane_.hasKeyboardFocus(true)) // the ring's keys come to the panel root, so the panel takes the keys
+        grabKeyboardFocus();
+    exitRows();
+    return true;
+}
+
 bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
     if (topBarRing_.handleKey(key))
         return true;
@@ -57,14 +85,8 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return true;
     // Before the arrows and the row keys: the default chord shares Up's key code, and it works from row mode too.
     if (matchesAction(key, "mixerFocusTopBar",
-                      juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0))) {
-        if (!topBarRing_.enter())
-            return false;
-        if (zonesPane_.hasKeyboardFocus(true)) // the ring's keys come to the panel root, so the panel takes the keys
-            grabKeyboardFocus();
-        exitRows();
-        return true;
-    }
+                      juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0)))
+        return enterTopBar();
     if (rowFocus_.has_value() && handleRowKey(key))
         return true;
     // A Cmd, Ctrl or Alt arrow is another action's chord (Focus Transport Bar is Cmd+Shift+Up), so it bubbles on.
@@ -96,21 +118,23 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return moveFocus(-1);
     if (arrowIsOurs && key.isKeyCode(juce::KeyPress::rightKey))
         return moveFocus(1);
-    // A plain Up on a column has nothing above it (the top bar is Cmd+Up): swallowed so it never reaches the window.
-    if (!mods.isAnyModifierKeyDown() && key.isKeyCode(juce::KeyPress::upKey))
-        return focusedColumnIndex_ >= 0;
+    // Down leaves the top bar for a strip, so a plain Up on a strip goes back (Cmd+Up works from anywhere in the
+    // mixer).
+    if (!mods.isAnyModifierKeyDown() && key.isKeyCode(juce::KeyPress::upKey) && focusedColumnIndex_ >= 0) {
+        enterTopBar();
+        return true; // with an empty bar the key still stays here
+    }
     if (key.isKeyCode(juce::KeyPress::returnKey))
         return selectFocusedOnCanvas();
 
     // The Rename key (F2 / Option+R) renames the focused column's name in place; a text editor keeps its own keys.
     if (isRenameKeyPress(shortcuts_, key) && !isTextEditorFocused())
         return renameFocusedColumn();
-    // Cmd+Backspace deletes the selected strips' tracks (the timeline row's own action id, so one rebind covers both),
-    // Cmd+Space puts the focused strip's track in or out of the selection, Option+Left / Option+Right move the set one
-    // place (fixed chords like the timeline's Alt+= / Alt+- row-height keys); a column with no single track lets them
-    // bubble. MixerPanelTrackSelection.cpp.
-    if (matchesAction(key, "timelineDeleteFocusedTrack",
-                      juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::commandModifier, 0)) &&
+    // Backspace or Delete deletes the selected strips' tracks, only while the strip itself holds the keys
+    // (mayDeleteTrackFrom). Cmd+Space puts the focused strip's track in or out of the selection, Option+Left /
+    // Option+Right move the set one place (fixed chords like the timeline's Alt+= / Alt+- row-height keys); a column
+    // with no single track lets them bubble. MixerPanelTrackSelection.cpp.
+    if (isDeleteTrackKey(shortcuts_, key) && mayDeleteTrackFrom(juce::Component::getCurrentlyFocusedComponent()) &&
         deleteFocusedTracks())
         return true;
     if (key == juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys::commandModifier, 0) &&
@@ -138,6 +162,8 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
     // Rebindable, Mixer category: the focused column's EQ window and colour picker.
     if (matchesAction(key, "mixerOpenEq", juce::KeyPress('e', juce::ModifierKeys::noModifiers, 0)))
         return openFocusedEq();
+    if (matchesAction(key, "mixerToggleEqBypass", juce::KeyPress('b', juce::ModifierKeys::shiftModifier, 0)))
+        return toggleFocusedEqBypass();
     if (matchesAction(key, "mixerOpenColour", juce::KeyPress('c', juce::ModifierKeys::noModifiers, 0)))
         return openFocusedColour();
 

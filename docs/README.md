@@ -20,7 +20,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/modules/sampler-instruments.md`](modules/sampler-instruments.md) — the Sampler's Instrument mode: regions, velocity layers, round robin, release sounds, the SFZ subset, dropped-file placement, saved sources, sound packs
 - [`docs/modules/drum-kit.md`](modules/drum-kit.md) — the Drum Kit's pads: the 32-slot pad table, per-pad knobs and group links, file pads, saved state and migration, the pads area on the card
 - [`docs/modules/pluck-mallet.md`](modules/pluck-mallet.md) — the Pluck (extended Karplus-Strong string) and Mallet (modal struck bar) instruments: parameters, algorithms, formulas
-- [`docs/modules/fx-modules.md`](modules/fx-modules.md) — FX specs and the shared Dual I/O / Output Level stages (Distortion, Delay, Reverb, Chorus, Phaser, Compressor, Flanger, Limiter, Gate, Bitcrusher, Parametric EQ, Pitch Shifter, Ring Modulator)
+- [`docs/modules/fx-modules.md`](modules/fx-modules.md) — FX specs and the shared Dual I/O / Output Level stages (Distortion, Delay, Reverb, Chorus, Phaser, Compressor, Multiband Compressor, Flanger, Limiter, Gate, Bitcrusher, Parametric EQ, Pitch Shifter, Ring Modulator)
 - [`docs/modules/modulation.md`](modules/modulation.md) — routing model, logical-port API, poly-bus wires, attenuverters, visual signal flow
 - [`docs/modules/poly-channel-layout.md`](modules/poly-channel-layout.md) — the raw channel table for every poly-capable module
 - [`docs/modules/wavetable.md`](modules/wavetable.md) — the Wavetable oscillator: tables, warp, mip pyramid, interpolation, file import
@@ -35,7 +35,10 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/layout.md`](layout/layout.md) — hub: the soft grid, anti-overlap search, auto-arrange, the `LayoutUtil` API, drag affordance and alignment guides, edge scroll and the rule that every drag follows the view
 - [`docs/layout/chrome.md`](layout/chrome.md) — toolbar, status bar, minimum window size, panel collapse and persistence, the welcome overlay, the Cmd-hold shortcut hint overlay, the mod-matrix panel
 - [`docs/layout/module-card.md`](layout/module-card.md) — a card's own geometry: width buckets, body layout, header buttons, deleting a module (reconnect-the-chain heal, FRO23), custom titles, the Audio Output identity treatment, the Wavetable card
+- [`docs/layout/polarity-mark.md`](layout/polarity-mark.md) — the bipolar mark: a Bi Macros controller's (or LFO's) knob tick, centre fill, XY zero line, jack `±`, names and fade
 - [`docs/layout/module-card-layout.md`](layout/module-card-layout.md) — design (not built): data-driven card layouts for built-in modules, `CardLayout` v2, per-module defaults, knob/fader/switch widgets, the Edit Layout editor, the future custom module
+- [`docs/layout/lane-options.md`](layout/lane-options.md) — the lane grid's per-lane options: `smallKnobs` (small knobs stacked in the whole band) and `underColumns` (a cell under the columns)
+- [`docs/layout/filter-picture.md`](layout/filter-picture.md) — the Filter card's response picture on top: icon toggles, hiding to a strip, the Custom type's extra controls
 - [`docs/layout/edit-layout-drop-target.md`](layout/edit-layout-drop-target.md) — what Edit Layout shows while a control is dragged (the dashed slot, the dimmed groups, the chip) and how a group keeps its title when it empties
 - [`docs/layout/note-range-picker.md`](layout/note-range-picker.md) — the shared note range picker (four-octave strip, draggable edges and band, scale snapping, three Tab stops) used by the piano roll's Generate panel and the sequencer's Randomize popover
 - [`docs/layout/card-popovers.md`](layout/card-popovers.md) — every popover (`launchPopover`, `PopoverSlot`): open, toggle on its button, Esc, fade in and out, app shortcuts such as Cmd+Z, and the guards that keep every popover on that one path
@@ -60,6 +63,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/animation.md`](layout/animation.md) — `AnimationDriver`, `PanelSlide`, what moves, and the time-bounded animation rule with its two exceptions
 - [`docs/layout/animation-tips-and-levels.md`](layout/animation-tips-and-levels.md) — how a long tooltip wraps into short even lines, and the slide + fade of a Cmd+K level change
 - [`docs/layout/macro-fold-motion.md`](layout/macro-fold-motion.md) — a macro folding and unfolding: module flights, the border, crossing cables that slide, pushed neighbours that glide, nested macros
+- [`docs/layout/glyph-morph.md`](layout/glyph-morph.md) — the mod curve chips and glyphs morph through one store keyed by the curve, follow a drag, and the curve editor's bend handles travel or fade
 - [`docs/layout/undo-glide.md`](layout/undo-glide.md) — what glides on Cmd+Z / Cmd+Shift+Z, `KeyedTween`/`RestoreWatch`, the `UndoGlideSurfaces` checklist, and the drag-surface and popup-user registries
 - [`docs/layout/insert-motion.md`](layout/insert-motion.md) — the dragged module's ghost sliding to a gap, a cable splitting around an inserted module and joining over a deleted one, and outlines that follow the card's corners
 - [`docs/layout/duplicate-motion.md`](layout/duplicate-motion.md) — a duplicated track's row, mixer strip and canvas macro coming out of the original (and back on undo): the from-source plan variant, timings, Reduce Motion
@@ -80,8 +84,10 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/macros/custom-module-design.md`](macros/custom-module-design.md) — design (pending picks): a folded macro with a designed face, saved to the library, buildable by the AI
 - [`docs/mixer/mixer.md`](mixer/mixer.md) — hub: what a channel is, node types, channels follow audio not tracks, solo as a render-time gate, mono/stereo, bypass/mute, inserts, building a channel, AI authorability
 - [`docs/mixer/fader.md`](mixer/fader.md) — the mixer fader's own Cubase-like taper (FRO150): UI-only position mapping vs. the linear-dB parameter, Shift fine-drag, Cmd-click/double-click reset
+- [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level and peak numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group
 - [`docs/mixer/meters.md`](mixer/meters.md) — the per-reader peak latch, dB scale and taper, ballistics, colour zones, user-editable meter colours, the clip readout, the track header chip
-- [`docs/mixer/panel.md`](mixer/panel.md) — what the mixer panel shows, placement and detachable windows, unbinding before a graph change, the EQ curve thumbnail, keyboard navigation and accessibility
+- [`docs/mixer/panel.md`](mixer/panel.md) — what the mixer panel shows, placement and detachable windows, unbinding before a graph change, keyboard navigation and accessibility
+- [`docs/mixer/eq-thumbnail.md`](mixer/eq-thumbnail.md) — a strip's EQ response curve and the bypass button beside it
 - [`docs/mixer/plugin-off-badge.md`](mixer/plugin-off-badge.md) — the badge on a track header and mixer column when a plugin was switched off after a crash
 - [`docs/mixer/strip-focus.md`](mixer/strip-focus.md) — a click focuses a mixer column, the outline follows the keyboard, Cmd+D duplicates the focused strip
 - [`docs/mixer/top-bar-keys.md`](mixer/top-bar-keys.md) — Cmd+Up puts a key ring on the mixer top bar (toolbar, zones filter and chips, pan law): stops, keys, screen-reader value
@@ -122,7 +128,8 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 
 ## MIDI, shortcuts & remote control
 
-- [`docs/control/midi-input.md`](control/midi-input.md) · [`docs/control/shortcuts.md`](control/shortcuts.md) · [`docs/control/shortcuts-mac-peer-keys.md`](control/shortcuts-mac-peer-keys.md) · [`docs/control/shortcuts-eq.md`](control/shortcuts-eq.md) · [`docs/control/recolour-focused-item.md`](control/recolour-focused-item.md) — external MIDI routing, keyboard shortcuts (incl. the Cmd-hold hints)
+- [`docs/control/midi-input.md`](control/midi-input.md) · [`docs/control/shortcuts.md`](control/shortcuts.md) · [`docs/control/shortcuts-key-scope.md`](control/shortcuts-key-scope.md) · [`docs/control/shortcuts-mac-peer-keys.md`](control/shortcuts-mac-peer-keys.md) · [`docs/control/shortcuts-eq.md`](control/shortcuts-eq.md) · [`docs/control/shortcuts-shape-editor.md`](control/shortcuts-shape-editor.md) · [`docs/control/shortcuts-layout-editor.md`](control/shortcuts-layout-editor.md) · [`docs/control/shortcuts-ai-panel.md`](control/shortcuts-ai-panel.md) · [`docs/control/recolour-focused-item.md`](control/recolour-focused-item.md) — external MIDI routing, keyboard shortcuts (incl. the Cmd-hold hints and where each key acts)
+- [`docs/control/keyboard-rules.md`](control/keyboard-rules.md): one rule set for arrows, Option+arrows, Tab, delete keys and warning dialogs, with an audit of where the app differs
 - [`docs/control/focus-regions.md`](control/focus-regions.md) — Tab between the app's areas: the region registry, nesting, outlines, and the keys inside each area
 - [`docs/control/midi-remote.md`](control/midi-remote.md) · [`docs/control/midi-remote-ui.md`](control/midi-remote-ui.md) — Controllers: external controller profiles, drawn surfaces, right-click MIDI Learn on every control, message-thread apply with gestures, scope-by-target-type persistence; the panel and coverage table
 - [`docs/control/midi-remote-mpe.md`](control/midi-remote-mpe.md) — Controllers v2 design (not built): MPE zone detection, member channels kept out of mappings, per-note bend/pressure/timbre into Poly MIDI
@@ -151,7 +158,8 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/remote-provider.md`](ai/remote-provider.md) — RemoteProvider: wire contract, error-kind mapping, capability requests and one plan over two transports
 - [`docs/ai/song-steps.md`](ai/song-steps.md) — hosted whole songs: the free plan, the streamed build, the plan and build cards, the 404 fallback
 - [`docs/ai/structured-output.md`](ai/structured-output.md) — schema generation, the vendored envelope codegen, grammar-compiler pitfalls
-- [`docs/ai/accounts.md`](ai/accounts.md) — sign-in surface, rotation-before-use, device id and trial, quota UI and PlanBadge
+- [`docs/ai/accounts.md`](ai/accounts.md) — sign-in surface, rotation-before-use, device id and trial, the title bar usage widget
+- [`docs/ai/knowledge.md`](ai/knowledge.md) — Knowledge: the short notes sent with each request (`tasteProfile`), reach and source, the card, the per-song switch, storage and undo
 - [`docs/ai/history.md`](ai/history.md) — server-side and local conversation history, retention, the history panel
 - [`docs/ai/feedback.md`](ai/feedback.md) — patch thumbs and their sync, general feedback, opt-in prompt collection
 

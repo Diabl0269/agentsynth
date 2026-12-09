@@ -79,6 +79,7 @@ void TimelineClipLaneArea::setCopyDrag(bool copy) {
         clipGlide_->retarget(id, clipGlide_->drawnAt(id, was->second), rest);
     }
     updateMoveCursor();
+    refreshLimitHint();
     repaint();
 }
 
@@ -100,6 +101,7 @@ void TimelineClipLaneArea::updateDragPreviewFromLastPointer() {
         noteGlide_[id] = noteGlide;
         clipGlide_->retarget(id, clipGlide_->drawnAt(id, was->second), rest);
     }
+    refreshLimitHint();
 }
 
 } // namespace synth::ui

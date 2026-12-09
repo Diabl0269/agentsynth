@@ -1,0 +1,29 @@
+# A knob stays drawn while it gets its first modulation source: Filter Resonance has no source, the panel adds an LFO,
+# and every filmed frame from the pick to the landed row shows the knob and its value box.
+#
+# What a user does:
+#   1. Opens a project whose Filter Cutoff is modulated; Resonance is not.
+#   2. Focuses Resonance, presses Return, then Add source, types "lfo".
+#   3. Presses Return: the LFO is added; the knob never leaves the screen.
+motion: true
+# The runner's undo/redo check clicks the toolbar, which closes the panel this scenario is checking.
+pop_check: {undo: false}
+record: true
+save_project: first-source
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: Resonance}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: return}     # Add source: the list unfolds
+  - wait: {settleMs: 500}
+  - type: {text: lfo}
+  - wait: {settleMs: 300}
+  - getState: {id: Resonance}
+  - glide: {name: first-source-added, frames: 20, do: {key: {keys: return}}}
+  - expect: {id: "Resonance modulation, 1 source", exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: first-source-landed}

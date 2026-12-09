@@ -52,9 +52,9 @@ const std::vector<Processor>& processors() {
                 all.push_back({"Filter", type, poly});
             all.push_back({"VCA", -1, poly});
         }
-        for (const char* fx :
-             {"Bitcrusher", "Channel Strip", "Chorus", "Compressor", "Delay", "Distortion", "Flanger", "Gate",
-              "Limiter", "Parametric EQ", "Phaser", "Pitch Shifter", "Reverb", "Ring Modulator"})
+        for (const char* fx : {"Bitcrusher", "Channel Strip", "Chorus", "Compressor", "Delay", "Distortion", "Flanger",
+                               "Gate", "Limiter", "Multiband Compressor", "Parametric EQ", "Phaser", "Pitch Shifter",
+                               "Reverb", "Ring Modulator"})
             all.push_back({fx});
         return all;
     }();

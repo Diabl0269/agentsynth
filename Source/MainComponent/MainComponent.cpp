@@ -284,6 +284,7 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 }
 
 MainComponent::~MainComponent() {
+    aiChatComponent.setShortcutManager(nullptr); // shortcutManager is declared after the panel and goes first
     canvasWindow_.reset(); // the window borrows graphEditor and canvasToolbar_: it goes before anything touches them
     systemSleepWatcher_.reset(); // before anything the guard reaches (modules, editor windows) goes away
     pluginSleepGuard_.reset();
@@ -362,8 +363,10 @@ MainComponent::~MainComponent() {
     // dynamic tooltip refresh) while the manager is still alive, or ~TimelinePanelComponent()
     // dereferences a dangling pointer on quit.
     timelinePanel.setShortcutManager(nullptr);
-    if (librarySidebar_ != nullptr)
+    if (librarySidebar_ != nullptr) {
         librarySidebar_->getSounds().setShortcutManager(nullptr); // same: it listens to the manager
+        librarySidebar_->stopWatchingSettings();                  // appProperties goes before the column does
+    }
     // Same reason: the settings file outlives this component on the plugin path (it is a shared
     // location — see synth::userSettingsOptions()), so a write from any other holder after this
     // point would call back into freed memory.
@@ -381,6 +384,10 @@ MainComponent::~MainComponent() {
     aiChatComponent.presetFolder = nullptr;
     aiChatComponent.onPresetSaved = nullptr;
     aiChatComponent.onSongBuilt = nullptr;
+    aiChatComponent.onLeaveFeedback = nullptr;
+    aiChatComponent.currentProjectFile = nullptr;
+    aiChatComponent.currentProjectName = nullptr;
+    aiChatComponent.onPlaySong = nullptr;
     telemetry_.reset();
     aiService.removeListener(this);
     // Order matters: stop listening to the doc first (nothing may republish while we tear down),

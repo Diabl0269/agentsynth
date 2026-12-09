@@ -114,7 +114,7 @@ set(SYNTH_MARKETING_VERSION "${PROJECT_VERSION}" CACHE STRING
 
 # CFBundleVersion (Sparkle's actual update-comparison key) is deliberately NOT
 # SYNTH_MARKETING_VERSION above. SYNTH_BUILD_NUMBER is a separate, always-available counter:
-# GITHUB_RUN_NUMBER, known before the build starts, passed via -DSYNTH_BUILD_NUMBER. Local builds
+# GITHUB_RUN_NUMBER + vars.BUILD_NUMBER_OFFSET, known before the build, via -DSYNTH_BUILD_NUMBER. Local builds
 # default to "0" — never distributed, so Sparkle comparison doesn't matter for them.
 set(SYNTH_BUILD_NUMBER "0" CACHE STRING "CFBundleVersion — monotonic build number, CI sets this to the workflow run number")
 
@@ -571,6 +571,7 @@ include(cmake/SoundPackSources.cmake)
 include(cmake/SoundBrowserSources.cmake)
 include(cmake/FilterSources.cmake)
 include(cmake/ParametricEQSources.cmake)
+include(cmake/MultibandCompressorSources.cmake)
 include(cmake/SequencerSources.cmake)
 include(cmake/UndoSources.cmake)
 # Hosting third-party plugins uses JUCE's built-in hosting only — no new dependency pins, and therefore no new
@@ -579,7 +580,6 @@ include(cmake/UndoSources.cmake)
 # dependency this decision avoids. The JUCE_PLUGINHOST_* switches are set PUBLIC on JuceModules
 # (cmake/JuceModules.cmake), which Core links PUBLIC: the module code must be compiled with them, and every consumer
 # (AppUI, Tests, the plugin wrapper) must agree on these values or DefaultHostedPluginBackend's format list differs.
-
 if(UNIX AND NOT APPLE)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
@@ -663,11 +663,11 @@ target_compile_definitions(Core PUBLIC HAS_FONT_ASSETS=1)
 # ONE copy of this code from ONE source list — a plugin whose UI drifts from the app's is the
 # exact failure mode this library exists to prevent.
 # Deliberately NOT folded into Core: Core is the headless-testable layer. Tests links this library
-# (built without Tests' JUCE_MODAL_LOOPS_PERMITTED=1, like Core) rather than compiling its sources
-# a second time.
+# (built without Tests' JUCE_MODAL_LOOPS_PERMITTED=1, like Core) rather than compiling its sources a second time.
 # Main.cpp stays out: it is the standalone entry point (JUCEApplication + JuceHeader.h), meaningless in a plugin.
 include(cmake/AppUISources.cmake) # APPUI_SOURCES, split out for the 1,000-line file-size cap
 include(cmake/ShapeWindowSources.cmake)
+include(cmake/EqWindowSources.cmake)
 include(cmake/AiChatInputRowSources.cmake) # the request field's growing input row
 add_library(AppUI STATIC ${APPUI_SOURCES})
 include(cmake/ToastHostSources.cmake)

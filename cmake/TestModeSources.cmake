@@ -23,6 +23,8 @@ target_sources(AppUI PRIVATE
     Source/TestMode/TestModeLaunch.h
     Source/TestMode/TestModeAiAnswer.cpp
     Source/TestMode/TestModeAiAnswer.h
+    Source/TestMode/TestModeScriptedProvider.cpp
+    Source/TestMode/TestModeScriptedProvider.h
     Source/TestMode/TestModeMidiInject.cpp
     Source/TestMode/TestModeMidiInject.h
     Source/TestMode/TestModePopWatch.cpp

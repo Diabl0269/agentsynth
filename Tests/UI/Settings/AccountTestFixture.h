@@ -39,6 +39,7 @@ public:
     bool cancelAtPeriodEnd = false;
     int requestsUsed = 42;
     int monthlyLimit = 500;
+    juce::String usagePeriodStart = "2026-12-01"; // the server's quota period start (first of the month, UTC)
 
     int deleteStatus = 204;
     juce::String deleteBody;
@@ -111,6 +112,7 @@ private:
         if (url.endsWith("/v1/entitlement")) {
             juce::DynamicObject::Ptr usage = new juce::DynamicObject();
             usage->setProperty("requests_used", requestsUsed);
+            usage->setProperty("period_start", usagePeriodStart);
             juce::DynamicObject::Ptr limits = new juce::DynamicObject();
             limits->setProperty("monthly_requests", monthlyLimit);
             juce::DynamicObject::Ptr o = new juce::DynamicObject();

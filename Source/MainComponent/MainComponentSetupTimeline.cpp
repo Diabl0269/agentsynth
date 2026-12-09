@@ -44,7 +44,7 @@ void MainComponent::wireTimelinePanel() {
     wireTimelineHookInventory();
     wireTimelineClipLaneCallbacks();
     wireTimelineRecordToggle();
-    // The mixer strips share the timeline's track selection (one model) and its delete: Cmd+Backspace and the header
+    // The mixer strips share the timeline's track selection (one model) and its delete: the delete key and the header
     // menu's Delete ask through deleteTrackAfterConfirm / deleteTrackFromMenu (the selected set when the strip's track
     // is one of several, one undo step), and Option+Left/Right reorders the set in one undo step like a column drop.
     timelinePanel.onTrackSelectionChanged = [this] { bottomDock.syncMixerTrackSelection(); };

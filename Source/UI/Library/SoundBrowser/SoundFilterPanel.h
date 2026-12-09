@@ -1,14 +1,20 @@
 #pragma once
 
+#include "Music/MusicalScale.h"
 #include "UI/Controls/RangeSlider/RangeSlider.h"
 #include "UI/Library/SoundBrowser/SoundFilterChipGroup.h"
 #include "UI/Library/SoundBrowser/SoundFilterModel.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <utility>
 #include <vector>
 
 namespace synth::ui {
+
+class KeyField;
+class KeyAuditioner; // UI/Layout/KeyPicker/KeyAuditioner.h
+class PopoverSlot;   // UI/Layout/PopupHost.h
 
 /** The Filters panel of the Sounds view: Kind, Sound, Tempo, Key, Length and Place, each a control that edits one
  *  `SoundFilterModel`. Up and Down step from control to control (see the Sounds view); Esc asks to close the panel. */
@@ -19,6 +25,7 @@ public:
     static constexpr int kMinVisibleHeight = 64;
 
     explicit SoundFilterPanel(SoundFilterModel& model);
+    ~SoundFilterPanel() override;
 
     /** The user changed a filter. */
     std::function<void()> onChanged;
@@ -37,7 +44,15 @@ public:
     SoundFilterChipGroup& nearTempoGroup() { return nearTempo_; }
     SoundFilterChipGroup& songKeyGroup() { return songKey_; }
     RangeSlider& tempoSlider() { return tempo_; }
-    juce::ComboBox& keyBox() { return keyBox_; }
+    KeyField& keyField() { return *keyField_; }
+    /** Plays the scale of a key hovered in the Key filter's picker; the app wires its default sound. */
+    KeyAuditioner& getKeyAuditioner() { return *auditioner_; }
+    /** Opens the key picker, major and minor only, under the Key field. */
+    void openKeyPicker();
+    /** Fades the key picker out; nothing when none is open. */
+    void closeKeyPicker();
+    /** Launches the picker; unset = a popover from the field. Tests replace it to keep the picker in hand. */
+    std::function<void(std::unique_ptr<juce::Component> picker, juce::Rectangle<int> screenArea)> keyPickerLauncher;
     juce::ComboBox& lengthBox() { return lengthBox_; }
     juce::ComboBox& placeBox() { return placeBox_; }
 
@@ -49,7 +64,7 @@ private:
     void changed();
     void tempoChanged(double lower, double upper);
     void updateTempoReadout();
-    void keyChosen();
+    void keyChosen(const std::optional<MusicalScale>& key);
     void lengthChosen();
     void placeChosen();
     void layoutRows(int width, bool apply);
@@ -60,7 +75,10 @@ private:
     RangeSlider tempo_;
     SoundFilterChipGroup nearTempo_{"Near song tempo", "sounds near the song's tempo"};
     SoundFilterChipGroup songKey_{"Song key", "sounds in the song's key"};
-    juce::ComboBox keyBox_, lengthBox_, placeBox_;
+    std::unique_ptr<KeyField> keyField_;
+    std::unique_ptr<KeyAuditioner> auditioner_;
+    std::unique_ptr<PopoverSlot> keyPopover_;
+    juce::ComboBox lengthBox_, placeBox_;
     std::vector<std::pair<juce::String, juce::String>> places_;
     bool syncing_ = false;
     int layoutHeight_ = 0;

@@ -139,9 +139,10 @@ public:
         if (owner.hlAlpha_ <= 0.001f)
             return;
         const auto& c = synth::theme::themeOf(*this).colors;
-        g.setColour(c.accent.withAlpha(0.2f * owner.hlAlpha_));
+        const float breath = owner.pulse_.level();
+        g.setColour(c.accent.withAlpha(0.2f * owner.hlAlpha_ * breath));
         g.fillRoundedRectangle(owner.hlRect_, 8.0f);
-        g.setColour(c.accent.withAlpha(owner.hlAlpha_));
+        g.setColour(c.accent.withAlpha(owner.hlAlpha_ * (0.45f + 0.55f * breath)));
         g.drawRoundedRectangle(owner.hlRect_.reduced(0.75f), 8.0f, 1.5f);
     }
     StepBlockBox& owner;
@@ -250,6 +251,10 @@ juce::Rectangle<float> StepBlockBox::highlightTarget() const {
 void StepBlockBox::setHighlight(int index) {
     const bool moved = index != highlight_;
     highlight_ = index;
+    if (index >= 0)
+        pulse_.start(vblank_, synth::theme::themeOf(*this), [this] { content_->repaint(); });
+    else
+        pulse_.stop();
     const auto target = highlightTarget();
     const float toAlpha = index >= 0 ? 1.0f : 0.0f;
     if (!moved && !hlAnim_.isRunning()) {

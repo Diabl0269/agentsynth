@@ -128,8 +128,8 @@ below for the Mixer region's own keyboard behaviour.
   control (`synth::ui::KeyRing`); Left/Right/Home/End move it across the visible, enabled controls in on-screen order
   (no wrap), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or
   Escape drops back to the root, and a chord or a tool digit still reaches the panel. The main Toolbar and the Canvas
-  toolbar already have the same ring, and the Mixer's top bar has it too (entered with Cmd+Up, since plain Up/Down there
-  nudge the fader; [top bar keys](../mixer/top-bar-keys.md)). The Timeline's and the Mixer's rings are one
+  toolbar already have the same ring, and the Mixer's top bar has it too (entered with Up from a strip, or Cmd+Up
+  from anywhere in the mixer; Down enters the strip's rows; [top bar keys](../mixer/top-bar-keys.md)). The Timeline's and the Mixer's rings are one
   class, `KeyRing`, and report the ringed control's name as the panel's screen-reader value. The track list's own Up/Down walk, lanes included, is
   in [`timeline/automation.md`](../timeline/automation.md#keyboard-order).
 - **Arrow keys on the Canvas** — the canvas region moves between module cards with the arrows, moves the

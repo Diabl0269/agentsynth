@@ -100,7 +100,8 @@ void AudioInterfacesList::refresh() {
         } else {
             row->status = "not connected" + dot() + "names kept";
             if (row->forget == nullptr) {
-                row->forget = std::make_unique<synth::ui::TextLinkButton>("Forget", juce::Justification::centredRight);
+                row->forget = std::make_unique<synth::ui::TextLinkButton>("Forget", juce::Justification::centredRight,
+                                                                          synth::ui::TextLinkRole::Secondary);
                 row->forget->setTitle("Forget " + entry.deviceName);
                 row->forget->setTooltip("Forget " + entry.deviceName + ": remove its saved pairs and input names");
                 row->forget->setWantsKeyboardFocus(true);

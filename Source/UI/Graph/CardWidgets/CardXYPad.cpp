@@ -1,6 +1,7 @@
 // CardXYPad.cpp -- the XY pad's look (the morph map's plot and cursor), its pointer and key handling, and its names.
 #include "CardXYPad.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/LaneStateProbe.h"
 #include "UI/ModuleViews/MorphMap/MorphPlot.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -16,6 +17,12 @@ CardXYPad::CardXYPad() {
     setMouseClickGrabsKeyboardFocus(true);
     setSize(kSize, kHeight);
     refreshTitle();
+    stateProbe_ = makeLaneStateProbe("cardXYPadState", [this](juce::DynamicObject& into) {
+        into.setProperty("bipolarMarkX", markX_);
+        into.setProperty("bipolarMarkY", markY_);
+        into.setProperty("readout", describe());
+    });
+    addAndMakeVisible(*stateProbe_);
 }
 
 void CardXYPad::setAxes(const Axis& x, const Axis& y) {
@@ -46,8 +53,27 @@ juce::String CardXYPad::describe() const {
     return xAxis_.name + " " + valueText(x_, xAxis_) + ", " + yAxis_.name + " " + valueText(y_, yAxis_);
 }
 
+// The readout has room for the numbers only; the zero line says which axis is bipolar to the eye, so the spoken
+// name says it in words.
+juce::String CardXYPad::spokenValues() const {
+    const auto axisText = [this](const Axis& axis, float position) {
+        return axis.name + (axis.bipolar ? " bipolar " : " ") + valueText(position, axis);
+    };
+    return axisText(xAxis_, x_) + ", " + axisText(yAxis_, y_);
+}
+
+void CardXYPad::setBipolarMarks(float x, float y) {
+    x = juce::jlimit(0.0f, 1.0f, x);
+    y = juce::jlimit(0.0f, 1.0f, y);
+    if (x == markX_ && y == markY_)
+        return;
+    markX_ = x;
+    markY_ = y;
+    repaint();
+}
+
 void CardXYPad::refreshTitle() {
-    setTitle("XY pad " + describe());
+    setTitle("XY pad " + spokenValues());
     setDescription("Drag, or use the arrow keys: left and right move " + xAxis_.name + ", up and down move " +
                    yAxis_.name + ". Shift moves in fine steps, also while dragging.");
 }
@@ -73,10 +99,34 @@ void CardXYPad::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto plate = plateArea();
     morphplot::paintPlot(g, plate.reduced(0.5f), plotArea(), colors);
+    paintZeroLines(g);
     morphplot::paintCursor(g, pixelsFor(x_, y_), 1.0f, colors);
     g.setColour(colors.textMuted);
     g.setFont(juce::Font(juce::FontOptions(10.0f)));
     g.drawText(describe(), 0, (int)plate.getBottom(), getWidth(), kReadoutHeight, juce::Justification::centred, true);
+}
+
+// A bipolar axis's zero: a dashed line across the plot at its middle and a small "0" at the line's low end (the
+// bottom for X, the left for Y), in the muted text colour, at the axis's mark opacity.
+void CardXYPad::paintZeroLines(juce::Graphics& g) const {
+    const auto plot = plotArea();
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const float dashes[] = {3.0f, 3.0f};
+    g.setFont(juce::Font(juce::FontOptions(9.0f)));
+    if (markX_ > 0.0f) {
+        g.setColour(colors.textMuted.withMultipliedAlpha(markX_));
+        const float x = plot.getCentreX();
+        g.drawDashedLine({x, plot.getY(), x, plot.getBottom()}, dashes, 2, 1.0f);
+        g.drawText("0", juce::Rectangle<float>(x + 2.0f, plot.getBottom() - 10.0f, 10.0f, 10.0f),
+                   juce::Justification::centredLeft, false);
+    }
+    if (markY_ > 0.0f) {
+        g.setColour(colors.textMuted.withMultipliedAlpha(markY_));
+        const float y = plot.getCentreY();
+        g.drawDashedLine({plot.getX(), y, plot.getRight(), y}, dashes, 2, 1.0f);
+        g.drawText("0", juce::Rectangle<float>(plot.getX() + 1.0f, y - 11.0f, 10.0f, 10.0f),
+                   juce::Justification::centredLeft, false);
+    }
 }
 
 void CardXYPad::paintOverChildren(juce::Graphics& g) {

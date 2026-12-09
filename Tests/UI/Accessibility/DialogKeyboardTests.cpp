@@ -257,7 +257,7 @@ TEST(DialogKeyboard, MacroAutoPortPromptTabOrderAndEscape) {
 TEST(DialogKeyboard, EQWindowTabOrderAndEscape) {
     ParametricEQModule eq;
     EQWindow window(eq);
-    expectTabOrder(window, names({"EQ curve", "Add band", "Show Spectrum"}));
+    expectTabOrder(window, names({"EQ curve", "All keys", "Add band", "Show Spectrum"}));
 
     bool closed = false;
     window.onRequestClose = [&] { closed = true; };
@@ -608,8 +608,9 @@ TEST_F(AccessibilitySettingsTest, EveryPreferencesControlIsNamedAndHasATooltip) 
     PreferencesSettingsTab tab(appProperties);
     tab.setSize(500, 700);
     using Category = PreferencesSettingsTab::Category;
-    for (auto category : {Category::Graph, Category::Timeline, Category::Files, Category::Mixer, Category::Panels,
-                          Category::MidiRemote, Category::Plugins, Category::Privacy, Category::All}) {
+    for (auto category :
+         {Category::Graph, Category::Timeline, Category::Files, Category::Mixer, Category::Panels, Category::MidiRemote,
+          Category::Plugins, Category::Privacy, Category::AI, Category::Knowledge, Category::All}) {
         tab.setSelectedCategory(category);
         juce::String listing;
         for (const auto& gap : synth::test::auditAccessibility(tab))

@@ -13,6 +13,7 @@
 #include "Modules/ADSRModule.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
@@ -277,13 +278,15 @@ TEST(OnCardTimeTempo, TheCardsOwnSyncSwitchStaysUsableUnderTheOverlay) {
 
     // Where a click on the switch lands: on the switch (or one of its segments), not on the overlay.
     const auto inCanvas = rig.card(id)->getPosition() + sync->getBounds().getCentre();
-    auto* parent = rig.card(id)->getParentComponent();
+    auto* canvas = rig.card(id)->getParentComponent();
+    auto* parent = editor->getParentComponent();
     ASSERT_NE(parent, nullptr);
-    auto* hit = parent->getComponentAt(inCanvas);
+    auto* hit = parent->getComponentAt(parent->getLocalPoint(canvas, inCanvas));
     ASSERT_NE(hit, nullptr);
     EXPECT_TRUE(hit == sync || sync->isParentOf(hit)) << "the overlay lets the mouse through over the Sync button";
     const auto elsewhere = rig.card(id)->getPosition() + widgetOf(*rig.card(id), "attack")->getBounds().getCentre();
-    EXPECT_TRUE(editor->isParentOf(parent->getComponentAt(elsewhere)) || parent->getComponentAt(elsewhere) == editor)
+    EXPECT_TRUE(editor->isParentOf(parent->getComponentAt(parent->getLocalPoint(canvas, elsewhere))) ||
+                parent->getComponentAt(parent->getLocalPoint(canvas, elsewhere)) == editor)
         << "everywhere else the overlay still takes the mouse";
     auto* outline = editor->getOutlineForTest("tempoSync");
     ASSERT_NE(outline, nullptr);

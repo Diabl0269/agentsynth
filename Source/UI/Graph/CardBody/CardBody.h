@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Graph/CardBody/CardBlockFade.h"
-#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
 #include <memory>
 #include <optional>
@@ -12,8 +11,13 @@ class ThresholdControlComponent;
 
 namespace synth {
 
+namespace cardbody {
+struct BodyGeometry;
+}
+
 class CardMoreButton;
 class ModuleCardLayoutStore;
+class PolarityMarks;
 class SwapMotion;
 
 /**
@@ -58,8 +62,8 @@ public:
 
     /** True when the layout has a mode row (a lane grid's top row); the card's chrome toggles then join it. */
     bool hasModeRow() const { return plan_.hasModeRow(); }
-    /** Gives the mode row the card's chrome toggles (Show Scope), as pills at its right end after the layout's own
-     *  controls; null entries are skipped. A body without a mode row keeps them for the card to place. */
+    /** Gives the mode row the card's chrome toggles (Show Envelope Graph), as pills at its right end after the layout's
+     * own controls; null entries are skipped. A body without a mode row keeps them for the card to place. */
     void setModeRowChromeToggles(const std::vector<juce::ToggleButton*>& toggles);
 
     // ---- Conditions ------------------------------------------------------------------------------
@@ -67,8 +71,6 @@ public:
     bool isSwappedOut(const juce::Component& widget) const;
     /** True for a More-row control that is still fading out after the row was folded: it no longer takes a cable. */
     bool isFoldingAway(const juce::Component& widget) const;
-    /** Hides (or restores) the section with this id regardless of its condition; unknown ids are ignored. */
-    void setSectionHidden(const juce::String& sectionId, bool hidden);
     /** Re-reads every condition now; on a change, re-lays out the card (and makes room if it grew). */
     void refreshConditions();
     /** The Macros card: puts each knob's own name on its caption and screen-reader title (a rename, an undo, a load).
@@ -78,6 +80,9 @@ public:
     void refreshMacroCurves();
     /** The Macros card, each poll: refreshes names and glyphs when the module's revisions moved. True if it did. */
     bool pollMacros();
+    /** The bipolar marks of the outputs whose polarity is a switch (Macros, LFO); null for any other card. */
+    const PolarityMarks* polarityMarks() const noexcept { return polarity_.get(); }
+    PolarityMarks* polarityMarksForTest() noexcept { return polarity_.get(); }
     /** Adds the dimmed hint to dimmed controls' tooltip and description; call once the card has named
      *  its controls (their tooltips are set after the body is built). */
     void applyDimHints();
@@ -211,6 +216,11 @@ private:
     void createXYPad(CardBodyItem& item, juce::RangedAudioParameter& xParam, juce::RangedAudioParameter& yParam);
     void refreshXYPad(CardBodyItem& item);
     void createButton(CardBodyItem& item, juce::RangedAudioParameter& param);
+    void startPolarityMarks();
+    void applyPolarityMarks();
+    void refreshPolarityText();
+    void showBipolarValues(juce::Slider& slider, int macroIndex);
+    juce::String macroWidgetTitle(const CardBodyItem& item) const;
     juce::Label* addCaption(CardBodyItem& item, juce::RangedAudioParameter& param, juce::Justification justification);
     void createSectionHeaders();
     void mergeRepeatedCaption(const CardBodyPlan::Section& section);
@@ -223,7 +233,9 @@ private:
         struct Part {
             int item;
             juce::Rectangle<int> rect;
-            juce::Image image;
+            // The widget and its caption are pictured apart: the box around both can hold a neighbour (Sync).
+            juce::Image image, captionImage;
+            juce::Rectangle<int> widgetRect, captionRect;
         };
         std::vector<Part> shown;
     };
@@ -300,6 +312,7 @@ private:
     juce::OwnedArray<juce::ButtonParameterAttachment> buttonAttachments_;
     juce::OwnedArray<juce::ParameterAttachment> paramAttachments_;      ///< Segmented switches and steppers.
     std::shared_ptr<bool> widgetsAlive_ = std::make_shared<bool>(true); ///< False once the widgets go.
+    std::unique_ptr<PolarityMarks> polarity_; ///< Last, so it goes first: its fade pushes to the widgets above.
 
     JUCE_DECLARE_NON_COPYABLE(CardBody)
 };

@@ -248,12 +248,13 @@ TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeIdThatIsALiveUidIsLeftOut) {
     EXPECT_TRUE(result.notes.joinIntoString("\n").contains("left out")) << result.notes.joinIntoString("\n");
 }
 
-TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeOnASamplerTrackIsRejectedWithItsId) {
+// the plan drops a self-enveloped instrument's envelope with a note instead of refusing the whole plan.
+TEST_F(AIIntegrationServiceProjectEditTest, EnvelopeOnASamplerTrackIsLeftOutWithANote) {
     const auto result = service->previewProjectEdit(parse(R"({"timelineOps": [
         {"op": "addInstrumentTrack", "name": "Keys", "instrument": "Sampler", "envelope": {"id": 9}}]})"));
-    EXPECT_FALSE(result.ok);
-    EXPECT_TRUE(result.message.startsWith("timelineOps[0] (addInstrumentTrack): Sampler tracks have no envelope"))
-        << result.message;
+    ASSERT_TRUE(result.ok) << result.message;
+    EXPECT_TRUE(result.notes.joinIntoString("\n").contains("an envelope on a Sampler track was left out"))
+        << result.notes.joinIntoString("\n");
 }
 
 // An older server still writes an LFO's speed as "rate". The app has no such parameter (it is "rateHz"): the
@@ -498,13 +499,12 @@ TEST_F(AIIntegrationServiceProjectEditTest, HostedRequestIsProjectGenerateWithTh
         EXPECT_EQ(juce::JSON::toString(body[key]), juce::JSON::toString(arrange[key])) << key;
     EXPECT_EQ(juce::JSON::toString(service->buildProjectRequestBody("a wobbly bass")), juce::JSON::toString(body));
     EXPECT_EQ((int)arrange["promptVersion"], 2) << "the timeline.generate prompt that teaches the drum-hit note fields";
-    EXPECT_EQ((int)body["promptVersion"], 12)
-        << "the server prompt with one player per part and a MIDI sequencer cable";
+    EXPECT_EQ((int)body["promptVersion"], 13) << "the server prompt that asks for follow-up suggestions";
 
     service->setProjectPromptVersion(3); // the eval harness measuring a newer server prompt
     EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 3);
     service->setProjectPromptVersion(0);
-    EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 12) << "0 restores the default";
+    EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 13) << "0 restores the default";
 }
 
 TEST_F(AIIntegrationServiceProjectEditTest, LocalRequestComposesTheSameSectionsAndOffersTheWidenedSchema) {

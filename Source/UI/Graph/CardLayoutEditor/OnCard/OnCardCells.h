@@ -25,16 +25,29 @@ struct OnCardCell {
     juce::String caption;
     int section = -1;                   ///< Index into the plan's sections.
     std::vector<juce::String> paramIds; ///< Every member of the cell, shown or not.
-    bool panelOnly = false;             ///< In the footer or a tab: opens the options panel, never moves.
-    juce::Rectangle<int> rect;          ///< Caption and widget together, in card pixels.
-    juce::Rectangle<int> widgetRel;     ///< The widget's bounds relative to rect's top-left.
-    juce::Rectangle<int> labelRel;      ///< The caption's, empty without one.
+    bool panelOnly = false;             ///< In the footer, a tab or the mode row: opens the options panel, never moves.
+    bool lane = false;              ///< In a lane of the lane grid: snaps to a lane slot and nudges inside its cell.
+    juce::Rectangle<int> rect;      ///< Caption and widget together, in card pixels.
+    juce::Rectangle<int> widgetRel; ///< The widget's bounds relative to rect's top-left.
+    juce::Rectangle<int> labelRel;  ///< The caption's, empty without one.
     juce::Rectangle<float>
         captionText;                  ///< The words the caption draws, relative to rect's top-left; empty without one.
     juce::Rectangle<float> widgetInk; ///< What the widget paints (dial, ticks, value box, pill) and a lane Sync button
                                       ///< at the end of its caption, relative to rect's top-left.
     juce::Component::SafePointer<juce::Component> widget;
     juce::Component::SafePointer<juce::Component> label;
+    /** A component the card draws as part of this control though it is neither its widget nor its caption (a lane's
+     *  Sync button), with its bounds relative to rect's top-left. It travels with the control. */
+    struct Rider {
+        juce::Component::SafePointer<juce::Component> comp;
+        juce::Rectangle<int> rel;
+    };
+    std::vector<Rider> riders;
+
+    /** Every component the control is made of that is still alive: widget, caption and riders. */
+    std::vector<juce::Component*> parts() const;
+    /** rect grown to hold the riders (card pixels): what a picture of the whole control covers. */
+    juce::Rectangle<int> drawnRect() const;
 };
 
 /** The ink of `label`'s words (the bounds of the glyph outlines it draws), in the label's parent's coordinates;
@@ -47,8 +60,9 @@ juce::Rectangle<float> captionTextRect(juce::Label& label);
 juce::Rectangle<float> widgetInkRect(juce::Component& widget);
 
 /** Every outlined cell of `card`, section by section in card order: shown controls of a visible section.
- *  The footer's and the selected tab's cells are `panelOnly`. A lane's Sync button has no cell: its host's outline
- *  holds it, except on a card with Time and Tempo looks (`syncLooks`), whose tempoSync outline passes the mouse on. */
+ *  The footer's, the mode row's and the selected tab's cells are `panelOnly`. A lane's Sync button has no cell: its
+ * host's outline holds it, except on a card with Time and Tempo looks (`syncLooks`), whose tempoSync outline passes the
+ * mouse on. */
 std::vector<OnCardCell> collectCells(const ModuleComponent& card, bool syncLooks = false);
 
 /** A view a grid section shows (its bounds on the card); views are not outlined, but keep their place. */

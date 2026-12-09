@@ -23,7 +23,7 @@ cmake --build build --target AIEvalHarness
 | `--runs` | `1` | How many times to replay the whole scenario set. |
 | `--host` | `http://localhost:11434` (`ollama`) / `http://localhost:8787` (`remote`) | Base URL of the provider being measured. |
 | `--json` | *(none)* | Write per-attempt records to this file for later analysis. |
-| `--mode` | `patch` | `patch` replays the 40 golden prompts against `getPatchSchema()`. `timeline` replays a separate 8-prompt set against `getPatchSchemaWithTimelineOps()` instead — same request path, the extended schema. See Structured-output corruption below. `project` sends five sound-design requests through the edit-plan path and scores their SHAPE - see Scoring sound shape below. `track` sends ten whole-track requests through the same path - see Whole tracks below. |
+| `--mode` | `patch` | `patch` replays the 40 golden prompts against `getPatchSchema()`. `timeline` replays a separate 8-prompt set against `getPatchSchemaWithTimelineOps()` instead — same request path, the extended schema. See Structured-output corruption below. `project` sends six sound-design requests through the edit-plan path and scores their SHAPE - see Scoring sound shape below. `track` sends ten whole-track requests through the same path - see Whole tracks below. |
 | `--timeout-ms` | *(unset: 240000)* | The provider's request timeout in ms. The harness's own waits for an answer become this + 30000, so the provider's message is the one reported. Raise it for a slow local model. |
 | `--project-prompt-version` | *(unset: the app's pin, 5)* | `--mode project`/`track` only: the project.generate prompt version the request asks the service for. Use it to measure a new server prompt before the app pins it. |
 | `--local-prompt` | `minimal` | `--mode project`/`track` with a local model: `minimal` sends the app's own small prompt (what the app ships), `full` sends the whole vendored production prompt as a reference. |
@@ -43,9 +43,9 @@ cmake --build build --target AIEvalHarness
 ### Structured-output corruption
 
 `--think`/`--temperature`/`--seed`/`--mode timeline` exist to reproduce and compare fixes for a
-corruption bug where local Ollama structured-output decoding leaked model reasoning text into a
-constrained JSON string value (see `docs/ai/structured-output.md` for the confirmed
-`{}`-open-schema defect, and `docs/ai/ollama-provider.md#sampling-options` for why `think: false`
+corruption bug where a local model wrote garbled or invented keys into a patch's `params` (fixed by closing the
+key set per module, see `docs/ai/structured-output.md`, which also has the confirmed
+`{}`-open-schema defect; and `docs/ai/ollama-provider.md#sampling-options` for why `think: false`
 is not a fix for it). `--mode timeline`'s
 summary reports `timelineOps present in response` / `timelineOps corrupted/rejected` — validated
 via `AIIntegrationService::previewTimelineOps()` (checked, never applied), the timeline
@@ -67,7 +67,7 @@ corrupted choice value shows up there as `"Invalid value for choice parameter �
 ## Scoring sound shape (`--mode project`)
 
 `validatePatch` and the plan validator say a response is *legal*; they cannot say it is a pluck.
-`--mode project` sends five requests through `AIIntegrationService::sendProjectMessage` (the path the
+`--mode project` sends eight requests through `AIIntegrationService::sendProjectMessage` (the path the
 chat takes: the local model with the timeline prompt and the widened schema, or the hosted
 `project.generate` capability with `--provider remote`), previews each answer with
 `previewProjectEdit`, and scores it with `Source/AI/SoundShapeChecks.h`:
@@ -79,6 +79,12 @@ chat takes: the local model with the timeline prompt and the widened schema, or 
 | `filter-env-existing` | add a filter envelope | Poly MIDI, Oscillator, Filter, VCA, an ADSR modulating the VCA, Audio Output | the same, from the patch's existing ADSR |
 | `filter-env-beside` | add a bass track with a filter envelope | the `filter-env-existing` patch | the new track's Filter is moved by the new track's own envelope, not the existing ADSR (which follows another track's notes) |
 | `acid` | make an acid bassline track | empty | that, plus the 24 dB low-pass (`LPF24`), resonance >= 60% of its range, envelope sustain <= 0.3 |
+| `wobble-existing` | make the bass wobble | a real one-track "Bass" project (patch and timeline track) | no new track; an LFO modulates the existing Filter's cutoff |
+| `kick-four` | add a four-on-the-floor kick on a new track | empty | clips of at least a bar, 4+ notes, only kit pitches, a kick on beats 0, 1, 2, 3 |
+| `kick-then-bass` | add a wobbly bass with some cool pattern (sent after the `kick-four` prompt, same chat; the first answer is not applied) | empty | every added track gets clips of at least a bar with 4+ notes |
+
+The last two are scored as the app places the notes (after `repairNotePatterns`); the reason says when a repair was
+needed. A model's failures can vary a lot with `--temperature`: leave it out to see what the app's users get.
 
 ```bash
 ./build/Tools/AIEvalHarness/AIEvalHarness --mode project --model gpt-oss:20b --runs 3 --json out.json

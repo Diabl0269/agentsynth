@@ -132,6 +132,8 @@ void AutomationLaneEditor::laneDocChanged() {
 }
 
 void AutomationLaneEditor::selectionChanged() {
+    if (const auto cursor = selection_.getCursor())
+        topBeat_ = cursor;
     refreshStretchBox();
     refreshDescription();
     repaint();
@@ -161,8 +163,10 @@ juce::String AutomationLaneEditor::describePoints() const {
         text += juce::String(selected) + " selected.";
     }
     text += " Left and Right pick another point, Shift with them selects several, Up and Down change the value, Alt "
-            "with an arrow moves the selection and stops at a neighbour, Control T inserts a point after the current "
-            "one, Delete removes it.";
+            "with an arrow moves the selection and stops at a neighbour, Control Shift with an arrow moves it finely, "
+            "Control T inserts a point after the current one, Delete removes it, Return types the current point's "
+            "exact value, Command A selects all. Double-click empty space to add a point, or a point to delete it; "
+            "Shift-click or drag a box to select several.";
     if (selected == 1)
         text += " Alt and Shift with Left or Right move the point past its neighbour.";
     if (selected >= 2)

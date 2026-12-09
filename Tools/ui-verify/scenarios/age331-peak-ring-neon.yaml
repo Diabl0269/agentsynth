@@ -1,0 +1,37 @@
+# On a selected Mixer strip the peak field keeps a gap to the focus ring ("neon" theme).
+#
+# What a user does: opens a project with three audio tracks, shows the Mixer tab and clicks Audio 2's strip: the ring
+# runs round the strip and the peak field above the meter does not touch it.
+record: true
+save_project: age331 ring neon
+settings:
+  themeId: neon
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio 1", x: 70, y: 100}
+  - wait: {settleMs: 300}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - expect: {id: "Audio 1 pan field", text: "L 100", within_ms: 1000}
+  - wait: {settleMs: 400}
+  - click: {id: "Audio 2", x: 70, y: 100}
+  - mark: {check: 2, name: ring-neon}
+  - screenshot: {name: mixer-neon}

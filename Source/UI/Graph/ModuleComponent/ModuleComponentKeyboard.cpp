@@ -9,7 +9,9 @@
 
 #include "ModuleComponent.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
+#include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/FocusStepWithin.h"
 #include <algorithm>
 #include <tuple>
 
@@ -20,12 +22,16 @@ bool isKeyboardStop(const juce::Component& c) {
            dynamic_cast<const juce::Button*>(&c) != nullptr || c.getWantsKeyboardFocus();
 }
 
-// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not.
+// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not. The note-division
+// fader's S | T | D picker is a control of its own inside it, so it is a stop too.
 void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
     for (auto* child : parent.getChildren()) {
         if (!child->isVisible() || !child->isEnabled() || child->getBounds().isEmpty())
             continue;
-        if (isKeyboardStop(*child))
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(child)) {
+            out.push_back(lengths);
+            out.push_back(&lengths->getPicker());
+        } else if (isKeyboardStop(*child))
             out.push_back(child);
         else
             collectStops(*child, out);
@@ -47,6 +53,11 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
         int afterOwner = 0;
         if (auto* dot = dynamic_cast<synth::ui::ModDotButton*>(c); dot != nullptr && dot->getKnob() != nullptr) {
             c = dot->getKnob();
+            afterOwner = 1;
+        }
+        // A note-division picker sorts as its fader, just after it.
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(c->getParentComponent())) {
+            c = lengths;
             afterOwner = 1;
         }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
@@ -73,7 +84,9 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
         if (cardBody_ != nullptr)
             if (const auto band = synth::cardBodyModeRowBand(*cardBody_); band && band->contains(area.getCentreY()))
                 y = band->getStart();
-        return std::make_tuple(area.getY() < kHeaderHeight ? 1 : 0, y, x, laneRank, afterOwner);
+        // The header is one line too: the scope chip is shorter than the buttons beside it, so its top edge is lower.
+        const bool inHeader = area.getY() < kHeaderHeight;
+        return std::make_tuple(inHeader ? 1 : 0, inHeader ? 0 : y, x, laneRank, afterOwner);
     };
     std::stable_sort(stops.begin(), stops.end(),
                      [&key](juce::Component* a, juce::Component* b) { return key(a) < key(b); });
@@ -126,9 +139,15 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
 
+    if (openModMenuFromKey(key, *focused))
+        return true;
+
+    // Option+arrows step to the neighbouring control, from a knob or grid that keeps the plain arrows too. A card with
+    // the keys itself never gets here, so the canvas still moves it.
+    const int step = synth::ui::optionStepDirection(key, focused);
     const bool tab = key.getKeyCode() == juce::KeyPress::tabKey;
     const auto mods = key.getModifiers();
-    if (!tab || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
+    if (step == 0 && (!tab || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()))
         return false;
 
     const auto stops = getKeyboardControls();
@@ -139,6 +158,11 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         if (stops[(size_t)i] == focused || stops[(size_t)i]->isParentOf(focused))
             index = i;
     const int count = (int)stops.size();
+    if (step != 0) {
+        if (index >= 0)
+            focusForKeyboard(stops[(size_t)juce::jlimit(0, count - 1, index + step)]);
+        return true;
+    }
     const bool backward = mods.isShiftDown();
     // Stepping off either end leaves the card exactly as Escape does; a stop the card cannot place
     // (index < 0) enters at the first one.

@@ -6,6 +6,8 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/HoverTipBlock.h"
 
 using namespace oncard_test;
 
@@ -110,7 +112,8 @@ TEST(OnCardPanelOnly, SwitchingTheTabResyncsTheOutlinesToTheNewTab) {
     ASSERT_NE(editor->getOutlineForTest(second), nullptr);
     EXPECT_TRUE(editor->getOutlineForTest(second)->isPanelOnly());
     EXPECT_EQ(editor->getOutlineForTest(second)->getBounds(),
-              editor->getCellRectForTest(second).expanded(CardLayoutOutline::kPad));
+              editor->getCellRectForTest(second).expanded(CardLayoutOutline::kPad) +
+                  CardLayoutOnCardEditor::cardOffset());
     EXPECT_FALSE(editor->isClosed());
 }
 
@@ -142,4 +145,30 @@ TEST(OnCardPanelOnly, AFooterControlOpensThePanelAndCannotBeDragged) {
     hideThroughPanel(rig, *editor, "poly");
     EXPECT_TRUE(rig.storedLayout(id)->hidden.contains("poly"));
     EXPECT_EQ(editor->getOutlineForTest("poly"), nullptr);
+}
+
+// No hover tooltip over a held drag: juce hides a tip on the press but shows it again once the pointer rests away from
+// where it went down.
+
+// Regression test for FRO2544: the "Drag to move" tip stayed up over a control being dragged
+TEST(OnCardDragTip, HoverTipsAreBlockedFromTheFirstDragEventToTheRelease) {
+    OnCardRig rig;
+    auto* editor = rig.openOnCard(addRowOscillator(rig));
+    ASSERT_NE(editor, nullptr);
+    Pointer pointer(*editor, "detune");
+    EXPECT_FALSE(synth::ui::AppTooltipWindow::hoverTipsBlocked()) << "a press alone is juce's to handle";
+    pointer.moveBy({30, 0});
+    EXPECT_TRUE(synth::ui::AppTooltipWindow::hoverTipsBlocked());
+    pointer.release();
+    EXPECT_FALSE(synth::ui::AppTooltipWindow::hoverTipsBlocked());
+}
+
+TEST(OnCardDragTip, AnOwnerDeletedMidDragDoesNotLeaveTipsBlocked) {
+    {
+        synth::ui::HoverTipBlock block;
+        block.set(true);
+        block.set(true);
+        EXPECT_TRUE(synth::ui::AppTooltipWindow::hoverTipsBlocked());
+    }
+    EXPECT_FALSE(synth::ui::AppTooltipWindow::hoverTipsBlocked());
 }

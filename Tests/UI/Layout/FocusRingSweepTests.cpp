@@ -42,6 +42,7 @@
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
+#include "TogglePillInk.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -644,4 +645,26 @@ TEST_F(FocusRingSweepCards, EveryPlotOfEveryModuleCardKeepsItsContentInsideTheRi
     census.print();
     EXPECT_TRUE(census.plotClasses.count("EQCurveComponent") > 0) << "the sweep is not reaching the EQ curve";
     findings.expectOnlyKnownGaps();
+}
+
+// Rule 6: a toggle pill's label (a descender included) keeps 1 px clear of the ring and, lit, inside the body that
+// steps in from it; in every theme, off and lit, at rest and focused (TogglePillInk.h).
+TEST(FocusRingTogglePillText, LabelWithADescenderStaysInsideTheRingAndTheLitBodyInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        synth::theme::AppLookAndFeel lnf;
+        lnf.applyTheme(theme);
+        for (const char* text : {"Sync", "Gy", "Poly", "Show Envelope Graph"}) {
+            // The footer row's width and the narrower one of a lane's Sync button (the words and 6 px each side).
+            const int footer = synth::theme::AppLookAndFeel::togglePillWidth(text);
+            for (const int width : {footer, footer - 8}) {
+                juce::ToggleButton pill(text);
+                pill.setLookAndFeel(&lnf);
+                pill.getProperties().set(synth::theme::AppLookAndFeel::kTogglePillProperty, true);
+                pill.setSize(width, synth::theme::AppLookAndFeel::kTogglePillHeight);
+                for (const auto& finding : synth::test::toggle_pill::inkFindings(pill, theme))
+                    ADD_FAILURE() << theme.name << ": " << finding;
+                pill.setLookAndFeel(nullptr);
+            }
+        }
+    }
 }

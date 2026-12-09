@@ -5,6 +5,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/DialogTooltip.h"
+#include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PressBeneath.h"
 #include <map>
@@ -111,6 +112,8 @@ public:
             escape();
             return true;
         }
+        if (synth::ui::optionStepWithin(content_, key))
+            return true;
         return juce::CallOutBox::keyPressed(key);
     }
 
@@ -130,7 +133,12 @@ public:
             return;
         }
         lastContentBounds_ = content_.getBounds();
+        // A resize can land while the grow motion still scales the content (a History list's rows arriving): JUCE
+        // would size the window around the scaled content for good, so it places it with the scale off.
+        const auto scale = content_.getTransform();
+        content_.setTransform({});
         juce::CallOutBox::childBoundsChanged(child);
+        content_.setTransform(scale);
     }
 
     void inputAttemptWhenModal() override {

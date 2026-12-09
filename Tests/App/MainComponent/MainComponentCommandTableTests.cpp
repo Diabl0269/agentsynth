@@ -29,6 +29,7 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::openPreset,
     AppCommands::openProject,
     AppCommands::newPatch,
+    AppCommands::toggleKnowledge,
     AppCommands::undo,
     AppCommands::redo,
     AppCommands::toggleModMatrix,
@@ -134,6 +135,7 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     // buildSelectionStepCommandRows(), appended after the transport rows.
     AppCommands::selectNextModule,
     AppCommands::selectPreviousModule,
+    AppCommands::openCardEditor,
     AppCommands::selectNextTrack,
     AppCommands::selectPreviousTrack,
     // buildViewSwapCommandRows(), appended last.

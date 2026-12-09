@@ -34,7 +34,7 @@ juce::String laneName(SequencerLane lane) {
     case SequencerLane::Chance:
         return "Chance";
     case SequencerLane::Repeat:
-        return "Repeat";
+        return "Ratchet";
     case SequencerLane::Slide:
         return "Slide";
     case SequencerLane::Nudge:
@@ -42,7 +42,7 @@ juce::String laneName(SequencerLane lane) {
     case SequencerLane::Condition:
         return "Condition";
     case SequencerLane::Filter:
-        return "Filter";
+        return kSequencerModLaneName;
     }
     return {};
 }
@@ -179,7 +179,7 @@ juce::String laneValueText(SequencerLane lane, const SequencerStep& step) {
     case SequencerLane::Chance:
         return "chance " + juce::String((int)step.chance) + " percent";
     case SequencerLane::Repeat:
-        return "repeat " + juce::String((int)step.repeat);
+        return "ratchet " + juce::String((int)step.repeat);
     case SequencerLane::Nudge: {
         const int percent = (int)std::lround(step.nudge * 100.0f);
         if (percent == 0)
@@ -187,7 +187,7 @@ juce::String laneValueText(SequencerLane lane, const SequencerStep& step) {
         return "nudge " + juce::String(std::abs(percent)) + " percent " + (percent < 0 ? "early" : "late");
     }
     case SequencerLane::Filter:
-        return "filter " + juce::String((int)std::lround(step.filter * 100.0f)) + " percent";
+        return "mod " + juce::String((int)std::lround(step.filter * 100.0f)) + " percent";
     case SequencerLane::Slide:
         return step.slide ? "slides into the next step" : "no slide";
     case SequencerLane::Condition:

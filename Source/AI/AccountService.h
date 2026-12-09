@@ -36,6 +36,9 @@ struct AccountSnapshot {
     // cancelAtPeriodEnd is true once a Pro subscription is set to stop at that date.
     juce::String periodEndIso;
     bool cancelAtPeriodEnd = false;
+    // The server's usage period start for this month (`YYYY-MM-01`, UTC), empty when it sent none: the usage widget's
+    // refill date is the first of the month after it (UsageSummary::refillDate).
+    juce::String usagePeriodStartIso;
 
     // Opt-in flag for hosted-mode prompt collection used for product learning (human review,
     // never training/fine-tuning — see docs/ai/feedback.md#opt-in-prompt-collection). Off by default, matching
@@ -102,6 +105,11 @@ public:
     /** Process-wide switch behind signInAsTestAccount(). Main sets it only for a `--automation` launch of a build
         compiled with test mode (isTestAccountLaunch()). */
     static void allowTestAccountForProcess(bool allow);
+
+    /** Test mode only, gated exactly like signInAsTestAccount(): publishes `snapshot` as the account's state with no
+        network call (a signed-out account, a plan and usage count a check needs). False, and nothing changes, outside
+        a test-mode launch. */
+    bool setSnapshotForTesting(const AccountSnapshot& snapshot);
     static bool isTestAccountAllowed();
 
     static constexpr const char* kTestAccountEmail = "test-account@example.invalid";

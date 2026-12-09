@@ -37,9 +37,9 @@ public:
         // Hosted mode sends the prompt and current patch off this machine to Agent Synth's
         // servers; local (Ollama) mode never leaves it. See also the same disclosure next to the
         // model picker in AIChatComponent, which most users see far more often than this dialog.
-        providerCombo.setTooltip(juce::String::fromUTF8("Local (Ollama) processing stays on this machine. Hosted mode "
-                                                        "sends your prompt and current patch to Agent Synth's servers "
-                                                        "for processing \xe2\x80\x94 see ") +
+        providerCombo.setTooltip(juce::String("Local (Ollama) processing stays on this machine. Hosted mode "
+                                              "sends your prompt and current patch to Agent Synth's servers "
+                                              "for processing: see ") +
                                  juce::String(synth::branding::kWebsiteUrl) + "/privacy.");
 
         // Built once and reused by selectedDescriptor() below: populating the combo from a
@@ -185,7 +185,7 @@ public:
         // "we do not use your prompts to
         // train AI models" promise in the privacy policy this deliberately doesn't touch).
         // Disabled + "sign in required" tooltip when signed out, same gating precedent as
-        // AccountRow/PlanBadge reading AccountService's published state.
+        // AccountRow reading AccountService's published state.
         addAndMakeVisible(promptLearningToggle);
         promptLearningToggle.setButtonText(
             juce::String::fromUTF8("Help improve AgentSynth - share my hosted-mode prompts for product learning"));
@@ -587,6 +587,7 @@ SettingsWindow::SettingsWindow(juce::AudioDeviceManager& deviceManager, juce::Ap
 
     auto* preferencesSettingsTab = new PreferencesSettingsTab(appProperties);
     preferencesSettingsTab->setGraphEditor(graphEditor);
+    preferencesSettingsTab->setKnowledge(&aiChatComponent.getKnowledgeStore());
     preferencesTab = preferencesSettingsTab;
     tabs.addTab("Preferences", juce::Colours::transparentBlack, preferencesSettingsTab, true);
 
@@ -683,6 +684,11 @@ void SettingsWindow::setUrlOpener(std::function<void(const juce::URL&)> opener) 
 void SettingsWindow::setUsageStatsCardAllowed(bool allowed) {
     if (preferencesTab != nullptr)
         preferencesTab->setUsageStatsCardAllowed(allowed);
+}
+
+void SettingsWindow::setKnowledgeUndo(std::function<void()> undo) {
+    if (preferencesTab != nullptr)
+        preferencesTab->setKnowledgeUndo(std::move(undo));
 }
 
 SettingsWindow::~SettingsWindow() {

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_dsp/juce_dsp.h>
+#include <vector>
 
 TEST(ResonantLadderTest, FeedbackCurveStartsAtZeroAndStopsShortOfSelfOscillation) {
     EXPECT_EQ(synth::ladderFeedbackForResonance(0.0f), 0.0f);
@@ -60,5 +61,44 @@ TEST(ResonantLadderTest, AtDriveTenItRendersWhatTheJuceLadderRenders) {
             worst = std::max(worst, std::abs(a - b));
         }
         EXPECT_LT(worst, 1.0e-4f) << "mode " << (int)mode;
+    }
+}
+
+namespace {
+// Renders `blocks` 512-sample blocks of `source(sampleIndex)` through the ladder.
+template <typename Source>
+void renderBlocks(synth::ResonantLadder& ladder, int blocks, int& sampleIndex, Source source) {
+    std::vector<float> data(512);
+    for (int b = 0; b < blocks; ++b) {
+        for (auto& v : data)
+            v = source(sampleIndex++);
+        float* channels[] = {data.data()};
+        juce::dsp::AudioBlock<float> block(channels, 1, data.size());
+        ladder.process(juce::dsp::ProcessContextReplacing<float>(block));
+    }
+}
+} // namespace
+
+// Regression test for FRO2492: after a note through a resonant ladder the state held a limit cycle around 1e-6 for
+// good (the tanh table's index is quantised near zero), so the Filter never slept again and idle CPU stayed high.
+TEST(ResonantLadderTest, ARingingTailComesToRestAfterSilence) {
+    for (const auto mode : {juce::dsp::LadderFilterMode::LPF24, juce::dsp::LadderFilterMode::LPF12,
+                            juce::dsp::LadderFilterMode::HPF24, juce::dsp::LadderFilterMode::BPF12}) {
+        for (const float knob : {0.5f, 0.8f, 0.95f}) {
+            synth::ResonantLadder ladder;
+            ladder.prepare({48000.0, 512, 1});
+            ladder.setMode(mode);
+            ladder.setCutoffFrequencyHz(300.0f);
+            ladder.setResonance(knob);
+            ladder.setDrive(1.0f);
+            ladder.settleSmoothers();
+            int n = 0;
+            renderBlocks(ladder, 47, n, [](int i) { return 0.5f * std::sin(0.0288f * (float)i); }); // half a second
+            renderBlocks(ladder, 1, n, [](int) { return 0.0f; });
+            EXPECT_FALSE(ladder.isAtRest())
+                << "the tail is cut off at once (mode " << (int)mode << ", res " << knob << ")";
+            renderBlocks(ladder, 375, n, [](int) { return 0.0f; }); // four more seconds of silence
+            EXPECT_TRUE(ladder.isAtRest()) << "mode " << (int)mode << ", res " << knob;
+        }
     }
 }

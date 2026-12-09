@@ -10,6 +10,7 @@
 #include "../../GraphEditor/GraphEditorTestHelpers.h"
 #include "../CardBodyTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -133,7 +134,7 @@ TEST(SourcesDefaultLayout, OscillatorHasItsDesignedLanesAndWidgets) {
     expectInSection(osc, "shape-voice", {"pulseWidth", "unison", "detune", "blend", "width"});
     expectInSection(osc, "out", {"pan", "level"});
     EXPECT_TRUE(osc.body->hasMoreRow()) << "Phase and Rand wait in the More controls row";
-    EXPECT_FALSE(osc.body->hasFooter()) << "Poly and Show Scope sit in the mode row";
+    EXPECT_FALSE(osc.body->hasFooter()) << "Poly sits in the mode row";
     expectModeRowPill(osc, "waveform", "poly");
     EXPECT_GT(widget(osc, "poly")->getX(), widget(osc, "waveform")->getRight());
     EXPECT_GT(widget(osc, "level")->getX(), widget(osc, "unison")->getX()) << "the Out lane is the last, at the right";
@@ -435,8 +436,10 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         int revision = 2;
         if (type == "Sampler" || type == "Drum Kit" || type == "Oscillator")
             revision = 4;
-        else if (type == "LFO" || type == "Wavetable")
+        else if (type == "LFO")
             revision = 3; // the first lane is titled by its control, not "Hero"
+        else if (type == "Wavetable")
+            revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);
         auto module = synth::AIStateMapper::createModule(type);
         for (const auto& section : entry->layout.sections)

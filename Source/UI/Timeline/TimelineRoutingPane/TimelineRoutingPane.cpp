@@ -13,7 +13,7 @@ constexpr int kPad = 8;
 constexpr int kHeaderHeight = 34;
 constexpr int kHeadingHeight = 16;
 constexpr int kButtonHeight = 24;
-constexpr int kLinkHeight = 18;
+constexpr int kLinkHeight = 20; // a Secondary pill is 20 px high
 constexpr int kCaptionHeight = 16;
 constexpr int kChipHeight = 22;
 constexpr int kNoteHeight = 42;
@@ -25,8 +25,8 @@ juce::String chevron() { return juce::String::fromUTF8("\xE2\x80\xBA"); }
 } // namespace
 
 TimelineRoutingPane::TimelineRoutingPane()
-    : showOnCanvas_("Show on canvas " + chevron())
-    , showInMixer_("Show in mixer " + chevron()) {
+    : showOnCanvas_("Show on canvas " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary)
+    , showInMixer_("Show in mixer " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary) {
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("timelineRoutingPane");
     // A control fading in or out resizes its row from the fade's progress, so the rows below slide.
@@ -94,6 +94,8 @@ TimelineRoutingPane::TimelineRoutingPane()
 TimelineRoutingPane::~TimelineRoutingPane() = default;
 
 bool TimelineRoutingPane::keyPressed(const juce::KeyPress& key) {
+    if (optionStepPane(*this, key))
+        return true;
     const bool plain = !key.getModifiers().isAnyModifierKeyDown();
     if (plain && key.isKeyCode(juce::KeyPress::downKey))
         return stepFocusWithin(*this, +1, nullptr);

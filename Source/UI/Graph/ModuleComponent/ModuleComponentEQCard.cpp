@@ -109,6 +109,17 @@ void ModuleComponent::wireEqGestureCallbacks(EQCurveComponent& curve) {
     curve.onGestureEnd = [capture] { capture(false); };
 }
 
+// A double-click on the card's own background (no control, not the header, no port) opens its larger editor.
+void ModuleComponent::mouseDoubleClick(const juce::MouseEvent& e) {
+    // Only the card's own background: a control (a key, a knob, the EQ curve) has handled its own double-click, the
+    // header renames, and a port disconnects.
+    if (e.eventComponent != this || e.mods.isPopupMenu() || e.getPosition().y < kHeaderHeight ||
+        getPortForPoint(e.getPosition()))
+        return;
+    if (auto* button = cardEditorButton(); button != nullptr && button->onClick)
+        button->onClick();
+}
+
 void ModuleComponent::openEqWindow() {
     if (eqWindow != nullptr) {
         eqWindow->toFront(true);
@@ -117,10 +128,6 @@ void ModuleComponent::openEqWindow() {
 
     auto* eqMod = dynamic_cast<ParametricEQModule*>(module);
     if (eqMod == nullptr)
-        return;
-
-    // A host with no display (a headless runner) cannot open a native window: JUCE's X11 code ends the process there.
-    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
         return;
 
     auto content = std::make_unique<EQWindow>(*eqMod);
@@ -138,6 +145,14 @@ void ModuleComponent::openEqWindow() {
     content->onAppShortcut = synth::ui::makeAppShortcutRelay(this);
     content->setUndoManager(undoManager);
     content->setShortcutManager(owner.getCardKeyboard().getShortcutManager());
+
+    if (auto& hook = synth::ui::test_hooks::eqWindowHookForTest()) {
+        hook(std::move(content));
+        return;
+    }
+    // A host with no display (a headless runner) cannot open a native window: JUCE's X11 code ends the process there.
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+        return;
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned(content.release());

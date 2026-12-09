@@ -32,10 +32,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - click: {id: "card:Wavetable > cardTabStrip", x: 10}   # the Tune tab, already shown: focuses the strip
-  - key: {keys: right}                                      # the Unison tab
-  - wait: {}
-  - mouseDown: {id: "card:LFO", x: 268, y: 56}
+  - mouseDown: {id: "card:LFO > jack:out:CV"}
   - mouseMoveHeld: {id: "card:Wavetable > Unison"}
   - mouseMoveHeld: {id: "card:Wavetable > Unison"}
   - glide: {name: cable-drop, frames: 14, do: {mouseUp: {id: "card:Wavetable > Unison"}}}

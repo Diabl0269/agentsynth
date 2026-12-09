@@ -216,6 +216,7 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
     // MainComponentTimeline.cpp), so refreshNormalling() would otherwise see a stale flag and
     // renderNextBlock would overwrite a freshly-patched Right with a copy of Left.
     if (source == &mainProcessorGraph) {
+        heardVoiceNodes_.reset();
         trackWorkers_->graphChanged(mainProcessorGraph);
         refreshSidechainKeys();
         refreshNormalling();

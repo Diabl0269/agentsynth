@@ -12,19 +12,14 @@ namespace {
 
 using namespace cardlayout;
 
-// A lane a type shows only in its Custom mode: Morph X and Morph Y, which the card hides while its morph map stands in
-// for them (CardBody::setSectionHidden("custom")). Its id is the section's name, so that call finds it.
-CardSection morphLane() {
-    auto morph = lane("custom", "Morph", {param("morphX"), param("morphY")});
-    morph.visibleWhen = CardCondition{"filterType", {"Custom"}, CardConditionEffect::Show};
-    return morph;
-}
-
 // The Filter. The response picture above the mode row is card chrome (ModuleComponentFilterPicture.cpp) with its Show
-// Response and Show Spectrum icons; the mode row holds the Type menu on the left and Poly (then Show Scope, and in
-// Custom the morph pills) at its right end. Key Track never dims: the card knows no cable, so it cannot tell an
-// unplugged Pitch input. The Custom type uses Cutoff and Resonance too, so the lanes are the same in every type;
-// Shift, Depth and Resonance Mode join the Shape lane (a second column) only in Custom.
+// Response and Show Spectrum icons; the mode row holds the Type menu on the left and Poly at its
+// right end. Key Track never dims: the card knows no cable, so it cannot tell an unplugged Pitch input. The Custom type
+// uses Cutoff and Resonance too, so the lanes are the same in every type: in Custom, Shift and Depth join the Shape
+// lane (a second column) with Resonance Mode under both columns, and Morph X and Morph Y join Key Track in the Motion
+// lane. Motion's knobs are small in every type and stack from the top of the band, so it is never taller than the Out
+// lane beside it and Key Track stays put when the type changes. The morph map and its pills are card chrome under the
+// body (MorphShapesCard).
 CardLayout filterLayout() {
     CardLayout layout;
     layout.sections = {
@@ -33,9 +28,10 @@ CardLayout filterLayout() {
         lane("shape", "Shape",
              {param("resonance"), param("drive"), showWhen(param("shift"), "filterType", {"Custom"}),
               showWhen(param("depth"), "filterType", {"Custom"}),
-              showWhen(param("resonanceMode"), "filterType", {"Custom"})}),
-        lane("motion", "Motion", {param("keyTrack")}),
-        morphLane(),
+              underColumns(showWhen(param("resonanceMode"), "filterType", {"Custom"}))}),
+        smallKnobs(lane("motion", "Motion",
+                        {param("keyTrack"), showWhen(param("morphX"), "filterType", {"Custom"}),
+                         showWhen(param("morphY"), "filterType", {"Custom"})})),
         outLane({param("mix"), param("pan"), labelled(param("outputLevel"), "Output")}),
     };
     return layout;
@@ -43,7 +39,7 @@ CardLayout filterLayout() {
 
 // The meter first, so the reduction reads at a glance above the controls that cause it, then the lanes. Threshold is a
 // tall fader that spans both rows of the Hero lane; "Makeup Gain (dB)" is relabelled Makeup, the output control's name
-// on a compressor. No mode row: the card has no mode switch and no Show Scope, so nothing would stand in it.
+// on a compressor. No mode row: the card has no mode switch and no mode-row pills, so nothing would stand in it.
 CardLayout compressorLayout() {
     CardLayout layout;
     layout.sections = {
@@ -82,13 +78,30 @@ CardLayout gateLayout() {
     return layout;
 }
 
+// The Multiband Compressor: the three band meters on top (each band's cut and lift), Depth as the hero, the gain law in
+// Shape, Time alone, then the Bands lane (each band's gain, with the two split points under the gains they divide).
+CardLayout multibandCompressorLayout() {
+    CardLayout layout;
+    layout.sections = {
+        section("meter", std::nullopt, {view(CardView::GainReduction)}),
+        lane("hero", "Depth", {param("depth", CardWidget::KnobLarge)}),
+        lane("shape", "Shape", {param("threshold"), param("upward"), param("downward")}),
+        lane("time", "Time", {param("time")}),
+        lane("bands", "Bands",
+             {param("lowGain"), param("lowSplit"), param("midGain"), param("highSplit"), param("highGain")}),
+        outLane({param("pan"), labelled(param("outputLevel"), "Output")}),
+    };
+    return layout;
+}
+
 } // namespace
 
 void registerFilterDynamicsCardLayouts(DefaultCardLayouts& defaults) {
-    defaults.add("Filter", filterLayout(), 8);
+    defaults.add("Filter", filterLayout(), 9);
     defaults.add("Compressor", compressorLayout(), 3);
     defaults.add("Limiter", limiterLayout(), 3);
     defaults.add("Gate", gateLayout(), 3);
+    defaults.add("Multiband Compressor", multibandCompressorLayout(), 1);
 }
 
 } // namespace synth

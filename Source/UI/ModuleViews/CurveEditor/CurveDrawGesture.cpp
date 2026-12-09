@@ -3,6 +3,7 @@
 #include "CurveEditorComponent.h"
 #include "CurveWaveConversion.h"
 #include "UI/Layout/PointEditing/DrawCountGlide.h"
+#include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/ModuleViews/ShapeEditor/CycleCountStepper.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawStroke.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawing.h"
@@ -35,7 +36,8 @@ CurveDrawGesture::CurveDrawGesture(CurveEditorComponent& editor)
     : editor_(editor)
     , stepper_(std::make_unique<CycleCountStepper>())
     , glide_(std::make_unique<DrawCountGlide>(editor))
-    , s_(std::make_unique<State>()) {}
+    , s_(std::make_unique<State>())
+    , pointerChip_(std::make_unique<PointerChip>(editor)) {}
 
 CurveDrawGesture::~CurveDrawGesture() = default;
 
@@ -49,6 +51,7 @@ void CurveDrawGesture::cancel() {
     if (!active_)
         return;
     active_ = false;
+    pointerChip_->endDrag();
     stepper_->reset();
     gridHint_ = atLimit_ = false;
     s_->samples.clear();
@@ -68,6 +71,8 @@ bool CurveDrawGesture::press(const juce::MouseEvent& e) {
     s_->samples.clear();
     if (*pen_ == DrawShape::Free)
         s_->samples.push_back({(float)a_.x, (float)a_.y, 0.0f});
+    pointer_ = e.position;
+    pointerChip_->beginDrag();
     editor_.repaint();
     return true;
 }
@@ -75,8 +80,10 @@ bool CurveDrawGesture::press(const juce::MouseEvent& e) {
 bool CurveDrawGesture::drag(const juce::MouseEvent& e) {
     if (!active_)
         return false;
+    pointer_ = e.position;
     if (e.mods.isAltDown() && pen_.has_value() && isPeriodicShape(*pen_)) {
         dragCount(e); // Option: the box stays, up/down is the count
+        updatePointerChip();
         editor_.repaint();
         return true;
     }
@@ -87,6 +94,7 @@ bool CurveDrawGesture::drag(const juce::MouseEvent& e) {
     b_ = editor_.drawPointAt(e.position, *pen_ == DrawShape::Free || e.mods.isShiftDown());
     if (*pen_ == DrawShape::Free)
         s_->samples.push_back({(float)b_.x, (float)b_.y, 0.0f});
+    updatePointerChip();
     editor_.repaint();
     return true;
 }
@@ -97,6 +105,7 @@ bool CurveDrawGesture::release(const juce::MouseEvent&) {
         return false;
     const auto drawn = result();
     active_ = false;
+    pointerChip_->endDrag();
     glide_->clear();
     stepper_->reset();
     gridHint_ = atLimit_ = false;
@@ -213,6 +222,7 @@ bool CurveDrawGesture::stepCount(int delta) {
         else
             onNote(juce::String(next.cycles) + (active_ ? " cycles" : " cycles across the full width"));
     }
+    updatePointerChip();
     editor_.repaint();
     return true;
 }
@@ -254,6 +264,29 @@ juce::String CurveDrawGesture::chipText() const {
     return formatCycles(drawn.cycles) + (atLimit_ ? " (most that fit)" : "");
 }
 
+juce::String CurveDrawGesture::pointerChipText() const {
+    if (!active_ || gridHint_ || result().refusal.isNotEmpty())
+        return {};
+    return chipText();
+}
+
+// A periodic shape's box spans the levels it swings between; a Line's spans the whole height.
+juce::Rectangle<float> CurveDrawGesture::boxRect(const ShapeDrawStroke& s) const {
+    const float x0 = editor_.pixelForDrawPoint({s.x0, 0.0}).x;
+    const float x1 = editor_.pixelForDrawPoint({s.x1, 0.0}).x;
+    const bool periodic = isPeriodicShape(s.shape);
+    const auto plot = editor_.plotBounds();
+    const float top = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.hi}).y : plot.getY();
+    const float bottom = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.lo}).y : plot.getBottom();
+    return {x0, top, x1 - x0, bottom - top};
+}
+
+// The chip stays off the box and the 2.5 px wave drawn along its edges.
+void CurveDrawGesture::updatePointerChip() {
+    if (active_)
+        pointerChip_->show(pointerChipText(), pointer_, boxRect(stroke(a_, b_)).expanded(2.0f));
+}
+
 /** The preview as it is painted now: the resting wave, or while a count change glides the blend from the line shown
  *  when it changed. Empty when no preview is showing. */
 std::vector<juce::Point<float>> CurveDrawGesture::drawnPreviewLine() const {
@@ -272,16 +305,10 @@ void CurveDrawGesture::paint(juce::Graphics& g) const {
     const auto drawn = result();
     const auto s = stroke(a_, b_);
 
-    // The stretch being drawn, like the lane's box: a wash with dashed edges. A periodic shape's box spans the levels
-    // it swings between; a Line's spans the whole height.
+    // The stretch being drawn, like the lane's box: a wash with dashed edges.
     if (*pen_ != DrawShape::Free && s.x1 > s.x0) {
-        const float x0 = editor_.pixelForDrawPoint({s.x0, 0.0}).x;
-        const float x1 = editor_.pixelForDrawPoint({s.x1, 0.0}).x;
         const bool periodic = isPeriodicShape(*pen_);
-        const auto plot = editor_.plotBounds();
-        const float top = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.hi}).y : plot.getY();
-        const float bottom = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.lo}).y : plot.getBottom();
-        const auto box = juce::Rectangle<float>(x0, top, x1 - x0, bottom - top);
+        const auto box = boxRect(s);
         g.setColour(colors.accent.withAlpha(0.10f));
         g.fillRect(box);
         const float dash[] = {4.0f, 3.0f};
@@ -300,7 +327,7 @@ void CurveDrawGesture::paint(juce::Graphics& g) const {
     }
 
     const auto chip = chipText();
-    if (chip.isEmpty())
+    if (chip.isEmpty() || pointerChipText().isNotEmpty()) // a count is beside the pointer, not here
         return;
     const auto font = juce::Font(juce::FontOptions(12.0f));
     const int w = juce::GlyphArrangement::getStringWidthInt(font, chip) + 14;

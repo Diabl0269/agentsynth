@@ -58,12 +58,11 @@ inline constexpr int gapUnderBodyControls(bool somethingAbove) { return somethin
 inline constexpr int kPortLabelClearance = 15;
 inline constexpr int kFooterRowHeight = 28;  // one footer row: a horizontal fader's height
 inline constexpr int kFooterGap = 15;        // between footer items and a mode row's neighbours: 2 outline rooms + 1
-inline constexpr int kFooterRowGap = 11;     // between wrapped footer rows, and the body and the first row
+inline constexpr int kFooterRowGap = 13;     // between wrapped footer rows, and the body and the first row
 inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or combo gets
 
 // The card chrome toggles' text; the size estimate measures the footer pills from the same strings. Show Spectrum's
 // words are synth::ui::actiontext::kShowSpectrum (UI/Layout/ActionTexts.h), shared with the windows.
-inline constexpr const char* kShowScopeText = "Show Scope";
 inline constexpr const char* kShowEnvelopeText = "Show Envelope Graph";
 inline constexpr const char* kShowResponseText = "Show Response";
 
@@ -91,6 +90,8 @@ struct BodyGeometry {
     int contentW = 0;
     int narrowX = 0; ///< The centred band combos use.
     int narrowW = 0;
+    /** Card pixels a freely placed lane control must stay inside; empty when only measuring. */
+    juce::Rectangle<int> freeArea;
 
     /** `rightGutter` keeps the card's right edge clear of the jack labels (the Macros card, whose body sits beside
      *  its jacks); 0 for a card whose body sits below them. */

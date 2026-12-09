@@ -1,0 +1,49 @@
+# Overlapping EQ dots stack by what was touched last, not by band number: the dot dragged or picked with the keys is
+# drawn on top and is the one a press on the overlap grabs, in the window and on the card.
+#
+# What a user does: opens the Parametric EQ window, double-clicks twice (two bands), drags one onto the other (it stays
+# on top), drags the one underneath by its showing side (now it is on top), picks the other with Left/Right, then does
+# the same on the card's curve.
+motion: true
+pop_check: {off: "a stacking change swaps which dot covers the other; nothing appears or leaves"}
+record: true
+save_project: eq-dot-stacking
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - click: {id: eqWindowCurve, x: 300, y: 150, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: eqWindowCurve, x: 420, y: 150, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowStrip, bandCount: 2}
+  - drag: {from: eqWindowCurve, to: eqWindowCurve, fromX: 420, fromY: 150, toX: 312, toY: 150}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: dragged-second-on-top}
+  - expect: {id: eqWindowStrip, selectedBand: 3}
+  - drag: {from: eqWindowCurve, to: eqWindowCurve, fromX: 293, fromY: 150, toX: 301, toY: 150}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: dragged-first-on-top}
+  - expect: {id: eqWindowStrip, selectedBand: 2}
+  - key: {keys: right, target: eqWindowCurve}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: key-picks-other-on-top}
+  - key: {keys: left, target: eqWindowCurve}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: key-picks-back-on-top}
+  - click: {id: eqWindowCurve, x: 307, y: 150}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: press-on-overlap-grabs-top}
+  - expect: {id: eqWindowStrip, selectedBand: 2}
+  # The card keeps its own order: untouched, band 3 is on top; picking a chip raises that band's dot.
+  - key: {keys: escape, target: eqWindowCurve}
+  - wait: {settleMs: 1000}
+  - click: {id: "eqCardStrip > eqChip2"}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: card-band-two-on-top}
+  - click: {id: "eqCardStrip > eqChip3"}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: card-band-three-on-top}

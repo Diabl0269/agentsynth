@@ -1,0 +1,46 @@
+# A follow-up chip from the keyboard (the focus ring fits the filled chip), then pressed: it goes from unlit to lit.
+record: true
+motion: true
+test_account: true
+save_project: ai-followup-chips-keyboard-press
+skip_reopen_check: "the chips come from the scripted server; the proofs are the chat as shown"
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the tips, rings and chips"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Reverb"}],"connections":[],"suggestions":["Brighten the lead","Add a second voice","Why this reverb?"]}'}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a reverb to the pad"}
+  - key: {keys: return}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - key: {keys: right, target: followUpChip0}
+  - key: {keys: left, target: followUpChip1}
+  - expect: {id: followUpChip0, hasFocus: true}
+  - wait: {settleMs: 400}
+  - glide: {name: arrow-to-next-chip, instant: "a focus ring moves at once, like every other control", do: {key: {keys: right, target: followUpChip0}}}
+  - expect: {id: followUpChip1, hasFocus: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: chip-focus-ring}
+  # The row leaves as the request goes out, so the lit still is taken while the slowed row is still on screen.
+  - hover: {id: followUpChip2}
+  - wait: {settleMs: 600}
+  - slowMotion: {factor: 5}
+  - click: {id: followUpChip2, approach: false}
+  - wait: {settleMs: 250}
+  - mark: {check: 2, name: chip-unlit-to-lit}
+  - slowMotion: {factor: 1}
+  # The reply brings fresh chips: press one again and film the whole glide (proof/chip-lights-strip.png).
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 1200}
+  - hover: {id: followUpChip2}
+  - wait: {settleMs: 600}
+  - slowMotion: {factor: 12}
+  - glide: {name: chip-lights, frames: 16, crop: {x: 1300, y: 535, w: 290, h: 70}, do: {click: {id: followUpChip2}}}
+  - slowMotion: {factor: 1}

@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatTitleBar.h"
 
 namespace synth {
 
@@ -7,9 +8,6 @@ namespace synth {
 // file it writes (docs/ai/chat-component.md).
 
 namespace {
-
-const char* const kExportTooltip = "Save this conversation as a JSON file you can inspect or attach to a bug report";
-const char* const kExportEmptyTooltip = "Nothing to export yet: send a message first";
 
 juce::String exportFileName() {
     return "agent-synth-chat-" + juce::Time::getCurrentTime().formatted("%Y-%m-%d-%H%M") + ".json";
@@ -104,7 +102,14 @@ void AIChatComponent::recordSongOutcome(const SongSession& session,
         t.notes.clear();
         if (outcome.kind == Kind::applied || outcome.kind == Kind::rejected)
             t.envelope = outcome.done.envelope;
+        t.bundle = {};
         if (outcome.kind == Kind::applied) {
+            // Only a project that is already on disk has a path to record; an unsaved one leaves the field out.
+            if (currentProjectFile) {
+                const auto file = currentProjectFile();
+                if (file != juce::File() && file.exists())
+                    t.bundle = file.getFullPathName();
+            }
             t.notes = outcome.edit.notes;
             t.notes.addArray(outcome.done.notes);
         } else if (outcome.kind == Kind::cancelled) {
@@ -133,7 +138,7 @@ std::vector<ChatTurn> AIChatComponent::collectExportTurns() const {
         turn.request = message.text;
         const MessageData* answer = nullptr;
         for (size_t j = i + 1; j < messages.size() && messages[j].role != "user"; ++j)
-            if (messages[j].role == "assistant") {
+            if (messages[j].role == "assistant" && !messages[j].notice) {
                 answer = &messages[j];
                 break;
             }
@@ -171,7 +176,7 @@ bool AIChatComponent::writeChatExport(const juce::File& file) const {
 }
 
 void AIChatComponent::exportChatClicked() {
-    if (!exportButton.isEnabled())
+    if (!titleBar->exportButton().isEnabled())
         return;
     const auto start =
         juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(exportFileName());
@@ -198,19 +203,10 @@ void AIChatComponent::exportChatClicked() {
         });
 }
 
-void AIChatComponent::setUpExportButton() {
-    addAndMakeVisible(exportButton);
-    exportButton.setButtonText("Export chat");
-    exportButton.setTitle("Export chat");
-    exportButton.onClick = [this]() { exportChatClicked(); };
-    updateExportButton();
-}
-
 void AIChatComponent::updateExportButton() {
     const bool hasTurns = std::any_of(messages.begin(), messages.end(),
                                       [](const MessageData& message) { return message.role == "user"; });
-    exportButton.setEnabled(hasTurns);
-    exportButton.setTooltip(hasTurns ? kExportTooltip : kExportEmptyTooltip);
+    titleBar->setExportEnabled(hasTurns);
 }
 
 } // namespace synth

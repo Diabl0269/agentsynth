@@ -145,6 +145,8 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Hide or Show Mixer Channel";
     if (actionId == "mixerToggleRowBypass")
         return "Bypass Mixer Send or Insert";
+    if (actionId == "mixerToggleEqBypass")
+        return "Bypass Mixer EQ";
     if (actionId == "mixerMoveRowUp")
         return "Move Mixer Send or Insert Up";
     if (actionId == "mixerMoveRowDown")
@@ -186,6 +188,24 @@ juce::String layoutEditorActionName(const juce::String& actionId) {
         return "Nudge the Control Down by 8 Pixels";
     if (actionId == "layoutEditorRemoveControl")
         return "Remove the Control from the Card";
+    if (actionId == "layoutEditorLanePrevSlot")
+        return "Move the Control to the Previous Lane Slot";
+    if (actionId == "layoutEditorLaneNextSlot")
+        return "Move the Control to the Next Lane Slot";
+    if (actionId == "layoutEditorLaneSlotUp")
+        return "Move the Control Up a Slot in Its Lane";
+    if (actionId == "layoutEditorLaneSlotDown")
+        return "Move the Control Down a Slot in Its Lane";
+    if (actionId == "layoutEditorLaneNudgeLeft")
+        return "Place the Lane Control Freely: Left";
+    if (actionId == "layoutEditorLaneNudgeRight")
+        return "Place the Lane Control Freely: Right";
+    if (actionId == "layoutEditorLaneNudgeUp")
+        return "Place the Lane Control Freely: Up";
+    if (actionId == "layoutEditorLaneNudgeDown")
+        return "Place the Lane Control Freely: Down";
+    if (actionId == "layoutEditorLaneNudgeReset")
+        return "Put the Lane Control Back at Its Slot";
     return {};
 }
 
@@ -208,7 +228,9 @@ juce::String canvasCardActionName(const juce::String& actionId) {
     if (actionId == "canvasMoveCardDown")
         return "Move Selected Cards Down";
     if (actionId == "canvasEnterCard")
-        return "Enter Selected Card";
+        return "Enter Card / Knob's Modulation Menu";
+    if (actionId == "cardOpenEditor")
+        return "Open Card Editor";
     return {};
 }
 
@@ -217,6 +239,12 @@ juce::String canvasCardActionName(const juce::String& actionId) {
 juce::String focusedTrackActionName(const juce::String& actionId) {
     if (actionId == "samplerMapPlaySelected")
         return "Play the selected recording";
+    if (actionId == "aiNewChat")
+        return "AI Panel: New Chat";
+    if (actionId == "aiHistory")
+        return "AI Panel: Open or Close History";
+    if (actionId == "aiExportChat")
+        return "AI Panel: Export Chat";
     if (actionId == "trackHeaderTogglePoly")
         return "Poly On or Off for Focused Track";
     // Deliberately NOT "Mute"/"Solo"/"Arm" — the Settings tab's search matches this text,
@@ -273,6 +301,14 @@ juce::String drawShapeActionName(const juce::String& actionId) {
     if (actionId == "timelineShapeMenu")
         return "Open shape menu";
     return {};
+}
+
+// The shape window's tool keys, named apart from the timeline's tools and shapes in a filtered list.
+juce::String shapeEditorToolActionName(const juce::String& actionId) {
+    if (!actionId.startsWith("shapeEditorTool"))
+        return {};
+    const auto tool = actionId.fromFirstOccurrenceOf("shapeEditorTool", false, false);
+    return "Shape Editor " + tool + (tool == "Select" ? " Cursor" : " Pen");
 }
 
 // The four views' own "show" actions (the three bottom-panel tabs and the canvas) and their "show in the main area"
@@ -396,6 +432,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Toggle Minimap";
     if (actionId == "toggleAiPanel")
         return "Toggle AI Panel";
+    if (actionId == "toggleKnowledge")
+        return "Toggle Knowledge for this song";
     if (actionId == "autoArrange")
         return "Auto Arrange";
     if (actionId == "groupSelection")
@@ -491,6 +529,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Mute Tool";
     if (actionId == "timelineToolDraw")
         return "Draw Tool";
+    if (const auto name = shapeEditorToolActionName(actionId); name.isNotEmpty())
+        return name;
     if (const auto name = drawShapeActionName(actionId); name.isNotEmpty())
         return name;
     // "Locator 1"/"Locator 2" rather than "loop start"/"loop end": the two are the same pair of

@@ -1,4 +1,5 @@
-# A parked cable's dot on a Drum Kit pad tile sits inside the tile, clear of its left border (FRO2221).
+# A parked cable's dot on a Drum Kit pad tile stands 10 px in from the tile's right edge, level with the tile's middle,
+# clear of the border and the name (FRO2221, FRO2528).
 #
 # What a user does: opens a project with a Drum Kit and an LFO, drops the LFO's output on the Kick's Level knob (Kick,
 # pad 1, is picked), then picks the Snare. The Kick's knob is off the card now, so its cable ends on the Kick tile of
@@ -16,17 +17,22 @@ steps:
   - openProject: {path: "${FIXTURES}/drum-kit-lfo.agsproj"}
   - wait: {settleMs: 600}
   - expect: {id: "card:Drum Kit > drumPads", padCount: 8, pickedPad: 1, within_ms: 3000}
-  - drag: {from: "card:LFO", fromX: 324, fromY: 56, to: "card:Drum Kit > Level: Kick"}
+  - click: {id: Hide Library}
+  - wait: {}
+  - drag: {from: "card:Drum Kit", fromX: 120, fromY: 14, to: window, toX: 420, toY: 120}   # both cards up into view
+  - wait: {}
+  - drag: {from: "card:LFO", fromX: 100, fromY: 14, to: window, toX: 1000, toY: 120}
+  - wait: {}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Kit > Level: Kick"}   # the LFO's CV jack, top right of its card
   - wait: {}
   - expect: {id: "card:Drum Kit", contains: {cabledTargets: "Pad 1 Level"}, within_ms: 3000}
   - click: {id: "card:Drum Kit > drumPads", x: 95, y: 20, mods: [shift]}   # pad 2, the Snare, quietly
   - wait: {}
   - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, within_ms: 1500}
   - expect: {id: "card:Drum Kit", contains: {cableEndGliding: "false"}, within_ms: 2000}
-  # The pad grid starts 12 px in from the card's left edge and 211 px down (the Kick tile is x 12 to 73, y 211 to 255):
-  # the dot's centre sits 6 px in from the tile's left edge (radius 3.5 + border 1 + gap 1, rounded) and on the tile's
-  # middle line, so its left edge is at 14.5, clear of the border at 12-13.
-  - expect: {id: "card:Drum Kit", contains: {cableEnds: "18 233"}}
+  # The dot's centre sits 13.5 px in from the tile's right edge (a 10 px margin plus the 3.5 px radius), so its right edge
+  # is 10 px in, and level with the tile's middle (22 px down a tall tile); the name is trimmed to clear it.
+  - expect: {id: "card:Drum Kit", contains: {cableEnds: "60 238"}}
   - hover: {id: window, x: 1000, y: 780}                                   # the pointer off the pads, so no tooltip is up
   - wait: {settleMs: 1200}
   - getState: {id: "card:Drum Kit"}

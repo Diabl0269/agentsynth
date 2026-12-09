@@ -4,7 +4,9 @@
 #include "MacroSet.h"
 #include "Modules/MacroPortShape.h"
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Graph/GraphEditor/GraphEditorTypes.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -14,6 +16,7 @@
 #include <vector>
 
 class GraphEditor; // Forward declaration
+class ModuleComponent;
 namespace synth::ui {
 class ShownFade;
 }
@@ -151,18 +154,21 @@ public:
     float getLeavingPortShownForTest() const;
     void stepPortExitForTest(double ms);
 
+    /** The glide of a port shape change (a stereo split or join): where rows and cable ends are drawn now. */
+    const synth::ui::MacroCardPortGlide& portGlide() const noexcept { return *portGlide_; }
+    void stepPortGlideForTest(double ms) { portGlide_->stepForTest(ms); }
+    /** Leaves out of a cable retract/grow diff the cables a card's port glide moves. */
+    static void dropCablesPortGlidesCarry(std::vector<graph_editor_types::VisibleCable>& cables,
+                                          const juce::OwnedArray<MacroCardComponent>& cards,
+                                          const std::vector<juce::AudioProcessorGraph::Connection>& connections);
+    /** True while a glide draws the follower-to-follower edge `c`, not drawn at rest: a Dual I/O glide on `src` or
+     *  `dst` (either may be null), or a card's port glide joining a Right leg. */
+    static bool followerIsCarried(const ModuleComponent* src, const ModuleComponent* dst,
+                                  const juce::OwnedArray<MacroCardComponent>& cards,
+                                  const juce::AudioProcessorGraph::Connection& c);
+
 private:
-    /** A row as it was drawn, kept while it fades out after its port is gone. */
-    struct RowPicture {
-        juce::String nodeUuid;
-        bool isInput = false;
-        synth::MacroPortKind kind = synth::MacroPortKind::AudioCV;
-        juce::String name;
-        juce::Point<int> jackPos;
-        juce::Rectangle<int> labelArea;
-        int row = 0;
-        std::optional<juce::Colour> colour;
-    };
+    using RowPicture = synth::ui::MacroPortRow;
     std::vector<RowPicture> currentRowPictures() const;
     void paintLeavingRows(juce::Graphics& g, const synth::theme::Colors& themeColors);
 
@@ -224,9 +230,22 @@ private:
     // Deletes the bottom port on one side, through the same path the port panel's Delete port uses.
     void removeBottomPort(bool isInput);
 
-    // The release of a press that landed on a port dot: a plain click opens the port connections panel for that
-    // port's node (PortPanelController); a drag or a modified click is the controller's to ignore.
+    // The release of a press that landed on a port dot without becoming a cable: a plain click opens the port
+    // connections panel for that port's node (PortPanelController); a modified click is the controller's to ignore.
     void portReleased(const juce::MouseEvent& e);
+    // A press on a port dot (docs/macros/ports.md#how-a-port-is-drawn): past the click threshold it pulls a cable out
+    // of the port's own (hidden) node through GraphEditor::beginConnectionDrag, as a module's jack does; released in
+    // place it opens the port panel. armPortPress is false when the press missed every dot.
+    struct PortPress {
+        juce::AudioProcessorGraph::NodeID node;
+        int jack = 0;
+        bool isInput = false;
+        bool isMidi = false;
+        bool cableStarted = false;
+    };
+    bool armPortPress(const juce::MouseEvent& e);
+    void dragPortPress(const juce::MouseEvent& e);
+    std::optional<PortPress> portPress_;
     // Folds away this card's own port panel (and a deferred open) before the card expands or hides.
     void closeOwnPortPanel();
     // A double-click on a port dot that has exactly one cable (with "double-click a port to disconnect" on)
@@ -256,6 +275,7 @@ private:
     std::vector<RowPicture> shownRows_;   // the rows the last syncMacroCards pass drew
     std::vector<RowPicture> leavingRows_; // rows of removed ports, drawn while portExitFade_ goes 1 -> 0
     std::unique_ptr<synth::ui::ShownFade> portExitFade_;
+    std::unique_ptr<synth::ui::MacroCardPortGlide> portGlide_; // made with the card
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroCardComponent)
 };

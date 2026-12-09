@@ -3,6 +3,7 @@
 // overlay following the card a write rebuilds, and leaving the canvas when it closes.
 
 #include "../../../Accessibility/AccessibilityAudit.h"
+#include "../../../Layout/TogglePillInk.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/ModuleBase.h"
@@ -47,8 +48,9 @@ TEST(OnCardEditor, EditLayoutFromTheModuleMenuOpensOverTheCardWithAnOutlinePerCo
 
     auto* editor = rig.openOnCard(id);
     ASSERT_NE(editor, nullptr);
-    EXPECT_EQ(editor->getParentComponent(), card->getParentComponent()) << "a sibling of the card, not its child";
-    EXPECT_EQ(editor->getBounds().withHeight(card->getHeight()), card->getBounds())
+    EXPECT_EQ(editor->getParentComponent(), &rig.canvas.editor) << "over the canvas, not a child of the card";
+    EXPECT_EQ(editor->getBounds().withTrimmedTop(CardLayoutOnCardEditor::kTabRoom).withHeight(card->getHeight()),
+              card->getBounds())
         << "over the card, and the strip with its Add control under it";
     EXPECT_EQ(editor->getOutlineCountForTest(), expected.size());
     for (const auto& paramId : expected) {
@@ -85,7 +87,8 @@ TEST(OnCardEditor, EveryOutlineLiesInsideTheCard) {
             auto* outline = editor->getOutlineForTest(cell.key);
             ASSERT_NE(outline, nullptr);
             // What is drawn lies inside the card; the component's transparent padding may reach past it.
-            const auto drawn = outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY());
+            const auto drawn = outline->getOutlineArea().translated(
+                (float)outline->getX(), (float)(outline->getY() - CardLayoutOnCardEditor::kTabRoom));
             EXPECT_TRUE(card->getLocalBounds().toFloat().contains(drawn)) << drawn.toString();
         }
     };
@@ -178,15 +181,17 @@ TEST(OnCardEditor, AfterAWriteTheOverlayFollowsTheRebuiltCardAndKeepsItsOutlines
     auto* cardAfter = rig.card(id);
     ASSERT_NE(cardAfter, nullptr);
     EXPECT_NE(cardAfter, cardBefore) << "the write rebuilt the card";
-    EXPECT_EQ(editor->getBounds().withHeight(cardAfter->getHeight()), cardAfter->getBounds());
+    EXPECT_EQ(editor->getBounds().withTrimmedTop(CardLayoutOnCardEditor::kTabRoom).withHeight(cardAfter->getHeight()),
+              cardAfter->getBounds());
     EXPECT_EQ(editor->getOutlineCountForTest(), count);
     EXPECT_EQ(editor->getOutlineForTest("cutoff"), outlineBefore) << "an outline survives a write";
-    EXPECT_EQ(editor->getParentComponent(), cardAfter->getParentComponent());
+    EXPECT_EQ(editor->getParentComponent(), &rig.canvas.editor);
     const auto cell = editor->getCellRectForTest("cutoff");
     for (const auto& onCard : synth::ui::collectCells(*cardAfter))
         if (onCard.key == "cutoff")
             EXPECT_EQ(onCard.rect, cell) << "the overlay's cell is where the rebuilt card draws the knob";
-    EXPECT_EQ(outlineBefore->getBounds(), cell.expanded(CardLayoutOutline::kPad));
+    EXPECT_EQ(outlineBefore->getBounds(),
+              cell.expanded(CardLayoutOutline::kPad) + CardLayoutOnCardEditor::cardOffset());
 }
 
 TEST(OnCardEditor, ClosingTakesTheOverlayOffTheCanvas) {
@@ -346,6 +351,23 @@ std::optional<juce::Point<int>> strokeInside(const juce::Image& image, float sca
     return std::nullopt;
 }
 
+/** How many pixels past the arc of kCornerRadius in `area`'s bottom-right corner carry ink: the grip drawn there must
+ * follow the outline's own arc, not sit square in its corner. */
+// Regression test for FRO2427: the grip was a square flush to the outline's rounded bottom-right corner.
+int inkBeyondCornerArc(const juce::Image& image, juce::Rectangle<float> area, float scale) {
+    const float r = CardLayoutOutline::kCornerRadius;
+    const juce::Point<float> centre(area.getRight() - 0.5f - r, area.getBottom() - 0.5f - r);
+    int inked = 0;
+    for (int y = (int)(centre.y * scale); y < image.getHeight() && ((float)y + 0.5f) / scale <= area.getBottom(); ++y)
+        for (int x = (int)(centre.x * scale); x < image.getWidth() && ((float)x + 0.5f) / scale <= area.getRight();
+             ++x) {
+            const juce::Point<float> p(((float)x + 0.5f) / scale, ((float)y + 0.5f) / scale);
+            if (p.getDistanceFrom(centre) > r + 1.25f && image.getPixelAt(x, y).getAlpha() >= 32)
+                ++inked;
+        }
+    return inked;
+}
+
 /** A caption's ink in the editor's coordinates, from the label drawn at `scale`; empty when it draws nothing. */
 juce::Rectangle<float> inkInEditor(juce::Component& label, juce::Point<int> cardInEditor, float scale) {
     const auto ink = inkOf(label, scale);
@@ -448,6 +470,9 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
                 if (syncInk.isEmpty())
                     continue;
                 ++counts.syncButtons;
+                if (auto* sync = dynamic_cast<juce::ToggleButton*>(button.widget))
+                    for (const auto& finding : synth::test::toggle_pill::sharedPillFindings(*sync))
+                        ADD_FAILURE() << context << ": lane Sync button: " << finding;
                 EXPECT_TRUE(area.contains(syncInk.expanded(kClear + 1.0f)))
                     << context << ": the outline of " << item.param->paramID << " " << area.toString()
                     << " does not hold its lane Sync button's ink " << syncInk.toString() << " with " << kClear
@@ -508,6 +533,10 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
                 if (state == 1)
                     part->mouseEnter(cardbody_test::mouseAt(*part, {5.0f, 5.0f}, juce::ModifierKeys()));
             const auto image = drawParts(parts, editor.getLocalBounds(), scale);
+            for (const auto& [name, area] : areas)
+                if (state == 0)
+                    EXPECT_EQ(inkBeyondCornerArc(image, area, scale), 0)
+                        << name << " scale " << scale << ": square corner";
             for (const auto& h : held) {
                 // The control's own ink: its own focus ring is not part of it (the outline's ring is what is held
                 // here).
@@ -603,8 +632,9 @@ TEST(CardBodyOverlap, EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther
                     continue; // a card with no Edit Layout item (a hosted plugin has its picker instead)
                 editor->runQueuedSyncForTest();
                 checkEditor(theme.name + " / " + type + " / " + variant.name, *card, *editor, counts);
-                if (checkEditBarClearOfTitle(theme.name + " / " + type + " / " + variant.name, *card, *editor))
-                    ++counts.barTitles;
+                EXPECT_TRUE(checkEditBarClearOfTitle(theme.name + " / " + type + " / " + variant.name, *card, *editor))
+                    << theme.name << " / " << type << ": no title ink found, so nothing was checked";
+                ++counts.barTitles;
                 if (variant.name == "default") {
                     // A long custom title (user text, at the longest the card keeps) on the same card.
                     rig.canvas.editor.setModuleDisplayName(id, "A rather long custom card title");
@@ -785,7 +815,8 @@ TEST(OnCardEditor, TheVelocityOutlineHasNoCaptionWordsToCollideWithAndSitsUnderI
             auto* outline = param != nullptr ? editor->getOutlineForTest(param->paramID) : nullptr;
             if (outline == nullptr)
                 continue;
-            EXPECT_GE(outline->getBounds().getY(), section.header->getY()) << param->paramID;
+            EXPECT_GE(outline->getBounds().getY() - CardLayoutOnCardEditor::kTabRoom, section.header->getY())
+                << param->paramID;
             ++checked;
         }
     }
@@ -897,6 +928,9 @@ int checkLoneCellLanesAreCentred(const juce::String& context, ModuleComponent& c
             continue;
         const auto drawn = outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY());
         const auto cardInEditor = card.getPosition() - editor.getPosition();
+        for (const float scale : {1.0f, 2.0f})
+            EXPECT_EQ(inkBeyondCornerArc(drawParts({outline}, editor.getLocalBounds(), scale), drawn, scale), 0)
+                << context << " " << lone->key << " scale " << scale << ": square corner";
         EXPECT_NEAR(drawn.getCentreX(), ink.getCentreX() + (float)cardInEditor.x, 1.0f)
             << context << ": the outline " << drawn.toString() << " of " << lone->key
             << " is off the centre of its ink";

@@ -25,6 +25,7 @@
 #include "../../Modules/FX/FlangerModule.h"
 #include "../../Modules/FX/GateModule.h"
 #include "../../Modules/FX/LimiterModule.h"
+#include "../../Modules/FX/MultibandCompressorModule.h"
 #include "../../Modules/FX/ParametricEQModule.h"
 #include "../../Modules/FX/PhaserModule.h"
 #include "../../Modules/FX/PitchShifterModule.h"
@@ -109,6 +110,7 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Flanger", []() { return std::make_unique<FlangerModule>(); }},
         {"Limiter", []() { return std::make_unique<LimiterModule>(); }},
         {"Gate", []() { return std::make_unique<GateModule>(); }},
+        {"Multiband Compressor", []() { return std::make_unique<MultibandCompressorModule>(); }},
         {"Parametric EQ", []() { return std::make_unique<ParametricEQModule>(); }},
         {"Voice Mixer", []() { return std::make_unique<VoiceMixerModule>(); }},
         {"Bitcrusher", []() { return std::make_unique<BitcrusherModule>(); }},

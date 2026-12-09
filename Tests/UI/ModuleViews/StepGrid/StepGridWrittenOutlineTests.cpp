@@ -506,14 +506,10 @@ std::unique_ptr<Surface> makeStepGridBars() { return std::make_unique<StepGridBa
 
 using synth::SequencerChord;
 using synth::ui::StepGridComponent;
-using synth::ui::stepgrid::fitChordName;
 using synth::ui::stepgrid::kColumns;
 using synth::ui::stepgrid::kGutterWidth;
 
 namespace {
-
-constexpr int kNarrowestColumn = 22; // a label is drawn from this column width up
-constexpr int kWidestColumn = 80;
 
 int gridWidthForColumn(int column) { return kGutterWidth + 2 + kColumns * column; } // kRightMargin is 2
 
@@ -706,42 +702,6 @@ TEST(StepGridFocusRing, AFocusedPolyStepPaintsExactlyOneRingAndNoSecondOutlineOn
     }
 }
 
-// Guard (kind layout-overlap): at every column width a chord label's rectangle (its hit area and its pill) lies
-// inside its own column, two neighbours never touch, and every chord name, on every root, fits it or is cut to it.
-TEST(StepGridFocusRing, EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAndEveryChordNameFitsIt) {
-    SeqCard c("Poly Sequencer");
-    auto* steps = dynamic_cast<juce::AudioParameterInt*>(findParameterByID(c.module, "steps"));
-    ASSERT_NE(steps, nullptr);
-    *steps = 16;
-
-    const synth::MusicalScale chromatic;
-    const auto cMajor = synth::makeScale(0, 0);
-    std::vector<juce::String> names;
-    for (int chord = 0; chord < synth::kSequencerChordCount; ++chord)
-        for (int root = 48; root < 60; ++root)
-            for (const auto* scale : {&chromatic, &cMajor})
-                names.push_back(synth::ui::stepgrid::chordLabelFor((SequencerChord)chord, root, *scale, 7u, 3).name);
-
-    for (int column = kNarrowestColumn; column <= kWidestColumn; ++column) {
-        sizeGrid(c, column);
-        for (int step = 0; step < kColumns; ++step) {
-            const auto label = c.grid->chordLabelBounds(step);
-            ASSERT_FALSE(label.isEmpty()) << "column " << column << ", step " << step;
-            const int left = kGutterWidth + step * column;
-            EXPECT_GE(label.getX(), left) << "column " << column << ", step " << step << ": not left of its column";
-            EXPECT_LE(label.getRight(), left + column) << "column " << column << ", step " << step << ": not past it";
-            if (step + 1 < kColumns)
-                EXPECT_LT(label.getRight(), c.grid->chordLabelBounds(step + 1).getX())
-                    << "column " << column << ", step " << step << ": clear of its neighbour";
-        }
-        const float room = (float)c.grid->chordLabelBounds(0).getWidth();
-        for (const auto& name : names) {
-            const auto shown = fitChordName(name, room);
-            EXPECT_LE((float)synth::theme::AppLookAndFeel::uiTextWidth(shown, 11.0f), room)
-                << name << " at column " << column << ": the drawn text fits the label";
-            EXPECT_TRUE(shown.isNotEmpty()) << name << " at column " << column << ": something is shown";
-            if ((float)synth::theme::AppLookAndFeel::uiTextWidth(name, 11.0f) <= room)
-                EXPECT_EQ(shown, name) << name << " at column " << column << ": a name that fits is not cut";
-        }
-    }
-}
+// The four built-in themes, for StepGridChordLabelFitTests.cpp, so that file need not include BuiltInThemes.h (it would
+// widen that header's reach past the cap).
+std::vector<synth::theme::Theme> stepGridTestThemes() { return synth::theme::builtInThemes(); }

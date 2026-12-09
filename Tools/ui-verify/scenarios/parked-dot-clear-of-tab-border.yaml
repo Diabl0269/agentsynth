@@ -1,4 +1,5 @@
-# A parked cable's dot on a Pluck's tab button sits inside the button, clear of its left border (FRO2220).
+# A parked cable's dot on a Pluck's tab button stands 10 px in from the button's left edge, clear of the border and of the
+# title, on a strip drawn as one bordered control with hairline dividers (FRO2220, FRO2528).
 #
 # What a user does: opens a project with a Pluck whose card layout has three tabs and three LFOs (the Pluck's own card
 # is a lane grid since FRO2160, so the tab strip comes from a card layout with tab sections), drops one LFO on Decay (String tab), one on Pick Position (Pick tab)
@@ -17,15 +18,15 @@ steps:
   - openProject: {path: "${FIXTURES}/pluck-tabbed-layout.agsproj"}
   - wait: {settleMs: 600}
   - expect: {id: "card:Pluck > cardTabStrip", showing: true, within_ms: 3000}
-  - drag: {from: "card:LFO 1", fromX: 352, fromY: 56, to: "card:Pluck > Decay"}
+  - drag: {from: "card:LFO 1 > jack:out:CV", to: "card:Pluck > Decay"}
   - wait: {}
   - click: {id: "card:Pluck > cardTabStrip", x: 128, y: 12}   # the Pick tab
   - wait: {}
-  - drag: {from: "card:LFO 2", fromX: 352, fromY: 56, to: "card:Pluck > Pick Position"}
+  - drag: {from: "card:LFO 2 > jack:out:CV", to: "card:Pluck > Pick Position"}
   - wait: {}
   - click: {id: "card:Pluck > cardTabStrip", x: 216, y: 12}   # the Tune tab
   - wait: {}
-  - drag: {from: "card:LFO 3", fromX: 352, fromY: 56, to: "card:Pluck > Tune"}
+  - drag: {from: "card:LFO 3 > jack:out:CV", to: "card:Pluck > Tune"}
   - wait: {}
   - expect: {id: "card:Pluck", contains: {cabledTargets: Decay}, within_ms: 3000}
   - expect: {id: "card:Pluck", contains: {cabledTargets: Pick Position}}
@@ -36,10 +37,10 @@ steps:
   - expect: {id: "card:Pluck", contains: {cabledTargets: Tune}}
   - expect: {id: "card:Pluck", contains: {modDots: "Tune modulation"}, within_ms: 3000}
   - expect: {id: "card:Pluck", contains: {cableEndGliding: "false"}, within_ms: 2000}
-  # The tab strip starts 12 px in from the card's left edge, so the String tab's left border is at x 12 and the Pick tab's at
-  # x 97. A dot's centre sits 6 px in (radius 3.5 + border 1 + gap 1, rounded), so the dot's left edge is at 14.5 and
-  # 99.5 (clear of the border at 12-13 and 97-98), on the strip's middle line (y 172).
-  - expect: {id: "card:Pluck", contains: {cableEnds: "18 172; 102 172; 26 250 knob"}}
+  # The tab strip starts 12 px in from the card's left edge, so the String tab's left edge is at x 12 and the Pick tab's at
+  # x 97. A dot's centre sits 13.5 px in (a 10 px margin plus the 3.5 px radius), so the dot's left edge is 10 px in from
+  # each tab's edge (at 22 and 107), on the strip's middle line (y 172); the title sits at least 23 px in, clear of it.
+  - expect: {id: "card:Pluck", contains: {cableEnds: "26 172; 110 172; 26 250 knob"}}
   - getState: {id: "card:Pluck"}
   - getState: {id: "card:Pluck > cardTabStrip"}
   - wait: {settleMs: 700}

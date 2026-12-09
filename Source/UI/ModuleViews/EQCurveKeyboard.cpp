@@ -73,6 +73,10 @@ constexpr float kGainStepDb = 1.0f;
 constexpr float kQStepOctaves = 0.25f;
 } // namespace
 
+juce::KeyPress EQCurveComponent::bindingFor(const ShortcutManager* manager, const char* actionId) {
+    return manager == nullptr ? defaultKey(actionId) : manager->getBinding(actionId);
+}
+
 juce::String EQCurveComponent::keyHint(const ShortcutManager* manager, const char* actionId) {
     return shortcutHintFor(manager, actionId, defaultKey(actionId));
 }
@@ -80,7 +84,7 @@ juce::String EQCurveComponent::keyHint(const ShortcutManager* manager, const cha
 // A manager that has never heard of an id answers with an invalid binding, which means "no key"; the default is only
 // for a curve with no manager at all.
 bool EQCurveComponent::matchesAction(const juce::KeyPress& key, const char* actionId) const {
-    const auto binding = shortcuts_ == nullptr ? defaultKey(actionId) : shortcuts_->getBinding(actionId);
+    const auto binding = bindingFor(shortcuts_, actionId);
     return binding.isValid() && (ShortcutManager::keyPressMatches(binding, key) || plusKeyArrives(binding, key));
 }
 
@@ -97,29 +101,32 @@ bool EQCurveComponent::matchesStepAction(const juce::KeyPress& key, const char* 
     return fine;
 }
 
-// The name and the two keys that matter most; the rest of the keys (the rebindable EQ actions in Settings, EQ) and the
-// mouse gestures are in the module help (docs/modules/fx-modules.md, "Parametric EQ curve keys"), not in a hover tip
-// that covers the plot.
+// Over a dot, its two mouse gestures; elsewhere the name, the keys to pick and move a band and the fine move chord.
+// The rest of the keys and gestures are in the EQ window's hint line and key list and the module help
+// (docs/modules/fx-modules.md, "Parametric EQ curve keys"), not in a hover tip that covers the plot.
 juce::String EQCurveComponent::getTooltip() {
+    if (hoveredBand >= 0)
+        return "Band " + juce::String(hoveredBand + 1) + ": drag to move, scroll for width";
     juce::StringArray parts;
     const auto add = [&](const char* a, const char* b, const char* what) {
         const auto first = keyHint(shortcuts_, a), second = keyHint(shortcuts_, b);
         if (first.isNotEmpty() && second.isNotEmpty())
             parts.add(first + " / " + second + " " + what);
     };
-    add("eqSelectPrev", "eqSelectNext", "pick a band");
-    add("eqMoveLeft", "eqMoveRight", "its frequency");
-    return parts.isEmpty() ? juce::String("EQ curve") : "EQ curve: " + parts.joinIntoString(", ");
+    add("eqSelectPrev", "eqSelectNext", "pick");
+    add("eqMoveLeft", "eqMoveRight", "move");
+    parts.add(synth::ui::fineChordLabel() + " finely"); // fixed, not an action: shown whatever is rebound
+    return "EQ curve: " + parts.joinIntoString(", ");
 }
 
-// The order the chips show, so the keys walk what the eye sees (the slot number is only an identity).
+// The order the chips show, so the keys walk what the eye sees: creation order, which is the band number (the slot
+// number is the identity and the chip's label), so the numbers always read 1 2 3 and a band moved past another changes
+// nothing in the strip.
 std::vector<int> EQCurveComponent::shownBandsInOrder() const {
     std::vector<int> shown;
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
         if (lastBands[(size_t)b].enabled || b == selectedBand)
             shown.push_back(b);
-    std::stable_sort(shown.begin(), shown.end(),
-                     [this](int a, int b) { return lastBands[(size_t)a].freqHz < lastBands[(size_t)b].freqHz; });
     return shown;
 }
 

@@ -19,7 +19,7 @@ import time
 import zlib
 
 STALL_MS = 400  # the default limit of one input command, from sending it to the app's answer
-STALL_COMMANDS = {"click", "wheel", "hover", "mouseDown", "mouseMoveHeld", "mouseUp", "key", "keyDown", "keyUp", "drag"}
+STALL_COMMANDS = {"click", "wheel", "hover", "mouseDown", "mouseMoveHeld", "mouseUp", "key", "keyDown", "keyUp", "holdModifiers", "drag"}
 DRAG_MS_PER_MOVE = 40  # the `drag` command is many moves in one call: it may take this much more for each
 TREMBLE_PX = 1.5  # most a hand's path strays across the line
 OVERSHOOT_MIN_PX, OVERSHOOT_MAX_PX, OVERSHOOT_SHARE, OVERSHOOT_MIN_LENGTH = 3, 14, 0.06, 20

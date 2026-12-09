@@ -1,12 +1,12 @@
 #pragma once
 
 // MorphShapesCard.h -- a card's Custom section for a module whose Custom wave or response is a list of shapes on a
-// morph map (the Filter's Custom type, the LFO's Custom shape): an "Edit shapes" button, the morph map and the Show
-// Morph Map pill. A collaborator of ModuleComponent, which hands it the few things it needs through `Host`.
+// morph map (the Filter's Custom type, the LFO's Custom shape): the Edit shapes and Pick shape buttons, the Show Morph
+// Map (and Show Curve) pills under them, the morph map and the curve view. A collaborator of ModuleComponent, which
+// hands it the few things it needs through `Host`.
 #include "Modules/CardViewState.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBlockFade.h"
-#include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Library/SoundBrowser/ShapeDropTarget.h"
@@ -39,20 +39,16 @@ public:
          */
         std::function<void(int channel, juce::Rectangle<int> screenArea)> stripMenu;
         std::function<void(const std::function<void(synth::CardViewState&)>&)> rememberView;
-        std::function<void(bool)> hideMorphKnobs;
-        juce::String mapPlace;               ///< where the map sits, for the pill's tooltip ("under the response view")
+        juce::String mapPlace;               ///< where the map sits, for the pill's tooltip ("under Edit shapes")
         std::function<bool()> customActive;  ///< the module is on its Custom type / shape
         std::function<juce::String()> title; ///< the card's title, for the window
         /** The modulation each routing on raw channel `channel` brings (empty for none); unset shows none. */
         std::function<std::vector<MorphMap::StripModulation>(int channel)> stripModulation;
-        /** The tooltip of the mod dot of `channel` (empty when it has none); unset gives the map's own. */
-        std::function<juce::String(int channel)> modDotTooltip;
         /** Where the shape window keeps its grid and spectrum choices; unset (or null) remembers nothing. */
         std::function<juce::ApplicationProperties*()> appProperties;
         /** The user's key bindings, for the map's Tab walk; unset walks with Tab and Shift+Tab. */
         std::function<const ShortcutManager*()> shortcuts;
-        float landingDotDiameter = 7.0f; ///< the dot the canvas paints where a cable lands on a slider
-        bool curveView = false;          ///< offers the small curve view of the shape under the cursor and its pill
+        bool curveView = false; ///< offers the small curve view of the shape under the cursor and its pill
     };
 
     /** The card, module and adapter must outlive this (detach() first). Message thread only for every member. */
@@ -88,21 +84,9 @@ public:
      *  cursor itself is the selection). */
     int targetShapeIndex() const;
 
-    /** The map is on the card (shown or fading in): its sliders then stand in for the Morph X / Y knobs. */
+    /** The map is on the card (shown or fading in). Its sliders are cursor handles only: the Morph X / Y knobs take
+     *  the cables, mod dots and their gestures. */
     bool isMapShown() const;
-    /** The raw CV channel of the slider under `cardPoint`, if the map is shown and a slider is there. */
-    std::optional<int> channelAt(juce::Point<int> cardPoint) const;
-    /** Where a cable for raw channel `channel` lands on the map's slider, card coordinates. */
-    std::optional<juce::Point<float>> anchorFor(int channel) const;
-    juce::Rectangle<int> stripBoundsFor(int channel) const;
-    /** Lights the slider of `channel` as the pending drop target (-1 clears it). */
-    void setDropChannel(int channel);
-    /** The slider of raw channel `channel`, which stands in for the hidden knob; null unless the map is shown. */
-    juce::Component* stripControlFor(int channel) const;
-    /** The gestures a press on that slider's modulation bar or landing dot runs, for the card to wire as it does a
-     *  fader's (CardControlGestures); the coordinates are the map's. */
-    CardControlGestures& stripGestures(int channel);
-    MorphMap::Axis axisForChannel(int channel) const;
     /** The raw CV channel of the slider of `axis` (-1 for none). */
     int axisChannel(MorphMap::Axis axis) const noexcept;
 
@@ -127,22 +111,13 @@ public:
     ModuleShapesAdapter& getAdapter() noexcept { return *adapter_; }
 
 private:
-    class StripGestures : public CardControlGestures {
-    public:
-        bool press(const juce::MouseEvent& e) { return claimMouseDown(e); }
-        bool forward(const juce::MouseEvent& e, int phase) { return forwardClaimed(e, phase); }
-        void hover(bool entered) { notifyHover(entered); }
-    };
-
     bool mapWanted() const;
+    int layoutPillRow(int y, int x, int width, bool apply, bool settling);
     void replaceShapeCurve(int target, const synth::shapes::LibraryShape& shape);
     /** A library shape dropped on the map: over a dot it stamps that dot, over empty space it adds a dot there. */
     void dropOnMap(const synth::shapes::LibraryShape& shape, int dot, juce::Point<float> at);
-    bool routeMapPress(const juce::MouseEvent& e, int phase);
-    void routeStripHover(MorphMap::Axis axis);
     void openStripMenu(MorphMap::Axis axis, juce::Rectangle<int> screenArea);
     void pushStripModulation();
-    juce::String stripTooltipAt(juce::Point<float> point) const;
     // MorphShapesCardCurve.cpp
     void setUpCurveView();
     bool curveWanted() const;
@@ -158,7 +133,8 @@ private:
     int morphYChannel_;
     ShapeWindowMap map_; ///< the map, which also takes a dragged library shape
 
-    juce::TextButton editButton_{"Edit shapes"};
+    std::unique_ptr<juce::TextButton> editButtonOwned_; // a CardEditorKeyButton, made in the .cpp
+    juce::TextButton& editButton_;
     juce::TextButton pickButton_{actiontext::kPickShape};
     juce::ToggleButton toggle_{"Show Morph Map"};
     std::unique_ptr<ShapeMapController> controller_;
@@ -173,8 +149,6 @@ private:
     juce::Point<float> lastCurveCursor_{-1.0f, -1.0f};
     bool curveGestureOpen_ = false;
     RestoreWatch curveWatch_;
-    StripGestures stripGestures_[2]; // X, Y
-    int pressedStrip_ = -1;          // the strip whose gesture owns the press in flight
     juce::Component::SafePointer<juce::DialogWindow> window_;
     int lastGeneration_ = -1;
     bool lastCustom_ = false; // the type as of the last sync

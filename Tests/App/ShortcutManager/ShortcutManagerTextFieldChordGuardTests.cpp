@@ -1,9 +1,10 @@
 // Concern: guard for the bug kind "a printable-key shortcut is typed into a focused text field instead of firing".
 //
-// On macOS a key that prints a character (Shift+Space, Shift+letter, Option+letter) reaches a focused text field
-// through the input system as inserted text and never as a key press, so a shortcut made of one is dead there unless
-// the field itself claims it (NavigationSearchField::onShiftSpaceTyped is the one hook today). This walks the whole
-// default table, on both platforms' conventions, and demands that every such binding is classified:
+// On macOS a key that prints a character (a bare letter or digit, Space, Shift+Space, Option+letter) reaches a focused
+// text field through the input system as inserted text and never as a key press, and elsewhere the field consumes the
+// press itself, so a shortcut made of one is dead there unless the field claims it
+// (NavigationSearchField::onShiftSpaceTyped is the one hook today). This walks the whole default table, on both
+// platforms' conventions, and demands that every such binding is classified:
 //   * claimed: a text field takes it, and the claim is exercised through the field's real input path; or
 //   * yields: typing wins by design, with the reason written down.
 // A new printable binding that is in neither list fails here, so it cannot reach a user as a swallowed keystroke.
@@ -18,15 +19,13 @@
 
 namespace {
 
-// A key the macOS input system turns into text when no Command or Control is held: a printable key code with only
-// Shift and/or Option (Alt) on it. Bare printable keys are not shortcuts a text field could ever yield to.
+// A key that is text in a focused field: a printable key code with no Command or Control held (bare, Shift and/or
+// Option).
 bool typesACharacter(const juce::KeyPress& key) {
     if (!key.isValid())
         return false;
     const auto mods = key.getModifiers();
     if (mods.isCommandDown() || mods.isCtrlDown())
-        return false;
-    if (!mods.isShiftDown() && !mods.isAltDown())
         return false;
     const int code = key.getKeyCode();
     return code >= 32 && code <= 126;
@@ -69,28 +68,74 @@ const char* const kSurfaceLocal =
     "acts on its own surface (a grid, lane, canvas or card) once that surface holds the keyboard; typing into a text "
     "field there is meant to type";
 
+const char* const kAppWide =
+    "an app-wide key (a command, or a global surface action run on its owner) the app sees only after the focused "
+    "component has passed it on; a text field keeps it, as typing a space, a letter or a digit must";
+
+// Proved by ShapeEditorToolKeys.DigitsTypedIntoTheRenameFieldTypeAndKeepTheTool.
+const char* const kShapeTool =
+    "picks a tool of the shape window; the digits typed into its Rename field are text and leave the tool alone";
+
 /** Every printable-key default binding and how it treats a focused text field. */
 const std::map<juce::String, TypingPolicy>& typingPolicy() {
     static const std::map<juce::String, TypingPolicy> policy{
-        {"soundPreviewToggle", {soundSearchBoxClaimsShiftSpace, nullptr}},
+        {"cardOpenEditor", {nullptr, kSurfaceLocal}},
         {"drumMachinePlayClip", {nullptr, kSurfaceLocal}},
+        {"eqAddBand", {nullptr, kSurfaceLocal}},
+        {"eqSolo", {nullptr, kSurfaceLocal}},
+        {"eqTypeMenu", {nullptr, kSurfaceLocal}},
+        {"layoutEditorLaneNudgeReset", {nullptr, kSurfaceLocal}},
+        {"layoutEditorToggleShown", {nullptr, kSurfaceLocal}},
+        {"mixerOpenColour", {nullptr, kSurfaceLocal}},
+        {"mixerOpenEq", {nullptr, kSurfaceLocal}},
+        {"mixerToggleChannelHidden", {nullptr, kSurfaceLocal}},
+        {"mixerToggleRowBypass", {nullptr, kSurfaceLocal}},
+        {"mixerToggleEqBypass", {nullptr, kSurfaceLocal}},
+        {"pianoRollQuantise", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantiseLength", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantisePitches", {nullptr, kSurfaceLocal}},
-        {"pianoRollToggleScaleFilter", {nullptr, kSurfaceLocal}},
+        {"pianoRollToggleScaleFilter", {nullptr, kAppWide}},
         {"recolourFocusedItem", {nullptr, kSurfaceLocal}},
         {"renameSelectedModuleAlt", {nullptr, kSurfaceLocal}},
+        {"samplerMapPlaySelected", {nullptr, kSurfaceLocal}},
+        {"shapeEditorToolFree", {nullptr, kShapeTool}},
+        {"shapeEditorToolLine", {nullptr, kShapeTool}},
+        {"shapeEditorToolSaw", {nullptr, kShapeTool}},
+        {"shapeEditorToolSelect", {nullptr, kShapeTool}},
+        {"shapeEditorToolSine", {nullptr, kShapeTool}},
+        {"shapeEditorToolSquare", {nullptr, kShapeTool}},
+        {"shapeEditorToolTriangle", {nullptr, kShapeTool}},
+        {"soundPreviewToggle", {soundSearchBoxClaimsShiftSpace, nullptr}},
+        {"timelineArmFocusedTrack", {nullptr, kSurfaceLocal}},
         {"timelineDecreaseTrackHeight", {nullptr, kSurfaceLocal}},
+        {"timelineFollowPlayheadToggle", {nullptr, kAppWide}},
         {"timelineIncreaseTrackHeight", {nullptr, kSurfaceLocal}},
-        {"timelineJumpToLocator1", {nullptr, kSurfaceLocal}},
-        {"timelineJumpToLocator2", {nullptr, kSurfaceLocal}},
+        {"timelineJumpToLocator1", {nullptr, kAppWide}},
+        {"timelineJumpToLocator2", {nullptr, kAppWide}},
+        {"timelineLoopSelection", {nullptr, kAppWide}},
+        {"timelineMonitorFocusedTrack", {nullptr, kSurfaceLocal}},
+        {"timelineMuteFocusedTrack", {nullptr, kSurfaceLocal}},
         {"timelineResetTrackHeight", {nullptr, kSurfaceLocal}},
-        {"timelineShapeFree", {nullptr, kSurfaceLocal}},
-        {"timelineShapeLine", {nullptr, kSurfaceLocal}},
+        {"timelineShapeFree", {nullptr, kAppWide}},
+        {"timelineShapeLine", {nullptr, kAppWide}},
         {"timelineShapeMenu", {nullptr, kSurfaceLocal}},
-        {"timelineShapeSaw", {nullptr, kSurfaceLocal}},
-        {"timelineShapeSine", {nullptr, kSurfaceLocal}},
-        {"timelineShapeSquare", {nullptr, kSurfaceLocal}},
-        {"timelineShapeTriangle", {nullptr, kSurfaceLocal}},
+        {"timelineShapeSaw", {nullptr, kAppWide}},
+        {"timelineShapeSine", {nullptr, kAppWide}},
+        {"timelineShapeSquare", {nullptr, kAppWide}},
+        {"timelineShapeTriangle", {nullptr, kAppWide}},
+        {"timelineSnapToggle", {nullptr, kAppWide}},
+        {"timelineSoloFocusedTrack", {nullptr, kSurfaceLocal}},
+        {"timelineToggleTrackAutomation", {nullptr, kSurfaceLocal}},
+        {"timelineToolDraw", {nullptr, kAppWide}},
+        {"timelineToolErase", {nullptr, kAppWide}},
+        {"timelineToolGlue", {nullptr, kAppWide}},
+        {"timelineToolMute", {nullptr, kAppWide}},
+        {"timelineToolRange", {nullptr, kAppWide}},
+        {"timelineToolSelect", {nullptr, kAppWide}},
+        {"timelineToolSplit", {nullptr, kAppWide}},
+        {"togglePlayback", {nullptr, kAppWide}},
+        {"trackHeaderTogglePoly", {nullptr, kSurfaceLocal}},
+        {"transportToggleLoop", {nullptr, kAppWide}},
     };
     return policy;
 }
@@ -159,11 +204,33 @@ TEST(ShortcutManagerTextFieldChordGuardTest, APlantedPrintableBindingWithNoClaim
         {"plantedOptionLetter", juce::KeyPress('y', juce::ModifierKeys::altModifier, 0)},
         {"plantedCommandChord", juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0)},
         {"plantedArrow", juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0)},
+        {"plantedBareLetter", juce::KeyPress('g', juce::ModifierKeys(), 0)},
+        {"plantedBareDigit", juce::KeyPress('9', juce::ModifierKeys(), 0)},
+        {"plantedBareSpace", juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys(), 0)},
+        {"plantedBareReturn", juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys(), 0)},
+        {"plantedBareArrow", juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys(), 0)},
+        {"plantedFunctionKey", juce::KeyPress(juce::KeyPress::F2Key, juce::ModifierKeys(), 0)},
     };
     const auto missing = unclassified(bindings, typingPolicy());
-    ASSERT_EQ(missing.size(), 2u);
-    EXPECT_EQ(missing[0], "plantedOptionLetter");
-    EXPECT_EQ(missing[1], "plantedShiftLetter");
+    EXPECT_EQ(missing, (std::vector<juce::String>{"plantedBareDigit", "plantedBareLetter", "plantedBareSpace",
+                                                  "plantedOptionLetter", "plantedShiftLetter"}));
+}
+
+TEST(ShortcutManagerTextFieldChordGuardTest, EveryBareKeyThatYieldsIsTypedByATextField) {
+    int bare = 0;
+    for (auto platform : {ShortcutManager::DefaultsPlatform::Mac, ShortcutManager::DefaultsPlatform::Other}) {
+        for (const auto& [id, key] : defaultBindings(platform)) {
+            if (!typesACharacter(key) || key.getModifiers().isAnyModifierKeyDown())
+                continue;
+            ++bare;
+            juce::TextEditor field;
+            const auto character = (juce::juce_wchar)juce::CharacterFunctions::toLowerCase( // not-ui-text: key code
+                (juce::juce_wchar)key.getKeyCode());
+            EXPECT_TRUE(field.keyPressed(juce::KeyPress(key.getKeyCode(), juce::ModifierKeys(), character))) << id;
+            EXPECT_EQ(field.getText(), juce::String::charToString(character)) << id;
+        }
+    }
+    EXPECT_GT(bare, 40) << "the walk found almost no bare keys: has the printable test changed?";
 }
 
 TEST(ShortcutManagerTextFieldChordGuardTest, AFieldThatDoesNotClaimShiftSpaceFailsItsClaimCheck) {

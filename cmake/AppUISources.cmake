@@ -218,6 +218,8 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerMeter.cpp
     Source/UI/Mixer/MixerMeterReadout.h
     Source/UI/Mixer/MixerMeterReadout.cpp
+    Source/UI/Mixer/MixerValueField.h
+    Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h
     Source/UI/Mixer/MixerFaderSlider.h
     Source/UI/Mixer/MixerFaderSlider.cpp
@@ -422,6 +424,7 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.cpp Source/UI/Assistant/AIChatComponent/AIChatComponentPresetSave.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSong.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSongReapply.cpp
     Source/UI/Assistant/AIChatComponent/SongCardBase.h
     Source/UI/Assistant/AIChatComponent/SongCardBase.cpp
     Source/UI/Assistant/AIChatComponent/SongPlanCard.h
@@ -434,17 +437,12 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/StepIcons.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSending.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentProvider.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp
-    Source/UI/Assistant/AIChatComponent/ChatHistoryPicker.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentExport.cpp
     Source/UI/Assistant/AIChatComponent/ChatMessageViewport.h
     Source/UI/Assistant/ChatMessageAccessibilityText.h
     Source/UI/Assistant/AccountRow.cpp
     Source/UI/Assistant/AccountRow.h
     Source/UI/Assistant/EntitlementWatcher.cpp
     Source/UI/Assistant/EntitlementWatcher.h
-    Source/UI/Assistant/PlanBadge.cpp
-    Source/UI/Assistant/PlanBadge.h
     Source/UI/Assistant/SignInDialog.cpp
     Source/UI/Assistant/SignInDialog.h
     Source/UI/Chrome/ConfirmDontAskDialog.cpp
@@ -689,6 +687,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelHandshake.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardComponent.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardComponentPorts.cpp
+    Source/UI/Macros/MacroCardComponent/MacroCardPortGlide.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogLifecycle.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogRowOrdering.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogTestSeams.cpp
@@ -750,15 +749,6 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/CurveEditor/CurveEditorGridLines.cpp
     Source/UI/ModuleViews/CurveEditor/CurveWaveConversion.h
     Source/UI/ModuleViews/CurveEditor/CurveWaveConversion.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMap.h
-    Source/UI/ModuleViews/MorphMap/MorphMapInternal.h
-    Source/UI/ModuleViews/MorphMap/MorphMapPalette.h
-    Source/UI/ModuleViews/MorphMap/MorphMap.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapArrowGlide.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapGlide.h
-    Source/UI/ModuleViews/MorphMap/MorphMapGlide.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeListAdapter.h
     Source/UI/ModuleViews/ShapeEditor/ShapeMapController.h
     Source/UI/ModuleViews/ShapeEditor/ShapeMapController.cpp
@@ -783,6 +773,7 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/TriggerMeterComponent.h
     Source/UI/ModuleViews/ThresholdControlComponent.h
     Source/UI/ModuleViews/GainReductionMeterComponent.h
+    Source/UI/ModuleViews/BandMeterComponent.h
     Source/UI/Graph/ModMatrixComponent.cpp
     Source/UI/Graph/ModMatrixComponent.h
     Source/UI/Graph/ModMatrixEndpoints.cpp
@@ -880,6 +871,7 @@ set(APPUI_SOURCES
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabLifecycle.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabGraphBehaviour.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabTimelineBehaviour.cpp
+    Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabToolHint.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAutosave.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabPatchSaveLocation.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabMixerDefaults.cpp
@@ -900,6 +892,9 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyFooter.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneView.h
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp
     Source/UI/Graph/CardBody/CardBodyLayoutWalk.h
@@ -980,6 +975,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h
     Source/UI/Graph/ModuleComponent/ModuleComponentLayoutEditor.cpp
@@ -990,11 +987,14 @@ set(APPUI_SOURCES
 include(cmake/ShortcutSources.cmake) # appends the shortcut manager and its users' units to APPUI_SOURCES
 include(cmake/DrumMachineSources.cmake) # appends the drum machine editor to APPUI_SOURCES
 include(cmake/TimelinePanelSources.cmake) # appends the timeline panel to APPUI_SOURCES
+include(cmake/CardLayoutLaneSources.cmake) # appends the Edit Layout lane-card drag, nudge and keys to APPUI_SOURCES
 include(cmake/CardLayoutGroupMoveSources.cmake) # appends the Edit Layout group move and rename to APPUI_SOURCES
 list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from SoundBrowserSources.cmake
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES
 include(cmake/MorphShapesCardSources.cmake) # appends the morph card and the Morph Shapes card to APPUI_SOURCES
 include(cmake/ModDotSources.cmake) # appends the mod dot panel and the modulation row parts to APPUI_SOURCES
+include(cmake/MorphMapSources.cmake) # appends the morph map parts to APPUI_SOURCES
 include(cmake/SharedPaintersSources.cmake) # appends the shared painters (action glyphs, centred labels) to APPUI_SOURCES
 include(cmake/CardJackSources.cmake) # appends a card's jack layout and the Dual I/O jack glide to APPUI_SOURCES
 include(cmake/WelcomeScreenSources.cmake) # appends the Welcome screen, its Help build strip and the usage statistics card to APPUI_SOURCES
+include(cmake/AiChatTitleBarSources.cmake) # appends the AI panel's title bar and its wiring to APPUI_SOURCES

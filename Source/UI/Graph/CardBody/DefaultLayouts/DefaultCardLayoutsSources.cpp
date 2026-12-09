@@ -2,7 +2,7 @@
 // Mallet, LFO and Wavetable. Each type registers with defaults.add(type, layout, revision, dimRules), built with the
 // cardlayout:: helpers (DefaultCardLayoutsFamilies.h); a type left out draws the automatic layout.
 // All are lane grids (docs/layout/module-card-layout.md#lane-presentation): a mode row (a switch or choice
-// on the left; Poly and the card's Show Scope are pills at its right end), lanes by role (hero, pitch, shape, time,
+// on the left; Poly is a pill at its right end), lanes by role (hero, pitch, shape, time,
 // motion, voice) and the Out lane last (Pan, Level: a source has no Mix).
 // No view is placed in any of these: the Sampler's waveform and load row, the Wavetable's display, Table
 // selector and load row, the Drum Kit's pads and the LFO's custom-wave editor are card chrome (ModuleComponent)
@@ -24,7 +24,7 @@ constexpr int kLaneRevision = 2;
 constexpr int kOscillatorRevision = 4;
 constexpr int kSamplerRevision = 4;
 constexpr int kDrumKitRevision = 4;
-constexpr int kWavetableRevision = 3; // earlier 2: the first lane was titled "Hero"
+constexpr int kWavetableRevision = 4; // earlier 3: no FM, FM Ratio; 2: the first lane was titled "Hero"
 constexpr int kLfoRevision = 3;       // earlier: the old grid with a Free/Sync switch
 
 CardLayout layoutOf(std::vector<CardSection> sections) {
@@ -69,7 +69,7 @@ CardLayout noiseLayout() {
 
 // The Sampler's three modes share one card. The waveform (or the Instrument picker and key strip) and the load row
 // are chrome drawn above the body. Each mode's controls fill the same cells, so a mode switch never resizes the card:
-// Loop and Reverse swap with Release Sound and Mono in the mode row's right end (before Show Scope), Start and End
+// Loop and Reverse swap with Release Sound and Mono in the mode row's right end, Start and End
 // swap with Attack and Release in the time lane, the three grain controls with Tone, Feel and Voices in the shape
 // lane, and Root Note's cell holds Glide in Instrument mode. The grain controls stay on the card in Sample mode (their
 // CV jacks are bound to them) and dim until the mode is Granular (a code rule: a swap member carries no second
@@ -103,14 +103,13 @@ CardDimRule dimUnlessGranular(const juce::String& paramId) {
 }
 
 // Only the master Level is a body control: the pads area above it (DrumKitPadsSection) edits every pad, and the group
-// parameters stay for automation and the AI. The mode row holds only the card's Show Scope pill.
-CardLayout drumKitLayout() { return layoutOf({modeRow({}), outLane({param("level")})}); }
+// parameters stay for automation and the AI. It has no mode row: nothing would stand in it.
+CardLayout drumKitLayout() { return layoutOf({outLane({param("level")})}); }
 
 // The string (how long and how bright it rings), the pick (how it is struck) and the tuning with the body of the
-// instrument, one lane each; the mode row holds only the card's Show Scope pill.
+// instrument, one lane each; no mode row, nothing would stand in it.
 CardLayout pluckLayout() {
-    return layoutOf({modeRow({}),
-                     lane("pitch", "Pitch",
+    return layoutOf({lane("pitch", "Pitch",
                           {param("tune"), param("fine"), param("body"), labelled(param("decayTrack"), "Decay Trk")}),
                      lane("shape-time", joined("Shape", "Time"),
                           {param("brightness"), param("stiffness"), param("decay"), param("release")}),
@@ -133,8 +132,9 @@ CardLayout malletLayout() {
 }
 
 // The Custom wave's morph cursor: Morph X and Y show only while the shape is Custom (the Custom lane, between the
-// roles and Out), so every other shape keeps the old card. Where the shapes' map and its Edit shapes button sit is
-// decided separately.
+// roles and Out), so every other shape keeps the old card. They show whether or not the morph map does: the map's
+// sliders move the same parameters but never stand in for the knobs, so the cables and mod dots stay on them. The map,
+// its Edit shapes button and its pill are card chrome under the curve editor (MorphShapesCard).
 CardSection morphLane() {
     auto morph = lane("custom", "Morph", {param("morphX"), param("morphY")});
     morph.visibleWhen = CardCondition{"shape", {"Custom"}, CardConditionEffect::Show};
@@ -158,17 +158,27 @@ CardLayout lfoLayout() {
          morphLane(), outLane({param("level")})});
 }
 
+// FM Ratio does nothing while FM is at zero; the rule is numeric, so it lives in code.
+CardDimRule dimWithoutFm() {
+    return CardDimRule{"fmRatio", {"fmAmount"}, [](juce::AudioProcessor& module) {
+                           auto* fm = findParameterByID(&module, "fmAmount");
+                           return fm != nullptr && fm->getValue() <= 0.0f;
+                       }};
+}
+
 // The Warp choice is the mode row's switch, with Sync In, Sub Oct and Sub Wave as inline choices at its right end
-// (then Poly and Show Scope). Position is the hero; Warp Amount, Phase and Rand Phase are the shape; Octave, Coarse
-// and Fine the pitch; Unison, Detune, Width, Blend, Spread and the Sub level the voice. Stack and the File settings
-// (Import, Interp) wait in the More row. The scanned frame view, Table selector and load row stay card chrome.
+// (then Poly). Position is the hero; Warp Amount, Phase, Rand Phase and FM are the shape (a 2 x 2 block, so FM costs
+// no width); Octave, Coarse and Fine the pitch; Unison, Detune, Width, Blend, Spread and the Sub level the voice. FM
+// Ratio, Stack and the File settings (Import, Interp) wait in the More row. The scanned frame view, Table selector and
+// load row stay card chrome.
 CardLayout wavetableLayout() {
     return layoutOf(
         {modeRow({param("warp", CardWidget::Choice), param("syncMode"), param("subOctave"), param("subShape"),
                   param("poly")}),
          lane("hero", "Position", {param("position", CardWidget::KnobLarge)}),
          lane("pitch", "Pitch", {param("octave"), param("coarse"), param("fine")}),
-         lane("shape", "Shape", {param("warpAmount"), param("phase"), labelled(param("randomPhase"), "Rand")}),
+         lane("shape", "Shape",
+              {param("warpAmount"), param("phase"), labelled(param("randomPhase"), "Rand"), param("fmAmount")}),
          lane("voice", "Voice",
               {param("unison"), param("detune"), param("width"), param("blend"), param("spread"), param("subLevel")}),
          outLane({param("pan"), param("level")})});
@@ -186,7 +196,7 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     defaults.add("Pluck", pluckLayout(), kLaneRevision);
     defaults.add("Mallet", malletLayout(), kLaneRevision);
     defaults.add("LFO", lfoLayout(), kLfoRevision);
-    defaults.add("Wavetable", wavetableLayout(), kWavetableRevision);
+    defaults.add("Wavetable", wavetableLayout(), kWavetableRevision, {dimWithoutFm()});
 }
 
 } // namespace synth

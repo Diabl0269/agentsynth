@@ -6,6 +6,16 @@
 #include "ShortcutManager.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 
+namespace {
+// A real Ctrl+Shift+K on the Mac; off the Mac Cmd is Ctrl, where Cmd+Shift+K is taken, so the chord adds Alt.
+juce::KeyPress knowledgeDefaultBinding(bool isMac) {
+    const auto mods = isMac ? juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier
+                            : juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier |
+                                  juce::ModifierKeys::altModifier;
+    return juce::KeyPress('k', mods, 0);
+}
+} // namespace
+
 void ShortcutManager::addGeneralDefaultBindings() {
     const bool isMac = defaultsPlatform == DefaultsPlatform::Mac;
     // ---- General ----
@@ -52,6 +62,7 @@ void ShortcutManager::addGeneralDefaultBindings() {
     bindings["toggleAiPanel"] =
         isMac ? juce::KeyPress('a', juce::ModifierKeys::ctrlModifier, 0)
               : juce::KeyPress('a', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+    bindings["toggleKnowledge"] = knowledgeDefaultBinding(isMac);
     bindings["toggleLibrary"] = juce::KeyPress('b', juce::ModifierKeys::commandModifier, 0);
     // Cmd+Alt+B: the Sounds view's own toggle, paired with Cmd+B (Modules) on the same letter. Alt+letter alone
     // types characters into the search field, Cmd+Shift+B is the side pane and L is taken by Auto-arrange and Loop,
@@ -287,6 +298,8 @@ void ShortcutManager::addGraphDefaultBindings() {
     bindings["canvasMoveCardUp"] = juce::KeyPress(juce::KeyPress::upKey, alt, 0);
     bindings["canvasMoveCardDown"] = juce::KeyPress(juce::KeyPress::downKey, alt, 0);
     bindings["canvasEnterCard"] = juce::KeyPress(juce::KeyPress::returnKey, none, 0);
+    // Bare E, the mixer's own "open this EQ" key; the two sit in different focus areas.
+    bindings["cardOpenEditor"] = juce::KeyPress('e', none, 0);
 }
 
 void ShortcutManager::addTimelineDefaultBindings() {
@@ -301,8 +314,8 @@ void ShortcutManager::addTimelineDefaultBindings() {
     // whichever surface has focus.
     bindings["timelineSnapToggle"] = juce::KeyPress('j', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineLoopSelection"] = juce::KeyPress('p', juce::ModifierKeys::noModifiers, 0);
-    // F mirrors the transport strip's follow-playhead button, panel-scoped like J/P. Bare L is not here: Loop is the
-    // General transportToggleLoop, which works from every focus region.
+    // F mirrors the transport strip's follow-playhead button; global like J/P (ShortcutScope.cpp). Bare L is not here:
+    // Loop is the General transportToggleLoop, which works from every focus region.
     bindings["timelineFollowPlayheadToggle"] = juce::KeyPress('f', juce::ModifierKeys::noModifiers, 0);
     // Ctrl+F cycles the follow mode (Page / Smooth). A REAL ctrlModifier on the Mac; off the Mac Cmd IS Ctrl, so that
     // chord would be Cmd+F (focusLibrarySearch) and the key takes Ctrl+Alt+F.
@@ -359,9 +372,9 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineJumpToLocator1"] = juce::KeyPress('1', juce::ModifierKeys::altModifier, 0);
     bindings["timelineJumpToLocator2"] = juce::KeyPress('2', juce::ModifierKeys::altModifier, 0);
     // Bare m/s/r toggle Mute/Solo/Arm on whichever track header row currently holds
-    // keyboard focus (TimelineTrackHeaderComponent::keyPressed) — the same J/L/P/F "bare letter,
-    // panel-scoped surface action" convention as the block above, just resolved one component
-    // deeper (the row itself, not the panel). Free on all three: no other binding in this table
+    // keyboard focus (TimelineTrackHeaderComponent::keyPressed) — a "bare letter surface action"
+    // like J/P/F above, but panel-scoped: it acts on the focused row, so it never leaves the timeline
+    // (ShortcutScope.cpp). Free on all three: no other binding in this table
     // uses a BARE (unmodified) m/s/r — 'm' elsewhere is always Cmd+M (toggleModMatrix), 's'
     // elsewhere is always Cmd/Cmd+Alt/Cmd+Shift/Alt/Ctrl+S, and 'r' elsewhere is always Cmd+R
     // (repeatSelection) — and modifier equality is exact, so none of those can ever match a bare
@@ -433,10 +446,11 @@ void ShortcutManager::addTimelineDefaultBindings() {
                              juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier |
                                  juce::ModifierKeys::shiftModifier,
                              0);
-    // Cmd+Backspace deletes the focused track row. Bare Backspace/Delete on clips and the canvas stay fixed keys
-    // outside this table; the row claims only the Cmd chord, and only while it has focus.
+    // Backspace deletes the focused track (a row or a mixer strip), asking first; Delete counts too while this is
+    // the binding (DeleteTrackKey.h). Backspace/Delete on clips and the canvas are fixed keys outside this table; a
+    // track claims the key only while it has focus.
     bindings["timelineDeleteFocusedTrack"] =
-        juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::commandModifier, 0);
+        juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::noModifiers, 0);
     // Alt+Up / Down move the focused automation lane within its track, or the focused modulator row, the way the
     // canvas moves a card and the mixer a row: every "move this item one place" action is Alt+arrow. No other
     // timeline action is on Alt+Up/Down; a curve editor with points selected keeps the chord for the points.
@@ -605,6 +619,8 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     bindings["mixerToggleChannelHidden"] = juce::KeyPress('h', juce::ModifierKeys::noModifiers, 0);
     // Bare B bypasses the focused send or insert row; it is only read while a row holds the panel's row focus.
     bindings["mixerToggleRowBypass"] = juce::KeyPress('b', juce::ModifierKeys::noModifiers, 0);
+    // Shift+B -- the focused strip's EQ bypass, from the column itself (B belongs to the focused row).
+    bindings["mixerToggleEqBypass"] = juce::KeyPress('b', juce::ModifierKeys::shiftModifier, 0);
     // Alt+Up / Alt+Down move the focused row one place within its list (the zones pane's own Alt+Up/Down is a
     // different focus region, so the two never meet).
     bindings["mixerMoveRowUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0);
@@ -633,6 +649,24 @@ void ShortcutManager::addSamplerMapDefaultBindings() {
     bindings["samplerMapPlaySelected"] = juce::KeyPress('p', juce::ModifierKeys::noModifiers, 0);
 }
 
+// The AI panel's title-bar keys, read while keyboard focus is anywhere in the panel (message box included). Opt+Cmd
+// on the Mac; off the Mac Cmd is Ctrl, so N and Y become Ctrl+Alt+N and Ctrl+Alt+Y and Export takes X, because
+// Ctrl+Alt+E is the timeline's plugin-window key and the mixer's EQ toggle there.
+void ShortcutManager::addAIChatDefaultBindings() {
+    const auto optCmd = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
+    bindings["aiNewChat"] = juce::KeyPress('n', optCmd, 0);
+    bindings["aiHistory"] = juce::KeyPress('y', optCmd, 0);
+    bindings["aiExportChat"] = juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 'e' : 'x', optCmd, 0);
+}
+
+// The shape window's tools: 1 the plain cursor (the timeline's Select digit), 2..7 the Draw pens in flyout order.
+// Their own category: the window holds the keyboard alone, so the timeline's bare digits never meet them.
+void ShortcutManager::addShapeEditorDefaultBindings() {
+    int digit = '1';
+    for (const char* tool : {"Select", "Free", "Line", "Sine", "Triangle", "Saw", "Square"})
+        bindings["shapeEditorTool" + juce::String(tool)] = juce::KeyPress(digit++, juce::ModifierKeys::noModifiers, 0);
+}
+
 void ShortcutManager::addLayoutEditorDefaultBindings() {
     bindings["layoutEditorToggleShown"] = juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys::noModifiers, 0);
     bindings["layoutEditorMoveUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0);
@@ -653,4 +687,17 @@ void ShortcutManager::addLayoutEditorDefaultBindings() {
     // Backspace takes the focused control off the card, as "Hide from card" does (Delete does too, unbound).
     bindings["layoutEditorRemoveControl"] =
         juce::KeyPress(juce::KeyPress::backspaceKey, juce::ModifierKeys::noModifiers, 0);
+    // A control on a lane card: Alt+arrow moves it to another slot, Shift+Alt+arrow places it freely (1 px, 4 held) and
+    // Shift+Alt+0 puts it back at its slot.
+    const auto alt = juce::ModifierKeys::altModifier;
+    const auto shiftAlt = juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier;
+    bindings["layoutEditorLanePrevSlot"] = juce::KeyPress(juce::KeyPress::leftKey, alt, 0);
+    bindings["layoutEditorLaneNextSlot"] = juce::KeyPress(juce::KeyPress::rightKey, alt, 0);
+    bindings["layoutEditorLaneSlotUp"] = juce::KeyPress(juce::KeyPress::upKey, alt, 0);
+    bindings["layoutEditorLaneSlotDown"] = juce::KeyPress(juce::KeyPress::downKey, alt, 0);
+    bindings["layoutEditorLaneNudgeLeft"] = juce::KeyPress(juce::KeyPress::leftKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeRight"] = juce::KeyPress(juce::KeyPress::rightKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeUp"] = juce::KeyPress(juce::KeyPress::upKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeDown"] = juce::KeyPress(juce::KeyPress::downKey, shiftAlt, 0);
+    bindings["layoutEditorLaneNudgeReset"] = juce::KeyPress('0', shiftAlt, 0);
 }

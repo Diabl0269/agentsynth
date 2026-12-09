@@ -326,7 +326,8 @@ TEST(SamplerInstrumentMode, PitchKnobAndPitchCvTransposeEveryNote) {
     const int base = crossings(0.0f, -1, 0.0f);
     EXPECT_NEAR(base, 8192 / 100, 3);
     EXPECT_NEAR(crossings(12.0f, -1, 0.0f), 2 * base, 4);
-    EXPECT_NEAR(crossings(0.0f, SamplerModule::kPitchCVCh, 0.5f), 2 * base, 4) << "CV of 0.5 is an octave";
+    EXPECT_NEAR(crossings(0.0f, SamplerModule::kPitchCVCh, 0.25f), 2 * base, 4)
+        << "CV of 0.25 is an octave: the knob spans 48 semitones and CV moves it in that range";
     EXPECT_NEAR(crossings(0.0f, SamplerModule::kFineCVCh, 12.0f), 2 * base, 4)
         << "fine CV is in semitones as in Sample mode";
 }

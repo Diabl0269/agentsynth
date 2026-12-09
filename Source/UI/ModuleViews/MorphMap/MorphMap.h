@@ -16,6 +16,7 @@ class ShortcutManager;
 
 namespace synth::ui {
 
+class PointerChip;
 class ReorderFramePump;
 
 /** The Filter's morph map: one coloured dot per shape and a dark cursor dot, all on a square map whose
@@ -35,13 +36,12 @@ class ReorderFramePump;
  *
  *  Sliders: a thin Morph X slider hugs the bottom edge and a Morph Y slider the left edge, each with its thumb at
  *  the cursor; the right edge is left empty for a future third axis. They are the cursor's other handles (the same
- *  callbacks, one coordinate at a time) and the landing widgets of the card's Morph X / Morph Y cables
- *  (`stripAt`, `stripAnchor`, `setDropHighlight`). Their Tab stops follow the cursor's; the arrows move them.
+ *  callbacks, one coordinate at a time); a cable never lands on them (the card's Morph X / Morph Y knobs take it).
+ *  Their Tab stops follow the cursor's; the arrows move them.
  *  Tab and Shift+Tab (the region cycle's keys) on a stop walk the stops in order: the dots by index, the cursor, the
  *  Morph X and Morph Y sliders; past either end they leave through the normal region cycle.
- *  Beside each slider runs a thin modulation bar, like a card fader's, that shows the modulation a cable
- *  brings (`setStripModulation`); the cable's landing dot sits just past it. A press on the bar or the dot is
- *  offered to `pressGesture` first, so the owner can turn it into the modulation gestures of a fader.
+ *  Beside each slider runs a thin modulation bar, like a card fader's, that shows the modulation the knob's cables
+ *  bring (`setStripModulation`), read-only: a press on it is a press on the map.
  */
 class MorphMap
     : public juce::Component
@@ -64,6 +64,8 @@ public:
     static constexpr int kStripThickness = 10;
     /** The modulation bar's thickness, px. */
     static constexpr float kModBarThickness = 3.0f;
+    /** The room past each modulation bar where a slider's menu points, px. */
+    static constexpr float kStripMenuRoom = 7.0f;
 
     /** One routing's modulation of a slider, as the bar shows it (all 0..1 along the slider). */
     struct StripModulation {
@@ -151,13 +153,6 @@ public:
     std::function<void(Axis, juce::Rectangle<int> screenArea)> onStripMenu;
     /** Whether Delete may remove a dot; unset means yes. */
     std::function<bool()> canDeleteDot;
-    /** Offered every press first (`phase` 0, in this component's coordinates); true claims the whole press: the
-     *  drag and the release then go to it (phases 1 and 2) and the map does nothing with them. */
-    std::function<bool(const juce::MouseEvent&, int phase)> pressGesture;
-    /** The slider (or its bar) the pointer is over, Axis::None on leaving. */
-    std::function<void(Axis)> onStripHover;
-    /** A tooltip for a point the owner covers (a bar, a landing dot); empty leaves the map's own. */
-    std::function<juce::String(juce::Point<float>)> extraTooltip;
 
     // ---------- geometry and cables ----------
     juce::Rectangle<float> getPlotArea() const;
@@ -170,17 +165,17 @@ public:
     /** The screen area a menu or the colour picker of dot `index` points at: the dot with its selected ring and a small
      *  gap, so the arrow lands beside the dot and never on it. */
     juce::Rectangle<int> dotAnchorArea(int index) const;
-    /** The dot a press at `point` (this component's coordinates) would take, or -1 for none. */
+    /** The dot indices bottom to top, as painted: the dot touched last (press, drag, key, selection) is last. */
+    std::vector<int> getStackOrder() const;
+    /** The dot a press at `point` (this component's coordinates) would take, or -1: the topmost one drawn there. */
     int dotAt(juce::Point<float> point) const;
     juce::Point<float> getCursorCentre() const;
     /** The slider strip of `axis` (this component's coordinates); empty for Axis::None. */
     juce::Rectangle<float> getStripBounds(Axis axis) const;
-    /** The slider under `point` (this component's coordinates), for a cable in flight or a press. */
+    /** The slider under `point` (this component's coordinates), for a press. */
     Axis stripAt(juce::Point<float> point) const;
-    /** Where a cable lands on the slider of `axis`: past its modulation bar, at its middle, clear of both. */
+    /** Where the slider of `axis`'s menu points: past its modulation bar, at its middle, clear of both. */
     juce::Point<float> stripAnchor(Axis axis) const;
-    /** The diameter of the dot the canvas paints on `stripAnchor`; the map leaves room for it. */
-    void setLandingDotDiameter(float diameter);
     /** The strip beside the slider of `axis` the modulation bar is drawn in, spanning the whole slider. */
     juce::Rectangle<float> getModBarTrack(Axis axis) const;
     /** The bar from `fromNorm` to `toNorm` (0..1 along the slider) inside `getModBarTrack`. */
@@ -195,13 +190,9 @@ public:
     juce::Component* getLastWalkTargetForTest() const noexcept { return lastWalkTarget_; }
     /** Whether the dot menu offers Edit; on by default. */
     void setEditItemShown(bool shown) noexcept { editItemShown_ = shown; }
-    /** The slider whose modulation bar is under `point` (this component's coordinates). */
-    Axis modBarAt(juce::Point<float> point) const;
     /** The modulation each routing on the slider of `axis` brings; empty for none. Repaints only on change. */
     void setStripModulation(Axis axis, std::vector<StripModulation> modulation);
     const std::vector<StripModulation>& getStripModulation(Axis axis) const;
-    /** Lights the slider of `axis` as the pending drop target; Axis::None clears it. Returns true when it changed. */
-    bool setDropHighlight(Axis axis);
 
     // ---------- arrow hold ----------
     /** What the arrow hold reads from the outside world; a test replaces it to supply a clock and the keys. */
@@ -224,6 +215,22 @@ public:
     static void setAnimateOffScreenForTest(bool animate);
     static bool animatesOffScreenForTest();
     void stepMotionForTest(double ms);
+
+    // ---------- value readout ----------
+    /** The box that says the value being set while a dot, the cursor or a slider is pressed or stepped by key ("0.42"
+     *  for a slider, "X: 0.40, Y: 0.62" for the cursor or a dot): a `PointerChip` placed beside the map, never over
+     *  it. Empty once it has gone. */
+    juce::String getDragReadoutText() const;
+    float getDragReadoutAlpha() const noexcept;
+    /** True from the press (or key step) until the readout starts to fade out. */
+    bool isDragReadoutShown() const noexcept { return readoutShown_; }
+    /** Test mode reports `dragReadout` (its text, empty when none), `dragReadoutAlpha`, `dragReadoutOverMap` and
+     *  `topDot` on a hidden child (id `morphMapState`), so this header does not pull in the state-source header. */
+    void addReadoutStateProbe();
+    /** Where the readout box is (this component's coordinates); empty before it has first shown. */
+    juce::Rectangle<float> getDragReadoutBounds() const;
+    /** Test seam: advances the readout's fade to `ms` after its start. */
+    void stepReadoutForTest(double ms);
 
     // ---------- inspection ----------
     /** The text a tooltip shows with the pointer at `point`. */
@@ -250,12 +257,13 @@ public:
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void resized() override;
+    void visibilityChanged() override;
+    void parentHierarchyChanged() override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseDoubleClick(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
-    void mouseExit(const juce::MouseEvent& e) override;
     bool keyPressed(const juce::KeyPress& key) override;
     bool keyStateChanged(bool isKeyDown) override;
     void focusGained(FocusChangeType cause) override;
@@ -289,7 +297,6 @@ private:
     void paintStripModulation(juce::Graphics& g, Axis axis) const;
     float stripReach() const;
     juce::Rectangle<int> menuAreaAt(juce::Point<float> localCentre, float reach) const;
-    void setHoveredAxis(Axis axis);
     void endRename(bool commit);
     void select(int index);
     void takeFocus(juce::Component& target);
@@ -299,6 +306,23 @@ private:
     void startDotMotion(const std::vector<Dot>& before);
     void motionFrame(double elapsedMs);
     void endMotion();
+
+    /** What the readout is for: the dot `readoutDot_`, the cursor, or one slider. */
+    enum class ReadoutFor { None, Dot, Cursor, StripX, StripY };
+    /** The readout for the keyboard stop with this index (a dot, -1 the cursor, -2 and -3 the sliders). */
+    static ReadoutFor readoutForStop(int stopIndex) noexcept {
+        return stopIndex >= 0    ? ReadoutFor::Dot
+               : stopIndex == -1 ? ReadoutFor::Cursor
+               : stopIndex == -2 ? ReadoutFor::StripX
+                                 : ReadoutFor::StripY;
+    }
+    void showReadout(ReadoutFor what, int dot = -1);
+    void hideReadout();
+    void holdReadoutBriefly();
+    void refreshReadoutText();
+    juce::String readoutTextFor() const;
+    /** Shows `readoutText_` beside the map, level with what is being set. */
+    void placeReadout();
 
     /** A dot growing in (restored or added) or shrinking out (removed), by the dot's name. */
     struct DotMotion {
@@ -317,14 +341,13 @@ private:
     bool showLabels_ = false;
     bool editItemShown_ = true;
     int selected_ = -1;
+    std::vector<juce::String> raised_; ///< names of the touched dots, bottom to top
+    void raise(int index);
+    void keepStack(const std::vector<Dot>& before);
     bool menuFromKeyboard_ = false;
     bool cursorSelected_ = false;
     void setCursorSelected(bool on);
-    Axis dropAxis_ = Axis::None;
-    Axis hoverAxis_ = Axis::None;
-    float landingDot_ = 7.0f;
     std::vector<StripModulation> stripModulation_[2]; // X, Y
-    bool pressClaimed_ = false;
 
     Drag drag_ = Drag::None;
     int dragIndex_ = -1;
@@ -334,6 +357,7 @@ private:
 
     std::vector<std::unique_ptr<Stop>> dotStops_;
     std::unique_ptr<Stop> cursorStop_;
+    std::unique_ptr<juce::Component> readoutStateProbe_;
     std::unique_ptr<Stop> stripStops_[2]; // X, Y
     std::unique_ptr<juce::TextEditor> renameEditor_;
     int renameIndex_ = -1;
@@ -350,6 +374,13 @@ private:
     AnimationDriver motionDriver_;
     double motionLastMs_ = 0.0;
     bool motionReduced_ = false;
+
+    ReadoutFor readoutFor_ = ReadoutFor::None;
+    int readoutDot_ = -1;
+    bool readoutShown_ = false; ///< wanted: the chip also holds the app's hover tips off
+    juce::String readoutText_;
+    std::unique_ptr<PointerChip> readoutChip_;
+    int readoutHideToken_ = 0; ///< a pending delayed hide only acts while this is the token it was started with
 
     MorphMapGlide glide_;
     GlideHost glideHost_;

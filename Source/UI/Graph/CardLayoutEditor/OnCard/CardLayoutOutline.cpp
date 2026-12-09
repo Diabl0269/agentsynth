@@ -54,10 +54,23 @@ void CardLayoutOutline::setCaption(const juce::String& caption) {
         setTooltip("Switches between the Time and Tempo looks you are editing. Right-click for options");
         return;
     }
+    if (lane_ && !panelOnly_) {
+        setTitle(caption + ", layout: drag to move, Alt plus arrows to move, Return for options");
+        setTooltip("Drag to a lane slot (Shift+drag places it anywhere on the card, Alt+arrows move it by slot, "
+                   "Shift+Alt+arrows place it freely, Backspace removes). Right-click for options");
+        return;
+    }
     setTitle(caption + (panelOnly_ ? ", layout: Return for options" : ", layout: drag to move, Return for options"));
     setTooltip(panelOnly_
                    ? "Backspace removes. Right-click for options"
                    : "Drag to move (arrow keys nudge, Shift for 8px, Backspace removes). Right-click for options");
+}
+
+void CardLayoutOutline::setLane(bool lane) {
+    if (lane == lane_)
+        return;
+    lane_ = lane;
+    setCaption(caption_);
 }
 
 void CardLayoutOutline::setPanelOnly(bool panelOnly) {
@@ -86,6 +99,13 @@ void CardLayoutOutline::setLift(float lift) {
 static_assert((float)synth::cardbody::kCaptionSideInset - (float)CardLayoutOutline::kInset >=
                   CardLayoutOutline::kCaptionRoom,
               "a caption's side inset must hold the outline's caption room");
+
+void CardLayoutOutline::setFrameCover(float cover) {
+    if (frameCover_ == cover)
+        return;
+    frameCover_ = cover;
+    repaint();
+}
 
 // The control's own pixels, not its cell: a cell is as wide as its column, so an outline drawn on it left a wide knob
 // cell's sides far from the dial while its value box ran across the bottom line.
@@ -122,6 +142,22 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     if (lift_ > 0.0f)
         juce::DropShadow(juce::Colours::black.withAlpha(0.35f * lift_), 8, {0, 2})
             .drawForRectangle(g, area.getSmallestIntegerContainer());
+    // The Sync switch of an ADSR card sits inside Atk's outline: a frame of its own there would be a second line over
+    // the first, so it draws one only to show the mouse or the keyboard on it.
+    if (frameCover_ >= 1.0f || (passThrough_ && solid <= 0.0f))
+        return;
+    const juce::Graphics::ScopedSaveState state(g);
+    const bool fading = frameCover_ > 0.0f;
+    if (fading)
+        g.beginTransparencyLayer(1.0f - frameCover_);
+    paintFrame(g, area, focused, solid);
+    if (fading)
+        g.endTransparencyLayer();
+}
+
+void CardLayoutOutline::paintFrame(juce::Graphics& g, juce::Rectangle<float> area, bool focused, float solid) {
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto accent = theme.colors.accent;
     if (solid > 0.0f) {
         g.setColour(accent.withAlpha(kHoverWash * solid));
         g.fillRoundedRectangle(area, kCornerRadius);
@@ -146,10 +182,15 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     if (panelOnly_ || passThrough_)
         return;
     const auto grip = getGripArea();
+    // The grip sits in the outline's bottom-right corner, so that corner follows the outline's own arc.
+    juce::Path gripPath;
+    const auto gripBody = grip.reduced(0.5f);
+    gripPath.addRoundedRectangle(gripBody.getX(), gripBody.getY(), gripBody.getWidth(), gripBody.getHeight(),
+                                 kCornerRadius, kCornerRadius, false, false, false, true);
     g.setColour(theme.colors.surfaceHi);
-    g.fillRect(grip);
+    g.fillPath(gripPath);
     g.setColour(accent);
-    g.drawRect(grip, 1.0f);
+    g.strokePath(gripPath, juce::PathStrokeType(1.0f));
     paintGripDots(g, grip);
 }
 
@@ -190,11 +231,13 @@ void CardLayoutOutline::mouseDown(const juce::MouseEvent& e) {
 }
 
 void CardLayoutOutline::mouseDrag(const juce::MouseEvent& e) {
+    dragTipBlock_.set(true);
     if (onDrag)
         onDrag(e);
 }
 
 void CardLayoutOutline::mouseUp(const juce::MouseEvent& e) {
+    dragTipBlock_.set(false);
     if (onRelease)
         onRelease(e);
 }

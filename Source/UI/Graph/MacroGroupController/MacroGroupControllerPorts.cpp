@@ -8,6 +8,7 @@
 // for why (juce::Component::SafePointer<GraphEditor> needs a genuine GraphEditor&).
 
 #include "MacroGroupController.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AIStateMapper/GraphRebuildBatch.h"
@@ -654,11 +655,15 @@ juce::String MacroGroupController::changeMacroPortShape(const juce::String& macr
         host_.updateComponents();
     };
 
+    const auto cablesBefore = host_.snapshotCablesForRetract();
     if (host_.undo())
         host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doChange);
     else
         doChange();
 
+    // A folded card glides its rows and cables; a cable the new shape has no channel for retracts with them.
+    if (auto* card = getMacroCard(macroId); card != nullptr && card->portGlide().isLive())
+        host_.retractCablesGoneSince(cablesBefore, false);
     host_.requestRepaint();
     return newUuid;
 }

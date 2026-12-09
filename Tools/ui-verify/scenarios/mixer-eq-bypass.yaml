@@ -1,0 +1,66 @@
+# FRO2632: a channel's EQ is bypassed from the button beside its curve on the mixer strip. The button lights and the
+# curve dims with a fade, the EQ's insert row and canvas card agree, undo and redo ease back and forth, and Shift+B does
+# the same from the keyboard. Pressing the button opens no EQ window.
+#
+# What a user does: opens a project (its EQs start bypassed), gives the second channel's EQ two bands so its curve shows,
+# shows the Mixer and switches that EQ on (setup); then clicks the bypass beside its curve, presses Cmd+Z and
+# Cmd+Shift+Z, switches it on again and presses Shift+B.
+# The runner's undo/redo pop check would click the toolbar into the proof frames; the undo and redo here are their own.
+pop_check: {undo: false}
+motion: true
+record: true
+save_project: mixer-eq-bypass
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 1000}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - click: {id: eqWindowCurve, x: 140, y: 100, clicks: 2}
+  - wait: {settleMs: 300}
+  - click: {id: eqWindowCurve, x: 520, y: 300, clicks: 2}
+  - wait: {settleMs: 500}
+  - key: {keys: escape, target: eqWindowCurve}
+  - wait: {settleMs: 1000}
+  - click: {id: "Oscillator 2 EQ bypass, on"}
+  - wait: {settleMs: 800}
+  - expect: {id: "Oscillator 2 EQ bypass, off", showing: true, within_ms: 3000}
+  - screenshot: {name: strip-live}
+  - hover: {id: statusBarStrip}  # the pointer and its tooltip off the strip
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: button-beside-the-curve}
+  - glide: {name: click-bypass, frames: 14, crop: {x: 343, y: 556, w: 142, h: 190}, do: {click: {id: "Oscillator 2 EQ bypass, off"}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "Oscillator 2 EQ bypass, on", showing: true, within_ms: 3000}
+  - expect: {id: eqWindowCurve, exists: false}
+  - hover: {id: statusBarStrip}  # the pointer and its tooltip off the strip
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: bypassed-lit-and-dimmed}
+  - screenshot: {name: strip-bypassed}
+  - glide: {name: undo, frames: 14, crop: {x: 343, y: 556, w: 142, h: 190}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "Oscillator 2 EQ bypass, off", showing: true, within_ms: 3000}
+  - hover: {id: statusBarStrip}  # the pointer and its tooltip off the strip
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: undo-eases-back}
+  - glide: {name: redo, frames: 14, crop: {x: 343, y: 556, w: 142, h: 190}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "Oscillator 2 EQ bypass, on", showing: true, within_ms: 3000}
+  - hover: {id: statusBarStrip}  # the pointer and its tooltip off the strip
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: redo-eases-again}
+  - click: {id: "Oscillator 2 EQ bypass, on"}
+  - wait: {settleMs: 800}
+  - expect: {id: "Oscillator 2 EQ bypass, off", showing: true, within_ms: 3000}
+  - glide: {name: shift-b, frames: 14, crop: {x: 343, y: 556, w: 142, h: 190}, do: {key: {keys: shift+b}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "Oscillator 2 EQ bypass, on", showing: true, within_ms: 3000}
+  - hover: {id: statusBarStrip}  # the pointer and its tooltip off the strip
+  - wait: {settleMs: 500}
+  - mark: {check: 5, name: shift-b-bypasses}
+  - screenshot: {name: after-shift-b}
+  - screenshot: {id: "card:Parametric EQ 2", name: canvas-card-bypassed}

@@ -30,10 +30,22 @@ public:
     int getSelectedIndex() const noexcept { return selected_; }
     /** Out-of-range indices are ignored. */
     void setSelectedIndex(int index, juce::NotificationType notification);
+    /** Default true: arrows and Home/End move the selection. False for a switch that changes the view (a mode,
+     *  not a value): the arrows are left to the bar of controls it sits in, and Return picks the next
+     *  segment (the last wraps to the first). */
+    void setArrowsSelect(bool arrowsSelect) noexcept { arrowsSelect_ = arrowsSelect; }
+    bool getArrowsSelect() const noexcept { return arrowsSelect_; }
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
+    /** Keeps every label at least `px` from its segment's left edge (room for a parked cable's dot); 0 keeps the
+     *  usual padding, which gives way in a strip too narrow for its words. A label that still does not fit is cut
+     *  with an ellipsis. */
+    void setLabelClearLeft(int px);
+    int getLabelClearLeft() const noexcept { return labelClearLeft_; }
+
     void resized() override;
+    void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     bool keyPressed(const juce::KeyPress& key) override;
     void mouseDown(const juce::MouseEvent& e) override;
@@ -43,9 +55,13 @@ public:
 
 private:
     int segmentAt(juce::Point<int> local) const;
+    void fitLabelPadding();
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
+    int labelClearLeft_ = 0;
+    bool tight_ = false; ///< Too narrow to pad its words: the focus ring moves out over the border.
+    bool arrowsSelect_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)
 };

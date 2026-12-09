@@ -105,3 +105,11 @@ TEST(LocalProjectPromptTest, TheWorkedSongIsAValidSongLayout) {
     EXPECT_FALSE(expanded.getProperty("song", {}).isObject()) << "expanded into ordinary operations";
     EXPECT_GT(expanded.getProperty("timelineOps", {}).size(), 4);
 }
+
+// An edit request gets only these rules, so they must say which pitches are drums and what a pattern looks like.
+TEST(LocalProjectPromptTest, AnEditRequestIsToldTheDrumPitchesAndThatAPatternIsOneClip) {
+    const juce::String rules = localProjectRules("Agent Synth");
+    for (const char* mustTeach : {"36 kick", "38 snare", "42 closed hat", "ONE clip", "at least 4 notes"})
+        EXPECT_TRUE(rules.contains(mustTeach)) << mustTeach;
+    EXPECT_TRUE(localProjectRules("Agent Synth", true).contains("every bar"));
+}

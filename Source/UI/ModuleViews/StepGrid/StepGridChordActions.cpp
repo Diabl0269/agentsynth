@@ -3,8 +3,10 @@
 // StepGridChords.cpp; the 120 ms cross-fade of a changed label is started here and drawn by StepGridPaint.cpp.
 #include "StepGridComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
+#include <cmath>
 
 namespace synth::ui {
 
@@ -23,14 +25,23 @@ constexpr double kReducedFadeMs = 80.0;
 constexpr float kAuditionVelocity = 0.8f;
 } // namespace
 
-juce::Rectangle<int> StepGridComponent::chordLabelBounds(int step) const {
-    if (!module_.isPoly() || columnWidth() < 22.0 || step < 0 || step >= kMaxSequencerSteps)
+juce::Rectangle<float> StepGridComponent::chordPillBounds(int step) const {
+    if (!module_.isPoly() || !labelsShown() || step < 0 || step >= kMaxSequencerSteps)
         return {};
     const auto lane = currentLayout().lanes[(size_t)SequencerLane::Pitch];
     if (!laneShown(SequencerLane::Pitch))
         return {};
-    const auto bar = pitchBarRect(step, (float)playedPitchOf(step), lane);
-    return chordLabelRect(bar, lane, step).toNearestInt();
+    return chordLabelRect(pitchBarRect(step, (float)playedPitchOf(step), lane), lane, step);
+}
+
+// Rounded inward, so the hit area never reaches nearer the column border or the ring than the drawn pill.
+juce::Rectangle<int> StepGridComponent::chordLabelBounds(int step) const {
+    const auto area = chordPillBounds(step);
+    if (area.isEmpty())
+        return {};
+    const int left = (int)std::ceil(area.getX()), right = (int)std::floor(area.getRight());
+    const int top = (int)std::ceil(area.getY()), bottom = (int)std::floor(area.getBottom());
+    return {left, top, juce::jmax(0, right - left), juce::jmax(0, bottom - top)};
 }
 
 bool StepGridComponent::chordLabelAt(juce::Point<int> p, int step) const { return chordLabelBounds(step).contains(p); }
@@ -38,8 +49,12 @@ bool StepGridComponent::chordLabelAt(juce::Point<int> p, int step) const { retur
 juce::String StepGridComponent::getTooltip() {
     // The tip follows the label the last mouse move was over, not the machine's pointer, so an off-screen grid (a
     // render, a test) never reads wherever the mouse happens to be.
+    // It names the chord in full with its numeral, whatever shorter form the column shows.
     if (module_.isPoly() && hoverChordStep_ >= 0)
-        return "Click to choose a chord (Enter on the keyboard)";
+        return labelOf(module_.getPattern().steps[(size_t)hoverChordStep_].chord, playedPitchOf(hoverChordStep_),
+                       hoverChordStep_)
+                   .spoken() +
+               ". Click to choose a chord (Enter on the keyboard)";
     return juce::SettableTooltipClient::getTooltip();
 }
 
@@ -105,6 +120,12 @@ void StepGridComponent::auditionChord(int step, std::optional<SequencerChord> ch
     }
     const auto notes = sequencerChordNotes(*chord, playedPitchOf(step), scale_, module_.getPattern().seed, step);
     module_.previewNotes(notes.notes.data(), notes.count, kAuditionVelocity);
+}
+
+void StepGridComponent::hearStep(int step) {
+    const auto& entry = module_.getPattern().steps[(size_t)step];
+    if (entry.on && tools_.getHearNotes().shouldHear())
+        auditionChord(step, entry.chord);
 }
 
 void StepGridComponent::pickChord(int step, SequencerChord chord) {

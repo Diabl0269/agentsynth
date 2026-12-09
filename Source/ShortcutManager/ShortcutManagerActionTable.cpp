@@ -76,6 +76,14 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"setSongKey", ShortcutCategory::General});
 }
 
+// Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.
+template <class Entry>
+void spliceKnowledgeRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "toggleAiPanel"; });
+    rows.insert(at + 1, Entry{"toggleKnowledge", ShortcutCategory::General});
+}
+
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
 template <class Entry>
 void spliceFocusTransportRow(std::vector<Entry>& rows) {
@@ -84,14 +92,14 @@ void spliceFocusTransportRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"focusTransportBar", ShortcutCategory::General});
 }
 
-// The focused column's own keys follow Open Mixer EQ: its colour picker, its pan, hiding it and its fader nudge.
+// The focused column's own keys follow Open Mixer EQ: its EQ bypass, colour picker, pan, hiding it and its fader nudge.
 template <class Entry>
 void spliceMixerColumnRows(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "mixerOpenEq"; });
     std::vector<Entry> columnRows;
-    for (const char* id : {"mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
-                           "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
+    for (const char* id : {"mixerToggleEqBypass", "mixerOpenColour", "mixerPanLeft", "mixerPanRight",
+                           "mixerToggleChannelHidden", "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
         columnRows.push_back({id, ShortcutCategory::Mixer});
     rows.insert(at + 1, columnRows.begin(), columnRows.end());
 }
@@ -126,6 +134,44 @@ void spliceSamplerMapRow(std::vector<Entry>& rows) {
     rows.push_back(Entry{"samplerMapPlaySelected", ShortcutCategory::SamplerMap});
 }
 
+// The Edit Layout keys of a lane card (move by slot, nudge, reset), filed right after the other LayoutEditor rows.
+template <class Entry>
+void spliceLaneRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "layoutEditorRemoveControl";
+    });
+    std::vector<Entry> lane;
+    for (const char* id : {"layoutEditorLanePrevSlot", "layoutEditorLaneNextSlot", "layoutEditorLaneSlotUp",
+                           "layoutEditorLaneSlotDown", "layoutEditorLaneNudgeLeft", "layoutEditorLaneNudgeRight",
+                           "layoutEditorLaneNudgeUp", "layoutEditorLaneNudgeDown", "layoutEditorLaneNudgeReset"})
+        lane.push_back(Entry{id, ShortcutCategory::LayoutEditor});
+    rows.insert(at + 1, lane.begin(), lane.end());
+}
+
+// AI Panel -- keys read only while keyboard focus is inside the AI panel (AIChatComponent).
+template <class Entry>
+void appendAIChatRows(std::vector<Entry>& rows) {
+    for (const char* id : {"aiNewChat", "aiHistory", "aiExportChat"})
+        rows.push_back(Entry{id, ShortcutCategory::AIChat});
+}
+
+// Shape Editor -- the tool keys read only by the shape window (ShapeToolKeys); last section.
+template <class Entry>
+void appendShapeEditorRows(std::vector<Entry>& rows) {
+    for (const char* id : {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
+                           "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare"})
+        rows.push_back(Entry{id, ShortcutCategory::ShapeEditor});
+}
+
+// Open Card Editor follows Enter Card, the other key that goes into the selected card. A command, so the command
+// palette lists it; CanvasCardKeyboard keeps it to the canvas.
+template <class Entry>
+void spliceCardEditorRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "canvasEnterCard"; });
+    rows.insert(at + 1, Entry{"cardOpenEditor", ShortcutCategory::Graph});
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
     spliceCommandPaletteRow(rows);
@@ -134,9 +180,14 @@ void spliceRows(std::vector<Entry>& rows) {
     spliceTimelineRows(rows);
     spliceDockKeyRows(rows);
     spliceSongKeyRow(rows);
+    spliceKnowledgeRow(rows);
     appendEqRows(rows);
     spliceTrackHeaderRow(rows);
     spliceSamplerMapRow(rows);
+    spliceLaneRows(rows);
+    appendAIChatRows(rows);
+    appendShapeEditorRows(rows);
+    spliceCardEditorRow(rows);
 }
 
 } // namespace
@@ -295,7 +346,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             // The focused automation lane up or down within its track (Alt+Up / Down).
             {"timelineMoveLaneUp", ShortcutCategory::Timeline},
             {"timelineMoveLaneDown", ShortcutCategory::Timeline},
-            // Deletes the focused track header's track, after a question that can be turned off (Cmd+Backspace).
+            // Deletes the focused track, after a question that can be turned off (Backspace or Delete).
             {"timelineDeleteFocusedTrack", ShortcutCategory::Timeline},
             // Piano roll — consulted by PianoRollComponent::keyPressed only.
             {"pianoRollNudgeLeft", ShortcutCategory::PianoRoll},

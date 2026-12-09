@@ -10,10 +10,15 @@
 #include "MacroCurveGlyph.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/ParameterText.h"
+#include "PolarityMarks.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
+#include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/BipolarMark.h"
 #include <algorithm>
 #include <set>
 
@@ -109,8 +114,7 @@ juce::String CardBodyPlan::disabledHint(int item, juce::AudioProcessor& module) 
 CardBodyPlan::ConditionChange CardBodyPlan::evaluateConditions(juce::AudioProcessor& module) {
     ConditionChange change;
     for (auto& section : sections) {
-        const bool visible = !section.codeHidden &&
-                             (!section.visibleWhen.has_value() || cardConditionHolds(*section.visibleWhen, module));
+        const bool visible = !section.visibleWhen.has_value() || cardConditionHolds(*section.visibleWhen, module);
         change.sections |= assign(section.visible, visible);
     }
     for (int i = 0; i < (int)items.size(); ++i) {
@@ -174,6 +178,16 @@ std::optional<juce::Point<int>> CardBodyPlan::atIn(int item, int section) const 
     for (const auto& placement : planned.alsoIn)
         if (placement.section == section)
             return placement.at;
+    return std::nullopt;
+}
+
+std::optional<juce::Point<int>> CardBodyPlan::nudgeIn(int item, int section) const {
+    const auto& planned = items[(size_t)item];
+    if (planned.section == section)
+        return planned.nudge;
+    for (const auto& placement : planned.alsoIn)
+        if (placement.section == section)
+            return placement.nudge;
     return std::nullopt;
 }
 
@@ -286,13 +300,22 @@ void CardBody::applyDimHints() {
     applyVisibility();
 }
 
+// A swap group whose members are all hidden (a lone `show` control off in this mode, the Filter's Morph knobs in LP24)
+// takes no cell, so its jack goes to the gutter like any hidden knob's; only a member beside a shown one keeps the
+// cell.
 bool CardBody::isSwappedOut(const juce::Component& widget) const {
+    const auto groupShows = [this](int group) {
+        for (int member : plan_.swapGroups[(size_t)group].members)
+            if (plan_.items[(size_t)member].shown)
+                return true;
+        return false;
+    };
     for (int i = 0; i < (int)plan_.items.size(); ++i) {
         const auto& item = plan_.items[(size_t)i];
         if (item.widget == &widget)
             // An arriving control the swap motion still holds hidden keeps its cell (and its CV jack on it) too:
             // its jack must not drop to the gutter, over the graph, for the length of the shrink.
-            return (item.swapGroup >= 0 && !item.shown && plan_.isOnCard(i)) ||
+            return (item.swapGroup >= 0 && !item.shown && groupShows(item.swapGroup) && plan_.isOnCard(i)) ||
                    (plan_.isInAltGroup(i) && !plan_.isOnCard(i)) || (plan_.isOnCard(i) && isHeldBySwap(widget));
     }
     return false;
@@ -321,17 +344,6 @@ void CardBody::parameterGestureChanged(int, bool) {}
 
 void CardBody::handleAsyncUpdate() { refreshConditions(); }
 
-// The card hides or restores a section by id (the Filter's morph knobs while its morph map stands in for them).
-// The section goes through the same fade as a condition flipping.
-void CardBody::setSectionHidden(const juce::String& sectionId, bool hidden) {
-    for (auto& section : plan_.sections)
-        if (section.id == sectionId && section.codeHidden != hidden) {
-            section.codeHidden = hidden;
-            refreshConditions();
-            return;
-        }
-}
-
 // A renamed Macros knob: the caption and the screen-reader title follow the module's name for it.
 void CardBody::refreshMacroNames() {
     applyMacroNames(module_, plan_);
@@ -345,7 +357,7 @@ void CardBody::refreshMacroNames() {
         else if (auto* button = dynamic_cast<synth::ui::CardButton*>(item.widget))
             button->setDisplayName(item.captionText());
         else if (item.widget != nullptr)
-            item.widget->setTitle(item.captionText());
+            item.widget->setTitle(macroWidgetTitle(item));
     }
 }
 
@@ -358,7 +370,8 @@ void CardBody::refreshMacroCurves() {
         if (index < 0 || item.widget == nullptr)
             continue;
         if (auto* glyph = MacroCurveGlyph::of(*item.widget))
-            glyph->setCurve(macros->getMacroCurve(index));
+            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
+                            macros->getMacroCurve(index));
     }
 }
 
@@ -432,6 +445,92 @@ void CardBody::refreshConditions() {
         startSwapMotion(snapshot, glided ? CardHeightGlide::durationMs() : 0.0);
     if (onConditionsApplied)
         onConditionsApplied();
+}
+
+// ---- The bipolar mark (docs/layout/polarity-mark.md): a Macros controller set to Bi shows a centre tick on its knob,
+// a centre fill and notches on its fader, a zero line on its XY pad axis and a signed value, and says "bipolar" in its
+// name. The jack's mark is the card's own paint (PolarityJackMark.cpp).
+// Only a card with a switchable output gets marks. The first push is the module's state as it is, so a card built
+// for a loaded project (or rebuilt for a new layout preset) shows its marks at once.
+void CardBody::startPolarityMarks() {
+    auto marks = std::make_unique<PolarityMarks>(card_, module_);
+    if (!marks->any())
+        return;
+    polarity_ = std::move(marks);
+    polarity_->onMarksChanged = [this] {
+        applyPolarityMarks();
+        card_.repaint(); // the jack's mark
+    };
+    polarity_->onPolarityChanged = [this] {
+        refreshPolarityText();
+        card_.syncPortAccessibility(); // the jack's name says its range
+    };
+    applyPolarityMarks();
+    refreshPolarityText();
+}
+
+void CardBody::applyPolarityMarks() {
+    if (polarity_ == nullptr)
+        return;
+    for (auto& item : plan_.items) {
+        const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
+        if (index < 0 || item.widget == nullptr)
+            continue;
+        if (auto* pad = dynamic_cast<synth::ui::CardXYPad*>(item.widget)) {
+            const int y = item.partner != nullptr ? macroIndexOf(item.partner->paramID) : -1;
+            pad->setBipolarMarks(polarity_->mark(index), y >= 0 ? polarity_->mark(y) : 0.0f);
+        } else if (dynamic_cast<juce::Slider*>(item.widget) != nullptr) {
+            synth::theme::setBipolarMark(*item.widget, polarity_->mark(index));
+        }
+    }
+}
+
+// The words follow the switch at once (the mark is what fades): the value reads signed, the name says "bipolar".
+void CardBody::refreshPolarityText() {
+    for (auto& item : plan_.items) {
+        if (item.param == nullptr || macroIndexOf(item.param->paramID) < 0 || item.widget == nullptr)
+            continue;
+        if (item.kind == CardBodyItem::Kind::XYPad) {
+            refreshXYPad(item);
+        } else if (auto* slider = dynamic_cast<juce::Slider*>(item.widget)) {
+            slider->setTitle(macroWidgetTitle(item));
+            slider->updateText();
+        }
+    }
+}
+
+juce::String CardBody::macroWidgetTitle(const CardBodyItem& item) const {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
+    const bool bipolar = macros != nullptr && index >= 0 && macros->isBipolar(index);
+    return item.captionText() + (bipolar ? ", bipolar" : "");
+}
+
+// A bipolar controller's value reads -100..100 % around its centre (what its output sends, -1..1), and typed text
+// is read the same way. The parameter's own text cannot do this (its range is 0..1, so "-30" clamps to 0), so the
+// slider's text functions are wrapped after the attachment set them; the magnitude goes through the slider's own
+// formatter, so a fader keeps its compact text rules.
+void CardBody::showBipolarValues(juce::Slider& slider, int macroIndex) {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    if (macros == nullptr)
+        return;
+    auto toText = slider.textFromValueFunction;
+    auto fromText = slider.valueFromTextFunction;
+    const auto alive = widgetsAlive_;
+    slider.textFromValueFunction = [toText, macros, macroIndex, alive](double value) {
+        if (!*alive || !macros->isBipolar(macroIndex))
+            return toText ? toText(value) : juce::String(value);
+        const double signedValue = value * 2.0 - 1.0;
+        const auto magnitude = std::abs(signedValue);
+        const auto text = toText ? toText(magnitude) : juce::String(magnitude);
+        const bool showsZero = juce::roundToInt(magnitude * 100.0) == 0;
+        return signedValue < 0.0 && !showsZero ? "-" + text : text;
+    };
+    slider.valueFromTextFunction = [fromText, macros, macroIndex, alive](const juce::String& text) {
+        if (!*alive || !macros->isBipolar(macroIndex))
+            return fromText ? fromText(text) : text.getDoubleValue();
+        return (double)juce::jlimit(0.0f, 1.0f, (synth::fractionFromText(text) + 1.0f) * 0.5f);
+    };
 }
 
 } // namespace synth

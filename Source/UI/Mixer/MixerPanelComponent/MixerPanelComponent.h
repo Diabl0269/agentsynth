@@ -312,7 +312,7 @@ public:
     void noteColumnsLeaving();
     /** Before an add or duplicate that spans several rebuilds: the column that arrives grows in once they have all
      *  landed. The arm lasts until the next finishColumnChange(). */
-    void armColumnInsertMotion() noexcept { columnInsertArmed_ = true; }
+    void armColumnInsertMotion(); // call before the add: it pictures the columns as they stand
     void finishColumnChange();
     /** `copy` is a duplicate of `source`: the copy's column comes out of the source's column (and, on undo, goes back
      *  into it) in one movement with the others. Call before finishColumnChange(). */
@@ -451,6 +451,7 @@ private:
     ColourRoute colourRouteFor(const std::vector<synth::TrackId>& feedingTracks, const juce::String& uuid) const;
     void openColourPicker(const juce::String& uuid, juce::Rectangle<int> dotScreenBounds);
     juce::String bypassShortcutText() const;
+    juce::String eqBypassShortcutText() const;
     juce::String colourShortcutText() const;
     bool openFocusedColour();
     bool panFocused(float delta);
@@ -555,8 +556,10 @@ private:
     void focusColumnFromClick(const juce::MouseEvent& e);
     bool duplicateFocusedTrack(); // the Duplicate key: the focused strip's one feeding track
     // Selection, delete and move (MixerPanelTrackSelection.cpp): the timeline's conventions on the strips.
-    bool deleteFocusedTracks();             // Cmd+Backspace
-    bool toggleFocusedTrackSelection();     // Cmd+Space
+    bool deleteFocusedTracks(); // Backspace or Delete
+    bool mayDeleteTrackFrom(const juce::Component* focused) const;
+    bool enterTopBar();                 // the ring onto the top bar: Up on a strip, Cmd+Up from anywhere in the mixer
+    bool toggleFocusedTrackSelection(); // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
     std::vector<synth::TrackId> trackOrderAfterMove(int direction) const;
@@ -587,6 +590,7 @@ private:
     bool foldFocusedRow(bool open);
     bool removeFocusedRow();
     bool toggleFocusedRowBypass();
+    bool toggleFocusedEqBypass();
     bool moveFocusedRow(int delta);
     bool openFocusedRow();
     bool openFocusedEq();
@@ -789,6 +793,7 @@ private:
     std::optional<ColumnPicture> pendingColumnPicture_;
     std::vector<juce::String> columnsAdded_, columnsRemoved_;
     std::map<std::int64_t, std::int64_t> duplicateOrigins_; // copy track id -> source track id
+    std::set<juce::String> newColumns_;                     // added by the user: each grows and shrinks with its space
     bool columnSetRestored_ = false;                        // the last column-set change was an undo or redo
     bool columnInsertArmed_ = false; // an add or duplicate is under way: the rebuild's new columns grow in
     bool columnMotionForced_ = false;

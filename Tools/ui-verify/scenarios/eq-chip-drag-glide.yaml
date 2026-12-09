@@ -2,8 +2,8 @@
 # step of the drag that moved another chip restarted the ones still gliding.
 #
 # What a user does: opens the Parametric EQ window, double-clicks the curve eight times, then drags one dot sideways past
-# two neighbours and back. The chips under the curve glide to their new places with the dot. Each `glide` films the
-# motion; the mark sits on the landed state, the chips in frequency order again.
+# two neighbours and back. The chips under the curve stay in creation (band number) order, so they do not reorder with
+# the dot; each `glide` films the motion and the mark sits on the landed state, the chips in the same order as before.
 # The EQBandStrip glide tests cover the same motion headlessly.
 motion: true
 record: true

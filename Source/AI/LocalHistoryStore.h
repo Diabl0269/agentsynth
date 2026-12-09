@@ -1,6 +1,8 @@
 #pragma once
 
+#include <functional>
 #include <juce_core/juce_core.h>
+#include <map>
 #include <vector>
 
 namespace synth {
@@ -22,6 +24,18 @@ struct LocalConversationSummary {
     juce::String title; // may be empty (untitled)
     juce::String createdAt;
     juce::String updatedAt;
+    // How the title came about: kTitleAuto (a name the app derived) or kTitleUser (typed by the person, never
+    // overwritten). A file saved before these fields existed reads as auto, unpinned, with no project.
+    juce::String titleSource = "auto";
+    bool pinned = false;      // pinned chats list first
+    juce::String projectName; // the project the chat's song built; empty = none
+    juce::String projectPath; // that project's file or folder when it was saved on disk; empty = none
+    juce::String cloudId;     // the server thread this chat's turns went to (Pro); empty = the server has none
+    bool hasSong = false;     // the chat holds a built song, which only this record keeps
+    // Set only on a Pro list's rows by mergeSongChats(), never saved: the local record to open instead of the
+    // server's copy, and whether the row exists on this computer only.
+    juce::String localId;
+    bool localOnly = false;
 };
 
 /** Full conversation: header fields flattened alongside `messages`, same shape as
@@ -31,7 +45,13 @@ struct LocalConversation {
     juce::String title;
     juce::String createdAt;
     juce::String updatedAt;
+    juce::String titleSource = "auto";
+    bool pinned = false;
+    juce::String projectName;
+    juce::String projectPath;
     std::vector<LocalConversationMessage> messages;
+    juce::String cloudId; // see LocalConversationSummary
+    bool hasSong = false;
 };
 
 /**
@@ -56,6 +76,10 @@ struct LocalConversation {
  */
 class LocalHistoryStore {
 public:
+    // The two values of a conversation's titleSource.
+    static const juce::String kTitleAuto;
+    static const juce::String kTitleUser;
+
     // Retention sentinel: "keep forever" — save() skips age-based pruning, but the hard cap below
     // still applies.
     static constexpr int kRetainForever = -1;
@@ -84,7 +108,7 @@ public:
      *  contract as SnippetManager::loadSnippet(). */
     static bool conversationFromVar(const juce::var& v, LocalConversation& out);
 
-    /** Header-only parse (id/title/createdAt/updatedAt) — skips walking `messages`, for list()'s
+    /** Header-only parse (id, title, dates, titleSource, pinned, project) — skips walking `messages`, for list()'s
      *  fast path. Same failure contract as conversationFromVar(). */
     static bool summaryFromVar(const juce::var& v, LocalConversationSummary& out);
 
@@ -115,10 +139,47 @@ public:
 
     static bool deleteOne(const juce::File& dir, const juce::String& id);
 
+    /** Gives the saved conversation `id` the name `newTitle` (trimmed) as a user title, keeping everything else,
+     *  its updatedAt included (a rename never reorders the list). False when missing, unreadable or the name is empty.
+     */
+    static bool rename(const juce::File& dir, const juce::String& id, const juce::String& newTitle);
+
+    /** Pins or unpins the saved conversation `id`, keeping everything else. False when missing or unreadable. */
+    static bool setPinned(const juce::File& dir, const juce::String& id, bool pinned);
+
+    // ---- Cloud rows: a local overlay ----------------------------------------------------
+    // A Pro account's list comes from the server, which this app never changes. A rename, pin or delete of one of
+    // its rows is kept here instead, by conversation id, and laid over the server's list each time it is shown.
+
+    struct OverlayEntry {
+        juce::String title; // empty = the server's name stands
+        bool pinned = false;
+        bool hidden = false; // "deleted": the row is left out of the list on this computer
+    };
+
+    static std::map<juce::String, OverlayEntry> loadOverlay(const juce::File& dir);
+    static bool saveOverlay(const juce::File& dir, const std::map<juce::String, OverlayEntry>& overlay);
+    /** Applies `overlay` to a cloud list: user titles and pins set, hidden rows dropped. */
+    static void applyOverlay(std::vector<LocalConversationSummary>& list,
+                             const std::map<juce::String, OverlayEntry>& overlay);
+    /** Edits one id's overlay entry through `change` and writes the file. */
+    static bool editOverlay(const juce::File& dir, const juce::String& id,
+                            const std::function<void(OverlayEntry&)>& change);
+    /** A Pro list with the built songs the server does not keep. A local record with a song marks the server row of
+     *  its thread to open from this computer (unless the server's copy is clearly newer, written elsewhere); one the
+     *  server has no thread for is added as a local-only row. Newest first. */
+    static std::vector<LocalConversationSummary> mergeSongChats(std::vector<LocalConversationSummary> cloud,
+                                                                const std::vector<LocalConversationSummary>& local);
+
+    /** Forgets every overlay entry (the cloud history was cleared). */
+    static void clearOverlay(const juce::File& dir);
+
     /** Deletes every conversation file in `dir`. Returns the number actually deleted. */
     static int deleteAll(const juce::File& dir);
 
 private:
+    static bool edit(const juce::File& dir, const juce::String& id,
+                     const std::function<void(LocalConversation&)>& change);
     static void pruneOldConversations(const juce::File& dir, int retentionDays);
     static int sanitiseRetentionDays(int retentionDays);
 };

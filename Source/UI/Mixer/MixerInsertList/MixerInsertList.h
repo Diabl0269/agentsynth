@@ -219,7 +219,7 @@ public:
     static void resetSplitOpenStateForTest();
 
     /** The tooltip for whatever part of the list the pointer is over. */
-    juce::String getTooltip() override { return tooltipAt(pointer_.x >= 0 ? pointer_ : getMouseXYRelative()); }
+    juce::String getTooltip() override;
     /** The tooltip at `position`: on a split row "Split" over its icon, else the split's paths, one line each. */
     juce::String tooltipAt(juce::Point<int> position) const;
 
@@ -301,9 +301,7 @@ public:
 
 private:
     static constexpr int kRowHeight = 18;
-    static constexpr int kBypassWidth = 18;
-    static constexpr int kShowWidth = 16; // a module row's "Show on canvas" button, left of its bypass button
-    static constexpr int kIndent = 12;    // per split level
+    static constexpr int kIndent = 12; // per split level
     static constexpr int kArrowWidth = 12;
     static constexpr int kSplitIconWidth = 16;
 

@@ -296,6 +296,8 @@ void ModDotSourceRow::mouseDown(const juce::MouseEvent& e) {
 }
 
 bool ModDotSourceRow::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     if (editor_ == nullptr && onNavigate &&
         (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey))) {
         onNavigate(*this, key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);

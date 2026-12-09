@@ -8,11 +8,15 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "ShortcutManager/AppCommands.h"
+#include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretch.h"
 #include "Telemetry/UsageStatsChoice.h"
 #include "UI/AddList/AddList.h"
+#include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
+#include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/SettingsWindow.h"
@@ -20,6 +24,22 @@
 // "What's New" block. ${CMAKE_BINARY_DIR}/generated is on AppUI's private include path.
 #include "UI/Library/LibrarySidebarViews.h"
 #include "WhatsNewData.h"
+
+namespace {
+
+// The Key filter's picker plays a hovered key like every other key picker: through the sound preview, never in a
+// bounce.
+void wireSoundKeyFilterAudition(synth::ui::KeyAuditioner& auditioner, AudioEngine& engine,
+                                juce::PropertiesFile* settings) {
+    auditioner.setSettings(settings);
+    auditioner.playDefaultSound = [&engine](const std::vector<int>& pitches) {
+        synth::soundbrowser::playKeyAuditionSound(engine.getSoundPreview(), pitches);
+    };
+    auditioner.stopDefaultSound = [&engine] { engine.getSoundPreview().stop(); };
+    auditioner.isPlaybackRunning = [&engine] { return engine.getTransport().getPositionSnapshot().playing; };
+}
+
+} // namespace
 
 void MainComponent::addCanvasAndPanels() {
     addAndMakeVisible(graphEditor);
@@ -33,6 +53,8 @@ void MainComponent::addCanvasAndPanels() {
     // The Sounds view previews through the engine, after the master; Near song tempo reads the transport's tempo.
     librarySidebar_->getSounds().setPreviewPlayer(&audioEngine.getSoundPreview());
     librarySidebar_->getSounds().setShortcutManager(&shortcutManager); // the preview key (Shift+Space) is rebindable
+    wireSoundKeyFilterAudition(librarySidebar_->getSounds().getFilterPanel().getKeyAuditioner(), audioEngine,
+                               appProperties.getUserSettings());
     librarySidebar_->getSounds().onSoundActivated = [this](const synth::soundbrowser::SoundEntry& sound) {
         auto& sounds = librarySidebar_->getSounds();
         MainComponentAudioImport::loadSoundFromBrowser(*this, juce::File(sound.path),
@@ -104,9 +126,18 @@ void MainComponent::addCanvasAndPanels() {
     };
     addAndMakeVisible(aiChatComponent);
     aiChatComponent.setVisible(isAiPanelVisible);
+    wireKnowledge();
     // The edit-plan card's Save as preset writes into the patch folder the Open Patch dialog starts in.
     aiChatComponent.presetFolder = [this] { return patchDialogDirectory(); };
     aiChatComponent.onSongBuilt = [this](const juce::String& title) { nameProjectIfUnnamed(title); };
+    aiChatComponent.onLeaveFeedback = [this] { launchSettingsWindow("Feedback"); };
+    aiChatComponent.currentProjectFile = [this] { return currentBundleDir_; };
+    aiChatComponent.currentProjectName = [this] { return currentPatchName_; };
+    // The song card's Play button: from the start, like the transport's Return to Start then Play.
+    aiChatComponent.onPlaySong = [this] {
+        commandManager.invokeDirectly(AppCommands::transportReturnToStart, false);
+        commandManager.invokeDirectly(AppCommands::transportPlay, false);
+    };
     aiChatComponent.onPresetSaved = [this](const juce::String& name) {
         statusBar.showMessage("Saved preset: " + name);
         countUsage(synth::telemetry::Feature::PresetSaved);
@@ -368,6 +399,7 @@ void MainComponent::launchSettingsWindow(const juce::String& initialTabName) {
     // The Welcome screen's usage statistics question also sits at the top of Preferences while unanswered; a hosted
     // plugin records nothing and never shows the Welcome screen, so it never asks there either.
     settingsComp->setUsageStatsCardAllowed(!audioEngine.isHosted());
+    settingsComp->setKnowledgeUndo([this] { undoManager.undo(); });
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned(settingsComp);
@@ -414,7 +446,10 @@ void MainComponent::assembleToolbar() {
                          {&toggleBottomPanelButton, "toggleBottomPanel"},
                          {&bottomDock.getMixerPanel().getSidePaneButton(), "toggleSidePane"},
                          {&timelinePanel.getSidePaneButton(), "toggleSidePane"},
-                         {&statusBar.getTransportButton(), "togglePlayback"}};
+                         {&statusBar.getTransportButton(), "togglePlayback"},
+                         {&aiChatComponent.getTitleBar().newChatButton(), synth::AIChatTitleBar::kNewChatAction},
+                         {&aiChatComponent.getTitleBar().historyButton(), synth::AIChatTitleBar::kHistoryAction},
+                         {&aiChatComponent.getTitleBar().exportButton(), synth::AIChatTitleBar::kExportAction}};
     for (const auto& target : timelinePanel.getShortcutHintTargets())
         hintParts.buttons.push_back(target);
     hintParts.dock = &bottomDock;

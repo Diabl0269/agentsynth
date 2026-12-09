@@ -15,6 +15,8 @@
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+# A forced gate exports CI_LOCAL_FORCE=1 to this test; the stamp cases need it off.
+unset CI_LOCAL_FORCE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPTS="$SCRIPT_DIR/scripts"

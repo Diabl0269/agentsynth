@@ -43,6 +43,8 @@ void EQCurveComponent::showTypeMenuAtDot(int band) {
         return;
     setSelectedBand(band);
     const auto centre = getDrawnBandPosition(band).roundToInt();
-    const auto dot = juce::Rectangle<int>(2 * (int)kHandleRadius, 2 * (int)kHandleRadius).withCentre(centre);
+    const auto dot = juce::Rectangle<int>(juce::roundToInt(2.0f * kHandleRadius * dotScale()),
+                                          juce::roundToInt(2.0f * kHandleRadius * dotScale()))
+                         .withCentre(centre);
     showTypeMenu(localAreaToGlobal(dot));
 }

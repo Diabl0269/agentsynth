@@ -19,6 +19,11 @@ juce::Point<int> pointerPosition();
 /** Modifier keys and mouse buttons held right now: the synthetic ones when set, else the OS's. */
 juce::ModifierKeys currentModifiers();
 
+/** Where the pointer is in `c`'s own coordinates: the synthetic pointer when set, else the OS cursor. The tooltip,
+ * hover and cursor reads use this instead of juce::Component::getMouseXYRelative (an OS-cursor read test mode never
+ * moves). */
+juce::Point<int> pointerIn(const juce::Component& c);
+
 /** True while any mouse button is held (a press the app has not seen released). */
 bool isAnyMouseButtonDown();
 

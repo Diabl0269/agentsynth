@@ -22,6 +22,8 @@ The lines ride in the request text, not in `currentPatch`: the hosted `currentPa
 
 A replace answered from a collapsed picture would delete every hidden module. So while the last request built left a track out (`lastContextWasCollapsed()`), a patch or plan that states `"replace"` is applied as a **merge**: `applyPatch` (which reports it as `didLastPatchRepairMode()`), the edit plan's mode, and the previews all agree. The prompt also asks for `"mode": "merge"`. `validatePatch` is unchanged.
 
+A **local** (non-hosted) model's plan or patch on a patch that has modules also runs as a merge (`lastRequestWasMergeOnly()`), whether or not a track was collapsed: a small local model writes `"replace"` (or no mode) for "make the bass wobble" and applying it deleted the whole Bass. The plan can still remove named modules and change params; it just cannot wipe everything. An empty patch is untouched, and a hosted request is unchanged (FRO2157).
+
 ## Measured
 
 Tal's "My own creation" (76 modules, 8 tracks) was 24,392 characters of patch JSON; the design is in [`ai-chat-edit-plan`](../../../docs/ai-chat-edit-plan.md#large-graphs-scope-the-context-do-not-change-the-loop).

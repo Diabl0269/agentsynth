@@ -61,9 +61,14 @@
 #include "AppUndoManager.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
+#include "UI/Timeline/SectionLimitHint.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -98,13 +103,22 @@ bool noteRangeShownDiffers(const ScaleAssistPanel& panel, const synth::Clip& cli
 PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     : viewState_(viewState)
     , autoScrollTimer_(std::make_unique<EdgeScrollTimer>(*this, kEdgeAutoScrollMaxRowsPerSec, 0.0)) {
+    limitHint_ = std::make_unique<synth::ui::SectionLimitHint>(*this);
     autoScrollTimer_->onTick = [this] { autoScrollTick(); };
+    // A held note drag reads Option from the live key state every display frame: with the pointer still, the OS does
+    // not always deliver the change to modifierKeysChanged(), and the copy/move flip must not wait for a move.
+    autoScrollTimer_->onDragFrame = [this] {
+        if (dragMode_ == DragMode::Move)
+            setCopyDrag(currentModifiers().isAltDown());
+    };
     tabWalk_ = std::make_unique<EditorTabWalk>(*this); // first: initHeaderChips and focusLost use it
     setComponentID("pianoRollComponent");
     addTestModeProbe();
     setTitle("Piano roll");
     setInterceptsMouseClicks(true, false);
     setWantsKeyboardFocus(true);
+    initClipLoop();
+    initHearNotes();
     initHeaderChips();
     setOpaque(true); // paint() starts with an opaque g.fillAll(bg0), so the parent need not repaint behind us
     // No scale context yet, so this just fills visiblePitches_ with every pitch — see the class
@@ -175,6 +189,7 @@ PianoRollComponent::~PianoRollComponent() {
 // ---- Entry/exit ----
 
 void PianoRollComponent::openClip(synth::ClipId id) {
+    clipLoop_->stop(); // a loop belongs to the clip it was started on
     wheel_.stop();
     tabWalk_->reset();
     clearVelocityPreview(); // a strip gesture on the OLD clip commits nothing
@@ -192,6 +207,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     stopAudition();
     endKeysColumnPress();
     autoScrollTimer_->stop(); // a drag from the PREVIOUS clip cannot still be scrolling this one
+    limitHint_->press();
     selection_.clear();
     // The line has to be re-announced against the new framing before it is drawn again.
     hasPlayheadX_ = false;
@@ -253,6 +269,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
 }
 
 void PianoRollComponent::closeRoll() {
+    clipLoop_->stop(); // a loop belongs to the clip it was started on
     wheel_.stop();
     // BEFORE clipId_ is cleared, exactly like openClip's ordering — and load-bearing, not just
     // symmetry: stopAudition() calls out to the owner, and the owner resolves which track to send the
@@ -275,6 +292,7 @@ void PianoRollComponent::closeRoll() {
     scaleFade_.clip = {};
     cmdToggleNote_ = {};
     autoScrollTimer_->stop(); // no clip left for a drag to be scrolling
+    limitHint_->press();
 
     hasPlayheadX_ = false;
     hasSplitPreview_ = false;
@@ -298,6 +316,7 @@ void PianoRollComponent::requestClose() {
 }
 
 void PianoRollComponent::refreshFromDoc() {
+    clipLoop_->clipMayHaveMoved();
     if (!clipId_.isValid())
         return;
     const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;

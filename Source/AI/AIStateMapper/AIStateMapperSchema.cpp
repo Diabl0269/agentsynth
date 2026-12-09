@@ -80,18 +80,48 @@ juce::var choiceParamProperties() {
     return juce::var(properties.get());
 }
 
+// The `params` schema of one module: exactly the parameters the model is shown (modelVisibleParam), a choice with its
+// own option list, everything else a number, and no other key.
+juce::var closedParamsFor(juce::AudioProcessor& processor) {
+    juce::DynamicObject::Ptr properties = new juce::DynamicObject();
+    for (auto* param : processor.getParameters()) {
+        auto* ranged = detail::modelVisibleParam(processor, param);
+        if (ranged == nullptr)
+            continue;
+        juce::DynamicObject::Ptr definition = new juce::DynamicObject();
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(ranged)) {
+            juce::Array<juce::var> options;
+            for (const auto& option : choice->choices)
+                options.add(option);
+            definition->setProperty("type", "string");
+            definition->setProperty("enum", juce::var(options));
+        } else {
+            definition->setProperty("type", "number");
+        }
+        properties->setProperty(ranged->paramID, juce::var(definition.get()));
+    }
+    juce::DynamicObject::Ptr params = new juce::DynamicObject();
+    params->setProperty("type", "object");
+    params->setProperty("properties", juce::var(properties.get()));
+    params->setProperty("additionalProperties", false);
+    return juce::var(params.get());
+}
+
+// Live node ids start at 900000 and a plan must be able to name them, so the integer bound sits far above them.
+constexpr int kMaxPlanInteger = 100000000;
+
 // Ollama's grammar leaves an integer's digit count and a string's length open, so a small model can fall into a
 // runaway ("nodeId": 1000000000000000000 ... digits until the timeout). Walks a local-only schema and gives every
-// integer without bounds a +-100000 range and every free string (no enum, not a base64 blob) a 256-character cap, so
-// the decoder cannot produce either. Nothing a real plan carries is near these bounds.
+// integer without bounds a +-kMaxPlanInteger range and every free string (no enum, not a base64 blob) a 256-character
+// cap, so the decoder cannot produce either.
 void boundRunawayValues(juce::var& node, const juce::String& key = {}) {
     if (auto* object = node.getDynamicObject()) {
         const auto type = object->getProperty("type").toString();
         if (type == "integer") {
             if (!object->hasProperty("minimum"))
-                object->setProperty("minimum", -100000);
+                object->setProperty("minimum", -kMaxPlanInteger);
             if (!object->hasProperty("maximum"))
-                object->setProperty("maximum", 100000);
+                object->setProperty("maximum", kMaxPlanInteger);
         } else if (type == "string" && !object->hasProperty("enum") && !object->hasProperty("maxLength") &&
                    key != "midBase64") {
             object->setProperty("maxLength", 256);
@@ -175,7 +205,7 @@ juce::var timelineOpsArraySchema() {
             "properties": {
                 "op": {"type": "string", "enum": ["addTrack", "addInstrumentTrack", "placeClips", "writeLane",
                                                         "placeMidiClip", "setTempo", "setSongKey", "addMarker",
-                                                        "makeSection", "placeSection"]},
+                                                        "makeSection", "placeSection", "clearRange"]},
                 "bpm": {"type": "number"},
                 "root": {"type": "string"},
                 "scale": {"type": "string"},
@@ -183,6 +213,7 @@ juce::var timelineOpsArraySchema() {
                 "kind": {"type": "string", "enum": ["midi", "automation"]},
                 "name": {"type": "string"},
                 "track": {"type": "string"},
+                "tracks": {"type": "array", "items": {"type": "string"}},
                 "clips": {"type": "array", "items": {"type": "object", "properties": {
                     "startBeat": {"type": "number"}, "lengthBeats": {"type": "number"},
                     "name": {"type": "string"},
@@ -294,7 +325,8 @@ juce::var AIStateMapper::getLocalSongSchema() {
     jassert(opProperties != nullptr);
     juce::Array<juce::var> ops;
     for (const auto& op : *opProperties->getProperty("op").getProperty("enum", {}).getArray())
-        if (op != "placeClips" && op != "placeMidiClip" && op != "makeSection" && op != "placeSection")
+        if (op != "placeClips" && op != "placeMidiClip" && op != "makeSection" && op != "placeSection" &&
+            op != "clearRange")
             ops.add(op);
     opProperties->getProperty("op").getDynamicObject()->setProperty("enum", ops);
     opProperties->removeProperty("clips");
@@ -303,6 +335,40 @@ juce::var AIStateMapper::getLocalSongSchema() {
     required.addIfNotAlreadyThere("song");
     schema.getDynamicObject()->setProperty("required", required);
     return schema;
+}
+
+juce::var AIStateMapper::withClosedParamKeys(const juce::var& schema) {
+    // A copy: the schema a caller holds is shared with the hosted path, which keeps its keys open.
+    juce::var closed = juce::JSON::parse(juce::JSON::toString(schema, true));
+    auto* nodeItems =
+        closed.getProperty("properties", {}).getProperty("nodes", {}).getProperty("items", {}).getDynamicObject();
+    if (nodeItems == nullptr)
+        return closed;
+
+    // One branch per module: the type is that module and `params` holds only its own ids. A single shared key set
+    // would allow another module's id, and at 350 ids it does not even compile in Ollama's ggml runner.
+    juce::Array<juce::var> branches;
+    for (const auto& type : authorableModuleTypes()) {
+        auto processor = createModule(type);
+        if (!processor)
+            continue;
+        juce::var branch = juce::JSON::parse(juce::JSON::toString(juce::var(nodeItems), true));
+        auto* properties = branch.getProperty("properties", {}).getDynamicObject();
+        jassert(properties != nullptr);
+        juce::DynamicObject::Ptr typeDef = new juce::DynamicObject();
+        typeDef->setProperty("type", "string");
+        typeDef->setProperty("enum", juce::var(juce::Array<juce::var>({type})));
+        properties->setProperty("type", juce::var(typeDef.get()));
+        properties->setProperty("params", closedParamsFor(*processor));
+        branches.add(branch);
+    }
+    juce::DynamicObject::Ptr anyOf = new juce::DynamicObject();
+    anyOf->setProperty("anyOf", juce::var(branches));
+    closed.getProperty("properties", {})
+        .getProperty("nodes", {})
+        .getDynamicObject()
+        ->setProperty("items", juce::var(anyOf.get()));
+    return closed;
 }
 
 } // namespace synth

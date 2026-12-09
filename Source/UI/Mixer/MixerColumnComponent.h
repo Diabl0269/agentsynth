@@ -5,9 +5,11 @@
 #include "MixerColumnHeader.h"
 #include "MixerEqThumbnail.h"
 #include "MixerFader.h"
+#include "MixerHeader/MixerIconButton.h"
 #include "MixerInsertList/MixerInsertList.h"
 #include "MixerMeter.h"
 #include "MixerMeterReadout.h"
+#include "MixerPanValueText.h"
 #include "MixerRowFocus.h"
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
@@ -31,6 +33,9 @@ class GraphEditor;
 class AudioEngine;
 class ModuleBase;
 class ChannelStripModule;
+namespace synth {
+enum class StereoPanMode; // Mixer/StereoPanMode.h
+}
 
 // MixerColumnComponent.h (docs/mixer/panel.md#what-the-mixer-shows): one ChannelStrip's column --
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and
@@ -121,6 +126,10 @@ public:
     /** The pan keys' text for the pan knob's tooltip, e.g. "Option+Shift+Left / Option+Shift+Right"; empty names none.
      */
     void setPanShortcutText(const juce::String& keys);
+    /** Adds the Stereo pan mode items (ticked on the current mode) when this column is a Stereo strip; else nothing. */
+    void appendStereoPanModeItems(juce::PopupMenu& menu);
+    /** Sets the strip's synth::StereoPanMode as one undo step; false when unchanged, Mono, or unbound. */
+    bool setStereoPanMode(synth::StereoPanMode mode);
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -128,6 +137,7 @@ public:
 
     MixerFader& getFaderForTest() noexcept { return fader_; }
     juce::Slider& getPanSliderForTest() noexcept { return *panSlider_; }
+    MixerPanValueText& getPanValueTextForTest() noexcept { return panValueText_; }
     juce::Button& getMuteButtonForTest() noexcept { return muteButton_; }
     juce::Button& getSoloButtonForTest() noexcept { return soloButton_; }
 
@@ -137,6 +147,10 @@ public:
     /** The node of the first Parametric EQ among the inserts (the one the thumbnail shows); invalid when none. */
     juce::AudioProcessorGraph::NodeID getEqNodeId() const noexcept { return eqNodeId_; }
     juce::String getEqNodeUuid() const { return eqNodeUuid_; }
+    /** Toggles the shown EQ's bypass as one undo step; the rebuild it causes may destroy this column. */
+    void toggleEqBypass();
+    MixerIconButton& getEqBypassButton() noexcept { return eqBypassButton_; }
+    std::function<juce::String()> eqBypassShortcutText;
 
     /** The strip's key-focus ring (the shared FocusRing): MixerPanelComponent sets it while the panel holds the keys on
      *  this column, read from real focus (the panel, not the column, holds the focus). */
@@ -337,9 +351,16 @@ public:
     void setLift(float lift);
 
 private:
+    ChannelStripModule* stereoStrip() const;
+    void refreshPanTooltip();
+    void refreshPanTooltipIfModeChanged();
     void rebindControls();
     void refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq);
     void layoutSections(const MixerSectionLayout::Geometry& geometry, juce::Rectangle<int> inner);
+    void setUpEqBypass();
+    void refreshEqBypass();
+    void layoutEqSection(juce::Rectangle<int> area, bool hidden, float open);
+    void playEqBypassMotion(const juce::String& previousUuid, float previousDim);
     void refreshMuteSoloAccessibility(ModuleBase* module, ChannelStripModule* strip);
 
     /** header_.onNameEdited's handler -- see MixerColumnHeader.h's own class comment for the rename
@@ -433,6 +454,7 @@ private:
     MixerColumnHeader header_;
     MixerInsertList insertList_;
     MixerEqThumbnail eqThumbnail_;
+    MixerIconButton eqBypassButton_{"mixerEqBypass"};
     MixerSendList sendList_;
     MixerRowsMotion rowsMotion_{*this};
     // Used only until setSectionLayout() hands over the panel's shared one (a standalone column).
@@ -445,8 +467,10 @@ private:
     // After the viewports and strips they fade (destroyed first).
     std::array<std::unique_ptr<MixerSectionSwap>, MixerSectionLayout::kSectionCount> sectionSwaps_;
     std::unique_ptr<juce::Slider> panSlider_; // a FineDragSlider, made in the constructor
+    MixerPanValueText panValueText_;          // "L 100" / "Center" / "R 100" beside the knob
     std::unique_ptr<juce::SliderParameterAttachment> panAttachment_;
     juce::String panShortcutText_;
+    int shownStereoPanMode_ = -1; // the mode the pan tooltip names; -1 = none (a Mono strip, or not built yet)
     MixerFader fader_;
     MixerMeter meter_;
     MixerMeterReadout meterReadout_;

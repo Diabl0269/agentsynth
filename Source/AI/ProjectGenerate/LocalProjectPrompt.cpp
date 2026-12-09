@@ -15,10 +15,10 @@ constexpr const char* kRules =
 - A new sound is ALWAYS a track: one addInstrumentTrack operation, also when the project already has tracks or a patch. Never write the instrument, its filter or its envelope as nodes ("nodes" stays []): the operation builds them. Write one track per request.
 - A track: {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 1, "inserts": [{"type": "Filter", "id": 2, "params": {"cutoff": 600}}], "instrumentParams": {"waveform": "Saw"}, "envelope": {"id": 3, "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.6, "release": 0.2}}}. Keep that key order. Instrument is Oscillator, Wavetable, Sampler or Drum Kit. "inserts" are the track's effects (Filter, Distortion, Chorus, Delay, Reverb ...). "envelope" is the track's amp envelope (never on a Sampler). Params use the exact ids of the module table below.
 - Every id is a number and distinct: instrumentId, insert ids, envelope id and node ids share one id space. A modulation may use the id of an insert, the envelope or a node of this answer: {"source": 3, "dest": 2, "amount": 0.6, "destParam": "cutoff"} (source = the LFO or envelope, dest = the module it moves, destParam = a parameter id such as "cutoff"). Modulations never go in "connections". Never add Track In or Audio Output.
-- Notes: {"op": "placeClips", "track": "Bass", "clips": [{"startBeat": 0, "lengthBeats": 8, "notes": [{"startBeat": 0, "lengthBeats": 1, "pitch": 36, "velocity": 100}]}]}. Beats count from 0, 4 per bar; pitch 0-127, middle C is 60; velocity 1-127. Write a short pattern with rests and accents. At most 64 operations.
+- Notes: {"op": "placeClips", "track": "Bass", "clips": [{"startBeat": 0, "lengthBeats": 8, "notes": [{"startBeat": 0, "lengthBeats": 1, "pitch": 36, "velocity": 100}]}]}. Beats count from 0, 4 per bar; pitch 0-127, middle C is 60; velocity 1-127. A pattern is ONE clip of at least 4 beats holding the whole pattern (never one clip per beat), with rests and accents; a bassline or melody has at least 4 notes. Drum Kit pitches: 36 kick, 38 snare, 39 clap, 42 closed hat, 46 open hat, 49 crash. At most 64 operations.
 - Automation: {"op": "writeLane", "paramId": "cutoff", "points": [{"beat": 0, "value": 400, "curve": 1}, {"beat": 8, "value": 2000, "curve": 1}], "nodeId": 2}.
 - Changing an existing module (the patch is shown in the request): in "nodes" repeat only the module you change or modulate, with its same id and type and ONLY the params you change (not all of them); never repeat an existing LFO or envelope that only serves as the modulation source. "nodes" is not empty then. Take the ids from the shown patch. To add a filter envelope to an existing track: put its Filter in "nodes" with a lower cutoff so the envelope can open it, and modulate that Filter's "cutoff" from the ADSR that already feeds the track. Remove with "remove": [id].
-- Words. Pluck, stab, percussive: "envelope": {"params": {"attack": 0.005, "decay": 0.2, "sustain": 0, "release": 0.1}}. Pad, swell: "envelope": {"params": {"attack": 0.8, "decay": 0.5, "sustain": 0.8, "release": 1.5}}. Filter envelope, sweep, wah, squelch: a Filter insert with a low cutoff and the track's envelope id as the modulation source (see the example). Wobble: a LFO node at 2-4 Hz on a low-cutoff Filter insert. Acid: a Saw Oscillator and the filter-envelope example with resonance 0.7, "filterType" "LPF24", decay 0.15, sustain 0.1 and a busy 16th-note line. Four-on-the-floor: a Drum Kit track with a kick every beat.
+- Words. Pluck, stab, percussive: "envelope": {"params": {"attack": 0.005, "decay": 0.2, "sustain": 0, "release": 0.1}}. Pad, swell: "envelope": {"params": {"attack": 0.8, "decay": 0.5, "sustain": 0.8, "release": 1.5}}. Filter envelope, sweep, wah, squelch: a Filter insert with a low cutoff and the track's envelope id as the modulation source (see the example). Wobble: a LFO node at 2-4 Hz on a low-cutoff Filter insert. Acid: a Saw Oscillator and the filter-envelope example with resonance 0.7, "filterType" "LPF24", decay 0.15, sustain 0.1 and a busy 16th-note line. Four-on-the-floor: a Drum Kit track and one clip {"startBeat": 0, "lengthBeats": 4, "notes": [{"startBeat": 0, "lengthBeats": 0.5, "pitch": 36, "velocity": 110}, {"startBeat": 1, "lengthBeats": 0.5, "pitch": 36, "velocity": 110}, {"startBeat": 2, "lengthBeats": 0.5, "pitch": 36, "velocity": 110}, {"startBeat": 3, "lengthBeats": 0.5, "pitch": 36, "velocity": 110}]}.
 
 ### Example: "add a bass track with a filter envelope"
 {"nodes": [], "connections": [], "mode": "merge", "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 1, "inserts": [{"type": "Filter", "id": 2, "params": {"cutoff": 400, "resonance": 0.3}}], "instrumentParams": {"waveform": "Saw"}, "envelope": {"id": 3, "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.4, "release": 0.2}}}, {"op": "placeClips", "track": "Bass", "clips": [{"startBeat": 0, "lengthBeats": 4, "notes": [{"startBeat": 0, "lengthBeats": 1, "pitch": 36, "velocity": 100}, {"startBeat": 2, "lengthBeats": 1, "pitch": 43, "velocity": 90}]}]}], "modulations": [{"source": 3, "dest": 2, "amount": 0.6, "destParam": "cutoff"}]}
@@ -38,7 +38,7 @@ constexpr const char* kSongRules =
 - Create each part with addInstrumentTrack (a Drum Kit track for the drums, an Oscillator track for the bass, one for the chords or lead; names unique), add a writeLane or two, and write the music as "song" after "timelineOps" instead of placeClips. A track with no pattern is silent, so every track plays at least one pattern.
 - "song": {"bpm": N, "patterns": [...], "sections": [...]}. Tempo: house 124, techno 130, trance 138, drum and bass 174, dubstep 140, trap 140, lo-fi 80, ambient 70, synthwave 100.
 - A pattern is one musical idea of 1 to 8 bars on one track: {"id": "bass-a", "track": "Bass", "bars": 2, "notes": "0:0.75:33:100 1:0.5:33:90 2.5:1.5:36:100"}. "notes" is ONE string of notes separated by spaces, each start:length:pitch:velocity in beats from the pattern start (4 beats a bar). A chord is notes with the same start. Never JSON note objects here.
-- Drum Kit pitches: 36 kick, 38 snare, 39 clap, 42 closed hat, 46 open hat, 49 crash. Write a groove, a variation and a fill for the drums. Tracks that play chords get "poly": true.
+- Write notes in every bar of a pattern's "bars" (a 2-bar pattern has notes before and after beat 4). Write a groove, a variation and a fill for the drums. Tracks that play chords get "poly": true.
 - "sections" are the song in order: {"name": "Intro", "bars": 8, "play": [{"pattern": "drums-a"}]}; a pattern repeats until the section ends. Write 5 to 7 sections (Intro, Build, Drop, Break, Drop 2, Outro) of 48 to 96 bars in all, and bring parts in and out between them (no bass in the intro, no drums in the break).
 - Instrument "level" in "instrumentParams": 0.4 for the bass, 0.25 for chords and leads.
 
@@ -52,10 +52,13 @@ const char* const kCoreModules[] = {"Oscillator", "Filter", "LFO", "Distortion"}
 // The only modules a request's wording can pull in. A track already has its envelope, filter and voice built by
 // addInstrumentTrack, so "Filter Env", "Amp Env", "Pluck" and the I/O modules stay out: a small model that sees them
 // in the table writes them as nodes instead of using the track's own.
-const char* const kNameable[] = {"Bitcrusher", "Chorus",        "Compressor",     "Delay",  "Distortion",
-                                 "Drum Kit",   "Flanger",       "Limiter",        "Noise",  "Parametric EQ",
-                                 "Phaser",     "Pitch Shifter", "Poly Sequencer", "Reverb", "Ring Modulator",
-                                 "Sampler",    "Sequencer",     "Wavetable"};
+const char* const kNameable[] = {"Bitcrusher",     "Chorus",         "Compressor",
+                                 "Delay",          "Distortion",     "Drum Kit",
+                                 "Flanger",        "Limiter",        "Multiband Compressor",
+                                 "Noise",          "Parametric EQ",  "Phaser",
+                                 "Pitch Shifter",  "Poly Sequencer", "Reverb",
+                                 "Ring Modulator", "Sampler",        "Sequencer",
+                                 "Wavetable"};
 
 struct Hint {
     const char* word;
@@ -64,13 +67,33 @@ struct Hint {
 
 // A word in the request that points at a module its name does not contain.
 const Hint kHints[] = {
-    {"echo", "Delay"},        {"space", "Reverb"},         {"hall", "Reverb"},         {"room", "Reverb"},
-    {"wide", "Chorus"},       {"thick", "Chorus"},         {"dirty", "Distortion"},    {"grit", "Distortion"},
-    {"crunch", "Distortion"}, {"overdrive", "Distortion"}, {"wobble", "LFO"},          {"vibrato", "LFO"},
-    {"tremolo", "LFO"},       {"kick", "Drum Kit"},        {"snare", "Drum Kit"},      {"hat", "Drum Kit"},
-    {"drum", "Drum Kit"},     {"beat", "Drum Kit"},        {"compress", "Compressor"}, {"punch", "Compressor"},
-    {"eq", "Parametric EQ"},  {"sample", "Sampler"},       {"wavetable", "Wavetable"}, {"arp", "Sequencer"},
+    {"echo", "Delay"},
+    {"space", "Reverb"},
+    {"hall", "Reverb"},
+    {"room", "Reverb"},
+    {"wide", "Chorus"},
+    {"thick", "Chorus"},
+    {"dirty", "Distortion"},
+    {"grit", "Distortion"},
+    {"crunch", "Distortion"},
+    {"overdrive", "Distortion"},
+    {"wobble", "LFO"},
+    {"vibrato", "LFO"},
+    {"tremolo", "LFO"},
+    {"kick", "Drum Kit"},
+    {"snare", "Drum Kit"},
+    {"hat", "Drum Kit"},
+    {"drum", "Drum Kit"},
+    {"beat", "Drum Kit"},
+    {"compress", "Compressor"},
+    {"punch", "Compressor"},
+    {"eq", "Parametric EQ"},
+    {"sample", "Sampler"},
+    {"wavetable", "Wavetable"},
+    {"arp", "Sequencer"},
     {"sequenc", "Sequencer"},
+    {"multiband", "Multiband Compressor"},
+    {"ott", "Multiband Compressor"},
 };
 
 // True when `word` starts a word of `text`; a word of three letters or fewer must also end one ("hat" is not "that"

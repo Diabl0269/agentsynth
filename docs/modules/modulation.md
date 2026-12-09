@@ -182,14 +182,15 @@ deleted node is a safe no-op and a safe close):
 - **Cables**: on a mono cable that has no attenuverter yet, Edit curve... splices one in at amount 1 as ONE undo step
   and one rebuild, so the sound is unchanged while the curve is linear. Poly bus cables get no item.
 - **Undo**: one step per gesture (`beginModAmountGesture` / `commitModAmountGesture`); an open box and chip follow undo and
-  redo, and close when their node goes.
+  redo, and close when their node goes. Every chip and glyph of the curve morphs into a new shape and follows a drag
+  ([glyph-morph](../layout/glyph-morph.md)).
 - **Presets**: `ModCurvePresetStore` lists the four built-ins, then the user's, kept in `mod-curve-presets.json` under the
   settings directory and read on every list so a second box sees a new preset. A corrupt file lists the built-ins only.
 - **Keyboard**: the chips are the keyboard path (Tab, Return or Space); a cable has no keyboard focus on the canvas.
 
 ### Curve editor keys
 
-The hover tip of every `CurveEditorComponent` (this box, the LFO card, the envelope cards, the shape window) is only its name and the three keys to start with ("Curve editor: Left/Right pick a point, Alt+arrows move it, double-click adds or removes"); a long tip covers the curve on a recording (FRO2295, the same kind as FRO1902), and the guard `ThemeSweepTooltips` fails a tip over 90 characters. The full list lives here and in the editor's accessible description:
+The hover tip of every `CurveEditorComponent` (this box, the LFO card, the envelope cards, the shape window) is only its name, the mouse add and the two move chords ("Curve editor: double-click adds, Alt + arrows move a point (Ctrl + Shift + arrows: finely)"; Mac glyphs on the Mac); a long tip covers the curve on a recording (FRO2295, the same kind as FRO1902), and the guard `ThemeSweepTooltips` fails a tip over 90 characters. The full list lives here and in the editor's accessible description:
 
 - **Pick**: Left / Right pick a point; Shift with them selects several; Cmd+A selects all.
 - **Move**: Alt with an arrow moves the selection and stops at a neighbour; Alt+Shift with Left / Right moves one point past it; Ctrl+Shift with an arrow moves it finely; Up / Down change the level.
@@ -643,6 +644,8 @@ made the key window and focus is taken as soon as it can be (retried for about t
 that held focus goes away (a removed row, a folded list) the panel's tick moves focus to its first control, so Esc and
 the arrows keep working.
 
+**From the knob itself**, with no source yet too (`ModuleComponentModDot.cpp`): **Return** on a focused knob, fader or morph map X/Y slider (the rebindable `canvasEnterCard`: one level in, card to control, control to menu; controls that already use Return keep it); **Modulate '<Name>'**, first in the control's right-click menu, showing that key; **Shift+F10** on the knob or its dot opens that menu beside the knob with Modulate highlighted, so Return picks it. The panel opens beside the dot, or beside the knob when it has none; Esc returns the keys to the knob. A Drum Kit pad or hosted plugin knob offers it too, before it has a modulation slot: opening the panel claims nothing (no slot, no undo step), the first source added claims one, and the open panel follows the slot if an undo or a removal frees it (a kit or plugin with every slot taken offers no Modulate). For reference, Serum 2 puts mod sources in the knob's right-click menu with no documented key; Bitwig assigns by arming a modulator and dragging the target.
+
 * **Rows** ("Cutoff · modulation"). One row per source on the knob (`synth::ui::knobModSources`, macro ports looked
   through, so a row names the LFO, not the inlet): a swatch (`modRingPositive` from 0 up, `modRingNegative` below), the
   source's name, an amount fader, the signed amount in the mono font, "Show <Source> in timeline" and "Remove <Source>".
@@ -934,9 +937,11 @@ the smoothed value for a parameter the module ramps (Compressor Threshold, Choru
 The read is **once per block** (`blockCV` takes the block's first sample) for these jacks because
 every one of them lands in a per-block quantity — a `juce::dsp` setter, a smoothing target, a
 detector time constant — so a per-sample read would buy nothing and cost a branch per sample.
-Jacks that predate the rule keep their own scaling (Flanger Rate adds `cv * 2.5 Hz`, Pitch Shifter
-Pitch `cv * 24 semitones`, per sample) so no saved patch changes sound; the convention applies to
-what was added, not retroactively.
+Flanger Rate and Pitch Shifter Pitch and Shift used to add their own scaling (`cv * 2.5 Hz`,
+`cv * 24 semitones`, `cv * 1000 Hz`); they follow the rule now, so a saved patch that cables an LFO
+to one of them sweeps further or less far than before and rings exactly as far as it sounds. The
+Sampler's Pitch jack follows it too (it used to add `cv * 24 semitones`), in Sample, Granular and
+Instrument modes alike.
 
 ## Smart cables, poly-bus wires and the mod matrix
 

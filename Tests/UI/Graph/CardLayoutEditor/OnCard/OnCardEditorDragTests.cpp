@@ -4,6 +4,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/OscillatorModule.h"
 #include "OnCardTestHelpers.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h"
@@ -340,10 +341,10 @@ TEST(OnCardEditorRows, DroppingBelowTheGroupsLastRowStartsANewRowAndShowsAGuideT
     pointer.moveBy({0, bottom + 3 - open.cell("unison").getCentreY()}, kCommand);
     ASSERT_FALSE(open.editor->getGuidesForTest().empty()) << "the new-row band shows a guide";
     EXPECT_FALSE(open.editor->getGuidesForTest().front().vertical);
-    EXPECT_EQ(open.editor->getGuidesForTest().front().position, bottom + synth::ui::oncard::kControlGap);
+    EXPECT_EQ(open.editor->getGuidesForTest().front().position, bottom + synth::ui::oncard::kRowGap);
     pointer.release();
 
-    EXPECT_EQ(open.cell("unison").getY(), bottom + synth::ui::oncard::kControlGap);
+    EXPECT_EQ(open.cell("unison").getY(), bottom + synth::ui::oncard::kRowGap);
     open.expectTidy(keys);
 }
 

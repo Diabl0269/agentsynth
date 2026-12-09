@@ -1,10 +1,10 @@
 # The drum clip header is a bar of controls, so Left and Right step along it like the Timeline's and the Mixer's top
 # bars (the rule: a bar takes Left/Right, a panel takes Up/Down, Tab stays the walk). A control that keeps the plain
-# arrows for itself (the View switch, Steps per bar, Swing, Humanise) takes Alt+Left/Right.
+# arrows for itself (Steps per bar, Swing, Humanise) takes Alt+Left/Right.
 #
 # What a user does, keys only:
-#   1. Opens the project with a Drum Kit track and its clip, opens the clip (Cmd+Shift+T, Tab, Tab, Return).
-#   2. Tab from the grid: the View switch. Alt+Right: Play clip. Right: Steps per bar.
+#   1. Opens the project with a Drum Kit track and its clip, opens the clip (Cmd+T, then the track's drum machine button).
+#   2. Focus on the View switch (Clips is the stop before it). Right: Play clip (the drum clip stays open: FRO1915). Right: Hear notes, then Steps per bar (Show all is greyed).
 #   3. Alt+Right: Swing, then Humanise. Alt+Right again: Ideas. Right from Ideas: back to the grid.
 #   4. Left from the grid side: Left on Play clip goes back to View.
 record: true
@@ -12,19 +12,22 @@ save_project: drum-header-arrows
 steps:
   - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
   - wait: {}
-  - key: {keys: cmd+shift+t}
-  - key: {keys: tab}
-  - key: {keys: tab}
-  - key: {keys: return}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
   - wait: {}
   - expect: {id: timelineDrumMachine, showing: true, within_ms: 1500}
-  - expect: {id: timelineDrumMachine, hasFocus: true}
-  - key: {keys: tab}
+  - click: {id: drumViewSwitch, x: 20, y: 10}
   - wait: {}
   - expect: {id: drumMachineState, focused: View}
-  - key: {keys: alt+right}
+  - key: {keys: right}
   - wait: {}
   - expect: {id: drumMachineState, focused: Play clip}
+  - expect: {id: timelineDrumMachine, showing: true}
+  - mark: {check: 1, name: right-keeps-the-drum-view}
+  - key: {keys: right}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: "Hear notes while editing"}
   - key: {keys: right}
   - wait: {}
   - expect: {id: drumMachineState, focused: Steps per bar}
@@ -43,7 +46,8 @@ steps:
   - wait: {}
   - expect: {id: timelineDrumMachine, hasFocus: true}
   - key: {keys: tab}
-  - key: {keys: alt+right}
+  - key: {keys: right}
+  - key: {keys: right}
   - wait: {}
   - expect: {id: drumMachineState, focused: Play clip}
   - key: {keys: left}

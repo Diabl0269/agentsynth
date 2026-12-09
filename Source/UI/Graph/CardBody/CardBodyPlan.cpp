@@ -221,6 +221,7 @@ struct SectionPlacer {
         planned.section = sectionIndex;
         planned.when = source.when;
         planned.at = source.at;
+        planned.nudge = source.nudge;
         planned.range = source.range;
         planned.momentary = source.momentary;
         if (source.at && !section.footer)
@@ -229,7 +230,8 @@ struct SectionPlacer {
             applyFooterKind(planned);
         else if ((section.row || section.lane || section.mode) && planned.kind == CardBodyItem::Kind::Toggle)
             planned.pill = true;
-        planned.small = section.outLane && planned.kind == CardBodyItem::Kind::Knob;
+        planned.small = (section.outLane || section.smallKnobs) && planned.kind == CardBodyItem::Kind::Knob;
+        planned.underColumns = section.lane && !section.outLane && source.underColumns;
         section.items.push_back(index);
         if (!source.when.has_value() || source.when->effect != CardConditionEffect::Show) {
             openGroupParam.clear();
@@ -315,7 +317,7 @@ void placeAlternate(CardBodyPlan& plan, int index, const CardParamItem& source, 
     if (source.label.has_value() && source.label->trim().isNotEmpty())
         caption = source.label->trim();
     if (kind == primary.kind && caption == primary.caption && source.range == primary.range) {
-        plan.items[(size_t)index].alsoIn.push_back({sectionIndex, source.at});
+        plan.items[(size_t)index].alsoIn.push_back({sectionIndex, source.at, source.nudge});
         section.items.push_back(index);
     } else {
         CardBodyItem twin = primary;
@@ -326,6 +328,7 @@ void placeAlternate(CardBodyPlan& plan, int index, const CardParamItem& source, 
         twin.range = source.range;
         twin.section = sectionIndex;
         twin.at = source.at;
+        twin.nudge = source.nudge;
         twin.when = source.when;
         plan.items.push_back(twin);
         section.items.push_back((int)plan.items.size() - 1);
@@ -388,7 +391,7 @@ void placeItem(juce::AudioProcessor& module, const CardLayout& layout, const Car
 }
 
 // The Poly toggle is card chrome on a card with a footer: unless the layout places or hides it, it
-// joins the footer row (as Show Scope does) instead of the More row.
+// joins the footer row instead of the More row.
 void placePolyInFooter(const CardLayout& layout, CardBodyPlan& plan, const std::set<int>& named) {
     const int poly = plan.findParam("poly");
     if (poly < 0 || named.count(poly) > 0 || layout.hidden.contains("poly"))
@@ -507,6 +510,7 @@ void placeFromLayout(juce::AudioProcessor& module, const CardLayout& layout, Car
         section.row = source->presentation == CardPresentation::Row && !section.footer;
         section.lane = source->presentation == CardPresentation::Lane && !section.footer;
         section.outLane = section.lane && source->id == CardSection::kOutLaneId;
+        section.smallKnobs = section.lane && !section.outLane && source->smallKnobs;
         section.mode =
             hasLanes && source->id == CardSection::kModeRowId && source->presentation == CardPresentation::Grid;
         plan.sections.push_back(std::move(section));

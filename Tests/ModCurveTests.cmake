@@ -7,4 +7,5 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ModCurve/ModCurveBoxTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ModCurve/ModCurvePresetStoreTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ModCurve/ModCurveEntryPointTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ModCurve/ModCurveGlyphMorphTests.cpp
 )

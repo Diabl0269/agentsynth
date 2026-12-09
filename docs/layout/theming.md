@@ -62,10 +62,12 @@ are also accepted.
 | `hueViolet` | `#FFB48EF5` | Violet family hue for toolbar icons; knobs do not use it |
 | `iconInk` | `#FF0B0D10` | Dark glyph ink for icons on a light fill |
 | `iconPaper` | `#FFF4F6F8` | Light glyph paper for icons on a dark fill |
+| `changeOutline` | `#FFBDF1FF` | The outline that fades around drum-machine cells a pattern change touched (undo, redo, an idea, an AI edit): a tint of the accent, kept apart from the accent so it never reads as the focus ring (built-in: `#BDF1FF` Obsidian, `#FFA8EE` Neon, `#FFD9A8` Warm, `#26358C` Daylight; 3:1 or more on the canvas and the cell surface). A theme file without it takes its `accent` mixed 60% toward `textPrimary` |
+| `menuNotch` | `#FFDCE0E4` | The side-menu notch (the corner triangle of the Sizing chip, Snap picker and Draw pen) in every state. Its legs lie on the chip's edge, so it is set against the toolbar: 4.5:1 or more against both bar colours (built-in: `#DCE0E4` Obsidian, `#E4DEEC` Neon, `#E8DECC` Warm, `#2E3338` Daylight). A theme file without it takes its `textPrimary` mixed 10% toward `bg0` |
 | `meterFill` | `#FF00D1FF` | Meter LOW zone fill, below -18 dBFS — kept under this name for back-compat with themes saved before the zone model. Consumers: `synth::ui::MixerMeter` and `ChannelChipComponent` |
 | `meterMid` | `#FFFFD43B` | Meter MID zone fill, -18 to -6 dBFS (`Source/UI/Mixer/MeterColourStops.h`) |
 | `meterHigh` | `#FFFF922B` | Meter HIGH zone fill, -6 to 0 dBFS |
-| `meterClip` | `#FFFF4D4F` | Meter CLIP zone fill, above 0 dBFS — also the clip readout's "clipped" text colour (`MixerMeterReadout`) |
+| `meterClip` | `#FFFF4D4F` | Meter CLIP zone fill, above 0 dBFS — also the fill and border the clip readout (`MixerMeterReadout`) fades to when clipped |
 | `modRingPositive` | `#FF00E5FF` | Modulation ring, positive modulation |
 | `modRingNegative` | `#FFFF6E00` | Modulation ring, negative modulation |
 | `toolActive` | `#FF00D1FF` | Lit chips and the piano roll's held key (the edit-tool strip uses the theme's button-on colour, the accent) |
@@ -265,7 +267,7 @@ Flat drops its disc altogether.
 | --- | --- | --- |
 | Flat | A plain fill, no ring, highlight, shadow or glow (Soft's chip is already a flat fill, so the two match) | One plain translucent disc: no radial light, no rim, no shadow under the glyph |
 | Soft | Exactly today's chip (pinned pixel for pixel by `IconTileDepthTest` / `ToolbarButtonTest.SoftChipIsTodaysChipPixelForPixelInEveryTheme`) | Exactly today's lit disc |
-| Rich | Soft's tile (same fill, silhouette, size and glyph) plus layers only: a faint radial light from the top left (10% of the hue on a dark theme, 16% white on a light one), a 1px hue ring (30%), a highlight along the top edge and a small drop shadow; an active (lit) tool also gets a faint glow of its hue (16%) and an inset shade along its bottom (22% of the shade tone). All in `IconTileDepth.cpp` as named constants | Soft plus the ring, the top highlight and a drop shadow |
+| Rich | Soft's tile (same fill, silhouette, size and glyph) plus layers only: a faint radial light from the top left (10% of the hue on a dark theme, 16% white on a light one), a 1px hue ring (30%) and a small drop shadow (no highlight along the top edge in any state: it read as a stray white line); an active (lit) tool also gets a faint glow of its hue (16%) and an inset shade along its bottom (22% of the shade tone) (guards `ToolbarButtonTest.ARichChipHasNoTopHighlightUnlitOrLit`, `IconTileDepthTest.TheTilePainterDrawsNoTopHighlightInAnyThemeOrState`). All in `IconTileDepth.cpp` as named constants | Soft plus the ring and a drop shadow |
 
 **Rich keeps every shape (bug kind `look-level-reshapes`).** Rich is Soft plus light and shade: never a different silhouette, size, hue or glyph position. `DepthSameShape.h` holds the guard: each surface is rendered at Soft and Rich in every built-in theme, Soft's footprint must stay painted and Rich may add at most 6 px (shadow, glow) beyond it, the glyph's bounding box must be identical, and the mean pixel delta over the body (outside a 3 px rim band and the alert's border ring) must stay under 8 of 255 per channel. The alert icon also passes the visible-silhouette check (`visibleSilhouettesMatch`): the box of the pixels that stand off the ground by 12, 32 and 64 of 255 (drop shadows left out) is the same at Soft and Rich within 1 px, so Rich cannot add a shape Soft does not show. A box check cannot tell a faint round from a bold one, so the warning also has `TheWarningShowsOnlyItsTriangleAtSoftAndRichInEveryTheme`: nothing stands off the ground (12 of 255, shadows left out) outside the triangle at Soft or Rich, and the old round warning fails it at both levels in every theme. A new Depth-aware painter registers in `IconTileDepthTest.EveryDepthAwareTilePainterIsRegisteredInTheSameShapeGuard` and adds its surface to a same-shape test. Cards and knobs are not tile surfaces and keep their own Rich tables.
 
@@ -278,7 +280,7 @@ The toast's 22 px disc keeps the table above. Every number is a named constant i
 | --- | --- |
 | Flat | A bare glyph, no disc, rim or shadow: the filled rounded triangle with "!" (warning) or the filled circle with "i" / "?", the mark cut out in the surface. 1.4 x the glyph a Soft disc holds (52% of 64 = 33.3 px, so 46.6 px), centred on the same point |
 | Soft | A warning: Flat's bare triangle (46.6 px, same place) with the small soft shadow (28% black, 2 px down); never a disc round it. Info and question: the toast's lit disc (pinned pixel for pixel against `paintSeverityDisc` by `AlertIconDepthTest.SoftIsTheToastDiscOrTheBareShadowedTrianglePixelForPixel`) |
-| Rich | Soft's icon plus light and shade only. A warning keeps Soft's triangle outline exactly and adds a deeper shadow (42%), a top light (30% white fading out by the middle) to a darker foot (16% black) and a fine light line just inside its top edges (70% white fading out by 45% of the height), all clipped to the triangle. Info and question keep Soft's disc and glyph (the 38% to 10% wash, the glyph at 52%, 33.3 px) plus the shared tile layers: a drop shadow, a 1 px hue ring and a top highlight. The same hue in every theme, Daylight included (no neutral variant) |
+| Rich | Soft's icon plus light and shade only. A warning keeps Soft's triangle outline exactly and adds a deeper shadow (42%), a top light (30% white fading out by the middle) to a darker foot (16% black) and a fine light line just inside its top edges (70% white fading out by 45% of the height), all clipped to the triangle. Info and question keep Soft's disc and glyph (the 38% to 10% wash, the glyph at 52%, 33.3 px) plus the shared tile layers: a drop shadow, and a 1 px hue ring. The same hue in every theme, Daylight included (no neutral variant) |
 
 The icon colour is still `alertIconColour` (3:1 on the surface), so the glyph and its mark read at every level;
 `TheMarkReadsAgainstTheGlyphAtEveryLevelInEveryTheme` and the theme sweep's alert test (every theme at every level) check
@@ -481,9 +483,10 @@ implemented in `AppLookAndFeel`:
 - **IconButton** — `synth::ui::IconButton` (`Source/UI/Layout/IconButton.h`) is the one icon-only
   button: transport, play/stop in the status bar, the mixer-zones eye, the macro-port delete X, the
   help popup's pin and close, and the lane/modulator "..." menus all use it. It is a `juce::Button`
-  holding a `synth::theme::Glyph`, with four styles: `Framed` (surface fill and border), `Bare`
-  (nothing until hovered, then a faint wash), `Round` (circular accent wash) and `Danger` (error wash
-  and glyph on hover). `AppLookAndFeel::drawIconButton` paints all of them with ONE colour ladder,
+  holding a `synth::theme::Glyph`, with five styles: `Framed` (surface fill and border), `Bare`
+  (nothing until hovered, then a faint wash), `Round` (circular accent wash), `Danger` (error wash
+  and glyph on hover) and `Pill` (the text button's pill, solid when on, for a toggle among text toggles,
+  painted by `paintGlyphPill`, as the icon-only Play clip is). `AppLookAndFeel::drawIconButton` paints the first four with ONE colour ladder,
   the same one `drawDrawableButton` uses for its icons: disabled `textDisabled`, on
   `setOnColour(...)` or `accent`, hover/press `textPrimary` (`error` for `Danger`), rest `textMuted`;
   `IconButton::glyphColour()` exposes it. `setGlyphWhenOn` swaps the glyph with the toggle state
@@ -509,7 +512,10 @@ implemented in `AppLookAndFeel`:
   look. Frames run only while a tween runs and repaint only that button. A `DrawableButton`'s icon image is a
   child the owner tints itself (`setImages`), so it still swaps instantly with the state.
 - **On/off switch** — `synth::ui::SwitchGlide` (`Source/UI/Layout/SwitchGlide.h`) is the one hand-painted switch (a
-  pill with a round knob; the Cmd+K rows use it). The owner holds one, calls `retarget(on, animate)` when its state
+  pill with a round knob; the Cmd+K rows and every switch-styled toggle use it). A `juce::ToggleButton` marked
+  `AppLookAndFeel::kSwitchToggleProperty` (the Preferences rows and the Appearance family toggle) is drawn by
+  `paintSwitchToggle` through the static `SwitchGlide::paintAt`, eased by its button state, with the label after the
+  pill, a focus ring round the pill and 3:1 contrast against the window (`ThemeSweepSwitchToggleTests`). The owner holds one, calls `retarget(on, animate)` when its state
   changes and `paint(g, pill, colours)` from its own paint, with the colours passed in. The knob slides and the fill
   fades with the same timing as button states (110 ms in, 90 ms out, 80 ms under Reduce Motion, none under
   Animations: Off); `animate` false (a first bind, another entry on a recycled row) or an owner off screen lands at
@@ -564,6 +570,17 @@ implemented in `AppLookAndFeel`:
   to keep the text clear of the ring),
   and `getIdealWidth()` (text + both pads) is the width to give a link that must not truncate. The text is its accessible title; description, tooltip and focus policy
   stay with the call site. It lives in `Core` next to `IconButton`.
+  **Roles (`TextLinkRole`, third constructor argument).** A button that is a word or two names what it is for. `Link` is
+  the look above and is only for what opens a web page (View licence, What we collect). `Secondary` is the quiet card
+  pill: the chip fill (`surfaceHi`, the chip's 12 percent hover and 25 percent press shift, darker on a light theme), a
+  1 px border that steps to `textDisabled` on hover, `textPrimary` 11 px text, radius `cornerRadiusSmall`, up to 20 px
+  high and as wide as its control, which callers size to `getIdealWidth` (text plus `kTextLinkPillPadX`, 8 px, each side), centred in
+  the control's height so a row shorter than a pill keeps its row; the shape never depends on the text. `Primary` is the one filled accent pill of a card
+  (Get Pro, Continue with synths): `accent` fill across the whole width, 28 px high, 13 px bold `iconInk` text, radius
+  `pillRadius`, its fill stepped in from the focus ring. Pills ease hover and press through `ButtonStateEase` (110 ms in,
+  90 ms out; 80 ms under Reduce Motion) and dim to 40 percent with no reaction when disabled. A new button
+  declares its role; `TextLinkRoleGuardTests` fails a `TextLinkButton` with none outside its short list of true links,
+  and any `juce::HyperlinkButton` (bug kind plain-text-button).
 - **SnapToggleButton** — `synth::ui::SnapToggleButton` (`Source/UI/Chrome/ToolbarButton/ToolbarButton.h`) is the one button that
   switches snapping, on the timeline transport bar, the curve window and both Snap switches of the shape editor: a
   `ToolbarButton` with the Snap icon on an Edit-group chip, named "Snap". Each surface sets its own layout, caption,

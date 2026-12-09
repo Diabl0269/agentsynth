@@ -19,6 +19,7 @@ namespace synth::ui {
 struct MixerScrollCarry {
     int inserts = 0;
     int sends = 0;
+    bool eqBypassFocused = false; // the keyboard goes back to the replacement's EQ bypass button
 };
 
 /** How one row of an insert or send list looks: where its top is drawn, how dimmed (0 bright, 1 bypassed) and its name.
@@ -46,6 +47,10 @@ public:
         /** The rows as they were drawn, and the strip's name: what an undo or redo glides from (MixerRowLookGlide). */
         std::vector<MixerRowLook> insertLooks, sendLooks;
         juce::String name;
+        bool sourcesBadge = false; // the header badges the replaced column showed, which the new one fades from
+        int receivesCount = 0;
+        juce::String eqUuid; // the EQ the curve showed, empty when none
+        float eqDim = 0.0f;  // how dimmed it was drawn
     };
 
     explicit MixerRowsMotion(juce::Component& host);

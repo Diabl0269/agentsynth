@@ -1,0 +1,18 @@
+# A cable looping into a card at the canvas's left edge stays whole: the card at the wall is dragged down and the
+# loop follows it instead of being cut off.
+record: true
+motion: true
+save_project: cable wall
+steps:
+  - openProject: {path: "${FIXTURES}/fro2390-wall.agsproj"}
+  - wait: {}
+  - screenshot: {name: before-drag}
+  - glide: {name: card-along-wall, frames: 8, do: {drag: {from: "card:Filter", to: "card:Filter", fromX: 120, fromY: 10, toX: 120, toY: 130, steps: 30}}}
+  - wait: {}
+  - screenshot: {name: at-wall}
+  - mark: {check: 1, name: wall}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {}
+  - screenshot: {name: at-wall-zoomed-out}

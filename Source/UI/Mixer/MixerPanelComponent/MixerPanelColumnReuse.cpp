@@ -139,6 +139,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
         openColourPicker(uuid, dotScreenBounds);
     };
     widget->getInsertList().bypassShortcutText = [this] { return bypassShortcutText(); };
+    widget->eqBypassShortcutText = [this] { return eqBypassShortcutText(); };
     wireInsertReorder(widget->getInsertList(), column.nodeId);
     widget->getSendList().bypassShortcutText = [this] { return bypassShortcutText(); };
     content_.addAndMakeVisible(*widget);

@@ -7,7 +7,7 @@
 namespace synth {
 
 SequencerModuleBase::SequencerModuleBase(const char* name, bool poly)
-    : ModuleBase(name, (int)kModTargets.size(), 0)
+    : ModuleBase(name, (int)kModTargets.size(), poly ? 0 : 1)
     , poly_(poly) {
     namespace ids = sequencer_ids;
     addParameter(runParam_ = new juce::AudioParameterBool(ids::kRun, "Run", false));
@@ -44,6 +44,18 @@ void SequencerModuleBase::setPattern(const SequencerPattern& pattern) {
     pattern_ = pattern;
     handoff_.publish(std::make_unique<SequencerPattern>(pattern));
     generation_.fetch_add(1, std::memory_order_release);
+}
+
+LogicalPort SequencerModuleBase::mapOutputChannel(int raw) const {
+    if (!poly_ && raw == kFilterOutputChannel) {
+        LogicalPort p;
+        p.visibleJackIndex = 0;
+        p.role = PortRole::ModCV;
+        p.isPolyGroupHead = true;
+        p.polyVoiceSpan = 1;
+        return p;
+    }
+    return ModuleBase::mapOutputChannel(raw);
 }
 
 juce::var SequencerModuleBase::getExtraState() const { return pattern_.toVar(poly_); }
@@ -150,6 +162,7 @@ void SequencerModuleBase::processModuleBlock(juce::AudioBuffer<float>& buffer, j
         stopOutput(midiMessages);
         preview_.silence(midiMessages, player_);
         buffer.clear();
+        writeFilterJack(buffer);
         return;
     }
     renderPattern(buffer, midiMessages);
@@ -158,6 +171,14 @@ void SequencerModuleBase::processModuleBlock(juce::AudioBuffer<float>& buffer, j
         preview_.silence(midiMessages, player_);
     else
         preview_.render(midiMessages, buffer.getNumSamples(), player_);
+    writeFilterJack(buffer);
+}
+
+// Written last: raw channel 0 is also the BPM cable's input, which every read above has finished with.
+void SequencerModuleBase::writeFilterJack(juce::AudioBuffer<float>& buffer) {
+    if (poly_ || buffer.getNumChannels() < 1)
+        return;
+    player_.writeFilterCv(buffer.getWritePointer(0), buffer.getNumSamples());
 }
 
 // A follower reads the song key from our own TransportService whatever Sync says; a foreign host's playhead (or none)

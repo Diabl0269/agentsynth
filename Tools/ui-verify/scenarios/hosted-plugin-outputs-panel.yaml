@@ -27,7 +27,7 @@ steps:
   - mark: {check: 1, name: output-3-4-switched-on}
   - key: {keys: escape}
   - wait: {}
-  - drag: {from: "card:Maschine 2", fromX: 270, fromY: 138, to: "card:Delay", toX: 8, toY: 58, steps: 16}
+  - drag: {from: "card:Maschine 2 > jack:out:Out 3", to: "card:Delay > jack:in:Audio", steps: 16}
   - wait: {}
   - expect: {id: "card:Delay", audioFrom: "Maschine 2"}
   - mark: {check: 2, name: out-3-cabled}

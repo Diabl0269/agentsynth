@@ -28,11 +28,35 @@ inline float cableHandle(juce::Point<float> p1, juce::Point<float> p2) {
     return dx >= 0.0f ? std::max(dx * 0.5f, minHandle) : juce::jlimit(kCableMinHandle, kCableMaxBackHandle, -dx);
 }
 
+// The canvas wall (x = 0) clips whatever is drawn left of it, so a wire stops this far short of it: room for its
+// widest stroke.
+inline constexpr float kCableWallInset = 6.0f;
+
+// The handle at the input end, shortened just enough that the curve stays kCableWallInset right of the canvas wall.
+// Only a backward cable near the wall is affected; the result changes continuously as a card moves, so nothing jumps.
+// The output end needs none (its handle points right), nor does y (a cubic stays between its endpoints' heights).
+inline float cableEndHandle(juce::Point<float> p1, juce::Point<float> p2) {
+    float handle = cableHandle(p1, p2);
+    if (p2.x - handle >= kCableWallInset)
+        return handle;
+    // x(t) falls linearly with the end handle, so each sample bounds it directly.
+    constexpr int kSamples = 64;
+    const float c1 = p1.x + handle;
+    for (int i = 1; i < kSamples; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(kSamples);
+        const float u = 1.0f - t;
+        const float unhandled = u * u * u * p1.x + 3.0f * u * u * t * c1 + t * t * (3.0f * u + t) * p2.x;
+        handle = std::min(handle, std::max(0.0f, (unhandled - kCableWallInset) / (3.0f * u * t * t)));
+    }
+    return handle;
+}
+
 inline juce::Path makeCablePath(juce::Point<float> p1, juce::Point<float> p2) {
     const float handle = cableHandle(p1, p2);
+    const float endHandle = cableEndHandle(p1, p2);
     juce::Path wp;
     wp.startNewSubPath(p1);
-    wp.cubicTo(p1.x + handle, p1.y, p2.x - handle, p2.y, p2.x, p2.y);
+    wp.cubicTo(p1.x + handle, p1.y, p2.x - endHandle, p2.y, p2.x, p2.y);
     return wp;
 }
 
@@ -47,7 +71,7 @@ inline constexpr float kCablePaintMargin = 12.0f;
 // Rectangle::getUnion drops an empty one, which cut a backward cable's loops out of the box.
 inline juce::Rectangle<float> cablePaintBounds(juce::Point<float> p1, juce::Point<float> p2) {
     const float handle = cableHandle(p1, p2);
-    const float left = std::min({p1.x, p2.x, p2.x - handle});
+    const float left = std::min({p1.x, p2.x, p2.x - cableEndHandle(p1, p2)});
     const float right = std::max({p1.x, p2.x, p1.x + handle});
     const auto curve =
         juce::Rectangle<float>::leftTopRightBottom(left, std::min(p1.y, p2.y), right, std::max(p1.y, p2.y))

@@ -176,3 +176,12 @@ TEST(AutomationLaunchTest, PlayAfterTakesOnlyAPlainNumberOfSeconds) {
     EXPECT_FALSE(synth::playAfterSecondsFromArgs(juce::StringArray{"--play-after", "1.2.3"}).has_value());
     EXPECT_FALSE(synth::playAfterSecondsFromArgs(juce::StringArray{"--play-after", "7200"}).has_value());
 }
+
+TEST(AutomationLaunchTest, StopAfterTakesOnlyAPlainNumberOfSecondsAndIsSeparateFromPlayAfter) {
+    const juce::StringArray both{"--play-after", "30", "--stop-after", "60.5"};
+    EXPECT_EQ(synth::stopAfterSecondsFromArgs(both), std::optional<double>(60.5));
+    EXPECT_EQ(synth::playAfterSecondsFromArgs(both), std::optional<double>(30.0));
+    EXPECT_FALSE(synth::stopAfterSecondsFromArgs(juce::StringArray{"--play-after", "30"}).has_value());
+    EXPECT_FALSE(synth::stopAfterSecondsFromArgs(juce::StringArray{"--stop-after", "x"}).has_value());
+    EXPECT_FALSE(synth::stopAfterSecondsFromArgs(juce::StringArray{"--stop-after", "7200"}).has_value());
+}

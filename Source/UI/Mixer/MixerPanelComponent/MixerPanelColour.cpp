@@ -146,4 +146,10 @@ juce::String MixerPanelComponent::bypassShortcutText() const {
     return ShortcutManager::keyPressToDisplayString(shortcuts_->getBinding("mixerToggleRowBypass"));
 }
 
+juce::String MixerPanelComponent::eqBypassShortcutText() const {
+    if (shortcuts_ == nullptr)
+        return "Shift+B";
+    return ShortcutManager::keyPressToDisplayString(shortcuts_->getBinding("mixerToggleEqBypass"));
+}
+
 } // namespace synth::ui

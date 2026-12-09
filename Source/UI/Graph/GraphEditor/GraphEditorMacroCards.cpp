@@ -12,6 +12,7 @@
 // children. Its one production caller is GraphEditor::changeMacroPortColour in GraphEditorMacroApi.cpp.
 
 #include "GraphEditor.h"
+#include "UI/Graph/CardStack.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/MacroGroupController/MacroColourGlide.h"
 
@@ -92,6 +93,7 @@ void GraphEditor::syncMacroCards() {
         if (isNew) {
             card = cards.add(new MacroCardComponent(*this, macro.id));
             content.addAndMakeVisible(card);
+            synth::ui::raiseOnPress(*card);
         }
         card->setName("macroCard:" +
                       macro.name); // test mode tells several cards apart (docs/development/test-mode.md#ids)

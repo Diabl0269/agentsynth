@@ -235,6 +235,88 @@ TEST(UndoGlideSurfaces, EveryCurveSurfaceKeepsTheOtherDotsSteadyOnUndoAndRedo) {
     EXPECT_GE(covered, 4) << "the shape window, LFO card and mod curve box (add and delete) are curve surfaces";
 }
 
+namespace {
+
+// A bend handle pops when, between two frames, the alpha drawn at one place jumps by more than this (a place: the
+// nearest handle within kSamePlacePx; no handle there counts as alpha 0).
+constexpr float kHandlePopAlpha = 0.6f;
+constexpr double kSamePlacePx = 12.0;
+constexpr double kHandleFrameMs = 2.0; // short enough that a handle travelling a whole plot stays one place
+
+float alphaNear(const std::vector<DrawnDot>& frame, const DrawnDot& at) {
+    float best = 0.0f;
+    double bestDistance = kSamePlacePx;
+    for (const auto& h : frame) {
+        const double d = std::hypot(h.x - at.x, h.y - at.y);
+        if (d <= bestDistance) {
+            bestDistance = d;
+            best = h.alpha;
+        }
+    }
+    return best;
+}
+
+void expectNoHandlePops(const std::vector<DrawnDot>& before, const std::vector<DrawnDot>& after,
+                        const std::string& when) {
+    for (const auto& h : before)
+        EXPECT_LE(h.alpha - alphaNear(after, h), kHandlePopAlpha)
+            << when << ": the handle at (" << h.x << ", " << h.y << ") vanished at once (alpha " << h.alpha << ")";
+    for (const auto& h : after)
+        EXPECT_LE(h.alpha - alphaNear(before, h), kHandlePopAlpha)
+            << when << ": a handle appeared at once at (" << h.x << ", " << h.y << ") (alpha " << h.alpha << ")";
+}
+
+} // namespace
+
+// No bend handle pops on undo or redo: between consecutive frames (the settled one before the step included) a handle
+// that comes or goes travels from a neighbour or fades, never appears or vanishes at once.
+TEST(UndoGlideSurfaces, EveryCurveSurfaceKeepsItsBendHandlesFromPopping) {
+    int covered = 0;
+    for (const auto& entry : surfaces()) {
+        SCOPED_TRACE(entry.name);
+        FullMotion motion;
+        auto s = entry.make();
+        s->move();
+        s->stepTo(1000.0);
+        if (s->handles().empty()) {
+            ASSERT_TRUE(s->undo());
+            s->stepTo(1000.0);
+            if (s->handles().empty())
+                continue;
+            ASSERT_TRUE(s->redo());
+            s->stepTo(1000.0);
+        }
+        ++covered;
+        for (const bool forward : {false, true, false}) {
+            auto previous = s->handles();
+            ASSERT_TRUE(forward ? s->redo() : s->undo());
+            const std::string step = forward ? "redo" : "undo";
+            for (double ms = 0.0; ms <= 400.0; ms += kHandleFrameMs) {
+                s->stepTo(ms);
+                const auto frame = s->handles();
+                expectNoHandlePops(previous, frame, step + " at " + std::to_string((int)ms) + " ms");
+                previous = frame;
+            }
+            s->stepTo(1000.0);
+            expectNoHandlePops(previous, s->handles(), step + " settling");
+        }
+    }
+    EXPECT_GE(covered, 6) << "the shape window (point and stretch), LFO card and mod curve box (add, delete, presets)";
+}
+
+// The keyboard path too: an arrow-key nudge that flattens a sloping segment fades its bend handle out, and the nudge
+// that slopes it again fades the handle in, never popping.
+TEST(UndoGlideSurfaces, AKeyNudgeThatFlattensOrSlopesASegmentKeepsItsBendHandleFromPopping) {
+    FullMotion motion;
+    const auto film = filmCurveKeyNudges(kHandleFrameMs);
+    for (const auto* frames : {&film.flatten, &film.slope}) {
+        const std::string step = frames == &film.flatten ? "a nudge that flattens" : "a nudge that slopes";
+        ASSERT_NE(frames->front().size(), frames->back().size()) << step << " changes the handle count";
+        for (size_t f = 1; f < frames->size(); ++f)
+            expectNoHandlePops((*frames)[f - 1], (*frames)[f], step + " at frame " + std::to_string(f));
+    }
+}
+
 // A snapped drag step eases: dragging a thing across a grid line with the button down draws it gliding from the old
 // line to the new one, never popping, and Reduce Motion lands it at once. Surfaces with a snapped drag opt in through
 // Surface::dragStep.

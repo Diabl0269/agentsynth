@@ -321,11 +321,12 @@ add_executable(Tests
     UI/Graph/GraphEditor/GraphEditorPolyLinkTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyOutputTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyChainTests.cpp
+    UI/Graph/GraphEditor/GraphEditorPolyBadgeTooltipTests.cpp
     UI/Graph/GraphEditor/GraphEditorDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorStripOutputDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorStripInputDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorDualIOFxRightLegTests.cpp
-    UI/Graph/ModuleComponent/DualIOJackGlideTests.cpp
+    UI/Graph/ModuleComponent/DualIOJackGlideTests.cpp Macros/MacroCardPortGlideTests.cpp
     UI/Graph/GraphEditor/GraphEditorIntegrationTests.cpp
     UI/Graph/GraphEditor/GraphEditorViewportTests.cpp
     UI/Graph/GraphEditor/GraphEditorMinimapSlideTests.cpp
@@ -348,6 +349,7 @@ add_executable(Tests
     UI/Graph/ModuleComponent/ModuleComponentInteractionTests.cpp
     UI/Graph/ModuleComponent/ReplaceWithPickerTests.cpp
     UI/Graph/ModuleComponent/SamplerInstrumentCardTests.cpp
+    UI/Graph/ModuleComponent/CardPopOutRoutesTests.cpp
     UI/Graph/ModuleComponent/SamplerMapAuditionTests.cpp
     UI/Graph/ModuleComponent/DrumKitCardTests.cpp
     UI/Graph/ModuleComponent/DrumKitPadsCardTests.cpp
@@ -383,13 +385,13 @@ add_executable(Tests
     UI/Assistant/AIChatComponent/AIChatAccessibilityTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentExportTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentFoldTests.cpp
+    UI/Assistant/UsageWidgetTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentUpgradeTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentWaitingTests.cpp
     UI/Assistant/AIChatComponent/SongCardsTests.cpp
     UI/Assistant/AIChatComponent/SongPlanCardSoundsTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentSongTests.cpp
     UI/Assistant/EntitlementWatcherTests.cpp
-    UI/Assistant/PlanBadgeTests.cpp
     Modules/PolyMidiModuleTests.cpp
     AI/AIIntegrationService/AIIntegrationServiceProviderConfigTests.cpp
     AI/AIIntegrationService/AIIntegrationServiceHistoryTests.cpp
@@ -421,6 +423,7 @@ add_executable(Tests
     FX/FXModule/FXModuleCVJackTests.cpp
     FX/FXModule/FXModuleReverbTests.cpp
     FX/GateModuleTests.cpp
+    FX/MultibandCompressor/MultibandCompressorModuleTests.cpp
     FX/PitchShifterModuleTests.cpp
     Modules/VoiceMixerModuleTests.cpp
     FX/BitcrusherModuleTests.cpp
@@ -508,7 +511,6 @@ add_executable(Tests
     UI/ModuleViews/ModuleViewsKeyboardTests.cpp
     UI/ModuleViews/ScopeTests.cpp
     UI/ModuleViews/CurveEditor/CurveModelTests.cpp
-    UI/ModuleViews/CurveEditor/CurveEditorGeometryTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorInteractionTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorPaintTests.cpp
     UI/ModuleViews/CurveEditor/CurveEditorGridSnapTests.cpp
@@ -639,7 +641,6 @@ add_executable(Tests
     UI/Layout/IconButtonTests.cpp
     UI/Layout/SnapToggleButtonTests.cpp
     UI/Layout/ButtonStateEaseTests.cpp
-    UI/Layout/SharedChipControlsTests.cpp
     UI/Layout/TabSwitchKeysTests.cpp
     UI/Layout/TabStripKeysTests.cpp
     UI/Layout/TextFieldKeysTests.cpp
@@ -896,7 +897,6 @@ if(APPLE)
     set_source_files_properties(../Source/Update/SparkleUpdateManager.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
     target_compile_options(Tests PRIVATE "-F${sparkle_SOURCE_DIR}")
     target_link_libraries(Tests PRIVATE "-F${sparkle_SOURCE_DIR}" "-framework Sparkle")
-
     # Tests is a plain executable (not a .app bundle), always run from the build tree, so — unlike
     # AgentSynth — there's no Contents/Frameworks to embed into; just point rpath straight at
     # Sparkle.framework's fetched location.
@@ -916,7 +916,6 @@ if(WIN32)
     target_sources(Tests PRIVATE ../Source/Update/WinSparkleUpdateManager.cpp)
     target_include_directories(Tests PRIVATE "${SYNTH_WINSPARKLE_DIR}/include")
     target_link_libraries(Tests PRIVATE "${SYNTH_WINSPARKLE_DIR}/x64/Release/WinSparkle.lib")
-
     add_custom_command(TARGET Tests POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${SYNTH_WINSPARKLE_DIR}/x64/Release/WinSparkle.dll"
@@ -943,8 +942,7 @@ synth_enable_unity(Tests)
 
 target_include_directories(Tests PRIVATE
     ${CMAKE_SOURCE_DIR}/Source
-    # WhatsNewData.h (generated at configure time by the root CMakeLists.txt's "What's New"
-    # block), which UI/Chrome/WelcomeScreenTests.cpp includes directly.
+    # WhatsNewData.h (generated at configure time by the root "What's New" block), for UI/Chrome/WelcomeScreenTests.cpp.
     ${SYNTH_WHATSNEW_GENERATED_DIR}
 )
 
@@ -964,9 +962,11 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/ClickAuditTests.cmake) # the headless click 
 include(${CMAKE_CURRENT_SOURCE_DIR}/TimelineTests.cmake) # the timeline UI tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SongLayoutTests.cmake) # the song-layout expansion and sequencer repair tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/RecordingTests.cmake) # MIDI and audio recording, each track's input
+include(${CMAKE_CURRENT_SOURCE_DIR}/KnowledgeTests.cmake) # the AI Knowledge notes: store, request, project file, card
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutFoldTests.cmake) # the Keyboard Shortcuts fold motion tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/WelcomeScreenTests.cmake) # the Welcome screen and its Help build strip tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundPackRowGlideTests.cmake) # the Sound packs row glide tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/TextLinkRoleTests.cmake) # the shared chip controls and the text button role guard
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutManagerTests.cmake) # the shortcut table: defaults, conflicts, migrations
 include(${CMAKE_CURRENT_SOURCE_DIR}/GraphPanelTests.cmake)  # the mod dot and port connections panels' tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/OscillatorVoiceTests.cmake) # the Oscillator voice feel tests

@@ -1,16 +1,18 @@
 // FilterDynamicsDefaultLayoutTests.cpp
 //
 // Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFilterDynamics.cpp: the designed default cards
-// of Filter, Compressor, Limiter and Gate, built from the code defaults the way the app builds them. Each
-// card has its designed sections in order and its named widgets; the gain-reduction view is placed on the
+// of Filter, Compressor, Multiband Compressor, Limiter and Gate, built from the code defaults the way the app builds
+// them. Each card has its designed sections in order and its named widgets; the gain-reduction view is placed on the
 // Compressor and Limiter; Key Track never dims; every control is a Tab stop with a title and tooltip; the
 // size estimate equals the real card. The Filter has its response picture on top with two icon toggles on its
-// top-right corner, exactly 8 px above the mode row (Type, Poly, Show Scope), then the lanes.
+// top-right corner, exactly 8 px above the mode row (Type, Poly), then the lanes; Show Scope is a chip in the card
+// header.
 
 #include "../../GraphEditor/GraphEditorTestHelpers.h"
 #include "../CardBodyTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/FilterModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
@@ -20,6 +22,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Layout/ActionTexts.h"
+#include "UI/ModuleViews/BandMeterComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/ModuleViews/GainReductionMeterComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -84,17 +87,18 @@ TEST(FilterDynamicsDefaultLayout, EveryTypeHasADesignedDefaultWithNoDimRules) {
         const auto* entry = defaults.find(type);
         ASSERT_NE(entry, nullptr) << type;
         // The Filter was at revision 7: the lane grid with the picture on top replaced its sections, then Resonance
-        // Mode joined the Custom-only items, then the first lane took the title Cutoff (8); the others are at 3 (their
-        // first lane is titled Threshold, not "Hero").
-        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 8 : 3) << type;
+        // Mode joined the Custom-only items, then the first lane took the title Cutoff (8), then Morph X and Y joined
+        // the Motion lane and Resonance Mode went under the Shape columns (9); the others are at 3 (their first lane is
+        // titled Threshold, not "Hero").
+        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 9 : 3) << type;
         EXPECT_TRUE(entry->dimRules.empty()) << type << ": nothing in this family dims";
         for (const auto& section : entry->layout.sections)
             if (section.title.has_value())
                 EXPECT_FALSE(section.title->containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZ ")) << "sentence case";
     }
     using Ids = std::vector<juce::String>;
-    EXPECT_EQ(sectionOrder(*defaults.find("Filter")), (Ids{synth::CardSection::kModeRowId, "hero", "shape", "motion",
-                                                           "custom", synth::CardSection::kOutLaneId}));
+    EXPECT_EQ(sectionOrder(*defaults.find("Filter")),
+              (Ids{synth::CardSection::kModeRowId, "hero", "shape", "motion", synth::CardSection::kOutLaneId}));
     EXPECT_EQ(sectionOrder(*defaults.find("Compressor")),
               (Ids{"meter", "hero", "shape", "time", synth::CardSection::kOutLaneId}));
     EXPECT_EQ(sectionOrder(*defaults.find("Limiter")),
@@ -136,15 +140,15 @@ TEST(FilterDynamicsDefaultLayout, TheFilterHasThePictureOnTopThenTheModeRowThenT
     const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
     EXPECT_GE(y("cutoff"), band->getEnd());
 
-    // Type on the left of the mode row, Poly and Show Scope at its right end.
+    // Type on the left of the mode row, Poly at its right end; Show Scope is the header chip, not in the row.
     auto* type = built.body->findWidget("filterType");
     auto* poly = built.body->findWidget("poly");
-    auto* scope = iconToggle(*built.card, "Show Scope");
-    ASSERT_NE(scope, nullptr) << "Show Scope is a pill of the mode row";
+    auto* scope = iconToggle(*built.card, synth::ui::actiontext::kShowScope);
+    ASSERT_NE(scope, nullptr) << "Show Scope is a chip in the card header";
     EXPECT_LT(type->getRight(), poly->getX());
-    EXPECT_LT(poly->getRight(), scope->getX());
-    EXPECT_EQ(scope->getRight(), built.card->getWidth() - synth::cardbody::kContentMargin) << "the right end";
-    EXPECT_TRUE((bool)scope->getProperties()[synth::theme::AppLookAndFeel::kTogglePillProperty]);
+    EXPECT_EQ(poly->getRight(), built.card->getWidth() - synth::cardbody::kContentMargin) << "the right end";
+    EXPECT_LT(scope->getBottom(), ModuleComponent::kHeaderHeight);
+    EXPECT_FALSE((bool)scope->getProperties()[synth::theme::AppLookAndFeel::kTogglePillProperty]);
 
     // The lanes, left to right: Hero (Cutoff), Shape (Resonance over Drive), Motion (Key Track), Out (Mix, Pan,
     // Output).
@@ -275,7 +279,7 @@ TEST(FilterDynamicsDefaultLayout, TheCustomTypeAddsShiftAndDepthToTheShapeLaneAn
 TEST(FilterDynamicsDefaultLayout, TheCompressorShowsTheGainReductionViewThenAThresholdFaderAndTheLanesWithMakeupInOut) {
     Built built("Compressor");
     ASSERT_NE(built.body, nullptr);
-    EXPECT_FALSE(built.body->hasModeRow()) << "no mode switch and no Show Scope: nothing would stand in a mode row";
+    EXPECT_FALSE(built.body->hasModeRow()) << "no mode switch and no mode-row pills: nothing would stand in a mode row";
     EXPECT_FALSE(built.body->hasFooter());
     auto* meter = dynamic_cast<GainReductionMeterComponent*>(viewWidget(*built.body, synth::CardView::GainReduction));
     ASSERT_NE(meter, nullptr) << "the gain-reduction view is registered and placed";
@@ -315,6 +319,40 @@ TEST(FilterDynamicsDefaultLayout, TheCompressorShowsTheGainReductionViewThenAThr
     EXPECT_FALSE(built.body->hasMoreRow());
     for (const char* id : {"threshold", "ratio", "knee", "attack", "release", "mix", "pan", "makeupGain"})
         expectReachable(built, id);
+}
+
+TEST(FilterDynamicsDefaultLayout, TheMultibandCompressorShowsBandMetersThenDepthShapeTimeBandsAndOut) {
+    Built built("Multiband Compressor");
+    ASSERT_NE(built.body, nullptr);
+    EXPECT_FALSE(built.body->hasModeRow());
+    EXPECT_FALSE(built.body->hasFooter());
+    auto* meter = dynamic_cast<BandMeterComponent*>(viewWidget(*built.body, synth::CardView::GainReduction));
+    ASSERT_NE(meter, nullptr) << "a module with bands shows the band meters in the gain-reduction view";
+    EXPECT_TRUE(meter->isVisible());
+    EXPECT_EQ(meter->getHeight(), BandMeterComponent::getHeight()) << "the view is sized for its three rows";
+    EXPECT_FALSE(meter->getWantsKeyboardFocus()) << "read-only, not a Tab stop";
+    EXPECT_TRUE(meter->getTitle().isNotEmpty());
+    EXPECT_TRUE(meter->getTooltip().isNotEmpty());
+
+    const auto x = [&](const char* id) { return built.body->findWidget(id)->getBounds().getCentreX(); };
+    const auto y = [&](const char* id) { return built.body->findWidget(id)->getY(); };
+    const char* ids[] = {"depth",    "threshold", "upward",    "downward", "time", "lowGain",
+                         "lowSplit", "midGain",   "highSplit", "highGain", "pan",  "outputLevel"};
+    const auto inside = built.card->getLocalBounds();
+    for (const char* id : ids) {
+        ASSERT_NE(built.body->findWidget(id), nullptr) << id;
+        EXPECT_GE(y(id), meter->getBottom()) << id;
+        EXPECT_TRUE(inside.contains(built.body->findWidget(id)->getBounds())) << id;
+        expectReachable(built, id);
+    }
+    // Lanes left to right in signal order: Depth, Shape, Time, Bands, Out.
+    EXPECT_LT(x("depth"), x("threshold"));
+    EXPECT_LT(x("threshold"), x("time"));
+    EXPECT_LT(x("time"), x("lowGain"));
+    EXPECT_LT(x("highGain"), x("outputLevel"));
+    EXPECT_EQ(x("pan"), x("outputLevel"));
+    EXPECT_LT(y("pan"), y("outputLevel"));
+    EXPECT_EQ(built.body->findWidget("mix"), nullptr) << "Depth is the amount; a dry mix would comb at the splits";
 }
 
 TEST(FilterDynamicsDefaultLayout, TheLimiterReadsAsMeterThenThresholdInputGainReleaseAndPanWithCeilingInOut) {
@@ -405,19 +443,31 @@ TEST(FilterDynamicsDefaultLayout, TheEstimateEqualsTheRealCardForEveryTypeInTheF
     }
 }
 
-TEST(FilterDynamicsDefaultLayout, TheFilterMorphLaneShowsOnlyWhileCustomIsTheType) {
+TEST(FilterDynamicsDefaultLayout, TheFilterMotionLaneIsSmallKnobsWithTheMorphKnobsOnlyInCustom) {
     const auto* entry = synth::DefaultCardLayouts::builtIn().find("Filter");
     ASSERT_NE(entry, nullptr);
-    const synth::CardSection* custom = nullptr;
-    for (const auto& section : entry->layout.sections)
-        if (section.id == "custom")
-            custom = &section;
-    ASSERT_NE(custom, nullptr);
-    ASSERT_TRUE(custom->visibleWhen.has_value());
-    EXPECT_EQ(custom->visibleWhen->param, "filterType");
-    EXPECT_EQ(custom->visibleWhen->is, juce::StringArray({"Custom"}));
-    EXPECT_EQ(custom->visibleWhen->effect, synth::CardConditionEffect::Show);
-    EXPECT_EQ(custom->items.size(), 2u) << "Morph X and Morph Y; the card hides them while the morph map shows";
+    const synth::CardSection* motion = nullptr;
+    for (const auto& section : entry->layout.sections) {
+        EXPECT_NE(section.id, "custom") << "no Morph lane of its own: the knobs live in Motion";
+        if (section.id == "motion")
+            motion = &section;
+    }
+    ASSERT_NE(motion, nullptr);
+    EXPECT_TRUE(motion->smallKnobs) << "packed small against the whole band, so three knobs fit";
+    EXPECT_FALSE(motion->visibleWhen.has_value());
+    ASSERT_EQ(motion->items.size(), 3u);
+    const auto param = [&](size_t i) -> const synth::CardParamItem& {
+        return std::get<synth::CardParamItem>(motion->items[i]);
+    };
+    EXPECT_EQ(param(0).paramId, "keyTrack");
+    EXPECT_FALSE(param(0).when.has_value()) << "Key Track shows in every type";
+    for (size_t i = 1; i < 3; ++i) {
+        EXPECT_EQ(param(i).paramId, i == 1 ? "morphX" : "morphY");
+        ASSERT_TRUE(param(i).when.has_value());
+        EXPECT_EQ(param(i).when->param, "filterType");
+        EXPECT_EQ(param(i).when->is, juce::StringArray({"Custom"}));
+        EXPECT_EQ(param(i).when->effect, synth::CardConditionEffect::Show);
+    }
 }
 
 // Regression test for FRO964: Custom uses Cutoff and Resonance, so they no longer swap out for Shift and Depth.
@@ -450,5 +500,6 @@ TEST(FilterDynamicsDefaultLayout, CustomKeepsCutoffResonanceAndDriveAndAddsShift
     for (size_t i = 2; i < 5; ++i) {
         ASSERT_TRUE(param(shape, i).when.has_value());
         EXPECT_EQ(param(shape, i).when->is, juce::StringArray({"Custom"}));
+        EXPECT_EQ(param(shape, i).underColumns, i == 4) << "only Resonance Mode sits under the columns";
     }
 }

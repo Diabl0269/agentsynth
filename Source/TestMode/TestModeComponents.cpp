@@ -2,8 +2,11 @@
 
 #include "TestMode/TestModeComponents.h"
 #include "MainComponent/MainComponent.h"
+#include "Modules/ModuleBase.h"
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Theme/BipolarMark.h"
 #include <functional>
 #if !JUCE_WINDOWS
 #include <cxxabi.h>
@@ -12,6 +15,78 @@
 namespace synth::testmode {
 
 namespace {
+
+// Where the jack drawn as `label` sits on `card`, or nothing. The labels are the ones the card paints
+// (ModuleComponent::paint), so a name never depends on the card's size or on which jacks hold a cable.
+std::optional<juce::Point<int>> jackCentre(ModuleComponent& card, const juce::String& label, bool isInput,
+                                           bool& onKnob) {
+    auto* processor = card.getModule();
+    if (processor == nullptr)
+        return {};
+    if (label == (isInput ? "Midi In" : "Midi Out") && (isInput ? processor->acceptsMidi() : processor->producesMidi()))
+        return card.getMidiPortCenter(!isInput);
+
+    if (auto* module = dynamic_cast<ModuleBase*>(processor)) {
+        const int count = isInput ? module->getVisibleInputPortCount() : module->getVisibleOutputPortCount();
+        for (int i = 0; i < count; ++i) {
+            if ((isInput ? module->getInputPortLabel(i) : module->getOutputPortLabel(i)) != label)
+                continue;
+            onKnob = isInput && card.isInputJackKnobBound(i);
+            return card.getPortCenter(i, isInput);
+        }
+        return {};
+    }
+
+    // Audio Input and Audio Output are bare graph processors. Output's Right is drawn "Right (follows L)" while only
+    // Left is cabled; "Right" names it in both states.
+    using IOProcessor = juce::AudioProcessorGraph::AudioGraphIOProcessor;
+    auto* io = dynamic_cast<IOProcessor*>(processor);
+    if (io == nullptr)
+        return {};
+    const bool isOutputCard = io->getType() == IOProcessor::audioOutputNode;
+    const int count = isInput ? processor->getTotalNumInputChannels() : processor->getTotalNumOutputChannels();
+    for (int i = 0; i < count; ++i) {
+        auto drawn = juce::String(isInput ? "In " : "Out ") + juce::String(i);
+        if (isInput && isOutputCard)
+            drawn = synth::ui::audioOutputJackLabel(i, false);
+        else if (i < 2)
+            drawn = i == 0 ? "Left" : "Right";
+        if (drawn == label)
+            return card.getPortCenter(i, isInput);
+    }
+    return {};
+}
+
+// "jack:in:<label>" / "jack:out:<label>" on a module card. A jack is not a component, so the answer is the card plus a
+// point; a point something else sits on is refused, since a click there would silently land on that instead.
+Lookup findJack(juce::Component& owner, const juce::String& part) {
+    Lookup out;
+    const bool isInput = part.startsWith("jack:in:");
+    const auto label = part.fromFirstOccurrenceOf(isInput ? "jack:in:" : "jack:out:", false, false);
+    auto* card = dynamic_cast<ModuleComponent*>(&owner);
+    bool onKnob = false;
+    const auto centre = card != nullptr ? jackCentre(*card, label, isInput, onKnob) : std::nullopt;
+    if (!centre.has_value()) {
+        out.error = "no jack \"" + part + "\" on \"" + owner.getComponentID() + "\"";
+        return out;
+    }
+    if (onKnob) {
+        out.error = "\"" + part + "\" on \"" + card->getComponentID() + "\" is drawn on its knob, not as a jack";
+        return out;
+    }
+    auto* top = card->getTopLevelComponent();
+    auto* hit = top->getComponentAt(top->getLocalPoint(card, *centre));
+    if (hit != card && (hit == nullptr || !card->isParentOf(hit))) {
+        while (hit != nullptr && hit->getComponentID().isEmpty())
+            hit = hit->getParentComponent();
+        out.error = "\"" + part + "\" on \"" + card->getComponentID() + "\" is covered by \"" +
+                    (hit != nullptr ? hit->getComponentID() : juce::String("nothing (off the window)")) + "\"";
+        return out;
+    }
+    out.component = card;
+    out.anchor = *centre;
+    return out;
+}
 
 juce::var rectToVar(juce::Rectangle<int> r) {
     auto* o = new juce::DynamicObject();
@@ -116,6 +191,8 @@ Lookup findComponent(const juce::String& id) {
     }
     juce::Component* current = nullptr;
     for (const auto& part : parts) {
+        if (current != nullptr && part.startsWith("jack:") && part == parts[parts.size() - 1])
+            return findJack(*current, part);
         juce::Component* next = nullptr;
         if (part == "window" && current == nullptr)
             next = findMainWindow();
@@ -185,6 +262,8 @@ juce::var describeState(const juce::Component& c) {
                                    slider->getValue())); // the readout, unit included
         o->setProperty("min", slider->getMinimum());
         o->setProperty("max", slider->getMaximum());
+        if (slider->getProperties().contains(synth::theme::kBipolarMarkProperty))
+            o->setProperty("bipolarMark", synth::theme::bipolarMarkOf(*slider));
     }
     if (const auto* combo = dynamic_cast<const juce::ComboBox*>(&c)) {
         o->setProperty("text", combo->getText());

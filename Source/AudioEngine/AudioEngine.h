@@ -27,6 +27,8 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <vector>
 
 namespace synth {
@@ -336,6 +338,8 @@ public:
     // MESSAGE THREAD. Idle workers poll this long before sleeping, from the next device start or count change.
     void setTrackWorkerIdleSpinMicros(int micros) noexcept;
     int getTrackWorkerPlansBuilt() const noexcept;
+    // Any thread. How many device blocks have rendered on the workers so far (a project at rest renders on one core).
+    std::uint64_t getTrackWorkerBlocksRendered() const noexcept;
 
     // MESSAGE THREAD. Returns once every render pass that had already started has finished — the
     // handshake an owner needs before destroying anything the audio thread borrows. Bounded (a
@@ -634,6 +638,7 @@ private:
     void timerCallback() override;
     // What refreshNormalling last saw of the sources' silence. Message thread only.
     std::uint64_t silentSourcesSignature_ = 0;
+    mutable std::optional<std::set<juce::uint32>> heardVoiceNodes_; // message thread; empty after a graph change
 
     // Whether Audio Output's Right currently borrows Left. Message-thread writes
     // (refreshNormalling), audio-thread reads (renderNextBlock, right after the render pass). See

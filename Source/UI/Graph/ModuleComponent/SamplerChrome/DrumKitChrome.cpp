@@ -2,6 +2,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h"
+#include "UI/Layout/CardEditorKeyButton.h"
 
 namespace synth::ui {
 
@@ -30,6 +31,8 @@ DrumKitChrome::DrumKitChrome(Host host, DrumKitModule& kit)
     : kit_(kit)
     , host_(host)
     , row_(host, kit, kit, drumChoices())
+    , drumMachineButtonOwned_(std::make_unique<CardEditorKeyButton<juce::TextButton>>("Drum machine"))
+    , drumMachineButton_(*drumMachineButtonOwned_)
     , pads_(addDrumMachineButton(host), kit) {
     row_.addPickerToCard();
     row_.addCaptionToCard();

@@ -17,6 +17,12 @@ using namespace detail;
 MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     : owner(owner)
     , macroId(std::move(macroId)) {
+    portGlide_ = std::make_unique<synth::ui::MacroCardPortGlide>(*this);
+    portGlide_->onFrame = [this] {
+        setSize(getWidth(), portGlide_->height());
+        repaint();
+        this->owner.notifyModuleContentChanged(); // the cable ends move with the jacks
+    };
     setInterceptsMouseClicks(true, false);
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
     showContextMenuHook_ = [](juce::PopupMenu& menu) { menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer()); };
@@ -229,8 +235,8 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
 
     // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked at the SAME precedence
     // getExpandButtonBounds() has below (before shift/cmd multi-select and the drag-arm fallback), so neither steals a
-    // card body drag or an expand click. A press on a port dot is not handled here: it arms the body drag below and
-    // its release opens the port connections panel (portReleased).
+    // card body drag or an expand click. A press on a port dot arms a port press below instead of the body drag: a drag
+    // pulls a cable out of the jack, a click opens the port connections panel (armPortPress, mouseUp).
     for (const bool isInput : {true, false}) {
         if (getAddPortButtonBounds(isInput).contains(e.position)) {
             auto menu = buildAddPortMenu(isInput);
@@ -254,6 +260,9 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
 
+    if (armPortPress(e))
+        return; // a jack, like a module's: never moves the card
+
     owner.getMacroController().selectMacroForDrag(macroId); // kept when it is selected with others: they all move
 
     dragStartPosition = getPosition();
@@ -264,6 +273,10 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
 }
 
 void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
+    if (portPress_.has_value()) {
+        dragPortPress(e);
+        return;
+    }
     if (!bodyDragActive)
         return;
     owner.getEdgeScroll().notePointer(e); // before the card moves under the event
@@ -280,7 +293,14 @@ void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
-    // Only a press that reached the body-drag arming (not the +/-, expand or a modifier click) can be a port click.
+    if (portPress_.has_value()) {
+        dragPortPress(e); // a release past the threshold with no drag heard before it still pulls the cable
+        if (const auto press = std::exchange(portPress_, std::nullopt); press.has_value() && press->cableStarted)
+            owner.endConnectionDrag(e.getScreenPosition()); // a no-op when Esc already dropped the cable
+        else
+            portReleased(e);
+        return;
+    }
     if (!bodyDragActive)
         return;
     bodyDragActive = false;
@@ -291,7 +311,6 @@ void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
         owner.finalizeMacroCardDrag(macroId, getPosition());
     else
         owner.cancelMacroCardDrag(macroId);
-    portReleased(e); // a press that became a drag is the controller's to ignore: the card was dragged as before
 }
 
 // The rest of the gesture's mouseDrag/mouseUp then find no armed drag and do nothing.

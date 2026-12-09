@@ -27,6 +27,10 @@ struct OwnershipGraph {
     // follows what it modulates (rule 3), even when a Macro MIDI In -> LFO retrigger cable feeds it from another
     // track.
     std::set<juce::String> controlNodes;
+    // Shared sinks (the Master, Audio Output, a bus Channel Strip): where every voice ends up. A track can own one
+    // (rule 1), but it never lends that ownership to a node through rule 2: a voice whose only owned neighbour is a
+    // sink is not that track's.
+    std::set<juce::String> sinkNodes;
 };
 
 // `trackStarts` is each track's start node uuid (Track In / Track Audio) in timeline order. Unowned nodes are
@@ -36,6 +40,8 @@ struct OwnershipGraph {
 //     them too.
 //  2. A node no track reaches but whose flow neighbours (either direction) that have an owner all share one owner
 //     joins it (an instrument feeding the chain, an LFO cabled into a filter's CV jack). Repeats to a fixed point.
+//     A sink node (`sinkNodes`) is never such a neighbour: a Sequencer voice with no Track In cabled into the
+//     master stays unowned however many tracks the master has.
 //  3. A pure modulator (modulation consumers, no modulation input, no outgoing flow edge) is invisible to 1 and
 //     2 -- an LFO that takes MIDI from track A but modulates track B belongs to B. It takes the one owner its
 //     owned consumers share; consumers in two tracks leave it unowned.

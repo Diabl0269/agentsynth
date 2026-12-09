@@ -7,6 +7,7 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -59,17 +60,14 @@ void MorphMap::refreshStopNames() {
     cursorStop_->setTooltip("Morph cursor - drag to blend shapes");
     stripStops_[0]->setTitle("Morph X, " + juce::String(cursor_.x, 2));
     stripStops_[0]->setDescription("Slider for the cursor's horizontal position");
-    stripStops_[0]->setTooltip("Morph X - drag to move the cursor sideways, or drop a cable to modulate it");
+    stripStops_[0]->setTooltip("Morph X - drag to move the cursor sideways");
     stripStops_[1]->setTitle("Morph Y, " + juce::String(cursor_.y, 2));
     stripStops_[1]->setDescription("Slider for the cursor's vertical position");
-    stripStops_[1]->setTooltip("Morph Y - drag to move the cursor up and down, or drop a cable to modulate it");
+    stripStops_[1]->setTooltip("Morph Y - drag to move the cursor up and down");
 }
 
 juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
     const auto p = point.toFloat();
-    if (extraTooltip)
-        if (const auto text = extraTooltip(p); text.isNotEmpty())
-            return text;
     if (cursorAt(p))
         return cursorStop_->getTooltip();
     if (const Axis strip = stripAt(p); strip != Axis::None && cursorVisible_)
@@ -79,7 +77,7 @@ juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
     return "Morph map: double-click empty space to add a shape that copies the current blend";
 }
 
-juce::String MorphMap::getTooltip() { return tooltipAt(getMouseXYRelative()); }
+juce::String MorphMap::getTooltip() { return tooltipAt(synth::ui::pointerIn(*this)); }
 
 void MorphMap::focusGained(FocusChangeType) { repaint(); }
 void MorphMap::focusLost(FocusChangeType) { repaint(); }
@@ -110,6 +108,8 @@ bool MorphMap::stepStop(Stop& stop, float dx, float dy) {
         moveCursor(to);
     else
         moveDot(stop.getIndex(), to);
+    showReadout(readoutForStop(stop.getIndex()), stop.getIndex());
+    holdReadoutBriefly();
     if (onGestureEnd)
         onGestureEnd(kind);
     return true;
@@ -287,7 +287,7 @@ juce::Rectangle<int> MorphMap::dotAnchorArea(int index) const {
 /** The area of a slider's menu: its landing dot, so the menu opens beside the slider. */
 void MorphMap::showStripMenu(Axis axis) {
     if (onStripMenu)
-        onStripMenu(axis, menuAreaAt(stripAnchor(axis), landingDot_ * 0.5f + 4.0f));
+        onStripMenu(axis, menuAreaAt(stripAnchor(axis), kStripMenuRoom * 0.5f + 4.0f));
 }
 
 bool MorphMap::showContextMenuForKeyboardFocus() {

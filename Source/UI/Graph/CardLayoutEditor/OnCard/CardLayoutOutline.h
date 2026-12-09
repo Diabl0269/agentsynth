@@ -5,6 +5,7 @@
 // is an accessible button (Return, a double-click or a right-click ask for the control's options through onClick); the
 // drag itself is the editor's, fed through the callbacks. docs/layout/module-card-layout.md#editing-a-layout.
 
+#include "UI/Layout/HoverTipBlock.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -68,12 +69,20 @@ public:
     /** A footer or tab control: no grip, no drag; it only opens its options (Return, double-click, right-click). */
     void setPanelOnly(bool panelOnly);
     bool isPanelOnly() const noexcept { return panelOnly_; }
+    /** A control in a lane of the lane grid: the drag snaps it to a lane slot, Shift places it freely on the card, and
+     * the title and tooltip name the keys that do the same. */
+    void setLane(bool lane);
+    bool isLane() const noexcept { return lane_; }
     /** The card's own Sync switch on an ADSR card: the mouse goes through to the switch under it (it picks the look
-     *  being edited); the outline still takes the keyboard (Space flips the switch, Return asks for options). */
+     *  being edited); the outline still takes the keyboard (Space flips the switch, Return asks for options) and draws
+     *  nothing until it has focus. */
     void setPassThrough(bool passThrough);
     bool isPassThrough() const noexcept { return passThrough_; }
     /** 0..1: how far the control is lifted off the card while it is dragged. */
     void setLift(float lift);
+    /** 0..1: how far the drop target's dashed frame has taken over from this outline while its control is dragged onto
+     *  it. At 1 the outline draws only its lifted shadow, so one frame is on screen, not two. */
+    void setFrameCover(float cover);
 
     std::function<void(const juce::MouseEvent&)> onPress;
     std::function<void(const juce::MouseEvent&)> onDrag;
@@ -102,17 +111,22 @@ public:
 
 private:
     void animateHover(bool over);
+    /** The wash, border, focus ring and grip (everything but the lifted shadow). */
+    void paintFrame(juce::Graphics&, juce::Rectangle<float> area, bool focused, float solid);
 
     juce::String paramId_;
     juce::String caption_;
     bool panelOnly_ = false;
+    bool lane_ = false;
     bool passThrough_ = false;
     juce::Rectangle<float> captionText_;
     juce::Rectangle<float> widgetInk_;
     float hover_ = 0.0f;
     float lift_ = 0.0f;
+    float frameCover_ = 0.0f;
     juce::VBlankAnimatorUpdater updater_{this};
     AnimationDriver hoverAnim_;
+    HoverTipBlock dragTipBlock_; // no hover tip over a held drag
 };
 
 } // namespace synth::ui

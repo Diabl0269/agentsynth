@@ -23,7 +23,8 @@ class LibrarySidebarViews
     : public juce::Component
     , public juce::SettableTooltipClient
     , private synth::soundpacks::SoundPackInstaller::Listener
-    , private synth::soundbrowser::SoundFolderBook::Listener {
+    , private synth::soundbrowser::SoundFolderBook::Listener
+    , private juce::ChangeListener {
 public:
     static constexpr int kDefaultSoundsWidth = 280;
     static constexpr int kMinSoundsWidth = 200;
@@ -33,6 +34,9 @@ public:
     /** `settings` may be null (nothing persists). Adopts `modules` as a child. */
     LibrarySidebarViews(ModuleLibraryComponent& modules, juce::PropertiesFile* settings);
     ~LibrarySidebarViews() override;
+
+    /** Stops following settings writes; call before `settings` goes when this column outlives it. */
+    void stopWatchingSettings();
 
     /** The column's width or the views' offsets changed: the owner lays out again. */
     std::function<void()> onLayoutChanged;
@@ -91,12 +95,17 @@ private:
     void ensureIndexStarted();
     void persistLists();
     void persistPreviewSettings();
+    // A settings write (Preferences, Cmd+K): the rows cross-fade to the sound details now switched on.
+    void changeListenerCallback(juce::ChangeBroadcaster*) override {
+        sounds_.setDetailFields(SoundDetailFields::from(settings_));
+    }
     void soundPacksChanged() override;
     void soundFoldersChanged() override;
     void commitWidth();
     void setSoundsWidthNow(int width, bool persist); // sets and notifies; leaves a running glide alone
 
     juce::PropertiesFile* settings_;
+    bool watchingSettings_ = false;
     ModuleLibraryComponent& modules_;
     synth::soundbrowser::SoundIndex index_;
     synth::soundbrowser::SoundFolderBook folderBook_{index_};

@@ -8,6 +8,12 @@
 //
 // The known list (KnownBase entries and knownCardLevelBaseDisplays) is empty and stays empty: nothing is ever added to
 // it. Regression test for FRO1728: the Wavetable display read the Position knob in paint and timerCallback.
+//
+// It also guards the kind "a live display rescales its own axis": every Source/UI file that reads a getModulated...
+// getter names the rule its axis follows while the value moves (fixed, fitted to the knobs, or no axis), and a display
+// whose axis fits its own content names the frame test that holds its grid still under a CV.
+// Regression test for FRO2481: the ADSR graph's time axis fitted the modulated stages, so the whole grid swam with one
+// cable.
 
 #include "../SourceScan.h"
 #include <gtest/gtest.h>
@@ -40,6 +46,7 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/FrequencyResponseComponent.h", {Shows::LiveValue, "getCurrentCutoff and friends"}},
         {"Source/UI/ModuleViews/ScopeComponent.h", {Shows::LiveSignal, "the module's output buffer"}},
         {"Source/UI/ModuleViews/GainReductionMeterComponent.h", {Shows::LiveSignal, "the gain-reduction meter"}},
+        {"Source/UI/ModuleViews/BandMeterComponent.h", {Shows::LiveSignal, "the per-band cut and lift meters"}},
         {"Source/UI/ModuleViews/ThresholdControlComponent.h",
          {Shows::EditorData, "the threshold the user sets, beside the live level"}},
         {"Source/UI/ModuleViews/CurveEditor/CurveDrawGesture.cpp", {Shows::EditorData, "the stroke being drawn"}},
@@ -67,6 +74,8 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/EQCurvePaint.cpp",
          {Shows::LiveFed, "the curve, fed from ParametricEQModule::getBandSnapshots (resolved band values)"}},
         {"Source/UI/ModuleViews/EQBandTypeMenu.cpp", {Shows::EditorData, "the band type menu"}},
+        {"Source/UI/ModuleViews/EQHintLine.cpp", {Shows::EditorData, "the words for the selection"}},
+        {"Source/UI/ModuleViews/EQKeyList.cpp", {Shows::EditorData, "the key bindings"}},
         {"Source/UI/ModuleViews/EQCurveGlide.cpp", {Shows::LiveFed, "the curve glide, fed from getBandSnapshots"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp",
          {Shows::LiveFed, "the cursor, fed by ShapeMapController from the adapter"}},
@@ -88,6 +97,35 @@ const std::map<std::string, const char*>& knownCardLevelBaseDisplays() {
 
 // How many base-value displays there were when the guard was built. The list may only shrink.
 constexpr size_t kKnownBaseValueDisplaysWhenBuilt = 0;
+
+enum class Axis {
+    Fixed,   // the axis is a constant range (frequency, dB, frame position), whatever the value does
+    KnobFit, // the axis fits what the user set, never the modulated value; frame test required
+    None,    // no axis: the value feeds a cursor or a blend
+};
+
+struct AxisRule {
+    Axis axis;
+    const char* why;
+    const char* frameTest; // KnobFit only: the test (in Tests/) that holds the grid still while a CV moves
+};
+
+// Every Source/UI file that reads a processor's getModulated... getter, with its axis rule.
+const std::map<std::string, AxisRule>& modulatedDisplayAxes() {
+    static const std::map<std::string, AxisRule> axes{
+        {"Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp",
+         {Axis::KnobFit, "the ADSR graph's time axis fits the stage knobs, grown once for a long reach",
+          "EnvelopeGraphTimeGridHoldsStillWhileACableMovesAStage"}},
+        {"Source/UI/ModuleViews/FrequencyResponseComponent.h",
+         {Axis::Fixed, "20 Hz-20 kHz and a fixed dB range", nullptr}},
+        {"Source/UI/ModuleViews/WavetableDisplayComponent.h",
+         {Axis::Fixed, "the table's frame positions 0..1", nullptr}},
+        {"Source/UI/ModuleViews/ShapeEditor/FilterShapesAdapter.cpp",
+         {Axis::None, "feeds the morph cursor and the blended response", nullptr}},
+        {"Source/UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.cpp", {Axis::None, "feeds the morph cursor", nullptr}},
+    };
+    return axes;
+}
 
 const std::regex& displayBodyStart() {
     static const std::regex re(
@@ -184,6 +222,40 @@ TEST(DisplaysShowModulatedValue, EveryLiveFedDisplayIsFedFromTheModulatedGetterO
     for (const char* var : {"filter", "lfo"})
         EXPECT_TRUE(std::regex_search(text, std::regex(std::string(var) + R"(->getModulated\w*\s*\()")))
             << feeder << " feeds the cursor without a getModulated... read for " << var;
+}
+
+TEST(DisplaysShowModulatedValue, EveryModulatedDisplayNamesItsAxisRule) {
+    const std::regex reads(R"(\bgetModulated\w*\s*\()");
+    std::set<std::string> readers;
+    for (const auto& [file, text] : scan::sourceTexts())
+        if (file.rfind("Source/UI/", 0) == 0 && std::regex_search(text, reads))
+            readers.insert(file);
+    ASSERT_FALSE(readers.empty());
+    for (const auto& file : readers)
+        EXPECT_TRUE(modulatedDisplayAxes().count(file))
+            << file << " reads a modulated value: register its axis rule in modulatedDisplayAxes() (an axis fitted to "
+            << "the modulated value swims under a CV; fit it to the knobs or keep it fixed)";
+    for (const auto& [file, rule] : modulatedDisplayAxes())
+        EXPECT_TRUE(readers.count(file)) << "stale: " << file << " no longer reads a modulated value; remove it";
+}
+
+TEST(DisplaysShowModulatedValue, EveryKnobFittedAxisHasAFrameTestThatHoldsItsGridStill) {
+    const juce::File tests(TESTS_ROOT_DIR);
+    std::string testText;
+    for (const auto& f : tests.findChildFiles(juce::File::findFiles, true, "*.cpp"))
+        testText += f.loadFileAsString().toStdString();
+    for (const auto& [file, rule] : modulatedDisplayAxes()) {
+        if (rule.axis != Axis::KnobFit)
+            continue;
+        ASSERT_NE(rule.frameTest, nullptr) << file;
+        EXPECT_NE(testText.find(std::string(", ") + rule.frameTest + ")"), std::string::npos)
+            << file << " fits its axis to the knobs but its frame test " << rule.frameTest << " is gone";
+    }
+    const auto texts = scan::sourceTexts();
+    const std::string envelope = "Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp";
+    ASSERT_TRUE(texts.count(envelope));
+    EXPECT_NE(texts.at(envelope).find("setVisibleRangeOverride("), std::string::npos)
+        << "the ADSR graph no longer sets its own time axis, so the editor fits it to the modulated stages again";
 }
 
 TEST(DisplaysShowModulatedValue, TheKnownBaseValueListOnlyShrinks) {

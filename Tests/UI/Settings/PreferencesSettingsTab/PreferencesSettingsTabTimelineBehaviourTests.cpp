@@ -273,7 +273,7 @@ TEST_F(PreferencesSettingsTabTest, ClickingTheAskBeforeDeletingTrackToggleWrites
                 toggle = tb;
     ASSERT_NE(toggle, nullptr);
     EXPECT_TRUE(toggle->getToggleState());
-    EXPECT_TRUE(toggle->getTooltip().contains("Cmd+Backspace"));
+    EXPECT_TRUE(toggle->getTooltip().contains("Backspace or Delete"));
     EXPECT_EQ(toggle->getButtonText(), "Ask before deleting a track or its macro") << "it covers macro deletes too";
     EXPECT_TRUE(toggle->getTooltip().contains("macro"));
     toggle->setToggleState(false, juce::sendNotificationSync); // what a click does
@@ -303,6 +303,31 @@ TEST_F(PreferencesSettingsTabTest, ToolHintDefaultsOnAndTheSwitchWritesIt) {
     EXPECT_FALSE(tab.isToolHintEnabled());
     tab.setToolHintEnabled(true);
     EXPECT_EQ(appProperties.getUserSettings()->getValue("timelineToolHint"), "1");
+}
+
+// The tool hint's duration: Normal by default, a pick writes the key, and a rebuilt tab shows the saved choice.
+TEST_F(PreferencesSettingsTabTest, ToolHintDurationRoundTrips) {
+    const auto findCombo = [](juce::Component& tab) -> juce::ComboBox* {
+        for (auto* child : descendantsOf(tab))
+            if (auto* combo = dynamic_cast<juce::ComboBox*>(child))
+                if (combo->getTitle() == "Timeline: tool hint duration")
+                    return combo;
+        return nullptr;
+    };
+    {
+        PreferencesSettingsTab tab(appProperties);
+        auto* combo = findCombo(tab);
+        ASSERT_NE(combo, nullptr);
+        EXPECT_EQ(combo->getText(), "Normal (1.2 s)");
+        EXPECT_FALSE(appProperties.getUserSettings()->containsKey("timelineToolHintDuration"));
+        EXPECT_TRUE(combo->getWantsKeyboardFocus());
+        combo->setSelectedItemIndex(2, juce::sendNotificationSync);
+        EXPECT_EQ(appProperties.getUserSettings()->getValue("timelineToolHintDuration"), "long");
+    }
+    PreferencesSettingsTab reopened(appProperties);
+    auto* combo = findCombo(reopened);
+    ASSERT_NE(combo, nullptr);
+    EXPECT_EQ(combo->getText(), "Long (2.5 s)");
 }
 
 // "Record also starts playback": DEFAULT ON (the DAW convention, today's behaviour), its own key, and the real toggle

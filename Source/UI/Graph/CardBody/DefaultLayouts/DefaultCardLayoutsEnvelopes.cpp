@@ -31,7 +31,7 @@ std::vector<CardItem> stage(const juce::String& time, const juce::String& divisi
             showWhen(labelled(param(division, CardWidget::FaderV), caption), "tempoSync", {"true"})};
 }
 
-// The Envelope and Threshold views on top, the Poly pill (and the card's Show Envelope Graph and Show Scope pills) in
+// The Envelope and Threshold views on top, the Poly pill (and the card's Show Envelope Graph pill) in
 // the mode row, then two lanes: Time, the five stages A H D S R as faders with the Sync button at the end of Attack's
 // caption (each time swaps for its division when Sync is lit), and Voice, Velocity. There is no Out lane: an envelope
 // has no level of its own. Legato waits in the More row: a pill beside Poly would crowd the row.

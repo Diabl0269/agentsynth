@@ -127,12 +127,12 @@ bool CardLayout::usesV2Features() const {
 
     const auto& section = sections.front();
     if (section.title || section.visibleWhen || section.presentation != CardPresentation::Grid ||
-        section.columns != CardSection::kDefaultColumns)
+        section.columns != CardSection::kDefaultColumns || section.smallKnobs)
         return true;
     for (const auto& item : section.items) {
         const auto* param = std::get_if<CardParamItem>(&item);
-        if (param == nullptr || param->node || param->when || param->span != 1 || param->at || param->range ||
-            param->yParamId)
+        if (param == nullptr || param->node || param->when || param->span != 1 || param->at || param->nudge ||
+            param->range || param->yParamId || param->underColumns)
             return true;
         if (param->widget != CardWidget::Auto && param->widget != CardWidget::Knob &&
             param->widget != CardWidget::Toggle && param->widget != CardWidget::Choice)

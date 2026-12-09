@@ -393,6 +393,85 @@ TEST(SharedChipControlsTest, ALinkKeepsItsTextAsTheAccessibleTitleAndPaintsWitho
     EXPECT_GT(inkInRow(render(link, 120, 20), 10), 0);
 }
 
+// ---- text button roles: the quiet pill and the filled accent pill -----------------------
+
+using synth::ui::TextLinkRole;
+
+TEST(SharedChipControlsTest, APillIsWiderByItsPadAndAPrimaryIsBold) {
+    synth::ui::TextLinkButton link("Show all");
+    synth::ui::TextLinkButton secondary("Show all", juce::Justification::centredLeft, TextLinkRole::Secondary);
+    EXPECT_EQ(secondary.getIdealWidth() - link.getIdealWidth(),
+              2 * (synth::ui::kTextLinkPillPadX - synth::ui::kTextLinkPadX));
+    synth::ui::TextLinkButton primary("Get Pro", juce::Justification::centred, TextLinkRole::Primary);
+    const float text =
+        juce::GlyphArrangement::getStringWidth(synth::ui::textLinkFont(TextLinkRole::Primary), "Get Pro");
+    EXPECT_EQ(primary.getIdealWidth(), (int)std::ceil(text) + 2 * synth::ui::kTextLinkPillPadX);
+    EXPECT_GT(synth::ui::textLinkFont(TextLinkRole::Primary).getHeight(), synth::ui::textLinkFont().getHeight());
+}
+
+TEST(SharedChipControlsTest, ASecondaryPillIsARaisedChipTheWidthOfItsControlAndLiftsOnHoverAndPress) {
+    for (const auto& theme : darkAndLightThemes()) {
+        AppLookAndFeel lf;
+        lf.applyTheme(theme);
+        Hoverable<synth::ui::TextLinkButton> pill("Show all", juce::Justification::centredLeft,
+                                                  TextLinkRole::Secondary);
+        pill.setLookAndFeel(&lf);
+        const int w = pill.getIdealWidth();
+        const auto rest = render(pill, w, 24);
+        const bool light = theme.colors.surfaceHi.getPerceivedBrightness() > 0.7f;
+        const auto fillAt = [&](const juce::Image& image) { return image.getPixelAt(5, 12); };
+        EXPECT_EQ(fillAt(rest), theme.colors.surfaceHi) << theme.name << ": the rest fill is the raised surface";
+        EXPECT_NE(rest.getPixelAt(w - 3, 12).getAlpha(), 0) << theme.name << ": the pill spans its control";
+        EXPECT_EQ(rest.getPixelAt(5, 1).getAlpha(), 0) << theme.name << ": a 20 px pill centred in a 24 px row";
+        pill.hover();
+        const auto hovered = fillAt(render(pill, w, 24));
+        pill.press();
+        const auto pressed = fillAt(render(pill, w, 24));
+        EXPECT_EQ(hovered, light ? theme.colors.surfaceHi.darker(0.12f) : theme.colors.surfaceHi.brighter(0.12f))
+            << theme.name;
+        EXPECT_EQ(pressed, light ? theme.colors.surfaceHi.darker(0.25f) : theme.colors.surfaceHi.brighter(0.25f))
+            << theme.name;
+        pill.setLookAndFeel(nullptr);
+    }
+}
+
+TEST(SharedChipControlsTest, APrimaryPillFillsItsWidthWithTheAccentAndDimsWhenDisabled) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        AppLookAndFeel lf;
+        lf.applyTheme(theme);
+        Hoverable<synth::ui::TextLinkButton> pill("Get Pro", juce::Justification::centred, TextLinkRole::Primary);
+        pill.setLookAndFeel(&lf);
+        const auto rest = render(pill, 200, synth::ui::kTextLinkPrimaryHeight);
+        EXPECT_EQ(rest.getPixelAt(6, 14), theme.colors.accent) << theme.name << ": filled with the accent to the edges";
+        EXPECT_EQ(rest.getPixelAt(193, 14), theme.colors.accent) << theme.name << ": the whole width";
+        pill.hover();
+        EXPECT_NE(render(pill, 200, synth::ui::kTextLinkPrimaryHeight).getPixelAt(6, 14), theme.colors.accent)
+            << theme.name;
+        pill.setState(juce::Button::buttonNormal);
+        pill.setEnabled(false);
+        EXPECT_LT(render(pill, 200, synth::ui::kTextLinkPrimaryHeight).getPixelAt(6, 14).getAlpha(), 255) << theme.name;
+        pill.hover();
+        EXPECT_NE(render(pill, 200, synth::ui::kTextLinkPrimaryHeight).getPixelAt(6, 14), theme.colors.accent)
+            << theme.name << ": a disabled pill stays dimmed and does not react";
+        pill.setLookAndFeel(nullptr);
+    }
+}
+
+TEST(SharedChipControlsTest, AFocusedPrimaryPillStepsItsFillInFromTheRing) {
+    AppLookAndFeel lf;
+    lf.applyTheme(synth::theme::makeObsidian());
+    synth::ui::TextLinkButton pill("Get Pro", juce::Justification::centred, TextLinkRole::Primary);
+    pill.setLookAndFeel(&lf);
+    const auto plain = render(pill, 200, synth::ui::kTextLinkPrimaryHeight);
+    synth::ui::setFocusRingsShownForTest(true);
+    const auto ringed = render(pill, 200, synth::ui::kTextLinkPrimaryHeight);
+    synth::ui::setFocusRingsShownForTest(false);
+    EXPECT_FALSE(identical(plain, ringed));
+    EXPECT_NE(ringed.getPixelAt(3, 14), lf.getTheme().colors.accent)
+        << "a band of surface between the ring and the fill";
+    pill.setLookAndFeel(nullptr);
+}
+
 // ---- side-pane toggle ------------------------------------------------------------------------
 
 TEST(SharedChipControlsTest, TheSidePaneToggleIsABareIconButtonThatSwapsItsGlyphWithThePane) {

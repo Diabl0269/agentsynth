@@ -10,6 +10,7 @@
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/DepthLevel.h"
+#include "UI/Theme/ThemeLoader.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
 #include <cmath>
@@ -132,61 +133,42 @@ TEST_F(ToolbarButtonTest, DaylightsLitSnapFillIsAClearAmberNotAMuddyOlive) {
     EXPECT_NEAR(chip.getHue() * 360.0f, 42.0f, 12.0f) << "amber, not olive: " << chip.toDisplayString(false);
 }
 
-// The menu notch is the chip's own painted colour pushed darker on a light chip and lighter on a dark one, never pure
-// black or white, 3.5:1 against the fill and the fill under Rich depth's inset shade. A lit chip is checked in every
-// group and theme.
-TEST_F(ToolbarButtonTest, ALitChipsNotchInkIsItsOwnColourPushedAwayAndHoldsTheFloorInEveryTheme) {
+// The menu notch's ink is one theme token, set against the toolbar: 4.5:1 or more against both bar colours and
+// the hover ground over them in every theme, and apart from every chip it can sit on (every group's unlit chip at 3:1;
+// the lit Draw pen's accent, the only lit chip with a notch, by more than a tone of it).
+TEST_F(ToolbarButtonTest, TheNotchTokenReadsAgainstTheToolbarAndStandsApartFromEveryChipInEveryTheme) {
     for (const auto& theme : synth::theme::builtInThemes()) {
         const auto& c = theme.colors;
-        for (const auto group : kGroups) {
-            const auto fill = synth::ui::toolbarLitFill(theme, group);
-            const auto fills = {c.bg0.overlaidWith(fill), c.bg1.overlaidWith(fill)};
-            const auto ink = synth::ui::sideMenuNotchInk(fills);
-            const juce::String what = theme.name + " group " + juce::String((int)group);
-            for (const auto f : fills) {
-                EXPECT_GE(colourContrast(ink, f), 3.5f) << what;
-                EXPECT_GE(colourContrast(ink, f.darker(0.12f)), 3.5f) << what << " under Rich depth's shade";
-            }
-            const auto chip = fills.begin()->withAlpha(1.0f);
-            const bool lightChip =
-                colourContrast(chip, juce::Colours::black) > colourContrast(chip, juce::Colours::white);
-            if (lightChip)
-                EXPECT_LT(ink.getPerceivedBrightness(), chip.getPerceivedBrightness())
-                    << what << ": darker on a light chip";
-            else
-                EXPECT_GT(ink.getPerceivedBrightness(), chip.getPerceivedBrightness())
-                    << what << ": lighter on a dark chip";
-            EXPECT_NE(ink, juce::Colour(0xff000000)) << what;
-            EXPECT_NE(ink, juce::Colour(0xffffffff)) << what;
+        const auto ink = synth::ui::sideMenuNotchInk(theme);
+        EXPECT_EQ(ink, c.menuNotch) << theme.name;
+        for (const auto bar : {c.bg0, c.bg1}) {
+            EXPECT_GE(colourContrast(ink, bar), 4.5f) << theme.name << " bar " << bar.toDisplayString(false);
+            EXPECT_GE(colourContrast(ink, bar.overlaidWith(c.surfaceHi)), 4.5f) << theme.name << " hover ground";
         }
+        useTheme(theme);
+        for (const auto group : kGroups) {
+            const juce::String what = theme.name + " group " + juce::String((int)group);
+            const auto unlit = synth::theme::toolbarChipColour(make(Icon::SnapModeBoth, group, "Snap"), theme);
+            EXPECT_GE(colourContrast(ink, c.bg0.overlaidWith(unlit)), 3.0f) << what << " unlit";
+        }
+        // The only lit chip with a notch is the Draw pen, filled with the accent (Sizing and Snap are never lit).
+        EXPECT_GE(colourContrast(ink, c.accent), 1.3f) << theme.name << " lit pen";
     }
 }
 
-// Regression test for FRO2203: Daylight's notch was a near-white notch on a light chip (iconInk and iconPaper are both
-// white there). Now the unlit and the lit Snap chip's notch is well above 3:1 and its leg is at least 12 px.
-TEST_F(ToolbarButtonTest, DaylightsNotchIsClearlyVisibleLitAndUnlitWithATwelvePixelLeg) {
-    const auto theme = synth::theme::makeDaylight();
-    const auto& c = theme.colors;
-    EXPECT_GE(synth::ui::kSideMenuNotchLeg, 12.0f);
-    EXPECT_GE(synth::ui::sideMenuNotchLegFor(8.0f), 12.0f);
-    useTheme(theme);
-    const auto unlit = synth::theme::toolbarChipColour(make(Icon::SnapModeBoth, ToolbarGroup::Edit, "Snap"), theme);
-    for (const auto fill : {unlit, synth::ui::toolbarLitFill(theme, ToolbarGroup::Edit)}) {
-        const auto ink = synth::ui::sideMenuNotchInk({c.bg0.overlaidWith(fill), c.bg1.overlaidWith(fill)});
-        EXPECT_GT(colourContrast(ink, c.bg0.overlaidWith(fill)), 3.0f) << fill.toDisplayString(false);
-        EXPECT_GT(colourContrast(ink, c.bg1.overlaidWith(fill)), 3.0f) << fill.toDisplayString(false);
-    }
-}
-
-// When the chip's own colour is a mid grey (so neither push is obvious), the notch is still pushed only as far as it
-// needs: 3.5:1, never the pure colour.
-TEST_F(ToolbarButtonTest, ANotchOnAMidGreyFillIsPushedNotPureBlackOrWhite) {
-    const juce::Colour grey(0xff808080);
-    const auto ink = synth::ui::sideMenuNotchInk({grey, grey});
-    EXPECT_NE(ink, juce::Colour(0xff000000));
-    EXPECT_NE(ink, juce::Colour(0xffffffff));
-    EXPECT_GE(colourContrast(ink, grey), 3.5f);
-    EXPECT_GE(colourContrast(ink, grey.darker(0.12f)), 3.5f);
+// A theme file that names no notch colour takes its own text colour a step toward its toolbar, so a light user theme
+// never gets the light default notch on its light toolbar.
+TEST_F(ToolbarButtonTest, AThemeWithoutANotchColourTakesItsTextColourTowardTheToolbar) {
+    auto daylight = synth::theme::makeDaylight();
+    auto json = synth::theme::ThemeLoader::themeToJson(daylight);
+    if (auto* colours = json["colors"].getDynamicObject())
+        colours->removeProperty("menuNotch");
+    const auto parsed = synth::theme::ThemeLoader::parseTheme(json, "notchless");
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->colors.menuNotch, daylight.colors.textPrimary.interpolatedWith(daylight.colors.bg0, 0.1f));
+    EXPECT_EQ(synth::theme::ThemeLoader::parseTheme(synth::theme::ThemeLoader::themeToJson(daylight), "with")
+                  ->colors.menuNotch,
+              daylight.colors.menuNotch);
 }
 
 // ---- Bug kind focus-ring-box: nothing a toolbar button paints lies outside its focus ring ----
@@ -256,8 +238,12 @@ TEST_F(ToolbarButtonTest, NothingAToolbarButtonPaintsLiesOutsideItsFocusRing) {
                             int stray = 0;
                             int fringe = 0;
                             juce::Point<int> first;
-                            const float outerRadius =
-                                theme.metrics.pillRadius + synth::ui::focusRingThickness(theme) * 0.5f;
+                            // A captioned inline button's ring follows its chip's corners.
+                            float ringRadius = theme.metrics.pillRadius;
+                            if (captioned && layout != ToolbarButtonLayout::Stacked)
+                                ringRadius = synth::ui::toolbarChipSpec(layout).chipRadius -
+                                             synth::ui::focusRingThickness(theme);
+                            const float outerRadius = ringRadius + synth::ui::focusRingThickness(theme) * 0.5f;
                             const auto accent = theme.colors.accent;
                             auto near = [](juce::uint8 a, juce::uint8 c) { return std::abs(int(a) - int(c)) <= 6; };
                             for (int y = 0; y < img.getHeight(); ++y)

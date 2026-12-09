@@ -1,0 +1,31 @@
+# Cancel on a building song costs the uses, and says so before the click (FRO2513, Tal 2026-12-01). Check 1: the
+# pointer on Cancel shows the tooltip "Stop building; the uses are not returned". Check 2: after pressing it the card
+# reads "Build cancelled" with "This build used 5 uses.", the same promise the tooltip made, never "returned".
+#
+# What a user does: asks for a song, presses Build, hovers Cancel (the tooltip names the cost), presses it. The
+# chat has no provider in a test-mode launch, so `songCard` puts the building card in and its Cancel runs the real
+# cancel path. The wording is proven by the BuildStepsCard test
+# ACancelledOrFailedBuildSaysSoAndTheCancelTooltipAndTheLineAfterItAgree and the chat's
+# CancellingABuildClosesTheStreamAndTheCardSaysTheUsesWereSpent.
+record: true
+motion: true
+pop_check: {off: "the card is rebuilt whole by the chat redraw; the proof is the tooltip and the cancelled line"}
+save_project: ai build cancel keeps uses
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: building, steps: 12, done: 4}
+  - wait: {settleMs: 800}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 3000}
+  - expect: {id: "Cancel song build", contains: {tooltip: "the uses are not returned"}}
+  - hover: {id: "Cancel song build"}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: cancel-tooltip-cost}
+  - click: {id: "Cancel song build"}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: cancelled-card-uses-spent}

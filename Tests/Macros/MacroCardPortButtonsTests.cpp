@@ -263,8 +263,8 @@ TEST(MacroCardPortButtons, HoveringAJackArmsItsHoverStateAndLeavingClearsIt) {
     EXPECT_TRUE(card->getHoveredPortUuidForTest().isEmpty());
 }
 
-// A press on a port dot, hovered or not, never deletes it (the panel's Delete port does that); it falls
-// through to the card's ordinary click handling, which arms the body drag.
+// A press on a port dot, hovered or not, never deletes it (the panel's Delete port does that), and never arms the
+// card's body drag: a drag from a jack pulls a cable, a click opens the port panel.
 TEST(MacroCardPortButtons, MouseDownOnAJackWithNoPriorHoverDoesNotDeleteIt) {
     AudioEngine engine;
     GraphEditor editor(engine);
@@ -281,12 +281,12 @@ TEST(MacroCardPortButtons, MouseDownOnAJackWithNoPriorHoverDoesNotDeleteIt) {
     card->mouseDown(makeMouseEvent(*card, layout[0].jackPos.toFloat()));
 
     EXPECT_FALSE(nodeIdForUuid(engine, portUuid).uid == 0) << "the port must survive an un-hovered click";
-    EXPECT_TRUE(card->isBodyDragActive()) << "falls through to the ordinary card drag-arm, unchanged";
+    EXPECT_FALSE(card->isBodyDragActive()) << "a jack press is the jack's, never a card move";
     card->mouseUp(makeMouseEvent(*card, layout[0].jackPos.toFloat()));
 
     hoverThenClick(*card, layout[0].jackPos.toFloat());
     EXPECT_FALSE(nodeIdForUuid(engine, portUuid).uid == 0) << "nor does a hovered press delete it any more";
-    EXPECT_TRUE(card->isBodyDragActive());
+    EXPECT_FALSE(card->isBodyDragActive());
 }
 
 // A real cable drop onto the port's jack (the drop path already covered end-to-end by

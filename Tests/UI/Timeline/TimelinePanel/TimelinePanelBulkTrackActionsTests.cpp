@@ -1,4 +1,4 @@
-// TimelinePanelBulkTrackActionsTests.cpp: with several tracks selected, Cmd+D, Cmd+C / Cmd+V, Cmd+Backspace, the
+// TimelinePanelBulkTrackActionsTests.cpp: with several tracks selected, Cmd+D, Cmd+C / Cmd+V, Backspace, the
 // M / S buttons, the colour picker and a header drag act on every selected track, each as ONE undo step
 // (docs/timeline/tracks.md#selecting-several-tracks). Real paths on a real MainComponent: selection by Cmd-click
 // MouseEvents on the rows, keys through the row's keyPressed, M / S by MouseEvents on the hit-tested buttons, the
@@ -18,7 +18,7 @@ const juce::ModifierKeys kCmd(juce::ModifierKeys::commandModifier);
 const juce::KeyPress kCmdD('d', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kCmdC('c', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kCmdV('v', juce::ModifierKeys::commandModifier, 0);
-const juce::KeyPress kCmdBackspace(juce::KeyPress::backspaceKey, juce::ModifierKeys::commandModifier, 0);
+const juce::KeyPress kBackspaceKey(juce::KeyPress::backspaceKey);
 
 } // namespace
 
@@ -167,7 +167,7 @@ TEST_F(BulkTrackActionsTest, CopyThenPasteOfTwoTracksPutsBothAfterThePrimaryTrac
     EXPECT_EQ(ids(), before);
 }
 
-TEST_F(BulkTrackActionsTest, CmdBackspaceOnThreeSelectedTracksAsksOnceAndOneUndoBringsBackOrderAndContent) {
+TEST_F(BulkTrackActionsTest, BackspaceOnThreeSelectedTracksAsksOnceAndOneUndoBringsBackOrderAndContent) {
     addTracks(4);
     const auto before = ids();
     const auto namesBefore = names();
@@ -184,7 +184,7 @@ TEST_F(BulkTrackActionsTest, CmdBackspaceOnThreeSelectedTracksAsksOnceAndOneUndo
     };
     select({1, 2, 4});
 
-    ASSERT_TRUE(row(3).keyPressed(kCmdBackspace));
+    ASSERT_TRUE(row(3).keyPressed(kBackspaceKey));
     EXPECT_EQ(asked, 1) << "one question for all three";
     EXPECT_EQ(title, "Delete 3 tracks?");
     EXPECT_EQ(ids(), Tracks({before[2]}));
@@ -211,7 +211,7 @@ TEST_F(BulkTrackActionsTest, BulkDeleteTakesEachTracksMacroAndOneUndoBringsTrack
     };
     select({1, 2});
 
-    ASSERT_TRUE(row(1).keyPressed(kCmdBackspace));
+    ASSERT_TRUE(row(1).keyPressed(kBackspaceKey));
     EXPECT_EQ(asked, 1);
     EXPECT_EQ(ids(), Tracks({before[2]}));
     EXPECT_EQ(macros.size(), macrosBefore - 2) << "both tracks' macros left with them";

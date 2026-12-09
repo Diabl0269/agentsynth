@@ -29,6 +29,7 @@ using synth::ui::CardLayoutOutline;
 struct OnCardRig : EditorCanvas {
     OnCardRig() {
         synth::ui::setReducedMotionForTest(true);
+        canvas.editor.setVisible(true); // the overlay hangs on the GraphEditor, which a press has to pass through
         CardLayoutOnCardEditor::setControlPanelLauncherForTest(
             [this](std::unique_ptr<juce::Component> panel) { panelLaunched = std::move(panel); });
     }
@@ -226,10 +227,10 @@ inline void clickRow(CardLayoutAddRow& row) {
     row.mouseUp(eventAtScreen(row, at, 0));
 }
 
-/** Drags a row out of the panel and releases it over `to` (overlay pixels). */
+/** Drags a row out of the panel and releases it over `to` (card pixels). */
 inline void dragRowTo(CardLayoutOnCardEditor& editor, CardLayoutAddRow& row, juce::Point<int> to) {
     const auto from = row.localPointToGlobal(row.getLocalBounds().getCentre());
-    const auto target = editor.localPointToGlobal(to);
+    const auto target = editor.localPointToGlobal(to + CardLayoutOnCardEditor::cardOffset());
     constexpr int left = juce::ModifierKeys::leftButtonModifier;
     row.mouseDown(eventAtScreen(row, from, left));
     row.mouseDrag(eventAtScreen(row, (from + target) / 2, left));

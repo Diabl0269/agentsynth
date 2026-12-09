@@ -11,6 +11,7 @@
 #include "UI/Theme/BuiltInThemes.h"
 #include <cmath>
 #include <gtest/gtest.h>
+#include <set>
 
 using namespace synth;
 using songsteps::StepKind;
@@ -189,15 +190,28 @@ TEST(BuildStepsCard, ASkippedStepIsMarkedAndTheFinishedCardBecomesTheResult) {
     EXPECT_EQ(card.nowIcon().getState(), StepIconState::done);
 }
 
-TEST(BuildStepsCard, ACancelledOrFailedBuildSaysSoAndThatTheUsesCameBack) {
+// Cancel consumes the usage, so the tooltip before the click and the line after it say the same.
+TEST(BuildStepsCard, ACancelledOrFailedBuildSaysSoAndTheCancelTooltipAndTheLineAfterItAgree) {
     auto session = makeSession();
     startBuild(session);
+    BuildStepsCard building(session, {});
+    auto* tip = dynamic_cast<juce::TooltipClient*>(&building.cancelButtonForTesting());
+    ASSERT_NE(tip, nullptr);
+    EXPECT_EQ(tip->getTooltip(), juce::String("Stop building; the uses are not returned"));
+
     session.phase = SongSession::Phase::failed;
     session.cancelled = true;
-    session.model.markFailed("Cancelled", true);
+    session.model.markFailed("Cancelled", false);
     BuildStepsCard cancelled(session, {});
     EXPECT_EQ(cancelled.headerText(), juce::String("Build cancelled"));
-    EXPECT_EQ(cancelled.progressText(), juce::String("Your 5 uses were returned."));
+    EXPECT_EQ(cancelled.nowText(), juce::String("You cancelled this build."));
+    EXPECT_EQ(cancelled.progressText(), juce::String("This build used 5 uses."));
+    EXPECT_FALSE(cancelled.progressText().containsIgnoreCase("returned"))
+        << "the card never promises a refund the tooltip denies";
+
+    session.reply.units = 1;
+    BuildStepsCard single(session, {});
+    EXPECT_EQ(single.progressText(), juce::String("This build used 1 use."));
 
     auto failed = makeSession();
     startBuild(failed);
@@ -300,8 +314,6 @@ TEST(BuildStepsCard, TheBuiltCardsControlsAllHaveANameAndATooltip) {
 
 TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     auto session = makeSession();
-    session.usesLeft = 412;
-    session.usesLimit = 500;
     SongPlanCard card(session, {});
     card.setSize(280, card.getRequiredHeight(280));
     EXPECT_EQ(card.buildButtonText(), juce::String::fromUTF8("Build song \xC2\xB7 5 uses"));
@@ -309,9 +321,9 @@ TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     auto* tip = dynamic_cast<juce::TooltipClient*>(card.sectionSegment(2));
     ASSERT_NE(tip, nullptr);
     EXPECT_EQ(tip->getTooltip(),
-              juce::String::fromUTF8("Break \xC2\xB7 16 bars\nEnergy: 2 of 5 (quiet; 1 is the quietest, "
-                                     "5 the fullest)\nPad and a slow lead"));
-    EXPECT_TRUE(card.sectionSegment(2)->getWantsKeyboardFocus());
+              juce::String::fromUTF8("Break \xC2\xB7 16 bars\nPlanned light, like a verse\nPad and a slow lead"));
+    EXPECT_FALSE(card.sectionSegment(2)->getWantsKeyboardFocus()) << "the strip is the one Tab stop";
+    EXPECT_TRUE(card.sectionSegment(2)->getParentComponent()->getWantsKeyboardFocus());
     EXPECT_EQ(session.lengthIndex, 0) << "1:50 opens on 2 min";
 }
 
@@ -337,7 +349,7 @@ TEST(SongPlanCard, ListsEachKeyChangeWithItsBarAndShowsNothingForASingleKey) {
                                                          "A minor at bar 49 (Break)"));
 }
 
-TEST(SongPlanCard, TheMelodyLineNamesTheLeadOrTheOlderServerAndIsAbsentWithoutAMelody) {
+TEST(SongPlanCard, TheMelodyLineNamesTheLeadOrSaysTheMelodyWasNotUsedAndIsAbsentWithoutAMelody) {
     auto session = makeSession();
     SongPlanCard plain(session, {});
     plain.setSize(280, plain.getRequiredHeight(280));
@@ -347,7 +359,7 @@ TEST(SongPlanCard, TheMelodyLineNamesTheLeadOrTheOlderServerAndIsAbsentWithoutAM
     SongPlanCard ignored(session, {});
     ignored.setSize(280, ignored.getRequiredHeight(280));
     EXPECT_EQ(ignored.melodyLineForTesting(),
-              juce::String("This server can't build around a melody yet, so the song ignores \"Hum melody\"."));
+              juce::String("Your melody \"Hum melody\" was not used: the server planned the song without it."));
     EXPECT_GT(ignored.getRequiredHeight(280), plain.getRequiredHeight(280)) << "the line takes its own height";
 
     session.reply.plan.melodyTrack = "Kit";
@@ -423,8 +435,6 @@ TEST(SongPlanCard, ReplanningDisablesBuildAndADismissedPlanOffersNothing) {
 
 TEST(SongPlanCard, EveryControlHasANameAndATooltip) {
     auto session = makeSession();
-    session.usesLeft = 3;
-    session.usesLimit = 500;
     SongPlanCard card(session, {});
     card.setSize(280, card.getRequiredHeight(280));
     for (const auto& gap : synth::test::auditAccessibility(card))
@@ -620,15 +630,13 @@ TEST(SongPlanCard, EachSectionIsLabelledAndItsTooltipSaysWhatGoesIntoIt) {
     for (int i = 0; i < card.sectionSegmentCount(); ++i)
         EXPECT_TRUE(card.sectionSegmentLabelForTesting(i).isNotEmpty()) << "section " << i << " shows its name";
     auto tip = [&](int i) { return dynamic_cast<juce::TooltipClient*>(card.sectionSegment(i))->getTooltip(); };
-    EXPECT_EQ(tip(0),
-              juce::String::fromUTF8("Intro \xC2\xB7 16 bars\nEnergy: 1 of 5 (1 is the quietest, 5 the fullest)\n"
-                                     "Plays: Drum kit\nPad and filtered drums"));
-    EXPECT_EQ(tip(1),
-              juce::String::fromUTF8("Drop \xC2\xB7 32 bars\nEnergy: 5 of 5 (5 is the fullest, 1 the quietest)\n"
-                                     "Plays: Reese bass\nFull break"));
+    EXPECT_EQ(tip(0), juce::String::fromUTF8("Intro \xC2\xB7 16 bars\nPlanned sparse and quiet, like a breakdown\n"
+                                             "Plays: Drum kit\nPad and filtered drums"));
+    EXPECT_EQ(tip(1), juce::String::fromUTF8("Drop \xC2\xB7 32 bars\nPlanned as full as it gets, like the peak\n"
+                                             "Plays: Reese bass\nFull break"));
 }
 
-TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingUpperCase) {
+TEST(SongPlanCard, TheSectionTipSaysHowFullEachSectionIsPlannedOnItsOwnLinesAllStartingUpperCase) {
     songsteps::SongPlan plan;
     plan.tracks.push_back({});
     plan.tracks.back().name = "Pad";
@@ -640,10 +648,9 @@ TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingU
         plan.tracks.back().sections.add(section.name);
         plan.sections.push_back(section);
     }
-    const juce::String expected[] = {
-        "Energy: 1 of 5 (1 is the quietest, 5 the fullest)", "Energy: 2 of 5 (quiet; 1 is the quietest, 5 the fullest)",
-        "Energy: 3 of 5 (medium; 1 is the quietest, 5 the fullest)",
-        "Energy: 4 of 5 (high; 1 is the quietest, 5 the fullest)", "Energy: 5 of 5 (5 is the fullest, 1 the quietest)"};
+    const juce::String expected[] = {"Planned sparse and quiet, like a breakdown", "Planned light, like a verse",
+                                     "Planned to build up, like a pre-chorus", "Planned full, like a chorus or drop",
+                                     "Planned as full as it gets, like the peak"};
     for (int i = 0; i < 5; ++i) {
         const auto lines = juce::StringArray::fromLines(songsteps::sectionTipText(plan, plan.sections[(size_t)i]));
         ASSERT_EQ(lines.size(), 3) << "no description line when the plan has none";
@@ -654,6 +661,63 @@ TEST(SongPlanCard, TheSectionTipSaysWhatEachEnergyMeansOnItsOwnLinesAllStartingU
             EXPECT_LE(line.length(), 60) << line;
         }
     }
+}
+
+// Bug kind wording-informal: the energy words are one table, every level has its own term and its own section to
+// compare with, and a tip line fits the tooltip window and reads as the plan's intent, never a score.
+TEST(SongPlanCard, EveryEnergyLevelHasItsOwnProducerWords) {
+    std::set<std::string> terms, sections, lines;
+    for (int level = 1; level <= songsteps::EnergyWords::kLevels; ++level) {
+        EXPECT_TRUE(songsteps::EnergyWords::term(level).isNotEmpty());
+        EXPECT_TRUE(songsteps::EnergyWords::likeA(level).isNotEmpty());
+        terms.insert(songsteps::EnergyWords::term(level).toStdString());
+        sections.insert(songsteps::EnergyWords::likeA(level).toStdString());
+        lines.insert(songsteps::EnergyWords::planLine(level).toStdString());
+        EXPECT_LE(songsteps::EnergyWords::planLine(level).length(), 60);
+        EXPECT_FALSE(songsteps::EnergyWords::planLine(level).containsChar(juce::juce_wchar(0x2014))) << "no em dash";
+    }
+    EXPECT_EQ(terms.size(), 5u);
+    EXPECT_EQ(sections.size(), 5u);
+    EXPECT_EQ(lines.size(), 5u);
+    EXPECT_EQ(songsteps::EnergyWords::term(0), songsteps::EnergyWords::term(1)) << "clamped low";
+    EXPECT_EQ(songsteps::EnergyWords::term(9), songsteps::EnergyWords::term(5)) << "clamped high";
+}
+
+// Bug kind wording-informal: the energy level is the AI's own plan, not a measurement, so no surface of a
+// section block shows it as a score. Checks every text a block carries (tooltip, accessible name and description):
+// no "of 5", no "Energy" followed by a number and no bare level digit beside the bars, and the level line is the one
+// EnergyWords writes. Takes any strip's blocks, so the finished card's strip can run it too.
+static void expectNoEnergyScore(const std::vector<juce::Component*>& blocks, const std::vector<int>& levels) {
+    ASSERT_EQ(blocks.size(), levels.size());
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        auto* tip = dynamic_cast<juce::TooltipClient*>(blocks[i]);
+        ASSERT_NE(tip, nullptr);
+        for (const auto& text : {tip->getTooltip(), blocks[i]->getTitle(), blocks[i]->getDescription()}) {
+            EXPECT_FALSE(text.containsIgnoreCase("of 5")) << text;
+            EXPECT_FALSE(text.containsIgnoreCase("energy")) << text;
+            EXPECT_FALSE(text.containsIgnoreCase("/5")) << text;
+            EXPECT_FALSE(text.containsIgnoreCase("level")) << text;
+        }
+        const auto lines = juce::StringArray::fromLines(tip->getTooltip());
+        ASSERT_GE(lines.size(), 2);
+        EXPECT_EQ(lines[1], songsteps::EnergyWords::planLine(levels[i]));
+        EXPECT_FALSE(lines[1].containsAnyOf("0123456789")) << lines[1];
+    }
+}
+
+TEST(SongPlanCard, NoSectionBlockShowsTheEnergyAsAScore) {
+    auto session = makeSession();
+    SongPlanCard card(session, {});
+    card.setSize(400, card.getRequiredHeight(400));
+    std::vector<juce::Component*> blocks;
+    std::vector<int> levels;
+    for (int i = 0; i < card.sectionSegmentCount(); ++i) {
+        blocks.push_back(card.sectionSegment(i));
+        levels.push_back(session.reply.plan.sections[(size_t)i].energy);
+    }
+    expectNoEnergyScore(blocks, levels);
+    for (int level = 1; level <= songsteps::EnergyWords::kLevels; ++level)
+        EXPECT_TRUE(songsteps::EnergyWords::planLine(level).startsWith("Planned ")) << "said as the plan's intent";
 }
 
 TEST(SongPlanCard, ThirtySectionsGiveThirtyShortTipsThatFitTheTooltipWindow) {
@@ -730,9 +794,7 @@ TEST(BuildStepsCard, TheThumbsAreDrawnIconsRightAlignedUnderTheFinishedContent) 
     EXPECT_GT(up.getX(), card.getWidth() / 2) << "a small row at the right, not spread across the card";
     EXPECT_GE(up.getY(), card.detailsFoldForTesting().getBottom()) << "under the details";
     EXPECT_GE(up.getY(), card.stepBox().getBottom()) << "under the steps";
-    EXPECT_GT(card.followUpForTesting(0).getY(), up.getBottom()) << "the follow-ups come after the thumbs";
-    EXPECT_GE(card.getHeight() - card.followUpForTesting(2).getBottom(), SongCardBase::kPadding - 1)
-        << "the last thing in the card";
+    EXPECT_GE(card.getHeight() - up.getBottom(), SongCardBase::kPadding - 1) << "the thumbs end the card";
     for (auto* thumb : {&up, &down}) {
         EXPECT_TRUE(thumb->getButtonText().containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"))
             << "no emoji text glyph";
@@ -788,60 +850,4 @@ TEST(SongFollowUps, AreThreeShortPlainSuggestionsThatNeverReadAsANewSong) {
             EXPECT_LT(text.length(), 40) << text;
             EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text << " would start a new song";
         }
-}
-
-TEST(BuildStepsCard, FollowUpsExistOnlyOnceTheSongIsBuilt) {
-    auto session = makeSession();
-    {
-        BuildStepsCard planning(session, {});
-        planning.setSize(280, planning.getRequiredHeight(280));
-        for (int i = 0; i < planning.followUpCountForTesting(); ++i)
-            EXPECT_FALSE(planning.followUpForTesting(i).isVisible());
-    }
-    startBuild(session);
-    BuildStepsCard building(session, {});
-    building.setSize(280, building.getRequiredHeight(280));
-    for (int i = 0; i < building.followUpCountForTesting(); ++i)
-        EXPECT_FALSE(building.followUpForTesting(i).isVisible()) << "not while building";
-    auto built = builtSession();
-    BuildStepsCard card(built, {});
-    card.setSize(280, card.getRequiredHeight(280));
-    for (int i = 0; i < card.followUpCountForTesting(); ++i)
-        EXPECT_TRUE(card.followUpForTesting(i).isVisible());
-}
-
-TEST(BuildStepsCard, FollowUpsAreTabStopsAfterTheThumbsWithANameAndATooltipAndAPressSendsTheirText) {
-    auto session = builtSession();
-    juce::String got;
-    BuildStepsCard::Actions actions;
-    actions.onFollowUp = [&](const juce::String& text) { got = text; };
-    BuildStepsCard card(session, actions);
-    card.setSize(280, card.getRequiredHeight(280));
-    const auto order = card.getChildren();
-    auto indexOf = [&](juce::Component* c) { return order.indexOf(c); };
-    for (int i = 0; i < 3; ++i) {
-        auto& chip = card.followUpForTesting(i);
-        EXPECT_TRUE(chip.getWantsKeyboardFocus());
-        EXPECT_EQ(chip.getTitle(), chip.getButtonText());
-        EXPECT_EQ(chip.getTooltip(), juce::String("Put this in the chat box"));
-        EXPECT_EQ(chip.getComponentID(), "songFollowUp" + juce::String(i));
-        EXPECT_GT(indexOf(&chip), indexOf(&card.thumbForTesting(false))) << "Tab reaches the thumbs first";
-        EXPECT_GT(indexOf(&chip), indexOf(&card.commentFieldForTesting())) << "then the comment row";
-    }
-    card.followUpForTesting(1).onClick();
-    EXPECT_EQ(got, juce::String("Change the key"));
-    EXPECT_TRUE(synth::test::auditAccessibility(card).empty());
-}
-
-TEST(BuildStepsCard, FollowUpsWrapOntoASecondLineWhenNarrowAndCountInTheCardsHeight) {
-    auto session = builtSession();
-    BuildStepsCard wide(session, {});
-    wide.setSize(600, wide.getRequiredHeight(600));
-    EXPECT_EQ(wide.followUpForTesting(0).getY(), wide.followUpForTesting(2).getY()) << "one line when wide";
-    auto session2 = builtSession();
-    BuildStepsCard narrow(session2, {});
-    narrow.setSize(200, narrow.getRequiredHeight(200));
-    EXPECT_GT(narrow.followUpForTesting(2).getY(), narrow.followUpForTesting(0).getY()) << "wraps when narrow";
-    for (int i = 0; i < 3; ++i)
-        EXPECT_TRUE(narrow.getLocalBounds().contains(narrow.followUpForTesting(i).getBounds()));
 }

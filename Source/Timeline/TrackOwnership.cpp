@@ -82,6 +82,8 @@ std::map<juce::String, TrackId> resolveTrackOwners(const OwnershipGraph& graph,
                 continue;
             std::set<int> owners;
             for (const auto& other : neighbours->second) {
+                if (graph.sinkNodes.count(other) != 0)
+                    continue; // a shared sink says nothing about whose voice this is
                 const auto found = owner.find(other);
                 if (found != owner.end())
                     owners.insert(found->second);

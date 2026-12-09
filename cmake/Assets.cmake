@@ -23,6 +23,13 @@ juce_add_binary_data(Assets SOURCES
     ${CMAKE_SOURCE_DIR}/assets/fonts/IBMPlexMono-Medium.ttf
     # Brand mark drawn on the Welcome card (256 px covers 2x at 96 pt). BinaryData symbol: agentsynthlogo256_png.
     ${CMAKE_SOURCE_DIR}/assets/brand/agentsynth-logo-256.png
+    # The AI panel title bar's cat mark, cut out of its dark square so it sits on the panel itself (32 px at 1x, 64 at
+    # 2x, 128 and 256 for larger scales). BinaryData symbols: agentsynthlogotransparent32_png, ...64_png, ...128_png,
+    # ...256_png.
+    ${CMAKE_SOURCE_DIR}/assets/brand/agentsynth-logo-transparent-32.png
+    ${CMAKE_SOURCE_DIR}/assets/brand/agentsynth-logo-transparent-64.png
+    ${CMAKE_SOURCE_DIR}/assets/brand/agentsynth-logo-transparent-128.png
+    ${CMAKE_SOURCE_DIR}/assets/brand/agentsynth-logo-transparent-256.png
     # Icons (23 SVGs, hyphen-named; BinaryData symbols: e.g. transport_play_svg)
     ${CMAKE_SOURCE_DIR}/assets/icons/transport-play.svg
     ${CMAKE_SOURCE_DIR}/assets/icons/transport-stop.svg

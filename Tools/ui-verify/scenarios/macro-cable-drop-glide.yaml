@@ -21,7 +21,7 @@ steps:
 
   # Oscillator 1 sits 496 px left of the card: its output jack is at (269, 58) on its own card, the card's body
   # centre right of the chips at (720, 70) in the same coordinates.
-  - mouseDown: {id: "card:Oscillator 1", x: 269, y: 58}
+  - mouseDown: {id: "card:Oscillator 1 > jack:out:Audio"}
   - mouseMoveHeld: {id: "card:Oscillator 1", x: 480, y: 64}
   - mouseMoveHeld: {id: "card:Oscillator 1", x: 720, y: 70}
   - expect: {id: "macroCard:Collapsed macro", cableDropHint: newPort, within_ms: 1500}

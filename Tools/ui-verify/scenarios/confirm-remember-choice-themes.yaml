@@ -2,7 +2,7 @@
 # text starts, in each of the four themes, unticked and ticked.
 #
 # What a user does: opens a project whose tracks each play a macro, shows the timeline, selects a row and presses
-# Cmd+Backspace: the question opens with the box unticked, then ticks it. Then, for each theme in turn (Obsidian, Neon,
+# Backspace: the question opens with the box unticked, then ticks it. Then, for each theme in turn (Obsidian, Neon,
 # Warm, Daylight), cancels, opens Settings > Appearance, picks the theme in the gallery (it applies at once; Daylight,
 # below the gallery's first three rows, by Down and Return), closes Settings and opens the question again.
 # Proof marks: check 1, the unticked question per theme (themes-obsidian, themes-neon, themes-warm, themes-daylight);
@@ -22,7 +22,7 @@ steps:
   - wait: {}
   - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
   - click: {id: trackNameLabel}
-  - key: {keys: cmd+backspace}
+  - key: {keys: backspace}
   - wait: {}
   - expect: {id: deleteTrackMacroRememberChoice, showing: true, within_ms: 2000}
   - mark: {check: 1, name: themes-obsidian}
@@ -40,7 +40,7 @@ steps:
   - key: {keys: escape}
   - wait: {}
   - click: {id: trackNameLabel}
-  - key: {keys: cmd+backspace}
+  - key: {keys: backspace}
   - wait: {}
   - expect: {id: deleteTrackMacroRememberChoice, showing: true, within_ms: 2000}
   - mark: {check: 1, name: themes-neon}
@@ -58,7 +58,7 @@ steps:
   - key: {keys: escape}
   - wait: {}
   - click: {id: trackNameLabel}
-  - key: {keys: cmd+backspace}
+  - key: {keys: backspace}
   - wait: {}
   - expect: {id: deleteTrackMacroRememberChoice, showing: true, within_ms: 2000}
   - mark: {check: 1, name: themes-warm}
@@ -78,7 +78,7 @@ steps:
   - key: {keys: escape}
   - wait: {}
   - click: {id: trackNameLabel}
-  - key: {keys: cmd+backspace}
+  - key: {keys: backspace}
   - wait: {}
   - expect: {id: deleteTrackMacroRememberChoice, showing: true, within_ms: 2000}
   - mark: {check: 1, name: themes-daylight}

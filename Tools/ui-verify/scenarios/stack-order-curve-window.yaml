@@ -1,0 +1,42 @@
+# Overlapping curve points (the shape editor's window) stack by what was touched last: the same rule as the EQ dots.
+#
+# What a user does: opens a modulation's curve in its window, adds two points, drags one next to the other (it is on
+# top), drags the other by its showing side, picks between them with Left/Right, then presses on the overlap.
+motion: true
+pop_check: {off: "a stacking change swaps which dot covers the other; nothing appears or leaves"}
+record: true
+skip_reopen_check: "which dot is on top is view state and is not saved"
+save_project: stack-order-curve-window
+steps:
+  - copyFixture: {name: mod-dot.agsproj}
+  - openProject: {path: "${SCRATCH}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: toggleModMatrix}
+  - wait: {}
+  - click: {id: modCurve}
+  - wait: {}
+  - click: {id: "Enlarge curve editor"}
+  - wait: {settleMs: 800}
+  - click: {id: modCurveWindowEditor, x: 200, y: 90, clicks: 2}
+  - wait: {settleMs: 500}
+  - click: {id: modCurveWindowEditor, x: 360, y: 90, clicks: 2}
+  - wait: {settleMs: 700}
+  - drag: {from: modCurveWindowEditor, to: modCurveWindowEditor, fromX: 360, fromY: 90, toX: 207, toY: 90}
+  - wait: {settleMs: 900}
+  - expect: {id: curveEditorState, topNode: 2}
+  - mark: {check: 1, name: dragged-second-on-top}
+  - drag: {from: modCurveWindowEditor, to: modCurveWindowEditor, fromX: 197, fromY: 90, toX: 201, toY: 90}
+  - wait: {settleMs: 900}
+  - expect: {id: curveEditorState, topNode: 1}
+  - mark: {check: 1, name: dragged-first-on-top}
+  - key: {keys: right, target: modCurveWindowEditor}
+  - wait: {settleMs: 700}
+  - expect: {id: curveEditorState, topNode: 2}
+  - mark: {check: 1, name: key-picks-other-on-top}
+  # Press between the two and drag away: only the point on top may move.
+  - expect: {id: curveEditorState, xs: "0.00 0.35 0.37 1.00"}
+  - drag: {from: modCurveWindowEditor, to: modCurveWindowEditor, fromX: 204, fromY: 90, toX: 250, toY: 140}
+  - wait: {settleMs: 700}
+  - expect: {id: curveEditorState, xs: "0.00 0.35 0.45 1.00"}
+  - expect: {id: curveEditorState, cursor: 2}
+  - mark: {check: 1, name: press-on-overlap-grabs-top}

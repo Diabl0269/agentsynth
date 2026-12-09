@@ -159,8 +159,10 @@ bool TrackWorkerRender::render(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
         plan->topologySerial() == topologySerial_.load(std::memory_order_seq_cst)) {
         plan->beginPass(buffer, midi, playHead);
         rendered = runner->run(*plan);
-        if (rendered)
+        if (rendered) {
             plan->endPass(buffer, midi);
+            blocksRendered_.fetch_add(1, std::memory_order_relaxed);
+        }
     }
     finished_.fetch_add(1, std::memory_order_release);
     return rendered;

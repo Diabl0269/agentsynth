@@ -617,6 +617,9 @@ TEST(CardLayoutV2Test, UsesV2FeaturesNamesEachFeature) {
     EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).widget = CardWidget::KnobLarge; }).usesV2Features());
     EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).at = juce::Point<int>(0, 0); }).usesV2Features());
     EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).range = juce::Range<double>(0.0, 1.0); }).usesV2Features());
+    EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).nudge = juce::Point<int>(0, 0); }).usesV2Features());
+    EXPECT_TRUE(with([&](CardLayout& l) { firstItem(l).underColumns = true; }).usesV2Features());
+    EXPECT_TRUE(with([](CardLayout& l) { l.sections[0].smallKnobs = true; }).usesV2Features());
 }
 
 TEST(CardLayoutV2Test, AViewsPositionRoundTripsAsBothOrNeitherAndFlowsWithout) {
@@ -660,6 +663,57 @@ TEST(CardLayoutV2Test, PositionAndRangeAreWrittenOnlyWhenSetAndReadBothOrNeither
          {R"("x":10)", R"("y":10)", R"("x":4001,"y":0)", R"("x":-1,"y":0)", R"("x":1.5,"y":0)", R"("x":"a","y":0)",
           R"("min":1)", R"("max":1)", R"("min":2,"max":2)", R"("min":3,"max":2)", R"("min":"a","max":2)"})
         EXPECT_EQ(item(bad).status, CardLayout::ParseStatus::Malformed) << bad;
+}
+
+TEST(CardLayoutV2Test, ANudgeRoundTripsAsAPairCountsInEqualityAndIsRefusedOutOfRange) {
+    const auto item = [](const juce::String& body) {
+        return CardLayout::fromVar(
+            juce::JSON::parse(R"({"version":2,"sections":[{"id":"s","items":[{"paramId":"a")" + body + "}]}]}"));
+    };
+    const auto ok = item(R"(,"nudge":[-4,1999])");
+    ASSERT_EQ(ok.status, CardLayout::ParseStatus::Ok);
+    const auto& read = std::get<CardParamItem>(ok.layout.sections[0].items[0]);
+    EXPECT_EQ(read.nudge, juce::Point<int>(-4, 1999));
+    EXPECT_NE(read, CardParamItem{.paramId = "a"});
+    EXPECT_TRUE(juce::JSON::toString(ok.layout.toVar()).contains("\"nudge\""));
+    EXPECT_EQ(CardLayout::fromVar(reparsed(ok.layout)).layout, ok.layout);
+
+    const auto zero = item(R"(,"nudge":[0,0])");
+    ASSERT_EQ(zero.status, CardLayout::ParseStatus::Ok);
+    EXPECT_NE(zero.layout, item("").layout) << "a stored zero is still a value";
+
+    const auto plain = item("");
+    ASSERT_EQ(plain.status, CardLayout::ParseStatus::Ok);
+    EXPECT_FALSE(std::get<CardParamItem>(plain.layout.sections[0].items[0]).nudge.has_value());
+    EXPECT_FALSE(juce::JSON::toString(plain.layout.toVar()).contains("nudge"));
+
+    for (const char* bad : {R"(,"nudge":[2001,0])", R"(,"nudge":[0,-2001])", R"(,"nudge":[1e300,0])", R"(,"nudge":[1])",
+                            R"(,"nudge":[1,2,3])", R"(,"nudge":[1.5,0])", R"(,"nudge":"a")", R"(,"nudge":["a","b"])",
+                            R"(,"nudge":{"x":1})"})
+        EXPECT_EQ(item(bad).status, CardLayout::ParseStatus::Malformed) << bad;
+}
+
+TEST(CardLayoutV2Test, TheLaneOptionsRoundTripAreWrittenOnlyWhenOnAndMustBeBools) {
+    const auto layout = [](const juce::String& section, const juce::String& item) {
+        return CardLayout::fromVar(juce::JSON::parse(R"({"version":2,"sections":[{"id":"s","presentation":"lane")" +
+                                                     section + R"(,"items":[{"paramId":"a")" + item + "}]}]}"));
+    };
+    const auto on = layout(R"(,"smallKnobs":true)", R"(,"underColumns":true)");
+    ASSERT_EQ(on.status, CardLayout::ParseStatus::Ok);
+    EXPECT_TRUE(on.layout.sections[0].smallKnobs);
+    EXPECT_TRUE(std::get<CardParamItem>(on.layout.sections[0].items[0]).underColumns);
+    EXPECT_NE(on.layout, layout("", "").layout);
+    EXPECT_EQ(CardLayout::fromVar(on.layout.toVar()).layout, on.layout);
+
+    const auto off = layout(R"(,"smallKnobs":false)", R"(,"underColumns":false)");
+    ASSERT_EQ(off.status, CardLayout::ParseStatus::Ok);
+    EXPECT_EQ(off.layout, layout("", "").layout) << "false is the same as absent";
+    const auto text = juce::JSON::toString(off.layout.toVar());
+    EXPECT_FALSE(text.contains("smallKnobs"));
+    EXPECT_FALSE(text.contains("underColumns"));
+
+    EXPECT_EQ(layout(R"(,"smallKnobs":1)", "").status, CardLayout::ParseStatus::Malformed);
+    EXPECT_EQ(layout("", R"(,"underColumns":"yes")").status, CardLayout::ParseStatus::Malformed);
 }
 
 TEST(CardLayoutTest, EveryUntitledSectionHasADisplayNameFromItsId) {

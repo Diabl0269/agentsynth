@@ -11,7 +11,6 @@
 #include "SongSession.h"
 #include "UI/Assistant/AccountRow.h"
 #include "UI/Assistant/EntitlementWatcher.h"
-#include "UI/Assistant/PlanBadge.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -19,12 +18,29 @@
 #include <juce_animation/juce_animation.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <optional>
+
+class ShortcutManager;
 
 namespace synth::ui {
 class PaneKeys;
-}
+class IconButton;
+class PopoverSlot;
+class KnowledgeCard;
+class KnowledgeSwitch;
+} // namespace synth::ui
 
 namespace synth {
+
+class AIChatTitleBar;
+class AIChatNotice;
+struct ChatNotice;
+class KnowledgeStore;
+
+class SpinnerDot;
+class ThinkingDots;
+class ChatEmptyState;
+class FollowUpRow;
 
 /**
  * @class AIChatComponent
@@ -52,7 +68,16 @@ public:
 
     void resized() override;
     void paint(juce::Graphics& g) override;
+    /** Where the glow line under the title bar is drawn (a test reads the pixels there). */
+    juce::Rectangle<int> titleLineBounds() const;
+    /** The new-chat greeting (null before the panel is built), for tests. */
+    juce::Component* getEmptyStateForTesting() const;
+    bool emptyStateShownForTesting() const;
+    void pressStarterForTesting(int i);
+    /** Shows (or ends) the thinking row as a request in flight does, with no request behind it. */
+    void setThinkingForTesting(bool thinking);
     void lookAndFeelChanged() override;
+    void visibilityChanged() override;
     void parentHierarchyChanged() override { applyChatColours(); }
     // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children -- the message view
     // and input field tile wall-to-wall against this panel's own edge, so an outline painted at the
@@ -62,6 +87,15 @@ public:
     // Escape cancels an in-flight request. Reached by bubbling: while waiting, the read-only
     // inputField holds focus and does not consume Escape, so the press walks up to us.
     bool keyPressed(const juce::KeyPress& key) override;
+
+    // The title bar and its three keys (New chat, History, Export chat: ShortcutCategory::AIChat). The keys act while
+    // keyboard focus is anywhere in this panel; MainComponent hands over its manager so rebinding reaches the tooltips.
+    void setShortcutManager(ShortcutManager* shortcuts);
+    AIChatTitleBar& getTitleBar() { return *titleBar; }
+    // Starts a new conversation (the New chat button and its key): clears the chat and starts a fresh saved record.
+    void startNewChat();
+    // Runs the title-bar action `key` is bound to. False when it is none of them.
+    bool handleTitleBarShortcut(const juce::KeyPress& key);
 
     void refreshModels();
     void sendButtonClicked();
@@ -100,6 +134,10 @@ public:
     static bool isSongShapedPlan(const juce::var& plan);
     static bool shouldPlanSong(const juce::String& text, const juce::StringArray& moduleTypeNames);
 
+    // The follow-up suggestions a reply's `suggestions` list offers (cleaned, at most three, none that would start a
+    // song), removed from `envelope` so it is never applied or saved.
+    static std::vector<juce::String> takeFollowUps(juce::var& envelope);
+
     // Testing hooks for the song cards: the session of the newest message that has one (null when none), and the
     // message count.
     std::shared_ptr<SongSession> getLastSongSessionForTesting() const {
@@ -111,8 +149,12 @@ public:
     int getInputRowHeightForTesting() const { return currentInputRowHeight(); }
     juce::TextEditor& getInputFieldForTesting() { return inputField; }
     juce::String getInputHintForTesting() const { return inputField.getTextToShowWhenEmpty(); }
-    // How many times a follow-up moved keyboard focus to the input (a headless window cannot hold focus to read back).
+    // How many times a starter moved keyboard focus to the input (a headless window cannot hold focus to read back).
     int getInputFocusRequestsForTesting() const { return inputFocusRequests_; }
+    // The follow-up suggestions row (FollowUpRow.h), whether or not it shows.
+    FollowUpRow& followUpRowForTesting() { return *followUps_; }
+    // The "Show follow-up suggestions" preference changed: the owner of the settings listener calls this.
+    void applyFollowUpPreference();
     /** Delivers a key to the request field the way a focused press reaches it: the panel's key listener first, then
      *  the editor. Returns whether either used it. */
     bool pressKeyInInputForTesting(const juce::KeyPress& key) {
@@ -187,6 +229,13 @@ public:
     // Called on the message thread with the plan's title when a whole-song build lands. The host uses it as a
     // suggested name for a project that has none yet; it never renames a named one.
     std::function<void(const juce::String& title)> onSongBuilt;
+    // The saved project the chat is working in: its file or bundle folder, or an invalid File when it has never been
+    // saved. Asked when a song build lands, to record where the song went (chat export and History row).
+    std::function<juce::File()> currentProjectFile;
+    // The open project's name; asked after onSongBuilt, so a project that song just named reports that name.
+    std::function<juce::String()> currentProjectName;
+    // The finished song card's Play button: the host plays the project from the start.
+    std::function<void()> onPlaySong;
 
     // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
     // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
@@ -198,13 +247,19 @@ public:
 
     // Test mode: shows `content` as one assistant answer, read and previewed as a provider's reply would be.
     // A `tookMs` of 0 or more is the answer's time, and the conversation is saved as after a real reply.
+    /** Test mode: publishes `snapshot` as the account's state (signed out, a plan and a use count) through the account
+     *  service's test gate; false outside a test-mode launch or with no account service. */
+    bool setAccountSnapshotForTesting(const AccountSnapshot& snapshot) {
+        return accountServicePtr != nullptr && accountServicePtr->setSnapshotForTesting(snapshot);
+    }
     void showAssistantAnswerForTesting(const juce::String& content, int tookMs = -1);
     // Test mode: shows a song card as the chat would at `phase` ("plan", "building" or "built") for the plan in
     // `planDataJson` (the data of a plan reply), with `stepCount` generated steps of which `stepsDone` are finished.
     // `sentMelodyName` is the melody the request carried, for the plan card's melody line.
     // False, with nothing shown, when the plan or the phase is not usable.
     bool showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
-                                int stepsDone, const juce::String& sentMelodyName = {});
+                                int stepsDone, const juce::String& sentMelodyName = {},
+                                const juce::String& envelopeJson = {});
 
     // Testing hook: returns the currently configured request timeout, in milliseconds.
     int getRequestTimeoutMsForTesting() const { return requestTimeoutMs; }
@@ -229,7 +284,7 @@ public:
     // Testing hook: text of the in-flight "AI is thinking..." status label, or empty when not waiting.
     juce::String getWaitingStatusText() const;
     // The dot and the line of the thinking row in the message list, or null when no request is out.
-    juce::Component* getWaitingSpinnerForTesting() const { return waitingSpinner; }
+    juce::Component* getWaitingSpinnerForTesting() const;
     juce::Component* getWaitingLabelForTesting() const { return waitingStatusLabel; }
 
     // Testing hook: replaces the real "open in default browser" action a Quota error's Upgrade
@@ -237,6 +292,16 @@ public:
     void setUrlOpenerForTesting(std::function<void(const juce::URL&)> opener) { urlOpener = std::move(opener); }
 
     void openUpgradePage();
+
+    // The Pro limit notice's Leave feedback: the host opens Settings on its Feedback tab.
+    std::function<void()> onLeaveFeedback;
+    // Opens the sign-in; unset, the account row's own sign-in window. A test, or test mode, replaces it.
+    std::function<void()> signInStarter;
+    // The notice of message `index` (null when it has none showing).
+    AIChatNotice* noticeViewForTesting(size_t index) const;
+    // Test mode: installs `provider` as the AI service's and keeps sign-in presses from opening a window. False outside
+    // a test-mode launch.
+    bool useScriptedProviderForTesting(std::unique_ptr<AIProvider> provider);
 
     // Testing hook: redirects the local feedback log to a caller-supplied file so tests never
     // touch the real per-user app-data location. Mirrors setUrlOpenerForTesting.
@@ -246,6 +311,21 @@ public:
     // caller-supplied directory so tests never touch the real per-user app-data location. Mirrors
     // setPatchFeedbackFileForTesting.
     void setLocalHistoryDirectoryForTesting(const juce::File& dir) { localHistoryDirOverride = dir; }
+    // The open chat's record fields, as the next save writes them.
+    const juce::String& currentTitleForTesting() const { return currentTitle; }
+    const juce::String& currentTitleSourceForTesting() const { return currentTitleSource; }
+    // Test mode and tests: a song plan with this title exists / a song with this title was built (the chat is saved).
+    void notePlanForTesting(const juce::String& planTitle) { noteSongPlanTitle(planTitle); }
+    void noteBuiltForTesting(const juce::String& planTitle) {
+        noteSongPlanTitle(planTitle);
+        noteSongBuilt(planTitle);
+        saveCurrentConversationLocally();
+    }
+    void simulateNewChatForTesting() { startNewChat(); }
+    // The History row actions, as the row menu runs them.
+    void renameHistoryForTesting(const juce::String& id, const juce::String& title) {
+        renameHistoryConversation(id, title);
+    }
 
     // Testing hook: installs a fake AuthClient::HttpPerformer for the rating callback's
     // feedback-sync POST, so a test can assert on the request the detached background thread sends
@@ -268,6 +348,13 @@ public:
         testCloudHistorySource = std::move(cloud);
     }
 
+    // Test mode: a scripted server history behind the real History list. False outside a test-account launch.
+    bool useScriptedCloudHistoryForTesting(std::unique_ptr<ConversationHistorySource> cloud) {
+        if (AccountService::isTestAccountAllowed())
+            scriptedCloudHistory_ = std::move(cloud);
+        return scriptedCloudHistory_ != nullptr;
+    }
+
     // Testing hook: the History button's click handler, exposed synchronously (mirrors
     // simulateCancelClick()/triggerSend()) so tests can drive the real list/restore/downgrade-date
     // path without a real click event.
@@ -284,14 +371,28 @@ public:
 
     // Testing hooks for Export chat: the button, the document it would write, and writing it to `file` without a
     // dialog.
-    juce::TextButton& getExportButtonForTesting() { return exportButton; }
+    synth::ui::IconButton& getExportButtonForTesting();
     juce::var buildChatExportForTesting() const { return buildChatExport(); }
     bool writeChatExportForTesting(const juce::File& file) const { return writeChatExport(file); }
 
     // Testing hook: historyButton's tooltip, which carries the upsell strip's explanatory text
     // whenever !isProPlan(snapshot) — see updateUpsellStrip()'s doc comment. Not const: JUCE's
     // Button::getTooltip() (via SettableTooltipClient) isn't a const member function.
-    juce::String getHistoryButtonTooltipForTesting() { return historyButton.getTooltip(); }
+    juce::String getHistoryButtonTooltipForTesting();
+
+    // The notes the assistant reads with each request (docs/ai/knowledge.md). The app reads and saves the global ones
+    // under the user settings folder; a test points setGlobalFile at a temporary file first.
+    KnowledgeStore& getKnowledgeStore() noexcept;
+    /** Flips "Use Knowledge" for the open song (the rebindable shortcut and the panel's switch). */
+    void toggleKnowledgeForSong();
+    /** Opens the Knowledge card out of its button; a second call closes it. */
+    void showKnowledgeCard();
+    bool isKnowledgeCardOpen() const;
+    /** The words the "Use Knowledge" switch shows on hover, with its shortcut. */
+    void setKnowledgeSwitchTooltip(const juce::String& text);
+    synth::ui::IconButton& getKnowledgeButtonForTesting();
+    synth::ui::KnowledgeSwitch& getSongKnowledgeSwitchForTesting();
+    synth::ui::KnowledgeCard* getKnowledgeCardForTesting() const;
 
     // Testing hook: the "Clear my history" confirmation-menu-item handler, exposed synchronously.
     void simulateClearHistoryConfirmed() { performClearHistory(); }
@@ -324,68 +425,8 @@ private:
     // The one card an answer that changes the project renders (AIChatComponentEditPlanCard.h).
     class EditPlanCard;
 
-    // ---- Spinner component -----------------------------------------------
-    // A tiny 8×8 dot that pulses (alpha 0.3→1.0→0.3) via AnimationDriver.
-    // Confined to a fixed region in the input row.  Only animates while
-    // isWaitingForResponse is true.  ABSOLUTELY NO writeToLog/DBG inside paint().
-    class SpinnerDot : public juce::Component {
-    public:
-        SpinnerDot() = default;
-
-        void paint(juce::Graphics& g) override {
-            using synth::theme::AppLookAndFeel;
-            auto* lf = dynamic_cast<AppLookAndFeel*>(&getLookAndFeel());
-            juce::Colour accentColor = (lf != nullptr) ? lf->getTheme().colors.accent : juce::Colours::lightblue;
-            g.setColour(accentColor.withAlpha(currentAlpha));
-            g.fillEllipse(getLocalBounds().toFloat().reduced(1.0f));
-        }
-
-        // Call once to start pulsing.  Caller must hold vblankUpdater alive for the
-        // entire pulsing lifetime.  The pointer is stored so the recursive onComplete
-        // callback can restart without a dangling reference to the function parameter.
-        void startPulse(juce::VBlankAnimatorUpdater& updater) {
-            // Animations Off completes a driver at once, which would restart this pulse without end: hold the
-            // dot steady instead.
-            if (synth::ui::animationsOff()) {
-                updaterPtr = nullptr;
-                currentAlpha = 1.0f;
-                repaint();
-                return;
-            }
-            updaterPtr = &updater;
-            pulseAnim.start(
-                updater,
-                waitingDotHalfCycleMs(),   // ms per half-cycle (600 at full speed)
-                [](float t) { return t; }, // linear — easing handled below
-                [this](float t) {
-                    // Ping-pong: 0→1 on even passes, 1→0 on odd passes.
-                    currentAlpha = pingPongPhase ? juce::jmap(t, 1.0f, 0.3f) : juce::jmap(t, 0.3f, 1.0f);
-                    repaint();
-                },
-                [this]() {
-                    pingPongPhase = !pingPongPhase;
-                    // Only keep pulsing while waiting; caller sets visible(false) on stop.
-                    if (isVisible() && updaterPtr != nullptr)
-                        startPulse(*updaterPtr);
-                });
-        }
-
-        void stopPulse(juce::VBlankAnimatorUpdater& updater) {
-            updaterPtr = nullptr;
-            pulseAnim.stop(updater);
-            currentAlpha = 0.0f;
-            repaint();
-        }
-
-    private:
-        synth::ui::AnimationDriver pulseAnim;
-        juce::VBlankAnimatorUpdater* updaterPtr = nullptr;
-        float currentAlpha = 0.3f;
-        bool pingPongPhase = false;
-
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpinnerDot)
-    };
-    // ----------------------------------------------------------------------
+    // The busy dot (SpinnerDot.h): pulses in the input row while a request waits.
+    using SpinnerDot = synth::SpinnerDot;
 
     AIIntegrationService& aiService;
     juce::ApplicationProperties& appProperties;
@@ -401,7 +442,7 @@ private:
     juce::Label* waitingStatusLabel = nullptr;
     // The pulsing dot beside that label, inside the message list (the one in the input row stays). Same lifetime and
     // null rules as the label; waitingFade_ eases both in the first time a wait starts, and is dropped before they go.
-    SpinnerDot* waitingSpinner = nullptr;
+    ThinkingDots* waitingSpinner = nullptr;
     std::unique_ptr<synth::ui::FadeVisibility> waitingFade_;
     bool waitingRowShown_ = false;
     void dropWaitingRow();
@@ -416,7 +457,7 @@ private:
     // Tick rate for the live thinking timer — updates the status label only (not a full-panel
     // repaint). Matches the AI-thinking spinner exception in the UI perf contract.
     static constexpr int kWaitingStatusIntervalMs = 500;
-    static constexpr int kWaitingDotGutter = 16; // the dot's column left of the thinking line
+    static constexpr int kWaitingDotGutter = 36; // the dot's column left of the thinking line
 
     // Non-owning; set (once, by MainComponent) via setAccountService(). Held only so the
     // destructor can clear the two callback slots it installs on the service — see
@@ -425,7 +466,6 @@ private:
     AccountService::ListenerId stateListenerId = 0;
     AccountService::ListenerId tokenListenerId = 0;
     AccountRow accountRow;
-    PlanBadge planBadge;
 
     // Handle for the request currently in flight, so cancelRequest() can tell the provider to
     // actually abandon it. Default (value 0) whenever nothing is outstanding — cleared by the
@@ -460,28 +500,43 @@ private:
     juce::TextButton sendButton;
     bool projectLoading_ = false;  // set while a project opens; Send stays disabled
     juce::TextButton cancelButton; // Visible ONLY while waiting
-    juce::TextButton newChatButton;
-    juce::TextButton historyButton; // opens the history list/restore/clear popup
-    juce::TextButton exportButton;  // saves the conversation as a JSON file (AIChatComponentExport.cpp)
+    // The title bar: New chat, History (opens the history list) and Export chat (saves the conversation as a JSON
+    // file, AIChatComponentExport.cpp), wired in AIChatComponentTitleBar.cpp.
+    std::unique_ptr<AIChatTitleBar> titleBar;
+    // The greeting a new chat shows while it has no message (ChatEmptyState.h); built with the panel.
+    std::unique_ptr<ChatEmptyState> emptyState;
+    std::unique_ptr<synth::ui::FadeVisibility> emptyFade_;
+    // The history list while it is open; the History button stays lit for as long as it is.
+    std::unique_ptr<synth::ui::PopoverSlot> historySlot_;
+    // The usage card while it is open, opened from the title bar's usage widget (AIChatComponentUsage.cpp).
+    std::unique_ptr<synth::ui::PopoverSlot> usageSlot_;
+    // The store, the per-song switch and the card's popover slot (AIChatComponentKnowledgeParts.h).
+    struct KnowledgeParts;
+    static std::unique_ptr<KnowledgeParts> makeKnowledgeParts(AIChatComponent& owner);
+    // Filled in the constructor (AIChatComponent.cpp), where KnowledgeParts is complete: a default member initializer
+    // here would make GCC build the unique_ptr's destructor in this header, against the incomplete type.
+    std::unique_ptr<KnowledgeParts> knowledge_;
+    void setUpKnowledge();
+    void syncSongKnowledgeSwitch(bool animate);
     juce::ComboBox modelPicker;
 
     // Privacy disclosure: visible only while the active provider is hosted (RemoteProvider).
-    // Zero-height/invisible otherwise, same contract as accountRow/planBadge below it in the
+    // Zero-height/invisible otherwise, same contract as accountRow below it in the
     // bottom-chrome stack — see updateHostedModeNotice() and resized().
     juce::Label hostedModeNotice;
 
     // Upsell strip: an "Upgrade to Pro" button, shown whenever !isProPlan(snapshot) —
     // including with NO AccountService attached at all, which deliberately diverges from
-    // accountRow/planBadge/hostedModeNotice's "invisible until a service says otherwise"
+    // accountRow/hostedModeNotice's "invisible until a service says otherwise"
     // convention: those default to invisible because they have nothing true to say yet, but "not
     // Pro" is already true before any AccountService is ever attached (every caller starts on the
-    // free tier, signed out). The explanatory text ("Your history is saved locally only —
+    // free tier, signed out). The explanatory text ("Your history is saved on this computer only.
     // subscribers get automatic cloud backup across devices.") lives on historyButton's tooltip
     // instead of a separate label, so it doesn't compete for space in the bottom-chrome stack —
     // see updateUpsellStrip().
     juce::TextButton upsellButton;
 
-    // Downgrade notice: "Your subscription has lapsed — your saved history will be deleted on
+    // Downgrade notice: "Your subscription has lapsed, so your saved history will be deleted on
     // {date}." Shown only once signed in, !isProPlan(snapshot), AND a grace-period deletion date is
     // known — which is learned ONLY from an explicit History-button click (listConversations()
     // writes on read, docs/ai/history.md#server-side-conversation-history — must not be polled). See
@@ -492,7 +547,7 @@ private:
     // Pulse animation for the "AI is thinking" state indicator.
     // VBlankAnimatorUpdater is attached to this Component.
     juce::VBlankAnimatorUpdater vblankUpdater{this};
-    SpinnerDot spinnerDot;
+    std::unique_ptr<SpinnerDot> spinnerDot;
     synth::ui::AnimationDriver inputGrowAnim_; // the row's height ease
 
     // Keeps the plan badge and requests counter current: refreshes when the app regains focus and
@@ -509,7 +564,7 @@ private:
     // the rows around it slide; headless and off-screen they land at once. Declared after the components
     // they wrap.
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
-    synth::ui::FadeVisibility spinnerFade_{&spinnerDot};
+    std::unique_ptr<synth::ui::FadeVisibility> spinnerFade_;
     synth::ui::FadeVisibility hostedNoticeFade_{&hostedModeNotice};
     synth::ui::FadeVisibility upsellFade_{&upsellButton};
     synth::ui::FadeVisibility downgradeFade_{&downgradeStripLabel};
@@ -565,21 +620,15 @@ private:
         // history re-fenced as a ```json block, and recorded with a rating.
         juce::String planJson;
         bool isExpanded = false;
-        // True only for a live Quota-error response — renders an "Upgrade to Pro" button on
-        // the bubble. Deliberately NOT reconstructed by the history-replay loop in the
-        // constructor, so a New Chat or app restart drops it along with the rest of that turn's
-        // transient UI state (mirrors how Cancel-button/spinner state is session-only).
-        bool showUpgradeAction = false;
-
-        // Session-scoped UI rating state, same "not reconstructed on replay" precedent as
-        // showUpgradeAction just above — the durable record lives in patchFeedbackStore, not here.
+        // Session-scoped UI rating state, not reconstructed on replay — the durable record lives in patchFeedbackStore,
+        // not here.
         PatchRatingUiState ratingState = PatchRatingUiState::None;
         juce::String ratingComment;
 
         // Server-assigned id for this assistant message, from AIResponse::messageId
         // (x-message-id header — Pro plan + persistence succeeded only). Only ever set for a live,
         // same-session assistant message, NOT reconstructed by the history-replay loop, same
-        // "session-scoped" precedent as ratingState/showUpgradeAction above. A rating on a restored
+        // "session-scoped" precedent as ratingState above. A rating on a restored
         // conversation therefore stays local-only; this is a deliberate scope limit, not a bug.
         juce::String serverMessageId;
 
@@ -605,12 +654,18 @@ private:
         bool planApplied = false;
         bool planPresetSaved = false; // the card's Save as preset ran; kept for this session only, not in history
 
+        // The follow-up suggestions this reply carries; session-only like the rating state.
+        std::vector<juce::String> followUps;
+
         // Long message unfolded by the reader; kept across rebuilds, never saved to history.
         bool textUnfolded = false;
 
         // The song plan and build this message shows (AIChatComponentSong.cpp); session-scoped like the rating state,
         // so a restored conversation shows the applied edit-plan card only.
         std::shared_ptr<SongSession> song;
+
+        // The notice this message shows instead of text (AIChatNotice.h); session-scoped, never saved or exported.
+        std::shared_ptr<ChatNotice> notice;
 
         // The ChatTranscript turn this message belongs to; -1 for a message restored from history or added by the chat.
         int turnIndex = -1;
@@ -638,7 +693,13 @@ private:
     juce::var buildChatExport() const;
     bool writeChatExport(const juce::File& file) const;
     void exportChatClicked();
-    void setUpExportButton();
+    void setUpTitleBar();
+    // The usage widget in the title bar: shows the account's UsageSummary (AIChatComponentUsage.cpp); a press opens the
+    // details card, or the sign-in while signed out.
+    void pushUsageToTitleBar();
+    void usageWidgetClicked();
+    void setUpEmptyState();
+    void updateEmptyState();
     // Export is disabled, with a tooltip saying why, while the conversation has no message.
     void updateExportButton();
 
@@ -655,6 +716,15 @@ private:
     void handleSongFinished(size_t index, const std::shared_ptr<SongSession>& session,
                             const AIIntegrationService::SongBuildOutcome& outcome);
     void dismissSong(size_t index);
+    // Saving a built song with the chat and putting it in again (AIChatComponentSongReapply.cpp).
+    // The marker saved after a built song's plan, so a reopened chat shows its song card; "" for anything else.
+    static juce::String songMarkerFor(const MessageData& data);
+    // Removes the marker from `content`; the saved song as JSON, or void.
+    static juce::var takeSongMarker(juce::String& content);
+    // Turns a replayed message back into its built song card; leaves it alone when `saved` holds no readable song.
+    static void restoreBuiltSong(MessageData& data, const juce::var& saved);
+    // "Apply again": the built song goes into the project once more, as one undo step, with no request.
+    void applySongAgain(size_t index);
     void cancelSongBuild();
     // Index of the newest message whose song card is waiting to be built; -1 when none.
     int pendingSongPlanIndex() const;
@@ -662,18 +732,49 @@ private:
     // What the song cards ask of the chat, bound to one message's index (makeSongHooks, beside MessageBubble). Each
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
-        std::function<void()> onBuild, onCancelPlan, onCancelBuild;
-        std::function<void(const juce::String& text)> onFollowUp;
+        std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay, onApplyAgain;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
+        std::function<std::optional<juce::Colour>(const juce::String&)> trackColour; // the dots
     };
     SongHooks makeSongHooks(size_t i);
-    // A follow-up chip was pressed: its text goes in the input box, the box takes keyboard focus with the caret at the
-    // end, and nothing is sent (an edit costs a use).
+    // Follow-up suggestions (AIChatComponentFollowUps.cpp). The row is one component the message list keeps across
+    // redraws; syncFollowUps() decides whether it shows, and resetFollowUps() starts it over for another chat.
+    std::unique_ptr<FollowUpRow> followUps_;
+    bool followUpsHidden_ = false; // for the open chat
+    void setUpFollowUps();
+    void syncFollowUps();
+    bool followUpsEnabled() const;
+    void sendFollowUp(const juce::String& text);
+    void hideFollowUps();
+    void neverShowFollowUps();
+    void resetFollowUps(const juce::String& conversationId);
+    // A starter was pressed: its text goes in the input box, the box takes keyboard focus with the caret at the end,
+    // and nothing is sent (a request costs a use).
     void prefillInput(const juce::String& text);
     // The input's hint: the usual one, or an invitation to follow up while the latest message is a built song.
     juce::String inputHint() const;
     void refreshInputHint();
-    void refreshUsesLeft(SongSession& session) const;
+    // Notices (AIChatComponentNotices.cpp). accountChanged is the state listener's part.
+    void accountChanged();
+    bool needsSignIn() const;
+    void startSignIn();
+    bool askToSignInForSong(const juce::String& text);
+    bool holdBuildForSignIn(const std::shared_ptr<SongSession>& session);
+    void resumeAfterSignIn();
+    std::shared_ptr<ChatNotice> noticeFor(const AIProvider::AIError& error) const;
+    std::shared_ptr<ChatNotice> makeLimitNotice() const;
+    void pushNotice(std::shared_ptr<ChatNotice> notice, int elapsedMs = -1);
+    void removeNotices(const std::function<bool(const ChatNotice&)>& which);
+    void noticePressed(const std::shared_ptr<ChatNotice>& notice, bool primary);
+    void resendNotice(const std::shared_ptr<ChatNotice>& notice);
+    juce::Image takeRetriedNotice();
+    void crossFadeTo(size_t index, const juce::Image& was);
+    void focusNewestRetry();
+    juce::Component* bubbleComponent(size_t index) const;
+    AccountState lastAuthState_ = AccountState::SignedOut;
+    // Sends `text` as typing it and pressing Send does; `addBubble` false when the chat already shows it.
+    void sendRequest(const juce::String& text, bool addBubble);
+    juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
     int songBuildIndex = -1;
@@ -710,16 +811,36 @@ private:
     // cloud) saves continue appending to THAT conversation rather than starting a new one.
     juce::String currentLocalConversationId;
     juce::String currentLocalConversationCreatedAt;
+    // What the open chat's saved record says beyond its messages, kept so every save writes it back: the title and who
+    // chose it ("user" is never replaced by a derived name), the pin, and the project its song built.
+    juce::String currentTitleSource = "auto";
+    juce::String currentTitle; // empty = not named yet: the title then comes from the first request
+    bool currentPinned = false;
+    juce::String savedProjectName;
+    juce::String savedProjectPath;
 
     // Testing hook storage for setLocalHistoryDirectoryForTesting()/setHistorySourcesForTesting().
     juce::File localHistoryDirOverride; // invalid File() = use LocalHistoryStore::getDefaultHistoryDirectory()
     std::unique_ptr<ConversationHistorySource> testLocalHistorySource;
     std::unique_ptr<ConversationHistorySource> testCloudHistorySource;
+    std::unique_ptr<ConversationHistorySource> scriptedCloudHistory_;
+    // A server list with this computer's song chats and the row overlay laid over it.
+    std::vector<LocalConversationSummary> mergedCloudList(std::vector<LocalConversationSummary> list);
+    // The row `id` of the list last shown; default-constructed when it has none.
+    LocalConversationSummary listedRow(const juce::String& id) const;
+    bool isOpenChat(const juce::String& rowId, const LocalConversationSummary& row) const;
 
     // Testing observation hooks for historyButtonClicked() — see didShowHistoryPopupForTesting().
     bool lastHistoryPopupShown = false;
+    // Which backend the rows now in the list came from; read when a row is chosen, so a list that switches from local
+    // to cloud rows (a Pro account's answer arriving) opens each chat from the right place.
     bool lastHistoryPopupWasCloud = false;
     std::vector<LocalConversationSummary> lastHistoryList;
+    // The History list while it is open (null once it closes): a late cloud answer replaces its rows in place.
+    juce::Component::SafePointer<juce::Component> openHistoryPicker;
+    // The last cloud list a Pro account got: the next History click shows it at once while a fresh one loads.
+    std::vector<LocalConversationSummary> cachedCloudHistory;
+    bool hasCachedCloudHistory = false;
     // The list the History click built under test (no window opens there); null otherwise.
     std::unique_ptr<juce::Component> testHistoryList;
 
@@ -762,14 +883,34 @@ private:
     // the history popup.
     juce::String deriveConversationTitle() const;
 
+    // Naming and organising saved chats (AIChatComponentHistoryEdit.cpp).
+    // A new, empty chat: auto name, unpinned, no project.
+    void resetConversationMetadata();
+    // Adopts a restored record's title, its source, pin and project, so the next save writes them back unchanged.
+    void adoptConversationMetadata(const LocalConversation& conversation);
+    // A song plan exists: it names the chat, unless the person already did.
+    void noteSongPlanTitle(const juce::String& planTitle);
+    // A song was built: records the open project's name (the plan's title when it has none) and its file, if saved.
+    void noteSongBuilt(const juce::String& planTitle);
+    // The History list's row menu. A Pro cloud row is changed in the local overlay only, never on the server. The open
+    // chat's own record is updated too, so its next save keeps the change.
+    void renameHistoryConversation(const juce::String& id, const juce::String& title);
+    void pinHistoryConversation(const juce::String& id, bool pinned);
+    void deleteHistoryConversation(const juce::String& id);
+    // Shows the stored (or overlaid) list again in the open History list after one of the above.
+    void reloadHistoryList();
+    // A restored cloud chat takes the name and pin the person gave it here, when the overlay holds any.
+    void adoptCloudOverlay(const juce::String& id);
+
     // The directory saveCurrentConversationLocally()/historyButtonClicked() read/write
     // through — localHistoryDirOverride when set (tests), else the real per-user location.
     juce::File resolveLocalHistoryDirectory() const;
 
-    // History button handler. Always sources the LOCAL list when !isProPlan(snapshot) or no
-    // AccountService/not signed in. When signed in, ALSO fires a cloud listConversations() call
-    // regardless of plan — that call is the only source of a pending grace-period deletion date
-    // (see lastDeletionScheduledAt), and when the plan IS Pro its result is the list itself. Never
+    // History button handler. The list opens at once, never after a network wait: the LOCAL list when
+    // !isProPlan(snapshot) or no AccountService/not signed in, and for a Pro account the last cloud list it got (else
+    // the local one). When signed in, it ALSO fires a cloud listConversations() call in the background regardless of
+    // plan — that call is the only source of a pending grace-period deletion date (see lastDeletionScheduledAt), and
+    // when the plan IS Pro its result replaces the open list's rows when it lands. Never
     // called speculatively/on a timer — see ListConversationsResult's read-writes-on-read caveat in
     // docs/ai/history.md#server-side-conversation-history.
     void historyButtonClicked();
@@ -778,6 +919,10 @@ private:
     // conversation, titled with its readable updatedAt) and shows it. `isCloud` records which
     // backend to call get()/restore against when an item is picked.
     void showHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
+
+    // Replaces the rows of the open History list with `list` (a Pro account's cloud answer arriving after the list
+    // opened on local or cached rows). Does nothing once the list has closed.
+    void refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
 
     // Fetches the full conversation (from whichever backend showHistoryPopup() was built
     // against) and replays it into `messages` via replayMessagesFrom(). Also clears aiService's

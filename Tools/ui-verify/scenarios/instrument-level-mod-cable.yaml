@@ -33,7 +33,10 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Pluck > Level"}
+  # The Pluck card lands partly above the canvas, where a held cable would pan the view: scroll it into view first.
+  - wheel: {id: window, x: 400, y: 500, dy: 1.0}
+  - wait: {}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Pluck > Level"}
   - wait: {}
   - expect: {id: "card:Pluck", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Pluck", name: "Pluck-Level"}
@@ -62,7 +65,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Mallet > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Mallet > Level"}
   - wait: {}
   - expect: {id: "card:Mallet", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Mallet", name: "Mallet-Level"}
@@ -91,7 +94,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Drum Kit > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Kit > Level"}
   - wait: {}
   - expect: {id: "card:Drum Kit", contains: {cabledTargets: Level}, within_ms: 3000}
   - screenshot: {id: "card:Drum Kit", name: "Drum-Kit-Level"}
@@ -120,10 +123,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  - click: {id: "card:Wavetable > cardTabStrip", x: 10}   # the Tune tab, already shown: focuses the strip
-  - key: {keys: right}                                      # the Unison tab
-  - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Wavetable > Unison"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Wavetable > Unison"}
   - wait: {}
   - expect: {id: "card:Wavetable", contains: {cabledTargets: Unison}, within_ms: 3000}
   - screenshot: {id: window, name: "Wavetable-Unison-cabled"}

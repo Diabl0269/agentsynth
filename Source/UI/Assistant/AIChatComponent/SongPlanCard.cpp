@@ -1,7 +1,7 @@
 #include "SongPlanCard.h"
+#include "AI/UsageSummary.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
-#include "SongSectionTip.h"
 #include "SoundPacks/CoreSounds.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/ReadableText.h"
@@ -15,16 +15,21 @@ namespace {
 constexpr int kStripHeight = 38;
 constexpr int kCaptionHeight = 14;
 constexpr int kRowHeight = 24;
-constexpr int kLinkHeight = 20;
+constexpr int kLinkHeight = synth::ui::kTextLinkPrimaryHeight; // Continue with synths is the card's Primary pill
 constexpr int kChipHeight = 20;
 constexpr int kChipGap = 6;
-constexpr int kBarHeight = 6;
+constexpr int kSoundsBarHeight = 6;
+constexpr int kDotSize = 8; // the busy dot beside a status line
+constexpr int kDotGap = 6;
 
-juce::String dot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
+juce::String dotSeparator() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
 juce::String usesText(int units) { return juce::String(units) + (units == 1 ? " use" : " uses"); }
 
-int wrapped(const juce::Font& font, const juce::String& text, int width) {
+// The height of one line of a label's text, for centring a dot on its first line.
+int lineHeightOf(const juce::Label& label) { return juce::roundToInt(label.getFont().getHeight()); }
+
+int wrappedHeight(const juce::Font& font, const juce::String& text, int width) {
     return AIChatComponent::computeWrappedTextHeight(font, text, width);
 }
 
@@ -38,121 +43,6 @@ void styleLabel(juce::Label& label, float size, bool bold, bool accessible = tru
 }
 
 } // namespace
-
-// -- one section of the strip --------------------------------------------------------------------------------------
-
-class SongPlanCard::Segment
-    : public juce::Component
-    , public juce::SettableTooltipClient {
-public:
-    Segment(const songsteps::PlanSection& section, const juce::String& tip)
-        : name(section.name)
-        , bars(section.bars)
-        , energy(section.energy) {
-        setTitle(section.name + ", " + juce::String(section.bars) + " bars");
-        setDescription(tip);
-        setTooltip(tip);
-        setWantsKeyboardFocus(true);
-    }
-
-    void paint(juce::Graphics& g) override {
-        const auto& c = synth::theme::themeOf(*this).colors;
-        const juce::Colour fills[] = {c.hueViolet.withAlpha(0.55f), c.accent.withAlpha(0.45f),
-                                      c.hueAmber.withAlpha(0.8f), c.hueGreen.withAlpha(0.85f), c.accent};
-        const auto fill = fills[juce::jlimit(1, 5, energy) - 1];
-        g.setColour(fill);
-        g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
-        g.setColour(energy >= 3 ? c.iconInk : c.textPrimary);
-        const auto label = shownLabel();
-        const auto length = shownBars();
-        auto area = getLocalBounds();
-        g.setFont(juce::Font(10.0f, juce::Font::bold));
-        if (length.isEmpty()) {
-            g.drawText(label, area, juce::Justification::centred);
-        } else {
-            g.drawText(label, area.removeFromTop(area.getHeight() / 2 + 2), juce::Justification::centredBottom);
-            g.setFont(juce::Font(9.5f));
-            g.drawText(length, area, juce::Justification::centredTop);
-        }
-        synth::ui::paintFocusRing(g, getLocalBounds().toFloat(), *this, 4.0f);
-    }
-
-    // The full name when it fits, else its first four, else three letters, else nothing (the tooltip and the
-    // accessible name carry the full name and bars). Never a single letter, which reads as noise.
-    juce::String shownLabel() const {
-        const juce::Font font(10.0f);
-        const float room = (float)getWidth() - 6.0f;
-        for (const auto& candidate : {name, name.substring(0, 4), name.substring(0, 3)})
-            if (candidate.length() >= 3 && juce::GlyphArrangement::getStringWidth(font, candidate) <= room)
-                return candidate;
-        return {};
-    }
-
-    // "16 bars" when it fits, else "16", else nothing; the tooltip and the accessible name always carry both.
-    juce::String shownBars() const {
-        const juce::Font font(9.5f);
-        const float room = (float)getWidth() - 4.0f;
-        for (const auto& candidate : {juce::String(bars) + " bars", juce::String(bars)})
-            if (juce::GlyphArrangement::getStringWidth(font, candidate) <= room)
-                return candidate;
-        return {};
-    }
-
-    void focusGained(FocusChangeType) override { repaint(); }
-    void focusLost(FocusChangeType) override { repaint(); }
-
-    bool keyPressed(const juce::KeyPress& key) override {
-        if (key == juce::KeyPress::rightKey || key == juce::KeyPress::leftKey) {
-            moveKeyboardFocusToSibling(key == juce::KeyPress::rightKey);
-            return true;
-        }
-        return false;
-    }
-
-private:
-    juce::String name;
-    int bars;
-    int energy;
-};
-
-class SongPlanCard::Strip
-    : public juce::Component
-    , public juce::SettableTooltipClient {
-public:
-    Strip(const songsteps::SongPlan& plan) {
-        setTitle("Sections");
-        setDescription("The sections of the song, in order");
-        setTooltip(
-            "The song's sections in order; a block's width is its length in bars. Hover one to see what plays in it.");
-        for (const auto& section : plan.sections) {
-            // What goes into the section: its energy, the tracks that play in it and what the plan says it does.
-            const auto tip = songsteps::sectionTipText(plan, section);
-            segments.push_back(std::make_unique<Segment>(section, tip));
-            bars.push_back(juce::jmax(1, section.bars));
-            addAndMakeVisible(*segments.back());
-        }
-    }
-
-    void resized() override {
-        const int gap = 2;
-        const int n = (int)segments.size();
-        const int total = std::accumulate(bars.begin(), bars.end(), 0);
-        const float usable = (float)juce::jmax(1, getWidth() - gap * (n - 1));
-        float x = 0.0f;
-        for (int i = 0; i < n; ++i) {
-            const float w = usable * (float)bars[(size_t)i] / (float)total;
-            const int left = juce::roundToInt(x);
-            const int right = i == n - 1 ? getWidth() : juce::roundToInt(x + w);
-            segments[(size_t)i]->setBounds(left, 0, juce::jmax(2, right - left), getHeight());
-            x += w + (float)gap;
-        }
-    }
-
-    std::vector<std::unique_ptr<Segment>> segments;
-
-private:
-    std::vector<int> bars;
-};
 
 // -- the instrument chips ----------------------------------------------------------------------------------------
 
@@ -285,7 +175,7 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     setTitle("Song plan");
 
     for (auto* l : {&titleLabel, &metaLabel, &keyLabel, &melodyLabel, &sectionsLabel, &specialLabel, &noticeLabel,
-                    &usesLabel, &detailsLabel, &lengthLabel, &detailLabel})
+                    &costLabel, &detailsLabel, &lengthLabel, &detailLabel})
         addAndMakeVisible(*l);
     addChildComponent(soundsLabel);
     addChildComponent(soundsProgress);
@@ -305,7 +195,9 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     styleLabel(melodyLabel, 12.0f, false);
     styleLabel(specialLabel, 12.0f, false);
     styleLabel(noticeLabel, 12.0f, false);
-    styleLabel(usesLabel, 11.0f, false);
+    styleLabel(costLabel, 11.0f, false, false);
+    costLabel.setJustificationType(juce::Justification::centredRight);
+    costLabel.setVisible(false);
     styleLabel(detailsLabel, 12.0f, false);
     styleLabel(lengthLabel, 12.0f, false, false);
     styleLabel(detailLabel, 12.0f, false, false);
@@ -313,7 +205,8 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     detailLabel.setText("Detail", juce::dontSendNotification);
 
     const auto& plan = session.reply.plan;
-    strip = std::make_unique<Strip>(plan);
+    strip = std::make_unique<SongSectionStrip>(SongSectionStrip::Look::Blocks);
+    strip->setPlan(plan);
     chips = std::make_unique<Chips>(plan);
     lengthChoice =
         std::make_unique<Choice>("Length", juce::StringArray{"2 min", "3 min", "4+"}, 4101, session.lengthIndex,
@@ -325,9 +218,10 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
          std::initializer_list<juce::Component*>{strip.get(), chips.get(), lengthChoice.get(), detailChoice.get()})
         addAndMakeVisible(*c);
 
+    buildButton.setComponentID("planBuildButton");
     addAndMakeVisible(buildButton);
     buildButton.onClick = [this] {
-        if (offerNeeded())
+        if (offerNeeded() && !session.needsSignIn)
             startDownload();
         else if (actions.onBuild)
             actions.onBuild();
@@ -356,13 +250,25 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     detailsLabel.setText(detailsText(), juce::dontSendNotification);
     detailsLabel.setVisible(false);
     noticeLabel.setVisible(false);
+    for (auto* dot : {&noticeDot, &soundsDot}) {
+        dot->setSize(kDotSize, kDotSize);
+        dot->setInterceptsMouseClicks(false, false);
+        dot->setAccessible(false); // decorative: the line beside it says what is going on
+        addChildComponent(*dot);
+    }
+    noticeDot.setComponentID("planUpdatingDot");
+    soundsDot.setComponentID("planSoundsBusyDot");
+    noticeDotFade_.onHidden = [this] { noticeDot.stopPulse(vblank); };
+    soundsDotFade_.onHidden = [this] { soundsDot.stopPulse(vblank); };
 
     controlsFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{
         strip.get(), &sectionsLabel, chips.get(), &specialLabel, &lengthLabel, lengthChoice.get(), &detailLabel,
-        detailChoice.get(), &buildButton, &usesLabel, &cancelLink, &detailsLink});
+        detailChoice.get(), &buildButton, &cancelLink, &detailsLink});
     controlsFade_->onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
     noticeFade_.onFrame = [this] { layoutChanged(); };
+    noticeDotFade_.onFrame = [this] { layoutChanged(); };
+    soundsDotFade_.onFrame = [this] { layoutChanged(); };
     soundsFade_.onFrame = [this] { layoutChanged(); };
     soundsBarFade_.onFrame = [this] { layoutChanged(); };
     installer_->addListener(this);
@@ -379,7 +285,19 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     }
 }
 
-SongPlanCard::~SongPlanCard() { installer_->removeListener(this); }
+SongPlanCard::~SongPlanCard() {
+    installer_->removeListener(this);
+    noticeDot.stopPulse(vblank);
+    soundsDot.stopPulse(vblank);
+}
+
+void SongPlanCard::setBusyDot(SpinnerDot& dot, synth::ui::FadeVisibility& fade, bool busy) {
+    fade.setShown(busy);
+    if (busy)
+        dot.startPulse(vblank);
+    else if (!fade.isFading())
+        dot.stopPulse(vblank);
+}
 
 juce::String SongPlanCard::detailsText() const {
     const auto& plan = session.reply.plan;
@@ -395,11 +313,9 @@ juce::String SongPlanCard::detailsText() const {
 
 juce::String SongPlanCard::sectionsTooltipForTesting() const { return strip->getTooltip(); }
 juce::String SongPlanCard::buildButtonText() const { return buildButton.getButtonText(); }
-juce::Component* SongPlanCard::sectionSegment(int index) const { return strip->segments[(size_t)index].get(); }
-juce::String SongPlanCard::sectionSegmentLabelForTesting(int index) const {
-    return strip->segments[(size_t)index]->shownLabel();
-}
-int SongPlanCard::sectionSegmentCount() const { return (int)strip->segments.size(); }
+juce::Component* SongPlanCard::sectionSegment(int index) const { return strip->block(index); }
+juce::String SongPlanCard::sectionSegmentLabelForTesting(int index) const { return strip->shownLabel(index); }
+int SongPlanCard::sectionSegmentCount() const { return strip->blockCount(); }
 void SongPlanCard::chooseForTesting(int lengthIndex, int detailIndex) {
     if (lengthIndex != session.lengthIndex)
         lengthChoice->button(lengthIndex)->onClick();
@@ -443,14 +359,20 @@ void SongPlanCard::refresh() {
     detailChoice->select(session.detailIndex);
 
     const int units = session.reply.units;
-    buildButton.setButtonText("Build song" + dot() + usesText(units));
+    buildButton.setButtonText("Build song" + dotSeparator() + usesText(units));
     buildButton.setTitle("Build song, " + usesText(units));
     buildButton.setTooltip("Spend " + usesText(units) + " to build this song step by step");
     refreshOffer();
-    usesLabel.setText(session.usesLeft >= 0 && session.usesLimit > 0
-                          ? juce::String(session.usesLeft) + " of " + juce::String(session.usesLimit) + " left"
-                          : juce::String(),
-                      juce::dontSendNotification);
+    // Signed out: the same button asks to sign in, and the cost stands beside it. Nothing is sent by pressing it.
+    const bool signIn = session.needsSignIn;
+    buildButton.setGlyph(signIn ? std::optional(synth::theme::Glyph::Person) : std::nullopt);
+    if (signIn) {
+        buildButton.setButtonText("Sign in to create");
+        buildButton.setTitle("Sign in to create, " + usesText(units));
+        buildButton.setTooltip("Sign in, then this song starts building");
+    }
+    costLabel.setText("Uses " + juce::String(units), juce::dontSendNotification);
+    costLabel.setVisible(signIn);
     applyPhase();
     layoutChanged();
 }
@@ -467,16 +389,17 @@ void SongPlanCard::applyPhase() {
     buildButton.setEnabled(active && !downloadBusy());
 
     juce::String notice = session.notice;
+    if (notice.isEmpty() && session.needsSignIn)
+        notice = "Your request waits here. Nothing is sent until you sign in. A free account has " +
+                 juce::String(UsageSummary::kFreeMonthlyUses) + " uses a month.";
     if (replanning)
         notice = "Updating the plan. Nothing is spent.";
     else if (dismissed)
         notice = "Plan dismissed. Nothing was spent.";
     noticeLabel.setText(notice, juce::dontSendNotification);
     noticeLabel.setTitle("Plan status");
-    if (notice.isNotEmpty())
-        noticeFade_.setShown(true);
-    else
-        noticeFade_.setShown(false);
+    noticeFade_.setShown(notice.isNotEmpty());
+    setBusyDot(noticeDot, noticeDotFade_, replanning);
     controlsFade_->setShown(!dismissed);
     soundsFade_.setShown(offerNeeded() && !dismissed);
     if (dismissed && detailsOpen) {
@@ -498,14 +421,14 @@ int SongPlanCard::layoutFor(int width, bool apply) {
     auto next = [&](int h) { y += h + kGap; };
 
     // The song's name first, then its length, tempo and key (the build card starts with the same two lines).
-    next(place(titleLabel, wrapped(titleLabel.getFont(), titleLabel.getText(), inner)));
+    next(place(titleLabel, wrappedHeight(titleLabel.getFont(), titleLabel.getText(), inner)));
     y -= kGap / 2;
-    const int metaHeight = place(metaLabel, wrapped(metaLabel.getFont(), metaLabel.getText(), inner));
+    const int metaHeight = place(metaLabel, wrappedHeight(metaLabel.getFont(), metaLabel.getText(), inner));
     y += metaHeight + kGap;
     // Only a plan that changes key during the song has this line; a single key is already in the meta line.
     if (keyLabel.getText().isNotEmpty()) {
         y -= kGap / 2;
-        const int keyHeight = place(keyLabel, wrapped(keyLabel.getFont(), keyLabel.getText(), inner));
+        const int keyHeight = place(keyLabel, wrappedHeight(keyLabel.getFont(), keyLabel.getText(), inner));
         y += keyHeight + kGap;
     } else if (apply) {
         keyLabel.setBounds(0, 0, 0, 0);
@@ -513,7 +436,7 @@ int SongPlanCard::layoutFor(int width, bool apply) {
     // Only a request that carried a melody has this line.
     if (melodyLabel.getText().isNotEmpty()) {
         y -= kGap / 2;
-        const int melodyHeight = place(melodyLabel, wrapped(melodyLabel.getFont(), melodyLabel.getText(), inner));
+        const int melodyHeight = place(melodyLabel, wrappedHeight(melodyLabel.getFont(), melodyLabel.getText(), inner));
         y += melodyHeight + kGap;
     } else if (apply) {
         melodyLabel.setBounds(0, 0, 0, 0);
@@ -535,20 +458,23 @@ int SongPlanCard::layoutFor(int width, bool apply) {
     stack(*strip, kStripHeight);
     stack(*chips, chips->heightFor(inner));
     if (session.reply.plan.special.isNotEmpty())
-        stack(specialLabel, wrapped(specialLabel.getFont(), specialLabel.getText(), inner));
+        stack(specialLabel, wrappedHeight(specialLabel.getFont(), specialLabel.getText(), inner));
     else if (apply)
         specialLabel.setBounds(0, 0, 0, 0);
     // The offer fades in and out, so each row's height follows its fade.
     {
-        const int line = wrapped(soundsLabel.getFont(), soundsLabel.getText(), inner);
+        const int soundsIndent = juce::roundToInt((float)(kDotSize + kDotGap) * soundsDotFade_.progress());
+        const int line = wrappedHeight(soundsLabel.getFont(), soundsLabel.getText(), inner - soundsIndent);
         const int lineNow = juce::roundToInt((float)(line + kGap) * soundsFade_.progress());
-        if (apply)
-            soundsLabel.setBounds(kPadding, by, inner, line);
+        if (apply) {
+            soundsLabel.setBounds(kPadding + soundsIndent, by, inner - soundsIndent, line);
+            soundsDot.setTopLeftPosition(kPadding, by + (lineHeightOf(soundsLabel) - kDotSize) / 2);
+        }
         by += lineNow;
         block += lineNow;
-        const int barNow = juce::roundToInt((float)(kBarHeight + kGap) * soundsBarFade_.progress());
+        const int barNow = juce::roundToInt((float)(kSoundsBarHeight + kGap) * soundsBarFade_.progress());
         if (apply)
-            soundsProgress.setBounds(kPadding, by, inner, kBarHeight);
+            soundsProgress.setBounds(kPadding, by, inner, kSoundsBarHeight);
         by += barNow;
         block += barNow;
     }
@@ -563,15 +489,21 @@ int SongPlanCard::layoutFor(int width, bool apply) {
         block += kRowHeight + kGap;
     }
     // One action row (CardActionRow): Cancel at the far left, Build song in the right corner sized to its text, which
-    // carries the cost. The uses left stay as info on the line under it.
+    // carries the cost; what is left lives in the title bar's usage widget only.
     {
         if (apply) {
             synth::ui::cardactions::Row row;
             row.link = &cancelLink;
             row.linkWidth = cancelLink.getIdealWidth();
             row.primary = &buildButton;
-            row.primaryWidth = juce::jmin(synth::ui::cardactions::fitWidth(buildButton, 12, 64),
-                                          inner - row.linkWidth - synth::ui::cardactions::kButtonGap);
+            if (session.needsSignIn) {
+                row.middle = &costLabel;
+                row.middleWidth = 52;
+            }
+            row.primaryWidth =
+                juce::jmin(synth::ui::cardactions::fitWidth(buildButton, 12, 64) + buildButton.glyphWidth(),
+                           inner - row.linkWidth - synth::ui::cardactions::kButtonGap -
+                               (row.middle != nullptr ? row.middleWidth + synth::ui::cardactions::kButtonGap : 0));
             synth::ui::cardactions::layout({kPadding, by, inner, synth::ui::cardactions::kRowHeight}, row);
         }
         by += synth::ui::cardactions::kRowHeight + kGap;
@@ -584,25 +516,21 @@ int SongPlanCard::layoutFor(int width, bool apply) {
         by += linkNow;
         block += linkNow;
     }
-    {
-        // The uses line takes room only when it says something (a plan with no monthly limit has none).
-        const int usesHeight = usesLabel.getText().isEmpty() ? 0 : kLinkHeight + kGap;
-        if (apply)
-            usesLabel.setBounds(kPadding, by, inner, usesHeight > 0 ? kLinkHeight : 0);
-        by += usesHeight;
-        block += usesHeight;
-    }
     stack(detailsLink, synth::ui::kFoldSectionHeaderHeight);
-    const int detailsFull = wrapped(detailsLabel.getFont(), detailsLabel.getText(), inner);
+    const int detailsFull = wrappedHeight(detailsLabel.getFont(), detailsLabel.getText(), inner);
     const int detailsNow = juce::roundToInt((float)detailsFull * detailsFade_.progress());
     if (apply)
         detailsLabel.setBounds(kPadding, by - kGap / 2, inner, detailsFull);
     block += detailsNow;
     y += juce::roundToInt((float)block * shown);
 
-    const int noticeFull = wrapped(noticeLabel.getFont(), noticeLabel.getText(), inner);
-    if (apply)
-        noticeLabel.setBounds(kPadding, y - kGap / 2, inner, noticeFull);
+    // The busy dot takes the line's left end while the plan updates; the text slides over by its fade.
+    const int noticeIndent = juce::roundToInt((float)(kDotSize + kDotGap) * noticeDotFade_.progress());
+    const int noticeFull = wrappedHeight(noticeLabel.getFont(), noticeLabel.getText(), inner - noticeIndent);
+    if (apply) {
+        noticeLabel.setBounds(kPadding + noticeIndent, y - kGap / 2, inner - noticeIndent, noticeFull);
+        noticeDot.setTopLeftPosition(kPadding, y - kGap / 2 + (lineHeightOf(noticeLabel) - kDotSize) / 2);
+    }
     y += juce::roundToInt((float)(noticeFull + kGap) * noticeFade_.progress());
     return y - kGap / 2 + kPadding;
 }

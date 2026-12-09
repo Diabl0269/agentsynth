@@ -1,0 +1,145 @@
+# In Edit Layout a lane card's controls move: a control dragged over a lane lights a dashed slot with a chip naming it
+# (the other cells dim), drops there and the lane repacks; Shift+drag places it freely on the card; Alt+Right moves
+# it one slot; Shift+Alt+0 puts it back at its slot; a Mix dragged out of the Out lane lands in a normal lane and Cmd+Z puts it back.
+# Checks 1-9: 1 hover, 2 drop (Delay Feedback into the Time lane), 3 Filter Drive into Motion, 4 its undo, 5 its redo,
+# 6 Alt+Right, 7 free placement, 8 its reset, 9 Mix out of the Out lane and its undo; the hover in Neon, Warm and Daylight
+# is check 1 again. The saved project reopens with the Delay's arrangement kept.
+#
+# What a user does: opens a project with a Delay and a Filter, right-clicks the Delay's title, picks Edit Layout...,
+# holds Feedback over the Time lane, drops it, tries Shift+drag, Alt+Right and Shift+Alt+0, drags Mix out of the Out
+# lane and undoes it, presses Done; then does the Filter's Drive into Motion with Cmd+Z and Cmd+Shift+Z. Then switches
+# the theme (Settings, Appearance) and holds Feedback over Time in each.
+record: true
+motion: true
+# The hover and placement marks set before_s: the lit slot is a short fade, too few frames for a mark cut at the glide.
+save_project: FRO2425 lane move
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the cards in the stills"}
+  - wait: {}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:feedback"}
+  - glide: {name: lane-hover-obsidian, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - mark: {check: 1, name: lane-hover-obsidian, before_s: 4}
+  - mouseUp: {id: "layoutOutline:time", instant: "the drop lands where the hover showed; the hide tray fades"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: lane-dropped-obsidian}
+  - click: {id: "layoutOutline:feedback", instant: "a click focuses the control so the lane keys act on it"}
+  - key: {keys: "alt+right", instant: "the focused control moves one slot; the glide is proved by the tests"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 6, name: lane-alt-right}
+  - mouseDown: {id: "layoutOutline:time", mods: shift}
+  - glide: {name: lane-free, frames: 10, do: {mouseMoveHeld: {id: "layoutOutline:time", x: 40, y: 20, mods: shift}}}
+  - mark: {check: 7, name: lane-free-placed, before_s: 4}
+  - mouseUp: {id: "layoutOutline:time", x: 40, y: 20, mods: shift, instant: "the control lands where the drag showed it"}
+  - wait: {settleMs: 600}
+  - click: {id: "layoutOutline:time", instant: "a click focuses the control so the lane keys act on it"}
+  - key: {keys: "shift+alt+0", instant: "the control goes back to its slot"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 8, name: lane-free-reset}
+  - mouseDown: {id: "layoutOutline:mix"}
+  - glide: {name: lane-mix-out, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - mouseUp: {id: "layoutOutline:time", instant: "the drop lands where the hover showed"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 9, name: lane-mix-left-out-lane}
+  - key: {keys: "cmd+z", instant: "undo puts Mix back in the Out lane"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 9, name: lane-mix-undone}
+  - key: {keys: "cmd+,", instant: "status-bar readout text"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "status-bar readout text"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme switch repaints the whole window; not what this scenario proves"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "status-bar readout text"}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "layoutOutline:pingPong"}
+  - glide: {name: lane-hover-neon, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - mark: {check: 1, name: lane-hover-neon, before_s: 4}
+  - key: {keys: escape, instant: "Esc cancels the drag; covered by a test, this scenario proves the lit slot"}
+  - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
+  - wait: {settleMs: 600}
+  - key: {keys: "cmd+,", instant: "status-bar readout text"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "status-bar readout text"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window; not what this scenario proves"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "status-bar readout text"}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "layoutOutline:pingPong"}
+  - glide: {name: lane-hover-warm, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - mark: {check: 1, name: lane-hover-warm, before_s: 4}
+  - key: {keys: escape, instant: "Esc cancels the drag; covered by a test, this scenario proves the lit slot"}
+  - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
+  - wait: {settleMs: 600}
+  - key: {keys: "cmd+,", instant: "status-bar readout text"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "status-bar readout text"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window; not what this scenario proves"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "a theme switch repaints the whole window; not what this scenario proves"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "status-bar readout text"}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "layoutOutline:pingPong"}
+  - glide: {name: lane-hover-daylight, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - mark: {check: 1, name: lane-hover-daylight, before_s: 4}
+  - key: {keys: escape, instant: "Esc cancels the drag; covered by a test, this scenario proves the lit slot"}
+  - mouseUp: {id: window, x: 5, y: 5, instant: "the button goes up after the cancel"}
+  - wait: {settleMs: 600}
+  - click: {id: "Done", instant: "Done keeps the layout; the tray fades"}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - mouseDown: {id: "layoutOutline:drive"}
+  - glide: {name: lane-drive-hover, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:keyTrack"}}}
+  - mouseUp: {id: "layoutOutline:keyTrack", instant: "the drop lands where the hover showed"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: lane-drive-in-motion}
+  - key: {keys: "cmd+z", instant: "undo glides Drive back; the glide is proved by the tests"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: lane-drive-undone}
+  - key: {keys: "cmd+shift+z", instant: "redo puts Drive in Motion again"}
+  - wait: {settleMs: 900}
+  - hover: {id: window, x: 400, y: 500}
+  - wait: {settleMs: 300}
+  - mark: {check: 5, name: lane-drive-redone}
+  - click: {id: "Done", instant: "Done keeps the layout"}
+  - wait: {settleMs: 900}

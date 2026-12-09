@@ -7,12 +7,17 @@
 #include "../../Accessibility/TabOrderHelpers.h"
 #include "AIChatComponentTestFixture.h"
 #include "PlanRig.h"
+#include "SongChatRig.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/CardActionRow.h"
+#include "UI/Assistant/AIChatComponent/FollowUpRow.h"
+#include "UI/Assistant/AIChatComponent/GlyphTextButton.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/StopButton.h"
+#include "UI/Theme/ReadableText.h"
+#include "UI/Theme/ThemeManager.h"
 
 using namespace plan_rig;
 
@@ -191,9 +196,14 @@ TEST_F(AIChatComponentTest, PlanCardTextIsSelectableCopiesAndIsNotATabStop) {
         text->selectAll();
         EXPECT_EQ(text->getHighlightedText(), text->getText()) << id << ": the whole text selects";
         if (clipboardRoundTrips()) { // a headless Linux runner has no system clipboard
-            juce::SystemClipboard::copyTextToClipboard("");
-            text->keyPressed(juce::KeyPress('c', juce::ModifierKeys::commandModifier, 0));
-            EXPECT_EQ(juce::SystemClipboard::getTextFromClipboard(), text->getText()) << id;
+            EXPECT_EQ(synth::test::copyAndRead(
+                          [&] {
+                              juce::SystemClipboard::copyTextToClipboard("");
+                              text->keyPressed(juce::KeyPress('c', juce::ModifierKeys::commandModifier, 0));
+                          },
+                          text->getText()),
+                      text->getText())
+                << id;
         }
         EXPECT_NE(synth::ui::neighbourStop(*card, text, +1), text);
         for (auto* stop : synth::ui::focusableDescendants(*card))
@@ -237,4 +247,105 @@ TEST_F(AIChatComponentTest, TheRatingRowIsRightAlignedOnTheSongCardAndTheEditPla
     EXPECT_EQ(down->getRight(), innerOf(*card, 8).getRight()) << "the edit-plan card agrees with the song card";
     EXPECT_EQ(up->getY(), down->getY());
     EXPECT_EQ(down->getX() - up->getRight(), synth::ThumbButton::kGap);
+}
+
+// Bug kind measured-font-not-drawn-font: a sweep over the AI panel's text buttons. Each label, in the font the app's
+// look and feel draws it with, fits the area drawButtonText gives it, so drawFittedText never squashes it.
+namespace {
+
+using synth::theme::AppLookAndFeel;
+
+int sweep(juce::Component& root, AppLookAndFeel& lf, const juce::String& where) {
+    int checked = 0;
+    for (auto* child : root.getChildren()) {
+        if (!child->isVisible())
+            continue;
+        if (auto* button = dynamic_cast<juce::TextButton*>(child);
+            button != nullptr && button->getButtonText().isNotEmpty() && !button->getBounds().isEmpty()) {
+            const auto font = lf.getTextButtonFont(*button, button->getHeight());
+            int room = AppLookAndFeel::textButtonLabelArea(*button).getWidth();
+            if (auto* glyph = dynamic_cast<synth::GlyphTextButton*>(button); glyph != nullptr && glyph->getGlyph())
+                room = button->getWidth() - 8 - glyph->glyphWidth();
+            EXPECT_LE(juce::GlyphArrangement::getStringWidth(font, button->getButtonText()), (float)room)
+                << where << ": \"" << button->getButtonText() << "\" in a " << button->getWidth() << " px button";
+            ++checked;
+        }
+        checked += sweep(*child, lf, where);
+    }
+    return checked;
+}
+
+struct ScopedAppLook {
+    ScopedAppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&lf); }
+    ~ScopedAppLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+    AppLookAndFeel lf;
+};
+
+} // namespace
+
+TEST(AIChatButtonTextFit, FollowUpChipsDrawTheirTextUnsquashed) {
+    ScopedAppLook look;
+    synth::FollowUpRow row;
+    row.showChips(1, {"Make it darker", "Change the key", "Why did you pick this tempo?"});
+    for (const int width : {240, 380}) {
+        row.setSize(width, row.heightFor(width));
+        EXPECT_GE(sweep(row, look.lf, "follow-ups " + juce::String(width)), 3);
+        for (int i = 0; i < row.chipCount(); ++i) {
+            auto& chip = row.chip(i);
+            const auto font = look.lf.getTextButtonFont(chip, chip.getHeight());
+            const float text = juce::GlyphArrangement::getStringWidth(font, chip.getButtonText());
+            if (chip.getWidth() < width)
+                EXPECT_GE((float)chip.getWidth() - text, 23.0f) << "about 12 px at each side";
+            EXPECT_FALSE(chip.findColour(juce::TextButton::buttonColourId).isTransparent()) << "chips are filled";
+        }
+    }
+}
+
+TEST(AIChatButtonTextFit, EveryTextButtonOnTheCardsFitsAtTheNarrowestChat) {
+    ScopedAppLook look;
+    for (const int chatWidth : {280, 340}) {
+        const auto at = " at " + juce::String(chatWidth);
+        {
+            plan_rig::PlanRig rig;
+            rig.provider->answer = plan_rig::kPatchOnly;
+            rig.chat->setSize(chatWidth, 700);
+            rig.send("make me a simple oscillator patch");
+            rig.chat->setSize(chatWidth, 700);
+            EXPECT_GT(sweep(*rig.chat, look.lf, "edit plan" + at), 0);
+        }
+        for (const char* phase : {"plan", "building", "built"}) {
+            song_chat_rig::SongRig rig("AIChatButtonTextFit");
+            rig.chat->setSize(chatWidth, 700);
+            ASSERT_TRUE(rig.chat->showSongCardForTesting(song_chat_rig::kPlanData, phase, 3, 1, {}, {}));
+            rig.chat->setSize(chatWidth, 700);
+            EXPECT_GT(sweep(*rig.chat, look.lf, juce::String("song ") + phase + at), 0);
+        }
+    }
+}
+
+// A filled chip's border stands off the chat's background in every built-in theme (WCAG 1.4.11, 3:1).
+TEST(AIChatFollowUpChips, TheBorderStandsOffTheChatBackgroundInEveryTheme) {
+    synth::theme::ThemeManager themes;
+    themes.initialise(nullptr);
+    int builtIns = 0;
+    for (const auto& theme : themes.getThemes()) {
+        if (theme.isUserTheme)
+            continue;
+        ++builtIns;
+        ScopedAppLook look;
+        look.lf.applyTheme(theme);
+        synth::FollowUpRow row;
+        row.showChips(1, {"Make it darker"});
+        row.setSize(300, row.heightFor(300));
+        auto& chip = row.chip(0);
+        ASSERT_TRUE(chip.isColourSpecified(juce::ComboBox::outlineColourId)) << theme.name;
+        const auto border = chip.findColour(juce::ComboBox::outlineColourId);
+        EXPECT_GE(synth::theme::contrastBetween(border, theme.colors.bg0), 3.0) << theme.name;
+
+        // And it is what gets painted: the middle of the top edge is that colour, not the theme's hairline.
+        const auto image = chip.createComponentSnapshot(chip.getLocalBounds(), false, 1.0f);
+        const auto edge = image.getPixelAt(chip.getWidth() / 2, 0);
+        EXPECT_GE(synth::theme::contrastBetween(edge.withAlpha(1.0f), theme.colors.bg0), 2.0) << theme.name;
+    }
+    EXPECT_GE(builtIns, 4);
 }

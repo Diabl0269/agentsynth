@@ -117,7 +117,7 @@ public:
 
     bool keyPressed(const juce::KeyPress& key) override {
         const int n = swatchCount();
-        if (n <= 0)
+        if (n <= 0 || key.getModifiers().isAltDown())
             return false;
         const int code = key.getKeyCode();
         if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) {

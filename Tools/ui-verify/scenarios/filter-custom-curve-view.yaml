@@ -6,9 +6,9 @@
 record: true
 save_project: filter-curve-view
 steps:
-  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}   # a Filter card at a known place; its Type combo sits at x 910, y 526
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}   # a Filter card at a known place
   - wait: {settleMs: 600}
-  - click: {id: window, x: 910, y: 526}                       # the Filter Type combo
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}

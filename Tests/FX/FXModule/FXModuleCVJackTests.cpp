@@ -152,6 +152,37 @@ TEST(FXModuleCVJack, FlangerCentreDelayCVShiftsTheDelay) {
     EXPECT_GT(rmsDifference(a, b), 1.0e-2f);
 }
 
+// Regression test for FRO2447: Rate CV used to add cv * 2.5 Hz, so the sound disagreed with the
+// knob's modulation ring. The jack now moves the knob in its normalised range: Rate 0.05 Hz plus a
+// CV of 1.95 / 4.95 of the 0.05..5 Hz travel is the same sound as the knob set to 2 Hz, and not
+// the 1.03 Hz the old scaling gave.
+namespace {
+float gFlangerRateKnob = 0.0f;
+void flangerAtRateKnob(FlangerModule& m) {
+    setFloat(m, "depth", 1.0f);
+    setFloat(m, "feedback", 0.0f);
+    setFloat(m, "mix", 1.0f);
+    setFloat(m, "rate", gFlangerRateKnob);
+}
+} // namespace
+
+TEST(FXModuleCVJack, FlangerRateCVMovesTheKnobInItsNormalisedRange) {
+    FlangerModule probe;
+    CvRun cabled;
+    cabled.cvChannel = channelOf(probe, "Rate");
+    cabled.cvValue = 1.95f / 4.95f;
+
+    gFlangerRateKnob = 0.05f;
+    const auto withCable = render<FlangerModule>(cabled, flangerAtRateKnob);
+    gFlangerRateKnob = 2.0f;
+    const auto knobAtTwo = render<FlangerModule>(CvRun{}, flangerAtRateKnob);
+    gFlangerRateKnob = 1.03f;
+    const auto knobAtOldScaling = render<FlangerModule>(CvRun{}, flangerAtRateKnob);
+
+    EXPECT_LT(rmsDifference(withCable, knobAtTwo), 1.0e-3f) << "the cable must sound like the knob moved to 2 Hz";
+    EXPECT_GT(rmsDifference(knobAtOldScaling, knobAtTwo), 1.0e-3f) << "the probe must tell 1.03 Hz from 2 Hz";
+}
+
 // ---------------------------------------------------------------------------
 // Delay / Reverb: targets that were declared on channels the modules never had.
 // ---------------------------------------------------------------------------

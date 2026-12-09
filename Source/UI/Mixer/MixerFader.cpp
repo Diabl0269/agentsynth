@@ -6,6 +6,7 @@
 #include "AppUndoManager.h"
 #include "MixerDbAccessibilityText.h"
 #include "MixerFaderTaper.h"
+#include "MixerValueField.h"
 #include "UI/Layout/UIAnimation.h"
 #include <cmath>
 
@@ -23,12 +24,15 @@ MixerFader::MixerFader() {
     applyDbAccessibilityText(slider_);
     addAndMakeVisible(slider_);
 
-    readout_.setJustificationType(juce::Justification::centred);
-    readout_.setFont(juce::Font(juce::FontOptions(12.0f)));
-    addAndMakeVisible(readout_);
+    levelField_ = std::make_unique<MixerValueField>();
+    addAndMakeVisible(*levelField_);
 }
 
 MixerFader::~MixerFader() { unbind(); }
+
+MixerValueField& MixerFader::getLevelFieldForTest() noexcept { return *levelField_; }
+
+void MixerFader::setLevelFieldId(const juce::String& id) { levelField_->setFieldTestId(id); }
 
 void MixerFader::bind(juce::AudioProcessorGraph& graph, AppUndoManager& undoManager, juce::AudioParameterFloat& param) {
     unbind();
@@ -81,7 +85,7 @@ void MixerFader::bind(juce::AudioProcessorGraph& graph, AppUndoManager& undoMana
             param_->endChangeGesture();
     };
     param_->addListener(this);
-    readout_.setText(juce::String(param_->get(), 1) + " dB", juce::dontSendNotification);
+    showLevel(param_->get());
 }
 
 void MixerFader::unbind() {
@@ -108,7 +112,7 @@ void MixerFader::parameterValueChanged(int, float) {
     juce::Component::SafePointer<MixerFader> safeThis(this);
     juce::MessageManager::callAsync([safeThis, db = param_->get()] {
         if (safeThis != nullptr)
-            safeThis->readout_.setText(juce::String(db, 1) + " dB", juce::dontSendNotification);
+            safeThis->showLevel(db);
     });
 }
 
@@ -130,7 +134,13 @@ bool MixerFader::nudge(float deltaDb) {
 void MixerFader::setChannelName(const juce::String& name) {
     slider_.setTitle(name.isEmpty() ? juce::String("Fader") : name + " fader");
     setNudgeShortcutText(nudgeShortcutText_);
-    readout_.setTitle(name.isEmpty() ? juce::String("Fader level") : name + " fader level");
+    levelField_->setTitle(name.isEmpty() ? juce::String("Fader level") : name + " fader level");
+}
+
+// The field paints the bare number; the unit rides in the accessible value, so a screen reader still says dB.
+void MixerFader::showLevel(float db) {
+    levelField_->setText(mixerLevelDbText(db));
+    levelField_->setAccessibleValue(mixerLevelDbText(db) + " dB");
 }
 
 juce::String MixerFader::defaultNudgeShortcutText() {
@@ -166,11 +176,8 @@ void MixerFader::parameterGestureChanged(int, bool gestureIsStarting) {
 }
 
 void MixerFader::resized() {
-    auto bounds = getLocalBounds();
-    bounds.removeFromBottom(kClearBelowReadout);
-    readout_.setBounds(bounds.removeFromBottom(18));
-    bounds.removeFromBottom(kReadoutGap);
-    slider_.setBounds(bounds);
+    levelField_->setBounds(mixerLevelFieldBounds(getLocalBounds()));
+    slider_.setBounds(sliderBoundsFor(getLocalBounds()));
 }
 
 } // namespace synth::ui

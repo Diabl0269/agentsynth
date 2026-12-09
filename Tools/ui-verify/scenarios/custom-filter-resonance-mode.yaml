@@ -1,7 +1,7 @@
 # New: the Custom filter's Resonance Mode. With Resonance at 75 %, Whole Shape (the default for a new filter) sharpens
 # the drawn shape's own peaks and fills its dips; Peak lifts one bell at the cutoff instead.
 #
-# What a user does: sets a Filter to Custom, opens Show Response, raises Resonance to 75 %, sees the curve in Whole
+# What a user does: sets a Filter to Custom, sees Show Response (shown by default), raises Resonance to 75 %, sees the curve in Whole
 # Shape, then picks Peak in the Resonance Mode choice with the keyboard and sees the curve change.
 record: true
 save_project: custom-resonance-mode
@@ -18,7 +18,7 @@ steps:
   - key: {keys: return}
   - wait: {}
   - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
-  - click: {id: window, x: 1044, y: 603}                       # the Filter Type combo (its label shares the title)
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -36,9 +36,7 @@ steps:
   - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 750, toX: 300, toY: 380}   # pan the card's foot into view
   - wait: {}
   - wait: {}
-  - click: {id: Show Response}
-  - wait: {settleMs: 600}
-  - expect: {id: Show Response, toggleState: true, within_ms: 3000}
+  - expect: {id: Show Response, toggleState: true, within_ms: 3000}     # the picture is shown by default
   - click: {id: "card:Filter > Resonance"}
   - key: {keys: up}
   - key: {keys: up}

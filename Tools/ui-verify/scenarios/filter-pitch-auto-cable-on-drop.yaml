@@ -55,7 +55,7 @@ steps:
   - drag: {from: "card:Oscillator > Audio output", to: "card:Filter > Audio input"}
   - wait: {}
 
-  - click: {id: window, x: 676, y: 413}                      # the Filter Type combo at this zoom (its label has the same title)
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}

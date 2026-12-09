@@ -179,7 +179,8 @@ test_shard_green() {
 
 # test_shards_run <repo_root> <work_dir> <tests_binary> [gtest args...]
 #
-# Runs every shard. A red shard (a failed test, or a process that died) runs once more on its own
+# Runs every shard. A red shard (a failed test, or a process that died) runs once more on its own,
+# with empty settings and TMPDIR folders (macOS's JUCE cache folder, named after the link, is kept),
 # after the others finish, so a test that only fails on a fully loaded machine doesn't cost a whole
 # gate. It is reported by name as FLAKY either way. Returns 0 only when each shard ended up exiting 0
 # and printing gtest's summary, whose absence means the process died before finishing.
@@ -232,6 +233,11 @@ test_shards_run() {
         echo "ci-local: FLAKY? shard $i went red (load, or a real failure), running it again alone:"
         grep -aE 'FAILED  \] [A-Z]|^libc\+\+abi|Segmentation' "$log" | sort -u | head -20 || true
         mv "$log" "$log.first"
+        # The re-run starts from fresh state like the first run: what the red attempt saved (a hidden panel, a toggled
+        # preference) must not decide it. The old folders stay for reading.
+        for state in settings tmp; do
+            mv "$work/shard-$i/$state" "$work/shard-$i/$state.first"
+        done
         rc=0
         test_shard_start "$work/shard-$i" "Tests-gate-$run_id-$i" "$binary" "$i" "$shards" "$dir" "$slots" "$timeout" "$@" || rc=$?
         if test_shard_green "$rc" "$log"; then

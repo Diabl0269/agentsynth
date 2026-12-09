@@ -131,8 +131,9 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
                                                  timelineDoc != nullptr ? nonAutomationTrackCount(*timelineDoc) : 0);
         error.isNotEmpty())
         return rejected(error);
-    // The model saw a patch with tracks left out, so a replace would delete them: run it as a merge.
-    if (lastContextCollapsed_)
+    // The model saw a patch with tracks left out, so a replace would delete them: run it as a merge. So does a local
+    // model's plan on a patch with modules: its replace would wipe the user's sound.
+    if (lastContextCollapsed_ || lastRequestMergeOnly_)
         plan.merge = true;
     const bool carriesOps = !plan.trackOps.isVoid() || !plan.otherOps.isVoid();
     if (carriesOps && timelineDoc == nullptr)
@@ -186,7 +187,7 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) 
             projectedit::readPlan(root, uidsBefore, plan, lastUserRequest(chatHistory), nonAutomationTrackCount(*doc));
         error.isNotEmpty())
         return rejected(error);
-    if (lastContextCollapsed_)
+    if (lastContextCollapsed_ || lastRequestMergeOnly_)
         plan.merge = true; // as in the preview above, so the apply runs the mode the preview proved
 
     juce::WeakReference<AIIntegrationService> weakThis(this);
@@ -248,8 +249,8 @@ ProjectEditResult AIIntegrationService::applyPatchOnlyPlan(const juce::var& root
 // songKey context line and the setSongKey op), 9 new and edited Sequencers stay on Follow Song Key, 10 a part is played
 // by clip notes OR a sequencer wired to the track's instrument, never both, and accents get a real velocity spread, 11
 // the same with the sequencer cable on the MIDI sentinel and Run on, 12 an Oscillator or Wavetable track already
-// carries a bypassed Filter after its envelope.
-static constexpr int kProjectGeneratePromptVersion = 12;
+// carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions.
+static constexpr int kProjectGeneratePromptVersion = 13;
 // The vendored header carries the pinned version (and the song schema the local grammar uses); it can never lag it.
 static_assert(generated::kProjectGeneratePromptVersion == kProjectGeneratePromptVersion,
               "re-vendor Source/AI/generated/ProjectGenerate.g.h from synth-platform (codegen:project-prompt) when the "
@@ -269,11 +270,23 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     // currentPatch is a typed patch the server parses, so the collapsed tracks ride in the request text.
     if (const auto collapsed = collapsedTracksSection(collapsedLines); collapsed.isNotEmpty())
         body.getDynamicObject()->setProperty("userPrompt", text + "\n\n" + collapsed);
-    if (auto* nodes = patch.getProperty("nodes", {}).getArray(); nodes != nullptr && !nodes->isEmpty())
+    const auto* nodes = patch.getProperty("nodes", {}).getArray();
+    const bool hasPatch = nodes != nullptr && !nodes->isEmpty();
+    if (hasPatch)
         body.getDynamicObject()->setProperty("currentPatch", patch);
+    // The same "is there a patch" decision gates merge-only: a local model's plan on a patch with modules runs as a
+    // merge (hosted is unchanged). Hosted song planning builds this body too, hence the provider test.
+    lastRequestMergeOnly_ = hasPatch && provider != nullptr && !provider->isHosted();
     // The project's song key, when it has one: "D Dorian (D E F G A B C)". Absent without a key.
     if (const auto key = songKeyContext(); key.isNotEmpty())
         body.getDynamicObject()->setProperty("songKey", key);
+    // The user's Knowledge notes (docs/ai/knowledge.md): up to 8 lines, omitted when there are none.
+    if (const auto lines = knowledgeLines(); !lines.isEmpty()) {
+        juce::Array<juce::var> list;
+        for (const auto& line : lines)
+            list.add(line);
+        body.getDynamicObject()->setProperty("tasteProfile", juce::var(list));
+    }
     // Pins the server prompt this build understands: version 2 teaches addInstrumentTrack's "envelope" and
     // "instrumentParams", 3 adds the whole-track rules, 4 the song layout the server expands into ordinary
     // clips, 5 the tempo and markers (setTempo and addMarker ops), 6 the Drum Kit track, 7 a sequencer's
@@ -331,9 +344,11 @@ AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::Strin
         return {};
     }
 
-    if (provider->isHosted())
+    if (provider->isHosted()) {
+        lastRequestMergeOnly_ = false;
         return provider->sendCapabilityRequest("project.generate", buildProjectRequestBody(text),
                                                wrapCompletionForHistory(std::move(callback)));
+    }
 
     std::vector<AIProvider::Message> request = chatHistory;
     if (!request.empty() && request.front().role == "system")

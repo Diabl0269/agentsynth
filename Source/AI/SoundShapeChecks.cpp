@@ -7,12 +7,14 @@
 #include "SoundShapeChecks.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerPattern.h"
 #include "Timeline/TimelineOps.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 #include <vector>
@@ -28,6 +30,9 @@ constexpr double kPluckMaxSustain = 0.01;
 constexpr double kAcidMaxSustain = 0.3;
 constexpr double kAcidMinResonanceFraction = 0.6;
 constexpr int kMinAccentSpread = 20; // velocity units between the quietest and loudest step
+constexpr double kBarBeats = 4.0;
+constexpr int kMinPatternNotes = 4;
+constexpr double kBeatTolerance = 1e-6;
 
 using IdMap = std::map<juce::int64, juce::var>; // id -> that node's params object (void when it has none)
 
@@ -267,7 +272,268 @@ bool asksForAccents(const juce::String& request) {
     return lower.contains("accent") || lower.contains("punchy") || lower.contains("groove");
 }
 
+struct NewTrack {
+    juce::String name;
+    bool drumKit = false;
+};
+
+// The tracks a response adds, in the order the applier appends them.
+std::vector<NewTrack> newTracks(const juce::var& response) {
+    std::vector<NewTrack> tracks;
+    if (auto* ops = response.getProperty("timelineOps", {}).getArray())
+        for (const auto& op : *ops)
+            if (const auto opName = op.getProperty("op", {}).toString();
+                opName == "addTrack" || opName == "addInstrumentTrack")
+                tracks.push_back(
+                    {op.getProperty("name", {}).toString(), op.getProperty("instrument", {}).toString() == "Drum Kit"});
+    return tracks;
+}
+
+// Which of `tracks` an op's "track" selector (a name, or {"index": N}) reaches; -1 for none of them.
+int newTrackFor(const juce::var& selector, const std::vector<NewTrack>& tracks, int existingTrackCount) {
+    if (selector.isString()) {
+        for (size_t i = 0; i < tracks.size(); ++i)
+            if (tracks[i].name == selector.toString())
+                return static_cast<int>(i);
+        return -1;
+    }
+    const juce::var index = selector.getProperty("index", {});
+    if (!index.isInt() && !index.isInt64())
+        return -1;
+    const int at = static_cast<int>(index) - std::max(0, existingTrackCount);
+    return at >= 0 && at < static_cast<int>(tracks.size()) ? at : -1;
+}
+
+bool isKitPitch(int pitch) { return DrumKitModule::drumForNote(pitch) != DrumKitModule::Drum::None; }
+
+double beatsOf(const juce::var& object, const char* key) { return static_cast<double>(object.getProperty(key, 0.0)); }
+
+bool isFourOnTheFloor(const juce::Array<juce::var>& notes) {
+    for (int beat = 0; beat < 4; ++beat) {
+        const bool kicked = std::any_of(notes.begin(), notes.end(), [beat](const juce::var& note) {
+            return DrumKitModule::drumForNote(static_cast<int>(note.getProperty("pitch", -1))) ==
+                       DrumKitModule::Drum::Kick &&
+                   std::abs(beatsOf(note, "startBeat") - beat) < kBeatTolerance;
+        });
+        if (!kicked)
+            return false;
+    }
+    return true;
+}
+
+// The first thing wrong with one added track's clips, or empty; `floor` is set when a clip is four-on-the-floor.
+juce::String patternProblem(const NewTrack& track, const std::vector<juce::var>& clips, bool& floor) {
+    const auto name = "track \"" + track.name + "\"";
+    int count = 0;
+    for (const auto& clip : clips) {
+        auto* notes = clip.getProperty("notes", {}).getArray();
+        if (notes == nullptr || notes->isEmpty())
+            continue;
+        if (beatsOf(clip, "lengthBeats") < kBarBeats - kBeatTolerance)
+            return name + " has a clip shorter than a bar";
+        count += notes->size();
+        for (const auto& note : *notes)
+            if (track.drumKit && !isKitPitch(static_cast<int>(note.getProperty("pitch", -1))))
+                return name + " has pitch " + note.getProperty("pitch", {}).toString() + ", which no drum plays";
+        floor = floor || (track.drumKit && isFourOnTheFloor(*notes));
+    }
+    if (count < kMinPatternNotes)
+        return name + " has " + juce::String(count) + " notes (want at least " + juce::String(kMinPatternNotes) + ")";
+    return {};
+}
+
+// The kit pitch of the first drum `text` names, or -1.
+int drumPitchNamedIn(const juce::String& text) {
+    static constexpr std::pair<const char*, int> kDrums[] = {
+        {"kick", 36}, {"snare", 38}, {"clap", 39}, {"hat", 42}, {"hihat", 42}};
+    for (const auto& word : juce::StringArray::fromTokens(text.toLowerCase(), " -_,.!?()\"'", ""))
+        for (const auto& [name, pitch] : kDrums)
+            if (word.startsWith(name))
+                return pitch;
+    return -1;
+}
+
+// Moves every note of `clips` no drum plays to `drum`; returns the pitches moved.
+std::set<int> moveOffKitNotes(juce::Array<juce::var>& clips, int drum) {
+    std::set<int> moved;
+    for (auto& clip : clips)
+        if (auto* notes = clip.getProperty("notes", {}).getArray())
+            for (auto& note : *notes) {
+                auto* object = note.getDynamicObject();
+                if (object == nullptr || !object->hasProperty("pitch"))
+                    continue;
+                const int pitch = static_cast<int>(object->getProperty("pitch"));
+                if (isKitPitch(pitch))
+                    continue;
+                moved.insert(pitch);
+                object->setProperty("pitch", drum);
+            }
+    return moved;
+}
+
+bool isShortClip(const juce::var& clip) {
+    const double length = beatsOf(clip, "lengthBeats");
+    return clip.getDynamicObject() != nullptr && length > 0.0 && length < kBarBeats - kBeatTolerance;
+}
+
+// A note's start within its clip. A small model that cuts a pattern into one clip per beat sometimes writes the
+// timeline beat instead; such a start lies past the clip's end, where it would never play, so it is read as one.
+double startInClip(const juce::var& note, const juce::var& clip) {
+    const double start = beatsOf(note, "startBeat"), length = beatsOf(clip, "lengthBeats");
+    const double fromTimeline = start - beatsOf(clip, "startBeat");
+    const bool absolute = start >= length - kBeatTolerance && fromTimeline >= 0.0 && fromTimeline < length;
+    return absolute ? fromTimeline : start;
+}
+
+// `run` (back-to-back short clips, in time order) as one clip of whole bars that stops short of `limit`.
+juce::var mergedClip(const std::vector<juce::var>& run, double limit) {
+    const double start = beatsOf(run.front(), "startBeat");
+    const double total = beatsOf(run.back(), "startBeat") + beatsOf(run.back(), "lengthBeats") - start;
+    const double wholeBars = std::ceil((total - kBeatTolerance) / kBarBeats) * kBarBeats;
+    juce::Array<juce::var> all;
+    for (const auto& clip : run)
+        if (auto* notes = clip.getProperty("notes", {}).getArray())
+            for (const auto& note : *notes) {
+                if (auto* object = note.getDynamicObject())
+                    object->setProperty("startBeat", startInClip(note, clip) + beatsOf(clip, "startBeat") - start);
+                all.add(note);
+            }
+    juce::var merged = run.front();
+    merged.getDynamicObject()->setProperty("lengthBeats", std::max(total, std::min(wholeBars, limit - start)));
+    merged.getDynamicObject()->setProperty("notes", all);
+    return merged;
+}
+
+// Merges each run of back-to-back sub-bar clips; true when any were merged.
+bool mergeShortClips(juce::Array<juce::var>& clips) {
+    std::vector<juce::var> sorted(clips.begin(), clips.end());
+    std::stable_sort(sorted.begin(), sorted.end(), [](const juce::var& a, const juce::var& b) {
+        return beatsOf(a, "startBeat") < beatsOf(b, "startBeat");
+    });
+    juce::Array<juce::var> result;
+    bool merged = false;
+    for (size_t first = 0; first < sorted.size();) {
+        size_t end = first + 1;
+        while (isShortClip(sorted[first]) && end < sorted.size() && isShortClip(sorted[end]) &&
+               std::abs(beatsOf(sorted[end - 1], "startBeat") + beatsOf(sorted[end - 1], "lengthBeats") -
+                        beatsOf(sorted[end], "startBeat")) < kBeatTolerance)
+            ++end;
+        if (end - first == 1) {
+            result.add(sorted[first]);
+        } else {
+            const double limit =
+                end < sorted.size() ? beatsOf(sorted[end], "startBeat") : std::numeric_limits<double>::max();
+            result.add(mergedClip({sorted.begin() + static_cast<std::ptrdiff_t>(first),
+                                   sorted.begin() + static_cast<std::ptrdiff_t>(end)},
+                                  limit));
+            merged = true;
+        }
+        first = end;
+    }
+    if (merged)
+        clips = result;
+    return merged;
+}
+
+// The name of the track an op targets, for a plan note.
+juce::String trackLabel(const juce::var& selector, const std::vector<NewTrack>& tracks, int at) {
+    if (at >= 0)
+        return tracks[static_cast<size_t>(at)].name;
+    return selector.isString() ? selector.toString() : "at index " + selector.getProperty("index", {}).toString();
+}
+
+// Whether repairNotePatterns would change anything: a note no drum plays on a new kit track, or two back-to-back
+// sub-bar clips. Read-only, so a plan that needs nothing (a full song is megabytes) is never copied.
+bool needsPatternRepair(const juce::var& response, const std::vector<NewTrack>& tracks, int existingTrackCount) {
+    auto* ops = response.getProperty("timelineOps", {}).getArray();
+    if (ops == nullptr)
+        return false;
+    for (const auto& op : *ops) {
+        auto* clips = op.getProperty("clips", {}).getArray();
+        if (op.getProperty("op", {}).toString() != "placeClips" || clips == nullptr)
+            continue;
+        const int at = newTrackFor(op.getProperty("track", {}), tracks, existingTrackCount);
+        const bool kit = at >= 0 && tracks[static_cast<size_t>(at)].drumKit;
+        std::vector<std::pair<double, double>> spans; // start, length of every clip
+        for (const auto& clip : *clips) {
+            spans.emplace_back(beatsOf(clip, "startBeat"), beatsOf(clip, "lengthBeats"));
+            if (auto* notes = clip.getProperty("notes", {}).getArray(); notes != nullptr && kit)
+                for (const auto& note : *notes)
+                    if (note.hasProperty("pitch") && !isKitPitch(static_cast<int>(note.getProperty("pitch", -1))))
+                        return true;
+        }
+        std::stable_sort(spans.begin(), spans.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        const auto isShort = [](double length) { return length > 0.0 && length < kBarBeats - kBeatTolerance; };
+        for (size_t i = 1; i < spans.size(); ++i)
+            if (isShort(spans[i - 1].second) && isShort(spans[i].second) &&
+                std::abs(spans[i - 1].first + spans[i - 1].second - spans[i].first) < kBeatTolerance)
+                return true;
+    }
+    return false;
+}
+
 } // namespace
+
+juce::var repairNotePatterns(const juce::var& response, const juce::String& request, juce::StringArray& notes,
+                             int existingTrackCount) {
+    const auto tracks = newTracks(response);
+    if (!needsPatternRepair(response, tracks, existingTrackCount))
+        return response;
+    juce::var fixed = juce::JSON::parse(juce::JSON::toString(response));
+    auto* ops = fixed.getProperty("timelineOps", {}).getArray();
+    if (ops == nullptr)
+        return response;
+    bool repaired = false;
+    for (auto& op : *ops) {
+        auto* clips = op.getProperty("clips", {}).getArray();
+        if (op.getProperty("op", {}).toString() != "placeClips" || clips == nullptr)
+            continue;
+        const juce::var selector = op.getProperty("track", {});
+        const int at = newTrackFor(selector, tracks, existingTrackCount);
+        const auto name = trackLabel(selector, tracks, at);
+        if (at >= 0 && tracks[static_cast<size_t>(at)].drumKit) {
+            int drum = drumPitchNamedIn(name);
+            drum = drum >= 0 ? drum : drumPitchNamedIn(request);
+            drum = drum >= 0 ? drum : 36;
+            juce::StringArray moved;
+            for (const int pitch : moveOffKitNotes(*clips, drum))
+                moved.add(juce::String(pitch));
+            if (!moved.isEmpty()) {
+                notes.add("Notes on \"" + name + "\" used a pitch no drum plays (" + moved.joinIntoString(", ") +
+                          "), so they were moved to drum note " + juce::String(drum));
+                repaired = true;
+            }
+        }
+        if (mergeShortClips(*clips)) {
+            notes.add("Clips shorter than a bar on \"" + name + "\" were joined into one clip");
+            repaired = true;
+        }
+    }
+    return repaired ? fixed : response;
+}
+
+ShapeCheck checkPattern(const juce::var& response, bool fourOnTheFloor) {
+    const auto tracks = newTracks(response);
+    if (tracks.empty())
+        return {false, "the response adds no track"};
+    std::vector<std::vector<juce::var>> clipsOf(tracks.size());
+    if (auto* ops = response.getProperty("timelineOps", {}).getArray())
+        for (const auto& op : *ops) {
+            if (op.getProperty("op", {}).toString() != "placeClips")
+                continue;
+            const int at = newTrackFor(op.getProperty("track", {}), tracks, 0);
+            if (auto* clips = op.getProperty("clips", {}).getArray(); clips != nullptr && at >= 0)
+                for (const auto& clip : *clips)
+                    clipsOf[static_cast<size_t>(at)].push_back(clip);
+        }
+    bool floor = false;
+    for (size_t i = 0; i < tracks.size(); ++i)
+        if (const auto problem = patternProblem(tracks[i], clipsOf[i], floor); problem.isNotEmpty())
+            return {false, problem};
+    if (fourOnTheFloor && !floor)
+        return {false, "no Drum Kit clip has a kick on beats 0, 1, 2 and 3"};
+    return {true, "every added track plays a pattern of at least a bar"};
+}
 
 juce::var repairSequencerWiring(const juce::var& response, juce::StringArray& notes) {
     const auto sequencers = sequencerNodeIds(response);
@@ -480,6 +746,34 @@ ShapeCheck checkFilterEnvelope(const juce::var& response, const juce::var& exist
     if (const auto problem = findCutoffModulations(response, existingPatch, found); problem.isNotEmpty())
         return {false, problem};
     return {true, "an envelope modulates a Filter's cutoff"};
+}
+
+ShapeCheck checkWobbleExisting(const juce::var& response, const juce::var& existingPatch) {
+    if (auto* ops = response.getProperty("timelineOps", {}).getArray())
+        for (const auto& op : *ops) {
+            const auto kind = op.getProperty("op", {}).toString();
+            if (kind == "addInstrumentTrack" || kind == "addTrack")
+                return {false, "a track was added beside the one asked about"};
+        }
+    Nodes existing;
+    collectPatchNodes(existingPatch, existing);
+    std::set<juce::int64> lfos;
+    for (const auto& root : {existingPatch, response})
+        if (auto* nodes = root.getProperty("nodes", {}).getArray())
+            for (const auto& node : *nodes) {
+                juce::int64 id = 0;
+                if (node.getProperty("type", {}).toString() == "LFO" && readId(node.getProperty("id", {}), id))
+                    lfos.insert(id);
+            }
+    if (auto* modulations = response.getProperty("modulations", {}).getArray())
+        for (const auto& modulation : *modulations) {
+            juce::int64 source = 0, dest = 0;
+            if (readId(modulation.getProperty("source", {}), source) &&
+                readId(modulation.getProperty("dest", {}), dest) && lfos.count(source) > 0 &&
+                existing.filters.count(dest) > 0 && targetsCutoff(modulation))
+                return {true, "an LFO modulates the existing Filter's cutoff"};
+        }
+    return {false, "no LFO moves the cutoff of a Filter already in the patch"};
 }
 
 ShapeCheck checkAcid(const juce::var& response, const juce::var& existingPatch) {

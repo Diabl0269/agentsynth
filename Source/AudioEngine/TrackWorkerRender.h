@@ -3,6 +3,7 @@
 #include "AudioEngine/RenderCores.h"
 #include "AudioEngine/TrackJobRunner.h"
 #include "AudioEngine/TrackRenderPlan.h"
+#include "AudioEngine/TrackWorkerRestGate.h"
 #include <atomic>
 #include <cstdint>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -35,6 +36,10 @@ public:
     void setIdleSpinMicros(int micros) noexcept { idleSpinMicros_ = std::max(0, micros); }
     /** Message thread: how many plans have been installed so far (each device start, count change and graph edit). */
     int plansBuilt() const noexcept { return plansBuilt_; }
+    /** Audio thread only: whether the project is at rest, so a live block may skip the workers. */
+    TrackWorkerRestGate& restGate() noexcept { return restGate_; }
+    /** Any thread: how many blocks render() has rendered on the workers. */
+    std::uint64_t blocksRendered() const noexcept { return blocksRendered_.load(std::memory_order_relaxed); }
 
     /** Message thread, graph just prepared, no render running: starts the pool and builds the plan. */
     void prepare(juce::AudioProcessorGraph& graph, const juce::AudioWorkgroup& workgroup, double sampleRate,
@@ -84,6 +89,8 @@ private:
     std::atomic<bool> rebuilding_{false};
     std::atomic<std::uint64_t> started_{0};
     std::atomic<std::uint64_t> finished_{0};
+    std::atomic<std::uint64_t> blocksRendered_{0};
+    TrackWorkerRestGate restGate_;
 };
 
 } // namespace synth

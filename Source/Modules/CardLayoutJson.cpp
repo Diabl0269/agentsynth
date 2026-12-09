@@ -50,6 +50,19 @@ bool readBoundedInt(const juce::DynamicObject& object, const char* key, int lo, 
     return true;
 }
 
+// An optional true/false flag: absent is false, a present non-bool is a failure.
+bool readFlag(const juce::DynamicObject& object, const char* key, bool& out) {
+    if (!object.hasProperty(key)) {
+        out = false;
+        return true;
+    }
+    const auto& value = object.getProperty(key);
+    if (!value.isBool())
+        return false;
+    out = static_cast<bool>(value);
+    return true;
+}
+
 // A present number that is finite; a non-number or NaN/inf is a failure.
 bool readFinite(const juce::DynamicObject& object, const char* key, double& out) {
     const auto& value = object.getProperty(key);
@@ -70,6 +83,24 @@ bool readPosition(const juce::DynamicObject& object, std::optional<juce::Point<i
     if (!readBoundedInt(object, "x", 0, kMaxPosition, 0, x) || !readBoundedInt(object, "y", 0, kMaxPosition, 0, y))
         return false;
     out = juce::Point<int>(x, y);
+    return true;
+}
+
+// A nudge is a two-number array, each within +-CardParamItem::kMaxNudge; anything else fails the layout.
+bool readNudge(const juce::DynamicObject& object, std::optional<juce::Point<int>>& out) {
+    if (!object.hasProperty("nudge"))
+        return true;
+    const auto* pair = object.getProperty("nudge").getArray();
+    if (pair == nullptr || pair->size() != 2 || !isNumber((*pair)[0]) || !isNumber((*pair)[1]))
+        return false;
+    int values[2] = {0, 0};
+    for (int i = 0; i < 2; ++i) {
+        const double number = static_cast<double>((*pair)[i]);
+        if (std::abs(number) > CardParamItem::kMaxNudge || number != static_cast<double>(static_cast<int>(number)))
+            return false;
+        values[i] = static_cast<int>(number);
+    }
+    out = juce::Point<int>(values[0], values[1]);
     return true;
 }
 
@@ -157,10 +188,14 @@ juce::var itemToVar(const CardItem& item) {
         object->setProperty("x", param.at->x);
         object->setProperty("y", param.at->y);
     }
+    if (param.nudge)
+        object->setProperty("nudge", juce::Array<juce::var>{param.nudge->x, param.nudge->y});
     if (param.yParamId)
         object->setProperty("yParam", *param.yParamId);
     if (param.widget == CardWidget::Button && param.momentary)
         object->setProperty("mode", "momentary");
+    if (param.underColumns)
+        object->setProperty("underColumns", true);
     if (param.range) {
         object->setProperty("min", param.range->getStart());
         object->setProperty("max", param.range->getEnd());
@@ -186,8 +221,10 @@ bool readParamItem(const juce::DynamicObject& object, CardParamItem& out) {
         out.widget = *widget;
     }
     out.momentary = out.widget == CardWidget::Button && object.getProperty("mode").toString() == "momentary";
+    if (!readFlag(object, "underColumns", out.underColumns))
+        return false;
     return readBoundedInt(object, "span", kMinSpan, kMaxSpan, 1, out.span) && readCondition(object, "when", out.when) &&
-           readPosition(object, out.at) && readRange(object, out.range);
+           readPosition(object, out.at) && readNudge(object, out.nudge) && readRange(object, out.range);
 }
 
 bool readItem(const juce::var& json, CardItem& out) {
@@ -228,6 +265,8 @@ juce::var sectionToVar(const CardSection& section) {
     object->setProperty("presentation", kPresentations.nameOf(section.presentation));
     if (section.visibleWhen)
         object->setProperty("visibleWhen", conditionToVar(*section.visibleWhen));
+    if (section.smallKnobs)
+        object->setProperty("smallKnobs", true);
     object->setProperty("items", items);
     return juce::var(object);
 }
@@ -247,7 +286,7 @@ bool readSection(const juce::var& json, CardSection& out) {
         out.presentation = *presentation;
     }
     if (!readBoundedInt(*object, "columns", 1, 8, CardSection::kDefaultColumns, out.columns) ||
-        !readCondition(*object, "visibleWhen", out.visibleWhen))
+        !readCondition(*object, "visibleWhen", out.visibleWhen) || !readFlag(*object, "smallKnobs", out.smallKnobs))
         return false;
 
     for (const auto& itemJson : *items) {

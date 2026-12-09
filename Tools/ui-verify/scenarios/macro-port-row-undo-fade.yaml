@@ -19,11 +19,11 @@ steps:
   - expect: {id: "macroCard:Collapsed macro", collapsed: true, members: 2}
   - screenshot: {name: 1-before}
 
-  - mouseDown: {id: "card:Oscillator 1", x: 269, y: 58}
-  - mouseMoveHeld: {id: "card:Oscillator 1", x: 480, y: 64}
-  - mouseMoveHeld: {id: "card:Oscillator 1", x: 720, y: 70}
+  - mouseDown: {id: "card:Oscillator 1 > jack:out:Audio"}
+  - mouseMoveHeld: {id: "card:Oscillator 1", x: 540, y: 52}
+  - mouseMoveHeld: {id: "card:Oscillator 1", x: 630, y: 50}
   - expect: {id: "macroCard:Collapsed macro", cableDropHint: newPort, within_ms: 1500}
-  - mouseUp: {id: "card:Oscillator 1", x: 720, y: 70}
+  - mouseUp: {id: "card:Oscillator 1", x: 630, y: 50}
   - wait: {settleMs: 1000}
   - expect: {id: "macroCard:Collapsed macro", members: 3, leavingPortRows: 0}
   - screenshot: {name: 2-dropped}

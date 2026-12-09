@@ -64,6 +64,9 @@ public:
         float alpha = 0.0f;
     };
     virtual std::optional<LeavingRing> leavingPadRing(const juce::String& /*paramId*/) const { return std::nullopt; }
+    /** The button that opens the chrome's editor (the Sampler's instrument map, the Drum Kit's drum machine); null
+     *  for a chrome or a mode that has none now. */
+    virtual juce::Button* editorButton() { return nullptr; }
     /** The module is already freed: give up any parameter attachment without touching its parameters (leaks it). */
     virtual void releaseBindings() {}
 

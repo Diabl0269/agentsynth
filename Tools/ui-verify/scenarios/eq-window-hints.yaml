@@ -1,0 +1,63 @@
+# The EQ window's hint line under the curve follows the selection (cross-fading), its "All keys" link opens the key list
+# and Esc closes only the list; a dot's hover tip is one short line.
+#
+# What a user does: adds a band on the card, opens the EQ window, clicks the band, clicks empty space, rests on the dot,
+# opens "All keys" with the mouse and closes it with Esc, then reaches the link with Tab and opens it with Return.
+# Proof marks: 2 hint-band-gestures, 2 hint-back-to-add, 2 dot-short-tip, 3 all-keys-open, 3 all-keys-closed,
+# 3 all-keys-by-keyboard. The shrink step shows the line on the smallest window.
+record: true
+motion: true
+save_project: eq-window-hints
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 192, y: 60, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Parametric EQ 2", x: 6, y: 100, clicks: 2}
+  - expect: {id: eqWindowHint, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowHint, contains: {title: "Double-click adds or removes"}}
+  - slowMotion: {factor: 3}
+  - glide: {name: hint-cross-fade, frames: 30, crop: {x: 380, y: 520, w: 560, h: 120}, do: {click: {id: eqWindowCurve, x: 401, y: 146}}}
+  - slowMotion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowHint, contains: {title: "Band 2: Drag moves. Scroll changes width. Right-click for type"}}
+  - mark: {check: 2, name: hint-band-gestures}
+  - click: {id: eqWindowCurve, x: 150, y: 300}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowHint, contains: {title: "Double-click adds or removes"}}
+  - mark: {check: 2, name: hint-back-to-add}
+  - hover: {id: eqWindowStrip, x: 300, y: 10}
+  - wait: {settleMs: 800}
+  - hover: {id: eqWindowCurve, x: 401, y: 146}
+  - wait: {settleMs: 800}
+  - hover: {id: eqWindowCurve, x: 403, y: 147}
+  - expect: {id: eqWindowCurve, contains: {tooltip: "Band 2: drag to move, scroll for width"}}
+  - expect: {id: dialogTooltip, showing: true, within_ms: 4000}
+  - mark: {check: 2, name: dot-short-tip}
+  - click: {id: eqWindowCurve, x: 401, y: 146}
+  - wait: {settleMs: 600}
+  - click: {id: eqWindowAllKeys}
+  - expect: {id: eqKeyList, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: all-keys-open}
+  - key: {keys: escape, target: eqKeyList}
+  - expect: {id: eqKeyList, exists: false, within_ms: 3000}
+  - expect: {id: eqWindowCurve, exists: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: all-keys-closed}
+  - click: {id: eqWindowCurve, x: 150, y: 300}
+  - key: {keys: tab, target: eqWindowCurve}
+  - wait: {settleMs: 400}
+  - expect: {id: eqWindowAllKeys, hasFocus: true}
+  - key: {keys: return, target: eqWindowAllKeys}
+  - expect: {id: eqKeyList, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: all-keys-by-keyboard}
+  - key: {keys: escape, target: eqKeyList}
+  - expect: {id: eqKeyList, exists: false, within_ms: 3000}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 320}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: smallest-window}
+  - expect: {id: eqWindowHint, exists: true}

@@ -1,7 +1,7 @@
 # What a user does with the timeline (bottom panel) closed: clicks an empty spot on the graph, presses L, Ctrl+R and
 # Ctrl+M, then a snap key. Each answers with a toast over the canvas ("Loop on", "Record on", "Metronome on", "Timeline
-# is closed") and a "Show timeline" action; clicking the action opens the timeline. With the timeline open the same key
-# shows no toast of this kind.
+# is closed") and a "Show timeline" action; clicking the action opens the timeline. Undo and redo of the loop switch answer the same way. With the
+# timeline open the same key shows no toast of this kind.
 motion: true
 record: true
 save_project: fro2249 hidden timeline toasts
@@ -13,6 +13,15 @@ steps:
   - key: {keys: l}
   - expect: {id: "Loop on", showing: true, within_ms: 1500}
   - mark: {check: 1, name: loop-on-toast}
+  # Undo and redo of the loop switch say so too: the bar is off screen, so the restore would show nothing. The mark above
+  # holds 1.5 s, past the 300 ms the loop edit waits before it becomes an undo step.
+  - click: {id: undoButton}
+  - expect: {id: "Loop off", showing: true, within_ms: 1500}
+  - mark: {check: 6, name: undo-loop-toast}
+  - click: {id: redoButton}
+  - expect: {id: "Loop on", showing: true, within_ms: 1500}
+  - mark: {check: 6, name: redo-loop-toast}
+  - click: {id: window, x: 700, y: 300, instant: "the canvas takes the keys"}
   - key: {keys: l}
   - expect: {id: "Loop off", showing: true, within_ms: 1500}
   - mark: {check: 1, name: loop-off-toast}

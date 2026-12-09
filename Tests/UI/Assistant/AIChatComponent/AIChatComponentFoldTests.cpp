@@ -283,9 +283,15 @@ TEST_F(AIChatComponentTest, DraggingAcrossAMessageSelectsItsTextAndCmdCCopiesIt)
 
     if (!plan_rig::clipboardRoundTrips())
         GTEST_SKIP() << "no system clipboard on this runner";
-    juce::SystemClipboard::copyTextToClipboard("untouched");
-    EXPECT_TRUE(pressCmd(*v, 'c'));
-    EXPECT_EQ(juce::SystemClipboard::getTextFromClipboard(), selected);
+    bool pressed = true;
+    EXPECT_EQ(synth::test::copyAndRead(
+                  [&] {
+                      juce::SystemClipboard::copyTextToClipboard("untouched");
+                      pressed = pressCmd(*v, 'c') && pressed;
+                  },
+                  selected),
+              selected);
+    EXPECT_TRUE(pressed);
 }
 
 TEST_F(AIChatComponentTest, CmdASelectsTheWholeMessageAndCmdCWithoutASelectionCopiesIt) {
@@ -299,9 +305,15 @@ TEST_F(AIChatComponentTest, CmdASelectsTheWholeMessageAndCmdCWithoutASelectionCo
     v->setHighlightedRegion({0, 0});
     if (!plan_rig::clipboardRoundTrips())
         GTEST_SKIP() << "no system clipboard on this runner";
-    juce::SystemClipboard::copyTextToClipboard("untouched");
-    EXPECT_TRUE(pressCmd(*v, 'c'));
-    EXPECT_EQ(juce::SystemClipboard::getTextFromClipboard(), v->getText());
+    bool pressed = true;
+    EXPECT_EQ(synth::test::copyAndRead(
+                  [&] {
+                      juce::SystemClipboard::copyTextToClipboard("untouched");
+                      pressed = pressCmd(*v, 'c') && pressed;
+                  },
+                  v->getText()),
+              v->getText());
+    EXPECT_TRUE(pressed);
     EXPECT_TRUE(v->getText().contains("line 20"));
 }
 

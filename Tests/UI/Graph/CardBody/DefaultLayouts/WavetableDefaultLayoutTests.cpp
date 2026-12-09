@@ -1,7 +1,7 @@
 // WavetableDefaultLayoutTests.cpp
 //
 // The Wavetable's designed default card layout drawn by a real card on a canvas with no override: the lane
-// grid (a mode row with Warp, Sync, the Sub switches and the Poly and Show Scope pills; Position as the hero; Pitch,
+// grid (a mode row with Warp, Sync, the Sub switches and the Poly pill; Position as the hero; Pitch,
 // Shape, Voice and the Out lane with Pan and Level), every control placed where its lane says, the jacks of the lane
 // knobs bound to them, the size estimate against the real card, and no tab strip left.
 // Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSources.cpp, docs/layout/module-card-layout.md.
@@ -10,6 +10,7 @@
 #include "../CardBodyTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include <set>
@@ -67,13 +68,13 @@ TEST(WavetableDefaultLayout, EachControlSitsInItsLane) {
     EXPECT_EQ(sectionOf(w, "position"), "hero");
     for (const auto* id : {"octave", "coarse", "fine"})
         EXPECT_EQ(sectionOf(w, id), "pitch") << id;
-    for (const auto* id : {"warpAmount", "phase", "randomPhase"})
+    for (const auto* id : {"warpAmount", "phase", "randomPhase", "fmAmount"})
         EXPECT_EQ(sectionOf(w, id), "shape") << id;
     for (const auto* id : {"unison", "detune", "width", "blend", "spread", "subLevel"})
         EXPECT_EQ(sectionOf(w, id), "voice") << id;
     EXPECT_EQ(sectionOf(w, "pan"), "out");
     EXPECT_EQ(sectionOf(w, "level"), "out");
-    for (const auto* id : {"stack", "importMode", "interpolation"})
+    for (const auto* id : {"fmRatio", "stack", "importMode", "interpolation"})
         EXPECT_EQ(sectionOf(w, id), "<more>") << id << " stays reachable in the More row";
     EXPECT_TRUE(w.body->hasMoreRow());
     EXPECT_EQ(w.body->findWidget("table"), nullptr) << "Table is the chrome's, beside the display";
@@ -128,4 +129,27 @@ TEST(WavetableDefaultLayout, NothingAboutTheCardReachesThePatch) {
     auto* module = dynamic_cast<ModuleBase*>(canvas.processor(w.id));
     EXPECT_TRUE(module->getCardViewState().isDefault());
     EXPECT_TRUE(synth::test::auditAccessibility(*w.card).empty()) << "every control on the card is named";
+}
+
+// FM Ratio does nothing while FM is at zero, so it dims there and wakes with the first bit of FM.
+TEST(WavetableDefaultLayout, FmRatioDimsWhileFmIsZeroAndNotAtAThirdOfIt) {
+    const auto* entry = synth::DefaultCardLayouts::builtIn().find("Wavetable");
+    ASSERT_NE(entry, nullptr);
+    EXPECT_EQ(entry->defaultRevision, 4);
+    ASSERT_EQ(entry->dimRules.size(), 1u);
+    const auto& rule = entry->dimRules.front();
+    EXPECT_EQ(rule.paramId, "fmRatio");
+
+    auto module = synth::AIStateMapper::createModule("Wavetable");
+    EXPECT_TRUE(rule.dims(*module));
+    auto* fm = dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(module.get(), "fmAmount"));
+    ASSERT_NE(fm, nullptr);
+    fm->setValueNotifyingHost(0.3f);
+    EXPECT_FALSE(rule.dims(*module));
+
+    CardCanvas canvas;
+    const auto w = build(canvas);
+    const auto& plan = w.body->getPlan();
+    EXPECT_TRUE(plan.items[(size_t)plan.findParam("fmRatio")].dimmed) << "dimmed at FM 0 on the real card";
+    EXPECT_FALSE(plan.items[(size_t)plan.findParam("fmAmount")].dimmed);
 }

@@ -1,7 +1,9 @@
 // Concern: MixerColumnComponent's layout, param binding (pan/mute/solo -- fader
 // binding lives in MixerFader itself) and the column-click-selects-macro gesture.
 #include "MixerColumnComponent.h"
+#include "MixerIconColumns.h"
 #include "UI/Controls/FineDrag/FineDragSlider.h"
+#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Theme/CardDepth.h"
@@ -29,10 +31,6 @@ namespace {
 // (docs/mixer/mixer.md meters section) -- see MixerMeterScale.h's kBarsAreaWidth/kLabelMinWidth for the
 // exact pixel budget this must cover. Kept as narrow as that budget allows so the column itself
 // doesn't grow wider than necessary.
-constexpr int kMeterWidth = 32;
-
-static_assert(synth::ui::MixerFader::kClearBelowReadout == synth::ui::MixerSectionLayout::kFaderToButtonsGap,
-              "the fader leaves the gap the layout reckons with under its readout");
 
 // applyPanAccessibilityText moved to MixerPanAccessibilityText.h so MixerSendList's
 // own per-send pan knobs can share the exact same "Center"/"50% left"/"50% right" phrasing instead
@@ -119,6 +117,7 @@ MixerColumnComponent::MixerColumnComponent() {
         if (onEditOnCanvas)
             onEditOnCanvas(eqNodeUuid_);
     };
+    setUpEqBypass();
 
     sendViewport_.setList(sendList_);
     addAndMakeVisible(sendViewport_);
@@ -149,6 +148,8 @@ MixerColumnComponent::MixerColumnComponent() {
     panSlider_->setWantsKeyboardFocus(false);
     applyPanAccessibilityText(*panSlider_);
     addAndMakeVisible(*panSlider_);
+    addAndMakeVisible(panValueText_);
+    panSlider_->onValueChange = [this] { panValueText_.setPan(panSlider_->getValue()); };
 
     addAndMakeVisible(fader_);
     addAndMakeVisible(meter_);
@@ -234,6 +235,7 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     }
     eqThumbnail_.setEqModule(firstEq, graph_, eqNodeId_);
     refreshCollapsedSummaries(synth::countInsertModules(column.inserts), (int)column.sends.size(), firstEq != nullptr);
+    refreshEqBypass();
 
     // Accessible names -- "<name> fader"/"pan", e.g. "Lead 1 fader, -3.0 dB" (JUCE speaks
     // the minus sign as "minus"). setTitle() on `this` is what createAccessibilityHandler()'s
@@ -245,9 +247,11 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     meter_.setTitle(column.name + " meter");
     meter_.setTooltip("Output level meter");
     meterReadout_.setTitle(column.name + " peak");
-    meterReadout_.setTooltip("Peak level: click to reset it, Option-click to reset every channel");
-    eqThumbnail_.setTitle(column.name + " EQ curve");
-    // Its tooltip and description carry the live band count (MixerEqThumbnail::refreshBandCount).
+    meterReadout_.setFieldTestId(column.name + " peak field");
+    panValueText_.setFieldTestId(column.name + " pan field");
+    fader_.setLevelFieldId(column.name + " level field");
+    // The EQ curve's title is refreshEqBypass()'s. Its tooltip and description carry the live band count
+    // (MixerEqThumbnail::refreshBandCount).
 
     rebindControls();
     // Must run AFTER rebindControls() -- it clears midiLearnableEntries_ and would wipe out
@@ -331,7 +335,7 @@ bool MixerColumnComponent::nudgePan(float delta) {
 
 void MixerColumnComponent::setPanShortcutText(const juce::String& keys) {
     panShortcutText_ = keys;
-    panSlider_->setTooltip(formatShortcutHint("Pan: drag to change (Shift for fine)", keys));
+    refreshPanTooltip();
 }
 
 void MixerColumnComponent::rebindControls() {
@@ -357,6 +361,7 @@ void MixerColumnComponent::rebindControls() {
             floatRange.symmetricSkew));
         panAttachment_ = std::make_unique<juce::SliderParameterAttachment>(*panParam, *panSlider_);
         applyPanAccessibilityText(*panSlider_); // see this file's own comment on applyPanAccessibilityText
+        panValueText_.setPan(panSlider_->getValue());
         registerMidiLearnable(*panSlider_, panParam);
     }
     if (auto* muteParam = findBoolParam(*processor, "muted"))
@@ -485,6 +490,7 @@ void MixerColumnComponent::refreshMeter(float elapsedSeconds) {
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     refreshSwitchedOffPlugins(false, false);
+    refreshPanTooltipIfModeChanged();
     // Same tick also keeps the armed breathing outline animating -- see that method's own
     // comment for why nothing did before this.
     repaintArmedMidiLearnOutline();
@@ -612,23 +618,28 @@ void MixerColumnComponent::resized() {
     layoutSections(geometry, inner);
 
     auto row = [&inner](int y, int height) { return juce::Rectangle<int>(inner.getX(), y, inner.getWidth(), height); };
-    // A part gap above and below keeps the pan slider off the divider over it and the peak readout under it.
-    panSlider_->setBounds(row(geometry.panTop, geometry.panHeight)
-                              .reduced(8, 0)
-                              .withTrimmedTop(MixerSectionLayout::kPartGap)
-                              .withTrimmedBottom(MixerSectionLayout::kPartGap));
+    // The knob and its value field are one group centred in the pan row (mixerPanGroupBounds); a row too short for it
+    // hides both.
+    const auto pan = mixerPanGroupBounds(row(geometry.panTop, geometry.panHeight));
+    panSlider_->setBounds(pan.knob);
+    panSlider_->setVisible(!pan.isEmpty());
+    panValueText_.setBounds(pan.field);
+    panValueText_.setVisible(!pan.isEmpty());
 
     auto msRow = row(geometry.msTop, MixerSectionLayout::kMsRowHeight);
     muteButton_.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(MixerSectionLayout::kMsButtonInset));
     soloButton_.setBounds(msRow.reduced(MixerSectionLayout::kMsButtonInset));
 
-    // The clip readout sits directly above the meter+fader row it reports on (Cubase's own
+    // One readout line sits directly above the fader and meter: the fader's level field over the slider (inside
+    // fader_, whose bounds start at the line) and the peak field over the meter, exactly its width (Cubase's own
     // "Meter Peak Level" placement).
-    meterReadout_.setBounds(row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight)
-                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
-    auto faderRow = row(geometry.faderTop, geometry.faderHeight);
-    meter_.setBounds(faderRow.removeFromRight(kMeterWidth));
-    faderRow.removeFromRight(2);
+    auto faderRow = row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight + geometry.faderHeight);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterRingClearance);
+    auto meterColumn = faderRow.removeFromRight(MixerSectionLayout::kMeterWidth);
+    meterReadout_.setBounds(mixerReadoutFieldBounds(meterColumn.removeFromTop(MixerSectionLayout::kMeterReadoutHeight),
+                                                    MixerSectionLayout::kMeterWidth));
+    meter_.setBounds(meterColumn);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterToFaderGap);
     fader_.setBounds(faderRow);
 }
 
@@ -648,12 +659,7 @@ void MixerColumnComponent::layoutSections(const MixerSectionLayout::Geometry& ge
         dividers_[i].setBounds(inner.getX(), geometry.dividerTop[i], inner.getWidth(),
                                MixerSectionLayout::kDividerHeight);
         if (section == MixerSection::Eq) {
-            const float open = sectionLayout_->getShownAmount(section);
-            eqThumbnail_.setAlpha(open);
-            // A part gap above and below keeps the curve off the two dividers around its section.
-            eqThumbnail_.setBounds(hidden && open <= 0.0f ? area.withHeight(0)
-                                                          : area.withTrimmedTop(MixerSectionLayout::kPartGap)
-                                                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
+            layoutEqSection(area, hidden, sectionLayout_->getShownAmount(section));
             continue;
         }
         auto& viewport = section == MixerSection::Inserts ? insertViewport_ : sendViewport_;
@@ -661,6 +667,84 @@ void MixerColumnComponent::layoutSections(const MixerSectionLayout::Geometry& ge
     }
     insertViewport_.setContentHeight(insertList_.getPreferredHeight());
     sendViewport_.setContentHeight(sendList_.getPreferredHeight());
+}
+
+// The EQ bypass button beside the response curve: setup, state, layout, the toggle and the motion carried over a
+// column rebuild.
+void MixerColumnComponent::setUpEqBypass() {
+    eqBypassButton_.setComponentID("mixerEqBypass");
+    eqBypassButton_.setIcon(synth::theme::Icon::ModuleBypass);
+    eqBypassButton_.setClickingTogglesState(false);
+    eqBypassButton_.tooltipProvider = [this] {
+        return formatShortcutHint(eqBypassButton_.getToggleState() ? "Turn this EQ back on" : "Bypass this EQ",
+                                  eqBypassShortcutText ? eqBypassShortcutText() : juce::String("Shift+B"));
+    };
+    eqBypassButton_.onClick = [this] { toggleEqBypass(); };
+    addChildComponent(eqBypassButton_);
+    // The curve listens to the module's bypass parameter, so the button follows every route that changes it.
+    eqThumbnail_.onBypassedChanged = [this] { refreshEqBypass(); };
+}
+
+void MixerColumnComponent::refreshEqBypass() {
+    const bool bypassed = eqThumbnail_.isBypassed();
+    const auto name = header_.getDisplayName();
+    eqBypassButton_.setToggleState(bypassed, juce::dontSendNotification);
+    eqBypassButton_.setTitle(name + " EQ bypass, " + (bypassed ? "on" : "off"));
+    eqThumbnail_.setTitle(name + " EQ curve" + (bypassed ? ", bypassed" : ""));
+}
+
+void MixerColumnComponent::layoutEqSection(juce::Rectangle<int> area, bool hidden, float open) {
+    const bool collapsed = hidden && open <= 0.0f;
+    // A part gap above and below keeps the curve off the two dividers around its section.
+    auto row = collapsed
+                   ? area.withHeight(0)
+                   : area.withTrimmedTop(MixerSectionLayout::kPartGap).withTrimmedBottom(MixerSectionLayout::kPartGap);
+    const auto toggleColumn = row.removeFromRight(mixer_columns::kToggleColumnWidth);
+    eqThumbnail_.setAlpha(open);
+    eqThumbnail_.setBounds(row);
+    eqBypassButton_.setAlpha(open);
+    eqBypassButton_.setBounds(toggleColumn
+                                  .withSizeKeepingCentre(mixer_columns::kToggleColumnWidth,
+                                                         juce::jmin(mixer_columns::kToggleColumnWidth, row.getHeight()))
+                                  .reduced(1));
+    eqBypassButton_.setVisible(eqNodeUuid_.isNotEmpty() && !collapsed);
+}
+
+// The same toggle the EQ's insert row makes, one undo step. The rebuild it triggers may destroy this column, so
+// nothing may touch it afterwards.
+void MixerColumnComponent::toggleEqBypass() {
+    if (graph_ == nullptr || undoManager_ == nullptr || eqNodeUuid_.isEmpty())
+        return;
+    if (const int row = insertList_.rowOfNode(eqNodeId_); row >= 0) {
+        insertList_.toggleBypassForRow(row);
+        return;
+    }
+    // The EQ sits in a folded split, so it has no insert row to ask: the same bracket around the same call.
+    auto* node = graph_->getNodeForId(eqNodeId_);
+    auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+    if (module == nullptr)
+        return;
+    undoManager_->captureBeforeState(*graph_);
+    module->setBypassed(!module->isBypassed());
+    undoManager_->pushSnapshotFromCapture(*graph_);
+    if (onMutated)
+        onMutated();
+}
+
+// A rebuild replaces the button and the curve, which would draw the new state at once: both start from what the old
+// column showed and ease from there.
+void MixerColumnComponent::playEqBypassMotion(const juce::String& previousUuid, float previousDim) {
+    if (previousUuid.isEmpty() || previousUuid != eqNodeUuid_)
+        return;
+    const bool was = previousDim > 0.5f;
+    const bool now = eqThumbnail_.isBypassed();
+    if (was == now)
+        return;
+    eqThumbnail_.glideDimFrom(previousDim);
+    eqBypassButton_.setToggleState(was, juce::dontSendNotification);
+    ButtonStateEase::update(eqBypassButton_, false, false); // seeds the ease on the old state
+    eqBypassButton_.setToggleState(now, juce::dontSendNotification);
+    eqBypassButton_.repaint();
 }
 
 // The old column's rows (and, for a removal, the picture of the section they were drawn in) for the column that
@@ -679,10 +763,15 @@ MixerRowsMotion::Snapshot MixerColumnComponent::captureRowSnapshot(const synth::
     snapshot.insertLooks = insertList_.drawnRowLooks();
     snapshot.sendLooks = sendList_.drawnRowLooks();
     snapshot.name = header_.getDisplayName();
+    snapshot.sourcesBadge = header_.getSources().isNotEmpty();
+    snapshot.receivesCount = header_.getReceivesCount();
+    snapshot.eqUuid = eqNodeUuid_;
+    snapshot.eqDim = eqThumbnail_.getDimAmount();
     return snapshot;
 }
 
 void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored) {
+    playEqBypassMotion(before.eqUuid, before.eqDim);
     const auto background = synth::theme::themeOf(*this).colors.surface;
     const auto insertsAfter = MixerRowsMotion::rowsIn(insertViewport_, insertList_.motionRows());
     const bool played = rowsMotion_.play(MixerRowsMotion::List::Inserts, before.inserts, insertsAfter, background);
@@ -701,6 +790,7 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
         insertList_.startLookGlide(before.insertLooks, !restored);
     if (!sendsPlayed)
         sendList_.startLookGlide(before.sendLooks, !restored);
+    header_.fadeBadgesFrom(before.sourcesBadge, before.receivesCount);
     if (!restored)
         return;
     header_.forceNameGlideForTest(MixerRowsMotion::lookGlideForced());
@@ -708,7 +798,9 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
 }
 
 MixerScrollCarry MixerColumnComponent::captureScroll() const {
-    return {insertViewport_.getViewPositionY(), sendViewport_.getViewPositionY()};
+    // The keyboard follows a bypass pressed with it; after a mouse click the button lets go, as the rows' own do.
+    return {insertViewport_.getViewPositionY(), sendViewport_.getViewPositionY(),
+            eqBypassButton_.hasKeyboardFocus(false) && !eqBypassButton_.isOver()};
 }
 
 // A rebuilt column starts both lists at the top; an edit must not move what the user scrolled to. A list that got
@@ -716,6 +808,8 @@ MixerScrollCarry MixerColumnComponent::captureScroll() const {
 void MixerColumnComponent::restoreScroll(const MixerScrollCarry& carry) {
     insertViewport_.scrollToY(carry.inserts);
     sendViewport_.scrollToY(carry.sends);
+    if (carry.eqBypassFocused && eqBypassButton_.isShowing())
+        eqBypassButton_.grabKeyboardFocus();
 }
 
 void MixerColumnComponent::setSectionLayout(MixerSectionLayout& layout) {

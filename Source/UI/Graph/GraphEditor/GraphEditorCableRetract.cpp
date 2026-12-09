@@ -4,9 +4,11 @@
 
 #include "GraphEditor.h"
 
+#include "AudioEngine/AudioEngine.h"
 #include "UI/Graph/ModuleComponent/DualIOJackGlide.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 std::vector<graph_editor_types::VisibleCable> GraphEditor::snapshotCablesForRetract() { return buildVisibleCables(); }
 
@@ -53,6 +55,12 @@ void GraphEditor::retractCablesGoneSince(const std::vector<VisibleCable>& before
     auto now = buildVisibleCables();
     DualIOJackGlide::dropCablesGlidesCarry(was, content.getModules());
     DualIOJackGlide::dropCablesGlidesCarry(now, content.getModules());
+    const auto& cards = content.getMacroCards();
+    const bool gliding = std::any_of(cards.begin(), cards.end(), [](auto* card) { return card->portGlide().isLive(); });
+    const auto connections = gliding ? audioEngine.getGraph().getConnections()
+                                     : std::vector<juce::AudioProcessorGraph::Connection>{}; // copied only for a glide
+    MacroCardComponent::dropCablesPortGlidesCarry(was, content.getMacroCards(), connections);
+    MacroCardComponent::dropCablesPortGlidesCarry(now, content.getMacroCards(), connections);
     armCableMotion(cableRetract_, cableRetractDriverAnim_, vblankUpdater, content, was, now,
                    {growAdded, synth::ui::prefersReducedMotion(), /*morphChains=*/true, /*chainsOnly=*/false});
 }

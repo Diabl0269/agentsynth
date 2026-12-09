@@ -3,6 +3,7 @@
 #include "MixerFaderSlider.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 class AppUndoManager;
 
@@ -29,6 +30,8 @@ class AppUndoManager;
 // the gesture started.
 
 namespace synth::ui {
+
+class MixerValueField;
 
 class MixerFader
     : public juce::Component
@@ -63,11 +66,13 @@ public:
      *  that nothing crashed. */
     static int getLiveUnbindCallCountForTest() noexcept { return liveUnbindCallCountForTest_; }
 
-    /** Space the fader leaves free under its level readout, so the readout sits one caption gap (6 px) above the mute
-     *  button that is inset 2 px in the row under the fader (MixerSectionLayout::kFaderToButtonsGap says the same). */
-    static constexpr int kClearBelowReadout = 4;
-    /** The pixel kept between the slider and the readout under it. */
-    static constexpr int kReadoutGap = 1;
+    /** The level field above the slider (e.g. "-3.5"), a test seam for its text and bounds. */
+    /** The slider's area of a fader component's `fader` bounds: everything under the readout line. */
+    static juce::Rectangle<int> sliderBoundsFor(juce::Rectangle<int> fader);
+
+    MixerValueField& getLevelFieldForTest() noexcept;
+    /** Gives the level field its test-mode component id. */
+    void setLevelFieldId(const juce::String& id);
 
     juce::Slider& getSlider() noexcept { return slider_; }
     const juce::Slider& getSlider() const noexcept { return slider_; }
@@ -94,12 +99,13 @@ public:
 private:
     /** Shift+Up / Shift+Down as the platform prints them: the tooltip text before a panel names the bound keys. */
     static juce::String defaultNudgeShortcutText();
+    void showLevel(float db);
     void parameterValueChanged(int parameterIndex, float newValue) override;
     void parameterGestureChanged(int parameterIndex, bool gestureIsStarting) override;
 
     MixerFaderSlider slider_;
     juce::String nudgeShortcutText_ = defaultNudgeShortcutText();
-    juce::Label readout_;
+    std::unique_ptr<MixerValueField> levelField_;
     std::unique_ptr<juce::SliderParameterAttachment> attachment_;
 
     juce::AudioProcessorGraph* graph_ = nullptr;

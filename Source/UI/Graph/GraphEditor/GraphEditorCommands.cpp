@@ -7,6 +7,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
+#include "GraphEditorCableCurveChips.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
 #include "ModRingPump.h"
@@ -79,8 +80,10 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 
     // Snap the drop point so an inserted group lands on the same grid as everything else. The
     // snippet's own internal offsets are preserved relative to it.
-    // Never left of or above the origin wall (Paste Here near the edge): a card there is unpainted and unclickable.
-    auto dropPos = synth::LayoutUtil::snap({juce::jmax(0, canvasPos.x), juce::jmax(0, canvasPos.y)});
+    // Never above the origin wall, nor nearer its left side than kWallCableRoom (Paste Here near the edge): a card
+    // there is unpainted, or has its input jacks cut off with no cable visible.
+    auto dropPos = synth::LayoutUtil::snap(
+        {juce::jmax(synth::LayoutUtil::kWallCableRoom, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
@@ -113,8 +116,10 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 // deliberately does not.
 bool GraphEditor::insertClipboardPayload(const juce::var& payload, juce::Point<int> canvasPos) {
     auto& graph = audioEngine.getGraph();
-    // Never left of or above the origin wall (Paste Here near the edge): a card there is unpainted and unclickable.
-    auto dropPos = synth::LayoutUtil::snap({juce::jmax(0, canvasPos.x), juce::jmax(0, canvasPos.y)});
+    // Never above the origin wall, nor nearer its left side than kWallCableRoom (Paste Here near the edge): a card
+    // there is unpainted, or has its input jacks cut off with no cable visible.
+    auto dropPos = synth::LayoutUtil::snap(
+        {juce::jmax(synth::LayoutUtil::kWallCableRoom, canvasPos.x), juce::jmax(0, canvasPos.y)});
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
@@ -260,6 +265,10 @@ void GraphEditor::showCanvasContextMenu(juce::Point<int> canvasPos, std::optiona
 bool GraphEditor::showContextMenuForKeyboardFocus() {
     if (modMatrix.hasKeyboardFocus(true))
         return false;
+
+    for (auto* card : getModuleComponents()) // a focused knob has its own menu
+        if (card->isVisible() && card->showFocusedControlMenu())
+            return true;
 
     if (selection.size() == 1) {
         const auto selectedId = selection.getSelected().front();
@@ -853,7 +862,8 @@ void GraphEditor::timerCallback() {
     if (content.connectionAnimPhase >= 1.0f)
         content.connectionAnimPhase -= 1.0f;
     canvasMemo_->tick(); // keeps the cable memo, refreshes cable activity, repaints, refits the frame if cards moved
-    portPanel_->tick();  // after the memo, so the open panel lists the cables as they are now
+    synth::ui::cable_curve_chips::repaintMorphing(*this, content); // only while a chip's curve morphs
+    portPanel_->tick(); // after the memo, so the open panel lists the cables as they are now
 
     // Pressing or RELEASING Ctrl is not a mouse move, and suggestions were only recomputed from
     // updateDragPreview — so a drag that stopped moving kept showing a stale insert preview after

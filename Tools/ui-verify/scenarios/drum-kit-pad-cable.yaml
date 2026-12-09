@@ -39,7 +39,7 @@ steps:
   - wait: {}
   - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, within_ms: 1500}
   # The LFO's CV jack sits at the top right of its card.
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Drum Kit > Level: Snare"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Kit > Level: Snare"}
   - wait: {}
   - mark: {check: 1, name: pad-cable-ring}
   - screenshot: {id: "card:Drum Kit", name: snare-level-ring}

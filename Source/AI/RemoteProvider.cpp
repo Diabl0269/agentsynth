@@ -13,7 +13,7 @@
 
 namespace synth {
 
-// The service answers a pinned prompt version it has not deployed yet (HTTP 502) with
+// An older service answers a pinned prompt version it has not deployed yet (HTTP 502) with
 // "Unknown project.generate system prompt version: 12. Known versions: 1, 2, ..., 11"; older wording wrote the list as
 // "1 to 11". Every integer after the marker is a known version, so both spellings give their upper end.
 bool isUnknownPromptVersionMessage(const juce::String& message) {
@@ -293,6 +293,20 @@ juce::String withoutTrailingSlashes(juce::String host) {
 
 } // namespace
 
+// The service rejects a version it does not serve with code UNSUPPORTED_PROMPT_VERSION (HTTP 400) and, when it knows
+// it, "latestPromptVersion"; an older service says so in the message instead.
+bool isPromptVersionSkew(const juce::String& body) {
+    return extractErrorCode(body) == "UNSUPPORTED_PROMPT_VERSION" ||
+           isUnknownPromptVersionMessage(extractErrorDetail(body));
+}
+
+std::optional<int> highestServedPromptVersion(const juce::String& body) {
+    const int latest = juce::JSON::parse(body)["error"].getProperty("latestPromptVersion", 0);
+    if (latest > 0)
+        return latest;
+    return parseHighestKnownPromptVersion(extractErrorDetail(body));
+}
+
 RemoteProvider::RemoteProvider(const juce::String& host)
     : Thread("RemoteProviderThread")
     , remoteHost(withoutTrailingSlashes(host))
@@ -361,6 +375,8 @@ RemoteProvider::RequestId RemoteProvider::sendPrompt(const std::vector<Message>&
     juce::ignoreUnused(onDelta);
 
     Request request{RequestId{}, conversation, std::move(callback), responseSchema, nullptr};
+    request.tasteProfile = std::move(pendingTasteProfile);
+    pendingTasteProfile.clear(); // used once: the next request starts with none
 
     AIErrorKind validationKind = AIErrorKind::None;
     juce::String validationMessage;
@@ -869,6 +885,12 @@ void RemoteProvider::processRequest(const Request& req) {
         // node's "state". A build that sends no version keeps getting version 1, so a server deploy
         // never hands an older app a pattern shape it would drop.
         body->setProperty("promptVersion", kPatchGeneratePromptVersion);
+        if (!req.tasteProfile.isEmpty()) {
+            juce::Array<juce::var> lines;
+            for (const auto& line : req.tasteProfile)
+                lines.add(line);
+            body->setProperty("tasteProfile", juce::var(lines));
+        }
 
         jsonBody = juce::JSON::toString(juce::var(body.get()));
     }
@@ -920,11 +942,11 @@ void RemoteProvider::processRequest(const Request& req) {
     }
 
     // The service may not serve the prompt version this build pins yet (the app ships before the deploy).
-    // Retry ONCE with the highest version it names; a retry that still hits the skew, or a message with no
-    // readable version list, shows a plain error instead of the raw server text.
+    // Retry ONCE with the highest version it names; a retry that still hits the skew, or a rejection naming no
+    // version, shows a plain error instead of the raw server text.
     HttpResult finalResult = result;
-    if (isUnknownPromptVersionMessage(extractErrorDetail(finalResult.body))) {
-        const auto highest = parseHighestKnownPromptVersion(extractErrorDetail(finalResult.body));
+    if (isPromptVersionSkew(finalResult.body)) {
+        const auto highest = highestServedPromptVersion(finalResult.body);
         const int pinned = juce::JSON::parse(jsonBody).getProperty("promptVersion", 0);
         bool recovered = false;
         if (highest.has_value() && *highest > 0 && *highest < pinned) {
@@ -934,7 +956,7 @@ void RemoteProvider::processRequest(const Request& req) {
                 deliverErr(AIErrorKind::Cancelled, kCancelledMessage);
                 return;
             }
-            recovered = !isUnknownPromptVersionMessage(extractErrorDetail(finalResult.body));
+            recovered = !isPromptVersionSkew(finalResult.body);
         }
         if (!recovered) {
             deliverErr(AIErrorKind::Server, promptVersionSkewUserMessage());

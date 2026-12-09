@@ -22,6 +22,7 @@
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
+#include "UI/Timeline/ToolHintDuration.h"
 
 // The dock's persisted-visible flag used to be keyed "timelinePanelVisible" (the dock only ever
 // showed the Timeline). Runs once, before restorePanelPreferences() ever reads
@@ -267,6 +268,7 @@ void MainComponent::wireAiChatAndAccount() {
     // Wire the account row/dialog up BEFORE attemptSilentSignIn() so the wiring is live for any
     // state changes that arrive from it (sign-in surface for the AI panel).
     aiChatComponent.setAccountService(&accountService);
+    aiChatComponent.setShortcutManager(&shortcutManager);
     // The AI button's cable pulses while a request is out.
     aiChatComponent.onWaitingChanged = [this](bool waiting) { toggleAiPanelButton.setBusy(waiting); };
     accountService.attemptSilentSignIn();
@@ -303,7 +305,9 @@ void MainComponent::wireGraphEditorCallbacks() {
         toast_->show(synth::ToastSurface::timeline, message);
     };
     // Picking a tool names it in the status bar (the panel decides when: a real change, and the Settings switch on).
-    timelinePanel.onToolHint = [this](const juce::String& hint) { statusBar.showMessage(hint); };
+    timelinePanel.onToolHint = [this](const juce::String& hint) {
+        statusBar.showMessage(hint, synth::ui::toolHintMilliseconds(appProperties.getUserSettings()));
+    };
     graphEditor.getPolyChain().trackProvider = [this] {
         std::vector<synth::PolyTrackRef> tracks;
         for (const auto& track : timelineDoc.getTracks())

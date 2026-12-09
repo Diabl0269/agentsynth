@@ -57,7 +57,8 @@ and the look-glide cases of `Tests/UI/Mixer/MixerRowsMotionTests.cpp`.
 ## Column motion
 
 A strip or bus column that comes or goes grows in or shrinks away the same way, sideways, whichever mixer shows it: the
-docked panel, one in the main area or a window, and the "both places" mirror. No add path arms it. At the top of its own
+docked panel, one in the main area or a window, and the "both places" mirror. A column the user added grows as its space
+opens, one movement ([delete and undo animation](../layout/animation.md#delete-and-undo-animation)). No add path needs to arm it. At the top of its own
 rebuild (`noteColumnSetComing`, while the old columns still stand) the panel compares the shown channels with the new
 snapshot; when exactly one kind of change is coming (columns only added, or only removed) it prepares the motion (a
 removal takes its picture of the old columns now) and `rebuildFrom` ends it after layout. That covers Add Track, Make

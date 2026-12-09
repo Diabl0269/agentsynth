@@ -22,7 +22,12 @@ struct Hide : OnCardRig {
             editor->setForceAnimateForTest(true);
     }
 
-    juce::Point<int> zoneCentre() const { return centreOf(editor->getHideZoneForTest().getBounds()); }
+    juce::Point<int> zoneCentre() const { // card pixels, like the cells
+        return centreOf(editor->getHideZoneForTest().getBounds()) - CardLayoutOnCardEditor::cardOffset();
+    }
+    juce::Point<int> ghostCentre() const {
+        return centreOf(editor->getShrinkGhostBoundsForTest(0)) - CardLayoutOnCardEditor::cardOffset();
+    }
 
     /** How far down the pointer must go from `key`'s outline centre to be `below` px under the card's edge. */
     int dropBelowCard(const juce::String& key, int below = 12) const {
@@ -111,9 +116,9 @@ TEST(OnCardEditorHideMotion, ReleasingShrinksTheControlIntoTheCentreOfTheZone) {
     pointer.release();
 
     ASSERT_EQ(h.editor->getShrinkGhostCountForTest(), 1);
-    expectNear(centreOf(h.editor->getShrinkGhostBoundsForTest(0)), h.zoneCentre(), "shrinking picture centre");
+    expectNear(h.ghostCentre(), h.zoneCentre(), "shrinking picture centre");
     h.editor->setShrinkGhostProgressForTest(1.0f);
-    expectNear(centreOf(h.editor->getShrinkGhostBoundsForTest(0)), h.zoneCentre(), "picture ends at the zone centre");
+    expectNear(h.ghostCentre(), h.zoneCentre(), "picture ends at the zone centre");
     EXPECT_TRUE(h.editor->hasPendingHideForTest()) << "the layout keeps the control until the picture has gone";
     h.editor->finishMotionForTest();
     ASSERT_TRUE(h.storedLayout(h.id).has_value());
@@ -176,8 +181,7 @@ TEST(OnCardEditorHideMotion, UnderReduceMotionNothingMovesAndTheControlOnlyFades
     pointer.release();
 
     ASSERT_EQ(h.editor->getShrinkGhostCountForTest(), 1);
-    expectNear(centreOf(h.editor->getShrinkGhostBoundsForTest(0)), centreOf(stays),
-               "the fade is where the control was");
+    expectNear(h.ghostCentre(), centreOf(stays), "the fade is where the control was");
     h.editor->finishMotionForTest();
     ASSERT_TRUE(h.canvas.undo.undo());
     h.editor->runQueuedSyncForTest();

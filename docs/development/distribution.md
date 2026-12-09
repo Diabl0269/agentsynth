@@ -24,8 +24,8 @@ Two numbers are baked into every macOS build, and they mean different things:
 
 - **`CFBundleVersion`** (`SYNTH_BUILD_NUMBER` cache var) — the value Sparkle actually compares to
   decide whether an update is available. This is **not** the same value as
-  `SYNTH_MARKETING_VERSION`, on purpose: CI passes `-DSYNTH_BUILD_NUMBER=${{ github.run_number }}`
-  at configure time, a value that is known before the build starts and increases every workflow run,
+  `SYNTH_MARKETING_VERSION`, on purpose: CI passes `-DSYNTH_BUILD_NUMBER` = `github.run_number` + the repo variable `BUILD_NUMBER_OFFSET`
+  (a fixed base, 0 when unset) at configure time, a value that is known before the build starts and increases every workflow run,
   independent of the `version` job's tag computation or of semver formatting. Local and dev builds
   default to `0` and are never distributed.
 

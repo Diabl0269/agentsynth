@@ -16,6 +16,7 @@
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"

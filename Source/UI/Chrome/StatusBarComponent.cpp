@@ -1,6 +1,7 @@
 #include "StatusBarComponent.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -156,7 +157,7 @@ bool StatusBarComponent::isRoundTripSegmentVisible() const noexcept {
 // getTooltip()/getTooltipForPosition() — see the header's class comment and the two methods' own
 // comments for why this exists (painted text has no component of its own for juce::TooltipWindow
 // to hit-test) and why the mapping is split into a pure, testable half.
-juce::String StatusBarComponent::getTooltip() { return getTooltipForPosition(getMouseXYRelative()); }
+juce::String StatusBarComponent::getTooltip() { return getTooltipForPosition(synth::ui::pointerIn(*this)); }
 
 juce::String StatusBarComponent::getTooltipForPosition(juce::Point<int> localPosition) const {
     if (transientMessage_.isNotEmpty())
@@ -192,14 +193,14 @@ juce::String StatusBarComponent::getTooltipForPosition(juce::Point<int> localPos
 }
 
 // ---------------------------------------------------------------------------
-void StatusBarComponent::showMessage(const juce::String& msg) {
+void StatusBarComponent::showMessage(const juce::String& msg, int durationMs) {
     const juce::String previous = displayedMessage_;
     transientMessage_ = msg;
     displayedMessage_ = msg;
     messageIsSticky_ = false;
     fadeMessageTo(true, previous);
-    // (Re-)start the single-shot auto-clear timer: 2500 ms, fires once.
-    startTimer(2500);
+    // (Re-)start the single-shot auto-clear timer: fires once.
+    startTimer(durationMs);
 }
 
 // ---------------------------------------------------------------------------
@@ -442,6 +443,6 @@ juce::String StatusBarComponent::formatPatch(const juce::String& s) {
 // ---------------------------------------------------------------------------
 juce::String StatusBarComponent::formatRoundTrip(double milliseconds, bool available) {
     if (!available)
-        return juce::String::fromUTF8("RT \xe2\x80\x94"); // em dash: "there is no round trip of ours"
+        return "RT --"; // there is no round trip of ours
     return "RT " + juce::String(std::max(0.0, milliseconds), 1) + " ms";
 }

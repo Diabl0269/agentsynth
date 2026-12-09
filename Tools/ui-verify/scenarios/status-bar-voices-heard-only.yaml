@@ -1,0 +1,31 @@
+# The status bar's voice count only counts voices that reach Audio Output.
+#
+# What a user does (fixture pluck-held-note: a Pluck track repeating one note back to back, cabled to Audio Output):
+#   1. Presses Play (Space): the bar at the bottom right reads "1 voice".
+#   2. Clicks the Pluck's output jack and "Disconnect all": the notes keep playing, but the bar reads "0 voices".
+#   3. Undoes (Cmd+Z): the cables come back and the bar reads "1 voice" again.
+record: true
+save_project: fro2219 heard voices
+steps:
+  - openProject: {path: "${FIXTURES}/pluck-held-note.agsproj"}
+  - wait: {settleMs: 5000}                                     # the "Loaded" message leaves the status bar
+  - expect: {id: statusBar, voices: 0}
+  - key: {keys: space}
+  - expect: {id: statusBar, voices: 1, within_ms: 8000}
+  - mark: {check: 1, name: connected-one-voice}
+  - click: {id: "card:Pluck > jack:out:Audio"}                     # the Audio output jack: its connections panel
+  - wait: {}
+  - expect: {id: "Disconnect all connections", within_ms: 3000}
+  - click: {id: "Disconnect all connections"}
+  - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - wait: {settleMs: 1000}
+  - expect: {id: statusBar, voices: 0}                          # it stays at 0, not a gap between notes
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: disconnected-zero-voices}
+  - key: {keys: escape}
+  - wait: {}
+  - key: {keys: cmd+z}
+  - expect: {id: statusBar, voices: 1, within_ms: 8000}
+  - wait: {settleMs: 1000}
+  - expect: {id: statusBar, voices: 1}
+  - mark: {check: 1, name: reconnected-one-voice}

@@ -10,8 +10,19 @@ inline constexpr const char* kShowSpectrum = "Show Spectrum";
 inline constexpr const char* kShowSpectrumFilterTip = "Draw the filter's output behind the curve";
 inline constexpr const char* kShowSpectrumEqTip = "Draw the EQ's live output behind the curve";
 
+inline constexpr const char* kShowScope = "Show Scope";
+inline constexpr const char* kShowScopeTip = "Show this module's output as a waveform under its controls";
+
 inline constexpr const char* kPickShape = "Pick shape";
 inline constexpr const char* kPickShapeTip = "Choose a saved or factory shape (Cmd+Z undoes it)";
+
+inline constexpr const char* kPlayClip = "Play clip";
+inline constexpr const char* kStopClip = "Stop clip";
+inline constexpr const char* kPlayClipTip = "Loop this clip so you can hear it, even when the song is stopped";
+inline constexpr const char* kStopClipTip = "Stop looping this clip";
+
+inline constexpr const char* kHearNotes = "Hear notes while editing";
+inline constexpr const char* kHearNotesTip = "Hear notes while editing: play each note as you add or move it";
 
 inline constexpr const char* kDone = "Done";
 inline constexpr const char* kDoneCloseWindowTip = "Close this window (Esc)";

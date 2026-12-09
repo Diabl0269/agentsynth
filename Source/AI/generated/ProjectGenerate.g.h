@@ -13,7 +13,7 @@
 
 namespace synth::generated {
 
-inline constexpr int kProjectGeneratePromptVersion = 12;
+inline constexpr int kProjectGeneratePromptVersion = 13;
 
 inline constexpr const char* kProjectGenerateProductNamePlaceholder = "{{productName}}";
 
@@ -724,13 +724,27 @@ detuned oscillator. The notes use rests, two accents, an octave jump and a diffe
 }
 ```
 
+### Follow-up suggestions
+
+Add a "suggestions" array of 1 to 3 short follow-ups the user might want to say next, each something they could send as their
+next message. Rules:
+- Fit them to this request and the answer you just gave (a question about the filter gets filter follow-ups). If the request has
+  "Notes about the user's taste", lean on them. Do not repeat what the answer already did.
+- Each is at most 40 characters, plain words, one sentence, no quotes, no trailing full stop.
+)PGP",
+    R"PGP(- Mix kinds: a change to the sound, a change to the arrangement, a question about what you did.
+- Never use the words song, track, tune, beat, piece, instrumental, build, make, create, write, compose, generate or produce,
+  and never name a music genre. A suggestion that contains one is thrown away. Say "Brighten the lead", "Add a second voice",
+  "Why this filter?".
+- Leave "suggestions" out when nothing useful follows.
+
 ### Response format
 
 Return the raw JSON object and nothing else: no prose before it, no explanation after it, no
 Markdown fence around it.)PGP",
 };
 
-inline constexpr int kProjectGeneratePromptPartCount = 6;
+inline constexpr int kProjectGeneratePromptPartCount = 7;
 
 // The JSON Schema of the "song" field the v4+ prompts ask for. Flat, no $ref; an open subschema is
 // the boolean `true`, never `{}` (Ollama's grammar-constrained decoder mangles `{}`).

@@ -204,7 +204,7 @@ above is the failure. `scripts/tests/find-clang-format.test.sh` covers it.
 
 A freshly created `git worktree add` checkout starts with no `build-ci-local/` at all, so its first
 configure has nothing in `build-ci-local/_deps` and FetchContent re-downloads JUCE (~600 MB),
-GoogleTest and Sparkle from scratch — even though the main checkout sitting right next to it already
+GoogleTest, Sparkle and Signalsmith from scratch — even though the main checkout sitting right next to it already
 has those exact sources on disk.
 
 **Why this is worth automating.** Measured on the machine that fixed it: **4m 12.7s** for a cold
@@ -223,10 +223,12 @@ cmake, no compiler and no real worktree needed:
 - **Only** reuses when `cmake/DependencyVersions.cmake` is byte-identical between the worktree and
   the main checkout — a pin bump made in the worktree (not yet merged to `main`) must never silently
   build against the main checkout's OLD sources.
-- Passes `-DFETCHCONTENT_SOURCE_DIR_JUCE` / `_GOOGLETEST` / `_SPARKLE` pointing at `<main
-  checkout>/build-ci-local/_deps/{juce,googletest,sparkle}-src` for whichever of those the main
+- Passes `-DFETCHCONTENT_SOURCE_DIR_JUCE` / `_GOOGLETEST` / `_SPARKLE` / `_SIGNALSMITH_STRETCH` /
+  `_SIGNALSMITH_LINEAR` pointing at `<main checkout>/build-ci-local/_deps/<lowercase name>-src` for whichever of those the main
   checkout has already fetched. Partial reuse is fine — a source CMake still fetches on either side
   is fetched normally.
+- A cached `FETCHCONTENT_SOURCE_DIR_*` whose folder is gone (it pointed into a removed checkout) is dropped
+  before the next configure, so the build fetches that source itself instead of failing.
 - JUCE is reused only when every `cmake/patches/*.patch` of the worktree is already applied to the main
   checkout's copy (`git apply --check --reverse`): a reused source dir skips FetchContent's patch step, so an
   unpatched copy would build without the patch ([`juce-patches.md`](juce-patches.md)). The other sources are
@@ -259,7 +261,8 @@ audio device, which a stuck run can wedge for everyone.
   with a distinct message and exit status `75`, never conflated with a red suite.
 - **A red shard runs once more, alone, after the others finish.** A test that only fails on a fully
   loaded machine doesn't cost the whole gate. It is printed as `FLAKY` with the test names either way,
-  and those tests need fixing. CI doesn't retry.
+  and those tests need fixing. CI doesn't retry. The re-run starts with empty settings and TMPDIR
+  folders (the old ones are kept as `*.first`), so what the red attempt saved can't fail it.
 - **A shard that goes silent is killed.** Every test prints when it starts and ends, so a test process
   that printed nothing for `CI_LOCAL_TEST_STALL_SECONDS` (default 600, `0` turns it off) is stuck: a
   shard once sat at 0% CPU for 1.5 h inside `juce::Thread::startThread`. The watchdog (`test_shard_watch`)

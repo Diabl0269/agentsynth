@@ -5,6 +5,7 @@
 // flip surfaces between two presses of the same pad.
 #include "MainComponent.h"
 #include "ShortcutManager/AppCommands.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 namespace {
@@ -42,6 +43,15 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildSelectionStepCommand
          "selectPreviousModule",
          {},
          [](MainComponent& m) { return stepModule(m, -1); }},
+        {AppCommands::openCardEditor, "Open Card Editor",
+         "Open the editor window of the selected card: EQ, instrument map, shapes, drum machine or plugin", "Edit",
+         "cardOpenEditor",
+         [](const MainComponent& m) {
+             return m.graphEditor.getCardKeyboard().canOpenCardEditor(m.getFocusedComponentForMenu());
+         },
+         [](MainComponent& m) {
+             return m.graphEditor.getCardKeyboard().openCardEditor(m.getFocusedComponentForMenu());
+         }},
         {AppCommands::selectNextTrack, "Select Next Track", "Move timeline track selection down one track", "Edit",
          "selectNextTrack", timelineOpen, [](MainComponent& m) { return stepTrack(m, 1); }},
         {AppCommands::selectPreviousTrack, "Select Previous Track", "Move timeline track selection up one track",

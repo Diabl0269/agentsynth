@@ -6,6 +6,7 @@
 
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipAnchor.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewState.h"
@@ -90,6 +91,9 @@ TimelineSectionStrip::TimelineSectionStrip(TimelineViewState& viewState)
     setDescription("Sections, 0 sections");
     setWantsKeyboardFocus(true); // a click focuses it (JUCE's default), Tab reaches it; its keys are in Keys.cpp
     edgeScroll_.onTick = [this] { edgeScrollTick(); };
+    // Shift (insert vs place) is read from the live key state every frame of a held drag too, since the OS does not
+    // always deliver a modifier change while the pointer is still; modifierKeysChanged() acts only on a change.
+    edgeScroll_.onDragFrame = [this] { modifierKeysChanged(currentModifiers()); };
     // The lane edge lines the panel draws through the lanes carry the section colour too: its whole area follows.
     colourGlide_.setOnDirty([this](juce::Rectangle<int>) {
         repaint();
@@ -138,10 +142,14 @@ void TimelineSectionStrip::addTestProbe() {
         into.setProperty("variations", variations.joinIntoString(";"));
         into.setProperty("sectionVariationCount", selectedVariationCount);
         // The drop words a drag in flight shows, and whether their pill sits under the strip (above it only when the
-        // window ends first).
+        // window ends first), and whether the pill's notch points at the drop line.
         into.setProperty("dropHint", getDropHintTextForTest());
         into.setProperty("dropHintBelow", getDropHintTextForTest().isNotEmpty() &&
                                               getDropHintBoundsForTest().getY() >= (float)getHeight());
+        into.setProperty("dropHintNotchOnLine",
+                         getDropHintTextForTest().isNotEmpty() &&
+                             std::abs(getDropHintNotchTipForTest().x -
+                                      juce::jlimit(0.0f, (float)getWidth(), getDropLineXForTest())) <= 0.5f);
     });
     probe_->setBounds(0, 0, 1, 1);
     addAndMakeVisible(*probe_);

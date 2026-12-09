@@ -44,7 +44,7 @@ public:
     // user touched it, would try to open hardware out from under the host.
     //
     // accountService is nullable, defaulting to nullptr — same "invisible/inert until attached"
-    // contract as AccountRow/PlanBadge::setAccountService(nullptr) — so every existing call site
+    // contract as AccountRow::setAccountService(nullptr) — so every existing call site
     // (including every SettingsWindowTests.cpp test) keeps compiling and gets the signed-out-only
     // AI tab (prompt-learning toggle disabled) rather than a required dependency.
     // audioSource is nullable: the Audio tab then reads `deviceManager` itself (no input levels, no recording latency,
@@ -71,6 +71,8 @@ public:
     // Lets the Preferences tab pin the usage statistics question above its picker while it is unanswered (the
     // standalone app only: a hosted plugin records nothing, so it never asks).
     void setUsageStatsCardAllowed(bool allowed);
+    // What the Preferences Knowledge rows call to undo "Delete all Knowledge" (the app's undo).
+    void setKnowledgeUndo(std::function<void()> undo);
 
     // Escape closes the window, from any control inside it (a text field passes it up). Fires
     // onRequestClose when set; otherwise closes the juce::DialogWindow hosting this content.

@@ -58,6 +58,8 @@ public:
     int boundPad() const noexcept { return bound_; }
     /** Re-reads the bound pad's name, note, kind and whether it plays a recording. */
     void refresh();
+    /** True while the Sound row's text cross-fades after the bound pad's sound changed. */
+    bool isSoundTextFading() const noexcept { return sound_.isFading(); }
     /** True while a knob value, a column or the pick's ring cross-fade is still moving. */
     bool isMoving() const noexcept;
     void addTestModeState(juce::DynamicObject& into) const override;
@@ -144,6 +146,8 @@ private:
         /** The user moved the knob (drag, keys, typing): whatever glide was running gives way. */
         std::function<void()> onUserValue;
         bool keyPressed(const juce::KeyPress& key) override;
+        void mouseDown(const juce::MouseEvent& e) override;
+        void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
         void valueChanged() override;
         /** The parameter this knob drives now. */
         void setModelParam(juce::RangedAudioParameter* param) noexcept { param_ = param; }
@@ -152,6 +156,8 @@ private:
         double shownProportion() const noexcept { return shown_; }
 
     private:
+        /** Ends any glide on the parameter's own value, so a gesture never starts from an in-between one. */
+        void takeHold();
         juce::RangedAudioParameter* param_ = nullptr;
         double shown_ = 0.0;
     };
@@ -193,6 +199,7 @@ private:
     ShownSwitch shown_;
     juce::Colour dot_;
     int bound_ = -1;
+    bool rebinding_ = false;    // a pick is re-binding the panel: the Sound row's text changes at once
     bool glideBinding_ = false; // a pick is re-binding the knobs: their new values glide
     bool bindingKnobs_ = false; // the knobs are being re-attached: their own echoes are not the user
     bool armColumns_ = false;   // the next layout glides the knob columns

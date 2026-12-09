@@ -72,7 +72,7 @@ private:
     std::function<void(const juce::String&, std::function<void()>)> confirmer_;
 
     juce::Label title_, intro_, status_, foldersHeading_, foldersEmpty_;
-    synth::ui::TextLinkButton retry_{"Retry"};
+    synth::ui::TextLinkButton retry_{"Retry", juce::Justification::centredLeft, synth::ui::TextLinkRole::Secondary};
     synth::ui::FadeVisibility retryFade_{&retry_};
     juce::Viewport viewport_;
     juce::Component content_;

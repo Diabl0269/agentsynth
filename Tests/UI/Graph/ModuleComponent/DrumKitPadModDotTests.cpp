@@ -8,11 +8,15 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../CardBody/CardCanvas.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
+#include "../ModDot/SlotKnobPanel.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include <map>
 
@@ -102,10 +106,21 @@ void expectPicked(PadDotScene& scene, int shown) {
     EXPECT_FALSE(cables.at(scene.channel[other]).landsOnKnob);
     EXPECT_TRUE(cables.at(scene.channel[other]).parkedEnd);
     const auto tile = scene.tile(other);
-    EXPECT_NEAR(scene.end(other).x, tile.getX(), 7.0f) << "on the pad tile's left edge";
-    // Regression test for FRO2221: the 7 px dot crossed the tile's left border.
     const float radius = ModuleComponent::kKnobLandingDotDiameter * 0.5f;
-    EXPECT_GE(scene.end(other).x - radius, tile.getX() + 1.0f) << "the dot clears the tile's border on the left";
+    EXPECT_NEAR(scene.end(other).x, tile.getRight() - synth::ui::kParkedEdgeMargin - radius, 0.5f)
+        << "the dot stands 10 px in from the pad tile's right edge";
+    EXPECT_NEAR(scene.end(other).y, tile.getCentreY(), 0.5f) << "level with the tile's middle";
+    // Regression test for FRO2221: the 7 px dot crossed the tile's border.
+    EXPECT_LE(scene.end(other).x + radius, tile.getRight() - synth::ui::kParkedEdgeMargin + 0.01f)
+        << "the dot clears the tile's border on the right";
+    const auto parked =
+        juce::Rectangle<float>(scene.end(other).x - radius, scene.end(other).y - radius, radius * 2.0f, radius * 2.0f);
+    const auto tileLocal = tile.toNearestInt().withZeroOrigin();
+    const auto origin = tile.getPosition();
+    EXPECT_FALSE(parked.intersects(synth::ui::DrumPadGrid::nameBounds(tileLocal).toFloat() + origin))
+        << "the dot never touches the pad's name";
+    EXPECT_FALSE(parked.intersects(synth::ui::DrumPadGrid::colourDotBounds(tileLocal) + origin))
+        << "or the tile's own colour dot";
     EXPECT_LE(scene.end(other).y + radius, tile.getBottom() - 1.0f) << "and the one below";
     EXPECT_GE(scene.end(other).y, tile.getY());
     EXPECT_LE(scene.end(other).y, tile.getBottom()) << "level with the tile";
@@ -189,11 +204,11 @@ TEST(DrumKitPadModDot, WithAnimationsOffTheEndsLandAtOnce) {
 }
 
 // Regression test for FRO1797: a cable to a pad not picked parked at the top of the pad panel, naming no pad.
-TEST(DrumKitPadModDot, AnLFOOnKicksLevelWithSnarePickedEndsOnTheKickTilesLeftEdge) {
+TEST(DrumKitPadModDot, AnLFOOnKicksLevelWithSnarePickedEndsOnTheKickTilesRightEdge) {
     PadDotScene scene;
     scene.pick(1);
     const auto tile = scene.tile(0);
-    EXPECT_NEAR(scene.end(0).x, tile.getX(), 7.0f);
+    EXPECT_NEAR(scene.end(0).x, tile.getRight() - 13.5f, 0.5f);
     EXPECT_GE(scene.end(0).y, tile.getY());
     EXPECT_LE(scene.end(0).y, tile.getBottom());
     EXPECT_NE(scene.tile(1), tile);
@@ -235,4 +250,134 @@ TEST(DrumKitPadModDot, AParkedEndDrawsTheLandingDotAndAPressOnItPicksTheCableUp)
     EXPECT_TRUE(scene.canvas.editor.isCableDragFrom(scene.card()));
     EXPECT_EQ(grid.picked(), 1) << "no pad was picked by the press";
     scene.canvas.editor.cancelLiveDragGestures();
+}
+
+namespace {
+
+// A kit with no pad cable and one LFO beside it.
+struct BareKit {
+    CardCanvas canvas;
+    NodeID kitId = canvas.add(std::make_unique<DrumKitModule>(), 700, 0);
+    NodeID lfoId = canvas.add(synth::AIStateMapper::createModule("LFO"), 0, 0);
+    BareKit() {
+        canvas.editor.updateComponents();
+        canvas.editor.timerCallback();
+    }
+    DrumKitModule& kit() { return *dynamic_cast<DrumKitModule*>(canvas.processor(kitId)); }
+    ModuleComponent& card() { return *canvas.card(kitId); }
+    juce::Slider& levelKnob() {
+        return dynamic_cast<DrumKitChrome*>(card().getInstrumentChrome())->getPads().controls().knob(PadParam::Level);
+    }
+};
+
+} // namespace
+
+TEST(DrumKitPadModDot, ReturnOnAnUnmodulatedPadKnobOpensItsMenuAndEscLeavesNoSlotAndNoUndoStep) {
+    BareKit f;
+    slot_knob_test::Panel panel(f.canvas);
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+
+    EXPECT_TRUE(f.card().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    ASSERT_NE(panel.get(), nullptr);
+    EXPECT_EQ(f.kit().modChannelForParam("pad1Level"), -1) << "opening claims nothing";
+    EXPECT_TRUE(panel.get()->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    panel.held.reset();
+
+    EXPECT_EQ(f.kit().modChannelForParam("pad1Level"), -1);
+    EXPECT_FALSE(f.canvas.undo.canUndo());
+}
+
+TEST(DrumKitPadModDot, ShiftF10AndRightClickOnAnUnmodulatedPadKnobListModulate) {
+    BareKit f;
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+    EXPECT_TRUE(slot_knob_test::shiftF10FirstItem(f.canvas, f.card()).startsWith("Modulate '"));
+    const auto menu = rightClickOnCard(f.card(), f.levelKnob());
+    juce::PopupMenu::MenuItemIterator it(menu);
+    ASSERT_TRUE(it.next());
+    EXPECT_TRUE(it.getItem().text.startsWith("Modulate '"));
+}
+
+TEST(DrumKitPadModDot, AFirstSourceFromTheMenuClaimsTheSlotAndUndoFreesIt) {
+    BareKit f;
+    slot_knob_test::Panel panel(f.canvas);
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+    ASSERT_TRUE(f.card().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+
+    panel.addSource(f.lfoId);
+
+    const int channel = f.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, channel));
+    EXPECT_EQ(panel.get()->destChannel(), channel);
+
+    f.canvas.undo.undo();
+    panel.get()->syncFromGraph();
+    EXPECT_EQ(f.kit().modChannelForParam("pad1Level"), -1);
+    EXPECT_TRUE(f.canvas.engine.getModulationRoutings().empty());
+    EXPECT_EQ(panel.get()->destChannel(), -1) << "the open panel forgets the freed channel";
+
+    f.canvas.undo.redo();
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, f.kit().modChannelForParam("pad1Level")));
+}
+
+TEST(DrumKitPadModDot, ANewModuleAsTheFirstSourceKeepsTheClaimedSlot) {
+    BareKit f;
+    slot_knob_test::Panel panel(f.canvas);
+    ASSERT_TRUE(slot_knob_test::focusByTab(f.card(), f.levelKnob()));
+    ASSERT_TRUE(f.card().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+
+    panel.get()->pickNewModule("LFO", 0);
+
+    const int channel = f.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, channel));
+}
+
+TEST(DrumKitPadModDot, AnLfoModulatorAddedToABarePadKnobKeepsItsSlot) {
+    BareKit f;
+    ASSERT_NE(f.canvas.editor.addLfoModulator(f.kitId, "pad1Level").uid, 0u);
+    const int channel = f.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(f.canvas, f.kitId, channel));
+}
+
+TEST(DrumKitPadModDot, ADotsPanelClaimsAgainAfterItsLastSourceIsRemoved) {
+    PadDotScene scene;
+    slot_knob_test::Panel panel(scene.canvas);
+    const auto spare = scene.canvas.add(synth::AIStateMapper::createModule("LFO"), 0, 900);
+    scene.refresh();
+    auto* dot = scene.card().getModDotButton(scene.channel[0]);
+    ASSERT_NE(dot, nullptr);
+    scene.canvas.editor.getModDot().openPopover(scene.kitId, scene.channel[0], *dot);
+    ASSERT_NE(panel.get(), nullptr);
+
+    scene.canvas.editor.getModDot().removeSource(scene.kitId, scene.channel[0], scene.atten[0]);
+    panel.get()->syncFromGraph();
+    EXPECT_EQ(scene.kit().modChannelForParam("pad1Level"), -1);
+    EXPECT_EQ(panel.get()->destChannel(), -1);
+
+    panel.addSource(spare);
+    const int channel = scene.kit().modChannelForParam("pad1Level");
+    ASSERT_GE(channel, 0);
+    EXPECT_TRUE(slot_knob_test::routedTo(scene.canvas, scene.kitId, channel));
+}
+
+// Regression test for FRO2571: the ring on a slot knob vanished at once when its last source went and freed the slot.
+TEST(DrumKitPadModDot, ThePadKnobsRingFadesOutOnUndoAndBackInOnRedo) {
+    BareKit f;
+    slot_knob_test::expectRingFadesOut(
+        f.canvas, f.kitId, f.lfoId, f.levelKnob(), [&f] { f.canvas.undo.undo(); }, /*redo*/ true);
+}
+
+TEST(DrumKitPadModDot, ThePadKnobsRingFadesOutWhenItsLastSourceIsRemoved) {
+    BareKit f;
+    slot_knob_test::expectRingFadesOut(
+        f.canvas, f.kitId, f.lfoId, f.levelKnob(),
+        [&f] {
+            const int channel = f.kit().modChannelForParam("pad1Level");
+            const auto sources = synth::ui::knobModSources(f.canvas.editor, f.kitId, channel);
+            ASSERT_EQ(sources.size(), 1u);
+            f.canvas.editor.getModDot().removeSource(f.kitId, channel, sources[0].attenuverterId);
+        },
+        /*redo*/ false);
 }

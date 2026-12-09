@@ -27,15 +27,15 @@ steps:
   - type: {text: Rhythm Section Slow Sweep LFO, instant: "typed text"}
   - key: {keys: return, instant: "the title is committed"}
   - wait: {}
-  - drag: {from: "card:Rhythm Section Slow Sweep LFO", fromX: 268, fromY: 56, to: "card:Drum Kit > Level: Pluck 1"}
+  - drag: {from: "card:Rhythm Section Slow Sweep LFO > jack:out:CV", to: "card:Drum Kit > Level: Pluck 1"}
   - wait: {}
-  - drag: {from: "card:Rhythm Section Slow Sweep LFO", fromX: 268, fromY: 56, to: "card:Drum Kit > Tune: Pluck 1"}
+  - drag: {from: "card:Rhythm Section Slow Sweep LFO > jack:out:CV", to: "card:Drum Kit > Tune: Pluck 1"}
   - wait: {}
-  - drag: {from: "card:Rhythm Section Slow Sweep LFO", fromX: 268, fromY: 56, to: "card:Pluck > Decay"}
+  - drag: {from: "card:Rhythm Section Slow Sweep LFO > jack:out:CV", to: "card:Pluck > Decay"}
   - wait: {}
-  - drag: {from: "card:Rhythm Section Slow Sweep LFO", fromX: 268, fromY: 56, to: "card:Pluck > Brightness"}
+  - drag: {from: "card:Rhythm Section Slow Sweep LFO > jack:out:CV", to: "card:Pluck > Brightness"}
   - wait: {}
-  - glide: {name: lfo-jack-panel-opens, frames: 12, do: {click: {id: "card:Rhythm Section Slow Sweep LFO", x: 268, y: 56}}}
+  - glide: {name: lfo-jack-panel-opens, frames: 12, do: {click: {id: "card:Rhythm Section Slow Sweep LFO > jack:out:CV"}}}
   - wait: {settleMs: 200}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - mark: {check: 1, name: lfo-jack-long-names}
@@ -46,7 +46,7 @@ steps:
   - click: {id: "card:Drum Kit > Level: Pluck 1", instant: "the click only focuses the knob and the canvas redraws its selection at once"}
   - wait: {}
   - key: {keys: tab, instant: "the focus ring jumps to the dot and the canvas redraws its selection"}
-  - expect: {id: "Pad 1 Level modulation, 1 source", hasFocus: true, within_ms: 1500}
+  - expect: {id: "Level: Pluck 1 modulation, 1 source", hasFocus: true, within_ms: 1500}
   - key: {keys: return, instant: "the dot's key opens the panel on the next redraw"}
   - expect: {id: modDotPopover, exists: true, within_ms: 1500}
   - wait: {settleMs: 300}

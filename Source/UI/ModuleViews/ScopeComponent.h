@@ -4,6 +4,10 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
+
 class ScopeComponent
     : public juce::Component
     , public juce::SettableTooltipClient
@@ -21,7 +25,7 @@ public:
 
     ~ScopeComponent() override { stopTimer(); }
 
-    // A card's scope is hidden until its Show scope toggle is on, and most cards never show it: a hidden scope runs no
+    // A card's scope is hidden until its Show Scope chip is on, and most cards never show it: a hidden scope runs no
     // timer at all, and a shown one repaints only when the waveform changed (a silent module's flat line is drawn
     // once).
     void visibilityChanged() override { syncTimer(); }
@@ -30,6 +34,8 @@ public:
         for (auto* c = getParentComponent(); c != nullptr; c = c->getParentComponent())
             if (!c->isVisible()) // a card hidden inside a collapsed macro
                 return;
+        if (synth::ui::isScrolledOutOfView(*this)) // panned off the canvas: not watched, so the module may sleep
+            return;
         visualBuffer.markWatched(); // a module that sleeps while unwatched renders again for a shown scope
         visualBuffer.copyTo(incoming);
         if (incoming == sampleData)

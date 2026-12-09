@@ -415,6 +415,8 @@ bool PortConnectionsPanel::keyPressed(const juce::KeyPress& key) {
     }
     if (searchOpen_)
         return false; // the search page walks its own rows
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     if (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey)) {
         navigate(juce::Component::getCurrentlyFocusedComponent(), key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
         return true;

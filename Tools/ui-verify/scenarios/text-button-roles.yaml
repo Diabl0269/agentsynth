@@ -1,0 +1,31 @@
+# The app's plain text buttons are pills by role: Get Pro in the usage card is the card's one filled accent pill, and the
+# other actions of the same role (Show details on a plan card, Show all, Show on canvas, Forget, Retry, Show sources,
+# Undo) are the quiet card pill; only a link that opens a web page (View licence, What we collect) stays a coloured word.
+#
+# What a user does: opens the AI panel on a Free account, clicks the usage pill, and looks at Get Pro: rest, hover and press
+# ease, Tab shows one focus ring, Enter presses it. A plan card in the chat shows Show details as a quiet pill.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proof is a button's look and its hover and press, not a pop of the pane"}
+save_project: text button roles
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - expect: {id: aiUsageWidget, showing: true, within_ms: 3000}
+  - click: {id: aiUsageWidget}
+  - expect: {id: aiUsageGetPro, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: get-pro-rest}
+  - glide: {name: get-pro-hover, frames: 12, do: {hover: {id: aiUsageGetPro}}}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: get-pro-hovered}
+  - glide: {name: get-pro-press, frames: 8, do: {click: {id: aiUsageGetPro}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: get-pro-after-press}

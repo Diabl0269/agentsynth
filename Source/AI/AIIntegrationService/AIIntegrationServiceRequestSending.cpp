@@ -32,6 +32,7 @@ AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text
     }
 
     std::vector<AIProvider::Message> request = chatHistory;
+    lastRequestMergeOnly_ = false; // buildPatchAugmentedContent sets it when a local model is shown a non-empty patch
     if (useStructuredOutput && !request.empty())
         request.back().content = buildPatchAugmentedContent(text);
 
@@ -41,6 +42,8 @@ AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text
                                                                : AIStateMapper::getPatchSchema())
                                       : juce::var();
 
+    // Set before every send, empty included: the provider uses it for this one request and forgets it.
+    provider->setTasteProfile(knowledgeLines());
     return provider->sendPrompt(request, wrapCompletionForHistory(std::move(callback)), schema);
 }
 
@@ -121,8 +124,10 @@ juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String
     juce::StringArray collapsedLines;
     juce::var graphJson = buildStrippedPatchJson(text, collapsedLines);
     juce::String patchSection;
-    if (auto* nodeArr = graphJson.getProperty("nodes", {}).getArray(); nodeArr != nullptr && !nodeArr->isEmpty())
+    if (auto* nodeArr = graphJson.getProperty("nodes", {}).getArray(); nodeArr != nullptr && !nodeArr->isEmpty()) {
+        lastRequestMergeOnly_ = provider != nullptr && !provider->isHosted(); // a local replace would wipe it
         patchSection = "Current patch state:\n```json\n" + juce::JSON::toString(graphJson) + "\n```";
+    }
     if (const auto collapsed = collapsedTracksSection(collapsedLines); collapsed.isNotEmpty())
         patchSection << "\n\n" << collapsed;
 

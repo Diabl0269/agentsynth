@@ -140,6 +140,42 @@ TEST_F(ChannelFlowTest, TrackWorkersRenderLoadTestIdentically) {
     expectSameRender(loadTestProject(), {.playing = true, .varySizes = true, .loop = true, .blocks = 1500}, true);
 }
 
+// Regression test for FRO2492: the workers woke on every device block even with the transport stopped and nothing
+// sounding, which kept the app's idle CPU about ten points above one core's. A stopped, silent project now renders on
+// the single-thread graph once it has been quiet for the gate's half second, and Play puts the next block back on the
+// workers; stopping again returns to rest.
+TEST_F(ChannelFlowTest, TrackWorkersSleepWhileTheProjectIsAtRest) {
+    const ProjectCopy copy(fixtureProject());
+    ASSERT_NE(copy.dir, juce::File());
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 1000);
+    auto& engine = mc.getAudioEngine();
+    engine.suspendDeviceCallback();
+    ASSERT_TRUE(mc.openProjectForTest(copy.dir));
+    engine.setTrackWorkerCount(3);
+    synth::test::FakeAudioIODevice fake(2, 2, 0, 0);
+    engine.audioDeviceAboutToStart(&fake);
+    synth::test::waitUntil([&] { return engine.isTrackWorkerRenderActive(); }); // a deferred graph rebuild lands
+    ASSERT_TRUE(engine.isTrackWorkerRenderActive());
+    std::vector<float> inL(512), inR(512), outL(512), outR(512);
+    const float* inputs[] = {inL.data(), inR.data()};
+    float* outputs[] = {outL.data(), outR.data()};
+    const auto blocksOnWorkers = [&](int blocks) {
+        const auto before = engine.getTrackWorkerBlocksRendered();
+        for (int i = 0; i < blocks; ++i)
+            engine.audioDeviceIOCallbackWithContext(inputs, 2, outputs, 2, 512, {});
+        return engine.getTrackWorkerBlocksRendered() - before;
+    };
+    blocksOnWorkers(100); // stopped and silent: past the half second
+    EXPECT_EQ(blocksOnWorkers(200), 0u) << "the workers woke for a stopped, silent project";
+    engine.getTransport().play();
+    EXPECT_EQ(blocksOnWorkers(100), 100u) << "a playing block skipped the workers";
+    engine.getTransport().stop();
+    blocksOnWorkers(1000); // any tail dies away, then the half second
+    EXPECT_EQ(blocksOnWorkers(200), 0u) << "the workers stayed awake after the transport stopped";
+    engine.audioDeviceStopped();
+}
+
 // The plan exists only between a device's start and stop, the window a bounce closes (it stops the device callback)
 // before it renders; a hosted block is kept off the workers by the engine's device-callback flag.
 TEST_F(ChannelFlowTest, TrackWorkerPlanLivesOnlyWhileADeviceRuns) {

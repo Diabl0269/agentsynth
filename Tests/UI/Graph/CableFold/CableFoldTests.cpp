@@ -10,6 +10,7 @@
 #include "../CardBody/CardBodyTestHelpers.h"
 #include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 
 using namespace cardbody_test;
 using synth::ui::FadeVisibility;

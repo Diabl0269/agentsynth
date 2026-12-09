@@ -29,7 +29,24 @@ constexpr int kGroupContentInsetY = 3;
 constexpr int kVelocityChipWidth = 60;
 constexpr int kHumanizeChipWidth = 60;
 constexpr int kValueBoxWidth = 36;
+
+// The "Set" caption is as wide as its words (in the font the header paints them in) plus the design system's caption
+// gap, so its text ends exactly that gap short of the box.
+int setCaptionWidth(const juce::Component& roll) {
+    const auto& theme = synth::theme::themeOf(roll);
+    return juce::GlyphArrangement::getStringWidthInt(
+               juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain),
+               "Set") +
+           theme.metrics.captionGap;
+}
 } // namespace
+
+int detail::velocityCaptionSlot(const juce::Component& roll) { return setCaptionWidth(roll); }
+
+int detail::velocityGroupWidth(const juce::Component& roll) {
+    return kGroupPad + kVelocityChipWidth + 2 + kHumanizeChipWidth + 2 + setCaptionWidth(roll) + kValueBoxWidth +
+           kGroupPad;
+}
 
 // Called once from the constructor. The lane's Host reads the notes through effectiveGeometryFor —
 // the SAME function paintNote reads — so a stick and its note can never disagree mid-gesture: the
@@ -168,18 +185,11 @@ void PianoRollComponent::onVelocityLaneResizeCommitted(int desiredHeight) {
 // frame, so the three velocity controls read as one group. The strip is carved from the canvas
 // band's BOTTOM before the scale panel, keys column and grid are laid out from what is left, so all
 // three stop above it.
-void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas) {
+void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas,
+                                                bool showCaption) {
     header.removeFromLeft(4);
-    // The "Set" caption is as wide as its words (in the font the header paints them in) plus the design system's
-    // caption gap, so its text ends exactly that gap short of the box.
-    const auto& theme = synth::theme::themeOf(*this);
-    const int captionWidth =
-        juce::GlyphArrangement::getStringWidthInt(
-            juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain), "Set") +
-        theme.metrics.captionGap;
-    const int groupWidth =
-        kGroupPad + kVelocityChipWidth + 2 + kHumanizeChipWidth + 2 + captionWidth + kValueBoxWidth + kGroupPad;
-    auto group = header.removeFromLeft(groupWidth);
+    const int captionWidth = showCaption ? setCaptionWidth(*this) : 0;
+    auto group = header.removeFromLeft(velocityGroupWidth(*this) - (showCaption ? 0 : setCaptionWidth(*this)));
     velocityGroupBounds_ = group.reduced(0, kGroupInsetY);
     auto inner = velocityGroupBounds_.reduced(kGroupPad, kGroupContentInsetY - kGroupInsetY);
     velocityChipBounds_ = inner.removeFromLeft(kVelocityChipWidth);
@@ -280,7 +290,7 @@ void PianoRollComponent::syncVelocityValueBox() {
                 mixed = true;
         }
         if (mixed)
-            text = juce::String::fromUTF8("\xE2\x80\x94");
+            text = juce::String::fromUTF8("--");
         else if (common)
             text = juce::String(*common);
     }
@@ -345,7 +355,7 @@ juce::String PianoRollComponent::velocityTooltipText() const {
     juce::String text = "Velocity strip";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(" \xE2\x80\x94 show or hide the velocity sticks under the notes");
+    text += juce::String::fromUTF8(": show or hide the velocity sticks under the notes");
     return text;
 }
 

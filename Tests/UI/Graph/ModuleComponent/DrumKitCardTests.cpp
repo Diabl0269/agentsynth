@@ -3,22 +3,39 @@
 // only, plus "Synth drums"), a pick that makes every pad play the kit, the pad Decay that greys out while its pad
 // plays a recording, the one-step undo of a load and a missing pack on the caption. The pads area itself:
 // DrumKitPadsCardTests.cpp.
+//
+// Also the parked-dot clearance guard (ParkedDotClearance.*): every surface that carries a parked cable's dot keeps it
+// the same margin in from its outer edge and clear of what it writes, in every theme; no pad name or tab title leaves
+// its tile or tab. Kinds: layout-crowding (a dot sat against a border or a label), layout-overlap (a long name or title
+// crossed a border or a dot).
 
 #include "../../../Modules/Sampler/SamplerTestWavs.h"
 #include "../CardBody/CardBodyTestHelpers.h"
+#include "../CardBody/CardCanvas.h"
+#include "../CardBody/TabbedCardLayouts.h"
+#include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
+#include "Modules/Pluck/PluckModule.h"
 #include "Modules/Sampler/SoundPackLibrary.h"
+#include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/ModMatrixPicker.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
 #include "UI/Graph/ModuleComponent/ModuleComponentInternal.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Layout/FollowKeyField.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <map>
 
 using namespace cardbody_test;
 using namespace sampler_test;
 using synth::ui::DrumKitChrome;
+using synth::ui::DrumPadGrid;
 using synth::ui::InstrumentPickerRow;
 using synth::ui::ModMatrixPicker;
 
@@ -333,4 +350,274 @@ TEST(DrumKitCard, ALoudSteadySignalThatJittersRepaintsNoActivityLed) {
     const int stale = cache->getStaleAreaForTest();
     EXPECT_GT(stale, 0) << "the dot turning off repaints";
     EXPECT_LE(stale, detail::activityLedArea().getWidth() * detail::activityLedArea().getHeight());
+}
+
+// Declared here, not included: BuiltInThemes.h is at the header-reach cap and one more includer pushes it over.
+namespace synth::theme {
+std::vector<Theme> builtInThemes();
+}
+
+namespace {
+
+constexpr float kDot = ModuleComponent::kKnobLandingDotDiameter;
+constexpr const char* kLongPadName = "Extremely long cowbell and clap layer";
+constexpr const char* kLongTabTitle = "Pick Position and Hardness";
+
+// One dotted surface: its outer rectangle, the dot's centre, and the rectangles it writes in (all in canvas space).
+struct Surface {
+    juce::String what;
+    juce::Rectangle<float> outer;
+    juce::Point<float> dot;
+    std::vector<std::pair<juce::String, juce::Rectangle<float>>> content;
+    bool onRight = false; // a pad tile's dot stands on its right edge; a tab's on its left
+};
+
+float textWidth(const juce::String& text, float height) {
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText(juce::Font(juce::FontOptions(height)), text, 0.0f, 0.0f);
+    return glyphs.getBoundingBox(0, -1, true).getWidth();
+}
+
+std::map<int, GraphEditor::VisibleCable> cablesTo(CardCanvas& canvas, NodeID card) {
+    std::map<int, GraphEditor::VisibleCable> out;
+    for (const auto& c : canvas.editor.buildVisibleCables())
+        if (c.destNodeId == card.uid)
+            out[c.destChannel] = c;
+    return out;
+}
+
+int channelOf(ModuleBase& module, const juce::String& paramId) {
+    for (const auto& t : module.getModulationTargets())
+        if (t.paramId == paramId)
+            return t.channelIndex;
+    return -1;
+}
+
+void routeLfoTo(CardCanvas& canvas, NodeID card, int channel, int y) {
+    const auto lfo = canvas.add(std::make_unique<LFOModule>(), 0, y);
+    canvas.engine.addModRouting(lfo, 0, card, channel);
+}
+
+// A Drum Kit of `padCount` pads with a cable on the Kick's Level and the Snare picked (so the Kick's parks on its
+// tile); the Kick's name is long.
+std::vector<Surface> padSurfacesFor(CardCanvas& canvas, int padCount) {
+    auto kit = std::make_unique<DrumKitModule>();
+    auto* kitPtr = kit.get();
+    kitPtr->setPadCount(padCount);
+    auto kick = kitPtr->pad(0);
+    kick.name = kLongPadName;
+    kitPtr->setPad(0, kick);
+    const auto id = canvas.add(std::move(kit), 700, 0);
+    routeLfoTo(canvas, id, kitPtr->bindModSlot("pad1Level"), 0);
+    canvas.editor.updateComponents();
+    canvas.editor.timerCallback();
+    auto* card = canvas.card(id);
+    auto& grid = dynamic_cast<DrumKitChrome*>(card->getInstrumentChrome())->getPads().grid();
+    grid.mouseDown(makeModuleClickWithMods(grid, grid.padBounds(1).getCentre(),
+                                           juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+    canvas.editor.updateComponents();
+    canvas.editor.timerCallback();
+
+    std::vector<Surface> out;
+    const auto cables = cablesTo(canvas, id);
+    for (const auto& [channel, cable] : cables) {
+        if (!cable.parkedEnd)
+            continue;
+        const auto tile = card->getLocalArea(&grid, grid.padBounds(0)).toFloat() + card->getPosition().toFloat();
+        const auto local = tile.toNearestInt().withZeroOrigin();
+        Surface s{padCount > DrumPadGrid::kTallPadLimit ? "short pad tile" : "pad tile", tile, cable.p2, {}, true};
+        // The name's letters: 12 px centred in the 14 px name box, clear of its top and bottom pixel.
+        s.content.push_back(
+            {"pad name", (DrumPadGrid::nameBounds(local).toFloat().reduced(0.0f, 1.0f) + tile.getPosition())});
+        s.content.push_back({"tile colour dot", DrumPadGrid::colourDotBounds(local) + tile.getPosition()});
+        out.push_back(s);
+    }
+    return out;
+}
+
+std::vector<Surface> padSurfaces(CardCanvas& canvas) { return padSurfacesFor(canvas, 8); }
+std::vector<Surface> shortPadSurfaces(CardCanvas& canvas) { return padSurfacesFor(canvas, 20); }
+
+// A Pluck whose card has String, Pick (long title) and Tune tabs, a cable on a knob of each of the first two, and the
+// Tune tab shown, so both park on their tab buttons.
+std::vector<Surface> tabSurfaces(CardCanvas& canvas) {
+    auto layout = tabbedLayout("Pluck");
+    layout.sections[2].title = juce::String(kLongTabTitle);
+    auto pluck = std::make_unique<PluckModule>();
+    auto* module = pluck.get();
+    const auto id = canvas.add(std::move(pluck), 700, 0, layout);
+    routeLfoTo(canvas, id, channelOf(*module, "decay"), 0);
+    routeLfoTo(canvas, id, channelOf(*module, "pickPosition"), 300);
+    canvas.editor.updateComponents();
+    canvas.editor.timerCallback();
+    auto* card = canvas.card(id);
+    auto* body = card->getCardBody();
+    body->selectTab(0, 2);
+    canvas.editor.timerCallback();
+
+    std::vector<Surface> out;
+    const auto cables = cablesTo(canvas, id);
+    for (const auto* param : {"decay", "pickPosition"}) {
+        const auto cable = cables.at(channelOf(*module, param));
+        auto* knob = body->findWidget(param);
+        auto* tab = dynamic_cast<juce::TextButton*>(body->tabButtonOf(*knob));
+        if (!cable.parkedEnd || tab == nullptr)
+            continue;
+        const auto toCanvas = [&](juce::Rectangle<int> r) {
+            return card->getLocalArea(tab, r).toFloat() + card->getPosition().toFloat();
+        };
+        Surface s{"tab " + tab->getButtonText(), toCanvas(tab->getLocalBounds()), cable.p2, {}};
+        const auto area = toCanvas(synth::theme::AppLookAndFeel::textButtonLabelArea(*tab));
+        const float width = juce::jmin(area.getWidth(), textWidth(tab->getButtonText(), 13.0f));
+        s.content.push_back(
+            {"tab title",
+             juce::Rectangle<float>(width, area.getHeight()).withCentre(area.getCentre()).withY(area.getY())});
+        out.push_back(s);
+    }
+    return out;
+}
+
+void expectClear(const Surface& s) {
+    SCOPED_TRACE(s.what.toStdString());
+    const float radius = kDot * 0.5f;
+    const auto dot = juce::Rectangle<float>(s.dot.x - radius, s.dot.y - radius, kDot, kDot);
+    if (s.onRight) {
+        EXPECT_NEAR(s.outer.getRight() - dot.getRight(), synth::ui::kParkedEdgeMargin, 0.5f)
+            << "a pad's dot stands 10 px in from the tile's right edge";
+        EXPECT_NEAR(s.dot.y, s.outer.getCentreY(), 0.5f) << "and on the tile's vertical middle";
+    } else {
+        EXPECT_NEAR(dot.getX() - s.outer.getX(), synth::ui::kParkedEdgeMargin, 0.5f)
+            << "a tab's dot stands 10 px in from the outer left edge";
+    }
+    EXPECT_TRUE(s.outer.reduced(1.0f).contains(dot)) << "the whole dot lies inside the border";
+    for (const auto& [name, rect] : s.content) {
+        SCOPED_TRACE(name.toStdString());
+        EXPECT_FALSE(dot.expanded(1.0f).intersects(rect)) << "the dot never touches it";
+    }
+}
+
+} // namespace
+
+// Regression test for FRO2528: the dot stood 5.5 px in, against the border and the name or title beside it.
+TEST(ParkedDotClearance, EveryDottedSurfaceKeepsItsMarginAndClearsItsLabelInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel lookAndFeel;
+        lookAndFeel.applyTheme(theme);
+        for (auto build : {&padSurfaces, &shortPadSurfaces, &tabSurfaces}) {
+            CardCanvas canvas;
+            canvas.editor.setLookAndFeel(&lookAndFeel);
+            const auto surfaces = build(canvas);
+            ASSERT_FALSE(surfaces.empty()) << "a parked cable on each kind of surface";
+            for (const auto& surface : surfaces)
+                expectClear(surface);
+            canvas.editor.setLookAndFeel(nullptr);
+        }
+    }
+}
+
+// Regression test for FRO2596: the pad's dot moved to the tile's right edge, middle, so it must not reach the tile's
+// top band: the colour dot at the left or the kind mark at the right, on a tall tile or a short one.
+TEST(ParkedDotClearance, PadDotKeepsOffTheColourDotAndKindMarkOnTallAndShortTiles) {
+    for (const int height : {DrumPadGrid::kTallPad, DrumPadGrid::kShortPad}) {
+        SCOPED_TRACE(height);
+        const juce::Rectangle<int> tile(0, 0, 90, height);
+        const auto dot = DrumPadGrid::parkedDotBounds(tile);
+        EXPECT_NEAR(dot.getCentreY(), (float)tile.getCentreY(), 0.5f);
+        EXPECT_NEAR((float)tile.getRight() - dot.getRight(), synth::ui::kParkedEdgeMargin, 0.01f);
+        EXPECT_FALSE(dot.intersects(DrumPadGrid::colourDotBounds(tile))) << "off the colour dot";
+        EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, false))) << "off the file's wave mark";
+        EXPECT_FALSE(dot.intersects(DrumPadGrid::kindMarkBounds(tile, true))) << "off the instrument's keys mark";
+        EXPECT_FALSE(dot.expanded(1.0f).intersects(DrumPadGrid::nameBounds(tile).toFloat().reduced(0.0f, 1.0f)))
+            << "off the name's letters";
+        if (height == DrumPadGrid::kTallPad)
+            EXPECT_GT((float)DrumPadGrid::nameBounds(tile).getRight(), dot.getRight())
+                << "a tall tile keeps the name's full width: the dot passes above its letters";
+    }
+}
+
+namespace {
+
+// The box of pixels in `a` that differ from `b` within `area` (empty when none).
+juce::Rectangle<int> differingBox(const juce::Image& a, const juce::Image& b, juce::Rectangle<int> area) {
+    juce::Rectangle<int> box;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                box = box.isEmpty() ? juce::Rectangle<int>(x, y, 1, 1) : box.getUnion({x, y, 1, 1});
+    return box;
+}
+
+juce::Image paintOf(juce::Component& c) {
+    juce::Image image(juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    c.paintEntireComponent(g, false);
+    return image;
+}
+
+} // namespace
+
+// Regression test for FRO2534: text in a pad tile or a tab has to stay inside its field, however long it is.
+TEST(ParkedDotClearance, NoPadNameOrTabTitleLeavesItsTileOrTabInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel lookAndFeel;
+        lookAndFeel.applyTheme(theme);
+
+        // Pad names: a grid painted with its names, against the same grid with every name empty.
+        {
+            CardCanvas canvas;
+            canvas.editor.setLookAndFeel(&lookAndFeel);
+            auto kit = std::make_unique<DrumKitModule>();
+            auto* kitPtr = kit.get();
+            auto first = kitPtr->pad(0);
+            first.name = kLongPadName;
+            kitPtr->setPad(0, first);
+            const auto id = canvas.add(std::move(kit), 700, 0);
+            canvas.editor.updateComponents();
+            auto& grid = dynamic_cast<DrumKitChrome*>(canvas.card(id)->getInstrumentChrome())->getPads().grid();
+            const auto withNames = paintOf(grid);
+            for (int i = 0; i < 8; ++i) {
+                auto pad = kitPtr->pad(i);
+                pad.name = "";
+                kitPtr->setPad(i, pad);
+            }
+            const auto bare = paintOf(grid);
+            for (int i = 0; i < 8; ++i) {
+                const auto tile = grid.padBounds(i);
+                const auto ink = differingBox(withNames, bare, tile);
+                EXPECT_FALSE(ink.isEmpty()) << "pad " << i << " paints its name";
+                EXPECT_TRUE(DrumPadGrid::nameBounds(tile).expanded(0, 1).contains(ink))
+                    << "pad " << i << "'s name stays in its name box, inside the tile";
+            }
+            canvas.editor.setLookAndFeel(nullptr);
+        }
+
+        // Tab titles: a strip with its titles, against the same strip with none.
+        {
+            const juce::StringArray titles{"String", kLongTabTitle, "Tune"};
+            synth::ui::CardSegmentedSwitch strip("Control tabs", titles);
+            synth::ui::CardSegmentedSwitch empty("Control tabs", {"", "", ""});
+            const int clear = (int)(synth::ui::kParkedEdgeMargin + kDot) + 6;
+            for (auto* s : {&strip, &empty}) {
+                s->setLookAndFeel(&lookAndFeel);
+                s->setLabelClearLeft(clear);
+                s->setSize(232, 24);
+                s->setSelectedIndex(0, juce::dontSendNotification);
+            }
+            const auto withTitles = paintOf(strip);
+            const auto without = paintOf(empty);
+            for (int i = 0; i < strip.getNumSegments(); ++i) {
+                SCOPED_TRACE(titles[i].toStdString());
+                auto* segment = dynamic_cast<juce::TextButton*>(strip.getSegment(i));
+                const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment) + segment->getPosition();
+                const auto ink = differingBox(withTitles, without, segment->getBounds().reduced(1));
+                EXPECT_FALSE(ink.isEmpty());
+                EXPECT_TRUE(area.expanded(0, 1).contains(ink)) << "the title stays in its label area";
+                EXPECT_GE(ink.getX() - segment->getX(), clear) << "and clear of the dot's room at the tab's left";
+            }
+            strip.setLookAndFeel(nullptr);
+            empty.setLookAndFeel(nullptr);
+        }
+    }
 }

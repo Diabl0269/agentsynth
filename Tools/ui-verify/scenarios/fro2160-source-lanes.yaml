@@ -1,6 +1,6 @@
 # Feature: the source cards (Oscillator, Noise, Sampler, Drum Kit, Pluck, Mallet, Wavetable) lay their controls out in
-# lanes like the effect cards: a mode row on top (the wave switch on the left, Poly and Show Scope as pills at the right
-# end), lanes by role (Pitch, Shape, Voice, ...), a thin rule between lanes and the Out lane (Pan, Level) last at the
+# lanes like the effect cards: a mode row on top (the wave switch on the left, and Poly as a pill at the right
+# end; Show Scope is a chip in the card header), lanes by role (Pitch, Shape, Voice, ...), a thin rule between lanes and the Out lane (Pan, Level) last at the
 # bottom right. No empty block is left on the card.
 #
 # What a user does:
@@ -9,7 +9,7 @@
 #   2. Each card shows its lanes as it lands on the canvas (check 1, one still per card; the Oscillator goes last, so it
 #      is the card in view for the rest).
 #   3. Selects the Oscillator card, presses Return and Tabs: after the header buttons the ring walks the mode row
-#      (Waveform, Poly, Show Scope), then the Pitch lane column by column, then Shape and Voice, then the Out lane (check 2).
+#      (Waveform, Poly), then the Pitch lane column by column, then Shape and Voice, then the Out lane (check 2).
 #   4. Opens Settings > Appearance and picks each theme in turn; the Oscillator card shows in all four (check 3).
 # Needs the app to be the active application (the library search field must have keyboard focus).
 record: true
@@ -100,13 +100,12 @@ steps:
   - key: {keys: escape}
   - click: {id: Hide Library}
   - wait: {settleMs: 400}
-  # Return focuses the first control (Waveform); the ring then walks Poly, Show Scope, down the Pitch lane's columns,
+  # Return focuses the first control (Waveform); the ring then walks Poly, down the Pitch lane's columns,
   # then Shape and Voice and last the Out lane. The Tab order itself is guarded by a unit test.
   - click: {id: "card:Oscillator", x: 20, y: 10}
   - wait: {settleMs: 300}
   - expect: {id: "card:Oscillator", selected: true}
   - key: {keys: return}
-  - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}

@@ -13,6 +13,7 @@
 #include "UI/Graph/ModuleComponent/ReplaceWithPicker.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include <utility>
 
 namespace synth::ui {
@@ -523,7 +524,7 @@ void MixerInsertList::activateAddRow() {
 // of them (before the module they merge into).
 std::optional<MixerInsertList::AddTarget> MixerInsertList::gapTargetAt(juce::Point<int> position) const {
     constexpr int kReach = 3;
-    if (!isEditable() || position.x >= getWidth() - kBypassWidth || visible_.empty())
+    if (!isEditable() || position.x >= getWidth() - mixer_columns::kToggleColumnWidth || visible_.empty())
         return std::nullopt;
     for (int boundary = 0; boundary < (int)visible_.size(); ++boundary) {
         if (std::abs(position.y - rowTop(boundary)) > kReach)

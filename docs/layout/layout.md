@@ -74,12 +74,18 @@ is the theme `bg0`; inside is `bg1` with the dot grid, a 10 px rounded corner an
   hull never pokes past the origin. Both the landing outline and the drop place the card through
   `GraphEditor::resolvePlacement`, which looks for room among the neighbours where they will be after the slide, so the
   outline is exactly where the card lands (guard: `MacroGroupDrop.SingleModuleGhostMatchesLandingAcrossAndBeyondTheMacroBorder`).
-- **New cards never start left of the wall.** Every placer clamps to x,y >= 0. Poly MIDI, which wants to sit just
+- **New cards never start left of the wall, nor on it.** Every placer clamps to y >= 0 and keeps
+  `LayoutUtil::kWallCableRoom` (40 px, a multiple of the grid: the jack's radius plus its cable's approach) from the
+  wall in x, so a card's input jacks are whole dots with their cables visible; a hand drag may still reach the wall.
+  The room applies to Poly MIDI, a new module beside its connections, AI add, Paste Here, snippet insert, duplicate and
+  the load slide below. Poly MIDI, which wants to sit just
   before the card it feeds, slides the patch right by just enough when that card is too near the edge
   (`GraphEditor::slidePatchRightForNewCard`, inside the click's undo step; the view does not pan, so the new card shows). Guard:
-  `CardPlacedOffOrigin.*` runs every placer with its anchor at x = 0, 40 and 200.
+  `CardPlacedOffOrigin.*` runs every placer with its anchor at x = 0, 40 and 200 and asserts the placed card is at
+  least `kWallCableRoom` from the wall.
 - **Opening a project never shows a card past the wall.** A patch saved with a card at x < 0 or y < 0 (Poly MIDI
-  placed before the placers clamped) slides whole right and down on load, macro hulls with it, so every card keeps
+  placed before the placers clamped) slides whole down by the overshoot and right by the overshoot plus `kWallCableRoom` on load (a patch with nothing
+  past the wall is not moved, even a card hand-dragged to it), macro hulls with it, so every card keeps
   its place beside the others; the saved view is not panned, so the card that was past the wall shows at the patch's
   left edge (`ProjectBundle::moveOntoCanvas`, called from
   `ProjectBundle::loadFromFile` and `GraphEditor::loadPreset`). Guard: `CardPlacedOffOrigin.EveryCommittedProjectOpensWithEveryCardOnTheCanvas`
@@ -193,7 +199,10 @@ the window (`mouseMoveHeld`, [test-mode](../development/test-mode.md)). Each sur
   stroke, end edge and lane ramps (`DrumMachineEdgeScroll.cpp`; a stroke also scrolls the rows) each run that timer
   only while the pointer sits in a zone, and each tick re-derives the preview from the last pointer, so the dragged
   thing stays under the still pointer. The shared timer is `EdgeScrollTimer` (`Source/UI/Timeline/EdgeScrollTimer.h`:
-  `track` starts or stops it from the pointer, `scrollView` moves a `TimelineViewState` and says how far). A drag that
+  `track` starts or stops it from the pointer, `scrollView` moves a `TimelineViewState` and says how far). An owner
+  that sets `onDragFrame` gets every display frame of a live drag, the pointer still or not, without scrolling: the
+  clip lanes, the piano roll and the Sections strip read the held keys there (`currentModifiers()`), because macOS does
+  not always deliver a modifier change to the component holding a still drag. A drag that
   only changes one value (a velocity stick, a drum hit's loudness) never scrolls. The view stops at beat 0 and never
   stops to the right.
 - **Timeline, keys.** `kScrollIntoViewMargin` (`Source/UI/Timeline/ScrollIntoView.h`, a tenth of the view) is how far
@@ -256,6 +265,13 @@ equivalent to requiring at least `g` px of clear space on all sides between the 
 parameter excludes a module's own box from the occupied set — used during a drag so a module does
 not collide with its own pre-drag position.
 
+## Which card is on top
+
+Where cards do overlap (a saved project's small overlaps, a card still in hand), the card touched last is drawn over the
+others and takes the press: a press anywhere in it, or selecting it by mouse or keyboard, raises it
+(`UI/Graph/CardStack.h`). It moves above the other cards only, never above an overlay drawn over them. View state: not
+saved, no undo step. The point editors follow the same rule (`UI/Layout/PointEditing/PointStack.h`).
+
 ## Making room when something grows
 
 When a macro's hull or card gets bigger, or any module card does (a loose card or a macro member),
@@ -276,7 +292,9 @@ glue (`buildLayoutUnits`, `moveUnitBy`, `makeRoomFor`) lives in `MacroGroupContr
 - **Only what the growth covers.** A card resized in place remembers the size it had when the canvas last settled it
   (`MacroGroupController::noteModuleSize`, `LayoutUnit::grewFrom`). A unit already within the 12 px clearance of that old
   rect was crowded before the resize, so it stays: a toggle that changes nothing, or a card that grows away from a
-  neighbour it already touched, moves no one. A project saved with cards overlapping a little therefore keeps them.
+  neighbour it already touched, moves no one. A project saved with cards overlapping a little therefore keeps them, until
+  Edit Layout is opened on one of them, which clears its neighbours
+  ([module-card-layout.md](module-card-layout.md#editing-a-layout)).
 - **Cascade.** A pushed unit pushes what it now overlaps in the same direction, so a row of
   neighbours shifts together. A unit reached twice ends up as far as the further push needs.
   Nothing ever moves back, so the cascade always settles.
@@ -712,7 +730,7 @@ guide per type (left / right / top / bottom / centreX / centreY) is shown.
 **Guides are visual only** — they never alter snapping. `findFreeSlot()` still governs where the
 card lands, on the soft 8 px grid. A theme switch re-resolves the guide colour automatically.
 
-A toggle lives at `Settings -> Preferences -> Graph -> Show Alignment Guides` (see [settings-preferences.md](settings-preferences.md)), persisted as
+A toggle lives at `Settings -> Preferences -> Graph -> Show alignment guides` (see [settings-preferences.md](settings-preferences.md)), persisted as
 `alignmentGuidesEnabled` in `juce::ApplicationProperties` and on by default. Off, only the module
 ghost is drawn.
 

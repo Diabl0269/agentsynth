@@ -62,7 +62,7 @@ void PreferencesSettingsTab::layoutAutosaveGroup(int& y, int contentWidth, bool&
         beginGroup(visible);
         if (visible) {
             juce::Rectangle<int> row(0, y, contentWidth, 24);
-            autosaveEnabledToggle.setBounds(row.removeFromLeft(90));
+            autosaveEnabledToggle.setBounds(row.removeFromLeft(110));
             row.removeFromLeft(16);
             autosaveIntervalLabel.setBounds(row.removeFromLeft(40));
             row.removeFromLeft(4);

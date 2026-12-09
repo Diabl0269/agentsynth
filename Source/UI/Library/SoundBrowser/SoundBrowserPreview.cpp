@@ -125,12 +125,18 @@ void SoundBrowserComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("selectedName", sound ? rows_[(size_t)selected_].text : juce::String());
     into.setProperty("selectedDetail", sound ? rows_[(size_t)selected_].detail : juce::String());
     into.setProperty("previewToggles", previewToggles_); // how often a key or the button asked the preview to toggle
+    into.setProperty("selectedFavourite", sound && lists_.isFavourite(rows_[(size_t)selected_].entry->path));
+    into.setProperty("soundMenuOpen", soundMenuOpen_);
+    into.setProperty("lastRevealedPath", lastRevealedPath_);
+    into.setProperty("lastCopiedText", lastCopiedText_);
     into.setProperty("getMoreOpen", isGetMoreShowing());
     into.setProperty("firstRowText", rows_.empty() ? juce::String() : rows_.front().text);
     const auto stop = std::find_if(rows_.begin(), rows_.end(), [](const Row& r) { return r.navigable(); });
     into.setProperty("firstStopText", stop == rows_.end() ? juce::String() : stop->text);
     into.setProperty("firstStopIsGetPack", stop != rows_.end() && stop->kind == RowKind::GetPack);
-    into.setProperty("footerLine", sound ? soundFooterLine(*rows_[(size_t)selected_].entry) : juce::String());
+    into.setProperty("footerLine", footerLineForTest(selected_));
+    into.setProperty("selectedShownDetail", shownDetailText(selected_));
+    into.setProperty("selectedSpoken", sound ? spokenRowForTest() : juce::String());
 }
 
 juce::String SoundBrowserComponent::selectedMatchKeyText() const {

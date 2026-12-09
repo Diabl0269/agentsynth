@@ -38,8 +38,10 @@
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
@@ -52,6 +54,7 @@ using namespace detail;
 
 void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("selected", owner.isNodeSelected(nodeId));
+    into.setProperty("outOfView", synth::ui::isScrolledOutOfView(*this)); // its displays skip their ticks
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
     // The loudest sample of the card's scope feed: 0 means it draws nothing.
@@ -111,14 +114,17 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
                     cabledTargets.addIfNotAlreadyThere(target.name);
     into.setProperty("cabledTargets", cabledTargets.joinIntoString(", "));
     // The cards whose audio reaches this one's inputs, so a scenario can tell what a drop wired and what it left alone.
-    juce::StringArray audioFrom;
+    juce::StringArray audioFrom, midiFrom;
     auto& graph = owner.getAudioEngine().getGraph();
     for (const auto& connection : graph.getConnections())
-        if (connection.destination.nodeID == nodeId && !connection.destination.isMIDI())
+        if (connection.destination.nodeID == nodeId)
             if (auto* source = graph.getNodeForId(connection.source.nodeID))
-                audioFrom.addIfNotAlreadyThere(owner.getModuleTitle(source->nodeID, source->getProcessor()));
+                (connection.destination.isMIDI() ? midiFrom : audioFrom)
+                    .addIfNotAlreadyThere(owner.getModuleTitle(source->nodeID, source->getProcessor()));
     audioFrom.sort(true);
+    midiFrom.sort(true);
     into.setProperty("audioFrom", audioFrom.joinIntoString(", "));
+    into.setProperty("midiFrom", midiFrom.joinIntoString(", "));
     // The input jacks with a cable, by the label the card shows (a Pitch jack has no modulation target to list above).
     juce::StringArray cabledInputs;
     if (auto* base = dynamic_cast<ModuleBase*>(module))
@@ -198,7 +204,10 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
                 scopeComponent = std::make_unique<ScopeComponent>(*vb);
                 addAndMakeVisible(scopeComponent.get());
 
-                scopeToggle = std::make_unique<juce::ToggleButton>(synth::cardbody::kShowScopeText);
+                scopeToggle = std::make_unique<synth::ui::CardIconToggle>(synth::ui::CardIconToggle::Glyph::scope,
+                                                                          synth::ui::actiontext::kShowScope,
+                                                                          synth::ui::actiontext::kShowScopeTip);
+                scopeToggle->setComponentID("scopeToggle");
                 scopeToggle->setToggleState(false, juce::dontSendNotification);
                 scopeComponent->setVisible(false);
                 attachBlockFade(scopeFade_, {scopeComponent.get()});
@@ -244,8 +253,8 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         addAndMakeVisible(spectrumToggle.get());
 
         // The two icons sit over the curve's top right corner, so they paint after it.
-        eqPopOutButton = std::make_unique<synth::ui::CardIconToggle>(
-            synth::ui::CardIconToggle::Glyph::window, "Open EQ Window", "Edit this EQ in a larger resizable window");
+        eqPopOutButton = std::make_unique<synth::ui::CardEditorKeyButton<synth::ui::CardIconToggle>>(
+            synth::ui::CardIconToggle::Glyph::window, "Open EQ Window", "Edit in a larger window");
         eqPopOutButton->setComponentID("eqPopOut");
         eqPopOutButton->setClickingTogglesState(false); // it opens a window; it holds no state
         eqPopOutButton->onClick = [this] { openEqWindow(); };
@@ -626,7 +635,8 @@ void ModuleComponent::timerCallback() {
     {
         const auto* bypassable = dynamic_cast<ModuleBase*>(module);
         const auto led = detail::activityLedState(cachedRMS, bypassable != nullptr && bypassable->isBypassed());
-        if (detail::activityLedNeedsRepaint({lastPaintedLedAlpha_ > 0.0f, lastPaintedLedAlpha_}, led)) {
+        if (!synth::ui::isScrolledOutOfView(*this) &&
+            detail::activityLedNeedsRepaint({lastPaintedLedAlpha_ > 0.0f, lastPaintedLedAlpha_}, led)) {
             lastPaintedLedAlpha_ = led.shown ? led.alpha : 0.0f;
             repaint(detail::activityLedArea());
         }

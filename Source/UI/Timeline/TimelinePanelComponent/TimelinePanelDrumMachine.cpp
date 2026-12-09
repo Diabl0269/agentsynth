@@ -6,6 +6,7 @@
 #include "ClipEditorReach.h"
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <cmath>
 #include <limits>
@@ -51,8 +52,12 @@ void TimelinePanelComponent::wireDrumMachine() {
         ruler_.repaint();
     };
     grid.onPianoRollRequested = [this](synth::ClipId id) {
+        // Focus stays on the view switch: closing and opening would hand it to the clips, then to the notes.
+        const bool onSwitch = drum_->grid.getTabWalk().focusedStop() == &drum_->grid.getViewSwitch();
         closeDrumMachine();
         openPianoRoll(id);
+        if (auto* other = pianoRoll_.findChildWithID("pianoRollViewSwitch"); onSwitch && other != nullptr)
+            pianoRoll_.getTabWalk().focusStop(*other);
     };
     grid.onAuditionNote = [this](int pitch, float velocity01, bool on) {
         auditionClipNote(drum_->grid.getClipId(), pitch, velocity01, on);
@@ -76,38 +81,53 @@ void TimelinePanelComponent::wireDrumMachine() {
             trackHeaderHost_->setDrumKitPadsShown(track->id, pads, shown);
     };
     pianoRoll_.onDrumMachineRequested = [this](synth::ClipId id) {
+        const auto* from = pianoRoll_.findChildWithID("pianoRollViewSwitch");
+        const bool onSwitch = from != nullptr && pianoRoll_.getTabWalk().focusedStop() == from;
         closePianoRoll();
         openDrumMachine(id);
+        if (onSwitch && drum_->grid.isOpen())
+            drum_->grid.getTabWalk().focusStop(drum_->grid.getViewSwitch());
     };
 }
 
-// Play clip: the grid asks, the app's host starts the loop on the clip's Track In. The track is latched at the start
-// because the clip may already be gone when the loop stops (a delete, an undo).
+// Both views of a drum clip show the same switch in the same place. The drum toolbar is the reference, so its rect is
+// handed to the roll rather than worked out twice.
+void TimelinePanelComponent::placeRollViewSwitch() {
+    if (pianoRoll_.isOpen() && isDrumKitClip(pianoRoll_.getClipId()))
+        pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
+}
+
+// Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
+// is latched at the start because the clip may already be gone when the loop stops (a delete, an undo). Only one editor
+// shows at a time, so they share the latched track.
 void TimelinePanelComponent::wireClipPreview() {
-    auto& grid = drum_->grid;
-    grid.onStartClipPreview = [this](double startBeat, double endBeat) {
-        const auto* track = doc_ != nullptr ? doc_->getTrackForClip(drum_->grid.getClipId()) : nullptr;
-        if (track == nullptr || trackHeaderHost_ == nullptr)
-            return false;
-        const auto id = track->id;
-        if (drum_->previewTrack.isValid() && !(drum_->previewTrack == id))
-            trackHeaderHost_->stopClipPreview(drum_->previewTrack);
-        if (!trackHeaderHost_->startClipPreview(id, startBeat, endBeat))
-            return false;
-        drum_->previewTrack = id;
-        return true;
+    const auto wire = [this](ClipLoopHooks& editor, std::function<synth::ClipId()> openClip) {
+        editor.onStartClipPreview = [this, openClip](double startBeat, double endBeat) {
+            const auto* track = doc_ != nullptr ? doc_->getTrackForClip(openClip()) : nullptr;
+            if (track == nullptr || trackHeaderHost_ == nullptr)
+                return false;
+            const auto id = track->id;
+            if (drum_->previewTrack.isValid() && !(drum_->previewTrack == id))
+                trackHeaderHost_->stopClipPreview(drum_->previewTrack);
+            if (!trackHeaderHost_->startClipPreview(id, startBeat, endBeat))
+                return false;
+            drum_->previewTrack = id;
+            return true;
+        };
+        editor.onStopClipPreview = [this] {
+            if (trackHeaderHost_ != nullptr && drum_->previewTrack.isValid())
+                trackHeaderHost_->stopClipPreview(drum_->previewTrack);
+            drum_->previewTrack = {};
+        };
+        editor.clipPreviewBeat = [this] {
+            return trackHeaderHost_ != nullptr && drum_->previewTrack.isValid()
+                       ? trackHeaderHost_->clipPreviewBeat(drum_->previewTrack)
+                       : std::numeric_limits<double>::quiet_NaN();
+        };
+        editor.onClipPreviewChanged = [this](bool playing) { playhead_.setClipPreviewActive(playing); };
     };
-    grid.onStopClipPreview = [this] {
-        if (trackHeaderHost_ != nullptr && drum_->previewTrack.isValid())
-            trackHeaderHost_->stopClipPreview(drum_->previewTrack);
-        drum_->previewTrack = {};
-    };
-    grid.clipPreviewBeat = [this] {
-        return trackHeaderHost_ != nullptr && drum_->previewTrack.isValid()
-                   ? trackHeaderHost_->clipPreviewBeat(drum_->previewTrack)
-                   : std::numeric_limits<double>::quiet_NaN();
-    };
-    grid.onClipPreviewChanged = [this](bool playing) { playhead_.setClipPreviewActive(playing); };
+    wire(drum_->grid, [this] { return drum_->grid.getClipId(); });
+    wire(pianoRoll_, [this] { return pianoRoll_.getClipId(); });
 }
 
 // The clip under the playhead on `trackId`, else a new one-bar "Beat N" starting at the bar the playhead is in. The

@@ -112,6 +112,7 @@ void ModuleComponent::wireSequencerCard() {
         if (const auto next = polyChain.monoNoteDestination(safeThis->nodeId))
             polyChain.turnPolyOn(next->node);
     };
+    hooks.settings = owner.getModDot().host.appProperties;
     grid->setHooks(std::move(hooks));
 }
 

@@ -6,6 +6,7 @@
 // (construction/geometry, scale assist, painting, edit tools, audition, clipboard, mouse).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -115,6 +116,8 @@ bool PianoRollComponent::matchesAction(const juce::KeyPress& key, const juce::St
 }
 
 bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
+    if (clipLoop_->handleKey(key))
+        return true;
     // Q IS QUANTISE HERE, and J is snap. Cubase parity, and the user's call: on a note editor the
     // bare, most reachable key should be the verb you reach for constantly, not an on/off switch you
     // set once a session. Snap is still the SHARED "timelineSnapToggle" action rather than a
@@ -284,7 +287,10 @@ bool PianoRollComponent::isScrollInverted() const noexcept { return scrollInvert
 void PianoRollComponent::setZoomScrollInverted(bool inverted) noexcept { zoomScrollInverted_ = inverted; }
 bool PianoRollComponent::isZoomScrollInverted() const noexcept { return zoomScrollInverted_; }
 
-void PianoRollComponent::setShortcutManager(const ShortcutManager* manager) noexcept { shortcuts_ = manager; }
+void PianoRollComponent::setShortcutManager(const ShortcutManager* manager) noexcept {
+    shortcuts_ = manager;
+    clipLoop_->setShortcutManager(manager);
+}
 const ShortcutManager* PianoRollComponent::getShortcutManager() const noexcept { return shortcuts_; }
 
 } // namespace synth::ui
