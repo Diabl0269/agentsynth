@@ -2,7 +2,8 @@
 #
 # What a user does: searches two loops (one in A minor, one in C major), opens Filters, clicks the Key field, closes the
 # picker with Escape, opens it again with Return, types "a min" and picks A minor (only the A minor loop stays), then
-# picks C Major (only the C loop stays).
+# picks C Major (only the C loop stays). The filter's picker has no Relative button (it matches the exact key); the
+# timeline header's Song key picker still has one.
 motion: true
 record: true
 save_project: sound-key-filter
@@ -27,7 +28,8 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: "C Natural Minor, C D D# F G G# A#", exists: true}
   - expect: {id: "C Major, C D E F G A B", exists: true}
-  - mark: {check: 1, name: major-and-minor-only}
+  - expect: {id: keyPickerRelative, showing: false}
+  - mark: {check: 1, name: major-and-minor-only-no-relative}
   - screenshot: {id: keyPickerPanel, name: picker-major-minor}
   - key: {keys: escape, instant: "the focus ring moves to or from the Key field as the picker closes or opens"}
   - expect: {id: keyPicker, exists: false, within_ms: 3000}
@@ -43,7 +45,7 @@ steps:
   - expect: {id: soundBrowser, contains: {firstStopText: "keys loop 120bpm Am"}}
   - mark: {check: 2, name: a-minor-picked}
   - screenshot: {id: soundBrowser, name: a-minor-picked}
-  - click: {id: soundKeyFilter}
+  - click: {id: soundKeyFilter, instant: "the focus ring moves to or from the Key field as the picker closes or opens"}
   - expect: {id: keyPicker, showing: true, within_ms: 3000}
   - type: {text: c maj}
   - wait: {settleMs: 600}
@@ -53,3 +55,13 @@ steps:
   - expect: {id: soundBrowser, contains: {firstStopText: "keys loop 120bpm Cmaj"}}
   - mark: {check: 3, name: c-major-picked}
   - screenshot: {id: soundBrowser, name: c-major-picked}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineTransportSongKey, showing: true, within_ms: 2000}
+  - click: {id: timelineTransportSongKey, instant: "the focus ring moves to or from the Song key field as the picker opens"}
+  - expect: {id: keyPicker, showing: true, within_ms: 3000}
+  - expect: {id: keyPickerRelative, showing: true}
+  - mark: {check: 4, name: song-key-picker-keeps-relative}
+  - screenshot: {id: keyPickerPanel, name: song-key-picker-relative}
