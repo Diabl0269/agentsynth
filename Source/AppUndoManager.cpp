@@ -1,6 +1,7 @@
 #include "AppUndoManager.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManagerSnapshotSize.h"
+#include "AudioEngine/AudioEngine.h"
 #include "MacroSet.h"
 #include "MidiRemote/RemoteModel.h"
 #include "Modules/ModuleBase.h"
@@ -554,6 +555,9 @@ namespace {
 void refreshCanvasAfterRestore(GraphEditor& ge) {
     ge.getMacroController().clearModuleDisplacements();
     ge.updateComponents();
+    // The restore rebuilt the returned nodes from their base type ("Track Audio"), so every number is recomputed
+    // here, as after any other graph edit.
+    ge.getAudioEngine().updateModuleNames();
 }
 } // namespace
 
