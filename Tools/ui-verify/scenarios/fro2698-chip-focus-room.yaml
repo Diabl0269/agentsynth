@@ -3,11 +3,12 @@
 # the same box with and without the ring.
 #
 # What a keyboard user does: opens the timeline, sees Snap lit, presses Cmd+Shift+Up (the ring lands on Play), then Right
-# fifteen times to Clip sizing, twice more to Snap (ring on a lit Snap), Return twice (off, on). These chips do not take
-# focus on a click, so the keyboard ring is the one that can sit on them. Proof marks: check 1, the ring on Sizing;
-# check 2, the ring on the lit Snap. Screenshots (the chip at 8x): snap-lit-unfocused, add-track-rest, sizing-ring,
+# seventeen times to Snap (ring on a lit Snap), Return twice (off, on), Left twice to Clip sizing. These chips do not
+# take focus on a click, so the keyboard ring is the one that can sit on them. Proof marks: check 1, the ring on the lit
+# Snap; check 2, the ring on Sizing. Screenshots (the chip at 8x): snap-lit-unfocused, add-track-rest, sizing-ring,
 # snap-lit-ring, snap-off-ring, snap-lit-ring-again, plus the whole row at the two marks.
 record: true
+save_project: snap-lit-ring
 motion: true
 pop_check: {off: "the proof is the chips' fill and ring; the keyboard ring moves between controls at once"}
 settings:
@@ -40,18 +41,14 @@ steps:
   - key: {keys: right}
   - key: {keys: right}
   - key: {keys: right}
-  - expect: {id: timelineTopBarRing, topBarRing: "Clip sizing"}
-  - wait: {settleMs: 500}
-  - screenshot: {id: timelineClipSizing, name: sizing-ring, scale: 8}
-  - screenshot: {id: timelinePanel, name: row-sizing-ring}
-  - mark: {check: 1, name: sizing-ring}
   - key: {keys: right}
+  - wait: {settleMs: 300}
   - key: {keys: right}
   - expect: {id: timelineTopBarRing, topBarRing: "Snap"}
   - wait: {settleMs: 500}
   - screenshot: {id: timelineSnapToggle, name: snap-lit-ring, scale: 8}
   - screenshot: {id: timelinePanel, name: row-snap-lit-ring}
-  - mark: {check: 2, name: snap-lit-ring}
+  - mark: {check: 1, name: snap-lit-ring}
   - key: {keys: return}
   - wait: {settleMs: 500}
   - expect: {id: timelineSnapToggle, toggleState: false}
@@ -60,3 +57,10 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: timelineSnapToggle, toggleState: true}
   - screenshot: {id: timelineSnapToggle, name: snap-lit-ring-again, scale: 8}
+  - key: {keys: left}
+  - key: {keys: left}
+  - expect: {id: timelineTopBarRing, topBarRing: "Clip sizing"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: timelineClipSizing, name: sizing-ring, scale: 8}
+  - screenshot: {id: timelinePanel, name: row-sizing-ring}
+  - mark: {check: 2, name: sizing-ring}
