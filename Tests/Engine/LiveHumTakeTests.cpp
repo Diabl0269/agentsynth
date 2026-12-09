@@ -223,14 +223,16 @@ struct Label {
     bool optional;
 };
 
-// Hand-labelled from an independent YIN contour of the take. Times are seconds from the file start.
+// Hand-labelled from an independent YIN contour of the take. Times are seconds from the file start. Short notes
+// (under 0.1 s of clear pitch) are optional; a note sung between two semitones accepts both.
 const std::vector<Label>& realTakeLabels() {
     static const std::vector<Label> labels{
-        {0.35, 0.06, {48}, true},      {0.50, 0.15, {49, 48}, true},  {0.98, 0.06, {50}, false},
-        {1.15, 0.06, {49}, true},      {2.10, 0.06, {58}, false},     {2.33, 0.06, {55}, false},
-        {2.90, 0.06, {54, 55}, false}, {3.05, 0.06, {53, 54}, false}, {3.59, 0.06, {56}, false},
-        {3.71, 0.06, {54}, false},     {4.91, 0.06, {48}, true},      {5.00, 0.06, {46}, false},
-        {5.10, 0.06, {47}, false},
+        {0.35, 0.06, {48}, true},      {0.50, 0.15, {49, 48}, true}, {0.98, 0.06, {50, 51}, false},
+        {1.08, 0.06, {49}, false},     {1.61, 0.06, {50}, true},     {1.88, 0.06, {49}, true},
+        {2.18, 0.06, {58}, false},     {2.33, 0.06, {55}, false},    {2.90, 0.06, {54, 55}, false},
+        {3.05, 0.06, {53, 54}, false}, {3.59, 0.06, {56}, false},    {3.71, 0.06, {54}, false},
+        {4.28, 0.06, {55}, true},      {4.76, 0.06, {52, 53}, true}, {4.88, 0.06, {48}, true},
+        {5.00, 0.06, {46}, false},     {5.10, 0.06, {47}, false},
     };
     return labels;
 }
