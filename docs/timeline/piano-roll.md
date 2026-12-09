@@ -335,7 +335,9 @@ The header has the same "Play clip" button as the [drum machine](drum-machine.md
 before the chips, at the same x on a Drum Kit track. Both are one control (`Source/UI/Layout/ClipLoopPreview`): words,
 shortcut (`drumMachinePlayClip`, ⇧Space on a Mac, from the grid and from every header control), lit state, and the
 cross-fade between the song's playhead line and the loop's. Plain Space stays the song's play key. The loop stops when
-the roll closes, opens another clip, switches to the drum machine or the project changes.
+the song starts playing, the roll closes, opens another clip, switches to the drum machine or the project changes;
+Play clip with the song playing stops the song and loops the clip (see [the drum machine's](drum-machine.md#play-clip)
+rules, which are the same).
 
 ## Header chips
 

@@ -132,6 +132,9 @@ public:
         into.setProperty("kickRow", owner_.rowOfPitch(36));
         into.setProperty("focusStep", owner_.focus_.step);
         into.setProperty("focused", focusedNameIn(owner_)); // the Tab walk's stop, read as a screen reader names it
+        into.setProperty("clipLoop", owner_.clipLoop_->isPlaying());            // the Play clip button is lit
+        into.setProperty("clipLoopRunning", owner_.clipLoop_->isLoopRunning()); // the track's module runs the loop
+        into.setProperty("clipLoopWaiting", owner_.clipLoop_->isWaitingForSongStop());
     }
 
 private:

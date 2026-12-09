@@ -33,6 +33,10 @@ public:
     void setShortcutManager(const ShortcutManager* manager);
 
     bool isPlaying() const noexcept { return playing_; }
+    /** Whether the audio side runs the loop now (the owner's loop beat is a number); false with no owner hook. */
+    bool isLoopRunning() const;
+    /** Play clip was pressed while the song played: the loop starts once the song has stopped. */
+    bool isWaitingForSongStop() const noexcept { return startAfterSongStops_; }
     void start();
     /** Stops the loop; every way an editor stops showing its clip ends it too. */
     void stop();
@@ -43,6 +47,8 @@ public:
     void clipMayHaveMoved();
     /** Call with each song playhead beat; while looping, replaces it with the loop's. Ends a loop that ended itself. */
     void follow(double& beat);
+    /** Call on every transport poll: the song playing ends the loop; stopped, it starts one pressed while it played. */
+    void transportChanged(bool songPlaying);
 
     /** The editor's area of the playhead line at `beat`; a fade frame repaints only the two lines' strips. */
     std::function<juce::Rectangle<int>(double beat)> lineStrip;
@@ -55,6 +61,7 @@ public:
 
 private:
     void refreshTexts();
+    void forgetLoopThatEnded();
 
     juce::Component& editor_;
     ClipLoopHooks& hooks_;
@@ -62,6 +69,7 @@ private:
     ClipLoopButton button_;
     FadeAmount fade_;
     bool playing_ = false;
+    bool startAfterSongStops_ = false;
     double start_ = 0.0;
     double end_ = 0.0;
     double songBeat_ = 0.0;

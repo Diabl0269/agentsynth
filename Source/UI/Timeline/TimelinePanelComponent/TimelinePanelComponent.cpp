@@ -552,6 +552,7 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     // follows on its own) or a clip drag in progress cost nothing here. No new timer: Page rides this 10 Hz poll,
     // Smooth the playhead's display-rate frames.
     drum_->grid.setTransportPlaying(snapshot.playing);
+    pianoRoll_.getClipLoop().transportChanged(snapshot.playing); // the song takes over, or hands over to the clip
     if (follow_.enabled && snapshot.playing && !clipEditorOpen() && !clipLaneArea_.isDragInProgress() &&
         viewState_.pixelsPerBeat > 0.0) {
         followViewToBeat(follow_.mode == FollowMode::Page ? playhead_.getTargetBeat() : playhead_.getDrawnBeat());

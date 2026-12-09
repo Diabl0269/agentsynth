@@ -68,6 +68,17 @@ cross-fades between the song's position and the loop's when the loop starts and 
 It stops on its own when the transport plays, the grid closes or switches to the piano roll, the clip is deleted, or
 the project changes. A change to the clip's start or length restarts the loop on the new range.
 
+Play clip and the song take turns, so a press is never silent. With the song playing, Play clip (Shift+Space or the
+button) stops the song, and the loop starts on the panel's transport poll that reads the song stopped (the button lights
+then, not before; a second press before it takes the switch back). The stop and the start go through the transport's
+own order, so the module never takes the loop request in a block that still plays the song. Space plays the song and
+the panel's poll (`TimelinePanelComponent::updateFromTransport`, `ClipLoopPreview::transportChanged`) unlights the button
+at once, for both editors. A press first drops a loop the module ended on its own (its loop beat reads NaN: a device
+restart, the track went), so it starts the loop again instead of stopping silence. In test mode both editors' probes
+(`pianoRollZoomState`, `drumMachineState`) report `clipLoop` (the button is lit), `clipLoopRunning` (the module runs the
+loop) and `clipLoopWaiting` (waiting for the song to stop). Guard: `ClipPreviewTransportGuard`
+(`Tests/UI/Layout/ClipPreviewTransportGuardTests.cpp`); scenario `clip-preview-keys-vs-transport.yaml`.
+
 `TimelineMidiSourceModule` (the track's Track In) plays the loop: the message thread publishes a start or stop
 request through atomics (a version counter, odd while being written) and the audio thread reads it at the top of a
 block. It reuses the module's note-hygiene (every note-on gets its note-off, also at the wrap, a stop, a mute and a

@@ -54,6 +54,8 @@ struct ClipLoopHooks {
     std::function<void()> onStopClipPreview;
     /** The loop's current absolute beat, NaN once it has ended. */
     std::function<double()> clipPreviewBeat;
+    /** Stops a playing song for Play clip; false when the song is not playing or no stop was asked. */
+    std::function<bool()> onStopSongForClipPreview;
     /** The loop started or stopped; the owner keeps the playhead's frames running while it plays. */
     std::function<void(bool playing)> onClipPreviewChanged;
 };
