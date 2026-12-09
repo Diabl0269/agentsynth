@@ -4,6 +4,7 @@
 // (newPatchForTest() + simulateAddAudioTrackClick(), the ChannelFlow suite's own rig style).
 #include "../../TestWait.h"
 #include "../Layout/BottomDockActiveTabResetGuard.h"
+#include "../Layout/ChipSweepSupport.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -11,6 +12,7 @@
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/MasterModule.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -625,4 +627,80 @@ TEST(MixerValueFieldTest, PeakFieldFadesToTheClipColourAndBack) {
     EXPECT_FLOAT_EQ(peak.getClipAmountForTest(), 0.0f);
     EXPECT_NE(clippedPixel, fillPixel()) << "the clipped box is filled differently from the plain one";
     synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+}
+
+// ---- Lit mixer chips (bug kinds painted-ignores-own-shape, focus-ring-box) ----
+//
+// A lit captioned chip (Inserts, Sends, EQ) is one box with and without focus: a click gives it focus and the ring
+// stands off the tile, which has permanent room for it.
+
+namespace {
+using namespace chipsweep;
+
+// A lit tile at Rich carries light and shade layers, so its fill is the pixels within this of its colour.
+constexpr int kLitTolerance = 70;
+
+synth::theme::Theme themeWithDepth(synth::theme::Theme theme, synth::theme::DepthLevel level) {
+    theme.treatment.depth = level;
+    return theme;
+}
+} // namespace
+
+TEST(MixerChipSweepTest, ALitMixerChipFillsTheSameBoxFocusedAndUnfocused) {
+    const AnimationsOff animationsOff;
+    int checked = 0;
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const auto level : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
+            const auto theme = themeWithDepth(base, level);
+            SCOPED_TRACE(base.id.toStdString() + (level == synth::theme::DepthLevel::Rich ? " Rich" : " Soft"));
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(theme);
+            synth::ui::MixerPanelToolbar toolbar;
+            toolbar.setLookAndFeel(&lf);
+            toolbar.setSize(700, synth::ui::MixerPanelToolbar::kHeight);
+            toolbar.resized();
+            Window window(toolbar);
+            for (const auto section :
+                 {synth::ui::MixerSection::Inserts, synth::ui::MixerSection::Sends, synth::ui::MixerSection::Eq}) {
+                auto* chip = dynamic_cast<synth::ui::ToolbarButton*>(&toolbar.getSectionToggle(section));
+                ASSERT_NE(chip, nullptr);
+                ASSERT_TRUE(chip->getButtonText().isNotEmpty() && chip->isVisible());
+                SCOPED_TRACE(chip->getButtonText().toStdString());
+                chip->refreshArt();
+                const auto tile =
+                    synth::theme::toolbarChipBounds(*chip).toNearestInt().translated(chip->getX(), chip->getY());
+                juce::Rectangle<int> unfocused;
+                for (const auto state : {State::Lit, State::ClickFocused, State::KeyFocused, State::Hover}) {
+                    SCOPED_TRACE(name(state));
+                    rest(*chip);
+                    chip->setToggleState(true, juce::dontSendNotification);
+                    drive(*chip, state, window, true);
+                    chip->setToggleState(true, juce::dontSendNotification);
+                    synth::ui::ButtonStateEase::stepAllForTest(1.0f);
+                    const auto image = render(toolbar);
+                    const auto fillColour = image.getPixelAt(tile.getX() + 2, tile.getCentreY());
+                    const auto fillBox = boxOf(image, tile.expanded(1), [&](int x, int y) {
+                        return channelDiff(image.getPixelAt(x, y), fillColour) <= kLitTolerance;
+                    });
+                    ASSERT_FALSE(fillBox.isEmpty());
+                    // Whole: the fill reaches the chip's own box.
+                    EXPECT_GE(fillBox.getWidth(), tile.getWidth() - 2);
+                    EXPECT_GE(fillBox.getHeight(), tile.getHeight() - 2);
+                    if (state == State::Lit)
+                        unfocused = fillBox;
+                    else if (state != State::Hover)
+                        EXPECT_EQ(fillBox, unfocused) << "the lit tile does not shrink while focused";
+                    // The ring clears the tile: the tile sits inside the button with room for the ring.
+                    const auto inset = (int)std::ceil(synth::ui::focusRingInset(theme) - synth::ui::kFocusRingGap +
+                                                      synth::ui::kFocusFillGap);
+                    EXPECT_GE(tile.getX() - chip->getX(), inset);
+                    EXPECT_GE(tile.getY() - chip->getY(), inset);
+                    EXPECT_LE(tile.getBottom(), chip->getBottom() - inset);
+                    ++checked;
+                }
+                rest(*chip);
+            }
+            toolbar.setLookAndFeel(nullptr);
+        }
+    EXPECT_GT(checked, 40);
 }

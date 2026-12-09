@@ -12,6 +12,7 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -388,23 +389,28 @@ TEST(ModuleDesignLanguage, ShowScopeIsOneHeaderChipOnEveryModuleWithAScopeNextTo
         ASSERT_NE(bypass, nullptr);
         ASSERT_NE(del, nullptr);
         const int width = card->getWidth();
-        EXPECT_EQ(del->getX(), width - 26);
-        EXPECT_EQ(bypass->getX(), width - 50);
-        int slotX = width - 74;
+        // Every header button is one chip component in its own 24 px slot, packed from the right edge.
+        EXPECT_EQ(del->getBounds(), synth::ui::cardHeaderChipBounds(width, 0));
+        EXPECT_EQ(bypass->getBounds(), synth::ui::cardHeaderChipBounds(width, 1));
+        int slot = 2;
         if (mute != nullptr) {
-            EXPECT_EQ(mute->getX(), slotX) << "mute is next to bypass";
-            slotX -= 24;
+            EXPECT_EQ(mute->getBounds(), synth::ui::cardHeaderChipBounds(width, slot)) << "mute is next to bypass";
+            ++slot;
         } else {
             ++withoutMute;
         }
-        const juce::Rectangle<int> slot(slotX, 2, 22, 20);
-        EXPECT_EQ(chip->getBounds(),
-                  slot.withSizeKeepingCentre(synth::ui::CardIconToggle::kSize, synth::ui::CardIconToggle::kSize))
+        EXPECT_EQ(chip->getBounds(), synth::ui::cardHeaderChipBounds(width, slot))
             << "the chip sits in the slot left of " << (mute != nullptr ? "mute" : "bypass");
         if (dualIO != nullptr) {
             ++withDualIO;
-            EXPECT_EQ(dualIO->getX(), slotX - 24) << "Dual I/O is one slot further left";
+            EXPECT_EQ(dualIO->getBounds(), synth::ui::cardHeaderChipBounds(width, slot + 1))
+                << "Dual I/O is one slot further left";
         }
+        for (auto* header : {del, bypass, mute, chip, dualIO})
+            if (header != nullptr) {
+                EXPECT_EQ(header->getBounds().getCentreY(), 14) << "centred on the 24 px header";
+                EXPECT_GE(header->getBounds().getY(), 0);
+            }
         EXPECT_TRUE(chip->getWantsKeyboardFocus());
         EXPECT_EQ(chip->getTitle(), synth::ui::actiontext::kShowScope);
         EXPECT_TRUE(dynamic_cast<juce::Button*>(chip)->getTooltip().isNotEmpty());

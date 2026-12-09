@@ -6,19 +6,19 @@
 // CardDepth (docs/layout/theming.md#depth-levels): the one place that says what a card's light and shade are at each
 // Depth level, so module cards, macro cards and mixer columns follow the setting through the same code.
 //
-//   Flat: a plain fill and a border. No drop shadow, no gradient, no texture, no glass sheen, no rim, no seam.
+//   Flat: a plain fill and a border. No drop shadow, no gradient, no texture, no glass sheen, no seam.
 //   Soft: today's card, untouched (the module card's own painter keeps its shadow, gradient and sheen as they were).
-//   Rich: Soft, plus a rim light on the left and top edges, a deeper inner shade, an accent seam under the card
-//         header, and a stronger drop shadow. A card never moves on hover at any level.
+//   Rich: Soft, plus a deeper inner shade, an accent seam under the card header, and a stronger drop shadow. There is
+//         no light line along the top edge: it read as a stray white stroke on the card. A card never moves on hover.
 //
-// One light, from the top left. Every colour comes from the theme's tokens (the light is the primary text colour on a
+// Every colour comes from the theme's tokens (the light is the primary text colour on a
 // dark theme and white on a light one, the shade is black on a dark theme and the primary text colour on a light one),
 // so no theme needs its own numbers. Light themes get no accent seam: Rich there is cleaner and neutral.
 namespace synth::theme {
 
 /** The colours a card's light and shade are drawn with, from the theme alone. */
 struct CardDepthTones {
-    juce::Colour rimTop; // the 1px line just inside the top edge (no left or right rim: the two edges must read alike)
+    juce::Colour rimTop; // the light on a knob or fader cap's edge (ControlDepth); a card paints no top rim
     juce::Colour shade;  // the inner shade along the bottom
     juce::Colour seam;   // the line under a card header (transparent on a light theme)
 };
@@ -37,22 +37,8 @@ void paintCardDropShadow(juce::Graphics& g, juce::Rectangle<float> body, float r
  *  fill, before anything that must sit above it. A no-op below Rich. */
 void paintCardInnerShade(juce::Graphics& g, juce::Rectangle<float> body, float radius, const Theme& theme);
 
-/** Rich only: the rim light on the top edge of a card body, one pixel inside the border. Call after the
- *  border. A no-op below Rich. */
-void paintCardRim(juce::Graphics& g, juce::Rectangle<float> body, float radius, const Theme& theme);
-
 /** Rich only: the accent seam one pixel under a header band whose bottom hairline is at `hairlineY`. A no-op below Rich
  *  and on a light theme. */
 void paintCardHeaderSeam(juce::Graphics& g, juce::Rectangle<float> header, const Theme& theme);
-
-/** Rich only, for a card with no header or drop shadow of its own (a macro card, a mixer column): the inner shade
- *  and the rim in one call. Rounded when `radius` > 0, square otherwise. A no-op below Rich. */
-void paintCardRichLight(juce::Graphics& g, juce::Rectangle<float> body, float radius, const Theme& theme);
-
-/** Whether a card draws the Glass style's one-pixel highlight just inside its top edge. A selected card does not: the
- *  accent outline and its inner ring already sit there, and the line would show as a grey stripe under them. */
-inline bool cardPaintsTopHighlight(const Theme& theme, bool selected) noexcept {
-    return !selected && theme.treatment.style == ThemeStyle::Glass && theme.treatment.depth != DepthLevel::Flat;
-}
 
 } // namespace synth::theme

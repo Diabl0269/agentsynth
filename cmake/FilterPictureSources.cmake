@@ -3,5 +3,7 @@
 list(APPEND APPUI_SOURCES
     Source/UI/Graph/CardWidgets/CardIconToggle.h
     Source/UI/Graph/CardWidgets/CardIconToggle.cpp
+    Source/UI/Graph/CardWidgets/CardChipPaint.h
+    Source/UI/Graph/CardWidgets/CardChipPaint.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentFilterPicture.cpp
 )

@@ -74,7 +74,7 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     g.fillRoundedRectangle(bounds, 8.0f);
     g.setColour(selected ? ink : macroColour);
     g.drawRoundedRectangle(bounds.reduced(1.0f), 8.0f, selected ? 2.0f : 1.5f);
-    synth::theme::paintCardRichLight(g, bounds.reduced(1.0f), 8.0f, synth::theme::themeOf(*this)); // Rich only
+    synth::theme::paintCardInnerShade(g, bounds.reduced(1.0f), 8.0f, synth::theme::themeOf(*this)); // Rich only
 
     if (nameEditor != nullptr)
         return; // editor covers the name; member-count line still reads fine underneath

@@ -2,15 +2,17 @@
 //
 // Soft is today's card: ReferenceSoftPanel below is a copy of AppLookAndFeel::drawModulePanel as it was before the
 // Depth setting reached cards, and Soft must match it pixel for pixel in every built-in theme. Flat only drops light
-// and shade; Rich adds a lighter rim on the top edge, a deeper inner shade, the accent seam, a stronger shadow.
+// and shade; Rich adds a deeper inner shade, the accent seam and a stronger shadow, and no light line along the top.
 //
 // Images use SoftwareImageType(): the default native image type reads back zeros on a Windows runner.
 
 #include "../../TestWait.h"
+#include "../Layout/ChipSweepSupport.h"
 #include "../SourceScan.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "UI/Graph/CardOutline.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -21,8 +23,10 @@
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <optional>
 #include <regex>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -105,10 +109,6 @@ void referenceSoftPanel(juce::Graphics& g, juce::Rectangle<float> bounds, const 
     }
     g.setColour(c.border);
     g.drawRoundedRectangle(body, radius, m.borderWidth);
-    if (tr.style == synth::theme::ThemeStyle::Glass) {
-        g.setColour(juce::Colours::white.withAlpha(0.10f));
-        g.drawHorizontalLine((int)body.getY() + 1, body.getX() + radius, body.getRight() - radius);
-    }
 }
 
 Theme themeAt(Theme theme, DepthLevel level) {
@@ -181,20 +181,20 @@ TEST(CardDepthTest, FlatDropsLightAndShadeAndDiffersFromSoft) {
     }
 }
 
-TEST(CardDepthTest, RichHasALighterRimOnTheTopOnlyOnDarkThemes) {
+// Rich adds no light line along a card's top: no row in the first three pixels inside the body's top edge (clear of
+// the corners) is lighter than the same row at Soft, in every theme. Nor does the left or right edge get a rim.
+TEST(CardDepthTest, RichAddsNoLightLineAlongTheTopOrSides) {
     for (const auto& theme : synth::theme::builtInThemes()) {
-        if (!theme.isDark)
-            continue;
         const auto rich = paintCard(themeAt(theme, DepthLevel::Rich));
         const auto soft = paintCard(themeAt(theme, DepthLevel::Soft));
-        const int topRimY = 3; // body is inset 2: the rim is the first row inside the border
-        const int leftRimX = 3;
-        EXPECT_GT(luma(rich.getPixelAt(kW / 2, topRimY)), luma(soft.getPixelAt(kW / 2, topRimY))) << theme.id;
-        // No rim on the left or the right edge: a line inside one edge only made the left jacks read closer to the edge
-        // than the right ones (JackInsetSweep). (A translucent glass body shows the stronger Rich shadow through it, so
-        // only an opaque body can be compared pixel for pixel.)
+        for (int y = 2; y < 5; ++y)
+            for (int x = 20; x < kW - 20; x += 5)
+                EXPECT_LE(luma(rich.getPixelAt(x, y)), luma(soft.getPixelAt(x, y)) + 0.002f)
+                    << theme.id << ": Rich is lighter than Soft at " << x << "," << y;
+        // (A translucent glass body shows the stronger Rich shadow through it, so only an opaque body can be compared
+        // pixel for pixel.)
         if (theme.colors.surface.isOpaque()) {
-            EXPECT_EQ(rich.getPixelAt(leftRimX, kH / 2), soft.getPixelAt(leftRimX, kH / 2)) << theme.id;
+            EXPECT_EQ(rich.getPixelAt(3, kH / 2), soft.getPixelAt(3, kH / 2)) << theme.id;
             EXPECT_EQ(rich.getPixelAt(kW - 4, kH / 2), soft.getPixelAt(kW - 4, kH / 2)) << theme.id;
         }
     }
@@ -265,7 +265,7 @@ TEST(CardDepthTest, TheTitleStaysReadableAtEveryLevelInEveryTheme) {
         }
 }
 
-TEST(CardDepthTest, MacroAndMixerChromeUseTheSameRichLightAndNothingBelowRich) {
+TEST(CardDepthTest, MacroAndMixerChromeUseTheSameInnerShadeAndNothingBelowRich) {
     for (const auto& theme : synth::theme::builtInThemes()) {
         for (int i = 0; i < synth::theme::kDepthLevelCount; ++i) {
             const auto t = themeAt(theme, (DepthLevel)i);
@@ -273,11 +273,11 @@ TEST(CardDepthTest, MacroAndMixerChromeUseTheSameRichLightAndNothingBelowRich) {
             juce::Graphics g(image);
             g.fillAll(t.colors.surface);
             const auto before = image.createCopy();
-            synth::theme::paintCardRichLight(g, {0.0f, 0.0f, 80.0f, 60.0f}, 0.0f, t);
+            synth::theme::paintCardInnerShade(g, {0.0f, 0.0f, 80.0f, 60.0f}, 0.0f, t);
             if (t.treatment.depth == DepthLevel::Rich)
                 EXPECT_GT(countDifferent(before, image), 0) << t.id;
             else
-                EXPECT_EQ(countDifferent(before, image), 0) << t.id << ": only Rich paints the light";
+                EXPECT_EQ(countDifferent(before, image), 0) << t.id << ": only Rich paints the shade";
         }
     }
 }
@@ -298,7 +298,7 @@ TEST(CardDepthTest, EveryCardAndColumnPainterUsesTheDepthPainter) {
         if (exempt.count(m[1].str()) != 0)
             continue;
         ++found;
-        EXPECT_NE(text.find("paintCardRichLight"), std::string::npos)
+        EXPECT_NE(text.find("paintCardInnerShade"), std::string::npos)
             << path << ": " << m[1].str() << "::paint draws card chrome without the Depth painter (CardDepth.h)";
     }
     EXPECT_GE(found, 4) << "the macro card and the three mixer columns";
@@ -380,10 +380,205 @@ TEST(CardDepthTest, ASelectedCardPaintsNothingOnTheOuterPixelOfItsBoundsAndNoHig
                 EXPECT_EQ(selected.getPixelAt(0, j), plain.getPixelAt(0, j)) << theme.id << " left " << j;
                 EXPECT_EQ(selected.getPixelAt(kW - 1, j), plain.getPixelAt(kW - 1, j)) << theme.id << " right " << j;
             }
-            EXPECT_FALSE(synth::theme::cardPaintsTopHighlight(t, true)) << theme.id;
-            EXPECT_EQ(synth::theme::cardPaintsTopHighlight(t, false),
-                      t.treatment.style == synth::theme::ThemeStyle::Glass && level != DepthLevel::Flat)
-                << theme.id;
         }
     }
+}
+
+// ---- Card header chip sweep (bug kinds painted-ignores-own-shape, sibling-gap, focus-ring-box) ----
+//
+// Every header chip (Dual I/O, Show Scope, Mute, Bypass, Delete), in the four themes at Soft and Rich, unlit, lit,
+// hovered, focused by a real click and focused by key: one painted square centred on the header, its glyph centred and
+// clear of its border and of the card's top edge, a lit fill that is the same box with and without focus, and no light
+// row along the card's top at Rich.
+
+namespace {
+// A real card for `type` on a real editor, at a size that holds its header.
+struct ChipCard {
+    explicit ChipCard(const juce::String& type)
+        : processor(synth::AIStateMapper::createModule(type))
+        , card(processor.get(), juce::AudioProcessorGraph::NodeID(1), editor) {
+        card.setBounds(0, 0, 440, 300);
+    }
+    AudioEngine engine;
+    GraphEditor editor{engine};
+    std::unique_ptr<juce::AudioProcessor> processor;
+    ModuleComponent card;
+};
+
+struct ChipRef {
+    juce::Button* button;
+    const char* label;
+    bool clickable; // a click is harmless (Delete would delete the module)
+};
+
+std::vector<ChipRef> headerChips(ModuleComponent& card) {
+    std::vector<ChipRef> chips;
+    const auto add = [&](juce::Component* c, const char* label, bool clickable) {
+        if (auto* b = dynamic_cast<juce::Button*>(c))
+            chips.push_back({b, label, clickable});
+    };
+    for (auto* child : card.getChildren()) {
+        const auto id = child->getComponentID();
+        if (id == "scopeToggle")
+            add(child, "Show Scope", true);
+        else if (dynamic_cast<juce::DrawableButton*>(child) != nullptr && child->isVisible()) {
+            const auto n = child->getName();
+            if (n == "Delete")
+                add(child, "Delete", false);
+            else if (n == "Bypass" || n == "Mute" || n == "Dual I/O")
+                add(child, n == "Bypass" ? "Bypass" : (n == "Mute" ? "Mute" : "Dual I/O"), true);
+        }
+    }
+    return chips;
+}
+
+} // namespace
+
+using namespace chipsweep;
+
+// Rich adds no light row along the top of a card (the stray white line), in any theme, as the card itself paints it.
+TEST(CardHeaderChipSweepTest, RichAddsNoLightRowAlongACardsTop) {
+    const AnimationsOff animationsOff;
+    for (const auto& base : synth::theme::builtInThemes()) {
+        const auto rows = [&](DepthLevel level) {
+            const auto theme = themeAt(base, level);
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(theme);
+            ChipCard chipCard("Oscillator");
+            auto* card = &chipCard.card;
+            card->setLookAndFeel(&lf);
+            const auto image = render(*card);
+            std::vector<float> lumas;
+            for (int y = kBodyTop; y < kBodyTop + 3; ++y)
+                for (int x = 30; x < card->getWidth() - 140; x += 6)
+                    lumas.push_back(luma(image.getPixelAt(x, y)));
+            card->setLookAndFeel(nullptr);
+            return lumas;
+        };
+        const auto rich = rows(DepthLevel::Rich);
+        const auto soft = rows(DepthLevel::Soft);
+        ASSERT_EQ(rich.size(), soft.size());
+        for (size_t i = 0; i < rich.size(); ++i)
+            ASSERT_LE(rich[i], soft[i] + 0.002f)
+                << base.id << ": Rich paints a lighter pixel along the top (" << i << ")";
+    }
+}
+
+// Every header chip is the same painted square centred on the header, its glyph centred and clear of its border, and a
+// lit fill is one box with or without focus.
+TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTheme) {
+    const AnimationsOff animationsOff;
+    int checked = 0;
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const auto level : {DepthLevel::Soft, DepthLevel::Rich}) {
+            const auto theme = themeAt(base, level);
+            for (const juce::String type : {"Oscillator", "Noise"}) {
+                SCOPED_TRACE(base.id.toStdString() + " " + (level == DepthLevel::Rich ? "Rich " : "Soft ") +
+                             type.toStdString());
+                synth::theme::AppLookAndFeel lf;
+                lf.applyTheme(theme);
+                ChipCard chipCard(type);
+                auto* card = &chipCard.card;
+                card->setLookAndFeel(&lf);
+                Window window(*card);
+                const auto chips = headerChips(*card);
+                ASSERT_GE(chips.size(), 3u) << "delete, bypass and at least one more";
+
+                std::optional<juce::Point<float>> squareSize;
+                for (const auto& chip : chips) {
+                    SCOPED_TRACE(chip.label);
+                    rest(*chip.button);
+                    chip.button->setVisible(false);
+                    const auto baseline = render(*card);
+                    chip.button->setVisible(true);
+                    const auto area = chip.button->getBounds();
+                    juce::Rectangle<int> litBox;
+                    juce::Rectangle<int> unfocusedFill;
+                    for (const auto state :
+                         {State::Unlit, State::Lit, State::Hover, State::ClickFocused, State::KeyFocused}) {
+                        SCOPED_TRACE(name(state));
+                        if (state == State::Lit && !chip.button->getClickingTogglesState())
+                            continue; // Delete is not a toggle
+                        rest(*chip.button);
+                        drive(*chip.button, state, window, chip.clickable);
+                        const auto image = render(*card);
+                        const bool focused = state == State::ClickFocused || state == State::KeyFocused;
+                        const auto changed = [&](int x, int y) {
+                            return channelDiff(image.getPixelAt(x, y), baseline.getPixelAt(x, y)) > 3;
+                        };
+                        // The painted chip: everything it changes, less the ring (which stands outside the box
+                        // reach of the chip by at least the focus gap).
+                        const auto reach =
+                            area.withSizeKeepingCentre(synth::ui::kCardChipSide + 2, synth::ui::kCardChipSide + 2);
+                        const auto box = boxOf(image, focused ? reach : area, changed);
+                        ASSERT_FALSE(box.isEmpty());
+                        if (!focused) {
+                            EXPECT_GE(box.getWidth(), synth::ui::kCardChipSide - 1);
+                            EXPECT_LE(box.getWidth(), synth::ui::kCardChipSide + 2) << "the chip is one 18 px square";
+                            EXPECT_GE(box.getHeight(), synth::ui::kCardChipSide - 1);
+                            EXPECT_LE(box.getHeight(), synth::ui::kCardChipSide + 2);
+                            EXPECT_NEAR(centreOf(box).y, (float)kHeaderCentreY, 1.0f) << "centred on the header";
+                            EXPECT_NEAR(centreOf(box).x, centreOf(area).x, 1.0f);
+                            EXPECT_GT(box.getY(), kBodyTop) << "the chip stays off the card's top edge";
+                            if (!squareSize)
+                                squareSize = juce::Point<float>((float)box.getWidth(), (float)box.getHeight());
+                            EXPECT_NEAR((float)box.getWidth(), squareSize->x, 2.0f) << "every chip is the same shape";
+                            EXPECT_NEAR((float)box.getHeight(), squareSize->y, 2.0f);
+                        }
+                        // The glyph: what differs from the chip's own fill inside the chip, less its border.
+                        if (state == State::Unlit || state == State::Lit) {
+                            const auto inner = box.reduced(2);
+                            const auto fill = image.getPixelAt(box.getX() + 2, box.getCentreY());
+                            const auto glyph = boxOf(image, inner, [&](int x, int y) {
+                                return channelDiff(image.getPixelAt(x, y), fill) > 40;
+                            });
+                            ASSERT_FALSE(glyph.isEmpty()) << "a glyph is drawn";
+                            EXPECT_NEAR(centreOf(glyph).x, centreOf(box).x, 1.0f) << "glyph centred in the chip";
+                            EXPECT_NEAR(centreOf(glyph).y, centreOf(box).y, 1.0f);
+                            EXPECT_GE(glyph.getX(), box.getX() + 2) << "glyph clear of the chip border";
+                            EXPECT_GE(glyph.getY(), box.getY() + 2);
+                            EXPECT_LE(glyph.getRight(), box.getRight() - 2);
+                            EXPECT_LE(glyph.getBottom(), box.getBottom() - 2);
+                            EXPECT_GT(glyph.getY(), kBodyTop + 1) << "glyph clear of the card's top edge";
+                        }
+                        // The lit fill is one box, focused or not.
+                        if (chip.button->getClickingTogglesState() &&
+                            (state == State::Lit || state == State::ClickFocused || state == State::KeyFocused)) {
+                            const auto chipBox = synth::ui::cardChipIn(area).toNearestInt();
+                            const auto fillColour = image.getPixelAt(chipBox.getX() + 2, chipBox.getCentreY());
+                            const auto fillBox = boxOf(image, chipBox, [&](int x, int y) {
+                                return channelDiff(image.getPixelAt(x, y), fillColour) <= 6;
+                            });
+                            if (state == State::Lit)
+                                unfocusedFill = fillBox;
+                            else {
+                                EXPECT_EQ(fillBox, unfocusedFill) << "the lit fill does not change size with focus";
+                                // The ring is there and stands clear of the fill.
+                                EXPECT_TRUE(chip.button->hasKeyboardFocus(false) ||
+                                            synth::ui::showsFocusRing(*chip.button));
+                            }
+                        }
+                        ++checked;
+                    }
+                    rest(*chip.button);
+                }
+                card->setLookAndFeel(nullptr);
+            }
+        }
+    EXPECT_GT(checked, 100);
+}
+
+// The Dual I/O glyph reports its SVG viewBox as its bounds (so it is centred by its design box, not by its dots), and
+// the button fits it into the chip's glyph area, centred.
+TEST(CardHeaderChipSweepTest, TheDualIOGlyphReportsItsViewBox) {
+    synth::theme::AppLookAndFeel lf;
+    lf.applyTheme(synth::theme::makeObsidian());
+    const auto icon = lf.getIcon(synth::theme::Icon::ModuleDualIO);
+    ASSERT_NE(icon, nullptr);
+    const auto viewBox = synth::ui::withViewBoxBounds(*icon);
+    const auto bounds = viewBox->getDrawableBounds();
+    EXPECT_NEAR(bounds.getX(), 0.0f, 0.01f);
+    EXPECT_NEAR(bounds.getY(), 0.0f, 0.01f);
+    EXPECT_NEAR(bounds.getWidth(), 24.0f, 0.01f);
+    EXPECT_NEAR(bounds.getHeight(), 24.0f, 0.01f);
 }

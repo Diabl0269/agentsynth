@@ -12,15 +12,22 @@ namespace synth::ui {
 class CardIconToggle : public juce::ToggleButton {
 public:
     enum class Glyph { response, spectrum, window, scope };
+    enum class Placement {
+        onPicture, ///< Bounds are the chip (kSize); a lit fill steps in from the ring while it shows.
+        inHeader   ///< Bounds are a card header chip component (CardChipPaint.h): the ring has its own room.
+    };
     static constexpr int kSize = 18; ///< The chip's side, in card pixels.
 
     /** `name` is the action ("Show Response"), `explanation` the tooltip's words after it. */
-    CardIconToggle(Glyph glyph, const juce::String& name, const juce::String& explanation);
+    CardIconToggle(Glyph glyph, const juce::String& name, const juce::String& explanation,
+                   Placement placement = Placement::onPicture);
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+    bool hitTest(int x, int y) override;
 
 private:
     Glyph glyph_;
+    Placement placement_;
 };
 
 } // namespace synth::ui

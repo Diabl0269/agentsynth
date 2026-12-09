@@ -20,7 +20,7 @@ inline constexpr std::array<const char*, kCableCategoryCount> kCableCategoryIds{
 // Surface treatment family. JSON string mapping in section 4.
 enum class ThemeStyle {
     Flat,    // Obsidian: flat fill + soft drop shadow, restrained.
-    Glass,   // Neon: translucent fill + top highlight + glow, glassmorphism.
+    Glass,   // Neon: translucent fill + frost gradient + glow, glassmorphism.
     Textured // Warm: brushed-metal gradient + low-opacity noise/striations + warm glow.
 };
 

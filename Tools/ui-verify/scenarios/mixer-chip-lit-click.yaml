@@ -1,0 +1,42 @@
+# The mixer bar's Inserts, Sends and EQ chips are whole while lit, with or without focus: a click gives the chip keyboard
+# focus, and its lit square keeps its full size with the ring standing off it (it used to shrink until focus left).
+#
+# What a user does: opens the Mixer and clicks Sends off then on. The Sends chip is a full accent square with a dark glyph
+# and a ring round it (check 3, sends-lit-focused). Clicking an empty part of the canvas takes the ring away and the
+# square does not change size (check 3, sends-lit-unfocused). Clicking the chip again puts the ring back with the same square (check 4,
+# sends-tab-ring).
+record: true
+motion: true
+pop_check: {off: "the proof is the lit chip size; switching the mixer section's contents is not under test"}
+save_project: fro2640 mixer chip
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - look: {theme: obsidian, depth: rich}
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: "mixerSection:Sends"}
+  - wait: {settleMs: 400}
+  - glide: {name: sends-on, frames: 8, do: {click: {id: "mixerSection:Sends"}}}
+  - wait: {settleMs: 500}
+  - expect: {id: "mixerSection:Sends", toggleState: 1}
+  - expect: {id: "mixerSection:Sends", hasFocus: true}
+  - hover: {id: "mixerSection:Sends", x: 200, y: 200}
+  - mark: {check: 3, name: sends-lit-focused}
+  - click: {id: "Audio 2", x: 70, y: 100}
+  - wait: {settleMs: 500}
+  - expect: {id: "mixerSection:Sends", hasFocus: false}
+  - mark: {check: 3, name: sends-lit-unfocused}
+  - click: {id: "mixerSection:Sends"}
+  - click: {id: "mixerSection:Sends"}
+  - expect: {id: "mixerSection:Sends", toggleState: 1}
+  - expect: {id: "mixerSection:Sends", hasFocus: true}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: sends-tab-ring}

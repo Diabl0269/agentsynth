@@ -16,6 +16,7 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -146,7 +147,7 @@ TEST(FilterDynamicsDefaultLayout, TheFilterHasThePictureOnTopThenTheModeRowThenT
     ASSERT_NE(scope, nullptr) << "Show Scope is a chip in the card header";
     EXPECT_LT(type->getRight(), poly->getX());
     EXPECT_EQ(poly->getRight(), built.card->getWidth() - synth::cardbody::kContentMargin) << "the right end";
-    EXPECT_LT(scope->getBottom(), ModuleComponent::kHeaderHeight);
+    EXPECT_LT(synth::ui::cardChipIn(scope->getBounds()).getBottom(), ModuleComponent::kHeaderHeight);
     EXPECT_FALSE((bool)scope->getProperties()[synth::theme::AppLookAndFeel::kTogglePillProperty]);
 
     // The lanes, left to right: Hero (Cutoff), Shape (Resonance over Drive), Motion (Key Track), Out (Mix, Pan,

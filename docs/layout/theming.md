@@ -220,7 +220,7 @@ each parameter's visual effect is described in
 | Token | Default | Type | Meaning |
 |---|---|---|---|
 | `style` | `"flat"` | string | Surface style: `"flat"`, `"glass"` or `"textured"` |
-| `glow` | `0.0` | float `[0,1]` | Accent glow strength — neon wire bloom, selection halo (a selected card's halo is one pixel and stays inside the card's bounds, whose body is only 2 px in: a wider one is cut off straight at the bounds; no Glass top highlight line is drawn on a selected card. Guard: `CardDepthTest.ASelectedCardPaintsNothingOnTheOuterPixelOfItsBoundsAndNoHighlightLine`) |
+| `glow` | `0.0` | float `[0,1]` | Accent glow strength — neon wire bloom, selection halo (a selected card's halo is one pixel and stays inside the card's bounds, whose body is only 2 px in: a wider one is cut off straight at the bounds; no Glass top highlight line is drawn on any card (it measured +29/255 over the rows below). Guard: `CardDepthTest.ASelectedCardPaintsNothingOnTheOuterPixelOfItsBoundsAndNoHighlightLine`) |
 | `shadow` | `0.6` | float `[0,1]` | Drop-shadow strength under cards |
 | `blur` | `0.0` | float `[0,1]` | Glass frost highlight strength (NOT a live blur) |
 | `texture` | `0.0` | float `[0,1]` | Brushed-metal striation overlay opacity |
@@ -244,14 +244,14 @@ themes. `setDepthLevel` does nothing when the level is unchanged; otherwise it s
 **Cards follow the level.** Module cards, macro cards and mixer columns read `treatment.depth` through one painter,
 `CardDepth` (`Source/UI/Theme/CardDepth.{h,cpp}`); the module card's chrome is still drawn by
 `AppLookAndFeel::drawModulePanel`, inside the card's zoom-frozen cache, so there is no second drawing path. One light, from
-above, and every colour comes from the theme's tokens (the light is `textPrimary` on a dark theme and white on a
-light one, the shade is black on a dark theme and `textPrimary` on a light one).
+above, and every colour comes from the theme's tokens (the shade is black on a dark theme and `textPrimary` on a light one;
+the light on a knob or fader cap is `textPrimary` on a dark theme and white on a light one).
 
 | Level | Module card | Macro card, mixer column |
 | --- | --- | --- |
 | Flat | A plain fill and the border: no drop shadow, no gradient, no glass sheen, no brushed texture, a plain header | As today (they had no light or shade to drop) |
 | Soft | Exactly today's card (pinned pixel for pixel by `CardDepthTest.SoftIsTodaysCardPixelForPixelInEveryTheme`) | As today |
-| Rich | Soft plus a rim light on the top edge (a left rim was dropped: it was a second line inside the left edge only, so the card's left jacks read closer to the edge than its right ones, `JackInsetSweep`), a deeper inner shade along the bottom, a 1px accent seam under the header (low alpha; none on a light theme), and a drop shadow 1.8 times as strong | Soft plus the rim and the inner shade |
+| Rich | Soft plus a deeper inner shade along the bottom, a 1px accent seam under the header (low alpha; none on a light theme), and a drop shadow 1.8 times as strong. No light line runs along the top (it read as a stray white stroke on the card, and a rim on one edge only made the left jacks read closer to the edge than the right ones, `JackInsetSweep`); `CardDepthTest.RichAddsNoLightLineAlongTheTopOrSides` and `CardHeaderChipSweepTest` hold it | Soft plus the inner shade |
 
 Daylight Rich is clean and neutral: the shade is a cool grey, there is no accent seam and nothing orange. A card's drop
 shadow is clipped to its component bounds as before, so the stronger Rich shadow shows mostly as a deeper band under the
@@ -322,7 +322,7 @@ card's cached picture) and cross-fades the window: `MainComponent` pictures itse
 picture out over the result (200 ms, 80 ms under Reduce Motion, none with Animations Off; [depth fade](depth-fade.md)).
 The Theme sweep guard below renders every built-in theme at
 every level, cards included; `CardDepthTests.cpp` adds the per-level pixel checks and a title contrast check at 4.5:1 over
-the rim, seam and shade.
+the seam and shade.
 
 ## Contrast
 

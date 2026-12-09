@@ -17,6 +17,7 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardOutline.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -814,27 +815,16 @@ juce::String ModuleComponent::getTooltip() {
     return {};
 }
 
-// The header's icon buttons, packed from the right edge with no gaps: delete, bypass, mute (when the module has one),
-// Show Scope (when the card has a scope), Dual I/O (when present). A button the card lacks takes no slot; a hidden Dual
-// I/O keeps its slot. Attenuverter path: all are null, nothing to place.
-static void packHeaderButtons(int cardWidth, std::initializer_list<juce::Component*> buttons,
-                              const juce::Component* chip) {
-    constexpr int kStep = 24;
-    constexpr int kButtonW = 22;
-    constexpr int kButtonH = 20;
-    constexpr int kButtonY = 2;
-    int right = cardWidth - 4;
+// The header's icon chips, packed from the right edge in 24 px slots: delete, bypass, mute (when the module has one),
+// Show Scope (when the card has a scope), Dual I/O (when present). A chip the card lacks takes no slot; a hidden Dual
+// I/O keeps its slot. Each chip is the same 18 px square centred on the header (CardChipPaint.h); Attenuverter path:
+// all are null, nothing to place.
+static void packHeaderButtons(int cardWidth, std::initializer_list<juce::Component*> buttons) {
+    int slot = 0;
     for (juce::Component* button : buttons) {
         if (button == nullptr)
             continue;
-        const juce::Rectangle<int> slot(right - kButtonW, kButtonY, kButtonW, kButtonH);
-        if (button == chip) { // the chip is smaller than the slot: centred in it
-            const int side = synth::ui::CardIconToggle::kSize;
-            button->setBounds(slot.withSizeKeepingCentre(side, side));
-        } else {
-            button->setBounds(slot);
-        }
-        right -= kStep;
+        button->setBounds(synth::ui::cardHeaderChipBounds(cardWidth, slot++));
     }
 }
 
@@ -849,9 +839,8 @@ void ModuleComponent::resized() {
         return;
     syncPortAccessibility();
 
-    packHeaderButtons(getWidth(),
-                      {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()},
-                      scopeToggle.get());
+    packHeaderButtons(
+        getWidth(), {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()});
 
     // Edit Layout is drawing the card at another size on its way to the laid-out one: the body stays where its glide
     // puts it (setLayoutHeld).

@@ -121,7 +121,8 @@ TEST(CardBodyFooter, ACardWithoutAFooterHasNoShowScopeRowAndKeepsItsPolyAsAContr
         auto* scope = chromeToggle(*canvas.card(id), synth::ui::actiontext::kShowScope);
         ASSERT_NE(scope, nullptr);
         EXPECT_FALSE(isPill(*scope));
-        EXPECT_LT(scope->getBottom(), ModuleComponent::kHeaderHeight) << "a header chip, not a row or a pill";
+        EXPECT_LT(scope->getBounds().getCentreY(), ModuleComponent::kHeaderHeight)
+            << "a header chip, not a row or a pill";
     }
     EXPECT_FALSE(isPill(*canvas.card(plain)->getCardBody()->findWidget("poly")));
 }

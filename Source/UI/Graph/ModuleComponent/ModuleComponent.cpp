@@ -201,9 +201,9 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
                 scopeComponent = std::make_unique<ScopeComponent>(*vb);
                 addAndMakeVisible(scopeComponent.get());
 
-                scopeToggle = std::make_unique<synth::ui::CardIconToggle>(synth::ui::CardIconToggle::Glyph::scope,
-                                                                          synth::ui::actiontext::kShowScope,
-                                                                          synth::ui::actiontext::kShowScopeTip);
+                scopeToggle = std::make_unique<synth::ui::CardIconToggle>(
+                    synth::ui::CardIconToggle::Glyph::scope, synth::ui::actiontext::kShowScope,
+                    synth::ui::actiontext::kShowScopeTip, synth::ui::CardIconToggle::Placement::inHeader);
                 scopeToggle->setComponentID("scopeToggle");
                 scopeToggle->setToggleState(false, juce::dontSendNotification);
                 scopeComponent->setVisible(false);
@@ -273,8 +273,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         // MidiLearnableDrawableButton: plain juce::DrawableButton fires its click on a
         // RIGHT click too (Button::mouseDown/mouseUp have no isPopupMenu() guard), which would
         // toggle bypass/mute/Dual I/O before the addMouseListener(this) below ever sees the press.
-        bypassButton =
-            std::make_unique<detail::MidiLearnableDrawableButton>("Bypass", juce::DrawableButton::ImageFitted);
+        bypassButton = std::make_unique<detail::HeaderChipButton>("Bypass", juce::DrawableButton::ImageFitted);
         bypassButton->setClickingTogglesState(true);
         bypassButton->setTooltip("Bypass");
         addAndMakeVisible(*bypassButton);
@@ -286,14 +285,13 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
             muteButton->addMouseListener(this, false);
         }
 
-        deleteButton = std::make_unique<juce::DrawableButton>("Delete", juce::DrawableButton::ImageFitted);
+        deleteButton = std::make_unique<detail::HeaderChipPlainButton>("Delete", juce::DrawableButton::ImageFitted);
         deleteButton->setTooltip("Delete module");
         deleteButton->onClick = [this] { this->owner.requestDeleteModule(this->nodeId); };
         addAndMakeVisible(*deleteButton);
 
         if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && mb->hasDualIOParameter()) {
-            dualIOButton =
-                std::make_unique<detail::MidiLearnableDrawableButton>("Dual I/O", juce::DrawableButton::ImageFitted);
+            dualIOButton = std::make_unique<detail::HeaderChipButton>("Dual I/O", juce::DrawableButton::ImageFitted);
             dualIOButton->setClickingTogglesState(true);
             updateDualIOTooltip();
             addAndMakeVisible(*dualIOButton);
@@ -471,24 +469,23 @@ void ModuleComponent::applyHeaderButtonIcons() {
     if (lf == nullptr)
         return;
 
-    if (bypassButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleBypass))
-            bypassButton->setImages(d.get());
-    }
-    if (muteButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleMute))
-            muteButton->setImages(d.get());
-    }
-    if (deleteButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleDelete))
-            deleteButton->setImages(d.get());
-    }
-    if (dualIOButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleDualIO))
-            dualIOButton->setImages(d.get());
-    }
+    // Each icon arrives tinted for its own use (IconLibrary); the chip re-inks it for every state, so the tint it was
+    // given is what gets replaced. Delete keeps its red.
+    const auto& colors = lf->getTheme().colors;
+    const auto setChipIcon = [&](juce::DrawableButton* button, synth::theme::Icon icon, juce::Colour tint,
+                                 bool keepsOwnColour) {
+        if (button == nullptr)
+            return;
+        if (auto d = lf->getIcon(icon))
+            synth::ui::setCardChipImages(*button, *d, tint, lf->getTheme(), keepsOwnColour);
+    };
+    using synth::theme::Icon;
+    setChipIcon(bypassButton.get(), Icon::ModuleBypass, colors.textMuted, false);
+    setChipIcon(muteButton.get(), Icon::ModuleMute, colors.warning, false);
+    setChipIcon(deleteButton.get(), Icon::ModuleDelete, colors.error, true);
+    setChipIcon(dualIOButton.get(), Icon::ModuleDualIO, colors.textMuted, false);
     if (hostedOutputs_ != nullptr) // the Outputs button wears the routing icon
-        hostedOutputs_->setIcon(lf->getIcon(synth::theme::Icon::ModuleDualIO).get());
+        hostedOutputs_->setIcon(lf->getIcon(Icon::ModuleDualIO).get());
 }
 
 void ModuleComponent::refreshWaveformComboIcons() {

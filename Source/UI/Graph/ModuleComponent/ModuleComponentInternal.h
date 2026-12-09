@@ -8,6 +8,7 @@
 
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -161,9 +162,12 @@ inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool 
 using MidiLearnableToggleButton = synth::ui::midilearn::RightClickSafeButton<juce::ToggleButton>;
 using MidiLearnableDrawableButton = synth::ui::midilearn::RightClickSafeButton<juce::DrawableButton>;
 
-/** The header icons' inset from their button's edge: the focus ring is 2.5 px on a light theme and sits 1 px in, so the
- *  icon stays clear of it. */
-constexpr int kHeaderIconEdgeIndent = 4;
+/** The header icons' inset from their component's edge: the chip's ring room plus the glyph's inset in the chip. */
+constexpr int kHeaderIconEdgeIndent = synth::ui::kCardChipRoom + (int)synth::ui::kCardChipGlyphInset;
+
+/** The header's icon buttons are chips (CardChipPaint.h): clicks land only in their slot. */
+using HeaderChipButton = synth::ui::CardChipButton<MidiLearnableDrawableButton>;
+using HeaderChipPlainButton = synth::ui::CardChipButton<juce::DrawableButton>;
 
 /** Insets the icons of the header buttons that exist (a null entry is skipped). */
 inline void insetHeaderIcons(std::initializer_list<juce::DrawableButton*> buttons) {
@@ -174,7 +178,7 @@ inline void insetHeaderIcons(std::initializer_list<juce::DrawableButton*> button
 
 /** The header's toggling Mute button, unparented; a card adds it only when its module has a mute parameter. */
 inline std::unique_ptr<juce::DrawableButton> makeMuteButton() {
-    auto button = std::make_unique<MidiLearnableDrawableButton>("Mute", juce::DrawableButton::ImageFitted);
+    auto button = std::make_unique<HeaderChipButton>("Mute", juce::DrawableButton::ImageFitted);
     button->setClickingTogglesState(true);
     button->setTooltip("Mute");
     return button;
