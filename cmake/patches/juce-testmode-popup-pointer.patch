@@ -1,0 +1,119 @@
+JUCE patch: a hook for where pop-up menus read the pointer from, so an in-app test mode (--automation) and the test
+suite can keep a menu from reacting to the real OS cursor.
+
+juce::PopupMenu::screenPointerOverride (static inline std::function<Point<float>()>, empty by default)
+Why: a menu window polls the main mouse source on a 20 Hz timer, and that source reports the OS cursor. Test-mode input
+goes through the window's peer and never moves the cursor, so a menu opened while the real pointer sat over it
+highlighted the row under the real pointer (and re-enabled hover after keyboard navigation, and flapped between the
+synthetic and the real position). While the function is set, every pointer position a menu reads (the timer, the
+modal-input path, the mouse-over test, the default anchor of a menu with no target, the attached component's pointer
+for the dismiss decision) comes from it, and the real held-button state (ComponentPeer::getCurrentModifiersRealtime) is
+not consulted; JUCE's own tracked modifiers still apply. The app installs it only for an automation launch and the
+Tests binary installs it per test (see docs/development/test-mode.md, "Pointer state"). With it empty JUCE behaves
+exactly as stock.
+
+Applied by cmake/ApplyJucePatch.cmake (FetchContent PATCH_COMMAND); mechanism and how to update it for a new
+JUCE tag: docs/development/juce-patches.md. The JUCE files use CRLF line endings.
+
+diff --git a/modules/juce_gui_basics/menus/juce_PopupMenu.cpp b/modules/juce_gui_basics/menus/juce_PopupMenu.cpp
+index 4ef79aa..23caf87 100644
+--- a/modules/juce_gui_basics/menus/juce_PopupMenu.cpp
++++ b/modules/juce_gui_basics/menus/juce_PopupMenu.cpp
+@@ -55,6 +55,12 @@ namespace juce
+ 
+ namespace PopupMenuSettings
+ {
++    static Point<float> screenPointerOf (const MouseInputSource& source)
++    {
++        return PopupMenu::screenPointerOverride != nullptr ? PopupMenu::screenPointerOverride()
++                                                           : source.getScreenPosition();
++    }
++
+     const int scrollZone = 24;
+     const int dismissCommandId = 0x6287345f;
+ 
+@@ -742,7 +748,7 @@ struct MenuWindow final : public Component, private AsyncUpdater
+ 
+         for (auto* ms : mouseSourceStates)
+         {
+-            ms->handleMouseEventWithPosition (ms->source.getScreenPosition().roundToInt());
++            ms->handleMouseEventWithPosition (PopupMenuSettings::screenPointerOf (ms->source).roundToInt());
+ 
+             if (deletionChecker == nullptr)
+                 return;
+@@ -758,7 +764,9 @@ struct MenuWindow final : public Component, private AsyncUpdater
+                 // as they'll expect the menu to go away, and in fact it'll just
+                 // come back. So only dismiss synchronously if they're not on the original
+                 // comp that we're attached to.
+-                auto mousePos = componentAttachedTo->getMouseXYRelative();
++                auto mousePos = PopupMenu::screenPointerOverride != nullptr
++                                  ? componentAttachedTo->getLocalPoint (nullptr, PopupMenu::screenPointerOverride().roundToInt())
++                                  : componentAttachedTo->getMouseXYRelative();
+ 
+                 if (componentAttachedTo->reallyContains (mousePos, true))
+                 {
+@@ -1506,7 +1514,7 @@ public:
+ 
+     bool isOver() const
+     {
+-        return window.reallyContains (window.getLocalPoint (nullptr, source.getScreenPosition()).roundToInt(), true);
++        return window.reallyContains (window.getLocalPoint (nullptr, PopupMenuSettings::screenPointerOf (source)).roundToInt(), true);
+     }
+ 
+     using Timer::stopTimer;
+@@ -1532,7 +1540,7 @@ private:
+             return;
+        #endif
+ 
+-        handleMouseEventWithPosition (source.getScreenPosition().roundToInt());
++        handleMouseEventWithPosition (PopupMenuSettings::screenPointerOf (source).roundToInt());
+     }
+ 
+     void handleMousePosition (Point<int> globalMousePos)
+@@ -1564,7 +1572,8 @@ private:
+     {
+         isDown = window.mouseHasBeenOver()
+                     && (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown()
+-                         || ComponentPeer::getCurrentModifiersRealtime().isAnyMouseButtonDown());
++                         || (PopupMenu::screenPointerOverride == nullptr
++                               && ComponentPeer::getCurrentModifiersRealtime().isAnyMouseButtonDown()));
+ 
+         const auto reallyContained = window.reallyContains (localMousePos, true);
+ 
+@@ -2124,7 +2133,7 @@ void PopupMenu::addColumnBreak()
+ //==============================================================================
+ PopupMenu::Options::Options()
+ {
+-    targetArea.setPosition (Desktop::getMousePosition());
++    targetArea.setPosition ((PopupMenu::screenPointerOverride != nullptr ? PopupMenu::screenPointerOverride().roundToInt() : Desktop::getMousePosition()));
+ }
+ 
+ template <typename Member, typename Item>
+@@ -2156,7 +2165,7 @@ PopupMenu::Options PopupMenu::Options::withTargetScreenArea (Rectangle<int> area
+ 
+ PopupMenu::Options PopupMenu::Options::withMousePosition() const
+ {
+-    return withTargetScreenArea (Rectangle<int>{}.withPosition (Desktop::getMousePosition()));
++    return withTargetScreenArea (Rectangle<int>{}.withPosition ((PopupMenu::screenPointerOverride != nullptr ? PopupMenu::screenPointerOverride().roundToInt() : Desktop::getMousePosition())));
+ }
+ 
+ PopupMenu::Options PopupMenu::Options::withDeletionCheck (Component& comp) const
+diff --git a/modules/juce_gui_basics/menus/juce_PopupMenu.h b/modules/juce_gui_basics/menus/juce_PopupMenu.h
+index 8cfaa79..59c920e 100644
+--- a/modules/juce_gui_basics/menus/juce_PopupMenu.h
++++ b/modules/juce_gui_basics/menus/juce_PopupMenu.h
+@@ -765,6 +765,14 @@ public:
+     */
+     static bool JUCE_CALLTYPE dismissAllActiveMenus();
+ 
++    /** Test-mode hook (app patch): where menus read the pointer from.
++
++        Menu windows poll the OS cursor on a timer, and test input never moves it, so a menu opened
++        under a real pointer highlighted the row beneath it. While this is set, every pointer position
++        and held-button read a menu makes comes from here instead (the real held-button state is not
++        read either). Empty by default: stock behaviour. */
++    static inline std::function<Point<float>()> screenPointerOverride;
++
+ 
+     //==============================================================================
+     /** Specifies a look-and-feel for the menu and any sub-menus that it has.

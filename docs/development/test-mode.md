@@ -127,6 +127,8 @@ Synthetic input goes through the window's peer, so the OS cursor and the OS's li
 
 Every such read in `Source/` goes through one seam, `Source/UI/Layout/PointerState.h`: `pointerPosition()`, `currentModifiers()`, `isAnyMouseButtonDown()`, `isPointerDragging()`, `isKeyDown()` and `pointerIn(component)` (the pointer in a component's own coordinates: tooltips, hover and cursor reads use it, never `getMouseXYRelative`). With no synthetic state set they return the real values, so the app is unchanged. `TestModeInput::sendMouse` (and so `click`, `drag`, `hover`, `wheel`) calls `setSyntheticPointer(screenPoint, modifiers)` on every event, with the held keys and the pressed button; `pressKey` holds the key's own modifiers for the duration of the key (`ScopedSyntheticModifiers`). Tests set and clear it the same way (`setSyntheticPointer` / `clearSyntheticPointer`; `Tests/TestMain.cpp` clears it between tests).
 
+Pop-up menus are inside JUCE, where the seam cannot reach: a menu window polls the pointer on a timer and JUCE reads the OS cursor for it, so a menu opened with the real pointer over it highlighted the row under the real pointer (and arrow-key navigation lost the highlight to it). The JUCE patch `cmake/patches/juce-testmode-popup-pointer.patch` adds `juce::PopupMenu::screenPointerOverride`; an automation launch installs it (`usePopupMenuSyntheticPointer(true)` in `startForLaunch`), and it returns the synthetic pointer, or a point off every screen before the first synthetic event, never the real cursor; the real held-button state is not read either. Tests install it per test. Guard: `PopupMenuPointer.AMenuOpenedUnderTheRealCursorHighlightsTheSyntheticRowNotTheRealOne` (`Tests/TestMode/PopupMenuPointerTests.cpp`). Production never sets the hook.
+
 A new read of the pointer or modifiers uses the seam. `PointerStateGuard.NoSourceFileReadsTheOsPointerOrLiveModifiersDirectly` (`Tests/TestMode/PointerStateTests.cpp`) fails for any other file that calls a raw read (`getMouseXYRelative` included); its baseline is empty and stays so. Bug kind: harness-mode-divergence.
 
 ## Screen frame
@@ -502,8 +504,8 @@ regression that came back gets a scenario that fails with the fix taken out. The
 **Running every scenario.** Scenarios are not run in CI, so layout changes break some silently. `bash
 Tools/ui-verify/run-all.sh --app <Agent Synth.app> --out <dir> --jobs 3` runs all of them (about 50 minutes; `--only <glob>`
 for a subset), writes `<dir>/results.txt` and the failing names to `<dir>/failures.txt`, and exits 1 on any failure. It must run
-outside the sandbox (the app binds a port). Use 3 workers: 4 give spurious pop and motion failures. Keep the real pointer away
-from the window: a hidden popup menu highlights the row under it. `Tools/ui-verify/known-failing.txt` lists the few that fail
+outside the sandbox (the app binds a port). Use 3 workers: 4 give spurious pop and motion failures. The real pointer may sit over
+the window: a menu reads the synthetic pointer ([Pointer state](#pointer-state)). `Tools/ui-verify/known-failing.txt` lists the few that fail
 today, each with its ticket; it only shrinks.
 
 ## Realism rules
