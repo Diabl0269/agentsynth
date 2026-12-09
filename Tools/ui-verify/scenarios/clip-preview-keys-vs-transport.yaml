@@ -67,7 +67,7 @@ steps:
   - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 1500}
   - expect: {id: drumPlayClip, text: "Stop clip", toggleState: true, within_ms: 1500}
   - expect: {id: drumMachineState, clipLoop: true, clipLoopRunning: true, within_ms: 1500}
-  - mark: {check: 2, name: drum-song-to-clip}
+  - mark: {check: 1, name: drum-song-to-clip}
   - screenshot: {name: drum-song-to-clip}
   - key: {keys: space, target: timelineDrumMachine}
   - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
