@@ -201,9 +201,9 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
                 scopeComponent = std::make_unique<ScopeComponent>(*vb);
                 addAndMakeVisible(scopeComponent.get());
 
-                scopeToggle = std::make_unique<synth::ui::CardIconToggle>(
-                    synth::ui::CardIconToggle::Glyph::scope, synth::ui::actiontext::kShowScope,
-                    synth::ui::actiontext::kShowScopeTip, synth::ui::CardIconToggle::Placement::inHeader);
+                scopeToggle = std::make_unique<synth::ui::CardIconToggle>(synth::ui::CardIconToggle::Glyph::scope,
+                                                                          synth::ui::actiontext::kShowScope,
+                                                                          synth::ui::actiontext::kShowScopeTip);
                 scopeToggle->setComponentID("scopeToggle");
                 scopeToggle->setToggleState(false, juce::dontSendNotification);
                 scopeComponent->setVisible(false);

@@ -198,11 +198,13 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_TRUE(spectrum->getWantsKeyboardFocus());
 
     // Both sit inside the picture's top-right corner, the Response icon in the corner itself.
-    EXPECT_TRUE(picture->getBounds().contains(response->getBounds()));
-    EXPECT_TRUE(picture->getBounds().contains(spectrum->getBounds()));
-    EXPECT_EQ(response->getY(), picture->getY() + 3);
-    EXPECT_EQ(response->getRight(), picture->getRight() - 3);
-    EXPECT_LT(spectrum->getRight(), response->getX());
+    // (the painted chip, which stands in the middle of its larger component).
+    const auto chipOf = [](juce::Component* c) { return synth::ui::cardChipIn(c->getBounds()).toNearestInt(); };
+    EXPECT_TRUE(picture->getBounds().contains(chipOf(response)));
+    EXPECT_TRUE(picture->getBounds().contains(chipOf(spectrum)));
+    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3);
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
+    EXPECT_LT(chipOf(spectrum).getRight(), chipOf(response).getX());
     EXPECT_EQ(spectrum->getY(), response->getY());
 
     // The tooltips name the action first and never echo it twice; the title is what a screen reader hears.
@@ -227,8 +229,8 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_TRUE(response->isVisible());
     EXPECT_EQ(built.card->getHeight(),
               shownHeight - (synth::cardbody::kFilterPictureHeight - synth::cardbody::kFilterPictureStripHeight));
-    EXPECT_EQ(response->getY(), picture->getY() + 3) << "the icon stays where it was";
-    EXPECT_EQ(response->getRight(), picture->getRight() - 3);
+    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3) << "the icon stays where it was";
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
     EXPECT_EQ(synth::cardBodyModeRowBand(*built.body)->getStart() - picture->getBottom(), synth::cardbody::kBlockGap)
         << "the gap stays one block gap";
     response->setToggleState(true, juce::sendNotificationSync);

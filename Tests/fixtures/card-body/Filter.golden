@@ -2,8 +2,8 @@ type Filter size 336x547
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
   child 1 toggle id="scopeToggle" at 235,0 28x28 visible=1 title="Show Scope" tip="Show Scope: Show this module's output as a waveform under its controls" focusOrder=0 wantsFocus=1
   child 2 component id="" at 12,113 312x120 visible=1 title="Filter response" tip="Filter response: the filter's gain across 20 Hz to 20 kHz" focusOrder=0 wantsFocus=0
-  child 3 toggle id="" at 281,116 18x18 visible=1 title="Show Spectrum" tip="Show Spectrum: Draw the filter's output behind the curve" focusOrder=0 wantsFocus=1
-  child 4 toggle id="" at 303,116 18x18 visible=1 title="Show Response" tip="Show Response: Draw the filter's response as the picture; off folds it to a strip" focusOrder=0 wantsFocus=1
+  child 3 toggle id="" at 276,111 28x28 visible=1 title="Show Spectrum" tip="Show Spectrum: Draw the filter's output behind the curve" focusOrder=0 wantsFocus=1
+  child 4 toggle id="" at 298,111 28x28 visible=1 title="Show Response" tip="Show Response: Draw the filter's response as the picture; off folds it to a strip" focusOrder=0 wantsFocus=1
   child 5 drawableButton id="" at 283,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 6 drawableButton id="" at 259,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 7 drawableButton id="" at 307,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1

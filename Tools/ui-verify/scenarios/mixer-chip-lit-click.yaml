@@ -3,8 +3,8 @@
 #
 # What a user does: opens the Mixer and clicks Sends off then on. The Sends chip is a full accent square with a dark glyph
 # and a ring round it (check 3, sends-lit-focused). Clicking an empty part of the canvas takes the ring away and the
-# square does not change size (check 3, sends-lit-unfocused). Clicking the chip again puts the ring back with the same square (check 4,
-# sends-tab-ring).
+# square does not change size (check 3, sends-lit-unfocused). Tab from the panel puts the top bar's key ring on the first stop and Right twice moves it to Sends: the
+# lit square is the same size with the ring round it (check 4, sends-tab-ring).
 record: true
 motion: true
 pop_check: {off: "the proof is the lit chip size; switching the mixer section's contents is not under test"}
@@ -34,9 +34,10 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: "mixerSection:Sends", hasFocus: false}
   - mark: {check: 3, name: sends-lit-unfocused}
-  - click: {id: "mixerSection:Sends"}
-  - click: {id: "mixerSection:Sends"}
-  - expect: {id: "mixerSection:Sends", toggleState: 1}
-  - expect: {id: "mixerSection:Sends", hasFocus: true}
+  - key: {keys: tab}
+  - key: {keys: right}
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - expect: {id: mixerTopBarRing, topBarRing: "Sends"}
   - wait: {settleMs: 500}
   - mark: {check: 4, name: sends-tab-ring}

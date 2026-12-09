@@ -13,6 +13,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -581,4 +582,71 @@ TEST(CardHeaderChipSweepTest, TheDualIOGlyphReportsItsViewBox) {
     EXPECT_NEAR(bounds.getY(), 0.0f, 0.01f);
     EXPECT_NEAR(bounds.getWidth(), 24.0f, 0.01f);
     EXPECT_NEAR(bounds.getHeight(), 24.0f, 0.01f);
+}
+
+// The chips laid over a picture (the Filter's Show Response and Show Spectrum, the Parametric EQ's Show Spectrum and
+// Open EQ Window) keep the painted 18 px square, and a lit fill is one box with or without focus: the ring has room of
+// its own instead of the fill stepping in from it.
+TEST(CardHeaderChipSweepTest, APictureChipsLitFillIsTheSameBoxFocusedOrNot) {
+    const AnimationsOff animationsOff;
+    int checked = 0;
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const auto level : {DepthLevel::Soft, DepthLevel::Rich}) {
+            const auto theme = themeAt(base, level);
+            for (const juce::String type : {"Filter", "Parametric EQ"}) {
+                SCOPED_TRACE(base.id.toStdString() + " " + (level == DepthLevel::Rich ? "Rich " : "Soft ") +
+                             type.toStdString());
+                synth::theme::AppLookAndFeel lf;
+                lf.applyTheme(theme);
+                ChipCard chipCard(type);
+                auto* card = &chipCard.card;
+                card->setLookAndFeel(&lf);
+                Window window(*card);
+                int chips = 0;
+                for (auto* child : card->getChildren()) {
+                    auto* toggle = dynamic_cast<synth::ui::CardIconToggle*>(child);
+                    if (toggle == nullptr || toggle->getComponentID() == "scopeToggle" || !toggle->isVisible())
+                        continue;
+                    ++chips;
+                    SCOPED_TRACE(toggle->getTitle());
+                    const auto area = toggle->getBounds();
+                    EXPECT_EQ(area.getWidth(), synth::ui::kCardChipComponentSide) << "ring room around the chip";
+                    for (const auto state : {State::Lit, State::ClickFocused, State::KeyFocused}) {
+                        SCOPED_TRACE(name(state));
+                        rest(*toggle);
+                        drive(*toggle, state, window, toggle->getClickingTogglesState());
+                        toggle->setToggleState(true, juce::dontSendNotification);
+                        render(*card); // the first paint registers the easers; the next reads them settled
+                        synth::ui::ButtonStateEase::stepAllForTest(1.0f);
+                        const auto image = render(*card);
+                        const auto chipBox = synth::ui::cardChipIn(area).toNearestInt();
+                        const auto fillColour = image.getPixelAt(chipBox.getX() + 2, chipBox.getCentreY());
+                        const auto isFill = [&](int x, int y) {
+                            return channelDiff(image.getPixelAt(x, y), fillColour) <= 6;
+                        };
+                        // The fill reaches the middle of every side of the chip, with or without focus (a fill stepping
+                        // in from the ring would leave them).
+                        EXPECT_TRUE(isFill(chipBox.getX() + 1, chipBox.getCentreY())) << "left edge";
+                        EXPECT_TRUE(isFill(chipBox.getRight() - 2, chipBox.getCentreY())) << "right edge";
+                        EXPECT_TRUE(isFill(chipBox.getCentreX(), chipBox.getY() + 1)) << "top edge";
+                        EXPECT_TRUE(isFill(chipBox.getCentreX(), chipBox.getBottom() - 2)) << "bottom edge";
+                        // The band along the chip's edge, clear of the glyph, so the count is the fill's reach alone.
+                        const auto edgeBand = [&](int x, int y) {
+                            return std::max(std::abs(x - chipBox.getCentreX()), std::abs(y - chipBox.getCentreY())) >=
+                                   7;
+                        };
+                        int covered = 0;
+                        for (int y = chipBox.getY() - 1; y <= chipBox.getBottom(); ++y)
+                            for (int x = chipBox.getX() - 1; x <= chipBox.getRight(); ++x)
+                                covered += (isFill(x, y) && edgeBand(x, y)) ? 1 : 0;
+                        EXPECT_GE(covered, 70) << "a lit chip is a filled square";
+                        ++checked;
+                    }
+                    rest(*toggle);
+                }
+                EXPECT_GE(chips, 2) << "a picture card has two chips over its picture";
+                card->setLookAndFeel(nullptr);
+            }
+        }
+    EXPECT_GT(checked, 30);
 }
