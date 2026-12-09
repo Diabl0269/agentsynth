@@ -183,6 +183,35 @@ TEST(AppTooltipWindowTest, UnderTestModeATipIsPlacedAtTheSyntheticPointerNotTheO
     EXPECT_FALSE(static_cast<bool>(moved.getProperty("tipAtPointer")));
 }
 
+// A held drag over a row showed the row's tip half a second in, beside the pointer; the tip window is
+// hit-tested, so it took the drop's target. Test mode feeds the held button through the pointer seam as a hand does.
+TEST(AppTooltipWindowTest, NoTipAppearsWhileAMouseButtonIsHeldAndItComesBackAfterTheRelease) {
+    struct PointerGuard {
+        ~PointerGuard() { synth::ui::clearSyntheticPointer(); }
+    } guard;
+    Hosted h;
+    struct Row
+        : juce::Component
+        , juce::SettableTooltipClient {
+    } row;
+    row.setTooltip("Drag it onto a Sampler or an audio track");
+    h.parent.addAndMakeVisible(row);
+
+    synth::ui::setSyntheticPointer(juce::Point<int>(60, 40));
+    // juce asks for no tip at all when the process is not the foreground one (a headless CI runner), which would make
+    // the held-button half below pass for the wrong reason.
+    if (h.window->getTipFor(row).isEmpty())
+        GTEST_SKIP() << "juce gives no tips to a background process";
+    EXPECT_EQ(h.window->getTipFor(row), "Drag it onto a Sampler or an audio track");
+
+    synth::ui::setSyntheticPointer(juce::Point<int>(60, 40),
+                                   juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier));
+    EXPECT_TRUE(h.window->getTipFor(row).isEmpty()) << "a held button asks for no tip";
+
+    synth::ui::setSyntheticPointer(juce::Point<int>(60, 40));
+    EXPECT_EQ(h.window->getTipFor(row), "Drag it onto a Sampler or an audio track");
+}
+
 namespace {
 // A thin row with an avoid rect (its own bounds), standing in for the Sections strip.
 struct AnchoredRow : juce::Component {
