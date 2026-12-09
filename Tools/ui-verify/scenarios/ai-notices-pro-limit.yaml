@@ -18,6 +18,7 @@ steps:
   - accountUsage: {state: pro, used: 500}
   - click: {id: "Message to the AI assistant"}
   - type: {text: "make the bass darker"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}   # Return before Send is ready sends nothing
   - glide: {name: notice-arrives, do: {key: {keys: return}}}
   - expect: {id: chatNotice, showing: true, within_ms: 8000}
   - wait: {settleMs: 800}

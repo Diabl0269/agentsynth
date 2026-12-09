@@ -430,6 +430,8 @@ save_project: end     # <out>/end.agsproj, saved after the last step
 steps: ...
 ```
 
+`stub: ollama_stall` starts `Tools/ui-verify/fixtures/ollama_stall_stub.py` (a model server on 127.0.0.1:18935 that lists one model and never answers) for the run and stops it after, so a scenario with `aiProvider: ollama` never waits on a server someone forgot to start.
+
 `record` takes a [screen frame](#screen-frame) (the main window, every other window of the app and the pointer) after each step that can change the window, joined by ffmpeg, so it needs no Screen
 Recording permission and works on hidden windows. It has no sound: for an audio check, attach an offline render's WAV.
 `record_target` films one component instead; `scale` renders it larger. Each frame holds 0.8 s. The protocol answers one command at a time, so a recorded `drag` is sent as `mouseDown`,
