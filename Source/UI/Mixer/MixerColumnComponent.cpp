@@ -770,19 +770,21 @@ MixerRowsMotion::Snapshot MixerColumnComponent::captureRowSnapshot(const synth::
     return snapshot;
 }
 
-void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored) {
+void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored,
+                                         const MixerRowArrivals& arrivals) {
     playEqBypassMotion(before.eqUuid, before.eqDim);
     const auto background = synth::theme::themeOf(*this).colors.surface;
     const auto insertsAfter = MixerRowsMotion::rowsIn(insertViewport_, insertList_.motionRows());
-    const bool played = rowsMotion_.play(MixerRowsMotion::List::Inserts, before.inserts, insertsAfter, background);
+    const bool played = rowsMotion_.play(MixerRowsMotion::List::Inserts, before.inserts, insertsAfter, background,
+                                         arrivals.inserts.newKeys());
     // A module that only joined or left the chain keeps its row: it slides and dims (or brightens) in place.
     const auto flips = played || insertsAfter.rows.empty() ? std::vector<ExitEnterListRow>{}
                                                            : MixerRowsMotion::kindFlips(before.inserts, insertsAfter);
     if (!played && !insertsAfter.rows.empty())
         insertList_.startKindFlip(flips);
-    const bool sendsPlayed =
-        rowsMotion_.play(MixerRowsMotion::List::Sends, before.sends,
-                         MixerRowsMotion::rowsIn(sendViewport_, sendList_.motionRows()), background);
+    const bool sendsPlayed = rowsMotion_.play(MixerRowsMotion::List::Sends, before.sends,
+                                              MixerRowsMotion::rowsIn(sendViewport_, sendList_.motionRows()),
+                                              background, arrivals.sends.newKeys());
     // A row a forward edit dimmed or brightened (a bypass) eases its dim too, unless the flip above already does.
     // An undo or redo glides everything the forward edit animated: rows that moved, dimmed or brightened, or got
     // another name ease from how they were drawn, and a renamed strip cross-fades its name.

@@ -2,6 +2,7 @@
 // added or removed opens or closes where it was instead of jumping (MixerRowsMotion). Drives a real off-screen
 // MainComponent through the lists' own mutations (+ Send, remove, the effect picker, undo), which rebuild the column,
 // and steps each list's ExitEnterListMotion by hand.
+#include "../Layout/ExitEnterList/OneMovement.h"
 #include "../Layout/UndoGlideSurfaces.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
@@ -113,7 +114,7 @@ struct Rig {
 
 } // namespace
 
-TEST(MixerRowsMotion, AnAddedSendOpensAGapGrowsInAndLandsOnItsRow) {
+TEST(MixerRowsMotion, AnAddedSendGrowsInAndLandsOnItsRow) {
     ReducedMotionGuard guard(false);
     Rig rig(true);
     rig.track().getSendListForTest().addSendTo(rig.busA);
@@ -124,12 +125,128 @@ TEST(MixerRowsMotion, AnAddedSendOpensAGapGrowsInAndLandsOnItsRow) {
     EXPECT_FALSE(rig.sends().timeline().hasExit);
     EXPECT_FALSE(rig.inserts().isRunning()) << "the inserts did not change";
 
-    rig.sends().applyAtMs(rig.sends().timeline().totalMs() - 100.0);
+    rig.sends().applyAtMs(rig.sends().timeline().totalMs());
     const auto row = rig.sendRowOnColumn(0);
     const auto drawn = rig.sends().drawnRectFor("0");
     ASSERT_TRUE(drawn.has_value());
     EXPECT_NEAR(drawn->getCentreY(), row.getCentreY(), 1.0f) << "the picture ends where the real row is";
-    EXPECT_GT(rig.sends().outlineAlphaFor("0"), 0.0f) << "an outline marks the arrival";
+}
+
+// A row the user added and the space it takes are one movement, forwards, on undo and on redo.
+TEST(MixerRowsMotion, AnAddedSendGrowsWithItsSpaceAndSoDoItsUndoAndRedo) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    rig.track().getSendListForTest().addSendTo(rig.busA);
+    synth::test::expectRowMovesWithItsSpace(rig.sends(), "0", false);
+    rig.sends().finishNow();
+
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    synth::test::expectRowMovesWithItsSpace(rig.sends(), "0", true);
+    rig.sends().finishNow();
+
+    ASSERT_TRUE(rig.mc.getUndoManager().redo());
+    synth::test::expectRowMovesWithItsSpace(rig.sends(), "0", false);
+}
+
+TEST(MixerRowsMotion, AnAddedInsertGrowsWithItsSpaceAndSoDoItsUndoAndRedo) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    rig.addInsert("Reverb");
+    auto& list = rig.track().getInsertListForTest();
+    const auto uuid = list.getRowUuid(list.getEntryCountForTest() - 1);
+    synth::test::expectRowMovesWithItsSpace(rig.inserts(), uuid, false);
+    rig.inserts().finishNow();
+
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    synth::test::expectRowMovesWithItsSpace(rig.inserts(), uuid, true);
+    rig.inserts().finishNow();
+
+    ASSERT_TRUE(rig.mc.getUndoManager().redo());
+    synth::test::expectRowMovesWithItsSpace(rig.inserts(), uuid, false);
+}
+
+TEST(MixerRowsMotion, AnInsertAddedToMasterGrowsWithItsSpace) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    auto* master = rig.mixer().getMasterColumnForTest();
+    ASSERT_NE(master, nullptr);
+    master->forceRowMotionForTest(true);
+    PickerCapture capture;
+    master->getInsertListForTest().activateAddRow();
+    capture.pick("Reverb");
+    synth::test::expectRowMovesWithItsSpace(master->getRowsMotionForTest().motionFor(MixerRowsMotion::List::Inserts),
+                                            master->getInsertListForTest().getRowUuid(0), false);
+}
+
+// The send's own edit rebuilds the mixer before the undo step is recorded; an earlier undo must not turn it into a
+// restore.
+TEST(MixerRowsMotion, ASendAddedRightAfterAnUndoStillGrowsWithItsSpace) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    rig.addInsert("Reverb");
+    rig.inserts().finishNow();
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    rig.inserts().finishNow();
+
+    rig.track().getSendListForTest().addSendTo(rig.busA);
+    synth::test::expectRowMovesWithItsSpace(rig.sends(), "0", false);
+}
+
+// The keyboard's ring is part of the row: it grows with a new row, and on undo rides "+ Insert" as that closes up.
+TEST(MixerRowsMotion, TheFocusRingMovesWithTheRowItIsOn) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    auto* master = rig.mixer().getMasterColumnForTest();
+    ASSERT_NE(master, nullptr);
+    master->forceRowMotionForTest(true);
+    auto& motion = master->getRowsMotionForTest().motionFor(MixerRowsMotion::List::Inserts);
+    const auto onMixer = [&](const juce::String& key) {
+        const auto drawn = motion.drawnRectFor(key);
+        EXPECT_TRUE(drawn.has_value());
+        return rig.mixer().getLocalArea(master, drawn.value_or(juce::Rectangle<float>()));
+    };
+    PickerCapture capture;
+    master->getInsertListForTest().activateAddRow();
+    capture.pick("Reverb");
+    ASSERT_TRUE(motion.isRunning());
+    const auto uuid = master->getInsertListForTest().getRowUuid(0);
+    for (const double fraction : {0.25, 0.5, 0.75}) {
+        SCOPED_TRACE(fraction);
+        motion.applyAtMs(motion.timeline().totalMs() * fraction);
+        const auto ring = rig.mixer().getRowRingBoundsForTest();
+        EXPECT_NEAR(ring.getY(), onMixer(uuid).getY(), 0.5f);
+        EXPECT_NEAR(ring.getHeight(), onMixer(uuid).getHeight(), 0.5f);
+    }
+    motion.finishNow();
+
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    ASSERT_TRUE(motion.isRunning());
+    for (const double fraction : {0.25, 0.5, 0.75}) {
+        SCOPED_TRACE(fraction);
+        motion.applyAtMs(motion.timeline().totalMs() * fraction);
+        EXPECT_NEAR(rig.mixer().getRowRingBoundsForTest().getY(), onMixer({}).getY(), 0.5f);
+    }
+}
+
+// Deleting a row keeps the sequence, also for a row that was added: it shrinks, the rows close up, and the undo makes
+// room before it grows back.
+TEST(MixerRowsMotion, DeletingAnAddedSendStillShrinksThenClosesAndItsUndoMakesRoomFirst) {
+    ReducedMotionGuard guard(false);
+    Rig rig(true);
+    rig.track().getSendListForTest().addSendTo(rig.busA);
+    rig.sends().finishNow();
+
+    rig.track().getSendListForTest().removeRow(0);
+    ASSERT_TRUE(rig.sends().isRunning());
+    EXPECT_FALSE(rig.sends().timeline().together);
+    EXPECT_TRUE(rig.sends().timeline().hasExit);
+    rig.sends().finishNow();
+
+    ASSERT_TRUE(rig.mc.getUndoManager().undo());
+    ASSERT_TRUE(rig.sends().isRunning());
+    EXPECT_FALSE(rig.sends().timeline().together);
+    rig.sends().applyAtMs(rig.sends().timeline().totalMs() - 100.0);
+    EXPECT_GT(rig.sends().outlineAlphaFor("0"), 0.0f) << "an outline marks the row that came back";
 }
 
 TEST(MixerRowsMotion, ARemovedSendShrinksAwayThenTheRowsBelowCloseUp) {
@@ -363,6 +480,7 @@ TEST(MixerRowsMotion, ReduceMotionFadesTheRowInsteadOfScalingIt) {
     rig.track().getSendListForTest().addSendTo(rig.busA);
     ASSERT_TRUE(rig.sends().isRunning());
     EXPECT_TRUE(rig.sends().isReducedMotion());
+    EXPECT_FALSE(rig.sends().timeline().together) << "nothing grows: the row fades in its place";
 }
 
 TEST(MixerRowsMotion, NothingMovesWhenTheRowsOnlyChangeInPlace) {

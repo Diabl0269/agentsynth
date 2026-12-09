@@ -411,6 +411,9 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     focusedColumnIndex_ = -1;
 
     snapshotShown_ = snapshot;
+    const bool restoreStep = undoManager_ != nullptr && undoManager_->isLatestStepRestore();
+    for (const auto& column : snapshot.columns)
+        rowArrivals_[column.uuid].observe(column, restoreStep);
     trackColoursSeen_ = currentTrackColours(*doc_);
 
     // A strip column whose column did not change is kept as it is (MixerPanelColumnReuse.cpp): re-creating every
@@ -472,6 +475,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
             for (const auto& column : snapshot.columns)
                 if (column.kind == synth::MixerColumn::Kind::Master) {
                     masterColumn_->setRestoreRebuild(restoredRebuild_);
+                    masterColumn_->setAddedInsertRows(rowArrivals_[column.uuid].inserts.newKeys());
                     masterColumn_->setColumn(column);
 
                     ColumnEntry entry;
@@ -515,7 +519,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     for (const auto& [uuid, snapshot] : rowMotions)
         for (auto& column : stripColumns_)
             if (column != nullptr && column->getUuid() == uuid)
-                column->playRowMotion(snapshot, restoredRebuild_);
+                column->playRowMotion(snapshot, restoredRebuild_, rowArrivals_[uuid]);
 
     // A dropped send row glides into its slot on the new column of the same strip; the pending
     // settle is cleared whether or not that column exists.

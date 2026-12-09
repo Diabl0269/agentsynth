@@ -42,6 +42,19 @@ void unifyKinds(std::vector<ExitEnterListRow>& a, std::vector<ExitEnterListRow>&
 }
 } // namespace
 
+void MixerRowArrivals::observe(const synth::MixerColumn& column, bool restored) {
+    std::vector<juce::String> keys;
+    for (const auto& entry : column.inserts)
+        keys.push_back(MixerRowsMotion::insertKey(entry));
+    for (const auto& entry : column.dangling)
+        keys.push_back(entry.uuid);
+    inserts.observe(keys, restored);
+    keys.clear();
+    for (const auto& entry : column.sends)
+        keys.push_back(MixerRowsMotion::sendKey(entry));
+    sends.observe(keys, restored);
+}
+
 MixerRowsMotion::MixerRowsMotion(juce::Component& host)
     : host_(host)
     , inserts_(host)
@@ -93,7 +106,7 @@ MixerRowsMotion::Part MixerRowsMotion::capture(juce::Component& host, const juce
     const bool adds = std::any_of(next.begin(), next.end(), [&compared](const ExitEnterListRow& r) {
         return !hasKey(compared, r.key) && !isDangling(r.key);
     });
-    if (drops && !adds)
+    if (drops != adds)
         part.picture = ExitEnterListMotion::pictureOf(host, part.area, part.pictureScale);
     return part;
 }
@@ -111,7 +124,8 @@ std::vector<ExitEnterListRow> MixerRowsMotion::kindFlips(const Part& before, con
     return flips;
 }
 
-bool MixerRowsMotion::play(List list, const Part& beforeKinds, const Part& afterKinds, juce::Colour background) {
+bool MixerRowsMotion::play(List list, const Part& beforeKinds, const Part& afterKinds, juce::Colour background,
+                           const std::set<juce::String>& addedRows) {
     auto& motion = motionFor(list);
     motion.finishNow();
     if (beforeKinds.area.isEmpty() || beforeKinds.area != afterKinds.area)
@@ -151,9 +165,14 @@ bool MixerRowsMotion::play(List list, const Part& beforeKinds, const Part& after
         job.picture = before.picture;
         job.pictureScale = before.pictureScale;
         job.items = ExitEnterListPlan::forRemoval(before.rows, after.rows, extent);
+        float scale = 1.0f; // a row the change pulls into view is drawn from the list as it ends up
+        job.otherPicture = ExitEnterListMotion::pictureOf(host_, after.area, scale);
+        job.otherRows = after.rows;
     } else {
         job.picture = ExitEnterListMotion::pictureOf(host_, after.area, job.pictureScale);
         job.items = ExitEnterListPlan::forInsertion(after.rows, added, extent);
+        job.otherPicture = before.picture; // a row pushed out of view slides out of it
+        job.otherRows = before.rows;
         if (swallowed)
             for (auto& item : job.items)
                 if (const auto it = std::find_if(before.rows.begin(), before.rows.end(),
@@ -161,7 +180,23 @@ bool MixerRowsMotion::play(List list, const Part& beforeKinds, const Part& after
                     it != before.rows.end() && item.role == ExitEnterListItem::Role::Stay)
                     item.fromStart = it->start; // the rows below were not moved by the module's row going
     }
+    if (!swallowed && !surfaced) {
+        auto keys = addedRows;
+        for (const auto& key : addedRows)
+            keys.insert(kDanglingPrefix + key);
+        ExitEnterListPlan::moveWithSpace(job.items, keys);
+    }
     return motion.start(std::move(job));
+}
+
+juce::Rectangle<float> MixerRowsMotion::drawnRow(List list, const juce::String& key, juce::Rectangle<float> resting) {
+    auto& motion = motionFor(list);
+    if (!motion.isRunning())
+        return resting;
+    const auto drawn = motion.drawnRectFor(key);
+    if (key.isEmpty()) // no tail when the rows fill the section: the add row is out of view then
+        return drawn ? resting.withY(drawn->getY()) : resting;
+    return drawn ? resting.withY(drawn->getY()).withHeight(drawn->getHeight()) : juce::Rectangle<float>();
 }
 
 void MixerRowsMotion::finishNow() {

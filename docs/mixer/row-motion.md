@@ -1,8 +1,11 @@
 # Insert and send row motion
 
-An insert or send row that is added or removed opens or closes where it was. The lists are rebuilt as new objects on
+An insert or send row that is added or removed opens or closes where it was. A row that was added grows exactly as its
+space opens (200 ms, one movement, no outline), and so do the undo and redo of the add; a row the user deletes shrinks
+first and the rows below then close up, and its undo makes room before it grows back. Which rows were added is kept by
+the panel, per column (`MixerRowArrivals`). The keyboard's focus ring follows the row as it is drawn. The lists are rebuilt as new objects on
 every edit, so `MixerPanelComponent::takeOrBuildStripColumn` takes a `MixerRowsMotion::Snapshot` of the old column
-(`captureRowSnapshot`: the rows' keys and, for a removal, a picture of the section) and `rebuildFrom` hands it to the
+(`captureRowSnapshot`: the rows' keys and a picture of the section) and `rebuildFrom` hands it to the
 new column (`playRowMotion`) once it is laid out. Master keeps its column across edits and does the same inside
 `setColumn`. Rows are keyed by module uuid (a split row by its fork's uuid) and by send slot, so a drag-reorder, a
 retarget or a toggle changes no key and is not a row that comes or goes (its own motion is the drop's settle, or, for an
@@ -10,7 +13,7 @@ undo or redo, [the look glide below](#an-undo-glides-what-the-forward-edit-chang
 together, a section scrolled off its top, or an off-screen panel lands at once. The motion is the shared `ExitEnterListMotion`
 ([animation](../layout/animation.md#delete-and-undo-animation)). Tests: `Tests/UI/Mixer/MixerRowsMotionTests.cpp`.
 
-A not-connected row ([mixer](mixer.md#not-connected-modules)) has the key `dangling:<module uuid>`, so a cable that newly lists a module opens a gap and grows it in, and cutting it shrinks it away; the motion reads `dangling:<uuid>` and `<uuid>` as one row. A module that only changes between the two (nothing else comes or goes) is not a picture motion: its row slides to its new place while its look dims or brightens (`MixerInsertList::startKindFlip`). A module that joins a split as a path (its row goes under the fold, the split row comes in) grows the split row in where it stood; the undo shrinks the split's rows away and the module's row shows where they were. The tooltip over a not-connected row says it is not in the sound.
+A not-connected row ([mixer](mixer.md#not-connected-modules)) has the key `dangling:<module uuid>`, so a cable that newly lists a module grows its row in as the space opens, and undoing that cable shrinks it as the space closes (cutting it by hand shrinks it, then closes up); the motion reads `dangling:<uuid>` and `<uuid>` as one row. A module that only changes between the two (nothing else comes or goes) is not a picture motion: its row slides to its new place while its look dims or brightens (`MixerInsertList::startKindFlip`). A module that joins a split as a path (its row goes under the fold, the split row comes in) grows the split row in where it stood; the undo shrinks the split's rows away and the module's row shows where they were. The tooltip over a not-connected row says it is not in the sound.
 
 A drag-reorder or Alt+Up/Down move of an insert is the same shape as a send's: `MixerInsertList` runs the shared
 `Layout/ReorderDrag/` session over its feasible run, the commit holds the panel's rebuild, and the dropped row settles

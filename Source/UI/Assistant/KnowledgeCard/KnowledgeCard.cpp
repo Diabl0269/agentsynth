@@ -289,6 +289,11 @@ void KnowledgeCard::refresh(bool allowMotion) {
         if (matchesSearch(n))
             wanted.push_back(&n);
 
+    std::vector<juce::String> ids;
+    for (const auto& n : notes)
+        ids.push_back(n.id);
+    const bool notesChanged = arrivals_.observe(ids, store_.isRestoring());
+
     std::vector<juce::String> startKeys;
     for (auto* row : rows_)
         startKeys.push_back(row->noteId());
@@ -370,12 +375,12 @@ void KnowledgeCard::refresh(bool allowMotion) {
         focusAfterRemoval(focusedIndex);
 
     if (motionPossible && !beforePicture.isNull())
-        playRowMotion(beforePicture, beforeScale, beforeRows, startKeys);
+        playRowMotion(beforePicture, beforeScale, beforeRows, startKeys, notesChanged);
 }
 
 void KnowledgeCard::playRowMotion(juce::Image before, float beforeScale,
                                   const std::vector<ExitEnterListRow>& beforeRows,
-                                  const std::vector<juce::String>& startKeys) {
+                                  const std::vector<juce::String>& startKeys, bool notesChanged) {
     if (motion_ == nullptr)
         motion_ = std::make_unique<ExitEnterListMotion>(*this);
     motion_->finishNow();
@@ -405,7 +410,11 @@ void KnowledgeCard::playRowMotion(juce::Image before, float beforeScale,
     } else {
         job.picture = ExitEnterListMotion::pictureOf(*this, area, job.pictureScale);
         job.items = ExitEnterListPlan::forInsertion(after, added, extent);
+        job.otherPicture = std::move(before); // a note pushed out of view slides out of it
+        job.otherRows = beforeRows;
     }
+    if (notesChanged) // a search that shows or hides rows is no add
+        ExitEnterListPlan::moveWithSpace(job.items, arrivals_.newKeys());
     motion_->start(std::move(job));
 }
 
