@@ -28,7 +28,7 @@ steps:
   - key: {keys: "cmd+-"}
   - wait: {}
   - screenshot: {name: 1-chain-on-canvas}
-  - click: {id: mixerPanel, x: 310, y: 38}                   # empty space in the strip's header, beside its name
+  - click: {id: mixerPanel, x: 294, y: 38}                   # empty space in the strip's header, beside its name
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1", focusedRowIndex: -1}
   - key: {keys: down}
@@ -42,5 +42,5 @@ steps:
   - screenshot: {name: 2-cards-swapped}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: mixerFocusedColumn, focusedRowIndex: 2, contains: {focusedRow: "Insert 3, Gate"}, within_ms: 2000}  # Gate is back below VCA
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 2, contains: {focusedRow: "Insert 3, Filter"}, within_ms: 2000}  # the Filter (bypassed, new in the default chain) is back below VCA
   - screenshot: {name: 3-undone}                             # and the VCA and Gate cards are back in their places

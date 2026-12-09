@@ -29,10 +29,10 @@ steps:
   # The setup: LFO 2 moved onto Audio 2's Threshold lane, alone there.
   - drag: {from: LFO 2 mod lane on Ratio, fromX: 60, fromY: 8, to: timelineTrackHeaderViewport, toX: 100, toY: 278}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", showing: true, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, within_ms: 2000}
   - screenshot: {name: before}
   # 2. Up over its own lane's header strip (the first pixels), then on towards Audio 1.
-  - mouseDown: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", x: 60, y: 8}
+  - mouseDown: {id: "LFO 2 mod lane on Threshold, from Audio 1", x: 60, y: 8}
   - glide: {name: first-pixels, frames: 8, do: {mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 245}}}
   - glide: {name: over-own-block, frames: 8, do: {mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 215}}}
   - mark: {check: 1, name: over-own-lane}
@@ -47,10 +47,10 @@ steps:
   - wait: {}
   - mouseUp: {id: timelineTrackHeaderViewport, x: 100, y: 70}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", showing: true, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, within_ms: 2000}
   - screenshot: {name: after-escape}
   # 4. The same drag, released over Audio 1.
-  - mouseDown: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", x: 60, y: 8}
+  - mouseDown: {id: "LFO 2 mod lane on Threshold, from Audio 1", x: 60, y: 8}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 215}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 70}
   - wait: {}

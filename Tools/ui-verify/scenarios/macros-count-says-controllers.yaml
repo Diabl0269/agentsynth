@@ -11,7 +11,13 @@ steps:
   - wait: {}
   - wheel: {id: window, x: 800, y: 450, dx: -6.2, dy: 2.7}
   - wait: {}
-  - click: {id: "card:Macros", x: 60, y: 10, button: right}
+  - click: {id: "card:Macros", x: 300, y: 10, button: right}   # right of the Oscillator that now overlaps the card's left end
+  - wait: {settleMs: 300}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - click: {id: Preset}
   - wait: {settleMs: 300}
   - key: {keys: down}
   - key: {keys: down}
@@ -20,16 +26,7 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 500}
-  - click: {id: window, x: 554, y: 188}
-  - wait: {settleMs: 300}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
-  - wait: {settleMs: 500}
-  - click: {id: window, x: 741, y: 188}
+  - click: {id: Done}
   - wait: {settleMs: 500}
   - expect: {id: Controllers, showing: true, within_ms: 2000}
   - expect: {id: M9, showing: false, within_ms: 2000}

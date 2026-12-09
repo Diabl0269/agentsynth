@@ -15,7 +15,7 @@ steps:
   - expect: {id: "card:AUDelay", showing: true, within_ms: 10000}
   - screenshot: {name: before}
   - expect: {count: {prefix: "hostedKnob:", equals: 3}}
-  - drag: {from: "card:LFO > CV output", to: "card:AUDelay", toX: 120, toY: 10}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:AUDelay", toX: 120, toY: 10}
   - wait: {}
   - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
   - screenshot: {id: modMatrixPicker, name: list-open}

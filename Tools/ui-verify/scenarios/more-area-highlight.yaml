@@ -2,8 +2,8 @@
 # it folds; a folded card has none.
 #
 # What a user does:
-#   1. Starts a new project and adds a Parametric EQ and a Distortion (the EQ has no More row, so the Distortion carries it).
-#   2. Clicks the Distortion's "More controls" button: the row opens and the button and the controls under it
+#   1. Starts a new project and adds a Parametric EQ and an ADSR (the EQ has no More row, so the ADSR carries it).
+#   2. Clicks the ADSR's "More controls" button: the row opens and the button and the controls under it
 #      sit on a faint accent wash with a hairline edge.
 #   3. Clicks it again: the row folds and the wash fades out.
 motion: true
@@ -26,7 +26,7 @@ steps:
   - key: {keys: cmd+f, instant: "the caret moves in the library search field"}
   - wait: {}
   - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
-  - type: {text: dist}
+  - type: {text: adsr}
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}
@@ -38,13 +38,13 @@ steps:
   - key: {keys: "cmd+-"}
   - wait: {}
   - screenshot: {name: folded-before}
-  - glide: {name: more-opens, frames: 14, do: {click: {id: "card:Distortion > cardMoreRow"}}}
+  - glide: {name: more-opens, frames: 14, do: {click: {id: "card:ADSR > cardMoreRow"}}}
   - wait: {}
   - hover: {id: window, x: 700, y: 780}   # the tooltip would cover the revealed controls
   - wait: {timeoutMs: 1000, settleMs: 1000}
   - screenshot: {name: open-after}
   - mark: {check: 1, name: more-area-highlight}
-  - glide: {name: more-folds, frames: 14, do: {click: {id: "card:Distortion > cardMoreRow"}}}
+  - glide: {name: more-folds, frames: 14, do: {click: {id: "card:ADSR > cardMoreRow"}}}
   - wait: {}
   - hover: {id: window, x: 700, y: 780}
   - wait: {timeoutMs: 1000, settleMs: 1000}

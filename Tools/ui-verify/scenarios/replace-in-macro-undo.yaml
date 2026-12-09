@@ -18,6 +18,10 @@ steps:
   - click: {id: macroCard, clicks: 2}                        # open the track on the canvas
   - wait: {}
   - expect: {id: "card:VCA", macro: Oscillator 1}
+  - key: {keys: "cmd+-"}                                     # zoom out so the VCA is on screen (the chain is wider than the canvas)
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {}
   - click: {id: "card:VCA", x: 60, y: 12}                    # select it by its title bar
   - key: {keys: cmd+alt+r}
   - wait: {}

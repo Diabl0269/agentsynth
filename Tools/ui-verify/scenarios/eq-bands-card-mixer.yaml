@@ -58,7 +58,7 @@ steps:
   - expect: {id: eqWindowStrip, selectedBand: 9}
   - key: {keys: escape, target: eqWindowCurve}                # the window is modal to the canvas: close it to reach the card and the Mixer
   - wait: {settleMs: 1000}
-  - expect: {id: "Oscillator 2 EQ curve", contains: {tooltip: "EQ: 9 bands. Click to open."}}
+  - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 9 bands. Click to open."}}
   - mark: {check: 1, name: mixer-badge-nine}
   - glide: {name: card-select-nine, frames: 14, do: {click: {id: "eqCardStrip > eqChip9"}}}
   - wait: {settleMs: 800}
@@ -70,7 +70,7 @@ steps:
   - expect: {id: "card:Parametric EQ 2 > B2 Gain", exists: true, within_ms: 2000}
   - expect: {id: "card:Parametric EQ 2 > B9 Gain", exists: false}
   - mark: {check: 3, name: card-band-two}
-  - screenshot: {id: "Oscillator 2 EQ curve", name: mixer-thumbnail}
-  - hover: {id: "Oscillator 2 EQ curve"}
+  - screenshot: {id: "Oscillator 2 EQ curve, bypassed", name: mixer-thumbnail}
+  - hover: {id: "Oscillator 2 EQ curve, bypassed"}
   - wait: {settleMs: 1500}
   - mark: {check: 4, name: mixer-tooltip}
