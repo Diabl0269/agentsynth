@@ -16,6 +16,19 @@
 
 namespace synth::ui {
 
+namespace {
+// The header name label inside a column (any depth), or null.
+juce::Component* findHeaderNameLabel(juce::Component& column) {
+    for (auto* child : column.getChildren()) {
+        if (child->getComponentID() == "mixerColumnHeaderName")
+            return child;
+        if (auto* found = findHeaderNameLabel(*child))
+            return found;
+    }
+    return nullptr;
+}
+} // namespace
+
 bool MixerPanelComponent::matchesAction(const juce::KeyPress& key, const juce::String& actionId,
                                         const juce::KeyPress& fallback) const {
     if (shortcuts_ == nullptr)
@@ -364,6 +377,15 @@ void MixerPanelComponent::fillFocusedColumnState(juce::DynamicObject& into) cons
     }
     into.setProperty("selectedStrips", washed.joinIntoString(","));
     into.setProperty("outlinedStrip", outlined.joinIntoString(","));
+    // Where each column's header name starts, in its column, as "title:x" in column order: every column kind (strip,
+    // bus, Direct, Master) holds the dot's slot, so the x is the same on all of them.
+    juce::StringArray nameXs;
+    for (const auto& entry : columnEntries_)
+        if (entry.component != nullptr)
+            if (auto* name = findHeaderNameLabel(*entry.component))
+                nameXs.add(entry.component->getTitle() + ":" +
+                           juce::String(entry.component->getLocalPoint(name, juce::Point<int>()).x));
+    into.setProperty("headerNameX", nameXs.joinIntoString(","));
 }
 
 // Direct and Master have no name to edit, so the key falls through there.
