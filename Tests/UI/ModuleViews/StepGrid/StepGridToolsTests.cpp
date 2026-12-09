@@ -47,13 +47,15 @@ TEST(StepGridTools, EveryButtonHasTheBoardsTooltipAsItsNameAndTakesFocus) {
     }
 }
 
-TEST(StepGridTools, TheRowIsItsOwn28PixelRowAtTheTopWithTheButtonsOnTheRight) {
+TEST(StepGridTools, TheRowIsItsOwn28PixelRowAtTheTopWithTheButtonsCentred) {
     SeqCard c;
-    const auto& tools = c.grid->getTools();
+    auto& tools = c.grid->getTools();
     EXPECT_EQ(tools.getY(), 0);
     EXPECT_EQ(tools.getHeight(), 28);
     EXPECT_GE(c.grid->getPageStrip().getY(), 28);
-    EXPECT_GT(tools.getButton(Tool::Randomize).getX(), tools.getWidth() / 5);
+    const auto& hear = tools.getHearNotes().button();
+    const auto& last = tools.getButton(Tool::FitToScale);
+    EXPECT_NEAR(hear.getX(), tools.getWidth() - last.getRight(), 1) << "centred";
 }
 
 TEST(StepGridTools, ReverseIsOneUndoStepThatUndoesCleanly) {
@@ -367,7 +369,7 @@ std::vector<note_gestures::Gesture> note_gestures::stepGridGestures() {
     };
 }
 
-TEST(StepGridHearNotesTest, TheToggleIsAccessibleAtTheStartOfTheToolsRow) {
+TEST(StepGridHearNotesTest, TheToggleIsAccessibleAtTheStartOfTheToolsGroup) {
     stepgrid_test::SeqCard card;
     auto& button = card.grid->getTools().getHearNotes().button();
     EXPECT_TRUE(button.isVisible());
@@ -376,4 +378,34 @@ TEST(StepGridHearNotesTest, TheToggleIsAccessibleAtTheStartOfTheToolsRow) {
     EXPECT_EQ(button.getTitle(), "Hear notes while editing");
     EXPECT_LE(button.getRight(), card.grid->getTools().getButton(synth::ui::StepGridTools::Tool::Randomize).getX())
         << "it never covers a pattern tool";
+    EXPECT_GT(button.getX(), 0) << "it sits in the centred group, not pinned to the left edge";
+}
+
+// Regression test for FRO2704: Hear notes sat alone at the far left while the tools sat at the right.
+TEST(StepGridTools, HearNotesAndTheToolsAreOneCentredGroupWithNoOverlap) {
+    synth::ui::StepGridTools tools;
+    tools.setSize(900, synth::ui::StepGridTools::kRowHeight);
+    auto& hear = tools.getHearNotes().button();
+    auto& last = tools.getButton(Tool::FitToScale);
+    EXPECT_NEAR(hear.getX(), tools.getWidth() - last.getRight(), 1) << "equal margins either side";
+    EXPECT_GT(hear.getX(), 0);
+    int previousRight = hear.getRight();
+    for (int i = 0; i < synth::ui::StepGridTools::kToolCount; ++i) {
+        auto& button = tools.getButton((Tool)i);
+        EXPECT_EQ(button.getX() - previousRight, 4) << i;
+        previousRight = button.getRight();
+    }
+}
+
+TEST(StepGridTools, ANarrowRowStartsAtTheLeftEdgeAndNothingOverlaps) {
+    synth::ui::StepGridTools tools;
+    tools.setSize(150, synth::ui::StepGridTools::kRowHeight);
+    auto& hear = tools.getHearNotes().button();
+    EXPECT_EQ(hear.getX(), 0);
+    int previousRight = hear.getRight();
+    for (int i = 0; i < synth::ui::StepGridTools::kToolCount; ++i) {
+        auto& button = tools.getButton((Tool)i);
+        EXPECT_GE(button.getX(), previousRight) << i;
+        previousRight = button.getRight();
+    }
 }

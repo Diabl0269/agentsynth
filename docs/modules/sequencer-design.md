@@ -178,7 +178,7 @@ juce::String romanNumeral(const MusicalScale&, const ScaleChord&);  // "ii", "vi
 
 ---
 
-**Hear notes while editing.** The toggle at the left end of the tools row is the [note editors' one
+**Hear notes while editing.** The toggle at the start of the tools row's centred group is the [note editors' one
 setting](../timeline/piano-roll.md#note-audition). With it on, turning a step on (pad or Space) and changing an on
 step's pitch (Pitch lane or Up/Down) plays that step through the preview path.
 
@@ -197,7 +197,7 @@ Built. Pure functions in `Source/Modules/Sequencer/SequencerPatternOps.{h,cpp}` 
 | Fit to scale | `fitToScale`, `fitToScaleWouldChange` | `snapPitch` on every pitch; off with No scale and when nothing would change |
 
 **The row** (`StepGridTools`, `Source/UI/ModuleViews/StepGrid/`) is its own 28 px row at the top of the step grid, above the
-page strip, with eight 24 px chips right-aligned: Randomize, shift left, shift right, Reverse, Double, up, down, Fit to
+page strip, with the Hear notes toggle and eight 24 px chips, all one centred group (4 px apart, Hear notes first, starting at the left edge when the row is too narrow): Randomize, shift left, shift right, Reverse, Double, up, down, Fit to
 scale. Every button is a Tab stop with a focus ring; its tooltip is its screen-reader name ("Randomize notes in the scale",
 "Shift pattern one step left", "Reverse pattern", "Copy the steps into a pattern twice as long", "Move every note up one
 scale note", "Rewrite the notes into the scale", and so on).
