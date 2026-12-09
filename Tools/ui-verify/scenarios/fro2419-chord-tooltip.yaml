@@ -1,0 +1,25 @@
+# Over a Poly Sequencer chord name shown shortened, the tooltip names the chord in full with its numeral.
+#
+# What a user does: opens a saved project in C major whose step 1 holds Bm7b5 (shown shorter in the card's narrow
+# column), rests the pointer on that name and reads the tip.
+# Proof mark: check 3, the tip "Bm7b5 (viio7). Click to choose a chord (Enter on the keyboard)" beside the shortened name
+# (chord-tooltip).
+record: true
+motion: true
+save_project: fro2419 poly sequencer chord tooltip
+skip_reopen_check: "the check is a hover and its tooltip, which a saved project does not hold"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2419-poly-chords-c-major.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: stepGrid, showing: true, within_ms: 3000}
+  - slow_motion: {factor: 8}
+  - hover: {id: stepGrid, x: 10, y: 140}
+  - wait: {settleMs: 300}
+  - glide: {name: tip-appears, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 24}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - expect: {id: tooltipWindow, contains: {tipText: "Bm7b5 (vii"}, within_ms: 4000}
+  - expect: {id: tooltipWindow, contains: {tipText: "7). Click to choose a chord (Enter on the keyboard)"}}
+  - mark: {check: 3, name: chord-tooltip}

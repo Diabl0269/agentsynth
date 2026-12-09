@@ -17,7 +17,6 @@ namespace {
 
 constexpr float kLabelFont = 9.5f;
 constexpr float kWrittenOutlineWidth = 1.5f; ///< The solid outline of a written note a scale moved.
-constexpr float kStepRingInset = 2.0f;       ///< How far the focus ring stands in from its cell, on every side.
 
 bool isBlackKey(int pitch) {
     const int pc = pitch % 12;
@@ -60,7 +59,7 @@ float StepGridComponent::shownPitch(int step) const {
 // The label over a bar: the note for a mono step or a single note, the chord (and its numeral) on the Poly Sequencer.
 stepgrid::ChordLabel StepGridComponent::labelOf(SequencerChord chord, int playedRoot, int step) const {
     if (!module_.isPoly())
-        return {noteName(playedRoot), {}};
+        return noteLabel(playedRoot);
     return chordLabelFor(chord, playedRoot, scale_, module_.getPattern().seed, step);
 }
 
@@ -84,11 +83,49 @@ juce::Rectangle<float> StepGridComponent::chordLabelRect(const juce::Rectangle<f
     for (const auto& outline : writtenOutlines(step, lane))
         if (outline.alpha > 0.0f)
             bar = bar.getUnion(outline.rect);
-    const float labelY = bar.getY() >= (float)lane.getY() + 11.0f ? bar.getY() - 11.0f : bar.getBottom();
-    return {(float)columnLeft(step) + kChordLabelPad, labelY, (float)columnWidth() - 2.0f * kChordLabelPad, 11.0f};
+    const float pad = chordLabelPad();
+    // Above the bar while that keeps the pad to the lane's top, else below it; either way held the pad inside the lane,
+    // so the pill never meets the step's ring at the lane's top or bottom (over the lowest row it may overlap the bar's
+    // top by under a pixel rather than touch the ring).
+    const float top = (float)lane.getY() + pad, bottom = (float)lane.getBottom() - pad - kChordLabelHeight;
+    const float labelY = bar.getY() - kChordLabelHeight >= top
+                             ? std::min(bar.getY() - kChordLabelHeight, bottom)
+                             : juce::jlimit(top, std::max(top, bottom), bar.getBottom());
+    // The column's edges as the focus ring's cell has them (cellBounds rounds them), so the gap to the ring is the same
+    // on every column whatever fraction of a pixel the column width carries.
+    const float left = (float)juce::roundToInt(columnLeft(step));
+    const float right = (float)juce::roundToInt(columnLeft(step + 1));
+    return {left + pad, labelY, right - left - 2.0f * pad, kChordLabelHeight};
 }
 
-// The name, and beside it the numeral smaller and muted when both fit the column; otherwise the name alone.
+// The pad of chordLabelPad(ringThickness) for this grid's theme: the step ring is the theme's focus ring weight
+// (thicker on a light theme), so the pill stands clear of it on every theme. Read through themeOf, as the ring itself.
+float StepGridComponent::chordLabelPad() const {
+    return stepgrid::chordLabelPad(focusRingThickness(theme::themeOf(*this)));
+}
+
+// The narrowest column's room, the same for every step: the column edges are rounded, so neighbouring pills differ by
+// a pixel, and the same chord must read the same in every column.
+float StepGridComponent::chordTextRoom(int step) const {
+    if (chordPillBounds(step).isEmpty())
+        return 0.0f;
+    return (float)std::floor(columnWidth()) - 2.0f * chordLabelPad() - 2.0f * kChordPillTextInset;
+}
+
+// Labels are drawn from 22 px columns up, and only where the narrowest column's pill still holds the widest root whole
+// inside its outline (a name never shortens past its root, so a column too narrow for "G#" shows no labels rather than
+// a pill that meets the ring). With the 1 px ring stand-off that is 22 px on the dark themes and 24 px on Daylight,
+// whose ring is thicker; the card's own columns are about 30 px.
+bool StepGridComponent::labelsShown() const {
+    const double width = columnWidth();
+    if (width < 22.0)
+        return false;
+    const float narrowestPill = (float)std::floor(width) - 2.0f * chordLabelPad() - 2.0f * kChordPillTextInset;
+    return narrowestPill >= widestRootWidth();
+}
+
+// The name, and beside it the numeral smaller and muted when both fit the column; otherwise the longest form of the
+// name that fits (shortChordName: a shorter symbol, the triad, at last the root), never cut and never an ellipsis.
 void StepGridComponent::paintLabel(juce::Graphics& g, const stepgrid::ChordLabel& label, juce::Rectangle<float> area,
                                    float alpha) const {
     const auto& c = colorsOf(*this);
@@ -96,21 +133,22 @@ void StepGridComponent::paintLabel(juce::Graphics& g, const stepgrid::ChordLabel
     const auto numeralFont = theme::AppLookAndFeel::uiFont(9.0f);
     const float nameWidth = (float)theme::AppLookAndFeel::uiTextWidth(label.name, 11.0f);
     const float numeralWidth = (float)theme::AppLookAndFeel::uiTextWidth(label.numeral, 9.0f);
-    const bool both = label.numeral.isNotEmpty() && nameWidth + 3.0f + numeralWidth <= area.getWidth();
+    const float room = (float)std::floor(columnWidth()) - 2.0f * chordLabelPad() - 2.0f * kChordPillTextInset;
+    const bool both = label.numeral.isNotEmpty() && nameWidth + 3.0f + numeralWidth <= room;
     g.setFont(nameFont);
     g.setColour(c.textPrimary.withMultipliedAlpha(alpha));
     if (!both) {
-        g.drawText(stepgrid::fitChordName(label.name, area.getWidth()), area, juce::Justification::centred, false);
+        g.drawText(stepgrid::shortChordName(label, room), area, juce::Justification::centred, false);
         return;
     }
     const float left = area.getCentreX() - (nameWidth + 3.0f + numeralWidth) * 0.5f;
     g.drawText(label.name, juce::Rectangle<float>(left, area.getY(), nameWidth, area.getHeight()),
-               juce::Justification::centredLeft);
+               juce::Justification::centredLeft, false);
     g.setFont(numeralFont);
     g.setColour(c.textMuted.withMultipliedAlpha(alpha));
     g.drawText(label.numeral,
                juce::Rectangle<float>(left + nameWidth + 3.0f, area.getY(), numeralWidth + 1.0f, area.getHeight()),
-               juce::Justification::centredLeft);
+               juce::Justification::centredLeft, false);
 }
 
 // A Poly chord label is a button: its pill outline eases in in the accent while the pointer is over it. A key-focused
@@ -294,7 +332,6 @@ void StepGridComponent::paintPitchLane(juce::Graphics& g, juce::Rectangle<int> l
 
     const auto [first, last] = visibleSteps(slidePos_);
     const auto& pattern = module_.getPattern();
-    const float colW = (float)columnWidth();
     // Steps past Steps: the row shading washes toward the lane fill (never a black cover), and the bars draw lighter.
     for (int s = first; s <= last; ++s) {
         if (const float dim = dimAmount(s); dim > 0.0f) {
@@ -309,9 +346,9 @@ void StepGridComponent::paintPitchLane(juce::Graphics& g, juce::Rectangle<int> l
         const auto bar = pitchBarRect(s, played, lane);
         g.setColour((entry.on ? c.accent : c.textDisabled).withMultipliedAlpha(columnStrength(s)));
         g.fillRoundedRectangle(bar, 2.0f);
-        if (colW >= 22.0f)
+        if (labelsShown())
             paintStepLabel(g, s, juce::roundToInt(played), chordLabelRect(bar, lane, s));
-        if (colW >= 22.0f)
+        if (labelsShown())
             paintChordLabelOutline(g, s, chordLabelRect(bar, lane, s));
         for (const auto& outline : writtenOutlines(s, lane)) {
             if (outline.alpha <= 0.0f)
