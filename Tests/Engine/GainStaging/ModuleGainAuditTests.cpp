@@ -304,10 +304,6 @@ const std::vector<AllowEntry>& allowList() {
         {"Channel Strip", "send2Level", 13.0, "Send level fader, same -60..+12 dB range as the main fader."},
         {"Channel Strip", "send3Level", 13.0, "Send level fader, same -60..+12 dB range as the main fader."},
         {"Channel Strip", "send4Level", 13.0, "Send level fader, same -60..+12 dB range as the main fader."},
-        {"Channel Strip", "pan", 6.1,
-         "A stereo strip's default pan mode moves the whole sound (docs/mixer/mixer.md#stereo-pan-mode): a hard pan "
-         "plays both legs on one side, so this audit's identical legs sum to +6.02 dB on that leg (+3 dB in total "
-         "power); uncorrelated legs keep the centred track's loudness (RandombientPanLegs measures it)."},
         // Explicit gain-restoration controls.
         {"Compressor", "makeupGain", 41.0,
          "Makeup Gain is an explicit -20..+40 dB gain-restoration control "

@@ -588,7 +588,7 @@ struct PanModeRig {
 
 using namespace mixer_column_pan_mode_tests;
 
-TEST(MixerColumnPanMode, RightClickOnThePanOffersBothModesWithWholeTicked) {
+TEST(MixerColumnPanMode, RightClickOnThePanOffersBothModesWithBalanceTicked) {
     PanModeRig rig;
     ASSERT_NE(rig.strip, nullptr);
     ASSERT_EQ(rig.strip->getShape(), ChannelStripModule::Shape::Stereo);
@@ -597,35 +597,33 @@ TEST(MixerColumnPanMode, RightClickOnThePanOffersBothModesWithWholeTicked) {
     const auto balance = itemNamed(menu, "Balance (turn the other side down)");
     ASSERT_TRUE(whole.action != nullptr);
     ASSERT_TRUE(balance.action != nullptr);
-    EXPECT_TRUE(whole.isTicked);
-    EXPECT_FALSE(balance.isTicked);
+    EXPECT_FALSE(whole.isTicked);
+    EXPECT_TRUE(balance.isTicked);
 }
 
-TEST(MixerColumnPanMode, ChoosingBalanceIsOneUndoStepAndTheTooltipFollows) {
+TEST(MixerColumnPanMode, ChoosingWholeIsOneUndoStepAndTheTooltipFollows) {
     PanModeRig rig;
     ASSERT_NE(rig.strip, nullptr);
-    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (moves the whole sound)"));
-    EXPECT_EQ(rig.column.getPanSliderForTest().getDescription(), "Moves the whole sound");
-
-    itemNamed(rightClickMenu(rig.column, rig.column.getPanSliderForTest()), "Balance (turn the other side down)")
-        .action();
-    EXPECT_EQ(rig.strip->getStereoPanMode(), synth::StereoPanMode::Balance);
     EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (balance)"));
+    EXPECT_EQ(rig.column.getPanSliderForTest().getDescription(), "Balance: turns the other side down");
+
+    itemNamed(rightClickMenu(rig.column, rig.column.getPanSliderForTest()), "Move the whole sound").action();
+    EXPECT_EQ(rig.strip->getStereoPanMode(), synth::StereoPanMode::Whole);
+    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (moves the whole sound)"));
     EXPECT_TRUE(
-        itemNamed(rightClickMenu(rig.column, rig.column.getPanSliderForTest()), "Balance (turn the other side down)")
-            .isTicked);
+        itemNamed(rightClickMenu(rig.column, rig.column.getPanSliderForTest()), "Move the whole sound").isTicked);
 
     ASSERT_TRUE(rig.undoManager.undo());
-    EXPECT_EQ(rig.strip->getStereoPanMode(), synth::StereoPanMode::Whole) << "one Cmd+Z restores the mode";
+    EXPECT_EQ(rig.strip->getStereoPanMode(), synth::StereoPanMode::Balance) << "one Cmd+Z restores the mode";
     rig.column.refreshMeter(0.1f); // the column's 10 Hz tick
-    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (moves the whole sound)"))
+    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (balance)"))
         << "the tooltip follows an undo, which the column did not choose";
 }
 
 TEST(MixerColumnPanMode, ChoosingTheCurrentModeRecordsNothing) {
     PanModeRig rig;
     ASSERT_NE(rig.strip, nullptr);
-    EXPECT_FALSE(rig.column.setStereoPanMode(synth::StereoPanMode::Whole));
+    EXPECT_FALSE(rig.column.setStereoPanMode(synth::StereoPanMode::Balance));
     EXPECT_FALSE(rig.undoManager.canUndo());
 }
 

@@ -875,7 +875,7 @@ private:
     std::atomic<bool> shapeLocked_{false};
     std::atomic<bool> soloed_{false};
     std::atomic<bool> isBus_{false};
-    std::atomic<synth::StereoPanMode> stereoPanMode_{}; // value-initialised: Whole, the enum's first value
+    std::atomic<synth::StereoPanMode> stereoPanMode_{}; // value-initialised: Balance, the enum's first value
 
     juce::String stripName_; // message thread only -- see setStripName()'s own comment above
 

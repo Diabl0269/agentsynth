@@ -734,7 +734,7 @@ TEST_P(RandombientPanLegs, MeasuresWhichWayEachLegLeans) {
     }
 }
 
-// Guard: on the copy of the user's saved project, which loads with the strip in its default Whole pan mode, a held C4
+// Guard: on the copy of the user's saved project, with the strip switched to Whole pan mode, a held C4
 // panned hard left and hard right leans the same way on the side it plays: the power a semitone above the note over the
 // power a semitone below matches within 1.5 dB. Balance is the control: there a hard pan plays one leg's voices, so the
 // left side leans sharp by more than 6 dB (what the user heard as "the right sounds darker").
@@ -744,7 +744,8 @@ TEST_P(RandombientPanLegs, HardLeftAndHardRightSoundTheSameInWholePanMode) {
     auto* stripNode = rig.byProjectId(25);
     auto* strip = stripNode != nullptr ? dynamic_cast<ChannelStripModule*>(stripNode->getProcessor()) : nullptr;
     ASSERT_NE(strip, nullptr);
-    EXPECT_EQ(strip->getStereoPanMode(), synth::StereoPanMode::Whole) << "the saved project loads in the default mode";
+    EXPECT_EQ(strip->getStereoPanMode(), synth::StereoPanMode::Balance)
+        << "the saved project loads in the default mode";
     ASSERT_TRUE(rig.setParam(18, "width", 1.0f));
     const double hold = 3.0;
     const size_t holdEnd = (size_t)(hold * synth::test::kFakeDeviceSampleRate);
@@ -780,7 +781,7 @@ TEST_P(RandombientPanLegs, HardLeftAndHardRightSoundTheSameInWholePanMode) {
 }
 
 // Proof clips for the stereo pan mode, from the copy of the user's own project: the held C4 and the chord, hard left
-// then hard right, once in Balance (one leg per side) and once in the default Whole mode (both legs on the side).
+// then hard right, once in Balance (one leg per side) and once in Whole mode (both legs on the side).
 // Runs only with AGENTSYNTH_PROOF_DIR set.
 TEST(RandombientPanProof, RendersBalanceAndWholePanModeClips) {
     const auto dir = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_PROOF_DIR", {});
