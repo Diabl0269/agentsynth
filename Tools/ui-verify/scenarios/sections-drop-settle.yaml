@@ -4,6 +4,7 @@
 # block firms up as it lands, its selection outline and focus ring coming in as the lift goes out, with no jump on
 # the frame the real block takes over. Then Shift-drags a section over its neighbour and lets go: the covered block
 # shrinks away dimmed, underneath the incoming one, which is never hidden by it.
+motion: true
 record: true
 save_project: sections-drop-settle
 steps:

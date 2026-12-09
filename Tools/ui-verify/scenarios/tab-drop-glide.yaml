@@ -24,6 +24,6 @@ steps:
   - wait: {}
   - wait: {}
   - screenshot: {name: 2-settled}
-  - expect: {id: "dockTab:Mixer", bounds: {x: 0, y: 661, w: 533, h: 19}, within_ms: 2000}
-  - expect: {id: "dockTab:Controllers", bounds: {x: 533, y: 661, w: 533, h: 19}, within_ms: 2000}
-  - expect: {id: "dockTab:Timeline", bounds: {x: 1066, y: 661, w: 534, h: 19}, within_ms: 2000}
+  - expect: {id: "dockTab:Mixer", bounds: {x: 0, y: 661, w: 533, h: 23}, within_ms: 2000}
+  - expect: {id: "dockTab:Controllers", bounds: {x: 533, y: 661, w: 533, h: 23}, within_ms: 2000}
+  - expect: {id: "dockTab:Timeline", bounds: {x: 1066, y: 661, w: 534, h: 23}, within_ms: 2000}

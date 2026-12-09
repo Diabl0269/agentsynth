@@ -4,6 +4,7 @@
 # What a user does: makes three sections (bar 1, bar 2 right after it, then an empty bar, then bar 4), selects Section 1
 # and presses Backspace. Section 2 glides left to bar 1; Section 3, after the gap, does not move. Cmd+Z brings Section 1
 # back and Section 2 glides to its place again.
+motion: true
 record: true
 save_project: sections-scattered
 steps:

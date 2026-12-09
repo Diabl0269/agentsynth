@@ -8,6 +8,7 @@
 # never publishes a position and an applied locate never reaches the playhead: this scenario checks what a user can do
 # here (the click and the button) and what the playhead reports about its frames. The frame by frame check of the glide
 # itself is the gtest TimelinePlayheadGlideTest.AnArmedLocateDrawsTheOldPlaceThenGlidesAndLandsOnTheTargetAt160Ms.
+motion: true
 record: true
 save_project: playhead-locate-glide
 steps:
