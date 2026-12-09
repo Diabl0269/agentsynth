@@ -67,7 +67,7 @@
 //    capture suspended only until the next apply.
 //  - currentPatchName_ precedes statusBar so it is constructed when statusBar's ctor runs.
 //  - isDirty_ is recomputed by changeListenerCallback's AppUndoManager branch and cleared through
-//    markDocumentClean() (saveToFile/openFromFile/newPatch) - NOT by loadFactoryPresetAtIndex, which
+//    markDocumentClean() (save/open/newPatch, never "Add on top") - NOT by loadFactoryPresetAtIndex, which
 //    keeps the live timeline and so cannot claim the document matches anything on disk, and never by
 //    exportPatchOnly. savedEditSerial_ is the baseline it derives from: the undo manager's change
 //    broadcast is async, so a notification can arrive after the document was reset and must be able

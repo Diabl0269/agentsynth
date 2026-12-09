@@ -294,6 +294,35 @@ TEST_F(MainComponentTest, AddingAPatchOnTopIsOneReversibleUndoStep) {
     EXPECT_EQ(graph.getNumNodes(), afterAppend) << "redoing must restore the imported patch that undo removed";
 }
 
+// "Add on top" edits the open document, it does not replace it: the name and bundle stay, the document is dirty, and
+// the next destructive action still asks. Marking it clean here once lost the project without a warning.
+TEST_F(MainComponentTest, AddingAPatchOnTopKeepsTheProjectAndLeavesItDirty) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    PromptRecorder prompt;
+    prompt.installOn(mc);
+    auto& editor = mc.getGraphEditor();
+
+    const auto patchFile = tempRoot.getChildFile("Added.json");
+    mc.saveProjectForTest(patchFile);
+    const auto bundle = tempRoot.getChildFile("MySong.agsproj");
+    mc.saveProjectForTest(bundle);
+    synth::test::flushMessageQueue();
+    ASSERT_FALSE(mc.isProjectDirty());
+    ASSERT_FALSE(mc.wouldPromptOnSaveForTest());
+
+    editor.itemDropped(juce::DragAndDropTarget::SourceDetails(juce::String("Oscillator"), &editor, {100, 100}));
+    ASSERT_TRUE(mc.openPatchForTest(patchFile, /*append=*/true));
+    synth::test::flushMessageQueue();
+
+    EXPECT_EQ(mc.getCurrentPatchName(), "MySong") << "the document is not renamed to the added file";
+    EXPECT_FALSE(mc.wouldPromptOnSaveForTest()) << "the next save still goes to the open bundle";
+    EXPECT_TRUE(mc.isProjectDirty());
+    ASSERT_TRUE(mc.getCommandManager().invokeDirectly(AppCommands::newPatch, false));
+    EXPECT_EQ(prompt.calls, 1) << "unsaved work must still be asked about";
+}
+
 // The mode prompt that openPresetFromFile reaches after a file is chosen. Headless runs have
 // no message loop to answer a real AlertWindow, so the test drives patchLoadPrompt straight and asserts
 // it routes to the chosen load mode - Cancel, Append and Replace each must reach the callback.

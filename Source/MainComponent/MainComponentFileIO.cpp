@@ -130,15 +130,20 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
     graphEditor.loadPreset(file, append);
     countUsage(synth::telemetry::Feature::PresetLoaded); // a user opened a plain patch file
     reconcileTimelineAfterGraphChange();
+    // "Add on top" is an edit of the open document: its name, bundle and undo history stay, and the recorded
+    // undo step is what makes it dirty.
+    if (append) {
+        statusBar.showMessage("Added: " + file.getFileNameWithoutExtension());
+        hideWelcomeScreen();
+        return true;
+    }
     // A legacy patch is not a bundle, so the document that is now open has no bundle to resave to;
     // leaving the previous bundle's path installed would make the next Cmd+S overwrite a project
     // this patch was never part of, timeline included. (The .agsproj branch above already sets
     // currentBundleDir_ = file, so only this plain-preset tail needs the reset.)
     currentBundleDir_ = juce::File();
     refreshAssetRoots();
-    // Opening replaces the document; adding a patch on top (append) keeps the history so it stays undoable.
-    if (!append)
-        startFreshUndoHistory();
+    startFreshUndoHistory(); // opening replaces the document
     markDocumentClean();
     setCurrentPatchName(file.getFileNameWithoutExtension());
     statusBar.showMessage("Loaded: " + file.getFileNameWithoutExtension());
