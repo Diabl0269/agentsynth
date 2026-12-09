@@ -7,9 +7,14 @@
 #include "../CardBody/CardCanvas.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/Pluck/PluckModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 
@@ -278,4 +283,141 @@ TEST(DrumKitPadsCard, ACardDestroyedAfterItsKitWasFreedLeavesTheFreedPadsAlone) 
     scene.canvas.engine.getGraph().removeNode(scene.id);
     scene.canvas.editor.updateComponents();
     EXPECT_EQ(scene.canvas.card(scene.id), nullptr) << "the card of the freed kit is gone";
+}
+
+// ---- An instrument pad rings the card it plays (docs/modules/drum-kit.md#instrument-pads) ----
+
+namespace {
+
+struct LinkedScene : Scene {
+    NodeID pluckId;
+    LinkedScene() {
+        pluckId = canvas.add(std::make_unique<PluckModule>(), 900, 0);
+        canvas.editor.updateComponents();
+        juce::PopupMenu shown;
+        pads().showMenuForTest = [&shown](juce::PopupMenu& menu, int, bool) { shown = menu; };
+        grid().pick(2, false);
+        pads().controls().showPad(2, false);
+        pads().controls().soundButton().onClick();
+        const auto title = canvas.processor(pluckId)->getName();
+        int item = 0;
+        std::function<void(const juce::PopupMenu&)> find = [&](const juce::PopupMenu& menu) {
+            for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+                if (it.getItem().text == title && it.getItem().itemID > 0)
+                    item = it.getItem().itemID;
+                else if (it.getItem().subMenu != nullptr)
+                    find(*it.getItem().subMenu);
+            }
+        };
+        find(shown);
+        EXPECT_GT(item, 0) << "the Pluck is offered";
+        pads().applyMenuResult(2, item);
+        card().timerCallback();
+        grid().pick(0, false); // start from the kick, a built-in pad
+    }
+    ModuleComponent& pluckCard() { return *canvas.card(pluckId); }
+    // The real pointer path: JUCE sends mouseMove to the grid as the pointer crosses it, mouseExit as it leaves.
+    void point(int pad) {
+        grid().mouseMove(makeModuleClickWithMods(grid(), grid().padBounds(pad).getCentre(), juce::ModifierKeys()));
+    }
+    void leave() { grid().mouseExit(makeModuleClickWithMods(grid(), {-5, -5}, juce::ModifierKeys())); }
+    juce::Component* marked() { return pads().targetMarks().marked(); }
+    const synth::ui::PadTargetMark* shownMark() {
+        for (size_t i = 0; i < 2; ++i)
+            if (pads().targetMarks().mark(i).isShownForTest())
+                return &pads().targetMarks().mark(i);
+        return nullptr;
+    }
+};
+
+} // namespace
+
+TEST(DrumKitPadsCard, PointingAtAnInstrumentPadRingsTheCardItPlaysAndLeavingTakesTheRingAway) {
+    LinkedScene s;
+    ASSERT_EQ(s.kit().pad(2).kind, synth::drums::PadKind::Instrument);
+    EXPECT_EQ(s.marked(), nullptr) << "nothing is ringed before the pointer comes";
+    s.point(2);
+    ASSERT_EQ(s.marked(), &s.pluckCard()) << "the Pluck's card is ringed";
+    const auto* mark = s.shownMark();
+    ASSERT_NE(mark, nullptr);
+    EXPECT_EQ(mark->getParentComponent(), s.pluckCard().getParentComponent()) << "on the canvas, beside the card";
+    EXPECT_EQ(mark->getBounds(), s.pluckCard().getBounds().expanded(synth::ui::PadTargetMark::kOutset));
+    bool clicks = true, childClicks = true;
+    mark->getInterceptsMouseClicks(clicks, childClicks);
+    EXPECT_FALSE(clicks) << "the ring takes no clicks from the card under it";
+
+    s.point(0);
+    EXPECT_EQ(s.marked(), nullptr) << "a built-in pad plays nothing on the canvas";
+    s.point(2);
+    EXPECT_EQ(s.marked(), &s.pluckCard());
+    s.leave();
+    EXPECT_EQ(s.marked(), nullptr);
+    EXPECT_EQ(s.shownMark(), nullptr) << "the ring goes when the pointer leaves the pads";
+}
+
+TEST(DrumKitPadsCard, PickingAnInstrumentPadByKeyRingsItsCardUntilTheGridLosesFocus) {
+    LinkedScene s;
+    auto& grid = s.grid();
+    EXPECT_TRUE(grid.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_EQ(s.marked(), nullptr) << "the snare pad plays a built-in drum";
+    EXPECT_TRUE(grid.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    ASSERT_EQ(grid.picked(), 2);
+    EXPECT_EQ(s.marked(), &s.pluckCard()) << "reaching the Pluck pad by key rings the Pluck, as pointing does";
+    grid.focusLost(juce::Component::focusChangedByTabKey);
+    EXPECT_EQ(s.marked(), nullptr) << "Tab away and the ring goes";
+}
+
+TEST(DrumKitPadsCard, APointerRestingOnABuiltInPadDoesNotUndoAKeyPick) {
+    LinkedScene s;
+    auto& grid = s.grid();
+    s.point(1); // the pointer rests on the snare
+    EXPECT_TRUE(grid.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_TRUE(grid.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    ASSERT_EQ(s.marked(), &s.pluckCard());
+    s.point(1); // JUCE repeats the report at the same spot when the grid repaints under a resting pointer
+    EXPECT_EQ(s.marked(), &s.pluckCard()) << "a fake move is no pointing: the key pick keeps its ring";
+    s.point(3);
+    EXPECT_EQ(s.marked(), nullptr) << "a real move onto a built-in pad does take it away";
+}
+
+TEST(DrumKitPadsCard, AnInstrumentInAFoldedMacroRingsTheMacrosCard) {
+    LinkedScene s;
+    auto& macros = s.canvas.editor.getMacroController();
+    const auto partner = s.canvas.add(std::make_unique<PluckModule>(), 900, 300); // a macro holds two or more
+    s.canvas.editor.updateComponents();
+    s.canvas.editor.setSelectedNodes({s.pluckId, partner});
+    const auto macroId = macros.groupSelectionIntoMacro(/*autoCreatePorts=*/true);
+    ASSERT_FALSE(macroId.isEmpty());
+    macros.setMacroCollapsed(macroId, true);
+    s.canvas.editor.finishCardGlideForTest();
+    s.point(2);
+    ASSERT_NE(macros.getMacroCard(macroId), nullptr);
+    EXPECT_EQ(s.marked(), macros.getMacroCard(macroId)) << "the Pluck is shown as its macro's card";
+}
+
+TEST(DrumKitPadsCard, TheRingFadesInAndOutAndReduceMotionKeepsItAPlainFade) {
+    for (const bool reduced : {false, true}) {
+        SCOPED_TRACE(reduced ? "Reduce Motion" : "full motion");
+        synth::ui::setAnimationMode(reduced ? synth::ui::AnimationMode::reduced : synth::ui::AnimationMode::full);
+        synth::ui::setReducedMotionForTest(reduced);
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+        LinkedScene s;
+        s.point(2);
+        const auto* mark = s.shownMark();
+        ASSERT_NE(mark, nullptr);
+        EXPECT_LT(mark->fadeProgressForTest(), 1.0f) << "it fades in, it does not pop";
+        synth::ui::FadeVisibility::stepAllForTest(0.5f);
+        EXPECT_GT(mark->fadeProgressForTest(), 0.0f);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_FLOAT_EQ(mark->fadeProgressForTest(), 1.0f);
+        EXPECT_EQ(mark->getBounds(), s.pluckCard().getBounds().expanded(synth::ui::PadTargetMark::kOutset))
+            << "it never moves: only its opacity changes";
+        s.leave();
+        EXPECT_TRUE(mark->isVisible()) << "it fades out rather than vanishing";
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_FALSE(mark->isVisible());
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+        synth::ui::setReducedMotionForTest(std::nullopt);
+    }
 }

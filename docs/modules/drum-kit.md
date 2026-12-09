@@ -149,7 +149,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
 - **Test mode.** The grid (`drumPads`) reports `padCount`, `pickedPad`, `lastPlayedPad` (1-based, 0 for none),
   `pickedName`, `pickedKind`, `pickedSound`, `visiblePads` (the shown ones), `soundOutline` (a sound drag is over the card) and `dropTargetPad`.
   The Sound row is `drumPadSound`, Open is `drumPadOpenInstrument`, Plays pitch is `drumPadPitch`, Plays on is `drumPadNote` and the Tune scale is `drumPadTuneScale`.
-  Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`.
+  The instrument ring is `padTargetMark` on the canvas. Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`.
 
 ## Mod cables
 
@@ -248,6 +248,18 @@ deliberate: the graph does not change, and the module plays wherever its cables 
   name "<pad> pad, instrument, plays <module> on your canvas, 3 of 8"; once the module is gone both say it was removed
   and the pad is silent.
 - **Open** selects the module's card and centres the canvas on it (or on its collapsed macro).
+- **The link shows on the canvas.** While the pointer is on an instrument pad, or the pad was reached with the arrow
+  keys (until the pointer really moves onto a pad, a click, or Tab away; JUCE's repeat report under a resting pointer does not count), the card of the module it plays gets an accent ring:
+  2 px on the card's own corners with a faint wash outside it (`PadTargetMark`, on the canvas beside the card, so it
+  follows zoom and pan; it takes no clicks and is not in the accessibility tree, since the pad's name already says what
+  it plays). A module in a folded macro rings that macro's card. The ring fades in (160 ms) and out (110 ms) with
+  `FadeVisibility`, 80 ms under Reduce Motion, at once with Animations Off; it never slides: pointing from one
+  instrument pad to another whose module is elsewhere fades one ring out while the other fades in. Pointing does not
+  select the card or move the canvas; only Open does. Why a ring and no cable: Reason and VCV Rack draw a gate cable
+  because they are racks of jacks; Ableton's Drum Rack, Bitwig's Drum Machine and Maschine show what a pad plays by its
+  name or a chooser. The pad keeps the note link (no cable, so the track's whole chain still hears it) and the ring
+  shows where it goes. Tests: `DrumKitPadsCardTests` (pointer, keys, folded macro, fades); scenario
+  `drum-kit-pad-rings-its-instrument.yaml`.
 - Bypass, stop and all-notes-off release every held instrument note.
 
 ### Dropping a sound on a pad

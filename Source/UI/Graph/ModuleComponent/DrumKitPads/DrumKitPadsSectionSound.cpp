@@ -214,6 +214,20 @@ void DrumKitPadsSection::showInstrument(int index) {
         host_.showNode(node->nodeID);
 }
 
+// An instrument pad keeps its link without a cable; while it is pointed at, or picked from the keys while the grid
+// keeps focus, the card it plays is ringed on the canvas so the link shows (docs/modules/drum-kit.md#instrument-pads).
+// The pointer wins over the focused pick, so pointing elsewhere never leaves a stale ring.
+void DrumKitPadsSection::refreshTargetMark() {
+    const int pointed = grid_.hovered();
+    const int index = pointed >= 0 ? pointed : (grid_.pickedByKey() ? grid_.picked() : -1);
+    juce::Component* card = nullptr;
+    if (index >= 0 && index < kit_.padCount() && kit_.pad(index).kind == PadKind::Instrument &&
+        kit_.padInstrumentLinked(index) && host_.cardShowing)
+        if (auto* node = nodeForUuid(kit_.pad(index).instrumentUuid); node != nullptr)
+            card = host_.cardShowing(node->nodeID);
+    targetMarks_.markCard(card);
+}
+
 std::pair<juce::String, juce::String> DrumKitPadsSection::describeSound(int index) const {
     const auto& pad = kit_.pad(index);
     switch (pad.kind) {
