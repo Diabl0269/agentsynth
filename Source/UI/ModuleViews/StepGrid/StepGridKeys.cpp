@@ -94,6 +94,8 @@ bool StepGridComponent::moveFocus(int dx, int dy, bool shift) {
 }
 
 bool StepGridComponent::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const bool shift = key.getModifiers().isShiftDown();
     const int code = key.getKeyCode();
     if (code == juce::KeyPress::leftKey)

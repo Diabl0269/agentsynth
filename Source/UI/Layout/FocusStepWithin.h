@@ -9,6 +9,55 @@
 // with Up/Down from the root and left with Escape. Message thread only.
 namespace synth::ui {
 
+/** Option+arrow (Alt off the Mac) is the step to the neighbouring control, so a control that keeps its own arrows is
+ *  never a trap: -1 for Up or Left, +1 for Down or Right, 0 for any other key. Exactly Option: a chord with Cmd, Ctrl
+ *  or Shift is somebody else's. A text field keeps Option+Left and Option+Right, its word steps. A control that reads
+ *  arrow key codes itself must let these through (return false), and an item in a collection (card, clip, point, mixer
+ *  strip or row, lane) takes them first to move itself. */
+inline int optionStepDirection(const juce::KeyPress& key, const juce::Component* focused) {
+    if (key.getModifiers().withoutMouseButtons() != juce::ModifierKeys(juce::ModifierKeys::altModifier))
+        return 0;
+    const bool inText = dynamic_cast<const juce::TextEditor*>(focused) != nullptr;
+    const int code = key.getKeyCode();
+    if (code == juce::KeyPress::upKey || (!inText && code == juce::KeyPress::leftKey))
+        return -1;
+    if (code == juce::KeyPress::downKey || (!inText && code == juce::KeyPress::rightKey))
+        return 1;
+    return 0;
+}
+
+/** The controls Tab walks under `root`, in that order, less those with no size and a slider's own parts (its text
+ *  box): stepping into one would be a step onto the same control. */
+inline std::vector<juce::Component*> tabStopsOf(juce::Component& root) {
+    std::vector<juce::Component*> stops;
+    juce::KeyboardFocusTraverser traverser;
+    for (auto* c : traverser.getAllComponents(&root))
+        if (c->isVisible() && c->isEnabled() && !c->getLocalBounds().isEmpty() &&
+            c->findParentComponentOfClass<juce::Slider>() == nullptr)
+            stops.push_back(c);
+    return stops;
+}
+
+/** Option+arrow over a window's or popover's Tab stops: from the focused control to its neighbour, stopping at the
+ *  ends. False (key not used) for another key or when focus is on no stop under `root`. */
+inline bool optionStepWithin(juce::Component& root, const juce::KeyPress& key) {
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    const int direction = optionStepDirection(key, focused);
+    if (direction == 0)
+        return false;
+    const auto stops = tabStopsOf(root);
+    for (auto* c = focused; c != nullptr && c != &root; c = c->getParentComponent()) {
+        const auto it = std::find(stops.begin(), stops.end(), c);
+        if (it == stops.end())
+            continue;
+        const int next = static_cast<int>(it - stops.begin()) + direction;
+        if (next >= 0 && next < static_cast<int>(stops.size()))
+            stops[static_cast<size_t>(next)]->grabKeyboardFocus();
+        return true;
+    }
+    return false;
+}
+
 /** Every visible, enabled component under `root` that takes keyboard focus, in on-screen order (children in their own
  *  order, depth first). The root itself is not included, and a slider's own parts (its text box) never are. */
 inline std::vector<juce::Component*> focusableDescendants(juce::Component& root) {
@@ -64,10 +113,21 @@ inline bool stepFocusWithin(juce::Component& root, int direction, juce::Componen
     return true;
 }
 
-/** The keys of a pane whose root is a plain container: bare Up/Down step to the neighbouring control and Escape returns
- *  focus to the root. Only a text field keeps its own Up/Down (it uses them), so only Escape leaves one. A combo box
- *  opens on Return (Space stays the app's play key) and a slider moves with Left and Right. Attach it to every control
- * with attachToDescendants() once they exist; a control added later needs attach() too. */
+/** Option+arrow from inside a pane, for the pane root's own keyPressed (controls PaneKeys is not attached to): the same
+ *  step as Up and Down. False for another key or when focus is not inside the pane. */
+inline bool optionStepPane(juce::Component& root, const juce::KeyPress& key) {
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    if (focused == nullptr || focused == &root || !root.isParentOf(focused))
+        return false;
+    const int direction = optionStepDirection(key, focused);
+    return direction != 0 && stepFocusWithin(root, direction, focused);
+}
+
+/** The keys of a pane whose root is a plain container: bare Up/Down step to the neighbouring control (Option+arrows do
+ *  the same, even from a control that uses the arrows) and Escape returns focus to the root. Only a text field keeps
+ * its own Up/Down (it uses them), so only Escape leaves one. A combo box opens on Return (Space stays the app's play
+ * key) and a slider moves with Left and Right. Attach it to every control with attachToDescendants() once they exist; a
+ * control added later needs attach() too. */
 class PaneKeys : public juce::KeyListener {
 public:
     explicit PaneKeys(juce::Component& root)
@@ -80,16 +140,15 @@ public:
             root_.grabKeyboardFocus();
             return true;
         }
+        if (const int step = optionStepDirection(key, origin); step != 0)
+            return stepTo(*origin, step);
         if (usesArrows(*origin))
             return false;
         const bool plain = !key.getModifiers().isAnyModifierKeyDown();
         const bool up = plain && key.isKeyCode(juce::KeyPress::upKey);
         if (!up && !(plain && key.isKeyCode(juce::KeyPress::downKey)))
             return false;
-        lastStep_ = neighbourStop(root_, origin, up ? -1 : +1);
-        if (lastStep_ == nullptr && up)
-            lastStep_ = &root_;
-        return stepFocusWithin(root_, up ? -1 : +1, origin);
+        return stepTo(*origin, up ? -1 : +1);
     }
 
     void attach(juce::Component& control) {
@@ -109,6 +168,13 @@ public:
     }
 
 private:
+    bool stepTo(juce::Component& origin, int direction) {
+        lastStep_ = neighbourStop(root_, &origin, direction);
+        if (lastStep_ == nullptr && direction < 0)
+            lastStep_ = &root_;
+        return stepFocusWithin(root_, direction, &origin);
+    }
+
     // A line editor has no use for Up and Down, and keeping them would trap focus in it: only a multi-line editor does.
     static bool usesArrows(const juce::Component& c) {
         const auto* editor = dynamic_cast<const juce::TextEditor*>(&c);

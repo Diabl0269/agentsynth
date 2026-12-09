@@ -558,7 +558,8 @@ private:
     // Selection, delete and move (MixerPanelTrackSelection.cpp): the timeline's conventions on the strips.
     bool deleteFocusedTracks(); // Backspace or Delete
     bool mayDeleteTrackFrom(const juce::Component* focused) const;
-    bool toggleFocusedTrackSelection();     // Cmd+Space
+    bool enterTopBar();                 // the ring onto the top bar: Up on a strip, Cmd+Up from anywhere in the mixer
+    bool toggleFocusedTrackSelection(); // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
     std::vector<synth::TrackId> trackOrderAfterMove(int direction) const;

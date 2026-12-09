@@ -69,6 +69,15 @@ bool MixerPanelComponent::mayDeleteTrackFrom(const juce::Component* focused) con
     return true;
 }
 
+bool MixerPanelComponent::enterTopBar() {
+    if (!topBarRing_.enter())
+        return false;
+    if (zonesPane_.hasKeyboardFocus(true)) // the ring's keys come to the panel root, so the panel takes the keys
+        grabKeyboardFocus();
+    exitRows();
+    return true;
+}
+
 bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
     if (topBarRing_.handleKey(key))
         return true;
@@ -76,14 +85,8 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return true;
     // Before the arrows and the row keys: the default chord shares Up's key code, and it works from row mode too.
     if (matchesAction(key, "mixerFocusTopBar",
-                      juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0))) {
-        if (!topBarRing_.enter())
-            return false;
-        if (zonesPane_.hasKeyboardFocus(true)) // the ring's keys come to the panel root, so the panel takes the keys
-            grabKeyboardFocus();
-        exitRows();
-        return true;
-    }
+                      juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0)))
+        return enterTopBar();
     if (rowFocus_.has_value() && handleRowKey(key))
         return true;
     // A Cmd, Ctrl or Alt arrow is another action's chord (Focus Transport Bar is Cmd+Shift+Up), so it bubbles on.
@@ -115,9 +118,12 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return moveFocus(-1);
     if (arrowIsOurs && key.isKeyCode(juce::KeyPress::rightKey))
         return moveFocus(1);
-    // A plain Up on a column has nothing above it (the top bar is Cmd+Up): swallowed so it never reaches the window.
-    if (!mods.isAnyModifierKeyDown() && key.isKeyCode(juce::KeyPress::upKey))
-        return focusedColumnIndex_ >= 0;
+    // Down leaves the top bar for a strip, so a plain Up on a strip goes back (Cmd+Up works from anywhere in the
+    // mixer).
+    if (!mods.isAnyModifierKeyDown() && key.isKeyCode(juce::KeyPress::upKey) && focusedColumnIndex_ >= 0) {
+        enterTopBar();
+        return true; // with an empty bar the key still stays here
+    }
     if (key.isKeyCode(juce::KeyPress::returnKey))
         return selectFocusedOnCanvas();
 

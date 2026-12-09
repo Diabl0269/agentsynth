@@ -777,3 +777,16 @@ TEST(MixerTrackSelection, PlainDeleteOnAStripAsksToDeleteItsTrack) {
     ASSERT_TRUE(rig.undo().undo());
     EXPECT_EQ(rig.ids(), t);
 }
+
+TEST(MixerTrackSelection, UpFromAStripGoesToTheTopBarAndDownComesBackWhileOptionArrowsMoveTheStrip) {
+    SelRig rig;
+    const auto t = rig.ids();
+    rig.press(1);
+    ASSERT_TRUE(rig.key(juce::KeyPress::upKey, 0));
+    EXPECT_TRUE(rig.mixer().getTopBarRingForTest().isActive());
+    ASSERT_TRUE(rig.key(juce::KeyPress::downKey, 0));
+    EXPECT_FALSE(rig.mixer().getTopBarRingForTest().isActive());
+    EXPECT_EQ(rig.mixer().getFocusedColumnIndexForTest(), 1);
+    ASSERT_TRUE(rig.key(juce::KeyPress::rightKey, kAlt));
+    EXPECT_EQ(rig.ids(), Tracks({t[0], t[2], t[1], t[3]})) << "with a strip holding the keys Option moves it";
+}

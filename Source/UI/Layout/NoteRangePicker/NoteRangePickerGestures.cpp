@@ -195,6 +195,8 @@ void NoteRangePicker::finishUserChange(int lo, int hi, Part part) {
 // octave). Page Up and Page Down show the octave above or below. Enter on an edge types a note. Esc during a drag
 // cancels it. Returns whether the key was one of those.
 bool NoteRangePicker::keyPressedOn(Part part, const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const int code = key.getKeyCode();
     if (code == juce::KeyPress::escapeKey && drag_.kind != DragKind::None) {
         cancelDrag(); // the press gave this stop the focus, so Esc mid-drag lands here

@@ -45,6 +45,8 @@ public:
     ~ScaleAssistPanel() override;
 
     bool keyPressed(const juce::KeyPress& key) override {
+        if (optionStepPane(*this, key))
+            return true;
         const bool plain = !key.getModifiers().isAnyModifierKeyDown();
         if (plain && key.isKeyCode(juce::KeyPress::downKey))
             return stepFocusWithin(*this, +1, nullptr);

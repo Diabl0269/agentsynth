@@ -188,8 +188,9 @@ TEST(MixerPanelKeyboardFocusTest, ShiftUpNudgesFocusedFaderByOneDbAsOneUndoStep)
     const auto nodeId = f.panel->getStripColumnForTest(0)->getNodeId();
     const float before = gainOf(f.mc, nodeId);
 
-    EXPECT_TRUE(f.panel->keyPressed(upKey())) << "plain Up is swallowed on a column";
-    EXPECT_NEAR(gainOf(f.mc, nodeId), before, 1.0e-3f) << "plain Up no longer moves the fader";
+    EXPECT_TRUE(f.panel->keyPressed(upKey())) << "plain Up on a column goes to the top bar";
+    EXPECT_NEAR(gainOf(f.mc, nodeId), before, 1.0e-3f) << "plain Up never moves the fader";
+    EXPECT_TRUE(f.panel->keyPressed(juce::KeyPress(juce::KeyPress::downKey))) << "Down comes back to the strip";
     EXPECT_TRUE(f.panel->keyPressed(shiftUpKey()));
     EXPECT_NEAR(gainOf(f.mc, nodeId), before + 1.0f, 1.0e-3f);
 

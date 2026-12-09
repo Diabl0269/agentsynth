@@ -12,15 +12,17 @@ A rule marked **(proposed)** is not what the whole app does today; the [audit](#
 - A bar of controls takes Left/Right; a list or panel of controls takes Up/Down.
 - A control that edits a value keeps the arrows for its value.
 - A switch that changes the view does not: the arrows pass it and Return switches.
-- Where an arrow goes in, the opposite arrow goes back **(proposed)**.
+- Where an arrow goes in, the opposite arrow goes back.
 
 ## Option+arrows
 
 What they do depends on what has the keys:
 
 - **A control in a bar or list:** step to the neighbouring control, so a control that owns the arrows is never a trap.
-  It works from every stop, so nobody has to know which one owns the arrows **(proposed)** outside the clip editor
-  headers.
+  It works from every stop, so nobody has to know which one owns the arrows. Up/Left is the previous control,
+  Down/Right the next; it stops at the ends, and a text field keeps Option+Left/Right (its word steps). One rule,
+  `optionStepDirection` (`UI/Layout/FocusStepWithin.h`): a control that reads arrow key codes itself returns false
+  for Option.
 - **An item in a collection** (card, clip, point, mixer strip or row, lane): move the item.
 
 ## Tab
@@ -59,13 +61,13 @@ Read from the code, not re-tested in the running app. Paths are under `Source/`.
 | Drum machine / Piano roll switch (both headers) | Left/Right walk the header, Return switches, Space stays play/stop (`UI/Graph/CardWidgets/CardSegmentedSwitch.cpp`) | Follows |
 | Drum grid | Arrows move the cell; Shift+Left/Right carry the hit; Option+Left/Right set the row's length (`UI/DrumMachine/DrumMachineKeys.cpp`, `UI/DrumMachine/DrumMachineRowLength.cpp`) | Differs: Shift moves the item because Option is taken. Kept as it is for now |
 | Piano roll notes | Arrows move notes; Option+Left/Right pick the next note (`UI/PianoRoll/PianoRollComponent/PianoRollZoom.cpp`) | Differs: the pair is swapped. Kept as it is for now |
-| Settings tabs, dialogs, side panes, AI and MIDI Remote panels | A control that keeps its arrows keeps them, and any modified arrow is ignored (`UI/Layout/ArrowKeyNavigation.cpp`, `UI/Layout/FocusStepWithin.h`) | No Option+arrow step |
-| Module card controls | Tab walks them; the canvas ignores arrows from inside a card (`UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.cpp`) | No Option+arrow step |
+| Settings tabs, dialogs, popovers, side panes, AI and MIDI Remote panels | A control that keeps its arrows keeps them; Option+arrows step from every stop (`UI/Layout/ArrowKeyNavigation.cpp`, `UI/Layout/FocusStepWithin.h`, `UI/Layout/PopupMotion.cpp`, `UI/Layout/PopupHost.cpp`) | Follows |
+| Module card controls | Tab and Option+arrows walk them; with the card itself selected Option+arrows move it (`UI/Graph/ModuleComponent/ModuleComponentKeyboard.cpp`, `UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.cpp`) | Follows |
 | Clip editor headers (Tab) | Tab walks each control, then leaves (`UI/Layout/EditorTabWalk.cpp`) | Differs: not one Tab stop. Kept as it is for now |
 | Track delete (timeline row) | Backspace or Delete asks first (`UI/Timeline/DeleteTrackKey.h`, `UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.cpp`, `MainComponent/MainComponentTrackDelete.cpp`); the row menu's Delete asks only when a macro is involved | Follows |
 | Track delete (mixer strip) | Same binding and question; a focused row, the top bar ring and the side pane list never delete the track (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`) | Follows |
 | Macro delete (canvas) | Backspace or Delete; asks only when a track plays the macro (`UI/Graph/GraphEditor/GraphEditorCommands.cpp`, `MainComponent/MainComponentMacroDelete.cpp`) | Follows |
 | Confirm dialogs and name prompts | Left/Right move the ring, Return presses the ringed button (the default from a text field), Escape cancels (`UI/Chrome/AlertKeys.cpp`) | Follows |
-| Mixer arrows | Left/Right pick a strip, Down enters its rows, Option+arrows move strips and rows, Delete removes a row (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`, `MixerPanelRowKeyboard.cpp` beside it) | Differs: Down leaves the top bar for a strip but Up does not go back (Cmd+Up does) |
+| Mixer arrows | Left/Right pick a strip, Down enters its rows, Option+arrows move strips and rows, Delete removes a row, Down leaves the top bar for a strip and Up goes back (`UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`, `MixerPanelRowKeyboard.cpp` beside it) | Follows |
 | Mixer and Timeline top bars | One Tab stop, arrows move inside (`UI/Layout/KeyRing.cpp`, `UI/Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp`) | Follows |
-| Timeline rows and clips | Up/Down walk rows, Right enters clips, Option+Left/Right move a clip, Delete removes clips (`UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKeyboard.cpp`, `TimelineClipLaneSelection.cpp` beside it) | Differs: Left on the first clip stays put instead of going back to the track |
+| Timeline rows and clips | Up/Down walk rows, Right enters clips, Option+Left/Right move a clip, Delete removes clips (`UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKeyboard.cpp`, `TimelineClipLaneSelection.cpp` beside it) | Follows: Right enters the clips and Left on the first clip goes back to the track |

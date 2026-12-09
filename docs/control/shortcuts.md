@@ -531,7 +531,7 @@ header's Right, `TimelineTrackHeaderComponent::keyPressed`). See
 | Shortcut | Action |
 |----------|--------|
 | → (on a track header or the Timeline region root) | Next Clip (`timelineClipNext`) — enters that track's clips: the first clip starting at or after the playhead, else the track's first. Does nothing on a track with no clips |
-| ← / → (in clip mode) | Previous Clip / Next Clip (`timelineClipPrevious` / `timelineClipNext`) — the neighbour on the same track; the first/last clip stays put |
+| ← / → (in clip mode) | Previous Clip / Next Clip (`timelineClipPrevious` / `timelineClipNext`) — the neighbour on the same track; Left on the first clip goes back to the track header (as Esc does), the last clip stays put |
 | ↑ / ↓ | Clip on Track Above / Below (`timelineClipAbove` / `timelineClipBelow`) — the clip nearest in start time on the closest track above/below that has clips (empty tracks are skipped; an exact tie goes to the earlier clip) |
 | Return | Open Clip in Editor (`timelineClipOpen`) — the same hook a double-click on the clip fires (the piano roll for a MIDI clip) |
 | Alt+← / Alt+→ | Move Clip Earlier / Later by One Grid Step (`timelineClipMoveEarlier` / `timelineClipMoveLater`) — one grid division (the chosen Snap division even with the snap switch off; one beat with Snap Off), one undo step, clamped at beat 0 |
@@ -565,7 +565,7 @@ thickness the same way a track-header row does. Clicks focus a column too: [stri
 | Shortcut | Action |
 |----------|--------|
 | Left / Right | Move focus to the previous/next column (strips, then Direct, then Master), clamped at either end — never wraps. From nothing focused, either direction seeds column 0. Auto-scrolls the focused column into view |
-| Shift+Up / Shift+Down | Nudge the focused fader by 1.0 dB, or 0.1 dB with Alt added, the gain parameter's own interval (`mixerNudgeFaderUp` / `mixerNudgeFaderDown`, rebindable; the fader's tooltip names them; undo: one step, the same `parameterGestureChanged` bracket a mouse drag uses). No-op on Direct (no fader) or with nothing focused. Plain Up on a column does nothing |
+| Shift+Up / Shift+Down | Nudge the focused fader by 1.0 dB, or 0.1 dB with Alt added, the gain parameter's own interval (`mixerNudgeFaderUp` / `mixerNudgeFaderDown`, rebindable; the fader's tooltip names them; undo: one step, the same `parameterGestureChanged` bracket a mouse drag uses). No-op on Direct (no fader) or with nothing focused. Plain Up on a column goes back to the top bar |
 | Enter | Select the focused column's macro (or bare node, if unboxed) on the canvas — mirrors clicking the column |
 | Down | Move into the focused column's insert, send and EQ rows (`mixerEnterRows`) — see [Mixer row navigation](#mixer-row-navigation). With no column focused, or nothing to enter, the key is left unhandled. Tab stays the app-wide region cycle |
 | E | Open the focused strip's EQ window (`mixerOpenEq`) — only while the EQ section is shown and the strip has a Parametric EQ insert |

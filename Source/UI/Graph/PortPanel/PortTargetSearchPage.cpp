@@ -444,6 +444,8 @@ void PortTargetSearchPage::moveStop(juce::Component* from, int step) {
 }
 
 bool PortTargetSearchPage::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     if (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey)) {
         moveStop(juce::Component::getCurrentlyFocusedComponent(), key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
         return true;

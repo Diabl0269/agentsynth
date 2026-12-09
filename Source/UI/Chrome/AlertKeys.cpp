@@ -1,5 +1,6 @@
 // Concern: Return and Left/Right in every warning and prompt window.
 #include "UI/Chrome/AlertKeys.h"
+#include "UI/Layout/FocusStepWithin.h"
 
 namespace synth::ui {
 
@@ -43,6 +44,8 @@ public:
     }
 
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
+        if (optionStepWithin(window_, key))
+            return true;
         if (key == juce::KeyPress(juce::KeyPress::returnKey))
             return pressDefault();
         if (key == juce::KeyPress(juce::KeyPress::leftKey))

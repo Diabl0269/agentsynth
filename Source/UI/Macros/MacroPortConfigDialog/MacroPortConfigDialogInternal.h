@@ -34,6 +34,8 @@ namespace {
 // call site. GlyphButton/PortColourSwatch::keyPressed also check the command modifier themselves
 // (the Cmd+Up/Cmd+Down reorder chord) before falling through to this.
 inline bool isVerticalArrowKey(const juce::KeyPress& key, bool& outMoveDown) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control, the dialog's own step
     if (key.isKeyCode(juce::KeyPress::downKey)) {
         outMoveDown = true;
         return true;

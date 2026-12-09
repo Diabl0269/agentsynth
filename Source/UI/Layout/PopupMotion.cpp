@@ -40,6 +40,8 @@ public:
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
         if (dialog_menu_keys::handle(key, *window_))
             return true;
+        if (auto* content = window_->getContentComponent(); content != nullptr && optionStepWithin(*content, key))
+            return true;
         static const juce::KeyPress closeKey('w', juce::ModifierKeys::commandModifier, 0);
         if (key != juce::KeyPress(juce::KeyPress::escapeKey) && key != closeKey)
             return false;

@@ -772,9 +772,9 @@ private:
     // ---- Inline rename ----
     // Tears the editor down and, when `commit`, pushes its text through renameClip().
     void finishRename(bool commit);
-
     // ---- Keyboard clip mode ----
     bool handleKeyboardClipKey(const juce::KeyPress& key);
+    bool returnToTrackHeader(synth::ClipId id); // false when `id` names no clip
     bool matchesClipAction(const juce::KeyPress& key, const juce::String& actionId,
                            const juce::KeyPress& fallback) const;
     synth::ClipId keyboardVerbTarget() const;

@@ -825,6 +825,8 @@ void MidiRemotePanelComponent::attachPaneKeys() {
 }
 
 bool MidiRemotePanelComponent::keyPressed(const juce::KeyPress& key) {
+    if (optionStepPane(*this, key))
+        return true;
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
     auto* focused = juce::Component::getCurrentlyFocusedComponent();

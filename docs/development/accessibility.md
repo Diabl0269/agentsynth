@@ -445,6 +445,12 @@ library's rows (`ModuleLibraryInput.cpp`). One helper, `ArrowKeyNavigation`
 | Right / Left | a `juce::ToggleButton` | ticks / unticks it through `setToggleState(..., sendNotification)`, the call a click makes, so the setting is saved and undo steps are recorded as on a click; idempotent; Left does nothing on a radio button |
 | Left / Right | a `synth::ui::FoldableHeader` (a Preferences section header, a Keyboard Shortcuts section header) | folds / unfolds the section |
 
+**Option+arrows** (Alt off the Mac) step like Up/Down (Left/Right too) from every stop, including one that keeps its
+plain arrows, so no menu, slider or list is a trap ([keyboard rules](../control/keyboard-rules.md#optionarrows)). The
+same step works in side panes (`PaneKeys`, `optionStepPane`), popovers, dialogs without this helper, alert windows
+(`optionStepWithin`) and between a module card's controls. A new control that reads arrow key codes itself must return
+false when Alt is down; guards: `OptionStepTests.cpp` (every dialog and card) and `PaneKeysWalk.h` (panes).
+
 **Exception: a search list's highlight wraps.** The "stops at the ends" rule is for moving *focus* between controls.
 The highlighted row of a search list (the picker behind Cmd+K, the Mod Matrix, Replace with, the instrument picker and
 the Add list, `ModMatrixPicker::nextPickable`; the Key picker follows it) is a selection inside one control, and there
@@ -453,7 +459,7 @@ a harness): macOS menus, VS Code quick-open and Raycast wrap; Spotlight is the o
 row, and the three that wrap agree with the app's other lists. One function, so no picker re-implements it; disabled
 rows are skipped across the wrap and headings are never stops. Guard: `ModMatrixPickerWrapTests.cpp`.
 
-Every other key and every arrow with a modifier passes through untouched. Scrolling the newly focused
+Every other key, and an arrow with any other modifier, passes through untouched. Scrolling the newly focused
 control into view is the owner's `ScrollIntoViewOnFocus`.
 
 - **Attached to**: every Settings tab (`SettingsWindow` creates one per tab content), the Export Audio
@@ -465,7 +471,7 @@ control into view is the owner's `ScrollIntoViewOnFocus`.
   which Tab reaches ([module-card-layout.md](../layout/module-card-layout.md#accessibility)).
 - **Native controls keep their arrows.** A `ComboBox`, `Slider` or `TextEditor` consumes the arrows before
   they bubble, so a list can walk onto one but not through it: Down lands on a combo box, the next Down
-  changes the combo's selection, and Tab is what moves on. The macro port rows' swatch and Delete buttons
+  changes the combo's selection, and Option+Down or Option+Down or Tab is what moves on. The macro port rows' swatch and Delete buttons
   likewise keep their own arrows, and the Keyboard Shortcuts rebind button, while it listens, takes every
   key (arrows included) as the new binding.
 - **A `juce::Viewport` is watched too.** `Viewport::keyPressed` consumes Up/Down for scrolling when its
