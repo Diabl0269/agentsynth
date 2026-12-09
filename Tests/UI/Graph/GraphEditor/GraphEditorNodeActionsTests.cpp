@@ -655,6 +655,23 @@ TEST_F(GraphEditorTest, RefreshOutputDeviceInfoClearsTextWhenProviderReturnsEmpt
     EXPECT_TRUE(outComp->getOutputDeviceInfoTextForTest().isEmpty());
 }
 
+// A card built after the provider was installed (New, load, undo) carries the line from its first frame.
+TEST_F(GraphEditorTest, AnOutputCardBuiltByNewPatchAlreadyShowsTheDeviceLine) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    editor.setSize(800, 600);
+    editor.setOutputDeviceInfoProvider([] { return juce::String("Test Device - 48 kHz - 2ch"); });
+
+    editor.newPatch();
+
+    ModuleComponent* outComp = nullptr;
+    for (auto* node : engine.getGraph().getNodes())
+        if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(node->getProcessor()) != nullptr)
+            outComp = findModuleComp(editor, node->getProcessor());
+    ASSERT_NE(outComp, nullptr);
+    EXPECT_EQ(outComp->getOutputDeviceInfoTextForTest(), juce::String("Test Device - 48 kHz - 2ch"));
+}
+
 // --- Locate Master ------------------------------------------------------------------------------
 
 static juce::AudioProcessorGraph::Node* findAudioOutputNodeInGraph(juce::AudioProcessorGraph& graph) {

@@ -737,7 +737,8 @@ Standalone build with no device open yet returns an empty string — and is inst
 empty one.
 
 There is no timer: `refreshOutputDeviceInfo()` is called once right after the provider is installed,
-so the card is populated at startup, and again from `AudioEngine::onDeviceStateChanged`, alongside
+so the card is populated at startup. A card built later (New, a load, an undo) gets the line in
+`GraphEditor::updateComponents()`, so it is there from its first frame. It is called again from `AudioEngine::onDeviceStateChanged`, alongside
 the existing `refreshIoModulesAfterDeviceChange()` call that already re-points Audio Input's jacks
 on a device change. `setOutputDeviceInfoText()` repaints — the normal `ZoomFrozenCachedImage`
 invalidation seam, see [rendering](rendering.md) — only when the text actually changed, and is a
