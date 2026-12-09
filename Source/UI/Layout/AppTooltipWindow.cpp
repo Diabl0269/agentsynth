@@ -270,6 +270,12 @@ juce::String AppTooltipWindow::getTipFor(juce::Component& c) {
     // juce shows the tip under a resting mouse again by itself, which would take the keyboard's tip away.
     if (hoverTipsBlocked() || (focusRow_ != nullptr && pointerPosition() == focusPointer_))
         return {};
+    // No new tip while a button is held. juce keeps the pressed component as the one "under the mouse" through a drag
+    // and shows its tip once the pointer rests half a second, reading rest from the OS cursor (which test-mode input
+    // never moves) and placing the tip beside the pointer, where it takes the drop: the window is a hit-tested sibling,
+    // so the target under it is lost and the drag ends with no drop.
+    if (isAnyMouseButtonDown())
+        return {};
     auto tip = withoutDrawnName(c, juce::TooltipWindow::getTipFor(c));
     if (tip.isEmpty())
         return tip;
