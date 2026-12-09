@@ -429,6 +429,13 @@ the box. `synth::ui::alertIconColour` colours it: the theme's `warning` for a wa
 (Daylight's orange comes out darker). The theme sweep checks the size, the position, the clearance from the buttons,
 the colour and the contrast in every theme.
 
+**Which icon an alert takes.** A question whose answer can lose work (a button that discards, deletes, removes or
+replaces something) is a `WarningIcon`; a choice with nothing to lose (Collect & Archive, the MIDI export range, "Load
+Patch", whose Replace arm asks the unsaved-changes warning first) is a `QuestionIcon`. The MIDI Remote panel's prompts
+take theirs from `MidiRemotePanelComponent::promptIconFor` (only auto-detect's "Next" is a question).
+`AlertIconChoice` (`Tests/UI/Theme/AlertIconChoiceTests.cpp`) reads `Source/` and fails a question alert with a
+Discard, Delete or Remove button, or with a button label it cannot read.
+
 **Windows are opaque and themed.** `synth::theme::windowBackgroundFor(theme)` is the one window background: `bg0` made
 opaque with `surface` laid over it, so a translucent surface (Neon's glass) never lets the desktop or JUCE's light grey
 show through. `PopupMotion::launchDialog` sets it on every dialog unless the caller chose a colour (JUCE's default

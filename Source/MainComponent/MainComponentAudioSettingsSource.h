@@ -20,6 +20,7 @@ public:
     AudioInterfaceInfo currentInterface() override;
     void noteOpenInterface() override;
     synth::AudioInputLayoutStore& layoutStore() override;
+    synth::audio::Transports transports() override;
     float readInputPeak(int jack) override;
     void setInputsUsed(int firstJack, int numJacks, bool used) override;
     int renderCores() override;

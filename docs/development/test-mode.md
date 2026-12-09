@@ -252,7 +252,7 @@ output that runs its own audio thread at the wall clock's pace (512-sample block
 the samples away. The engine attaches to it as to any device, so voices, meters, the spectrum, the CPU readout, the
 playhead and the loop locators (`Tools/ui-verify/scenarios/loop-locators-reach-timeline.yaml`) are fed exactly as in the
 app, and nothing is ever heard. The process holds no platform audio device object at all, so the system volume and mute
-never matter and no microphone prompt can appear (no inputs; the user's saved device state is never read or written).
+never matter and no microphone prompt can appear (no real inputs; the user's saved device state is never read or written).
 
 No image comparison against a reference (take a PNG and look at it; [Stale pixels](#stale-pixels) compares the window
 only with itself). One client at a time per instance. `waitForIdle` sees component animations
@@ -300,6 +300,12 @@ A scenario starts the silent device at a chosen setup with `settings: {audio: {r
 silent launch restores, see [audio-engine](../architecture/audio-engine.md#automation-launch-the-silent-device)). The device
 offers 44.1, 48, 88.2 and 96 kHz and blocks of 64, 128, 256, 512, 1024 and 2048; a value outside the list opens at the
 nearest one.
+
+`settings: {audio: {inputs: [{name: Test AirPods, transport: bluetooth}, {name: Test built-in, transport: builtin}]}}`
+gives the device fake microphones that record silence (transport `bluetooth`, `builtin` or `wired`; the first is the
+system default), so the Input box, the Bluetooth microphone warning and the input chooser can be driven. Such a launch
+answers how a device is connected from this list and never asks CoreAudio. A silent launch also skips the
+microphone permission request when inputs are turned on (`Source/AudioEngine/SilentAudioDeviceInputs.*`, `Tools/ui-verify/scenarios/bluetooth-mic-warning.yaml`).
 
 `audioDevice` changes it while the app runs, so a bug at 48 kHz, with a small buffer, with latency or after a device
 restart can be tested (`Tools/ui-verify/scenarios/silent-device-48k-restart.yaml`, `silent-device-latency-readout.yaml`):

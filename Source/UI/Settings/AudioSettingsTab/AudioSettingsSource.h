@@ -5,6 +5,10 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <vector>
 
+namespace synth::audio {
+struct Transports; // AudioEngine/AudioBluetooth.h
+} // namespace synth::audio
+
 // What the Settings Audio tab asks of the machine and the app, behind one seam so a test feeds it a fake interface
 // and never depends on the audio hardware it runs on. MainComponent answers it from its AudioEngine
 // (MainComponentAudioSettingsSource.h); the tab falls back to DeviceManagerSettingsSource when it is given none.
@@ -33,6 +37,12 @@ public:
     /** Records the open interface as used (a first sighting gets an empty entry). */
     virtual void noteOpenInterface() = 0;
     virtual synth::AudioInputLayoutStore& layoutStore() = 0;
+    /** Whether the machine has that interface now, in use or not. */
+    virtual bool isInterfacePresent(const juce::String& /*deviceType*/, const juce::String& /*deviceName*/) {
+        return false;
+    }
+    /** How devices are connected; CoreAudio unless the source says otherwise. */
+    virtual synth::audio::Transports transports();
     /** The loudest sample on 0-based jack since the last read (reading resets it). */
     virtual float readInputPeak(int jack) = 0;
     /** The "Use" tick: turns `numJacks` jacks from `firstJack` on or off on the device, leaving the rest as they are.
@@ -62,6 +72,7 @@ public:
     AudioInterfaceInfo currentInterface() override;
     void noteOpenInterface() override;
     synth::AudioInputLayoutStore& layoutStore() override { return store_; }
+    bool isInterfacePresent(const juce::String& deviceType, const juce::String& deviceName) override;
     float readInputPeak(int) override { return 0.0f; }
     void setInputsUsed(int firstJack, int numJacks, bool used) override;
     std::vector<AudioMidiDevice> midiInputs() override;

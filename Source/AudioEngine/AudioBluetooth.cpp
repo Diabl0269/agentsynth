@@ -1,5 +1,6 @@
-// Concern: telling a Bluetooth audio device from a wired one, for the Device section's notes.
-#include "UI/Settings/AudioSettingsTab/AudioBluetooth.h"
+// Concern: how an audio device is connected (Bluetooth, built-in), for the input chooser and the Bluetooth notes.
+#include "AudioEngine/AudioBluetooth.h"
+#include <memory>
 
 #if JUCE_MAC
 #include <CoreAudio/CoreAudio.h>
@@ -22,18 +23,18 @@ juce::String deviceName(AudioObjectID device) {
     return result;
 }
 
-bool isBluetoothTransport(AudioObjectID device) {
+UInt32 transportType(AudioObjectID device) {
     AudioObjectPropertyAddress address{kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal,
                                        kAudioObjectPropertyElementMain};
     UInt32 transport = 0;
     UInt32 size = sizeof(transport);
     if (AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &transport) != noErr)
-        return false;
-    return transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE;
+        return kAudioDeviceTransportTypeUnknown;
+    return transport;
 }
-} // namespace
 
-bool isBluetoothDevice(const juce::String& name) {
+// Whether any device of this name has a transport `matches` accepts: AirPods are two CoreAudio devices of one name.
+bool anyDeviceNamed(const juce::String& name, bool (*matches)(UInt32 transport)) {
     if (name.isEmpty())
         return false;
     AudioObjectPropertyAddress address{kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal,
@@ -45,12 +46,26 @@ bool isBluetoothDevice(const juce::String& name) {
     if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &address, 0, nullptr, &size, devices.data()) != noErr)
         return false;
     for (const auto device : devices)
-        if (deviceName(device) == name && isBluetoothTransport(device))
+        if (deviceName(device) == name && matches(transportType(device)))
             return true;
     return false;
 }
+} // namespace
+
+bool isBluetoothDevice(const juce::String& name) {
+    return anyDeviceNamed(name, [](UInt32 transport) {
+        return transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE;
+    });
+}
+
+bool isBuiltInDevice(const juce::String& name) {
+    return anyDeviceNamed(name, [](UInt32 transport) { return transport == kAudioDeviceTransportTypeBuiltIn; });
+}
 #else
 bool isBluetoothDevice(const juce::String&) { return false; }
+bool isBuiltInDevice(const juce::String&) { return false; }
 #endif
+
+std::shared_ptr<Transports> makeTransports() { return std::make_shared<Transports>(); }
 
 } // namespace synth::audio

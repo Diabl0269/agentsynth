@@ -223,6 +223,9 @@ void GraphEditor::updateComponents() {
         }
 
         synth::refreshControlStyle(*this, *existingComp);
+        // A card built here (New, load, undo) has its device line from the first frame, not the next device change.
+        if (outputDeviceInfoProvider && isTerminalAudioSink(processor))
+            existingComp->setOutputDeviceInfoText(outputDeviceInfoProvider());
         // Always sync position from properties OR deterministic fallback
         auto x = node->properties.getWithDefault("x", -1);
         auto y = node->properties.getWithDefault("y", -1);

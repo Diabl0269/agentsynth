@@ -183,9 +183,21 @@ The interface type, sample rate, buffer size and Control panel sit under an **Ad
 chevron, Tab stop, Return/Space/click, its accessible name says collapsed or expanded). It starts collapsed; once
 opened it stays open (user setting `audioDeviceAdvancedOpen`). Opening fades the rows in while the section's height
 follows, so the sections below slide. A Bluetooth output, found by CoreAudio's transport type
-(`synth::audio::isBluetoothDevice`, macOS only), shows a one-line note under the Output row (fixed rate, added delay);
-a Bluetooth device picked as the input shows a warning in the warning colour (its microphone puts AirPods into a
-low-quality call mode).
+(`synth::audio::isBluetoothDevice`, `Source/AudioEngine/AudioBluetooth.h`, macOS only), shows a one-line note under the
+Output row (fixed rate, added delay). A Bluetooth input shows a warning in the warning colour under the Input row
+(opening a Bluetooth microphone puts the headphones into their call profile, so everything sounds low quality) and a
+**Use built-in microphone** button ("Use wired microphone" when the only other input is not built in; hidden when every
+input is Bluetooth). The note, the warning and the button fade, and the rows below slide with them.
+
+**The app never picks a Bluetooth microphone by itself.** Turning inputs on (the routing pane, the Inputs table's Use)
+asks `synth::chooseInputDeviceToEnable` (`Source/AudioEngine/DeviceInputEnable.h`): the current input if it is wired
+or the user's own pick; else the output device if it records; else the system default; else the built-in microphone;
+else the first wired input; a Bluetooth one only when there is nothing else, and then the routing pane's audio Input
+section shows the same warning line. "The user's own pick" is what was last chosen in the Input box or with the button,
+saved with the input layout (`AudioInputLayoutStore::pickedInput`): a name merely present in the device setup does not
+count, since JUCE fills in defaults. At launch, a saved device state with inputs on and an unpicked Bluetooth input is
+rewritten to the preferred wired input before the device manager opens it (`synth::preferWiredInput`), with the
+channel mask kept within that device's inputs. The plugin is untouched: its host owns the inputs.
 
 **Render cores.** The last Advanced row, a drop-down like Sample rate and Buffer size (same `name()` helper: caption,
 `setTitle` "Render cores", tooltip, Tab stop with the combo focus ring): how many CPU cores play the tracks, "Auto (N
@@ -214,8 +226,8 @@ control is a Tab stop in row order (pair button, then the row's name, level and 
 title ("Pair In 1 and In 2 as one stereo input", "Name for In 1", "In 1 level", "Use In 1") and a tooltip.
 
 **Remembered interfaces.** One row per entry in `AudioInputLayoutStore`: a green dot and bold name for the interface
-in use ("in use · N inputs named"), a grey dot and "not connected · names kept" (warning colour) for the others,
-each with a "Forget <name>" link except the one in use.
+in use ("in use · N inputs named"), and a grey dot for the others, "not in use · names kept" for one that is plugged
+in and "not connected · names kept" (warning colour) for one that is not (`isInterfacePresent`), each with a "Forget <name>" link except the one in use.
 
 **Where the layout lives.** `AudioInputLayoutStore` (Core, `Source/AudioEngine/`) is keyed by device type plus
 device name and holds pairs, names, the device's last rate, buffer size and output channels, and last-used time. It is pure data with no JUCE audio calls; `MainComponent`

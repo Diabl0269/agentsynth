@@ -34,7 +34,7 @@ void AudioInterfacesList::Row::paint(juce::Graphics& g) {
         juce::jmin(getWidth() / 2, juce::GlyphArrangement::getStringWidthInt(nameFont, deviceName) + 4);
     g.drawText(deviceName, juce::Rectangle<int>(24, 0, nameWidth, getHeight()), juce::Justification::centredLeft, true);
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
-    g.setColour(inUse ? colours.textMuted : colours.warning);
+    g.setColour(inUse || present ? colours.textMuted : colours.warning);
     const int statusLeft = 24 + nameWidth + 12;
     g.drawText(status,
                juce::Rectangle<int>(statusLeft, 0, juce::jmax(0, getWidth() - statusLeft - kForgetWidth), getHeight()),
@@ -98,7 +98,8 @@ void AudioInterfacesList::refresh() {
                                       : juce::String(named) + (named == 1 ? " input named" : " inputs named"));
             row->forget.reset();
         } else {
-            row->status = "not connected" + dot() + "names kept";
+            row->present = source_.isInterfacePresent(entry.deviceType, entry.deviceName);
+            row->status = juce::String(row->present ? "not in use" : "not connected") + dot() + "names kept";
             if (row->forget == nullptr) {
                 row->forget = std::make_unique<synth::ui::TextLinkButton>("Forget", juce::Justification::centredRight,
                                                                           synth::ui::TextLinkRole::Secondary);

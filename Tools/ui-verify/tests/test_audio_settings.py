@@ -26,6 +26,15 @@ class AudioSettingTests(unittest.TestCase):
         s = run.parse_scenario("settings: {audio: {rate: 48000}}\nsteps:\n  - wait: {}\n", "x")
         self.assertIn('deviceType=&quot;Silent&quot;', run.settings_xml(s.settings))
 
+    def test_inputs_become_the_silent_devices_fake_microphones(self):
+        s = run.parse_scenario("settings: {audio: {inputs: [{name: Test AirPods, transport: bluetooth}, "
+                               "{name: Test mic, transport: builtin}]}}\nsteps:\n  - wait: {}\n", "x")
+        self.assertTrue(s.settings["audioDeviceState"].endswith(
+            'silentInputs="Test AirPods|bluetooth;Test mic|builtin"/>'))
+        for bad in ("[{name: 'a;b'}]", "[{name: a, transport: usb}]", "[{transport: wired}]", "yes"):
+            with self.assertRaises(run.ScenarioError, msg=bad):
+                run.parse_scenario("settings: {audio: {inputs: %s}}\nsteps:\n  - wait: {}\n" % bad, "x")
+
     def test_a_bad_audio_setting_is_refused_at_parse_time(self):
         for bad in ("{rate: 48000, sampleRate: 1}", "{rate: 0}", "{block: big}", "{latency: -1}", "[1]"):
             with self.assertRaises(run.ScenarioError, msg=bad):

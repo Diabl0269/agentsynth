@@ -3,6 +3,7 @@
 // TimelineRoutingPaneActions.cpp.
 #include "TimelineRoutingPane.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/TimelineRoutingPane/BluetoothMicNote.h"
 
 #include "UI/Timeline/TrackColour.h"
 
@@ -79,6 +80,12 @@ TimelineRoutingPane::TimelineRoutingPane()
     for (auto* child : controls)
         addChildComponent(*child);
     addChildComponent(inputMeter_);
+    bluetoothMicNote_ = std::make_unique<BluetoothMicNote>();
+    addChildComponent(*bluetoothMicNote_);
+    bluetoothMicNote_->onFadeFrame([this] {
+        layoutSections();
+        repaint();
+    });
     addChildComponent(channelChip_);
     for (auto* control : controls)
         paneKeys_.attach(*control);
@@ -86,6 +93,8 @@ TimelineRoutingPane::TimelineRoutingPane()
 }
 
 TimelineRoutingPane::~TimelineRoutingPane() = default;
+
+juce::Label& TimelineRoutingPane::getBluetoothMicNoteForTest() noexcept { return *bluetoothMicNote_; }
 
 bool TimelineRoutingPane::keyPressed(const juce::KeyPress& key) {
     if (optionStepPane(*this, key))
@@ -217,6 +226,7 @@ void TimelineRoutingPane::applyViewToChildren() {
     audioInputFade_.setShown(routable && view_.isAudio);
     inputMeterFade_.setShown(routable && view_.isAudio && view_.meterCount > 0);
     midiDestinationsFade_.setShown(routable && view_.isMidi);
+    bluetoothMicNote_->setShown(routable && view_.isAudio && view_.onlyBluetoothMic);
     showOnCanvasFade_.setShown(routable && view_.bound);
     channelFade_.setShown(routable && view_.hasChannel);
     if (!routable)
@@ -329,6 +339,7 @@ int TimelineRoutingPane::layoutAudioInput(int y, int contentWidth) {
         y += scaled(kRowGap, p);
         layout_.audioInputNote = row(scaled(kNoteHeight, p));
     }
+    y = bluetoothMicNote_->layoutBelow(kPad, y, contentWidth, kRowGap, p);
     if (const float m = inputMeterFade_.progress() * p; m > 0.0f) {
         y += scaled(kRowGap, m);
         inputMeter_.setBounds(row(scaled(kMeterHeight, m)));

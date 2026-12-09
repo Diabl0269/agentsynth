@@ -31,6 +31,11 @@
 #include <set>
 #include <vector>
 
+namespace synth::audio {
+struct Transports; // AudioEngine/AudioBluetooth.h
+std::shared_ptr<Transports> makeTransports();
+} // namespace synth::audio
+
 namespace synth {
 class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
 class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
@@ -493,6 +498,8 @@ public:
     void setDeviceInputsUsed(int firstJack, int numJacks, bool used);
     // Pairs and names per interface (docs/layout/settings-preferences.md#the-audio-tab); the owner saves it.
     synth::AudioInputLayoutStore& getInputLayoutStore() noexcept { return inputLayout_; }
+    // How devices are connected: CoreAudio, or the fake inputs of an automation launch.
+    synth::audio::Transports& getDeviceTransports() noexcept { return *deviceTransports_; }
     // MESSAGE THREAD. Records the interface that is open now as used (a first sighting gets an empty entry).
     void noteOpenInterface();
     // MESSAGE THREAD, Standalone only. Call for a setup the user chose, never for a change the system made.
@@ -807,6 +814,7 @@ private:
     std::array<const float*, synth::InputTakeRecorder::kMaxInputChannels> inputTakePointers_{};
     std::map<juce::String, int> deviceInputCountCache_; // message thread only
     synth::AudioInputLayoutStore inputLayout_;
+    const std::shared_ptr<synth::audio::Transports> deviceTransports_ = synth::audio::makeTransports();
     void mapActiveInputs(const juce::BigInteger& activeInputs) noexcept;
     std::atomic<bool> recordingEngaged_{false};
     std::atomic<int> inputDeviceHash_{0}; // hashCode() of the open input device's name, 0 when Hosted

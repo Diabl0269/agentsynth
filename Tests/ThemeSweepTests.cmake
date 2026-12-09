@@ -40,3 +40,4 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Chrome/ToolbarButton/ToolbarLitInkSweepTests.cpp
     # Nothing a toolbar button paints lies outside its focus ring (bug kind focus-ring-box).
 )
+target_sources(Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/UI/Theme/AlertIconChoiceTests.cpp) # which alerts take the warning sign

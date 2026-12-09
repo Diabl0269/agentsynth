@@ -1,0 +1,27 @@
+# When every microphone is Bluetooth, the audio track's Input section says what using one costs.
+#
+# What a user does: starts a new project, opens the timeline, adds an audio track, opens the timeline's side pane and
+# selects the track: under Input, the Bluetooth microphone warning.
+record: true
+save_project: bluetooth mic routing note
+settings:
+  audio:
+    inputs:
+      - {name: Test AirPods, transport: bluetooth}
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}                                       # the bottom panel
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Audio Track, Track"}
+  - wait: {}
+  - click: {id: window, x: 213, y: 61}                       # the side-pane button
+  - wait: {}
+  - click: {id: window, x: 440, y: 147}                      # the track's header: the pane follows it
+  - wait: {settleMs: 600}
+  - expect: {id: routingMicWarning, showing: true, within_ms: 2000}
+  - mark: {check: 1, name: routing-bluetooth-line}

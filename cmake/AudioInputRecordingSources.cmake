@@ -28,6 +28,8 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/TrackMonitorButton.h
     Source/UI/Timeline/TimelineRoutingPane/AudioInputMenu.cpp
     Source/UI/Timeline/TimelineRoutingPane/AudioInputMenu.h
+    Source/UI/Timeline/TimelineRoutingPane/BluetoothMicNote.cpp
+    Source/UI/Timeline/TimelineRoutingPane/BluetoothMicNote.h
     Source/UI/Timeline/TimelineRoutingPane/InputLevelMeter.cpp
     Source/UI/Timeline/TimelineRoutingPane/InputLevelMeter.h
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneAudioInput.cpp

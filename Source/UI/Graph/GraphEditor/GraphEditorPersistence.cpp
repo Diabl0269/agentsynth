@@ -76,13 +76,10 @@ void GraphEditor::newPatch() {
     repaint();
 }
 
-void GraphEditor::loadPreset(juce::File file, bool append) {
+juce::String GraphEditor::loadPreset(juce::File file, bool append) {
     auto json = juce::JSON::parse(file);
-    if (!json.isObject()) {
-        juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Load Failed",
-                                               "Could not parse preset file.");
-        return;
-    }
+    if (!json.isObject())
+        return "Could not parse preset file.";
     auto& graph = audioEngine.getGraph();
 
     if (append) {
@@ -111,25 +108,23 @@ void GraphEditor::loadPreset(juce::File file, bool append) {
         else
             doInsert();
 
-        if (added.empty()) {
-            juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Load Failed",
-                                                   "Could not apply preset to graph.");
-            return;
-        }
+        if (added.empty())
+            return "Could not apply preset to graph.";
         // Leave the imported modules selected and bring the (kept-coordinates) group on-screen.
         applySelectionChange(added);
         fitViewToModules();
         repaint();
-        return;
+        return {};
     }
 
     // REPLACE: rebuild the graph from scratch. Preserving each node's saved uid (the
     // applyJSONToGraph trusted path) keeps ids stable across an undo/redo, and wrapping the whole
     // rebuild in an undo batch is what makes the load reversible at all: an unwrapped clear+rebuild
     // left the history unaware of the swap, so a following redo had nothing to restore.
-    auto doReplace = [this, &graph, &json] {
+    bool ok = false;
+    auto doReplace = [this, &graph, &json, &ok] {
         detachAllModuleComponents(); // stops scope timers before the graph is cleared
-        const bool ok = synth::AIStateMapper::applyJSONToGraph(json, graph, /*clearExisting=*/true, /*trusted=*/true);
+        ok = synth::AIStateMapper::applyJSONToGraph(json, graph, /*clearExisting=*/true, /*trusted=*/true);
         if (ok) {
             patchDocument.loadFromVar(json);                     // preserve per-file unknown keys (a trusted load)
             synth::ProjectBundle::moveOntoCanvas(graph, macros); // an old patch's card left of the wall
@@ -143,4 +138,5 @@ void GraphEditor::loadPreset(juce::File file, bool append) {
         doReplace();
     fitViewToModules();
     repaint();
+    return ok ? juce::String() : juce::String("Could not apply preset to graph.");
 }
