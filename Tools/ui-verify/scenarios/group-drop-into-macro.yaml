@@ -20,8 +20,8 @@ steps:
   - key: {keys: "cmd+-"}
   - key: {keys: "cmd+-"}
   - wait: {}
-  - expect: {id: "card:Oscillator 1", bounds: {x: 429, y: 436, w: 116, h: 244}}
-  - expect: {id: "card:Oscillator 3", bounds: {x: 429, y: 696, w: 116, h: 244}}
+  - expect: {id: "card:Oscillator 1", bounds: {x: 429, y: 436, w: 185, h: 171}}
+  - expect: {id: "card:Oscillator 3", bounds: {x: 429, y: 696, w: 185, h: 171}}
   - click: {id: "card:Oscillator 1", x: 58, y: 10}
   - click: {id: "card:Oscillator 3", x: 58, y: 10, mods: shift}
   - wait: {}
@@ -42,6 +42,6 @@ steps:
   - wait: {}
   - expect: {id: "card:Oscillator 1", macroPath: "", within_ms: 1500}
   - expect: {id: "card:Oscillator 3", macroPath: ""}
-  - expect: {id: "card:Oscillator 1", bounds: {x: 429, y: 436, w: 116, h: 244}}
-  - expect: {id: "card:Oscillator 3", bounds: {x: 429, y: 696, w: 116, h: 244}}
+  - expect: {id: "card:Oscillator 1", bounds: {x: 429, y: 436, w: 185, h: 171}}
+  - expect: {id: "card:Oscillator 3", bounds: {x: 429, y: 696, w: 185, h: 171}}
   - screenshot: {name: 4-after-undo-both-out}

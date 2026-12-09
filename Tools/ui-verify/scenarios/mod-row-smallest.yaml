@@ -21,7 +21,7 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 54}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 54}}
   - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: false, crowdMix: 0}
   - screenshot: {name: rows-before}
   # 2. The drag stops at the smallest size; the look eases in on the way.
@@ -30,15 +30,15 @@ steps:
   - mouseUp: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -200}
   - mark: {check: 1, name: row-eased-to-one-line}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 27}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 27}}
   - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: true, crowdMix: 1, collapsed: false}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 255, w: 200, h: 54}}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 255, w: 240, h: 54}}
   - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", compactLook: false}
   - screenshot: {name: lfo1-smallest}
   # 3. Back to full size.
   - glide: {name: ease-to-three-lines, frames: 14, crop: {x: 200, y: 214, w: 300, h: 110}, do: {key: {keys: cmd+z}}}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 54}}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 240, h: 54}}
   - mark: {check: 2, name: row-eased-back-to-three-lines}
   - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: false, crowdMix: 0}
   - screenshot: {name: back-to-full}

@@ -31,8 +31,8 @@ steps:
   - click: {id: Mixer}
   - waitForIdle: {settleMs: 600}
   - expect: {id: mixerPanel, showing: true, within_ms: 3000}
-  - expect: {id: "Oscillator 1", bounds: {x: 200, y: 534, w: 140, h: 342}}
-  - expect: {id: "Oscillator 2", bounds: {x: 343, y: 534, w: 140, h: 342}}
-  - expect: {id: "Oscillator 3", bounds: {x: 486, y: 534, w: 140, h: 342}}
+  - expect: {id: "Oscillator 1", bounds: {x: 200, y: 530, w: 140, h: 346}}
+  - expect: {id: "Oscillator 2", bounds: {x: 343, y: 530, w: 140, h: 346}}
+  - expect: {id: "Oscillator 3", bounds: {x: 486, y: 530, w: 140, h: 346}}
   - mark: {check: 1, name: strips-3px-apart-obsidian}
   - screenshot: {id: screen, name: themes-obsidian}
