@@ -323,6 +323,24 @@ TEST_F(MainComponentTest, AddingAPatchOnTopKeepsTheProjectAndLeavesItDirty) {
     EXPECT_EQ(prompt.calls, 1) << "unsaved work must still be asked about";
 }
 
+// A patch file that cannot be read replaces nothing, so it must not rename the document or call it saved.
+TEST_F(MainComponentTest, AFailedPatchLoadLeavesTheDocumentAsItWas) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    const auto broken = tempRoot.getChildFile("Broken.json");
+    ASSERT_TRUE(broken.replaceWithText("not json"));
+    makeDirty(mc);
+    const auto name = mc.getCurrentPatchName();
+
+    for (const bool append : {false, true}) {
+        EXPECT_FALSE(mc.openPatchForTest(broken, append));
+        synth::test::flushMessageQueue();
+        EXPECT_EQ(mc.getCurrentPatchName(), name);
+        EXPECT_TRUE(mc.isProjectDirty());
+    }
+}
+
 // The mode prompt that openPresetFromFile reaches after a file is chosen. Headless runs have
 // no message loop to answer a real AlertWindow, so the test drives patchLoadPrompt straight and asserts
 // it routes to the chosen load mode - Cancel, Append and Replace each must reach the callback.

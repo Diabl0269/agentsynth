@@ -127,7 +127,13 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
 
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // see loadBundleFromFile
-    graphEditor.loadPreset(file, append);
+    // Nothing loaded means nothing about the document changes: not its name, its bundle or its unsaved state.
+    if (const auto error = graphEditor.loadPreset(file, append); error.isNotEmpty()) {
+        statusBar.showMessage("Load failed: " + file.getFileName());
+        if (isShowing())
+            juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Load Failed", error);
+        return false;
+    }
     countUsage(synth::telemetry::Feature::PresetLoaded); // a user opened a plain patch file
     reconcileTimelineAfterGraphChange();
     // "Add on top" is an edit of the open document: its name, bundle and undo history stay, and the recorded
