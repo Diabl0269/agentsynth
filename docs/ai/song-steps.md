@@ -92,7 +92,7 @@ A re-plan never carries it: the server keeps the first plan's melody.
 
 When the server built around it, the plan has `melody: {track, name, bars, notes, bpm}` (`SongPlan::melodyTrack`,
 read only when `track` names one of the plan's tracks) and the plan card adds a line under the key line, `The "Lead"
-track plays your melody "Hum melody" (4 bars), note for note.` (`planMelodyText`). A server that ignores the field returns no
+track plays your melody "Hum melody" (4 bars), note for note.` (`planMelodyText`). The line is drawn as an accent line: a note glyph (`Glyph::Note`) and a quiet wash in the theme's accent behind the words (`SongPlanCard::MelodyAccent`, the same accent as the Build button and step blocks, no colour of its own), and it fades in and out with the card's other lines (`FadeVisibility`); the words stay the line's accessible text, titled "Melody". A server that ignores the field returns no
 `plan.melody`; the card then says, as a plain notice and not a feature announcement (a server that lags the app is a version skew, never a pre-announced feature), `Your melody "Hum melody" was not used: the server planned the song without it.` The sent
 melody's name is kept on `SongSession::sentMelodyName`, through re-plans.
 

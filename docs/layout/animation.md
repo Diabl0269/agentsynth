@@ -910,7 +910,7 @@ Reduce Motion the icons sit still in their kind colour and the Steps fold opens 
 | What | Motion | Where |
 |---|---|---|
 | A card appearing (plan card, build card) | fades in over 160 ms (80 ms reduced), once, when its phase starts | `SongCardBase` |
-| Plan card controls and notices | `FadeVisibility` (160 ms in, 110 ms out); the card's height follows the fade | `SongPlanCard` |
+| Plan card controls, notices and the melody line (its note glyph and wash fade with the words) | `FadeVisibility` (160 ms in, 110 ms out); the card's height follows the fade | `SongPlanCard` |
 | Step icon, while its step runs | one 1.6 s linear cycle on a driver that restarts itself, in its own way per kind (a line draws, a row slides in, notes drift and fade, blocks slide, a curve draws, a knob pulses, a cable draws, sliders glide, a wave scrolls, a warning blinks, meter bars rise); finished, it is a still check | `StepIconView`, `paintStepIcon` |
 | Edit-plan row icons | still before Apply; on Apply each plays one cycle in order (180 ms apart) and settles into a check | `EditPlanCard` |
 | Progress bar | tweens to the new fraction over 200 ms (`easeOutCubic`) | `BuildStepsCard` |

@@ -21,6 +21,14 @@ constexpr int kChipGap = 6;
 constexpr int kSoundsBarHeight = 6;
 constexpr int kDotSize = 8; // the busy dot beside a status line
 constexpr int kDotGap = 6;
+// The melody line: a note glyph then the text, inside a quiet accent wash.
+enum class MelodyLook { Band, Rule };
+constexpr MelodyLook kMelodyLook = MelodyLook::Band;
+constexpr int kGlyphSide = 14;
+constexpr int kTopPad = 5;
+constexpr int kGlyphInset = kMelodyLook == MelodyLook::Band ? 8 : 9;
+constexpr int kMelodyTextLeft = kGlyphInset + kGlyphSide + 6;
+constexpr int kMelodyRightPad = 8;
 
 juce::String dotSeparator() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
@@ -92,6 +100,42 @@ private:
         return (int)std::ceil(juce::GlyphArrangement::getStringWidth(juce::Font(12.0f), name)) + 18;
     }
     juce::StringArray names;
+};
+
+// -- the melody line's accent
+// -------------------------------------------------------------------------------------------
+
+// What sits behind the melody line: a note glyph and a quiet accent wash, both from the theme's accent (the colour of
+// the Build button and the step blocks), so the line that says "the song is built around your tune" is the first thing
+// the eye lands on after the title. Decorative: the label on top carries the text for screen readers and tooltips.
+class SongPlanCard::MelodyAccent : public juce::Component {
+public:
+    MelodyAccent() {
+        setInterceptsMouseClicks(false, false);
+        setAccessible(false);
+        setComponentID("planMelodyAccent");
+    }
+
+    void paint(juce::Graphics& g) override {
+        const auto& c = synth::theme::themeOf(*this).colors;
+        const auto b = getLocalBounds().toFloat();
+        const auto glyphBox =
+            juce::Rectangle<float>((float)kGlyphSide, (float)kGlyphSide)
+                .withCentre({(float)(kGlyphInset + kGlyphSide / 2), (float)(kTopPad + glyphRowHeight / 2)});
+        if (kMelodyLook == MelodyLook::Band) {
+            g.setColour(c.accent.withAlpha(0.14f));
+            g.fillRoundedRectangle(b.reduced(0.5f), 6.0f);
+            g.setColour(c.accent.withAlpha(0.45f));
+            g.drawRoundedRectangle(b.reduced(0.5f), 6.0f, 1.0f);
+        } else {
+            g.setColour(c.accent);
+            g.fillRoundedRectangle(b.withWidth(3.0f), 1.5f);
+        }
+        synth::theme::paintGlyph(g, synth::theme::Glyph::Note, glyphBox, c.accent);
+    }
+
+    /** The height of the first text line, so the glyph centres on it. */
+    int glyphRowHeight = 15;
 };
 
 // -- a row of exclusive choices (Length, Detail)
@@ -174,9 +218,15 @@ SongPlanCard::SongPlanCard(SongSession& sessionIn, Actions actionsIn)
     session.fadeInPending = false;
     setTitle("Song plan");
 
-    for (auto* l : {&titleLabel, &metaLabel, &keyLabel, &melodyLabel, &sectionsLabel, &specialLabel, &noticeLabel,
-                    &costLabel, &detailsLabel, &lengthLabel, &detailLabel})
+    for (auto* l : {&titleLabel, &metaLabel, &keyLabel, &sectionsLabel, &specialLabel, &noticeLabel, &costLabel,
+                    &detailsLabel, &lengthLabel, &detailLabel})
         addAndMakeVisible(*l);
+    melodyAccent = std::make_unique<MelodyAccent>();
+    addChildComponent(*melodyAccent); // behind its label
+    addChildComponent(melodyLabel);
+    melodyFade_ =
+        std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{melodyAccent.get(), &melodyLabel});
+    melodyFade_->onFrame = [this] { layoutChanged(); };
     addChildComponent(soundsLabel);
     addChildComponent(soundsProgress);
     addChildComponent(continueLink);
@@ -311,6 +361,9 @@ juce::String SongPlanCard::detailsText() const {
     return lines.joinIntoString("\n");
 }
 
+juce::Component& SongPlanCard::melodyAccentForTesting() { return *melodyAccent; }
+bool SongPlanCard::melodyAccentShownForTesting() const { return melodyAccent->isVisible(); }
+float SongPlanCard::melodyLineProgressForTesting() const { return melodyFade_->progress(); }
 juce::String SongPlanCard::sectionsTooltipForTesting() const { return strip->getTooltip(); }
 juce::String SongPlanCard::buildButtonText() const { return buildButton.getButtonText(); }
 juce::Component* SongPlanCard::sectionSegment(int index) const { return strip->block(index); }
@@ -351,9 +404,11 @@ void SongPlanCard::refresh() {
     keyLabel.setTitle("Song key");
     keyLabel.setVisible(keyText.isNotEmpty());
     const auto melodyText = songsteps::planMelodyText(plan, session.sentMelodyName);
-    melodyLabel.setText(melodyText, juce::dontSendNotification);
+    // The text stays while the line fades out, so its height can follow the fade.
+    if (melodyText.isNotEmpty())
+        melodyLabel.setText(melodyText, juce::dontSendNotification);
     melodyLabel.setTitle("Melody");
-    melodyLabel.setVisible(melodyText.isNotEmpty());
+    melodyFade_->setShown(melodyText.isNotEmpty());
     specialLabel.setText(plan.special, juce::dontSendNotification);
     lengthChoice->select(session.lengthIndex);
     detailChoice->select(session.detailIndex);
@@ -433,13 +488,22 @@ int SongPlanCard::layoutFor(int width, bool apply) {
     } else if (apply) {
         keyLabel.setBounds(0, 0, 0, 0);
     }
-    // Only a request that carried a melody has this line.
+    // Only a request that carried a melody has this line: a note glyph and the text in an accent wash, as tall as its
+    // text needs, faded in and out with the height following the fade.
     if (melodyLabel.getText().isNotEmpty()) {
         y -= kGap / 2;
-        const int melodyHeight = place(melodyLabel, wrappedHeight(melodyLabel.getFont(), melodyLabel.getText(), inner));
-        y += melodyHeight + kGap;
+        const int textW = juce::jmax(40, inner - kMelodyTextLeft - kMelodyRightPad);
+        const int textH = wrappedHeight(melodyLabel.getFont(), melodyLabel.getText(), textW);
+        const int fullH = textH + 2 * kTopPad;
+        if (apply) {
+            melodyAccent->glyphRowHeight = lineHeightOf(melodyLabel);
+            melodyAccent->setBounds(kPadding, y, inner, fullH);
+            melodyLabel.setBounds(kPadding + kMelodyTextLeft, y + kTopPad, textW, textH);
+        }
+        y += juce::roundToInt((float)(fullH + kGap) * melodyFade_->progress());
     } else if (apply) {
         melodyLabel.setBounds(0, 0, 0, 0);
+        melodyAccent->setBounds(0, 0, 0, 0);
     }
 
     // The block the fade hides: everything below the title and meta line.

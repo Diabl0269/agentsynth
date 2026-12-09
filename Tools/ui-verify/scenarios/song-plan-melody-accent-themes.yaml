@@ -1,0 +1,55 @@
+# The song plan card's melody line is easy to notice: a note glyph and a wash in the theme's accent behind the words, in
+# every theme. Check 1 (one still per theme: melody-line-obsidian, -neon, -warm, -daylight).
+#
+# What a user does: selects the melody clip "Hum melody" and asks the AI chat for a song; the plan card's melody line,
+# under the meta line, reads 'The "Lead" track plays your melody "Hum melody" (4 bars), note for note.' with the accent
+# colour behind it, clear of the title and meta line above and the Sections strip below. The chat has no provider in a
+# test-mode launch, so `songCard` puts the plan in as the real answer would leave it; `sentMelody` is the clip name the
+# request carried. The pointer rests on the empty part of the chat panel.
+record: true
+motion: true
+save_project: song plan melody line
+pop_check: {off: "the card is built whole by the chat redraw; the proof is the line's look in each theme, its fade is a unit test"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - look: {theme: obsidian}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan, sentMelody: "Hum melody", plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - expect: {id: "Melody", showing: true, contains: {text: "note for note"}}
+  - expect: {id: planMelodyAccent, showing: true}
+  - mark: {check: 1, name: melody-line-obsidian}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - look: {theme: neon, instant: "the theme is swapped between cases"}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan, sentMelody: "Hum melody", plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - expect: {id: "Melody", showing: true, contains: {text: "note for note"}}
+  - expect: {id: planMelodyAccent, showing: true}
+  - mark: {check: 1, name: melody-line-neon}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - look: {theme: warm, instant: "the theme is swapped between cases"}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan, sentMelody: "Hum melody", plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - expect: {id: "Melody", showing: true, contains: {text: "note for note"}}
+  - expect: {id: planMelodyAccent, showing: true}
+  - mark: {check: 1, name: melody-line-warm}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - look: {theme: daylight, instant: "the theme is swapped between cases"}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan, sentMelody: "Hum melody", plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - expect: {id: "Melody", showing: true, contains: {text: "note for note"}}
+  - expect: {id: planMelodyAccent, showing: true}
+  - mark: {check: 1, name: melody-line-daylight}
