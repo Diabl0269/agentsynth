@@ -2,9 +2,9 @@
 # open and the card it had pushed down stayed pushed, so it took more presses to get back to where the user started.
 #
 # What a user does:
-#   1. Starts a new project with a Delay and two LFOs, and puts LFO 2 directly under the Delay.
-#   2. Drags a cable from LFO 1's CV output across the Delay's folded "More controls" button and drops it on the
-#      Pan knob that the row revealed: the row stays open and LFO 2 is pushed down.
+#   1. Starts a new project with an Oscillator and two LFOs, and puts LFO 2 directly under the Oscillator.
+#   2. Drags a cable from LFO 1's CV output across the Oscillator's folded "More controls" button and drops it on the
+#      Phase knob that the row revealed: the row stays open and LFO 2 is pushed down.
 #   3. Presses Cmd+Z once: the cable goes, the row folds and LFO 2 glides back.
 #   4. Presses Cmd+Shift+Z: the cable, the open row and the pushed LFO 2 come back.
 # Check 1 (undo-folds-row-and-returns-card) and check 2 (redo-opens-row-again) are marked after each has settled.
@@ -19,7 +19,7 @@ steps:
   - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
   - wait: {}
   - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
-  - type: {text: delay}
+  - type: {text: oscillator}
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}
@@ -48,36 +48,34 @@ steps:
   - key: {keys: "cmd+-"}
   - key: {keys: "cmd+-"}
   - wait: {}
-  - drag: {from: "card:LFO 2", fromX: 60, fromY: 14, to: "card:Delay", toX: 60, toY: 261, steps: 20}   # LFO 2 under the Delay
+  - drag: {from: "card:LFO 2", fromX: 60, fromY: 14, to: "card:Oscillator", toX: 60, toY: 290, steps: 20}   # LFO 2 under the Oscillator
   - wait: {}
-  - expect: {id: "card:Delay", bounds: {x: 902, y: 414, w: 180, h: 237}}
-  - expect: {id: "card:LFO 2", bounds: {x: 902, y: 659, w: 180, h: 252}}
+  - expect: {id: "card:Oscillator", bounds: {x: 1008, y: 101, w: 288, h: 266}}
+  - expect: {id: "card:LFO 2", bounds: {x: 1008, y: 377, w: 204, h: 203}}
   - screenshot: {name: before-cable}
-  - mouseDown: {id: "card:LFO 1 > CV output"}
-  - mouseMoveHeld: {id: window, x: 1230, y: 480}
-  - mouseMoveHeld: {id: window, x: 1160, y: 520}
-  - mouseMoveHeld: {id: window, x: 1090, y: 570}
-  - mouseMoveHeld: {id: window, x: 1040, y: 610}
-  - glide: {name: cable-over-more, frames: 12, do: {mouseMoveHeld: {id: "card:Delay > cardMoreRow"}}}   # the row opens under the cable
-  - expect: {id: "card:Delay", bounds: {x: 902, y: 414, w: 180, h: 285}, within_ms: 2000}
-  - glide: {name: cable-onto-pan, frames: 10, do: {mouseMoveHeld: {id: "card:Delay > Pan"}}}
-  - glide: {name: cable-release, frames: 12, do: {mouseUp: {id: "card:Delay > Pan"}}}
+  - mouseDown: {id: "card:LFO 1 > jack:out:CV"}
+  - mouseMoveHeld: {id: "card:Oscillator > Octave"}
+  - mouseMoveHeld: {id: "card:Oscillator > Waveform"}
+  - glide: {name: cable-over-more, frames: 12, do: {mouseMoveHeld: {id: "card:Oscillator > cardMoreRow"}}}   # the row opens under the cable
+  - expect: {id: "card:Oscillator", bounds: {x: 1008, y: 101, w: 288, h: 469}, within_ms: 2000}
+  - glide: {name: cable-onto-phase, frames: 10, do: {mouseMoveHeld: {id: "card:Oscillator > Phase"}}}
+  - glide: {name: cable-release, frames: 12, do: {mouseUp: {id: "card:Oscillator > Phase"}}}
   - wait: {}
   - screenshot: {name: after-drop}
-  - expect: {id: "card:Delay", contains: {cabledTargets: Pan}, within_ms: 3000}
-  - expect: {id: "card:Delay", bounds: {x: 902, y: 414, w: 180, h: 285}}
-  - expect: {id: "card:LFO 2", bounds: {x: 902, y: 711, w: 180, h: 251}, within_ms: 2000}   # pushed down by the open row
+  - expect: {id: "card:Oscillator", contains: {cabledTargets: Phase}, within_ms: 3000}
+  - expect: {id: "card:Oscillator", bounds: {x: 1008, y: 101, w: 288, h: 469}}
+  - expect: {id: "card:LFO 2", bounds: {x: 1008, y: 577, w: 204, h: 202}, within_ms: 2000}   # pushed down by the open row
   - glide: {name: undo, frames: 16, do: {key: {keys: cmd+z}}}
   - wait: {}
-  - expect: {id: "card:Delay", bounds: {x: 902, y: 414, w: 180, h: 237}, within_ms: 2000}
-  - expect: {id: "card:Delay", cabledTargets: ""}
-  - expect: {id: "card:LFO 2", bounds: {x: 902, y: 659, w: 180, h: 252}, within_ms: 2000}
+  - expect: {id: "card:Oscillator", bounds: {x: 1008, y: 101, w: 288, h: 266}, within_ms: 2000}
+  - expect: {id: "card:Oscillator", cabledTargets: ""}
+  - expect: {id: "card:LFO 2", bounds: {x: 1008, y: 377, w: 204, h: 203}, within_ms: 2000}
   - wait: {timeoutMs: 1000, settleMs: 1000}
   - mark: {check: 1, name: undo-folds-row-and-returns-card}
   - glide: {name: redo, frames: 16, do: {key: {keys: cmd+shift+z}}}
   - wait: {}
-  - expect: {id: "card:Delay", bounds: {x: 902, y: 414, w: 180, h: 285}, within_ms: 2000}
-  - expect: {id: "card:Delay", contains: {cabledTargets: Pan}}
-  - expect: {id: "card:LFO 2", bounds: {x: 902, y: 711, w: 180, h: 251}, within_ms: 2000}
+  - expect: {id: "card:Oscillator", bounds: {x: 1008, y: 101, w: 288, h: 469}, within_ms: 2000}
+  - expect: {id: "card:Oscillator", contains: {cabledTargets: Phase}}
+  - expect: {id: "card:LFO 2", bounds: {x: 1008, y: 577, w: 204, h: 202}, within_ms: 2000}
   - wait: {timeoutMs: 1000, settleMs: 1000}
   - mark: {check: 2, name: redo-opens-row-again}
