@@ -419,6 +419,7 @@ public:
     juce::String getFocusedRowDescriptionForTest() const { return getDescription(); }
     /** The focused row's ring rectangle in this panel's coordinates; empty when none or scrolled out of view. */
     juce::Rectangle<int> getFocusedRowBoundsForTest() const { return focusedRowBounds(); }
+    juce::Rectangle<float> getRowRingBoundsForTest() const { return rowRingBounds(); }
 
     bool keyPressed(const juce::KeyPress& key) override;
     /** The top bar's key ring (docs/mixer/top-bar-keys.md). */
@@ -479,6 +480,7 @@ private:
     int rebuildHoldDepth_ = 0;
     /** The rows of the strip columns the running rebuildFrom() replaced, by column uuid (MixerRowsMotion). */
     std::vector<std::pair<juce::String, MixerRowsMotion::Snapshot>> pendingRowMotions_;
+    std::map<juce::String, MixerRowArrivals> rowArrivals_; // by column uuid; outlives the columns it describes
     /** Where the replaced columns' insert and send lists were scrolled, by column uuid (restored after layout). */
     std::vector<std::pair<juce::String, MixerScrollCarry>> pendingScrollCarries_;
     /** True for a rebuild an undo or redo caused (see rebuildFrom); its rows and strip names glide. */
@@ -602,6 +604,7 @@ private:
     void syncRowVisuals();
     void refreshRowAccessibility();
     juce::Rectangle<int> focusedRowBounds() const;
+    juce::Rectangle<float> rowRingBounds() const; // focusedRowBounds(), where a running row motion draws it
     void paintRowFocusRing(juce::Graphics& g) const;
     /** Re-resolves focusedColumnIndex_ after a rebuild by IDENTITY, never by raw index -- a
      *  strip insert/removal elsewhere in the column order would otherwise silently reattach focus

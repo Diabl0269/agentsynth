@@ -115,4 +115,17 @@ private:
     std::int64_t replaceCountSeen_ = -1;
 };
 
+/** Which rows of one list the user added, worked out from what the list holds, for a list that is not told about its
+ *  adds and removes. newKeys() is what ExitEnterListPlan::moveWithSpace takes. */
+class ExitEnterListArrivals {
+public:
+    /** The keys the list holds now; true when they differ from the last call. A user's change marks what came in (when
+     *  nothing left) and forgets what left; an undo or redo (`restored`) does neither. */
+    bool observe(const std::vector<juce::String>& keys, bool restored);
+    const std::set<juce::String>& newKeys() const noexcept { return newKeys_; }
+
+private:
+    std::set<juce::String> known_, newKeys_;
+};
+
 } // namespace synth::ui

@@ -83,7 +83,7 @@ private:
     void focusAfterRemoval(int removedIndex);
     bool canAnimateRows() const;
     void playRowMotion(juce::Image before, float beforeScale, const std::vector<ExitEnterListRow>& beforeRows,
-                       const std::vector<juce::String>& startKeys);
+                       const std::vector<juce::String>& startKeys, bool notesChanged);
     std::vector<ExitEnterListRow> rowRects() const;
     bool matchesSearch(const knowledge::Note& note) const;
 
@@ -106,6 +106,7 @@ private:
     juce::String activeId_;
     std::unique_ptr<ExitEnterListMotion> motion_;
     bool motionForced_ = false;
+    ExitEnterListArrivals arrivals_; // the notes added while the card is open
 };
 
 } // namespace synth::ui

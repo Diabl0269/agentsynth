@@ -484,10 +484,42 @@ juce::Rectangle<int> MixerPanelComponent::focusedRowBounds() const {
     return getLocalArea(list, row).getIntersection(getLocalArea(frame, frame->getLocalBounds()));
 }
 
+// While the row's list is moving, the ring goes where the motion draws the row, not where the row ends up. The motion's
+// overlay repaints itself each frame, which repaints the ring over it.
+juce::Rectangle<float> MixerPanelComponent::rowRingBounds() const {
+    const auto bounds = focusedRowBounds().toFloat();
+    if (bounds.isEmpty() || rowFocus_->kind == MixerRowKind::Eq)
+        return bounds;
+    const auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
+    MixerRowsMotion* motion = nullptr;
+    if (entry.kind == ColumnEntry::Kind::Strip)
+        motion = &static_cast<MixerColumnComponent*>(entry.component)->getRowsMotion();
+    else if (entry.kind == ColumnEntry::Kind::Master)
+        motion = &static_cast<MixerMasterColumn*>(entry.component)->getRowsMotion();
+    if (motion == nullptr)
+        return bounds;
+
+    const bool inserts = rowFocus_->kind == MixerRowKind::Insert;
+    auto* list = inserts ? static_cast<juce::Component*>(focusedInsertList()) : focusedSendList();
+    const auto rows = inserts ? focusedInsertList()->motionRows() : focusedSendList()->motionRows();
+    const auto row = inserts ? focusedInsertList()->getRowBounds(rowFocus_->index)
+                             : focusedSendList()->getRowBounds(rowFocus_->index);
+    juce::String key; // stays empty for the add row, which is none of the motion's rows
+    for (const auto& candidate : rows)
+        if (juce::roundToInt(candidate.start) == row.getY())
+            key = candidate.key;
+    const auto resting = entry.component->getLocalArea(list, row).toFloat();
+    const auto drawn =
+        motion->drawnRow(inserts ? MixerRowsMotion::List::Inserts : MixerRowsMotion::List::Sends, key, resting);
+    if (drawn.isEmpty())
+        return {};
+    return bounds.withY(bounds.getY() + drawn.getY() - resting.getY()).withHeight(drawn.getHeight());
+}
+
 void MixerPanelComponent::paintRowFocusRing(juce::Graphics& g) const {
-    const auto bounds = focusedRowBounds();
+    const auto bounds = rowRingBounds();
     if (!bounds.isEmpty())
-        paintFocusRing(g, bounds.toFloat(), *this, kRowRingRadius);
+        paintFocusRing(g, bounds, *this, kRowRingRadius);
 }
 
 } // namespace synth::ui

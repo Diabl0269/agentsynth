@@ -66,6 +66,8 @@ public:
 
     // ---- Undo support: what the app's undo steps call. No recorder call, no new step. ----
     void restoreState(const knowledge::State& state);
+    /** True while restoreState() is telling the listeners. */
+    bool isRestoring() const noexcept { return restoring_; }
 
     /** Called after every edit with the state before and after, and whether the project file holds a part of the change
      *  (a "This song" note, or the song switch), so a change that touches only this computer may leave the project
@@ -90,6 +92,7 @@ private:
 
     juce::File globalFile_;
     knowledge::State state_;
+    bool restoring_ = false;
     bool learnOn_ = true;
     Recorder recorder_;
 };

@@ -61,8 +61,8 @@ flips the row switch (local to the card), Enter edits, Delete removes (undo brin
 the card. The rebindable action `toggleKnowledge` ("Toggle Knowledge for this song") flips the song switch; its tooltip
 shows the live key.
 
-Motion uses only shared helpers: `ExitEnterListMotion` (a removed row glides shut, undo glides it open), `SwitchGlide`
-(knob), `FadeVisibility` (display and edit cross-fade), `PopupMotion`/`PopoverSlot` (the popover).
+Motion uses only shared helpers: `ExitEnterListMotion` (an added note grows with its space in one movement; a removed row
+shrinks, then the rows close up, and its undo glides it open), `SwitchGlide` (knob), `FadeVisibility` (display and edit cross-fade), `PopupMotion`/`PopoverSlot` (the popover).
 
 ## Preferences > Knowledge
 
