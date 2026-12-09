@@ -24,9 +24,9 @@ steps:
   - glide: {name: zoom-to-one-bucket-per-pixel, frames: 12, do: {wheel: {id: timelineClipLaneArea, x: 2, y: 28, dy: 0.64, mods: cmd}}}
   - wait: {}
   - mark: {check: 2, name: one-bucket-per-pixel}
-  - glide: {name: zoom-to-the-wave, frames: 16, do: {wheel: {id: timelineClipLaneArea, x: 2, y: 28, dy: 1.5, mods: cmd}}}
+  - glide: {name: zoom-to-the-wave, frames: 16, instant: "the horizontal zoom is a single repaint", do: {wheel: {id: timelineClipLaneArea, x: 2, y: 28, dy: 1.5, mods: cmd}}}
   - wait: {}
   - mark: {check: 3, name: zoomed-in-real-wave}
-  - glide: {name: zoom-back-out, frames: 16, do: {wheel: {id: timelineClipLaneArea, x: 2, y: 28, dy: -2.14, mods: cmd}}}
+  - glide: {name: zoom-back-out, frames: 16, instant: "the horizontal zoom is a single repaint", do: {wheel: {id: timelineClipLaneArea, x: 2, y: 28, dy: -2.14, mods: cmd}}}
   - wait: {}
   - expect: {id: timelineClipPitches, clipWaveform: "Sweep:columns", within_ms: 5000}
