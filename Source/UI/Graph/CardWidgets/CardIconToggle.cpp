@@ -7,6 +7,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 
 namespace synth::ui {
 
@@ -42,7 +43,8 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
     else if (glyph_ == Glyph::scope)
         paintScopeGlyph(g, glyphArea, ink);
     else
-        paintWindowGlyph(g, glyphArea, ink);
+        synth::theme::paintGlyph(g, synth::theme::Glyph::Detach, glyphArea,
+                                 ink); // the pop-out mark every surface shares
     paintCardChipRing(g, *this, chip);
 }
 

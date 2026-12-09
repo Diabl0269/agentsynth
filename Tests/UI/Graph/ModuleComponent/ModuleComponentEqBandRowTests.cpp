@@ -20,6 +20,7 @@
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQSoloButton.h"
 #include "UI/ModuleViews/EQWindow.h"
+#include "UI/Theme/IconGlyphs.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -441,6 +442,49 @@ TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesOnTheCurves
     EXPECT_EQ(spectrum->getToggleState(), curve->getShowSpectrum());
 
     EXPECT_TRUE(window->onClick != nullptr) << "the window icon is wired to open the EQ window";
+}
+
+// The window button draws the Detach glyph every pop-out button shares (the bottom dock tabs, the modulator
+// row), inside the chip's glyph inset, and its tooltip names the double-click.
+TEST_F(ModuleComponentTest, TheEqCardsWindowButtonDrawsTheSharedDetachGlyphInsideItsChip) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    ParametricEQModule eq;
+    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    auto* window = dynamic_cast<synth::ui::CardIconToggle*>(childById(card, "eqPopOut"));
+    ASSERT_NE(window, nullptr);
+    EXPECT_TRUE(window->getTooltip().containsIgnoreCase("double-click")) << window->getTooltip();
+
+    const auto bounds = window->getLocalBounds();
+    juce::Image image(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        window->paintEntireComponent(g, false);
+    }
+    const auto chip = synth::ui::cardChipIn(bounds);
+    const auto glyphArea = chip.reduced(synth::ui::kCardChipGlyphInset);
+    juce::Image mask(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(mask);
+        synth::theme::paintGlyph(g, synth::theme::Glyph::Detach, glyphArea, juce::Colours::white);
+    }
+    const auto fill = image.getPixelAt(juce::roundToInt(glyphArea.getX()), juce::roundToInt(glyphArea.getY()));
+    int onMask = 0;
+    int differingOnMask = 0;
+    int differingOffMask = 0;
+    for (int y = juce::roundToInt(chip.getY()) + 1; y < juce::roundToInt(chip.getBottom()) - 1; ++y)
+        for (int x = juce::roundToInt(chip.getX()) + 1; x < juce::roundToInt(chip.getRight()) - 1; ++x) {
+            const bool inked = image.getPixelAt(x, y) != fill;
+            if (mask.getPixelAt(x, y).getAlpha() > 200) {
+                ++onMask;
+                differingOnMask += inked ? 1 : 0;
+            } else if (mask.getPixelAt(x, y).getAlpha() == 0) {
+                differingOffMask += inked ? 1 : 0;
+            }
+        }
+    EXPECT_GT(onMask, 10);
+    EXPECT_GE(differingOnMask * 10, onMask * 9) << "the chip carries the Detach strokes";
+    EXPECT_LE(differingOffMask, 4) << "and nothing else (no old window frame)";
 }
 
 // Opening the window is a native window, so it needs a display (a headless runner has none and the card then does

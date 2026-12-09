@@ -307,7 +307,7 @@ envelope, LFO curve and threshold components plug in unchanged.
   `CardAnimatedHeightView` (`CardBodyViews.h`): the live layout asks it for the height of this pass, where the static
   measure (and so the size estimate) asks the factory for the final height. The `stepGrid` view is the one such view.
 - **Parametric EQ card.** Top to bottom: the curve, with Show Spectrum and Open EQ Window as small `CardIconToggle`
-  chips in its top right corner (Tab stops with a title and tooltip, like the Filter's picture icons); the band strip
+  chips in its top right corner (Tab stops with a title and tooltip, like the Filter's picture icons); Open EQ Window draws the shared detach glyph (`Glyph::Detach`, a box with an arrow leaving it) like the dock tabs and the modulator row; the band strip
   (`EQBandStrip`, wrapping rows; its height comes from `heightForWidth`, so measure equals apply and a row appearing
   resizes the card through `onPreferredHeightChanged`); then two lanes drawn by `ModuleComponent::EqBandRow` with the lane
   grid's constants and `LaneHairline` rules (`kLaneClear`, `kLaneRuleWidth`, the lane title style): the Main lane,
