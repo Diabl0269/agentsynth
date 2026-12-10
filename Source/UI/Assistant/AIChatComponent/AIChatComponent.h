@@ -9,6 +9,7 @@
 #include "AI/PatchFeedbackStore.h"
 #include "ChatMessageViewport.h"
 #include "SongSession.h"
+#include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/AccountRow.h"
 #include "UI/Assistant/EntitlementWatcher.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -31,12 +32,6 @@ class KnowledgeSwitch;
 } // namespace synth::ui
 
 namespace synth {
-namespace planrevert {
-struct Conflict;
-}
-struct CardUndoState;
-struct CardUndoHooks;
-enum class CardPhase : int;
 
 class AIChatTitleBar;
 class AIChatNotice;
@@ -663,8 +658,7 @@ private:
         // True once the card's Apply succeeded; saved with the history (kPlanAppliedMarker).
         bool planApplied = false;
         bool planPresetSaved = false; // the card's Save as preset ran; kept for this session only, not in history
-        // The patch phase as rows, and how many leading previewLines they replace; the live project around the apply
-        // (null for a restored chat), for the card's Undo. Session-only.
+        // Session-only: the patch phase as rows (replacing that many leading previewLines), and the card's Undo state.
         std::vector<PlanChangeRow> planRows;
         int planPatchLines = 0;
         std::shared_ptr<CardUndoState> cardUndo;
@@ -806,10 +800,8 @@ private:
     // response that is all JSON is read as a plan rather than shown as text.
     void handleResponse(const AIProvider::AIResponse& response, bool wantsPlan);
 
-    // Previews `plan` (the parsed planJson) through AIIntegrationService::previewProjectEdit ONCE,
-    // when a message carrying a plan is created (a live answer or a history replay), and caches the
-    // card's text in data. NOT in updateChatDisplay(), which reruns on every redraw and would build a
-    // scratch graph and doc per plan each time. No-op when data.planJson is empty.
+    // Previews `plan` (the parsed planJson) once, when a message carrying a plan is created, and caches the card's
+    // text in data. No-op when data.planJson is empty.
     void attachPlanPreview(MessageData& data, const juce::var& plan);
 
     // The card's Apply for messages[index]; false when nothing was applied.

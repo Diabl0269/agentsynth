@@ -940,6 +940,20 @@ TEST_F(AIChatComponentTest, TheQuestionAppearsOnlyWhenAHandEditOverlapsAChangedS
     EXPECT_NE(r.button("Apply edit plan again"), nullptr) << "the plan's values are nowhere: the card reads undone";
 }
 
+TEST_F(AIChatComponentTest, EscapeOnTheUndoQuestionIsCancel) {
+    UndoRig r;
+    r.click("Apply edit plan");
+    setParam(r.processor(), "cutoff", 5000.0);
+    r.click("Undo edit plan");
+    auto* question = findById(r.rig, "planConflict");
+    ASSERT_TRUE(showing(question));
+    EXPECT_FALSE(question->keyPressed(juce::KeyPress('a'))) << "other keys go on to the chat";
+    EXPECT_TRUE(question->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_FALSE(showing(findById(r.rig, "planConflict")));
+    EXPECT_NEAR(param(r.processor(), "cutoff"), 5000.0, 1.0) << "Escape undoes nothing";
+    EXPECT_NE(r.button("Undo edit plan"), nullptr);
+}
+
 TEST_F(AIChatComponentTest, UndoAllPutsEverythingBackOverAHandEdit) {
     UndoRig r;
     r.click("Apply edit plan");

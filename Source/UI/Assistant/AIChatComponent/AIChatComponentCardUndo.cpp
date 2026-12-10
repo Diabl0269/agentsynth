@@ -235,6 +235,20 @@ void CardUndoConflict::applyColours(const juce::Component& themed) {
     undoAllButton.setColour(juce::TextButton::textColourOffId, synth::theme::readableTextOn(c.accent, c.textPrimary));
 }
 
+void CardUndoConflict::focusFirstButton() {
+    if (isShowing())
+        cancelButton.grabKeyboardFocus();
+}
+
+// A key no button takes travels up from the focused button to here; Escape answers the question as Cancel does.
+bool CardUndoConflict::keyPressed(const juce::KeyPress& key) {
+    if (key != juce::KeyPress::escapeKey)
+        return false;
+    if (onCancel)
+        onCancel();
+    return true;
+}
+
 int CardUndoConflict::heightFor(int width) const {
     const int textWidth = juce::jmax(40, width - kEditorSlack);
     return 18 + AIChatComponent::computeWrappedTextHeight(kBodyFont, body, textWidth) +

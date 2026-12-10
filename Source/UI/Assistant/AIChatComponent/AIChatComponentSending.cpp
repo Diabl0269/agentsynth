@@ -272,6 +272,9 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     focusNewestRetry();
 }
 
+// Called when a message carrying a plan is created (a live answer or a history replay), through
+// AIIntegrationService::previewProjectEdit. Never from updateChatDisplay(), which reruns on every redraw and would
+// build a scratch graph and doc per plan each time.
 void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan) {
     if (data.planJson.isEmpty())
         return;

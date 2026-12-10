@@ -127,8 +127,11 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
         statusLabel.setInterceptsMouseClicks(false, false);
         addChildComponent(conflict);
         conflict.onCancel = [this] {
+            const bool hadKeys = conflict.hasKeyboardFocus(true);
             conflictFade_.setShown(false);
             relayout();
+            if (hadKeys && undoButton.isShowing())
+                undoButton.grabKeyboardFocus();
         };
         conflict.onKeepMine = [this] { finishUndo(true); };
         conflict.onUndoAll = [this] { finishUndo(false); };
@@ -355,6 +358,7 @@ void AIChatComponent::EditPlanCard::pressUndo() {
             conflict.setConflicts(conflicts);
             conflictFade_.setShown(true);
             relayout();
+            conflict.focusFirstButton();
             return;
         }
     finishUndo(true);

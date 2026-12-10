@@ -21,7 +21,10 @@ public:
     void setConflicts(const std::vector<planrevert::Conflict>& conflicts);
     void applyColours(const juce::Component& themed);
     int heightFor(int width) const;
+    // Puts the keyboard on the first button (Cancel), so the question is answered from where Undo was pressed.
+    void focusFirstButton();
     void resized() override;
+    bool keyPressed(const juce::KeyPress& key) override; // Escape is Cancel
 
 private:
     SelectableChatText titleText, bodyText, askText;

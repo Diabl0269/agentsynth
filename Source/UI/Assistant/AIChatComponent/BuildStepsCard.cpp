@@ -136,7 +136,12 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     statusLabel.setInterceptsMouseClicks(false, false);
     statusLabel.setMinimumHorizontalScale(1.0f);
     addChildComponent(conflict);
-    conflict.onCancel = [this] { conflictFade_.setShown(false); };
+    conflict.onCancel = [this] {
+        const bool hadKeys = conflict.hasKeyboardFocus(true);
+        conflictFade_.setShown(false);
+        if (hadKeys && applyAgainButton.isShowing())
+            applyAgainButton.grabKeyboardFocus();
+    };
     conflict.onKeepMine = [this] {
         conflictFade_.setShown(false);
         if (this->actions.onUndo)
@@ -615,6 +620,7 @@ void BuildStepsCard::pressApplyAgainOrUndo() {
             conflict.setConflicts(conflicts);
             conflictFade_.setShown(true);
             layoutChanged();
+            conflict.focusFirstButton();
             return;
         }
     if (actions.onUndo)
