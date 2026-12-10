@@ -12,7 +12,7 @@ side (routes, token, prices) is the hosted service's own song steps doc; this pa
    `TimelineOps::kAuthorableInstrumentTypes` (so Noise, Pluck and Mallet are offered only to apps that can build them;
    an older app sends nothing and the service keeps its old list). The reply is a plan, its price in uses and a signed token. Nothing is spent.
 2. The chat shows a **song plan card** (`SongPlanCard`): title, `3:20 · 174 BPM · 7 sections`, a section strip (a
-   focusable, tooltipped block per section, wide in proportion to its bars), instrument chips, the special line, Length
+   focusable, tooltipped block per section, wide in proportion to its bars), instrument chips (the model's free-text `special` line is parsed but not drawn), Length
    and Detail choices, `Build song · N uses`, uses left, Cancel and a Details disclosure. Changing Length or Detail
    re-plans (still free) and the price updates. Typing a message while a plan is pending re-plans with that text as
    the change request.

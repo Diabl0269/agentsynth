@@ -133,7 +133,7 @@ A finished song is one card (`BuildStepsCard`, the bubble holds the card alone: 
 names (`Look::Blocks`, ids `songSection:<name>`); here it is a thin bar (`Look::Bar`, ids `songSummarySection<i>`).
 Each block's tooltip is `songsteps::sectionTipText`: name and length, how full it is planned, what plays. The dots are
 `SongTrackDots` (ids `songSummaryDot<i>`): each tooltip is the track's name, plus the instrument when both fit in 40
-characters. A dot's colour is the timeline's: the track is found by name (names are unique in a song) and resolved with
+characters; the lead (role `lead`, or the plan's `melodyTrack`) always names its kind (instrument, else sound, trimmed with an ellipsis to fit 40 characters). A dot's colour is the timeline's: the track is found by name (names are unique in a song) and resolved with
 `resolveTrackColour` by its row in the timeline document, read at paint time. A dot whose track is no longer in the
 project (deleted or renamed) is muted grey. The strip (on both cards) and the dot row are one Tab stop each; Left and Right move the
 focus ring and stop at the ends, and the screen reader gets the ringed item's tip as the row's description and as an

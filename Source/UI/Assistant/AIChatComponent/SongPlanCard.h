@@ -122,7 +122,7 @@ private:
     SongSession& session;
     Actions actions;
 
-    juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, specialLabel, noticeLabel, costLabel;
+    juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, noticeLabel, costLabel;
     std::unique_ptr<SongSectionStrip> strip;
     std::unique_ptr<Chips> chips;
     std::unique_ptr<MelodyAccent> melodyAccent;

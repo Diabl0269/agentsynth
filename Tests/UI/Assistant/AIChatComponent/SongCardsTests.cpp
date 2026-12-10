@@ -327,6 +327,21 @@ TEST(SongPlanCard, ShowsTheFactsAndThePriceInUses) {
     EXPECT_EQ(session.lengthIndex, 0) << "1:50 opens on 2 min";
 }
 
+// The model's free-text "special" line is not drawn; only structured fields are.
+TEST(SongPlanCard, DoesNotDrawTheModelsFreeTextSpecialLine) {
+    auto session = makeSession();
+    ASSERT_TRUE(session.reply.plan.special.isNotEmpty()) << "the fixture carries one";
+    SongPlanCard card(session, {});
+    card.setSize(280, card.getRequiredHeight(280));
+    std::function<void(juce::Component&)> walk = [&](juce::Component& c) {
+        if (auto* label = dynamic_cast<juce::Label*>(&c))
+            EXPECT_FALSE(label->getText().contains(session.reply.plan.special)) << label->getComponentID();
+        for (auto* child : c.getChildren())
+            walk(*child);
+    };
+    walk(card);
+}
+
 TEST(SongPlanCard, ListsEachKeyChangeWithItsBarAndShowsNothingForASingleKey) {
     auto session = makeSession();
     {

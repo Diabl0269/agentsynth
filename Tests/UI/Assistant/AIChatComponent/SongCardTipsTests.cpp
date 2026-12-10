@@ -219,3 +219,28 @@ TEST(SongCardTips, TheKeyboardTipDoesNotStayBehindWhenTheCardLeavesItsWindow) {
     strip.focusLost(juce::Component::focusChangedDirectly);
     EXPECT_TRUE(tips.focusTipText().isEmpty());
 }
+
+// The finished card's lead dot says which kind of lead it is, even when the name and kind are long.
+TEST(SongCardTips, TheLeadDotNamesItsKindOfLeadAndOtherDotsKeepTheShortRule) {
+    auto session = builtSongSession();
+    auto addTrack = [&](const char* name, const char* role, const char* instrument, const char* sound) {
+        session.reply.plan.tracks.push_back({});
+        auto& t = session.reply.plan.tracks.back();
+        t.name = name;
+        t.role = role;
+        t.instrument = instrument;
+        t.sound = sound;
+    };
+    addTrack("lead", "lead", "Supersaw", "bright detuned saw");
+    addTrack("Hook line", "lead", "", "A very long free text description of a sound");
+    addTrack("pad", "pad", "A very long instrument name for a pad", "");
+    BuildStepsCard card(session, {});
+    card.setSize(320, card.getRequiredHeight(320));
+    auto& dots = card.summaryForTesting().trackDots();
+    ASSERT_EQ(dots.dotCount(), 4);
+    EXPECT_EQ(dots.dot(1)->getTitle(), juce::String::fromUTF8("Lead \xC2\xB7 Supersaw"));
+    const auto fallback = dots.dot(2)->getTitle();
+    EXPECT_TRUE(fallback.startsWith(juce::String::fromUTF8("Hook line \xC2\xB7 A very long"))) << fallback;
+    EXPECT_LE(fallback.length(), 40);
+    EXPECT_EQ(dots.dot(3)->getTitle(), "Pad") << "a non-lead keeps the one-short-line rule";
+}
