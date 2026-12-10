@@ -1,0 +1,30 @@
+# The Bi chip on each Macros control flips its controller with one click: on the Grid card a knob's chip, on the Faders
+# card a fader's, on the XY card each axis's own; the chip lights, the control's mark fades in, and Cmd+Z puts both back.
+# The chips are found by their ids under their control, never by card pixels.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro2717 macros bipolar chip
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - slow_motion: {factor: 3}
+  - expect: {id: "card:Macros Grid > M1 > polarityChip0", toggleState: false}
+  - hover: {id: window, x: 1000, y: 40}
+  - glide: {name: grid-chip-on, frames: 32, do: {click: {id: "card:Macros Grid > M1 > polarityChip0", instant: "the keyboard focus frame around the canvas shows at once on the first press"}}}
+  - expect: {id: "card:Macros Grid > M1", title: "Cutoff, bipolar", bipolarMark: 1.0, within_ms: 3000}
+  - expect: {id: "card:Macros Grid > M1 > polarityChip0", toggleState: true, within_ms: 3000}
+  - mark: {check: 1, name: grid-chip-on}
+  - glide: {name: grid-chip-undo, frames: 32, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Macros Grid > M1", bipolarMark: 0.0, within_ms: 3000}
+  - expect: {id: "card:Macros Grid > M1 > polarityChip0", toggleState: false, within_ms: 3000}
+  - mark: {check: 2, name: grid-chip-undo}
+  - glide: {name: faders-chip-on, frames: 32, do: {click: {id: "card:Macros Faders > M2 > polarityChip1"}}}
+  - expect: {id: "card:Macros Faders > M2", title: "Pan, bipolar", bipolarMark: 1.0, text: "-30 %", within_ms: 3000}
+  - mark: {check: 3, name: faders-chip-on}
+  - glide: {name: xy-y-chip-on, frames: 32, do: {click: {id: "card:Macros XY > XY pad > polarityChip1"}}}
+  - expect: {id: cardXYPadState, bipolarMarkY: 1.0, bipolarMarkX: 0.0, within_ms: 3000}
+  - mark: {check: 4, name: xy-y-chip-on}
+  - glide: {name: xy-x-chip-on, frames: 32, do: {click: {id: "card:Macros XY > XY pad > polarityChip0"}}}
+  - expect: {id: cardXYPadState, bipolarMarkY: 1.0, bipolarMarkX: 1.0, within_ms: 3000}
+  - mark: {check: 5, name: xy-x-chip-on}

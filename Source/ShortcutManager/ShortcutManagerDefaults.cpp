@@ -300,6 +300,8 @@ void ShortcutManager::addGraphDefaultBindings() {
     bindings["canvasEnterCard"] = juce::KeyPress(juce::KeyPress::returnKey, none, 0);
     // Bare E, the mixer's own "open this EQ" key; the two sit in different focus areas.
     bindings["cardOpenEditor"] = juce::KeyPress('e', none, 0);
+    // Bare U flips the focused Macros controller's polarity (a Uni / Bi switch); only read while a control holds focus.
+    bindings["cardTogglePolarity"] = juce::KeyPress('u', none, 0);
 }
 
 void ShortcutManager::addTimelineDefaultBindings() {

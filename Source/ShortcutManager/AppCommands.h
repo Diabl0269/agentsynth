@@ -175,7 +175,9 @@ enum CommandIDs {
     // longer to hold it (Option+Cmd+V), where plain Paste trims the clip.
     pasteGrowSection,
     // Opens the editor window of the card that holds focus, else the selected one (EQ, instrument map, shapes, plugin).
-    openCardEditor
+    openCardEditor,
+    // Flips the Macros controller that holds focus between Unipolar and Bipolar (one undo step).
+    toggleMacroPolarity
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

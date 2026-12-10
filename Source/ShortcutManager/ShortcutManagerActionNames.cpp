@@ -231,6 +231,8 @@ juce::String canvasCardActionName(const juce::String& actionId) {
         return "Enter Card / Knob's Modulation Menu";
     if (actionId == "cardOpenEditor")
         return "Open Card Editor";
+    if (actionId == "cardTogglePolarity")
+        return "Switch Macro Between Unipolar and Bipolar";
     return {};
 }
 

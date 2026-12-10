@@ -7,6 +7,9 @@ class AppUndoManager;
 class GraphEditor;
 class ModuleComponent;
 class ShortcutManager;
+namespace synth {
+class PolarityChip;
+}
 
 // The canvas's card keys: the arrows select the nearest card in that direction, Alt+arrows move
 // the selected card(s) one grid step, Return steps into the selected card. Every key is a
@@ -58,7 +61,14 @@ public:
     /** Opens that card's editor window, exactly as its editor button does. False when canOpenCardEditor() is. */
     bool openCardEditor(const juce::Component* focused);
 
+    /** Whether "cardTogglePolarity" can act with focus on `focused`: a Macros control, or the Uni / Bi chip it carries.
+     */
+    bool canTogglePolarity(const juce::Component* focused) const;
+    /** Flips that controller's polarity exactly as a click on its chip does. A pad's X axis for the pad itself. */
+    bool togglePolarity(const juce::Component* focused);
+
 private:
+    synth::PolarityChip* polarityChipFor(const juce::Component* focused) const;
     juce::Button* cardEditorButtonFor(const juce::Component* focused) const;
     bool matches(const juce::KeyPress& key, const char* actionId, const juce::KeyPress& fallback) const;
     bool focusIsInsideACanvasChild() const;

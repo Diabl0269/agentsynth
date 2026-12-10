@@ -28,8 +28,13 @@ switches.
 
 ## Flipping it
 
-Edit Layout's per-control Uni | Bi switch, or **Bipolar** in the control's right-click menu (ticked while on; on an XY
-pad, in each axis's submenu). Shift+F10 opens the same menu on a focused knob, fader, XY pad or button. Both write
+The **Bi** chip on each Macros control (a pill hanging from the bottom of the knob's dial above its value, under a fader's value, on an XY pad's
+bottom edge for X and left edge for Y) lights while the controller is bipolar and flips it with one click; it is never on
+the jack, where a press starts a cable. With the control focused, **U** (`cardTogglePolarity`, rebindable, also in the
+command palette) does the same: on a pad, for the X axis. The chip is not a Tab stop, so the bank's Tab walk is
+unchanged; its tooltip names the bound key. The LFO's own Bipolar pill in its mode row is the same affordance there.
+The other ways in are Edit Layout's per-control Uni | Bi switch, or **Bipolar** in the control's right-click menu (ticked while on; on an XY
+pad, in each axis's submenu). Shift+F10 opens the same menu on a focused knob, fader, XY pad or button. All of them write
 through `BuiltInCardLayoutSource::setMacroKnob`, one undo step, and the card is not rebuilt, so undo and redo fade the
 mark the same way.
 

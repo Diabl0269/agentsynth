@@ -11,11 +11,15 @@
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/ParameterText.h"
+#include "PolarityChip.h"
 #include "PolarityMarks.h"
+#include "PolarityMenuItem.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
+#include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BipolarMark.h"
@@ -359,6 +363,7 @@ void CardBody::refreshMacroNames() {
         else if (item.widget != nullptr)
             item.widget->setTitle(macroWidgetTitle(item));
     }
+    refreshPolarityChips();
 }
 
 void CardBody::refreshMacroCurves() {
@@ -469,6 +474,42 @@ void CardBody::startPolarityMarks() {
     refreshPolarityText();
 }
 
+// One chip per controller on its own control, in every view. Its click is the right-click item's write (one undo step),
+// refused while a project is still revealing; the chip then follows the parameter like the marks do.
+void CardBody::addPolarityChip(juce::Component& control, int macroIndex, bool secondAxis) {
+    using Place = PolarityChip::Place;
+    const auto* fader = dynamic_cast<synth::ui::CardFader*>(&control);
+    const bool vertical = fader != nullptr && fader->isVerticalFader();
+    const auto place = dynamic_cast<synth::ui::CardXYPad*>(&control) != nullptr
+                           ? (secondAxis ? Place::padY : Place::padX)
+                       : vertical ? Place::fader
+                                  : Place::knob;
+    if (vertical)
+        static_cast<synth::ui::CardFader&>(control).reserveBelowValueText(PolarityChip::kFaderBand);
+    juce::Component::SafePointer<ModuleComponent> card(&card_);
+    new PolarityChip(control, macroIndex, place, [card, macroIndex] {
+        if (card != nullptr && !card->owner.getLoadReveal().refuseEdit())
+            toggleMacroPolarity(card->owner, card->undoManager, card->getNodeId(), macroIndex);
+    });
+}
+
+void CardBody::refreshPolarityChips() {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    if (macros == nullptr)
+        return;
+    for (auto& item : plan_.items) {
+        if (item.param == nullptr || item.widget == nullptr)
+            continue;
+        std::vector<const juce::RangedAudioParameter*> params{item.param};
+        if (item.kind == CardBodyItem::Kind::XYPad && item.partner != nullptr)
+            params.push_back(item.partner);
+        for (const auto* param : params)
+            if (const int index = macroIndexOf(param->paramID); index >= 0)
+                if (auto* chip = PolarityChip::of(*item.widget, index))
+                    chip->follow(macros->isBipolar(index), macros->getMacroName(index));
+    }
+}
+
 void CardBody::applyPolarityMarks() {
     if (polarity_ == nullptr)
         return;
@@ -487,6 +528,7 @@ void CardBody::applyPolarityMarks() {
 
 // The words follow the switch at once (the mark is what fades): the value reads signed, the name says "bipolar".
 void CardBody::refreshPolarityText() {
+    refreshPolarityChips();
     for (auto& item : plan_.items) {
         if (item.param == nullptr || macroIndexOf(item.param->paramID) < 0 || item.widget == nullptr)
             continue;

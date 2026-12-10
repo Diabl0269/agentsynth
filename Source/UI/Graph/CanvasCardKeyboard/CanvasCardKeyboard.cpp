@@ -9,6 +9,7 @@
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/CardBody/PolarityChip.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -79,6 +80,28 @@ bool CanvasCardKeyboard::keyPressed(const juce::KeyPress& key) {
     if (matches(key, "cardOpenEditor", juce::KeyPress('e', juce::ModifierKeys::noModifiers, 0)))
         return openCardEditor(juce::Component::getCurrentlyFocusedComponent());
     return false;
+}
+
+// The key reaches a card control through the command, never through keyPressed above (a control in a card keeps the
+// canvas's own keys away). The chip is found from the focused control, so a text field or a control with no chip is
+// left alone and the key falls through to whatever it was.
+synth::PolarityChip* CanvasCardKeyboard::polarityChipFor(const juce::Component* focused) const {
+    if (focused == nullptr || dynamic_cast<const juce::TextEditor*>(focused) != nullptr || !editor_.isParentOf(focused))
+        return nullptr;
+    auto* chip = synth::PolarityChip::forFocus(const_cast<juce::Component*>(focused));
+    return chip != nullptr && chip->isVisible() && chip->isEnabled() ? chip : nullptr;
+}
+
+bool CanvasCardKeyboard::canTogglePolarity(const juce::Component* focused) const {
+    return polarityChipFor(focused) != nullptr;
+}
+
+bool CanvasCardKeyboard::togglePolarity(const juce::Component* focused) {
+    auto* chip = polarityChipFor(focused);
+    if (chip == nullptr)
+        return false;
+    chip->activate();
+    return true;
 }
 
 // The key is also a command (so the command palette lists it), which reaches this from anywhere no one took the key:
