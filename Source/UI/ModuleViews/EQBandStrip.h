@@ -1,7 +1,6 @@
 #pragma once
 
 #include "EQCurveComponent.h"
-#include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/ArrowKeyNavigation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -23,7 +22,6 @@ class KeyedTween;
  *  for display only. Units: EQBandStrip.cpp. */
 class EQBandStrip
     : public juce::Component
-    , public synth::testmode::StateSource
     , private EQCurveComponent::Listener {
 public:
     explicit EQBandStrip(EQCurveComponent& curve);
@@ -53,8 +51,9 @@ public:
 
     /** Test mode: `chips` (each chip's label, left to right, "7 Bell"), `selectedBand` (1-based, 0 for none),
      * `selectedCount` (how many bands are selected) and the curve's `bandCount`, `soloBand`, `soloRing`,
-     * `othersDimmed`, `freqHz`, `gainDb`, `q`. */
-    void addTestModeState(juce::DynamicObject& into) const override;
+     * `othersDimmed`, `freqHz`, `gainDb`, `q`. Reached through synth::testmode::setStateProvider (the constructor), so
+     * this header stays free of TestModeStateSource.h. */
+    void addTestModeState(juce::DynamicObject& into) const;
 
 private:
     class Chip;

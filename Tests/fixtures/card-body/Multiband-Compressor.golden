@@ -1,9 +1,9 @@
 type Multiband Compressor size 660x359
   child 0 component id="" at 12,73 636x62 visible=1 title="Band meters" tip="Band meters: how far each band is turned down (left) and up (right) right now" focusOrder=0 wantsFocus=0
-  child 1 drawableButton id="" at 607,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 583,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 631,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 4 drawableButton id="" at 559,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 601,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 577,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 625,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 4 drawableButton id="" at 553,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
   child 5 knob id="Depth" at 12,232 72x80 visible=1 title="Depth" tip="Depth" focusOrder=0 wantsFocus=1
   child 6 label id="" at 12,211 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 7 knob id="Time" at 275,243 56x58 visible=1 title="Time" tip="Time" focusOrder=0 wantsFocus=1

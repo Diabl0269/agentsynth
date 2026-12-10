@@ -67,6 +67,19 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerCollapsedSection)
 };
 
+/** The muted note a shown section paints when its column has nothing to show (the EQ row of a track with no EQ):
+ *  the collapsed strip's 10.5 px `textDisabled` text, left-aligned, so the row is never an empty block. Not
+ *  clickable; it is one screen-reader label named by its text. */
+class MixerEmptySectionNote : public juce::Component {
+public:
+    explicit MixerEmptySectionNote(const juce::String& text);
+    void paint(juce::Graphics& g) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
+private:
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerEmptySectionNote)
+};
+
 /** The swap a section makes as it closes or opens: its content (the insert or send viewport; none for EQ, whose
  *  thumbnail is sized and dimmed by the column) fades out as its 14 px strip fades in, and back. The heights
  *  slide from the panel's shared MixerSectionLayout, so this only owns the two opacities. */
@@ -91,7 +104,7 @@ private:
     FadeVisibility strip_;
 };
 
-/** "no inserts", "1 insert", "3 inserts" -- the collapsed strip's wording for `count` items. */
+/** "No inserts", "1 insert", "3 inserts" -- the collapsed strip's wording for `count` items. */
 juce::String mixerSectionCountSummary(int count, const juce::String& singular, const juce::String& plural);
 
 } // namespace synth::ui

@@ -15,6 +15,7 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -655,4 +656,94 @@ TEST(CardHeaderChipSweepTest, APictureChipsLitFillIsTheSameBoxFocusedOrNot) {
             }
         }
     EXPECT_GT(checked, 30);
+}
+
+// ---- Clear space inside the card's border (bug kinds focus-ring-box, container-clip-cuts-child) ----
+//
+// Regression test for FRO2738: the Delete chip overlapped the card's rounded corner, the header chips touched the
+// selected card's inner ring and the jacks nearly did.
+
+namespace {
+// How far inside the card body's edge the point `p` is, following the rounded corners.
+float depthInsideBody(juce::Point<float> p, juce::Rectangle<float> body, float radius) {
+    const float dx = std::min(p.x - body.getX(), body.getRight() - p.x);
+    const float dy = std::min(p.y - body.getY(), body.getBottom() - p.y);
+    if (dx < radius && dy < radius)
+        return radius - std::hypot(radius - dx, radius - dy);
+    return std::min(dx, dy);
+}
+
+// The least depth inside the body over the outline of the rounded square `chip`.
+float shallowestDepth(juce::Rectangle<float> chip, float corner, juce::Rectangle<float> body, float radius) {
+    float least = 1.0e9f;
+    for (int i = 0; i < 360; ++i) {
+        const float a = juce::MathConstants<float>::twoPi * (float)i / 360.0f;
+        const juce::Point<float> dir{std::cos(a), std::sin(a)};
+        const auto corners = chip.reduced(corner);
+        const juce::Point<float> p{(dir.x >= 0 ? corners.getRight() : corners.getX()) + dir.x * corner,
+                                   (dir.y >= 0 ? corners.getBottom() : corners.getY()) + dir.y * corner};
+        least = std::min(least, depthInsideBody(p, body, radius));
+    }
+    return least;
+}
+} // namespace
+
+// Every header chip, in every theme and depth, stands at least kFocusFillGap clear of the card's outline (stroke
+// included), the Delete chip's rounded corner too; so does the outer edge of every jack dot.
+TEST(CardHeaderChipSweepTest, ChipsTrashAndJacksStandClearOfTheCardOutline) {
+    const AnimationsOff animationsOff;
+    constexpr float kStrokeHalf = 0.75f; // the selected card's 1.5 px outline, the widest
+    int checked = 0;
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const auto level : {DepthLevel::Soft, DepthLevel::Rich}) {
+            const auto theme = themeAt(base, level);
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(theme);
+            ChipCard chipCard("Oscillator");
+            auto* card = &chipCard.card;
+            card->setLookAndFeel(&lf);
+            const auto body = synth::ui::cardBodyRect(card->getLocalBounds().toFloat());
+            const auto chips = headerChips(*card);
+            ASSERT_GE(chips.size(), 4u) << "delete, bypass, mute and one more at least";
+            for (const auto& chip : chips) {
+                const auto rect = synth::ui::cardChipIn(chip.button->getBounds());
+                EXPECT_GE(shallowestDepth(rect, synth::ui::kCardChipCorner, body, theme.metrics.cornerRadius) -
+                              kStrokeHalf,
+                          synth::ui::kFocusFillGap)
+                    << base.id << " " << chip.label << " is too close to the card's outline";
+                ++checked;
+            }
+            for (const bool isInput : {true, false}) {
+                const float centreX = (float)synth::ui::jackCentreX(card->getWidth(), isInput);
+                const float edge = isInput ? centreX - 5.0f - body.getX() : body.getRight() - (centreX + 5.0f);
+                EXPECT_GE(edge - kStrokeHalf, synth::ui::kFocusFillGap) << base.id << " jack dot too close";
+            }
+            card->setLookAndFeel(nullptr);
+        }
+    EXPECT_GE(checked, 40);
+}
+
+// A selected card draws one outline: just inside it (where an inner ring once ran) the pixels are the unselected
+// card's, in every theme and depth.
+TEST(CardDepthTest, ASelectedCardPaintsOneBorderOnly) {
+    for (const auto& theme : synth::theme::builtInThemes())
+        for (const auto level : {DepthLevel::Flat, DepthLevel::Soft, DepthLevel::Rich}) {
+            const auto t = themeAt(theme, level);
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(t);
+            const auto render = [&lf](bool selected) {
+                juce::Image image(juce::Image::ARGB, kW, kH, true, juce::SoftwareImageType());
+                juce::Graphics g(image);
+                lf.drawModulePanel(g, {0.0f, 0.0f, (float)kW, (float)kH}, kHeaderHeight, "Filter", selected, false);
+                return image;
+            };
+            const auto plain = render(false);
+            const auto selected = render(true);
+            // The outline is 1.5 px on the body edge (kCardBodyInset), so x 1..2 hold it; the next columns are the
+            // card's own surface, left and right, in the body below the header.
+            for (int j = kHeaderHeight + 6; j < kH - 24; ++j)
+                for (const int i : {3, 4, kW - 5, kW - 4})
+                    EXPECT_EQ(selected.getPixelAt(i, j), plain.getPixelAt(i, j))
+                        << theme.id << " a second ring at " << i << "," << j;
+        }
 }

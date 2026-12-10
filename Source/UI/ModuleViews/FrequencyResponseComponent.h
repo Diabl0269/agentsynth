@@ -47,9 +47,10 @@ public:
     }
     bool getShowSpectrum() const { return showSpectrum; }
 
-    // Caps peaks at maxDb but leaves deep roll-off unclamped so paint can send the path below
-    // the view (no horizontal floor stroke along the bottom edge).
-    static float plotDb(float db) noexcept { return juce::jmin(maxDb, db); }
+    // Caps peaks at kPeakCapDb, below the top of the view so the stroke, the peak dot and its frequency label stay
+    // inside it at maximum resonance. Deep roll-off stays unclamped so paint can send the path below the view (no
+    // horizontal floor stroke along the bottom edge).
+    static float plotDb(float db) noexcept { return juce::jmin(kPeakCapDb, db); }
 
     // ---------- pure static helpers (unit-testable without constructing the GUI) ----------
     // The axis maths lives in synth::ui::FrequencyGrid so this view and EQCurveComponent
@@ -74,7 +75,7 @@ public:
     }
 
     // dB → y pixel in a view of height `height`.
-    // Mirrors dbToY() for use in unit tests (same constants: minDb=-40, maxDb=50).
+    // Mirrors dbToY() for use in unit tests (same constants: minDb=-40, maxDb=70).
     static float dbToYStatic(float db, float height) noexcept {
         return synth::ui::FrequencyGrid::dbToY(db, height, minDb, maxDb);
     }
@@ -83,7 +84,10 @@ public:
     static constexpr float maxFreq = synth::ui::FrequencyGrid::kMaxFreq;
     // Asymmetric on purpose: a resonant ladder peak overshoots far above unity gain.
     static constexpr float minDb = -40.0f;
-    static constexpr float maxDb = 50.0f;
+    static constexpr float maxDb = 70.0f;
+    // The highest plotted level: 14 dB under the top of the view (about 19 px on the 150 px card), room for the peak
+    // dot and the label above it.
+    static constexpr float kPeakCapDb = 56.0f;
 
     void timerCallback() override {
         if (synth::ui::isScrolledOutOfView(*this))

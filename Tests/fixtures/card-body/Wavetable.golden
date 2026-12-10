@@ -1,10 +1,10 @@
 type Wavetable size 692x550
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="scopeToggle" at 591,0 28x28 visible=1 title="Show Scope" tip="Show Scope: Show this module's output as a waveform under its controls" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 639,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 615,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 4 drawableButton id="" at 663,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 5 drawableButton id="" at 567,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
+  child 1 toggle id="scopeToggle" at 585,0 28x28 visible=1 title="Show Scope" tip="Show Scope: Show this module's output as a waveform under its controls" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 633,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 609,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 4 drawableButton id="" at 657,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 5 drawableButton id="" at 561,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
   child 6 component id="wavetableDisplay" at 100,60 492x72 visible=1 title="Wavetable display" tip="Wavetable display: the frame the oscillator plays now" focusOrder=0 wantsFocus=0
   child 7 textButton id="" at 100,191 210x24 visible=1 title="Load Wavetable..." tip="Load an audio file as a wavetable, or drop one on this card" focusOrder=0 wantsFocus=1
   child 8 textButton id="" at 314,191 214x24 visible=1 title="Folder..." tip="Pick a wavetable folder, then step through it with < and >" focusOrder=0 wantsFocus=1

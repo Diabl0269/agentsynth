@@ -51,7 +51,8 @@ void setCardChipImages(juce::DrawableButton& button, const juce::Drawable& icon,
                        const synth::theme::Theme& theme, bool keepsOwnColour);
 
 /** The bounds of the header chip component in slot `slot` (0 = rightmost) of a card `cardWidth` wide: slots step 24 px
- *  from the right edge less 4, the chip is centred on the slot and on the header's 24 px band. */
+ *  from the right edge less 10 (so the Delete chip clears the card's rounded corner by kFocusFillGap), the chip is
+ * centred on the slot and on the header's 24 px band. */
 juce::Rectangle<int> cardHeaderChipBounds(int cardWidth, int slot);
 
 /** A chip component: clicks land only in its slot (kCardChipHitSide square), not in the ring room. Sets

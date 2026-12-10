@@ -150,6 +150,7 @@ public:
     /** Toggles the shown EQ's bypass as one undo step; the rebuild it causes may destroy this column. */
     void toggleEqBypass();
     MixerIconButton& getEqBypassButton() noexcept { return eqBypassButton_; }
+    const juce::Component& getEqEmptyNoteForTest() const noexcept { return eqEmptyNote_; }
     std::function<juce::String()> eqBypassShortcutText;
 
     /** The strip's key-focus ring (the shared FocusRing): MixerPanelComponent sets it while the panel holds the keys on
@@ -361,6 +362,7 @@ private:
     void setUpEqBypass();
     void refreshEqBypass();
     void layoutEqSection(juce::Rectangle<int> area, bool hidden, float open);
+    void refreshEqEmptyNote();
     void playEqBypassMotion(const juce::String& previousUuid, float previousDim);
     void refreshMuteSoloAccessibility(ModuleBase* module, ChannelStripModule* strip);
 
@@ -456,6 +458,7 @@ private:
     MixerInsertList insertList_;
     MixerEqThumbnail eqThumbnail_;
     MixerIconButton eqBypassButton_{"mixerEqBypass"};
+    MixerEmptySectionNote eqEmptyNote_{"No EQ"}; // shown in the EQ row when the column has no EQ insert
     MixerSendList sendList_;
     MixerRowsMotion rowsMotion_{*this};
     // Used only until setSectionLayout() hands over the panel's shared one (a standalone column).

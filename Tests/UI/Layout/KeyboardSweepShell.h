@@ -133,11 +133,22 @@ protected:
         // velocity strip and dragged heights, the Mixer's section toggles, the metronome) to the one settings file
         // every test in the process, and a shard's re-run, opens: put the values back, or a later test opens a mixer
         // with its sections hidden, or a roll whose short scale panel scrolls its controls.
-        const juce::StringArray sweptKeys{"pianoRollScalePanelVisible", "pianoRollVelocityLaneVisible",
-                                          "timelinePanelHeight",        "pianoRollVelocityLaneHeight",
-                                          "mixerSectionInsertsHidden",  "mixerSectionSendsHidden",
-                                          "mixerSectionEqHidden",       "mixerSectionInsertsHeight",
-                                          "mixerSectionSendsHeight",    "timelineMetronomeEnabled"};
+        const juce::StringArray sweptKeys{"pianoRollScalePanelVisible",
+                                          "pianoRollVelocityLaneVisible",
+                                          "timelinePanelHeight",
+                                          "pianoRollVelocityLaneHeight",
+                                          "mixerSectionInsertsHidden",
+                                          "mixerSectionSendsHidden",
+                                          "mixerSectionEqHidden",
+                                          "mixerSectionInsertsHeight",
+                                          "mixerSectionSendsHeight",
+                                          "timelineMetronomeEnabled",
+                                          "timelineSnap",
+                                          "timelineSnapEnabled",
+                                          "timelineFollowPlayhead",
+                                          "timelineFollowMode",
+                                          "timelineFollowPointPercent",
+                                          "timelineTrackHeaderWidth"};
         sweptPrefs_.emplace(sweptKeys);
         {
             // Every sweep starts from the defaults (scale panel closed, velocity strip shown, every mixer section

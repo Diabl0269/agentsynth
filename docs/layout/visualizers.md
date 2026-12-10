@@ -13,7 +13,7 @@ maths shared by the two frequency-domain views, `FrequencyResponseComponent` for
 `freqToX` / `xToFreq` / `indexToFreq` / `formatHzLabel` / `findPeakBin` live here once.
 
 **The dB axis is not fixed.** `dbToY` / `yToDb` take `minDb` and `maxDb` per call, because the
-filter view needs an asymmetric -40 to +50 dB window (resonance peaks overshoot a long way) while
+filter view needs an asymmetric -40 to +70 dB window (resonance peaks overshoot a long way, and the top 14 dB stay free for the peak dot and its label) while
 the EQ view uses a symmetric +/-30 dB one. Each component still paints its own grid: they differ in
 dB step, label set, and whether the 0 dB line is emphasised.
 
@@ -46,8 +46,8 @@ using `formatHzLabel` at the magnitude peak, skipped when the component is narro
 | `findPeakBin` | `static int findPeakBin(const float* mags, int numBins)` | Index of the maximum value; -1 for null or empty |
 | `formatHzLabel` | `static juce::String formatHzLabel(float hz)` | `100` becomes `"100Hz"`, `1000` becomes `"1kHz"`, `10000` becomes `"10kHz"` |
 | `freqToXStatic` | `static float freqToXStatic(float freq, float width)` | Log-scaled freq to x pixel; mirrors private `freqToX` (minFreq 20, maxFreq 20000) |
-| `dbToYStatic` | `static float dbToYStatic(float db, float height)` | dB to y pixel; mirrors private `dbToY` (minDb -40, maxDb 50) |
-| `plotDb` | `static float plotDb(float db)` | Caps at `maxDb`; leaves values below `minDb` unclamped so the stroke can leave the view |
+| `dbToYStatic` | `static float dbToYStatic(float db, float height)` | dB to y pixel; mirrors private `dbToY` (minDb -40, maxDb 70) |
+| `plotDb` | `static float plotDb(float db)` | Caps at `kPeakCapDb` (56 dB, 14 dB under the top of the view) so the peak stroke, dot and label stay inside the plot at maximum resonance; leaves values below `minDb` unclamped so the stroke can leave the view |
 
 All axis helpers forward to `synth::ui::FrequencyGrid`; they stay as the component's public API so
 existing callers and tests are unaffected.
