@@ -38,5 +38,5 @@ steps:
   - expect: {id: "Snap off", showing: true, within_ms: 1500}
   - mark: {check: 3, name: snap-key-closed-toast}
   - key: {keys: ctrl+i}
-  - expect: {id: "Show or Hide Mixer Inserts", showing: true, within_ms: 1500}
+  - expect: {id: "Inserts hidden", showing: true, within_ms: 1500}
   - mark: {check: 4, name: mixer-key-closed-toast}

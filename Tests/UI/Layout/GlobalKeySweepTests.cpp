@@ -561,6 +561,51 @@ TEST_F(GlobalKeySweep, EveryGlobalKeyActsWithItsAreaClosed) {
     EXPECT_GE(swept, 30);
 }
 
+// A closed area's toast names the state the key left, not the action's menu name.
+TEST_F(GlobalKeySweep, TheToastOfAClosedAreaSaysTheStateTheKeyLeft) {
+    openEverything();
+    auto* toast = findToast(*mc_);
+    ASSERT_NE(toast, nullptr);
+    mc_->setMainViewForTest(Tab::Canvas);
+    if (mc_->isBottomDockConfiguredVisible())
+        mc_->toggleBottomPanelFromShortcut();
+    if (mc_->isAiPanelConfiguredVisible())
+        mc_->simulateToggleAiPanelClick(); // its text field would take Ctrl+V as a paste
+    if (mc_->isLibraryConfiguredVisible())
+        mc_->simulateToggleLibraryClick();
+    mc_->resized();
+    const auto press = [&](const juce::String& action) {
+        toast->dismissNow();
+        deliver(*mc_, keyOf(action));
+        synth::test::flushMessageQueue();
+        toast->finishMotionForTest();
+        return toast->isToastShown() ? toast->getMessageForTest() : juce::String();
+    };
+    for (const auto& [action, word] :
+         {std::pair<const char*, const char*>{"mixerToggleInserts", "Inserts"}, {"mixerToggleEq", "EQ"}}) {
+        const auto first = press(action);
+        EXPECT_TRUE(first == juce::String(word) + " shown" || first == juce::String(word) + " hidden") << first;
+        EXPECT_EQ(toast->getActionButton().getButtonText(), "Show mixer");
+        const auto second = press(action);
+        EXPECT_NE(second, first) << action << ": the word flips on a second press";
+        EXPECT_TRUE(second.startsWith(word)) << second;
+    }
+    panel().openPianoRoll(clip_);
+    const auto lane = press("pianoRollToggleVelocityLane");
+    EXPECT_TRUE(lane == "Velocity lane on" || lane == "Velocity lane off") << lane;
+    EXPECT_NE(press("pianoRollToggleVelocityLane"), lane);
+    panel().closePianoRoll();
+
+    // Sounds preview with the Sounds view closed and nothing selected says so, never nothing.
+    ASSERT_FALSE(mc_->isLibraryConfiguredVisible());
+    EXPECT_EQ(press("soundPreviewToggle"), "No sound selected");
+    EXPECT_EQ(toast->getActionButton().getButtonText(), "Show Sounds");
+    toast->getActionButton().triggerClick();
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(mc_->isLibraryConfiguredVisible());
+    EXPECT_EQ(mc_->getLibrarySidebarForTest().getView(), synth::ui::SidebarView::Sounds);
+}
+
 // Regression test for FRO2730: Cmd+Right with the timeline closed steps the cursor one grid step per press and leaves
 // no glide held, so opening the timeline later does not start with a key stuck down.
 TEST_F(GlobalKeySweep, CmdRightWithTheTimelineClosedStepsTheCursorOncePerPressAndHoldsNothing) {

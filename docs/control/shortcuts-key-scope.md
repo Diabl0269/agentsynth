@@ -28,7 +28,7 @@ calling that area's own `keyPressed` (so the key does exactly what it does there
 button). A global action whose area already had the key (focus inside it) is not run twice.
 
 **No global key refuses with its area closed.** The key acts on the hidden area, and a toast over the canvas says what it
-did ("Range Tool", "Show or Hide Mixer Inserts") with a button that shows the area ("Show timeline", "Show mixer", "Show
+did ("Range Tool", "Inserts hidden", "Velocity lane on", "Previewing Kick", "No sound selected") with a button that shows the area ("Show timeline", "Show mixer", "Show
 Sounds"). An action that already said what it did (Snap on, Follow playhead on, "Section made") is not toasted twice, and
 the Cmd+Left/Right glides and the Option+1/2 locator jumps need no toast: the transport readout shows the move. A
 locator jump with no loop locators set toasts "No loop locators set". The AI panel's keys are the one exception in

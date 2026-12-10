@@ -105,6 +105,16 @@ bool SoundBrowserComponent::togglePreview() {
     return playSelected();
 }
 
+juce::String SoundBrowserComponent::togglePreviewReportingState() {
+    const bool wasPlaying = previewPlayer_ != nullptr && previewPlayer_->isPlaying();
+    const bool isSound =
+        selected_ >= 0 && selected_ < (int)rows_.size() && rows_[(size_t)selected_].kind == RowKind::Sound;
+    const auto name = isSound ? rows_[(size_t)selected_].text : juce::String();
+    if (!togglePreview())
+        return isSound ? "Cannot preview " + name : "No sound selected";
+    return wasPlaying ? "Preview stopped" : "Previewing " + name;
+}
+
 void SoundBrowserComponent::syncFooterToSelection() {
     std::optional<synth::soundbrowser::SoundEntry> entry;
     std::optional<synth::shapes::LibraryShape> shape;

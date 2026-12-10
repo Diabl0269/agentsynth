@@ -73,6 +73,7 @@ namespace synth::ui {
 // The mixer panel as the component it is (MainComponentPanels.cpp): this unit stays clear of the mixer's headers, which
 // reach as many files as the header-reach cap allows.
 juce::Component& asComponent(MixerPanelComponent& mixer);
+juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& actionId);
 } // namespace synth::ui
 
 namespace {
@@ -93,6 +94,7 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
         const auto scope = *synth::shortcutScopeOf(action);
         juce::Component* root = nullptr;
         std::function<bool()> run;
+        juce::String said;          // what a closed owner's key left, in words, when it is more than the action's name
         std::function<void()> show; // brings the owner on screen; empty when nothing would show it better
         juce::String showLabel;
         bool open = false;
@@ -107,7 +109,15 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
         case KeyOwner::pianoRoll:
             root = &timelinePanel.getPianoRoll();
             open = bottomDock.isTimelineShowing() && timelinePanel.getPianoRoll().isOpen();
-            run = [this, key] { return timelinePanel.getPianoRoll().keyPressed(key); };
+            run = [this, key, &said, action] {
+                const bool ran = timelinePanel.getPianoRoll().keyPressed(key);
+                auto& roll = timelinePanel.getPianoRoll();
+                if (action == "pianoRollToggleVelocityLane")
+                    said = juce::String("Velocity lane ") + (roll.isVelocityLaneVisible() ? "on" : "off");
+                else if (action == "pianoRollToggleScaleFilter")
+                    said = juce::String("Scale filter ") + (roll.isScaleFilterOn() ? "on" : "off");
+                return ran;
+            };
             if (!bottomDock.isTimelineShowing()) {
                 show = [this] { showBottomDockTab(Tab::Timeline); };
                 showLabel = "Show timeline";
@@ -116,7 +126,11 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
         case KeyOwner::mixer:
             root = &synth::ui::asComponent(bottomDock.getMixerPanel());
             open = bottomDock.isMixerShowing() || mixerPlacement_.isOwnPanelShowing();
-            run = [this, key] { return synth::ui::asComponent(bottomDock.getMixerPanel()).keyPressed(key); };
+            run = [this, key, &said, action] {
+                const bool ran = synth::ui::asComponent(bottomDock.getMixerPanel()).keyPressed(key);
+                said = synth::ui::sectionStateWord(bottomDock.getMixerPanel(), action);
+                return ran;
+            };
             show = [this] { showBottomDockTab(Tab::Mixer); };
             showLabel = "Show mixer";
             break;
@@ -128,7 +142,13 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
         case KeyOwner::soundBrowser:
             root = &librarySidebar_->getSounds();
             open = isLibraryVisible && librarySidebar_->getView() == synth::ui::SidebarView::Sounds;
-            run = [this, key] { return librarySidebar_->getSounds().keyPressed(key); };
+            run = [this, key, &said, &open] {
+                if (open)
+                    return librarySidebar_->getSounds().keyPressed(key);
+                said =
+                    librarySidebar_->getSounds().togglePreviewReportingState(); // the key says what it did or why not
+                return true;
+            };
             show = [this] {
                 if (!isLibraryVisible || librarySidebar_->getView() != synth::ui::SidebarView::Sounds)
                     toggleLibraryView(synth::ui::SidebarView::Sounds);
@@ -158,7 +178,8 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
         const bool silent = action.startsWith("timelineGlide") || action.startsWith("timelineJumpToLocator");
         if (!open && scope.whenClosed == synth::WhenOwnerClosed::acts && !silent && toast_ &&
             toast_->shownCount() == toastsBefore)
-            toast_->show(synth::ToastSurface::canvas, ShortcutManager::getActionDescription(action), showLabel, show,
+            toast_->show(synth::ToastSurface::canvas,
+                         said.isNotEmpty() ? said : ShortcutManager::getActionDescription(action), showLabel, show,
                          showLabel);
         return true;
     }
