@@ -614,6 +614,7 @@ TEST_F(GlobalKeySweep, CmdRightWithTheTimelineClosedStepsTheCursorOncePerPressAn
         mc_->toggleBottomPanelFromShortcut();
     mc_->resized();
     ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+    panel().setSnapValue(synth::ui::TimelineViewState::Snap::Sixteenth); // a known grid: 0.25 beat steps
     transport().locateBeat(8.0);
     settleTransport();
     const auto at = [this] {
