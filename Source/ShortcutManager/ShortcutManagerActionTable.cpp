@@ -169,7 +169,8 @@ template <class Entry>
 void spliceCardEditorRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "canvasEnterCard"; });
-    rows.insert(at + 1, Entry{"cardOpenEditor", ShortcutCategory::Graph});
+    rows.insert(at + 1, {Entry{"cardOpenEditor", ShortcutCategory::Graph},
+                         Entry{"cardTogglePolarity", ShortcutCategory::Graph}});
 }
 
 template <class Entry>

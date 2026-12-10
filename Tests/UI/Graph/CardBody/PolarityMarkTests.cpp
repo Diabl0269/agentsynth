@@ -7,9 +7,12 @@
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "UI/Graph/CardBody/PolarityChip.h"
 #include "UI/Graph/CardBody/PolarityMarks.h"
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
@@ -295,4 +298,114 @@ TEST(PolarityMark, TheJackSignTakesTheLabelsRightEndAndTheNameMovesLeftWithTheFa
               plain.getRight() - synth::ui::kPolarityJackSignWidth);
     EXPECT_EQ(synth::ui::polarityJackSignBounds(dot).getRight(), plain.getRight());
     EXPECT_EQ(synth::ui::polarityJackSign(), juce::String(juce::CharPointer_UTF8("\xc2\xb1")));
+}
+
+namespace {
+
+// A button's own click handler: triggerClick() only posts the click for the next message-loop turn.
+synth::PolarityChip* chipOn(juce::Component* control, int index) {
+    return control != nullptr ? synth::PolarityChip::of(*control, index) : nullptr;
+}
+
+// The chip's centre in card pixels: what a pointer aims at.
+juce::Point<int> centreOnCard(ModuleComponent& card, juce::Component& chip) {
+    return card.getLocalPoint(&chip, chip.getLocalBounds().getCentre());
+}
+
+} // namespace
+
+TEST(PolarityChip, EveryViewCarriesAChipOnItsControlThatAPointerReaches) {
+    for (const char* name : {"Row", "Grid", "Faders"}) {
+        MacrosCard c(macrosPreset(name));
+        for (int i = 0; i < 3; ++i) {
+            auto* chip = chipOn(c.widget("macro" + juce::String(i + 1)), i);
+            ASSERT_NE(chip, nullptr) << name << " macro " << i + 1;
+            EXPECT_FALSE(chip->getToggleState());
+            EXPECT_FALSE(chip->getWantsKeyboardFocus()) << "the key reaches it from the control; no extra Tab stops";
+            EXPECT_EQ(c.card().getComponentAt(centreOnCard(c.card(), *chip)), chip) << name << " macro " << i + 1;
+        }
+    }
+    MacrosCard xy(macrosPreset("XY"));
+    ASSERT_NE(xy.pad(), nullptr);
+    auto* x = chipOn(xy.pad(), 0);
+    auto* y = chipOn(xy.pad(), 1);
+    ASSERT_NE(x, nullptr);
+    ASSERT_NE(y, nullptr);
+    EXPECT_NE(x->getBounds(), y->getBounds());
+    EXPECT_EQ(xy.card().getComponentAt(centreOnCard(xy.card(), *x)), x);
+    EXPECT_EQ(xy.card().getComponentAt(centreOnCard(xy.card(), *y)), y);
+}
+
+TEST(PolarityChip, AClickFlipsTheControllerAsOneUndoStepAndTheChipFollowsUndoAndRedo) {
+    MacrosCard c;
+    auto* chip = chipOn(c.widget("macro1"), 0);
+    ASSERT_NE(chip, nullptr);
+    chip->onClick();
+    EXPECT_TRUE(c.module->isBipolar(0));
+    c.marks().refreshNow();
+    EXPECT_TRUE(chip->getToggleState()) << "lit while bipolar";
+    EXPECT_TRUE(chip->getTitle().endsWith(" bipolar")) << chip->getTitle();
+    EXPECT_TRUE(c.slider("macro1").getTitle().endsWith(", bipolar")) << "the screen reader says Pan, bipolar";
+    EXPECT_FLOAT_EQ(synth::theme::bipolarMarkOf(*c.widget("macro1")), 1.0f);
+
+    ASSERT_TRUE(c.canvas.undo.undo());
+    EXPECT_FALSE(c.module->isBipolar(0)) << "one undo reverts the one click";
+    c.marks().refreshNow();
+    EXPECT_FALSE(chip->getToggleState());
+    ASSERT_TRUE(c.canvas.undo.redo());
+    c.marks().refreshNow();
+    EXPECT_TRUE(chip->getToggleState());
+
+    chip->onClick();
+    EXPECT_FALSE(c.module->isBipolar(0)) << "a second click goes back to unipolar";
+}
+
+TEST(PolarityChip, TheMenuItemAndAnOutsideWriteMoveTheChipToo) {
+    MacrosCard c(macrosPreset("Faders"));
+    auto* chip = chipOn(c.widget("macro2"), 1);
+    ASSERT_NE(chip, nullptr);
+    c.setBipolar(1, true); // what Edit Layout's Uni / Bi switch and automation write
+    EXPECT_TRUE(chip->getToggleState());
+    auto menu = menuOf(c.card(), *c.widget("macro2"));
+    menuItem(menu, synth::kBipolarMenuItem)->action();
+    c.marks().refreshNow();
+    EXPECT_FALSE(chip->getToggleState()) << "the menu's item flipped it back";
+}
+
+TEST(PolarityChip, ATwoAxisPadFlipsEachAxisOnItsOwnChip) {
+    MacrosCard c(macrosPreset("XY"));
+    chipOn(c.pad(), 1)->onClick();
+    EXPECT_TRUE(c.module->isBipolar(1));
+    EXPECT_FALSE(c.module->isBipolar(0));
+    c.marks().refreshNow();
+    EXPECT_FLOAT_EQ(c.pad()->getBipolarMarkY(), 1.0f);
+    EXPECT_TRUE(chipOn(c.pad(), 1)->getToggleState());
+    EXPECT_FALSE(chipOn(c.pad(), 0)->getToggleState());
+}
+
+TEST(PolarityChip, TheKeyFlipsTheFocusedControlAndLeavesATextFieldAlone) {
+    ShortcutManager shortcuts;
+    MacrosCard c;
+    auto& keys = c.canvas.editor.getCardKeyboard();
+    keys.setShortcutManager(&shortcuts);
+    EXPECT_EQ(shortcuts.getBinding("cardTogglePolarity"), juce::KeyPress('u'));
+    auto* knob = c.widget("macro3");
+    EXPECT_TRUE(keys.canTogglePolarity(knob));
+    EXPECT_TRUE(keys.togglePolarity(knob));
+    EXPECT_TRUE(c.module->isBipolar(2));
+    EXPECT_FALSE(c.module->isBipolar(0));
+    EXPECT_TRUE(chipOn(knob, 2)->getTooltip().endsWith("(U)")) << chipOn(knob, 2)->getTooltip();
+    shortcuts.setBinding("cardTogglePolarity", juce::KeyPress('q'));
+    EXPECT_TRUE(chipOn(knob, 2)->getTooltip().endsWith("(Q)")) << "a rebind follows";
+
+    juce::TextEditor typing;
+    c.card().addAndMakeVisible(typing);
+    EXPECT_FALSE(keys.canTogglePolarity(&typing));
+    EXPECT_FALSE(keys.togglePolarity(nullptr));
+    c.card().removeChildComponent(&typing);
+    keys.setShortcutManager(nullptr);
+
+    MacrosCard xy(macrosPreset("XY"));
+    EXPECT_TRUE(xy.canvas.editor.getCardKeyboard().togglePolarity(xy.pad()));
+    EXPECT_TRUE(xy.module->isBipolar(0)) << "the pad itself flips its X axis";
 }

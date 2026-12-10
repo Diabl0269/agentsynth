@@ -217,6 +217,10 @@ private:
     void refreshXYPad(CardBodyItem& item);
     void createButton(CardBodyItem& item, juce::RangedAudioParameter& param);
     void startPolarityMarks();
+    /** The Macros card: puts the Uni / Bi chip of controller `macroIndex` on `control` (the pad's second axis with
+     *  `secondAxis`). */
+    void addPolarityChip(juce::Component& control, int macroIndex, bool secondAxis = false);
+    void refreshPolarityChips();
     void applyPolarityMarks();
     void refreshPolarityText();
     void showBipolarValues(juce::Slider& slider, int macroIndex);

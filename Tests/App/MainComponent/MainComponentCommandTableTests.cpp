@@ -136,6 +136,7 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::selectNextModule,
     AppCommands::selectPreviousModule,
     AppCommands::openCardEditor,
+    AppCommands::toggleMacroPolarity,
     AppCommands::selectNextTrack,
     AppCommands::selectPreviousTrack,
     // buildViewSwapCommandRows(), appended last.

@@ -4,6 +4,15 @@
 #include "ShortcutManager/SnapNoteValueActions.h"
 
 namespace AppCommands {
+// The commands that act on the card holding focus.
+static juce::CommandID cardCommandFor(const juce::String& actionId) {
+    if (actionId == "cardOpenEditor")
+        return openCardEditor;
+    if (actionId == "cardTogglePolarity")
+        return toggleMacroPolarity;
+    return kNoCommand;
+}
+
 /** Maps an action id to the command it dispatches. Rationale per command, for whoever adds or
  *  changes a mapping below.
  *
@@ -290,8 +299,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return renameSelectedModule; // the second key is an alias of the one command
     if (actionId == "replaceSelectedModule")
         return replaceSelectedModule;
-    if (actionId == "cardOpenEditor")
-        return openCardEditor;
+    if (const auto card = cardCommandFor(actionId); card != kNoCommand)
+        return card;
     if (actionId == "transportPlay")
         return transportPlay;
     if (actionId == "transportStop")

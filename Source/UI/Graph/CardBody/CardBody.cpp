@@ -459,6 +459,7 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
             glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
                             macros->getMacroCurve(index));
             showBipolarValues(*knob, index);
+            addPolarityChip(*knob, index);
         }
     }
 }
@@ -548,8 +549,10 @@ void CardBody::createFader(CardBodyItem& item, juce::RangedAudioParameter& param
     applyLayoutRange(*fader, param, item.range);
     if (vertical) // 40 px wide: "1.00 s" would truncate, "1.00s" fits
         fader->useCompactValueText(param);
-    if (const int index = macroIndexOf(param.paramID); index >= 0)
+    if (const int index = macroIndexOf(param.paramID); index >= 0) {
         showBipolarValues(*fader, index);
+        addPolarityChip(*fader, index);
+    }
     if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(fader)) {
         paramAttachments_.add(lengths->bindTo(*divisions, widgetsAlive_).release());
         lengths->addMouseListener(&card_, true); // a right click on the picker opens the control menu too
@@ -749,6 +752,11 @@ void CardBody::createXYPad(CardBodyItem& item, juce::RangedAudioParameter& xPara
         yAttachment->endGesture();
     };
     pad->refusesEdit = [this] { return card_.owner.getLoadReveal().refuseEdit(); };
+
+    if (const int x = macroIndexOf(xParam.paramID); x >= 0)
+        addPolarityChip(*pad, x);
+    if (const int y = macroIndexOf(yParam.paramID); y >= 0)
+        addPolarityChip(*pad, y, true);
 
     auto* label = addCaption(item, xParam, juce::Justification::centred);
     label->setTooltip(xParam.getName(100) + " and " + yParam.getName(100));
