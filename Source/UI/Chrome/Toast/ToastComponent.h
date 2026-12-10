@@ -15,7 +15,9 @@ namespace synth::ui {
  * while it fades in (170 ms, `easeOutCubic`) and fades out (130 ms); a fade only under Reduce Motion, nothing animated
  * under Animations Off or while the parent is not on screen. It hides itself ~4 s after the last show() unless the
  * pointer is over it or its action holds the keyboard focus. The action is a real focusable button with a tooltip; it
- * dismisses the toast, then runs.
+ * dismisses the toast, then runs. It never takes focus by itself: Tab (the region cycle's transient stop,
+ * FocusRegionRegistry::setTransientStop) puts the focus ring on the action while the toast shows, Return presses it,
+ * Escape dismisses the toast, and either way focus goes back to where it was.
  *
  * One toast at a time: a second show() replaces the first in place. While the first is on screen the pill glides to
  * the new width (140 ms, `easeOutCubic`) and the old content (icon, text, bar, border colour, action) cross-fades into
@@ -52,6 +54,14 @@ public:
     void dismiss();
     /** Hides at once, with no animation. */
     void dismissNow();
+    /** Whether Tab can land on the action now: a toast on screen with a live action button. */
+    bool hasFocusableAction() const { return shown_ && isVisible() && hasLiveAction() && action_.isEnabled(); }
+    /** Puts keyboard focus on the action; `from` (the component that had it) gets it back when the toast goes. */
+    void focusAction(juce::Component* from);
+    /** The component focus returns to when the action lets go of it: `target` while it is still visible, else none. */
+    static juce::Component* focusRestoreTarget(juce::Component* target) {
+        return target != nullptr && target->isVisible() ? target : nullptr;
+    }
 
     /** Centres the toast horizontally in `area` (the parent's coordinates), `kBottomMargin` above its bottom edge. */
     void placeIn(juce::Rectangle<int> area);
@@ -93,6 +103,7 @@ private:
     void startSwap(const Face& leaving, bool actionLeaving, bool actionArriving);
     void endSwap();
     void settleSwap();
+    void releaseActionFocus();
     bool hasLiveAction() const { return action_.isVisible() && !actionLeaving_; }
     void applyProgress(float progress);
     void animateTo(bool shown);
@@ -103,6 +114,7 @@ private:
     Severity severity_ = Severity::info;
     TextLinkButton action_{"Undo", juce::Justification::centred, synth::ui::TextLinkRole::Secondary};
     std::function<void()> onAction_;
+    juce::Component::SafePointer<juce::Component> restoreTarget_; // where the keys were before Tab entered the action
     juce::Rectangle<int> area_;
     bool shown_ = false;
     float progress_ = 0.0f;

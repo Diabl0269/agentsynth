@@ -105,7 +105,9 @@ selection AND always inactive on the Graph surface.
 
 Tab and Shift+Tab move between the open focus regions (Toolbar, Library, Canvas toolbar, Canvas, Dock tabs, Timeline,
 routing pane, scale pane, Mixer, Controllers, AI Panel, Mod Matrix). How the regions are registered, nested and outlined, and
-what the keys do inside each one, is in [`focus-regions.md`](focus-regions.md).
+what the keys do inside each one, is in [`focus-regions.md`](focus-regions.md). While a toast with an action shows, Tab and
+Shift+Tab from any region first land on its button (not a region: a transient stop), and Tab from the button goes on after
+the region it came from ([toast](../layout/chrome.md#toast)).
 
 ### Open Context Menu
 
