@@ -569,10 +569,8 @@ TEST_F(AIChatComponentTest, EditPlanCardShowsThumbsButtons) {
 
     auto* messageList = findMessageList(chatComponent);
     ASSERT_NE(messageList, nullptr);
-    EXPECT_NE(findDescendantWithText<juce::TextButton>(messageList, juce::String::fromUTF8("\xF0\x9F\x91\x8D")),
-              nullptr);
-    EXPECT_NE(findDescendantWithText<juce::TextButton>(messageList, juce::String::fromUTF8("\xF0\x9F\x91\x8E")),
-              nullptr);
+    EXPECT_NE(findButtonWithTitle(messageList, "This answer was helpful"), nullptr);
+    EXPECT_NE(findButtonWithTitle(messageList, "This answer missed the mark"), nullptr);
 }
 
 TEST_F(AIChatComponentTest, ClickingThumbsUpRecordsFeedbackLocally) {
@@ -606,8 +604,7 @@ TEST_F(AIChatComponentTest, ClickingThumbsUpRecordsFeedbackLocally) {
     synth::test::waitUntil([&] { return chatComponent.getMessageCountForTesting() >= 2; });
 
     auto* messageList = findMessageList(chatComponent);
-    auto* goodButton =
-        findDescendantWithText<juce::TextButton>(messageList, juce::String::fromUTF8("\xF0\x9F\x91\x8D"));
+    auto* goodButton = findButtonWithTitle(messageList, "This answer was helpful");
     ASSERT_NE(goodButton, nullptr);
     // triggerClick() posts an async command message (Button::triggerClick() ->
     // postCommandMessage); call onClick() directly for synchronous test behaviour, same as

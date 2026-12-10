@@ -384,6 +384,19 @@ ComponentType* findDescendantWithText(juce::Component* root, const juce::String&
     return nullptr;
 }
 
+// Depth-first search for a descendant button with the given accessibility title (the drawn thumbs have no text).
+inline juce::Button* findButtonWithTitle(juce::Component* root, const juce::String& title) {
+    if (root == nullptr)
+        return nullptr;
+    for (auto* child : root->getChildren()) {
+        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getTitle() == title)
+            return button;
+        if (auto* nested = findButtonWithTitle(child, title))
+            return nested;
+    }
+    return nullptr;
+}
+
 class AIChatComponentTest : public ::testing::Test {
 protected:
 };

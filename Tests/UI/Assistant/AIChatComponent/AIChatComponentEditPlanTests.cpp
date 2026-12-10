@@ -16,6 +16,7 @@
 #include "TestPaths.h"
 #include "UI/Assistant/AIChatComponent/EditPlanDetailsText.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
+#include "UI/Assistant/AIChatComponent/SongCardThumbs.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 using namespace plan_rig;
@@ -407,6 +408,28 @@ TEST_F(AIChatComponentTest, HostedNoticeFadesWithItsStripHeight) {
 
 // A rating opens the comment row and Show details opens the panel, each by growing the card while it fades;
 // both land at once headless.
+// The like and dislike are the song card's drawn thumbs in a square box, so each icon sits on the middle of its row and
+// the two rows agree; a text glyph sat too high in its pill.
+TEST_F(AIChatComponentTest, EditPlanCardThumbsAreTheDrawnSquareThumbsCentredOnTheirRow) {
+    PlanRig rig;
+    rig.provider->answer = kPlan;
+    rig.send("a bass track with a wobbling filter");
+    auto* up = dynamic_cast<synth::ThumbButton*>(rig.findTitled("This answer was helpful").front());
+    auto* down = dynamic_cast<synth::ThumbButton*>(rig.findTitled("This answer missed the mark").front());
+    ASSERT_NE(up, nullptr);
+    ASSERT_NE(down, nullptr);
+    for (auto* thumb : {up, down})
+        EXPECT_EQ(thumb->getWidth(), thumb->getHeight()) << "square, so the drawn hand is not stretched";
+    EXPECT_EQ(up->getBounds().getCentreY(), down->getBounds().getCentreY());
+    EXPECT_EQ(down->getRight() - up->getRight(), up->getWidth() + synth::ThumbButton::kGap);
+    up->onClick();
+    EXPECT_TRUE(up->isSelected());
+    EXPECT_FALSE(down->isSelected());
+    down->onClick();
+    EXPECT_TRUE(down->isSelected());
+    EXPECT_FALSE(up->isSelected());
+}
+
 TEST_F(AIChatComponentTest, EditPlanCardCommentRowAndDetailsFadeAndGrow) {
     PlanRig rig;
     rig.provider->answer = kPlan;
@@ -428,7 +451,7 @@ TEST_F(AIChatComponentTest, EditPlanCardCommentRowAndDetailsFadeAndGrow) {
     const int base = card->getHeight();
     // The thumbs row is the card's last row here, so what sits below it is the card's bottom padding.
     // Widths and fonts change how the preview wraps (and so every y above), never this margin.
-    const int bottomPadding = base - (thumbsUp->getBottom() + 2);
+    const int bottomPadding = base - thumbsUp->getBottom();
     ASSERT_GT(bottomPadding, 0);
 
     FadeAnimateGuard guard;

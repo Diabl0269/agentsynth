@@ -578,8 +578,7 @@ synth::AuthClient::HttpPerformer makeFeedbackPerformer(std::shared_ptr<CapturedF
 void clickThumbsUp(synth::AIChatComponent& chatComponent) {
     auto* messageList = findMessageList(chatComponent);
     ASSERT_NE(messageList, nullptr);
-    auto* goodButton =
-        findDescendantWithText<juce::TextButton>(messageList, juce::String::fromUTF8("\xF0\x9F\x91\x8D"));
+    auto* goodButton = findButtonWithTitle(messageList, "This answer was helpful");
     ASSERT_NE(goodButton, nullptr);
     goodButton->onClick();
 }
