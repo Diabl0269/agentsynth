@@ -1,0 +1,35 @@
+# Bug: at maximum Filter resonance the peak of the filter scope (its stroke, its dot and its frequency label) ran off the
+# top of the scope and was cut off.
+#
+# What a user does: adds a Filter, sets Resonance to maximum (check 1: the whole peak and its label are inside the
+# scope), then sets a low Resonance (check 3: the curve still looks right).
+record: true
+save_project: fro2739 filter scope peak
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 600, toX: 300, toY: 250}   # pan up: the card's foot was below the window
+  - wait: {settleMs: 600}
+  - expect: {id: Filter response, showing: true, within_ms: 3000}
+  - click: {id: "card:Filter > Resonance"}
+  - key: {keys: end}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: resonance-max}
+  - mark: {check: 1, name: peak-and-label-fully-visible-at-max-resonance}
+  - key: {keys: home}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: resonance-low}
+  - mark: {check: 3, name: curve-still-looks-right-at-low-resonance}
