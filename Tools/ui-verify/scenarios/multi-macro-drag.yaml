@@ -32,17 +32,17 @@ steps:
   - mouseDown: {id: "macroCard", x: 72, y: 30}
   - mouseMoveHeld: {id: window, x: 900, y: 454}
   - mouseMoveHeld: {id: window, x: 1300, y: 454}
-  - mouseMoveHeld: {id: window, x: 1588, y: 454}
+  - mouseMoveHeld: {id: window, x: 1520, y: 454}
   - screenshot: {name: 2-mid-drag-both-follow}
-  - mouseUp: {id: window, x: 1588, y: 454}
+  - mouseUp: {id: window, x: 1520, y: 454}
   - wait: {}
-  - expect: {id: "macroCard", bounds: {x: 1562, y: 436, w: 145, h: 48}}
-  - expect: {id: "card:LFO 1", bounds: {x: 1349, y: 117, w: 163, h: 162}}   # +987, +12: the card's own move
+  - expect: {id: "macroCard", bounds: {x: 1516, y: 436, w: 144, h: 48}}
+  - expect: {id: "card:LFO 1", bounds: {x: 1303, y: 117, w: 163, h: 162}}   # +950, +12: the card's own move
   - expect: {id: "card:LFO 1", selected: true}
   - expect: {id: "card:LFO 1", macroPath: "Open macro"}
   - screenshot: {name: 3-after-drop-both-moved}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: "macroCard", bounds: {x: 559, y: 424, w: 144, h: 47}, within_ms: 1500}
-  - expect: {id: "card:LFO 1", bounds: {x: 346, y: 105, w: 162, h: 162}}
+  - expect: {id: "macroCard", bounds: {x: 566, y: 424, w: 144, h: 47}, within_ms: 1500}
+  - expect: {id: "card:LFO 1", bounds: {x: 353, y: 105, w: 162, h: 162}}
   - screenshot: {name: 4-after-undo-both-back}

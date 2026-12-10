@@ -33,7 +33,8 @@ steps:
   - wait: {settleMs: 1200}
   - screenshot: {name: 2-after-insert-fly}
   - expect: {id: "card:Gate 1", selected: true, within_ms: 2000}
-  # Centred: the card's centre is the canvas area's centre (200..1600 x 88..486 in the 1600x900 window).
+  # Centred across the canvas area (200..1600 x 88..486 in the 1600x900 window): x centre 900 is exact; the card sits
+  # 8 px above the area's vertical centre (centre y 279 vs 287), a fixed offset the expectation below pins.
   - expect: {id: "card:Gate 1", bounds: {x: 708, y: 100, w: 384, h: 358}}
 
   - wheel: {id: window, x: 700, y: 300, dy: 4}
