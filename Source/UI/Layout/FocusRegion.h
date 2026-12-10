@@ -6,7 +6,8 @@
 #include <optional>
 #include <vector>
 
-// The app-wide keyboard focus-region framework — Tab/Shift+Tab cycling plus two direct-focus
+// The app-wide keyboard focus-region framework — Tab/Shift+Tab cycling (plus one transient stop, the action toast's
+// button, ahead of the regions while it shows) and two direct-focus
 // shortcuts, phase 1 (arrow-key navigation WITHIN the module library and the
 // timeline track headers is built separately, on top of this). See docs/control/shortcuts.md and
 // docs/architecture/app-wiring.md#app-wiring--who-owns-the-timeline-and-every-hook-that-keeps-it-in-step for the
@@ -42,6 +43,16 @@ struct FocusRegion {
     bool isCurrentlyOpen() const { return !isOpen || isOpen(); }
 };
 
+// One stop in the Tab cycle that is not a region: a transient surface that shows for a moment (the action toast) and is
+// reached from wherever focus is. While `isLive` answers true, Tab or Shift+Tab from outside `root` calls `focus` with
+// the component that held focus (so the stop can give it back when it goes), and Tab from inside `root` leaves it for
+// the region after the one focus came from. Never part of the region list, so rebuilding the regions keeps it.
+struct TransientStop {
+    juce::Component* root = nullptr;
+    std::function<bool()> isLive;
+    std::function<void(juce::Component* from)> focus;
+};
+
 // Registration + the two cycle/direct-focus operations, all built on top of two small PURE
 // functions (`regionContaining`, `nextOpenRegionId`) that never touch real OS keyboard focus — that
 // split is what makes the region-choice LOGIC headlessly testable (see FocusRegionTests.cpp) even
@@ -54,6 +65,16 @@ public:
     // cannot hold keyboard focus to read back.
     std::function<void(const juce::String&)> onRegionFocused;
     void clear() { regions_.clear(); }
+    // The one transient stop (set once; clear() leaves it alone). A default-constructed stop switches it off.
+    void setTransientStop(TransientStop stop) { stop_ = std::move(stop); }
+
+    // Pure decision: whether Tab from `focused` enters the transient stop (it is live and `focused` is not already
+    // inside it) rather than cycling the regions.
+    bool shouldEnterTransientStop(const juce::Component* focused) const {
+        if (stop_.root == nullptr || !stop_.isLive || !stop_.isLive())
+            return false;
+        return focused == nullptr || (focused != stop_.root && !stop_.root->isParentOf(focused));
+    }
     const std::vector<FocusRegion>& getRegions() const { return regions_; }
 
     const FocusRegion* findById(const juce::String& id) const {
@@ -136,12 +157,23 @@ public:
         return false;
     }
 
-    // Production Tab/Shift+Tab entry point: finds the OPEN region containing the REAL currently-
-    // focused component, moves to the next/prev OPEN region (wrapping), and grabs its keyboard
-    // focus. Never opens a closed region — only the two open PURE functions above decide WHICH
-    // region that is, so a test can pin the decision without a real focus grab ever happening.
-    bool cycleFocus(bool forward) {
-        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    // Production Tab/Shift+Tab entry point: cycleFocusFrom the REAL currently-focused component.
+    bool cycleFocus(bool forward) { return cycleFocusFrom(juce::Component::getCurrentlyFocusedComponent(), forward); }
+
+    // Tab/Shift+Tab from `focused`. A live transient stop is entered first from anywhere outside it; from inside it
+    // the cycle goes on from the component focus came from (no current region when that is gone). Otherwise it finds
+    // the OPEN region containing `focused`, moves to the next/prev OPEN region (wrapping) and grabs its keyboard
+    // focus. Never opens a closed region -- only the PURE functions above decide WHICH region that is, so a test can
+    // pin the decision without a real focus grab ever happening.
+    bool cycleFocusFrom(juce::Component* focused, bool forward) {
+        if (shouldEnterTransientStop(focused)) {
+            enteredFrom_ = focused;
+            if (stop_.focus)
+                stop_.focus(focused);
+            return true;
+        }
+        if (stop_.root != nullptr && focused != nullptr && (focused == stop_.root || stop_.root->isParentOf(focused)))
+            focused = enteredFrom_.getComponent();
         const auto* current = regionContaining(focused);
         const auto currentId = current != nullptr ? current->id : juce::String();
         const auto nextId = nextOpenRegionId(currentId, forward);
@@ -152,6 +184,8 @@ public:
 
 private:
     std::vector<FocusRegion> regions_;
+    TransientStop stop_;
+    juce::Component::SafePointer<juce::Component> enteredFrom_;
 };
 
 // The theme's one "selected/focused" token (docs/layout/theming.md's `accent`), painted as a translucent

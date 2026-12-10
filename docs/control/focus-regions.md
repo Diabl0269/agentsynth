@@ -29,6 +29,10 @@ below for the Mixer region's own keyboard behaviour.
   the Timeline, and the Canvas toolbar stop sits right before the Canvas wherever the canvas is. A swap (icon or
   Opt+Cmd+1-3, [shortcuts](shortcuts.md)) re-registers the regions, so with the Timeline in the main area Tab goes
   Library, Timeline, Dock tabs, Canvas toolbar, Canvas (both while the Canvas tab shows).
+- **A toast's action is a transient stop** — while a toast with an action shows, Tab or Shift+Tab from outside it
+  lands on its button (`FocusRegionRegistry::setTransientStop`, kept when `clear()` rebuilds the regions); Tab from the
+  button leaves for the region after the one focus came from; Esc or pressing it gives focus back
+  ([toast](../layout/chrome.md#toast)).
 - **Tab / Shift+Tab cycle OPEN regions only** — a closed region is skipped entirely, never opened,
   by the cycle itself (`FocusRegionRegistry::cycleFocus`/`nextOpenRegionId`). Suppressed completely
   (both actions report inactive, so the key falls through unhandled) while the launch welcome screen

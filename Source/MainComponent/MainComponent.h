@@ -364,6 +364,7 @@ public:
     bool isWelcomeScreenHiddenForTest() const { return isWelcomeScreenHidden(); }
     void loadPresetGuardedForTest(int index);
     synth::ui::FocusRegionRegistry& getFocusRegionsForTest() { return focusRegions_; }
+    synth::ToastHost& getToastHostForTest() { return *toast_; }
     juce::ApplicationProperties& getAppPropertiesForTest() { return appProperties; }
     synth::theme::AppLookAndFeel& getLookAndFeelForTest() { return *lookAndFeel; } // non-null in every ctor
     bool hasTracksNeedingChannelsForTest() const;

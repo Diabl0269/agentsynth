@@ -300,6 +300,10 @@ void MainComponent::wireGraphEditorCallbacks() {
                    ? getLocalArea(&timelinePanel, timelinePanel.getLocalBounds())
                    : juce::Rectangle<int>();
     });
+    // Tab reaches the toast's action while it shows, from any region; the stop is not a region, so the registry's
+    // rebuilds keep it (docs/layout/chrome.md#toast).
+    focusRegions_.setTransientStop({&toast_->view(), [this] { return toast_->view().hasFocusableAction(); },
+                                    [this](juce::Component* from) { toast_->view().focusAction(from); }});
     // A timeline hotkey that changes a setting says what it did (follow, follow mode, snap).
     timelinePanel.onShowMessage = [this](const juce::String& message) {
         toast_->show(synth::ToastSurface::timeline, message);
