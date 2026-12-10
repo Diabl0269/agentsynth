@@ -27,6 +27,12 @@ void AIChatComponent::rememberApplied(MessageData& data, const ProjectEditResult
 }
 
 namespace {
+// "waveform" -> "Waveform": the first letter only, so a parameter id reads as a setting name.
+juce::String sentenceCase(const juce::String& text) {
+    const auto first = juce::CharacterFunctions::toUpperCase(text[0]); // not-ui-text: first letter only
+    return juce::String::charToString(first) + text.substring(1);
+}
+
 juce::String squashed(const juce::String& text) { return text.removeCharacters(" _-").toLowerCase(); }
 
 // The revert names a place by its module type and parameter id ("Oscillator", "waveform"); the question says it the
@@ -43,9 +49,7 @@ void nameLikeTheRows(std::vector<planrevert::Conflict>& conflicts, const std::ve
                 break;
             }
         if (!named && conflict.setting.isNotEmpty() && !conflict.setting.containsChar(' '))
-            conflict.setting = juce::String::charToString(juce::CharacterFunctions::toUpperCase(
-                                   conflict.setting[0])) + // not-ui-text: sentence case, first letter only
-                               conflict.setting.substring(1);
+            conflict.setting = sentenceCase(conflict.setting);
     }
 }
 } // namespace
