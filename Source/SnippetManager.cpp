@@ -605,7 +605,8 @@ static void restoreMacroFaces(std::vector<Macro>& macros, const std::vector<bool
         auto faceNodes = restored.descendantMembers(macros[i].id);
         for (const auto& port : portNodes)
             faceNodes.erase(port);
-        macros[i].face = restoreSnippetMacroFace(macroObj->getProperty("face"), uuidForSnippetId, faceNodes, graph);
+        if (auto face = restoreSnippetMacroFace(macroObj->getProperty("face"), uuidForSnippetId, faceNodes, graph))
+            macros[i].face = *face;
     }
 }
 

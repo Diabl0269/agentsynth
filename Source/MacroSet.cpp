@@ -1,4 +1,5 @@
 #include "MacroSet.h"
+#include "MacroFace.h"
 #include <map>
 #include <set>
 #include <utility>
@@ -431,7 +432,8 @@ bool MacroSet::fromVar(const juce::var& state) {
         // "face" is presentation laid over the members: a malformed one drops only the face, never the macro or
         // the load (a hand-edited or newer file must still open). Its nodes are checked by pruneFaces below.
         if (obj->hasProperty("face"))
-            m.face = MacroFace::fromVar(obj->getProperty("face"));
+            if (auto face = MacroFace::fromVar(obj->getProperty("face")))
+                m.face = *face;
 
         parsed.push_back(std::move(m));
     }
@@ -444,7 +446,7 @@ bool MacroSet::fromVar(const juce::var& state) {
     return true;
 }
 
-bool MacroSet::setFace(const juce::String& macroId, std::optional<MacroFace> face) {
+bool MacroSet::setFace(const juce::String& macroId, MacroFaceRef face) {
     auto* macro = find(macroId);
     if (macro == nullptr || macro->face == face)
         return false;

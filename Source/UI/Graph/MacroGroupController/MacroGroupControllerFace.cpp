@@ -4,9 +4,10 @@
 // graph+macro transaction every other macro edit uses.
 
 #include "AppUndoManager.h"
+#include "MacroFace.h"
 #include "MacroGroupController.h"
 
-void MacroGroupController::setMacroFace(const juce::String& macroId, std::optional<synth::MacroFace> face) {
+void MacroGroupController::setMacroFace(const juce::String& macroId, synth::MacroFaceRef face) {
     auto* macro = host_.getMacros().find(macroId);
     if (macro == nullptr || macro->face == face)
         return;

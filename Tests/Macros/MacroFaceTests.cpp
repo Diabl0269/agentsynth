@@ -3,6 +3,7 @@
 // MacroSet::toVar/fromVar round trip, the faceless save staying byte-identical, a malformed face dropping only the
 // face on load, and pruneFaces / retainOnly / setFace keeping face items on live non-port descendant members.
 
+#include "MacroFace.h"
 #include "MacroSet.h"
 #include "TestPaths.h"
 #include <gtest/gtest.h>
@@ -49,7 +50,7 @@ Macro macroOf(const juce::String& id, std::vector<juce::String> members) {
 }
 
 /** Every item node of the face, in order. */
-std::vector<juce::String> faceNodes(const std::optional<MacroFace>& face) {
+std::vector<juce::String> faceNodes(const synth::MacroFaceRef& face) {
     std::vector<juce::String> nodes;
     if (!face)
         return nodes;

@@ -1,8 +1,32 @@
 #include "MacroFace.h"
+#include "MacroSet.h"
 #include "Modules/ModuleBase.h"
 #include <algorithm>
 
 namespace synth {
+
+// MacroFaceRef holds the face by pointer so MacroSet.h, included almost everywhere, does not pull in the card-layout
+// headers; copies are deep, so it behaves like std::optional<MacroFace>.
+MacroFaceRef::MacroFaceRef() = default;
+MacroFaceRef::MacroFaceRef(std::nullopt_t) {}
+MacroFaceRef::MacroFaceRef(const MacroFace& face)
+    : face_(std::make_unique<MacroFace>(face)) {}
+MacroFaceRef::MacroFaceRef(const MacroFaceRef& other)
+    : face_(other.face_ ? std::make_unique<MacroFace>(*other.face_) : nullptr) {}
+MacroFaceRef::MacroFaceRef(MacroFaceRef&& other) noexcept = default;
+MacroFaceRef& MacroFaceRef::operator=(const MacroFaceRef& other) {
+    if (this != &other)
+        face_ = other.face_ ? std::make_unique<MacroFace>(*other.face_) : nullptr;
+    return *this;
+}
+MacroFaceRef& MacroFaceRef::operator=(MacroFaceRef&& other) noexcept = default;
+MacroFaceRef::~MacroFaceRef() = default;
+void MacroFaceRef::reset() noexcept { face_.reset(); }
+bool MacroFaceRef::operator==(const MacroFaceRef& other) const {
+    if (!face_ || !other.face_)
+        return face_ == other.face_;
+    return *face_ == *other.face_;
+}
 
 bool MacroFace::isWidthStep(double width) {
     return std::find(kWidthSteps.begin(), kWidthSteps.end(), width) != kWidthSteps.end();
