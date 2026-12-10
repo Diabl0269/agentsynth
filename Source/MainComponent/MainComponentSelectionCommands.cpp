@@ -18,8 +18,14 @@ bool stepModule(MainComponent& m, int direction) {
 }
 
 bool stepTrack(MainComponent& m, int direction) {
-    if (m.getTimelinePanel().selectAdjacentTrack(direction))
+    if (m.getTimelinePanel().selectAdjacentTrack(direction)) {
+        // With the timeline closed nothing shows the step, so a toast names the track it landed on.
+        auto& panel = m.getTimelinePanel();
+        const auto* header = panel.getTrackHeaderAt(panel.getFocusedTrackIndexForTest());
+        const auto* track = header != nullptr ? m.getTimelineDoc().getTrack(header->getTrackId()) : nullptr;
+        m.toastHiddenTimeline("Track: " + (track != nullptr ? track->name : juce::String("none")));
         return true;
+    }
     m.getStatusBar().showMessage("No tracks to select");
     return false;
 }
@@ -27,7 +33,6 @@ bool stepTrack(MainComponent& m, int direction) {
 } // namespace
 
 std::vector<MainComponent::CommandSpec> MainComponent::buildSelectionStepCommandRows() {
-    const auto timelineOpen = [](const MainComponent& m) { return m.isTimelineReachable(); };
     return {
         {AppCommands::selectNextModule,
          "Select Next Module",
@@ -61,9 +66,19 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildSelectionStepCommand
          [](MainComponent& m) {
              return m.graphEditor.getCardKeyboard().togglePolarity(m.getFocusedComponentForMenu());
          }},
-        {AppCommands::selectNextTrack, "Select Next Track", "Move timeline track selection down one track", "Edit",
-         "selectNextTrack", timelineOpen, [](MainComponent& m) { return stepTrack(m, 1); }},
-        {AppCommands::selectPreviousTrack, "Select Previous Track", "Move timeline track selection up one track",
-         "Edit", "selectPreviousTrack", timelineOpen, [](MainComponent& m) { return stepTrack(m, -1); }},
+        {AppCommands::selectNextTrack,
+         "Select Next Track",
+         "Move timeline track selection down one track",
+         "Edit",
+         "selectNextTrack",
+         {},
+         [](MainComponent& m) { return stepTrack(m, 1); }},
+        {AppCommands::selectPreviousTrack,
+         "Select Previous Track",
+         "Move timeline track selection up one track",
+         "Edit",
+         "selectPreviousTrack",
+         {},
+         [](MainComponent& m) { return stepTrack(m, -1); }},
     };
 }

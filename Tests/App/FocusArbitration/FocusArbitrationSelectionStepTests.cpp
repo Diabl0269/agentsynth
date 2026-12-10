@@ -56,14 +56,15 @@ TEST_F(FocusArbitrationTest, SelectModuleCommandsReportFalseOnAnEmptyCanvas) {
     EXPECT_FALSE(invoke(mc, AppCommands::selectPreviousModule));
 }
 
-TEST_F(FocusArbitrationTest, SelectTrackCommandsAreInactiveWhileTheTimelineIsHidden) {
+TEST_F(FocusArbitrationTest, SelectTrackCommandsAreActiveWhileTheTimelineIsHidden) {
     MainComponent mc(std::make_unique<FocusMockProvider>());
     mc.setSize(1600, 900);
     mc.getTimelineDoc().addTrack(synth::TrackKind::Midi, "A");
     ASSERT_FALSE(mc.isBottomDockConfiguredVisible());
 
-    EXPECT_FALSE(commandIsActive(mc, AppCommands::selectNextTrack));
-    EXPECT_FALSE(commandIsActive(mc, AppCommands::selectPreviousTrack));
+    // Regression test for FRO2699: a closed timeline no longer greys the track steps; a toast names the track.
+    EXPECT_TRUE(commandIsActive(mc, AppCommands::selectNextTrack));
+    EXPECT_TRUE(commandIsActive(mc, AppCommands::selectPreviousTrack));
     EXPECT_TRUE(commandIsActive(mc, AppCommands::selectNextModule)) << "the module pair needs no panel";
 }
 

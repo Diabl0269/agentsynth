@@ -515,8 +515,16 @@ TEST_F(HiddenTimelineToast, EveryTransportAndTimelineCommandIsClassifiedAndAnswe
             ++timelineOnly;
             const auto key = keyFor(actionId);
             ASSERT_TRUE(key.isValid());
-            EXPECT_EQ(pressAndRead(key), "Timeline is closed");
-            EXPECT_EQ(toast().getActionButton().getButtonText(), "Show timeline");
+            // The key acts on the closed timeline and the toast says what it did; a track step with no track to
+            // land on says nothing but the status bar's line.
+            const auto message = pressAndRead(key);
+            EXPECT_FALSE(message.contains("is closed"));
+            if (actionId.rfind("snap", 0) == 0)
+                EXPECT_TRUE(message.startsWith("Grid: ")) << message;
+            else if (mc_->getTimelinePanel().getTrackHeaderCount() > 0)
+                EXPECT_TRUE(message.startsWith("Track: ")) << message;
+            if (message.isNotEmpty())
+                EXPECT_EQ(toast().getActionButton().getButtonText(), "Show timeline");
         } else if (kPlainTransportMoves.count(actionId) != 0) {
             ++plain;
         } else {
@@ -530,9 +538,9 @@ TEST_F(HiddenTimelineToast, EveryTransportAndTimelineCommandIsClassifiedAndAnswe
     EXPECT_EQ(plain, (int)kPlainTransportMoves.size());
 }
 
-// A command that is active only while the timeline shows must be one this feature knows about: a new row gated on
-// isTimelineReachable() that forgot it would be silent again.
-TEST_F(HiddenTimelineToast, EveryCommandThatWaitsForTheTimelineAnswersOnAClosedTimeline) {
+// Regression test for FRO2699: no command waits for the timeline to open before it works (a closed timeline once
+// greyed the snap grid rows and the track steps and the key said it was closed).
+TEST_F(HiddenTimelineToast, NoCommandIsInactiveOnlyWhileTheTimelineIsClosed) {
     const auto inactiveIds = [this] {
         std::set<std::string> ids;
         for (const auto& spec : mc_->getCommandTableForTest()) {
@@ -547,15 +555,11 @@ TEST_F(HiddenTimelineToast, EveryCommandThatWaitsForTheTimelineAnswersOnAClosedT
     mc_->toggleBottomPanelFromShortcut();
     ASSERT_TRUE(mc_->isBottomDockConfiguredVisible());
     const auto open = inactiveIds();
-    for (const auto& spec : mc_->getCommandTableForTest()) {
-        const std::string actionId = spec.actionId != nullptr ? spec.actionId : "<menu only>";
-        if (closed.count(actionId) == 0 || open.count(actionId) != 0)
-            continue;
-        const std::string category = spec.category != nullptr ? spec.category : "";
-        EXPECT_TRUE(isTimelineOnly(category, actionId))
-            << actionId << " is inactive only while the timeline is closed, so its key must say so; teach "
-            << "MainComponent::announceClosedTimelineKey about it and list it in isTimelineOnly here";
-    }
+    std::set<std::string> onlyWhileClosed;
+    for (const auto& id : closed)
+        if (open.count(id) == 0)
+            onlyWhileClosed.insert(id);
+    EXPECT_TRUE(onlyWhileClosed.empty()) << "first: " << (onlyWhileClosed.empty() ? "" : *onlyWhileClosed.begin());
 }
 
 // Regression test: undoing or redoing a loop switch with the timeline closed changed nothing on screen (the bar is off
@@ -601,7 +605,7 @@ TEST_F(HiddenTimelineToast, NothingIsToastedWhileTheTimelineShows) {
         pressAndRead(keyFor(actionId)); // back to where it was (Record stops, so no take is left running)
     }
     for (const auto* actionId : {"snapSetWhole", "snapCycleNext", "selectNextTrack"})
-        EXPECT_NE(pressAndRead(keyFor(actionId)), "Timeline is closed") << actionId;
+        EXPECT_TRUE(pressAndRead(keyFor(actionId)).isEmpty()) << actionId << " toasted beside the timeline";
 }
 
 TEST_F(HiddenTimelineToast, ATimelineInTheMainAreaCountsAsShowing) {
@@ -610,7 +614,7 @@ TEST_F(HiddenTimelineToast, ATimelineInTheMainAreaCountsAsShowing) {
     mc_->resized();
     const auto message = pressAndRead(keyFor("transportToggleLoop"));
     EXPECT_TRUE(message.isEmpty()) << "toasted '" << message << "'";
-    EXPECT_NE(pressAndRead(keyFor("snapSetWhole")), "Timeline is closed");
+    EXPECT_TRUE(pressAndRead(keyFor("snapSetWhole")).isEmpty());
     pressAndRead(keyFor("transportToggleLoop")); // restore
 }
 

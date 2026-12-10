@@ -75,7 +75,7 @@ when reasoning about a key that "does nothing."
 
 Cmd+J (`toggleBottomPanel`) and Space are always active (see
 [`timeline/timeline.md`](../timeline/timeline.md#always-compiled-never-gated)). The grid and zoom commands below
-are inactive while the panel is closed, unless the Timeline is in the main area.
+are inactive while the panel is closed, unless the Timeline is in the main area; the snap grid values and the track steps work with it closed and a toast says what they did.
 
 `Cmd+A` is the platform-standard Select All (the way Cubase and every text field read it), so it
 owns the bare chord and the AI panel sits on a REAL `Ctrl+A` on macOS (Ctrl is a distinct physical
@@ -301,7 +301,7 @@ which repairs installs where the first version kept them in memory only. `Shortc
 | `transportPlay` | Play | `TransportService::play()` if not already playing (a direction, not a toggle) |
 | `transportStop` | Stop | `TransportService::stop()` if currently playing |
 | `transportTogglePlayStop` | Play / Stop | **Alias, not a new action** — `AppCommands::getCommandForAction` resolves it straight to the existing `togglePlayback` command id. It is not a registered/rebindable id of its own and has no row in Settings; `togglePlayback` keeps its own Space binding untouched (see "Why the locator jumps are on plain Option+digit" above for why a default never migrates a persisted key, and why this alias is a lookup rather than a rename) |
-| `transportToggleLoop` | Toggle Looping | Bare **L** by default. Triggers the transport bar's own loop button (`setLoop(start, end, !looping)`), from any focus region. With the timeline closed a toast over the canvas says "Loop on" / "Loop off" (the state read after the click) with a "Show timeline" action; Record and Metronome do the same, and the timeline-only keys (snap grid, track step) answer "Timeline is closed" ([toast](../layout/chrome.md#toast)). It replaced the timeline-only surface key `timelineToggleLoop`; the one-shot `ShortcutManager::migrateLoopKeyToTransport` moves an install's saved key for that id (bare L, a rebind, or none) onto this action while it is still unbound, and removes the old id from the settings file |
+| `transportToggleLoop` | Toggle Looping | Bare **L** by default. Triggers the transport bar's own loop button (`setLoop(start, end, !looping)`), from any focus region. With the timeline closed a toast over the canvas says "Loop on" / "Loop off" (the state read after the click) with a "Show timeline" action; Record and Metronome do the same, and the timeline-only keys (snap grid, track step) toast what they did, "Grid: 1/8" or "Track: Bass" ([toast](../layout/chrome.md#toast)). It replaced the timeline-only surface key `timelineToggleLoop`; the one-shot `ShortcutManager::migrateLoopKeyToTransport` moves an install's saved key for that id (bare L, a rebind, or none) onto this action while it is still unbound, and removes the old id from the settings file |
 | `transportRecord` | Record | Triggers the transport bar's own Record button, so it reaches `MainComponent::handleRecordToggle`'s armed-track gate exactly as a mouse click would — never bypassed |
 | `transportToggleMetronome` | Toggle Metronome | Triggers the transport bar's own metronome button, so its persisted `timelineMetronomeEnabled` state stays authoritative |
 | `transportReturnToStart` | Return to Start | `TransportService::locateBeat(0)` — relocates only, does not stop. The transport bar's Return to Start button runs this same command ([`transport.md`](../timeline/transport.md#return-to-start-button)) |
@@ -328,7 +328,7 @@ walk the selection instead of the mouse:
 | Action id | Display name | Behaviour |
 |---|---|---|
 | `selectNextModule` / `selectPreviousModule` | Select Next Module / Select Previous Module | `GraphEditor::selectAdjacentModule`: selects one module, stepping left to right across the canvas (centre x, then y; `Source/UI/Graph/ModuleStepOrder.h`). Nothing selected starts at the first (next) or last (previous) module; a multi-selection steps from its last (next) or first (previous) member. Clamps at the ends, never wraps. Pans the canvas only when the new module is not already fully on screen. Cards hidden inside a collapsed macro are skipped |
-| `selectNextTrack` / `selectPreviousTrack` | Select Next Track / Select Previous Track | `TimelinePanelComponent::selectAdjacentTrack`: moves track-header focus one row, the same step the header's own Up/Down keys take, so the bare `M`/`S`/`R` keys then act on that track. Nothing focused starts at the first row; clamps at the ends. Inactive while the timeline panel is closed |
+| `selectNextTrack` / `selectPreviousTrack` | Select Next Track / Select Previous Track | `TimelinePanelComponent::selectAdjacentTrack`: moves track-header focus one row, the same step the header's own Up/Down keys take, so the bare `M`/`S`/`R` keys then act on that track. Nothing focused starts at the first row; clamps at the ends. Works with the timeline closed; a toast names the track it landed on |
 
 These are two explicit pairs rather than one pair routed by `resolveEditSurface()` like Select All
 and Zoom. A controller has no notion of "where the last click was", and moving track focus itself
@@ -460,8 +460,8 @@ means for rebinding.
 **Panel keys** (surface-resolved — consulted directly by `TimelinePanelComponent::keyPressed()`,
 and, for the loop-selection key, `TimelineClipLaneArea::keyPressed()` too; L is the global `transportToggleLoop`).
 J, F, P, the tool digits, the shapes, Cmd+Left/Right and the locator keys are **global**: they work from any area that
-passes the key on (the canvas, the mixer, the library, a tool window) while the timeline shows, and say "Timeline is
-closed" when it does not ([where a key acts](shortcuts-key-scope.md)):
+passes the key on (the canvas, the mixer, the library, a tool window) with the timeline closed too: the key acts and a toast over the canvas says what it did, with a
+"Show timeline" button ([where a key acts](shortcuts-key-scope.md)):
 
 | Shortcut | Action |
 |----------|--------|

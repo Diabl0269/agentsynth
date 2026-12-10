@@ -106,7 +106,8 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
 
     // The Select key while Select is already the tool steps the clip edge Sizing mode, as in Cubase.
     if (activeTool_ == EditTool::Select && isSelectToolKey(shortcuts_, key)) {
-        clipSizingButton_->choose(synth::nextClipSizingMode(clipSizingButton_->getMode()));
+        if (!keyedWhileClosed_) // closed, nobody sees the sizing mode change: the key just keeps Select
+            clipSizingButton_->choose(synth::nextClipSizingMode(clipSizingButton_->getMode()));
         return true;
     }
 
@@ -214,11 +215,14 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         if (span && span->blocked) {
             if (onShowMessage)
                 onShowMessage("Those bars already hold a section: pick bars outside it to make a new one");
-        } else if (span && span->fromRange)
-            clipLaneArea_.applyRangeChoice(TimelineClipLaneArea::RangeChoice::MakeSection);
-        else if (span)
-            sectionStrip_->makeSectionFromRange(span->startBeat, span->endBeat);
-        else if (onShowMessage)
+        } else if (span) {
+            const bool made =
+                span->fromRange
+                    ? clipLaneArea_.applyRangeChoice(TimelineClipLaneArea::RangeChoice::MakeSection)
+                    : sectionStrip_->makeSectionFromRange(span->startBeat, span->endBeat, !keyedWhileClosed_).isValid();
+            if (made && keyedWhileClosed_ && onShowMessage) // closed, no name editor opens: the toast says it was made
+                onShowMessage("Section made");
+        } else if (onShowMessage)
             onShowMessage("Select bars with the Range tool or set the loop, then press it again to make a section");
         return true;
     }

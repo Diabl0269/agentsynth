@@ -302,8 +302,7 @@ public:
     // The panel's own keys (tools, snap, loop, follow) -- see TimelinePanelShortcuts.cpp.
     bool keyPressed(const juce::KeyPress& key) override;
 
-    // The cursor-glide keys are held, so their release has to be seen -- see TimelinePanelCursorGlide.cpp.
-    // Both return false: they only observe, so the event keeps bubbling.
+    // Held glide keys: their release has to be seen (TimelinePanelCursorGlide.cpp); both only observe, so return false.
     bool keyStateChanged(bool isKeyDown) override;
     void modifierKeysChanged(const juce::ModifierKeys& modifiers) override;
 
@@ -314,6 +313,7 @@ public:
     }
     synth::ui::TimelineCursorGlide& getCursorGlide() noexcept { return cursorGlide_; }
     void setGlideClockForTest(std::function<double()> nowMs) { glideClockForTest_ = std::move(nowMs); }
+    void setKeyedWhileClosed(bool closed) noexcept { keyedWhileClosed_ = closed; } // a global key, timeline off screen
 
     // Trackpad pinch: plain = time and row height together, Option/Shift = rows only, Cmd = time only.
     void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
@@ -536,8 +536,7 @@ public:
     }
 
     // ---- focused track (ephemeral UI state — NOT on TimelineDoc, never touches undo/reconcile) ----
-    // Which track header row currently holds keyboard focus, as an index into the doc's track order
-    // (-1 = none) -- see TimelinePanelTrackHeaders.cpp for the full focus-movement contract.
+    // The track header row holding keyboard focus, as an index into the doc's track order (-1 = none).
     int getFocusedTrackIndexForTest() const noexcept { return focusedTrackIndex_; }
     /** Track header rows constructed since this panel was made (a row kept across a sync is not counted). */
     int getTrackHeadersBuiltForTest() const noexcept { return trackHeadersBuilt_; }
@@ -882,7 +881,8 @@ private:
     synth::ui::TimelineCursorGlide::Host makeCursorGlideHost();
     synth::TransportNudgeState ownNudge_;
     synth::TransportNudgeState* nudge_ = &ownNudge_;
-    double lastOutputLatencySeconds_ = 0.0;     // as last handed to updateFromTransport
+    double lastOutputLatencySeconds_ = 0.0; // as last handed to updateFromTransport
+    bool keyedWhileClosed_ = false;
     std::function<double()> glideClockForTest_; // declared before cursorGlide_, whose host reads it
     synth::ui::TimelineCursorGlide cursorGlide_{*this, makeCursorGlideHost()};
 

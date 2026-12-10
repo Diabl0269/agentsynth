@@ -83,55 +83,42 @@ bool startedInside(const juce::Component& root) {
 }
 } // namespace
 
-// Runs the first global action bound to `key` whose owner shows. A timeline key that needs the view with the timeline
-// off screen says the timeline is closed and offers to show it, the way the timeline-only commands do
-// (announceClosedTimelineKey), so the tool never changes where nobody can see it and the key never does nothing
-// silently. Another owner that is not open lets the key go, since it has nothing on screen to act on.
+// Runs the first global action bound to `key` on its owner, shown or not. A key never refuses because its owner is
+// closed: the AI panel's keys open the panel first (their result lives inside it); every other key acts on the hidden
+// owner, and a toast says what it did with a button that shows the area, unless the action said so itself (the
+// timeline's own messages) or the transport readout already shows the move (the glides and locator jumps). A key the
+// owner cannot act on (a scale filter with no clip open) goes on, as it always did.
 bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
-    const auto toastClosedTimeline = [this](const juce::String& message) {
-        if (toast_)
-            toast_->show(
-                synth::ToastSurface::canvas, message, "Show timeline",
-                [safe = juce::Component::SafePointer(this)] {
-                    if (safe != nullptr)
-                        safe->showBottomDockTab(Tab::Timeline);
-                },
-                "Open the timeline");
-    };
     for (const auto& action : synth::globalActionsForKey(shortcutManager, key)) {
-        const auto owner = synth::shortcutScopeOf(action)->owner;
+        const auto scope = *synth::shortcutScopeOf(action);
         juce::Component* root = nullptr;
         std::function<bool()> run;
+        std::function<void()> show; // brings the owner on screen; empty when nothing would show it better
+        juce::String showLabel;
         bool open = false;
-        switch (owner) {
+        switch (scope.owner) {
         case KeyOwner::timeline:
             root = &timelinePanel;
             open = bottomDock.isTimelineShowing();
             run = [this, key] { return timelinePanel.keyPressed(key); };
-            if (!open && !startedInside(*root)) {
-                // A key that only moves the cursor does its job; with no locators to move to it says so.
-                if (!synth::globalKeyNeedsView(action)) {
-                    if (run())
-                        return true;
-                    if (action.startsWith("timelineJumpToLocator")) {
-                        toastClosedTimeline("No loop locators set");
-                        return true;
-                    }
-                    continue;
-                }
-                toastClosedTimeline("Timeline is closed");
-                return true;
-            }
+            show = [this] { showBottomDockTab(Tab::Timeline); };
+            showLabel = "Show timeline";
             break;
         case KeyOwner::pianoRoll:
             root = &timelinePanel.getPianoRoll();
             open = bottomDock.isTimelineShowing() && timelinePanel.getPianoRoll().isOpen();
             run = [this, key] { return timelinePanel.getPianoRoll().keyPressed(key); };
+            if (!bottomDock.isTimelineShowing()) {
+                show = [this] { showBottomDockTab(Tab::Timeline); };
+                showLabel = "Show timeline";
+            }
             break;
         case KeyOwner::mixer:
             root = &synth::ui::asComponent(bottomDock.getMixerPanel());
             open = bottomDock.isMixerShowing() || mixerPlacement_.isOwnPanelShowing();
             run = [this, key] { return synth::ui::asComponent(bottomDock.getMixerPanel()).keyPressed(key); };
+            show = [this] { showBottomDockTab(Tab::Mixer); };
+            showLabel = "Show mixer";
             break;
         case KeyOwner::aiPanel:
             root = &aiChatComponent;
@@ -142,14 +129,38 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
             root = &librarySidebar_->getSounds();
             open = isLibraryVisible && librarySidebar_->getView() == synth::ui::SidebarView::Sounds;
             run = [this, key] { return librarySidebar_->getSounds().keyPressed(key); };
+            show = [this] {
+                if (!isLibraryVisible || librarySidebar_->getView() != synth::ui::SidebarView::Sounds)
+                    toggleLibraryView(synth::ui::SidebarView::Sounds);
+            };
+            showLabel = "Show Sounds";
             break;
         case KeyOwner::none:
             break;
         }
-        if (root == nullptr || !open || startedInside(*root))
+        if (root == nullptr || startedInside(*root))
             continue;
-        if (run())
-            return true;
+        if (!open && scope.whenClosed == synth::WhenOwnerClosed::opensOwner && toggleAiPanelButton.onClick)
+            toggleAiPanelButton.onClick();
+        const int toastsBefore = toast_ ? toast_->shownCount() : 0;
+        if (scope.owner == KeyOwner::timeline)
+            timelinePanel.setKeyedWhileClosed(!open);
+        const bool ran = run();
+        timelinePanel.setKeyedWhileClosed(false);
+        if (!ran) {
+            // The transport shows where a jump went; with no locators to jump to the key says so.
+            if (!open && action.startsWith("timelineJumpToLocator") && toast_) {
+                toast_->show(synth::ToastSurface::canvas, "No loop locators set", showLabel, show, "Open the timeline");
+                return true;
+            }
+            continue;
+        }
+        const bool silent = action.startsWith("timelineGlide") || action.startsWith("timelineJumpToLocator");
+        if (!open && scope.whenClosed == synth::WhenOwnerClosed::acts && !silent && toast_ &&
+            toast_->shownCount() == toastsBefore)
+            toast_->show(synth::ToastSurface::canvas, ShortcutManager::getActionDescription(action), showLabel, show,
+                         showLabel);
+        return true;
     }
     return false;
 }
