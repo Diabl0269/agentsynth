@@ -20,6 +20,8 @@ namespace {
 
 const juce::String kCardKey = "card";
 const juce::String kLanePrefix = "lane:"; // lane:<section id>:<d|h|r>
+// How far past its place at rest the lit lane keeps the drag, while the pointer is still inside it as drawn.
+constexpr int kLaneHoldMargin = 8;
 
 juce::String laneKey(const CardBodyPlan::Section& s, const char* part) { return kLanePrefix + s.id + ":" + part; }
 
@@ -148,10 +150,24 @@ void CardLayoutOnCardEditor::dragLaneTo(juce::Point<int> pointer) {
     if (now.slots.empty())
         return;
     const auto inGrid = pointer - gridOrigin(plan, now, own);
-    const int lane = laneAtX(now, inGrid.x);
+    // The lanes' places at rest decide, so a border that moves as a lane makes room never moves the target. The lit
+    // lane keeps the drag a few px past its rest edge while the pointer is still inside it as drawn, so a pointer
+    // resting on the border does not flicker between two lanes; only a few px, as a lane gaining a column can be drawn
+    // over most of its neighbour, which must stay reachable.
+    const bool held = [&] {
+        const int lit = drag_.lane.drawnLane;
+        if (!drag_.lane.valid || lit < 0 || lit >= (int)now.slots.size())
+            return false;
+        const auto rest = now.slots[(size_t)lit];
+        const int from = std::max(drag_.lane.drawnSlot.getX(), rest.getX() - kLaneHoldMargin);
+        const int to = std::min(drag_.lane.drawnSlot.getRight(), rest.getRight() + kLaneHoldMargin);
+        return inGrid.x >= from && inGrid.x < to;
+    }();
+    const int lane = held ? drag_.lane.drawnLane : laneAtX(now, inGrid.x);
     const int section = now.laneSections[(size_t)lane];
     const int slot = slotAt(now, lane, key, inGrid);
-    const auto preview = cardbody::previewLaneMove(plan, key, section, slot, laidOutContentWidth());
+    const int room = section != own ? cardbody::kLaneHoverRoom : 0; // another lane makes room; its own stays at rest
+    const auto preview = cardbody::previewLaneMove(plan, key, section, slot, laidOutContentWidth(), room);
     drag_.lane.valid = preview.valid;
     drag_.lane.widens = preview.valid && preview.widens;
     drag_.lane.section = section;
@@ -163,15 +179,19 @@ void CardLayoutOnCardEditor::dragLaneTo(juce::Point<int> pointer) {
         repaint();
     }
     guides_.clear();
+    drag_.lane.drawnLane = preview.valid ? lane : -1;
+    drag_.lane.drawnSlot = preview.valid ? preview.view.slots[(size_t)lane] : juce::Rectangle<int>();
     if (!preview.valid) {
         restoreBaseline();
         drag_.lane.chip = {};
+        drag_.lane.spoken = {};
         moveCellTo(cell, drag_.startRect.withPosition(pointer - drag_.pressOffset));
         return;
     }
     previewLaneCells(now, preview);
-    drag_.lane.chip =
-        laneName(section, lane) + ", slot " + juce::String(slot + 1) + (preview.widens ? ", card widens" : "");
+    // The chip names the lane only (the lit slot shows where in it); a screen reader, which sees no slot, hears it.
+    drag_.lane.chip = laneName(section, lane) + (preview.widens ? ", card widens" : "");
+    drag_.lane.spoken = laneName(section, lane) + ", slot " + juce::String(slot + 1);
 }
 
 // Every cell of the lane grid to where the preview has it: its place at the press moved by what the preview moved it.
@@ -232,9 +252,9 @@ void CardLayoutOnCardEditor::commitLaneDrop(int cell, const CardLayout& layout, 
     if (cell < 0 || cell >= (int)cells_.size() || closed_)
         return;
     const auto caption = cells_[(size_t)cell].caption;
-    const auto slotName = lane.chip.upToFirstOccurrenceOf(", card widens", false, false);
+    const auto spoken = lane.spoken;
     writeLayout(layout);
-    announce(caption + " moved to " + slotName);
+    announce(caption + " moved to " + spoken);
 }
 
 // ---- The lane card's own parts and its edge ------------------------------------------------------------------

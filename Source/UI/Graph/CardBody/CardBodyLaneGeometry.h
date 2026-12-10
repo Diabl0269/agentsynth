@@ -73,8 +73,10 @@ struct LaneGridPlace {
 
 /** The one placement of a lane grid: spare width is shared evenly among the lanes, each lane's columns are centred in
  *  its usable width and each column's block is centred in the band (a full-band lane's starts at its top; a lane with
- *  under cells centres the columns and those cells as one block). A nudge is not applied here. */
-LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y);
+ *  under cells centres the columns and those cells as one block). A nudge is not applied here. Lane `roomLane` (when
+ *  0 or more) is shared out as if it needed `room` px more. */
+LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y, int roomLane = -1,
+                            int room = 0);
 
 /** `nudge` cut so that `packed`, moved by it, stays inside `area` (a cell larger than `area` sits at its left or top);
  *  unchanged for a zero nudge or an empty area. */

@@ -319,8 +319,8 @@ TEST(OnCardLaneDrag, ADropThatWidensTheCardSaysSoWritesOneUndoStepAndEveryOutlin
             Pointer p(*d.editor, "time");
             p.moveBy({target.getX() + 4 - time.getCentreX(), target.getY() + 2 - time.getCentreY()});
             EXPECT_EQ(d.editor->getLaneDropSlotForTest(), 0);
-            EXPECT_NE(d.editor->getLaneChipForTest().indexOf(", slot 1, card widens"), -1)
-                << d.editor->getLaneChipForTest();
+            EXPECT_NE(d.editor->getLaneChipForTest().indexOf(", card widens"), -1) << d.editor->getLaneChipForTest();
+            EXPECT_FALSE(d.editor->getLaneChipForTest().containsAnyOf("0123456789")) << d.editor->getLaneChipForTest();
             p.release();
         }
         d.settle();

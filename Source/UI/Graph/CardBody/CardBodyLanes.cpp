@@ -693,11 +693,11 @@ LaneCellView cellViewOf(const CardBodyPlan& plan, const LaneGrid& grid, const La
     return view;
 }
 
-LaneGridView viewOf(const CardBodyPlan& plan, const LaneGrid& grid, int contentWidth,
-                    const juce::String& unnudged = {}) {
+LaneGridView viewOf(const CardBodyPlan& plan, const LaneGrid& grid, int contentWidth, const juce::String& unnudged = {},
+                    int roomLane = -1, int room = 0) {
     LaneGridView view;
     view.cardWidth = contentWidth + 2 * kContentMargin;
-    const auto place = placeLaneGrid(grid.shape, kContentMargin, contentWidth, 0);
+    const auto place = placeLaneGrid(grid.shape, kContentMargin, contentWidth, 0, roomLane, room);
     view.titleBand = place.titleBand;
     view.band = place.band;
     view.slots = place.slots;
@@ -749,7 +749,7 @@ LaneGridView laneGridView(const CardBodyPlan& plan, int contentWidth) {
 }
 
 LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedParamId, int targetSection,
-                            int visibleSlot, int contentWidth) {
+                            int visibleSlot, int contentWidth, int hoverRoom) {
     LanePreview preview;
     const int first = firstLaneSection(plan);
     if (first < 0)
@@ -781,8 +781,13 @@ LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedP
     const int needed = laneCardWidthFor(laneGridWidthNeeded(grid.shape), modeWidthNeeded(plan));
     const int current = contentWidth + 2 * kContentMargin;
     preview.widens = needed > current;
+    // The hover room is drawn only: what the drop writes (and so whether the card widens) is measured without it.
+    const int room = std::max(0, hoverRoom);
+    const int drawn =
+        room > 0 ? laneCardWidthFor(laneGridWidthNeeded(grid.shape) + room, modeWidthNeeded(plan)) : needed;
     const bool sameSlot = from.lane == to && from.index == slot;
-    preview.view = viewOf(plan, grid, std::max(needed, current) - 2 * kContentMargin, sameSlot ? "" : movedParamId);
+    preview.view = viewOf(plan, grid, std::max(drawn, current) - 2 * kContentMargin, sameSlot ? "" : movedParamId,
+                          room > 0 ? to : -1, room);
     for (const auto& placed : preview.view.cells)
         if (std::find(placed.paramIds.begin(), placed.paramIds.end(), movedParamId) != placed.paramIds.end())
             preview.moved = placed.rect;

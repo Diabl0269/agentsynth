@@ -212,12 +212,17 @@ int laneGridWidthNeeded(const LaneGridShape& grid) {
     return std::accumulate(needs.begin(), needs.end(), 0) + std::max(0, (int)needs.size() - 1) * kLaneRuleWidth;
 }
 
-LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y) {
+// The room is given as need, so the lane takes it out of the others' spare width first and the card grows only for
+// what the spare cannot cover.
+LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y, int roomLane, int room) {
     LaneGridPlace place;
     place.titleBand = grid.titled ? kLaneTitleBand : 0;
     place.band = grid.band;
     const int count = (int)grid.lanes.size();
-    const auto widths = shareLaneWidths(laneNeeds(grid), contentW);
+    auto needs = laneNeeds(grid);
+    if (roomLane >= 0 && roomLane < count)
+        needs[(size_t)roomLane] += room;
+    const auto widths = shareLaneWidths(needs, contentW);
     const int height = place.titleBand + place.band;
     place.cells.resize((size_t)count);
     int x = contentX;

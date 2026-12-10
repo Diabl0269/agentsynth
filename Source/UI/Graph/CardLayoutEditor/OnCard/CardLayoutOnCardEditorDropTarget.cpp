@@ -72,9 +72,9 @@ int CardLayoutOnCardEditor::getUndimmedSectionCountForTest() const {
     return n;
 }
 
-// "Stages, line 2": the group's title (its display name when it has none) and the row the slot is on, counted
-// among the group's cells as the drop would leave them. A slot on a row of its own below the others is a new line.
-juce::String CardLayoutOnCardEditor::slotNameFor(int section, juce::Rectangle<int> slot) const {
+// "Stages": the group's title (its display name when it has none). No row number: a control is placed by eye, and the
+// lit slot shows where.
+juce::String CardLayoutOnCardEditor::slotNameFor(int section) const {
     const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
     if (body == nullptr || section < 0 || section >= (int)body->getPlan().sections.size())
         return {};
@@ -82,18 +82,7 @@ juce::String CardLayoutOnCardEditor::slotNameFor(int section, juce::Rectangle<in
     CardSection named;
     named.id = s.id;
     named.title = s.title;
-    std::vector<juce::Rectangle<int>> rects;
-    for (int i : cellsOfSection(section))
-        if (i != drag_.cell)
-            rects.push_back(placedRect(drag_.placed, i, drag_.baseline[(size_t)i]));
-    rects.push_back(slot);
-    int line = 1;
-    const auto rows = oncard::rowsOf(rects);
-    for (int r = 0; r < (int)rows.size(); ++r)
-        for (int index : rows[(size_t)r])
-            if (index == (int)rects.size() - 1)
-                line = r + 1;
-    return cardSectionDisplayName(named) + ", line " + juce::String(line);
+    return cardSectionDisplayName(named);
 }
 
 // The slot the drop now plans, and its chip. Called after every preview.
@@ -102,7 +91,7 @@ void CardLayoutOnCardEditor::updateDropSlot() {
     const bool lit = drag_.moving && !drag_.hiding && !drag_.droppedRect.isEmpty() && !drag_.lane.nudging &&
                      (laneDrag ? drag_.lane.valid : sectionTakesDims(drag_.target));
     const auto slot = lit ? drag_.droppedRect : juce::Rectangle<int>();
-    const auto name = !lit ? juce::String() : laneDrag ? drag_.lane.chip : slotNameFor(drag_.target, slot);
+    const auto name = !lit ? juce::String() : laneDrag ? drag_.lane.chip : slotNameFor(drag_.target);
     if (slot != slot_ || name != slotName_) {
         slot_ = slot;
         slotName_ = name;

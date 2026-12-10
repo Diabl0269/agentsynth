@@ -41,4 +41,7 @@ void CardLayoutDropChip::paint(juce::Graphics& g) {
     g.drawText(text_, getLocalBounds(), juce::Justification::centred);
 }
 
+// Test mode reads the words, so a scenario can check the chip names the place with no number.
+void CardLayoutDropChip::addTestModeState(juce::DynamicObject& into) const { into.setProperty("text", text_); }
+
 } // namespace synth::ui
