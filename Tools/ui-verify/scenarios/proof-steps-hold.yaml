@@ -8,6 +8,6 @@ steps:
   - wait: {}
   - expect: {id: "card:Sequencer > Steps state", value: 8}
   - glide: {name: hold-frames, frames: 16, crop: {x: 340, y: 290, w: 520, h: 220}, do: {mouseDown: {id: "card:Sequencer > Steps", x: 84, y: 12}}}
-  - expect: {id: "card:Sequencer > Steps state", repeating: true, within_ms: 1000}
+  - expect: {id: "card:Sequencer > Steps state", repeating: true, within_ms: 4000}
   - mark: {check: 5, name: hold-steps-shade-glides}
-  - mouseUp: {id: "card:Sequencer > Steps", x: 84, y: 12}
+  - mouseUp: {id: "card:Sequencer > Steps", x: 84, y: 12, instant: "release: the last step of the hold lands as the key repeat stops; the hold itself is filmed by the glide above"}

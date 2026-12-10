@@ -4,6 +4,8 @@
 #
 # What a user does: opens a patch with a Macros card, picks Edit Layout..., double-clicks the M3 knob's outline to open its
 # panel, picks Exp in the curve box, then closes the panel and undoes. The `glide` step films the box redrawing its line.
+motion: true
+pop_check: {off: "the setup (menu, Edit Layout, panel open) is not what this scenario proves; it films the curve box glide"}
 record: true
 save_project: fro1287 knob curve macro
 steps:
