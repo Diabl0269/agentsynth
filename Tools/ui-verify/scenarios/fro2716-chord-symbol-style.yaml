@@ -28,8 +28,6 @@ steps:
   - key: {keys: escape}                                      # one level back
   - key: {keys: escape}                                      # the bar closes
   - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
-  - hover: {id: window, x: 300, y: 200}
-  - wait: {settleMs: 400}
   - mark: {check: 1, name: lead-sheet-names}
   - key: {keys: cmd+k}
   - type: {text: chord symbols}
