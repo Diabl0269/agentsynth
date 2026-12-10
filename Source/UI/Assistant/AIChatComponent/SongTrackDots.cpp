@@ -10,14 +10,30 @@ namespace {
 
 constexpr int kLongestTip = 40;
 
+// The lead says which kind of lead it is however long that is (trimmed to one short line); any other track shows its
+// instrument only when both fit on one short line.
+bool isLead(const songsteps::PlanTrack& track, const songsteps::SongPlan& plan) {
+    return track.role.equalsIgnoreCase("lead") || (plan.melodyTrack.isNotEmpty() && track.name == plan.melodyTrack);
+}
+
 // The track's name, with its instrument when both fit on one short line.
-juce::String dotTip(const songsteps::PlanTrack& track) {
+juce::String dotTip(const songsteps::PlanTrack& track, bool lead) {
     auto tip = track.name.isNotEmpty() ? track.name : juce::String("Track");
     const auto first = juce::CharacterFunctions::toUpperCase(tip[0]); // not-ui-text: first letter only
     tip = juce::String::charToString(first) + tip.substring(1);
-    const auto withInstrument = tip + juce::String::fromUTF8(" \xC2\xB7 ") + track.instrument;
-    const bool adds = track.instrument.isNotEmpty() && !track.instrument.equalsIgnoreCase(track.name);
-    return adds && withInstrument.length() <= kLongestTip ? withInstrument : tip;
+    auto kind = track.instrument.isNotEmpty() ? track.instrument : track.sound;
+    const bool adds = kind.isNotEmpty() && !kind.equalsIgnoreCase(track.name);
+    if (!adds)
+        return tip;
+    const auto joined = [&](const juce::String& with) { return tip + juce::String::fromUTF8(" \xC2\xB7 ") + with; };
+    if (lead) {
+        const int room = kLongestTip - tip.length() - 3;
+        const auto fitted = kind.length() > room
+                                ? kind.substring(0, room - 1).trimEnd() + juce::String::fromUTF8("\xE2\x80\xA6")
+                                : kind;
+        return joined(fitted);
+    }
+    return track.instrument.isNotEmpty() && joined(kind).length() <= kLongestTip ? joined(kind) : tip;
 }
 
 } // namespace
@@ -65,7 +81,7 @@ void SongTrackDots::setPlan(const songsteps::SongPlan& plan) {
     names_.clear();
     for (const auto& track : plan.tracks) {
         names_.add(track.name);
-        dots_.push_back(std::make_unique<Dot>(*this, (int)dots_.size(), dotTip(track)));
+        dots_.push_back(std::make_unique<Dot>(*this, (int)dots_.size(), dotTip(track, isLead(track, plan))));
         addAndMakeVisible(*dots_.back());
     }
     current_ = juce::jlimit(0, juce::jmax(0, dotCount() - 1), current_);
