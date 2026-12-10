@@ -8,7 +8,9 @@
 // panel-scoped only for a reason written here: it acts on the focused item of its own area, it is an edit that follows
 // the area holding the keyboard (as Copy and Delete do), its key is every area's own navigation key, it belongs to a
 // tool window, or its chord is also a command's or another global action's on one of the two platforms
-// (ShortcutScopeTests checks that last one over both platforms' default tables).
+// (ShortcutScopeTests checks that last one over both platforms' default tables). A global key never refuses because
+// its owner is closed: it acts on the hidden owner and a toast says what it did, except the AI panel's keys, which open
+// the panel first (a history menu or a new chat is pointless where nobody sees it).
 #include "ShortcutScope.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -33,9 +35,11 @@ constexpr const char* kKeyboardMenu = "opens a menu, and a menu opened by keyboa
 
 using Row = std::pair<const char*, ShortcutScope>;
 
-ShortcutScope global(KeyOwner owner) { return {KeyScope::global, owner, nullptr, true}; }
-// A global key that only moves the play cursor: the owner need not show for it to do its job.
-ShortcutScope viewFree(KeyOwner owner) { return {KeyScope::global, owner, nullptr, false}; }
+ShortcutScope global(KeyOwner owner) { return {KeyScope::global, owner, nullptr, WhenOwnerClosed::acts}; }
+// A global key whose result lives inside its owner, so a closed owner is opened first.
+ShortcutScope globalOpeningOwner(KeyOwner owner) {
+    return {KeyScope::global, owner, nullptr, WhenOwnerClosed::opensOwner};
+}
 ShortcutScope panel(const char* reason) { return {KeyScope::panel, KeyOwner::none, reason}; }
 
 const std::vector<Row>& rows() {
@@ -45,21 +49,20 @@ const std::vector<Row>& rows() {
             for (const auto* id : ids)
                 r.emplace_back(id, scope);
         };
-        // ---- Global: the timeline's view-wide keys, from any focus while the timeline shows.
+        // ---- Global: the timeline's view-wide keys, from any focus; with the timeline closed they act and a toast
+        // says so.
         add({"timelineSnapToggle",      "timelineLoopSelection", "timelineFollowPlayheadToggle",
              "timelineFollowModeCycle", "timelineGlideBack",     "timelineGlideForward",
              "timelineToolSelect",      "timelineToolRange",     "timelineToolSplit",
              "timelineToolGlue",        "timelineToolErase",     "timelineToolMute",
              "timelineToolDraw",        "timelineShapeFree",     "timelineShapeLine",
              "timelineShapeSine",       "timelineShapeTriangle", "timelineShapeSaw",
-             "timelineShapeSquare",     "timelineMakeSection"},
+             "timelineShapeSquare",     "timelineMakeSection",   "timelineJumpToLocator1",
+             "timelineJumpToLocator2"},
             global(KeyOwner::timeline));
-        // A locator jump needs no view: the transport shows where it went. The glides are held keys driven by animation
-        // frames, which a closed timeline never gets, so they stay view-only.
-        add({"timelineJumpToLocator1", "timelineJumpToLocator2"}, viewFree(KeyOwner::timeline));
         add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane"}, global(KeyOwner::pianoRoll));
         add({"mixerToggleInserts", "mixerToggleEq"}, global(KeyOwner::mixer));
-        add({"aiNewChat", "aiHistory", "aiExportChat"}, global(KeyOwner::aiPanel));
+        add({"aiNewChat", "aiHistory", "aiExportChat"}, globalOpeningOwner(KeyOwner::aiPanel));
         add({"soundPreviewToggle"}, global(KeyOwner::soundBrowser));
 
         // ---- Panel: the timeline's focused rows, clips and lanes.
@@ -159,9 +162,9 @@ const juce::StringArray& taggedSurfaceActions() {
     return ids;
 }
 
-bool globalKeyNeedsView(const juce::String& actionId) {
+WhenOwnerClosed whenOwnerClosed(const juce::String& actionId) {
     const auto scope = shortcutScopeOf(actionId);
-    return !scope || scope->needsView;
+    return scope ? scope->whenClosed : WhenOwnerClosed::acts;
 }
 
 juce::StringArray globalActionsForKey(const ShortcutManager& shortcuts, const juce::KeyPress& key) {

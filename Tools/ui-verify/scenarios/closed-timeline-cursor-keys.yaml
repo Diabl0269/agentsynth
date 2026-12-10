@@ -1,17 +1,20 @@
-# With the timeline (bottom panel) closed, a key that only moves the play cursor does its job; a key that changes the
-# timeline's view still says the timeline is closed.
+# With the timeline (bottom panel) closed, every global key still acts and a toast over the canvas says what it did.
 #
 # What a user does: with a new empty project and the timeline closed, presses Option+2 (the position readout in the
-# status bar jumps to the right loop locator, 002.1.000) and Option+1 (back to the left locator, 001.1.000), then the
-# tool key 2 (a toast says "Timeline is closed").
-# The jump's exact beat and the "No loop locators set" toast (a new project always has a loop) are asserted by the
-# gtests GlobalKeySweep.EveryTimelineKeyWithTheTimelineClosedIsViewOnlyOrViewFreeAndDoesWhatItIsDeclaredTo and
+# status bar jumps to the right loop locator, 002.1.000) and Option+1 (back to the left locator, 001.1.000), then
+# Cmd+Right (the readout steps one grid step to 001.2.000, and no glide is left held), the tool key 2 (a toast says
+# "Range Tool"), J (a toast says what snap became) and the mixer's Inserts toggle (a toast with a Show mixer button).
+# The jump's exact beat, the step and the "No loop locators set" toast (a new project always has a loop) are asserted by
+# the gtests GlobalKeySweep.EveryGlobalKeyActsWithItsAreaClosed,
+# GlobalKeySweep.CmdRightWithTheTimelineClosedStepsTheCursorOncePerPressAndHoldsNothing and
 # GlobalKeySweep.ALocatorJumpWithNoLocatorsAndTheTimelineClosedSaysSo.
 # Proof marks: check 1, Option+2 moves the readout (locator-right-closed); check 1, Option+1 moves it back
-# (locator-left-closed); check 2, the tool key still says closed (tool-key-closed-toast).
+# (locator-left-closed); check 1, Cmd+Right steps it once (glide-step-closed); check 2, the tool key toasts its tool
+# (tool-key-closed-toast); check 3, J toasts the snap state (snap-key-closed-toast); check 4, the mixer toggle toasts
+# (mixer-key-closed-toast).
 motion: true
 record: true
-save_project: fro2677 closed timeline cursor keys
+save_project: closed-timeline-keys
 skip_reopen_check: "the checks are the transport position and a toast, not project state"
 steps:
   - click: {id: New empty project}
@@ -24,6 +27,16 @@ steps:
   - key: {keys: alt+1, instant: "the position readout changes its digits"}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: locator-left-closed}
+  - key: {keys: cmd+right, instant: "the position readout changes its digits"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: glide-step-closed}
   - key: {keys: "2"}
-  - expect: {id: "Timeline is closed", showing: true, within_ms: 1500}
+  # The toast reads "Range Tool"; the id matches its Show timeline button (the Range Tool button itself is off screen).
+  - expect: {id: "Show timeline", showing: true, within_ms: 1500}
   - mark: {check: 2, name: tool-key-closed-toast}
+  - key: {keys: j}
+  - expect: {id: "Snap off", showing: true, within_ms: 1500}
+  - mark: {check: 3, name: snap-key-closed-toast}
+  - key: {keys: ctrl+i}
+  - expect: {id: "Inserts hidden", showing: true, within_ms: 1500}
+  - mark: {check: 4, name: mixer-key-closed-toast}

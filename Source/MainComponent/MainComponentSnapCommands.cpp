@@ -6,8 +6,12 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildSnapNoteValueCommand
     std::vector<CommandSpec> rows;
     for (const auto& action : snapNoteValueActions()) {
         const juce::CommandID command = action.command;
-        rows.push_back({command, nullptr, "Set the timeline's snap grid", "Timeline", action.actionId,
-                        [](const MainComponent& m) { return m.isTimelineReachable(); },
+        rows.push_back({command,
+                        nullptr,
+                        "Set the timeline's snap grid",
+                        "Timeline",
+                        action.actionId,
+                        {},
                         [command](MainComponent& m) { return m.applySnapCommand(command); }});
     }
     return rows;

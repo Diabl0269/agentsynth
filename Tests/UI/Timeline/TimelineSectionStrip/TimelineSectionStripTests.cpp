@@ -38,6 +38,17 @@ TEST(TimelineSectionStripTest, DraggingAcrossBarsMakesOneBarSnappedSectionAsOneU
     EXPECT_EQ(f.doc.getTrack(f.track)->clips.size(), 1u);
 }
 
+// Regression test for FRO2699: the make-section key with the timeline closed makes the section and opens no name editor
+// nobody could type into.
+TEST(TimelineSectionStripTest, MakingASectionFromARangeWithoutTheNameEditorMakesItAndOpensNoNameEditor) {
+    StripFixture f;
+    f.doc.addClip(f.track, 0.0, 16.0, "Long");
+    EXPECT_TRUE(f.strip.makeSectionFromRange(4.0, 12.0, false).isValid());
+    ASSERT_EQ(f.doc.getSections().size(), 1u);
+    EXPECT_EQ(f.strip.getRenameEditorForTest(), nullptr);
+    EXPECT_EQ(f.strip.getSelectedPlacement(), f.doc.getPlacements()[0].id);
+}
+
 TEST(TimelineSectionStripTest, AClickOnEmptyStripMakesNothing) {
     StripFixture f;
     const juce::Point<float> p{f.x(5.0), 12.0f};

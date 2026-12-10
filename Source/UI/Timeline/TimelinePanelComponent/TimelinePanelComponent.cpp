@@ -139,7 +139,8 @@ TimelinePanelComponent::TimelinePanelComponent()
         sectionStrip_->refresh();
         if (const auto* placement = doc_ != nullptr ? doc_->placementAt(startBeat) : nullptr) {
             sectionStrip_->selectPlacement(placement->id);
-            sectionStrip_->beginRenameSection(placement->id);
+            if (!keyedWhileClosed_)
+                sectionStrip_->beginRenameSection(placement->id);
         }
     };
 

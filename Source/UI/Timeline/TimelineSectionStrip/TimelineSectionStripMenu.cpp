@@ -25,7 +25,7 @@ const juce::KeyPress kDeleteKey(juce::KeyPress::deleteKey, juce::ModifierKeys::n
 //==============================================================================
 // ---- Edits ----
 
-synth::PlacementId TimelineSectionStrip::makeSectionFromRange(double startBeat, double endBeat) {
+synth::PlacementId TimelineSectionStrip::makeSectionFromRange(double startBeat, double endBeat, bool openNameEditor) {
     if (doc_ == nullptr)
         return {};
     const int index = (int)doc_->getSections().size();
@@ -45,7 +45,8 @@ synth::PlacementId TimelineSectionStrip::makeSectionFromRange(double startBeat, 
     const auto id = placement->id;
     refresh();
     selectPlacement(id);
-    beginRenameSection(id);
+    if (openNameEditor) // a key press with the timeline closed has no editor to type the name into
+        beginRenameSection(id);
     return id;
 }
 

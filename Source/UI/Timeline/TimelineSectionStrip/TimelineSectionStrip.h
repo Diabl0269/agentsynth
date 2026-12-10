@@ -125,7 +125,7 @@ public:
     /** One undo step: makes a section from [startBeat, endBeat) named "Section N" in the next palette colour, selects
      * it and opens its name editor. Returns the new placement, or an invalid id when the model refuses (nothing
      * changes). */
-    synth::PlacementId makeSectionFromRange(double startBeat, double endBeat);
+    synth::PlacementId makeSectionFromRange(double startBeat, double endBeat, bool openNameEditor = true);
 
     // ---- Menus ----
     enum class SectionMenuChoice {

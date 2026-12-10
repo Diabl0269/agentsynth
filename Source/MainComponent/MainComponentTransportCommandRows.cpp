@@ -228,8 +228,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
     };
 }
 
-// ---- A closed timeline says so (docs/layout/chrome.md#toast): the transport keys still click the bar's buttons while
-// it is off screen, and the timeline-only keys are inactive then, so nothing on screen would show the key did anything.
+// ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows
+// (the grid, the selected track, the loop) toasts what it did, with a button that opens the timeline.
 void MainComponent::toastHiddenTimeline(const juce::String& message) {
     if (isTimelineReachable() || !toast_)
         return;
@@ -240,18 +240,4 @@ void MainComponent::toastHiddenTimeline(const juce::String& message) {
                 safe->ensureBottomDockOpen();
         },
         "Open the timeline");
-}
-
-// The key path only: a command that is inactive never reaches perform(), so the key would be a silent no-op.
-bool MainComponent::announceClosedTimelineKey(juce::CommandID command) {
-    if (isTimelineReachable())
-        return false;
-    juce::ApplicationCommandInfo info(command);
-    getCommandInfo(command, info);
-    const bool timelineOnly = info.categoryName == "Timeline" || command == AppCommands::selectNextTrack ||
-                              command == AppCommands::selectPreviousTrack;
-    if (!timelineOnly || (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0)
-        return false;
-    toastHiddenTimeline("Timeline is closed");
-    return true;
 }

@@ -1,6 +1,6 @@
 # What a user does with the timeline (bottom panel) closed: clicks an empty spot on the graph, presses L, Ctrl+R and
-# Ctrl+M, then a snap key. Each answers with a toast over the canvas ("Loop on", "Record on", "Metronome on", "Timeline
-# is closed") and a "Show timeline" action; clicking the action opens the timeline. Undo and redo of the loop switch answer the same way. With the
+# Ctrl+M, then a snap key. Each answers with a toast over the canvas ("Loop on", "Record on", "Metronome on", "Grid:
+# 1/8") and a "Show timeline" action; clicking the action opens the timeline. Undo and redo of the loop switch answer the same way. With the
 # timeline open the same key shows no toast of this kind.
 motion: true
 record: true
@@ -36,17 +36,17 @@ steps:
   - key: {keys: ctrl+r}
   - expect: {id: "Record off", showing: true, within_ms: 1500}
   - key: {keys: ctrl+shift+4}
-  - expect: {id: "Timeline is closed", showing: true, within_ms: 1500}
-  - mark: {check: 3, name: timeline-closed-toast}
+  - expect: {id: "Grid: 1/8", showing: true, within_ms: 1500}
+  - mark: {check: 3, name: grid-toast-closed}
   - click: {id: "Show timeline"}
   - wait: {}
   - expect: {id: timelineTransportLoop, showing: true, within_ms: 4000}
   - mark: {check: 4, name: show-timeline-opens}
-  - expect: {id: "Timeline is closed", showing: false, within_ms: 10000}
+  - expect: {id: "Grid: 1/8", showing: false, within_ms: 10000}
   - key: {keys: l}
   - wait: {}
   - wait: {}
-  # The toast component's title is its last message: still "Timeline is closed" means the open-timeline L made no toast.
-  - expect: {id: "Timeline is closed", showing: false}
+  # The toast component's title is its last message: still "Grid: 1/8" means the open-timeline L made no toast.
+  - expect: {id: "Grid: 1/8", showing: false}
   - screenshot: {name: open-no-toast}
   - mark: {check: 5, name: open-no-toast}

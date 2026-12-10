@@ -19,6 +19,7 @@
 #include "KeyboardSweepShell.h"
 #include "RealKeyDelivery.h"
 #include "ShortcutManager/ShortcutScope.h"
+#include "Transport/TransportNudge.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponent.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
@@ -69,6 +70,17 @@ juce::Button* showingButtonTitled(juce::Component& root, const juce::String& tit
         if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getTitle() == title)
             return button;
         if (auto* found = showingButtonTitled(*child, title))
+            return found;
+    }
+    return nullptr;
+}
+
+// The first button titled `title` under `root`, showing or not (a closed mixer still has its toolbar).
+juce::Button* anyButtonTitled(juce::Component& root, const juce::String& title) {
+    for (auto* child : root.getChildren()) {
+        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getTitle() == title)
+            return button;
+        if (auto* found = anyButtonTitled(*child, title))
             return found;
     }
     return nullptr;
@@ -222,7 +234,10 @@ protected:
         // shows; clicking one flips the section back. (Read through the window, so this file reaches no mixer header.)
         for (const auto& [id, title] : {std::pair{"mixerToggleInserts", "Inserts"}, std::pair{"mixerToggleEq", "EQ"}}) {
             const juce::String name(title);
-            const auto button = [this, name] { return showingButtonTitled(*mc_, name); };
+            const auto button = [this, name] {
+                auto* showing = showingButtonTitled(*mc_, name);
+                return showing != nullptr ? showing : anyButtonTitled(*mc_, name);
+            };
             p[id] = flipProbe(
                 mixerShows, [button] { return button() != nullptr && button()->getToggleState(); },
                 [button](bool shown) {
@@ -401,6 +416,7 @@ protected:
     }
 
     synth::ClipId clip_;
+    synth::TransportNudgeState nudge_;
     int textFields_ = 0;
     std::map<juce::String, int> judged_; // per global action, how many regions it was pressed from
 };
@@ -462,9 +478,9 @@ TEST_F(GlobalKeySweep, TheToolKeyFromTheCanvasPicksTheToolAndFollowsARebind) {
     panel().setActiveTool(EditTool::Select);
 }
 
-// A timeline key with the timeline off screen says so, whether the dock is closed or shows another tab, and changes
-// nothing; the toast's action shows the timeline.
-TEST_F(GlobalKeySweep, ATimelineKeyWithTheTimelineOffScreenSaysItIsClosedAndChangesNothing) {
+// Regression test for FRO2699: a tool key with the timeline off screen, the dock closed or showing another tab, picks
+// the tool, and a toast names it with a button that shows the timeline.
+TEST_F(GlobalKeySweep, TheToolKeyWithTheTimelineOffScreenPicksTheToolAndToastsItsName) {
     auto* toast = findToast(*mc_);
     ASSERT_NE(toast, nullptr);
     mc_->setMainViewForTest(Tab::Canvas);
@@ -482,9 +498,9 @@ TEST_F(GlobalKeySweep, ATimelineKeyWithTheTimelineOffScreenSaysItIsClosedAndChan
                                       : static_cast<juce::Component&>(*mc_);
         deliver(target, juce::KeyPress('2', juce::ModifierKeys(), '2'));
         toast->finishMotionForTest();
-        EXPECT_EQ(panel().getActiveTool(), EditTool::Select) << "pass " << pass;
+        EXPECT_EQ(panel().getActiveTool(), EditTool::Range) << "pass " << pass;
         ASSERT_TRUE(toast->isToastShown()) << "pass " << pass;
-        EXPECT_EQ(toast->getMessageForTest(), "Timeline is closed");
+        EXPECT_EQ(toast->getMessageForTest(), "Range Tool");
         EXPECT_EQ(toast->getActionButton().getButtonText(), "Show timeline");
     }
     toast->getActionButton().triggerClick();
@@ -492,41 +508,155 @@ TEST_F(GlobalKeySweep, ATimelineKeyWithTheTimelineOffScreenSaysItIsClosedAndChan
     EXPECT_TRUE(mc_->getBottomDock().isTimelineShowing());
 }
 
-// Every timeline global with the timeline closed is declared view-only (says it is closed, changes nothing) or
-// view-free (does its job: the cursor moves): an undeclared key has no probe here and fails.
-TEST_F(GlobalKeySweep, EveryTimelineKeyWithTheTimelineClosedIsViewOnlyOrViewFreeAndDoesWhatItIsDeclaredTo) {
+// The guard for "one sweep: every non-conflicting shortcut acts with its area closed". Every global action of every
+// owner, with its owner off screen: the probe ran, and no toast says anything is closed.
+TEST_F(GlobalKeySweep, EveryGlobalKeyActsWithItsAreaClosed) {
+    openEverything();
     auto* toast = findToast(*mc_);
     ASSERT_NE(toast, nullptr);
     mc_->setMainViewForTest(Tab::Canvas);
     if (mc_->isBottomDockConfiguredVisible())
         mc_->toggleBottomPanelFromShortcut();
+    if (mc_->isAiPanelConfiguredVisible())
+        mc_->simulateToggleAiPanelClick();
+    if (mc_->isLibraryConfiguredVisible())
+        mc_->simulateToggleLibraryClick();
     mc_->resized();
     ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+    ASSERT_FALSE(mc_->getBottomDock().isMixerShowing());
+    ASSERT_FALSE(mc_->isAiPanelConfiguredVisible());
+    ASSERT_FALSE(mc_->isLibraryConfiguredVisible());
     auto table = probes();
-    int viewFree = 0;
+    int swept = 0;
     for (const auto& action : synth::taggedSurfaceActions()) {
         const auto scope = synth::shortcutScopeOf(action);
-        if (scope->scope != synth::KeyScope::global || scope->owner != synth::KeyOwner::timeline)
+        if (scope->scope != synth::KeyScope::global)
             continue;
         auto it = table.find(action);
         ASSERT_NE(it, table.end()) << action << " has no probe";
         Probe& probe = it->second;
+        // The piano roll's keys need a clip open; an open editor covers the lanes a section would land on.
+        if (scope->owner == synth::KeyOwner::pianoRoll && !panel().getPianoRoll().isOpen())
+            panel().openPianoRoll(clip_);
+        if (scope->owner == synth::KeyOwner::timeline && panel().clipEditorOpen())
+            panel().closePianoRoll();
+        nudge_ = {}; // a glide key builds on the last request while the snapshot is unchanged: start each from nothing
+        panel().setTransportNudgeState(&nudge_);
         toast->dismissNow();
         probe.before();
         deliver(*mc_, keyOf(action));
+        synth::test::flushMessageQueue();
         toast->finishMotionForTest();
-        if (synth::globalKeyNeedsView(action)) {
-            EXPECT_FALSE(probe.ran()) << action << " changed a view nobody can see";
-            EXPECT_TRUE(toast->isToastShown()) << action;
-            EXPECT_EQ(toast->getMessageForTest(), "Timeline is closed") << action;
-        } else {
-            ++viewFree;
-            EXPECT_TRUE(probe.ran()) << action << " does nothing with the timeline closed";
-        }
+        EXPECT_TRUE(probe.ran()) << action << " does nothing with its area closed";
+        if (toast->isToastShown())
+            EXPECT_FALSE(toast->getMessageForTest().containsIgnoreCase("closed")) << action;
+        else
+            EXPECT_TRUE(scope->owner == synth::KeyOwner::aiPanel || action.startsWith("timelineGlide") ||
+                        action.startsWith("timelineJumpToLocator"))
+                << action << " said nothing about what it did";
         if (probe.after)
             probe.after();
+        ++swept;
     }
-    EXPECT_EQ(viewFree, 2) << "the two locator jumps";
+    EXPECT_GE(swept, 30);
+}
+
+// A closed area's toast names the state the key left, not the action's menu name.
+TEST_F(GlobalKeySweep, TheToastOfAClosedAreaSaysTheStateTheKeyLeft) {
+    openEverything();
+    auto* toast = findToast(*mc_);
+    ASSERT_NE(toast, nullptr);
+    mc_->setMainViewForTest(Tab::Canvas);
+    if (mc_->isBottomDockConfiguredVisible())
+        mc_->toggleBottomPanelFromShortcut();
+    if (mc_->isAiPanelConfiguredVisible())
+        mc_->simulateToggleAiPanelClick(); // its text field would take Ctrl+V as a paste
+    if (mc_->isLibraryConfiguredVisible())
+        mc_->simulateToggleLibraryClick();
+    mc_->resized();
+    const auto press = [&](const juce::String& action) {
+        toast->dismissNow();
+        deliver(*mc_, keyOf(action));
+        synth::test::flushMessageQueue();
+        toast->finishMotionForTest();
+        return toast->isToastShown() ? toast->getMessageForTest() : juce::String();
+    };
+    for (const auto& [action, word] :
+         {std::pair<const char*, const char*>{"mixerToggleInserts", "Inserts"}, {"mixerToggleEq", "EQ"}}) {
+        const auto first = press(action);
+        EXPECT_TRUE(first == juce::String(word) + " shown" || first == juce::String(word) + " hidden") << first;
+        EXPECT_EQ(toast->getActionButton().getButtonText(), "Show mixer");
+        const auto second = press(action);
+        EXPECT_NE(second, first) << action << ": the word flips on a second press";
+        EXPECT_TRUE(second.startsWith(word)) << second;
+    }
+    panel().openPianoRoll(clip_);
+    const auto lane = press("pianoRollToggleVelocityLane");
+    EXPECT_TRUE(lane == "Velocity lane on" || lane == "Velocity lane off") << lane;
+    EXPECT_NE(press("pianoRollToggleVelocityLane"), lane);
+    panel().closePianoRoll();
+
+    // Sounds preview with the Sounds view closed and nothing selected says so, never nothing.
+    ASSERT_FALSE(mc_->isLibraryConfiguredVisible());
+    EXPECT_EQ(press("soundPreviewToggle"), "No sound selected");
+    EXPECT_EQ(toast->getActionButton().getButtonText(), "Show Sounds");
+    toast->getActionButton().triggerClick();
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(mc_->isLibraryConfiguredVisible());
+    EXPECT_EQ(mc_->getLibrarySidebarForTest().getView(), synth::ui::SidebarView::Sounds);
+}
+
+// Regression test for FRO2730: Cmd+Right with the timeline closed steps the cursor one grid step per press and leaves
+// no glide held, so opening the timeline later does not start with a key stuck down.
+TEST_F(GlobalKeySweep, CmdRightWithTheTimelineClosedStepsTheCursorOncePerPressAndHoldsNothing) {
+    mc_->setMainViewForTest(Tab::Canvas);
+    if (mc_->isBottomDockConfiguredVisible())
+        mc_->toggleBottomPanelFromShortcut();
+    mc_->resized();
+    ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+    transport().locateBeat(8.0);
+    settleTransport();
+    const auto at = [this] {
+        settleTransport();
+        return transport().getPositionSnapshot().ppq;
+    };
+    ASSERT_NEAR(at(), 8.0, 1.0e-6);
+    ASSERT_TRUE(takeFocus(mc_->getGraphEditor())); // a known focus, not whatever an earlier test left
+    deliver(*mc_, keyOf("timelineGlideForward"));
+    const double first = at();
+    EXPECT_GT(first, 8.0 + 1.0e-6) << "one press moves the cursor";
+    EXPECT_FALSE(panel().getCursorGlide().isHeld());
+    deliver(*mc_, keyOf("timelineGlideForward"));
+    const double second = at();
+    EXPECT_NEAR(second - first, first - 8.0, 1.0e-6) << "a second press steps again, by the same grid step";
+    EXPECT_FALSE(panel().getCursorGlide().isHeld());
+    EXPECT_FALSE(panel().getCursorGlide().isAnimating());
+    deliver(*mc_, keyOf("timelineGlideBack"));
+    EXPECT_NEAR(at(), first, 1.0e-6);
+}
+
+// Regression test for FRO2730: a Cmd+Right that reaches the timeline panel itself (focus left inside it) while the
+// timeline is off screen taps one grid step and holds nothing, as when the main window forwards the key.
+TEST_F(GlobalKeySweep, CmdRightReachingAnOffScreenTimelinePanelDirectlyTapsAndHoldsNothing) {
+    mc_->setMainViewForTest(Tab::Canvas);
+    if (mc_->isBottomDockConfiguredVisible())
+        mc_->toggleBottomPanelFromShortcut();
+    mc_->resized();
+    ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+    transport().locateBeat(8.0);
+    settleTransport();
+    panel().keyPressed(keyOf("timelineGlideForward"));
+    synth::test::flushMessageQueue();
+    settleTransport();
+    const double first = transport().getPositionSnapshot().ppq;
+    EXPECT_GT(first, 8.0 + 1.0e-6);
+    EXPECT_FALSE(panel().getCursorGlide().isHeld());
+    EXPECT_FALSE(panel().getCursorGlide().isAnimating());
+    panel().keyPressed(keyOf("timelineGlideForward"));
+    synth::test::flushMessageQueue();
+    settleTransport();
+    EXPECT_NEAR(transport().getPositionSnapshot().ppq - first, first - 8.0, 1.0e-6);
+    EXPECT_FALSE(panel().getCursorGlide().isHeld());
 }
 
 // Option+1 with no locators set says so, never nothing.

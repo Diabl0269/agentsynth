@@ -147,11 +147,20 @@ TEST(ShortcutScope, TheGlobalKeysOfTheTimelineIncludeTheToolDigitsAndJPF) {
         << "Mute Focused Track acts on a focused row and stays in the timeline";
 }
 
-// A global key that only moves the play cursor works with its owner closed; every other timeline global needs the view.
-TEST(ShortcutScope, OnlyTheLocatorJumpsOfTheTimelineWorkWithItClosed) {
-    for (const juce::String id : {"timelineJumpToLocator1", "timelineJumpToLocator2"})
-        EXPECT_FALSE(synth::globalKeyNeedsView(id)) << id;
-    for (const juce::String id : {"timelineToolRange", "timelineShapeSine", "timelineSnapToggle",
-                                  "timelineFollowPlayheadToggle", "timelineMakeSection", "timelineGlideBack"})
-        EXPECT_TRUE(synth::globalKeyNeedsView(id)) << id;
+// Regression test for FRO2699: no global key refuses with its area closed. Every one acts on the hidden owner, except
+// the AI panel's, whose result lives inside the panel, so those open it first.
+TEST(ShortcutScope, NoGlobalKeyRefusesWithItsAreaClosed) {
+    int globals = 0;
+    for (const auto& id : synth::taggedSurfaceActions()) {
+        const auto scope = synth::shortcutScopeOf(id);
+        if (scope->scope != KeyScope::global)
+            continue;
+        ++globals;
+        const bool ai = scope->owner == synth::KeyOwner::aiPanel;
+        EXPECT_EQ(synth::whenOwnerClosed(id), ai ? synth::WhenOwnerClosed::opensOwner : synth::WhenOwnerClosed::acts)
+            << id;
+    }
+    EXPECT_GE(globals, 30);
+    for (const juce::String id : {"timelineToolRange", "timelineGlideBack", "timelineJumpToLocator1"})
+        EXPECT_EQ(synth::whenOwnerClosed(id), synth::WhenOwnerClosed::acts) << id;
 }

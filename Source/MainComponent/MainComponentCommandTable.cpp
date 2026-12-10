@@ -273,7 +273,9 @@ bool MainComponent::applySnapCommand(juce::CommandID commandID) {
         timelinePanel.cycleSnapValue(direction);
         // Reports where the grid ENDED UP, not which way it was asked to move: the cycle clamps at
         // both ends, so a held key parked on 1/16 says so instead of implying it moved again.
-        statusBar.showMessage("Grid: " + synth::ui::snapValueName(timelinePanel.getViewState().snap));
+        const auto name = "Grid: " + synth::ui::snapValueName(timelinePanel.getViewState().snap);
+        statusBar.showMessage(name);
+        toastHiddenTimeline(name);
         return true;
     }
 
@@ -299,7 +301,9 @@ bool MainComponent::applySnapCommand(juce::CommandID commandID) {
         if (id == commandID)
             value = snap;
     timelinePanel.setSnapValue(value);
-    statusBar.showMessage("Grid: " + synth::ui::snapValueName(value));
+    const auto name = "Grid: " + synth::ui::snapValueName(value);
+    statusBar.showMessage(name);
+    toastHiddenTimeline(name);
     return true;
 }
 
@@ -699,36 +703,77 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTimelineAndPanelComm
          "Paste clips and make the section longer when they run past its end", "Edit", "pasteGrowSection",
          [](const MainComponent& m) { return m.isEditSurfaceCommandActive(AppCommands::pasteGrowSection); },
          [](MainComponent& m) { return m.performPasteSelection(true); }},
-        // ---- Grid division: registered in every build, inactive whenever the panel is off screen ----
-        {AppCommands::snapSetWhole, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetWhole",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        // ---- Grid division: registered in every build, active with the panel closed too (a toast says where the grid
+        // went) ----
+        {AppCommands::snapSetWhole,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetWhole",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetWhole); }},
-        {AppCommands::snapSetHalf, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetHalf",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetHalf,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetHalf",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetHalf); }},
-        {AppCommands::snapSetQuarter, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetQuarter",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetQuarter,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetQuarter",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetQuarter); }},
-        {AppCommands::snapSetEighth, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetEighth",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetEighth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetEighth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetEighth); }},
-        {AppCommands::snapSetSixteenth, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetSixteenth",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetSixteenth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetSixteenth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetSixteenth); }},
-        {AppCommands::snapSetThirtySecond, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetThirtySecond",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetThirtySecond,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetThirtySecond",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetThirtySecond); }},
-        {AppCommands::snapSetSixtyFourth, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetSixtyFourth",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetSixtyFourth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetSixtyFourth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetSixtyFourth); }},
-        {AppCommands::snapSetHundredTwentyEighth, nullptr, "Set the timeline's snap grid", "Timeline",
-         "snapSetHundredTwentyEighth", [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetHundredTwentyEighth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetHundredTwentyEighth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetHundredTwentyEighth); }},
-        {AppCommands::snapCyclePrev, nullptr, "Set the timeline's snap grid", "Timeline", "snapCyclePrev",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapCyclePrev,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapCyclePrev",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapCyclePrev); }},
-        {AppCommands::snapCycleNext, nullptr, "Set the timeline's snap grid", "Timeline", "snapCycleNext",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapCycleNext,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapCycleNext",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapCycleNext); }},
         // ---- Zoom: routed per focused surface, like the clipboard verbs ----
         {AppCommands::zoomInHorizontal, nullptr, "Zoom the focused editor", "View", "zoomInHorizontal",
