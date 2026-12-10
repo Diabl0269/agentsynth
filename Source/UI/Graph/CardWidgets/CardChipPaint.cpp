@@ -76,7 +76,9 @@ void setCardChipImages(juce::DrawableButton& button, const juce::Drawable& icon,
 juce::Rectangle<int> cardHeaderChipBounds(int cardWidth, int slot) {
     constexpr int kStep = 24;
     constexpr int kHeaderCentreY = 14; // the 24 px header runs y = 2 .. 26
-    const int centreX = cardWidth - 4 - slot * kStep - kCardChipHitSide / 2;
+    // 10 px in from the card's edge: the chip's rounded corner clears the roundest theme's card corner (16 px) by
+    // kFocusFillGap beside the outline stroke.
+    const int centreX = cardWidth - 10 - slot * kStep - kCardChipHitSide / 2;
     return juce::Rectangle<int>(kCardChipComponentSide, kCardChipComponentSide).withCentre({centreX, kHeaderCentreY});
 }
 

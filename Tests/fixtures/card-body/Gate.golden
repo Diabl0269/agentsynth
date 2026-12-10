@@ -1,8 +1,8 @@
 type Gate size 384x357
-  child 0 drawableButton id="" at 331,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 307,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 355,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 283,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+  child 0 drawableButton id="" at 325,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 301,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 349,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 277,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
   child 4 knob id="Threshold" at 12,200 72x80 visible=1 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
   child 5 label id="" at 12,179 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 6 knob id="Attack" at 174,165 56x58 visible=1 title="Attack" tip="Attack" focusOrder=0 wantsFocus=1

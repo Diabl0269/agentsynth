@@ -1,7 +1,7 @@
 type Sequencer size 560x610
   child 0 component id="stepGrid" at 12,93 536x256 visible=1 title="Step grid" tip="Step grid: click a pad to toggle a step, drag in a lane to draw values. Arrows move" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 507,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 531,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 501,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 525,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 3 toggle id="Run" at 398,368 39x24 visible=1 title="Run" tip="Run" focusOrder=0 wantsFocus=1
   child 4 knob id="BPM" at 376,494 56x58 visible=1 title="BPM" tip="BPM" focusOrder=0 wantsFocus=1
   child 5 label id="" at 374,473 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

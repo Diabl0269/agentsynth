@@ -134,8 +134,6 @@ void AppLookAndFeel::drawModulePanelBody(juce::Graphics& g, juce::Rectangle<floa
         }
         g.setColour(c.accent);
         g.drawRoundedRectangle(body, radius, 1.5f);
-        g.setColour(c.accent.withAlpha(0.35f));
-        g.drawRoundedRectangle(body.reduced(1.5f), radius - 1.5f, 1.0f);
     } else {
         g.setColour(c.border);
         g.drawRoundedRectangle(body, radius, m.borderWidth);

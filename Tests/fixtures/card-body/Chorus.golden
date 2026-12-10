@@ -1,8 +1,8 @@
 type Chorus size 320x337
-  child 0 drawableButton id="" at 267,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 243,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 291,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 219,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
+  child 0 drawableButton id="" at 261,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 237,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 285,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 213,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
   child 4 knob id="Rate" at 12,180 72x80 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
   child 5 label id="" at 12,159 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 6 knob id="Depth" at 100,237 56x58 visible=1 title="Depth" tip="Depth" focusOrder=0 wantsFocus=1
