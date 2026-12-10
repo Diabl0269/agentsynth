@@ -4,6 +4,7 @@
 
 #include "EQBandKinds.h"
 #include "ModuleViewAccessibility.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FocusRing.h"
@@ -225,6 +226,7 @@ EQBandStrip::EQBandStrip(EQCurveComponent& curve)
     , glide_(std::make_unique<Glide>(*this, [this] { applyDrawnBounds(); }))
     , arrows_(*this) {
     setTitle("EQ bands");
+    synth::testmode::setStateProvider(*this, [this](juce::DynamicObject& into) { addTestModeState(into); });
     addChip_ = std::make_unique<Chip>(-1);
     addChip_->setContent("+", synth::eq::BandType::Peak, true, false);
     addChip_->setComponentID("eqAddBand");

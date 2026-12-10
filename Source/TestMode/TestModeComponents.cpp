@@ -3,6 +3,7 @@
 #include "TestMode/TestModeComponents.h"
 #include "MainComponent/MainComponent.h"
 #include "Modules/ModuleBase.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -245,6 +246,26 @@ juce::var describeTree(const juce::Component& root, int depth, bool all) {
     return out;
 }
 
+namespace {
+const juce::Identifier kStateProviderKey("testModeStateProvider");
+
+struct StateProviderHolder final : juce::ReferenceCountedObject {
+    explicit StateProviderHolder(std::function<void(juce::DynamicObject&)> f)
+        : fill(std::move(f)) {}
+    std::function<void(juce::DynamicObject&)> fill;
+};
+} // namespace
+
+void setStateProvider(juce::Component& component, std::function<void(juce::DynamicObject&)> fill) {
+    component.getProperties().set(kStateProviderKey, juce::var(new StateProviderHolder(std::move(fill))));
+}
+
+void addProvidedState(const juce::Component& component, juce::DynamicObject& into) {
+    if (const auto* holder =
+            dynamic_cast<StateProviderHolder*>(component.getProperties()[kStateProviderKey].getObject()))
+        holder->fill(into);
+}
+
 juce::var describeState(const juce::Component& c) {
     juce::var out = describeComponent(c);
     auto* o = out.getDynamicObject();
@@ -279,6 +300,7 @@ juce::var describeState(const juce::Component& c) {
         o->setProperty("tooltip", client->getTooltip());
     if (const auto* source = dynamic_cast<const StateSource*>(&c))
         source->addTestModeState(*o);
+    addProvidedState(c, *o);
     return out;
 }
 
