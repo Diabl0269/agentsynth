@@ -23,6 +23,7 @@ steps:
   - glide: {name: apply, do: {click: {id: "Apply edit plan"}}}
   - expect: {id: planUndo, showing: true, within_ms: 3000}
   - expect: {id: planStatus, contains: {text: "Applied"}}
+  - hover: {id: window, x: 700, y: 400}
   - wait: {settleMs: 1800}
   - mark: {check: 1, name: applied-rows-checked, before_s: 3}
   - glide: {name: undo, do: {click: {id: planUndo}}}
