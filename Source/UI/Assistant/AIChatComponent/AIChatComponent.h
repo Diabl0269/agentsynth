@@ -9,7 +9,6 @@
 #include "AI/PatchFeedbackStore.h"
 #include "ChatMessageViewport.h"
 #include "SongSession.h"
-#include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/AccountRow.h"
 #include "UI/Assistant/EntitlementWatcher.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -32,6 +31,12 @@ class KnowledgeSwitch;
 } // namespace synth::ui
 
 namespace synth {
+namespace planrevert {
+struct Conflict;
+}
+struct CardUndoState;
+struct CardUndoHooks;
+enum class CardPhase : int;
 
 class AIChatTitleBar;
 class AIChatNotice;
@@ -800,8 +805,7 @@ private:
     // response that is all JSON is read as a plan rather than shown as text.
     void handleResponse(const AIProvider::AIResponse& response, bool wantsPlan);
 
-    // Previews `plan` (the parsed planJson) once, when a message carrying a plan is created, and caches the card's
-    // text in data. No-op when data.planJson is empty.
+    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson.
     void attachPlanPreview(MessageData& data, const juce::var& plan);
 
     // The card's Apply for messages[index]; false when nothing was applied.
@@ -828,11 +832,7 @@ private:
     // `prose` receives what the bubble should say: the response minus the plan's block.
     static juce::var extractEditPlan(const juce::String& response, bool wholeResponseIsJson, juce::String& prose);
 
-    // This session's local conversation identity — minted lazily on the first successful
-    // exchange (saveCurrentConversationLocally()), not at construction, so a session that never
-    // sends a message never creates an empty history file. Also adopted by restoreConversation()
-    // so that restoring an earlier conversation makes subsequent local (and, for a Pro restore,
-    // cloud) saves continue appending to THAT conversation rather than starting a new one.
+    // This session's local conversation identity: empty until the first save, adopted by restoreConversation().
     juce::String currentLocalConversationId;
     juce::String currentLocalConversationCreatedAt;
     // What the open chat's saved record says beyond its messages, kept so every save writes it back: the title and who
