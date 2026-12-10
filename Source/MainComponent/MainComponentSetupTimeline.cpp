@@ -4,6 +4,7 @@
 // single MainComponent.cpp -- see MainComponent::initialiseCommon in MainComponent.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
@@ -537,6 +538,11 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         // punchInBeat is BOTH the recorder's own bookkeeping and the audio-thread filter
         // threshold — captureBlock() drops everything before it, so the pre-roll bars the
         // performer plays along with the click are heard but never committed.
+        // A voice track's clip is built from the take's own pitch frames, shifted back by the same round trip an audio
+        // take is (frozen now, like its tempo).
+        const double latencySeconds =
+            snap.sampleRate > 0.0 ? (double)audioEngine.getRecordingLatencySamples() / snap.sampleRate : 0.0;
+        midiRecorder.setVoiceTakeSource(MainComponentConvertToMelody::voiceTakeSource(*this, latencySeconds));
         midiRecorder.startRecording(midiTargets, punchInBeat);
     } else if (!anyArmed) {
         // Nothing armed: the transport is rolling and the indicator is about to light, but no
@@ -554,9 +560,9 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
 }
 
 // The MIDI take's targets: the first-armed track that records every input (when the contest above picked a MIDI
-// one), then every armed MIDI track with an input of its own, in document order. A device's lane is reserved here
-// even while the device is unplugged, so the take records it the moment it returns; until then it records
-// nothing, and never falls back to every input.
+// one), then every armed MIDI track with an input of its own (a voice track: its voice), in document order. A device's
+// lane is reserved here even while the device is unplugged, so the take records it the moment it returns; until then it
+// records nothing, and never falls back to every input.
 std::vector<synth::MidiRecorder::TakeTarget> MainComponent::collectMidiTakeTargets(synth::TrackId firstArmedMidi) {
     std::vector<synth::MidiRecorder::TakeTarget> targets;
     if (firstArmedMidi.isValid())
@@ -564,6 +570,12 @@ std::vector<synth::MidiRecorder::TakeTarget> MainComponent::collectMidiTakeTarge
     for (const auto& track : timelineDoc.getTracks()) {
         if (!track.armed || track.kind != synth::TrackKind::Midi || track.recordsEveryMidiInput())
             continue;
+        // A voice track records the notes hummed into it (its own lane), never the keyboard or any other input.
+        if (track.hasVoiceInput()) {
+            targets.push_back(
+                {track.id, audioEngine.getMidiInputSources().sourceFor(synth::voiceLaneName(track.id)), 0, true});
+            continue;
+        }
         const int source = track.midiInputId.isEmpty() ? synth::MidiRecorder::kAnySource
                                                        : audioEngine.getMidiInputSources().sourceFor(track.midiInputId);
         targets.push_back({track.id, source, track.midiInputChannel});

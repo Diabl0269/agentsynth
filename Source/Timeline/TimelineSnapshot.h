@@ -79,6 +79,10 @@ struct TimelineSnapshot {
         int inputFirstChannel = 0;
         int inputNumChannels = 0;
         int inputDeviceHash = 0; // hashCode() of the device the input was picked on; 0 = any device
+        // A MIDI track with a voice input carries the same input fields: its notes snap to the song key, and are
+        // recorded on this MidiInputSources lane (-1 = none yet).
+        bool voiceSnap = false;
+        int voiceSourceLane = -1;
     };
 
     struct NoteEvent {
@@ -203,8 +207,11 @@ struct TimelineSnapshot {
     // track's input is picked by name (so a doc without one never probes the driver): that track monitors the jacks
     // its name resolves to, or nothing when the interface has no such input.
     using InputStatusProvider = std::function<AudioInputStatus()>;
+    // The lane a voice track's notes are recorded on, handed out on the message thread (MidiInputSources::sourceFor).
+    using VoiceLaneProvider = std::function<int(TrackId)>;
     static std::unique_ptr<TimelineSnapshot> buildFrom(const TimelineDoc& doc, double beatsPerBar = 4.0,
-                                                       const InputStatusProvider& inputStatus = {});
+                                                       const InputStatusProvider& inputStatus = {},
+                                                       const VoiceLaneProvider& voiceLane = {});
 
     // Every index range in bounds and every run correctly sorted. Cheap enough for tests and the
     // stress harness to call per block; not called on the real audio path.

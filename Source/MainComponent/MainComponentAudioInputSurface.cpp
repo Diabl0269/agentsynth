@@ -2,6 +2,7 @@
 #include "MainComponent/MainComponentAudioInputSurface.h"
 
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "Mixer/TrackChannelLink.h"
 
 namespace synth::maincomponent {
@@ -26,6 +27,24 @@ void AudioInputSurface::openAudioSettings() {
 
 bool AudioInputSurface::trackHasMixerChannel(synth::TrackId id) {
     return synth::resolveTrackChannelLink(engine_.getGraph(), doc_, id).hasChannel;
+}
+
+synth::ui::VoiceMonitorInfo AudioInputSurface::getVoiceMonitorInfo(synth::TrackId id) {
+    const auto& hum = engine_.getLiveHumMonitor();
+    return {hum.soundingPitch(id), hum.noteOnCount(id), hum.suggestedVoiceKey(id)};
+}
+
+void AudioInputSurface::clearVoiceKeyWeights(synth::TrackId id) {
+    engine_.getLiveHumMonitor().clearVoiceKeyWeights(id);
+}
+
+std::optional<synth::MusicalScale> AudioInputSurface::getSongKey() {
+    return engine_.getTransport().getDocumentState().songKey;
+}
+
+// Set on the transport like the Key field's pick: the transport poll records it as one undo step.
+void AudioInputSurface::setSongKey(const std::optional<synth::MusicalScale>& key) {
+    engine_.getTransport().setSongKey(key);
 }
 
 } // namespace synth::maincomponent

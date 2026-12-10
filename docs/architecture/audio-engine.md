@@ -67,7 +67,7 @@ insensitive) — `MainComponent::initialiseAudioEngine()` checks both once, up f
   saved setup was handed to `setSilentDeviceState()` (below), which it restores with
   `deviceManager.initialise(0, 2, state, true)` instead. JUCE creates the platform device types only while its type list is empty, so none is
   ever created and the process holds no real audio device. `SilentAudioIODevice`
-  (`Source/AudioEngine/SilentAudioDevice.*`) is stereo output only (a scenario may add [fake silent microphones](../development/test-mode.md), `SilentAudioDeviceInputs.*`), 44.1/48/88.2/96 kHz, 64 to 2048
+  (`Source/AudioEngine/SilentAudioDevice.*`) is stereo output with two inputs ("Test input 1" and "2", off until the app turns them on, silent until test mode's `testInput` feeds one, see [test-mode](../development/test-mode.md#test-input)) Besides the two test inputs a scenario may add [fake silent microphones](../development/test-mode.md) (`SilentAudioDeviceInputs.*`); it runs at 44.1/48/88.2/96 kHz, 64 to 2048
   blocks (512 default; any value opens at the nearest offered one), an output latency (0 by
   default, `setOutputLatency()`, the `silentOutputLatency` attribute of a restored setup; the engine
   caches it at the next start, as with a driver); its own high-priority thread calls the engine's callback
@@ -210,6 +210,46 @@ Live device input reaching the graph makes a mic → speaker loop *possible* the
 - **The feedback guard.** `AudioEngine::runFeedbackGuard`, called from `renderPass` **post-graph, pre-master-mute** — right beside the metronome click, after it sums in, so the guard sees exactly what would reach the speakers. Only evaluated while monitoring is enabled (a loud synth alone, or a loud device input the user never wired anywhere, can never trip it): each render pass it takes the peak sample magnitude across the graph's **output** channels only (`mainProcessorGraph.getTotalNumOutputChannels()` — a device with more inputs than outputs parks the extra input channels past the output count in the same render buffer, and a hot mic sitting there unconnected to anything is not feedback) and accumulates a **consecutive-samples** run (not a block count, so the timing is block-size-agnostic — control-rate slicing evaluates the same total elapsed samples in smaller steps) for every pass whose peak is at or above `kFeedbackPeakThreshold` (**0.97**), resetting the run to 0 the moment a pass falls under it. Once the run's elapsed time reaches `kFeedbackSustainSeconds` (**0.25 s**), the guard: disables monitoring (the *same* flag the gate above reads), latches `feedbackGuardTripped_` for the UI, and **zeroes that render pass's entire output immediately** — it does not wait for the disabled flag to take effect on the next pass, which could be a whole device block away. It cannot pin an exact in-block trip sample (the peak is measured over the whole pass), so it clears the whole pass rather than guessing an offset. The run also resets whenever monitoring is off, so a loud stretch that happened before monitoring was enabled can never count toward a trip the moment it's switched on.
 - **UI surfacing + the reset rule.** A trip also latches `audioInputGuardLatched_` in the engine, which keeps `refreshAudioInputGate` from re-opening the gate while the patch stays as it is. The latch clears only when no Audio Input node is wired any more: unwiring it and wiring it again is the explicit reset gesture; simply leaving it wired after a trip must not silently re-enable monitoring. `MainComponent`'s 10 Hz poll consumes `consumeFeedbackGuardTripped()` (an atomic exchange, **exactly once** per trip) and shows `statusBar.showMessage("Input muted - sustained clipping (feedback protection)")`. Nothing in the poll turns monitoring on any more.
 - **Thresholds are public `constexpr` on `AudioEngine`** (`kFeedbackPeakThreshold`, `kFeedbackSustainSeconds`) rather than buried in the `.cpp`, so a test asserting the guard's timing does not have to duplicate the numbers by hand. 0.9 and 0.95-amplitude signals both sit under the 0.97 peak margin and must never trip however long or bursty they run (`FeedbackGuardTest.FalsePositiveCorpus`); a 3-block loud transient is far short of the 0.25 s sustain margin (`BriefTransientDoesNotTrip`).
+
+### Live hum monitor
+
+A MIDI track whose input is a device channel (`Track::hasVoiceInput`) follows the voice. Each render pass,
+`AudioEngine::renderPass` runs `LiveHumMonitor::runPass` after the device input and monitor context are published
+and before MIDI capture. For every voice track in the snapshot that `monitorHearsInput` says hears its input, or
+that is armed while a take records (Monitor Off still records, like an Audio track), and whose input is on the open
+device, it feeds the input to that track's `LiveHumFollower` (a YIN `PitchTracker`
+plus a causal note state machine: a note starts after a few steady voiced frames, changes with hysteresis, ends
+after a short gap). The note on/off events, with sample offsets, go two places:
+
+- the `VoiceNoteTable` on the transport carrier (`setVoiceNotesForBlock`), which that track's Track In node merges
+  into its own MIDI output (`synth::TrackInVoice`, channel 1), so its instrument plays about 0.1 s behind the voice
+  (only while the monitor hears the input; a record-only take has no entry, so the node is silent and releases);
+- the callback's sourced MIDI block on the track's own lane `voice:<trackId>`, so a take on that track records them.
+
+Stopping (disarm, monitor Off while not recording, input None, track removed, snap setting changed, Track In bypassed, muted or
+unbound) releases the sounding note exactly once. With `voiceSnap` and a song key, pitches snap to the key's
+scale; otherwise they are kept at the exact pitch. Notes held 0.15 s or more feed per-track key weights
+(`suggestedVoiceKey` after about a second). The audio path never allocates: slots, tables and the tracker buffer
+are sized in `prepare`/`reset`.
+
+**The take's frames.** The follower's notes only drive what you hear; the clip a voice track records is built from a
+second `PitchTracker` per slot with Convert to MIDI's own `PitchTrackerSettings` (window 1024, clarity 0.75, 40 dB
+relative gate). While the track is armed, the transport plays and recording is engaged (Monitor On or Off), each pass
+pushes the track's input to it and appends its frames (100 per second, up to 600 s like Convert's analysed audio) to a
+store sized in `prepare()`. The first pass of a take resets the tracker and the count and stores the take's start beat
+and tempo. The store is a seqlock: `takeSerial` is odd while a take resets, `takeCount` (release) publishes the frames.
+
+**The hand-off.** `MidiRecorder` targets for voice tracks carry `voice = true`; `MainComponent` installs a
+`VoiceTakeSource` at record start (`MainComponentConvertToMelody::voiceTakeSource`). At `stopAndCommit` (message
+thread) it calls `LiveHumMonitor::claimTakeFrames` (acquire on the count, a copy, a serial check, once per take), then
+`voiceTakeMelody` = `framesToMelody` (the take-wide level gate, `cutNotes`, `notesToMelody`, the same chain
+`humToMelody` runs for Convert to MIDI) with the track's Notes setting, the song key and the grid, shifted earlier by
+`getRecordingLatencySamples()` read at record start like an audio take. Those notes replace the live lane's notes for
+that target; when no take is available the live lane's notes are recorded as before. Thread contract: only the audio
+thread writes the store, only at a take's start and by appending beyond the published count; it does not touch
+frames `[0, count)` again until the next take starts, which needs the transport to roll with recording engaged, and
+that comes after `stopAndCommit` returned. A start that races a pending commit bumps the serial and the copy fails
+instead of tearing. A take recorded across a loop wrap keeps one continuous time line.
 
 ### Mixer solo gate
 

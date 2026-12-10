@@ -99,6 +99,7 @@ void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double
     for (int t = 0; t < count; ++t) {
         const auto& target = targets[(size_t)t];
         targetTracks_[(size_t)t] = target.track;
+        targetVoice_[(size_t)t] = target.voice;
         targetSources_[(size_t)t].store(target.source, std::memory_order_relaxed);
         targetChannels_[(size_t)t].store(target.channel, std::memory_order_relaxed);
     }
@@ -164,13 +165,10 @@ bool MidiRecorder::stopAndCommit(TimelineDoc& doc, AppUndoManager& undo) {
     events.reserve((size_t)ring.getNumReady());
     ring.drain([&events](const Event& event) { events.push_back(event); });
 
-    if (events.empty())
-        return false;
-
     // The best available proxy for "the position recording stopped at": this class shares no
     // timing state with the audio thread beyond the ring, so the latest beat actually captured (by
     // any target) is used to close out a still-held note.
-    double stopBeat = events.front().beat;
+    double stopBeat = 0.0;
     for (const auto& e : events)
         stopBeat = std::max(stopBeat, e.beat);
 
@@ -180,7 +178,17 @@ bool MidiRecorder::stopAndCommit(TimelineDoc& doc, AppUndoManager& undo) {
         std::vector<Event> own;
         std::copy_if(events.begin(), events.end(), std::back_inserter(own),
                      [t](const Event& e) { return e.target == t; });
-        auto notes = pairNotes(own, stopBeat, kMinNoteLengthBeats);
+        std::vector<RecordedNote> notes;
+        std::vector<VoiceTakeNote> voiceNotes;
+        if (targetVoice_[(size_t)t] && voiceTakeSource_ && voiceTakeSource_(targetTracks_[(size_t)t], voiceNotes)) {
+            const double punchIn = punchInBeat_.load(std::memory_order_relaxed);
+            for (const auto& n : voiceNotes)
+                if (n.startBeat >= punchIn)
+                    notes.push_back(
+                        {n.startBeat, std::max(n.lengthBeats, kMinNoteLengthBeats), n.pitch, n.velocity, 1});
+        } else {
+            notes = pairNotes(own, stopBeat, kMinNoteLengthBeats);
+        }
         if (notes.empty())
             continue; // nothing captured for this target, or only stray note-offs
 

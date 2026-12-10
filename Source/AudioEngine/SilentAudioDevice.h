@@ -1,13 +1,15 @@
 #pragma once
 
+#include "AudioEngine/SilentAudioTestInput.h"
 #include <atomic>
 #include <cstdint>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_core/juce_core.h>
 
-// A device type with one output-only device that renders on its own thread at the wall clock's pace and throws the
-// samples away. An automation launch (and a test that wants a live audio thread) adds it to an AudioDeviceManager
-// before initialise(), so the platform's device types are never created and no hardware is touched.
+// A device type with one device that renders on its own thread at the wall clock's pace and throws the samples away. It
+// offers two input channels that carry silence until a test hands them a recording (feedTestInput). An automation
+// launch (and a test that wants a live audio thread) adds it to an AudioDeviceManager before initialise(), so the
+// platform's device types are never created and no hardware is touched.
 namespace synth {
 
 class SilentAudioIODevice
@@ -51,6 +53,19 @@ public:
     /** Any thread. Like a driver's number, the engine reads it at the next start (audioDeviceAboutToStart). */
     void setOutputLatency(int samples) noexcept;
 
+    /** Message thread. Plays `samples` (at getCurrentSampleRate()) into input channel `channel` (0 or 1) from the first
+     *  sample, replacing what plays; the input carries silence once they run out, or they repeat with `loop`. The
+     *  channel is heard only while the device is open with it on. */
+    void feedTestInput(std::vector<float> samples, int channel, bool loop);
+    /** Message thread. Back to silence on the inputs. */
+    void stopTestInput();
+    /** Whether a fed recording is playing and the seconds of it played so far. */
+    struct TestInputState {
+        bool playing = false;
+        double positionSec = 0.0;
+    };
+    TestInputState testInputState() const noexcept;
+
     /** Any thread. Blocks handed to the callback since construction. */
     std::int64_t blocksRendered() const noexcept { return blocks_.load(std::memory_order_relaxed); }
 
@@ -61,6 +76,8 @@ private:
     int blockSize_ = 512;
     std::atomic<int> outputLatency_{0};
     std::atomic<bool> open_{false};
+    std::atomic<unsigned> activeInputs_{0}; // bit n: input channel n was opened on
+    SilentAudioTestInput testInput_;
     std::atomic<bool> playing_{false};
     juce::CriticalSection callbackLock_;
     juce::AudioIODeviceCallback* callback_ = nullptr;

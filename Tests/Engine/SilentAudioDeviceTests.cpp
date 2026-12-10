@@ -111,7 +111,7 @@ TEST(SilentAudioDevice, StartingAndStoppingFiftyTimesIsClean) {
     EXPECT_FALSE(callback.callAfterStop.load());
 }
 
-TEST(SilentAudioDevice, DescribesAStereoOutputOnlyDevice) {
+TEST(SilentAudioDevice, DescribesAStereoOutputDeviceWithItsInputsOff) {
     SilentAudioIODevice device;
     ASSERT_TRUE(device.open({}, stereo(), 48000.0, 1024).isEmpty());
     EXPECT_EQ(device.getActiveOutputChannels().countNumberOfSetBits(), 2);
@@ -132,7 +132,7 @@ TEST(SilentAudioDevice, AManagerGivenTheTypeListsOnlyThatType) {
     ASSERT_EQ(types.size(), 1) << "no platform device type may exist beside the silent one";
     EXPECT_EQ(types[0]->getTypeName(), juce::String(SilentAudioIODevice::kTypeName));
     EXPECT_EQ(types[0]->getDeviceNames(false), juce::StringArray(SilentAudioIODevice::kDeviceName));
-    EXPECT_EQ(types[0]->getDeviceNames(true).size(), 0);
+    EXPECT_EQ(types[0]->getDeviceNames(true), juce::StringArray(SilentAudioIODevice::kDeviceName));
 
     auto* device = manager.getCurrentAudioDevice();
     ASSERT_NE(device, nullptr);

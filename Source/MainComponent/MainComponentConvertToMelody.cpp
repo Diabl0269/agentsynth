@@ -1,12 +1,14 @@
-// MainComponentConvertToMelody.cpp -- "Convert to melody" (docs/timeline/clips.md#convert-to-melody). The audio range
+// MainComponentConvertToMelody.cpp -- "Convert to MIDI" (docs/timeline/clips.md#convert-to-midi). The audio range
 // is read and analysed on a background thread with its own reader; the result comes back to the message thread, which
 // re-checks the clip and adds the track, clip and notes in one undo step.
 #include "MainComponentConvertToMelody.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/LiveHumMonitor.h"
 #include "MainComponent.h"
 #include "Timeline/Melody/HumToMelody.h"
+#include "Timeline/Melody/VoiceTakeMelody.h"
 #include "Transport/TransportNudge.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include <algorithm>
@@ -65,6 +67,34 @@ std::vector<float> readMono(const Job& job, double& sampleRate) {
 
 } // namespace
 
+// The timeline snap is for placing clips (a quarter by default); notes never go coarser than a 1/16 step, or quick
+// hummed notes would merge.
+double MainComponentConvertToMelody::noteGridBeats(MainComponent& mc) {
+    const auto snapshot = mc.audioEngine.getTransport().getPositionSnapshot();
+    const double grid = mc.timelinePanel.getViewState().divisionBeatsRaw(synth::beatsPerBarOf(snapshot));
+    return grid > 0.0 ? std::min(grid, kDefaultGridBeats) : kDefaultGridBeats;
+}
+
+synth::MidiRecorder::VoiceTakeSource MainComponentConvertToMelody::voiceTakeSource(MainComponent& mc,
+                                                                                   double latencySeconds) {
+    return [&mc, latencySeconds](synth::TrackId id, std::vector<synth::MidiRecorder::VoiceTakeNote>& out) {
+        const auto* track = mc.timelineDoc.getTrack(id);
+        synth::LiveHumMonitor::TakeFrames take;
+        if (track == nullptr || !mc.audioEngine.getLiveHumMonitor().claimTakeFrames(id, take))
+            return false;
+        synth::melody::VoiceTakeRules rules;
+        rules.snap = track->voiceSnapToKey;
+        rules.songKey = mc.audioEngine.getTransport().getDocumentState().songKey;
+        rules.gridBeats = noteGridBeats(mc);
+        rules.secondsPerBeat = take.secondsPerBeat;
+        rules.startBeat = take.startBeat;
+        rules.latencySeconds = latencySeconds;
+        for (const auto& note : synth::melody::voiceTakeMelody(std::move(take.frames), rules))
+            out.push_back({note.startBeat, note.lengthBeats, note.pitch, note.velocity});
+        return true;
+    };
+}
+
 void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, bool snapToKey) {
     const auto* clip = mc.timelineDoc.getClip(id);
     if (clip == nullptr || clip->assetRef.isEmpty())
@@ -88,10 +118,7 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     job.options.key = songKey;
     job.options.secondsPerBeat = secondsPerBeat;
     job.options.lengthBeats = std::min(clip->lengthBeats, kMaxAnalysedSeconds / secondsPerBeat);
-    const double grid = mc.timelinePanel.getViewState().divisionBeatsRaw(synth::beatsPerBarOf(snapshot));
-    // The timeline snap is for placing clips (a quarter by default); notes never go coarser than a 1/16 step, or
-    // quick hummed notes would merge.
-    job.options.gridBeats = grid > 0.0 ? std::min(grid, kDefaultGridBeats) : kDefaultGridBeats;
+    job.options.gridBeats = noteGridBeats(mc);
 
     mc.statusBar.showMessage("Finding the melody in " + clip->name + "...");
     juce::Component::SafePointer<MainComponent> safeThis(&mc);

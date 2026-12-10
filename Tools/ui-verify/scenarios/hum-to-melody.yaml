@@ -1,11 +1,10 @@
-# Feature: right-click a recorded hum on the timeline and turn it into a melody. "Convert to melody (snap to key and
-# grid)" pitch-tracks the clip off the message thread and adds a new instrument track with a MIDI clip over the same
-# bars, its notes on the song's key; one Undo removes the whole track; "Convert to melody (as sung)" does the same with
-# the pitches and timing as sung.
+# Feature: right-click a recorded hum on the timeline and turn it into a melody. "Convert to MIDI, snapped" pitch-tracks the clip off the message thread and adds a new instrument track with a MIDI clip over the same
+# bars, its notes on the song's key; one Undo removes the whole track; "Convert to MIDI" does the same with
+# the exact pitches and timing.
 #
 # What a user does: opens a project with a hummed take (C major scale, song key C major), right-clicks the clip, picks
-# "Convert to melody (snap to key and grid)" with the arrow keys, sees the new "Hum take melody" clip, presses Cmd+Z (the
-# track and clip go), Cmd+Shift+Z (they come back), then picks "Convert to melody (as sung)" for a second melody clip.
+# "Convert to MIDI, snapped" with the arrow keys, sees the new "Hum take melody" clip, presses Cmd+Z (the
+# track and clip go), Cmd+Shift+Z (they come back), then picks "Convert to MIDI" for a second melody clip.
 record: true
 save_project: hum to melody
 steps:
@@ -21,7 +20,7 @@ steps:
   - wait: {settleMs: 500}
   - mark: {check: 1, name: menu}
   - screenshot: {id: menu, name: 1-clip-menu}
-  # Enabled items in order: Split, Duplicate, Mute, Rename, Delete, Relink audio, as sung, snap to key and grid.
+  # Enabled items in order: Split, Duplicate, Mute, Rename, Delete, Relink audio, Convert to MIDI, Convert to MIDI, snapped.
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
@@ -40,7 +39,7 @@ steps:
   - expect: {id: timelineClipPitches, clipPitches: "Hum take:", within_ms: 5000}
   - key: {keys: cmd+shift+z}
   - expect: {id: timelineClipPitches, clipPitches: "Hum take:;Hum take melody:60,62,64,65,67,69,71,72", within_ms: 5000}
-  # The as-sung item gives a second melody clip with the same pitches.
+  # The Convert to MIDI item gives a second melody clip with the same pitches.
   - click: {id: timelineClipLaneArea, x: 60, y: 28, button: right}
   - wait: {settleMs: 500}
   - key: {keys: down}

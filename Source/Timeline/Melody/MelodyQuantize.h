@@ -1,10 +1,11 @@
-// Turns cut notes into melody notes in clip-relative beats: pitch to the nearest semitone as sung, or snapped to a key
-// with starts and ends snapped to a grid. Pure; no document types.
+// Turns cut notes into melody notes in clip-relative beats: pitch to the nearest semitone, unchanged, or snapped to a
+// key with starts and ends snapped to a grid. Pure; no document types.
 #pragma once
 
 #include "Music/MusicalScale.h"
 #include "Timeline/Melody/NoteCutter.h"
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -26,6 +27,9 @@ struct MelodyNote {
     int pitch;
     int velocity;
 };
+
+/** The key best fitting `weights` (seconds each pitch class C..B sounded); chromatic when nothing sounds. */
+MusicalScale detectKeyFromWeights(const std::array<double, 12>& weights);
 
 /** The key best fitting the notes' pitch classes, weighted by duration; chromatic when there are no notes. */
 MusicalScale detectHumKey(const std::vector<CutNote>& notes);

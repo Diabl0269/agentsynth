@@ -11,7 +11,7 @@
 30 Source/AI/PatchDiff.h
 9 Source/AI/RemoteProvider.h
 82 Source/AppUndoManager.h
-49 Source/AudioEngine/AudioEngine.h
+47 Source/AudioEngine/AudioEngine.h
 45 Source/MacroSet.h
 83 Source/Mixer/ChannelFlows/ChannelFlows.h
 21 Source/Mixer/MixerModel/MixerModel.h
@@ -28,7 +28,7 @@
 44 Source/Timeline/AutomationBinding.h
 6 Source/Timeline/AutomationRecorder.h
 32 Source/Timeline/MidiClipFile.h
-14 Source/Timeline/MidiRecorder.h
+10 Source/Timeline/MidiRecorder.h
 23 Source/Timeline/PeaksFile.h
 12 Source/Timeline/TimelineOps.h
 47 Source/Timeline/TimelineValidator.h

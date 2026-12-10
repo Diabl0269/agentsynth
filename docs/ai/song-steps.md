@@ -81,7 +81,7 @@ computer: [history.md](history.md#pro-songs).
 
 ### A given melody
 
-With exactly one MIDI clip selected on the timeline (for example the one "Convert to melody" made from a hum), a NEW
+With exactly one MIDI clip selected on the timeline (for example the one "Convert to MIDI" made from a hum), a NEW
 song plan request carries `melody`: `{name, bars, notes, bpm}`. `name` is the clip's name (cut at 60 characters), `bars`
 is the clip's length in 4/4 bars rounded up and held to 1 to 8, `notes` is space-separated `start:length:pitch:velocity`
 tokens in beats from the clip's start (at most 3 decimals, trailing zeros trimmed, sorted by start then pitch), and

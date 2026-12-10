@@ -388,6 +388,7 @@ TEST_F(TimelineValidatorTest, RichDocumentFromToVarStillValidates) {
     t.setProperty("midiInputId", "dev");
     t.setProperty("midiInputName", "Keys");
     t.setProperty("midiInputChannel", 3);
+    t.setProperty("voiceSnap", true);
     auto& c = clipObj(document);
     c.setProperty("linkGroup", 5);
     c.setProperty("sourceBpm", 120.0);

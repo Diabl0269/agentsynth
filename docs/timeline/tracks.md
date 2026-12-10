@@ -770,6 +770,46 @@ track again turns it back on. Other tracks keep monitoring. Mechanism:
 **Stored on the track.** Saved as `"monitor": "on"` or `"off"`, only when not Auto; any other value fails the
 load. A duplicated track keeps it.
 
+### Voice input on MIDI tracks
+
+A MIDI track can take a device input too (Track Input row, Device choice only). It then follows your voice: while
+the Monitor mode hears the input (same rules as above), the track's instrument plays the notes you hum, about
+0.1 s behind. Record on that track records the hummed notes as a MIDI take, and only those; a MIDI keyboard no
+longer lands on a voice track. Saved as `"audioInput"` plus `"voiceSnap": true` (snap hummed notes to the song
+key; only when on). Both survive duplicate and undo. Mechanism:
+[audio engine](../architecture/audio-engine.md#live-hum-monitor).
+
+#### Voice in
+
+A MIDI track's routing pane shows the Audio track's Input row under the heading **Voice in** (the Audio track keeps
+**Input**): the input button, its level meter and the Monitor switch. Its menu offers No input and the device's inputs,
+and "Turn on its inputs" while they are off; never Whole mix or another track, since a voice is a microphone. A pick is
+one undo step, the same as on an Audio track. The code is `TimelineRoutingPaneAudioInput.cpp` and
+`TimelineRoutingPaneVoice.cpp`; the words are `VoiceInputWords.h`.
+
+Under Monitor, a **Notes** switch (Exact pitch, Snap to key) shows only while the track has a voice input; it appears and
+goes with the shared fade. Exact pitch plays the pitch you sing, unchanged; Snap to key moves each note to the song key. Each change is
+one undo step. While Snap to key is on and the song has no key, the notes play at the exact pitch and a line says so: "No song key
+- playing exact pitch". Once you have hummed enough, a link "Use D Dorian" offers the key your humming fits best; a click
+sets the song key (undo puts it back, as with the transport bar's Key field) and forgets the notes the suggestion came
+from. The pane reads the song key and the suggestion on its 15 Hz meter tick and repaints only when one changed.
+Everything is a pane keyboard stop in order (Voice in, Monitor, Notes, the link).
+
+**Monitor Off still records.** As on an Audio track, a take records whatever the Monitor says: with the track armed
+and the transport recording, the hum is followed into the take either way, and Monitor decides only whether the
+track's instrument plays it live (Off: silent while you sing, the clip holds your notes and plays them back). The
+Monitor switch's tooltip says "Off still records". A Monitor change in the middle of a note never leaves a note held.
+
+**The recorded clip uses Convert to MIDI's note rules.** What you hear while you sing comes from a fast follower that
+decides a note a few frames after it starts, so it can differ slightly from the clip: it may drop a very short or
+gliding note and it lags the voice. The clip is not built from those live notes. During a take the monitor keeps
+the pitch of the input the way Convert to MIDI reads an audio take, and when the take stops the same function
+(`framesToMelody`) cuts the notes: the same notes Convert to MIDI finds in that audio, so converting the audio take
+afterwards gives the same melody. The notes land as early as the audio take does (the input-to-speaker delay is taken
+off, as for an audio take), and Notes works as in Convert's two menu items: Exact pitch keeps the pitch you sang,
+Snap to key uses the song key (or the key found in the notes when the song has none) and the timeline's grid. The take
+keeps the tempo it started at, and notes that start before the punch-in (a count-in) are dropped like a keyboard's.
+
 ## The automation fold arrow
 
 `TrackFoldArrow` (`Source/UI/Timeline/AutomationLanes/`) sits at the left of the name row of every

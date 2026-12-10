@@ -9,14 +9,14 @@ namespace synth::ui {
 // Every other non-Automation track, with whether its sound reaches a mixer channel (the "Another track" rows).
 std::vector<AudioInputTrackSource> TimelineRoutingPane::audioInputTrackSources() const {
     auto* inputs = host_ != nullptr ? host_->getAudioInputSurface() : nullptr;
-    if (doc_ == nullptr)
-        return {};
+    if (doc_ == nullptr || view_.isMidi)
+        return {}; // a voice input is a device input: no other track, no whole mix
     return listAudioInputTrackSources(
         *doc_, track_, [inputs](synth::TrackId id) { return inputs != nullptr && inputs->trackHasMixerChannel(id); });
 }
 
 void TimelineRoutingPane::computeAudioInput(const synth::Track& track) {
-    if (!view_.isAudio)
+    if (!view_.hasInputRow)
         return;
     auto* inputs = host_ != nullptr ? host_->getAudioInputSurface() : nullptr;
     const auto status = inputs != nullptr ? inputs->getAudioInputStatus() : synth::AudioInputStatus{};
@@ -31,15 +31,19 @@ void TimelineRoutingPane::computeAudioInput(const synth::Track& track) {
 
 // The screen-reader name carries the value, as on the MIDI row: a button's text is not read once it has a title.
 void TimelineRoutingPane::applyAudioInputToChildren() {
-    if (!view_.isAudio)
+    if (!view_.hasInputRow)
         return; // a section fading out keeps what it showed
     const auto& row = view_.audioInput;
     audioInput_.setButtonText(row.text);
     audioInput_.setWarning(row.warning);
     audioInput_.setMuted(row.muted);
-    audioInput_.setTitle("Audio input, " + row.text);
-    audioInput_.setTooltip(row.warning ? "Where this track records from. " + row.note
-                                       : juce::String("Where this track records from. Click to choose an input."));
+    if (view_.isMidi) {
+        applyVoiceInputToButton();
+    } else {
+        audioInput_.setTitle("Audio input, " + row.text);
+        audioInput_.setTooltip(row.warning ? "Where this track records from. " + row.note
+                                           : juce::String("Where this track records from. Click to choose an input."));
+    }
     if (view_.meterCount > 0)
         inputMeter_.setChannelCount(view_.meterCount);
     monitorSwitch_.setSelectedIndex(view_.monitorIndex, juce::dontSendNotification);
@@ -50,7 +54,9 @@ void TimelineRoutingPane::openAudioInputMenu() {
     auto* inputs = host_ != nullptr ? host_->getAudioInputSurface() : nullptr;
     if (track == nullptr || inputs == nullptr)
         return;
-    auto menu = buildAudioInputMenu(track->audioInput, inputs->getAudioInputStatus(), audioInputTrackSources());
+    auto menu = track->kind == synth::TrackKind::Midi
+                    ? buildVoiceInputMenu(track->audioInput, inputs->getAudioInputStatus())
+                    : buildAudioInputMenu(track->audioInput, inputs->getAudioInputStatus(), audioInputTrackSources());
     showInputMenu(menu, audioInput_, &TimelineRoutingPane::applyAudioInputChoice);
 }
 
@@ -59,8 +65,9 @@ void TimelineRoutingPane::openAudioInputMenu() {
 void TimelineRoutingPane::applyAudioInputChoice(int menuId) {
     const auto* track = doc_ != nullptr ? doc_->getTrack(track_) : nullptr;
     auto* inputs = host_ != nullptr ? host_->getAudioInputSurface() : nullptr;
-    if (track == nullptr || inputs == nullptr || track->kind != synth::TrackKind::Audio)
+    if (track == nullptr || inputs == nullptr || track->kind == synth::TrackKind::Automation)
         return;
+    const bool voice = track->kind == synth::TrackKind::Midi;
     const auto action = resolveAudioInputMenuChoice(menuId, inputs->getAudioInputStatus(), audioInputTrackSources());
     switch (action.kind) {
     case AudioInputMenuAction::Kind::Nothing:
@@ -74,6 +81,9 @@ void TimelineRoutingPane::applyAudioInputChoice(int menuId) {
     case AudioInputMenuAction::Kind::Pick:
         break;
     }
+    using ChoiceKind = synth::AudioInputChoice::Kind;
+    if (voice && action.choice.kind != ChoiceKind::Device && action.choice.kind != ChoiceKind::None)
+        return; // a voice is a microphone: never the whole mix or another track
     auto* doc = doc_;
     const auto id = track_;
     const auto choice = action.choice;
@@ -83,7 +93,7 @@ void TimelineRoutingPane::applyAudioInputChoice(int menuId) {
 
 void TimelineRoutingPane::applyMonitorChoice(int index) {
     const auto* track = doc_ != nullptr ? doc_->getTrack(track_) : nullptr;
-    if (host_ == nullptr || track == nullptr || track->kind != synth::TrackKind::Audio || index < 0 || index > 2)
+    if (host_ == nullptr || track == nullptr || track->kind == synth::TrackKind::Automation || index < 0 || index > 2)
         return;
     auto* doc = doc_;
     const auto id = track_;

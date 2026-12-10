@@ -1,4 +1,4 @@
-// HumToMelodyTests.cpp -- the pitch tracker, note cutter and quantiser behind "Convert to melody", on synthetic sung
+// HumToMelodyTests.cpp -- the pitch tracker, note cutter and quantiser behind "Convert to MIDI", on synthetic sung
 // melodies (HumSynth.h). Every case would fail with the feature absent: it asserts the notes the hum contains.
 #include "HumSynth.h"
 #include "Music/SongKey.h"
@@ -135,7 +135,7 @@ TEST(HumToMelodyTests, SnapModeIsOnScaleAndOnGridAndAsSungKeepsOffGridOnsets) {
                                   optionsFor(audio, spec.sampleRate, MelodyMode::AsSung));
     ASSERT_FALSE(sung.empty());
     const double onGrid = sung.front().startBeat / 0.5;
-    EXPECT_GT(std::abs(onGrid - std::round(onGrid)), 0.1) << "as sung keeps the singer's timing";
+    EXPECT_GT(std::abs(onGrid - std::round(onGrid)), 0.1) << "exact pitch keeps the singer's timing";
 }
 
 TEST(HumToMelodyTests, QuickNotesThatSnapOntoOneStepAreSpreadNotDropped) {
