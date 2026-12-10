@@ -3,6 +3,6 @@
 # Remove a line when its scenario passes again.
 drag-card-across-gap-lands-where-dropped  # FRO2721: app regression, a card released at x1390 lands at x1596
 drum-kit-instrument-pad-icon  # FRO2722: tooltip swallows the drop of a held recorded drag (flaky)
-cable-peek-holds-neighbours  # FRO2723: flaky, a glide filmed no motion
-macros-knob-curve  # FRO2723: flaky, curve-bent mark has too few distinct frames
-proof-steps-hold  # FRO2723: flaky, pop check after mouseUp
+cable-peek-holds-neighbours  # FRO2725: flaky, a glide filmed no motion
+macros-knob-curve  # FRO2725: flaky, curve-bent mark has too few distinct frames
+proof-steps-hold  # FRO2725: flaky, pop check after mouseUp
