@@ -3,6 +3,7 @@
 #include "AIChatNotice.h"
 #include "SongFollowUps.h"
 #include "SpinnerDot.h"
+#include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
@@ -383,6 +384,8 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         data.planOk = true;
         data.planApplied = true;
         data.planPreviewLines = outcome.edit.previewLines;
+        rememberApplied(data, outcome.edit);
+        session->undoable = data.cardUndo != nullptr && data.cardUndo->usable();
         data.planNotes = outcome.edit.notes;
         data.planSkippedCount = outcome.edit.skippedCount;
         for (const auto& note : outcome.done.notes)
@@ -555,6 +558,8 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
         const auto result = aiService.applyProjectEdit(juce::JSON::parse(envelopeJson));
         if (!result.ok)
             return false;
+        rememberApplied(data, result);
+        session->undoable = data.cardUndo != nullptr && data.cardUndo->usable();
         data.planJson = juce::JSON::toString(juce::JSON::parse(envelopeJson));
         session->canApplyAgain = true;
         saveCurrentConversationLocally();

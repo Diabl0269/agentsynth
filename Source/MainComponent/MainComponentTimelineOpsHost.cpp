@@ -55,12 +55,22 @@ bool MainComponentTimelineOpsHost::setTempo(double bpm) {
 }
 
 // Same for the song key.
-bool MainComponentTimelineOpsHost::setSongKey(const synth::MusicalScale& key) {
+bool MainComponentTimelineOpsHost::setSongKey(const synth::MusicalScale& key) { return restoreSongKey(key); }
+
+// A card's Undo puts back "no key" as well as a key, so this takes the optional.
+bool MainComponentTimelineOpsHost::restoreSongKey(const std::optional<synth::MusicalScale>& key) {
     bool changed = false;
     if (!owner_.setSongKeyAsUndoStep(key, changed))
         return false;
     transportRecorded_ = transportRecorded_ || changed;
     return true;
+}
+
+// The macro set is part of the batch's snapshots; a card's Undo reads it before and after an apply and writes it back.
+juce::var MainComponentTimelineOpsHost::macroSnapshot() const { return owner_.graphEditor.getMacros().toVar(); }
+
+bool MainComponentTimelineOpsHost::restoreMacros(const juce::var& snapshot) {
+    return owner_.graphEditor.getMacros().fromVar(snapshot);
 }
 
 // The doc an AIIntegrationService edit plan writes to from inside recordBatch: the app's one live

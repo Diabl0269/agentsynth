@@ -60,16 +60,21 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 Both are standalone components in `Source/UI/Assistant/AIChatComponent/` (design system: `SongPlanCard`,
 `BuildStepsCard`, `StepIcons`). The state they show lives in the message (`MessageData::song`), never in the card, because
 the chat rebuilds its bubbles on a redraw. Step icons (`StepIcons.h`) move only while their step runs; see
-[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetails`, `SongDetailsText.h`: a row per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::details`, with its plain text in `SongSession::detailsText`; drawn as rows in track colours by `SongDetailsRows`, see [the song card](chat-component.md#the-song-card)) and the thumbs feedback. Undo is the project's own (one step, as the card says). The edit-plan card's rows carry the same kind icons, still before Apply,
+[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetails`, `SongDetailsText.h`: a row per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::details`, with its plain text in `SongSession::detailsText`; drawn as rows in track colours by `SongDetailsRows`, see [the song card](chat-component.md#the-song-card)) and the thumbs feedback. Undo is a button on the card, one step on the project's undo stack. The edit-plan card's rows carry the same kind icons, still before Apply,
 animated once in order on Apply.
 
 ## Apply again
 
-A built card offers **Apply again** (`songApplyAgain`): the song's edit plan goes through `applyProjectEdit` once more,
-as one undo step, with no request and no uses spent. The plan applied is the one kept (the plan's `setSongKey` included).
-It works after an Undo or after the song's tracks are deleted. While a track of the same name is still there the plan
-is refused, as any plan would be, and the line under the button says to undo or delete them first. That line says what
-happened on the last press.
+A built card has one button that is **Undo** (`songApplyAgain`) while the song is in the project and **Apply again**
+once it is out; a quiet status ("Applied" / "Undone") sits left of it. Undo takes the song out as ONE new step on the
+shared undo stack (three-way revert, [timeline-ops.md](timeline-ops.md#undo-and-apply-again-on-the-card)), so Cmd+Z brings
+it back and the card follows Cmd+Z and Shift+Cmd+Z. Apply again after an Undo puts the song's own values back with no
+request. With no snapshots (a chat reopened from History, or a project opened since) Apply again runs the song's edit
+plan through `applyProjectEdit` once more, no request and no uses spent, the plan's `setSongKey` included. A track of
+the same name that is still in the project no longer refuses it: the new tracks are named "Bass 2", "Lead 2" (the next
+free number, in every op field that names them) and the line under the button says so: "Added on top: this song's tracks
+were still there, so the new ones are named Bass 2, Lead 2. One Undo takes it back." The engine's rule that a track name
+is unique stays. That line says what happened on the last press.
 
 The saved chat keeps what the card shows (plan and details) in a `<!-- built-song:... -->` marker after the edit plan
 (`AIChatComponentSongReapply.cpp`), so a chat reopened from local history shows the song card with its button, without

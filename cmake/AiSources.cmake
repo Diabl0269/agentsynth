@@ -29,4 +29,8 @@ target_sources(Core PRIVATE
     Source/AI/KnowledgeProjectDoc.cpp
     Source/AI/KnowledgeStore.h
     Source/AI/KnowledgeStore.cpp
+    Source/AI/PlanRevert/PlanRevert.h
+    Source/AI/PlanRevert/PlanRevert.cpp
+    Source/AI/PlanRevert/PlanTrackRename.h
+    Source/AI/PlanRevert/PlanTrackRename.cpp
 )

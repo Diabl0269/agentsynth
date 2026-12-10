@@ -90,9 +90,23 @@ the same card (the engine treats it as a plan with no ops).
   was not applied: <reason>" and has no Apply;
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
-- **After Apply**: on success the button turns into a disabled **Applied** (tooltip "This plan was
-  applied; undo with Cmd+Z", accessible name "Edit plan applied", `textMuted` (the secondary text token) text on a
-  `surfaceHi` fill, no accent), and a second click does nothing. The state is
+- **Rows**: the patch phase is one row per change, "part | setting | before -> after" (`PlanChangeRow`,
+  `PlanRowView`; two modules of one type read "Filter 1" and "Filter 2"), each with its kind icon (still before Apply,
+  played once in order on Apply and settled into a check; Undo sets them still, Apply again plays them again); the
+  timeline phases keep their sentences. A plan that changes more than 24 things in its patch keeps the sentence. A row
+  reads to a screen reader as "Filter 1, Cutoff, 2.0 kHz to 800 Hz".
+- **After Apply**: the card says **Applied** (a quiet status left of the button) and the button is **Undo**
+  (outlined, id `planUndo`, tooltip "Take this change back. It is one step: Cmd+Z brings it back"). Undo is ONE new
+  step on the shared undo stack, worked out as a three-way revert of the plan's change against the project as it is
+  now (`AI/PlanRevert`, `AIChatComponentCardUndo.cpp`), so later hand edits survive and Cmd+Z / Shift+Cmd+Z round-trip.
+  When a setting the plan changed was moved by hand since, Undo first opens the question (`planConflict`): "Undo this
+  change? You moved <Part> <setting> after this change. Undo the rest and keep yours, or put everything back?" with
+  Cancel, "Undo, keep mine" and "Undo all". After Undo the status reads **Undone** and the button is **Apply again**
+  (id `planApplyAgain`), which puts the plan's values back over a hand edit of the same setting, with no request. The
+  card follows Cmd+Z and Shift+Cmd+Z (an undo-settled hook on the app's undo manager). The snapshots live on the
+  message for the session and go when a project is opened; a card without them (a chat from History, or after a
+  project load) offers Apply again alone, which adds the plan on top with the new tracks renamed when their names are
+  taken (`PlanTrackRename`). A host with no way to take the plan back keeps the old disabled **Applied**. The state is
   `MessageData::planApplied`, next to `planJson`, so `updateChatDisplay()` rebuilding the bubbles
   keeps it. It is saved in the history: `reconstructMessageContent()` writes
   `kPlanAppliedMarker` (an HTML comment line) after the plan's fenced block and

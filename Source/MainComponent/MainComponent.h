@@ -784,7 +784,7 @@ private:
     void pollTransportEdits(juce::uint32 nowMs);
     void recordTransportStep(const synth::TransportDoc& cur);
     bool setTempoAsUndoStep(double bpm, bool& changed);
-    bool setSongKeyAsUndoStep(const synth::MusicalScale& key, bool& changed);
+    bool setSongKeyAsUndoStep(const std::optional<synth::MusicalScale>& key, bool& changed);
     void applyLoadedTransport(const synth::TransportDoc& loaded);
     void notifyDocumentTitleChanged();
 

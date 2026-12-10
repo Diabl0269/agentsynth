@@ -81,6 +81,16 @@ struct TimelineOpsHost {
         juce::ignoreUnused(bpm);
         return false;
     }
+    /** The macro set as JSON (MacroSet::toVar), for a card's Undo to snapshot; void (the default) = this host has none.
+     */
+    virtual juce::var macroSnapshot() const { return {}; }
+    /** Puts a macroSnapshot() back, inside recordBatch. False (the default) = nothing was restored. */
+    virtual bool restoreMacros(const juce::var& snapshot) {
+        juce::ignoreUnused(snapshot);
+        return false;
+    }
+    /** Sets or clears the song key inside recordBatch (a card's Undo puts back "no key" too). False = unchanged. */
+    virtual bool restoreSongKey(const std::optional<MusicalScale>& key) { return key.has_value() && setSongKey(*key); }
     /** True if this host can change the song key; a `setSongKey` op is rejected without one. */
     virtual bool canSetSongKey() const { return false; }
     /** Sets the song key (already checked: a root and one of the key scales) inside recordBatch, so the same undo step

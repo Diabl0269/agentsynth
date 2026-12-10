@@ -16,6 +16,10 @@
 
 class AppUndoManager; // Forward declaration — the service only holds a non-owning pointer.
 
+namespace synth::planrevert {
+struct PlanSnapshot;
+}
+
 namespace synth {
 
 class MacroSet;
@@ -23,6 +27,15 @@ class MacroSet;
 /** Runs a graph mutation and routes every cable it adds across a macro boundary through macro ports; returns the
  *  mutation's own result. Must call `mutation` exactly once, synchronously. */
 using ConnectionRouter = std::function<bool(const std::function<bool()>& mutation)>;
+
+/** One change of a plan's patch as the card lists it: "Filter 1 | Cutoff | 2.0 kHz -> 800 Hz". */
+struct PlanChangeRow {
+    juce::String part;    // the module ("Filter", "Filter 2" when two of a type are named) or "Cable" / "Modulation"
+    juce::String setting; // the parameter, "New module", or the endpoints of a cable
+    juce::String before;  // empty for something added
+    juce::String after;   // "added" / "removed" for a module or cable
+    songsteps::StepKind kind = songsteps::StepKind::settings; // the icon
+};
 
 /** The outcome of previewing or applying one edit plan (a patch plus a sibling "timelineOps" list). */
 struct ProjectEditResult {
@@ -39,6 +52,14 @@ struct ProjectEditResult {
     juce::StringArray notes;
     int skippedCount = 0;
     int adjustedCount = 0;
+    // The patch phase as one row per change (a merge's diff, a replace's new modules), for the card; empty when the
+    // plan carries no patch, changes nothing in it, or changes more than the card lists. `patchLineCount` of the first
+    // previewLines (0 or 1) describe that same phase in a sentence, which the rows stand in for.
+    std::vector<PlanChangeRow> changeRows;
+    int patchLineCount = 0;
+    // A real apply that pushed an undo step: the live project around it (NOT patchBefore/After, which are of the
+    // scratch graph and number new nodes differently), what a card's Undo and Apply again work from.
+    std::shared_ptr<const planrevert::PlanSnapshot> liveBefore, liveAfter;
 };
 
 /**
@@ -184,6 +205,18 @@ public:
      *  With no host installed (a plugin build or a test without a timeline), a plan that carries no
      *  timeline ops still applies: its patch goes through applyPatch() in the mode the preview chose. */
     ProjectEditResult applyProjectEdit(const juce::var& root);
+
+    /** What the live project holds that an edit plan can change; nullopt without a host (a plugin build). */
+    std::optional<planrevert::PlanSnapshot> capturePlanSnapshot() const;
+
+    /** Puts the project's graph, timeline, macros, tempo and song key to `target` as ONE new undo step on the shared
+     *  stack (Cmd+Z brings the state before back), the way a card's Undo and Apply again do; the editor is told
+     *  before and after like for an apply. Refused while the project loads. */
+    ProjectEditResult restorePlanSnapshot(const planrevert::PlanSnapshot& target);
+
+    /** Runs `hook` after every undo or redo step settles, while the returned handle lives (null without an undo
+     *  manager): how a card follows Cmd+Z and Shift+Cmd+Z. */
+    [[nodiscard]] std::shared_ptr<void> addUndoSettledHook(std::function<void()> hook);
 
     /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. */
     AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback);

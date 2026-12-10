@@ -1,0 +1,40 @@
+# An edit-plan card takes its own change back and puts it in again. Check 1: after Apply the card lists one row per
+# change with its icon settled into a check; the button reads Undo and the status says Applied. Check 2: Undo restores
+# the old values (the status says Undone, the icons go still); Apply again brings the plan back. Check 3: Cmd+Z does
+# the same as the button, and Shift+Cmd+Z puts the plan back with the card following (docs/ai/timeline-ops.md#undo-and-apply-again-on-the-card).
+record: true
+motion: true
+save_project: ai card undo
+pop_check: {off: "the card swaps Apply for Undo by a cross-fade; the proofs are the rows, the icons and the status"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - aiAnswer: {text: '{"mode":"merge","nodes":[{"id":17,"type":"Oscillator","params":{"waveform":"Saw","level":0.5}}],"connections":[]}'}
+  - wait: {}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: before-apply-rows-still, before_s: 1}
+  - glide: {name: apply, do: {click: {id: "Apply edit plan"}}}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - expect: {id: planStatus, text: "Applied"}
+  - wait: {settleMs: 1800}
+  - mark: {check: 1, name: applied-rows-checked, before_s: 3}
+  - glide: {name: undo, do: {click: {id: planUndo}}}
+  - expect: {id: planApplyAgain, showing: true, within_ms: 3000}
+  - expect: {id: planStatus, text: "Undone"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: undone-rows-still, before_s: 3}
+  - glide: {name: apply-again, do: {click: {id: planApplyAgain}}}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - wait: {settleMs: 1800}
+  - mark: {check: 2, name: applied-again, before_s: 3}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 1000}
+  - expect: {id: planApplyAgain, showing: true, within_ms: 3000}
+  - mark: {check: 3, name: cmd-z-flips-card-back, before_s: 3}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 1000}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CardUndoConflict.h"
 #include "SongCardBase.h"
 #include "SongCardSummary.h"
 #include "SongCardThumbs.h"
@@ -31,6 +32,9 @@ public:
         std::function<void()> onPlay;
         // "Apply again" on a built song whose result is kept.
         std::function<void()> onApplyAgain;
+        // "Undo" on a built song that is in the project: what it would overwrite (empty = nothing), then the undo.
+        std::function<std::vector<planrevert::Conflict>()> probeUndo;
+        std::function<void(bool keepMine)> onUndo;
         // The colour the timeline gives the built track of this name, for the finished card's dots.
         SongTrackDots::ColourLookup trackColour;
         // Whether the melody the song was built around still has its clip in the open project (the Details row then
@@ -75,6 +79,8 @@ public:
     void pressCancelForTesting() { cancelButton.onClick(); }
     juce::TextButton& applyAgainButtonForTesting() { return applyAgainButton; }
     juce::String applyAgainNoteForTesting() const { return applyAgainNote.getText(); }
+    juce::String statusForTesting() const { return statusLabel.getText(); }
+    bool conflictShownForTesting() const { return conflictFade_.isShown(); }
     synth::ui::StepIconView& nowIcon() { return nowIconView; }
     bool detailsButtonShownForTesting() const { return detailsFold.isVisible(); }
     bool detailsOpenForTesting() const { return session.detailsOpen; }
@@ -118,7 +124,12 @@ private:
     synth::ui::StopButton cancelButton{"Cancel"};
     // Once built: the song can go in again; the line under it says what that did.
     juce::TextButton applyAgainButton{"Apply again"};
-    juce::Label applyAgainNote;
+    juce::Label applyAgainNote, statusLabel;
+    CardUndoConflict conflict;
+    bool undoModeShown_ = false;
+    void showApplyAgainMode(bool undoMode);
+    void pressApplyAgainOrUndo();
+    int conflictSlot(int width) const;
     float progressShown = 0.0f;
     juce::Rectangle<int> barBounds, ledBounds, nowRowBounds;
     SongPlayButton playButton;
@@ -134,6 +145,8 @@ private:
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
     synth::ui::FadeVisibility applyAgainFade_{&applyAgainButton};
     synth::ui::FadeVisibility applyAgainNoteFade_{&applyAgainNote};
+    synth::ui::FadeVisibility statusFade_{&statusLabel};
+    synth::ui::FadeVisibility conflictFade_{&conflict};
 
     // Once built: the Details fold, and under it the thumbs row, which fades in when the build ends; the comment row
     // and the details panel open with a fade and a height tween, like the edit-plan card's.

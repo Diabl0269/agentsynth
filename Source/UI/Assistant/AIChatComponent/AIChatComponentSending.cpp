@@ -84,6 +84,8 @@ void AIChatComponent::setProjectLoading(bool loading) {
     if (projectLoading_ == loading)
         return;
     projectLoading_ = loading;
+    if (loading)
+        dropCardSnapshots();
     // A request in flight keeps Send disabled either way; its reply re-enables it (unless a load is running again).
     sendButton.setEnabled(!loading && !isWaitingForResponse);
     sendButton.setTooltip(loading ? kSendLoadingTooltip : kSendTooltip);
@@ -283,6 +285,8 @@ void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
         return;
     }
     data.planPreviewLines = preview.previewLines;
+    data.planRows = preview.changeRows;
+    data.planPatchLines = preview.patchLineCount;
     data.planNotes = preview.notes;
     data.planSkippedCount = preview.skippedCount;
     if (data.text.isEmpty())
