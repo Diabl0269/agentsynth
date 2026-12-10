@@ -621,6 +621,7 @@ TEST_F(GlobalKeySweep, CmdRightWithTheTimelineClosedStepsTheCursorOncePerPressAn
         return transport().getPositionSnapshot().ppq;
     };
     ASSERT_NEAR(at(), 8.0, 1.0e-6);
+    ASSERT_TRUE(takeFocus(mc_->getGraphEditor())); // a known focus, not whatever an earlier test left
     deliver(*mc_, keyOf("timelineGlideForward"));
     const double first = at();
     EXPECT_GT(first, 8.0 + 1.0e-6) << "one press moves the cursor";
@@ -632,6 +633,30 @@ TEST_F(GlobalKeySweep, CmdRightWithTheTimelineClosedStepsTheCursorOncePerPressAn
     EXPECT_FALSE(panel().getCursorGlide().isAnimating());
     deliver(*mc_, keyOf("timelineGlideBack"));
     EXPECT_NEAR(at(), first, 1.0e-6);
+}
+
+// Regression test for FRO2730: a Cmd+Right that reaches the timeline panel itself (focus left inside it) while the
+// timeline is off screen taps one grid step and holds nothing, as when the main window forwards the key.
+TEST_F(GlobalKeySweep, CmdRightReachingAnOffScreenTimelinePanelDirectlyTapsAndHoldsNothing) {
+    mc_->setMainViewForTest(Tab::Canvas);
+    if (mc_->isBottomDockConfiguredVisible())
+        mc_->toggleBottomPanelFromShortcut();
+    mc_->resized();
+    ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+    transport().locateBeat(8.0);
+    settleTransport();
+    panel().keyPressed(keyOf("timelineGlideForward"));
+    synth::test::flushMessageQueue();
+    settleTransport();
+    const double first = transport().getPositionSnapshot().ppq;
+    EXPECT_GT(first, 8.0 + 1.0e-6);
+    EXPECT_FALSE(panel().getCursorGlide().isHeld());
+    EXPECT_FALSE(panel().getCursorGlide().isAnimating());
+    panel().keyPressed(keyOf("timelineGlideForward"));
+    synth::test::flushMessageQueue();
+    settleTransport();
+    EXPECT_NEAR(transport().getPositionSnapshot().ppq - first, first - 8.0, 1.0e-6);
+    EXPECT_FALSE(panel().getCursorGlide().isHeld());
 }
 
 // Option+1 with no locators set says so, never nothing.

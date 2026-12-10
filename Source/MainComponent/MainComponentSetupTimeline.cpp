@@ -47,6 +47,7 @@ void MainComponent::wireTimelinePanel() {
     // The mixer strips share the timeline's track selection (one model) and its delete: the delete key and the header
     // menu's Delete ask through deleteTrackAfterConfirm / deleteTrackFromMenu (the selected set when the strip's track
     // is one of several, one undo step), and Option+Left/Right reorders the set in one undo step like a column drop.
+    timelinePanel.getCursorGlide().setOnScreenProbe([this] { return bottomDock.isTimelineShowing(); });
     timelinePanel.onTrackSelectionChanged = [this] { bottomDock.syncMixerTrackSelection(); };
     synth::ui::MixerTrackSelectionHost selectionHost;
     // The strips see the selection only while it is the mixer's own: a row picked on the timeline washes no strip, and

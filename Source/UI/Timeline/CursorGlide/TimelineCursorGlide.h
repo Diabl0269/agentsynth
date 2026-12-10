@@ -39,6 +39,10 @@ public:
     TimelineCursorGlide(juce::Component& owner, Host host);
     ~TimelineCursorGlide();
 
+    /** Optional: asks the owner's own container whether it is on screen. While it says no, a press is a tap whatever
+     *  else holds (a key that reached the owner with focus left inside it). */
+    void setOnScreenProbe(std::function<bool()> probe) { onScreenProbe_ = std::move(probe); }
+
     /** Message thread only. A glide key went down, or auto-repeated. Returns true (the key is
      *  consumed); a repeat leaves the running hold, and its acceleration, untouched. With the frames not arriving a
      * press is a tap at once (one grid step), since no frame or key-up would ever end a hold. */
@@ -65,6 +69,7 @@ private:
 
     juce::Component& owner_;
     Host host_;
+    std::function<bool()> onScreenProbe_;
     synth::CursorGlide glide_;
     juce::KeyPress heldKey_;
     ReorderFramePump holdPump_;
