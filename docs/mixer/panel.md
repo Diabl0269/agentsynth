@@ -708,10 +708,12 @@ row and fader still line up; Direct has none of the rows and stays as it was. A 
 - **Show/hide.** The [toolbar](#the-toolbar)'s Inserts / Sends / EQ toggles hide or show the section
   in every column.
 - **Hidden section.** Shrinks to a 14 px `MixerCollapsedSection` strip in every column saying what
-  it holds ("2 sends", "no inserts", "EQ" / "no EQ") in 9 px `textDisabled`; clicking the strip in
+  it holds ("2 sends", "No inserts", "EQ" / "No EQ") in 9 px `textDisabled`; clicking the strip in
   any column, or its toolbar toggle, shows it again. The strip is an accessibility button titled
   "Show Sends" etc. **The EQ curve's show/hide is this same control** (see
   [the EQ curve thumbnail](#the-eq-curve-thumbnail)).
+- **Empty EQ row.** A strip with no EQ, or an EQ whose curve is flat, keeps its EQ row and paints a muted "No EQ" note in it
+  (`MixerEmptySectionNote`, the strip's 10.5 px `textDisabled` text), never an empty block.
 - **Closing and opening slide.** A section's height does not jump. The layout keeps an open amount per
   section (`getShownAmount`, 1 = its height, 0 = the strip) that `resolve()` reads, and the panel writes it from one
   `FadeVisibility` per section (an empty probe component, 160 ms in, 110 ms out, plain 80 ms under Reduce Motion), so

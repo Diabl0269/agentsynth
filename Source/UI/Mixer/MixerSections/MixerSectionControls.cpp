@@ -19,7 +19,7 @@ DividerColours dividerColoursFor(const juce::Component& c) {
 
 juce::String mixerSectionCountSummary(int count, const juce::String& singular, const juce::String& plural) {
     if (count <= 0)
-        return "no " + plural;
+        return "No " + plural;
     return juce::String(count) + " " + (count == 1 ? singular : plural);
 }
 
@@ -120,6 +120,22 @@ void MixerCollapsedSection::paint(juce::Graphics& g) {
     g.setColour(synth::theme::themeOf(*this).colors.textDisabled);
     g.setFont(juce::Font(juce::FontOptions(10.5f)));
     g.drawText(summary_, getLocalBounds().reduced(4, 0), juce::Justification::centredLeft, true);
+}
+
+MixerEmptySectionNote::MixerEmptySectionNote(const juce::String& text) {
+    setTitle(text);
+    setInterceptsMouseClicks(false, false);
+    setWantsKeyboardFocus(false);
+}
+
+void MixerEmptySectionNote::paint(juce::Graphics& g) {
+    g.setColour(synth::theme::themeOf(*this).colors.textDisabled);
+    g.setFont(juce::Font(juce::FontOptions(10.5f)));
+    g.drawText(getTitle(), getLocalBounds().reduced(4, 0), juce::Justification::centredLeft, true);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> MixerEmptySectionNote::createAccessibilityHandler() {
+    return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::label);
 }
 
 void MixerCollapsedSection::mouseUp(const juce::MouseEvent& e) {

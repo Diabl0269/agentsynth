@@ -118,6 +118,8 @@ MixerColumnComponent::MixerColumnComponent() {
             onEditOnCanvas(eqNodeUuid_);
     };
     setUpEqBypass();
+    addChildComponent(eqEmptyNote_);
+    eqThumbnail_.onFlatChanged = [this] { refreshEqEmptyNote(); };
 
     sendViewport_.setList(sendList_);
     addAndMakeVisible(sendViewport_);
@@ -708,6 +710,17 @@ void MixerColumnComponent::layoutEqSection(juce::Rectangle<int> area, bool hidde
                                                          juce::jmin(mixer_columns::kToggleColumnWidth, row.getHeight()))
                                   .reduced(1));
     eqBypassButton_.setVisible(eqNodeUuid_.isNotEmpty() && !collapsed);
+    // No EQ on this track: the row says so, in the collapsed strip's muted style, rather than staying blank.
+    eqEmptyNote_.setAlpha(open);
+    eqEmptyNote_.setBounds(row);
+    refreshEqEmptyNote();
+}
+
+// The note stands in for the curve while there is no EQ on this track or its curve is flat (a flat curve
+// draws nothing); layoutEqSection() gives it the row's bounds, empty while the section is shut.
+void MixerColumnComponent::refreshEqEmptyNote() {
+    const bool noActiveEq = eqNodeUuid_.isEmpty() || eqThumbnail_.isCurveFlat();
+    eqEmptyNote_.setVisible(noActiveEq && !eqEmptyNote_.getBounds().isEmpty());
 }
 
 // The same toggle the EQ's insert row makes, one undo step. The rebuild it triggers may destroy this column, so
@@ -835,7 +848,7 @@ MixerSectionViewport& MixerColumnComponent::getSectionViewportForTest(MixerSecti
 void MixerColumnComponent::refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq) {
     collapsed_[(size_t)MixerSection::Inserts].setSummary(mixerSectionCountSummary(insertCount, "insert", "inserts"));
     collapsed_[(size_t)MixerSection::Sends].setSummary(mixerSectionCountSummary(sendCount, "send", "sends"));
-    collapsed_[(size_t)MixerSection::Eq].setSummary(hasEq ? "EQ" : "no EQ");
+    collapsed_[(size_t)MixerSection::Eq].setSummary(hasEq ? "EQ" : "No EQ");
 }
 
 void MixerColumnComponent::mouseUp(const juce::MouseEvent&) {

@@ -188,7 +188,7 @@ TEST_F(MixerSectionPanelTest, ToolbarToggleHidesASectionInEveryColumnAndShowsItA
         auto& strip = column->getCollapsedSectionForTest(MixerSection::Sends);
         EXPECT_TRUE(strip.isVisible());
         EXPECT_EQ(strip.getHeight(), Layout::kCollapsedHeight);
-        EXPECT_EQ(strip.getSummary(), "no sends");
+        EXPECT_EQ(strip.getSummary(), "No sends");
         EXPECT_EQ(column->getFaderForTest().getSlider().getHeight(), faderBefore + 60 - Layout::kCollapsedHeight)
             << "the fader gets the space back";
     }
@@ -220,7 +220,7 @@ TEST_F(MixerSectionPanelTest, EqToggleHidesTheCurveEverywhereAndTheStripBringsIt
     EXPECT_EQ(column->getCollapsedSectionForTest(MixerSection::Eq).getSummary(), "EQ");
     auto* other = strips()[1];
     EXPECT_EQ(other->getCollapsedSectionForTest(MixerSection::Eq).getSummary(),
-              other->getEqThumbnailForTest().isVisible() ? "EQ" : "no EQ");
+              other->getEqThumbnailForTest().isVisible() ? "EQ" : "No EQ");
     EXPECT_EQ(persistedInt(*mc, Layout::kEqHiddenKey), 1);
 
     auto& otherStrip = strips()[1]->getCollapsedSectionForTest(MixerSection::Eq);
