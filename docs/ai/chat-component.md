@@ -188,8 +188,12 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 
 ## Follow-ups
 
-A row of suggestion chips sits under the latest reply, 16 px below it, outside any card (`FollowUpRow.h/.cpp`; when it
-shows and what a press does is `AIChatComponentFollowUps.cpp`).
+A "Suggested follow-ups" header and a row of suggestion chips sit under the latest reply, 16 px below it, outside any
+card (`FollowUpRow.h/.cpp`; when it shows and what a press does is `AIChatComponentFollowUps.cpp`).
+
+- **Layout.** The header line is 24 px: the label (11 px, muted) at the left and the hide x (24 px box) pinned at the
+  right end, so the x has one fixed place whatever the chips do. The chips flow below it, 2 px under the header, 4 px
+  apart, wrapping when the list is narrow. Once hidden, the header goes with the chips and one line remains.
 
 - **Look.** A chip is filled with the theme's `surfaceHi` with a 1 px border of at least 3:1 against the chat's
   background in every theme (the theme's `border` moved toward black or white), 12 px

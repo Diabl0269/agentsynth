@@ -2,6 +2,7 @@
 
 #include "AIChatComponent.h"
 #include "SelectableChatText.h"
+#include "SongCardThumbs.h"
 #include "StepIcons.h"
 #include "UI/Layout/TextLinkButton.h"
 
@@ -107,8 +108,8 @@ private:
                                             synth::ui::TextLinkRole::Secondary};
     std::unique_ptr<juce::TextButton> applyButton;
     juce::TextButton savePresetButton;
-    juce::TextButton thumbsUpButton;
-    juce::TextButton thumbsDownButton;
+    ThumbButton thumbsUpButton{true};
+    ThumbButton thumbsDownButton{false};
     juce::TextEditor commentField;
     juce::TextButton commentSaveButton;
     juce::TextEditor detailsDisplay;

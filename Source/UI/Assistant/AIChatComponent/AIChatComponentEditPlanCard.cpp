@@ -125,13 +125,11 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
         applyButton->toFront(false);
 
     addAndMakeVisible(thumbsUpButton);
-    thumbsUpButton.setButtonText(juce::String::fromUTF8("\xF0\x9F\x91\x8D"));
     thumbsUpButton.setTitle("This answer was helpful");
     thumbsUpButton.setTooltip("This answer was helpful");
     thumbsUpButton.onClick = [this] { setRating(AIChatComponent::PatchRatingUiState::Up); };
 
     addAndMakeVisible(thumbsDownButton);
-    thumbsDownButton.setButtonText(juce::String::fromUTF8("\xF0\x9F\x91\x8E"));
     thumbsDownButton.setTitle("This answer missed the mark");
     thumbsDownButton.setTooltip("This answer missed the mark");
     thumbsDownButton.onClick = [this] { setRating(AIChatComponent::PatchRatingUiState::Down); };
@@ -205,12 +203,8 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
         applyButton->setColour(juce::TextButton::textColourOffId,
                                synth::theme::readableTextOn(fill, applied ? colours.textMuted : colours.textPrimary));
     }
-    thumbsUpButton.setColour(juce::TextButton::buttonColourId, currentRating == AIChatComponent::PatchRatingUiState::Up
-                                                                   ? colours.success
-                                                                   : colours.surfaceHi);
-    thumbsDownButton.setColour(juce::TextButton::buttonColourId,
-                               currentRating == AIChatComponent::PatchRatingUiState::Down ? colours.error
-                                                                                          : colours.surfaceHi);
+    thumbsUpButton.setSelected(currentRating == AIChatComponent::PatchRatingUiState::Up);
+    thumbsDownButton.setSelected(currentRating == AIChatComponent::PatchRatingUiState::Down);
     synth::detailspanel::style(detailsDisplay, colours);
 }
 
@@ -367,10 +361,11 @@ void AIChatComponent::EditPlanCard::resized() {
     // are revealed from the top as it does.
     auto thumbsRow = b.removeFromTop(kFeedbackRowHeight);
     // Right-aligned, like the song card's rating row: the dislike at the content's right edge, the like left of it.
-    constexpr int kThumbWidth = 36;
-    thumbsDownButton.setBounds(thumbsRow.removeFromRight(kThumbWidth).reduced(0, 2));
+    // The same drawn thumbs as the song card, a square box centred on the row, so the icon sits on the row's middle.
+    constexpr int kThumbSize = kFeedbackRowHeight;
+    thumbsDownButton.setBounds(thumbsRow.removeFromRight(kThumbSize));
     thumbsRow.removeFromRight(ThumbButton::kGap);
-    thumbsUpButton.setBounds(thumbsRow.removeFromRight(kThumbWidth).reduced(0, 2));
+    thumbsUpButton.setBounds(thumbsRow.removeFromRight(kThumbSize));
 
     const int panelHeight = detailsHeight(b.getWidth());
     auto rest = b.withHeight(kRowGap + kFeedbackRowHeight + kRowGap + panelHeight);

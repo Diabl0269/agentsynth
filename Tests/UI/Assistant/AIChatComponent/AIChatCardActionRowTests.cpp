@@ -349,3 +349,52 @@ TEST(AIChatFollowUpChips, TheBorderStandsOffTheChatBackgroundInEveryTheme) {
     }
     EXPECT_GE(builtIns, 4);
 }
+
+// The hide button has one fixed place: the right end of the "Suggested follow-ups" header, whatever the chips do.
+TEST(AIChatFollowUpChips, TheHideButtonSitsAtTheRightEndOfTheHeaderWhateverTheChipsDo) {
+    ScopedAppLook look;
+    for (const int width : {240, 380}) {
+        juce::Rectangle<int> firstHide;
+        for (const int count : {1, 2, 3}) {
+            synth::FollowUpRow row;
+            std::vector<juce::String> texts{"Make it darker", "Change the key", "Why did you pick this tempo?"};
+            texts.resize((size_t)count);
+            row.showChips(1, texts);
+            row.setSize(width, row.heightFor(width));
+            const auto where = juce::String(width) + " px, " + juce::String(count) + " chips";
+            EXPECT_EQ(row.header().getText(), "Suggested follow-ups") << where;
+            EXPECT_EQ(row.hideButton().getRight(), width) << where;
+            EXPECT_EQ(row.hideButton().getY(), 0) << where;
+            EXPECT_EQ(row.header().getY(), 0) << where;
+            EXPECT_LE(row.header().getRight(), row.hideButton().getX())
+                << where << ": the label never runs under the X";
+            for (int i = 0; i < row.chipCount(); ++i)
+                EXPECT_GE(row.chip(i).getY(), row.hideButton().getBottom()) << where << ": chips sit below the header";
+            if (firstHide.isEmpty())
+                firstHide = row.hideButton().getBounds();
+            EXPECT_EQ(row.hideButton().getBounds(), firstHide) << where << ": the X does not follow the chips";
+        }
+    }
+}
+
+// The header's text and the X are centred on the same line, so neither reads higher than the other.
+TEST(AIChatFollowUpChips, TheHeaderLabelAndTheHideButtonShareOneCentreLine) {
+    ScopedAppLook look;
+    synth::FollowUpRow row;
+    row.showChips(1, {"Make it darker"});
+    row.setSize(300, row.heightFor(300));
+    EXPECT_EQ(row.header().getBounds().getCentreY(), row.hideButton().getBounds().getCentreY());
+    EXPECT_TRUE(row.header().getJustificationType().testFlags(juce::Justification::verticallyCentred));
+}
+
+// Once hidden, the header goes with the chips: only the note and its link remain.
+TEST(AIChatFollowUpChips, TheHiddenNoteHasNoHeaderLine) {
+    ScopedAppLook look;
+    synth::FollowUpRow row;
+    row.showChips(1, {"Make it darker"});
+    row.setSize(300, row.heightFor(300));
+    const int withChips = row.heightFor(300);
+    row.showNote();
+    EXPECT_LT(row.heightFor(300), withChips);
+    EXPECT_EQ(row.heightFor(300), synth::ui::cardactions::kButtonHeight) << "the note is one line";
+}

@@ -1,0 +1,41 @@
+# The follow-up chips under an AI reply in the whole panel, in each theme: a "Suggested follow-ups" header with the hide X
+# pinned at its right end, the chips below it, and the plan card's thumbs above, centred in their pills.
+record: true
+motion: true
+test_account: true
+save_project: fro2736-follow-up-header
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the header, the X and the chips in the full panel"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Reverb"}],"connections":[],"suggestions":["Brighten the lead","Add a second voice","Why this reverb?"]}'}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a reverb to the pad"}
+  - key: {keys: return}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - expect: {id: followUpHeader, showing: true}
+  - expect: {id: followUpHide, showing: true}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1100, y: 620}
+  - mark: {check: 1, name: header-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1100, y: 620}
+  - mark: {check: 1, name: header-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1100, y: 620}
+  - mark: {check: 1, name: header-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1100, y: 620}
+  - mark: {check: 1, name: header-daylight}

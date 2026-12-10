@@ -6,6 +6,7 @@
 #include "PlanRig.h"
 #include "UI/Assistant/AIChatComponent/DetailsPanelStyle.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
+#include "UI/Assistant/AIChatComponent/SongCardThumbs.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -436,7 +437,7 @@ TEST_F(AIChatComponentTest, ThePlanCardRecoloursWhenTheThemeSwitchesLive) {
     EXPECT_EQ(parts.apply->findColour(juce::TextButton::buttonColourId), daylight.accent);
     EXPECT_EQ(parts.apply->findColour(juce::TextButton::textColourOffId),
               synth::theme::readableTextOn(daylight.accent, daylight.textPrimary));
-    EXPECT_EQ(parts.up->findColour(juce::TextButton::buttonColourId), daylight.surfaceHi);
+    EXPECT_FALSE(dynamic_cast<synth::ThumbButton*>(parts.up)->isSelected()) << "an unrated thumb is drawn, not filled";
     for (const auto& surface : planCardSurfaces(daylight))
         EXPECT_GE(contrastBetween(parts.preview->findColour(juce::TextEditor::textColourId), surface),
                   kPlanCardTextContrast);
@@ -471,11 +472,6 @@ TEST_F(AIChatComponentTest, ThePlanCardReadsInEveryBuiltInTheme) {
                                   parts.apply->findColour(juce::TextButton::buttonColourId)),
                   kPlanCardTextContrast)
             << "Apply";
-        for (auto* thumb : {parts.up, parts.down})
-            EXPECT_GE(contrastBetween(thumb->findColour(juce::TextButton::textColourOffId),
-                                      thumb->findColour(juce::TextButton::buttonColourId)),
-                      kPlanCardTextContrast)
-                << thumb->getTitle().toStdString();
 
         // Applied: the button turns to muted text on the raised surface.
         parts.apply->onClick();
@@ -603,7 +599,7 @@ TEST_F(AIChatComponentTest, TheDetailsPanelIsSizedByItsContentAndStyledFromTheTh
     auto* panel = dynamic_cast<juce::TextEditor*>(rig.findTitled("Edit plan details").front());
     ASSERT_NE(panel, nullptr);
     const auto* thumbs = rig.findTitled("This answer was helpful").front();
-    const int bottomPadding = card->getHeight() - (thumbs->getBottom() + 2);
+    const int bottomPadding = card->getHeight() - thumbs->getBottom();
     FadeAnimateGuard guard;
     showDetailsButton(*card)->onClick();
     synth::ui::FadeVisibility::stepAllForTest(1.0f);

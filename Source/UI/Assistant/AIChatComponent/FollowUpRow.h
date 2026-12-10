@@ -12,9 +12,10 @@
 namespace synth {
 
 /**
- * The follow-up suggestions under the latest reply (docs/ai/chat-component.md, Follow-ups): one compact row of chips
- * with a hide button, or, once hidden, the line that says so with "Never show them". The owner decides when it shows,
- * places it, and sends what a press hands over. Left and Right move across the row, Enter presses, Escape hides.
+ * The follow-up suggestions under the latest reply (docs/ai/chat-component.md, Follow-ups): a "Suggested follow-ups"
+ * header with the hide button pinned at its right end, then the row of chips, or, once hidden, the line that says so
+ * with "Never show them". The owner decides when it shows, places it, and sends what a press hands over. Left and Right
+ * move across the row, Enter presses, Escape hides.
  */
 class FollowUpRow
     : public juce::Component
@@ -56,6 +57,7 @@ public:
     juce::TextButton& chip(int i) { return chips_[(size_t)i]; }
     int chipCount() const noexcept { return count_; }
     juce::Button& hideButton() { return hide_; }
+    juce::Label& header() { return header_; }
     juce::Button& neverLink() { return never_; }
     juce::String noteText() const { return note_.getText(); }
     /** Where the last Left or Right asked the keyboard to go (a headless window cannot hold focus). */
@@ -74,6 +76,7 @@ private:
 
     std::array<juce::TextButton, kMaxChips> chips_;
     synth::ui::IconButton hide_{"Hide suggestions", synth::theme::Glyph::Close};
+    juce::Label header_;
     juce::Label note_;
     synth::ui::TextLinkButton never_{"Never show them", juce::Justification::centredLeft,
                                      synth::ui::TextLinkRole::Secondary};
