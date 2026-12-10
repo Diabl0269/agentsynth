@@ -3,7 +3,7 @@
 #
 # What a user does: opens a project whose Poly Sequencer has a chord on each step, presses Cmd+K, types "chord symbols",
 # Return, picks Lead sheet, and looks at the names above the bars.
-# Proof marks: check 1 the Standard names (standard-names), check 1 the Lead sheet names (lead-sheet-names).
+# Proof marks: check 1 Standard and Lead sheet names, check 2 back to Standard (back-to-standard). A narrow card is the unit test StepGridChordLabelFitTests.
 record: true
 save_project: chord symbol style
 settings:
@@ -23,8 +23,26 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 300}
   - key: {keys: down}
-  - key: {keys: return}
+  - key: {keys: return}                                      # Lead sheet picked, the choices stay open
   - wait: {settleMs: 800}
-  - key: {keys: escape}
+  - key: {keys: escape}                                      # one level back
+  - key: {keys: escape}                                      # the bar closes
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - hover: {id: window, x: 300, y: 200}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: lead-sheet-names}
+  - key: {keys: cmd+k}
+  - type: {text: chord symbols}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - type: {text: standard}
+  - wait: {settleMs: 300}
+  - key: {keys: return}                                      # back to Standard, the open card follows at once
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - hover: {id: window, x: 300, y: 200}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: back-to-standard}
