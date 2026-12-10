@@ -4,7 +4,7 @@
 // Concern: the "Animations" combo (docs/layout/animation.md#reduced-motion; Panels & Windows) -- Follow system (macOS
 // Reduce Motion decides, default) / Full / Reduced / Off. The choice is persisted under synth::ui::kAnimationModeKey
 // and applied process-wide through synth::ui::setAnimationMode at once; MainComponent applies the saved value at
-// launch. Chained between the panel-detach-mode row and the "Show info tooltips" row.
+// launch. Chained between the panel-detach-mode row and the "Chord symbols" row.
 
 namespace {
 constexpr int kAnimationFollowComboId = 1;
@@ -75,7 +75,7 @@ void PreferencesSettingsTab::setupAnimationModeControls() {
             appProperties.getUserSettings()->getValue(synth::ui::kAnimationModeKey, "follow"))),
         juce::dontSendNotification);
     animationModeCombo.onChange = [this] { persistAnimationMode(getAnimationMode()); };
-    setupInfoTooltipsControls(); // Chained here, the constructor is baselined
+    setupChordSymbolStyleControls(); // Chained here, the constructor is baselined
 }
 
 void PreferencesSettingsTab::layoutAnimationModeGroup(
@@ -87,7 +87,7 @@ void PreferencesSettingsTab::layoutAnimationModeGroup(
     const bool visible = groupMatches(comps);
     setGroupVisible(comps, visible);
     const auto chainNext = [&] {
-        layoutInfoTooltipsGroup(y, contentWidth, visible || previousGroupWasVisible, groupMatches, setGroupVisible);
+        layoutChordSymbolStyleGroup(y, contentWidth, visible || previousGroupWasVisible, groupMatches, setGroupVisible);
     };
     if (!visible) {
         chainNext();

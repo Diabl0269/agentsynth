@@ -17,3 +17,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/KnowledgeCard/NoteTextEditor.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabKnowledge.cpp
 )
+
+# The chord symbol style setting (kept in its own file, the root CMakeLists.txt is at the file-size cap).
+include(${CMAKE_CURRENT_LIST_DIR}/ChordSymbolStyleSources.cmake)

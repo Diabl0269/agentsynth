@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ChordSymbolStyle.h"
 #include "Modules/Sequencer/SequencerChords.h"
 #include "Modules/Sequencer/SequencerPattern.h"
 #include "Music/MusicalScale.h"
@@ -30,6 +31,9 @@ struct ChordPickerContent {
 };
 
 ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale);
+
+/** The name of `chord` in the style in force (chordName for Standard). Unknown shapes keep their interval list. */
+juce::String styledChordName(const ScaleChord& chord);
 
 /** A step's label over its bar: the chord's name, and with a scale its roman numeral. A single note is just the note
  *  name (octave numbering where middle C is C3). `shorter` holds the name's shorter forms, longest first, ending at

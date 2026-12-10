@@ -19,6 +19,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include <algorithm>
 
@@ -74,6 +75,9 @@ void MainComponent::wireTimelinePanel() {
         bottomDock.rebuildMixer();
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));
+    // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
+    synth::ui::stepgrid::setChordSymbolStyle(synth::ui::stepgrid::chordSymbolStyleFromString(
+        appProperties.getUserSettings()->getValue(synth::ui::stepgrid::kChordSymbolStyleKey, "standard")));
 }
 
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {

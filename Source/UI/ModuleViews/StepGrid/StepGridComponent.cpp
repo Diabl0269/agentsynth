@@ -260,6 +260,11 @@ void StepGridComponent::syncPattern() {
 }
 
 void StepGridComponent::poll() {
+    // Preferences > Chord symbols is process-wide: every step grid repaints its names within a tick of a change.
+    if (const auto style = stepgrid::chordSymbolStyle(); style != seenChordStyle_) {
+        seenChordStyle_ = style;
+        repaint();
+    }
     const int startsBefore = glideStarts_;
     syncPattern();
     glideThisPoll_ = glideStarts_ != startsBefore;

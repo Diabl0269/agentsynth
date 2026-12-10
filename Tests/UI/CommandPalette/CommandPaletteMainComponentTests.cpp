@@ -643,6 +643,25 @@ TEST_F(CommandPaletteWindowTest, TheSectionDropSettingIsFoundByNameAndSetFromIts
     EXPECT_EQ(settingHint(name), Words::replaceChoice()) << "the row shows its new value";
 }
 
+// "chord symbols", Return, pick Lead sheet: the Preferences combo's setting is set from the bar, through the same key.
+TEST_F(CommandPaletteWindowTest, TheChordSymbolsSettingIsFoundByNameAndSetFromItsChoices) {
+    using synth::ui::stepgrid::ChordSymbolStyle;
+    openByKey();
+    picker().setSearchTextForTest("chord symbols");
+    ASSERT_EQ(picker().getVisibleItemTextsForTest().front(), "Chord symbols");
+    EXPECT_TRUE(picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey)));
+    const auto texts = picker().getVisibleItemTextsForTest();
+    ASSERT_EQ(texts.size(), 3u) << "the heading and the two styles";
+    picker().chooseVisibleItemForTest(2);
+    EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyle(), ChordSymbolStyle::leadSheet);
+    EXPECT_EQ(settingsFile().getValue("chordSymbolStyle"), "leadSheet");
+    {
+        PreferencesSettingsTab tab(mc_->getAppPropertiesForTest());
+        EXPECT_EQ(tab.getChordSymbolStyle(), ChordSymbolStyle::leadSheet) << "Preferences shows what the bar picked";
+    }
+    synth::ui::stepgrid::setChordSymbolStyle(ChordSymbolStyle::standard);
+}
+
 // An on/off row that was missing writes its key and has the live effect of its Preferences checkbox.
 TEST_F(CommandPaletteWindowTest, AMissingOnOffRowFlipsInPlaceWithTheLiveEffect) {
     auto& macros = mc_->getGraphEditor().getMacroController();

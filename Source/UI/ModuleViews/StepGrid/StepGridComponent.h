@@ -351,6 +351,7 @@ private:
 
     int seenGeneration_ = -1;
     SequencerPattern lastSeen_;
+    stepgrid::ChordSymbolStyle seenChordStyle_ = stepgrid::chordSymbolStyle(); // repaint when it changes
     int seenActive_ = -1;
     int seenSteps_ = -1;
     int seenTranspose_ = 0;
