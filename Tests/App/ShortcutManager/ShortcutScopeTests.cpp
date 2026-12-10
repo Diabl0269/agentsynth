@@ -146,3 +146,12 @@ TEST(ShortcutScope, TheGlobalKeysOfTheTimelineIncludeTheToolDigitsAndJPF) {
     EXPECT_TRUE(synth::globalActionsForKey(manager, juce::KeyPress('m', juce::ModifierKeys(), 'm')).isEmpty())
         << "Mute Focused Track acts on a focused row and stays in the timeline";
 }
+
+// A global key that only moves the play cursor works with its owner closed; every other timeline global needs the view.
+TEST(ShortcutScope, OnlyTheLocatorJumpsOfTheTimelineWorkWithItClosed) {
+    for (const juce::String id : {"timelineJumpToLocator1", "timelineJumpToLocator2"})
+        EXPECT_FALSE(synth::globalKeyNeedsView(id)) << id;
+    for (const juce::String id : {"timelineToolRange", "timelineShapeSine", "timelineSnapToggle",
+                                  "timelineFollowPlayheadToggle", "timelineMakeSection", "timelineGlideBack"})
+        EXPECT_TRUE(synth::globalKeyNeedsView(id)) << id;
+}

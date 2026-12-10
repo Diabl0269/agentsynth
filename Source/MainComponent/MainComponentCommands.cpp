@@ -83,11 +83,21 @@ bool startedInside(const juce::Component& root) {
 }
 } // namespace
 
-// Runs the first global action bound to `key` whose owner shows. A timeline key with the timeline off screen says the
-// timeline is closed and offers to show it, the way the timeline-only commands do (announceClosedTimelineKey), so the
-// tool never changes where nobody can see it and the key never does nothing silently. Another owner that is not open
-// lets the key go, since it has nothing on screen to act on.
+// Runs the first global action bound to `key` whose owner shows. A timeline key that needs the view with the timeline
+// off screen says the timeline is closed and offers to show it, the way the timeline-only commands do
+// (announceClosedTimelineKey), so the tool never changes where nobody can see it and the key never does nothing
+// silently. Another owner that is not open lets the key go, since it has nothing on screen to act on.
 bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
+    const auto toastClosedTimeline = [this](const juce::String& message) {
+        if (toast_)
+            toast_->show(
+                synth::ToastSurface::canvas, message, "Show timeline",
+                [safe = juce::Component::SafePointer(this)] {
+                    if (safe != nullptr)
+                        safe->showBottomDockTab(Tab::Timeline);
+                },
+                "Open the timeline");
+    };
     for (const auto& action : synth::globalActionsForKey(shortcutManager, key)) {
         const auto owner = synth::shortcutScopeOf(action)->owner;
         juce::Component* root = nullptr;
@@ -99,14 +109,17 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
             open = bottomDock.isTimelineShowing();
             run = [this, key] { return timelinePanel.keyPressed(key); };
             if (!open && !startedInside(*root)) {
-                if (toast_)
-                    toast_->show(
-                        synth::ToastSurface::canvas, "Timeline is closed", "Show timeline",
-                        [safe = juce::Component::SafePointer(this)] {
-                            if (safe != nullptr)
-                                safe->showBottomDockTab(Tab::Timeline);
-                        },
-                        "Open the timeline");
+                // A key that only moves the cursor does its job; with no locators to move to it says so.
+                if (!synth::globalKeyNeedsView(action)) {
+                    if (run())
+                        return true;
+                    if (action.startsWith("timelineJumpToLocator")) {
+                        toastClosedTimeline("No loop locators set");
+                        return true;
+                    }
+                    continue;
+                }
+                toastClosedTimeline("Timeline is closed");
                 return true;
             }
             break;
