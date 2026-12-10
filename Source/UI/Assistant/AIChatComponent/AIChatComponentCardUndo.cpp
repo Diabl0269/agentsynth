@@ -43,7 +43,9 @@ void nameLikeTheRows(std::vector<planrevert::Conflict>& conflicts, const std::ve
                 break;
             }
         if (!named && conflict.setting.isNotEmpty() && !conflict.setting.containsChar(' '))
-            conflict.setting = conflict.setting.substring(0, 1).toUpperCase() + conflict.setting.substring(1);
+            conflict.setting = juce::String::charToString(juce::CharacterFunctions::toUpperCase(
+                                   conflict.setting[0])) + // not-ui-text: sentence case, first letter only
+                               conflict.setting.substring(1);
     }
 }
 } // namespace
@@ -183,8 +185,9 @@ namespace {
 constexpr int kEditorSlack = 2;
 constexpr int kGap = 4;
 constexpr int kMaxNamed = 3;
-const juce::Font kTitleFont(13.0f, juce::Font::bold);
-const juce::Font kBodyFont(12.0f);
+// Built per call: a Font held in static storage outlives JUCE's typeface cache and aborts the process at exit.
+juce::Font titleFont() { return juce::Font(13.0f, juce::Font::bold); }
+juce::Font bodyFont() { return juce::Font(12.0f); }
 } // namespace
 
 CardUndoConflict::CardUndoConflict() {
@@ -195,9 +198,9 @@ CardUndoConflict::CardUndoConflict() {
         text->setTabStop(false);
     }
     bodyText.setComponentID("planConflictBody");
-    titleText.setMessage("Undo this change?", kTitleFont, juce::Colours::white);
+    titleText.setMessage("Undo this change?", titleFont(), juce::Colours::white);
     ask = "Undo the rest and keep yours, or put everything back?";
-    askText.setMessage(ask, kBodyFont, juce::Colours::white);
+    askText.setMessage(ask, bodyFont(), juce::Colours::white);
 
     addAndMakeVisible(cancelButton);
     cancelButton.setComponentID("planConflictCancel");
@@ -244,7 +247,7 @@ void CardUndoConflict::setConflicts(const std::vector<planrevert::Conflict>& con
                " settings after this change: " + named.joinIntoString(", ") +
                (conflicts.size() > (size_t)kMaxNamed ? " and more." : ".");
     }
-    bodyText.setMessage(body, kBodyFont, bodyText.findColour(juce::TextEditor::textColourId));
+    bodyText.setMessage(body, bodyFont(), bodyText.findColour(juce::TextEditor::textColourId));
     bodyText.setDescription(body);
     setDescription(body + " " + ask);
 }
@@ -275,8 +278,8 @@ bool CardUndoConflict::keyPressed(const juce::KeyPress& key) {
 
 int CardUndoConflict::heightFor(int width) const {
     const int textWidth = juce::jmax(40, width - kEditorSlack);
-    return 18 + AIChatComponent::computeWrappedTextHeight(kBodyFont, body, textWidth) +
-           AIChatComponent::computeWrappedTextHeight(kBodyFont, ask, textWidth) + 2 * kGap +
+    return 18 + AIChatComponent::computeWrappedTextHeight(bodyFont(), body, textWidth) +
+           AIChatComponent::computeWrappedTextHeight(bodyFont(), ask, textWidth) + 2 * kGap +
            synth::ui::cardactions::kRowHeight;
 }
 
@@ -284,9 +287,9 @@ void CardUndoConflict::resized() {
     auto b = getLocalBounds();
     const int textWidth = juce::jmax(40, b.getWidth() - kEditorSlack);
     titleText.setBounds(b.removeFromTop(18));
-    bodyText.setBounds(b.removeFromTop(AIChatComponent::computeWrappedTextHeight(kBodyFont, body, textWidth)));
+    bodyText.setBounds(b.removeFromTop(AIChatComponent::computeWrappedTextHeight(bodyFont(), body, textWidth)));
     b.removeFromTop(kGap);
-    askText.setBounds(b.removeFromTop(AIChatComponent::computeWrappedTextHeight(kBodyFont, ask, textWidth)));
+    askText.setBounds(b.removeFromTop(AIChatComponent::computeWrappedTextHeight(bodyFont(), ask, textWidth)));
     b.removeFromTop(kGap);
     using synth::ui::cardactions::fitWidth;
     synth::ui::cardactions::Row row;
