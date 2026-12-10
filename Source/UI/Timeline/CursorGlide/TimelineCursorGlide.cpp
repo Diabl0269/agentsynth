@@ -35,6 +35,15 @@ bool TimelineCursorGlide::press(synth::GlideDirection direction, const juce::Key
         start = lastBeat_;
     }
 
+    // A hidden owner gets no frames and no key-up, so a hold would never end: the press is a tap, one grid step (the
+    // OS key repeat steps again per repeat).
+    if (!(host_.framesArrive ? host_.framesArrive() : owner_.isShowing())) {
+        const double now = host_.nowMs();
+        glide_.press(direction, now, start, host_.beatsPerBar(), host_.gridBeats());
+        writeCursor(glide_.release(now, host_.gridBeats()).target);
+        return true;
+    }
+
     heldKey_ = key;
     glide_.press(direction, host_.nowMs(), start, host_.beatsPerBar(), host_.gridBeats());
     lastBeat_ = start;

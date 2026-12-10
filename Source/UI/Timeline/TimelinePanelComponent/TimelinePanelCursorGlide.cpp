@@ -80,6 +80,7 @@ void TimelinePanelComponent::pageViewToShowBeat(double beat) {
 
 TimelineCursorGlide::Host TimelinePanelComponent::makeCursorGlideHost() {
     TimelineCursorGlide::Host host;
+    host.framesArrive = [this] { return !keyedWhileClosed_; };
     host.nowMs = [this] {
         return glideClockForTest_ ? glideClockForTest_() : juce::Time::getMillisecondCounterHiRes();
     };

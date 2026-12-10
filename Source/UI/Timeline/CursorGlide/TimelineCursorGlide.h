@@ -30,6 +30,9 @@ public:
         std::function<void(double)> ensureVisible; // keep a beat on screen
         /** Whether `key` (its key code and modifiers) is physically down right now. */
         std::function<bool(const juce::KeyPress&)> isKeyHeld;
+        /** Optional: whether VBlank frames and key-ups reach the owner, so a hold can run. Unset reads the owner's
+         *  isShowing(). */
+        std::function<bool()> framesArrive;
     };
 
     /** `owner` must outlive this object; the settle lands at once while it is not showing. */
@@ -37,7 +40,8 @@ public:
     ~TimelineCursorGlide();
 
     /** Message thread only. A glide key went down, or auto-repeated. Returns true (the key is
-     *  consumed); a repeat leaves the running hold, and its acceleration, untouched. */
+     *  consumed); a repeat leaves the running hold, and its acceleration, untouched. With the frames not arriving a
+     * press is a tap at once (one grid step), since no frame or key-up would ever end a hold. */
     bool press(synth::GlideDirection direction, const juce::KeyPress& key);
 
     /** Message thread only. Call when the keyboard state may have changed: ends the hold when the
