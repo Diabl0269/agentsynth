@@ -254,7 +254,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
 
         // The two icons sit over the curve's top right corner, so they paint after it.
         eqPopOutButton = std::make_unique<synth::ui::CardEditorKeyButton<synth::ui::CardIconToggle>>(
-            synth::ui::CardIconToggle::Glyph::window, "Open EQ Window", "Edit in a larger window");
+            synth::ui::CardIconToggle::Glyph::detach, "Open EQ Window", "Edit in a larger window");
         eqPopOutButton->setComponentID("eqPopOut");
         eqPopOutButton->setClickingTogglesState(false); // it opens a window; it holds no state
         eqPopOutButton->onClick = [this] { openEqWindow(); };

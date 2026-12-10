@@ -112,6 +112,11 @@ void ModuleComponent::wireEqGestureCallbacks(EQCurveComponent& curve) {
     curve.setUndoManager(undoManager); // an undo or redo glides the dots and the curve
     curve.onGestureStart = [capture] { capture(true); };
     curve.onGestureEnd = [capture] { capture(false); };
+    // The margin around the plotted curve is the card's empty background: its double-click opens the EQ window.
+    curve.onMarginDoubleClick = [safeThis](const juce::MouseEvent& e) {
+        if (safeThis != nullptr)
+            safeThis->mouseDoubleClick(e.getEventRelativeTo(safeThis.getComponent()));
+    };
 }
 
 // A double-click on the card's own background (no control, not the header, no port) opens its larger editor.

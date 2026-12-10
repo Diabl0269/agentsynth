@@ -73,6 +73,55 @@ TEST(CardPopOutRoutes, ParametricEQ) {
     expectThreeRoutes(canvas, id, log, "eq");
 }
 
+// Gesture double-claim guard: the EQ card has three kinds of double-click. The curve's plot adds a band (a dot
+// removes it) and opens no window; its margin and the card's empty background open the window; the card's own
+// background spots the curve does not cover (beside the knobs) open it too.
+TEST(CardPopOutRoutes, ParametricEQDoubleClicksByPlace) {
+    CardCanvas canvas;
+    auto eqOwned = std::make_unique<ParametricEQModule>();
+    auto* eq = eqOwned.get();
+    const auto id = canvas.add(std::move(eqOwned), 0, 0);
+    canvas.editor.updateComponents();
+    OpenedLog log;
+    auto* card = canvas.card(id);
+    ASSERT_NE(card, nullptr);
+    EQCurveComponent* curve = nullptr;
+    for (auto* child : card->getChildren())
+        if (curve == nullptr)
+            curve = dynamic_cast<EQCurveComponent*>(child);
+    ASSERT_NE(curve, nullptr);
+    const auto onCurve = [&](juce::Point<float> local) {
+        curve->mouseDoubleClick(mouseAt(*curve, local, juce::ModifierKeys(), 2));
+    };
+
+    // The plot's interior adds a band and opens nothing.
+    const int bandsBefore = eq->getEnabledBandCount();
+    onCurve(curve->getLocalBounds().toFloat().getCentre());
+    EXPECT_EQ(eq->getEnabledBandCount(), bandsBefore + 1) << "a double-click on the curve adds a band";
+    EXPECT_TRUE(log.opened.isEmpty()) << "the curve's own double-click opens no window";
+
+    // The margin around the plotted area opens the window and adds no band.
+    const int bandsNow = eq->getEnabledBandCount();
+    ASSERT_FALSE(curve->plotArea().contains(juce::Point<float>(0.5f, 0.5f)));
+    onCurve({0.5f, 0.5f});
+    EXPECT_EQ(log.opened, juce::StringArray{"eq"}) << "the margin around the curve is the card's background";
+    EXPECT_EQ(eq->getEnabledBandCount(), bandsNow) << "and adds no band";
+    log.closeAll();
+    log.opened.clear();
+
+    // An empty spot of the card itself, below the curve (beside the knobs).
+    const auto spot = card_routes_test::emptyBackgroundNear(*card, {card->getWidth() - 3, card->getHeight() / 2});
+    ASSERT_TRUE(spot.has_value()) << "the card has some empty background";
+    card->mouseDoubleClick(mouseAt(*card, spot->toFloat(), juce::ModifierKeys(), 2));
+    EXPECT_EQ(log.opened, juce::StringArray{"eq"});
+    log.closeAll();
+    log.opened.clear();
+
+    // The header (rename) opens nothing.
+    card->mouseDoubleClick(mouseAt(*card, {20.0f, 5.0f}, juce::ModifierKeys(), 2));
+    EXPECT_TRUE(log.opened.isEmpty());
+}
+
 TEST(CardPopOutRoutes, SamplerInInstrumentModeOnly) {
     CardCanvas canvas;
     const auto id = canvas.add(std::make_unique<SamplerModule>(), 0, 0);

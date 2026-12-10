@@ -6,6 +6,7 @@
 #include "../CardBody/CardCanvas.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include <functional>
+#include <optional>
 
 namespace card_routes_test {
 
@@ -37,6 +38,21 @@ inline void expectThreeRoutes(cardbody_test::CardCanvas& canvas, juce::AudioProc
     canvas.editor.selectModule(id, false);
     EXPECT_TRUE(canvas.editor.getCardKeyboard().keyPressed(juce::KeyPress('e'))) << window;
     expectOne("the key");
+}
+
+// A point on `card`'s empty background below the header: no child and no port under it, found by scanning, and as close
+// to `near` (card coordinates) as the card allows. The "beside the knobs" spot of a card with a body.
+inline std::optional<juce::Point<int>> emptyBackgroundNear(ModuleComponent& card, juce::Point<int> near) {
+    std::optional<juce::Point<int>> best;
+    for (int y = ModuleComponent::kHeaderHeight + 2; y < card.getHeight() - 1; y += 2)
+        for (int x = 2; x < card.getWidth() - 1; x += 2) {
+            const juce::Point<int> p(x, y);
+            if (card.getComponentAt(p) != &card || card.getPortForPoint(p))
+                continue;
+            if (!best || p.getDistanceFrom(near) < best->getDistanceFrom(near))
+                best = p;
+        }
+    return best;
 }
 
 } // namespace card_routes_test

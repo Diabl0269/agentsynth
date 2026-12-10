@@ -96,6 +96,9 @@ public:
     /** Called around every parameter-changing gesture so the host can bracket it in one undo step. Optional. */
     std::function<void()> onGestureStart;
     std::function<void()> onGestureEnd;
+    /** A double-click on no dot in the margin around the plotted area (the focus ring's room) is not a band: the owner
+     * takes it as a double-click on the surface behind the curve (the EQ card opens its window). */
+    std::function<void(const juce::MouseEvent&)> onMarginDoubleClick;
 
     void setShowSpectrum(bool show) {
         showSpectrum = show;

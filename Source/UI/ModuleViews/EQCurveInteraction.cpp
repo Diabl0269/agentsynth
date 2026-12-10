@@ -379,6 +379,8 @@ void EQCurveComponent::mouseDoubleClick(const juce::MouseEvent& e) {
     const int band = hitTestBand(e.position);
     if (band >= 0)
         removeBand(band);
+    else if (onMarginDoubleClick && !plotArea().contains(e.position))
+        onMarginDoubleClick(e); // the margin around the plot is the card's background, not the curve
     else
         addPointAt(e.position);
 }
