@@ -1,5 +1,4 @@
 # Scenarios that fail or flap on main today, each with the ticket that fixes it. SHRINK-ONLY: never add a name to hide a
 # failure (a new failure is a ticket, scripts/nightly-scenarios.mjs in the suite files it). Format: `<scenario>  # <ticket>: why`.
 # Remove a line when its scenario passes again.
-drag-card-across-gap-lands-where-dropped  # FRO2721: app regression, a card released at x1390 lands at x1596
 drum-kit-instrument-pad-icon  # FRO2722: tooltip swallows the drop of a held recorded drag (flaky)
