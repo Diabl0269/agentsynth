@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MacroFace.h"
 #include <algorithm>
 #include <juce_core/juce_core.h>
 #include <juce_graphics/juce_graphics.h>
@@ -110,6 +111,9 @@ struct Macro {
     // NOT the draw order; each port's own `order` decides (docs/macros/configure-io.md#renaming-and-reordering-ports).
     std::vector<MacroPort> ports;
 
+    /** The designed face shown while folded; nullopt = the plain folded card. */
+    std::optional<MacroFace> face;
+
     bool hasMember(const juce::String& memberUuid) const {
         return std::find(members.begin(), members.end(), memberUuid) != members.end();
     }
@@ -218,6 +222,12 @@ public:
      *  / TimelineReconciler::reconcile.
      *  @return true if anything was dropped or dissolved. */
     bool retainOnly(const std::vector<juce::String>& aliveMemberUuids);
+
+    /** Sets or clears `macroId`'s face; false if the macro is unknown or the face is unchanged. */
+    bool setFace(const juce::String& macroId, std::optional<MacroFace> face);
+
+    /** Drops face items whose node is not a non-port descendant member; true if any was dropped. */
+    bool pruneFaces();
 
     juce::var toVar() const;
 

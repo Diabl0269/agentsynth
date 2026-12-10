@@ -1,6 +1,7 @@
 #include "SnippetManager.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/ConnectionIndex.h"
+#include "MacroFaceSnippet.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/AudioInputModule.h"
 #include "Modules/CardLayout.h"
@@ -241,6 +242,8 @@ static void captureMacros(juce::DynamicObject& root, juce::AudioProcessorGraph& 
             portArr.add(juce::var(p.get()));
         }
         m->setProperty("ports", portArr);
+        if (macro.face)
+            m->setProperty("face", macroFaceToSnippet(*macro.face, idForUuid));
 
         macrosArr.add(juce::var(m.get()));
     }
@@ -330,6 +333,10 @@ static void remapMacros(juce::DynamicObject& root, const juce::DynamicObject* sr
             }
         }
         m->setProperty("ports", newPorts);
+        // Face: its nodes renumber through the same idMap as members and ports (rebuilt key by key, like them).
+        if (macroObj->hasProperty("face"))
+            if (auto face = remapSnippetMacroFace(macroObj->getProperty("face"), idMap); !face.isVoid())
+                m->setProperty("face", face);
 
         macrosArr.add(juce::var(m.get()));
     }
@@ -577,6 +584,31 @@ juce::var SnippetManager::prepareForInsert(const juce::var& snippet, juce::Point
 // Insertion
 // ---------------------------------------------------------------------------------------
 
+// Second pass of restoreMacros, once every kept macro has its members and parent: each face resolves against the
+// macro's restored descendants (minus every port node) and is validated there; a bad face is dropped alone.
+static void restoreMacroFaces(std::vector<Macro>& macros, const std::vector<bool>& keep,
+                              const juce::Array<juce::var>& macrosList,
+                              const std::map<int, juce::String>& uuidForSnippetId, juce::AudioProcessorGraph& graph) {
+    MacroSet restored;
+    std::set<juce::String> portNodes;
+    for (size_t i = 0; i < macros.size(); ++i) {
+        if (!keep[i])
+            continue;
+        restored.add(macros[i]);
+        for (const auto& port : macros[i].ports)
+            portNodes.insert(port.nodeUuid);
+    }
+    for (size_t i = 0; i < macros.size(); ++i) {
+        auto* macroObj = macrosList[(int)i].getDynamicObject();
+        if (!keep[i] || macroObj == nullptr || !macroObj->hasProperty("face"))
+            continue;
+        auto faceNodes = restored.descendantMembers(macros[i].id);
+        for (const auto& port : portNodes)
+            faceNodes.erase(port);
+        macros[i].face = restoreSnippetMacroFace(macroObj->getProperty("face"), uuidForSnippetId, faceNodes, graph);
+    }
+}
+
 // Turns the prepared snippet's "macros" entries into live synth::Macro values with freshly
 // resolved node uuids. Every entry gets a fresh macro id up front so a child's parentId can name
 // its parent whichever of the two is listed first (MacroSet::add keeps an id that is already set).
@@ -590,6 +622,8 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
     const auto parents = readMacroParents(*macrosList);
     std::vector<Macro> macros(n);
     std::vector<int> counts(n, -1);
+    // Every macro's resolved members, snippet-wide: a parent's face may name a nested child's member.
+    std::map<int, juce::String> uuidForAnySnippetId;
     for (size_t i = 0; i < n; ++i) {
         auto* macroObj = (*macrosList)[(int)i].getDynamicObject();
         if (macroObj == nullptr)
@@ -627,6 +661,7 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
             if (uuid.isNotEmpty()) {
                 macro.members.push_back(uuid);
                 uuidForSnippetId[snippetId] = uuid;
+                uuidForAnySnippetId[snippetId] = uuid;
             }
         }
         counts[i] = (int)macro.members.size();
@@ -671,6 +706,7 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
     for (size_t i = 0; i < n; ++i)
         if (keep[i] && parents[i] >= 0 && keep[(size_t)parents[i]])
             macros[i].parentId = macros[(size_t)parents[i]].id;
+    restoreMacroFaces(macros, keep, *macrosList, uuidForAnySnippetId, graph);
     for (size_t i = 0; i < n; ++i)
         if (keep[i])
             out.push_back(std::move(macros[i]));

@@ -16,3 +16,11 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/AIContextTests.cmake)
 
 # A Macros controller's (and an LFO's) bipolar mark on its control and jack.
 include(${CMAKE_CURRENT_SOURCE_DIR}/PolarityMarkTests.cmake)
+
+# A macro's designed face: data, validator, snippet remap and undo (docs/macros/custom-module-design.md).
+target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceValidatorTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroGroupController/MacroGroupControllerFaceTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Project/SnippetManager/SnippetManagerMacroFaceTests.cpp
+)

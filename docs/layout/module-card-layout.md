@@ -127,7 +127,7 @@ Section
 Item = ParamItem | ViewItem
 ParamItem
   paramId  : string
-  node     : string | null      // reserved: a node uuid, for the custom module (see below)
+  node     : string | null      // a macro face only: the member that owns the parameter (see below)
   widget   : auto | knob | knobLarge | faderV | faderVLong | faderH | toggle | choice | segmented | stepper
   label    : string | null
   span     : 1..6               // grid cells taken
@@ -851,11 +851,13 @@ model stays validatable so that path can be opened later without a format change
 
 ---
 
-## Custom module (future)
+## Custom module (face data built, card in progress)
 
 A user-built "synth in one card" is a folded macro with a **face**: any macro may get one, and its
-items point at member parameters through `ParamItem.node`. The design (data model, the face validator,
-snippet remap, undo, poly, library saving and AI authoring) is in
+items point at member parameters through `ParamItem.node` (a member uuid in a project, the member's
+snippet node id in a snippet or clipboard payload). The face is stored on the macro record
+(`Macro::face`, `Source/MacroFace.h`), not on a node; module cards never set `node`. The design (data
+model, the face validator, snippet remap, undo, poly, library saving and AI authoring) is in
 [custom-module-design.md](../macros/custom-module-design.md).
 
 ---

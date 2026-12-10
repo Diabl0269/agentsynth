@@ -27,6 +27,15 @@ top-level. A parent with no direct members of its own (only children) is capture
 and a macro is kept when it has any direct member, or (a container) a surviving child — the same rule
 `MacroSet::fromVar` applies, so a macro shrunk to one member still pastes.
 
+A macro's **face** ([custom-module-design.md](../macros/custom-module-design.md)) travels in its
+entry's `"face"` key, each control's `node` written as that member's snippet node id (the same
+`idForUuid` map `members` and `ports` use), renumbered through the same `idMap` on insert, and
+resolved to the copy's fresh uuid across every pasted macro (a parent's face may name a nested
+child's module). A control whose node did not come through is dropped, as a port's is. Because a
+snippet is a file, the face is then checked with `validateMacroFace` against the pasted modules
+(known members, known parameters, bounded counts and text); a face that fails is dropped alone and
+the modules and macro still paste. `Source/MacroFaceSnippet.cpp`.
+
 Graph I/O nodes (Audio In/Out, MIDI In) are never captured — they are singletons that already exist
 in the target patch.
 

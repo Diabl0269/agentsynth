@@ -1,10 +1,14 @@
 # Custom module design: a folded macro with a face
 
-Design, not built. A **custom module** is a macro whose folded card shows a **face**: a card layout the
+Data built, card not yet. A **custom module** is a macro whose folded card shows a **face**: a card layout the
 user designs, whose controls point at parameters of the modules inside. There is no new node type and no
 new library kind: any macro may get a face, a faced macro saves and pastes like any macro, and the sound
-comes from its ordinary member modules. This doc records the decisions, the proposed data model, the
-open choices (each with a recommended default marked **pending founder pick**) and the risks.
+comes from its ordinary member modules. This doc records the decisions (the founder's round-2 picks
+are in [Choices](#choices)), the data model, the face validator and the risks. Built so far: the face
+on the macro record, its save and load, undo, pruning, the snippet and clipboard remap and the
+validator (`Source/MacroFace.*`, `Source/MacroFaceSnippet.*`, `MacroSet`,
+`MacroGroupController::setMacroFace`). Not yet: the faced card, the editor, the library steps and
+the AI path.
 
 Background: [macros.md](macros.md) (the macro model and its deliberate limits),
 [module-card-layout.md](../layout/module-card-layout.md) (the `CardLayout` v2 model, `CardBody` and the
@@ -39,25 +43,30 @@ the id remap), [modulation.md](../modules/modulation.md#the-poly-toggle) (the Po
   copy's fresh uuid in the same loop that resolves members (`uuidForSnippetId`). An item whose node did
   not survive (not captured, failed to create) is dropped, exactly like a port whose node vanished. A
   macro is only captured when fully contained, so a partial selection carries no face.
-- **Membership changes prune the face.** Removing a member (delete, take out, ungroup of a nested
-  child into the parent is fine since descendants still count) drops that member's items in the same
-  undo step. Ungrouping the macro itself drops the face.
+- **Membership changes prune the face (built).** Removing a member (delete, take out, ungroup of a
+  nested child into the parent is fine since descendants still count) drops that member's items in the
+  same undo step. Ungrouping the macro itself drops the face. Membership changes take many paths, so
+  `MacroSet::pruneFaces` runs where the final membership is known: after every recorded macro
+  mutation (`AppUndoManager`), in `retainOnly` and at the end of `fromVar`.
 - **Hosted plugins.** A face may show built-in module parameters only in the first version; a hosted
   plugin member's controls are listed in Add control as unavailable. Plugin parameter ids are not stable
   across plugin versions and their parameter sets are unknown to the validator.
 
 ---
 
-## Proposed data model
+## Data model (built)
 
 ```text
 Macro
   ... existing fields (id, name, colour, collapsed, parentId, bounds, members, ports)
   face : MacroFace | absent          // absent = today's folded card
 MacroFace
-  width  : "single" | "double"       // 280 or 560 px, the two existing width buckets
-  layout : CardLayout                // v2; written v2 always (usesV2Features is true: every item has node)
+  width  : 1 | 1.5 | 2 | 2.5         // card columns: 280, 420, 560 or 700 px (Q2 D, round 2)
+  layout : CardLayout                // v2 (an emptied face is written as v1 with no slots and reads back empty)
 ```
+
+The width step lives on the face for now; when module cards get width steps (Edit Layout's
+draggable edge), it may move into `CardLayout` so both share one field.
 
 Rules on `layout` when it is a face:
 
@@ -67,31 +76,33 @@ Rules on `layout` when it is a face:
 - `hidden` is always empty and there is no **More** row. A face is "listed = shown": the v2 rule "absent
   = More" would put every parameter of every member (hundreds) in More. A parameter not on the face
   keeps its value, automation, MIDI Learn and modulation inside the macro.
-- `Condition` gains an optional `node` (the condition's parameter's owner); on a face it is required.
+- An item's `when` condition names a parameter of the item's own node. A section's `visibleWhen` cannot
+  name its node yet, so a face refuses one; `Condition` gains an optional `node` when the editor needs it.
 - `ViewItem` gains an optional `node` the same way. Views on a face (an ADSR's envelope, a filter
   response) are a later step; the first version accepts param items only.
 - `basedOn` is unused.
 
-JSON: `"face": { "width": "single", "layout": { "version": 2, "sections": [ ... ] } }` inside the
+JSON: `"face": { "width": 1.5, "layout": { "version": 2, "sections": [ ... ] } }` inside the
 macro's entry in the project's `"macros"` list and in a snippet's `macros` array. Written only when
 set, so every faceless macro saves byte-identical. An older build ignores the key, loads the macro as a
 plain macro, and drops the face if it saves the project again (stated in the release note, nothing to
-guard: `Macro::fromVar` must keep ignoring unknown keys, which a test pins).
+guard: `MacroSet::fromVar` must keep ignoring unknown keys, which a test pins). A malformed face drops
+only the face: the macro, its ports and the rest of the load are kept.
 
 ---
 
-## The face validator
+## The face validator (built)
 
-`validateMacroFace(face, members)` runs on every untrusted path: a snippet file insert, an imported
+`validateMacroFace(face, faceNodes, paramsOf)` (`Source/MacroFace.h`) runs on every untrusted path: a snippet file insert, an imported
 module file, and the AI path. It never relaxes `validatePatch`; it is a separate gate for a separate key.
 
 - The layout parses with the existing v2 reader (version, known widget/view/presentation names, number
-  ranges), and `width` is one of the two values.
+  ranges), and `width` is one of the four steps. No `hidden`, `basedOn`, view items or section conditions.
 - Bounds: at most 16 sections and 96 items; labels and section titles at most 40 characters; section
   ids at most 32. Free positions keep the reader's 0..4000 bound.
 - Every `node` names a member of this macro (or a descendant) that is a built-in module and not a port
-  node; every `paramId` exists on that node's module; every condition's `node`/`param` names a choice or
-  bool parameter of a member.
+  node; every `paramId` (and an XY pad's `yParamId`, and an item condition's `param`) exists on that
+  node's module (`macroFaceParamsInGraph`).
 - A failure on a file drops the face only (the modules and macro still load; the user is told "The
   module's face could not be read, so it shows as a plain macro"). A failure on the AI path refuses the
   whole request, so the generation side retries.
@@ -103,7 +114,7 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 - **The faced card.** `MacroCardComponent` draws the face instead of its preview boxes when `face` is
   set and the macro is collapsed. Jacks move from the side strips to module-card jack rows at the top
   (inputs left, outputs right, body below every jack, `getContentTopY`'s rule), so a single-width face
-  keeps three knobs per row (**pending founder pick**, Q3). Its height is measured from the layout, as
+  keeps three knobs per row (Q3 A). Its height is measured from the layout, as
   module cards are, and makes room through the existing macro make-room path.
 - **`CardBody` needs a parameter source.** Today it binds every widget to one `ModuleBase`. A face
   needs each item resolved through `(node, paramId)` to a member's processor and parameter: attachments,
@@ -115,17 +126,17 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   input refuses the drop (**pending founder pick**; not on the board, small).
 - **Editor.** "Edit Layout..." joins the macro menu (`GraphEditor::buildMacroMenu`) and opens the
   existing on-card editor over the faced card with a new `MacroFaceLayoutSource` (a
-  `CardLayoutEditorSource`). Differences from a module card: the edit bar shows a Single | Double
-  switch, Cancel and Done (no Preset, no Apply to: a face belongs to one macro); the Add control panel
+  `CardLayoutEditorSource`). Differences from a module card: the edit bar shows Cancel and Done (no Preset, no Apply to: a face belongs to one macro); the Add control panel
   lists every member's parameters grouped by module, plus "New knob of your own", which raises the
   member Macros bank's `macroCount` (adding a Macros member first if none) and places the new knob.
-- **First open.** Recommended (**pending founder pick**, Q1): a suggested face. Order: the Macros
+- **First open.** Recommended (Q1 B, decided): a suggested face. Order: the Macros
   bank's visible knobs, then each member in signal order with its code default's `knobLarge` items, its
   first `segmented` item and an ADSR's stage faders, capped at 12 controls. The alternative is an empty
   face.
-- **Width.** Recommended (**pending founder pick**, Q2): the user picks Single or Double; starts
-  Single. The existing note "the custom module is the only card whose width a layout may choose" stands.
-- **Poly.** Recommended (**pending founder pick**, Q4): the face footer shows one Poly pill when any
+- **Width.** (Q2 D, round 2.) The width follows the controls: the face grows to the next step when a row
+  needs room and shrinks when controls are removed, and the right edge drags between 1, 1.5, 2 and 2.5
+  columns (Left/Right step it by key, 160 ms ease), the same Edit Layout behaviour every module card gets.
+- **Poly.** Recommended (Q4 A, decided): the face footer shows one Poly pill when any
   member is poly-capable. State: on (all poly-capable members poly), off (none), mixed (some). A click
   sets the new value on the voice graph of every poly-capable member as one undo step (seed
   `PolyChainController` with all of them, unioning their voice graphs; the track question is asked once).
@@ -137,21 +148,23 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 
 ## Library, saving and sharing
 
-- **Saving.** A faced macro is saved with the existing macro-menu "Save as Snippet..." (name prefilled
-  from the macro) as a `.agsnip`. Recommended (**pending founder pick**, Q5): it stays in the Snippets
+- **Saving.** (Q5 A, decided.) A faced macro is saved with the existing macro-menu "Save as Snippet..." (name prefilled
+  from the macro) as a `.agsnip`. Recommended (Q5 A, decided): it stays in the Snippets
   section, with a card glyph on rows whose snippet holds exactly one top-level faced macro and nothing
   else; that row's drag ghost is the folded card's size, and it lands collapsed. Alternatives: a patch
   preset (rejected on the board: a preset replaces the whole patch) or a separate "My modules" listing
   of the same files.
-- **Copies are independent** (**pending founder pick**, Q6): no link from a placed copy back to the
+- **Copies are independent** (Q6 A, decided): no link from a placed copy back to the
   library file.
 - **Non-parameter state.** A `.agsnip` written to disk drops extra state today (`includeExtraState`
-  false), so a Sampler's recording and a Wavetable's loaded file are not saved. Recommended (**pending
-  founder pick**, Q7): keep that rule for the first version and say so in the save prompt; bundling
-  audio with a saved module comes with sound packs. State that is safe and self-contained (an LFO's drawn
+  false), so a Sampler's recording and a Wavetable's loaded file are not saved. Picked (Q7 C, round 2):
+  pack sounds are saved by name (pack id + sound id, never a raw path) and the user's own recordings are
+  copied into the saved module when they choose ("Include recordings (3 files, 12 MB)", on by default;
+  off offers "Find in sound browser"). That turns a saved module into a bundle (a manifest plus the
+  copied audio, size-capped, names sanitised). State that is safe and self-contained (an LFO's drawn
   wave, a custom filter's shapes) should be checked per module type: if it lives in extra state it is
   lost too, which is a known gap to close by moving it to parameters or a validated state key.
-- **Sharing.** Recommended (**pending founder pick**, Q8): Export... on a snippet row and Import... on
+- **Sharing.** Recommended (Q8 A, decided): Export... on a snippet row and Import... on
   the Snippets header copy a `.agsnip` out of and into the snippets folder. Import runs the full
   untrusted insert path (`validatePatch` strict, then `validateMacroFace`) before the row appears.
 
@@ -159,7 +172,7 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 
 ## AI authoring
 
-Recommended (**pending founder pick**, Q9): the AI can build a whole custom module, face included.
+Recommended (Q9 A, decided): the AI can build a whole custom module, face included.
 
 - **No `"macros"` key from the model**, ever ([macros.md](macros.md#ai-authorability)). A new root key
   (working name `"module"`) is a request the app carries out: `{ name, members: [patch node ids],
@@ -179,21 +192,23 @@ Recommended (**pending founder pick**, Q9): the AI can build a whole custom modu
 
 ---
 
-## Open choices
+## Choices
 
-| # | Choice | Recommended default |
+The founder's picks on the Custom Module Design board (round 2, 2026-10-18).
+
+| # | Choice | Pick |
 |---|---|---|
-| Q1 | How a new face starts | Suggested face (pending founder pick) |
-| Q2 | Face width | User picks Single or Double (pending founder pick) |
-| Q3 | Jacks on a face | Module-style rows at the top (pending founder pick) |
-| Q4 | Poly with disagreeing members | One pill with a mixed state (pending founder pick) |
-| Q5 | Where a saved one lives | Snippets section, card glyph (pending founder pick) |
-| Q6 | Linked copies | No, copies are independent (pending founder pick) |
-| Q7 | Sampler recordings | Not saved in the first version (pending founder pick) |
-| Q8 | Sharing | Export and Import a file (pending founder pick) |
-| Q9 | AI | Builds a whole custom module (pending founder pick) |
-| - | Cable dropped on a face knob | Auto-creates an inlet port (pending founder pick) |
-| - | Views on a face | A later step (pending founder pick) |
+| Q1 | How a new face starts | B: a suggested face you trim (your own knobs first, then each module's main controls, up to about 12); the macro looks unchanged until Edit Layout, Done; Cancel reverts |
+| Q2 | Face width | D: width follows the controls, drag the edge between 1, 1.5, 2 and 2.5 columns |
+| Q3 | Jacks on a face | A: along the top like any module |
+| Q4 | Poly with disagreeing members | A: one Poly switch on the face, which can show mixed |
+| Q5 | Where a saved one lives | A: Snippets, marked with a small card icon |
+| Q6 | Linked copies | A: no, each copy is independent |
+| Q7 | Sampler recordings | C: pack sounds by name, your recordings copied in when you choose |
+| Q8 | Sharing | A: Export and Import a file |
+| Q9 | AI | A: builds a whole custom module, face included |
+| - | Cable dropped on a face knob | Auto-creates an inlet port (recommended, not on the board) |
+| - | Views on a face | A later step (recommended, not on the board) |
 
 ---
 
@@ -215,18 +230,26 @@ Recommended (**pending founder pick**, Q9): the AI can build a whole custom modu
 
 ---
 
-## Tests (when built)
+## Tests
 
-- `Tests/Macros/MacroFaceTests.cpp`: face round trip through `Macro::toVar`/`fromVar`; absent face is
-  byte-identical; an unknown key is ignored by an older-shaped reader; membership changes prune items.
-- `Tests/Macros/MacroFaceValidatorTests.cpp`: unknown node, port node, unknown paramId, over-long label,
-  too many items and a bad width each refuse; a valid face passes.
-- `Tests/SnippetManager*`: a faced macro's face survives copy/paste and snippet insert with `node`
-  remapped to the copies; an item whose node was not captured is dropped; a partial selection carries no
-  face; a hand-edited `.agsnip` with a bad face loads its modules without the face.
-- `Tests/UI/Graph/...`: one undo step per face write and for Cancel; the Poly pill's mixed state and its
-  one-step click; the faced card's measured height matches the built card.
-- AI: the module request is refused for every validator rule and applied in one undo step otherwise.
+Built (the face data):
+
+- `Tests/Macros/MacroFaceTests.cpp`: round trip through `MacroSet::toVar`/`fromVar`; a faceless set and a
+  fixture project's macros save byte-identical; a malformed face drops only the face; an empty face round
+  trips; membership changes, ports and `retainOnly` prune items, a nested child's member stays on the
+  parent's face.
+- `Tests/Macros/MacroFaceValidatorTests.cpp`: every refusal (unknown node, port or hosted node, unknown
+  paramId, over-long text, too many items or sections, a view, a section condition, a bad width) and a
+  valid face; `macroFaceParamsInGraph` on a real graph.
+- `Tests/Project/SnippetManager/SnippetManagerMacroFaceTests.cpp`: the face survives copy/paste and
+  snippet insert with `node` remapped to the copies (twice, independently, and nested); a partial
+  selection carries no face; hand-edited faces drop the bad item or the whole face, never the modules.
+- `Tests/Macros/MacroGroupController/MacroGroupControllerFaceTests.cpp`: one undo step per write, none for
+  an unchanged write, and a member removal drops its items in the same step.
+
+Still to come with the card: the Poly pill's mixed state and its one-step click; the faced card's
+measured height matches the built card; the AI module request refused for every validator rule and
+applied in one undo step otherwise.
 
 ## Accessibility (when built)
 
