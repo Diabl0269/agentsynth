@@ -43,7 +43,7 @@ steps:
   - glide: {name: peek-opens, frames: 10, do: {mouseMoveHeld: {id: "card:ADSR > cardMoreRow"}}}   # film the row opening under the cable
   - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}, within_ms: 1000}   # the ADSR row is open and the Distortion has not moved
   - mark: {check: 1, name: cable-peek-over-neighbour}
-  - glide: {name: onward-1, frames: 6, do: {mouseMoveHeld: {id: "card:Distortion"}}}
+  - glide: {name: onward-1, frames: 6, do: {mouseMoveHeld: {id: "card:Distortion"}}, instant: "the cable end follows the pointer in one move and the peek closes with Animations off; the expects prove the neighbour stayed put"}
   - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}}
   - mouseMoveHeld: {id: "card:Distortion > jack:in:Audio"}
   - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}}
