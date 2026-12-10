@@ -91,17 +91,21 @@ the same card (the engine treats it as a plan with no ops).
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
 - **Rows**: the patch phase is one row per change, "part | setting | before -> after" (`PlanChangeRow`,
-  `PlanRowView`; two modules of one type read "Filter 1" and "Filter 2"), each with its kind icon (still before Apply,
+  `PlanRowView`; when the project holds two modules of a type the part is numbered as its card is, "Filter 1" and
+  "Filter 2", even when only one changed), each with its kind icon (still before Apply,
   played once in order on Apply and settled into a check; Undo sets them still, Apply again plays them again); the
   timeline phases keep their sentences. A plan that changes more than 24 things in its patch keeps the sentence. A row
   reads to a screen reader as "Filter 1, Cutoff, 2.0 kHz to 800 Hz".
-- **After Apply**: the card says **Applied** (a quiet status left of the button) and the button is **Undo**
+- **After Apply**: the card says **Applied** (a quiet status left of the button, or at the left of the rating row when a
+  narrow chat leaves it too little room there) and the button is **Undo**
   (outlined, id `planUndo`, tooltip "Take this change back. It is one step: Cmd+Z brings it back"). Undo is ONE new
   step on the shared undo stack, worked out as a three-way revert of the plan's change against the project as it is
   now (`AI/PlanRevert`, `AIChatComponentCardUndo.cpp`), so later hand edits survive and Cmd+Z / Shift+Cmd+Z round-trip.
   When a setting the plan changed was moved by hand since, Undo first opens the question (`planConflict`): "Undo this
   change? You moved <Part> <setting> after this change. Undo the rest and keep yours, or put everything back?" with
-  Cancel, "Undo, keep mine" and "Undo all". After Undo the status reads **Undone** and the button is **Apply again**
+  Cancel, "Undo, keep mine" and "Undo all" (the part and setting named as the row names them). The keys move to
+  Cancel when it opens, Tab goes Cancel, keep mine, Undo all, and Escape is Cancel (the keys go back to Undo). Through
+  every swap of Undo and Apply again, by click, Return or Cmd+Z, the keys stay on the card's button. After Undo the status reads **Undone** and the button is **Apply again**
   (id `planApplyAgain`), which puts the plan's values back over a hand edit of the same setting, with no request. The
   card follows Cmd+Z and Shift+Cmd+Z (an undo-settled hook on the app's undo manager). The snapshots live on the
   message for the session and go when a project is opened; a card without them (a chat from History, or after a

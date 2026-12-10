@@ -412,23 +412,28 @@ juce::String valueText(const juce::AudioProcessorGraph& graph, const PatchChange
     return text.isEmpty() ? fallback : (label.isNotEmpty() && !text.endsWith(label) ? text + " " + label : text);
 }
 
-// "Filter 1" and "Filter 2" when the rows name two nodes of one type, numbered by their order in the new snapshot.
+// "Filter 1" and "Filter 2" whenever the project holds two nodes of one type, numbered by their order in the new
+// snapshot the way the canvas numbers its cards, so a row names the card it changes even when only one of them changed.
 class PartNames {
 public:
     PartNames(const std::vector<PatchChange>& changes, const juce::var& after) {
-        std::map<juce::String, std::set<juce::String>> namedByType;
+        std::set<juce::String> named;
         for (const auto& change : changes)
             if (change.nodeUuid.isNotEmpty())
-                namedByType[change.nodeType].insert(change.nodeUuid);
-        std::map<juce::String, int> seen;
-        if (auto* nodes = after.getProperty("nodes", {}).getArray())
-            for (const auto& node : *nodes) {
-                const auto type = node.getProperty("displayName", node.getProperty("type", {})).toString();
-                const auto uuid = node.getProperty("uuid", {}).toString();
-                const int number = ++seen[type];
-                if (namedByType[type].size() > 1 && namedByType[type].count(uuid) > 0)
-                    names_[uuid] = type + " " + juce::String(number);
-            }
+                named.insert(change.nodeUuid);
+        std::map<juce::String, int> total, seen;
+        auto* nodes = after.getProperty("nodes", {}).getArray();
+        if (nodes == nullptr)
+            return;
+        for (const auto& node : *nodes)
+            ++total[node.getProperty("displayName", node.getProperty("type", {})).toString()];
+        for (const auto& node : *nodes) {
+            const auto type = node.getProperty("displayName", node.getProperty("type", {})).toString();
+            const auto uuid = node.getProperty("uuid", {}).toString();
+            const int number = ++seen[type];
+            if (total[type] > 1 && named.count(uuid) > 0)
+                names_[uuid] = type + " " + juce::String(number);
+        }
     }
     juce::String of(const PatchChange& change) const {
         const auto found = names_.find(change.nodeUuid);

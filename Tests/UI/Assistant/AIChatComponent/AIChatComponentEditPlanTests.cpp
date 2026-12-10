@@ -927,6 +927,8 @@ TEST_F(AIChatComponentTest, TheQuestionAppearsOnlyWhenAHandEditOverlapsAChangedS
     r.click("Undo edit plan");
     ASSERT_TRUE(showing(findById(r.rig, "planConflict")));
     EXPECT_NEAR(param(r.processor(), "cutoff"), 5000.0, 1.0) << "asking changes nothing";
+    EXPECT_TRUE(findById(r.rig, "planConflict")->getDescription().contains("You moved Filter Cutoff"))
+        << "named as the card's row names it, not by its parameter id";
     r.click("Cancel undo");
     EXPECT_FALSE(showing(findById(r.rig, "planConflict")));
     EXPECT_NEAR(param(r.processor(), "cutoff"), 5000.0, 1.0);
@@ -961,6 +963,23 @@ TEST_F(AIChatComponentTest, UndoAllPutsEverythingBackOverAHandEdit) {
     r.click("Undo edit plan");
     r.click("Undo all changes");
     EXPECT_NEAR(param(r.processor(), "cutoff"), 2000.0, 1.0);
+}
+
+// The status beside the buttons is never cut ("Appli..."): in a narrow chat it reads whole in the rating row instead.
+TEST_F(AIChatComponentTest, TheAppliedStatusReadsWholeAtNarrowAndWideChats) {
+    for (const int chatWidth : {280, 340, 520}) {
+        UndoRig r;
+        r.rig.chat->setSize(chatWidth, 700);
+        r.click("Apply edit plan");
+        r.rig.chat->setSize(chatWidth, 700);
+        auto* status = dynamic_cast<juce::Label*>(findById(r.rig, "planStatus"));
+        ASSERT_NE(status, nullptr);
+        const int needs = juce::GlyphArrangement::getStringWidthInt(status->getFont(), status->getText());
+        EXPECT_GE(status->getWidth(), needs) << "chat " << chatWidth;
+        auto* undo = r.button("Undo edit plan");
+        ASSERT_NE(undo, nullptr);
+        EXPECT_FALSE(status->getBounds().intersects(undo->getBounds())) << "chat " << chatWidth;
+    }
 }
 
 TEST_F(AIChatComponentTest, CmdZAndShiftCmdZFlipTheCardBetweenAppliedAndUndone) {

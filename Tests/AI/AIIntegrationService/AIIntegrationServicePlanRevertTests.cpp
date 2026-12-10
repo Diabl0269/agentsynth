@@ -78,6 +78,16 @@ TEST_F(AIIntegrationServicePlanRevertTest, RowsNameThePartTheSettingAndBothValue
     EXPECT_NE(result.changeRows[0].before, result.changeRows[0].after);
 }
 
+// A row names the card it changes: with a second filter in the project the one the plan turns is "Filter 1", as its
+// card reads, even though only it changed.
+TEST_F(AIIntegrationServicePlanRevertTest, ARowNumbersThePartWhenTheProjectHasTwoOfItsType) {
+    graph->addNode(std::make_unique<FilterModule>());
+    const auto result = service->previewProjectEdit(plan());
+    ASSERT_TRUE(result.ok) << result.message;
+    ASSERT_FALSE(result.changeRows.empty());
+    EXPECT_EQ(result.changeRows[0].part, "Filter 1");
+}
+
 TEST_F(AIIntegrationServicePlanRevertTest, UndoRevertsOnlyThePlansValuesAndKeepsAHandChange) {
     const auto applied = applyPlan();
     ASSERT_TRUE(applied.liveBefore != nullptr);

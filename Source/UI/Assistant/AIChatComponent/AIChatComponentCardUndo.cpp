@@ -26,6 +26,28 @@ void AIChatComponent::rememberApplied(MessageData& data, const ProjectEditResult
         undoSettledHook_ = aiService.addUndoSettledHook([this] { refreshCardPhases(); });
 }
 
+namespace {
+juce::String squashed(const juce::String& text) { return text.removeCharacters(" _-").toLowerCase(); }
+
+// The revert names a place by its module type and parameter id ("Oscillator", "waveform"); the question says it the
+// way the card's rows do ("Oscillator 2", "Waveform"), so "You moved Oscillator 2 Waveform" names the card it means.
+void nameLikeTheRows(std::vector<planrevert::Conflict>& conflicts, const std::vector<PlanChangeRow>& rows) {
+    for (auto& conflict : conflicts) {
+        bool named = false;
+        for (const auto& row : rows)
+            if ((row.part == conflict.part || row.part.startsWith(conflict.part + " ")) &&
+                squashed(row.setting) == squashed(conflict.setting)) {
+                conflict.part = row.part;
+                conflict.setting = row.setting;
+                named = true;
+                break;
+            }
+        if (!named && conflict.setting.isNotEmpty() && !conflict.setting.containsChar(' '))
+            conflict.setting = conflict.setting.substring(0, 1).toUpperCase() + conflict.setting.substring(1);
+    }
+}
+} // namespace
+
 CardUndoHooks AIChatComponent::cardUndoHooks(size_t index) {
     CardUndoHooks hooks;
     hooks.canUndo = [this, index] {
@@ -38,6 +60,7 @@ CardUndoHooks AIChatComponent::cardUndoHooks(size_t index) {
             current.has_value()) {
             const auto& held = *messages[index].cardUndo;
             planrevert::revert(held.before->asVar(), held.after->asVar(), current->asVar(), false, &conflicts);
+            nameLikeTheRows(conflicts, messages[index].planRows);
         }
         return conflicts;
     };
@@ -171,6 +194,7 @@ CardUndoConflict::CardUndoConflict() {
         addAndMakeVisible(*text);
         text->setTabStop(false);
     }
+    bodyText.setComponentID("planConflictBody");
     titleText.setMessage("Undo this change?", kTitleFont, juce::Colours::white);
     ask = "Undo the rest and keep yours, or put everything back?";
     askText.setMessage(ask, kBodyFont, juce::Colours::white);

@@ -582,6 +582,12 @@ void BuildStepsCard::showApplyAgainMode(bool undoMode) {
     if (undoModeShown_ == undoMode)
         return;
     undoModeShown_ = undoMode;
+    // A keyboard user on the button stays on it while its word changes (Cmd+Z, Return).
+    const bool hadKeys = applyAgainButton.hasKeyboardFocus(false);
+    auto refocus = [this, hadKeys] {
+        if (hadKeys && applyAgainButton.isShowing())
+            applyAgainButton.grabKeyboardFocus();
+    };
     auto set = [this] {
         applyAgainButton.setButtonText(undoModeShown_ ? "Undo" : "Apply again");
         applyAgainButton.setTitle(undoModeShown_ ? "Undo song" : "Apply this song again");
@@ -598,12 +604,14 @@ void BuildStepsCard::showApplyAgainMode(bool undoMode) {
     if (!applyAgainFade_.isFading()) {
         set();
         applyAgainFade_.setShown(true);
+        refocus();
         return;
     }
-    applyAgainFade_.onHidden = [this, set] {
+    applyAgainFade_.onHidden = [this, set, refocus] {
         applyAgainFade_.onHidden = nullptr;
         set();
         applyAgainFade_.setShown(true);
+        refocus();
     };
 }
 

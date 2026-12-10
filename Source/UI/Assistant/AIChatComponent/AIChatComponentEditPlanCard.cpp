@@ -221,11 +221,12 @@ void AIChatComponent::EditPlanCard::fillDetails() {
 }
 
 // A change of height needs AIChatComponent::resized(): it sizes each bubble.
+// The chat sizes the bubble; the card lays itself out again too, because a change that keeps its size (the status text
+// after Apply) never reaches its resized() through setBounds.
 void AIChatComponent::EditPlanCard::relayout() {
     if (auto* chat = findParentComponentOfClass<AIChatComponent>())
         chat->resized();
-    else
-        resized();
+    resized();
 }
 
 // Theme tokens, resolved again once the card is parented: at construction a card is not yet in the
@@ -271,6 +272,8 @@ void AIChatComponent::EditPlanCard::lookAndFeelChanged() { applyThemeColours(); 
 void AIChatComponent::EditPlanCard::showPhase() {
     if (!applyButton)
         return;
+    // A keyboard user on Undo or Apply again stays on the card's button as the two swap (Cmd+Z, Return).
+    const bool hadKeys = undoButton.hasKeyboardFocus(false) || applyButton->hasKeyboardFocus(false);
     const bool undoable = phase == CardPhase::applied && !restoredApplied && undoAvailable();
     const bool canAgain = phase == CardPhase::undone || (phase == CardPhase::applied && restoredApplied);
     const bool legacy = phase == CardPhase::applied && !undoable && !canAgain;
@@ -302,6 +305,9 @@ void AIChatComponent::EditPlanCard::showPhase() {
     if (phase != CardPhase::applied || !undoable)
         conflictFade_.setShown(false);
     applyThemeColours();
+    if (auto* shown = undoable ? static_cast<juce::Component*>(&undoButton) : applyButton.get();
+        hadKeys && shown->isShowing() && shown->getWantsKeyboardFocus())
+        shown->grabKeyboardFocus();
 }
 
 void AIChatComponent::EditPlanCard::setPhase(CardPhase newPhase, bool animateIcons) {
@@ -533,6 +539,11 @@ void AIChatComponent::EditPlanCard::resized() {
         statusLabel.setBounds(statusLeft, actionRow.getY(), juce::jmax(0, statusRight - statusLeft),
                               actionRow.getHeight());
     }
+    // A narrow chat leaves the status too little room between the link and the buttons; it then reads whole at the
+    // left of the rating row below instead of being cut ("Appli...").
+    const int statusNeeds = juce::GlyphArrangement::getStringWidthInt(statusLabel.getFont(), statusLabel.getText()) +
+                            statusLabel.getBorderSize().getLeftAndRight() + 2;
+    const bool statusInRatingRow = primaryButton() == nullptr || statusLabel.getWidth() < statusNeeds;
     b.removeFromTop(kRowGap);
 
     // The Undo question opens below the buttons, at its full size (the card grows to it as it fades in).
@@ -554,6 +565,13 @@ void AIChatComponent::EditPlanCard::resized() {
     thumbsDownButton.setBounds(thumbsRow.removeFromRight(kThumbSize));
     thumbsRow.removeFromRight(ThumbButton::kGap);
     thumbsUpButton.setBounds(thumbsRow.removeFromRight(kThumbSize));
+    if (statusInRatingRow) {
+        thumbsRow.removeFromRight(ThumbButton::kGap);
+        statusLabel.setJustificationType(juce::Justification::centredLeft);
+        statusLabel.setBounds(thumbsRow);
+    } else {
+        statusLabel.setJustificationType(juce::Justification::centredRight);
+    }
 
     const int panelHeight = detailsHeight(b.getWidth());
     auto rest = b.withHeight(kRowGap + kFeedbackRowHeight + kRowGap + panelHeight);
