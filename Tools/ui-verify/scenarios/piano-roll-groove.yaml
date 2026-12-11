@@ -6,6 +6,8 @@
 # and every note moves a hair (check 2); undoes; picks Feel of another clip > Shuffle and the notes take that clip's
 # off-beat lateness (check 3); Cmd+Z puts them back.
 record: true
+settings:
+  timelineSnap: 5 # Snap::Eighth
 save_project: "piano roll groove"
 steps:
   - openProject: {path: "${FIXTURES}/quantize-groove.agsproj"}
@@ -14,12 +16,49 @@ steps:
   - wait: {}
   - click: {id: Show Timeline in the main area}
   - wait: {}
-  - key: {keys: down, target: timelineSnapCombo}
-  - wait: {}
   - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 3000}
   - screenshot: {name: straight}
-  - key: {keys: "shift+q"}
-  - wait: {settleMs: 500}
-  - screenshot: {name: menu}
+  - remember: {id: pianoRollZoomState, field: noteStarts, as: straight}
+  # Check 1: Swing 60% from the chip's menu (the menu is opened with the chip here; the key is below).
+  - click: {id: timelinePianoRoll, x: 396, y: 9}
+  - wait: {settleMs: 400}
+  - screenshot: {name: menu-open}
+  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: down}
+  - key: {keys: down}
+  - wait: {settleMs: 300}
+  - screenshot: {name: swing-60-highlighted}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.650,1.000,1.650,2.000,2.650,3.000,3.650", within_ms: 2000}
+  - mark: {check: 1, name: swing-60}
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
+  # Check 2: Timing drift 100% opened with Shift+Q.
+  - click: {id: timelinePianoRoll, x: 700, y: 9}
+  - key: {keys: "shift+q", target: timelinePianoRoll}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
+  - mark: {check: 2, name: timing-drift}
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
+  # Check 3: Feel of another clip > Track 1: Shuffle.
+  - click: {id: timelinePianoRoll, x: 396, y: 9}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 300}
+  - screenshot: {name: feel-submenu}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
+  - mark: {check: 3, name: feel-of-shuffle}
