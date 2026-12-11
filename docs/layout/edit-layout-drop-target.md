@@ -49,7 +49,7 @@ title no longer vanishes with its last control.
 
 A lane (the Filter's Motion lane, say) is a drop target too, but its slots are lane slots, not group rows: the dashed slot
 sits in the lane's column at the cell the packer gives the dragged control, with a chip naming the lane ("Motion
-lane", plus ", card widens" when the drop will widen the card; the announcement says "Motion lane, slot 2"), and the
+lane"; a drop that widens the card shows it by widening the card, not in the chip; the announcement says "Motion lane, slot 2"), and the
 other lane cells dim. **The lane under the pointer makes room**: while the drag hovers a lane other than the
 control's own, that lane is drawn `kLaneHoverRoom` (32 px) wider than its share, taken from the other lanes' spare width
 (the card is drawn wider, over its neighbour, only when the spare runs out), so its title, divider and controls visibly
