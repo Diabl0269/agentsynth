@@ -430,7 +430,8 @@ void MixerMasterColumn::paintMidiLearnOverlays(juce::Graphics& g) {
 }
 
 void MixerMasterColumn::paint(juce::Graphics& g) {
-    const auto bg = synth::theme::themeOf(*this).colors.surfaceHi;
+    // `surface` like a strip, bus and Direct: the header's lighter `surfaceHi` band then reads as a header.
+    const auto bg = synth::theme::themeOf(*this).colors.surface;
     const auto border = synth::theme::themeOf(*this).colors.border;
     g.setColour(bg);
     g.fillRect(getLocalBounds());
