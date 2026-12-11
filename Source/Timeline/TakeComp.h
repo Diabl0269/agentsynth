@@ -13,37 +13,6 @@ namespace synth {
 
 class TimelineDoc;
 
-/** One recorded pass: a window onto an audio file that starts at `startBeat` and covers `lengthBeats`. */
-struct Take {
-    juce::String assetRef;           // bundle-relative, the same rule as Clip::assetRef
-    double sourceStartSeconds = 0.0; // where in the file `startBeat` is
-    double startBeat = 0.0;
-    double lengthBeats = 0.0;
-    juce::String name; // empty reads "Take N"
-    double endBeat() const noexcept { return startBeat + lengthBeats; }
-    bool operator==(const Take&) const = default;
-};
-
-/** Beats [startBeat, endBeat) play from take `take` (an index into TakeSet::takes). */
-struct CompSegment {
-    double startBeat = 0.0;
-    double endBeat = 0.0;
-    int take = 0;
-    bool operator==(const CompSegment&) const = default;
-};
-
-/** The takes of one recording and the comp built from them. `comp` is sorted, disjoint, and every segment lies inside
- *  its take's span. Ids are per track. */
-struct TakeSet {
-    static constexpr int kMaxTakes = 64;
-    int id = 0;
-    std::vector<Take> takes;
-    std::vector<CompSegment> comp;
-    double startBeat() const noexcept;
-    double endBeat() const noexcept;
-    bool operator==(const TakeSet&) const = default;
-};
-
 /** The crossfade between two comp stretches, in beats, split across the seam. */
 inline constexpr double kCompCrossfadeBeats = 1.0 / 64.0;
 

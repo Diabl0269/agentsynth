@@ -56,20 +56,6 @@ void rematerialise(TimelineDoc& doc, TrackId track, const TakeSet& set, double s
 }
 } // namespace
 
-double TakeSet::startBeat() const noexcept {
-    double v = takes.empty() ? 0.0 : takes.front().startBeat;
-    for (const auto& t : takes)
-        v = std::min(v, t.startBeat);
-    return v;
-}
-
-double TakeSet::endBeat() const noexcept {
-    double v = takes.empty() ? 0.0 : takes.front().endBeat();
-    for (const auto& t : takes)
-        v = std::max(v, t.endBeat());
-    return v;
-}
-
 std::vector<CompSegment> paintComp(const std::vector<CompSegment>& comp, const std::vector<Take>& takes,
                                    double fromBeat, double toBeat, int take) {
     if (take < 0 || take >= (int)takes.size() || !finiteRange(fromBeat, toBeat))
