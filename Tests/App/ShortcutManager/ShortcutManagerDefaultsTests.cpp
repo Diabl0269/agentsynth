@@ -158,6 +158,12 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipOpen",
         "timelineClipMoveEarlier",
         "timelineClipMoveLater",
+        "timelineClipFadeInShorter",
+        "timelineClipFadeInLonger",
+        "timelineClipFadeOutLonger",
+        "timelineClipFadeOutShorter",
+        "timelineClipGainUp",
+        "timelineClipGainDown",
         "timelineClipDuplicateLinked",
         "timelineRenderToAudioTrack",
         "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range

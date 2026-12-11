@@ -5,6 +5,7 @@
 // is declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this
 // directory hold the rest of the class.
 
+#include "ClipFadeGainHandles.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
@@ -80,6 +81,9 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
         handleToolMouseDown(e);
         return;
     }
+
+    if (handles_->press(e))
+        return; // a fade or gain handle of a selected audio clip
 
     auto hit = hitTestClip(e.getPosition());
     if (!hit) {
@@ -183,6 +187,10 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
 
     if (dragMode_ == DragMode::Marquee) {
         updateMarquee(e.getPosition());
+        return;
+    }
+    if (dragMode_ == DragMode::Handle) {
+        handles_->drag(e);
         return;
     }
 
@@ -360,6 +368,9 @@ bool TimelineClipLaneArea::cancelDrag() {
         selection_.setSelection(marqueeBaseSelection_);
         endMarquee();
         break;
+    case DragMode::Handle:
+        handles_->cancel();
+        break;
     case DragMode::Move:
     case DragMode::ResizeLeft:
     case DragMode::ResizeRight:
@@ -405,6 +416,12 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
         endMarquee();
         dragMode_ = DragMode::None;
         pendingEmptyClick_ = false;
+        return;
+    }
+
+    if (dragMode_ == DragMode::Handle) {
+        handles_->release();
+        dragMode_ = DragMode::None;
         return;
     }
 
@@ -797,6 +814,8 @@ void TimelineClipLaneArea::mouseMove(const juce::MouseEvent& e) {
         return;
     }
 
+    if (handles_->setCursorAt(e.getPosition()))
+        return;
     auto hit = hitTestClip(e.getPosition());
     if (hit && (hit->zone == ClipHit::Zone::LeftEdge || hit->zone == ClipHit::Zone::RightEdge))
         setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);

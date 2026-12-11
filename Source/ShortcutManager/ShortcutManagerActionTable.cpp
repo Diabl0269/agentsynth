@@ -19,6 +19,18 @@ void spliceRenderRow(std::vector<Entry>& rows) {
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
 
+// An audio clip's fades and gain by key (the handles on the clip are the mouse side), after Move Clip Later.
+template <class Entry>
+void spliceClipLevelRows(std::vector<Entry>& rows) {
+    std::vector<Entry> levelRows;
+    for (const char* id : {"timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
+                           "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown"})
+        levelRows.push_back({id, ShortcutCategory::Timeline});
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "timelineClipMoveLater"; });
+    rows.insert(at + 1, levelRows.begin(), levelRows.end());
+}
+
 // The grid commands follow the other Timeline rows: the straight values, the triplet and dotted ones, then the cycle.
 template <class Entry>
 void spliceSnapRows(std::vector<Entry>& rows) {
@@ -51,6 +63,7 @@ template <class Entry>
 void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceSnapRows(rows);
     spliceRenderRow(rows);
+    spliceClipLevelRows(rows);
     spliceDrumRowLengthRows(rows);
 }
 

@@ -1,6 +1,7 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h"
 
@@ -100,6 +101,17 @@ void TimelineClipLaneArea::addTestModeProbe() {
         into.setProperty("limitHint", limitHint_->getShownText());
         into.setProperty("copyDrag", copyDrag_);
         into.setProperty("copyGhostFade", static_cast<double>(getCopyGhostFadeForTest()));
+        // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain;
+        // `handleReadout`: the value a held fade or gain handle shows, empty when none.
+        juce::StringArray mix;
+        if (doc_ != nullptr)
+            for (const auto& track : doc_->getTracks())
+                for (const auto& clip : track.clips)
+                    if (clip.assetRef.isNotEmpty())
+                        mix.add(clip.name + ":fadeIn=" + juce::String(clip.fadeInBeats, 3) + ",fadeOut=" +
+                                juce::String(clip.fadeOutBeats, 3) + ",gainDb=" + juce::String(clip.gainDb, 1));
+        into.setProperty("clipMix", mix.joinIntoString(";"));
+        into.setProperty("handleReadout", handles_->readout());
         juce::StringArray selected;
         if (doc_ != nullptr)
             for (const auto& track : doc_->getTracks())
