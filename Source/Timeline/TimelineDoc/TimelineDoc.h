@@ -244,8 +244,7 @@ struct Track {
     AudioInputChoice audioInput;                 // Audio tracks only; None records nothing
     MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks only
     std::vector<Clip> clips;
-    std::vector<TakeSet>
-        takeSets; // Audio tracks: recorded takes and their comps (TimelineTypes.h, Timeline/TakeComp.h)
+    std::vector<TakeSet> takeSets; // Audio tracks: recorded takes and their comps (Timeline/TakeComp.h)
     std::vector<AutomationLane> lanes;
     TrackFreeze freeze; // frozen playback (docs/timeline/freeze.md); a frozen track's clips and notes are locked
 

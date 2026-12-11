@@ -714,7 +714,7 @@ private:
     bool handleFolderKey(const juce::KeyPress& key);
     std::unique_ptr<TrackFolderFold> folderFold_; // made on first use (keeps its header out of this one)
     TrackFolderFold& foldState();
-    std::unique_ptr<TrackFreezeUi> freezeUi_; // made on first use (TimelinePanelFreeze.cpp)
+    std::unique_ptr<TrackFreezeUi> freezeUi_;      // made on first use (TimelinePanelFreeze.cpp)
     std::unique_ptr<TimelineTakeLanes> takeLanes_; // made on first use (TimelinePanelTakes.cpp)
     bool handleTakeKey(const juce::KeyPress& key);
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
