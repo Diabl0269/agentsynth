@@ -433,6 +433,10 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineGroupTracks"] = juce::KeyPress('g', juce::ModifierKeys::commandModifier, 0);
     bindings["timelineUngroupFolder"] =
         juce::KeyPress('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+    // Cmd+Shift+Opt+F: Cmd+Opt+F would be Ctrl+Alt+F off the Mac, which the follow-mode cycle takes.
+    bindings["timelineFreezeTrack"] = juce::KeyPress(
+        'f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
+        0);
     // Ctrl+E shows the focused track's module. A REAL ctrlModifier on every platform (Cmd+E is taken on the Mac, and
     // off the Mac Cmd is Ctrl, so the one literal chord is the same everywhere). The Mixer's "mixerToggleEq" also
     // carries Ctrl+E on the Mac; conflicts are per category and the track row claims the key first, so neither moves.

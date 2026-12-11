@@ -467,7 +467,7 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
     return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track) &&
-           readTrackFolderFields(tObj, track);
+           readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track);
 }
 
 // Markers. Absent (every file written before they existed) means none; a present list must be well-typed and in
@@ -690,6 +690,7 @@ juce::var TimelineDoc::toVar() const {
             t->setProperty("folder", static_cast<juce::int64>(track.folder.value));
         if (track.collapsed)
             t->setProperty("collapsed", true);
+        writeTrackFreeze(*t, track);
         if (track.heightScale != 1.0) // left out at the default, so older files and fixtures stay byte-identical
             t->setProperty("heightScale", track.heightScale);
         t->setProperty("bindingUuid", track.bindingUuid);

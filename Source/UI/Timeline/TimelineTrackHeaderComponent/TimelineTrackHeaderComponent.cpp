@@ -15,10 +15,12 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/DeleteTrackKey.h"
 #include "UI/Timeline/FolderMuteLook.h"
+#include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFolderAction.h"
+#include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackRoutingMenus.h"
 
 namespace synth::ui {
@@ -43,6 +45,8 @@ const juce::KeyPress kTogglePluginWindowKey('e', juce::ModifierKeys::ctrlModifie
 #endif
 const juce::KeyPress kGroupKey('g', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kUngroupKey('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+const juce::KeyPress kFreezeKey(
+    'f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kIncreaseHeightKey('=', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kDecreaseHeightKey('-', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kResetHeightKey('0', juce::ModifierKeys::altModifier, 0);
@@ -175,6 +179,13 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
     drumButton_.onClick = [this] {
         if (onDrumMachineRequested)
             onDrumMachineRequested(trackId_);
+    };
+
+    // Midi and Audio tracks only (refreshFromDoc shows it): the chip does what Cmd+Opt+F and the menu item do.
+    addChildComponent(*(freezeButton_ = std::make_unique<TrackFreezeButton>()));
+    freezeButton_->onClick = [this] {
+        if (onFreezeRequested)
+            onFreezeRequested(trackId_);
     };
 
     // Ctrl+E's pointer and Tab twin. Its tooltip names the binding, so refreshFromDoc rebuilds it.
@@ -389,6 +400,8 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     armButton_.setToggleState(t->armed, juce::dontSendNotification);
     monitorButton_.setVisible(t->kind == synth::TrackKind::Audio);
     monitorButton_.setState(t->monitorMode, t->armed, t->name);
+    freezeButton_->setState(t->freeze.active(), t->name, bindingText("timelineFreezeTrack", kFreezeKey));
+    freezeButton_->setVisible(t->kind == synth::TrackKind::Midi || t->kind == synth::TrackKind::Audio); // never changes
 
     if (isFolderHeader()) {
         refreshFolderRow(*t);
@@ -442,7 +455,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
               static_cast<juce::Component*>(&muteButton_), static_cast<juce::Component*>(&soloButton_),
               static_cast<juce::Component*>(&armButton_), static_cast<juce::Component*>(&monitorButton_),
               static_cast<juce::Component*>(&showModuleButton_), static_cast<juce::Component*>(&drumButton_),
-              static_cast<juce::Component*>(pluginOffBadge_.get())})
+              static_cast<juce::Component*>(freezeButton_.get()), static_cast<juce::Component*>(pluginOffBadge_.get())})
             hidden->setVisible(false);
         nameLabel_.setText("Unassigned automation", juce::dontSendNotification);
         setTitle("Unassigned automation");
@@ -660,6 +673,12 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     }
     if (handleTrackClipboardKey(key))
         return true;
+    // Cmd+Opt+F freezes or unfreezes THIS row's track, like its chip; a folder and the section header have none.
+    if (freezeButton_->isVisible() && matchesAction(key, "timelineFreezeTrack", kFreezeKey)) {
+        if (onFreezeRequested)
+            onFreezeRequested(trackId_);
+        return true;
+    }
     // Ctrl+E shows THIS row's module (the same request as its button); a section header has no module of its own.
     if (!isSectionHeader() && matchesAction(key, "timelineShowFocusedTrackModule", kShowModuleKey)) {
         if (host_ != nullptr)
@@ -810,6 +829,10 @@ void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
                                 trackId_);
         return;
     }
+    if (menuId == kFreezeTrackMenuId && onFreezeRequested) {
+        onFreezeRequested(trackId_);
+        return;
+    }
     if (host_ == nullptr)
         return;
     if (menuId == kDeleteTrackMenuId && bulkTargets().size() > 1)
@@ -870,6 +893,12 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         menu.addItem(std::move(group));
         if (inFolder)
             menu.addItem(kUngroupFolderMenuId, "Ungroup Folder");
+        if (self != nullptr && freezeButton_->isVisible()) {
+            juce::PopupMenu::Item freeze(freezeMenuText(self->freeze.active()));
+            freeze.itemID = kFreezeTrackMenuId;
+            freeze.shortcutKeyDescription = bindingText("timelineFreezeTrack", kFreezeKey);
+            menu.addItem(std::move(freeze));
+        }
         menu.addSeparator();
     }
     // The keyboard path to the row height, each item naming its rebindable shortcut.

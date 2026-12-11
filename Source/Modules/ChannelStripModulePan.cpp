@@ -1,5 +1,6 @@
 #include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
+#include "Modules/FrozenPlayback.h"
 
 // A Stereo strip's pan mode (docs/mixer/mixer.md#stereo-pan-mode), out of the header so the mode's header reaches only
 // the files that use it.
@@ -35,4 +36,17 @@ juce::String ChannelStripModule::stereoPanModeText() const { return synth::stere
 // Absent (a strip saved before the mode existed) or garbled reads as Balance, the default.
 void ChannelStripModule::readStereoPanMode(const juce::var& text) {
     setStereoPanMode(synth::stereoPanModeFromString(text.toString()));
+}
+
+// A frozen track's rendered copy (docs/timeline/freeze.md), out of the header so FrozenPlayback.h reaches only here.
+void ChannelStripModule::setFrozenPlaybackEnabled(bool on) {
+    if (on && frozenOwner_ == nullptr)
+        frozenOwner_ = std::make_shared<synth::FrozenPlayback>(getNodeUuid());
+    frozenPlayback_.store(on ? frozenOwner_.get() : nullptr, std::memory_order_release);
+}
+
+void ChannelStripModule::mixFrozenPlayback(juce::AudioBuffer<float>& buffer, bool stereo, int numSamples) noexcept {
+    if (auto* frozen = frozenPlayback_.load(std::memory_order_acquire))
+        frozen->mixInto(getPlayHead(), buffer.getWritePointer(0), stereo ? buffer.getWritePointer(kRightBase) : nullptr,
+                        numSamples);
 }

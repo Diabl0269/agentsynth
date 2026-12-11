@@ -5,6 +5,7 @@
 
 #include "ClipFadeGainHandles.h"
 #include "TimelineClipLaneArea.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -34,7 +35,15 @@ public:
     AppUndoManager* undoManager() const override { return lane_.undoManager_; }
     double pixelsPerBeat() const override { return lane_.viewState_.pixelsPerBeat; }
     double snappedBeatAtX(int x) const override { return lane_.snappedBeatAt(lane_.viewState_.xToBeat((double)x)); }
-    std::vector<synth::ClipId> clipsWithHandles() const override { return lane_.selection_.getSelected(); }
+    std::vector<synth::ClipId> clipsWithHandles() const override {
+        auto ids = lane_.selection_.getSelected();
+        if (lane_.doc_ != nullptr) // a frozen track's clips show no handles
+            std::erase_if(ids, [this](synth::ClipId id) { return TrackFreezeUi::isClipFrozenForUi(*lane_.doc_, id); });
+        return ids;
+    }
+    bool editRefused(synth::ClipId id) override {
+        return lane_.doc_ != nullptr && TrackFreezeUi::refuseClipEdit(lane_.freezeUi_, *lane_.doc_, id);
+    }
     juce::Rectangle<int> clipRect(synth::ClipId id) const override { return lane_.getClipRect(id); }
     juce::Rectangle<int> drawnClipRect(synth::ClipId id) const override {
         return lane_.drawnClipRect(id, lane_.getClipRect(id));
@@ -317,6 +326,8 @@ bool ClipFadeGainHandles::handleKey(const juce::KeyPress& key) {
         v.gainDb = clampGainDb(v.gainDb - kKeyGainStepDb);
     else
         return false;
+    if (host_.editRefused(id))
+        return true; // the key is spent: a frozen track's clip keeps its fades and gain
     commit(id, v);
     host_.surface().repaint();
     return true;

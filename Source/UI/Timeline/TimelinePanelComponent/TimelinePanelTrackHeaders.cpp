@@ -13,6 +13,8 @@
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TrackFolderAction.h"
+#include "UI/Timeline/TrackFreezeButton.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 
 #include "AppUndoManager.h"
 #include "UI/Layout/KeyRing.h"
@@ -376,6 +378,10 @@ void TimelinePanelComponent::finishAddTrackMenu(int result, bool openedFromKeybo
 }
 
 void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
+    if (doc_ != nullptr) {
+        freezeUi().sync(*doc_, undoManager_); // a freeze or unfreeze eases before the rows below are rebuilt
+        closeEditorOnFrozenTrack(*this, *doc_);
+    }
     retargetFolders(true); // a folder collapsing or opening starts its fold before the rows are laid out
     // The lane pools first: the header rebuild below lays rows out with their geometry.
     automationLanes_.sync();
@@ -528,6 +534,11 @@ void TimelinePanelComponent::wireTrackHeader(TimelineTrackHeaderComponent& row) 
             toggleFolderCollapsed(id);
     };
     header->onSelectAllTracksRequested = [this] { selectAllTracks(); };
+    header->onFreezeRequested = [this](synth::TrackId id) {
+        if (doc_ != nullptr)
+            freezeUi().toggle(*doc_, id);
+    };
+    header->getFreezeButton().setLit(freezeUi().amount(trackId));
     // The header menu's "Add automation...": the picker opens anchored on the header row.
     header->onAddAutomationRequested = [this, header](synth::TrackId track) {
         openAddAutomationPicker(track, *header);

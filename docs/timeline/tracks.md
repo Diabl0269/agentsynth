@@ -184,7 +184,7 @@ outline checks — includes descendants.
 
 A `TrackKind::Folder` row groups the tracks under it: one short row (swatch, chevron, folder glyph, name, S, M),
 collapsible, with a folder mute and solo. The model, repair rules, audio and keys are in
-[track folders](track-folders.md); a folder row has no binding, arm, monitor or Duplicate.
+[track folders](track-folders.md); a folder row has no binding, arm, monitor or Duplicate. A heavy track can be frozen to audio and unfrozen: [freeze](freeze.md).
 
 ## Selecting several tracks
 

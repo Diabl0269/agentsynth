@@ -127,6 +127,10 @@ public:
         pushActivity(numSamples, peak);
     }
 
+    /** The uuid the snapshot's track must carry to be this node's: the node's own, unless a frozen track's player
+     *  inside a channel strip answers with the strip's (docs/timeline/freeze.md). */
+    virtual const char* bindingId() const noexcept { return getNodeUuid(); }
+
     /** Any thread. Whether sustained clipping muted this track's live input (re-arming the track clears it). */
     bool isMonitorGuardLatched() const noexcept { return monitor_.isGuardLatched(); }
 
@@ -152,7 +156,7 @@ private:
     // An empty node uuid matches nothing — an unsaved node has no identity yet, and "" would
     // otherwise match every unbound track in the document.
     const synth::TimelineSnapshot::TrackInfo* findMyTrack(const synth::TimelineSnapshot& snapshot) const noexcept {
-        const char* myUuid = getNodeUuid();
+        const char* myUuid = bindingId();
         if (myUuid[0] == '\0')
             return nullptr;
 

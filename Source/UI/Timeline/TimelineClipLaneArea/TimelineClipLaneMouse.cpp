@@ -12,6 +12,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 
 #include "AppUndoManager.h"
 #include "Transport/TransportService.h"
@@ -107,6 +108,11 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
     if (!selection_.contains(hit->id))
         selection_.setSelection({hit->id});
 
+    // A frozen track's clip can be picked (to copy it or find it) but never dragged or resized.
+    if (TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, hit->id)) {
+        repaint();
+        return;
+    }
     mouseDownPos_ = e.getPosition();
     activeClip_ = hit->id;
 
@@ -581,6 +587,8 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
         return;
 
     if (auto hit = hitTestClip(e.getPosition())) {
+        if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, hit->id))
+            return; // its editors are closed to a frozen track
         if (onClipDoubleClicked)
             onClipDoubleClicked(hit->id);
         return;
@@ -595,6 +603,8 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
         return;
 
     const auto& track = doc_->getTracks()[(std::size_t)*row];
+    if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
+        return;
     const double rawBeat = viewState_.xToBeat((double)e.getPosition().x);
     const double startBeat = floorSnappedBeatAt(rawBeat);
 
@@ -655,7 +665,7 @@ void TimelineClipLaneArea::createMidiClipAt(synth::TrackId track, double startBe
     if (doc_ == nullptr)
         return;
     const auto* trackPtr = doc_->getTrack(track);
-    if (trackPtr == nullptr)
+    if (trackPtr == nullptr || TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track))
         return;
 
     // A non-positive override is ignored rather than passed to addClip, which would reject it and
@@ -688,7 +698,8 @@ void TimelineClipLaneArea::createMidiClipAt(synth::TrackId track, double startBe
 }
 
 void TimelineClipLaneArea::requestAudioFileFor(synth::TrackId track, double startBeat) {
-    if (!audioFileChooser_ || !onAudioFileDropped)
+    if (!audioFileChooser_ || !onAudioFileDropped ||
+        (doc_ != nullptr && TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track)))
         return;
 
     // The real chooser is async, so the callback may outlive this component (a theme reload or a
@@ -735,8 +746,9 @@ int TimelineClipLaneArea::dropRowFor(const juce::StringArray& files, int x, int 
     if (!row)
         return -1;
     // Audio rows only: a MIDI/Automation row cannot hold an asset, so it neither highlights nor
-    // accepts a drop.
-    return doc_->getTracks()[(std::size_t)*row].kind == synth::TrackKind::Audio ? *row : -1;
+    // accepts a drop; nor does a frozen one.
+    const auto& track = doc_->getTracks()[(std::size_t)*row];
+    return track.kind == synth::TrackKind::Audio && !track.freeze.active() ? *row : -1;
 }
 
 void TimelineClipLaneArea::setFileDropRow(int row) {
@@ -798,6 +810,9 @@ void TimelineClipLaneArea::filesDropped(const juce::StringArray& files, int x, i
     if (file == juce::File() || doc_ == nullptr)
         return;
 
+    if (const auto frozenRow = trackIndexAt({x, y}); frozenRow && !below && row < 0)
+        TrackFreezeUi::refuseEdit(freezeUi_, *doc_,
+                                  doc_->getTracks()[(std::size_t)*frozenRow].id); // says why it ignores the drop
     const double startBeat = floorSnappedBeatAt(viewState_.xToBeat((double)x));
     if (below)
         onAudioFileDroppedBelowTracks(startBeat, file);

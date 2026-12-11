@@ -178,6 +178,12 @@ juce::var writeBreakpointVar(const AutomationLane::Breakpoint& point);
 bool readBreakpointVar(const juce::var& pointVar, const AutomationLane::RangeSnapshot& range,
                        AutomationLane::Breakpoint& out);
 
+// -- track freeze (TimelineDocFreeze.cpp) ---------------------------------------
+// Writes "freeze" only for a frozen track. The reader is tolerant: a malformed freeze loads as not frozen and never
+// fails the load, so it always returns true.
+void writeTrackFreeze(juce::DynamicObject& trackObj, const Track& track);
+bool readTrackFreeze(const juce::DynamicObject& trackObj, Track& track);
+
 // -- clip stretch origin (TimelineDocStretchOriginSerialization.cpp) -------------
 // A stretch origin the format accepts: a non-empty bundle-relative ref (the same rule as Clip::assetRef), a finite
 // offset >= 0 and a finite ratio > 0.

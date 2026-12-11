@@ -74,6 +74,7 @@ class SectionLimitHint;
 class FadeAmount;
 class ClipFadeGainHandles;
 class RestoreWatch;
+class TrackFreezeUi;
 struct ClipColourGlide;
 struct ClipLaneChange;
 struct WaveformInk;
@@ -319,7 +320,6 @@ public:
     bool isBelowTracksHintForTest() const noexcept { return belowTracksHint_; }
     // The strip under the last track that marks where a new audio track would be made. Test hook.
     juce::Rectangle<int> getBelowTracksStripForTest() const { return belowTracksStrip(); }
-
     // ---- Empty-row hint ----
     // The hint line an EMPTY row of this kind paints (empty String for Automation — nothing to
     // author there). Pure: the exact strings paint() draws, so a test pins the text without
@@ -339,7 +339,8 @@ public:
     // Fired after "New variation of this part" with the placement now playing it and the toast text to show.
     std::function<void(synth::PlacementId, const juce::String&)> onVariationAdded;
     std::function<void(const juce::String&)> onClipCappedBySection; // a clip trimmed or held at its section's edge
-
+    // The panel's frozen-track state: frozen clips paint dimmed and refuse gestures (TimelineClipLaneFrozen.cpp).
+    void setFreezeUi(TrackFreezeUi* ui) { freezeUi_ = ui; }
     // ---- Render to audio track (see TimelineClipLaneRenderToAudio.cpp) ----
     // Which of these tracks have a mixer channel to render from. Unset means the menu items are never offered.
     std::function<std::vector<synth::TrackId>(const std::vector<synth::TrackId>&)> renderableTracks;
@@ -354,7 +355,6 @@ public:
     bool keyPressed(const juce::KeyPress& key) override;
     void focusGained(juce::Component::FocusChangeType) override;
     void focusLost(juce::Component::FocusChangeType) override;
-
     // ---- Keyboard clip mode (TimelineClipLaneKeyboard.cpp) ----
     // Makes `id` the single selected clip the arrow keys step from; an unresolved id ends the mode.
     void setKeyboardClip(synth::ClipId id);
@@ -428,7 +428,6 @@ public:
     std::function<bool()> kitsExistProvider;
     /** Re-reads every track's kit rows; repaints when they changed (a pad switched on or off on the card). */
     void refreshKitRows();
-
     // ---- Waveform peaks (committed clips) ----
 
     // Non-owning; may be unset (paint() then simply never draws a waveform). Installing a new
@@ -872,6 +871,7 @@ private:
     std::vector<int> trackExtraHeights_;       // see setTrackExtraHeights
     std::vector<int> trackRowHeightOverrides_; // see setTrackRowHeightOverrides
     std::vector<float> trackFoldFactors_;      // see setTrackFoldFactors
+    TrackFreezeUi* freezeUi_ = nullptr;        // see setFreezeUi; null for a lane with no panel
     synth::TrackId heightPreviewTrack_;
     double heightPreviewScale_ = 1.0;
     AppUndoManager* undoManager_ = nullptr;

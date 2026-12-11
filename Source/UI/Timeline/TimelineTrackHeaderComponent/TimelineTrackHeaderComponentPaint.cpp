@@ -11,6 +11,7 @@
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/FolderMuteLook.h"
+#include "UI/Timeline/TrackFreezeButton.h"
 
 namespace synth::ui {
 
@@ -166,6 +167,13 @@ void TimelineTrackHeaderComponent::resized() {
     showModuleButton_.setBounds(showSlot.withSizeKeepingCentre(
         TrackShowModuleButton::kSize, juce::jmin(TrackShowModuleButton::kSize, showSlot.getHeight())));
     bottomRow.removeFromRight(kRowPadding);
+    if (freezeButton_->isVisible()) { // Midi and Audio tracks: the Freeze chip sits beside Show module
+        freezeButton_->setBounds(
+            bottomRow.removeFromRight(TrackShowModuleButton::kSize)
+                .withSizeKeepingCentre(TrackShowModuleButton::kSize,
+                                       juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
+        bottomRow.removeFromRight(kRowPadding);
+    }
     if (const float p = drumButtonFade_.progress(); p > 0.0f) { // the Drum Kit track's Drum machine button
         const int width = juce::roundToInt(static_cast<float>(TrackShowModuleButton::kSize) * p);
         drumButton_.setBounds(bottomRow.removeFromRight(width).withSizeKeepingCentre(

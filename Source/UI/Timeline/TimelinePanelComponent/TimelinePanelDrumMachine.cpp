@@ -10,6 +10,7 @@
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <cmath>
 #include <limits>
 
@@ -145,7 +146,8 @@ void TimelinePanelComponent::wireClipPreview() {
 // position is the transport's own, not the drawn (latency-shifted) one, so the bar is the one the user is looking at.
 bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
     const auto* track = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
-    if (track == nullptr || track->kind != synth::TrackKind::Midi)
+    if (track == nullptr || track->kind != synth::TrackKind::Midi ||
+        TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, trackId))
         return false;
     const double playhead = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
     synth::ClipId target;
@@ -180,6 +182,8 @@ bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
 // An audio clip (one with an asset) opens the audio editor; a MIDI clip the drum machine on a Drum Kit track, else the
 // piano roll.
 void TimelinePanelComponent::openClipEditor(synth::ClipId id) {
+    if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(&freezeUi(), *doc_, id))
+        return; // a frozen track's notes and audio are read-only: unfreeze it first
     if (const auto* clip = doc_ != nullptr ? doc_->getClip(id) : nullptr; clip != nullptr && !clip->assetRef.isEmpty())
         openAudioClipEditor(id);
     else if (isDrumKitClip(id))

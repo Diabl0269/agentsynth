@@ -214,7 +214,9 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
     // Every writer opened cleanly - only now arm the taps. A partial failure above must never leave
     // any strip's tap pointing at a buffer this session is about to destroy.
     for (auto& stem : stems_) {
-        if (sessionOptions_.tapBeforeSolo)
+        if (sessionOptions_.tapStripInput)
+            stem.strip->setInputTapBuffer(&stem.tapBuffer);
+        else if (sessionOptions_.tapBeforeSolo)
             stem.strip->setLiveTapBuffer(&stem.tapBuffer);
         else
             stem.strip->setStemTapBuffer(&stem.tapBuffer);
@@ -249,7 +251,10 @@ void StemSession::disarmAllTaps() noexcept {
         if (stem.strip == nullptr)
             continue;
         // Only the tap this session armed: a live tap another owner pointed elsewhere is left alone.
-        if (sessionOptions_.tapBeforeSolo) {
+        if (sessionOptions_.tapStripInput) {
+            if (stem.strip->getInputTapBuffer() == &stem.tapBuffer)
+                stem.strip->setInputTapBuffer(nullptr);
+        } else if (sessionOptions_.tapBeforeSolo) {
             if (stem.strip->getLiveTapBuffer() == &stem.tapBuffer)
                 stem.strip->setLiveTapBuffer(nullptr);
         } else {

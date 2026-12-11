@@ -24,6 +24,7 @@
 #include "Transport/TransportService.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/SectionColours.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
@@ -212,6 +213,15 @@ bool TimelineClipLaneArea::applyRangeChoice(RangeChoice choice) {
     const auto span = getRangeSpan();
     if (!span)
         return false;
+    if (choice != RangeChoice::MakeSection) {
+        for (const auto track : span->tracks)
+            if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track))
+                return false;
+        if (choice == RangeChoice::DeleteCloseGap) // closing the gap moves every track, so any frozen one refuses it
+            for (const auto& track : doc_->getTracks())
+                if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
+                    return false;
+    }
     const double spb = secondsPerBeat();
     const auto revisionBefore = doc_->getRevision();
 

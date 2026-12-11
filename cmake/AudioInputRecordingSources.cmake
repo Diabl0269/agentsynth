@@ -17,6 +17,8 @@ target_sources(AppUI PRIVATE
     Source/MainComponent/MainComponentAudioTakes.cpp
     Source/MainComponent/MainComponentRenderToAudio.cpp
     Source/MainComponent/MainComponentRenderToAudio.h
+    Source/MainComponent/MainComponentRenderToAudioFreeze.cpp
+    Source/MainComponent/MainComponentRenderToAudioPlan.h
     Source/UI/Chrome/RenderProgressDialog.cpp
     Source/UI/Chrome/RenderProgressDialog.h
     Source/UI/Timeline/RenderSpan.h

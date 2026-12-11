@@ -14,7 +14,8 @@ using namespace detail;
 
 ClipId TimelineDoc::addClip(TrackId trackId, double startBeat, double lengthBeats, const juce::String& name) {
     auto* track = findTrack(trackId);
-    if (track == nullptr || track->kind == TrackKind::Folder) // a folder row holds no clips
+    if (track == nullptr || track->kind == TrackKind::Folder ||
+        track->freeze.active()) // no clips on a folder or a frozen track
         return {};
     if (!isFiniteAtOrAfterZero(startBeat) || !isFinitePositive(lengthBeats))
         return {};
@@ -75,7 +76,7 @@ bool TimelineDoc::moveClipToTrack(ClipId id, TrackId destTrack, double newStartB
     if (clip == nullptr)
         return false;
     auto* dest = findTrack(destTrack);
-    if (dest == nullptr)
+    if (dest == nullptr || dest->freeze.active())
         return false;
 
     // Dropping a clip back on its own track IS moveClip — including its no-op case, and including

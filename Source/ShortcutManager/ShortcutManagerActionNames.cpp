@@ -276,6 +276,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Group Tracks into Folder";
     if (actionId == "timelineUngroupFolder")
         return "Ungroup Folder";
+    if (actionId == "timelineFreezeTrack")
+        return "Freeze or Unfreeze Track";
     if (actionId == "timelineShowFocusedTrackModule")
         return "Show Focused Track Module";
     if (actionId == "timelineToggleFocusedTrackPluginWindow")

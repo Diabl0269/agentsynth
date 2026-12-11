@@ -70,6 +70,11 @@ public:
         written), so a scale audition is heard through a muted module; the normal mute fade runs both ways. */
     void setAuditionAudible(bool on) noexcept { auditionAudible_.store(on, std::memory_order_relaxed); }
     bool auditionAudible() const noexcept { return auditionAudible_.load(std::memory_order_relaxed); }
+    /** Message thread: the module is part of a frozen track's chain, so its render is skipped
+       (ModuleBase::processBlock). Runtime only: a rendered copy plays in its place and nothing about the module's own
+       state changes. */
+    void setFrozen(bool on) noexcept { frozen_.store(on, std::memory_order_relaxed); }
+    bool frozen() const noexcept { return frozen_.load(std::memory_order_relaxed); }
     /** The Mute parameter as the render sees it: `param`, unless an audition is being heard through this module. */
     bool muteParamForRender(bool param) const noexcept { return param && !auditionAudible(); }
 
@@ -129,6 +134,7 @@ private:
     double rate_ = 0.0;
     std::atomic<std::size_t> renderThread_{0};
     std::atomic<bool> auditionAudible_{false};
+    std::atomic<bool> frozen_{false};
     mutable bool bypassQueried_ = false; // written by the render thread only, inside processModuleBlock
     mutable bool muteQueried_ = false;
 };

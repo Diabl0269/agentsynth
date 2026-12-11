@@ -20,6 +20,9 @@ struct StemSessionOptions {
     // Tap each strip's live tap (after fader, pan and mute, before the solo gate) instead of its final output, so a
     // strip another strip's solo silences still renders its own sound.
     bool tapBeforeSolo = false;
+    // Tap what reaches each strip, before its fader, pan, sends and mute (ChannelStripModule::setInputTapBuffer): the
+    // render a frozen track plays back (docs/timeline/freeze.md). Wins over tapBeforeSolo.
+    bool tapStripInput = false;
     // These strips are un-muted for the render and put back afterwards, so a muted source renders what it plays.
     std::vector<juce::AudioProcessorGraph::NodeID> unmuteStrips;
 };

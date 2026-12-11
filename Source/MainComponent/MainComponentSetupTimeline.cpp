@@ -21,6 +21,7 @@
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/TrackColourPicker.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 
 namespace {
@@ -375,6 +376,15 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onRenderToAudioRequested = [this](std::vector<synth::ui::RenderSpan> spans) {
         MainComponentRenderToAudio::request(*this, spans);
     };
+    // Freeze and unfreeze (docs/timeline/freeze.md): the panel decides which (the chip, the menu item, the key, the
+    // clip menu); the render and the one undo step are the host's.
+    timelinePanel.freezeUi().onFreezeRequested = [this](synth::TrackId id) {
+        MainComponentRenderToAudio::freezeTrack(*this, id);
+    };
+    timelinePanel.freezeUi().onUnfreezeRequested = [this](synth::TrackId id) {
+        MainComponentRenderToAudio::unfreezeTrack(*this, id);
+    };
+    timelinePanel.freezeUi().onMessage = [this](const juce::String& message) { statusBar.showMessage(message); };
     // Same division of labour for the authoring gestures: the lane area decides WHICH audio track
     // and WHICH beat (double-click on an empty audio row, or an OS file drop on one), and this owns
     // the import + clip creation, because only it knows the bundle root.

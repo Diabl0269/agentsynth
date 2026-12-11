@@ -8,10 +8,12 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentRenderToAudio.h"
+#include "Mixer/FreezeChain.h"
 #include "Mixer/TrackChannelLink.h"
 #include "ProjectBundle.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/PeaksFile.h"
+#include "Timeline/TrackFolders.h"
 #include "Transport/BounceExporter.h"
 #include "Transport/StemSession.h"
 #include "UI/Chrome/StatusBarComponent.h"
@@ -140,6 +142,70 @@ protected:
                     ranged->setValueNotifyingHost(ranged->convertTo0to1(value));
     }
     juce::String status() { return mc->getStatusBar().getTransientMessageForTest(); }
+
+    // ---- Freeze (docs/timeline/freeze.md) ----
+    void pumpUntilIdle() {
+        const auto deadline = juce::Time::getMillisecondCounter() + 60000;
+        while (!MainComponentRenderToAudio::isIdleForTest(*mc) && juce::Time::getMillisecondCounter() < deadline)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+    }
+    bool freeze(synth::TrackId track) {
+        if (!MainComponentRenderToAudio::freezeTrack(*mc, track))
+            return false;
+        pumpUntilIdle();
+        return MainComponentRenderToAudio::isIdleForTest(*mc);
+    }
+    bool isFrozen(synth::TrackId track) { return mc->getTimelineDoc().getTrack(track)->freeze.active(); }
+    // True when every module in the track's chain renders nothing: a block full of ones comes out as silence.
+    bool chainIsOff(synth::TrackId track) {
+        const auto chain = synth::resolveFreezeChain(mc->getAudioEngine().getGraph(), mc->getTimelineDoc(), track);
+        if (!chain.ok() || chain.nodes.empty())
+            return false;
+        for (const auto id : chain.nodes) {
+            auto* node = mc->getAudioEngine().getGraph().getNodeForId(id);
+            auto* processor = node != nullptr ? node->getProcessor() : nullptr;
+            if (processor == nullptr)
+                return false;
+            juce::AudioBuffer<float> block(
+                juce::jmax(2, processor->getTotalNumInputChannels(), processor->getTotalNumOutputChannels()), 64);
+            for (int ch = 0; ch < block.getNumChannels(); ++ch)
+                juce::FloatVectorOperations::fill(block.getWritePointer(ch), 1.0f, 64);
+            juce::MidiBuffer midi;
+            processor->processBlock(block, midi);
+            if (block.getMagnitude(0, 64) != 0.0f)
+                return false;
+        }
+        return true;
+    }
+    synth::test::TakeWav bounceMaster(double sampleRate, const juce::String& name) {
+        synth::BounceOptions options;
+        options.startBeat = 0.0;
+        options.endBeat = 8.0;
+        options.tailSeconds = 1.5; // past the last note, so a release ringing out is compared too
+        options.sampleRate = sampleRate;
+        options.bitDepth = 32;
+        const auto file = bundleDir.getSiblingFile(bundleDir.getFileName() + "_" + name + ".wav");
+        const auto result = synth::BounceExporter::bounce(mc->getAudioEngine(), file, options);
+        EXPECT_TRUE(result.ok) << result.message;
+        EXPECT_EQ(result.streamDropouts, 0) << "the streamed copy was ready for every block";
+        auto wav = readTakeWav(file);
+        file.deleteFile();
+        return wav;
+    }
+    static double residualDb(const synth::test::TakeWav& a, const synth::test::TakeWav& b) {
+        float diff = 0.0f;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < (int)std::min(a.lengthInSamples, b.lengthInSamples); ++i)
+                diff = std::max(diff, std::abs(a.audio.getSample(ch, i) - b.audio.getSample(ch, i)));
+        return diff > 0.0f ? 20.0 * std::log10((double)diff) : -200.0;
+    }
+    static float peakOf(const synth::test::TakeWav& wav) {
+        float peak = 0.0f;
+        for (int ch = 0; ch < 2; ++ch)
+            peak = std::max(peak, wav.audio.getMagnitude(ch, 0, (int)wav.lengthInSamples));
+        return peak;
+    }
+    void checkFrozenSoundsLive(double engineRate);
 
     std::unique_ptr<MainComponent> mc;
     juce::File bundleDir;
@@ -437,6 +503,214 @@ TEST_F(RenderToAudioTest, NullTestHoldsAtAnEngineRateOf48kHz) { checkNullTest(48
 
 // Parallel test shards (and a second app instance) share one temp directory: a scratch folder that was merely checked
 // as free was handed out twice, and the first render to finish deleted the second one's half-written file.
+// ---- Freeze ----
+
+TEST_F(RenderToAudioTest, FreezeKeepsTheTrackAndItsClipsPlaysACopyAndIsOneUndoStep) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    auto& doc = mc->getTimelineDoc();
+    const auto before = juce::JSON::toString(doc.toVar());
+    const int strips = stripCount();
+    auto* strip = stripOf(lead);
+    ASSERT_NE(strip, nullptr);
+    mc->getUndoManager().clearUndoHistory();
+
+    ASSERT_TRUE(freeze(lead));
+    EXPECT_EQ(status(), "Froze " + doc.getTrack(lead)->name);
+    ASSERT_TRUE(isFrozen(lead));
+    const auto& freezeState = doc.getTrack(lead)->freeze;
+    EXPECT_EQ(freezeState.assetRef, "Audio/freeze-1.wav");
+    EXPECT_DOUBLE_EQ(freezeState.startBeat, 0.0);
+    EXPECT_NEAR(freezeState.lengthBeats, 8.0 + 2.0 / 0.5, 1e-9) << "the span and the 2 second tail, at 120 bpm";
+    EXPECT_DOUBLE_EQ(freezeState.bpm, 120.0);
+    EXPECT_TRUE(bundleDir.getChildFile(freezeState.assetRef).existsAsFile());
+
+    EXPECT_EQ(doc.getTracks().size(), 1u) << "no new track: the freeze lives on the track";
+    EXPECT_EQ(stripCount(), strips) << "and no new channel";
+    EXPECT_EQ(doc.getTrack(lead)->clips.size(), 1u) << "the clips are not split or muted";
+    EXPECT_FALSE(doc.getTrack(lead)->clips[0].muted);
+    EXPECT_TRUE(strip->isFrozenPlaybackEnabled()) << "the strip plays the copy";
+    EXPECT_TRUE(chainIsOff(lead)) << "and the instrument and inserts do no work";
+    EXPECT_EQ(strip->getInputTapBuffer(), nullptr) << "the render let go of its tap";
+
+    mc->simulateUndoClick();
+    EXPECT_FALSE(isFrozen(lead));
+    EXPECT_FALSE(strip->isFrozenPlaybackEnabled());
+    EXPECT_FALSE(mc->getUndoManager().canUndo()) << "the whole freeze was ONE undo step";
+    EXPECT_EQ(juce::JSON::toString(doc.toVar()), before) << "undo returns the track exactly as it was";
+
+    mc->simulateRedoClick();
+    EXPECT_TRUE(isFrozen(lead));
+    EXPECT_TRUE(strip->isFrozenPlaybackEnabled());
+    EXPECT_TRUE(chainIsOff(lead));
+}
+
+TEST_F(RenderToAudioTest, UnfreezeIsOneUndoStepAndBringsTheLiveChainBack) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    auto* strip = stripOf(lead);
+    ASSERT_NE(strip, nullptr);
+    mc->getUndoManager().clearUndoHistory();
+
+    ASSERT_TRUE(MainComponentRenderToAudio::unfreezeTrack(*mc, lead));
+    EXPECT_EQ(status(), "Unfroze " + mc->getTimelineDoc().getTrack(lead)->name);
+    EXPECT_FALSE(isFrozen(lead));
+    EXPECT_FALSE(strip->isFrozenPlaybackEnabled());
+    EXPECT_FALSE(chainIsOff(lead)) << "the chain renders again";
+    EXPECT_TRUE(mc->getTimelineDoc().moveClip(mc->getTimelineDoc().getTrack(lead)->clips[0].id, 1.0))
+        << "and the track is editable";
+    EXPECT_FALSE(MainComponentRenderToAudio::unfreezeTrack(*mc, lead)) << "nothing left to unfreeze";
+
+    mc->getUndoManager().clearUndoHistory();
+    ASSERT_TRUE(MainComponentRenderToAudio::unfreezeTrack(*mc, lead) == false);
+}
+
+// The point of freezing: the copy is not heard differently from the live track, with the fader and pan still live. The
+// same bars are bounced through the master live, then frozen (equal), then frozen with the fader moved against the live
+// track at the same fader setting (equal again, so the fader acts on the copy exactly as it acts on the instrument).
+void RenderToAudioTest::checkFrozenSoundsLive(double engineRate) {
+    mc->getAudioEngine().prepareForHost(engineRate, 512, 0, 2);
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    auto* strip = stripOf(lead);
+    ASSERT_NE(strip, nullptr);
+    setParam(*strip, "gain", -4.0f);
+    setParam(*strip, "pan", 0.3f);
+
+    const auto live = bounceMaster(engineRate, "live");
+    ASSERT_TRUE(live.ok);
+    ASSERT_GT(peakOf(live), 0.05f) << "the track is audible, so a null means something";
+
+    ASSERT_TRUE(freeze(lead));
+    const auto frozen = bounceMaster(engineRate, "frozen");
+    ASSERT_TRUE(frozen.ok);
+    ASSERT_EQ(live.lengthInSamples, frozen.lengthInSamples);
+    const double nullDb = residualDb(live, frozen);
+    std::printf("[ FREEZE NULL ] live peak %.4f, residual peak %.2f dBFS\n", (double)peakOf(live), nullDb);
+    RecordProperty("residual_dbfs", std::to_string(nullDb));
+    EXPECT_LT(nullDb, -60.0);
+
+    setParam(*strip, "gain", -12.0f);
+    setParam(*strip, "pan", -0.5f);
+    const auto frozenMoved = bounceMaster(engineRate, "frozen-moved");
+    ASSERT_TRUE(MainComponentRenderToAudio::unfreezeTrack(*mc, lead));
+    const auto liveMoved = bounceMaster(engineRate, "live-moved");
+    EXPECT_LT(residualDb(liveMoved, frozenMoved), -60.0) << "the fader and pan still act on a frozen track";
+    EXPECT_GT(residualDb(live, liveMoved), -40.0) << "positive control: the moves are audible, so that null is real";
+}
+
+TEST_F(RenderToAudioTest, FrozenTrackSoundsLikeTheLiveTrackAt44k) { checkFrozenSoundsLive(44100.0); }
+
+TEST_F(RenderToAudioTest, FrozenTrackSoundsLikeTheLiveTrackAt48k) { checkFrozenSoundsLive(48000.0); }
+
+TEST_F(RenderToAudioTest, ASavedAndReloadedFrozenProjectStillPlaysTheCopyAndStaysLocked) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    const auto live = bounceMaster(44100.0, "live");
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    ASSERT_TRUE(mc->openProjectForTest(bundleDir));
+
+    auto& doc = mc->getTimelineDoc();
+    ASSERT_EQ(doc.getTracks().size(), 1u);
+    const auto reloaded = doc.getTracks()[0].id;
+    ASSERT_TRUE(isFrozen(reloaded));
+    EXPECT_EQ(doc.getTrack(reloaded)->freeze.assetRef, "Audio/freeze-1.wav");
+    auto* strip = stripOf(reloaded);
+    ASSERT_NE(strip, nullptr);
+    EXPECT_TRUE(strip->isFrozenPlaybackEnabled()) << "a load derives the engine state from the doc";
+    EXPECT_TRUE(chainIsOff(reloaded));
+    EXPECT_FALSE(doc.moveClip(doc.getTrack(reloaded)->clips[0].id, 1.0)) << "the lock came back with the file";
+    EXPECT_LT(residualDb(live, bounceMaster(44100.0, "reloaded")), -60.0);
+
+    ASSERT_TRUE(MainComponentRenderToAudio::unfreezeTrack(*mc, reloaded));
+    EXPECT_FALSE(isFrozen(reloaded));
+}
+
+TEST_F(RenderToAudioTest, AFrozenTrackWhoseFileIsMissingKeepsPlayingLive) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    ASSERT_TRUE(bundleDir.getChildFile("Audio/freeze-1.wav").deleteFile());
+    ASSERT_TRUE(mc->openProjectForTest(bundleDir));
+
+    const auto reloaded = mc->getTimelineDoc().getTracks()[0].id;
+    EXPECT_TRUE(isFrozen(reloaded)) << "the track still says frozen, and unfreezing works";
+    auto* strip = stripOf(reloaded);
+    ASSERT_NE(strip, nullptr);
+    EXPECT_FALSE(strip->isFrozenPlaybackEnabled()) << "no copy to play, so the chain is not switched off";
+    EXPECT_FALSE(chainIsOff(reloaded));
+}
+
+TEST_F(RenderToAudioTest, FreezeRefusesWithAPlainReasonAndStartsNothing) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    auto& doc = mc->getTimelineDoc();
+    const auto name = doc.getTrack(lead)->name;
+    const auto refused = [&](const juce::String& message) {
+        EXPECT_FALSE(MainComponentRenderToAudio::freezeTrack(*mc, lead));
+        EXPECT_EQ(status(), message);
+        EXPECT_TRUE(MainComponentRenderToAudio::isIdleForTest(*mc)) << "no render was started";
+        EXPECT_FALSE(isFrozen(lead));
+    };
+
+    ASSERT_TRUE(doc.setTrackMuted(lead, true));
+    refused("Unmute " + name + " to freeze it");
+    ASSERT_TRUE(doc.setTrackMuted(lead, false));
+
+    const auto other = doc.addTrack(synth::TrackKind::Midi, "Other");
+    ASSERT_TRUE(doc.setTrackSoloed(other, true));
+    refused("Solo " + name + " or clear the solo to freeze it");
+    ASSERT_TRUE(doc.setTrackSoloed(other, false));
+
+    ASSERT_TRUE(doc.setTrackArmed(lead, true));
+    refused("Disarm " + name + " to freeze it");
+    ASSERT_TRUE(doc.setTrackArmed(lead, false));
+
+    EXPECT_FALSE(MainComponentRenderToAudio::freezeTrack(*mc, other));
+    EXPECT_EQ(status(), "Nothing to freeze: Other has no clips that play");
+
+    ASSERT_TRUE(freeze(lead));
+    EXPECT_FALSE(MainComponentRenderToAudio::freezeTrack(*mc, lead));
+    EXPECT_EQ(status(), name + " is already frozen");
+}
+
+TEST_F(RenderToAudioTest, CancellingAFreezeLeavesTheTrackLiveAndNoFile) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    mc->getUndoManager().clearUndoHistory();
+    ASSERT_TRUE(MainComponentRenderToAudio::freezeTrack(*mc, lead));
+    MainComponentRenderToAudio::cancelForTest(*mc);
+    pumpUntilIdle();
+    EXPECT_EQ(status(), "Render cancelled");
+    EXPECT_FALSE(isFrozen(lead));
+    EXPECT_FALSE(mc->getUndoManager().canUndo());
+    auto* strip = stripOf(lead);
+    ASSERT_NE(strip, nullptr);
+    EXPECT_EQ(strip->getInputTapBuffer(), nullptr);
+    EXPECT_EQ(bundleDir.getChildFile("Audio").findChildFiles(juce::File::findFiles, false, "freeze-*").size(), 0);
+}
+
+TEST_F(RenderToAudioTest, AFolderMuteSilencesAFrozenMemberAndTheFolderUnmuteBringsItBack) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    auto& doc = mc->getTimelineDoc();
+    const auto folder = doc.groupTracks({lead}, "Group", 0xff3366aa);
+    ASSERT_TRUE(folder.isValid());
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(isFrozen(lead));
+
+    const auto heard = bounceMaster(44100.0, "unmuted");
+    EXPECT_GT(peakOf(heard), 0.05f);
+    ASSERT_TRUE(doc.setTrackMuted(folder, true));
+    const auto silent = bounceMaster(44100.0, "folder-muted");
+    EXPECT_LT(peakOf(silent), 1.0e-4f) << "the folder's mute silences the frozen member";
+    ASSERT_TRUE(doc.setTrackMuted(folder, false));
+    EXPECT_LT(residualDb(heard, bounceMaster(44100.0, "unmuted-again")), -60.0);
+}
+
 TEST(RenderToAudioScratchTest, EachRenderGetsItsOwnExistingFolder) {
     const auto first = MainComponentRenderToAudio::makeScratchFolder();
     const auto second = MainComponentRenderToAudio::makeScratchFolder();
