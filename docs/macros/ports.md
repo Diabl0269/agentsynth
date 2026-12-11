@@ -238,7 +238,7 @@ several ports and pushed the '+' under a jack; a strip gives every port its own 
 - **Zoom fades what is painted.** `macroPortNameAlphaAtZoom` is `easeInOutCubic` over zoom 0.5 to 0.7
   (0 at or below 0.5, 1 at or above 0.7): the port names, the '-' and '+' glyphs and each strip's inner
   divider are painted at that alpha, and the strip fill recedes from 0.55 to 0.25. The '-' and '+' are
-  clickable only at alpha >= 0.5. While a name is faded a hovered jack shows it in the tooltip. The alpha is
+  clickable only at alpha >= 0.5. A hovered jack always shows its own tooltip, faded name or not. The alpha is
   a pure function of the zoom read at paint time from the parent component's transform, with no timer;
   docked port widgets are exempt from the zoom raster freeze so their names repaint live.
 - **Zoomed out, the two jacks merge.** The same alpha `t` also slides an OPEN macro's interior jack onto
@@ -274,7 +274,7 @@ start below the chip row) are painted under it by `paintMacroPortStrips` from
   removal is the strip's '-', the port's right-click Delete Port, or the "Delete port" button in its connections panel.
 - **Clicking a card's port.** A plain click on a port dot of the collapsed card opens the
   [port connections panel](../layout/cables.md#port-connections-panel) for that port (`MacroCardComponent::portReleased`).
-  Hovering a dot draws a ring round it (no delete on the press). The '+', '-' and chevron take the press first.
+  Hovering a dot draws nothing extra, as on a module jack: the pointer and its tooltip show it (no delete on the press). The '+', '-' and chevron take the press first.
 - **Dragging a cable out of a card's port.** A press on a port dot that moves past the click threshold
   (`PortPanelController::kClickThresholdPx`, 3 px) pulls a cable out of it, the same as from a module's jack:
   `MacroCardComponent::dragPortPress` calls `GraphEditor::beginConnectionDrag` with the port's own hidden node (the

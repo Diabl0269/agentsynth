@@ -238,7 +238,7 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
   +, and a minor chord always ends on the minus, so a narrow column never shows a minor chord as a major one. Changing
   the style cross-fades every name from its old spelling to the new over the label fade's 120 ms (80 under Reduce Motion,
   at once with Animations Off), the step's current chord in both, never a swap in one frame. Cmd+K, Preferences and the
-  card agree because the three read one process-wide value. Cubase (Preferences > Event Display > Chords & Pitches) and
+  card agree because the three read one process-wide value. The card says so itself: the tooltip of a chord name ends with "Chord symbols: <style> (change in Preferences or Cmd+K)" (`chordSymbolStyleHint`), the one place a card names the style, so the Lead sheet minus (F#-7) is reachable from the card; the default stays Standard, whose narrowest minor rung is the same minus (F#m7 > F#m > F#- > F#). Cubase (Preferences > Event Display > Chords & Pitches) and
   Studio One (score chord display) offer a style choice too; Cubase adds per-quality custom symbols, left out on purpose.
 - **A name too wide for its column shortens along the lead-sheet ladder, never to an ellipsis** (`shortChordName`, the
   rungs in `ChordLabel::shorter`, built from the chord's quality, not by cutting the string): the full name, then the
@@ -256,7 +256,9 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
   the ring's stand-off `kStepRingInset` (1 px), the theme's focus ring stroke (1.5 px dark, 2.5 px Daylight) and
   `kChordPillGap` (1 px), so the hover pill and the step's ring never touch and the pill never reaches the next column, at
   every column width and on every theme; the column's edges are rounded as the ring's cell is, and the hit area
-  (`chordLabelBounds`) is the pill rounded inward. A name is fitted inside the pill's 1 px outline
+  (`chordLabelBounds`) is the pill rounded inward. The note bar (`pitchBarRect`, and the written-note outline that shares
+  its box) stands in by the same pad, so the ring never lies across the note, and the pill keeps `kChordPillNoteGap`
+  (2 px) of clear air above or below the bar (below it on the top row), on every row. A name is fitted inside the pill's 1 px outline
   (`kChordPillTextInset`, `chordTextRoom`), so its letters never sit on the outline. Labels are drawn only where even the
   narrowest column's pill holds the widest root ("G#", 13 px in Inter at 11 px) that way (`labelsShown`): from 22 px
   columns on the dark themes (13 px of room) and from 24 px on Daylight, whose thicker ring leaves only 11 px at 22 px.

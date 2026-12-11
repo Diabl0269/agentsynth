@@ -16,6 +16,7 @@ constexpr int kGutterWidth = 44; ///< Lane names / note names, left of the colum
 constexpr int kRightMargin = 2;
 constexpr float kStepRingInset = 1.0f;      ///< How far a step's focus ring stands in from its column, on every side.
 constexpr float kChordPillGap = 1.0f;       ///< Clear between the focus ring's inner edge and a chord label's pill.
+constexpr float kChordPillNoteGap = 2.0f;   ///< Clear between a chord label's pill and the note bar it names.
 constexpr float kChordLabelHeight = 11.0f;  ///< A chord label's pill, as tall as its 11 px name.
 constexpr float kChordPillTextInset = 1.0f; ///< The pill's outline: a name is fitted to the pill less this a side.
 /// Between a chord label's pill and its column's edges for a focus ring `ringThickness` wide: the pill never meets

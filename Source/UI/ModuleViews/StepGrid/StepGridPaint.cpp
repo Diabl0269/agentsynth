@@ -69,19 +69,25 @@ stepgrid::ChordLabel StepGridComponent::labelOf(SequencerChord chord, int played
 }
 
 // The bar of `step` at pitch `played` in the Pitch lane `lane` (its full box), the one place both painting and the
-// chord label's hit test get it from.
+// chord label's hit test get it from. It stands in from the column by the ring's pad (ring, its thickness and a gap),
+// so a step's focus ring never lies across the note, on any theme.
 juce::Rectangle<float> StepGridComponent::pitchBarRect(int step, float played, juce::Rectangle<int> lane) const {
     const float rowH = (float)lane.getHeight() / (float)pitchRange_.rows();
     const float barH = std::max(rowH - 1.0f, 5.0f);
     const float rowTop =
         (float)lane.getY() +
         ((float)pitchRange_.hi - juce::jlimit((float)pitchRange_.lo, (float)pitchRange_.hi, played)) * rowH;
-    return {(float)columnLeft(step) + 2.0f, rowTop + rowH * 0.5f - barH * 0.5f, (float)columnWidth() - 4.0f, barH};
+    const float pad = chordLabelPad();
+    // The column's edges as the focus ring's cell has them (rounded), so the gap to the ring is the same on every
+    // column.
+    const float left = (float)juce::roundToInt(columnLeft(step)), right = (float)juce::roundToInt(columnLeft(step + 1));
+    return {left + pad, rowTop + rowH * 0.5f - barH * 0.5f, right - left - 2.0f * pad, barH};
 }
 
-// Above the bar, or below it for the top row; as wide as its column less a pad, so a name never reaches the next
-// step's. A written-note outline beside the bar counts as part of it, so the label never crosses the outline. Drawn
-// only in columns 22 px wide or more. The hit test (chordLabelBounds) uses this same rectangle.
+// Above the bar, or below it for the top row, always kChordPillNoteGap clear of it; as wide as its column less a pad,
+// so a name never reaches the next step's. A written-note outline beside the bar counts as part of it, so the label
+// never crosses the outline. Drawn only in columns 22 px wide or more. The hit test (chordLabelBounds) uses this same
+// rectangle.
 juce::Rectangle<float> StepGridComponent::chordLabelRect(const juce::Rectangle<float>& playedBar,
                                                          juce::Rectangle<int> lane, int step) const {
     auto bar = playedBar;
@@ -90,12 +96,12 @@ juce::Rectangle<float> StepGridComponent::chordLabelRect(const juce::Rectangle<f
             bar = bar.getUnion(outline.rect);
     const float pad = chordLabelPad();
     // Above the bar while that keeps the pad to the lane's top, else below it; either way held the pad inside the lane,
-    // so the pill never meets the step's ring at the lane's top or bottom (over the lowest row it may overlap the bar's
-    // top by under a pixel rather than touch the ring).
+    // so the pill never meets the step's ring at the lane's top or bottom. The pitch lane is tall enough that one of
+    // the two sides always holds the pill and its gap.
     const float top = (float)lane.getY() + pad, bottom = (float)lane.getBottom() - pad - kChordLabelHeight;
-    const float labelY = bar.getY() - kChordLabelHeight >= top
-                             ? std::min(bar.getY() - kChordLabelHeight, bottom)
-                             : juce::jlimit(top, std::max(top, bottom), bar.getBottom());
+    const float above = bar.getY() - kChordPillNoteGap - kChordLabelHeight;
+    const float labelY = above >= top ? std::min(above, bottom)
+                                      : juce::jlimit(top, std::max(top, bottom), bar.getBottom() + kChordPillNoteGap);
     // The column's edges as the focus ring's cell has them (cellBounds rounds them), so the gap to the ring is the same
     // on every column whatever fraction of a pixel the column width carries.
     const float left = (float)juce::roundToInt(columnLeft(step));

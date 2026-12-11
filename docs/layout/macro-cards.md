@@ -219,8 +219,9 @@ canvas (`MacroGroupController::nudgeHullIntoCanvas`), persisted as an ordinary n
 remembered on the macro (transient, never saved); collapsing puts the card and its hidden members back by that nudge, so the
 card lands exactly where it was before expanding, unless a member has been moved since or the spot is taken.
 `MacroCardComponent` also implements `juce::TooltipClient`: a newline-separated, capped list of member
-names, shown by `MainComponent`'s `juce::TooltipWindow` — except while a jack is hovered and its name is
-faded or ellipsised, when the tooltip is that port's full name.
+names, shown by `MainComponent`'s `juce::TooltipWindow` — except while a jack is hovered, when the tooltip is
+that port's own (`portTooltip`): "<name>: input|output", then "Nothing connected inside" or "Inside: <modules>" read
+from the graph (a folded macro hides its inner cables), never the member list.
 
 ## Direct port add/remove from the collapsed card
 
@@ -250,9 +251,9 @@ The direction is fixed by which side's '+' was clicked. `addMacroPort()`'s own
 its side (`MacroGroupController::deleteBottomMacroPort`) through the same
 `deleteMacroPortManually()` path the port panel's Delete port uses, so it is also one undo step.
 
-**Delete a port from its panel.** Hovering a configured jack draws a ring round that ONE jack's dot
+**Delete a port from its panel.** Hovering a configured jack draws nothing extra, as on a module card's jack
 (`MacroCardComponent::mouseMove`/`mouseExit` track `hoveredPortUuid_` via the SAME `macroCardPortForPoint()`
-hit-test the drop-target path and the hover ring both read, so hovering, drawing and clicking can never disagree about
+hit-test the drop-target path and the tooltip both read, so hovering, pointing and clicking can never disagree about
 which jack the mouse is on). A plain click on the dot opens the
 [port connections panel](cables.md#port-connections-panel), whose **Delete port** button calls
 `MacroGroupController::deleteMacroPortManually()` — the FRO235 entry point that drops the cable by default and

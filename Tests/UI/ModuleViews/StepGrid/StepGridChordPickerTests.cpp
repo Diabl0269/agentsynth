@@ -319,7 +319,8 @@ TEST(StepGridChordPicker, TheChordLabelShowsItIsClickableWhenHovered) {
     EXPECT_EQ(c.grid->hoveredChordStepForTest(), 2);
     EXPECT_EQ(c.grid->getMouseCursor(), juce::MouseCursor(juce::MouseCursor::PointingHandCursor));
     // Regression test for FRO2419: the tip names the chord in full with its numeral, whatever the column shows.
-    EXPECT_EQ(c.grid->getTooltip(), "G7 (V7). Click to choose a chord (Enter on the keyboard)");
+    EXPECT_EQ(c.grid->getTooltip(), "G7 (V7). Click to choose a chord (Enter on the keyboard). Chord symbols: Standard "
+                                    "(change in Preferences or Cmd+K)");
     synth::ui::FadeAmount::stepAllForTest(0.5f);
     const float halfway = c.grid->chordHoverAmountForTest();
     EXPECT_GT(halfway, 0.0f) << "the outline eases in";

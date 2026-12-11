@@ -195,6 +195,15 @@ TEST(StepGridFocusRing, EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAnd
                     EXPECT_GE(ringInner.getRight() - pill.getRight(), kChordPillGap - kEps) << where << ": right";
                     EXPECT_GE(pill.getY() - ringInner.getY(), kChordPillGap - kEps) << where << ": top gap to ring";
                     EXPECT_GE(ringInner.getBottom() - pill.getBottom(), kChordPillGap - kEps) << where << ": bottom";
+                    // The note bar stands inside the ring with a gap on its left and right, and the pill keeps
+                    // kChordPillNoteGap of clear air above or below it, on every row.
+                    const auto bar = c.grid->pitchBarBoundsForTest(step);
+                    ASSERT_FALSE(bar.isEmpty()) << where;
+                    EXPECT_GE(bar.getX() - ringInner.getX(), kChordPillGap - kEps) << where << ": bar left of ring";
+                    EXPECT_GE(ringInner.getRight() - bar.getRight(), kChordPillGap - kEps) << where << ": bar right";
+                    const float above = bar.getY() - pill.getBottom(), below = pill.getY() - bar.getBottom();
+                    EXPECT_GE(std::max(above, below), synth::ui::stepgrid::kChordPillNoteGap - kEps)
+                        << where << ": pill " << pill.toString() << " vs bar " << bar.toString();
                     if (step + 1 < kColumns)
                         EXPECT_LT(pill.getRight(), c.grid->chordPillBounds(step + 1).getX()) << where << ": neighbour";
                     // The name is fitted inside the pill's outline (chordTextRoom), not to its outer edge.
@@ -283,6 +292,35 @@ TEST(StepGridChordNames, ACardOnScreenRepaintsItsNamesWhenTheStyleChanges) {
     c.grid->addTestModeState(state);
     EXPECT_TRUE(state.getProperty("chordNamesShown").toString().startsWith("D" + kDelta + "7"))
         << state.getProperty("chordNamesShown").toString();
+}
+
+// The minus is reachable in the default Standard style (the last rung before the bare root) and, chosen as a
+// style, in Lead sheet; the card's tip names the style and where to change it.
+TEST(StepGridChordNames, AMinorChordShowsTheMinusWhereItsMRungNoLongerFitsAndTheTipSaysHowToChooseLeadSheet) {
+    {
+        StyleGuard guard(ChordSymbolStyle::standard);
+        const auto minor = labelOn(SequencerChord::Minor, 54);
+        ASSERT_EQ(minor.name, "F#m");
+        ASSERT_LT(textWidth("F#-"), textWidth("F#m")) << "the minus is the narrower rung";
+        const float between = (textWidth("F#-") + textWidth("F#m")) * 0.5f;
+        EXPECT_EQ(shortChordName(minor, between), "F#-");
+        EXPECT_EQ(shortChordName(minor, textWidth("F#m")), "F#m");
+        EXPECT_EQ(shortChordName(minor, textWidth("F#-") - 0.5f), "F#") << "never a bare root before the minus";
+        const auto seventh = labelOn(SequencerChord::Min7, 54);
+        EXPECT_EQ(shortChordName(seventh, between), "F#-") << "a minor seventh steps m7, m, minus too";
+    }
+    {
+        StyleGuard guard(ChordSymbolStyle::leadSheet);
+        EXPECT_EQ(labelOn(SequencerChord::Min7, 54).name, "F#-7");
+        EXPECT_EQ(shortChordName(labelOn(SequencerChord::Min7, 54), textWidth("F#-") + 0.5f), "F#-");
+        EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyleHint(),
+                  "Chord symbols: Lead sheet (change in Preferences or Cmd+K)");
+    }
+    for (const auto style : synth::ui::stepgrid::kChordSymbolStyles) {
+        StyleGuard guard(style);
+        EXPECT_TRUE(synth::ui::stepgrid::chordSymbolStyleHint().contains(
+            synth::ui::stepgrid::chordSymbolStyleShortName(style)));
+    }
 }
 
 // Preferences > Chord symbols, Spelled out: min for minor (F#min7, G#min7b5), each name keeping its own spelling on the

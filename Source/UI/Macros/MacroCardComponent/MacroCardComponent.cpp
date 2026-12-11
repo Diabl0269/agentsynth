@@ -365,8 +365,8 @@ void MacroCardComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 
 void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
     // The ONE place hoveredPortUuid_ is armed — macroCardPortForPoint() is the SAME hit-test the
-    // drop-target path (GraphEditor::endConnectionDrag) and paint()'s hover ring both
-    // read, so hovering, drawing and clicking can never disagree about which jack the mouse is on.
+    // drop-target path (GraphEditor::endConnectionDrag) and the tooltip both read, so hovering,
+    // pointing and clicking can never disagree about which jack the mouse is on. Nothing is painted for a hover.
     const auto hit = owner.getMacroController().macroCardPortForPoint(macroId, e.getPosition());
     const std::optional<juce::String> newHover =
         hit.has_value() ? std::optional<juce::String>(hit->nodeUuid) : std::nullopt;
@@ -374,16 +374,10 @@ void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
     if (newHover != hoveredPortUuid_ || newJack != hoveredPortJack_) {
         hoveredPortUuid_ = newHover;
         hoveredPortJack_ = newJack;
-        repaint();
     }
 }
 
-void MacroCardComponent::mouseExit(const juce::MouseEvent&) {
-    if (hoveredPortUuid_.has_value()) {
-        hoveredPortUuid_.reset();
-        repaint();
-    }
-}
+void MacroCardComponent::mouseExit(const juce::MouseEvent&) { hoveredPortUuid_.reset(); }
 
 void MacroCardComponent::beginRename() {
     finishRename(false);
@@ -464,14 +458,11 @@ juce::String MacroCardComponent::getModuleCountText() const {
 }
 
 juce::String MacroCardComponent::getTooltip() {
-    // While names are faded by zoom, or ellipsised, the tooltip carries the hovered port's full name.
+    // Over a jack the tooltip is always that jack's (name, direction, what is wired inside), never the card's member
+    // list, whether or not its name is shown in full.
     if (hoveredPortUuid_.has_value())
-        for (const auto& port : owner.getMacroController().macroCardPortLayout(macroId))
-            if (port.nodeUuid == *hoveredPortUuid_ && port.visibleJack == hoveredPortJack_) {
-                if (portNameAlpha() < 1.0f || portNameIsTruncated(port.name))
-                    return port.name;
-                break;
-            }
+        if (auto tip = portTooltip(*hoveredPortUuid_, hoveredPortJack_); tip.isNotEmpty())
+            return tip;
 
     const auto names = owner.getMacroController().macroMemberNames(macroId);
     constexpr int kMaxNamesShown = 10;
