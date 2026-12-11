@@ -87,6 +87,10 @@ struct RunResult {
 RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juce::AudioProcessorGraph& graph,
                   TimelineOpsHost& buildHost, bool checkStructure, const ConnectionRouter* router = nullptr);
 
+/** The patch phase of `run` as one row per change, worded from `scratch` (the graph the preview ran on); empty when
+ *  the plan has no patch, changes nothing in it, or changes more than a card should list. */
+std::vector<PlanChangeRow> buildChangeRows(const RunResult& run, const juce::AudioProcessorGraph& scratch);
+
 /** A TimelineOpsHost that builds stand-ins on a scratch doc and graph, for previewing a plan. */
 class StandInHost final : public TimelineOpsHost {
 public:

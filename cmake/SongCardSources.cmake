@@ -8,6 +8,10 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/DetailsPanelStyle.cpp
     Source/UI/Assistant/AIChatComponent/CardActionRow.h
     Source/UI/Assistant/AIChatComponent/CardActionRow.cpp
+    Source/UI/Assistant/AIChatComponent/CardUndoState.h
+    Source/UI/Assistant/AIChatComponent/CardUndoConflict.h
+    Source/UI/Assistant/AIChatComponent/PlanRowView.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentCardUndo.cpp
     Source/UI/Assistant/AIChatComponent/StudioGlow.h
     Source/UI/Assistant/AIChatComponent/StudioGlow.cpp
     Source/UI/Assistant/AIChatComponent/ThinkingDots.h

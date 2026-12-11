@@ -31,6 +31,12 @@ class KnowledgeSwitch;
 } // namespace synth::ui
 
 namespace synth {
+namespace planrevert {
+struct Conflict;
+}
+struct CardUndoState;
+struct CardUndoHooks;
+enum class CardPhase : int;
 
 class AIChatTitleBar;
 class AIChatNotice;
@@ -657,6 +663,10 @@ private:
         // True once the card's Apply succeeded; saved with the history (kPlanAppliedMarker).
         bool planApplied = false;
         bool planPresetSaved = false; // the card's Save as preset ran; kept for this session only, not in history
+        // Session-only: the patch phase as rows (replacing that many leading previewLines), and the card's Undo state.
+        std::vector<PlanChangeRow> planRows;
+        int planPatchLines = 0;
+        std::shared_ptr<CardUndoState> cardUndo;
 
         // The follow-up suggestions this reply carries; session-only like the rating state.
         std::vector<juce::String> followUps;
@@ -729,6 +739,7 @@ private:
     static void restoreBuiltSong(MessageData& data, const juce::var& saved);
     // "Apply again": the built song goes into the project once more, as one undo step, with no request.
     void applySongAgain(size_t index);
+    void undoSong(size_t index, bool keepMine);
     void cancelSongBuild();
     // Index of the newest message whose song card is waiting to be built; -1 when none.
     int pendingSongPlanIndex() const;
@@ -737,6 +748,8 @@ private:
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
         std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay, onApplyAgain;
+        std::function<std::vector<planrevert::Conflict>()> probeUndo;
+        std::function<void(bool keepMine)> onUndo;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
         std::function<std::optional<juce::Colour>(const juce::String&)> trackColour; // the dots
         std::function<bool()> melodyClipPresent;                                     // the Details' Show clip
@@ -792,14 +805,21 @@ private:
     // response that is all JSON is read as a plan rather than shown as text.
     void handleResponse(const AIProvider::AIResponse& response, bool wantsPlan);
 
-    // Previews `plan` (the parsed planJson) through AIIntegrationService::previewProjectEdit ONCE,
-    // when a message carrying a plan is created (a live answer or a history replay), and caches the
-    // card's text in data. NOT in updateChatDisplay(), which reruns on every redraw and would build a
-    // scratch graph and doc per plan each time. No-op when data.planJson is empty.
+    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson.
     void attachPlanPreview(MessageData& data, const juce::var& plan);
 
     // The card's Apply for messages[index]; false when nothing was applied.
     bool applyEditPlan(size_t index);
+
+    // Card Undo / Apply again (AIChatComponentCardUndo.cpp): one new undo step, a three-way revert of the live project.
+    CardUndoHooks cardUndoHooks(size_t index);
+    void rememberApplied(MessageData& data, const ProjectEditResult& result);
+    void refreshCardPhases(); // follows Cmd+Z / Shift+Cmd+Z, so a card reads what the project holds
+    void dropCardSnapshots(); // a project was opened: the snapshots belong to the one they were taken in
+    bool restoreCard(size_t index, bool putBack, bool keepMine);
+    bool applyEditPlanAgain(size_t index); // no snapshots (a restored chat): the plan again, on top, renamed tracks
+    void setPlanCardPhase(size_t index, std::optional<CardPhase> phase);
+    std::shared_ptr<void> undoSettledHook_;
 
     // The card's Save as preset (AIChatComponentPresetSave.cpp): asks for a name, then writes the plan's patch part
     // as a preset file without touching the project. `done` gets the saved preset's name, or "" when the name was
@@ -812,11 +832,7 @@ private:
     // `prose` receives what the bubble should say: the response minus the plan's block.
     static juce::var extractEditPlan(const juce::String& response, bool wholeResponseIsJson, juce::String& prose);
 
-    // This session's local conversation identity — minted lazily on the first successful
-    // exchange (saveCurrentConversationLocally()), not at construction, so a session that never
-    // sends a message never creates an empty history file. Also adopted by restoreConversation()
-    // so that restoring an earlier conversation makes subsequent local (and, for a Pro restore,
-    // cloud) saves continue appending to THAT conversation rather than starting a new one.
+    // This session's local conversation identity: empty until the first save, adopted by restoreConversation().
     juce::String currentLocalConversationId;
     juce::String currentLocalConversationCreatedAt;
     // What the open chat's saved record says beyond its messages, kept so every save writes it back: the title and who

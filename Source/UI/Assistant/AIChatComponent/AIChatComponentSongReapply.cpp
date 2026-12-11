@@ -1,10 +1,14 @@
+#include "AI/PlanRevert/PlanTrackRename.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "UI/Assistant/AIChatComponent/CardUndoState.h"
 
 namespace synth {
 
 // Concern: a built song kept with the chat (docs/ai/song-steps.md#apply-again). The edit plan is already saved with the
-// message; the marker adds what the song card shows, and "Apply again" applies that plan with no request.
+// message; the marker adds what the song card shows, and "Apply again" applies that plan with no request. While the
+// song is in the project the same button is Undo, which takes it out as one new undo step
+// (AIChatComponentCardUndo.cpp).
 
 namespace {
 const juce::String kSongMarkerStart = "\n<!-- built-song:";
@@ -67,20 +71,46 @@ void AIChatComponent::applySongAgain(size_t index) {
     session->noticeIsError = true;
     if (isWaitingForResponse) {
         session->notice = "Wait for the current answer to finish, then apply again.";
+    } else if (messages[index].cardUndo != nullptr && messages[index].cardUndo->usable()) {
+        // Taken out earlier this session: the song's own values go back, over anything done to them since.
+        const bool ok = restoreCard(index, true, false);
+        session->noticeIsError = !ok;
+        session->undone = !ok;
+        session->notice = ok ? "Put back. One Undo takes it out again." : "Could not put this song back.";
     } else {
-        const auto result = aiService.applyProjectEdit(juce::JSON::parse(messages[index].planJson));
+        // A song from a saved chat, or one whose snapshots went with the project it was built in: the plan again, on
+        // top of what is there, with new names for tracks that are still in the project.
+        std::vector<juce::String> existing;
+        if (const auto* doc = aiService.getTimelineDoc())
+            for (const auto& track : doc->getTracks())
+                existing.push_back(track.name);
+        const auto renamed = planrevert::renameClashingTracks(juce::JSON::parse(messages[index].planJson), existing);
+        const auto result = aiService.applyProjectEdit(renamed.plan);
         juce::Logger::writeToLog("Song apply again: " + (result.ok ? juce::String("applied") : result.message));
         recordApplied(messages[index], result);
         session->noticeIsError = !result.ok;
-        // The usual refusal is the song still being there (the engine will not make a second track of one name); its
-        // own wording is for the model, so the card says what to do instead.
-        if (result.ok)
-            session->notice = "Added to the project again. One Undo takes it back.";
-        else if (result.message.contains("already has a track with that name"))
-            session->notice = "This song's tracks are still in the project. Undo it or delete them, then apply again.";
-        else
+        if (result.ok) {
+            rememberApplied(messages[index], result);
+            session->undone = false;
+            session->notice = renamed.renames.empty()
+                                  ? juce::String("Added to the project again. One Undo takes it back.")
+                                  : planrevert::addedOnTopNotice(renamed);
+        } else {
             session->notice = "Could not apply this song: " + result.message;
+        }
     }
+    session->undoable = messages[index].cardUndo != nullptr && messages[index].cardUndo->usable();
+    refreshSongBubble(index);
+}
+
+void AIChatComponent::undoSong(size_t index, bool keepMine) {
+    if (index >= messages.size() || !messages[index].song)
+        return;
+    auto session = messages[index].song;
+    const bool ok = restoreCard(index, false, keepMine);
+    session->undone = ok || session->undone;
+    session->noticeIsError = !ok;
+    session->notice = ok ? "Taken out. Cmd+Z brings it back." : "Could not take this song out.";
     refreshSongBubble(index);
 }
 

@@ -40,6 +40,10 @@ struct SongSession {
     bool cancelled = false;
     // The built song's edit plan is kept with the message, so the card offers "Apply again".
     bool canApplyAgain = false;
+    // The live project around the build is kept for this session, so the card offers Undo while the song is in the
+    // project and Apply again once it is taken out (the rest of the time, only Apply again).
+    bool undoable = false;
+    bool undone = false;
     juce::String failureText;
     juce::uint32 buildStartMs = 0;
     juce::uint32 buildEndMs = 0;

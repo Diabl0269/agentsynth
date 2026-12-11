@@ -125,6 +125,7 @@ struct SongRig {
         service.setTimelineContext(&doc, &transport);
         service.setTimelineToolsEnabled(true);
         service.setTimelineOpsHost(&host);
+        service.setUndoManager(&host.undo); // the card follows Cmd+Z through it
         juce::PropertiesFile::Options options;
         options.applicationName = settingsName;
         options.filenameSuffix = "test";

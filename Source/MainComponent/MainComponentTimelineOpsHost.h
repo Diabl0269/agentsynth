@@ -30,6 +30,9 @@ public:
     bool setTempo(double bpm) override;
     bool canSetSongKey() const override { return true; }
     bool setSongKey(const synth::MusicalScale& key) override;
+    juce::var macroSnapshot() const override;
+    bool restoreMacros(const juce::var& snapshot) override;
+    bool restoreSongKey(const std::optional<synth::MusicalScale>& key) override;
 
 private:
     MainComponent& owner_;

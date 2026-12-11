@@ -18,6 +18,7 @@
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AIStateMapper/AIStateMapperInternal.h"
+#include "AI/PlanRevert/PlanRevert.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MacroSet.h"
@@ -75,6 +76,7 @@ enum class Path {
     cut,
     undoOfAdd,
     redoOfDelete,
+    cardUndoOfAdd,
 };
 
 const std::vector<std::pair<Path, const char*>> kPaths = {
@@ -86,6 +88,7 @@ const std::vector<std::pair<Path, const char*>> kPaths = {
     {Path::cut, "Cut"},
     {Path::undoOfAdd, "UndoOfAdd"},
     {Path::redoOfDelete, "RedoOfDelete"},
+    {Path::cardUndoOfAdd, "CardUndoOfAdd"},
 };
 
 // The canvas's add refuses a second Audio Input / Audio Output (GraphEditor::isSingletonIOModule), and a new project
@@ -242,6 +245,9 @@ protected:
     void runPath(const juce::String& type, Path path) {
         const bool addRefused = kSingletonTypes.count(type) != 0;
 
+        // A card's Undo of a plan that added the module goes through restorePlanSnapshot, which frees the processor.
+        const auto beforeAdd =
+            path == Path::cardUndoOfAdd ? mc().getAiServiceForTest().capturePlanSnapshot() : std::nullopt;
         mc().getUndoManager().beginNewTransaction();
         const auto id = addModule(type);
         ASSERT_NE(id.uid, 0u) << type << " could not be added";
@@ -300,6 +306,15 @@ protected:
             expectRemoved(id, type);
             break;
         }
+        case Path::cardUndoOfAdd: {
+            if (addRefused)
+                GTEST_SKIP() << type << " is a singleton: the canvas add is a no-op, so no plan added it";
+            ASSERT_TRUE(beforeAdd.has_value());
+            const auto restored = mc().getAiServiceForTest().restorePlanSnapshot(*beforeAdd);
+            ASSERT_TRUE(restored.ok) << restored.message;
+            expectRemoved(id, type);
+            break;
+        }
         case Path::redoOfDelete: {
             editor().setSelectedNodes({id});
             mc().getUndoManager().beginNewTransaction();
@@ -345,7 +360,7 @@ INSTANTIATE_TEST_SUITE_P(EveryTypeEveryPath, ModuleDeletePaths,
                                             ::testing::Values(Path::removeNodesNowNarrow, Path::removeNodesNowBroad,
                                                               Path::deleteSelection, Path::macroKeepTrack,
                                                               Path::macroRemoveTrack, Path::cut, Path::undoOfAdd,
-                                                              Path::redoOfDelete)),
+                                                              Path::redoOfDelete, Path::cardUndoOfAdd)),
                          paramName);
 
 // The sweep must really cover the factory: a count that drifts from the registry means the list above stopped

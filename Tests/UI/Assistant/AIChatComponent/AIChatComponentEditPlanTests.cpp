@@ -10,10 +10,12 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AI/PlanPreset.h"
 #include "AIChatComponentTestFixture.h"
+#include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/SamplerModule.h"
 #include "PlanRig.h"
 #include "TestPaths.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.h"
 #include "UI/Assistant/AIChatComponent/EditPlanDetailsText.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
 #include "UI/Assistant/AIChatComponent/SongCardThumbs.h"
@@ -278,11 +280,12 @@ TEST_F(AIChatComponentTest, ApplyOnceThenTheCardReadsAppliedAndSecondClickDoesNo
     apply->onClick();
     EXPECT_EQ(rig.host.batches, 1);
 
-    EXPECT_FALSE(apply->isEnabled());
-    EXPECT_EQ(apply->getButtonText(), "Applied");
-    EXPECT_EQ(apply->getTitle(), "Edit plan applied");
-    EXPECT_EQ(apply->getTooltip(), "This plan was applied; undo with Cmd+Z");
-    EXPECT_TRUE(rig.findTitled("Apply edit plan").empty());
+    // Applied: the Apply button gives way to Undo in its place.
+    EXPECT_FALSE(apply->isVisible());
+    auto* undo = findButtonTitled(rig, "Undo edit plan");
+    ASSERT_NE(undo, nullptr);
+    EXPECT_EQ(undo->getTooltip(), "Take this change back. It is one step: Cmd+Z brings it back");
+    EXPECT_EQ(rig.findTitled("Applied").size(), 1u) << "the status";
 
     apply->onClick();
     EXPECT_EQ(rig.host.batches, 1) << "an applied plan is never applied twice";
@@ -291,10 +294,8 @@ TEST_F(AIChatComponentTest, ApplyOnceThenTheCardReadsAppliedAndSecondClickDoesNo
     // A redraw rebuilds every bubble; the card must come back applied.
     rig.provider->answer = "plain answer";
     rig.send("thanks");
-    const auto rebuilt = rig.findTitled("Edit plan applied");
-    ASSERT_EQ(rebuilt.size(), 1u);
-    EXPECT_FALSE(rebuilt.front()->isEnabled());
-    EXPECT_TRUE(rig.findTitled("Apply edit plan").empty());
+    EXPECT_NE(findButtonTitled(rig, "Undo edit plan"), nullptr);
+    EXPECT_EQ(findButtonTitled(rig, "Apply edit plan"), nullptr);
 }
 
 TEST_F(AIChatComponentTest, AppliedStateSurvivesTheSavedHistoryRoundTrip) {
@@ -320,9 +321,10 @@ TEST_F(AIChatComponentTest, AppliedStateSurvivesTheSavedHistoryRoundTrip) {
 
     EXPECT_EQ(restored.findTitled("Edit plan").size(), 1u);
     EXPECT_TRUE(restored.findTitled("Apply edit plan").empty());
-    const auto appliedButtons = restored.findTitled("Edit plan applied");
-    ASSERT_EQ(appliedButtons.size(), 1u);
-    EXPECT_FALSE(appliedButtons.front()->isEnabled());
+    // No snapshots came back with the chat, so the only action is Apply again (never Undo).
+    EXPECT_EQ(findButtonTitled(restored, "Undo edit plan"), nullptr);
+    EXPECT_NE(findButtonTitled(restored, "Apply edit plan again"), nullptr);
+    EXPECT_EQ(findButtonTitled(restored, "Apply edit plan"), nullptr);
     EXPECT_TRUE(restored.chat->getLastPlanJsonForTesting().isNotEmpty());
     EXPECT_EQ(restored.host.batches, 0) << "restoring applies nothing";
 }

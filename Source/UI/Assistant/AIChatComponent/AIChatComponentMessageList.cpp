@@ -10,6 +10,7 @@
 #include "SelectableChatText.h"
 #include "SongPlanCard.h"
 #include "ThinkingDots.h"
+#include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRing.h"
@@ -28,7 +29,8 @@ namespace synth {
 class AIChatComponent::MessageBubble : public juce::Component {
 public:
     MessageBubble(const MessageData& data, std::function<bool()> applyPlan, AIChatNotice::Actions noticeActions,
-                  EditPlanCard::RateCallback onRate, std::function<void(bool)> onFoldChanged, SongHooks songHooks = {})
+                  EditPlanCard::RateCallback onRate, std::function<void(bool)> onFoldChanged, SongHooks songHooks = {},
+                  CardUndoHooks cardHooks = {})
         : onFoldChangedCallback(std::move(onFoldChanged)) {
         role = data.role;
         text = data.text;
@@ -67,7 +69,8 @@ public:
         } else if (data.song)
             createSongCard(data.song, std::move(songHooks), std::move(onRate));
         else if (data.planJson.isNotEmpty()) {
-            planCard = std::make_unique<EditPlanCard>(data, std::move(applyPlan), std::move(onRate));
+            planCard =
+                std::make_unique<EditPlanCard>(data, std::move(applyPlan), std::move(onRate), std::move(cardHooks));
             addAndMakeVisible(*planCard);
         }
     }
@@ -221,6 +224,7 @@ public:
 
     // Whether this bubble shows an edit-plan card (test hook).
     bool hasEditPlanCard() const { return planCard != nullptr; }
+    EditPlanCard* getPlanCard() const { return planCard.get(); }
 
     // Whether the text is longer than the fold, at this bubble width (test hook).
     bool isFoldable(int width) { return measureText(width - kOuterPadding * 2).foldable; }
@@ -243,6 +247,8 @@ private:
             actions.onCancel = hooks.onCancelBuild;
             actions.onPlay = hooks.onPlay;
             actions.onApplyAgain = hooks.onApplyAgain;
+            actions.probeUndo = hooks.probeUndo;
+            actions.onUndo = hooks.onUndo;
             actions.trackColour = hooks.trackColour;
             actions.melodyClipPresent = hooks.melodyClipPresent;
             actions.onShowMelodyClip = hooks.onShowMelodyClip;
@@ -631,7 +637,7 @@ AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
             if (i < messages.size())
                 messages[i].textUnfolded = unfolded;
         },
-        makeSongHooks(i));
+        makeSongHooks(i), cardUndoHooks(i));
 }
 
 void AIChatComponent::updateChatDisplay() {
@@ -689,6 +695,8 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     hooks.onCancelPlan = [later, i] { later([i](AIChatComponent& c) { c.dismissSong(i); }); };
     hooks.onCancelBuild = [later] { later([](AIChatComponent& c) { c.cancelSongBuild(); }); };
     hooks.onApplyAgain = [later, i] { later([i](AIChatComponent& c) { c.applySongAgain(i); }); };
+    hooks.probeUndo = cardUndoHooks(i).probe;
+    hooks.onUndo = [later, i](bool keepMine) { later([i, keepMine](AIChatComponent& c) { c.undoSong(i, keepMine); }); };
     hooks.onPlay = [safeThis] {
         if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
             self->onPlaySong();
@@ -743,6 +751,17 @@ bool AIChatComponent::refreshSongBubble(size_t index) {
     refreshInputHint();
     resized();
     return true;
+}
+
+// The plan card of message `index` follows `phase`; with none, it learns its snapshots are gone.
+void AIChatComponent::setPlanCardPhase(size_t index, std::optional<CardPhase> phase) {
+    auto* bubble = bubbleForMessage(index);
+    if (bubble == nullptr || bubble->getPlanCard() == nullptr)
+        return;
+    if (phase.has_value())
+        bubble->getPlanCard()->setPhase(*phase, true);
+    else
+        bubble->getPlanCard()->snapshotsDropped();
 }
 
 bool AIChatComponent::hasEditPlanCardForTesting(size_t index) const {

@@ -47,6 +47,8 @@ public:
         return undo.recordGraphTimelineAndMacroChange(graph, doc, macros, mutation);
     }
     TimelineDoc* editableTimelineDoc() override { return &doc; }
+    juce::var macroSnapshot() const override { return macros.toVar(); }
+    bool restoreMacros(const juce::var& snapshot) override { return macros.fromVar(snapshot); }
     bool canSetTempo() const override { return true; }
     bool setTempo(double bpm) override {
         tempos.push_back(bpm);

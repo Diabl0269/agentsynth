@@ -1,0 +1,6 @@
+# The card Undo / Apply again tests (docs/ai/timeline-ops.md), kept in their own list so Tests/CMakeLists.txt stays under the file-size cap.
+target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/PlanRevert/PlanRevertTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIIntegrationService/AIIntegrationServicePlanRevertTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentCardUndoTests.cpp
+)

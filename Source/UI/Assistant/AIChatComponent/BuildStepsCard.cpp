@@ -128,11 +128,32 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     applyAgainButton.setComponentID("songApplyAgain");
     applyAgainButton.setTitle("Apply this song again");
     applyAgainButton.setTooltip("Add this song to the project again. One Undo takes it back. No uses are spent.");
-    applyAgainButton.onClick = [this] {
-        if (this->actions.onApplyAgain)
-            this->actions.onApplyAgain();
-    };
+    applyAgainButton.onClick = [this] { pressApplyAgainOrUndo(); };
     addChildComponent(applyAgainButton);
+    addChildComponent(statusLabel);
+    statusLabel.setComponentID("songStatus");
+    statusLabel.setFont(juce::Font(12.0f));
+    statusLabel.setInterceptsMouseClicks(false, false);
+    statusLabel.setMinimumHorizontalScale(1.0f);
+    addChildComponent(conflict);
+    conflict.onCancel = [this] {
+        const bool hadKeys = conflict.hasKeyboardFocus(true);
+        conflictFade_.setShown(false);
+        if (hadKeys && applyAgainButton.isShowing())
+            applyAgainButton.grabKeyboardFocus();
+    };
+    conflict.onKeepMine = [this] {
+        conflictFade_.setShown(false);
+        if (this->actions.onUndo)
+            this->actions.onUndo(true);
+    };
+    conflict.onUndoAll = [this] {
+        conflictFade_.setShown(false);
+        if (this->actions.onUndo)
+            this->actions.onUndo(false);
+    };
+    statusFade_.onFrame = [this] { layoutChanged(); };
+    conflictFade_.onFrame = [this] { layoutChanged(); };
     applyAgainNote.setComponentID("songApplyAgainNote");
     applyAgainNote.setFont(juce::Font(12.0f));
     applyAgainNote.setJustificationType(juce::Justification::topLeft);
@@ -265,6 +286,16 @@ void BuildStepsCard::refresh() {
     detailsFoldFade_.setShown(phase == SongSession::Phase::built);
     thumbsFade_.setShown(phase == SongSession::Phase::built);
     applyAgainFade_.setShown(built && session.canApplyAgain);
+    // Undo while the song is in the project and can be taken out; Apply again once it is out (or when it cannot be).
+    showApplyAgainMode(session.undoable && !session.undone);
+    statusLabel.setText(session.undone ? juce::String("Undone") : juce::String::fromUTF8("\xE2\x9C\x93 Applied"),
+                        juce::dontSendNotification);
+    statusLabel.setTitle(session.undone ? "Undone" : "Applied");
+    statusLabel.setColour(juce::Label::textColourId, c.textMuted);
+    statusFade_.setShown(built && session.canApplyAgain && session.undoable);
+    conflict.applyColours(*this);
+    if (!(built && session.undoable && !session.undone))
+        conflictFade_.setShown(false);
     if (built && session.notice.isNotEmpty())
         applyAgainNote.setText(session.notice, juce::dontSendNotification);
     applyAgainNote.setColour(juce::Label::textColourId, session.noticeIsError ? c.warning : c.textMuted);
@@ -517,6 +548,9 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
     const float rowShown = juce::jmax(cancelFade_.progress(), applyAgainFade_.progress());
     const int actionH = juce::roundToInt((float)(synth::ui::cardactions::kRowHeight + kGap) * rowShown);
     if (apply) {
+        const int buttonWidth = synth::ui::cardactions::fitWidth(applyAgainButton, 10, 64);
+        statusLabel.setBounds(kPadding, y, juce::jmax(0, inner - buttonWidth - 2 * synth::ui::cardactions::kButtonGap),
+                              synth::ui::cardactions::kRowHeight);
         synth::ui::cardactions::Row row;
         row.link = &cancelButton;
         row.linkWidth = cancelButton.getIdealWidth();
@@ -531,7 +565,74 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
     if (apply)
         applyAgainNote.setBounds(kPadding, y, inner, noteFull);
     y += juce::roundToInt((float)(noteFull + kGap) * applyAgainNoteFade_.progress());
+    // The Undo question opens under the line, at its full size, and the card grows to it as it fades in.
+    if (apply)
+        conflict.setBounds(kPadding, y, inner, conflict.heightFor(inner));
+    y += conflictSlot(inner);
     return y - kGap + kPadding;
+}
+
+int BuildStepsCard::conflictSlot(int width) const {
+    return juce::roundToInt((float)(conflict.heightFor(width) + kGap) * conflictFade_.progress());
+}
+
+// The one button of a built song: Undo while the song is in the project, Apply again after it is taken out. The old
+// word fades out and the new one in, so the button does not change under the pointer.
+void BuildStepsCard::showApplyAgainMode(bool undoMode) {
+    if (undoModeShown_ == undoMode)
+        return;
+    undoModeShown_ = undoMode;
+    // A keyboard user on the button stays on it while its word changes (Cmd+Z, Return).
+    const bool hadKeys = applyAgainButton.hasKeyboardFocus(false);
+    auto refocus = [this, hadKeys] {
+        if (hadKeys && applyAgainButton.isShowing())
+            applyAgainButton.grabKeyboardFocus();
+    };
+    auto set = [this] {
+        applyAgainButton.setButtonText(undoModeShown_ ? "Undo" : "Apply again");
+        applyAgainButton.setTitle(undoModeShown_ ? "Undo song" : "Apply this song again");
+        applyAgainButton.setTooltip(undoModeShown_
+                                        ? "Take this song out of the project. It is one step: Cmd+Z brings it back"
+                                        : "Put this song back into the project. No uses are spent.");
+        layoutChanged();
+    };
+    if (!applyAgainFade_.isShown()) {
+        set();
+        return;
+    }
+    applyAgainFade_.setShown(false);
+    if (!applyAgainFade_.isFading()) {
+        set();
+        applyAgainFade_.setShown(true);
+        refocus();
+        return;
+    }
+    applyAgainFade_.onHidden = [this, set, refocus] {
+        applyAgainFade_.onHidden = nullptr;
+        set();
+        applyAgainFade_.setShown(true);
+        refocus();
+    };
+}
+
+void BuildStepsCard::pressApplyAgainOrUndo() {
+    if (!undoModeShown_) {
+        if (actions.onApplyAgain)
+            actions.onApplyAgain();
+        return;
+    }
+    if (conflictFade_.isShown())
+        return;
+    if (actions.probeUndo)
+        if (const auto conflicts = actions.probeUndo(); !conflicts.empty()) {
+            conflict.setConflicts(conflicts);
+            conflictFade_.setShown(true);
+            layoutChanged();
+            conflict.focusFirstButton();
+            return;
+        }
+    if (actions.onUndo)
+        actions.onUndo(true);
 }
 
 void BuildStepsCard::paint(juce::Graphics& g) {

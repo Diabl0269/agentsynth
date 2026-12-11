@@ -1,7 +1,7 @@
 # "Apply again" is reached and pressed from the keyboard alone. Check 3.
 #
 # What a keyboard user does: Tabs to the AI panel, steps Down through the song card to "Apply again" (the focus ring is
-# on it), Undoes the song, presses Return; the line under the button says the song was added again.
+# on it), Undoes the song with Cmd+Z (the keys stay on the button), presses Return; the line under it says it is back.
 test_account: true
 record: true
 motion: true
@@ -42,6 +42,6 @@ steps:
   - expect: {id: songApplyAgain, hasFocus: true}
   - glide: {name: return-applies, instant: "the line under the button lands as the song does", do: {key: {keys: return}}}
   - expect: {id: songApplyAgainNote, showing: true, within_ms: 3000}
-  - expect: {id: songApplyAgainNote, text: "Added to the project again. One Undo takes it back."}
+  - expect: {id: songApplyAgainNote, text: "Put back. One Undo takes it out again."}
   - wait: {settleMs: 1200}
   - mark: {check: 3, name: return-applied-again, before_s: 4}

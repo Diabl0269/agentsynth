@@ -131,6 +131,9 @@ juce::File AIChatComponent::resolveLocalHistoryDirectory() const {
 }
 
 void AIChatComponent::saveCurrentConversationLocally() {
+    // The identity is minted here, on the first successful exchange, not at construction, so a session that never
+    // sends a message never creates an empty history file. restoreConversation() adopts the restored one, so later
+    // local (and, for a Pro restore, cloud) saves keep appending to that conversation rather than starting a new one.
     if (currentLocalConversationId.isEmpty()) {
         currentLocalConversationId = LocalHistoryStore::newConversationId();
         currentLocalConversationCreatedAt = juce::Time::getCurrentTime().toISO8601(true);

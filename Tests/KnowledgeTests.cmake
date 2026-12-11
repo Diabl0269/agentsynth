@@ -7,3 +7,4 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/KnowledgeCard/KnowledgeCardMultilineTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabKnowledgeTests.cpp
 )
+include(${CMAKE_CURRENT_SOURCE_DIR}/PlanRevertTests.cmake) # the card Undo / Apply again tests
