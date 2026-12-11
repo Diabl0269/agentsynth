@@ -153,15 +153,17 @@ TEST(PianoRollVelocityChipTest, ClickingTheChipTogglesTheStrip) {
 
 TEST(PianoRollVelocityChipTest, TheNewChipsAndTheBoxNeverOverlapAnyOtherHeaderControl) {
     VelocityLaneFixture f;
-    const std::vector<juce::Rectangle<int>> rects{f.roll.getBackButtonBounds(),
-                                                  f.roll.getQuantiseButtonBounds(),
-                                                  f.roll.getQuantiseLengthButtonBounds(),
-                                                  f.roll.getQuantisePitchButtonBounds(),
-                                                  f.roll.getScaleButtonBounds(),
-                                                  f.roll.getScaleFilterButtonBounds(),
-                                                  f.roll.getVelocityChipBounds(),
-                                                  f.roll.getHumanizeChipBounds(),
-                                                  f.roll.getVelocityValueBox().getBounds()};
+    const std::vector<juce::Rectangle<int>> rects{
+        f.roll.getBackButtonBounds(),
+        f.roll.getQuantiseButtonBounds(),
+        f.roll.getQuantiseLengthButtonBounds(),
+        f.roll.getQuantisePitchButtonBounds(),
+        f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove),
+        f.roll.getScaleButtonBounds(),
+        f.roll.getScaleFilterButtonBounds(),
+        f.roll.getVelocityChipBounds(),
+        f.roll.getHumanizeChipBounds(),
+        f.roll.getVelocityValueBox().getBounds()};
     for (size_t i = 0; i < rects.size(); ++i) {
         EXPECT_FALSE(rects[i].isEmpty()) << i;
         for (size_t j = i + 1; j < rects.size(); ++j)

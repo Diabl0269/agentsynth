@@ -603,6 +603,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Quantise Selected Notes";
     if (actionId == "pianoRollQuantiseLength")
         return "Quantise Selected Note Lengths";
+    if (actionId == "pianoRollQuantiseGroove")
+        return "Quantise with Groove (Swing, Drift, Feel)";
     if (actionId == "pianoRollQuantisePitches")
         return "Fit Notes to Key";
     if (actionId == "pianoRollToggleScaleFilter")

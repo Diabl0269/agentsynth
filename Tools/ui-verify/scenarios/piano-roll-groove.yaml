@@ -1,0 +1,25 @@
+# New: the piano roll's Groove chip quantises with swing, with a little random timing drift, or to the feel of another
+# clip, each pick one undo step.
+#
+# What a user does: opens a clip of straight eighths in the piano roll on the 1/8 grid, presses Shift+Q (the Groove
+# menu opens at the chip), picks Swing 60% and the off-beats shuffle later (check 1); undoes; picks Timing drift 100%
+# and every note moves a hair (check 2); undoes; picks Feel of another clip > Shuffle and the notes take that clip's
+# off-beat lateness (check 3); Cmd+Z puts them back.
+record: true
+save_project: "piano roll groove"
+steps:
+  - openProject: {path: "${FIXTURES}/quantize-groove.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - key: {keys: down, target: timelineSnapCombo}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 3000}
+  - screenshot: {name: straight}
+  - key: {keys: "shift+q"}
+  - wait: {settleMs: 500}
+  - screenshot: {name: menu}

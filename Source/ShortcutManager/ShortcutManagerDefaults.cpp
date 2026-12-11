@@ -590,6 +590,8 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     // altModifier and still match.
     bindings["pianoRollQuantisePitches"] =
         juce::KeyPress('q', juce::ModifierKeys(juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier), 0);
+    // Shift+Q opens the Groove chip's menu (swing, timing drift, another clip's feel): the Q family, one modifier up.
+    bindings["pianoRollQuantiseGroove"] = juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0);
     // Option+S, the keyboard twin of the header's row-filter chip. Clear of "pianoRollToggleScalePanel"
     // (Ctrl+S, below) on every platform: modifier equality is exact, and Alt is Alt even on
     // Windows/Linux where JUCE's Cmd collapses onto Ctrl.

@@ -95,6 +95,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"pianoRollQuantise", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantiseLength", {nullptr, kSurfaceLocal}},
         {"pianoRollQuantisePitches", {nullptr, kSurfaceLocal}},
+        {"pianoRollQuantiseGroove", {nullptr, kSurfaceLocal}},
         {"pianoRollToggleScaleFilter", {nullptr, kAppWide}},
         {"recolourFocusedItem", {nullptr, kSurfaceLocal}},
         {"renameSelectedModuleAlt", {nullptr, kSurfaceLocal}},

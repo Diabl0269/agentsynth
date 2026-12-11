@@ -34,6 +34,7 @@ std::unique_ptr<juce::Component> makeMainWindowShortcutHints(juce::Component& ho
         const std::pair<Chip, const char*> chips[] = {{Chip::Quantise, "pianoRollQuantise"},
                                                       {Chip::QuantiseLength, "pianoRollQuantiseLength"},
                                                       {Chip::QuantisePitches, "pianoRollQuantisePitches"},
+                                                      {Chip::Groove, "pianoRollQuantiseGroove"},
                                                       {Chip::Scale, "pianoRollToggleScalePanel"},
                                                       {Chip::ScaleFilter, "pianoRollToggleScaleFilter"},
                                                       {Chip::Velocity, "pianoRollToggleVelocityLane"}};

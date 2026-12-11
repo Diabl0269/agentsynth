@@ -2,6 +2,7 @@
 // per-drum length and swing, and how notePlays() resolves chance and condition against a pass counter. The expansion
 // is deterministic, so every expectation below is exact.
 
+#include "Timeline/GrooveMath.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineSnapshot.h"
 #include <algorithm>
@@ -253,4 +254,102 @@ TEST(TimelineSnapshotDrum, DifferentNotesRollIndependently) {
         seeds.push_back(e.rollSeed);
     std::sort(seeds.begin(), seeds.end());
     EXPECT_EQ(std::adjacent_find(seeds.begin(), seeds.end()), seeds.end()) << "every hit has its own seed";
+}
+
+// ---- The swing / humanise / feel maths shared with the piano roll's Groove menu (Timeline/GrooveMath.h) ----
+
+namespace {
+
+using synth::Clip;
+namespace groove = synth::groove;
+
+groove::Settings swung(double grid, double percent) {
+    groove::Settings s;
+    s.grid = grid;
+    s.swing = groove::percentToSwing(percent);
+    return s;
+}
+
+Clip clipWithStarts(double length, std::initializer_list<double> starts) {
+    Clip clip;
+    clip.lengthBeats = length;
+    for (const double start : starts) {
+        MidiNote note;
+        note.startBeat = start;
+        clip.notes.push_back(note);
+    }
+    return clip;
+}
+} // namespace
+
+TEST(GrooveMathTest, SwingPercentUsesTheDrumMachineScale) {
+    EXPECT_DOUBLE_EQ(groove::percentToSwing(0.0), 0.5);
+    EXPECT_DOUBLE_EQ(groove::percentToSwing(60.0), 0.65);
+    EXPECT_DOUBLE_EQ(groove::percentToSwing(100.0), 0.75);
+    EXPECT_NEAR(groove::swingToPercent(0.65), 60.0, 1e-9);
+}
+
+TEST(GrooveMathTest, SwingPushesEveryOffBeatOfTheGridLater) {
+    const auto s = swung(0.5, 60.0); // straight eighths on a 1/8 grid
+    EXPECT_DOUBLE_EQ(groove::groovedStart(0.0, 4.0, s, 0.0), 0.0);
+    EXPECT_NEAR(groove::groovedStart(0.5, 4.0, s, 0.0), 0.65, 1e-9);
+    EXPECT_DOUBLE_EQ(groove::groovedStart(1.0, 4.0, s, 0.0), 1.0);
+    EXPECT_NEAR(groove::groovedStart(1.5, 4.0, s, 0.0), 1.65, 1e-9);
+}
+
+TEST(GrooveMathTest, EighthsOnASixteenthGridSitOnEvenStepsSoSwingLeavesThemAlone) {
+    const auto s = swung(0.25, 100.0);
+    for (const double start : {0.0, 0.5, 1.0, 1.5})
+        EXPECT_DOUBLE_EQ(groove::groovedStart(start, 4.0, s, 0.0), start);
+    EXPECT_NEAR(groove::groovedStart(0.25, 4.0, s, 0.0), 0.25 + 0.25 * 2 * 0.25, 1e-9);
+}
+
+TEST(GrooveMathTest, ANoteSnapsBeforeItSwings) {
+    EXPECT_NEAR(groove::groovedStart(0.53, 4.0, swung(0.5, 60.0), 0.0), 0.65, 1e-9);
+}
+
+TEST(GrooveMathTest, ASwungNoteNeverLeavesItsClip) {
+    EXPECT_DOUBLE_EQ(groove::groovedStart(3.5, 3.6, swung(0.5, 100.0), 0.0), 3.5) << "the shift would pass the end";
+}
+
+TEST(GrooveMathTest, DriftMovesBySignedFractionsOfAGridStepAndZeroDriftMovesNothing) {
+    groove::Settings s;
+    s.grid = 0.5;
+    s.drift = 1.0;
+    EXPECT_NEAR(groove::groovedStart(1.0, 4.0, s, 1.0), 1.0 + groove::kHumaniseTimingSteps * 0.5, 1e-12);
+    EXPECT_NEAR(groove::groovedStart(1.0, 4.0, s, -1.0), 1.0 - groove::kHumaniseTimingSteps * 0.5, 1e-12);
+    s.drift = 0.0;
+    EXPECT_DOUBLE_EQ(groove::groovedStart(1.0, 4.0, s, 1.0), 1.0);
+}
+
+TEST(GrooveMathTest, DriftAtTheClipStartNeverGoesNegative) {
+    groove::Settings s;
+    s.grid = 0.5;
+    s.drift = 1.0;
+    EXPECT_GE(groove::groovedStart(0.0, 4.0, s, -1.0), 0.0);
+}
+
+TEST(GrooveMathTest, AFeelIsTheMeanOffsetOfEachGridSlot) {
+    const auto source = clipWithStarts(2.0, {0.0, 0.6, 1.0, 1.7});
+    const auto feel = groove::feelOf(source, 0.5);
+    ASSERT_EQ(feel.offsets.size(), 4u);
+    EXPECT_NEAR(feel.offsets[0], 0.0, 1e-9);
+    EXPECT_NEAR(feel.offsets[1], 0.1, 1e-9);
+    EXPECT_NEAR(feel.offsets[2], 0.0, 1e-9);
+    EXPECT_NEAR(feel.offsets[3], 0.2, 1e-9);
+}
+
+TEST(GrooveMathTest, ApplyingAFeelSnapsThenLeansOnItsSlotAndRepeatsOverALongerClip) {
+    const auto feel = groove::feelOf(clipWithStarts(2.0, {0.0, 0.6, 1.0, 1.7}), 0.5);
+    groove::Settings s;
+    s.grid = 0.5;
+    s.feel = &feel;
+    EXPECT_NEAR(groove::groovedStart(0.5, 8.0, s, 0.0), 0.6, 1e-9);
+    EXPECT_NEAR(groove::groovedStart(1.5, 8.0, s, 0.0), 1.7, 1e-9);
+    EXPECT_NEAR(groove::groovedStart(2.5, 8.0, s, 0.0), 2.6, 1e-9) << "the template repeats every two beats";
+}
+
+TEST(GrooveMathTest, AClipWithNoNotesHasNoFeel) {
+    EXPECT_TRUE(groove::feelOf(clipWithStarts(4.0, {}), 0.5).empty());
+    EXPECT_TRUE(groove::feelOf(clipWithStarts(4.0, {1.0}), 0.0).empty());
 }
