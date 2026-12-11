@@ -77,7 +77,6 @@ public:
     std::function<void(const std::vector<juce::AudioProcessorGraph::NodeID>&)> onBeforeDetachModuleComponentsFor;
     void detachAllModuleComponents();
     void detachModuleComponentsFor(const std::vector<juce::AudioProcessorGraph::NodeID>& doomed); // before they go
-    void dropMacroFacesFor(const std::vector<juce::AudioProcessorGraph::NodeID>& doomed);         // faces holding them
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void resized() override;
@@ -88,6 +87,7 @@ public:
     void toggleModMatrixVisibility();
     bool isModMatrixVisible() const { return isMatrixVisible; }
     void completeModMatrixSlideForTest() { modMatrixAnim.completeForTest(); }
+
     // ---- Minimap ----
     void setMinimapVisible(bool shouldBeVisible);
     void toggleMinimapVisibility();

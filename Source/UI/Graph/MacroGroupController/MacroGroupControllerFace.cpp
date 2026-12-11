@@ -46,3 +46,11 @@ MacroGroupController::macroPreviewUuids(const std::vector<MacroMemberPreview>& p
     }
     return out;
 }
+
+// A face's widgets hold attachments into its members' parameters, so a member freed by a path that is not a
+// membership change (a mixer insert row, for one) must take the face body down first.
+void MacroGroupController::dropFacesBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& doomed) {
+    for (auto* card : host_.macroCards())
+        if (card != nullptr && card->faceBoundTo(doomed))
+            card->dropFaceBody();
+}

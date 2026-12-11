@@ -288,7 +288,7 @@ TEST(MacroFaceCard, AMemberRemovedAroundTheRestoreSeamsFindsItsFaceAlreadyDroppe
     ASSERT_EQ(card->getFaceControlCount(), 4);
     const auto filter = p.nodeOf("Filter");
 
-    p.editor.dropMacroFacesFor({filter});
+    p.editor.getMacroController().dropFacesBoundTo({filter});
     EXPECT_EQ(card->getFaceControlCount(), 0) << "the face is gone before the processor is freed";
     EXPECT_EQ(card->findChildWithID("Cutoff"), nullptr);
     p.engine.getGraph().removeNode(filter);

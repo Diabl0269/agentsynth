@@ -352,7 +352,7 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
   on any module card. The preview boxes and the member count are not drawn. The body is rebuilt when the face, a
   resolved processor or the membership changes, and dropped, before the processors go, from
   `GraphEditor::fireBeforeDetachAllModuleComponents` and `detachModuleComponentsFor`, and, for a removal that goes
-  around those seams (a mixer row's Remove, `MixerInsertList::removeRow`), from `GraphEditor::dropMacroFacesFor`, so no
+  around those seams (a mixer row's Remove, `MixerInsertList::removeRow`), from `MacroGroupController::dropFacesBoundTo`, so no
   attachment outlives a member. A knob's undo comes from the member's own (hidden) card, which listens to the same parameter.
 - **Jacks along the top.** `macroCardPortLayout` places them like a module card's: inputs left, outputs right, a row
   every 20 px from a 38 px header, the body below the lowest jack (`MacroFaceGeometry.h`). The side strips and the

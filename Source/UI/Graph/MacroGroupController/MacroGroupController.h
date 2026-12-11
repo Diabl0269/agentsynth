@@ -241,6 +241,8 @@ public:
     void setMacroColour(const juce::String& macroId, juce::Colour colour);
     /** Sets or clears a macro's face as one undo step; a write that changes nothing records nothing. */
     void setMacroFace(const juce::String& macroId, synth::MacroFaceRef face);
+    /** Drops every folded face bound to one of `doomed`; call before those nodes are removed. */
+    void dropFacesBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& doomed);
     /** A macro's colour was written straight at the MacroSet (a live picker frame, a track mirror, a restore): re-syncs
      *  and repaints every card so the canvas wears it on that frame. */
     void refreshCardColours();
