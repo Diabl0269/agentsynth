@@ -31,6 +31,10 @@ struct TakeRig {
         mc.simulateAddAudioTrackClick();
         panel = &mc.getTimelinePanel();
         panel->setSize(1400, 700);
+        // The panel restores its snap division from the saved user settings, which another test on the same machine
+        // may have changed; the swipe ends are whole beats only on a whole-beat grid, so pin it.
+        panel->getViewState().snap = synth::ui::TimelineViewState::Snap::Quarter;
+        panel->getViewState().snapEnabled = true;
         track = doc().getTracks()[0].id;
         if (withTakes)
             addTakes();
