@@ -210,7 +210,7 @@ the playhead's local client all include it, and opening any editor closes the ot
   editor's own x. There is no zoom or scroll of its own: both edges of the clip are always in view.
 - **Edits.** The handles are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap setting at
   the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
-  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right, Shift+Up / Down) on the open clip. The lane reads the
+  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the open clip. The lane reads the
   same document, so it shows the change at once.
 - **Closing.** Escape cancels a handle drag first, then closes; the back chip closes too. The lanes fade back with the keyboard
   on them, the clip still selected. The editor closes itself when its clip is gone (an undo of the import, a delete) and when
