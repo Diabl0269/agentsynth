@@ -720,6 +720,10 @@ void MacroGroupController::applyMacroCollapsed(const juce::String& macroId, bool
                     card != nullptr ? card->getBounds() : (grown != nullptr ? grown->bounds : juce::Rectangle<int>()));
     } else {
         restoreCardAfterCollapse(macroId);
+        // A folded macro with a face is bigger than the standard card the fold seeded: its neighbours make room.
+        if (const auto* folded = host_.getMacros().find(macroId); folded != nullptr && folded->face.has_value())
+            if (const auto* card = getMacroCard(macroId); card != nullptr && card->isShowingFace())
+                makeRoomFor("m:" + macroId, foldedCardBounds(macroId));
         retargetRecords();
         if (auto* folded = host_.getMacros().find(macroId); folded != nullptr && batchingFolds_) {
             deferredReturns_.insert(deferredReturns_.end(), folded->displaced.begin(), folded->displaced.end());

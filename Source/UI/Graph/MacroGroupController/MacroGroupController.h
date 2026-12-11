@@ -264,6 +264,9 @@ public:
      *  about the track, then deletes). Unset by default. */
     std::function<bool(const std::vector<juce::String>& macroIds, bool wholeSelection)> onDeleteMacrosRequested;
     std::vector<MacroMemberPreview> macroMemberPreviews(const juce::String& macroId) const;
+    /** The member uuids each preview stands for (a module's own; a nested macro's descendants): what ties a preview to
+     *  the controls of the macro's face (MacroCardComponent::faceMemberBoxes). */
+    std::vector<std::set<juce::String>> macroPreviewUuids(const std::vector<MacroMemberPreview>& previews) const;
     juce::StringArray macroMemberNames(const juce::String& macroId) const;
 
     // ---- Bypass/mute fan-out (docs/macros/ports.md#bypass-and-mute) ---------------------------------------

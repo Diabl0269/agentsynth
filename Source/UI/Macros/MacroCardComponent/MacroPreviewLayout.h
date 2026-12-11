@@ -36,6 +36,24 @@ inline std::vector<juce::Rectangle<float>> boxes(const std::vector<juce::Rectang
     return out;
 }
 
+/** The face mode of `boxes`: a folded macro that draws its face. One box per entry of `controlRects` (each entry the
+ *  card-local rects of that unit's own controls): their bounding box, or a small box at the card's centre for a unit
+ *  that has none. A unit flies into the box of its controls and lands where they are drawn. */
+inline std::vector<juce::Rectangle<float>> faceBoxes(const std::vector<std::vector<juce::Rectangle<int>>>& controlRects,
+                                                     juce::Rectangle<int> card) {
+    std::vector<juce::Rectangle<float>> out;
+    for (const auto& rects : controlRects) {
+        juce::Rectangle<int> bounds;
+        for (const auto& r : rects)
+            bounds = bounds.isEmpty() ? r : bounds.getUnion(r);
+        if (bounds.isEmpty())
+            out.push_back(juce::Rectangle<float>(2.0f, 2.0f).withCentre(card.getCentre().toFloat()));
+        else
+            out.push_back(bounds.toFloat());
+    }
+    return out;
+}
+
 /** A module's preview box: the card's ink (black or white, MacroCardInk.h), so it reads on the picked colour. */
 inline juce::Colour memberBoxColour(juce::Colour ink, float alpha = 1.0f) { return ink.withAlpha(0.45f * alpha); }
 

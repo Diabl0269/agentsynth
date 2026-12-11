@@ -1,0 +1,39 @@
+# Feature: a folded macro that has a face draws that face as its card: its controls, jacks along the top and the
+# card's own width. Turning a face knob moves the member module's parameter; opening the macro shows the patch and
+# folding it again brings the face back with the new value.
+#
+# What a user does:
+#   1. Opens a project with the folded macro "Wobble Bass" (an Oscillator, a Filter and an LFO, with a face of Cutoff,
+#      Resonance, Waveform and Rate, 1.5 cards wide) and selects its card: the face is the card.
+#   2. Drags the face's Cutoff knob: the Filter inside has the new cutoff.
+#   3. Opens the macro with the card's fold arrow: the three modules are on the canvas.
+#   4. Folds it again (Cmd+Z undoes the open): the face comes back with the cutoff turned.
+record: true
+motion: true
+save_project: "FRO984 faced macro"
+steps:
+  - copyFixture: {name: faced-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro.agsproj"}
+  - wait: {}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4, faceWidthStep: 1.5, faceWidth: 420}
+  - click: {id: "macroCard:Wobble Bass", x: 200, y: 16}
+  - wait: {}
+  - expect: {id: "macroCard:Wobble Bass", selected: true}
+  - mark: {check: 1, name: face-card}
+  - remember: {id: "card:Filter > Cutoff", field: value, as: cutoffBefore}
+  - drag: {from: "macroCard:Wobble Bass > Cutoff", to: "macroCard:Wobble Bass > Cutoff", toY: 4, steps: 10}
+  - wait: {}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: cutoffBefore}}
+  - remember: {id: "card:Filter > Cutoff", field: value, as: cutoffTurned}
+  - mark: {check: 2, name: cutoff-turns-filter}
+  - click: {id: "macroCard:Wobble Bass", x: 402, y: 18}
+  - wait: {}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: false}
+  - expect: {id: "card:Filter", showing: true}
+  - expect: {id: "card:LFO", showing: true}
+  - mark: {check: 3, name: open-shows-patch}
+  - glide: {name: fold-back, frames: 12, do: {key: {keys: "cmd+z"}}}
+  - wait: {}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true}
+  - expect: {id: "macroCard:Wobble Bass > Cutoff", value: {remembered: cutoffTurned}}
+  - mark: {check: 4, name: fold-face-returns}

@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Oscillator",
+      "uuid": "aaaaaaaa-0000-4000-8000-000000000001",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "waveform": "Sine",
+        "octave": 0.0,
+        "coarse": 0.0,
+        "fine": 0.0,
+        "level": 1.0,
+        "poly": false,
+        "unison": 1.0,
+        "detune": 0.0,
+        "pan": 0.0,
+        "pulseWidth": 50.0,
+        "glide": 0.0,
+        "muted": false,
+        "phase": 0.0,
+        "randomPhase": 0.0,
+        "blend": 0.25,
+        "width": 0.0,
+        "glideMode": "Always",
+        "glideCurve": "Linear",
+        "legato": false,
+        "rateMode": "Follow notes",
+        "fixedRate": 49.999977111816406
+      },
+      "position": {
+        "x": 120,
+        "y": 200
+      }
+    },
+    {
+      "id": 2,
+      "type": "Filter",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "cutoff": 440.0000305175781,
+        "resonance": 0.100000001490116,
+        "drive": 1.0,
+        "filterType": "LPF24",
+        "poly": false,
+        "keyTrack": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "shift": 0.0,
+        "depth": 1.0,
+        "outputLevel": 1.0,
+        "muted": false,
+        "mix": 1.0,
+        "pan": 0.0
+      },
+      "position": {
+        "x": 480,
+        "y": 200
+      },
+      "uuid": "aaaaaaaa-0000-4000-8000-000000000002"
+    },
+    {
+      "id": 4,
+      "type": "LFO",
+      "uuid": "aaaaaaaa-0000-4000-8000-000000000004",
+      "params": {
+        "bypassed": false,
+        "shape": "Sine",
+        "mode": true,
+        "bipolar": true,
+        "rateHz": 1.0,
+        "rateSync": "1/4",
+        "retrig": false,
+        "level": 1.0,
+        "glide": 0.0,
+        "phase": 0.0,
+        "fadeIn": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "muted": false
+      },
+      "position": {
+        "x": 480,
+        "y": 420
+      }
+    },
+    {
+      "id": 3,
+      "type": "Audio Output",
+      "uuid": "aaaaaaaa-0000-4000-8000-000000000003",
+      "params": {},
+      "position": {
+        "x": 1040,
+        "y": 200
+      }
+    }
+  ],
+  "connections": [],
+  "modulations": [],
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 1,
+    "nextClipId": 1,
+    "nextLaneId": 1,
+    "nextNoteId": 1,
+    "nextMarkerId": 1,
+    "tracks": [],
+    "markers": []
+  },
+  "macros": [
+    {
+      "id": "bbbbbbbb-0000-4000-8000-000000000001",
+      "name": "Wobble Bass",
+      "colour": "ff5a7dff",
+      "collapsed": true,
+      "bounds": {
+        "x": 120,
+        "y": 200,
+        "w": 280,
+        "h": 90
+      },
+      "members": [
+        "aaaaaaaa-0000-4000-8000-000000000001",
+        "aaaaaaaa-0000-4000-8000-000000000002",
+        "aaaaaaaa-0000-4000-8000-000000000004"
+      ],
+      "ports": [],
+      "face": {
+        "width": 1.5,
+        "layout": {
+          "version": 2,
+          "sections": [
+            {
+              "id": "tone",
+              "title": "Tone",
+              "columns": 3,
+              "items": [
+                {
+                  "paramId": "cutoff",
+                  "node": "aaaaaaaa-0000-4000-8000-000000000002"
+                },
+                {
+                  "paramId": "resonance",
+                  "node": "aaaaaaaa-0000-4000-8000-000000000002"
+                },
+                {
+                  "paramId": "waveform",
+                  "node": "aaaaaaaa-0000-4000-8000-000000000001"
+                }
+              ]
+            },
+            {
+              "id": "motion",
+              "title": "Motion",
+              "columns": 3,
+              "items": [
+                {
+                  "paramId": "rateHz",
+                  "node": "aaaaaaaa-0000-4000-8000-000000000004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 120.0,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0.0,
+    "loopEndBeat": 4.0,
+    "loopEnabled": false
+  },
+  "view": {
+    "zoom": 1.0,
+    "panX": 0.0,
+    "panY": 0.0
+  }
+}

@@ -12,11 +12,16 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
 class GraphEditor; // Forward declaration
 class ModuleComponent;
+namespace synth {
+class CardBody;
+class MacroFaceBodyHost;
+} // namespace synth
 namespace synth::ui {
 class ShownFade;
 }
@@ -80,6 +85,33 @@ public:
 
     /** Card-local strip the member preview boxes are laid out in (macro_preview::boxes). */
     juce::Rectangle<int> getPreviewArea() const;
+
+    // ---- The face (MacroCardFace.cpp; docs/layout/macro-cards.md#a-folded-macro-with-a-face) -----------------------
+    /** True while the card draws its macro's face (a folded macro that has one) instead of the preview boxes. */
+    bool isShowingFace() const noexcept { return faceBody_ != nullptr; }
+    /** Builds, rebuilds or drops the face body to match the macro now; GraphEditor::syncMacroCards calls it before it
+     *  sizes the card. A body bound to a member that went is never kept. */
+    void syncFace();
+    /** The size the faced card has: its width step and the body's measured height; {0, 0} without a face. */
+    juce::Point<int> getFaceSize() const;
+    /** How many controls the face shows. */
+    int getFaceControlCount() const;
+    /** The card-local bounds of each preview's controls on the face, one box per entry of `memberUuids` (the uuids that
+     *  stand for that preview); the card's centre for one with none (macro_preview::faceBoxes). */
+    std::vector<juce::Rectangle<float>> faceMemberBoxes(const std::vector<std::set<juce::String>>& memberUuids) const;
+    /** Destroys the face body now. `processorsAlive` false when the members' parameters are already freed. */
+    void dropFaceBody(bool processorsAlive = true);
+    /** True when a face control is bound to a processor of `nodes` (a removal or restore is about to free them). */
+    bool faceBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) const;
+    /** The body's controls changed what the card shows (a condition flipped): re-measure and re-lay out. */
+    void faceContentChanged();
+    /** The face's height changed: the card takes its new size and neighbours make room. */
+    void faceResized();
+    /** The face moved something cables hang on. */
+    void faceCableEndsMoved();
+    bool faceRefusesEdit() const;
+    const synth::CardBody* getFaceBody() const noexcept { return faceBody_.get(); }
+    void resized() override;
 
     /** Opens the inline rename editor over the card. Public so a test can drive it without
      *  synthesising a right-click + menu selection. */
@@ -276,6 +308,18 @@ private:
     std::vector<RowPicture> leavingRows_; // rows of removed ports, drawn while portExitFade_ goes 1 -> 0
     std::unique_ptr<synth::ui::ShownFade> portExitFade_;
     std::unique_ptr<synth::ui::MacroCardPortGlide> portGlide_; // made with the card
+
+    // The face: the body (which owns its host), and what it was built from so a sync can tell it is stale.
+    void paintFace(juce::Graphics& g, const synth::Macro& macro, juce::Colour ink, juce::Colour macroColour,
+                   const synth::theme::Colors& themeColors);
+    void layoutFace();
+    int faceBodyTop() const;
+    int faceMeasuredHeight() const;
+    void nameFaceControls();
+    std::unique_ptr<synth::CardBody> faceBody_;
+    synth::MacroFaceBodyHost* faceHost_ = nullptr;
+    synth::MacroFaceRef builtFace_;
+    std::vector<const juce::AudioProcessor*> faceProcessors_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroCardComponent)
 };
