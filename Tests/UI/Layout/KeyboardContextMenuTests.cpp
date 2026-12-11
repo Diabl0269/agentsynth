@@ -239,8 +239,9 @@ TEST(KeyboardContextMenuKeyPath, LibraryOpensTheMenuOfTheFocusedSnippetRow) {
     library.setKeyboardFocusedIndexForTest(betaRow);
 
     pressShiftF10(r.mc, &library);
-    ASSERT_EQ(items.size(), 1u);
-    EXPECT_EQ(items[0], "Delete Snippet");
+    ASSERT_EQ(items.size(), 2u);
+    EXPECT_EQ(items[0], "Export...");
+    EXPECT_EQ(items[1], "Delete Snippet");
     ASSERT_TRUE(runItem(captured, "Delete Snippet"));
     EXPECT_EQ(deleted, "Beta") << "the menu is for the keyboard-focused row";
 }
@@ -253,7 +254,12 @@ TEST(KeyboardContextMenuKeyPath, LibraryRowWithoutAMenuOpensNothing) {
     int menus = 0;
     library.setShowContextMenuHookForTest([&](juce::PopupMenu&) { ++menus; });
 
-    library.setKeyboardFocusedIndexForTest(0); // a section header: no right-click menu
+    int sources = -1;
+    for (int i = 0; i < library.getEntryCount(); ++i)
+        if (library.getEntryText(i) == "Sources")
+            sources = i;
+    ASSERT_GE(sources, 0);
+    library.setKeyboardFocusedIndexForTest(sources); // a section header: no right-click menu
     pressShiftF10(r.mc, &library);
     EXPECT_EQ(menus, 0);
 }

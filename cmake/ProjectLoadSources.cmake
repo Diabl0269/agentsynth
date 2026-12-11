@@ -16,3 +16,11 @@ target_sources(Core PRIVATE
     Source/MacroFaceSnippet.h
     Source/MacroFaceSnippet.cpp
 )
+
+# Custom module snippets and a snippet file's Export and Import (docs/layout/snippets-clipboard.md).
+target_sources(Core PRIVATE
+    Source/SnippetManager/SnippetManagerCustomModule.cpp
+    Source/SnippetManager/SnippetManagerInternal.h
+    Source/SnippetManager/SnippetManagerShare.cpp
+)
+

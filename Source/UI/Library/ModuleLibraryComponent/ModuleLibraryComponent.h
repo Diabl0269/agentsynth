@@ -47,10 +47,12 @@ public:
         juce::String text;
         bool isHeader = false;
         RowKind kind = RowKind::Module;
-        juce::String section; // text of the header this row lives under ("" for headers)
-        int moduleCount = 0;  // Snippet rows only — shown as a count suffix
-        juce::String detail;  // Plugin rows only — the format tag drawn on the right ("VST3")
-        int pluginUid = 0;    // Plugin rows only — completes the identity the drag payload carries
+        juce::String section;          // text of the header this row lives under ("" for headers)
+        int moduleCount = 0;           // Snippet rows only — shown as a count suffix
+        juce::String detail;           // Plugin rows only — the format tag drawn on the right ("VST3")
+        int pluginUid = 0;             // Plugin rows only — completes the identity the drag payload carries
+        bool customModule = false;     // Snippet rows only — one faced macro: card glyph, "custom module" spoken
+        juce::StringArray memberTypes; // Custom-module rows only — the modules inside, for the tooltip
     };
 
     // ---- Row geometry (pixels) ----
@@ -88,6 +90,12 @@ public:
 
     /** Invoked when the user picks "Delete Snippet" from a snippet row's context menu. */
     std::function<void(const juce::String&)> onSnippetDeleteRequested;
+
+    /** Invoked when the user picks "Export..." from a snippet row's context menu, with the snippet's name. */
+    std::function<void(const juce::String&)> onSnippetExportRequested;
+
+    /** Invoked by the Snippets header's "Import..." control and by "Import..." in the header's context menu. */
+    std::function<void()> onSnippetImportRequested;
 
     // ---- Search ----
 
@@ -249,6 +257,10 @@ public:
 
     /** Tooltip for a saved snippet row. */
     static juce::String snippetDescription(const juce::String& name, int moduleCount);
+    /** Tooltip for a custom-module snippet row: the modules inside, each type once with its count. */
+    static juce::String customModuleDescription(const juce::String& name, const juce::StringArray& memberTypes);
+    /** What a screen reader says for a snippet row's name: "Name, custom module, snippet" or "Name, Yours". */
+    static juce::String spokenSnippetName(const juce::String& name, bool customModule);
 
     /** Tooltip for a scanned plugin row. */
     static juce::String pluginDescription(const juce::String& name, const juce::String& format);
@@ -355,8 +367,8 @@ public:
     // -------------------------------------------------------------------------
 
     bool keyPressed(const juce::KeyPress& key) override;
-    /** Opens the keyboard-focused row's right-click menu at that row. Only snippet rows have one
-     *  (Delete Snippet); false for any other row or with no row focused. */
+    /** Opens the keyboard-focused row's right-click menu at that row. Snippet rows (Export..., Delete Snippet) and the
+     *  Snippets header (Import...) have one; false for any other row or with no row focused. */
     bool showContextMenuForKeyboardFocus() override;
     /** Replaces showing the real snippet-row menu (which never opens headlessly) with a capture of it. */
     void setShowContextMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
@@ -697,6 +709,11 @@ private:
     /** Builds and shows the right-click menu of snippet row `index`; `screenAnchor` (screen
      *  coordinates) places it at the row instead of at the mouse. */
     void showSnippetContextMenu(int index, std::optional<juce::Rectangle<int>> screenAnchor = {});
+    /** The Snippets header's right-click menu (Import...); same placement rules as the snippet row's. */
+    void showSnippetsHeaderMenu(std::optional<juce::Rectangle<int>> screenAnchor = {});
+    /** True when `p` (component coordinates) is on the Snippets header's "Import..." control. */
+    bool isOnImportControl(juce::Point<int> p) const;
+    bool importHovered = false;
     std::function<void(juce::PopupMenu&)> showContextMenuHook_; // empty = show the real menu
     int pressedIndex = -1;          // row whose click is pending a mouseUp (Action / Plugin rows only)
     bool topStripHovered = false;   // hover state for the collapse-all chrome

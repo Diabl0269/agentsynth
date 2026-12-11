@@ -148,14 +148,18 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 
 ## Library, saving and sharing
 
-- **Saving.** (Q5 A, decided.) A faced macro is saved with the existing macro-menu "Save as Snippet..." (name prefilled
-  from the macro) as a `.agsnip`. Recommended (Q5 A, decided): it stays in the Snippets
+- **Saving.** (Q5 A, decided, built.) A faced macro is saved with the existing macro-menu "Save as Snippet..." (name prefilled
+  from the macro when the selection is exactly one macro) as a `.agsnip`. Recommended (Q5 A, decided, built): it stays in the Snippets
   section, with a card glyph on rows whose snippet holds exactly one top-level faced macro and nothing
-  else; that row's drag ghost is the folded card's size, and it lands collapsed. Alternatives: a patch
+  else (`SnippetManager::isCustomModuleSnippet`); that row's drag ghost is the folded card's size (the standard card
+  width by the macro card height), and it lands collapsed with its face, as one card where the outline showed
+  (`GraphEditor::insertSnippetAt`; paste, duplicate and track presets keep the macro's own fold state). The row is
+  spoken "Wobble Bass, custom module, snippet" and its tooltip lists the modules inside. Until the faced card is drawn
+  the folded macro shows as the plain macro card, with the face data in place. Alternatives: a patch
   preset (rejected on the board: a preset replaces the whole patch) or a separate "My modules" listing
   of the same files.
-- **Copies are independent** (Q6 A, decided): no link from a placed copy back to the
-  library file.
+- **Copies are independent** (Q6 A, decided, built): no link from a placed copy back to the
+  library file; the copy gets a fresh macro id and its face's controls resolve to the copy's own modules.
 - **Non-parameter state.** A `.agsnip` written to disk drops extra state today (`includeExtraState`
   false), so a Sampler's recording and a Wavetable's loaded file are not saved. Picked (Q7 C, round 2):
   pack sounds are saved by name (pack id + sound id, never a raw path) and the user's own recordings are
@@ -164,9 +168,13 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   copied audio, size-capped, names sanitised). State that is safe and self-contained (an LFO's drawn
   wave, a custom filter's shapes) should be checked per module type: if it lives in extra state it is
   lost too, which is a known gap to close by moving it to parameters or a validated state key.
-- **Sharing.** Recommended (Q8 A, decided): Export... on a snippet row and Import... on
-  the Snippets header copy a `.agsnip` out of and into the snippets folder. Import runs the full
-  untrusted insert path (`validatePatch` strict, then `validateMacroFace`) before the row appears.
+- **Sharing.** (Q8 A, decided, built.) Export... on a snippet row (every snippet row, since a snippet file is the same
+  thing) and Import... on the Snippets header (also its right-click and menu-key menu) copy a `.agsnip` out of and into the snippets folder.
+  Import runs the full untrusted insert path (`validatePatch` strict, then `validateMacroFace`, as an insert into a
+  scratch graph) before the row appears: a file that is empty, over 2 MB, not JSON, truncated or hand-edited into
+  something invalid is refused whole with a plain message and nothing is added; a bad face alone is cut from the stored
+  copy and the user is told "The module's face could not be read, so it shows as a plain macro". A name already in the
+  library is never overwritten: the import takes "Name 2". `SnippetManagerShare.cpp`.
 
 ---
 

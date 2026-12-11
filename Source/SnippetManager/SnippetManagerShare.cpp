@@ -1,0 +1,116 @@
+// SnippetManagerShare.cpp -- Export and Import of a snippet file: the file leaves and enters the library untouched
+// unless it fails the same checks a dropped snippet runs.
+#include "SnippetManager.h"
+#include <algorithm>
+
+namespace synth {
+
+namespace {
+
+SnippetShareResult refused(const juce::String& why) {
+    SnippetShareResult result;
+    result.message = why + " Nothing was added.";
+    return result;
+}
+
+// How many macro entries carry a face key, and how many of the macros an insert produced still do.
+int facesInFile(const juce::var& snippet) {
+    int count = 0;
+    if (auto* obj = snippet.getDynamicObject())
+        if (auto* macros = obj->getProperty("macros").getArray())
+            for (const auto& macro : *macros)
+                if (auto* macroObj = macro.getDynamicObject(); macroObj != nullptr && macroObj->hasProperty("face"))
+                    ++count;
+    return count;
+}
+
+void removeFaces(juce::var& snippet) {
+    if (auto* obj = snippet.getDynamicObject())
+        if (auto* macros = obj->getProperty("macros").getArray())
+            for (auto& macro : *macros)
+                if (auto* macroObj = macro.getDynamicObject())
+                    macroObj->removeProperty("face");
+}
+
+// The untrusted insert path into a graph nobody sees: what a drop of this file would do, with no side effect.
+std::vector<Macro> dryRunInsert(const juce::var& snippet, bool& rejected) {
+    juce::AudioProcessorGraph scratch;
+    std::vector<Macro> macros;
+    const auto added = SnippetManager::insertSnippet(snippet, scratch, {0, 0}, /*includeExtraState=*/false, &macros,
+                                                     /*trustedPayload=*/false);
+    rejected = added.empty();
+    return macros;
+}
+
+} // namespace
+
+juce::String SnippetManager::uniqueName(const juce::File& dir, const juce::String& name) {
+    const auto base = sanitiseName(name);
+    if (!fileForName(dir, base).existsAsFile())
+        return base;
+    for (int n = 2;; ++n) {
+        const auto suffix = " " + juce::String(n);
+        const auto candidate = base.substring(0, kMaxNameLength - suffix.length()).trim() + suffix;
+        if (!fileForName(dir, candidate).existsAsFile())
+            return candidate;
+    }
+}
+
+SnippetShareResult SnippetManager::exportSnippet(const juce::File& dir, const juce::String& name,
+                                                 const juce::File& destination) {
+    SnippetShareResult result;
+    const auto source = fileForName(dir, name);
+    if (destination == juce::File() || !source.existsAsFile()) {
+        result.message = "Could not export \"" + name + "\".";
+        return result;
+    }
+    const auto target =
+        destination.hasFileExtension(kFileExtension) ? destination : destination.withFileExtension(kFileExtension);
+    result.name = name;
+    result.ok = source.copyFileTo(target);
+    result.message = result.ok ? "Exported snippet \"" + name + "\" to " + target.getFileName()
+                               : "Could not export \"" + name + "\" to " + target.getFileName() + ".";
+    return result;
+}
+
+SnippetShareResult SnippetManager::importSnippet(const juce::File& source, const juce::File& dir) {
+    if (!source.existsAsFile())
+        return refused("That file could not be found.");
+    const auto bytes = source.getSize();
+    if (bytes <= 0)
+        return refused("That file is empty.");
+    if (bytes > kMaxImportBytes)
+        return refused("That file is too large to be a snippet.");
+
+    auto snippet = juce::JSON::parse(source.loadFileAsString());
+    if (!snippet.isObject() || getModuleCount(snippet) <= 0)
+        return refused("That file is not a snippet this version can read.");
+
+    bool rejected = false;
+    const auto macros = dryRunInsert(snippet, rejected);
+    if (rejected)
+        return refused("That file is not a valid snippet.");
+
+    SnippetShareResult result;
+    const int facesWritten = facesInFile(snippet);
+    const int facesKept =
+        (int)std::count_if(macros.begin(), macros.end(), [](const Macro& m) { return m.face.has_value(); });
+    result.faceDropped = facesKept < facesWritten;
+    if (result.faceDropped)
+        removeFaces(snippet);
+
+    auto name = getSnippetName(snippet);
+    if (sanitiseName(name).isEmpty())
+        name = source.getFileNameWithoutExtension();
+    result.name = uniqueName(dir, name);
+    if (result.name.isEmpty() || !saveSnippet(dir, result.name, snippet))
+        return refused("The snippet could not be saved to the library.");
+
+    result.ok = true;
+    result.message = "Imported snippet \"" + result.name + "\"";
+    if (result.faceDropped)
+        result.message += ". The module's face could not be read, so it shows as a plain macro";
+    return result;
+}
+
+} // namespace synth

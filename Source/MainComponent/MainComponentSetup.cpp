@@ -9,6 +9,7 @@
 #include "AutomationLaunch.h"
 #include "MainComponent.h"
 #include "MainComponentGivenMelody.h"
+#include "MainComponentSnippetShareSeams.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
@@ -458,6 +459,16 @@ void MainComponent::wireGraphEditorCallbacks() {
             refreshSnippetLibrary();
             statusBar.showMessage("Deleted snippet \"" + name + "\"");
         }
+    };
+    // The chooser is a member, so closing the window cancels a pending dialog before these callbacks could outlive it.
+    moduleLibrary.onSnippetExportRequested = [this](const juce::String& name) {
+        synth::requestSnippetExport(fileChooser, name,
+                                    [this](const juce::String& text) { statusBar.showMessage(text); });
+    };
+    moduleLibrary.onSnippetImportRequested = [this] {
+        synth::requestSnippetImport(
+            fileChooser, [this](const juce::String& text) { statusBar.showMessage(text); },
+            [this] { refreshSnippetLibrary(); });
     };
     moduleLibrary.onCollapseStateChanged = [this] {
         appProperties.getUserSettings()->setValue("libraryCollapsedSections",

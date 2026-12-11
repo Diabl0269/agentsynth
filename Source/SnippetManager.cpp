@@ -5,6 +5,7 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/AudioInputModule.h"
 #include "Modules/CardLayout.h"
+#include "SnippetManager/SnippetManagerInternal.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <limits>
@@ -70,24 +71,6 @@ const juce::Array<juce::var>* arrayProperty(const juce::DynamicObject* obj, cons
     return obj->getProperty(key).getArray();
 }
 
-// A snippet macro's "parent" is the index of its parent's entry in the same "macros" array, or -1
-// (absent) for a top-level macro. Clears an out-of-range, self-referencing or cyclic link (a
-// hand-edited file could carry one, and a cycle would make the whole MacroSet unloadable later).
-void sanitiseMacroParents(std::vector<int>& parents) {
-    const int n = (int)parents.size();
-    for (int i = 0; i < n; ++i) {
-        if (parents[(size_t)i] < 0 || parents[(size_t)i] >= n || parents[(size_t)i] == i) {
-            parents[(size_t)i] = -1;
-            continue;
-        }
-        int cur = parents[(size_t)i];
-        for (int step = 0; cur >= 0 && cur != i && step <= n; ++step)
-            cur = parents[(size_t)cur];
-        if (cur >= 0)
-            parents[(size_t)i] = -1;
-    }
-}
-
 // Which macros survive an insert, given each one's surviving direct-member count (-1 = unusable
 // entry) and its sanitised parent link -- MacroSet::fromVar's rule: valid with any direct member,
 // or, for a container with none, while a surviving child sits inside it.
@@ -107,14 +90,6 @@ std::vector<bool> macrosToKeep(const std::vector<int>& memberCounts, const std::
     return keep;
 }
 
-std::vector<int> readMacroParents(const juce::Array<juce::var>& macrosList) {
-    std::vector<int> parents;
-    for (const auto& macroVar : macrosList)
-        parents.push_back(intProperty(macroVar.getDynamicObject(), "parent", -1));
-    sanitiseMacroParents(parents);
-    return parents;
-}
-
 struct SnippetNameComparator {
     static int compareElements(const SnippetInfo& a, const SnippetInfo& b) { return a.name.compareIgnoreCase(b.name); }
 };
@@ -126,6 +101,36 @@ bool stateIsSafeInSnippetFile(const juce::var& type) {
 }
 
 } // namespace
+
+namespace snippet_detail {
+
+// A snippet macro's "parent" is the index of its parent's entry in the same "macros" array, or -1
+// (absent) for a top-level macro. Clears an out-of-range, self-referencing or cyclic link (a
+// hand-edited file could carry one, and a cycle would make the whole MacroSet unloadable later).
+static void sanitiseMacroParents(std::vector<int>& parents) {
+    const int n = (int)parents.size();
+    for (int i = 0; i < n; ++i) {
+        if (parents[(size_t)i] < 0 || parents[(size_t)i] >= n || parents[(size_t)i] == i) {
+            parents[(size_t)i] = -1;
+            continue;
+        }
+        int cur = parents[(size_t)i];
+        for (int step = 0; cur >= 0 && cur != i && step <= n; ++step)
+            cur = parents[(size_t)cur];
+        if (cur >= 0)
+            parents[(size_t)i] = -1;
+    }
+}
+
+std::vector<int> readMacroParents(const juce::Array<juce::var>& macrosList) {
+    std::vector<int> parents;
+    for (const auto& macroVar : macrosList)
+        parents.push_back(intProperty(macroVar.getDynamicObject(), "parent", -1));
+    sanitiseMacroParents(parents);
+    return parents;
+}
+
+} // namespace snippet_detail
 
 // ---------------------------------------------------------------------------------------
 // Storage location
@@ -263,7 +268,7 @@ static void remapMacros(juce::DynamicObject& root, const juce::DynamicObject* sr
         return;
 
     const size_t n = (size_t)macrosList->size();
-    const auto parents = readMacroParents(*macrosList);
+    const auto parents = snippet_detail::readMacroParents(*macrosList);
     std::vector<juce::Array<juce::var>> newMembers(n);
     std::vector<int> counts(n, -1);
     for (size_t i = 0; i < n; ++i) {
@@ -620,7 +625,7 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
         return;
 
     const size_t n = (size_t)macrosList->size();
-    const auto parents = readMacroParents(*macrosList);
+    const auto parents = snippet_detail::readMacroParents(*macrosList);
     std::vector<Macro> macros(n);
     std::vector<int> counts(n, -1);
     // Every macro's resolved members, snippet-wide: a parent's face may name a nested child's member.
@@ -902,6 +907,9 @@ juce::Array<SnippetInfo> SnippetManager::listSnippets(const juce::File& dir) {
         if (info.name.isEmpty())
             info.name = file.getFileNameWithoutExtension();
         info.moduleCount = getModuleCount(json);
+        info.customModule = isCustomModuleSnippet(json);
+        if (info.customModule)
+            info.memberTypes = customModuleMemberTypes(json);
         result.add(info);
     }
 

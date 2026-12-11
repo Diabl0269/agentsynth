@@ -168,7 +168,7 @@ void MainComponent::promptSaveSnippet() {
                                          "Name this group of " + juce::String(selectionCount) +
                                              (selectionCount == 1 ? " module:" : " modules:"),
                                          juce::AlertWindow::NoIcon);
-    window->addTextEditor("name", {}, "Snippet name:");
+    window->addTextEditor("name", graphEditor.getMacroController().soleSelectedMacroName(), "Snippet name:");
     window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
 

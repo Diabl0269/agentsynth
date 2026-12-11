@@ -132,6 +132,7 @@ std::vector<synth::ui::AddListLibraryRow> ModuleLibraryComponent::getAddListRows
             continue;
         row.text = entry.text;
         row.section = entry.section;
+        row.customModule = entry.customModule;
         row.enabled = isEntryEnabled(i);
         if (!row.enabled)
             row.disabledReason = "Already in this patch";
