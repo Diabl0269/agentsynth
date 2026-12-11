@@ -3,6 +3,7 @@
 #include "MixerPanelComponent.h"
 
 #include "Mixer/MixerModel/MixerModel.h"
+#include "Timeline/TrackFolders.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include <set>
 
@@ -39,6 +40,21 @@ juce::String MixerPanelComponent::sourcesTextFor(const synth::MixerColumn& colum
     return sourceNames.joinIntoString(", ");
 }
 
+// The folder that mutes this channel, or empty: every track feeding it is silenced only by its folder, so the strip
+// shows its M the way the track rows do (FolderMuteLook.h).
+juce::String MixerPanelComponent::mutedByFolderFor(const synth::MixerColumn& column) const {
+    if (doc_ == nullptr || column.kind == synth::MixerColumn::Kind::Bus || column.feedingTracks.empty())
+        return {};
+    juce::String folderName;
+    for (auto trackId : column.feedingTracks) {
+        const auto* track = doc_->getTrack(trackId);
+        if (track == nullptr || !synth::isMutedByFolderOnly(*doc_, *track))
+            return {};
+        folderName = synth::folderOf(*doc_, *track)->name;
+    }
+    return folderName;
+}
+
 // A column is kept when everything it was built from is equal: its MixerColumn and sources line (setColumn's whole
 // input), and what the panel itself decided for it (colour dot editable, zone). Its controls are bound to the same
 // processors, which unbindColumnsFor() would have released had the restore freed one, and they follow parameter
@@ -61,6 +77,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::takeOrBuildStripColum
                           known->second.colourEditable == state.colourEditable && known->second.zone == state.zone &&
                           widget->showsColumn(column, sources);
         if (keep) {
+            widget->setMutedByFolder(mutedByFolderFor(column));
             widget->refreshMuteSoloVisual();
             return widget;
         }
@@ -88,6 +105,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->setSectionLayout(sectionLayout_);
     widget->configure(*graph_, *undoManager_, *macros_, *graphEditor_, *audioEngine_, meterReader_);
     widget->setColumn(column, sources);
+    widget->setMutedByFolder(mutedByFolderFor(column));
     widget->setCreateBusProvider([this] { return createBus(); });
     widget->setMoveSendRowProvider([this](juce::AudioProcessorGraph::NodeID stripNodeId, int fromRow, int toRow) {
         // The move's undo step wakes the structure-changed catch-up, which would rebuild the mixer and free the

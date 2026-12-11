@@ -7,6 +7,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Theme/CardDepth.h"
+#include "UI/Timeline/FolderMuteLook.h"
 
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -394,9 +395,18 @@ void MixerColumnComponent::refreshMuteSoloAccessibility(ModuleBase* module, Chan
     // would report a plain button regardless of setToggleState().
     const juce::String name = header_.getDisplayName();
     const bool muted = module != nullptr && module->isMuted();
-    muteButton_.setToggleState(muted, juce::dontSendNotification);
-    muteButton_.setTitle(name + " mute, " + (muted ? "on" : "off"));
-    muteButton_.setTooltip("Mute this channel");
+    const bool byFolder = !muted && mutedByFolder_.isNotEmpty();
+    muteButton_.setToggleState(muted || byFolder, juce::dontSendNotification);
+    muteButton_.setTitle(name + " mute, " +
+                         (muted      ? juce::String("on")
+                          : byFolder ? "on, muted by folder " + mutedByFolder_
+                                     : juce::String("off")));
+    muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(mutedByFolder_) : juce::String("Mute this channel"));
+    if (byFolder)
+        muteButton_.setColour(juce::TextButton::buttonOnColourId,
+                              mutedByFolderColour(synth::theme::themeOf(*this).colors.trackMuteOn));
+    else
+        muteButton_.removeColour(juce::TextButton::buttonOnColourId);
     if (strip != nullptr) {
         const bool soloed = strip->isSoloed();
         soloButton_.setToggleState(soloed, juce::dontSendNotification);

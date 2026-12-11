@@ -324,6 +324,8 @@ public:
      *  click changes solo (a MIDI Remote node-command press, or a sibling-live-view refresh).
      *  A no-op post-unbind (graph_ null), same guard toggleSoloed() above already uses. */
     void refreshMuteSoloVisual();
+    /** The folder that mutes this channel (empty = none): its M shows lit but dimmer, naming the folder. */
+    void setMutedByFolder(const juce::String& folderName) { mutedByFolder_ = folderName; }
 
     /** Re-tints the header swatch (and top stripe) in place -- the cheap path for a track colour edit, which must
      *  not rebuild the column (MixerPanelComponent::refreshTrackColours()). */
@@ -444,6 +446,7 @@ private:
     bool showsSources_ = false;
     synth::MixerColumn shownColumn_; // what the last setColumn() was given, for showsColumn()
     juce::String shownSources_;
+    juce::String mutedByFolder_;
     /** The uuid of the first (signal-order) Parametric EQ among this column's inserts -- see
      *  rebindControls(). Empty when the column has no EQ insert. */
     juce::String eqNodeUuid_;

@@ -180,6 +180,12 @@ focus machinery for double-click rename. The row's `focusOfChildComponentChanged
 repaints for that case (and for the binding chip), since `hasKeyboardFocus(true)` — what the focus
 outline checks — includes descendants.
 
+## Folder rows
+
+A `TrackKind::Folder` row groups the tracks under it: one short row (swatch, chevron, folder glyph, name, S, M),
+collapsible, with a folder mute and solo. The model, repair rules, audio and keys are in
+[track folders](track-folders.md); a folder row has no binding, arm, monitor or Duplicate.
+
 ## Selecting several tracks
 
 The header column follows the list conventions of Finder and Logic. A plain click selects one track and resets

@@ -1,0 +1,47 @@
+# Feature FRO2655: tracks group into a collapsible folder row that collapses and expands with a slide, mutes its members
+# as one, and survives a save and reopen.
+#
+# What a user does:
+#   1. Opens the A/B pair project and the bottom panel (Cmd+J): two track rows.
+#   2. Clicks a track row, selects every track (Cmd+A) and groups them (Cmd+G): a folder row comes out above them.
+#   3. Collapses the folder with Left: the two track rows slide away under the folder row.
+#   4. Expands it with Right, then mutes the folder with M: both tracks show a dimmer muted-by-folder M.
+#   5. Saves the project and opens it again: the folder, its members and the mute come back.
+record: true
+motion: true
+save_project: track-folder
+steps:
+  - copyFixture: {name: ab-pair.agsproj}
+  - openProject: {path: "${SCRATCH}/ab-pair.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 2000}
+  - mark: {check: 1, name: two-tracks-before-grouping}
+  - click: {id: timelineTrackHeader}
+  - key: {keys: cmd+a, instant: "selecting every track repaints the selection"}
+  - key: {keys: cmd+g}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - wait: {}
+  - mark: {check: 2, name: folder-row-above-its-tracks}
+  - key: {keys: left}
+  - wait: {}
+  - mark: {check: 3, name: folder-collapsed}
+  - key: {keys: right}
+  - wait: {}
+  - mark: {check: 4, name: folder-expanded-again}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 2000}
+  - mark: {check: 5, name: undo-ungroups-in-one-step}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - click: {id: trackMuteButton}                              # the folder row's M: first in the list
+  - wait: {}
+  - mark: {check: 6, name: folder-muted-members-dimmer-m}
+  - saveProject: {path: "${SCRATCH}/track-folder-saved.agsproj"}
+  - openProject: {path: "${SCRATCH}/track-folder-saved.agsproj"}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - mark: {check: 7, name: folder-and-mute-after-reopen}
