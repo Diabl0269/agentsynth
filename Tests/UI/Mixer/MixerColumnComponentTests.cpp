@@ -16,11 +16,14 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Mixer/MixerColumnComponent.h"
+#include "UI/Mixer/MixerDirectColumn.h"
 #include "UI/Mixer/MixerEqThumbnail.h"
+#include "UI/Mixer/MixerMasterColumn.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/Theme.h"
 #include <gtest/gtest.h>
+#include <string_view>
 
 // buildLinearChannelRigMMT/connectStereoMMT -- a real, signal-connected TrackAudio->EQ->Strip
 // chain for the removeRow() regression test below: MixerModel::spliceOutInsert (what removeRow
@@ -30,6 +33,14 @@
 #include "../../TestWait.h"
 
 namespace {
+
+/** The fill the component paints at `at` (its own paint() only, no children), read off a software image. */
+juce::Colour paintedPixelMMT(juce::Component& component, juce::Point<int> at) {
+    juce::Image image(juce::Image::ARGB, component.getWidth(), component.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    component.paint(g);
+    return image.getPixelAt(at.x, at.y);
+}
 
 juce::AudioProcessorGraph::Node::Ptr addUuidNode(juce::AudioProcessorGraph& graph,
                                                  std::unique_ptr<juce::AudioProcessor> processor,
@@ -536,6 +547,33 @@ TEST(MixerColumnComponentTests, TheStripsGreyTextReadsOnItsSelectionWashInEveryT
             EXPECT_GE(synth::theme::contrastBetween(text, fill), synth::theme::kReadableTextContrast)
                 << theme.id << ": the muted text on the " << (fill == fills[0] ? "plain" : "washed") << " strip";
         column.setLookAndFeel(nullptr);
+    }
+}
+
+// Regression test for FRO2787: Master painted its body in the header's own shade, so its header blended into the
+// column. On every column kind the header band differs from the body below it, in every theme.
+TEST(MixerColumnComponentTests, EveryColumnsHeaderBandIsASeparateShadeFromItsBodyInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        synth::theme::AppLookAndFeel laf;
+        laf.applyTheme(theme);
+        synth::ui::MixerColumnComponent strip;
+        synth::ui::MixerMasterColumn master;
+        synth::ui::MixerDirectColumn direct;
+        const std::pair<const char*, juce::Component*> columns[] = {
+            {"strip", &strip}, {"master", &master}, {"direct", &direct}};
+        for (const auto& [name, column] : columns) {
+            column->setLookAndFeel(&laf);
+            column->setBounds(0, 0, 150, 400);
+            auto& header = std::string_view(name) == "strip"    ? strip.getHeaderForTest()
+                           : std::string_view(name) == "master" ? master.getHeaderForTest()
+                                                                : direct.getHeaderForTest();
+            header.setBounds(0, 0, 150, 24);
+            // x near the right edge, y mid-band: past the dot, the name and the 2px stripe, so only the fill is read
+            const auto headerFill = paintedPixelMMT(header, {147, 12});
+            const auto bodyFill = paintedPixelMMT(*column, {75, 200});
+            EXPECT_NE(headerFill.getARGB(), bodyFill.getARGB()) << theme.id << ": " << name << " header vs body";
+            column->setLookAndFeel(nullptr);
+        }
     }
 }
 
