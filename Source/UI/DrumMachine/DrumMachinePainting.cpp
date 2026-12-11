@@ -2,6 +2,7 @@
 // draws the clip name, the cells and the playhead line. Only the cells in view are visited, and a playhead move
 // repaints just the old and new column strips and the line, so a stopped transport costs nothing.
 
+#include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HearNotes.h"
@@ -297,7 +298,7 @@ void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, in
     } else {
         g.setColour(theme.colors.border.withMultipliedAlpha(cell.rowAlpha * kRestingAlpha));
         if (!dense)
-            g.drawRoundedRectangle(cell.area.reduced(0.5f), cell.radius, 1.0f);
+            drumcell::strokeBorder(g, cell.area, cell.radius, drumcell::kRestingBorderWidth);
     }
     if (gesture_.kind == Gesture::Kind::Stroke && gesture_.strokeKeys.count(cell.key) > 0)
         paintStrokeOutline(g, cell.area, cell.radius);
@@ -311,10 +312,11 @@ void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, in
                 g.excludeClipRegion(
                     rect.withTrimmedTop(1).withHeight(static_cast<int>(kAccentTickHeight)).reduced(2, 0));
             g.setColour(theme.colors.bg1.withMultipliedAlpha(amount));
-            g.drawRoundedRectangle(cell.area.reduced(2.25f), cell.radius, 1.5f); // covers 1.5..3 px in
+            drumcell::strokeBorder(g, cell.area, cell.radius, drumcell::kChangeOutlineWidth,
+                                   drumcell::kChangeOutlineWidth); // covers 1.5..3 px in
         }
         g.setColour(theme.colors.changeOutline.withMultipliedAlpha(amount));
-        g.drawRoundedRectangle(cell.area.reduced(0.75f), cell.radius, 1.5f);
+        drumcell::strokeBorder(g, cell.area, cell.radius, drumcell::kChangeOutlineWidth); // covers 0..1.5 px in
     }
 }
 
@@ -360,6 +362,10 @@ void DrumMachineComponent::paintCellBase(juce::Graphics& g, const CellPaint& cel
 // flash, all in the hit's grow-in or shrink-out motion.
 void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot, const CellPaint& cell, int velocity) {
     const auto& area = cell.area;
+    // Under the changed outline the fill pulls in so its soft edge hides beneath the outline's stroke.
+    const float inset = drumcell::changeFillInset(changedAmount(cell.key));
+    const auto fillArea = area.reduced(inset);
+    const float fillRadius = std::max(0.0f, cell.radius - inset);
     float motionAlpha = 1.0f;
     float scale = 1.0f;
     if (cell.ghost)
@@ -377,15 +383,15 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
     const bool noteMuted = present && found->second.muted;
     const auto marks = present ? describeCellMarks(found->second, getRowSwing(cell.pitch), cell.step) : DrumCellMarks{};
     const float alpha = cell.rowAlpha * motionAlpha * (noteMuted ? kMutedHitAlpha : 1.0f);
-    const float fillHeight = std::max(1.0f, area.getHeight() * static_cast<float>(velocity) / 127.0f);
-    const auto fill = area.withTop(area.getBottom() - fillHeight);
+    const float fillHeight = std::max(1.0f, fillArea.getHeight() * static_cast<float>(velocity) / 127.0f);
+    const auto fill = fillArea.withTop(fillArea.getBottom() - fillHeight);
     const auto centre = area.getCentre();
     const auto scaled = juce::AffineTransform::scale(scale, scale, centre.x, centre.y);
     juce::Path body;
-    body.addRoundedRectangle(area.getX(), area.getY(), area.getWidth(), area.getHeight(), cell.radius);
+    body.addRoundedRectangle(fillArea.getX(), fillArea.getY(), fillArea.getWidth(), fillArea.getHeight(), fillRadius);
     body.applyTransform(scaled);
     juce::Path fillPath;
-    fillPath.addRoundedRectangle(fill.getX(), fill.getY(), fill.getWidth(), fill.getHeight(), cell.radius);
+    fillPath.addRoundedRectangle(fill.getX(), fill.getY(), fill.getWidth(), fill.getHeight(), fillRadius);
     fillPath.applyTransform(scaled);
     {
         juce::Graphics::ScopedSaveState state(g);
