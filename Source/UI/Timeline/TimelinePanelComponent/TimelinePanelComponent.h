@@ -58,6 +58,8 @@ class PopoverSlot;      // Forward declaration (Source/UI/Layout/PopupHost.h)
 class DrumMachineComponent;
 class KeyRing; // Forward declaration (Source/UI/Layout/KeyRing.h): kept out of this widely included header
 struct DrumMachineHost;
+struct AudioClipEditorHost;
+class AudioClipEditorComponent;
 class ModMatrixPicker;      // Forward declaration (Source/UI/Graph/ModMatrixPicker.h): the add-automation picker
 class TimelineSectionStrip; // Forward declaration (Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h)
 template <typename Id>
@@ -226,10 +228,8 @@ public:
     // copyRange() then deletes the range as ONE recordTimelineChange. False when the copy fails.
     bool cutRange();
 
-    // ---- Clip editors (piano roll, drum machine) ----
-    // Each swaps the lanes for an editor on clip `id` (a no-op if not a live clip); openClipEditor picks the drum
-    // machine on a Drum Kit track, else the roll. openDrumMachineOnTrack opens the clip under the playhead or adds a
-    // one-bar one.
+    // ---- Clip editors (piano roll, drum machine, audio editor) ----
+    // Each swaps the lanes for an editor on clip `id` (a no-op if not a live clip); openClipEditor picks by the clip.
     void openClipEditor(synth::ClipId id);
     void openPianoRoll(synth::ClipId id);
     void closePianoRoll();
@@ -237,6 +237,9 @@ public:
     void openDrumMachine(synth::ClipId id);
     bool openDrumMachineOnTrack(synth::TrackId trackId);
     void closeDrumMachine();
+    void openAudioClipEditor(synth::ClipId id);
+    void closeAudioClipEditor();
+    synth::ui::AudioClipEditorComponent& getAudioClipEditor() const noexcept;
     bool clipEditorOpen() const noexcept; // THE test for "an editor covers the clip lanes"; never ask one editor alone
     bool isPianoRollOpen() const noexcept { return pianoRoll_.isOpen(); }
     synth::ui::DrumMachineComponent& getDrumMachine() const noexcept;
@@ -396,8 +399,7 @@ public:
     TimelineTransportBar& getTransportBar() noexcept { return transportBar_; }
 
     // ---- Follow playhead ----
-    // "Keep the playhead on screen while it plays" (default OFF, TimelinePanelFollowMode.cpp); the mode and pin point
-    // are separate.
+    // "Keep the playhead on screen while it plays" (default OFF, TimelinePanelFollowMode.cpp); mode and point apart.
     void setFollowPlayheadEnabled(bool enabled);
     bool isFollowPlayheadEnabled() const noexcept { return follow_.enabled; }
     FollowMode getFollowMode() const noexcept { return follow_.mode; }
@@ -409,9 +411,7 @@ public:
     std::function<void(const juce::String&)> onShowMessage;
     /** Test seam: a test drives the click via `getFollowPlayheadButtonForTest().onClick()`. */
     FollowPlayheadButton& getFollowPlayheadButtonForTest() noexcept { return followPlayheadButton_; }
-    ClipSizingButton& getClipSizingButton() noexcept {
-        return *clipSizingButton_;
-    } // the edit-tool strip's Sizing field
+    ClipSizingButton& getClipSizingButton() noexcept { return *clipSizingButton_; } // the tool strip's Sizing field
 
     /** How many times updateFromTransport() has run; proves the 10 Hz poll never reaches a hidden panel. */
     int getTransportUpdateCountForTest() const noexcept { return transportUpdateCount_; }
@@ -814,16 +814,15 @@ private:
     // Over gridLanesBounds_, the rect this panel's paint() fills with the grid; a child added before playhead_, so
     // z-order reads grid -> clips -> playhead with no second place ever painting the grid.
     synth::ui::TimelineClipLaneArea clipLaneArea_{viewState_, clipSelection_};
-    // Occupies the same rect as clipLaneArea_, added right after it and invisible until opened, so z-order reads grid
-    // -> clips/editor -> playhead. It owns its own beat<->x mapping, so it is a LocalPlayheadClient of playhead_.
+    // Same rect as clipLaneArea_, added after it, hidden until opened; a LocalPlayheadClient of playhead_.
     synth::ui::PianoRollComponent pianoRoll_{viewState_};
     // The clip lanes and the roll cross-fade as one replaces the other (animation.md, "Fading things in and out").
     synth::ui::FadeVisibility clipLaneFade_{&clipLaneArea_};
     synth::ui::FadeVisibility rollFade_{&pianoRoll_};
     synth::ui::FadeOutPicture rollLeaving_;            // the roll or drum machine as it was, fading away over the lanes
     std::unique_ptr<synth::ui::DrumMachineHost> drum_; // same rect and cross-fade as the roll
-    // Added LAST in the constructor so it sits on top of the ruler AND the clip lane area/piano
-    // roll; spans ruler + lanes and intercepts no mouse clicks (see TimelinePlayheadOverlay's ctor).
+    std::unique_ptr<synth::ui::AudioClipEditorHost> audioEditor_; // likewise, for an audio clip
+    // Added LAST: over the ruler, lanes and editors; takes no clicks (see TimelinePlayheadOverlay's ctor).
     TimelinePlayheadOverlay playhead_{viewState_};
     NoteLengthBox snapCombo_;
     // Toggles TimelineViewState::snapEnabled; its state mirrors the shared flag via setSnapEnabled(), never owns it.
@@ -843,6 +842,7 @@ private:
     void persistFollowPlayheadChoice();
     void wirePianoRollLoopRequest();
     void wireDrumMachine();
+    void wireAudioClipEditor();
     void wireClipPreview();
     void placeRollViewSwitch();
     bool isDrumKitClip(synth::ClipId id) const;

@@ -92,7 +92,7 @@ marquees or double-click-authors. Switching away from Select disables all of it;
 | Drag within 6 px of the left edge | Moves the start and shrinks or grows the length so the **end** stays fixed; the notes follow the **Sizing** mode (see **Edge sizing**). One undo step restores geometry and notes |
 | **Option** + drag an edge | Stretches that one drag whatever the Sizing mode says (Logic, Reaper and Bitwig's key). Option is re-read on every drag event, on a bare modifier change and on every display frame of the drag, so pressing or releasing it mid-drag switches the drag in place, the pointer still or not |
 | Right-click a clip | `PopupMenu`: **Split at pointer** (enabled only when the Snap-quantised pointer lands strictly inside the clip), **Glue with next** (enabled only when a legal join target exists — greyed out, not hidden, so the menu's items never move around), **Duplicate**, **Duplicate linked** (greyed for an audio clip) and, on a linked clip only, **Make unique** ([linked clips](linked-clips.md)), **Fit to key** (a MIDI clip with notes and a key; moves every note to the nearest note of the clip's key as one undo step; greyed otherwise), **Fit all clips to key** (only when the clicked clip is one of two or more selected clips: fits each selected MIDI clip to its own key, the song key when it has none, as one undo step; audio clips and clips with no key are skipped; greyed when none can be fitted; `synth::fitClipsToTheirKeys`), **Mute**/**Unmute** (one toggling item, labelled for what the click will do), **Rename…**, **Delete**, and — for an audio clip only (non-empty `assetRef`), below a separator — **Relink audio…**, then, below another separator, **Render to audio track** ([render to audio track](render-to-audio.md); greyed with "(no mixer channel)" when the clip's track reaches no channel). It preserves the existing selection, the same rule `GraphEditor`'s cable and canvas menus follow |
-| Double-click a clip | Opens the piano roll on it (`onClipDoubleClicked` → `TimelinePanelComponent::openPianoRoll`) |
+| Double-click a clip | Opens its editor (`onClipDoubleClicked` → `TimelinePanelComponent::openClipEditor`): an audio clip the audio clip editor (see **The audio clip editor**), a MIDI clip the drum machine on a Drum Kit track, else the piano roll |
 | Double-click empty lane space | Authors content on the row under the pointer — see **Adding content** |
 | Drop audio files from the OS | Imports the first readable one onto the audio row under the cursor — see **Adding content** |
 | Delete / Backspace | Deletes every selected clip as ONE undo step; returns `false` (key falls through) when the selection is empty. Cmd+Z brings them back **selected** (and the keyboard clip on the one the delete took from keyboard mode), the view following the first; Cmd+Shift+Z deletes them again and leaves nothing selected |
@@ -162,14 +162,18 @@ clip resizes instead.
 
 ## Fade and gain handles
 
-A selected **audio** clip (a MIDI clip has none) shows three 10 px handles on its top edge: fade in (top left), clip gain (top
-middle) and fade out (top right). They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`, a
-friend of the lane so the lane header stays small) and are not drawn on a clip under 38 px wide or 24 px tall.
+A selected **audio** clip (a MIDI clip has none) shows three 10 px handles on its top edge: fade in (top left), clip gain and fade out (top right). The gain handle sits in the middle of the flat, full-level part between the
+fade-in end and the fade-out start, so it moves aside as a fade grows; where that part is too narrow to clear a fade handle it drops
+one row below the top edge, and where handles still overlap the one whose centre is nearest the pointer takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
+not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
+asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
+keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
+audio clip editor answers for itself, so both surfaces share the drag maths, commit, keys and painting.
 
 - **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, on the snap grid, clamped to the clip's
   length and so the two fades never cross. The fade is the linear ramp the audio engine plays (`TimelineAudioSourceModule::fadeGainAt`);
   the clip has no curve field. The silenced part is shaded with the ramp line over the waveform.
-- **Gain.** Dragging the middle handle up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -60 to +12 dB
+- **Gain.** Dragging the gain handle up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -60 to +12 dB
   (the model accepts any value; the handle keeps to a usable range). The waveform is drawn as tall as the gain makes it. The value
   shows in a pill under the handle while it is held ("Fade in 2 beats", "+3.5 dB"), and the handle's tooltip names the value and keys.
 - **Preview equals commit.** A drag keeps its values in the handle object, never in the document; the lane paints from them and the
@@ -187,6 +191,37 @@ friend of the lane so the lane header stays small) and are not drawn on a clip u
 - **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain) and `handleReadout`; the hidden
   anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's handles
   (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
+
+## The audio clip editor
+
+Double-clicking an **audio** clip (or pressing the Open Clip key on it) opens the audio clip editor in the clip lanes' place, the
+way Cubase opens its Sample Editor in the lower zone: `TimelinePanelComponent::openClipEditor` sends a clip with an `assetRef` to
+`openAudioClipEditor` (`TimelinePanelComponent/TimelinePanelAudioClipEditor.cpp`), a MIDI clip to the drum machine or the piano
+roll as before. The editor is `AudioClipEditorComponent` (`Source/UI/Timeline/AudioClipEditor/`), held in an
+`AudioClipEditorHost` beside the roll and the drum machine, at the same rect, with the same cross-fade in (`FadeVisibility`) and
+the same leaving picture out (`FadeOutPicture`); `clipEditorOpen()`, `openClipEditorGrid()`, the ruler's mapping override and
+the playhead's local client all include it, and opening any editor closes the other two.
+
+- **What it shows.** A header with the shared Clips back chip, the clip's name (`ClipEditorHeader.h`) and, on the right, the
+  gain and fades ("Gain -3.0 dB, fade in 2 beats, fade out 0 beats"; a live drag's values). Below the ruler band, the whole
+  clip fitted to the width (16 px in from each side), in its track colour, with its waveform drawn by the lane's own painter
+  (`TimelineClipLaneArea::paintWaveformFor`: the same peaks and sample caches, so zoomed this far it draws the real samples), as
+  tall as the clip gain makes it, and the lane's fade shading and handles over it at 14 px. The playhead is drawn at the
+  editor's own x. There is no zoom or scroll of its own: both edges of the clip are always in view.
+- **Edits.** The handles are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap setting at
+  the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
+  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the open clip. The lane reads the
+  same document, so it shows the change at once.
+- **Closing.** Escape cancels a handle drag first, then closes; the back chip closes too. The lanes fade back with the keyboard
+  on them, the clip still selected. The editor closes itself when its clip is gone (an undo of the import, a delete) and when
+  the project is replaced.
+- **Keyboard and screen reader.** The editor is one Tab stop (Tab from a track row reaches it while it is open); Tab walks to
+  the back chip and back. It is titled "Audio clip editor", its value is the clip's name with the readout, and the handles'
+  tooltips name their keys.
+- **Not in it yet.** Slicing, trimming inside the editor, reverse and normalize, pitch, and warp markers.
+- **Test mode.** The editor's id is `timelineAudioClipEditor`; its hidden probe `audioClipEditorState` reports `open`, `clip`,
+  `readout`, `handleReadout`, `dragging` and `focused`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
+  and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`).
 
 ## Loops follow the tempo
 

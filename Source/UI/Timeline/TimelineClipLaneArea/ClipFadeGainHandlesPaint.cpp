@@ -22,26 +22,24 @@ constexpr float kReadoutFontHeight = 11.0f;
 void ClipFadeGainHandles::beginPaint() { crossfades_.clear(); }
 
 void ClipFadeGainHandles::addAnchors() {
-    const char* ids[] = {"clipHandleFadeIn", "clipHandleFadeOut", "clipHandleGain"};
     for (std::size_t i = 0; i < anchors_.size(); ++i) {
-        anchors_[i] = std::make_unique<juce::Component>(ids[i]);
-        anchors_[i]->setComponentID(ids[i]);
+        anchors_[i] = std::make_unique<juce::Component>(anchorIds_[i]);
+        anchors_[i]->setComponentID(anchorIds_[i]);
         anchors_[i]->setInterceptsMouseClicks(false, false);
         anchors_[i]->setAccessible(false);
-        lane_.addChildComponent(*anchors_[i]);
+        host_.surface().addChildComponent(*anchors_[i]);
     }
 }
 
-// Called at the end of the lane's paint: moves each anchor onto its handle, or hides it when no handle shows.
+// Called at the end of the surface's paint: moves each anchor onto its handle, or hides it when no handle shows.
 void ClipFadeGainHandles::syncAnchors() {
     Rects rects;
-    if (lane_.doc_ != nullptr)
-        for (const auto id : lane_.selection_.getSelected())
-            if (const auto* clip = lane_.doc_->getClip(id); clip != nullptr && !clip->assetRef.isEmpty()) {
-                rects = rectsFor(*clip, lane_.drawnClipRect(id, lane_.getClipRect(id)));
-                if (rects.shown)
-                    break;
-            }
+    for (const auto id : host_.clipsWithHandles())
+        if (const auto* clip = clipWithHandles(id); clip != nullptr) {
+            rects = rectsFor(*clip, host_.drawnClipRect(id));
+            if (rects.shown)
+                break;
+        }
     const juce::Rectangle<int>* targets[] = {&rects.fadeIn, &rects.fadeOut, &rects.gain};
     for (std::size_t i = 0; i < anchors_.size(); ++i) {
         if (anchors_[i] == nullptr)
@@ -85,7 +83,7 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
     if (clip.assetRef.isEmpty() || clipRect.getWidth() < 4)
         return;
     const auto values = valuesFor(clip);
-    const double ppb = lane_.viewState_.pixelsPerBeat;
+    const double ppb = host_.pixelsPerBeat();
     // What plays: the clip's own fade, raised where a crossfade meets it.
     double fadeIn = values.fadeInBeats;
     double fadeOut = values.fadeOutBeats;
@@ -127,7 +125,7 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
 
     const auto rects = rectsFor(clip, clipRect);
     if (selected && rects.shown) {
-        const auto accent = synth::theme::themeOf(lane_).colors.accent;
+        const auto accent = synth::theme::themeOf(host_.surface()).colors.accent;
         const auto bright = accent.brighter(0.3f);
         for (const auto* r : {&rects.fadeIn, &rects.fadeOut, &rects.gain}) {
             const bool gain = r == &rects.gain;
@@ -153,13 +151,14 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
     // The value while a handle is held, under the handle it belongs to.
     if (active_ != Handle::None && clip.id == clip_ && rects.shown) {
         const auto text = readout();
-        const juce::Font font{juce::FontOptions(kReadoutFontHeight)};
+        const float fontHeight = kReadoutFontHeight * std::max(1.0f, (float)size_ / (float)kHandleSize);
+        const juce::Font font{juce::FontOptions(fontHeight)};
         const int width = (int)std::ceil(juce::GlyphArrangement::getStringWidth(font, text)) + 8;
         const auto& anchor = active_ == Handle::FadeIn    ? rects.fadeIn
                              : active_ == Handle::FadeOut ? rects.fadeOut
                                                           : rects.gain;
-        auto pill = juce::Rectangle<int>(width, (int)kReadoutFontHeight + 4)
-                        .withCentre({anchor.getCentreX(), anchor.getBottom() + 11});
+        auto pill = juce::Rectangle<int>(width, (int)fontHeight + 4)
+                        .withCentre({anchor.getCentreX(), anchor.getBottom() + (int)fontHeight});
         pill = pill.withX(juce::jlimit(clipRect.getX() + 2,
                                        std::max(clipRect.getX() + 2, clipRect.getRight() - width - 2), pill.getX()));
         g.setColour(juce::Colours::black.withAlpha(0.7f));

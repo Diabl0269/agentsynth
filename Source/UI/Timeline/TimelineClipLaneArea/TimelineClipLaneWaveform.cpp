@@ -81,6 +81,20 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
                          ink);
 }
 
+// The audio clip editor's way in: the same painter, peaks cache and sample cache as the lane, so the editor shows the
+// waveform the lane shows, only larger (zoomed in far enough it draws the real samples). The lane's own "what did the
+// last paint draw from" readout belongs to the lane's paint, so it is kept as it was.
+bool TimelineClipLaneArea::paintWaveformFor(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                                            juce::Colour onLane) {
+    if (clip.assetRef.isEmpty() || !assetExists(clip.assetRef))
+        return false;
+    const auto lanesOwn = lastWaveformSource_;
+    paintWaveform(g, clip, rect, onLane);
+    const bool drawn = lastWaveformSource_ != WaveformSource::None;
+    lastWaveformSource_ = lanesOwn;
+    return drawn;
+}
+
 // What paintWaveform draws for `clip` in a rect `width` wide: nothing without peaks, a one-bar summary below
 // kMinWidthForWaveform, else the per-column waveform. Read by the test-mode state and the tests.
 TimelineClipLaneArea::WaveformShape TimelineClipLaneArea::waveformShapeFor(const synth::Clip& clip, int width) {

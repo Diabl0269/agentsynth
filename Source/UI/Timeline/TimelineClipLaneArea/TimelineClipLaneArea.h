@@ -612,6 +612,8 @@ public:
     double getDrawnNoteXForTest(synth::ClipId id, int index) const;
     KeyedRectTween& getClipGlideForTest() noexcept { return *clipGlide_; }
     ClipFadeGainHandles& getHandlesForTest() noexcept { return *handles_; }
+    // The audio clip editor draws its clip large with the lane's painter and caches; false when no waveform resolves.
+    bool paintWaveformFor(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
     ClipLaneEnterExit& getEnterExitForTest() noexcept { return *enterExit_; }
     /** Tests: the clip body colours' undo glide (ClipColourGlide.h). */
     ClipColourGlide& getColourGlideForTest() noexcept { return *clipColours_; }
@@ -796,7 +798,6 @@ private:
     // ---- Waveform + live-recording-strip painting ----
     // Paints a committed audio clip's waveform in `rect`, inked for the clip colour `onLane`; no-op if unresolved.
     void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
-    // Shared by paintWaveform() and the live strip: filled outline and RMS body paths (one outline without `rms`).
     static void paintWaveformColumns(juce::Graphics& g, juce::Rectangle<int> rect,
                                      const std::vector<std::pair<float, float>>& buckets, const std::vector<float>& rms,
                                      int numChannels, int firstBucket, int bucketCount, const WaveformInk& ink);
@@ -808,9 +809,8 @@ private:
     WaveformShape waveformShapeFor(const synth::Clip& clip, int width);
     static void paintWaveformSummary(juce::Graphics& g, juce::Rectangle<int> rect, const synth::PeaksFile::Data& data,
                                      int firstBucket, int bucketCount);
-    // Cache lookup/lazy-load for one assetRef. Returns nullptr for an empty ref, no resolver, an
-    // unresolvable file, or a file that fails synth::PeaksFile::read(); a miss is cached too — only
-    // invalidatePeaksCache()/refreshFromDoc() forget that.
+    // Cache lookup/lazy-load for one assetRef; nullptr for an empty ref, no resolver, an unresolvable or unreadable
+    // file. A miss is cached too: only invalidatePeaksCache()/refreshFromDoc() forget that.
     const synth::PeaksFile::Data* findPeaksData(const juce::String& assetRef);
     // Cache lookup/lazy-resolve for one assetRef's existence. No resolver installed -> true (see
     // setAssetExistsResolver).

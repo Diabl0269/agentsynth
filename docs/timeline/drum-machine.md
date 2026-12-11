@@ -368,7 +368,8 @@ fade under Reduce Motion.
 ## How it is hosted
 
 `TimelinePanelComponent` holds the grid in a `DrumMachineHost` beside `pianoRoll_`, at the same rect with the same
-cross-fade. `clipEditorOpen()` is the one test for "an editor covers the clip lanes"; the ruler mapping, the toolbar
-carve, the playhead's local client and the track-list motion gate all go through it. The piano roll shows a "Drum
+cross-fade. `clipEditorOpen()` is the one test for "an editor covers the clip lanes" (the piano roll, the drum machine or the audio clip
+editor, `docs/timeline/clips.md`); the ruler mapping, the toolbar carve, the playhead's local client and the track-list motion
+gate all go through it. The piano roll shows a "Drum
 machine" chip on Drum Kit tracks that switches back, and `TrackHeaderHost::isDrumKitTrack` is how the panel asks
 whether a track's instrument is a Drum Kit.

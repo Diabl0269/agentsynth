@@ -9,6 +9,7 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -479,11 +480,14 @@ void TimelinePanelComponent::resized() {
     // roll is invisible, so a canvasTop() describing the open geometry costs nothing meanwhile.
     pianoRoll_.setRulerBandHeight(rulerHeight);
     drum_->grid.setRulerBandHeight(rulerHeight);
+    audioEditor_->editor.setRulerBandHeight(rulerHeight);
     // The rect, by contrast, IS two-mode: closed, the roll is exactly the clip-lane rect (the two are
     // interchangeable there, and leaving an invisible component sitting over the ruler is the kind of
     // thing that reads as a bug); open, it also covers its toolbar row and the ruler band.
     pianoRoll_.setBounds(pianoRoll_.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
     drum_->grid.setBounds(drum_->grid.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
+    auto& audioEditor = audioEditor_->editor;
+    audioEditor.setBounds(audioEditor.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
     placeRollViewSwitch(); // after the grid: its toolbar says where the switch goes
     // The ruler is a SIBLING drawn inside the band the roll reserves for it, and the roll was added to
     // this panel after the ruler — so without this the roll would paint over it. Re-asserted here
@@ -504,7 +508,9 @@ void TimelinePanelComponent::resized() {
     // The roll's OWN rect, not gridLanesBounds_, so the toolbar row it added above the ruler is in
     // the skipped region too — otherwise the overlay would draw its line straight across the chips.
     // Closed, pianoRoll_.getBounds() IS gridLanesBounds_, so this is unchanged there.
-    const auto editorBounds = drum_->grid.isOpen() ? drum_->grid.getBounds() : pianoRoll_.getBounds();
+    const auto editorBounds = drum_->grid.isOpen()   ? drum_->grid.getBounds()
+                              : audioEditor.isOpen() ? audioEditor.getBounds()
+                                                     : pianoRoll_.getBounds();
     playhead_.setLocalPlayheadRegion(ruler_.getBounds().getUnion(editorBounds) - playhead_.getBounds().getPosition());
 
     // The automation lane editors cover the clip lanes' rect (each sits at its lane row); the piano
