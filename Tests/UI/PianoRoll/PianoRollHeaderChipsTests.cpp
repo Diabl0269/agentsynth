@@ -5,6 +5,7 @@
 // PianoRollTestHelpers.h.
 
 #include "../../TestWait.h"
+#include "../Layout/NativeWindowTestGuard.h"
 #include "PianoRollKeyPickerHelpers.h"
 #include "PianoRollTestHelpers.h"
 
@@ -391,6 +392,12 @@ TEST(PianoRollGrooveTest, AClickOnTheChipOpensTheMenuAndShiftQDoesToo) {
     GrooveFixture f;
     const auto chip = f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove);
     ASSERT_FALSE(chip.isEmpty());
+    // A real PopupMenu segfaults on a display-less Linux runner while it looks for a screen to place itself on (the
+    // velocity chip's test avoids a click for the same reason), and aborts under the ASAN job's Xvfb.
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere()) {
+        EXPECT_NE(f.roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Groove), nullptr);
+        return;
+    }
     const auto modal = [] { return juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0; };
     f.roll.mouseDown(leftClick(f.roll, centreOf(chip)));
     // A menu closes itself where this process is not the foreground one (Windows CI): only a menu that opened is
