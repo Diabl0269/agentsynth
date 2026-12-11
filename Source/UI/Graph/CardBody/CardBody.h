@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Graph/CardBody/CardBlockFade.h"
+#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
 #include <memory>
 #include <optional>
@@ -35,6 +36,12 @@ public:
      *  type's code dim rules (applied only with a layout). */
     CardBody(ModuleComponent& card, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
              const std::vector<CardDimRule>& dimRules = {});
+    /** The same on another host, which the body owns. */
+    CardBody(std::unique_ptr<CardBodyHost> host, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
+             const std::vector<CardDimRule>& dimRules = {});
+    /** A macro's face: `face`'s param items each name a member node `resolve` maps to the processor and parameter that
+     *  item binds. No views, More row or section conditions; each item's conditions read its own processor. */
+    CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve);
     /** The body for `module`'s card, its layout resolved for node `nodeId` against `store` (may be
      *  null); null when the card builds its own widgets (cardBodyBuildsWidgetsFor). Message thread only. */
     static std::unique_ptr<CardBody> createFor(ModuleComponent& card, juce::AudioProcessor& module,
@@ -121,6 +128,8 @@ public:
     // ---- Lookup ----------------------------------------------------------------------------------
     /** The widget bound to `paramId`, or null. */
     juce::Component* findWidget(const juce::String& paramId) const;
+    /** A face's widget bound to `paramId` of the member `faceNode` (the layout's node string), or null. */
+    juce::Component* findWidget(const juce::String& paramId, const juce::String& faceNode) const;
     /** The two parameters an XY pad `widget` of this body drives (horizontal, vertical); nothing for any other widget.
      */
     std::optional<std::pair<juce::RangedAudioParameter*, juce::RangedAudioParameter*>>
@@ -211,7 +220,8 @@ private:
     void createKeyField(CardBodyItem& item, juce::AudioParameterChoice& param);
     void createKnob(CardBodyItem& item, juce::RangedAudioParameter& param);
     void createToggle(CardBodyItem& item, juce::AudioParameterBool& param);
-    void installPolyPill(juce::ToggleButton& toggle, juce::AudioParameterBool& param);
+    void installPolyPill(juce::ToggleButton& toggle, juce::AudioParameterBool& param,
+                         juce::AudioProcessorGraph::NodeID node);
     void createFader(CardBodyItem& item, juce::RangedAudioParameter& param);
     void createSegmented(CardBodyItem& item, juce::RangedAudioParameter& param);
     void createStepper(CardBodyItem& item, juce::AudioParameterInt& param);
@@ -221,11 +231,12 @@ private:
     void startPolarityMarks();
     /** The Macros card: puts the Uni / Bi chip of controller `macroIndex` on `control` (the pad's second axis with
      *  `secondAxis`). */
-    void addPolarityChip(juce::Component& control, int macroIndex, bool secondAxis = false);
+    void addPolarityChip(juce::Component& control, int macroIndex, juce::AudioProcessorGraph::NodeID node,
+                         bool secondAxis = false);
     void refreshPolarityChips();
     void applyPolarityMarks();
     void refreshPolarityText();
-    void showBipolarValues(juce::Slider& slider, int macroIndex);
+    void showBipolarValues(juce::Slider& slider, const CardBodyItem& item, int macroIndex);
     juce::String macroWidgetTitle(const CardBodyItem& item) const;
     juce::Label* addCaption(CardBodyItem& item, juce::RangedAudioParameter& param, juce::Justification justification);
     void createSectionHeaders();
@@ -271,8 +282,12 @@ private:
      *  none could fade, which leaves them to applyVisibility. */
     bool beginSectionFades(const std::vector<bool>& wasVisible);
 
-    ModuleComponent& card_;
-    juce::AudioProcessor& module_;
+    class ModuleCardBodyHost;
+    /** The item's own node, else the host's. */
+    juce::AudioProcessorGraph::NodeID nodeOf(const CardBodyItem& item) const;
+
+    std::unique_ptr<CardBodyHost> host_;     ///< First, so it outlives everything built on it.
+    juce::AudioProcessor* module_ = nullptr; ///< The module a single-module body shows; null for a face.
     CardBodyPlan plan_;
     int macroNamesSeen_ = 0;  ///< The Macros card: the names revision its captions were set from.
     int macroCurvesSeen_ = 0; ///< The curves revision its glyphs were set from.

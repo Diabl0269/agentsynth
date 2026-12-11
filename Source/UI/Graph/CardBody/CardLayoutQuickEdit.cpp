@@ -106,12 +106,14 @@ CardLayout CardBody::explicitLayout() const {
 }
 
 std::optional<CardLayout> CardBody::codeDefaultLayout() const {
-    if (const auto* entry = DefaultCardLayouts::builtIn().find(AIStateMapper::getFactoryTypeName(&module_)))
+    if (module_ == nullptr)
+        return std::nullopt;
+    if (const auto* entry = DefaultCardLayouts::builtIn().find(AIStateMapper::getFactoryTypeName(module_)))
         return entry->layout;
     return std::nullopt;
 }
 
-bool CardBody::drawsFromLayout() const { return cardBodyLayoutIsDataDriven(module_); }
+bool CardBody::drawsFromLayout() const { return module_ != nullptr && cardBodyLayoutIsDataDriven(*module_); }
 
 int homeSectionIndex(const CardLayout& layout, const CardLayout* codeDefault, const juce::String& paramId) {
     for (int i = 0; i < (int)layout.sections.size(); ++i)

@@ -99,53 +99,69 @@ void describeDisabled(juce::Component& widget, const juce::String& hint) {
     }
 }
 
-bool ruleApplies(const std::vector<CardBodyPlan::DimRule>& rules, int item, bool hides, juce::AudioProcessor& module) {
-    for (const auto& rule : rules)
-        if (rule.item == item && rule.hides == hides && rule.dims(module))
+// The processor an item's conditions and rules read: its own, else the body's.
+juce::AudioProcessor* processorOf(const CardBodyItem& item, juce::AudioProcessor* fallback) {
+    return item.module != nullptr ? item.module : fallback;
+}
+
+bool ruleApplies(const CardBodyPlan& plan, int item, bool hides, juce::AudioProcessor* fallback) {
+    auto* module = processorOf(plan.items[(size_t)item], fallback);
+    if (module == nullptr)
+        return false;
+    for (const auto& rule : plan.dimRules)
+        if (rule.item == item && rule.hides == hides && rule.dims(*module))
             return true;
     return false;
 }
 
 } // namespace
 
-juce::String CardBodyPlan::disabledHint(int item, juce::AudioProcessor& module) const {
+juce::String CardBodyPlan::disabledHint(int item, juce::AudioProcessor* module) const {
+    module = item >= 0 && item < (int)items.size() ? processorOf(items[(size_t)item], module) : module;
+    if (module == nullptr)
+        return {};
     for (const auto& rule : dimRules)
-        if (rule.item == item && rule.disabledHint.isNotEmpty() && rule.dims(module))
+        if (rule.item == item && rule.disabledHint.isNotEmpty() && rule.dims(*module))
             return rule.disabledHint;
     return {};
 }
 
-CardBodyPlan::ConditionChange CardBodyPlan::evaluateConditions(juce::AudioProcessor& module) {
+CardBodyPlan::ConditionChange CardBodyPlan::evaluateConditions(juce::AudioProcessor* module) {
     ConditionChange change;
     for (auto& section : sections) {
-        const bool visible = !section.visibleWhen.has_value() || cardConditionHolds(*section.visibleWhen, module);
+        const bool visible =
+            !section.visibleWhen.has_value() || module == nullptr || cardConditionHolds(*section.visibleWhen, *module);
         change.sections |= assign(section.visible, visible);
     }
     for (int i = 0; i < (int)items.size(); ++i) {
         auto& item = items[(size_t)i];
-        const bool holds = !item.when.has_value() || cardConditionHolds(*item.when, module);
+        auto* own = processorOf(item, module);
+        const bool holds = !item.when.has_value() || own == nullptr || cardConditionHolds(*item.when, *own);
         const bool show = item.when.has_value() && item.when->effect == CardConditionEffect::Show;
-        change.any |= assign(item.shown, (!show || holds) && !ruleApplies(dimRules, i, true, module));
-        change.any |= assign(item.dimmed, (!show && !holds) || ruleApplies(dimRules, i, false, module));
+        change.any |= assign(item.shown, (!show || holds) && !ruleApplies(*this, i, true, module));
+        change.any |= assign(item.dimmed, (!show && !holds) || ruleApplies(*this, i, false, module));
     }
     change.any |= change.sections;
     return change;
 }
 
-std::vector<juce::RangedAudioParameter*> CardBodyPlan::watchedParameters(juce::AudioProcessor& module) const {
+std::vector<juce::RangedAudioParameter*> CardBodyPlan::watchedParameters(juce::AudioProcessor* module) const {
     std::vector<juce::RangedAudioParameter*> watched;
     std::set<juce::RangedAudioParameter*> seen;
     auto add = [&](juce::RangedAudioParameter* param) {
         if (param != nullptr && seen.insert(param).second)
             watched.push_back(param);
     };
-    auto addId = [&](const juce::String& id) { add(findParameterByID(&module, id)); };
+    auto addId = [&](juce::AudioProcessor* owner, const juce::String& id) {
+        if (owner != nullptr)
+            add(findParameterByID(owner, id));
+    };
     for (const auto& section : sections)
         if (section.visibleWhen.has_value())
-            addId(section.visibleWhen->param);
+            addId(module, section.visibleWhen->param);
     for (const auto& item : items)
         if (item.when.has_value())
-            addId(item.when->param);
+            addId(processorOf(item, module), item.when->param);
     for (const auto& rule : dimRules)
         for (auto* param : rule.watched)
             add(param);
@@ -350,7 +366,7 @@ void CardBody::handleAsyncUpdate() { refreshConditions(); }
 
 // A renamed Macros knob: the caption and the screen-reader title follow the module's name for it.
 void CardBody::refreshMacroNames() {
-    applyMacroNames(module_, plan_);
+    applyMacroNames(plan_);
     for (auto& item : plan_.items) {
         if (item.param == nullptr || macroIndexOf(item.param->paramID) < 0)
             continue;
@@ -367,21 +383,19 @@ void CardBody::refreshMacroNames() {
 }
 
 void CardBody::refreshMacroCurves() {
-    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
-    if (macros == nullptr)
-        return;
     for (auto& item : plan_.items) {
-        const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
+        const auto* macros = dynamic_cast<const MacroControlModule*>(item.module);
+        const int index = macros != nullptr && item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
         if (index < 0 || item.widget == nullptr)
             continue;
         if (auto* glyph = MacroCurveGlyph::of(*item.widget))
-            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
+            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(nodeOf(item), index),
                             macros->getMacroCurve(index));
     }
 }
 
 bool CardBody::pollMacros() {
-    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    const auto* macros = dynamic_cast<const MacroControlModule*>(module_);
     if (macros == nullptr)
         return false;
     bool changed = false;
@@ -437,15 +451,15 @@ void CardBody::refreshConditions() {
     // jacks of its knobs leave the gutter as they will stay.
     for (int s : std::exchange(startingSections_, {}))
         sectionFades_[(size_t)s].get()->setShown(plan_.sections[(size_t)s].visible);
-    const int height = card_.getHeight();
+    const int height = host_->hostComponent().getHeight();
     // A Macros bank's new height glides and makes room itself; its knobs then swap like any control (below).
-    const bool glided = !onlyLeaving && card_.updateLayoutGliding();
-    const bool resized = !glided && card_.getHeight() != height;
+    const bool glided = !onlyLeaving && host_->updateLayoutGliding();
+    const bool resized = !glided && host_->hostComponent().getHeight() != height;
     if (resized) {
         finishSwapMotion(); // a card that changes height whole lands what was moving
-        card_.owner.handleModuleResized(&card_);
+        host_->moduleResized();
     }
-    card_.repaint();
+    host_->hostComponent().repaint();
     if (animate && !resized)
         startSwapMotion(snapshot, glided ? CardHeightGlide::durationMs() : 0.0);
     if (onConditionsApplied)
@@ -458,17 +472,19 @@ void CardBody::refreshConditions() {
 // Only a card with a switchable output gets marks. The first push is the module's state as it is, so a card built
 // for a loaded project (or rebuilt for a new layout preset) shows its marks at once.
 void CardBody::startPolarityMarks() {
-    auto marks = std::make_unique<PolarityMarks>(card_, module_);
+    if (module_ == nullptr)
+        return;
+    auto marks = std::make_unique<PolarityMarks>(host_->hostComponent(), *module_);
     if (!marks->any())
         return;
     polarity_ = std::move(marks);
     polarity_->onMarksChanged = [this] {
         applyPolarityMarks();
-        card_.repaint(); // the jack's mark
+        host_->hostComponent().repaint(); // the jack's mark
     };
     polarity_->onPolarityChanged = [this] {
         refreshPolarityText();
-        card_.syncPortAccessibility(); // the jack's name says its range
+        host_->syncPortAccessibility(); // the jack's name says its range
     };
     applyPolarityMarks();
     refreshPolarityText();
@@ -476,7 +492,8 @@ void CardBody::startPolarityMarks() {
 
 // One chip per controller on its own control, in every view. Its click is the right-click item's write (one undo step),
 // refused while a project is still revealing; the chip then follows the parameter like the marks do.
-void CardBody::addPolarityChip(juce::Component& control, int macroIndex, bool secondAxis) {
+void CardBody::addPolarityChip(juce::Component& control, int macroIndex, juce::AudioProcessorGraph::NodeID node,
+                               bool secondAxis) {
     using Place = PolarityChip::Place;
     const auto* fader = dynamic_cast<synth::ui::CardFader*>(&control);
     const bool vertical = fader != nullptr && fader->isVerticalFader();
@@ -486,19 +503,18 @@ void CardBody::addPolarityChip(juce::Component& control, int macroIndex, bool se
                                   : Place::knob;
     if (vertical)
         static_cast<synth::ui::CardFader&>(control).reserveBelowValueText(PolarityChip::kFaderBand);
-    juce::Component::SafePointer<ModuleComponent> card(&card_);
-    new PolarityChip(control, macroIndex, place, [card, macroIndex] {
-        if (card != nullptr && !card->owner.getLoadReveal().refuseEdit())
-            toggleMacroPolarity(card->owner, card->undoManager, card->getNodeId(), macroIndex);
-    });
+    new PolarityChip(control, macroIndex, place,
+                     [host = host_.get(), card = juce::Component::SafePointer<juce::Component>(&host_->hostComponent()),
+                      macroIndex, node] {
+                         if (card != nullptr && !host->refusesEdit())
+                             host->toggleMacroPolarity(node.uid != 0 ? node : host->ownNode(), macroIndex);
+                     });
 }
 
 void CardBody::refreshPolarityChips() {
-    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
-    if (macros == nullptr)
-        return;
     for (auto& item : plan_.items) {
-        if (item.param == nullptr || item.widget == nullptr)
+        const auto* macros = dynamic_cast<const MacroControlModule*>(item.module);
+        if (macros == nullptr || item.param == nullptr || item.widget == nullptr)
             continue;
         std::vector<const juce::RangedAudioParameter*> params{item.param};
         if (item.kind == CardBodyItem::Kind::XYPad && item.partner != nullptr)
@@ -542,7 +558,7 @@ void CardBody::refreshPolarityText() {
 }
 
 juce::String CardBody::macroWidgetTitle(const CardBodyItem& item) const {
-    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    const auto* macros = dynamic_cast<const MacroControlModule*>(item.module);
     const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
     const bool bipolar = macros != nullptr && index >= 0 && macros->isBipolar(index);
     return item.captionText() + (bipolar ? ", bipolar" : "");
@@ -552,8 +568,8 @@ juce::String CardBody::macroWidgetTitle(const CardBodyItem& item) const {
 // is read the same way. The parameter's own text cannot do this (its range is 0..1, so "-30" clamps to 0), so the
 // slider's text functions are wrapped after the attachment set them; the magnitude goes through the slider's own
 // formatter, so a fader keeps its compact text rules.
-void CardBody::showBipolarValues(juce::Slider& slider, int macroIndex) {
-    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+void CardBody::showBipolarValues(juce::Slider& slider, const CardBodyItem& item, int macroIndex) {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(item.module);
     if (macros == nullptr)
         return;
     auto toText = slider.textFromValueFunction;

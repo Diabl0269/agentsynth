@@ -42,9 +42,9 @@ void CardBody::createTabStrips() {
         strip->onChange = [this, g](int tab) { selectTab(g, tab); };
         // A press on a parked cable's dot (it sits on a tab button) goes to the card, which starts the cable drag.
         strip->declinesPress = [this, strip](juce::Point<int> p) {
-            return card_.parkedDotChannelAt(card_.getLocalPoint(strip, p)).has_value();
+            return host_->parkedDotChannelAt(host_->hostComponent().getLocalPoint(strip, p)).has_value();
         };
-        card_.addAndMakeVisible(strip);
+        host_->hostComponent().addAndMakeVisible(strip);
         group.strip = strip;
     }
 }
@@ -66,14 +66,14 @@ void CardBody::selectTab(int group, int tab) {
     auto& tabs = plan_.tabGroups[(size_t)group];
     if (tab < 0 || tab >= (int)tabs.sections.size() || tab == tabs.selected)
         return;
-    card_.glideCableEnds();
+    host_->glideCableEnds();
     tabs.selected = tab;
     if (auto* strip = dynamic_cast<synth::ui::CardSegmentedSwitch*>(tabs.strip))
         strip->setSelectedIndex(tab, juce::dontSendNotification);
     applyVisibility();
-    card_.resized();
-    card_.repaint();
-    card_.owner.notifyModuleContentChanged();
+    host_->hostResized();
+    host_->hostComponent().repaint();
+    host_->moduleContentChanged();
     if (onTabSelected)
         onTabSelected();
 }

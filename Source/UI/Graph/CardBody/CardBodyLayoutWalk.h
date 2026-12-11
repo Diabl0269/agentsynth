@@ -13,22 +13,26 @@ namespace synth {
 juce::Point<int> cardBodyCellSize(CardBodyItem::Kind kind, int columns, const cardbody::BodyGeometry& g);
 
 /** `indices` (into plan.items) in card order, `columns` knobs per row; returns the y below them. */
-int layoutCardBodyItems(const CardBodyPlan& plan, juce::AudioProcessor& module, const std::vector<int>& indices,
+int layoutCardBodyItems(const CardBodyPlan& plan, juce::AudioProcessor* module, const std::vector<int>& indices,
                         int columns, int y, const cardbody::BodyGeometry& g, bool apply);
 
 /** Every shown section of `plan` but the footer, top to bottom (a tab group as its strip and its
  *  tallest tab); returns the y below them. */
-int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor& module, int y,
+int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor* module, int y,
                            const cardbody::BodyGeometry& g, bool apply);
+inline int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor& module, int y,
+                                  const cardbody::BodyGeometry& g, bool apply) {
+    return layoutCardBodySections(plan, &module, y, g, apply);
+}
 
 /** The lane grid whose first lane is section `first` (CardBodyLanes.cpp): the lanes side by side from `y`, spare width
  *  shared evenly, a hairline between lanes; returns the y below it. */
-int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor& module, int first, int y,
+int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
                         const cardbody::BodyGeometry& g, bool apply);
 
 /** The mode row, section `section` (CardBodyLanes.cpp): its first control on the left, the others at the right end;
  *  returns the y below it. */
-int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor& module, int section, int y,
+int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor* module, int section, int y,
                           const cardbody::BodyGeometry& g, bool apply);
 
 /** The card width the plan's lane grid and mode row need (the lanes and their hairlines and clear space, or the mode

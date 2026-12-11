@@ -296,7 +296,7 @@ bool& animateSwapOffScreenForTest() {
 void CardBody::setAnimateSwapOffScreenForTest(bool animate) noexcept { animateSwapOffScreenForTest() = animate; }
 
 bool CardBody::canAnimateSwap() const {
-    return (forceAnimateForTest_ || animateSwapOffScreenForTest() || card_.isShowing()) &&
+    return (forceAnimateForTest_ || animateSwapOffScreenForTest() || host_->hostComponent().isShowing()) &&
            !ui::prefersReducedMotion() && !ui::animationsOff();
 }
 
@@ -312,7 +312,8 @@ bool CardBody::isSwapGoverned(int item) const {
             return true; // a code rule shows and hides it
     // A conditional section that fades in or out when it comes or goes (CardBodyFades.cpp) is not a swap.
     if (planned.section >= 0 && (size_t)planned.section < sectionFades_.size() &&
-        sectionFades_[(size_t)planned.section].isAttached() && ui::FadeVisibility::canAnimateIn(&card_))
+        sectionFades_[(size_t)planned.section].isAttached() &&
+        ui::FadeVisibility::canAnimateIn(&host_->hostComponent()))
         return false;
     return planned.section >= 0 && plan_.sections[(size_t)planned.section].visibleWhen.has_value();
 }
@@ -335,10 +336,10 @@ void CardBody::pictureLeavingControls(SwapSnapshot& snapshot) const {
         if (stays && item.alsoIn.empty())
             continue;
         part.widgetRect = item.widget->getBounds();
-        part.image = card_.createComponentSnapshot(part.widgetRect, true, 2.0f);
+        part.image = host_->hostComponent().createComponentSnapshot(part.widgetRect, true, 2.0f);
         if (item.label != nullptr && item.label->isVisible()) {
             part.captionRect = item.label->getBounds();
-            part.captionImage = card_.createComponentSnapshot(part.captionRect, true, 2.0f);
+            part.captionImage = host_->hostComponent().createComponentSnapshot(part.captionRect, true, 2.0f);
         }
     }
 }
@@ -378,7 +379,7 @@ void CardBody::startSwapMotion(SwapSnapshot& snapshot, double containerMs) {
         swap_->add(std::move(leaving), std::move(arriving), containerMs);
         return;
     }
-    swap_ = std::make_unique<SwapMotion>(card_, std::move(leaving), std::move(arriving));
+    swap_ = std::make_unique<SwapMotion>(host_->hostComponent(), std::move(leaving), std::move(arriving));
     if (containerMs > 0.0)
         swap_->rideContainer(containerMs);
     swap_->run([this] {

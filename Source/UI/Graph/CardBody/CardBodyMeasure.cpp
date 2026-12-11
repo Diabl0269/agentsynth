@@ -157,7 +157,7 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
         y += ui::DrumKitChrome::height() + ui::DrumKitPadsSection::height(*kit);
     if (module.getModuleType() == ModuleType::Wavetable) // beside the jack gutter on its double-width card
         y = std::max(y, ModuleComponent::wavetableChromeBottomY());
-    y = layoutCardBodySections(plan, module, y, g, /*apply*/ false);
+    y = layoutCardBodySections(plan, &module, y, g, /*apply*/ false);
     if (macros)
         y = std::max(y, jackClear);
     y = measureRowsBelowBody(plan, module, y, g);
