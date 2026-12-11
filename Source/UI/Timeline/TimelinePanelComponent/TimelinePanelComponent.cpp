@@ -19,6 +19,7 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
@@ -344,7 +345,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &followPlayheadButton_,
                                      &snapToggleButton_, &snapCombo_, &sidePane_, sectionStrip_.get(), &addTrackButton_,
                                      &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
-                                     &drum_->grid});
+                                     &drum_->grid, &audioEditor_->editor});
 }
 
 // LIFETIME CONTRACT: the installed ShortcutManager is expected to outlive this component --
@@ -522,6 +523,7 @@ void TimelinePanelComponent::setTransport(synth::TransportService* transport) {
     clipLaneArea_.setTransport(transport);
     pianoRoll_.setTransport(transport);
     drum_->grid.setTransport(transport);
+    audioEditor_->editor.setTransport(transport);
     automationLanes_.setTransport(transport);
 }
 
@@ -607,6 +609,8 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
     trackHeaderList_.headers.clear();
     syncTrackHeaders();
     refreshRoutingPane();
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor(); // its clip belongs to the old document
     clipLaneArea_.setTimelineDoc(doc_);
     pianoRoll_.setTimelineDoc(doc_);
     drum_->grid.setTimelineDoc(doc_);

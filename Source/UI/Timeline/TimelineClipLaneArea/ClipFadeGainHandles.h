@@ -6,7 +6,9 @@
 // setClipGainDb as ONE undo step, so what the drag shows is what plays. Esc abandons it. The fade is the linear one the
 // audio engine plays; there is no curve field.
 //
-// A friend of TimelineClipLaneArea so the lane's header stays small; the lane calls in from its mouse and paint code.
+// Two surfaces show them: the clip lane (every selected audio clip; its adapter, LaneHost, is a friend of the lane so
+// the lane's header stays small) and the audio clip editor (the open clip, larger). Each answers the Host questions
+// below.
 #pragma once
 
 #include "Timeline/AudioClipCrossfade.h"
@@ -15,6 +17,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+#include <vector>
+
+class AppUndoManager;
 
 namespace synth::ui {
 
@@ -40,19 +45,41 @@ public:
     static constexpr double kGainStepDb = 0.1;
     static constexpr double kGainDbPerPixel = 0.25; // a drag of 4 px is 1 dB
     static constexpr double kKeyGainStepDb = 0.5;
-    static constexpr int kHandleSize = 10;
+    static constexpr int kHandleSize = 10; // on the lane; the editor draws them larger
 
     struct Rects {
         juce::Rectangle<int> fadeIn, fadeOut, gain;
         bool shown = false;
     };
 
+    // What a surface showing the handles answers. Rects are in surface() coordinates.
+    struct Host {
+        virtual ~Host() = default;
+        virtual juce::Component& surface() = 0; // painted on, takes the mouse, holds the anchors
+        virtual synth::TimelineDoc* doc() const = 0;
+        virtual AppUndoManager* undoManager() const = 0;
+        virtual double pixelsPerBeat() const = 0;
+        virtual double snappedBeatAtX(int x) const = 0;
+        virtual std::vector<synth::ClipId> clipsWithHandles() const = 0; // audio or not; MIDI clips are skipped
+        virtual juce::Rectangle<int> clipRect(synth::ClipId id) const = 0;
+        virtual juce::Rectangle<int> drawnClipRect(synth::ClipId id) const { return clipRect(id); }
+        virtual synth::ClipId keyTarget() const = 0;
+        virtual bool keyMatches(const juce::KeyPress& key, const char* action,
+                                const juce::KeyPress& fallback) const = 0;
+        virtual double keyStepBeats() const = 0;
+        virtual void dragStarted(synth::ClipId, juce::Point<int>) {}
+        virtual void dragMoved(juce::Point<int>) {}
+    };
+
     explicit ClipFadeGainHandles(TimelineClipLaneArea& lane);
+    // `anchorIds` name the three test-mode anchors (fade in, fade out, gain); `handleSize` is the handles' side in px.
+    ClipFadeGainHandles(Host& host, int handleSize, std::array<const char*, 3> anchorIds);
     ~ClipFadeGainHandles();
 
     // ---- Pure maths (no component state) ----
     // Where the three handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
-    static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values);
+    static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values,
+                          int handleSize = kHandleSize);
     static Handle handleAt(const Rects& rects, juce::Point<int> pos);
     // The values a drag of `handle` reaches: `snappedBeat` is the pointer's beat (already snapped), `dy` the pointer's
     // pixels moved down since the press. Fades are clamped to the clip and cannot cross each other.
@@ -94,15 +121,21 @@ public:
 
     // ---- Test hooks ----
     Rects rectsForClipForTest(synth::ClipId id) const;
+    Rects rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const;
     Handle getActiveHandleForTest() const noexcept { return active_; }
     Values getPreviewForTest() const noexcept { return preview_; }
+    int handleSize() const noexcept { return size_; }
 
 private:
+    class LaneHost;
     bool commit(synth::ClipId id, const Values& values);
-    Rects rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const;
+    const synth::Clip* clipWithHandles(synth::ClipId id) const;
     const std::vector<synth::CrossfadeFades>& crossfadeOf(const synth::Track& track);
 
-    TimelineClipLaneArea& lane_;
+    std::unique_ptr<Host> ownedHost_; // the lane's adapter; null for a surface that is its own host
+    Host& host_;
+    int size_ = kHandleSize;
+    std::array<const char*, 3> anchorIds_{};
     std::array<std::unique_ptr<juce::Component>, 3> anchors_;
     Handle active_ = Handle::None;
     synth::ClipId clip_;

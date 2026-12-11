@@ -11,6 +11,7 @@
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 
 #include "AppUndoManager.h"
 #include "UI/Layout/KeyRing.h"
@@ -394,6 +395,7 @@ void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     // what swaps clipLaneArea_ back into view.
     pianoRoll_.refreshFromDoc();
     drum_->grid.refreshFromDoc();
+    audioEditor_->editor.refreshFromDoc(); // its clip changed (a handle, an undo), or is gone and it closes
 
     // Fold arrows, row positions and editor positions all follow the lanes' new state.
     if (doc_ == nullptr || doc_->getLane(selectedAutomationLane_) == nullptr)

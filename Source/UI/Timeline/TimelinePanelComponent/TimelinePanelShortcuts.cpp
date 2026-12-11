@@ -8,6 +8,7 @@
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/ClipSizingButton.h"
@@ -233,7 +234,9 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     if (matchesAction(key, "timelineLoopSelection", plainKey('p')) && transport_ != nullptr) {
         std::optional<std::pair<double, double>> span;
         if (clipEditorOpen() && doc_ != nullptr) {
-            const auto openClip = pianoRoll_.isOpen() ? pianoRoll_.getClipId() : drum_->grid.getClipId();
+            const auto openClip = pianoRoll_.isOpen()             ? pianoRoll_.getClipId()
+                                  : audioEditor_->editor.isOpen() ? audioEditor_->editor.getClipId()
+                                                                  : drum_->grid.getClipId();
             if (const auto* clip = doc_->getClip(openClip))
                 span = std::make_pair(clip->startBeat, clip->startBeat + clip->lengthBeats);
         } else {

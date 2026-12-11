@@ -8,6 +8,7 @@
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <cmath>
 #include <limits>
@@ -15,12 +16,15 @@
 namespace synth::ui {
 
 bool TimelinePanelComponent::clipEditorOpen() const noexcept {
-    return pianoRoll_.isOpen() || (drum_ != nullptr && drum_->grid.isOpen());
+    return pianoRoll_.isOpen() || (drum_ != nullptr && drum_->grid.isOpen()) ||
+           (audioEditor_ != nullptr && audioEditor_->editor.isOpen());
 }
 
 juce::Component* openClipEditorGrid(TimelinePanelComponent& panel) noexcept {
     if (panel.getPianoRoll().isOpen())
         return &panel.getPianoRoll();
+    if (panel.getAudioClipEditor().isOpen())
+        return &panel.getAudioClipEditor();
     return panel.clipEditorOpen() ? &panel.getDrumMachine() : nullptr;
 }
 
@@ -64,6 +68,7 @@ void TimelinePanelComponent::wireDrumMachine() {
         auditionClipNote(drum_->grid.getClipId(), pitch, velocity01, on);
     };
     wireClipPreview();
+    wireAudioClipEditor();
     // A clip on a Drum Kit track takes its rows from the kit's pads; the panel's timer keeps them current.
     grid.kitRowsProvider = [this](KitRows& rows) {
         const auto* track = doc_ != nullptr ? doc_->getTrackForClip(drum_->grid.getClipId()) : nullptr;
@@ -172,8 +177,12 @@ bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
     return drum_->grid.isOpen();
 }
 
+// An audio clip (one with an asset) opens the audio editor; a MIDI clip the drum machine on a Drum Kit track, else the
+// piano roll.
 void TimelinePanelComponent::openClipEditor(synth::ClipId id) {
-    if (isDrumKitClip(id))
+    if (const auto* clip = doc_ != nullptr ? doc_->getClip(id) : nullptr; clip != nullptr && !clip->assetRef.isEmpty())
+        openAudioClipEditor(id);
+    else if (isDrumKitClip(id))
         openDrumMachine(id);
     else
         openPianoRoll(id);
@@ -184,11 +193,15 @@ void TimelinePanelComponent::closeClipEditor() {
         closePianoRoll();
     if (drum_->grid.isOpen())
         closeDrumMachine();
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor();
 }
 
 void TimelinePanelComponent::openDrumMachine(synth::ClipId id) {
     if (pianoRoll_.isOpen())
         closePianoRoll();
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor();
     auto& grid = drum_->grid;
     grid.openClip(id);
     if (!grid.isOpen())

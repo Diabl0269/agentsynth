@@ -8,6 +8,7 @@
 #include "ShortcutManager/ShortcutManager.h"
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineSnapNames.h"
@@ -155,6 +156,8 @@ void TimelinePanelComponent::parentHierarchyChanged() { applyToolStripTheme(); }
 
 //==============================================================================
 void TimelinePanelComponent::openPianoRoll(synth::ClipId id) {
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor();
     pianoRoll_.openClip(id);
     if (!pianoRoll_.isOpen())
         return; // id didn't resolve to a live clip — PianoRollComponent::openClip's own contract
