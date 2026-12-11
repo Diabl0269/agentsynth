@@ -1,5 +1,6 @@
 #include "TimelineSnapshot.h"
 #include "Timeline/AudioClipCrossfade.h"
+#include "Timeline/GrooveMath.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,11 @@
 namespace synth {
 
 namespace {
+
+using groove::kHumaniseTimingSteps;
+using groove::kHumaniseVelocity;
+using groove::swingDelayBeats;
+using groove::unitFromHash;
 
 // Copies at most `capacity - 1` bytes and always NUL-terminates. Truncation is by BYTE, not by
 // codepoint — the fields this is used for (node uuids, param ids, bundle-relative asset paths) are
@@ -38,25 +44,8 @@ float gainFromDecibels(double gainDb) noexcept {
     return (float)std::pow(10.0, gainDb * 0.05);
 }
 
-// The delay swing gives a hit starting at the clip-relative `startBeat`: every ODD step of the clip's grid (steps
-// counted from 0) is pushed later by (swing - 0.5) * 2 steps, so 0.75 puts the off-beat of a pair at 75% of it. A hit
-// off the grid is untouched, and a shift that would leave the clip is dropped, so a swung hit always starts inside its
-// clip.
-double swingDelayBeats(double swing, double startBeat, double step, double clipLength) noexcept {
-    if (swing <= Clip::kStraightSwing)
-        return 0.0;
-    const double index = startBeat / step;
-    const double nearest = std::round(index);
-    if (std::abs(index - nearest) > 1.0e-6 || (static_cast<long long>(nearest) & 1LL) == 0)
-        return 0.0;
-    const double delay = (swing - Clip::kStraightSwing) * 2.0 * step;
-    return startBeat + delay < clipLength ? delay : 0.0;
-}
-
 constexpr double kEps = 1.0e-6;
 constexpr double kFlamLeadSteps = 0.15; // the grace hit sits this far (in steps) before the hit
-constexpr double kHumaniseTimingSteps = 0.08;
-constexpr double kHumaniseVelocity = 24.0;
 
 // Everything the expansion of one clip's notes shares.
 struct ClipGrid {
@@ -71,11 +60,6 @@ const Clip::DrumRow* findDrumRow(const Clip& clip, int pitch) noexcept {
         if (row.pitch == pitch)
             return &row;
     return nullptr;
-}
-
-// A uniform value in [-1, 1) from 24 bits of `hash`.
-double unitFromHash(std::uint64_t hash, int shift) noexcept {
-    return static_cast<double>((hash >> shift) & 0xFFFFFFu) / 8388608.0 - 1.0;
 }
 
 // The events of one occurrence of a note: its hit (or `repeat` hits spread over a step) and an optional grace hit.

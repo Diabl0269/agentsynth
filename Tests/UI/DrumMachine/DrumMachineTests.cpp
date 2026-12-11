@@ -562,7 +562,7 @@ TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClipping
     auto& roll = f.panel.getPianoRoll();
     f.panel.openPianoRoll(f.drumClip);
     const int trackColumn = f.panel.getWidth() - roll.getWidth();
-    f.panel.setSize(trackColumn + 638, 360); // the narrowest roll header that holds every control
+    f.panel.setSize(trackColumn + 690, 360); // the narrowest roll header that holds every control
     const auto sw = rollViewSwitch(f.panel)->getBounds();
     EXPECT_GE(sw.getX(), roll.getBackButtonBounds().getRight());
     EXPECT_LT(sw.getRight(), roll.getQuantiseButtonBounds().getX());

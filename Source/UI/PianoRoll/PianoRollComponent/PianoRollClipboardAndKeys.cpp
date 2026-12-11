@@ -8,6 +8,8 @@
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/GrooveMath.h"
 #include <algorithm>
 #include <cmath>
 
@@ -571,6 +573,136 @@ void PianoRollComponent::performQuantiseLength() {
             mutate();
     }
     repaint();
+}
+
+//==============================================================================
+// ---- Groove: quantise with swing, timing drift or another clip's feel ----
+// The Groove chip's menu. Each pick snaps the selected notes (every note when none is selected) to the chosen grid and
+// then applies the groove, as ONE undo step. The maths is Timeline/GrooveMath.h, the same swing and humanise scale the
+// drum machine's fields use; unlike those fields the result is written into the notes, because the user asked for it
+// here (the clip's own swing and humanise are never touched).
+
+namespace {
+constexpr int kSwingBase = 1000; // menu ids: swing percent, drift percent, then an index into the feel clips
+constexpr int kDriftBase = 2000;
+constexpr int kFeelBase = 3000;
+constexpr int kSwingChoices[] = {20, 40, 60, 80, 100};
+constexpr int kDriftChoices[] = {25, 50, 100};
+
+struct FeelSource {
+    synth::ClipId id;
+    juce::String label;
+};
+
+// The other clips with notes, labelled "track: clip". Clips linked to the open one share its notes, so they are left
+// out.
+std::vector<FeelSource> feelSources(const synth::TimelineDoc& doc, synth::ClipId openClip) {
+    std::vector<FeelSource> sources;
+    const auto* open = doc.getClip(openClip);
+    for (const auto& track : doc.getTracks())
+        for (const auto& clip : track.clips) {
+            if (clip.id == openClip || clip.notes.empty())
+                continue;
+            if (open != nullptr && open->linkGroup != 0 && clip.linkGroup == open->linkGroup)
+                continue;
+            sources.push_back({clip.id, track.name + ": " + clip.name});
+        }
+    return sources;
+}
+} // namespace
+
+bool PianoRollComponent::performGroove(double swingPercent, double driftPercent, synth::ClipId feelFrom) {
+    if (!isQuantiseEnabled())
+        return false;
+    const auto* clip = doc_->getClip(clipId_);
+    const double grid = viewState_.divisionBeatsRaw(currentBeatsPerBar());
+
+    synth::groove::Feel feel;
+    if (feelFrom.isValid())
+        if (const auto* source = doc_->getClip(feelFrom))
+            feel = synth::groove::feelOf(*source, grid);
+
+    synth::groove::Settings settings;
+    settings.grid = grid;
+    settings.swing = synth::groove::percentToSwing(juce::jlimit(0.0, 100.0, swingPercent));
+    settings.drift = juce::jlimit(0.0, 100.0, driftPercent) / 100.0;
+    settings.feel = feel.empty() ? nullptr : &feel;
+
+    // Every new start is worked out before the first note moves: a move can sync a linked clip.
+    std::vector<std::pair<synth::NoteId, double>> moves;
+    for (const auto id : velocityTargetIds()) {
+        const auto* note = doc_->getNote(id);
+        if (note == nullptr)
+            continue;
+        const double unit = humanizeRandom_.nextDouble() * 2.0 - 1.0;
+        const double start = synth::groove::groovedStart(note->startBeat, clip->lengthBeats, settings, unit);
+        if (start != note->startBeat)
+            moves.emplace_back(id, start);
+    }
+    auto mutate = [this, moves] {
+        for (const auto& [id, start] : moves)
+            if (const auto* note = doc_->getNote(id))
+                doc_->moveNote(id, start, note->pitch);
+    };
+    if (undoManager_ != nullptr)
+        undoManager_->recordTimelineChange(*doc_, mutate);
+    else
+        mutate();
+    repaint();
+    return !moves.empty();
+}
+
+// Async (a mouse-down is still unwinding) and guarded by a SafePointer, since the roll can go away while it is open.
+void PianoRollComponent::showGrooveMenu() {
+    if (!isQuantiseEnabled())
+        return;
+    juce::PopupMenu menu;
+    juce::PopupMenu swing, drift, feel;
+    for (const int percent : kSwingChoices)
+        swing.addItem(kSwingBase + percent, juce::String(percent) + "%");
+    for (const int percent : kDriftChoices)
+        drift.addItem(kDriftBase + percent, juce::String(percent) + "%");
+    const auto sources = feelSources(*doc_, clipId_);
+    for (std::size_t i = 0; i < sources.size(); ++i)
+        feel.addItem(kFeelBase + (int)i, sources[i].label);
+    menu.addSubMenu("Swing", swing);
+    menu.addSubMenu("Timing drift", drift);
+    menu.addSubMenu("Feel of another clip", feel, !sources.empty());
+
+    juce::Component::SafePointer<PianoRollComponent> safe(this);
+    std::vector<synth::ClipId> ids;
+    for (const auto& source : sources)
+        ids.push_back(source.id);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(grooveButtonBounds_)),
+                       [safe, ids](int result) {
+                           if (safe == nullptr || result <= 0)
+                               return;
+                           if (result >= kFeelBase)
+                               safe->performGroove(0.0, 0.0, ids[(std::size_t)(result - kFeelBase)]);
+                           else if (result >= kDriftBase)
+                               safe->performGroove(0.0, result - kDriftBase);
+                           else
+                               safe->performGroove(result - kSwingBase, 0.0);
+                       });
+}
+
+juce::String PianoRollComponent::getNoteStartsText() const {
+    juce::StringArray starts;
+    if (const auto* clip = doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr)
+        for (const auto& note : clip->notes)
+            starts.add(juce::String(note.startBeat, 3));
+    return starts.joinIntoString(",");
+}
+
+juce::String PianoRollComponent::grooveTooltipText() const {
+    const auto hint =
+        shortcutHintFor(shortcuts_, "pianoRollQuantiseGroove", modKey('q', juce::ModifierKeys::shiftModifier));
+    juce::String text = "Quantize with groove";
+    if (hint.isNotEmpty())
+        text += " (" + hint + ")";
+    text += juce::String::fromUTF8(": snap to the grid, then add swing, a little random timing drift, or copy the feel "
+                                   "of another clip. The selected notes, or all notes when nothing is selected");
+    return text;
 }
 
 //==============================================================================

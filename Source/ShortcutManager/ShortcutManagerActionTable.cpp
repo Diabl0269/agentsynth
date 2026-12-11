@@ -278,10 +278,9 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"transportNudgeForwardBar", ShortcutCategory::General},
             {"transportJumpToLoopStart", ShortcutCategory::General},
             {"transportJumpToLoopEnd", ShortcutCategory::General},
-            // Jump to the next/previous timeline marker, unbound by default.
+            // Jump to the next/previous timeline marker and selection stepping, unbound by default.
             {"transportJumpToNextMarker", ShortcutCategory::General},
             {"transportJumpToPreviousMarker", ShortcutCategory::General},
-            // Selection stepping, unbound by default.
             {"selectNextModule", ShortcutCategory::General},
             {"selectPreviousModule", ShortcutCategory::General},
             {"selectNextTrack", ShortcutCategory::General},
@@ -374,6 +373,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"pianoRollQuantise", ShortcutCategory::PianoRoll},
             {"pianoRollQuantiseLength", ShortcutCategory::PianoRoll},
             {"pianoRollQuantisePitches", ShortcutCategory::PianoRoll},
+            {"pianoRollQuantiseGroove", ShortcutCategory::PianoRoll},
             {"pianoRollToggleScalePanel", ShortcutCategory::PianoRoll},
             {"pianoRollToggleVelocityLane", ShortcutCategory::PianoRoll},
             {"pianoRollToggleScaleFilter", ShortcutCategory::PianoRoll},

@@ -6,6 +6,7 @@
 #include "DrumIdeasPanel.h"
 #include "DrumLanes.h"
 #include "DrumRowLabels.h"
+#include "Timeline/GrooveMath.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
@@ -205,8 +206,8 @@ public:
     CardStepper& getSwingField() noexcept { return swingField_; }
     CardStepper& getHumaniseField() noexcept { return humaniseField_; }
     /** The knob positions (percent) of a clip's swing and back: 0.5 is 0%, 0.75 is 100%. */
-    static double swingToPercent(double swing) noexcept { return (swing - synth::Clip::kStraightSwing) * 400.0; }
-    static double percentToSwing(double percent) noexcept { return synth::Clip::kStraightSwing + percent / 400.0; }
+    static double swingToPercent(double swing) noexcept { return synth::groove::swingToPercent(swing); }
+    static double percentToSwing(double percent) noexcept { return synth::groove::percentToSwing(percent); }
 
     // ---- Lanes under the grid: Loudness, Chance, Repeat, Nudge, Condition (DrumMachineLanes.cpp) ----
     /** The row the lanes under the grid edit, by pitch; Kick until a row name is chosen. */

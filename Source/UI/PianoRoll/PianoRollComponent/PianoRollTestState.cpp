@@ -23,7 +23,8 @@ public:
         setAccessible(false);
     }
     // `pixelsPerBeat` and `pixelsPerSemitone`: the roll's zoom on both axes. `selectedNotes`: how many notes are
-    // selected; `focusedNote`: whether one note holds the focus.
+    // selected; `focusedNote`: whether one note holds the focus; `noteStarts`: the open clip's note starts in beats,
+    // comma-separated, to 3 decimals.
     // `limitHint`: the section-limit text beside the pointer, empty when hidden. `clipLoop`: Play clip's button is lit;
     // `clipLoopRunning`: the track's module runs the loop; `clipLoopWaiting`: it starts once the song has stopped.
     void addTestModeState(juce::DynamicObject& into) const override {
@@ -37,6 +38,7 @@ public:
         into.setProperty("pixelsPerSemitone", roll_.getPixelsPerSemitone());
         into.setProperty("selectedNotes", roll_.getSelectedNoteCount());
         into.setProperty("focusedNote", roll_.getFocusedNote().isValid());
+        into.setProperty("noteStarts", roll_.getNoteStartsText());
     }
 
 private:

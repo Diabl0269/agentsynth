@@ -24,6 +24,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "pianoRollQuantise",
         "pianoRollQuantiseLength",
         "pianoRollQuantisePitches",
+        "pianoRollQuantiseGroove",
         "pianoRollToggleScaleFilter",
         "pianoRollNavNextNote",
         "pianoRollNavPrevNote",

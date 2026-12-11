@@ -414,6 +414,9 @@ public:
 
     bool isQuantiseFlashingForTest() const noexcept;
     bool isQuantiseEnabled() const;
+    juce::String getNoteStartsText() const;
+    /** Snap, then swing / drift (percent) or copy a clip's feel; selected notes or all; one undo step. */
+    bool performGroove(double swingPercent, double driftPercent, synth::ClipId feelFrom = {});
 
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
 
@@ -450,6 +453,7 @@ public:
         Quantise,
         QuantiseLength,
         QuantisePitches,
+        Groove,
         Scale,
         ScaleFilter,
         Velocity,
@@ -639,6 +643,8 @@ private:
 
     void performQuantise();
     void performQuantiseLength();
+    void showGrooveMenu();
+    juce::String grooveTooltipText() const;
     void flashQuantiseButton();
     void flashQuantiseLengthButton();
     void timerCallback() override; // one-shot: ends the quantise flash and stops itself
@@ -953,12 +959,10 @@ private:
     juce::Rectangle<int> backButtonBounds_;
     juce::Rectangle<int> viewSwitchSlot_; // empty until the panel hands it over
     bool drumKitTrack_ = false;
-    // Quantise note STARTS to the grid ("blocks on gridlines" glyph). An action.
-    juce::Rectangle<int> quantiseButtonBounds_;
-    // Quantise note LENGTHS to the grid (a drawn trailing-edge glyph). An action; Alt+Q's visible twin.
-    juce::Rectangle<int> quantiseLengthButtonBounds_;
-    // Quantise note PITCHES into the scale (a drawn "note head snapping onto a row" glyph).
-    juce::Rectangle<int> quantisePitchButtonBounds_;
+    juce::Rectangle<int> quantiseButtonBounds_;       // note STARTS to the grid; an action
+    juce::Rectangle<int> quantiseLengthButtonBounds_; // note LENGTHS to the grid; Alt+Q's twin
+    juce::Rectangle<int> quantisePitchButtonBounds_;  // note PITCHES into the scale
+    juce::Rectangle<int> grooveButtonBounds_;         // the Groove menu (PianoRollGroove.cpp)
     // "Show only scale notes": the row filter's primary control (funnel glyph), sharing the scale panel's state.
     juce::Rectangle<int> scaleFilterButtonBounds_;
     juce::Rectangle<int> keysColumnBounds_;
@@ -982,7 +986,7 @@ private:
 
     // Which header chip (if any) the pointer is currently over — see updateHeaderButtonHover.
     HeaderButtonId hoveredHeaderButton_ = HeaderButtonId::None;
-    std::array<std::unique_ptr<PianoRollHeaderChip>, 8> headerChips_; // indexed by HeaderButtonId - 1
+    std::array<std::unique_ptr<PianoRollHeaderChip>, 9> headerChips_; // indexed by HeaderButtonId - 1
     std::unique_ptr<CardSegmentedSwitch> viewSwitch_;
     juce::String announcedValueText_;
     bool focusRingForced_ = false;

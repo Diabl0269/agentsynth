@@ -427,6 +427,13 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     drawQuantisePitchGlyph(g, quantisePitchButtonBounds_,
                            pitchFill.contrasting(0.9f).withMultipliedAlpha(isPitchQuantiseEnabled() ? 1.0f : 0.45f));
 
+    // GROOVE: a word, like Scale and Humanize (a glyph for "swing" would be a guess); an action that opens its menu.
+    const auto grooveFill =
+        paintHeaderChip(grooveButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Groove);
+    g.setColour(grooveFill.contrasting(0.9f).withMultipliedAlpha(isQuantiseEnabled() ? 1.0f : 0.45f));
+    g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), buttonFontPx, juce::Font::plain));
+    g.drawText("Groove", grooveButtonBounds_, juce::Justification::centred, false);
+
     // Scale button: keeps its word, because "Scale" is the one label here that names a NOUN (a panel)
     // rather than a verb, and a glyph for "the scale picker" would be a guess. Lit state tracks the
     // LOGICAL target (scalePanelVisible_ — what the panel is animating TOWARDS) rather than the child
@@ -653,6 +660,8 @@ juce::Rectangle<int> PianoRollComponent::headerButtonBoundsFor(HeaderButtonId wh
         return quantiseLengthButtonBounds_;
     case HeaderButtonId::QuantisePitches:
         return quantisePitchButtonBounds_;
+    case HeaderButtonId::Groove:
+        return grooveButtonBounds_;
     case HeaderButtonId::ScaleFilter:
         return scaleFilterButtonBounds_;
     case HeaderButtonId::Scale:
@@ -760,7 +769,7 @@ void PianoRollComponent::resized() {
     header.removeFromLeft(kClipsBackSlotWidth + 4);
     // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
     // Clips, before any control is clipped.
-    constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 4 + 50 + 2 + 24; // the carve below
+    constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 2 + 50 + 4 + 50 + 2 + 24; // the carve below
     constexpr int kHearNotesWidth = 24;
     constexpr int kPlayClipWidth = 72; // the drum toolbar's Play clip slot
     const int fullRest =
@@ -793,6 +802,8 @@ void PianoRollComponent::resized() {
     quantiseLengthButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
     header.removeFromLeft(2);
     quantisePitchButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
+    header.removeFromLeft(2);
+    grooveButtonBounds_ = header.removeFromLeft(50).reduced(2, 2);
     header.removeFromLeft(4);
     scaleButtonBounds_ = header.removeFromLeft(50).reduced(2, 2);
     header.removeFromLeft(2);
