@@ -7,6 +7,7 @@
 #include "DualIOJackGlide.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
+#include "Modules/CardWidthSteps.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/ModuleBase.h"
@@ -14,6 +15,7 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -80,11 +82,10 @@ void ModuleComponent::updateLayout() {
     if (cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow())
         cardBody_->setModeRowChromeToggles(footerChromeToggles(/*visibleOnly*/ true));
     const int lanesWidth = cardBody_ != nullptr ? synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()) : 0;
-    const int cardWidth =
-        type == ModuleType::MacroControl ? synth::LayoutUtil::kDoubleWidth
-        : (type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer)
-            ? std::max(synth::LayoutUtil::kDoubleWidth, lanesWidth)
-            : std::max(synth::LayoutUtil::kSingleWidth, lanesWidth);
+    // The layout's own width step (docs/layout/card-width-steps.md) widens the card past what its content needs, never
+    // narrows it below that.
+    const int cardWidth = synth::cardwidth::widthFor(synth::cardContentWidth(type, lanesWidth),
+                                                     cardBody_ != nullptr ? cardBody_->widthStep() : std::nullopt);
 
     // Width must be final before measuring: the slider grid wraps on it.
     if (getWidth() != cardWidth)

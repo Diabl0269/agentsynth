@@ -645,13 +645,20 @@ struct SepDrawn {
     juce::Rectangle<int> bounds;
     juce::String caption;
     int kind = -1;
+    int cardWidth = 0;
+    // A card whose width moved (an edit that needs more room takes the next width step, in both looks) shifts the
+    // control sideways: only its row and size must stay.
     bool operator==(const SepDrawn& o) const {
-        return visible == o.visible && bounds == o.bounds && caption == o.caption && kind == o.kind;
+        const bool sameBounds = cardWidth == o.cardWidth
+                                    ? bounds == o.bounds
+                                    : bounds.getY() == o.bounds.getY() && bounds.getHeight() == o.bounds.getHeight();
+        return visible == o.visible && sameBounds && caption == o.caption && kind == o.kind;
     }
 };
 
 SepDrawn sepDrawnSustain(OnCardRig& rig, NodeID id) {
     SepDrawn drawn;
+    drawn.cardWidth = rig.card(id)->getWidth();
     const auto& plan = rig.card(id)->getCardBody()->getPlan();
     for (int i = 0; i < (int)plan.items.size(); ++i) {
         const auto& item = plan.items[(size_t)i];

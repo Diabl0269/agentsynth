@@ -87,6 +87,7 @@ private:
     std::vector<CardSection> sections_;
     juce::StringArray hidden_;
     std::optional<juce::String> basedOn_;
+    std::optional<double> widthStep_; ///< Carried through unchanged: the list never edits the card's width.
     std::vector<CardParamItem> missing_;
 };
 

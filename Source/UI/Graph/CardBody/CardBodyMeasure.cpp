@@ -9,6 +9,7 @@
 #include "CardBodyMeasure.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "CardBodyLayoutWalk.h"
+#include "Modules/CardWidthSteps.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
@@ -60,15 +61,9 @@ bool jackIsKnobBound(const CardBodyPlan& plan, ModuleBase& module, int jack) {
     return false;
 }
 
-// The card's width (ModuleComponent::updateLayout): the Wavetable, the two sequencers and the Macro bank are double
-// width, the rest single, every card but the Macro bank wider when a lane grid needs more
-// (ModuleComponent::updateLayout asks the same function).
+// The card's width as the plan's own content has it (a lane grid wider than the type's base widens it).
 int cardWidthFor(ModuleBase& module, const CardBodyPlan& plan) {
-    const auto type = module.getModuleType();
-    return type == ModuleType::MacroControl ? synth::LayoutUtil::kDoubleWidth
-           : type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer
-               ? std::max(synth::LayoutUtil::kDoubleWidth, cardBodyLaneWidthNeeded(plan))
-               : std::max(synth::LayoutUtil::kSingleWidth, cardBodyLaneWidthNeeded(plan));
+    return cardContentWidth(module.getModuleType(), cardBodyLaneWidthNeeded(plan));
 }
 
 // ModuleComponent::getContentTopY: the lowest drawn jack, column-major in two columns on a double-width
@@ -109,6 +104,13 @@ std::vector<CardFooterExtra> freshChromeToggles(const CardBodyPlan& plan, Module
     return toggles;
 }
 
+// The chrome toggles join the mode row of a lane card without a footer, as the live card gives them.
+void addFreshChromeToggles(CardBodyPlan& plan, ModuleBase& module) {
+    if (!plan.hasFooter() && plan.hasModeRow())
+        for (const auto& toggle : freshChromeToggles(plan, module))
+            plan.modeRowPills.push_back({nullptr, toggle.text});
+}
+
 // The rows layoutDefaultContent adds below the body: the ADSR's Show Envelope Graph row (or, on a card
 // with a footer, the footer row holding it), then the folded More row.
 int measureRowsBelowBody(const CardBodyPlan& plan, ModuleBase& module, int y, const BodyGeometry& g) {
@@ -138,10 +140,9 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
     const auto* entry = defaults.find(AIStateMapper::getFactoryTypeName(&module));
     auto plan = entry != nullptr ? CardBodyPlan::forModule(module, entry->layout, entry->dimRules)
                                  : CardBodyPlan::forModule(module, std::nullopt);
-    if (!plan.hasFooter() && plan.hasModeRow()) // the chrome toggles join the mode row, as the live card gives them
-        for (const auto& toggle : freshChromeToggles(plan, module))
-            plan.modeRowPills.push_back({nullptr, toggle.text});
-    const int width = cardWidthFor(module, plan);
+    addFreshChromeToggles(plan, module);
+    const int width =
+        cardwidth::widthFor(cardWidthFor(module, plan), entry != nullptr ? entry->layout.widthStep : std::nullopt);
     const bool macros = module.getModuleType() == ModuleType::MacroControl;
     const auto g = BodyGeometry::forCardWidth(width, macros ? kMacroJackGutter : 0);
     int y = contentTopY(plan, module, width);
@@ -164,6 +165,23 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
 }
 
 } // namespace
+
+int cardContentWidth(ModuleType type, int lanesWidth) {
+    return type == ModuleType::MacroControl ? synth::LayoutUtil::kDoubleWidth
+           : type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer
+               ? std::max(synth::LayoutUtil::kDoubleWidth, lanesWidth)
+               : std::max(synth::LayoutUtil::kSingleWidth, lanesWidth);
+}
+
+int measureCardContentWidth(juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
+                            const std::vector<CardDimRule>& dimRules) {
+    auto* base = dynamic_cast<ModuleBase*>(&module);
+    if (base == nullptr)
+        return synth::LayoutUtil::kSingleWidth;
+    auto plan = CardBodyPlan::forModule(module, layout, dimRules);
+    addFreshChromeToggles(plan, *base);
+    return cardWidthFor(*base, plan);
+}
 
 std::optional<juce::Point<int>> measureDataDrivenCardSize(const juce::String& typeName) {
     static std::map<juce::String, std::optional<juce::Point<int>>> cache;

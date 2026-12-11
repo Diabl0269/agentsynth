@@ -706,7 +706,7 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     if (auto* graph = graphEditor_.getComponent())
         scope.emplace(graph->getCardGlide(), /*restore=*/true);
     writing_ = true;
-    source_->apply(layout, applyToAll_);
+    source_->apply(fitWidthStep(layout), applyToAll_);
     writing_ = false;
     keepHomes_ = true;
     syncToCard();

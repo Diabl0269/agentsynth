@@ -24,3 +24,9 @@ target_sources(Core PRIVATE
     Source/SnippetManager/SnippetManagerShare.cpp
 )
 
+# The card width steps (1, 1.5, 2, 2.5 card columns) a card layout stores, and the pure rules over them
+# (docs/layout/card-width-steps.md); shared by a built-in card and a macro face.
+target_sources(Core PRIVATE
+    Source/Modules/CardWidthSteps.h
+    Source/Modules/CardWidthSteps.cpp
+)

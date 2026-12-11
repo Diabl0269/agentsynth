@@ -8,6 +8,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/EdgeResizeHandle.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <utility>
@@ -80,6 +81,7 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoMan
     renameLabel_.onTextChange = [this] { commitRename(renameLabel_.getText()); };
     addChildComponent(renameLabel_);
     addChildComponent(dropChip_);
+    setUpWidthHandle();
 }
 
 // Ending the session without Done or Cancel (the owner let go of it) keeps the layout, as Done does.
@@ -223,6 +225,7 @@ void CardLayoutOnCardEditor::syncToCard() {
     reconcileOutlines();
     reconcileGroupHandles();
     raisePlacedOutlines();
+    placeWidthHandle();
     repaint();
     refreshPanel();
     refreshAddPanel();
@@ -505,6 +508,7 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     g.drawRoundedRectangle(cardArea().toFloat().reduced(0.75f), theme.metrics.cornerRadius, 1.5f);
     paintEmptySlots(g);
     paintDropTarget(g);
+    paintWidthGuide(g);
     g.setColour(theme.colors.accent.withAlpha(theme.metrics.guideAlpha));
     for (const auto& guide : guides_) {
         const auto p = (float)guide.position;
@@ -532,6 +536,7 @@ void CardLayoutOnCardEditor::resized() {
     }
     addControl_.setBounds(strip);
     hideZone_.setBounds(row.withTrimmedTop(kAddGap));
+    placeWidthHandle();
 }
 
 } // namespace synth::ui

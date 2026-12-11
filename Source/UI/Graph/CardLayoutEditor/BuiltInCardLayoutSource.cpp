@@ -5,14 +5,19 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Modules/CardWidthSteps.h"
 #include "Modules/MacroControlModule.h"
+#include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/LayoutUtil.h"
 #include <utility>
 
 namespace synth::ui {
@@ -172,6 +177,25 @@ CardLayout BuiltInCardLayoutSource::currentLayout() const {
     auto* comp = card();
     const auto* body = comp != nullptr ? comp->getCardBody() : nullptr;
     return body != nullptr ? body->explicitLayout() : CardLayout();
+}
+
+int BuiltInCardLayoutSource::contentWidthFor(const CardLayout& layout) const {
+    auto* processor = module();
+    if (processor == nullptr)
+        return LayoutUtil::kSingleWidth;
+    const auto* entry = DefaultCardLayouts::builtIn().find(moduleType_);
+    return measureCardContentWidth(*processor, layout, entry != nullptr ? entry->dimRules : std::vector<CardDimRule>{});
+}
+
+int BuiltInCardLayoutSource::fittedWidthForLanes(int lanesWidth) const {
+    auto* base = dynamic_cast<ModuleBase*>(module());
+    const auto* comp = card();
+    const auto* body = comp != nullptr ? comp->getCardBody() : nullptr;
+    if (base == nullptr || body == nullptr)
+        return lanesWidth;
+    const int before = cardContentWidth(base->getModuleType(), cardBodyLaneWidthNeeded(body->getPlan()));
+    const int after = cardContentWidth(base->getModuleType(), lanesWidth);
+    return cardwidth::widthFor(after, cardwidth::stepAfterEdit(body->widthStep(), before, after));
 }
 
 // The same rebuild the quick path does: updateComponents swaps in a card built from the new layout,

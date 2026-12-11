@@ -41,6 +41,7 @@ struct LanePreview;
 namespace synth::ui {
 
 class BuiltInCardLayoutSource;
+class EdgeResizeHandle;
 
 /**
  * "Edit Layout" on a module card (docs/layout/module-card-layout.md#editing-a-layout): the card itself
@@ -186,6 +187,11 @@ public:
     int getLaneDropSlotForTest() const noexcept { return drag_.lane.valid ? drag_.lane.slot : -1; }
     int getLaneDrawnLaneForTest() const noexcept { return drag_.lane.drawnLane; }
     juce::Rectangle<int> getLaneDrawnSlotForTest() const noexcept { return drag_.lane.drawnSlot; }
+    // ---- The card's width (CardLayoutOnCardEditorWidth.cpp) ----------------------------------------------
+    /** The edge handle on the card's right edge. */
+    EdgeResizeHandle* getWidthHandleForTest() const;
+    /** The step a drag in progress would write on release, or 0 when no width drag is live. */
+    double getWidthDragStepForTest() const noexcept { return widthDrag_.active ? widthDrag_.step : 0.0; }
     /** Animates as if on screen (the editor is not showing in a test). */
     void setForceAnimateForTest(bool force) noexcept { forceAnimateForTest_ = force; }
     int getShrinkGhostCountForTest() const noexcept { return ghosts_.size(); }
@@ -528,6 +534,22 @@ private:
     void updateMinimapRoom(bool wanted);
     void playEntrance();
 
+    // ---- The card's width: the edge handle and the step fit (CardLayoutOnCardEditorWidth.cpp) ------------
+    void setUpWidthHandle();
+    void placeWidthHandle();
+    int cardWidthNow() const;
+    int contentWidthNow() const;
+    double zoomNow() const;
+    void beginWidthDrag();
+    void dragWidthBy(int deltaPx);
+    void endWidthDrag();
+    void showWidthGuide();
+    void paintWidthGuide(juce::Graphics& g) const;
+    void stepWidth(int direction);
+    void resetWidth();
+    void writeWidthStep(std::optional<double> step);
+    CardLayout fitWidthStep(CardLayout layout) const;
+
     // ---- Preset and Apply to (CardLayoutOnCardEditorScope.cpp) -----------------------------------
     juce::PopupMenu buildApplyToMenu() const;
     juce::PopupMenu buildPresetMenu() const;
@@ -590,6 +612,16 @@ private:
     CardLayoutHideZone hideZone_; ///< Fades in under the card while a control is dragged.
     ReorderFramePump hideZonePump_{*this};
     juce::OwnedArray<CardLayoutOutline> outlines_;
+    std::unique_ptr<EdgeResizeHandle> widthHandle_; ///< The card's right edge: drag, arrows and Return set its width.
+    /** A width drag: the card's width at the press, the width the pointer asks for, the step that snaps to. */
+    struct WidthDrag {
+        bool active = false;
+        int start = 0;
+        int wanted = 0;
+        double step = 0.0;
+    };
+    WidthDrag widthDrag_;
+    bool fitWidthOnWrite_ = true;                          ///< False while a write sets the width itself.
     juce::OwnedArray<CardLayoutGroupHandle> groupHandles_; ///< One per titled group that can move or be renamed.
     NonModalLabel renameLabel_;                            ///< The inline title editor, over the group's title.
     juce::String renamingId_;                              ///< The group whose title is being edited; empty when none.

@@ -136,6 +136,8 @@ public:
     /** The layout this body draws as explicit items: the resolved layout, or the automatic one
      *  written out (the same card when built from it). */
     CardLayout explicitLayout() const;
+    /** The width step the resolved layout stores (docs/layout/card-width-steps.md), or none = the content's width. */
+    std::optional<double> widthStep() const { return layout_.has_value() ? layout_->widthStep : std::nullopt; }
     /** The layout the app ships for this module's type, or none: where a control the card's own layout never
      *  placed belongs. */
     std::optional<CardLayout> codeDefaultLayout() const;

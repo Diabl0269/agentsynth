@@ -65,8 +65,10 @@ MacroFace
   layout : CardLayout                // v2 (an emptied face is written as v1 with no slots and reads back empty)
 ```
 
-The width step lives on the face for now; when module cards get width steps (Edit Layout's
-draggable edge), it may move into `CardLayout` so both share one field.
+The width step lives on the face (`MacroFace::widthStep`, saved shape unchanged). Built-in module cards now
+store theirs in `CardLayout::widthStep`, and both use the one step set, px mapping and snap rules in
+`Source/Modules/CardWidthSteps.h` ([card-width-steps.md](../layout/card-width-steps.md)); the face may adopt
+`CardLayout::widthStep` when its card gets the same Edit Layout edge.
 
 Rules on `layout` when it is a face:
 

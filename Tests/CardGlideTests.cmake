@@ -1,6 +1,7 @@
 # The card make-room glide, delete gap and undo/redo motion tests (docs/layout/animation.md), plus the Edit Layout
 # editor's undo, hide and follow motion tests, its group move and rename tests and its neighbour tests, kept in their own list so
-# Tests/CMakeLists.txt stays under the file-size cap.
+# Tests/CMakeLists.txt stays under the file-size cap. Also the card width step tests (its rules and the Edit Layout
+# edge handle).
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardGlide/CardGlideTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardGlide/CardGlideUndoTests.cpp
@@ -18,6 +19,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorHideMotionTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorFollowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorNeighbourTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardWidthStepTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/CardWidthStepsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardBody/MacroCountKnobsRideTheGlideTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardBody/MacroCountHeldArrowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PartsMoveWithContainerTests.cpp
