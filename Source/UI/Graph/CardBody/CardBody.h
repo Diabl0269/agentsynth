@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Graph/CardBody/CardBlockFade.h"
-#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
 #include <memory>
 #include <optional>
@@ -12,6 +11,7 @@ class ThresholdControlComponent;
 
 namespace synth {
 
+class CardBodyHost;
 namespace cardbody {
 struct BodyGeometry;
 }

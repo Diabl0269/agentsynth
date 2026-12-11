@@ -6,6 +6,7 @@
 #include "CardBody.h"
 #include "CardBodyMoreButton.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"

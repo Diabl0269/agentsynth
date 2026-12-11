@@ -5,6 +5,7 @@
 // resizes. The selected tab lives on the card only: a rebuilt card opens on its first tab.
 // docs/layout/module-card-layout.md#rendering.
 #include "CardBody.h"
+#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"

@@ -6,6 +6,7 @@
 // (CardBodySwapMotion.cpp); only a show or hide that is not a swap fades here.
 #include "CardBody.h"
 #include "CardBodyViews.h"
+#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 
