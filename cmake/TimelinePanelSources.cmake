@@ -18,6 +18,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackDrag.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelFolders.cpp
     Source/UI/Timeline/TrackFolderFold.h
+    Source/UI/Timeline/TrackFolderAction.h
     Source/UI/Timeline/FolderMuteLook.h
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentFolder.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackListMotion.cpp

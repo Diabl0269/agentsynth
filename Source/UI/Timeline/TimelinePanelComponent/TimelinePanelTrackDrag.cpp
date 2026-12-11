@@ -8,6 +8,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -373,7 +374,7 @@ void TimelinePanelComponent::placeTrackHeaders() {
         const int rowHeight = layout.trackRowHeight(i);
         // A folded-away row has no height and no presence; one mid-fold fades with the folder's openness.
         header->setVisible(rowHeight > 0);
-        header->setAlpha(track != nullptr && track->folder.isValid() ? folderFold_.openness(track->folder) : 1.0f);
+        header->setAlpha(track != nullptr && track->folder.isValid() ? foldState().openness(track->folder) : 1.0f);
         header->setBounds(0, y, width, rowHeight);
         automationLanes_.placeHeadersFor(header->getTrackId(), y + rowHeight, width);
         header->setLift(lift);

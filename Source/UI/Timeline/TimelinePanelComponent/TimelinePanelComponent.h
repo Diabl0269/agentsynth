@@ -33,7 +33,6 @@
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TimelineTransportBar.h"
 #include "UI/Timeline/TimelineViewState.h"
-#include "UI/Timeline/TrackFolderFold.h"
 #include <array>
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
@@ -92,7 +91,7 @@ class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelecti
 // with the ruler; getViewState() exposes it so every consumer maps beats to pixels identically.
 // Headless-safe: paint()/resized() fall back to literal colours when the themed LnF is absent.
 namespace synth::ui {
-
+class TrackFolderFold;
 class TimelinePanelComponent
     : public juce::Component
     , public DockBackSlot
@@ -551,7 +550,7 @@ public:
     void groupSelectedTracks();                // the selected Midi and Audio tracks into one folder row
     void ungroupFolder(synth::TrackId folder); // dissolve it; its members stay where they are
     void toggleFolderCollapsed(synth::TrackId folder);
-    synth::ui::TrackFolderFold& getFolderFoldForTest() noexcept { return folderFold_; }
+    TrackFolderFold& getFolderFoldForTest() noexcept { return foldState(); }
     synth::ui::ExitEnterListMotion& getTrackListMotionForTest() noexcept { return trackListMotion_; }
     void focusTrackRow(synth::TrackId id);
     bool handleRootFocusKey(const juce::KeyPress& key);
@@ -713,7 +712,8 @@ private:
     int stepVisibleRow(int from, int direction) const; // the next row not folded away, or -1
     bool isRowHiddenInFolder(int index) const;
     bool handleFolderKey(const juce::KeyPress& key);
-    synth::ui::TrackFolderFold folderFold_{*this};
+    std::unique_ptr<TrackFolderFold> folderFold_; // made on first use (keeps its header out of this one)
+    TrackFolderFold& foldState();
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
 
     // Delete and undo motion: the picture of the rows taken before a removal, which tracks the last rebuild added and

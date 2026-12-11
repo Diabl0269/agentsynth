@@ -23,6 +23,7 @@
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 #include <algorithm>
 #include <cmath>

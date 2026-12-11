@@ -18,6 +18,7 @@
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
+#include "UI/Timeline/TrackFolderAction.h"
 #include "UI/Timeline/TrackRoutingMenus.h"
 
 namespace synth::ui {
@@ -251,6 +252,11 @@ int TimelineTrackHeaderComponent::getKindBadgeIconForTest() const {
     if (lf == nullptr || lf->peekIcon(detail::kindBadgeIcon(t->kind)) == nullptr)
         return -1; // no themed LnF, or the asset library isn't linked in — paint() falls back to text
     return (int)detail::kindBadgeIcon(t->kind);
+}
+
+void TimelineTrackHeaderComponent::hidePluginOffBadge() {
+    if (pluginOffBadge_ != nullptr)
+        pluginOffBadge_->setVisible(false);
 }
 
 void TimelineTrackHeaderComponent::performEdit(const std::function<void()>& mutation) {

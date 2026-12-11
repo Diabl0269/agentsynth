@@ -4,6 +4,7 @@
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/TrackFolderAction.h"
 #include <cstdint>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -16,14 +17,6 @@
 // openness so a second click mid-fold reverses from where the rows are. Under Reduce Motion, with Animations Off, or
 // while the owner is not on screen the change lands at once. Frames run only while a fold is in flight.
 namespace synth::ui {
-
-/** What a folder item of a track row's menu or key asks the panel for. */
-enum class FolderAction { Group, Ungroup, ToggleCollapsed };
-
-// A track row's menu items for folders (the id space of TimelineTrackHeaderComponent's k*MenuId constants).
-constexpr int kGroupTracksMenuId = 2009;
-constexpr int kUngroupFolderMenuId = 2010;
-constexpr int kToggleFolderMenuId = 2011;
 
 class TrackFolderFold {
 public:

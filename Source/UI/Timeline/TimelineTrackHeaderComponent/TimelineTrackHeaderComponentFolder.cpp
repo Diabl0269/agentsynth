@@ -3,7 +3,6 @@
 // TimelineTrackHeaderComponentPaint.cpp; the menu items and keys in TimelineTrackHeaderComponent.cpp.
 #include "ShortcutManager/ShortcutManager.h"
 #include "TimelineTrackHeaderComponent.h"
-#include "UI/Mixer/MixerHeader/PluginOffBadge.h"
 #include "UI/Timeline/FolderMuteLook.h"
 
 namespace synth::ui {
@@ -20,8 +19,9 @@ void TimelineTrackHeaderComponent::refreshFolderRow(const synth::Track& folder) 
          {static_cast<juce::Component*>(&voiceToggle_), static_cast<juce::Component*>(&armButton_),
           static_cast<juce::Component*>(&monitorButton_), static_cast<juce::Component*>(&showModuleButton_),
           static_cast<juce::Component*>(&drumButton_), static_cast<juce::Component*>(&bindingChip_),
-          static_cast<juce::Component*>(&channelChip_), static_cast<juce::Component*>(pluginOffBadge_.get())})
+          static_cast<juce::Component*>(&channelChip_)})
         hidden->setVisible(false);
+    hidePluginOffBadge();
     bindingChipFade_.snapTo(false);
     channelChipFade_.snapTo(false);
     voiceToggleFade_.snapTo(false);

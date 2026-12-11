@@ -4,11 +4,18 @@
 #include "AppUndoManager.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 #include <algorithm>
 #include <map>
 
 namespace synth::ui {
+
+TrackFolderFold& TimelinePanelComponent::foldState() {
+    if (folderFold_ == nullptr)
+        folderFold_ = std::make_unique<TrackFolderFold>(*this);
+    return *folderFold_;
+}
 
 namespace {
 const juce::KeyPress kGroupKey('g', juce::ModifierKeys::commandModifier, 0);
@@ -111,12 +118,12 @@ void TimelinePanelComponent::toggleFolderCollapsed(synth::TrackId track) {
 // Does the fold tween follow the doc's collapsed flags. Called on every doc change: a folder that has not moved costs a
 // map lookup, one that has starts (or reverses) the tween.
 void TimelinePanelComponent::retargetFolders(bool animate) {
-    if (!folderFold_.onFrame) { // first use: the tween reports back into the layout
-        folderFold_.onFrame = [this] { applyFolderFold(); };
-        folderFold_.onSettled = [this] { syncAutomationLanes(); }; // the lanes of folded-away tracks go with them now
+    if (!foldState().onFrame) { // first use: the tween reports back into the layout
+        foldState().onFrame = [this] { applyFolderFold(); };
+        foldState().onSettled = [this] { syncAutomationLanes(); }; // the lanes of folded-away tracks go with them now
         automationLanes_.isFoldedAway = [this](synth::TrackId id) {
             const auto* track = doc_ != nullptr ? doc_->getTrack(id) : nullptr;
-            return track != nullptr && track->folder.isValid() && folderFold_.isFoldedAway(track->folder);
+            return track != nullptr && track->folder.isValid() && foldState().isFoldedAway(track->folder);
         };
     }
     std::map<std::int64_t, bool> collapsed;
@@ -124,7 +131,7 @@ void TimelinePanelComponent::retargetFolders(bool animate) {
         for (const auto& t : doc_->getTracks())
             if (t.kind == synth::TrackKind::Folder)
                 collapsed[t.id.value] = t.collapsed;
-    if (folderFold_.retarget(collapsed, animate))
+    if (foldState().retarget(collapsed, animate))
         applyFolderFold(); // a folder that came back collapsed, or went: its members' rows change at once
 }
 
@@ -133,7 +140,7 @@ void TimelinePanelComponent::applyFolderFold() {
     std::vector<float> factors;
     if (doc_ != nullptr)
         for (const auto& t : doc_->getTracks())
-            factors.push_back(t.folder.isValid() ? folderFold_.openness(t.folder) : 1.0f);
+            factors.push_back(t.folder.isValid() ? foldState().openness(t.folder) : 1.0f);
     clipLaneArea_.setTrackFoldFactors(std::move(factors));
     pushAutomationGeometry();
     layoutAutomationRows(); // places the header column too

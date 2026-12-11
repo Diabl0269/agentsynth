@@ -17,7 +17,6 @@
 #include "UI/Timeline/TrackAudioInputSurface.h"
 #include "UI/Timeline/TrackChannelLinkSurface.h"
 #include "UI/Timeline/TrackDrumMachineButton.h"
-#include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackMonitorButton.h"
 #include "UI/Timeline/TrackShowModuleButton.h"
 #include "UI/Timeline/TrackVoiceToggle.h"
@@ -41,6 +40,7 @@ class ShortcutManager; // non-owning, may-stay-null pointer, like TimelinePanelC
 // lands on the undo stack. It is rebuilt/refreshed only when the doc notifies — there is no timer
 // here and no per-frame repaint (see CLAUDE.md's repaint discipline).
 namespace synth::ui {
+enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
 class PluginOffBadge; // UI/Mixer/MixerHeader/PluginOffBadge.h
 struct KitRows;       // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
@@ -750,6 +750,7 @@ public:
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */
     void applyContextMenuChoice(int menuId);
     void layoutFolderRow();                            // the folder variant of resized()
+    void hidePluginOffBadge();                         // (the badge type stays out of the folder file)
     void refreshFolderRow(const synth::Track& folder); // the folder variant of refreshFromDoc()
 
     /** The header context menu (Make Channel, Delete Track) as showContextMenu() builds it —

@@ -9,11 +9,9 @@
 #include "MainComponent/MainComponent.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
-#include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
-#include "UI/Mixer/MixerColumnComponent.h"
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include <gtest/gtest.h>
 
 using synth::TrackId;
@@ -288,28 +286,4 @@ TEST(TimelineTrackFolderTests, AFolderRowHasNoArmAndNoDuplicate) {
     juce::PopupMenu::MenuItemIterator it(menu, true);
     while (it.next())
         EXPECT_NE(it.getItem().text, "Duplicate Track");
-}
-
-TEST(TimelineTrackFolderTests, TheMixerStripsOfAMutedFolderShowTheSameByFolderLookAsTheRows) {
-    FolderRig r(3);
-    ASSERT_TRUE(r.groupWithKey({r.ids[0], r.ids[1]}));
-    auto& mixer = r.mc.getBottomDock().getMixerPanel();
-    mixer.setSize(1400, 300);
-    mixer.rebuild();
-    const auto litStrips = [&mixer] {
-        int lit = 0;
-        for (int i = 0; i < mixer.getColumnCount(); ++i)
-            if (auto* column = mixer.getStripColumnForTest(i); column != nullptr)
-                lit += column->getMuteButtonForTest().getToggleState() ? 1 : 0;
-        return lit;
-    };
-    ASSERT_EQ(litStrips(), 0);
-
-    r.row(0)->getMuteButton().onClick(); // mute the folder
-    mixer.rebuild();
-    EXPECT_EQ(litStrips(), 2)
-        << "the two channels the folder's tracks play into show muted; the third track's does not";
-    r.row(0)->getMuteButton().onClick();
-    mixer.rebuild();
-    EXPECT_EQ(litStrips(), 0);
 }

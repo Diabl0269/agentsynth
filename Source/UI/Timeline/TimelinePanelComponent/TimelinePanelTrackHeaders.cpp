@@ -12,6 +12,7 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/TrackFolderAction.h"
 
 #include "AppUndoManager.h"
 #include "UI/Layout/KeyRing.h"
