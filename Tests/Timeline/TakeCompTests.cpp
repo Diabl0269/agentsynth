@@ -1,0 +1,188 @@
+// Take comping's model: painting a comp, the clips that play it, cutting a loop recording into passes, the document
+// operations (one notification each, one undo step) and the saved form (docs/timeline/take-comping.md).
+#include "Timeline/AudioClipCrossfade.h"
+#include "Timeline/TakeComp.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
+#include <gtest/gtest.h>
+
+using namespace synth;
+
+namespace {
+std::vector<Take> fourPasses() {
+    std::vector<Take> takes;
+    for (int i = 0; i < 4; ++i)
+        takes.push_back({"Audio/take-" + juce::String(i + 1) + ".wav", 0.25 * i, 0.0, 8.0, {}});
+    return takes;
+}
+
+struct Counter : TimelineDoc::Listener {
+    void timelineChanged(const TimelineDoc&) override { ++calls; }
+    int calls = 0;
+};
+} // namespace
+
+TEST(TakeCompPaintTest, TheLatestPassWinsAndAShortLastPassLeavesTheEarlierOneUnderIt) {
+    std::vector<Take> takes = {{"a.wav", 0, 0, 8, {}}, {"b.wav", 0, 0, 4, {}}};
+    const auto comp = initialComp(takes);
+    ASSERT_EQ(comp.size(), 2u);
+    EXPECT_EQ(comp[0], (CompSegment{0, 4, 1}));
+    EXPECT_EQ(comp[1], (CompSegment{4, 8, 0}));
+}
+
+TEST(TakeCompPaintTest, ASwipeSplitsWhatItCoversAndMergesSameTakeNeighbours) {
+    const auto takes = fourPasses();
+    auto comp = initialComp(takes);
+    ASSERT_EQ(comp.size(), 1u);
+    comp = paintComp(comp, takes, 4.0, 8.0, 1);
+    comp = paintComp(comp, takes, 2.0, 6.0, 1);
+    ASSERT_EQ(comp.size(), 2u);
+    EXPECT_EQ(comp[0], (CompSegment{0, 2, 3}));
+    EXPECT_EQ(comp[1], (CompSegment{2, 8, 1}));
+    EXPECT_EQ(paintComp(comp, takes, 3.0, 5.0, 1), comp) << "already playing that take: nothing changes";
+    EXPECT_EQ(paintComp(comp, takes, 9.0, 12.0, 0), comp) << "outside every take";
+}
+
+TEST(TakeCompClipsTest, NeighboursOverlapAtASeamSoTheClipCrossfadeJoinsThem) {
+    TakeSet set;
+    set.takes = fourPasses();
+    set.comp = {{0, 4, 0}, {4, 8, 1}};
+    const auto clips = compClips(set, 0.5);
+    ASSERT_EQ(clips.size(), 2u);
+    EXPECT_DOUBLE_EQ(clips[0].startBeat, 0.0);
+    EXPECT_NEAR(clips[0].startBeat + clips[0].lengthBeats, 4.0 + kCompCrossfadeBeats / 2.0, 1e-12);
+    EXPECT_NEAR(clips[1].startBeat, 4.0 - kCompCrossfadeBeats / 2.0, 1e-12);
+    EXPECT_NEAR(clips[1].sourceStartSeconds, 0.25 + (clips[1].startBeat - 0.0) * 0.5, 1e-12) << "reads its own take";
+
+    std::vector<CrossfadeSpan> spans;
+    for (const auto& c : clips)
+        spans.push_back({c.startBeat, c.lengthBeats, true});
+    const auto fades = crossfadedFades(spans, std::vector<CrossfadeFades>(2));
+    EXPECT_NEAR(fades[0].fadeOutBeats, kCompCrossfadeBeats, 1e-12);
+    EXPECT_NEAR(fades[1].fadeInBeats, kCompCrossfadeBeats, 1e-12);
+}
+
+TEST(TakeCompClipsTest, NoOverlapAtAGapOrWhereATakeRunsOutOfAudio) {
+    TakeSet set;
+    set.takes = {{"a.wav", 0, 0, 4, {}}, {"b.wav", 0, 4, 4, {}}};
+    set.comp = {{0, 4, 0}, {4, 8, 1}};
+    const auto clips = compClips(set, 0.5);
+    EXPECT_DOUBLE_EQ(clips[0].lengthBeats, 4.0) << "take a has no audio past beat 4";
+    EXPECT_DOUBLE_EQ(clips[1].startBeat, 4.0);
+}
+
+TEST(TakePassesTest, CutsAtEveryWrapOfTheLoop) {
+    // Loop 4..8, started at beat 6 and stopped 11 beats later: 2 beats to the end, one whole loop, then 5 more
+    // beats cannot all fit - the last pass is the 4 beats that fit plus nothing: 2 + 4 + 4 + 1.
+    const auto passes = splitIntoPasses(6.0, 11.0, 1.0, true, 4.0, 8.0, 0.5, 1.0 / 32.0);
+    ASSERT_EQ(passes.size(), 4u);
+    EXPECT_EQ(passes[0].startBeat, 6.0);
+    EXPECT_EQ(passes[0].lengthBeats, 2.0);
+    EXPECT_EQ(passes[1].startBeat, 4.0);
+    EXPECT_EQ(passes[1].lengthBeats, 4.0);
+    EXPECT_DOUBLE_EQ(passes[1].sourceStartSeconds, 1.0 + 2.0 * 0.5);
+    EXPECT_DOUBLE_EQ(passes[2].sourceStartSeconds, 1.0 + 6.0 * 0.5);
+    EXPECT_EQ(passes[3].lengthBeats, 1.0) << "stopped mid-pass: the last pass is as long as it lasted";
+}
+
+TEST(TakePassesTest, ASinglePassStaysOneClipLikeBefore) {
+    EXPECT_EQ(splitIntoPasses(0.0, 3.0, 0.0, true, 0.0, 4.0, 0.5, 1.0 / 32.0).size(), 1u) << "stopped before the wrap";
+    EXPECT_EQ(splitIntoPasses(0.0, 9.0, 0.0, false, 0.0, 4.0, 0.5, 1.0 / 32.0).size(), 1u) << "loop off";
+    EXPECT_EQ(splitIntoPasses(9.0, 9.0, 0.0, true, 0.0, 4.0, 0.5, 1.0 / 32.0).size(), 1u)
+        << "started past the loop end";
+    EXPECT_EQ(splitIntoPasses(0.0, 4.0 + 0.001, 0.0, true, 0.0, 4.0, 0.5, 1.0 / 32.0).size(), 1u)
+        << "a last pass shorter than a clip may be is dropped, leaving the one pass";
+}
+
+TEST(TakePassesTest, StartingBeforeTheLoopCoversTheLeadInInTheFirstPassOnly) {
+    const auto passes = splitIntoPasses(0.0, 12.0, 0.0, true, 4.0, 8.0, 0.5, 1.0 / 32.0);
+    ASSERT_EQ(passes.size(), 2u);
+    EXPECT_EQ(passes[0].lengthBeats, 8.0);
+    EXPECT_EQ(passes[1].startBeat, 4.0);
+    EXPECT_EQ(passes[1].lengthBeats, 4.0);
+}
+
+class TakeCompDocTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        track = doc.addTrack(TrackKind::Audio, "Vox");
+        doc.addListener(&counter);
+    }
+    void TearDown() override { doc.removeListener(&counter); }
+    int clipCount() const { return (int)doc.getTrack(track)->clips.size(); }
+    TimelineDoc doc;
+    Counter counter;
+    TrackId track;
+};
+
+TEST_F(TakeCompDocTest, AddingTheTakesIsOneChangeAndPlacesTheCompClips) {
+    const int before = counter.calls;
+    // The batch ends in one notification.
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    ASSERT_GT(id, 0);
+    EXPECT_EQ(counter.calls, before + 1);
+    EXPECT_EQ(clipCount(), 1) << "the last take covers everything, so one clip plays";
+    EXPECT_EQ(doc.getTrack(track)->clips[0].assetRef, "Audio/take-4.wav");
+    EXPECT_EQ(doc.getTrack(track)->takeSets.size(), 1u);
+}
+
+TEST_F(TakeCompDocTest, ASwipeIsOneChangeAndRebuildsTheClipsAndAnUndoRestoresThem) {
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    const auto before = doc.toVar();
+    const int calls = counter.calls;
+    ASSERT_TRUE(swipeTakeComp(doc, track, id, 4.0, 8.0, 1, 0.5));
+    EXPECT_EQ(counter.calls, calls + 1);
+    ASSERT_EQ(clipCount(), 2);
+    EXPECT_EQ(doc.getTrack(track)->clips[1].assetRef, "Audio/take-2.wav");
+    EXPECT_NEAR(doc.getTrack(track)->clips[1].sourceStartSeconds, 0.25 + (4.0 - kCompCrossfadeBeats / 2.0) * 0.5, 1e-9);
+
+    TimelineDoc undone;
+    ASSERT_TRUE(undone.fromVar(before));
+    EXPECT_EQ(undone.getTrack(track)->clips.size(), 1u);
+    EXPECT_FALSE(swipeTakeComp(doc, track, id, 4.0, 8.0, 1, 0.5)) << "no change, no undo step";
+}
+
+TEST_F(TakeCompDocTest, SavesAndLoadsAndAProjectWithoutTakesIsByteIdentical) {
+    TimelineDoc plain;
+    plain.addTrack(TrackKind::Audio, "x");
+    EXPECT_FALSE(juce::JSON::toString(plain.toVar()).contains("takeSets"));
+
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    swipeTakeComp(doc, track, id, 2.0, 3.0, 0, 0.5);
+    TimelineDoc loaded;
+    ASSERT_TRUE(loaded.fromVar(doc.toVar()));
+    EXPECT_EQ(loaded.getTrack(track)->takeSets, doc.getTrack(track)->takeSets);
+    EXPECT_EQ(juce::JSON::toString(loaded.toVar()), juce::JSON::toString(doc.toVar()));
+}
+
+TEST_F(TakeCompDocTest, AMalformedTakeSetOrAnEscapingRefFailsTheLoad) {
+    addTakeSet(doc, track, fourPasses(), 0.5);
+    auto text = juce::JSON::toString(doc.toVar());
+    EXPECT_TRUE(TimelineDoc().fromVar(juce::JSON::parse(text)));
+    EXPECT_FALSE(TimelineDoc().fromVar(juce::JSON::parse(text.replace("Audio/take-1.wav", "../take-1.wav"))));
+    EXPECT_FALSE(TimelineDoc().fromVar(juce::JSON::parse(text.replace("\"take\": 3", "\"take\": 9"))));
+}
+
+TEST_F(TakeCompDocTest, OnlyAnAudioTrackWithTwoTakesTakesASet) {
+    const auto midi = doc.addTrack(TrackKind::Midi, "Keys");
+    EXPECT_EQ(addTakeSet(doc, midi, fourPasses(), 0.5), 0);
+    auto one = fourPasses();
+    one.resize(1);
+    EXPECT_EQ(addTakeSet(doc, track, one, 0.5), 0);
+}
+
+TEST_F(TakeCompDocTest, TakesNotInTheCompStayVisibleToTheAssetBookkeeping) {
+    addTakeSet(doc, track, fourPasses(), 0.5);
+    std::set<juce::String> seen;
+    doc.forEachStoredVariationClip([&](const Clip& c) { seen.insert(c.assetRef); });
+    EXPECT_EQ(seen.size(), 4u) << "a save, a Save As and the unused-asset sweep must all see every take";
+    EXPECT_TRUE(doc.remapStoredAssetRefs({{"Audio/take-2.wav", "Audio/moved.wav"}}));
+    EXPECT_EQ(doc.getTrack(track)->takeSets[0].takes[1].assetRef, "Audio/moved.wav");
+}
+
+TEST_F(TakeCompDocTest, KeepingTheCompositeForgetsTheTakesAndLeavesTheClips) {
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    swipeTakeComp(doc, track, id, 4.0, 8.0, 1, 0.5);
+    ASSERT_TRUE(keepTakeComposite(doc, track, id));
+    EXPECT_TRUE(doc.getTrack(track)->takeSets.empty());
+    EXPECT_EQ(clipCount(), 2);
+}

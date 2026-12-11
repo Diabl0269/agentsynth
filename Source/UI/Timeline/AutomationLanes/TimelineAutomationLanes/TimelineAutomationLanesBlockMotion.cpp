@@ -257,7 +257,7 @@ void TimelineAutomationLanes::placeLeavingLaneBodies(const TimelineRowLayout& la
         const auto& track = tracks[(size_t)i];
         if (!isVisibleLane(track))
             continue;
-        int y = layout.trackTop(i) + layout.trackRowHeight(i);
+        int y = layout.trackTop(i) + layout.trackRowHeight(i) + takeBlockOf(track.id);
         for (const auto& block : blocksOf(track)) {
             if (block.leaving != nullptr && block.leaving->body != nullptr) {
                 block.leaving->body->setBounds(0, y - scroll, bodies_->getWidth(), block.height);

@@ -63,6 +63,15 @@ void TimelineDoc::forEachStoredVariationClip(const std::function<void(const Clip
                 for (const auto& clip : entry.second)
                     visit(clip);
         }
+    // A take that is not in the comp is kept by its take set alone; it is visited as the clip that would play it.
+    for (const auto& track : tracks)
+        for (const auto& set : track.takeSets)
+            for (const auto& take : set.takes) {
+                Clip clip;
+                clip.assetRef = take.assetRef;
+                clip.sourceStartSeconds = take.sourceStartSeconds;
+                visit(clip);
+            }
 }
 
 bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String>& rewrite) {
@@ -82,6 +91,10 @@ bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String
                             visit(clip);
     };
     bool any = false;
+    for (const auto& track : tracks)
+        for (const auto& set : track.takeSets)
+            for (const auto& take : set.takes)
+                any |= rewrite.count(take.assetRef) != 0;
     visitUnplayed([&](Clip& clip) {
         any |= rewrite.count(clip.assetRef) != 0 ||
                (clip.stretchOrigin && rewrite.count(clip.stretchOrigin->assetRef) != 0);
@@ -89,6 +102,10 @@ bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String
     if (!any)
         return false;
     return applyMutation([&] {
+        for (auto& track : tracks)
+            for (auto& set : track.takeSets)
+                for (auto& take : set.takes)
+                    remap(take.assetRef);
         visitUnplayed([&](Clip& clip) {
             remap(clip.assetRef);
             if (clip.stretchOrigin)

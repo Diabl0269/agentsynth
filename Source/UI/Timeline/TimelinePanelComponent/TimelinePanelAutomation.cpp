@@ -7,6 +7,7 @@
 // in this directory hold the rest of the class.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
@@ -53,7 +54,11 @@ void TimelinePanelComponent::syncAutomationLanes() {
 
 // The clip lanes own THE row layout every other surface reads, so the lanes' rows enter it there.
 void TimelinePanelComponent::pushAutomationGeometry() {
-    clipLaneArea_.setTrackExtraHeights(automationLanes_.extraHeights());
+    auto extras = automationLanes_.extraHeights();
+    const auto takes = takeLanes().extraHeights();
+    for (size_t i = 0; i < extras.size() && i < takes.size(); ++i)
+        extras[i] += takes[i];
+    clipLaneArea_.setTrackExtraHeights(std::move(extras));
     clipLaneArea_.setTrackRowHeightOverrides(automationLanes_.rowHeightOverrides());
 }
 
@@ -69,7 +74,10 @@ void TimelinePanelComponent::layoutAutomationRows() {
     syncTrackScroll();
 }
 
-void TimelinePanelComponent::placeLaneBodies() { automationLanes_.placeBodies(rowLayout()); }
+void TimelinePanelComponent::placeLaneBodies() {
+    automationLanes_.placeBodies(rowLayout());
+    takeLanes().placeBodies(rowLayout());
+}
 
 void TimelinePanelComponent::toggleAutomationForTrack(synth::TrackId trackId) {
     if (const auto* t = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;

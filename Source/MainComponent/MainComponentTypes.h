@@ -84,6 +84,10 @@ struct AudioTake {
     double captureSampleRate = 44100.0;
     double captureBpm = 120.0;
     int captureRecordingLatencySamples = 0;
+    // The loop at record-on: a recording that rolls over its end is cut into one take per pass at commit.
+    bool captureLooping = false;
+    double captureLoopStartBeat = 0.0;
+    double captureLoopEndBeat = 0.0;
 };
 
 } // namespace synth::maincomponent

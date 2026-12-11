@@ -1,0 +1,42 @@
+# Feature FRO2658: every recording pass of a loop is kept as a take lane under its track, and a swipe across a lane
+# picks that take for those bars.
+#
+# What a user does:
+#   1. Opens a project whose Vocal track holds four loop-recording passes (the composite plays the last one).
+#   2. Clicks the "4 takes" strip under the track: four take lanes fold out below it.
+#   3. Swipes across the second lane from beat 2 to beat 4: that stretch of the composite now plays take 2.
+#   4. Undoes (one step) and redoes it.
+#   5. Collapses the lanes with the strip, saves and reopens: the takes and the composite come back.
+record: true
+motion: true
+save_project: take-comping
+steps:
+  - copyFixture: {name: take-comping.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}
+  - mark: {check: 1, name: takes-strip-under-the-track}
+  - click: {id: "Takes of Vocal: 4 takes, hidden"}
+  - wait: {}
+  - wait: {}
+  - mark: {check: 2, name: four-take-lanes-open}
+  - drag: {from: "Take 2 of Vocal, plays 0.0 of 8.0 beats", fromX: 200, fromY: 14, to: "Take 2 of Vocal, plays 0.0 of 8.0 beats", toX: 400, toY: 14}
+  - wait: {}
+  - mark: {check: 3, name: swiped-stretch-plays-take-two}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - mark: {check: 4, name: undo-one-step-back-to-the-last-pass}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - mark: {check: 5, name: redo-brings-the-swipe-back}
+  - click: {id: "Takes of Vocal: 4 takes, shown"}
+  - wait: {}
+  - wait: {}
+  - mark: {check: 6, name: lanes-folded-away}
+  - saveProject: {path: "${SCRATCH}/take-comping-saved.agsproj"}
+  - openProject: {path: "${SCRATCH}/take-comping-saved.agsproj"}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}
+  - mark: {check: 7, name: takes-strip-after-reopen}

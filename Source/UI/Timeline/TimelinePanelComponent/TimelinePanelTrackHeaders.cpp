@@ -12,6 +12,7 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TrackFolderAction.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackFreezeUi.h"
@@ -385,6 +386,7 @@ void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     retargetFolders(true); // a folder collapsing or opening starts its fold before the rows are laid out
     // The lane pools first: the header rebuild below lays rows out with their geometry.
     automationLanes_.sync();
+    takeLanes().sync(true); // after the doc pointer is set (takeLanes() hands it the panel's)
     pushAutomationGeometry();
     syncTrackHeaders();
     refreshRoutingPane(); // a binding, name or colour change shows in the routing pane too

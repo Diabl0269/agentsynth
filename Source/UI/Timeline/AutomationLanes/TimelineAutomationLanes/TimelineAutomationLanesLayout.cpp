@@ -192,7 +192,7 @@ juce::Rectangle<int> TimelineAutomationLanes::laneRowContentBounds(synth::LaneId
         const auto& track = tracks[(size_t)i];
         if (!isVisibleLane(track))
             continue;
-        int y = layout.trackTop(i) + layout.trackRowHeight(i);
+        int y = layout.trackTop(i) + layout.trackRowHeight(i) + takeBlockOf(track.id);
         for (const auto& block : blocksOf(track)) {
             if (block.lane != nullptr && block.lane->id == lane) {
                 if (isAmountLane(lane))
@@ -233,7 +233,7 @@ juce::Rectangle<int> TimelineAutomationLanes::addRowContentBounds(synth::TrackId
             continue;
         if (addRowIsCompact(candidate))
             return {};
-        int y = layout.trackTop(i) + layout.trackRowHeight(i);
+        int y = layout.trackTop(i) + layout.trackRowHeight(i) + takeBlockOf(candidate.id);
         for (const auto& block : blocksOf(candidate))
             y += block.height;
         return {0, y, bodies_->getWidth(), addRowHeight()};

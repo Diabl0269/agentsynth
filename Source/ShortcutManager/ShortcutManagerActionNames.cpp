@@ -278,6 +278,16 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Ungroup Folder";
     if (actionId == "timelineFreezeTrack")
         return "Freeze or Unfreeze Track";
+    if (actionId == "timelineToggleTakeLanes")
+        return "Show or Hide Take Lanes";
+    if (actionId == "timelineTakeLaneUp")
+        return "Select Take Lane Above";
+    if (actionId == "timelineTakeLaneDown")
+        return "Select Take Lane Below";
+    if (actionId == "timelineCompBar")
+        return "Swipe Bar into Composite";
+    if (actionId == "timelineKeepComposite")
+        return "Keep Composite";
     if (actionId == "timelineShowFocusedTrackModule")
         return "Show Focused Track Module";
     if (actionId == "timelineToggleFocusedTrackPluginWindow")

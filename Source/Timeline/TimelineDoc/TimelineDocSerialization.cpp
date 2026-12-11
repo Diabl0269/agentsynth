@@ -467,7 +467,8 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
     return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track) &&
-           readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track);
+           readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track) &&
+           detail::readTakeSets(tObj.getProperty("takeSets"), track.takeSets);
 }
 
 // Markers. Absent (every file written before they existed) means none; a present list must be well-typed and in
@@ -709,6 +710,8 @@ juce::var TimelineDoc::toVar() const {
             clipVars.add(writeClipVar(clip));
         }
         t->setProperty("clips", clipVars);
+        if (!track.takeSets.empty()) // left out when empty, so older files stay byte-identical
+            t->setProperty("takeSets", detail::writeTakeSets(track.takeSets));
 
         juce::Array<juce::var> laneVars;
         for (const auto& lane : track.lanes) {

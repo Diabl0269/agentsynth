@@ -205,5 +205,11 @@ std::optional<synth::MusicalScale> normaliseClipScale(const std::optional<synth:
 // A note range in its one normal form (0..127, low <= high).
 std::optional<std::pair<int, int>> normaliseNoteRange(const std::optional<std::pair<int, int>>& range);
 
+// A track's take sets (TimelineDocTakes.cpp): the saved form, its reader (false on anything malformed) and the one
+// rule setTakeSets and the reader share.
+bool validTakeSets(const std::vector<TakeSet>& sets);
+juce::var writeTakeSets(const std::vector<TakeSet>& sets);
+bool readTakeSets(const juce::var& v, std::vector<TakeSet>& out);
+
 } // namespace detail
 } // namespace synth

@@ -1,0 +1,35 @@
+# Take comping
+
+Loop-recording on an audio track keeps every pass as a **take** and lets you build a **composite** from the best parts. Model: `Source/Timeline/TakeComp.h`; lanes: `Source/UI/Timeline/TakeLanes/`.
+
+## What is kept
+
+When an audio take is committed and the transport was looping at record-on, the capture (one continuous file) is cut into one pass per trip round the loop (`splitIntoPasses`): the first pass runs from where recording started to the loop end, later ones are whole loops, and the last runs as long as it lasted (under 1/32 beat it is dropped). One pass commits a plain clip as before. Two or more commit a **take set** on the track (`Track::takeSets`, at most 64 takes a set) and the latest pass plays everywhere to begin with.
+
+The loop is frozen at record-on (`AudioTake::captureLooping`, `captureLoopStartBeat`, `captureLoopEndBeat`), like the capture rate and tempo, so changing the loop mid-take does not move the cuts.
+
+## The composite is ordinary clips
+
+A set holds its takes and a list of comp segments (a beat range and the take that plays it). `paintComp` is the one edit: it overwrites a range and merges same-take neighbours. The segments are **materialised as plain audio clips** on the track, and neighbouring stretches of different takes overlap by `kCompCrossfadeBeats` (1/64 beat), so the clip crossfade (`synth::crossfadedFades`, see [clips](clips.md)) joins them without a click. Playback, the snapshot and the engine know nothing about takes.
+
+A comp clip is recognised, never listed: a clip whose `assetRef` is one of the set's takes and whose start lies in the set's span (`isCompClipOf`). So it survives split, duplicate and section stamping, and a stale id list cannot exist.
+
+Takes that are not in the composite still count as assets: `forEachStoredVariationClip` / `remapStoredAssetRefs` visit their refs, so unused-asset cleanup, adopting recordings and bundling keep them.
+
+## Saved and loaded
+
+`"takeSets"` is written only when a track has some, so a project without takes is byte-identical. A malformed set, an escaping `assetRef` or a comp outside its take fails the load (`detail::readTakeSets`). Undo snapshots serialise the doc, so a swipe is one undo step.
+
+## The lanes
+
+An audio track with takes gets a 20 px strip ("N takes") under its row; clicking it, or Cmd+Alt+Shift+T, folds out one 30 px lane per take (200 ms, shared `TrackFolderFold` motion, cropped not squashed, honours Reduce Motion). Fold state is not saved. Automation lanes sit below the takes block.
+
+- **Swipe**: drag across a lane; the range snaps to the grid, is clamped to the take, and on release plays that take (`swipeTakeComp`, one `performTrackEdit`). Played stretches are outlined, the rest dimmed.
+- **Keys** (rebindable): in a lane, Left/Right slide a bar range (it starts at the bar under the playhead), Shift+Left/Right stretch it, Enter swipes, Esc cancels, Up/Down move between lanes. Actions: Show or Hide Take Lanes (Cmd+Alt+Shift+T), Select Take Lane Above/Below (Cmd+Alt+Up/Down), Swipe Bar into Composite (Cmd+Alt+Return: the bar under the playhead from the active lane), Keep Composite (Cmd+Alt+Shift+K).
+- **Keep composite** (`keepTakeComposite`) forgets the takes and leaves the clips as they are.
+
+Each lane has an accessible name ("Take 2 of Vocal, plays 3.0 of 8.0 beats"), a tooltip and a focus ring.
+
+## Limits
+
+A swipe stays in one lane, and does not auto-scroll at the view edge (use the keys for a range outside the view). Take lanes do not travel with a duplicated track or a section: the composite clips do, as plain clips.
