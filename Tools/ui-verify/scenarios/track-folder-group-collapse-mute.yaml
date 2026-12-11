@@ -24,20 +24,24 @@ steps:
   - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
   - wait: {}
   - mark: {check: 2, name: folder-row-above-its-tracks}
-  - key: {keys: left}
-  - wait: {}
-  - mark: {check: 3, name: folder-collapsed}
-  - key: {keys: right}
-  - wait: {}
-  - mark: {check: 4, name: folder-expanded-again}
   - key: {keys: cmd+z}
   - wait: {}
   - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 2000}
-  - mark: {check: 5, name: undo-ungroups-in-one-step}
+  - mark: {check: 3, name: undo-ungroups-in-one-step}
   - key: {keys: cmd+shift+z}
   - wait: {}
   - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
-  - click: {id: trackMuteButton}                              # the folder row's M: first in the list
+  - click: {id: "Folder folder", x: 150, y: 16}               # the undo and redo moved the keys off the row
+  - key: {keys: left}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}   # the folded tracks' rows are hidden
+  - mark: {check: 4, name: folder-collapsed}
+  - click: {id: "Folder folder", x: 150, y: 16}
+  - key: {keys: right}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - mark: {check: 5, name: folder-expanded-again}
+  - click: {id: "Folder folder > trackMuteButton"}           # the folder row's own M
   - wait: {}
   - mark: {check: 6, name: folder-muted-members-dimmer-m}
   - saveProject: {path: "${SCRATCH}/track-folder-saved.agsproj"}

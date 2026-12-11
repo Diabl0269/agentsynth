@@ -167,7 +167,16 @@ int TimelinePanelComponent::stepVisibleRow(int from, int direction) const {
 // (Cmd+Shift+G), and Left / Right on a folder row to collapse and expand it as a tree row does; Left on a member
 // goes to its folder. Both chords are rebindable actions (the row itself never claims them, so they reach here).
 bool TimelinePanelComponent::handleFolderKey(const juce::KeyPress& key) {
-    if (doc_ == nullptr || !juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
+    if (doc_ == nullptr)
+        return false;
+    if (isShowing()) { // the row that really holds the keys is the one to act on, whatever the stored index says
+        for (int i = 0; i < trackHeaderList_.headers.size(); ++i)
+            if (trackHeaderList_.headers.getUnchecked(i)->hasKeyboardFocus(true)) {
+                focusedTrackIndex_ = i;
+                break;
+            }
+    }
+    if (!juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
         return false;
     const auto* row = trackHeaderList_.headers.getUnchecked(focusedTrackIndex_);
     if (isShowing() && !row->hasKeyboardFocus(true))
