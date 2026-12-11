@@ -180,8 +180,7 @@ public:
     /** The drag is a free placement (Shift held), and where a lane drop would land now (plan section and slot, -1 for
      * none). */
     bool isNudgingForTest() const noexcept { return drag_.moving && drag_.lane.nudging; }
-    /** The chip naming the slot a lane drop would take ("Time lane, slot 2", with ", card widens" when it grows the
-     * card). */
+    /** The chip naming the slot a lane drop would take ("Time lane"; the slot number is only spoken). */
     const juce::String& getLaneChipForTest() const noexcept { return drag_.lane.chip; }
     int getLaneDropSectionForTest() const noexcept { return drag_.lane.valid ? drag_.lane.section : -1; }
     int getLaneDropSlotForTest() const noexcept { return drag_.lane.valid ? drag_.lane.slot : -1; }

@@ -203,7 +203,8 @@ TEST(OnCardWidth, ALaneDropThatNeedsRoomGrowsTheCardToTheNextStepAndTheDropBackS
     {
         Pointer p(*w.editor, "time");
         p.moveBy({target.getX() + 4 - time.getCentreX(), target.getY() + 2 - time.getCentreY()});
-        EXPECT_NE(w.editor->getLaneChipForTest().indexOf(", card widens"), -1);
+        EXPECT_EQ(w.editor->getLaneChipForTest(), "Motion lane")
+            << "the chip names the lane only; the widening is seen";
         previewWidth = w.card().getWidth();
         p.release();
     }

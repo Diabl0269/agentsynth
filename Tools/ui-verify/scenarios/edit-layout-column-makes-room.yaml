@@ -12,7 +12,7 @@ record: true
 motion: true
 # The runner's own undo and redo would undo the steps this scenario films; it drives them itself.
 pop_check: {undo: false, ignore: [statusBarStrip]}
-save_project: FRO2639 column makes room
+save_project: FRO2776-lane-chip
 settings:
   themeId: obsidian
   themeMode: Dark
@@ -38,7 +38,8 @@ steps:
   - glide: {name: column-widens, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
   - mark: {check: 1, name: column-widens, before_s: 4}
   - expect: {id: "card:Delay", bounds: {differsFrom: delay_rest}}
-  - expect: {id: layoutDropChip, contains: {text: "Time lane"}}
+  # Exactly the lane name: the card widening is seen (the bounds above), not said in the chip (FRO2776).
+  - expect: {id: layoutDropChip, text: "Time lane"}
   - mark: {check: 2, name: chip-names-lane}
   # Back over the Motion lane where it stands at rest (a fixed point on the card: the outlines move while held).
   - glide: {name: column-narrows-back, frames: 30, do: {mouseMoveHeld: {id: "card:Delay", x: 141, y: 200}}}

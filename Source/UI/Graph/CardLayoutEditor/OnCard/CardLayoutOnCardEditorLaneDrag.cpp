@@ -193,7 +193,7 @@ void CardLayoutOnCardEditor::dragLaneTo(juce::Point<int> pointer) {
     }
     previewLaneCells(now, preview);
     // The chip names the lane only (the lit slot shows where in it); a screen reader, which sees no slot, hears it.
-    drag_.lane.chip = laneName(section, lane) + (preview.widens ? ", card widens" : "");
+    drag_.lane.chip = laneName(section, lane);
     drag_.lane.spoken = laneName(section, lane) + ", slot " + juce::String(slot + 1);
 }
 
