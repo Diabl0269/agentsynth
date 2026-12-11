@@ -1,4 +1,5 @@
 #include "TimelineSnapshot.h"
+#include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -312,6 +313,21 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                 clipInfo.sourceStartSeconds = clip.sourceStartSeconds;
                 clipInfo.sourceBpm = clip.sourceBpm;
                 snapshot->audioClips.push_back(clipInfo);
+            }
+
+            // Where two clips overlap partway, the later one fades in and the earlier one out over the overlap.
+            // Only the played fades are raised; the doc's stay as the user set them.
+            const auto runStart = snapshot->audioClips.begin() + info.firstAudioClip;
+            std::vector<CrossfadeSpan> spans;
+            std::vector<CrossfadeFades> own;
+            for (auto it = runStart; it != snapshot->audioClips.end(); ++it) {
+                spans.push_back({it->startBeat, it->lengthBeats, it->assetRef[0] != '\0'});
+                own.push_back({it->fadeInBeats, it->fadeOutBeats});
+            }
+            const auto effective = crossfadedFades(spans, own);
+            for (std::size_t i = 0; i < effective.size(); ++i) {
+                (runStart + (std::ptrdiff_t)i)->fadeInBeats = effective[i].fadeInBeats;
+                (runStart + (std::ptrdiff_t)i)->fadeOutBeats = effective[i].fadeOutBeats;
             }
         }
 

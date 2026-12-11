@@ -160,6 +160,34 @@ new length / old length (`synth::applyWarpedClipStretch`, fades scaled, one undo
 the new span; the status bar names the new tempo. A tempo that would leave 10 to 1000 BPM refuses the stretch and the
 clip resizes instead.
 
+## Fade and gain handles
+
+A selected **audio** clip (a MIDI clip has none) shows three 10 px handles on its top edge: fade in (top left), clip gain (top
+middle) and fade out (top right). They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`, a
+friend of the lane so the lane header stays small) and are not drawn on a clip under 38 px wide or 24 px tall.
+
+- **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, on the snap grid, clamped to the clip's
+  length and so the two fades never cross. The fade is the linear ramp the audio engine plays (`TimelineAudioSourceModule::fadeGainAt`);
+  the clip has no curve field. The silenced part is shaded with the ramp line over the waveform.
+- **Gain.** Dragging the middle handle up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -60 to +12 dB
+  (the model accepts any value; the handle keeps to a usable range). The waveform is drawn as tall as the gain makes it. The value
+  shows in a pill under the handle while it is held ("Fade in 2 beats", "+3.5 dB"), and the handle's tooltip names the value and keys.
+- **Preview equals commit.** A drag keeps its values in the handle object, never in the document; the lane paints from them and the
+  release commits exactly them (`setClipFades` and `setClipGainDb`) in one `recordTimelineChange`, so one Cmd+Z undoes the drag. Esc
+  abandons it; a press on a handle with no movement adds no undo step. A handle takes the press before the clip's edge-resize zone and
+  body drag, and only with no modifier held.
+- **Keys.** Rebindable Timeline actions on the selected audio clip, one undo step each: `timelineClipFadeInShorter` / `Longer`
+  (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right; Ctrl+Alt+Shift off the Mac, where Cmd+Alt+arrows stay free), `timelineClipGainUp` / `Down`
+  (Shift+Up / Down; 0.5 dB). Fades step one grid division. The clip's screen-reader text adds ", gain -3.0 dB, fade in 1 beat".
+- **Crossfades.** Where two audio clips on one track overlap partway (e.start < l.start < e.end < l.end), the later clip fades in and
+  the earlier one fades out over the overlap, linearly, so the two gains sum to one (`synth::crossfadedFades`,
+  `Source/Timeline/AudioClipCrossfade.h`). `TimelineSnapshot::buildFrom` raises the played fades and the lane shades them from the same
+  function; the stored fades are never rewritten, and a longer fade of the clip's own is kept. A clip lying inside another or starting
+  at the same beat has no meeting edge and simply sums, as before. Muted clips are left out.
+- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain) and `handleReadout`; the hidden
+  anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's handles
+  (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
+
 ## Loops follow the tempo
 
 An audio clip with a tempo of its own (`Clip::sourceBpm` above 0) **follows the song's tempo**: each of its beats is

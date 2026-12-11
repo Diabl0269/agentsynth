@@ -14,3 +14,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Chrome/ToolbarButton/SnapModeButton.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneSizing.cpp
 )
+include(cmake/ClipFadeGainHandlesSources.cmake) # the fade and gain handles, in the same lane

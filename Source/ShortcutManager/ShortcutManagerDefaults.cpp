@@ -304,6 +304,24 @@ void ShortcutManager::addGraphDefaultBindings() {
     bindings["cardTogglePolarity"] = juce::KeyPress('u', none, 0);
 }
 
+void ShortcutManager::addClipLevelDefaultBindings() {
+    // An audio clip's fades and gain: the handle moves the way the arrow points (Shift+Alt for the fade in, Ctrl+Alt
+    // for the fade out), Shift+Up/Down for the gain. The same chords belong to other categories (drum machine, piano
+    // roll). Off the Mac Cmd IS Ctrl, and Cmd+Alt+Left/Right stays free (the removed tab-step keys), so the fade out
+    // takes Ctrl+Alt+Shift there.
+    const juce::ModifierKeys shiftAlt{juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier};
+    const juce::ModifierKeys ctrlAlt{defaultsPlatform == DefaultsPlatform::Mac
+                                         ? juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier
+                                         : juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier |
+                                               juce::ModifierKeys::shiftModifier};
+    bindings["timelineClipFadeInShorter"] = juce::KeyPress(juce::KeyPress::leftKey, shiftAlt, 0);
+    bindings["timelineClipFadeInLonger"] = juce::KeyPress(juce::KeyPress::rightKey, shiftAlt, 0);
+    bindings["timelineClipFadeOutLonger"] = juce::KeyPress(juce::KeyPress::leftKey, ctrlAlt, 0);
+    bindings["timelineClipFadeOutShorter"] = juce::KeyPress(juce::KeyPress::rightKey, ctrlAlt, 0);
+    bindings["timelineClipGainUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0);
+    bindings["timelineClipGainDown"] = juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0);
+}
+
 void ShortcutManager::addTimelineDefaultBindings() {
     // ---- Timeline ----
     // The bare-key DAW conventions. All three are already what TimelinePanelComponent's

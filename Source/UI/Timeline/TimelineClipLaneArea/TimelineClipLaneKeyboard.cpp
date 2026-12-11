@@ -10,6 +10,7 @@
 // another clip, Delete, undo) therefore ends keyboard mode without this file being told, and every
 // existing selection-based verb (copy, split, mute, loop the selection) acts on it unchanged.
 
+#include "ClipFadeGainHandles.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
 
@@ -232,7 +233,7 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
         moveKeyboardClipByStep(id, 1);
         return true;
     } else
-        return false;
+        return handles_->handleKey(key);
 
     // A step with nowhere to go (the last clip, no clipped track above) is consumed but
     // changes nothing, like the track header's clamped Up/Down. A clip picked with the mouse still

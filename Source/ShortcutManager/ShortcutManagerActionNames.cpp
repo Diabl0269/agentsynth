@@ -386,6 +386,18 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Move Clip Earlier by One Grid Step";
     if (actionId == "timelineClipMoveLater")
         return "Move Clip Later by One Grid Step";
+    if (actionId == "timelineClipFadeInShorter")
+        return "Shorten Clip Fade In";
+    if (actionId == "timelineClipFadeInLonger")
+        return "Lengthen Clip Fade In";
+    if (actionId == "timelineClipFadeOutLonger")
+        return "Lengthen Clip Fade Out";
+    if (actionId == "timelineClipFadeOutShorter")
+        return "Shorten Clip Fade Out";
+    if (actionId == "timelineClipGainUp")
+        return "Raise Clip Gain";
+    if (actionId == "timelineClipGainDown")
+        return "Lower Clip Gain";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
     if (actionId == "timelineMakeSection")

@@ -58,16 +58,11 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // modules). A plain (non-Shift) drag-from-empty becomes a marquee, using the same
 // deferred-empty-click trick as GraphEditor.cpp's pendingEmptyCanvasClick.
 //
-// Waveform/live-recording painting is driven off assetRef (the MIDI-vs-audio discriminator — see
-// synth::Clip). A committed audio clip's waveform is lazily resolved and cached by assetRef
-// (peaksCache_) via a host-supplied peaksResolver_; the cache is cleared wholesale on any doc
-// change rather than diffed. A live take paints a growing strip sourced from
-// RecordTapModule::copyLivePeaks(), repainted only when new buckets actually arrived.
+// Waveform painting is driven off assetRef (the MIDI-vs-audio discriminator); a committed clip's peaks are cached by
+// assetRef (peaksCache_) and cleared on any doc change. A live take paints a growing strip from RecordTapModule.
 //
-// Authoring gestures (double-click empty space, OS file drop) create content directly: a MIDI row
-// gets a one-bar clip and opens the piano roll on it; an audio row asks for a file and hands it
-// OUTWARDS through onAudioFileDropped. This class never imports anything itself — it owns no
-// AssetManager and no bundle knowledge, exactly like onRelinkAudioRequested.
+// Authoring gestures (double-click empty space, OS file drop) create content directly; an audio row hands the file
+// OUTWARDS through onAudioFileDropped, as this class owns no AssetManager and no bundle knowledge.
 namespace synth::ui {
 
 template <typename T>
@@ -77,6 +72,7 @@ class ClipLaneEnterExit;
 class EdgeScrollTimer;
 class SectionLimitHint;
 class FadeAmount;
+class ClipFadeGainHandles;
 class RestoreWatch;
 struct ClipColourGlide;
 struct ClipLaneChange;
@@ -205,7 +201,8 @@ public:
     // no existing clip, so they do not count).
     const SectionLimitHint& getLimitHint() const noexcept;
     bool isDragInProgress() const noexcept {
-        return dragMode_ == DragMode::Move || dragMode_ == DragMode::ResizeLeft || dragMode_ == DragMode::ResizeRight;
+        return dragMode_ == DragMode::Move || dragMode_ == DragMode::ResizeLeft || dragMode_ == DragMode::ResizeRight ||
+               dragMode_ == DragMode::Handle;
     }
 
     // Esc mid-drag (move, edge resize, stretch, marquee, range, draw): abandons the gesture. The document, the
@@ -614,6 +611,7 @@ public:
     /** Tests: the x the clip's `index`th note is drawn at right now (its start edge), gliding included. */
     double getDrawnNoteXForTest(synth::ClipId id, int index) const;
     KeyedRectTween& getClipGlideForTest() noexcept { return *clipGlide_; }
+    ClipFadeGainHandles& getHandlesForTest() noexcept { return *handles_; }
     ClipLaneEnterExit& getEnterExitForTest() noexcept { return *enterExit_; }
     /** Tests: the clip body colours' undo glide (ClipColourGlide.h). */
     ClipColourGlide& getColourGlideForTest() noexcept { return *clipColours_; }
@@ -649,7 +647,8 @@ public:
     bool isAutoScrollTimerRunningForTest() const noexcept;
 
 private:
-    enum class DragMode { None, Move, ResizeLeft, ResizeRight, Marquee, Draw, Range };
+    enum class DragMode { None, Move, ResizeLeft, ResizeRight, Marquee, Draw, Range, Handle };
+    friend class ClipFadeGainHandles;
 
     synth::ClipSizingMode dragSizingMode() const noexcept;
     juce::String sizingReadout() const;
@@ -919,7 +918,8 @@ private:
     int previewRowDelta_ = 0;
     // Alt held NOW (re-read every drag event) — see mouseDown (TimelineClipLaneMouse.cpp) for the copy-drag contract.
     bool copyDrag_ = false;
-    std::unique_ptr<FadeAmount> copyGhostFade_; // the copy ghosts' fade
+    std::unique_ptr<FadeAmount> copyGhostFade_;    // the copy ghosts' fade
+    std::unique_ptr<ClipFadeGainHandles> handles_; // an audio clip's fade and gain handles
 
     // ---- Edit tool ----
     EditTool activeTool_ = EditTool::Select;

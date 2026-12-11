@@ -7,6 +7,7 @@
 // mouse handling, selection/marquee, edit tools).
 
 #include "TimelineClipLaneArea.h"
+#include "ClipFadeGainHandles.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
@@ -80,6 +81,8 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
         }
     };
     copyGhostFade_ = std::make_unique<FadeAmount>(*this);
+    handles_ = std::make_unique<ClipFadeGainHandles>(*this);
+    handles_->addAnchors();
     setComponentID("timelineClipLaneArea");
     addTestModeProbe();
     setInterceptsMouseClicks(true, false);
@@ -454,6 +457,7 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
 
     const auto layout = getRowLayout();
     paintAutomationRows(g, layout);
+    handles_->beginPaint();
     const auto& tracks = doc_->getTracks();
     // Group sizes once per paint, so a clip's link mark is a map lookup rather than a doc scan.
     linkGroupSizes_.clear();
@@ -501,6 +505,7 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
     if (dragMode_ == DragMode::Marquee)
         paintMarquee(g);
     limitHint_->paint(g);
+    handles_->syncAnchors();
 }
 
 void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
@@ -541,9 +546,11 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // stays explicit even if that ever changes). An audio clip whose asset does not
     // currently resolve gets the missing-asset placeholder instead of an (impossible) waveform.
     if (!clip.assetRef.isEmpty()) {
-        if (assetExists(clip.assetRef))
+        if (assetExists(clip.assetRef)) {
+            juce::Graphics::ScopedSaveState gainState(g); // the waveform is as tall as the clip's gain makes it
+            handles_->applyWaveformGain(g, clip, rect);
             paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
-        else
+        } else
             paintMissingAssetPlaceholder(g, clip, rect);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
         // Fixed white, not a theme token: these lines sit on `fill`, which is resolveTrackColour's
@@ -585,12 +592,14 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         g.setColour(juce::Colours::black.withAlpha(clip.muted ? kMutedClipLabelAlpha : 0.8f));
         g.setFont(juce::Font(11.0f));
         auto nameArea = rect.reduced(4, 2);
+        nameArea.removeFromLeft(handles_->nameInset(rect, selected, clip)); // clear of the fade-in handle
         if (!markBounds.isEmpty())
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
         g.drawText(clip.name, nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty())
         paintLinkMark(g, rect, track.muted || clip.muted);
+    handles_->paintOver(g, clip, track, rect, selected);
     if (clip.id == activeClip_)
         paintSizingReadout(g, rect);
 }

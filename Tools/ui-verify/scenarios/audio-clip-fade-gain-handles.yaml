@@ -1,0 +1,42 @@
+# A selected audio clip shows a fade in handle (top left), a gain handle (top middle) and a fade out handle (top right);
+# dragging them sets the fades and the clip gain.
+#
+# What a user does: opens a project with one 4-beat audio clip, clicks the clip to select it (three handles appear on its
+# top edge), drags the fade in handle two beats to the right (a dark ramp shows over the start of the waveform and the
+# value "Fade in 2 beats" shows while it is held), then drags the gain handle down a little (the waveform shrinks and the
+# value shows in dB). Cmd+Z undoes each drag in one step. The probe `clipMix` reads `name:fadeIn=beats,fadeOut=beats,gainDb=dB`.
+record: true
+save_project: fro1220 fades
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  # Select the clip by pressing its body (clip at beat 0, 4 beats of 24 px).
+  - click: {id: timelineClipLaneArea, x: 50, y: 40}
+  - wait: {}
+  - expect: {id: clipHandleFadeIn, visible: true, within_ms: 2000}
+  - screenshot: {name: 1-handles-shown}
+  # Fade in: the handle two beats to the right (x 48 is beat 2).
+  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 48, toY: 8}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - mark: {check: 1, name: fade-in-drag}
+  # Gain: the middle handle down 24 px is 6 dB quieter.
+  - drag: {from: clipHandleGain, to: timelineClipLaneArea, toX: 48, toY: 32}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=-6.0", within_ms: 2000}
+  - mark: {check: 2, name: gain-drag}
+  # Cmd+Z undoes each drag on its own.
+  - key: {keys: cmd+z}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=0.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - key: {keys: cmd+shift+z}
+  - key: {keys: cmd+shift+z}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=-6.0", within_ms: 2000}
+  - screenshot: {name: 2-redone}

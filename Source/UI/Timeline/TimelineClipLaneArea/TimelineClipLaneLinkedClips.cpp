@@ -6,6 +6,7 @@
 // synth::TimelineDoc's, in TimelineDocLinkedClips.cpp. TimelineClipLaneArea is declared in
 // TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files hold the rest of the class.
 
+#include "ClipFadeGainHandles.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 
@@ -47,7 +48,11 @@ void TimelineClipLaneArea::paintLinkMark(juce::Graphics& g, juce::Rectangle<int>
     g.drawRoundedRectangle(second, ringH * 0.5f, 1.4f);
 }
 
-juce::String TimelineClipLaneArea::getTooltip() { return linkTooltipAt(synth::ui::pointerIn(*this)); }
+juce::String TimelineClipLaneArea::getTooltip() {
+    const auto pos = synth::ui::pointerIn(*this);
+    const auto handle = handles_->tooltipAt(pos);
+    return handle.isNotEmpty() ? handle : linkTooltipAt(pos);
+}
 
 // Chorus, when `clip` starts inside a placement that shares this track's music with another placement of the section:
 // such a clip is kept in step with the other copies exactly like a linked one (docs/timeline/sections.md), so it

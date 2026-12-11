@@ -579,6 +579,66 @@ TEST(AudioClipPlaybackTest, GainAndFadesShapeTheEnvelope) {
     EXPECT_TRUE(isExactlySilent(rendered, 0, sampleAt(4.0) + 2, rendered.getNumSamples()));
 }
 
+// Two clips that overlap partway crossfade over the overlap: the earlier one fades out and the later one in, so a
+// steady source stays at unity through the join instead of doubling. The stored fades are not touched.
+TEST(AudioClipPlaybackTest, PartlyOverlappingClipsCrossfadeAndKeepTheirStoredFades) {
+    Fixture f;
+    ASSERT_TRUE(f.build(/*clipStartBeat=*/0.0, /*clipLengthBeats=*/4.0, /*sourceFrames=*/0));
+    ASSERT_TRUE(writeWav(f.assetFile(), 8 * kBeatSamples, 2, kSampleRate, [](juce::int64, int) { return 1.0f; }));
+    const auto second = f.doc.addClip(f.trackId, 2.0, 4.0, "Clip 2"); // overlaps beats 2 to 4
+    ASSERT_TRUE(second.isValid());
+    ASSERT_TRUE(f.doc.setClipAsset(second, kAssetRef, 0.0));
+    f.publishAndPump();
+    ASSERT_TRUE(f.driver->getTransport().play());
+
+    const auto rendered = f.render(300); // > 6 beats
+    const float* out = rendered.getReadPointer(0);
+    EXPECT_NEAR(out[sampleAt(1.0)], 1.0f, 1.0e-4f) << "the first clip alone";
+    EXPECT_NEAR(out[sampleAt(2.5)], 1.0f, 1.0e-3f) << "a quarter into the overlap: 0.75 + 0.25";
+    EXPECT_NEAR(out[sampleAt(3.0)], 1.0f, 1.0e-3f) << "half way: 0.5 + 0.5";
+    EXPECT_NEAR(out[sampleAt(3.75)], 1.0f, 1.0e-3f);
+    EXPECT_NEAR(out[sampleAt(5.0)], 1.0f, 1.0e-4f) << "the second clip alone";
+
+    EXPECT_EQ(f.doc.getClip(f.clipId)->fadeOutBeats, 0.0) << "the stored fades are never rewritten";
+    EXPECT_EQ(f.doc.getClip(second)->fadeInBeats, 0.0);
+}
+
+TEST(AudioClipSnapshotTest, CrossfadeRaisesOnlyPartialOverlapsAndKeepsLongerOwnFades) {
+    TimelineDoc doc;
+    const auto track = doc.addTrack(TrackKind::Audio, "Audio");
+    const auto add = [&](double start, double length) {
+        const auto id = doc.addClip(track, start, length, "c");
+        doc.setClipAsset(id, kAssetRef, 0.0);
+        return id;
+    };
+    const auto a = add(0.0, 4.0);
+    const auto b = add(2.0, 4.0); // partial overlap with a: 2 beats
+    const auto c = add(3.0, 1.0); // inside a and b: no crossfade
+    const auto d = add(10.0, 4.0);
+    const auto e = add(12.0, 4.0); // overlaps d by 2, but has its own 3-beat fade-in
+    ASSERT_TRUE(doc.setClipFades(e, 3.0, 0.0));
+    const auto snapshot = TimelineSnapshot::buildFrom(doc, 4.0);
+    const auto fadeIn = [&](synth::ClipId id) {
+        for (const auto& clip : snapshot->audioClips)
+            if (clip.clipId == id.value)
+                return clip.fadeInBeats;
+        return -1.0;
+    };
+    const auto fadeOut = [&](synth::ClipId id) {
+        for (const auto& clip : snapshot->audioClips)
+            if (clip.clipId == id.value)
+                return clip.fadeOutBeats;
+        return -1.0;
+    };
+    EXPECT_EQ(fadeOut(a), 2.0);
+    EXPECT_EQ(fadeIn(b), 2.0);
+    EXPECT_EQ(fadeIn(c), 0.0);
+    EXPECT_EQ(fadeOut(c), 0.0);
+    EXPECT_EQ(fadeOut(d), 2.0);
+    EXPECT_EQ(fadeIn(e), 3.0) << "a longer fade of the clip's own is kept";
+    EXPECT_EQ(doc.getClip(a)->fadeOutBeats, 0.0);
+}
+
 TEST(AudioClipPlaybackTest, SeekIntoTheMiddlePlaysFromTheRightFrame) {
     Fixture f;
     // A clip long enough that a locate past the pre-filled window is a genuine seek: the ring holds
