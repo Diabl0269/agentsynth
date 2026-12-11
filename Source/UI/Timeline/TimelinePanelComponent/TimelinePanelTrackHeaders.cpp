@@ -12,6 +12,7 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/TrackFolderAction.h"
 
 #include "AppUndoManager.h"
 #include "UI/Layout/KeyRing.h"
@@ -375,6 +376,7 @@ void TimelinePanelComponent::finishAddTrackMenu(int result, bool openedFromKeybo
 }
 
 void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
+    retargetFolders(true); // a folder collapsing or opening starts its fold before the rows are laid out
     // The lane pools first: the header rebuild below lays rows out with their geometry.
     automationLanes_.sync();
     pushAutomationGeometry();
@@ -517,6 +519,14 @@ void TimelinePanelComponent::wireTrackHeader(TimelineTrackHeaderComponent& row) 
     header->onAutomationToggleRequested = [this, trackId](synth::TrackId) { toggleAutomationForTrack(trackId); };
     header->onDrumMachineRequested = [this](synth::TrackId id) { openDrumMachineOnTrack(id); };
     header->onAutomationToggleSelectionRequested = [this](synth::TrackId id) { toggleAutomationForSelection(id); };
+    header->onFolderActionRequested = [this](FolderAction action, synth::TrackId id) {
+        if (action == FolderAction::Group)
+            groupSelectedTracks();
+        else if (action == FolderAction::Ungroup)
+            ungroupFolder(id);
+        else
+            toggleFolderCollapsed(id);
+    };
     header->onSelectAllTracksRequested = [this] { selectAllTracks(); };
     // The header menu's "Add automation...": the picker opens anchored on the header row.
     header->onAddAutomationRequested = [this, header](synth::TrackId track) {
@@ -637,10 +647,13 @@ void TimelinePanelComponent::selectTracks(const std::vector<synth::TrackId>& ids
 
 // Cmd+A on a track row: every track is selected and focus stays on the row that had it.
 void TimelinePanelComponent::selectAllTracks() {
-    const auto order = trackOrder();
+    auto order = trackOrder();
     const auto primary = juce::isPositiveAndBelow(focusedTrackIndex_, (int)order.size())
                              ? order[(std::size_t)focusedTrackIndex_]
                              : synth::TrackId{};
+    for (int i = (int)order.size() - 1; i >= 0; --i) // a folded-away track is not on screen to be selected
+        if (isRowHiddenInFolder(i))
+            order.erase(order.begin() + i);
     selectTracks(order, primary);
 }
 
@@ -671,7 +684,8 @@ void TimelinePanelComponent::extendTrackSelection(int direction) {
     const auto current = trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId();
     if (!trackSelection_->anchor().isValid())
         trackSelection_->selectOnly(current);
-    const int target = juce::jlimit(0, count - 1, focusedTrackIndex_ + direction);
+    const int step = stepVisibleRow(focusedTrackIndex_, direction); // folded-away rows are skipped
+    const int target = step < 0 ? focusedTrackIndex_ : step;
     focusTrackRowAt(target);
     trackSelection_->extendTo(trackHeaderList_.headers.getUnchecked(target)->getTrackId(), trackOrder());
     applyTrackSelectionToHeaders();
@@ -700,7 +714,8 @@ void TimelinePanelComponent::moveFocusedTrack(int direction) {
     const int count = trackHeaderList_.headers.size();
     if (count == 0)
         return;
-    focusTrackRowAt(focusedTrackIndex_ < 0 ? 0 : juce::jlimit(0, count - 1, focusedTrackIndex_ + direction));
+    const int step = focusedTrackIndex_ < 0 ? 0 : stepVisibleRow(focusedTrackIndex_, direction);
+    focusTrackRowAt(step < 0 ? focusedTrackIndex_ : step); // clamps at the ends; folded-away rows are skipped
     trackSelection_->selectOnly(trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId());
     applyTrackSelectionToHeaders();
 }
@@ -735,12 +750,12 @@ void TimelinePanelComponent::stepTrackFocusFromHeader(int direction) {
         }
     }
     keyboardStop_ = nullptr;
-    if (direction > 0 && count > 0 && focusedTrackIndex_ == count - 1) {
+    if (direction > 0 && count > 0 && stepVisibleRow(focusedTrackIndex_, 1) < 0 && focusedTrackIndex_ >= 0) {
         addTrackFromTop_ = false;
         focusAddTrackButton();
         return;
     }
-    if (direction < 0 && count > 0 && focusedTrackIndex_ == 0) {
+    if (direction < 0 && count > 0 && focusedTrackIndex_ >= 0 && stepVisibleRow(focusedTrackIndex_, -1) < 0) {
         addTrackFromTop_ = true;
         focusAddTrackButton();
         return;

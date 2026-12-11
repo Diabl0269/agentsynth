@@ -535,6 +535,7 @@ private:
                                                            const juce::String& channelId, const juce::String& sources,
                                                            const StripColumnState& state);
     juce::String sourcesTextFor(const synth::MixerColumn& column) const;
+    juce::String mutedByFolderFor(const synth::MixerColumn& column) const;
     bool anyStripColumnUnbound() const;
     std::unordered_map<const MixerColumnComponent*, StripColumnState> stripColumnState_;
     int stripColumnsBuilt_ = 0;

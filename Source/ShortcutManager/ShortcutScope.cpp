@@ -74,10 +74,10 @@ const std::vector<Row>& rows() {
              "timelineDeleteFocusedTrack", "trackHeaderTogglePoly"},
             panel(kFocusedItem));
         add({"timelineDuplicateFocusedTrack", "timelineCopyFocusedTracks", "timelineSelectAllTracks",
-             "timelinePasteTracks", "timelineClipDuplicateLinked", "timelineRenderToAudioTrack",
-             "timelineClipMoveEarlier", "timelineClipMoveLater", "timelineClipFadeInShorter",
-             "timelineClipFadeInLonger", "timelineClipFadeOutLonger", "timelineClipFadeOutShorter",
-             "timelineClipGainUp", "timelineClipGainDown"},
+             "timelinePasteTracks", "timelineGroupTracks", "timelineUngroupFolder", "timelineClipDuplicateLinked",
+             "timelineRenderToAudioTrack", "timelineClipMoveEarlier", "timelineClipMoveLater",
+             "timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
+             "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown"},
             panel(kEditVerb));
         add({"timelineClipPrevious", "timelineClipNext", "timelineClipAbove", "timelineClipBelow", "timelineClipOpen"},
             panel(kNavigation));

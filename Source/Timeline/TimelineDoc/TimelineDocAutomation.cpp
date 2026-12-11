@@ -60,7 +60,7 @@ LaneId TimelineDoc::addLane(TrackId trackId, const juce::String& nodeUuid, const
         return existing->id;
 
     auto* track = findTrack(trackId);
-    if (track == nullptr)
+    if (track == nullptr || track->kind == TrackKind::Folder) // a folder row holds no lanes
         return {};
     if (nodeUuid.isEmpty() || paramId.isEmpty() || !isValidRange(range))
         return {};

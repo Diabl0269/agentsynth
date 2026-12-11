@@ -8,6 +8,7 @@
 
 #include "TimelineClipLaneArea.h"
 #include "ClipFadeGainHandles.h"
+#include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
@@ -210,7 +211,7 @@ TimelineRowLayout TimelineClipLaneArea::getRowLayout() const {
     const int rowHeight = getRowHeight();
     std::vector<int> overrides(tracks.size(), 0);
     for (size_t i = 0; i < tracks.size(); ++i) {
-        if (i < trackRowHeightOverrides_.size() && trackRowHeightOverrides_[i] > 0) {
+        if (i < trackRowHeightOverrides_.size() && trackRowHeightOverrides_[i] != 0) {
             overrides[i] = trackRowHeightOverrides_[i];
             continue;
         }
@@ -218,7 +219,17 @@ TimelineRowLayout TimelineClipLaneArea::getRowLayout() const {
         if (scale != 1.0)
             overrides[i] = std::max(8, (int)std::llround((double)rowHeight * scale));
     }
-    return TimelineRowLayout((int)tracks.size(), rowHeight, trackExtraHeights_, overrides);
+    std::vector<int> extras = trackExtraHeights_;
+    for (size_t i = 0; i < tracks.size() && i < trackFoldFactors_.size(); ++i) {
+        const float factor = trackFoldFactors_[i]; // a folder opening or closing over this member
+        if (factor >= 1.0f)
+            continue;
+        const int base = overrides[i] > 0 ? overrides[i] : rowHeight;
+        overrides[i] = factor <= 0.0f ? -1 : std::max(1, (int)std::lround((double)base * (double)factor));
+        if (i < extras.size())
+            extras[i] = (int)std::lround((double)extras[i] * (double)std::max(0.0f, factor));
+    }
+    return TimelineRowLayout((int)tracks.size(), rowHeight, extras, overrides);
 }
 
 void TimelineClipLaneArea::setTrackHeightPreview(synth::TrackId track, double scale) {
@@ -236,6 +247,13 @@ void TimelineClipLaneArea::setTrackExtraHeights(std::vector<int> extraHeights) {
     if (extraHeights == trackExtraHeights_)
         return;
     trackExtraHeights_ = std::move(extraHeights);
+    repaint();
+}
+
+void TimelineClipLaneArea::setTrackFoldFactors(std::vector<float> factors) {
+    if (factors == trackFoldFactors_)
+        return;
+    trackFoldFactors_ = std::move(factors);
     repaint();
 }
 
@@ -259,7 +277,8 @@ bool TimelineClipLaneArea::hitTest(int x, int y) {
         return true; // below the last track: empty lane space stays clickable (deselect, marquee)
     if (!hit.inClipRow)
         return false;
-    return doc_->getTracks()[(size_t)hit.trackIndex].kind != synth::TrackKind::Automation;
+    const auto kind = doc_->getTracks()[(size_t)hit.trackIndex].kind;
+    return kind != synth::TrackKind::Automation && kind != synth::TrackKind::Folder;
 }
 
 double TimelineClipLaneArea::currentBeatsPerBar() const {
@@ -467,6 +486,8 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
                 ++linkGroupSizes_[clip.linkGroup];
     for (int trackIndex = 0; trackIndex < (int)tracks.size(); ++trackIndex) {
         const auto& track = tracks[(size_t)trackIndex];
+        if (layout.trackRowHeight(trackIndex) <= 0 || track.kind == synth::TrackKind::Folder)
+            continue; // a folded-away member has no row, and a folder row holds no clips (its band is painted below)
         const auto bounds = rowBounds(layout, trackIndex);
         // Both of these paint UNDER the row's clips (a drop highlight is a backdrop, and a hint
         // only ever shows on a row that has none).
@@ -529,7 +550,8 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // they OR by omission at flatten time: both mean "you will not hear this". Read from the DOC,
     // never from a TimelineSnapshot, which no longer contains a muted clip at all.
     const juce::Colour base = clipColours_->glide.drawn(
-        clip.id.value, synth::ui::resolveTrackColour(track.colourArgb, trackIndex, track.muted || clip.muted));
+        clip.id.value, synth::ui::resolveTrackColour(track.colourArgb, trackIndex,
+                                                     synth::isMutedWithFolder(*doc_, track) || clip.muted));
     const juce::Colour fill = selected ? base.brighter(0.15f) : base; // "slight fill lift" when selected
 
     const auto bodyBounds = rect.toFloat().reduced(1.0f);
@@ -598,7 +620,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         g.drawText(clip.name, nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty())
-        paintLinkMark(g, rect, track.muted || clip.muted);
+        paintLinkMark(g, rect, synth::isMutedWithFolder(*doc_, track) || clip.muted);
     handles_->paintOver(g, clip, track, rect, selected);
     if (clip.id == activeClip_)
         paintSizingReadout(g, rect);
@@ -610,6 +632,7 @@ juce::String TimelineClipLaneArea::emptyRowHintFor(synth::TrackKind kind) {
         return juce::String::fromUTF8(kMidiEmptyRowHint);
     case synth::TrackKind::Audio:
         return juce::String::fromUTF8(kAudioEmptyRowHint);
+    case synth::TrackKind::Folder:
     case synth::TrackKind::Automation:
         break; // nothing to author on an automation row — its points come from a lane editor
     }

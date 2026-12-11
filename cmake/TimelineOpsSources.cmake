@@ -23,4 +23,6 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/TimelineDocSectionSerialization.cpp
     Source/Timeline/TimelineValidatorSections.cpp
     Source/Timeline/TimelineValidatorSections.h
+    Source/Timeline/TimelineDoc/TimelineDocFolders.cpp
+    Source/Timeline/TrackFolders.h
 )

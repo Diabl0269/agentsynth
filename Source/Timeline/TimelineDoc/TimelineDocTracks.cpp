@@ -15,6 +15,7 @@ TrackId TimelineDoc::addTrack(TrackKind kind, const juce::String& name) {
     case TrackKind::Audio:
     case TrackKind::Automation:
         break;
+    case TrackKind::Folder: // a folder is made only by groupTracks
     default:
         return {};
     }
@@ -63,6 +64,7 @@ bool TimelineDoc::removeTrack(TrackId id) {
     return applyMutation([&] {
         forgetTrackInVariations(id);
         tracks.erase(tracks.begin() + (track - tracks.data()));
+        settleFolderMembership(); // a removed folder row sets its members free
         return true;
     });
 }
@@ -71,11 +73,12 @@ bool TimelineDoc::removeTrack(TrackId id) {
 // same kind, clips, notes and lane points, a colour of `colourArgb`, never soloed or armed.
 // `uuidRemap` (original node uuid -> its copy's uuid) rebinds the copy's track binding and lanes; a lane whose
 // node is not in the map is left off, because a (node, param) pair carries one lane doc-wide. Invalid TrackId
-// when `source` is missing, is the Automation track, or the doc is at kMaxTracks.
+// when `source` is missing, is the Automation track or a Folder row, or the doc is at kMaxTracks.
 TrackId TimelineDoc::duplicateTrack(TrackId source, const juce::String& name, juce::uint32 colourArgb,
                                     const std::map<juce::String, juce::String>& uuidRemap) {
     const auto* original = findTrack(source);
-    if (original == nullptr || original->kind == TrackKind::Automation || static_cast<int>(tracks.size()) >= kMaxTracks)
+    if (original == nullptr || original->kind == TrackKind::Automation || original->kind == TrackKind::Folder ||
+        static_cast<int>(tracks.size()) >= kMaxTracks)
         return {};
 
     return applyMutation([&] {
@@ -138,6 +141,9 @@ bool TimelineDoc::moveTrack(TrackId id, int newIndex) {
 
     if (track->kind == TrackKind::Automation)
         return true; // pinned after every other track: never moves, and nothing moves below it
+    // A folder row moves with its members, as one block (TimelineDocFolders.cpp).
+    if (track->kind == TrackKind::Folder)
+        return moveFolderBlock(id, newIndex);
     const int oldIndex = (int)(track - tracks.data());
     // The other tracks stay above the Automation track(s), so the last index they may take is the
     // last non-Automation slot.
@@ -153,8 +159,10 @@ bool TimelineDoc::moveTrack(TrackId id, int newIndex) {
         // at clampedIndex in the now-shorter vector already lands one slot earlier than it would
         // have pre-erase, which is exactly the compensation a target index ABOVE oldIndex needs.
         Track moved = std::move(tracks[(size_t)oldIndex]);
+        moved.folder = {}; // where it lands decides, not where it came from
         tracks.erase(tracks.begin() + oldIndex);
         tracks.insert(tracks.begin() + clampedIndex, std::move(moved));
+        settleFolderMembership(); // dropped strictly inside a folder's block = a member now; anywhere else, not
         return true;
     });
 }

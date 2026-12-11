@@ -428,6 +428,11 @@ void ShortcutManager::addTimelineDefaultBindings() {
     // clip lane (all clips), the canvas and the piano roll.
     bindings["timelineSelectAllTracks"] = juce::KeyPress('a', juce::ModifierKeys::commandModifier, 0);
     bindings["timelinePasteTracks"] = juce::KeyPress('v', juce::ModifierKeys::commandModifier, 0);
+    // Cmd+G / Cmd+Shift+G group the selected tracks into a folder row and dissolve the focused folder, the chords of
+    // the canvas's Group and Ungroup (conflicts are per category, and only a focused track row claims them).
+    bindings["timelineGroupTracks"] = juce::KeyPress('g', juce::ModifierKeys::commandModifier, 0);
+    bindings["timelineUngroupFolder"] =
+        juce::KeyPress('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
     // Ctrl+E shows the focused track's module. A REAL ctrlModifier on every platform (Cmd+E is taken on the Mac, and
     // off the Mac Cmd is Ctrl, so the one literal chord is the same everywhere). The Mixer's "mixerToggleEq" also
     // carries Ctrl+E on the Mac; conflicts are per category and the track row claims the key first, so neither moves.

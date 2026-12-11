@@ -59,9 +59,20 @@ void spliceDrumRowLengthRows(std::vector<Entry>& rows) {
     rows.insert(at + 1, lengthRows.begin(), lengthRows.end());
 }
 
+// Group tracks into a folder row and dissolve it (Cmd+G / Cmd+Shift+G), filed right after Paste Tracks.
+template <class Entry>
+void spliceFolderRows(std::vector<Entry>& rows) {
+    const std::vector<Entry> folderRows{{"timelineGroupTracks", ShortcutCategory::Timeline},
+                                        {"timelineUngroupFolder", ShortcutCategory::Timeline}};
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "timelinePasteTracks"; });
+    rows.insert(at + 1, folderRows.begin(), folderRows.end());
+}
+
 template <class Entry>
 void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceSnapRows(rows);
+    spliceFolderRows(rows);
     spliceRenderRow(rows);
     spliceClipLevelRows(rows);
     spliceDrumRowLengthRows(rows);

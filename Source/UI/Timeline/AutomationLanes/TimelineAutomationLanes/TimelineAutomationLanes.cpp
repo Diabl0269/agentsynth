@@ -182,8 +182,10 @@ void TimelineAutomationLanes::setExpanded(const std::vector<synth::TrackId>& tra
 // An open ordinary track shows its "+ Add automation..." row even with no lanes yet: that is how the
 // timeline starts automation. The Unassigned section has no add-only state; it exists for its lanes.
 bool TimelineAutomationLanes::isVisibleLane(const synth::Track& track) const {
-    if (track.lanes.empty() && track.kind == synth::TrackKind::Automation)
+    if ((track.lanes.empty() && track.kind == synth::TrackKind::Automation) || track.kind == synth::TrackKind::Folder)
         return false;
+    if (isFoldedAway && isFoldedAway(track.id))
+        return false; // a member inside a collapsed folder has no lanes on screen either
     return isExpanded(track.id);
 }
 

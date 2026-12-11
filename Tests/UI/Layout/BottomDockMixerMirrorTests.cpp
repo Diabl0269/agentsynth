@@ -379,3 +379,37 @@ TEST(BottomDockMixerMirrorTests, PreferencePersistsAcrossApplicationPropertiesRe
     mc2.setSize(1400, 900);
     EXPECT_TRUE(mc2.getBottomDock().isDetachBothPlacesEnabledForTest());
 }
+
+// (docs/timeline/track-folders.md) The strips of a muted folder's tracks show the dimmer by-folder M.
+TEST(BottomDockMixerMirrorTests, TheStripsOfAMutedFoldersTracksShowTheirMAsMutedByTheFolder) {
+    PersistedKeysGuard guard(keysUnderTest());
+    MainComponent mc(std::make_unique<MockProviderBDMMT>());
+    mc.setSize(1400, 900);
+    mc.newPatchForTest();
+    for (int i = 0; i < 3; ++i)
+        mc.simulateAddAudioTrackClick();
+    auto& doc = mc.getTimelineDoc();
+    const auto& tracks = doc.getTracks();
+    ASSERT_EQ(tracks.size(), 3u);
+    const auto folder = doc.groupTracks({tracks[0].id, tracks[1].id}, "Drums", 0xff3fb6a8);
+    ASSERT_TRUE(folder.isValid());
+
+    auto& mixer = mc.getBottomDock().getMixerPanel();
+    mixer.setSize(1400, 300);
+    const auto litStrips = [&mixer] {
+        int lit = 0;
+        for (int i = 0; i < mixer.getColumnCount(); ++i)
+            if (auto* column = mixer.getStripColumnForTest(i); column != nullptr)
+                lit += column->getMuteButtonForTest().getToggleState() ? 1 : 0;
+        return lit;
+    };
+    mixer.rebuild();
+    ASSERT_EQ(litStrips(), 0);
+
+    doc.setTrackMuted(folder, true);
+    mixer.rebuild();
+    EXPECT_EQ(litStrips(), 2) << "the two tracks in the folder show a lit M; the third track's strip does not";
+    doc.setTrackMuted(folder, false);
+    mixer.rebuild();
+    EXPECT_EQ(litStrips(), 0);
+}

@@ -14,7 +14,7 @@ using namespace detail;
 
 ClipId TimelineDoc::addClip(TrackId trackId, double startBeat, double lengthBeats, const juce::String& name) {
     auto* track = findTrack(trackId);
-    if (track == nullptr)
+    if (track == nullptr || track->kind == TrackKind::Folder) // a folder row holds no clips
         return {};
     if (!isFiniteAtOrAfterZero(startBeat) || !isFinitePositive(lengthBeats))
         return {};

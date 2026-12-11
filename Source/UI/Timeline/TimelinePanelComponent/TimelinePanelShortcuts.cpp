@@ -86,6 +86,8 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     if (handleAddTrackButtonKey(key))
         return true;
+    if (handleFolderKey(key))
+        return true;
 
     // Cmd+Shift+T / Tab land on the panel ROOT, not on any row (docs/control/shortcuts.md's Focus
     // regions section), so the keys that carry a keyboard-only user into the track headers and clips

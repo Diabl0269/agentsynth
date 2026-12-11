@@ -37,6 +37,8 @@ juce::String trackKindName(TrackKind kind) {
         return "Audio";
     case TrackKind::Automation:
         return "Automation";
+    case TrackKind::Folder:
+        return "Folder";
     }
     return "Unknown";
 }
@@ -229,6 +231,8 @@ juce::String ArrangementContext::summarize(const TimelineDoc& doc, const juce::A
 
     int includedTracks = 0;
     for (const auto& track : tracks) {
+        if (track.kind == TrackKind::Folder)
+            continue; // a grouping row, not music: the assistant is not told about it
         const juce::String block = buildTrackBlock(track, byUuid);
 
         // Track-granularity budget check: a track is included whole or not at all, so the result

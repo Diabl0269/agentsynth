@@ -18,7 +18,10 @@ std::vector<juce::Component*> TimelinePanelComponent::keyboardStops() const {
     std::vector<juce::Component*> stops;
     if (doc_ == nullptr)
         return stops;
-    for (auto* header : trackHeaderList_.headers) {
+    for (int i = 0; i < trackHeaderList_.headers.size(); ++i) {
+        auto* header = trackHeaderList_.headers.getUnchecked(i);
+        if (isRowHiddenInFolder(i))
+            continue; // folded away inside a collapsed folder
         stops.push_back(header);
         if (const auto* track = doc_->getTrack(header->getTrackId()))
             for (auto* stop : automationLanes_.keyboardStopsFor(*track))

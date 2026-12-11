@@ -299,6 +299,10 @@ juce::var AIIntegrationService::buildArrangeRequestBody(const juce::String& text
     if (timelineDoc != nullptr) {
         int index = 0;
         for (const auto& track : timelineDoc->getTracks()) {
+            if (track.kind == TrackKind::Folder) { // not an authorable kind (the server's contract has no folder);
+                ++index;                           // its index stays taken, so every other track keeps its address
+                continue;
+            }
             juce::DynamicObject::Ptr trackObj = new juce::DynamicObject();
             trackObj->setProperty("name", track.name);
             trackObj->setProperty("kind", track.kind == TrackKind::Midi    ? "midi"

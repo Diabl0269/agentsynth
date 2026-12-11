@@ -341,6 +341,22 @@ void TimelineClipLaneArea::paintAutomationRows(juce::Graphics& g, const Timeline
         if (tracks[(size_t)i].kind == synth::TrackKind::Automation) {
             g.setColour(sectionBg);
             g.fillRect(row);
+        } else if (tracks[(size_t)i].kind == synth::TrackKind::Folder) {
+            // A folder row holds no clips of its own: it shows where its members play, one thin bar per clip, so a
+            // collapsed folder still reads as music. Muted-by-the-folder members dim like muted clips do.
+            g.setColour(sectionBg);
+            g.fillRect(row);
+            const auto bar = synth::ui::resolveTrackColour(tracks[(size_t)i].colourArgb, i, tracks[(size_t)i].muted);
+            g.setColour(bar.withAlpha(0.7f));
+            for (const auto& member : tracks) {
+                if (member.folder != tracks[(size_t)i].id)
+                    continue;
+                for (const auto& clip : member.clips) {
+                    const auto rect = computeClipRect(viewState_, layout, i, clip.startBeat, clip.lengthBeats);
+                    if (rect.expanded(2).intersects(g.getClipBounds()))
+                        g.fillRoundedRectangle(rect.toFloat().reduced(0.5f, (float)row.getHeight() * 0.3f), 2.0f);
+                }
+            }
         }
         if (const int extra = layout.trackExtraHeight(i); extra > 0) {
             g.setColour(laneBg);

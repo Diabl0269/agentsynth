@@ -437,6 +437,19 @@ bool readTrackMonitorMode(const juce::DynamicObject& tObj, Track& track) {
     return true;
 }
 
+// A track's folder keys: absent = top level, expanded (every file written before folders existed). The reference is
+// repaired after the whole list is read (settleFolderMembership), so a dangling or out-of-place one loads as top level.
+bool readTrackFolderFields(const juce::DynamicObject& tObj, Track& track) {
+    std::int64_t folder = 0;
+    if (!readOptionalCounter(tObj.getProperty("folder"), folder) ||
+        !readOptionalBool(tObj.getProperty("collapsed"), track.collapsed))
+        return false;
+    track.folder = TrackId{folder};
+    if (track.kind != TrackKind::Folder)
+        track.collapsed = false;
+    return true;
+}
+
 // A track's plain fields (everything but its id, kind, clips and lanes). A colour outside 32 bits or a
 // non-finite height is refused; a height outside its range is clamped, it is display data.
 bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
@@ -453,7 +466,8 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
         return false;
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
-    return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track);
+    return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track) &&
+           readTrackFolderFields(tObj, track);
 }
 
 // Markers. Absent (every file written before they existed) means none; a present list must be well-typed and in
@@ -672,6 +686,10 @@ juce::var TimelineDoc::toVar() const {
         t->setProperty("muted", track.muted);
         t->setProperty("soloed", track.soloed);
         t->setProperty("armed", track.armed);
+        if (track.folder.isValid()) // folder keys are left out at their defaults, so older files stay byte-identical
+            t->setProperty("folder", static_cast<juce::int64>(track.folder.value));
+        if (track.collapsed)
+            t->setProperty("collapsed", true);
         if (track.heightScale != 1.0) // left out at the default, so older files and fixtures stay byte-identical
             t->setProperty("heightScale", track.heightScale);
         t->setProperty("bindingUuid", track.bindingUuid);
@@ -797,9 +815,9 @@ bool TimelineDoc::fromVar(const juce::var& state) {
             int kindValue = static_cast<int>(TrackKind::Midi);
             if (!readOptionalInt(tObj->getProperty("kind"), kindValue))
                 return false;
-            // Kinds 3..15 are reserved: refuse a file this build can't represent rather than
+            // Kinds 4..15 are reserved: refuse a file this build can't represent rather than
             // coercing it into a kind we do understand.
-            if (kindValue < static_cast<int>(TrackKind::Midi) || kindValue > static_cast<int>(TrackKind::Automation))
+            if (kindValue < static_cast<int>(TrackKind::Midi) || kindValue > static_cast<int>(TrackKind::Folder))
                 return false;
             track.kind = static_cast<TrackKind>(kindValue);
 
@@ -940,7 +958,7 @@ bool TimelineDoc::fromVar(const juce::var& state) {
         parsedNextMarkerId = std::max(parsedNextMarkerId, marker.id.value + 1);
 
     return applyMutation([&] {
-        tracks = automationTracksLast(std::move(parsed)); // an older file may list it anywhere
+        adoptLoadedTracks(std::move(parsed));
         markers = std::move(parsedMarkers);
         sections = std::move(parsedSections);
         placements = std::move(parsedPlacements);

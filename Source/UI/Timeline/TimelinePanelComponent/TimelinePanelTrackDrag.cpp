@@ -3,10 +3,12 @@
 // The row (TimelineTrackHeaderComponent) detects the gesture and hands up raw screen Y; the clip
 // lanes on the right are NOT animated, they follow the new order when the drop commits.
 #include "AppUndoManager.h"
+#include "Timeline/TrackFolders.h"
 #include "TimelinePanelComponent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -48,6 +50,22 @@ std::vector<synth::TrackId> blockDropOrder(const std::vector<synth::TrackId>& or
     result.insert(result.end(), unselected.begin() + unselectedBefore, unselected.end());
     return result;
 }
+
+// Every track, in the order of the rows on screen: a folder row is followed by the tracks that are no rows of their own
+// (folded away, or carried along with it), in their old order.
+std::vector<synth::TrackId> widenToAllTracks(const synth::TimelineDoc& doc, const std::vector<synth::TrackId>& shown) {
+    std::vector<synth::TrackId> all;
+    for (const auto id : shown) {
+        all.push_back(id);
+        const auto* track = doc.getTrack(id);
+        if (track == nullptr || track->kind != synth::TrackKind::Folder)
+            continue;
+        for (const auto& member : doc.getTracks())
+            if (member.folder == id && indexOfTrack(shown, member.id) < 0)
+                all.push_back(member.id);
+    }
+    return all;
+}
 } // namespace
 
 // Screen Y in the header list's own coordinates. Converted on every event, so the grab offset
@@ -72,15 +90,27 @@ void TimelinePanelComponent::beginTrackDrag(synth::TrackId trackId, int screenY)
     int pressedKey = -1;
     // The "Unassigned automation" section is pinned last: it is never a slot, so it can neither be
     // dragged nor have another track dropped below it.
+    // A pressed folder row carries its tracks: they are no slots of their own, and the folder's slot is its whole
+    // block.
+    const auto* pressed = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
+    const bool carriesMembers = pressed != nullptr && pressed->kind == synth::TrackKind::Folder;
     for (int i = 0; i < trackHeaderList_.headers.size(); ++i) {
         const auto* header = trackHeaderList_.headers.getUnchecked(i);
-        if (header->isSectionHeader())
+        if (header->isSectionHeader() || isRowHiddenInFolder(i))
             continue;
         const auto id = header->getTrackId();
+        if (carriesMembers && id != trackId && doc_->getTrack(id)->folder == trackId)
+            continue;
         if (id == trackId)
             pressedKey = (int)reorderTrackIds_.size();
         reorderTrackIds_.push_back(id);
-        const auto span = layout.trackSpan(i);
+        auto span = layout.trackSpan(i);
+        if (carriesMembers && id == trackId) {
+            int last = i; // the block runs down to the folder's last member
+            while (last + 1 < trackHeaderList_.headers.size() && doc_->getTracks()[(size_t)last + 1].folder == trackId)
+                ++last;
+            span = juce::Range<int>(span.getStart(), layout.trackSpan(last).getEnd());
+        }
         slots.push_back({static_cast<float>(span.getStart()), static_cast<float>(span.getLength())});
     }
     if (pressedKey < 0)
@@ -168,14 +198,19 @@ void TimelinePanelComponent::commitTrackDrag() {
                                                 : std::vector<synth::TrackId>{};
     const bool blockMoves = !blockOrder.empty() && blockOrder != reorderTrackIds_;
     if ((blockMoves || (blockOrder.empty() && insertion != dragged)) && doc_ != nullptr) {
-        // Same no-host fallback TimelineTrackHeaderComponent::performEdit uses -- a panel driven
-        // directly against a doc (no MainComponent/undo wiring) still works.
-        auto mutate = [this, trackId, insertion, blockOrder] {
-            if (blockOrder.empty())
-                doc_->moveTrack(trackId, insertion);
-            for (size_t i = 0; i < blockOrder.size(); ++i)
-                doc_->moveTrack(blockOrder[i], static_cast<int>(i));
-        };
+        // The new order of the rows on screen, widened to every track (a folder's folded-away or carried tracks follow
+        // its row). The dragged tracks forget their folder unless its row travels with them; where they land decides
+        // the folder they join (TimelineDoc::setTrackOrder). Same no-host fallback TimelineTrackHeaderComponent::
+        // performEdit uses: a panel driven directly against a doc still works.
+        auto visibleOrder = blockOrder;
+        if (visibleOrder.empty()) {
+            visibleOrder = reorderTrackIds_;
+            visibleOrder.erase(visibleOrder.begin() + dragged);
+            visibleOrder.insert(visibleOrder.begin() + std::min(insertion, (int)visibleOrder.size()), trackId);
+        }
+        auto fullOrder = widenToAllTracks(*doc_, visibleOrder);
+        const auto moved = blockOrder.empty() ? std::vector<synth::TrackId>{trackId} : selected;
+        auto mutate = [this, fullOrder, moved] { doc_->setTrackOrder(fullOrder, moved); };
         if (trackHeaderHost_ != nullptr)
             trackHeaderHost_->performTrackEdit(mutate);
         else
@@ -246,8 +281,8 @@ std::vector<TimelinePanelComponent::GlideRow> TimelinePanelComponent::rowsToGlid
     if (static_cast<int>(tracks.size()) != trackHeaderList_.headers.size())
         return rows;
     for (const auto* header : trackHeaderList_.headers) {
-        if (header->isSectionHeader())
-            continue;
+        if (header->isSectionHeader() || header->getHeight() <= 0)
+            continue; // the Unassigned section is pinned, and a folded-away row has nothing to glide
         const bool known = std::any_of(tracks.begin(), tracks.end(),
                                        [header](const synth::Track& t) { return t.id == header->getTrackId(); });
         if (!known)
@@ -325,8 +360,23 @@ void TimelinePanelComponent::placeTrackHeaders() {
                 std::lround(isDragged ? trackReorder_.getDraggedStart() : trackReorder_.getLayoutStart(key)));
             lift = isDragged ? trackReorder_.getLift() : 0.0f;
         }
-        header->setBounds(0, y, width, layout.trackRowHeight(i));
-        automationLanes_.placeHeadersFor(header->getTrackId(), y + layout.trackRowHeight(i), width);
+        const auto* track = doc_ != nullptr ? doc_->getTrack(header->getTrackId()) : nullptr;
+        if (key < 0 && reordering && track != nullptr && track->folder.isValid()) {
+            // A track carried by a dragged folder keeps its place in the block under the folder row.
+            if (const int folderKey = indexOfTrack(reorderTrackIds_, track->folder); folderKey >= 0) {
+                const float folderY = folderKey == trackReorder_.getDraggedKey()
+                                          ? trackReorder_.getDraggedStart()
+                                          : trackReorder_.getLayoutStart(folderKey);
+                y = static_cast<int>(std::lround(folderY)) + layout.trackTop(i) -
+                    layout.trackTop(trackIndexOf(track->folder));
+            }
+        }
+        const int rowHeight = layout.trackRowHeight(i);
+        // A folded-away row has no height and no presence; one mid-fold fades with the folder's openness.
+        header->setVisible(rowHeight > 0);
+        header->setAlpha(track != nullptr && track->folder.isValid() ? foldState().openness(track->folder) : 1.0f);
+        header->setBounds(0, y, width, rowHeight);
+        automationLanes_.placeHeadersFor(header->getTrackId(), y + rowHeight, width);
         header->setLift(lift);
         if (lift > 0.0f)
             header->toFront(false);

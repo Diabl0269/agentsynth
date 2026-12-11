@@ -225,6 +225,9 @@ struct Track {
     bool muted = false;
     bool soloed = false;
     bool armed = false;
+    // Track folders (docs/timeline/track-folders.md). A member names its folder row; the members sit right below it.
+    TrackId folder;         // invalid = top level; never set on a Folder row (one level of folders)
+    bool collapsed = false; // Folder rows only: the members are hidden
     // The clip row's height relative to the timeline's shared row height (1 = default). Display
     // data only, saved with the project; always within [kMinHeightScale, kMaxHeightScale].
     static constexpr double kMinHeightScale = 0.5;
@@ -376,6 +379,16 @@ public:
     // at any time. newIndex is clamped to the non-Automation slots (an Automation track never
     // moves). No-op (no revision bump, no notification) when id doesn't resolve or is at newIndex.
     bool moveTrack(TrackId id, int newIndex);
+    // The whole order in one step (a permutation of the non-Automation ids); false when it is not one. Folder
+    // membership follows position afterwards (TimelineDocFolders.cpp).
+    // `moved` are the tracks the user dragged: their old folder is forgotten, where they landed decides.
+    bool setTrackOrder(const std::vector<TrackId>& order, const std::vector<TrackId>& moved = {});
+    // Track folders (TimelineDocFolders.cpp). groupTracks puts `members` (tracks, never folders) in one new Folder row
+    // placed where the first of them stood, as one step; invalid TrackId when nothing qualifies. ungroupFolder removes
+    // the row and frees its members. A Folder's own muted/soloed (setTrackMuted/Soloed) apply to every member at play.
+    TrackId groupTracks(const std::vector<TrackId>& members, const juce::String& name, juce::uint32 colourArgb);
+    bool ungroupFolder(TrackId folder);
+    bool setFolderCollapsed(TrackId folder, bool collapsed);
     // Removes every lane-less, clip-less Automation track as one mutation; false when none.
     bool removeEmptyAutomationTracks();
     bool setTrackName(TrackId id, const juce::String& name);
@@ -936,6 +949,9 @@ private:
     void forgetLaneInVariations(LaneId lane);
     void eraseLanePoints(double startBeat, double endBeat);
     std::vector<TrackId> trackIds(bool includeAutomation) const;
+    bool moveFolderBlock(TrackId folder, int newIndex);
+    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
+    void settleFolderMembership(); // after any reorder: a track strictly inside a folder's block joins it, else leaves
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
     bool placementOverlaps(double startBeat, double endBeat) const;
     void openRoomAt(double atBeat, double length, double secondsPerBeat);

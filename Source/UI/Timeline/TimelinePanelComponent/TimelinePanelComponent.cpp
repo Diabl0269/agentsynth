@@ -23,6 +23,7 @@
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 #include <algorithm>
 #include <cmath>
@@ -618,6 +619,8 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
     // for why it never listens to the doc itself: this panel's timelineChanged() repaints it.
     ruler_.setTimelineDoc(doc_);
     sectionStrip_->setTimelineDoc(doc_);
+    retargetFolders(false); // a project's folders are at rest, never animated into place
+    applyFolderFold();
     syncAutomationLanes();
 }
 
