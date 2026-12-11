@@ -121,6 +121,44 @@ TEST(ClipFadeGainHandles, DraggingTheGainHandleUpAndDownSetsTheGainWithinItsRang
     EXPECT_EQ(bed.handles().getPreviewForTest().gainDb, ClipFadeGainHandles::kMinGainDb);
 }
 
+TEST(ClipFadeGainHandles, TheGainHandleMovesAsideWhenAFadeReachesTheMiddleAndBothStayGrabbable) {
+    HandleBed bed;
+    bed.doc.setClipFades(bed.clip, 4.0, 0.0); // fade in to the clip's middle, where the gain handle used to sit
+    const auto rects = bed.handles().rectsForClipForTest(bed.clip);
+    EXPECT_FALSE(rects.gain.intersects(rects.fadeIn)) << "the handles never share a hit rect";
+    EXPECT_GT(rects.gain.getCentreX(), rects.fadeIn.getCentreX()) << "the gain sits in the flat part after the fade";
+
+    // The gain handle: a press on its painted position starts a gain drag.
+    const auto gainAt = bed.centreOfHandle(Handle::Gain);
+    bed.lane.mouseDown(leftClick(bed.lane, gainAt));
+    EXPECT_EQ(bed.handles().getActiveHandleForTest(), Handle::Gain);
+    bed.lane.mouseUp(leftClick(bed.lane, gainAt));
+
+    // The fade handle is still grabbable.
+    const auto fadeAt = bed.centreOfHandle(Handle::FadeIn);
+    bed.lane.mouseDown(leftClick(bed.lane, fadeAt));
+    EXPECT_EQ(bed.handles().getActiveHandleForTest(), Handle::FadeIn);
+    bed.lane.mouseUp(leftClick(bed.lane, fadeAt));
+}
+
+TEST(ClipFadeGainHandles, WhereTheFlatPartIsTooNarrowTheGainHandleDropsBelowAndTheNearestCentreWins) {
+    HandleBed bed;
+    bed.doc.setClipFades(bed.clip, 4.0, 4.0); // no flat part: every handle wants the middle
+    const auto rects = bed.handles().rectsForClipForTest(bed.clip);
+    EXPECT_FALSE(rects.gain.intersects(rects.fadeIn));
+    EXPECT_FALSE(rects.gain.intersects(rects.fadeOut));
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(rects, rects.gain.getCentre()), Handle::Gain);
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(rects, rects.fadeIn.getCentre()), Handle::FadeIn);
+
+    // Overlapping rects: the handle whose centre is nearer the pointer wins.
+    ClipFadeGainHandles::Rects over;
+    over.shown = true;
+    over.fadeIn = {0, 0, 10, 10};
+    over.gain = {6, 0, 10, 10};
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(over, {7, 5}), Handle::FadeIn);
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(over, {9, 5}), Handle::Gain);
+}
+
 TEST(ClipFadeGainHandles, EscapeAbandonsAHandleDragAndAClickWithoutMovingAddsNoUndoStep) {
     HandleBed bed;
     const int serial = bed.undo.getEditSerial();

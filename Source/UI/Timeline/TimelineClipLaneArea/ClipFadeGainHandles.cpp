@@ -78,24 +78,38 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     const int hi = clipRect.getRight() - half - kEdgeMargin;
     const int top = clipRect.getY() + kEdgeMargin;
     const auto at = [&](int centreX) { return juce::Rectangle<int>(centreX - half, top, handleSize, handleSize); };
-    rects.fadeIn = at(juce::jlimit(lo, hi, clipRect.getX() + (int)std::lround(values.fadeInBeats * pixelsPerBeat)));
-    rects.fadeOut =
-        at(juce::jlimit(lo, hi, clipRect.getRight() - (int)std::lround(values.fadeOutBeats * pixelsPerBeat)));
-    rects.gain = at(clipRect.getCentreX());
+    const int fadeInX = clipRect.getX() + (int)std::lround(values.fadeInBeats * pixelsPerBeat);
+    const int fadeOutX = clipRect.getRight() - (int)std::lround(values.fadeOutBeats * pixelsPerBeat);
+    rects.fadeIn = at(juce::jlimit(lo, hi, fadeInX));
+    rects.fadeOut = at(juce::jlimit(lo, hi, fadeOutX));
+    // The gain handle sits in the middle of the flat, full-level part between the two fades, so it moves aside as a
+    // fade grows. Where that part is too narrow for it to clear a fade handle, it drops below the top row instead.
+    rects.gain = at(juce::jlimit(lo, hi, (fadeInX + fadeOutX) / 2));
+    if (rects.gain.intersects(rects.fadeIn) || rects.gain.intersects(rects.fadeOut))
+        rects.gain.setY(std::min(top + handleSize + 2, clipRect.getBottom() - handleSize - kEdgeMargin));
     return rects;
 }
 
 ClipFadeGainHandles::Handle ClipFadeGainHandles::handleAt(const Rects& rects, juce::Point<int> pos) {
     if (!rects.shown)
         return Handle::None;
-    // The gain handle wins where a fade handle has been dragged over it.
-    if (rects.gain.contains(pos))
-        return Handle::Gain;
-    if (rects.fadeIn.contains(pos))
-        return Handle::FadeIn;
-    if (rects.fadeOut.contains(pos))
-        return Handle::FadeOut;
-    return Handle::None;
+    // Where handles share a point (a fade dragged over another), the one whose centre is nearest the pointer wins; a
+    // tie goes to the gain handle.
+    Handle best = Handle::None;
+    int bestDist = 0;
+    const auto consider = [&](Handle h, const juce::Rectangle<int>& r) {
+        if (!r.contains(pos))
+            return;
+        const int d = (int)pos.getDistanceSquaredFrom(r.getCentre());
+        if (best == Handle::None || d < bestDist) {
+            best = h;
+            bestDist = d;
+        }
+    };
+    consider(Handle::Gain, rects.gain);
+    consider(Handle::FadeIn, rects.fadeIn);
+    consider(Handle::FadeOut, rects.fadeOut);
+    return best;
 }
 
 double ClipFadeGainHandles::clampGainDb(double db) {

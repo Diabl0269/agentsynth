@@ -1,10 +1,10 @@
 // ClipFadeGainHandles.h
 //
 // The three drag handles an audio clip shows while it is selected: fade in (top left), fade out (top right) and clip
-// gain (top middle). A drag keeps its values here, apart from the document: the lane paints the clip from them (the
-// fade shading, the waveform height) and the release commits exactly them through the doc's own setClipFades and
-// setClipGainDb as ONE undo step, so what the drag shows is what plays. Esc abandons it. The fade is the linear one the
-// audio engine plays; there is no curve field.
+// gain (in the flat part between the fades). A drag keeps its values here, apart from the document: the lane paints the
+// clip from them (the fade shading, the waveform height) and the release commits exactly them through the doc's own
+// setClipFades and setClipGainDb as ONE undo step, so what the drag shows is what plays. Esc abandons it. The fade is
+// the linear one the audio engine plays; there is no curve field.
 //
 // Two surfaces show them: the clip lane (every selected audio clip; its adapter, LaneHost, is a friend of the lane so
 // the lane's header stays small) and the audio clip editor (the open clip, larger). Each answers the Host questions
