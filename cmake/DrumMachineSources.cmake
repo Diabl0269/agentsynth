@@ -17,6 +17,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumIdeas.cpp
     Source/UI/DrumMachine/DrumIdeasPanel.h
     Source/UI/DrumMachine/DrumIdeasPanel.cpp
+    Source/UI/DrumMachine/DrumCellBorder.h
     Source/UI/DrumMachine/DrumCellMarks.h
     Source/UI/DrumMachine/DrumLaneSpec.h
     Source/UI/DrumMachine/DrumLaneSpec.cpp
