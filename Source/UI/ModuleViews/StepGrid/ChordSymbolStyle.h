@@ -26,5 +26,10 @@ juce::String chordSymbolStyleToString(ChordSymbolStyle style);
 ChordSymbolStyle chordSymbolStyleFromString(const juce::String& text);
 /** The menu item for `style`, with three examples: "Compact (CM7, Cm7, C o-slash 7)". */
 juce::String chordSymbolStyleMenuName(ChordSymbolStyle style);
+/** The style's name without its examples: "Standard", "Spelled out", "Compact", "Lead sheet". */
+juce::String chordSymbolStyleShortName(ChordSymbolStyle style);
+/** The tooltip line that names the style in force and where to change it: "Chord symbols: Standard (change in
+ *  Preferences or Cmd+K)". The one place a card tells you the Lead sheet style (the minor chord's minus) exists. */
+juce::String chordSymbolStyleHint();
 
 } // namespace synth::ui::stepgrid

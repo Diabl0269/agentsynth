@@ -235,6 +235,14 @@ juce::String chordSymbolStyleMenuName(ChordSymbolStyle style) {
     return "Standard (Cmaj7, Cm7, Cm7b5)";
 }
 
+juce::String chordSymbolStyleShortName(ChordSymbolStyle style) {
+    return chordSymbolStyleMenuName(style).upToFirstOccurrenceOf(" (", false, false);
+}
+
+juce::String chordSymbolStyleHint() {
+    return "Chord symbols: " + chordSymbolStyleShortName(chordSymbolStyle()) + " (change in Preferences or Cmd+K)";
+}
+
 juce::String styledChordName(const ScaleChord& chord, ChordSymbolStyle style) {
     if (style == ChordSymbolStyle::standard)
         return chordName(chord);

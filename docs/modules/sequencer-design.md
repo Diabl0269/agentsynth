@@ -238,7 +238,7 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
   +, and a minor chord always ends on the minus, so a narrow column never shows a minor chord as a major one. Changing
   the style cross-fades every name from its old spelling to the new over the label fade's 120 ms (80 under Reduce Motion,
   at once with Animations Off), the step's current chord in both, never a swap in one frame. Cmd+K, Preferences and the
-  card agree because the three read one process-wide value. Cubase (Preferences > Event Display > Chords & Pitches) and
+  card agree because the three read one process-wide value. The card says so itself: the tooltip of a chord name ends with "Chord symbols: <style> (change in Preferences or Cmd+K)" (`chordSymbolStyleHint`), the one place a card names the style, so the Lead sheet minus (F#-7) is reachable from the card; the default stays Standard, whose narrowest minor rung is the same minus (F#m7 > F#m > F#- > F#). Cubase (Preferences > Event Display > Chords & Pitches) and
   Studio One (score chord display) offer a style choice too; Cubase adds per-quality custom symbols, left out on purpose.
 - **A name too wide for its column shortens along the lead-sheet ladder, never to an ellipsis** (`shortChordName`, the
   rungs in `ChordLabel::shorter`, built from the chord's quality, not by cutting the string): the full name, then the

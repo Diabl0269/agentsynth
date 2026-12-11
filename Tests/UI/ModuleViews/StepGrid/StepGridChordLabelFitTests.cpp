@@ -285,6 +285,35 @@ TEST(StepGridChordNames, ACardOnScreenRepaintsItsNamesWhenTheStyleChanges) {
         << state.getProperty("chordNamesShown").toString();
 }
 
+// The minus is reachable in the default Standard style (the last rung before the bare root) and, chosen as a
+// style, in Lead sheet; the card's tip names the style and where to change it.
+TEST(StepGridChordNames, AMinorChordShowsTheMinusWhereItsMRungNoLongerFitsAndTheTipSaysHowToChooseLeadSheet) {
+    {
+        StyleGuard guard(ChordSymbolStyle::standard);
+        const auto minor = labelOn(SequencerChord::Minor, 54);
+        ASSERT_EQ(minor.name, "F#m");
+        ASSERT_LT(textWidth("F#-"), textWidth("F#m")) << "the minus is the narrower rung";
+        const float between = (textWidth("F#-") + textWidth("F#m")) * 0.5f;
+        EXPECT_EQ(shortChordName(minor, between), "F#-");
+        EXPECT_EQ(shortChordName(minor, textWidth("F#m")), "F#m");
+        EXPECT_EQ(shortChordName(minor, textWidth("F#-") - 0.5f), "F#") << "never a bare root before the minus";
+        const auto seventh = labelOn(SequencerChord::Min7, 54);
+        EXPECT_EQ(shortChordName(seventh, between), "F#-") << "a minor seventh steps m7, m, minus too";
+    }
+    {
+        StyleGuard guard(ChordSymbolStyle::leadSheet);
+        EXPECT_EQ(labelOn(SequencerChord::Min7, 54).name, "F#-7");
+        EXPECT_EQ(shortChordName(labelOn(SequencerChord::Min7, 54), textWidth("F#-") + 0.5f), "F#-");
+        EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyleHint(),
+                  "Chord symbols: Lead sheet (change in Preferences or Cmd+K)");
+    }
+    for (const auto style : synth::ui::stepgrid::kChordSymbolStyles) {
+        StyleGuard guard(style);
+        EXPECT_TRUE(synth::ui::stepgrid::chordSymbolStyleHint().contains(
+            synth::ui::stepgrid::chordSymbolStyleShortName(style)));
+    }
+}
+
 // Preferences > Chord symbols, Spelled out: min for minor (F#min7, G#min7b5), each name keeping its own spelling on the
 // narrow rungs (F#min) before the minus and the root; dim and aug step down to their marks.
 TEST(StepGridChordNames, SpelledOutStyleWritesMinAndKeepsItOnTheNarrowRungs) {

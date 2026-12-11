@@ -49,12 +49,14 @@ bool StepGridComponent::chordLabelAt(juce::Point<int> p, int step) const { retur
 juce::String StepGridComponent::getTooltip() {
     // The tip follows the label the last mouse move was over, not the machine's pointer, so an off-screen grid (a
     // render, a test) never reads wherever the mouse happens to be.
-    // It names the chord in full with its numeral, whatever shorter form the column shows.
+    // It names the chord in full with its numeral, whatever shorter form the column shows, then the symbol style in
+    // force and where to change it (a minus for a minor chord is the Lead sheet style's, so this is how a user gets
+    // it).
     if (module_.isPoly() && hoverChordStep_ >= 0)
         return labelOf(module_.getPattern().steps[(size_t)hoverChordStep_].chord, playedPitchOf(hoverChordStep_),
                        hoverChordStep_)
                    .spoken() +
-               ". Click to choose a chord (Enter on the keyboard)";
+               ". Click to choose a chord (Enter on the keyboard). " + chordSymbolStyleHint();
     return juce::SettableTooltipClient::getTooltip();
 }
 
