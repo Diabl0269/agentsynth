@@ -245,6 +245,7 @@ struct Track {
     MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks only
     std::vector<Clip> clips;
     std::vector<AutomationLane> lanes;
+    TrackFreeze freeze; // frozen playback (docs/timeline/freeze.md); a frozen track's clips and notes are locked
 
     // RUNTIME-ONLY: same contract as AutomationLane::orphaned, but for bindingUuid — see
     // that field's comment for the full unbound-vs-orphaned distinction. Never written by toVar,
@@ -408,6 +409,8 @@ public:
     bool setTrackMonitorMode(TrackId id, MonitorMode mode);
     // Binds the track to a graph node by its "uuid" property. Pass an empty string to unbind.
     bool setTrackBinding(TrackId id, const juce::String& nodeUuid);
+    bool setTrackFreeze(TrackId id, const TrackFreeze& freeze); // freeze.md; an inactive one unfreezes
+    bool hasFrozenTrack() const noexcept;                       // true while any track plays frozen
     // Copies `source` directly below it with fresh ids; `uuidRemap` rebinds the copy (see the definition).
     TrackId duplicateTrack(TrackId source, const juce::String& name, juce::uint32 colourArgb,
                            const std::map<juce::String, juce::String>& uuidRemap);

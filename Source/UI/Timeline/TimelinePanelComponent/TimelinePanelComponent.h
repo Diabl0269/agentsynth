@@ -92,6 +92,7 @@ class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelecti
 // Headless-safe: paint()/resized() fall back to literal colours when the themed LnF is absent.
 namespace synth::ui {
 class TrackFolderFold;
+class TrackFreezeUi; // UI/Timeline/TrackFreezeUi.h
 class TimelinePanelComponent
     : public juce::Component
     , public DockBackSlot
@@ -538,9 +539,8 @@ public:
     bool selectAdjacentTrack(int direction);
     /** Delete and undo motion (TimelinePanelTrackListMotion.cpp). noteTracksLeaving() before a change that may remove
      *  tracks, finishTrackListChange() once it and every re-sync have landed: a removed row shrinks away and the rows
-     *  below close the gap; an undo makes room, grows the row back and outlines it. armTrackInsertMotion() before an
-     *  add or duplicate grows the new row in one movement (the arm lasts until finishTrackListChange()). Off screen
-     *  all are no-ops. */
+     *  below close the gap; an undo makes room and grows the row back. armTrackInsertMotion() before an add or
+     *  duplicate grows the new row in one movement (until finishTrackListChange()). Off screen all are no-ops. */
     void noteTracksLeaving();
     void armTrackInsertMotion();
     void finishTrackListChange();
@@ -551,6 +551,8 @@ public:
     void ungroupFolder(synth::TrackId folder); // dissolve it; its members stay where they are
     void toggleFolderCollapsed(synth::TrackId folder);
     TrackFolderFold& getFolderFoldForTest() noexcept { return foldState(); }
+    /** The frozen tracks' shared look, toggle and edit lock; the host sets its callbacks (TimelinePanelFreeze.cpp). */
+    TrackFreezeUi& freezeUi();
     synth::ui::ExitEnterListMotion& getTrackListMotionForTest() noexcept { return trackListMotion_; }
     void focusTrackRow(synth::TrackId id);
     bool handleRootFocusKey(const juce::KeyPress& key);
@@ -650,7 +652,6 @@ private:
     void ensureTrackVisible(int index);
     int focusedTrackIndex_ = -1;
     void stepTrackFocusFromHeader(int direction);
-
     // ---- Lanes in the arrow order (TimelinePanelLaneKeyboard.cpp) ----
     // Under a track whose lanes are open, Up/Down visit each lane header and its modulator rows before the next track;
     // folded lanes are skipped. `keyboardStop_` is the lane header or modulator row last moved to (null while a track
@@ -664,13 +665,11 @@ private:
     bool recordFocusForTest_ = false;
     bool addTrackFocusRecorded_ = false;
     bool addTrackFromTop_ = false; // "Add Track" entered from above (root Down, Up off row 0), not from the last row
-
     // ---- Clip keyboard mode (TimelinePanelClipKeyboard.cpp) ----
     bool enterTrackClips(synth::TrackId trackId);
     void followKeyboardClip(synth::ClipId id);
     void returnToTrackHeader(synth::TrackId trackId);
     void wireClipLaneCallbacks();
-
     // ---- Instrument -> Plugin submenu click-resolution snapshot ----
     // The exact option list `buildAddTrackMenu()` used to populate the "Plugin" sub-submenu, so
     // `applyAddTrackMenuChoice` resolves `kAddInstrumentPluginMenuIdBase + index` against what the
@@ -682,7 +681,6 @@ private:
     std::vector<synth::TrackPresetInfo> audioTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> instrumentTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> busTrackPresetMenuSnapshot_; // same contract
-
     // ---- track-reorder drag: raw screen Y from the row feeds the shared ReorderDragAnimator
     // (TimelinePanelTrackDrag.cpp)
     void beginTrackDrag(synth::TrackId trackId, int screenY);
@@ -714,6 +712,7 @@ private:
     bool handleFolderKey(const juce::KeyPress& key);
     std::unique_ptr<TrackFolderFold> folderFold_; // made on first use (keeps its header out of this one)
     TrackFolderFold& foldState();
+    std::unique_ptr<TrackFreezeUi> freezeUi_; // made on first use (TimelinePanelFreeze.cpp)
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
 
     // Delete and undo motion: the picture of the rows taken before a removal, which tracks the last rebuild added and

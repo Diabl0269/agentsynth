@@ -20,6 +20,12 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TrackFolderFold.h
     Source/UI/Timeline/TrackFolderAction.h
     Source/UI/Timeline/FolderMuteLook.h
+    Source/UI/Timeline/TimelinePanelComponent/TimelinePanelFreeze.cpp
+    Source/UI/Timeline/TrackFreezeUi.h
+    Source/UI/Timeline/TrackFreezeUi.cpp
+    Source/UI/Timeline/TrackFreezeButton.h
+    Source/UI/Timeline/TrackFreezeButton.cpp
+    Source/UI/Timeline/FrozenTrackLook.h
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentFolder.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackListMotion.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackHeight.cpp

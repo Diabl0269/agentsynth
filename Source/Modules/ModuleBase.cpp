@@ -7,6 +7,13 @@ void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     // Defined here, not inline in the header, so the sanitizer header is not reached by every file that includes
     // ModuleBase.h.
     const synth::RealtimeModuleScope realtimeScope; // run-rtsan build only: this module's render is checked
+    if (outputStage_.frozen()) {
+        // A frozen track's chain: no render, no output, nothing left over for the next module (a rendered copy plays
+        // into the channel strip instead).
+        buffer.clear();
+        midiMessages.clear();
+        return;
+    }
     if (auto* inbox = noteInbox_.load(std::memory_order_acquire))
         inbox->drainInto(midiMessages, buffer.getNumSamples());
     applyInputDownMix(buffer);

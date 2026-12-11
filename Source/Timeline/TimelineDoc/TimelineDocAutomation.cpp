@@ -58,6 +58,8 @@ LaneId TimelineDoc::addLane(TrackId trackId, const juce::String& nodeUuid, const
     // happens to sit on. Returning the existing id is a lookup, not a mutation.
     if (auto* existing = findLaneForParam(nodeUuid, paramId))
         return existing->id;
+    if (const auto* frozen = findTrack(trackId); frozen != nullptr && frozen->freeze.active())
+        return {}; // a frozen track takes no new lanes
 
     auto* track = findTrack(trackId);
     if (track == nullptr || track->kind == TrackKind::Folder) // a folder row holds no lanes

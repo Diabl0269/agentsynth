@@ -22,6 +22,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/ToolCursors.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
@@ -202,6 +203,8 @@ void TimelineClipLaneArea::beginDrawGesture(const juce::MouseEvent& e) {
         return;
 
     const auto& track = doc_->getTracks()[(std::size_t)*row];
+    if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
+        return;
     if (track.kind != synth::TrackKind::Midi)
         return; // an audio row's content is an imported asset and an automation row's is
                 // breakpoints — neither is something a pencil can draw
@@ -360,7 +363,7 @@ juce::Rectangle<int> TimelineClipLaneArea::getDrawGhostRectForTest() const {
 // testable than a juce::PopupMenu). setClipName TRIMS as well as rejecting a blank name — that
 // rejection is the whole reason this is a doc call rather than a local string assignment.
 void TimelineClipLaneArea::renameClip(synth::ClipId id, const juce::String& newName) {
-    if (doc_ == nullptr)
+    if (doc_ == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
         return;
     auto mutate = [this, id, newName] { doc_->setClipName(id, newName); };
     if (undoManager_)
@@ -371,7 +374,7 @@ void TimelineClipLaneArea::renameClip(synth::ClipId id, const juce::String& newN
 }
 
 void TimelineClipLaneArea::beginRenameClip(synth::ClipId id) {
-    if (doc_ == nullptr)
+    if (doc_ == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
         return;
 
     // FIRST: any previous rename commits before a new one opens — and it may mutate the doc, so
@@ -453,6 +456,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     const auto* clip = doc_->getClip(id);
     if (clip == nullptr)
         return {};
+    if (TrackFreezeUi::isClipFrozenForUi(*doc_, id))
+        return TrackFreezeUi::buildFrozenClipMenu(freezeUi_, *doc_, doc_->getTrackForClip(id)->id);
 
     const double pointerBeat = viewState_.xToBeat((double)localPos.x);
     const double snappedPointer = snappedBeatAt(pointerBeat);
@@ -552,8 +557,8 @@ bool TimelineClipLaneArea::showContextMenuForKeyboardFocus() {
 }
 
 void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextChoice choice, double pointerBeat) {
-    if (doc_ == nullptr)
-        return;
+    if (doc_ == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+        return; // the tools and the menu share this: a frozen track's clips take none of them
 
     switch (choice) {
     // The split case snaps `pointerBeat` internally against the current view-state snap +

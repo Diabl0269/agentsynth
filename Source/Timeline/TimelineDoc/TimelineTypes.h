@@ -146,4 +146,21 @@ struct AudioInputChoice {
 // On always, Off never (synth::monitorHearsInput in Timeline/TrackMonitoring.h is the rule).
 enum class MonitorMode { Auto, On, Off };
 
+// What a frozen track remembers (docs/timeline/freeze.md). A frozen track plays a rendered copy of what its channel
+// strip received (the instrument and inserts, before the fader) into that strip, and its chain is switched off while
+// it does. The copy is a file in the project; this struct is the whole timeline-side state, so a track with no freeze
+// saves and loads exactly as it did before freezing existed.
+struct TrackFreeze {
+    juce::String assetRef;    // the rendered file, bundle-relative like a clip's; empty = not frozen
+    juce::String stripUuid;   // the channel strip the file plays into (its node uuid)
+    double startBeat = 0.0;   // where the file's first frame sits on the timeline
+    double lengthBeats = 0.0; // the file's length in beats, release tail included
+    double bpm = 0.0;         // the tempo it was rendered at: the file follows the song's tempo from there
+
+    bool active() const noexcept { return assetRef.isNotEmpty(); }
+};
+
+/** The snapshot's id for a frozen track's player; negative so it never meets a doc clip id (which start at 1). */
+inline std::int64_t frozenPlayerClipId(std::int64_t trackId) noexcept { return -trackId; }
+
 } // namespace synth

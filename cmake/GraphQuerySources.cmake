@@ -22,6 +22,11 @@ target_sources(Core PRIVATE
     Source/Mixer/MixerModel/MixerModel.h
     Source/Mixer/StereoPanMode.h
     Source/Modules/ChannelStripModulePan.cpp
+    Source/Modules/FrozenPlayback.cpp
+    Source/AudioEngine/AudioEngineFrozenTracks.cpp
+    Source/Mixer/FreezeChain.cpp
+    Source/Mixer/FreezeChain.h
+    Source/Modules/FrozenPlayback.h
     Source/Mixer/MixerModel/MixerModelInternal.h
     Source/Mixer/MixerModel/MixerModelColumns.cpp
     Source/Mixer/MixerModel/MixerModelGraphView.cpp

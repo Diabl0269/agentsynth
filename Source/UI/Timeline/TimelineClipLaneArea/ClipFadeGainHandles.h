@@ -69,6 +69,7 @@ public:
         virtual double keyStepBeats() const = 0;
         virtual void dragStarted(synth::ClipId, juce::Point<int>) {}
         virtual void dragMoved(juce::Point<int>) {}
+        virtual bool editRefused(synth::ClipId) { return false; } // true: the clip's track is locked; says why itself
     };
 
     explicit ClipFadeGainHandles(TimelineClipLaneArea& lane);

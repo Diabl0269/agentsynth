@@ -10,7 +10,9 @@
 #include "ClipFadeGainHandles.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
+#include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeAmount.h"
@@ -549,9 +551,15 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // independent in the model (see synth::Clip::muted) and OR together here for the same reason
     // they OR by omission at flatten time: both mean "you will not hear this". Read from the DOC,
     // never from a TimelineSnapshot, which no longer contains a muted clip at all.
-    const juce::Colour base = clipColours_->glide.drawn(
-        clip.id.value, synth::ui::resolveTrackColour(track.colourArgb, trackIndex,
-                                                     synth::isMutedWithFolder(*doc_, track) || clip.muted));
+    // A frozen track's clips drain toward the theme's accent and carry a hatch and a snowflake, as far in as its fade
+    // is.
+    const float frozen = TrackFreezeUi::amountOf(freezeUi_, track);
+    const auto& themeColours = synth::theme::themeOf(*this).colors;
+    const juce::Colour base = frozenClipColour(
+        clipColours_->glide.drawn(clip.id.value,
+                                  synth::ui::resolveTrackColour(track.colourArgb, trackIndex,
+                                                                synth::isMutedWithFolder(*doc_, track) || clip.muted)),
+        themeColours.accent, frozen);
     const juce::Colour fill = selected ? base.brighter(0.15f) : base; // "slight fill lift" when selected
 
     const auto bodyBounds = rect.toFloat().reduced(1.0f);
@@ -561,6 +569,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
 
     g.setColour(selected ? base.brighter(0.6f) : base.darker(0.3f));
     g.drawRoundedRectangle(bodyBounds, 3.0f, selected ? 2.0f : 1.0f);
+    paintFrozenClipOverlay(g, bodyBounds, 3.0f, themeColours.textPrimary, frozen);
 
     // assetRef is the MIDI-vs-audio discriminator (see synth::Clip's own comment) — an
     // audio clip gets a waveform instead of the note preview below (its notes vector is empty in

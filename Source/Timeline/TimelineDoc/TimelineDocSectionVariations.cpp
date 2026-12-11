@@ -230,6 +230,8 @@ int TimelineDoc::addVariationForTrack(ClipId clip) {
 }
 
 bool TimelineDoc::setPlacementVariation(PlacementId id, int letter) {
+    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
+        return false;
     const auto* placement = getPlacement(id);
     if (placement == nullptr || placement->variation == letter || getVariation(placement->section, letter) == nullptr)
         return false;
@@ -237,6 +239,8 @@ bool TimelineDoc::setPlacementVariation(PlacementId id, int letter) {
 }
 
 bool TimelineDoc::playVariationEverywhere(SectionId id, int letter) {
+    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
+        return false;
     if (getVariation(id, letter) == nullptr)
         return false;
     const auto ids = placementsOf(id);

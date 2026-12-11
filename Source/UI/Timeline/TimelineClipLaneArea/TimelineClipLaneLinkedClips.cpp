@@ -13,6 +13,7 @@
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -127,6 +128,8 @@ bool TimelineClipLaneArea::duplicateLinkedSelection() {
         const auto* clip = doc_->getClip(id);
         if (clip == nullptr || clip->assetRef.isNotEmpty())
             continue;
+        if (TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+            return true; // a frozen track's clips are not copied by an edit key
         const double end = clip->startBeat + clip->lengthBeats;
         spanStart = sources.empty() ? clip->startBeat : std::min(spanStart, clip->startBeat);
         spanEnd = sources.empty() ? end : std::max(spanEnd, end);

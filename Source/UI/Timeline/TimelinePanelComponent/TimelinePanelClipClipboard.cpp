@@ -8,6 +8,7 @@
 
 #include "AppUndoManager.h"
 #include "UI/Timeline/SectionCapMessages.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 
 namespace synth::ui {
 
@@ -139,6 +140,10 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                               : firstTrackOfKind(entry.requiredKind));
     }
 
+    for (const auto target : targets)
+        if (target.isValid() && TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, target))
+            return false; // a frozen track takes no pasted clips
+
     std::vector<synth::ClipId> newIds;
     bool trimmed = false;
     std::vector<synth::SectionGrowth> grown;
@@ -230,6 +235,9 @@ bool TimelinePanelComponent::canCutClips() const noexcept { return doc_ != nullp
 bool TimelinePanelComponent::hasClipSelection() const noexcept { return !clipSelection_.isEmpty(); }
 
 bool TimelinePanelComponent::cutSelectedClips() {
+    for (const auto id : clipSelection_.getSelected())
+        if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(&freezeUi(), *doc_, id))
+            return false; // copying a frozen clip is harmless, cutting it is an edit
     // The copy half also validates (no doc / nothing selected / every id stale all fail there), so
     // nothing is deleted unless something was actually captured.
     if (!copySelectedClips())
@@ -290,6 +298,8 @@ bool TimelinePanelComponent::repeatSelectedClips(int count) {
         const auto* track = doc_->getTrackForClip(id);
         if (clip == nullptr || track == nullptr)
             continue;
+        if (TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, track->id))
+            return false; // a frozen track's clips are not repeated
         sources.push_back({id, track->id, clip->startBeat});
         const double end = clip->startBeat + clip->lengthBeats;
         spanStart = haveSpan ? std::min(spanStart, clip->startBeat) : clip->startBeat;

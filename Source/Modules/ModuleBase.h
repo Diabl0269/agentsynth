@@ -607,9 +607,8 @@ public:
     bool isBypassed() const { return outputStage_.bypassedForRender(bypassedParam->get()); }
     void setBypassed(bool b) { bypassedParam->setValueNotifyingHost(b ? 1.0f : 0.0f); }
 
-    /** Whether this module opted into `addMuteParameter()`; internal-only node types (Track In, Rec Tap, Track Audio,
-     *  Macro In/Out and their MIDI variants) do not. A caller fanning `setMuted` out over arbitrary modules (the macro
-     *  mute, docs/macros/ports.md#bypass-and-mute) MUST check this first: `isMuted()`/`setMuted()` assume it. */
+    /** Whether this module opted into `addMuteParameter()` (internal-only nodes such as Track In and Track Audio do
+     *  not). A caller fanning `setMuted` out over arbitrary modules MUST check this first: `isMuted()` assumes it. */
     bool hasMuteParameter() const { return mutedParam != nullptr; }
 
     bool isMuted() const { return outputStage_.mutedForRender(mutedParam->get()); }
@@ -617,6 +616,7 @@ public:
     /** Message thread: a scale audition is heard through this module even while muted; see AuditionMonitor. */
     void setAuditionAudible(bool on) noexcept { outputStage_.setAuditionAudible(on); }
     bool isAuditionAudible() const noexcept { return outputStage_.auditionAudible(); }
+    void setChainFrozen(bool on) noexcept { outputStage_.setFrozen(on); }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override = 0;
     void releaseResources() override {}

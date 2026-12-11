@@ -30,7 +30,6 @@
 namespace juce {
 class ApplicationProperties; // only a pointer crosses this header
 }
-
 class ShortcutManager; // non-owning, may-stay-null pointer, like TimelinePanelComponent's own copy
 
 // TimelineTrackHeaderComponent — one row in the timeline panel's track-header column.
@@ -40,6 +39,8 @@ class ShortcutManager; // non-owning, may-stay-null pointer, like TimelinePanelC
 // lands on the undo stack. It is rebuilt/refreshed only when the doc notifies — there is no timer
 // here and no per-frame repaint (see CLAUDE.md's repaint discipline).
 namespace synth::ui {
+
+class TrackFreezeButton; // UI/Timeline/TrackFreezeButton.h
 enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
 class PluginOffBadge; // UI/Mixer/MixerHeader/PluginOffBadge.h
@@ -680,14 +681,14 @@ public:
     EdgeResizeHandle& getHeightHandle() noexcept { return heightHandle_; }
     void setAutomationExpanded(bool expanded);
     bool isAutomationExpanded() const noexcept { return automationExpanded_; }
-    // How many of the track's lanes the panel draws as an LFO modulator's sections rather than as lane
-    // rows. They are not lanes to the user, so the fold arrow's count and the badge leave them out.
+    // Lanes the panel draws as an LFO modulator's sections, not as rows: the fold arrow's count and badge leave them
+    // out.
     void setHiddenLaneCount(int count);
     /** True for the Automation track, drawn as the "Unassigned automation" section header. */
     bool isSectionHeader() const;
-    bool isFolderHeader()
-        const; // a Folder row: one short row of chevron, name, M and S (TimelineTrackHeaderComponentFolder.cpp)
+    bool isFolderHeader() const; // a Folder row: chevron, name, M and S (TimelineTrackHeaderComponentFolder.cpp)
     std::function<void(synth::ui::FolderAction, synth::TrackId)> onFolderActionRequested; // the menu's folder items
+    std::function<void(synth::TrackId)> onFreezeRequested; // the chip, menu item or key: freeze or unfreeze
 
     // ---- whole-row drag-to-reorder -----------------------------------------
     //
@@ -722,16 +723,13 @@ public:
     /** The chip menu's contents, in menu-id order (option i has menu id i + 1). Exposed so tests
      *  drive the choice without a juce::PopupMenu, which never runs headlessly. */
     std::vector<TrackHeaderHost::BindingOption> collectBindingOptions() const;
-
     /** Applies a chip-menu choice: 1..N binds to collectBindingOptions()[id - 1],
      *  kNewTrackInNodeMenuId creates a node and binds to it, kMidiDestinationsMenuId opens the
      *  MIDI-destinations picker. Anything else is ignored. */
     void applyBindingMenuChoice(int menuId);
-
     /** Whether showBindingMenu() would add the "MIDI destinations..." entry (a seam for a menu that cannot open
      * headless). */
     bool offersMidiDestinationsMenuEntryForTest() const;
-
     /** Replaces what kMidiDestinationsMenuId does in place of openMidiDestinationsPicker() (a CallOutBox cannot run
      * headless). */
     void setOpenMidiDestinationsPickerHookForTest(std::function<void()> hook) {
@@ -776,6 +774,7 @@ public:
     TrackShowModuleButton& getShowModuleButton() noexcept { return showModuleButton_; }
     TrackDrumMachineButton& getDrumMachineButton() noexcept { return drumButton_; }
     TrackVoiceToggle& getVoiceToggle() noexcept { return voiceToggle_; }
+    TrackFreezeButton& getFreezeButton() noexcept;
     juce::Colour getResolvedColour() const noexcept { return resolvedColour_; }
     /** Drawn colour of the stripe and swatch; trails getResolvedColour() while an undo glides. colourGlide() takes the
      *  undo manager (setUndoManager) and, in tests, the clock. */
@@ -960,6 +959,7 @@ private:
     TrackFoldArrow foldArrow_;
     TrackShowModuleButton showModuleButton_;
     TrackDrumMachineButton drumButton_;
+    std::unique_ptr<TrackFreezeButton> freezeButton_;
     synth::ui::FadeVisibility drumButtonFade_{&drumButton_};
     EdgeResizeHandle heightHandle_{EdgeResizeHandle::Axis::Vertical};
     void initHeightHandle();

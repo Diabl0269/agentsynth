@@ -11,7 +11,8 @@
 
 namespace synth {
 enum class StereoPanMode; // Mixer/StereoPanMode.h
-}
+class FrozenPlayback;     // Modules/FrozenPlayback.h
+} // namespace synth
 
 /**
  * @brief "Channel Strip" — the end of one mixer channel (docs/mixer/mixer.md#node-types).
@@ -252,9 +253,12 @@ public:
             buffer.clear(ch, 0, numSamples);
         for (int ch = kRightBase + 1; ch < kNumOutputs; ++ch)
             buffer.clear(ch, 0, numSamples);
+        // A frozen track's rendered copy plays in here, where its chain's output would arrive.
+        mixFrozenPlayback(buffer, stereo, numSamples);
         // Mono: the right leg is the left input, in every branch — the output is always stereo.
         if (!stereo)
             buffer.copyFrom(kRightBase, 0, buffer, 0, 0, numSamples);
+        copyToInputTap(buffer, numSamples);
 
         const juce::uint32 audible = audibleLegsThisBlock();
 
@@ -563,6 +567,18 @@ public:
     }
     juce::AudioBuffer<float>* getLiveTapBuffer() const noexcept { return liveTap_.load(std::memory_order_acquire); }
 
+    // ---- Input tap: what reaches the strip before its fader, pan, sends and mute (a freeze renders this). Same arming
+    // contract as the stem tap: message thread, a stereo buffer that outlives every block rendered while armed.
+    void setInputTapBuffer(juce::AudioBuffer<float>* buffer) noexcept {
+        inputTap_.store(buffer, std::memory_order_release);
+    }
+    juce::AudioBuffer<float>* getInputTapBuffer() const noexcept { return inputTap_.load(std::memory_order_acquire); }
+
+    /** Message thread: plays (or stops playing) the frozen track's rendered copy into this strip's input. */
+    void setFrozenPlaybackEnabled(bool on);
+    bool isFrozenPlaybackEnabled() const noexcept { return frozenPlayback_.load(std::memory_order_acquire) != nullptr; }
+    void mixFrozenPlayback(juce::AudioBuffer<float>& buffer, bool stereo, int numSamples) noexcept;
+
     // Test seam: true while a tap is armed. Lets a test prove a session disarms every tap on the
     // way out (cancel, failure, or normal completion) without needing a dangling pointer into
     // memory the session already freed.
@@ -836,6 +852,17 @@ private:
         tap->copyFrom(1, 0, buffer, kRightBase, 0, frames);
     }
 
+    // Copies the input as it stands after the frozen copy and the mono duplication (pre fader, pre send) into the input
+    // tap, if armed.
+    void copyToInputTap(const juce::AudioBuffer<float>& buffer, int numSamples) noexcept {
+        auto* tap = inputTap_.load(std::memory_order_acquire);
+        if (tap == nullptr || tap->getNumChannels() < 2)
+            return;
+        const int frames = juce::jmin(numSamples, tap->getNumSamples());
+        tap->copyFrom(0, 0, buffer, 0, 0, frames);
+        tap->copyFrom(1, 0, buffer, kRightBase, 0, frames);
+    }
+
     // The one place every processBlock exit path converges: updates the meter and, if a stem tap is
     // armed, copies this block's FINAL output into it. `buffer` at this point is exactly what the
     // strip hands to Master, in every branch (dry-bypassed, muted, solo-gated silent, or normal) —
@@ -896,6 +923,12 @@ private:
     std::atomic<juce::AudioBuffer<float>*> stemTap_{nullptr};
     // Non-owning; null unless a track is recording this strip. See setLiveTapBuffer() and the class comment.
     std::atomic<juce::AudioBuffer<float>*> liveTap_{nullptr};
+    // Non-owning; null unless a freeze is rendering this strip. See setInputTapBuffer().
+    std::atomic<juce::AudioBuffer<float>*> inputTap_{nullptr};
+    // The frozen track's copy: created once on the message thread, never freed before the strip, so a block still
+    // running when it is switched off reads live memory. The atomic is the switch.
+    std::shared_ptr<synth::FrozenPlayback> frozenOwner_;
+    std::atomic<synth::FrozenPlayback*> frozenPlayback_{nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChannelStripModule)
 };

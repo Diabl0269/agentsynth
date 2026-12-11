@@ -80,8 +80,8 @@ void ClipFadeGainHandles::applyWaveformGain(juce::Graphics& g, const synth::Clip
 
 void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
                                     juce::Rectangle<int> clipRect, bool selected) {
-    if (clip.assetRef.isEmpty() || clipRect.getWidth() < 4)
-        return;
+    if (clip.assetRef.isEmpty() || clipRect.getWidth() < 4 || track.freeze.active())
+        return; // a frozen track's clips show no handles
     const auto values = valuesFor(clip);
     const double ppb = host_.pixelsPerBeat();
     // What plays: the clip's own fade, raised where a crossfade meets it.

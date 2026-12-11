@@ -188,6 +188,33 @@ int linkIndexOf(const Track& track, std::size_t clipIndex) noexcept {
             ++index;
     return index;
 }
+// A frozen track's rendered copy as one more Audio entry, bound to the channel strip it plays into (the strip's own
+// player finds it by that uuid, docs/timeline/freeze.md). It carries the track's folded mute and solo, so folder mute,
+// solo elsewhere and the track's own M/S silence it exactly as they silence the live chain. The track's own entry stays
+// as it is: when the engine cannot use the file it keeps the chain running, and the track plays live.
+void appendFrozenPlayer(TimelineSnapshot& snapshot, const Track& track, const TimelineSnapshot::TrackInfo& source) {
+    TimelineSnapshot::TrackInfo player;
+    player.trackId = -track.id.value;
+    player.kind = static_cast<int>(TrackKind::Audio);
+    player.muted = source.muted;
+    player.soloed = source.soloed;
+    copyFixedString(player.bindingUuid, track.freeze.stripUuid);
+    player.firstAudioClip = static_cast<int>(snapshot.audioClips.size());
+    if (track.freeze.assetRef.getNumBytesAsUTF8() < (std::size_t)TimelineSnapshot::kMaxAssetRefBytes) {
+        TimelineSnapshot::AudioClipInfo clip;
+        clip.clipId = frozenPlayerClipId(track.id.value);
+        clip.startBeat = track.freeze.startBeat;
+        clip.lengthBeats = track.freeze.lengthBeats;
+        copyFixedString(clip.assetRef, track.freeze.assetRef, (std::size_t)TimelineSnapshot::kMaxAssetRefBytes);
+        clip.sourceBpm = track.freeze.bpm;
+        snapshot.audioClips.push_back(clip);
+    }
+    player.numAudioClips = static_cast<int>(snapshot.audioClips.size()) - player.firstAudioClip;
+    player.firstNote = static_cast<int>(snapshot.notes.size());
+    player.firstLane = static_cast<int>(snapshot.lanes.size());
+    snapshot.tracks.push_back(player);
+}
+
 } // namespace
 
 std::atomic<int>& TimelineSnapshot::liveInstanceCount() noexcept {
@@ -352,6 +379,8 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
         info.numLanes = static_cast<int>(snapshot->lanes.size()) - info.firstLane;
 
         snapshot->tracks.push_back(info);
+        if (track.freeze.active())
+            appendFrozenPlayer(*snapshot, track, info);
     }
 
     // Solo follows the input: a soloed Audio track recording "Another track" solos its source too, or the source's

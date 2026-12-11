@@ -24,6 +24,7 @@
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TrackFolderFold.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 #include <algorithm>
 #include <cmath>
@@ -604,6 +605,8 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
     // track ids from the old doc mean nothing against a new one: fold state and selection reset.
     selectedAutomationLane_ = {};
     automationLanes_.setTimelineDoc(doc_);
+    if (doc_ != nullptr)
+        freezeUi().sync(*doc_, undoManager_); // a new document's frozen tracks are at rest, before their rows exist
     routingPane_.setDoc(doc_);
     // A row reads the doc it was built against, and syncTrackHeaders() keeps rows by track id, which a new doc can
     // reuse: every row is built afresh against the new one.

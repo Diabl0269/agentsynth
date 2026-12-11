@@ -53,6 +53,8 @@ bool TimelineDoc::insertTime(double atBeat, double lengthBeats, double secondsPe
 // `finishesSectionEdit`: the insert is the last step of a section edit begun by the caller, finished by its last
 // mutation here.
 bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, double secondsPerBeat, bool finishesSectionEdit) {
+    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
+        return false;
     if (!isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(lengthBeats) || !isFinitePositive(secondsPerBeat))
         return false;
 
@@ -136,6 +138,8 @@ bool TimelineDoc::deleteTime(double startBeat, double endBeat, double secondsPer
 
 // `finishesSectionEdit`: deleting a placement's bars is a section edit of its own, finished by the last step here.
 bool TimelineDoc::deleteTimeSteps(double startBeat, double endBeat, double secondsPerBeat, bool finishesSectionEdit) {
+    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
+        return false;
     if (!isValidSpan(startBeat, endBeat) || !isFinitePositive(secondsPerBeat))
         return false;
 
@@ -238,6 +242,8 @@ PlacementId TimelineDoc::placeSection(SectionId id, double atBeat, SectionDropMo
 }
 
 bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDropMode mode, double secondsPerBeat) {
+    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
+        return false;
     const auto* found = getPlacement(id);
     if (found == nullptr || !isFiniteAtOrAfterZero(newStartBeat) || !isFinitePositive(secondsPerBeat))
         return false;
@@ -351,6 +357,8 @@ bool TimelineDoc::moveSpanTogether(const std::vector<SectionPlacement>& members,
 // between them), and stamps the members over it.
 bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, double landingBeat, SectionDropMode mode,
                                          double secondsPerBeat) {
+    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
+        return false;
     const auto members = placementsInTimeOrder(*this, ids);
     if (members.empty() || !isFiniteAtOrAfterZero(landingBeat) || !isFinitePositive(secondsPerBeat))
         return false;
@@ -403,6 +411,8 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
 // each copy's own place and leaves what sits between them.
 std::vector<PlacementId> TimelineDoc::placeSectionsTogether(const std::vector<PlacementId>& ids, double atBeat,
                                                             SectionDropMode mode, double secondsPerBeat) {
+    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
+        return {};
     const auto members = placementsInTimeOrder(*this, ids);
     if (members.empty() || !isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(secondsPerBeat) ||
         static_cast<int>(placements.size() + members.size()) > kMaxPlacements)

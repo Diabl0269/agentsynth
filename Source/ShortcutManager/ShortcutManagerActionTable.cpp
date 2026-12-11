@@ -63,7 +63,8 @@ void spliceDrumRowLengthRows(std::vector<Entry>& rows) {
 template <class Entry>
 void spliceFolderRows(std::vector<Entry>& rows) {
     const std::vector<Entry> folderRows{{"timelineGroupTracks", ShortcutCategory::Timeline},
-                                        {"timelineUngroupFolder", ShortcutCategory::Timeline}};
+                                        {"timelineUngroupFolder", ShortcutCategory::Timeline},
+                                        {"timelineFreezeTrack", ShortcutCategory::Timeline}};
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelinePasteTracks"; });
     rows.insert(at + 1, folderRows.begin(), folderRows.end());

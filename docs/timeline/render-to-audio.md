@@ -1,5 +1,7 @@
 # Render to audio track
 
+To keep a heavy track editable and cheap instead of replacing it with a new track, see [freeze](freeze.md).
+
 Turns what a MIDI or Audio track plays over a stretch of time into a real audio clip on a new Audio track right under it, the
 way Bounce to New Track, Bounce in Place and Render in Place do in other DAWs. There is no options dialog.
 

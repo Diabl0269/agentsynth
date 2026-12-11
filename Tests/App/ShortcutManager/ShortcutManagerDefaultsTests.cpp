@@ -190,6 +190,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "trackHeaderTogglePoly", // TimelineTrackHeaderComponent::keyPressed
         "timelineGroupTracks",
         "timelineUngroupFolder",
+        "timelineFreezeTrack", // TimelineTrackHeaderComponent::keyPressed
     };
     return ids;
 }

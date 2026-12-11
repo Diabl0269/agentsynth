@@ -141,6 +141,32 @@ std::vector<juce::AudioProcessorGraph::NodeID> findTrackSourcesFeedingStrip(juce
     return tracks;
 }
 
+std::vector<juce::AudioProcessorGraph::NodeID> findStripFeedNodes(juce::AudioProcessorGraph& graph,
+                                                                  juce::AudioProcessorGraph::NodeID stripId) {
+    std::vector<juce::AudioProcessorGraph::NodeID> feeders;
+    if (graph.getNodeForId(stripId) == nullptr)
+        return feeders;
+
+    std::vector<juce::AudioProcessorGraph::NodeID> visited{stripId};
+    std::vector<juce::AudioProcessorGraph::NodeID> queue{stripId};
+    const auto connections = graph.getConnections();
+    for (size_t head = 0; head < queue.size(); ++head) {
+        for (const auto& conn : connections) {
+            if (conn.destination.nodeID != queue[head] || !isLinkSignalEdge(graph, conn))
+                continue;
+            const auto sourceId = conn.source.nodeID;
+            if (contains(visited, sourceId))
+                continue;
+            visited.push_back(sourceId);
+            feeders.push_back(sourceId);
+            // Another strip ends its own channel; a track source has no inputs of its own.
+            if (!isStrip(processorFor(graph, sourceId)) && !isTrackSourceNode(processorFor(graph, sourceId)))
+                queue.push_back(sourceId);
+        }
+    }
+    return feeders;
+}
+
 // Fans out on purpose (a Track In feeds several instruments), so this is a plain reachability walk over
 // edges rather than resolveThroughPorts' single-edge follow. Only port nodes are expanded: a real module
 // that happens to forward MIDI is a destination in its own right, not a pass-through.

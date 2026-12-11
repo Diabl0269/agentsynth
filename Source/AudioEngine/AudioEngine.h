@@ -207,6 +207,11 @@ public:
     // MESSAGE THREAD. Re-publishes which modules have a cable on a Sidechain (Key) input.
     void refreshSidechainKeys();
 
+    // MESSAGE THREAD. Switches frozen tracks' chains off and feeds their strips the rendered copy
+    // (docs/timeline/freeze.md).
+    void refreshFrozenTracks(const synth::TimelineDoc& doc);
+    bool frozenTracksApplied_ = false; // some module is switched off by a freeze; message thread only
+
     // MESSAGE THREAD. Sampler MIDI-fed flags and Drum Kit pad links; see AudioEngineTimelinePublish.cpp.
     void refreshMidiWiring();
     // MESSAGE THREAD. Re-collects the nodes the MIDI driver thread delivers into.
