@@ -6,8 +6,10 @@
 // hit-testing and boundary-cable anchoring share (docs/macros/ports.md#how-a-port-is-drawn).
 // MacroCardComponent is declared in MacroCardComponent.h; MacroCardComponent.cpp holds the rest.
 
+#include "AudioEngine/AudioEngine.h"
 #include "MacroCardComponent.h"
 #include "MacroFaceGeometry.h"
+#include "Modules/ModuleBase.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
@@ -230,19 +232,50 @@ void MacroCardComponent::paintPortStrips(juce::Graphics& g, const synth::Macro& 
         if (nameAlpha > 0.0f && !minus.isEmpty())
             paintMacroPortFooterButton(g, minus, glyphColour.withMultipliedAlpha(nameAlpha), false);
     }
+    // A hovered jack draws nothing extra, as on a module card: the pointer and the tooltip (portTooltip) show it. A
+    // click on it opens the port connections panel.
+}
 
-    // Hovered jack: a ring round the dot (hoveredPortUuid_ is kept fresh by mouseMove/mouseExit; this Component has no
-    // child Button of its own to hover). A click on it opens the port connections panel.
-    if (hoveredPortUuid_.has_value()) {
-        for (const auto& port : layout) {
-            if (port.nodeUuid != *hoveredPortUuid_ || port.visibleJack != hoveredPortJack_)
-                continue;
-            const juce::Rectangle<float> dot((float)port.jackPos.x - 5.0f, (float)port.jackPos.y - 5.0f, 10.0f, 10.0f);
-            g.setColour(themeColors.textPrimary.withAlpha(0.85f));
-            g.drawEllipse(dot.expanded(2.5f), 1.5f);
-            break;
-        }
+// What a hovered jack is: its name and direction, then what is wired on its inner side (the macro's members), which is
+// the part the card alone does not show. An outlet's inner side is the node's input, an inlet's its output.
+juce::String MacroCardComponent::portTooltip(const juce::String& nodeUuid, int visibleJack) {
+    const auto layout = owner.getMacroController().macroCardPortLayout(macroId);
+    const auto found = std::find_if(layout.begin(), layout.end(), [&](const auto& p) {
+        return p.nodeUuid == nodeUuid && p.visibleJack == visibleJack;
+    });
+    if (found == layout.end())
+        return {};
+    const auto& port = *found;
+    const bool midi = port.kind == synth::MacroPortKind::Midi;
+    juce::String text = port.name + ": " + (midi ? "MIDI " : "") + (port.isInput ? "input" : "output");
+    if (port.visibleJack == 0 || port.visibleJack == 1)
+        text << (port.visibleJack == 0 ? " (left)" : " (right)");
+    const auto node = owner.getMacroController().resolveMemberNodeId(port.nodeUuid);
+    if (node.uid == 0)
+        return text;
+    // The inside is read from the graph itself: a folded macro hides its inner cables, so the visible-cable list the
+    // port panel reads is empty there. An outlet is fed by its members (its input side), an inlet feeds them.
+    auto& graph = owner.getAudioEngine().getGraph();
+    juce::StringArray inside;
+    bool modulation = false;
+    for (const auto& c : graph.getConnections()) {
+        const bool innerLeg = port.isInput ? c.source.nodeID == node : c.destination.nodeID == node;
+        if (!innerLeg)
+            continue;
+        const auto other = port.isInput ? c.destination.nodeID : c.source.nodeID;
+        auto* otherNode = graph.getNodeForId(other);
+        if (otherNode == nullptr)
+            continue;
+        const auto* module = dynamic_cast<ModuleBase*>(otherNode->getProcessor());
+        if (module != nullptr && module->getModuleType() == ModuleType::Attenuverter)
+            modulation = true;
+        else
+            inside.addIfNotAlreadyThere(owner.getModuleTitle(other, otherNode->getProcessor()));
     }
+    if (modulation)
+        inside.add("a modulation");
+    return text + ". " +
+           (inside.isEmpty() ? juce::String("Nothing connected inside") : "Inside: " + inside.joinIntoString(", "));
 }
 
 // The drag tick sets this from MacroGroupController::cardCableDropAt, the answer the drop commits through, so the hint

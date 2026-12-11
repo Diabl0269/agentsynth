@@ -343,7 +343,9 @@ A plain port with one of several fan-in or fan-out connections still wired survi
 feeds, or an outlet feeding nothing, is removed together with its inside leg, even though that leg is
 still wired. If a modulation hangs off the port (port to attenuverter to knob), the modulation is removed
 too, whatever the auto-delete preference says. A plain one-sided port follows the auto-delete preference.
-A port wired outside but not yet inside stays, waiting to be patched.
+A port wired outside but not yet inside stays, waiting to be patched. Only the ports of the nodes the cut touched are
+looked at: a port made by hand (the card's '+') and left empty is never touched by a cut elsewhere and stays; it leaves
+only when its own last outer cable is removed, like a port a dropped cable made.
 
 **Hooked at explicit user-gesture call sites, each checked BEFORE mutating so the right undo
 transaction is chosen up front:**

@@ -286,6 +286,8 @@ private:
     // A double-click on a port dot that has exactly one cable (with "double-click a port to disconnect" on)
     // disconnects it; true when it did, so the card does not also expand.
     bool disconnectOnlyCableAt(const juce::MouseEvent& e);
+    // The tooltip of a hovered jack: "<name>: output. Nothing connected inside" or "... Inside: <module> . <port>".
+    juce::String portTooltip(const juce::String& nodeUuid, int visibleJack);
 
     // The port the mouse rests over, kept fresh by mouseMove()/mouseExit() — see those.
     std::optional<juce::String> hoveredPortUuid_;
