@@ -45,6 +45,21 @@ params encoding, the MIDI port sentinel and the attenuverter-to-`modulations` fo
 one owner. Only the selected nodes, and the cables between them, are written: copying one track of a
 large project costs the track, not the project.
 
+## Custom modules, Export and Import
+
+A snippet that holds exactly one top-level macro with a face and nothing else (every module is a member of that macro or
+of one nested in it, `SnippetManager::isCustomModuleSnippet`) is a **custom module**
+([custom-module-design.md](../macros/custom-module-design.md#library-saving-and-sharing)). The library marks its row with
+a card glyph; dragging it shows one card-sized outline, and `GraphEditor::insertSnippetAt` lands the macro folded, its
+card at the snapped drop point. The drop outline and the landed card read one size helper, so they cannot drift.
+
+Every snippet row's right-click or menu-key menu has **Export...** (copies the file byte for byte to a chosen path) and
+the Snippets header has **Import...** (a button, its right-click menu, and the menu key on the focused header).
+`SnippetManager::importSnippet` reads the file only if it is non-empty and at most `kMaxImportBytes` (2 MB), parses it,
+and dry-runs `insertSnippet` (untrusted, no extra state) into a scratch graph; a refusal adds nothing. The stored file keeps
+the sanitised name; an existing name is never overwritten (`uniqueName`: "Name 2"). The file pickers go through
+`MainComponent::snippetShareSeams`, which tests and test mode (`snippetFilePick`) answer without a native dialog.
+
 ## Id renumbering is mandatory
 
 `prepareForInsert()` renumbers snippet ids to a fresh range starting at `nextFreeIdBase(graph)`, the

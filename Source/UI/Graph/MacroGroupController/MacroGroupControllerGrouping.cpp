@@ -651,6 +651,19 @@ std::vector<juce::String> MacroGroupController::selectedMacroIds() const {
     return ids;
 }
 
+juce::String MacroGroupController::soleSelectedMacroName() const {
+    const synth::Macro* sole = nullptr;
+    for (const auto& id : selectedMacroIds()) {
+        const auto* macro = host_.getMacros().find(id);
+        if (macro == nullptr || !macro->parentId.isEmpty())
+            continue;
+        if (sole != nullptr)
+            return {};
+        sole = macro;
+    }
+    return sole != nullptr ? sole->name : juce::String();
+}
+
 // A step that adds or removes a member (a port row, a join or leave) leaves the old selection short of or past the
 // macro's new member set, so the macro would stop reading as selected. When it was selected before the step and no
 // longer is, select it again over its new members: the outermost of `before`, as the keyboard picks it.

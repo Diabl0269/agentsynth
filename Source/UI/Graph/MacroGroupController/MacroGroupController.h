@@ -187,6 +187,8 @@ public:
     bool isMacroSelected(const juce::String& macroId) const;
     /** The macros the selection is exactly now (nested ones that select the same nodes too). */
     std::vector<juce::String> selectedMacroIds() const;
+    /** The name of the one top-level macro the selection is exactly, or empty when it is not exactly one macro. */
+    juce::String soleSelectedMacroName() const;
     /** After an undo or redo step: selects a macro from `before` again when the step changed its members and it no
      *  longer reads as selected. */
     void restoreSelectedMacro(const std::vector<juce::String>& before);

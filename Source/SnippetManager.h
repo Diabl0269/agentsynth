@@ -13,6 +13,16 @@ struct SnippetInfo {
     juce::String name;
     juce::File file;
     int moduleCount = 0;
+    bool customModule = false;     ///< SnippetManager::isCustomModuleSnippet: shown with the card glyph
+    juce::StringArray memberTypes; ///< a custom module's module types, for the row tooltip
+};
+
+/** What Export or Import did, in words the status bar can show as is. */
+struct SnippetShareResult {
+    bool ok = false;
+    juce::String name;    ///< the snippet's name as it now sits in the library (Import), or the exported name
+    juce::String message; ///< plain words; for a refused file, why and that nothing was added
+    bool faceDropped = false;
 };
 
 /**
@@ -156,6 +166,33 @@ public:
     static juce::Array<SnippetInfo> listSnippets(const juce::File& dir);
 
     static bool deleteSnippet(const juce::File& dir, const juce::String& name);
+
+    // ---- Custom modules ---------------------------------------------------------------
+
+    /** True when the snippet holds exactly one top-level macro that carries a face and nothing else: every module
+     *  belongs to that macro or to a macro nested in it. Such a snippet is a custom module in the library. */
+    static bool isCustomModuleSnippet(const juce::var& snippet);
+
+    /** The module types a custom module holds, in snippet order, with the macro's jack nodes left out. */
+    static juce::StringArray customModuleMemberTypes(const juce::var& snippet);
+
+    // ---- Sharing a snippet file ------------------------------------------------------
+
+    /** Largest `.agsnip` Import reads, in bytes; a bigger file is refused before it is parsed. */
+    static constexpr juce::int64 kMaxImportBytes = 2 * 1024 * 1024;
+
+    /** `name` if no snippet in `dir` has it, else "name 2", "name 3" ... (cut so the result fits kMaxNameLength). */
+    static juce::String uniqueName(const juce::File& dir, const juce::String& name);
+
+    /** Copies the library's snippet `name` to `destination` (".agsnip" added when missing), byte for byte. */
+    static SnippetShareResult exportSnippet(const juce::File& dir, const juce::String& name,
+                                            const juce::File& destination);
+
+    /** Adds the file at `source` to `dir`. It is parsed and run through the full untrusted insert path
+     *  (`insertSnippet` into a scratch graph: `validatePatch` strict, then `validateMacroFace`) first, so a file that
+     *  fails is refused whole and nothing is written. A bad face alone is cut from the stored copy and reported in
+     *  `faceDropped`. An existing snippet is never overwritten: the new one takes `uniqueName`. */
+    static SnippetShareResult importSnippet(const juce::File& source, const juce::File& dir);
 
     // ---- Drag payload encoding -------------------------------------------------------
 

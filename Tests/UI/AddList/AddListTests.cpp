@@ -166,3 +166,15 @@ TEST(AddList, TheScreenReaderNameEndsWithTheKindWord) {
     EXPECT_NE(std::find(titles.begin(), titles.end(), juce::String("Sampler, Track")), titles.end());
     EXPECT_NE(std::find(titles.begin(), titles.end(), juce::String("Sampler, Module")), titles.end());
 }
+
+TEST(AddList, ACustomModuleSnippetIsTaggedAndFoundBySearchAsOne) {
+    AddListLibraryRow row;
+    row.text = "Wobble Bass";
+    row.section = "Snippets";
+    row.kind = AddListLibraryKind::Snippet;
+    row.customModule = true;
+    const auto items = buildAddListItems({}, {row}, AddListOrigin::Canvas);
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0].tag, "Custom module");
+    EXPECT_TRUE(items[0].searchText.containsIgnoreCase("custom module"));
+}

@@ -8,6 +8,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/MacroFold/MacroFoldDeepNestTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/MacroFold/MacroFoldCableSlideTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/MacroFold/MacroFoldOpenNeighbourTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroContainer/CustomModuleDropTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Project/SnippetManager/SnippetManagerShareTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Library/ModuleLibraryCustomModuleTests.cpp
 )
 
 # Macro-related AI tests (routing through macro ports, collapsed request context), chained here to keep

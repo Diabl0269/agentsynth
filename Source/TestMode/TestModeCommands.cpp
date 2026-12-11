@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeCommands.h"
 #include "MainComponent/MainComponent.h"
+#include "MainComponent/MainComponentSnippetShareSeams.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "ProjectBundle.h"
@@ -499,6 +500,24 @@ StepResult cmdSaveProject(const juce::var& args, Scratch&, int) {
                                           : StepResult::failed("could not save " + bundle.getFullPathName());
 }
 
+// What picking a file in the snippet Export... and Import... dialogs does, without the dialog: both answer `path`
+// until the command is sent again with no path.
+StepResult cmdSnippetFilePick(const juce::var& args, Scratch&, int) {
+    auto* mc = mainComponent();
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    const juce::String path = args.getProperty("path", {}).toString();
+    if (path.isEmpty()) {
+        synth::snippetShareSeams() = {};
+        return StepResult::done(object({{"path", juce::String()}}));
+    }
+    const juce::File file(path);
+    synth::snippetShareSeams().exportPrompt = [file](const juce::String&,
+                                                     std::function<void(const juce::File&)> onFile) { onFile(file); };
+    synth::snippetShareSeams().importPrompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
+    return StepResult::done(object({{"path", file.getFullPathName()}}));
+}
+
 StepResult cmdWaitForIdle(const juce::var& args, Scratch& s, int attempt) {
     const double timeoutMs = args.hasProperty("timeoutMs") ? static_cast<double>(args["timeoutMs"]) : 5000.0;
     const double settleMs = args.hasProperty("settleMs") ? static_cast<double>(args["settleMs"]) : 100.0;
@@ -642,6 +661,7 @@ CommandTable CommandTable::standard() {
     table.add("screenshot", {cmdScreenshot});
     table.add("openProject", {cmdOpenProject});
     table.add("saveProject", {cmdSaveProject});
+    table.add("snippetFilePick", {cmdSnippetFilePick});
     table.add("skipPluginForNextLoad", {cmdSkipPluginForNextLoad});
     table.add("systemWillSleep", {cmdSystemWillSleep});
     table.add("systemDidWake", {cmdSystemDidWake});

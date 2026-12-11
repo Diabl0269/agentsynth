@@ -107,6 +107,16 @@ switch. `parentHierarchyChanged()` fires when `MainComponent::initialiseCommon()
 
 The [Add list](../timeline/add-track.md#the-add-list) reads the same catalogue (`getAddListRows()`): every module, plugin card and snippet, whatever the collapse state or filter, and a pick runs the same path as Return on the row.
 
+## Custom-module rows, Export and Import
+
+A snippet row that is a custom module (one faced macro and nothing else) paints a small card glyph left of its "(n)"
+count (`snippetRowRects().card`, drawn by `paintCustomModuleGlyph`); the "Yours" badge keeps its place and a long name
+truncates before the glyph. Its tooltip lists the modules inside ("Wobble Bass: custom module with Oscillator, Filter x2.
+Drag it in folded, with its face."). The Snippets header paints an "Import..." control at its right end
+(`snippetImportRect`, shared by paint, hover and click); it, the header's right-click menu and the menu key on the focused
+header (Shift+F10 or the menu key) all ask for a snippet file. A snippet row's menu is Export... and Delete Snippet. The
+Add list tags a custom module "Custom module" instead of "Snippet".
+
 ## Screen reader
 
 The rows are painted, not components, so the library is one accessibility element: a **list** titled
@@ -114,7 +124,8 @@ The rows are painted, not components, so the library is one accessibility elemen
 "Oscillator, 3 of 12, Sources" (its position among the visible rows of its section, then the section
 name); a section header reads "Sources, section, expanded, 12 items" and updates when Left/Right folds
 it; with no row focused the value is the visible row count. A value-changed event is posted only when
-the text changes (`refreshAccessibilityValue()`), so a repaint never re-reads it. The search field is
+the text changes (`refreshAccessibilityValue()`), so a repaint never re-reads it. A snippet row is spoken "Loose, Yours, 2 of 3, Snippets", a custom module "Wobble Bass, custom module, snippet, 2 of 3,
+Snippets". The search field is
 titled "Search library". The component keeps a default tooltip while nothing is hovered, so the list
 always has one. The wording is pure (`ModuleLibraryAccessibilityText.h`) and tested in
 `Tests/UI/Library/ModuleLibraryAccessibilityTests.cpp`.

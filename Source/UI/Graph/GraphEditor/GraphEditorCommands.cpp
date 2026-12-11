@@ -30,8 +30,13 @@ using namespace detail;
 
 // ---- Snippets ----
 
-// Footprint of the group a snippet drag payload would drop, for the landing ghost. Falls back
-// to a single-module estimate when the payload can't be resolved.
+namespace {
+// The one size of a folded macro card: the drop outline of a custom module and the bounds it lands with.
+juce::Point<int> foldedCardSize() { return {synth::LayoutUtil::kSingleWidth, kMacroCardHeight}; }
+} // namespace
+
+// Footprint of the group a snippet drag payload would drop, for the landing ghost. A custom module is one folded
+// card; anything else falls back to a single-module estimate when the payload can't be resolved.
 juce::Point<int> GraphEditor::estimateSnippetSize(const juce::String& payload) const {
     // Fallback footprint when the snippet can't be resolved or carries no placeable nodes.
     const juce::Point<int> fallback{synth::LayoutUtil::kSingleWidth, 200};
@@ -40,6 +45,8 @@ juce::Point<int> GraphEditor::estimateSnippetSize(const juce::String& payload) c
         return fallback;
 
     auto snippet = snippetProvider(synth::SnippetManager::nameFromPayload(payload));
+    if (synth::SnippetManager::isCustomModuleSnippet(snippet))
+        return foldedCardSize();
     auto* obj = snippet.getDynamicObject();
     if (obj == nullptr || !obj->hasProperty("nodes"))
         return fallback;
@@ -90,8 +97,15 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
     auto doInsert = [this, &graph, &snippet, dropPos, &added, &addedMacros] {
         added =
             synth::SnippetManager::insertSnippet(snippet, graph, dropPos, /*includeExtraState=*/false, &addedMacros);
-        for (auto& macro : addedMacros)
+        // A custom module lands folded with its face, as one card standing where the outline showed.
+        const bool foldOnLanding = synth::SnippetManager::isCustomModuleSnippet(snippet);
+        for (auto& macro : addedMacros) {
+            if (foldOnLanding && macro.parentId.isEmpty() && macro.face.has_value()) {
+                macro.collapsed = true;
+                macro.bounds = {dropPos.x, dropPos.y, foldedCardSize().x, foldedCardSize().y};
+            }
             macros.add(macro);
+        }
         updateComponents();
     };
 

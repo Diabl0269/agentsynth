@@ -3,6 +3,7 @@
 // (isHeaderEntry/isDraggableEntry/...), row lookup by position, tooltip/description text, and
 // the hover/keyboard-focus visibility clamps.
 #include "ModuleLibraryComponent.h"
+#include "UI/Chrome/Badge/Badge.h"
 
 juce::String ModuleLibraryComponent::subsectionKey(const juce::String& section, const juce::String& subHeader) {
     return section + " :: " + subHeader;
@@ -106,6 +107,26 @@ juce::String ModuleLibraryComponent::descriptionFor(const juce::String& moduleNa
 juce::String ModuleLibraryComponent::snippetDescription(const juce::String& name, int moduleCount) {
     return "Snippet \"" + name + "\" (Yours) - " + juce::String(moduleCount) +
            (moduleCount == 1 ? " module. " : " modules. ") + "Drag onto the canvas to insert the whole group.";
+}
+
+juce::String ModuleLibraryComponent::customModuleDescription(const juce::String& name,
+                                                             const juce::StringArray& memberTypes) {
+    juce::StringArray unique;
+    unique.addArray(memberTypes);
+    unique.removeDuplicates(false);
+    juce::StringArray parts;
+    for (const auto& type : unique) {
+        int count = 0;
+        for (const auto& t : memberTypes)
+            count += t == type ? 1 : 0;
+        parts.add(count > 1 ? type + " x" + juce::String(count) : type);
+    }
+    return name + ": custom module with " + parts.joinIntoString(", ") + ". Drag it in folded, with its face.";
+}
+
+juce::String ModuleLibraryComponent::spokenSnippetName(const juce::String& name, bool customModule) {
+    return customModule ? name + ", custom module, snippet"
+                        : name + ", " + synth::ui::badgeText(synth::ui::BadgeKind::Yours);
 }
 
 juce::String ModuleLibraryComponent::pluginDescription(const juce::String& name, const juce::String& format) {
@@ -317,7 +338,8 @@ juce::String ModuleLibraryComponent::tooltipForEntry(int index) const {
     const auto& entry = entries[(size_t)index];
     switch (entry.kind) {
     case RowKind::Snippet:
-        return snippetDescription(entry.text, entry.moduleCount);
+        return entry.customModule ? customModuleDescription(entry.text, entry.memberTypes)
+                                  : snippetDescription(entry.text, entry.moduleCount);
     case RowKind::Plugin:
         return pluginDescription(entry.text, entry.detail);
     case RowKind::Action:
@@ -365,16 +387,24 @@ void ModuleLibraryComponent::rebuildEntries() {
     entries.clear();
 
     auto addHeader = [this](const juce::String& text) {
-        entries.push_back({text, true, RowKind::Header, {}, 0, {}, 0});
+        entries.push_back({text, true, RowKind::Header, {}, 0, {}, 0, false, {}});
     };
 
     addHeader(kSnippetsHeader);
     if (snippets.isEmpty()) {
         // Keep the section visible when empty so the feature is discoverable at all.
-        entries.push_back({"No snippets yet", false, RowKind::EmptyHint, kSnippetsHeader, 0, {}, 0});
+        entries.push_back({"No snippets yet", false, RowKind::EmptyHint, kSnippetsHeader, 0, {}, 0, false, {}});
     } else {
         for (const auto& snippet : snippets)
-            entries.push_back({snippet.name, false, RowKind::Snippet, kSnippetsHeader, snippet.moduleCount, {}, 0});
+            entries.push_back({snippet.name,
+                               false,
+                               RowKind::Snippet,
+                               kSnippetsHeader,
+                               snippet.moduleCount,
+                               {},
+                               0,
+                               snippet.customModule,
+                               snippet.memberTypes});
     }
 
     struct Category {
@@ -449,14 +479,14 @@ void ModuleLibraryComponent::rebuildEntries() {
     for (const auto& category : catalogue) {
         addHeader(category.header);
         for (const auto* moduleName : category.modules)
-            entries.push_back({moduleName, false, RowKind::Module, category.header, 0, {}, 0});
+            entries.push_back({moduleName, false, RowKind::Module, category.header, 0, {}, 0, false, {}});
     }
 
     // Plugins last: it is the only section whose contents come from outside this app, it is
     // empty until the user asks for a scan, and keeping it at the bottom means adding it did not
     // move a single existing row.
     addHeader(kPluginsHeader);
-    entries.push_back({kScanPluginsRowText, false, RowKind::Action, kPluginsHeader, 0, {}, 0});
+    entries.push_back({kScanPluginsRowText, false, RowKind::Action, kPluginsHeader, 0, {}, 0, false, {}});
 
     // Sub-grouped by format (VST3, AudioUnit, …) so a big scan doesn't read as one undifferentiated
     // blob. Groups sort alphabetically by format name, rows inside a group by plugin name —
@@ -473,10 +503,11 @@ void ModuleLibraryComponent::rebuildEntries() {
     bool haveFormat = false;
     for (const auto& plugin : sortedPlugins) {
         if (!haveFormat || plugin.format != currentFormat) {
-            entries.push_back({plugin.format, false, RowKind::SubHeader, kPluginsHeader, 0, {}, 0});
+            entries.push_back({plugin.format, false, RowKind::SubHeader, kPluginsHeader, 0, {}, 0, false, {}});
             currentFormat = plugin.format;
             haveFormat = true;
         }
-        entries.push_back({plugin.name, false, RowKind::Plugin, kPluginsHeader, 0, plugin.format, plugin.uid});
+        entries.push_back(
+            {plugin.name, false, RowKind::Plugin, kPluginsHeader, 0, plugin.format, plugin.uid, false, {}});
     }
 }
