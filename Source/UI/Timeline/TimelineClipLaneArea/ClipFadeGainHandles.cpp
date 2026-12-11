@@ -197,7 +197,12 @@ juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
         case Handle::FadeIn:
             return "Fade in, " + beatsText(clip->fadeInBeats) + ": drag to set its length (Shift+Alt+Left / Right)";
         case Handle::FadeOut:
+#if JUCE_MAC
             return "Fade out, " + beatsText(clip->fadeOutBeats) + ": drag to set its length (Ctrl+Alt+Left / Right)";
+#else
+            return "Fade out, " + beatsText(clip->fadeOutBeats) +
+                   ": drag to set its length (Ctrl+Alt+Shift+Left / Right)";
+#endif
         case Handle::Gain:
             return "Clip gain " + gainText(clip->gainDb) + ": drag up or down (Shift+Up / Down)";
         case Handle::None:

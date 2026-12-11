@@ -1,5 +1,6 @@
 // Concern: the tabPrevious / tabNext actions are gone (a tab strip answers its own arrow keys), and a
 // settings file written while they existed still loads: the stale keys are ignored, never asserted on.
+// Also: no new default (the clip fade-out keys) takes Cmd+Option+arrows off the Mac.
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManagerTestFixture.h"
 #include <gtest/gtest.h>
@@ -48,4 +49,25 @@ TEST_F(ShortcutManagerTest, ASavedBindingForARemovedTabActionIsIgnoredOnLoad) {
     EXPECT_FALSE(loaded.getBinding("tabPrevious").isValid());
     EXPECT_NO_FATAL_FAILURE(loaded.saveToProperties());
     settings->clear();
+}
+
+// Off the Mac Cmd IS Ctrl, so a Ctrl+Alt+arrow default would take the Cmd+Option+arrow chord kept free above. The audio
+// clip fade-out keys add Shift there; the Mac keeps the real Control+Option.
+TEST(ShortcutManagerClipFadeKeysTest, OffTheMacTheFadeOutKeysAddShiftSoCmdAltArrowsStayFree) {
+    ShortcutManager manager;
+    manager.setDefaultsPlatform(ShortcutManager::DefaultsPlatform::Other);
+    manager.resetToDefaults();
+    const int ctrlAltShift =
+        juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier;
+    EXPECT_EQ(manager.getBinding("timelineClipFadeOutLonger"),
+              juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys(ctrlAltShift), 0));
+    EXPECT_EQ(manager.getBinding("timelineClipFadeOutShorter"),
+              juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys(ctrlAltShift), 0));
+
+    ShortcutManager mac;
+    mac.setDefaultsPlatform(ShortcutManager::DefaultsPlatform::Mac);
+    mac.resetToDefaults();
+    const int ctrlAlt = juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier;
+    EXPECT_EQ(mac.getBinding("timelineClipFadeOutLonger"),
+              juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys(ctrlAlt), 0));
 }

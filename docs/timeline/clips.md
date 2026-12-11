@@ -177,7 +177,7 @@ friend of the lane so the lane header stays small) and are not drawn on a clip u
   abandons it; a press on a handle with no movement adds no undo step. A handle takes the press before the clip's edge-resize zone and
   body drag, and only with no modifier held.
 - **Keys.** Rebindable Timeline actions on the selected audio clip, one undo step each: `timelineClipFadeInShorter` / `Longer`
-  (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right), `timelineClipGainUp` / `Down`
+  (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right; Ctrl+Alt+Shift off the Mac, where Cmd+Alt+arrows stay free), `timelineClipGainUp` / `Down`
   (Shift+Up / Down; 0.5 dB). Fades step one grid division. The clip's screen-reader text adds ", gain -3.0 dB, fade in 1 beat".
 - **Crossfades.** Where two audio clips on one track overlap partway (e.start < l.start < e.end < l.end), the later clip fades in and
   the earlier one fades out over the overlap, linearly, so the two gains sum to one (`synth::crossfadedFades`,
