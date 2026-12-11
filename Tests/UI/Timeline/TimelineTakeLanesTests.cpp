@@ -53,8 +53,10 @@ struct TakeRig {
         auto* body = lanes().bodyFor(track, setId, take);
         ASSERT_NE(body, nullptr);
         const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
-        const float xa = (float)(a * 24.0);
-        const float xb = (float)(b * 24.0);
+        // The panel's own beat-to-pixel mapping (its zoom can differ per platform), not a hard-coded 24 px a beat.
+        const auto& view = panel->getViewState();
+        const float xa = (float)juce::roundToInt(view.beatToX(a));
+        const float xb = (float)juce::roundToInt(view.beatToX(b));
         body->mouseDown(makeTimelineMouseEvent(*body, {xa, 10.0f}, left, false, {xa, 10.0f}));
         body->mouseDrag(makeDragEvent(*body, {xb, 10.0f}, {xa, 10.0f}, left));
         body->mouseUp(makeDragEvent(*body, {xb, 10.0f}, {xa, 10.0f}, left));
