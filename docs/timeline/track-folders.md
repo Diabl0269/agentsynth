@@ -51,6 +51,29 @@ only by its folder as muted by the folder (`isMutedByFolderOnly`) with one look 
   byte-identical to one saved before folders. A file naming a folder that is far away, missing or not a folder loads
   as top level.
 
+## On the timeline
+
+A folder row is one short line (32 px): swatch, chevron, folder glyph, name, S and M. It has no binding, channel, arm
+or monitor, and no Duplicate; its menu is Collapse/Expand and Ungroup. The clip lane shows a thin bar per clip of its
+tracks on the folder's row, so a collapsed folder still reads as music. A track muted only by its folder shows its M
+lit but dimmer, with a tooltip naming the folder (`FolderMuteLook.h`); the mixer strip uses the same look.
+
+The header column stays index-parallel with the doc: a collapsed folder's members keep their header, with no height and
+no visibility (`TimelineRowLayout` takes a negative row height as "hidden"). Keys and drags skip them.
+
+## Motion
+
+Collapse and expand animate: `TrackFolderFold` tweens how open each folder is over 200 ms (ease-out, retargeting from
+the current openness, so a second click mid-fold reverses). The member rows shrink or grow together with their lane
+extras and fade with the openness, and the rows below slide with them; the clip lanes follow the same factors
+(`TimelineClipLaneArea::setTrackFoldFactors`). Grouping uses the add motion (the folder row comes out of the first
+member while the rows below make room), ungrouping the delete motion, and undo or redo of either replays them. Reduce
+Motion, Animations Off and an off-screen panel land every change at once; a project load never animates.
+
+Dragging a folder row carries its tracks: a collapsed folder is one slot, an open one is one slot as tall as its block.
+Dropping a track inside a block makes it a member, dropping it outside makes it top level, and a folder row dropped
+inside another folder snaps back.
+
 ## Keys
 
 `timelineGroupTracks` (Cmd+G) groups the selected tracks; `timelineUngroupFolder` (Cmd+Shift+G) dissolves the focused

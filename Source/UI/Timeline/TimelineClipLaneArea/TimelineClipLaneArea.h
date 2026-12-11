@@ -563,16 +563,15 @@ public:
     static BucketRange bucketRangeForClip(const synth::PeaksFile::Data& peaks, double lengthBeats,
                                           double sourceStartSeconds, double bpm, double sampleRate);
 
-    // The clip-row height this instance currently lays out at (themed, with a headless fallback).
-    int getRowHeight() const;
-
+    int getRowHeight() const; // the clip-row height this instance lays out at (themed, with a headless fallback)
     // THE row geometry for the current doc, theme and zoom (the panel's header column reads it too).
     TimelineRowLayout getRowLayout() const;
-
     // Extra height under each track's clip row (by track index); empty = uniform rows.
     void setTrackExtraHeights(std::vector<int> extraHeights);
-    // Per-track clip-row height (by track index, px); 0 or missing = getRowHeight().
+    // Per-track clip-row height (by track index, px); 0 or missing = getRowHeight(); negative = hidden.
     void setTrackRowHeightOverrides(std::vector<int> rowHeights);
+    // How open each track's rows are, 1 = fully shown to 0 = hidden: a folder collapsing or opening over its members.
+    void setTrackFoldFactors(std::vector<float> factors);
     // A track's height scale shown mid-drag in place of its saved Track::heightScale.
     void setTrackHeightPreview(synth::TrackId track, double scale);
     void clearTrackHeightPreview();
@@ -872,6 +871,7 @@ private:
     synth::TimelineDoc* doc_ = nullptr;
     std::vector<int> trackExtraHeights_;       // see setTrackExtraHeights
     std::vector<int> trackRowHeightOverrides_; // see setTrackRowHeightOverrides
+    std::vector<float> trackFoldFactors_;      // see setTrackFoldFactors
     synth::TrackId heightPreviewTrack_;
     double heightPreviewScale_ = 1.0;
     AppUndoManager* undoManager_ = nullptr;

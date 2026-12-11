@@ -43,6 +43,10 @@ class TimelineAutomationLanes {
 public:
     // The Automation track's section-header row, px (not zoom-scaled).
     static constexpr int kSectionRowHeight = 26;
+    // A Folder row's height, px (not zoom-scaled): one short row of chevron, name, M and S.
+    static constexpr int kFolderRowHeight = 32;
+    /** True once a track's rows are folded away inside a collapsed folder (the panel answers; unset = never). */
+    std::function<bool(synth::TrackId)> isFoldedAway;
 
     /** `headerParent` holds the lane headers and must outlive this object. */
     TimelineAutomationLanes(TimelineViewState& viewState, juce::Component& headerParent);

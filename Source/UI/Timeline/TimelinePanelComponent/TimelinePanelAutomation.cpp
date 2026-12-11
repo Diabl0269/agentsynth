@@ -72,12 +72,22 @@ void TimelinePanelComponent::layoutAutomationRows() {
 void TimelinePanelComponent::placeLaneBodies() { automationLanes_.placeBodies(rowLayout()); }
 
 void TimelinePanelComponent::toggleAutomationForTrack(synth::TrackId trackId) {
+    if (const auto* t = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
+        t != nullptr && t->kind == synth::TrackKind::Folder) {
+        toggleFolderCollapsed(trackId); // a folder row's chevron folds its tracks, not lanes
+        return;
+    }
     setTrackAutomationExpanded(trackId, !automationLanes_.isExpanded(trackId));
 }
 
 // Bare A on a row that is one of several selected tracks: the focused row's state decides for all of them (open ->
 // every selected track closes, else every one opens), applied as one layout change so the lanes animate together.
 void TimelinePanelComponent::toggleAutomationForSelection(synth::TrackId trackId) {
+    if (const auto* t = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
+        t != nullptr && t->kind == synth::TrackKind::Folder) {
+        toggleFolderCollapsed(trackId);
+        return;
+    }
     std::vector<synth::TrackId> targets;
     if (trackSelection_->contains(trackId) && trackSelection_->size() > 1)
         targets = selectedTracks();

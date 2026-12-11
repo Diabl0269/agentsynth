@@ -611,6 +611,7 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
     case synth::TrackKind::Audio:
         requestAudioFileFor(track.id, startBeat);
         break;
+    case synth::TrackKind::Folder:
     case synth::TrackKind::Automation:
         break; // no-op: an automation row's content is breakpoints, authored in the lane editor
     }

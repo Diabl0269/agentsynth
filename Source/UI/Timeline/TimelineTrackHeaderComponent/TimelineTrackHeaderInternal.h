@@ -34,6 +34,8 @@ inline juce::String kindBadgeText(synth::TrackKind kind) {
         return "AUD";
     case synth::TrackKind::Automation:
         return "Auto";
+    case synth::TrackKind::Folder:
+        return "Dir"; // a folder row paints its own glyph, never this badge
     }
     return {};
 }
@@ -48,6 +50,8 @@ inline synth::theme::Icon kindBadgeIcon(synth::TrackKind kind) {
         return synth::theme::Icon::TrackAudio;
     case synth::TrackKind::Automation:
         return synth::theme::Icon::TrackAutomation;
+    case synth::TrackKind::Folder: // no badge: the row draws a folder glyph itself
+        break;
     }
     return synth::theme::Icon::TrackMidi;
 }

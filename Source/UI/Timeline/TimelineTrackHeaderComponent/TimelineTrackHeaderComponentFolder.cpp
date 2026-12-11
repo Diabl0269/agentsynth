@@ -1,0 +1,58 @@
+// Concern: the Folder variant of a track header row (docs/timeline/track-folders.md): what it shows, how it is named
+// for a screen reader, and the tooltips that carry its keys. Layout and painting of the row live in
+// TimelineTrackHeaderComponentPaint.cpp; the menu items and keys in TimelineTrackHeaderComponent.cpp.
+#include "ShortcutManager/ShortcutManager.h"
+#include "TimelineTrackHeaderComponent.h"
+#include "UI/Mixer/MixerHeader/PluginOffBadge.h"
+#include "UI/Timeline/FolderMuteLook.h"
+
+namespace synth::ui {
+
+bool TimelineTrackHeaderComponent::isFolderHeader() const {
+    const auto* t = track();
+    return t != nullptr && t->kind == synth::TrackKind::Folder;
+}
+
+// A folder has no source: no binding, channel, arm or monitor. It keeps a swatch, the chevron, its name and M/S, whose
+// state is the whole folder's.
+void TimelineTrackHeaderComponent::refreshFolderRow(const synth::Track& folder) {
+    for (juce::Component* hidden :
+         {static_cast<juce::Component*>(&voiceToggle_), static_cast<juce::Component*>(&armButton_),
+          static_cast<juce::Component*>(&monitorButton_), static_cast<juce::Component*>(&showModuleButton_),
+          static_cast<juce::Component*>(&drumButton_), static_cast<juce::Component*>(&bindingChip_),
+          static_cast<juce::Component*>(&channelChip_), static_cast<juce::Component*>(pluginOffBadge_.get())})
+        hidden->setVisible(false);
+    bindingChipFade_.snapTo(false);
+    channelChipFade_.snapTo(false);
+    voiceToggleFade_.snapTo(false);
+    drumButtonFade_.snapTo(false);
+    if (!foldArrowFade_.isShown())
+        foldArrowFade_.snapTo(true); // the chevron is the row's reason to exist: it is there from the first frame
+
+    const bool open = !folder.collapsed;
+    const juce::String& name = folder.name;
+    foldArrow_.setStateWithText(open, (open ? "Collapse " : "Expand ") + name,
+                                (open ? "Collapse " : "Expand ") + name + " (" + (open ? "Left" : "Right") +
+                                    " on the row). Its tracks " + (open ? "fold away" : "show again") +
+                                    " and keep playing.");
+    setTitle(name + " folder");
+    setTooltip(
+        "Folder. Right-click, Shift+F10 or Return for the menu; " +
+        bindingText("timelineUngroupFolder",
+                    juce::KeyPress('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)) +
+        " ungroups it. Drag the row to move the folder with its tracks.");
+    nameLabel_.setTooltip("Double-click to rename this folder");
+    muteButton_.setTooltip("Mute every track in " + name);
+    soloButton_.setTooltip("Solo every track in " + name);
+    muteButton_.setTitle("Mute folder " + name);
+    soloButton_.setTitle("Solo folder " + name);
+    muteButton_.getProperties().set(mutedByFolderProperty(), false);
+    muteButton_.setToggleState(folder.muted, juce::dontSendNotification);
+    soloButton_.setToggleState(folder.soloed, juce::dontSendNotification);
+    colourSwatch_.setVisible(true);
+    muteButton_.setVisible(true);
+    soloButton_.setVisible(true);
+    foldArrow_.setVisible(true);
+}
+
+} // namespace synth::ui

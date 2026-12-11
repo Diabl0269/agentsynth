@@ -618,6 +618,8 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
     // for why it never listens to the doc itself: this panel's timelineChanged() repaints it.
     ruler_.setTimelineDoc(doc_);
     sectionStrip_->setTimelineDoc(doc_);
+    retargetFolders(false); // a project's folders are at rest, never animated into place
+    applyFolderFold();
     syncAutomationLanes();
 }
 

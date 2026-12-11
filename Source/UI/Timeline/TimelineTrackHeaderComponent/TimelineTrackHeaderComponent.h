@@ -17,6 +17,7 @@
 #include "UI/Timeline/TrackAudioInputSurface.h"
 #include "UI/Timeline/TrackChannelLinkSurface.h"
 #include "UI/Timeline/TrackDrumMachineButton.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackMonitorButton.h"
 #include "UI/Timeline/TrackShowModuleButton.h"
 #include "UI/Timeline/TrackVoiceToggle.h"
@@ -684,6 +685,9 @@ public:
     void setHiddenLaneCount(int count);
     /** True for the Automation track, drawn as the "Unassigned automation" section header. */
     bool isSectionHeader() const;
+    bool isFolderHeader()
+        const; // a Folder row: one short row of chevron, name, M and S (TimelineTrackHeaderComponentFolder.cpp)
+    std::function<void(synth::ui::FolderAction, synth::TrackId)> onFolderActionRequested; // the menu's folder items
 
     // ---- whole-row drag-to-reorder -----------------------------------------
     //
@@ -724,21 +728,18 @@ public:
      *  MIDI-destinations picker. Anything else is ignored. */
     void applyBindingMenuChoice(int menuId);
 
-    /** Whether showBindingMenu() would add the "MIDI destinations..." entry — a synchronous query
-     *  seam for the same rule the (async, non-headless) juce::PopupMenu build uses, so a test can
-     *  assert on it without opening a real menu. */
+    /** Whether showBindingMenu() would add the "MIDI destinations..." entry (a seam for a menu that cannot open
+     * headless). */
     bool offersMidiDestinationsMenuEntryForTest() const;
 
-    /** Replaces what kMidiDestinationsMenuId's chip-menu choice does, in place of the real
-     *  openMidiDestinationsPicker() (which launches a juce::CallOutBox and so cannot run in a
-     *  headless test). Defaults to the real behaviour; a test installs its own hook to observe
-     *  the "open" event without a live callout. */
+    /** Replaces what kMidiDestinationsMenuId does in place of openMidiDestinationsPicker() (a CallOutBox cannot run
+     * headless). */
     void setOpenMidiDestinationsPickerHookForTest(std::function<void()> hook) {
         openMidiDestinationsPickerHook_ = hook ? std::move(hook) : [this] { openMidiDestinationsPicker(); };
     }
 
-    /** The chip's click behaviour, split from the button so tests can exercise the selection
-     *  affordance without opening an async menu. `showMenu` false does the highlight only. */
+    /** The chip's click behaviour, split from the button so a test skips the async menu; `showMenu` false highlights
+     * only. */
     void handleChipClick(bool showMenu);
 
     /** One tick of TimelinePanelComponent's single 15 Hz timer (no per-row timer): the channel chip's meter, and the
@@ -748,6 +749,8 @@ public:
 
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */
     void applyContextMenuChoice(int menuId);
+    void layoutFolderRow();                            // the folder variant of resized()
+    void refreshFolderRow(const synth::Track& folder); // the folder variant of refreshFromDoc()
 
     /** The header context menu (Make Channel, Delete Track) as showContextMenu() builds it —
      *  item ids are the k*MenuId constants above, fed back through applyContextMenuChoice(). */
@@ -778,15 +781,11 @@ public:
     juce::Colour getDrawnColour() const;
     synth::ui::RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
 
-    /** Builds a ColourPickerPopup wired with the EXACT same onPreview/onCommit callbacks the real
-     *  colour-swatch click uses (see the constructor), but never launches a juce::CallOutBox —
-     *  a test drives it directly via setCurrentColourForTest()/commitForTest() instead of going
-     *  through a popup menu that cannot run headlessly. */
+    /** A ColourPickerPopup wired like the real swatch click, never launched in a CallOutBox: a test drives it directly.
+     */
     std::unique_ptr<synth::ui::ColourPickerPopup> createColourPickerForTest();
 
-    /** Builds a MidiDestinationPicker wired with the EXACT same provider/apply callbacks the real
-     *  "MIDI destinations..." menu entry uses (see openMidiDestinationsPicker()), but never
-     *  launches a juce::CallOutBox — mirrors createColourPickerForTest()'s split. */
+    /** A MidiDestinationPicker wired like the real menu entry, never launched (mirrors createColourPickerForTest()). */
     std::unique_ptr<synth::ui::MidiDestinationPicker> createMidiDestinationPickerForTest();
 
 private:

@@ -1,6 +1,7 @@
 #include "TimelineTrackHeaderComponent.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/TrackFolders.h"
 #include "TimelineTrackHeaderInternal.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -13,6 +14,7 @@
 #include "UI/Mixer/MixerHeader/PluginOffBadge.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/DeleteTrackKey.h"
+#include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
@@ -38,6 +40,8 @@ const juce::KeyPress kTogglePluginWindowKey('e', juce::ModifierKeys::commandModi
 #else
 const juce::KeyPress kTogglePluginWindowKey('e', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier, 0);
 #endif
+const juce::KeyPress kGroupKey('g', juce::ModifierKeys::commandModifier, 0);
+const juce::KeyPress kUngroupKey('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
 const juce::KeyPress kIncreaseHeightKey('=', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kDecreaseHeightKey('-', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kResetHeightKey('0', juce::ModifierKeys::altModifier, 0);
@@ -258,8 +262,8 @@ void TimelineTrackHeaderComponent::performEdit(const std::function<void()>& muta
 
 void TimelineTrackHeaderComponent::toggleArmed() {
     const auto* t = track();
-    if (t == nullptr)
-        return;
+    if (t == nullptr || t->kind == synth::TrackKind::Folder)
+        return; // a folder plays nothing, so there is nothing to arm
     const bool next = !t->armed;
     performEdit([this, next] { doc_.setTrackArmed(trackId_, next); });
 }
@@ -361,20 +365,32 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     // and what dims the row's colour. An unlinked track reads its own doc flags, exactly as before.
     const bool showMuted = channelInfo_.linked ? channelInfo_.channelMuted : t->muted;
     const bool showSoloed = channelInfo_.linked ? channelInfo_.channelSoloed : t->soloed;
+    // Silenced only by its folder: the M is lit, dimmer, and says so (the mixer strip's M reads the same way).
+    const auto* folder = synth::folderOf(doc_, *t);
+    const bool byFolder = !showMuted && synth::isMutedByFolderOnly(doc_, *t);
 
     // An undo or redo eases the stripe and the swatch from the colour drawn now to the restored one; a picker preview
     // or an ordinary edit lands at once (RestoredColourGlide).
     const auto wasColour = resolvedColour_;
-    resolvedColour_ = resolveTrackColour(t->colourArgb, trackIndex(), showMuted);
+    resolvedColour_ = resolveTrackColour(t->colourArgb, trackIndex(), showMuted || byFolder);
     colourGlide_->note(0, wasColour, resolvedColour_, colourGlide_->takeRestore());
     colourSwatch_.colour = getDrawnColour();
 
-    muteButton_.setToggleState(showMuted, juce::dontSendNotification);
+    muteButton_.setToggleState(showMuted || byFolder, juce::dontSendNotification);
+    muteButton_.getProperties().set(mutedByFolderProperty(), byFolder);
+    muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(folder->name) : juce::String("Mute this track"));
     soloButton_.setToggleState(showSoloed, juce::dontSendNotification);
     armButton_.setToggleState(t->armed, juce::dontSendNotification);
     monitorButton_.setVisible(t->kind == synth::TrackKind::Audio);
     monitorButton_.setState(t->monitorMode, t->armed, t->name);
 
+    if (isFolderHeader()) {
+        refreshFolderRow(*t);
+        applyThemeDerivedColours();
+        resized();
+        repaint();
+        return;
+    }
     // 5.2: every track whose notes/audio play into a channel shows the chip -- linked or not.
     const bool showChannelChip = channelInfo_.hasChannel && t->kind != synth::TrackKind::Automation;
     if (channelChipFade_.isShown() != showChannelChip) {
@@ -631,7 +647,7 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     // Cmd+D copies THIS row below itself. Claimed here, ahead of the app-wide Cmd+D (duplicate the
     // selection), because the focused row is what the user is pointing at; the Automation section
     // header has nothing to copy and lets the key bubble.
-    if (!isSectionHeader() && matchesAction(key, "timelineDuplicateFocusedTrack", kDuplicateKey)) {
+    if (!isSectionHeader() && !isFolderHeader() && matchesAction(key, "timelineDuplicateFocusedTrack", kDuplicateKey)) {
         if (host_ != nullptr)
             host_->duplicateTrack(trackId_);
         return true;
@@ -678,7 +694,9 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     // Backspace and Delete on clips and the canvas are untouched; the name editor keeps its own editing keys, and the
     // Automation section header has no track to delete.
     if (!isSectionHeader() && !isTextEditorFocused() && synth::ui::isDeleteTrackKey(shortcuts_, key)) {
-        if (host_ != nullptr)
+        if (isFolderHeader() && onFolderActionRequested) // deleting a folder row ungroups it: its tracks stay
+            onFolderActionRequested(FolderAction::Ungroup, trackId_);
+        else if (host_ != nullptr)
             host_->deleteTrackAfterConfirm(trackId_);
         return true;
     }
@@ -708,6 +726,10 @@ public:
 
     juce::AccessibleState getCurrentState() const override {
         auto state = juce::AccessibilityHandler::getCurrentState().withSelectable().withMultiSelectable();
+        if (row_.isFolderHeader()) // a folder row is a tree item a screen reader can open and close
+            state = state.withExpandable();
+        if (row_.isFolderHeader())
+            state = row_.getFoldArrow().isExpanded() ? state.withExpanded() : state.withCollapsed();
         return row_.isSelected() ? state.withSelected() : state;
     }
 
@@ -773,6 +795,15 @@ void TimelineTrackHeaderComponent::showBindingMenu() {
 }
 
 void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
+    if (onFolderActionRequested &&
+        (menuId == kGroupTracksMenuId || menuId == kUngroupFolderMenuId || menuId == kToggleFolderMenuId ||
+         (menuId == kDeleteTrackMenuId && isFolderHeader()))) {
+        onFolderActionRequested(menuId == kGroupTracksMenuId    ? FolderAction::Group
+                                : menuId == kToggleFolderMenuId ? FolderAction::ToggleCollapsed
+                                                                : FolderAction::Ungroup,
+                                trackId_);
+        return;
+    }
     if (host_ == nullptr)
         return;
     if (menuId == kDeleteTrackMenuId && bulkTargets().size() > 1)
@@ -799,6 +830,16 @@ void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
 
 juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     juce::PopupMenu menu;
+    const auto* self = track();
+    if (isFolderHeader()) { // a folder has no source: its menu is its own few verbs
+        menu.addItem(kToggleFolderMenuId, self->collapsed ? "Expand Folder" : "Collapse Folder");
+        juce::PopupMenu::Item ungroup("Ungroup Folder");
+        ungroup.itemID = kUngroupFolderMenuId;
+        ungroup.shortcutKeyDescription = bindingText("timelineUngroupFolder", kUngroupKey);
+        menu.addItem(std::move(ungroup));
+        return menu;
+    }
+    const bool inFolder = self != nullptr && self->folder.isValid();
     // Disabled rather than hidden once the track has a channel, so the row sits in
     // a stable place (the canvas menu's "Locate Master" idiom).
     menu.addItem(kMakeChannelMenuId, "Make Channel", host_ != nullptr && host_->canMakeChannelForTrack(trackId_));
@@ -817,6 +858,12 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         duplicate.itemID = kDuplicateTrackMenuId;
         duplicate.shortcutKeyDescription = bindingText("timelineDuplicateFocusedTrack", kDuplicateKey);
         menu.addItem(std::move(duplicate));
+        juce::PopupMenu::Item group("Group Tracks into Folder");
+        group.itemID = kGroupTracksMenuId;
+        group.shortcutKeyDescription = bindingText("timelineGroupTracks", kGroupKey);
+        menu.addItem(std::move(group));
+        if (inFolder)
+            menu.addItem(kUngroupFolderMenuId, "Ungroup Folder");
         menu.addSeparator();
     }
     // The keyboard path to the row height, each item naming its rebindable shortcut.

@@ -78,7 +78,9 @@ std::vector<int> TimelineAutomationLanes::rowHeightOverrides() const {
     if (doc_ == nullptr)
         return overrides;
     for (const auto& track : doc_->getTracks())
-        overrides.push_back(track.kind == synth::TrackKind::Automation ? kSectionRowHeight : 0);
+        overrides.push_back(track.kind == synth::TrackKind::Automation ? kSectionRowHeight
+                            : track.kind == synth::TrackKind::Folder   ? kFolderRowHeight
+                                                                       : 0);
     return overrides;
 }
 

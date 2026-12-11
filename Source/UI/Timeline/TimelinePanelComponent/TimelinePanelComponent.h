@@ -33,6 +33,7 @@
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TimelineTransportBar.h"
 #include "UI/Timeline/TimelineViewState.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include <array>
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
@@ -113,9 +114,7 @@ public:
     bool focusTransportBar();
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
-    // Wheel = horizontal scroll; Cmd+wheel (Ctrl on platforms without a Cmd key) = zoom around the
-    // cursor. See mouseWheelMove()'s definition in TimelinePanelLayout.cpp for the full modifier
-    // table and the ScrollPolicy rationale.
+    // Wheel = horizontal scroll; Cmd+wheel = zoom around the cursor (modifier table: TimelinePanelLayout.cpp).
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
 
     // Non-owning; may be null (tests, or before MainComponent finishes wiring).
@@ -497,19 +496,15 @@ public:
     static constexpr int kAddTrackPresetInstrumentMenuIdBase = 6000;
     static constexpr int kAddTrackPresetBusMenuIdBase = 7000; // same contract as the two above
 
-    /** Adds a marker at the transport's current position, named "Marker N", coloured from the
-     *  theme (see defaultMarkerColourArgb) — ONE recordTimelineChange when an undo manager is
-     *  installed. Returns the new id, or an invalid one when there is no doc or the doc refused
-     *  (kMaxMarkers). Public because it IS the "Add Track" menu's Add Marker action and the seam a
-     *  test drives instead of the async menu. */
+    /** Adds a marker "Marker N" at the playhead, ONE undo step; its id, or invalid when the doc refused (kMaxMarkers).
+     */
     synth::MarkerId addMarkerAtPlayhead();
 
     ToolbarButton& getAddTrackButton() noexcept { return addTrackButton_; }
     /** The "Show button labels" preference for Add Track and Snap: names beside the icons, or icons only. */
     void setToolbarLabelsShown(bool shown);
 
-    /** Applies an "Add Track" menu choice. Exposed as the headless test seam for a menu that never
-     *  runs in a test process. Anything else is ignored. */
+    /** Applies an "Add Track" menu choice (the headless test seam for a menu that never runs in a test process). */
     void applyAddTrackMenuChoice(int menuId);
     juce::Viewport& getTrackHeaderViewport() noexcept { return trackHeaderViewport_; }
     juce::Component& getTrackHeaderListForTest() noexcept { return trackHeaderList_; } // what a reorder drag paints
@@ -517,7 +512,7 @@ public:
     synth::ui::WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
     /** Lets the undo/redo row glide run on an off-screen panel (no peer, so isShowing() is false). */
     void forceTrackGlideForTest(bool on) noexcept { trackGlideForcedForTest_ = on; }
-    /** One frame of the row glide, as the VBlank pump would run it; the setter below swaps its clock (empty: real). */
+    /** One frame of the row glide, as the VBlank pump would run it. */
     void advanceTrackGlideForTest() { onTrackReorderFrame(); }
     void setTrackGlideClockForTest(std::function<double()> nowMs) { trackReorder_.setClock(std::move(nowMs)); }
     /** True from the first drag step of a track reorder until its drop has finished settling. */
@@ -535,7 +530,6 @@ public:
                    : nullptr;
     }
 
-    // ---- focused track (ephemeral UI state — NOT on TimelineDoc, never touches undo/reconcile) ----
     // The track header row holding keyboard focus, as an index into the doc's track order (-1 = none).
     int getFocusedTrackIndexForTest() const noexcept { return focusedTrackIndex_; }
     /** Track header rows constructed since this panel was made (a row kept across a sync is not counted). */
@@ -543,18 +537,21 @@ public:
     /** The lane header or modulator row keyboard focus last moved to, or null on a track row or "Add Track". */
     juce::Component* getKeyboardLaneStopForTest() const noexcept { return keyboardStop_.getComponent(); }
     bool selectAdjacentTrack(int direction);
-    /** Delete and undo motion (TimelinePanelTrackListMotion.cpp). Call noteTracksLeaving() before a change that may
-     *  remove tracks (a delete, or an undo/redo that drops one) and finishTrackListChange() once the change and every
-     *  re-sync it caused have landed: a removed row shrinks away and the rows below close the gap; a row an undo
-     *  brings back is made room for, grows back and gets a fading outline. Both are no-ops off screen.
-     *  armTrackInsertMotion() before an add or a duplicate makes the new row grow as the rows below make room, in one
-     *  movement; the arm lasts until the next finishTrackListChange(). */
+    /** Delete and undo motion (TimelinePanelTrackListMotion.cpp). noteTracksLeaving() before a change that may remove
+     *  tracks, finishTrackListChange() once it and every re-sync have landed: a removed row shrinks away and the rows
+     *  below close the gap; an undo makes room, grows the row back and outlines it. armTrackInsertMotion() before an
+     *  add or duplicate grows the new row in one movement (the arm lasts until finishTrackListChange()). Off screen
+     *  all are no-ops. */
     void noteTracksLeaving();
-    void armTrackInsertMotion(); // call before the add: it pictures the list as it stands
+    void armTrackInsertMotion();
     void finishTrackListChange();
-    /** `copy` is a duplicate of `source`: its row comes out of the source row (and, on undo, goes back into it) in one
-     *  movement with the rows below, instead of growing out of nothing. Call before finishTrackListChange(). */
+    /** `copy` came out of `source` (a duplicate, or a folder out of its first member): its row grows out of that row
+     *  and, on undo, goes back into it. Call before finishTrackListChange(). */
     void noteDuplicateOrigin(synth::TrackId copy, synth::TrackId source);
+    void groupSelectedTracks();                // the selected Midi and Audio tracks into one folder row
+    void ungroupFolder(synth::TrackId folder); // dissolve it; its members stay where they are
+    void toggleFolderCollapsed(synth::TrackId folder);
+    synth::ui::TrackFolderFold& getFolderFoldForTest() noexcept { return folderFold_; }
     synth::ui::ExitEnterListMotion& getTrackListMotionForTest() noexcept { return trackListMotion_; }
     void focusTrackRow(synth::TrackId id);
     bool handleRootFocusKey(const juce::KeyPress& key);
@@ -683,7 +680,6 @@ private:
     // (never cleared on dismiss/apply): a stale snapshot from a menu that was shown but never acted
     // on is harmless, since nothing indexes it until another click arrives.
     std::vector<synth::PluginIdentity> instrumentPluginMenuSnapshot_;
-    // Same snapshot-not-re-collect contract, for the two grouped preset submenus.
     std::vector<synth::TrackPresetInfo> audioTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> instrumentTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> busTrackPresetMenuSnapshot_; // same contract
@@ -711,9 +707,13 @@ private:
     bool trackGlideForcedForTest_ = false;
     void glideTrackRowsFrom(const std::vector<GlideRow>& old);
     float trackPointerY(int screenY) const;
-    // Places every row: static slots, or the animator's positions while a reorder is in flight.
-    void placeTrackHeaders();
-    // The resize strip along the bottom of a track's open lane block (see TimelinePanelTrackHeight.cpp).
+    void placeTrackHeaders(); // every row: static slots, or the animator's positions while a reorder is in flight
+    void retargetFolders(bool animate);                // the fold tween follows the doc's collapsed flags
+    void applyFolderFold();                            // row heights, header visibility and lane pools follow the tween
+    int stepVisibleRow(int from, int direction) const; // the next row not folded away, or -1
+    bool isRowHiddenInFolder(int index) const;
+    bool handleFolderKey(const juce::KeyPress& key);
+    synth::ui::TrackFolderFold folderFold_{*this};
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
 
     // Delete and undo motion: the picture of the rows taken before a removal, which tracks the last rebuild added and
