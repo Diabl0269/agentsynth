@@ -256,7 +256,9 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
   the ring's stand-off `kStepRingInset` (1 px), the theme's focus ring stroke (1.5 px dark, 2.5 px Daylight) and
   `kChordPillGap` (1 px), so the hover pill and the step's ring never touch and the pill never reaches the next column, at
   every column width and on every theme; the column's edges are rounded as the ring's cell is, and the hit area
-  (`chordLabelBounds`) is the pill rounded inward. A name is fitted inside the pill's 1 px outline
+  (`chordLabelBounds`) is the pill rounded inward. The note bar (`pitchBarRect`, and the written-note outline that shares
+  its box) stands in by the same pad, so the ring never lies across the note, and the pill keeps `kChordPillNoteGap`
+  (2 px) of clear air above or below the bar (below it on the top row), on every row. A name is fitted inside the pill's 1 px outline
   (`kChordPillTextInset`, `chordTextRoom`), so its letters never sit on the outline. Labels are drawn only where even the
   narrowest column's pill holds the widest root ("G#", 13 px in Inter at 11 px) that way (`labelsShown`): from 22 px
   columns on the dark themes (13 px of room) and from 24 px on Daylight, whose thicker ring leaves only 11 px at 22 px.

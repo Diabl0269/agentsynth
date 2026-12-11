@@ -195,6 +195,15 @@ TEST(StepGridFocusRing, EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAnd
                     EXPECT_GE(ringInner.getRight() - pill.getRight(), kChordPillGap - kEps) << where << ": right";
                     EXPECT_GE(pill.getY() - ringInner.getY(), kChordPillGap - kEps) << where << ": top gap to ring";
                     EXPECT_GE(ringInner.getBottom() - pill.getBottom(), kChordPillGap - kEps) << where << ": bottom";
+                    // The note bar stands inside the ring with a gap on its left and right, and the pill keeps
+                    // kChordPillNoteGap of clear air above or below it, on every row.
+                    const auto bar = c.grid->pitchBarBoundsForTest(step);
+                    ASSERT_FALSE(bar.isEmpty()) << where;
+                    EXPECT_GE(bar.getX() - ringInner.getX(), kChordPillGap - kEps) << where << ": bar left of ring";
+                    EXPECT_GE(ringInner.getRight() - bar.getRight(), kChordPillGap - kEps) << where << ": bar right";
+                    const float above = bar.getY() - pill.getBottom(), below = pill.getY() - bar.getBottom();
+                    EXPECT_GE(std::max(above, below), synth::ui::stepgrid::kChordPillNoteGap - kEps)
+                        << where << ": pill " << pill.toString() << " vs bar " << bar.toString();
                     if (step + 1 < kColumns)
                         EXPECT_LT(pill.getRight(), c.grid->chordPillBounds(step + 1).getX()) << where << ": neighbour";
                     // The name is fitted inside the pill's outline (chordTextRoom), not to its outer edge.
