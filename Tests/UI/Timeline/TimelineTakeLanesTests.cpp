@@ -175,7 +175,7 @@ TEST(TimelineTakeLanesTests, EveryCellHasAnAccessibleNameAndATooltip) {
         ASSERT_NE(body, nullptr);
         EXPECT_TRUE(body->getTitle().startsWith("Take " + juce::String(i + 1) + " of")) << body->getTitle();
         EXPECT_TRUE(body->getTooltip().isNotEmpty());
-        EXPECT_EQ(header->getTitle(), body->getTitle());
+        EXPECT_NE(header->getTitle(), body->getTitle()) << "a scripted click finds the body by its own name";
         EXPECT_TRUE(body->getWantsKeyboardFocus());
     }
 }

@@ -27,6 +27,8 @@ TimelineTakeLanes::TimelineTakeLanes(TimelineViewState& viewState, juce::Compone
     , bodies_(std::make_unique<Bodies>())
     , fold_(headerParent) {
     fold_.onFrame = [this] {
+        for (const auto& [track, summary] : summaries_)
+            summary->setOpenness(fold_.openness(synth::TrackId{track}));
         if (onLayoutChanged)
             onLayoutChanged();
     };
@@ -148,7 +150,7 @@ void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, i
     lane.body->setModel(model, title);
     lane.body->setTooltip(name + ": drag across it to play that stretch of this take in the composite (Enter swipes "
                                  "the highlighted bars, Left and Right move them, Up and Down change lane)");
-    lane.header->setContent(name, title,
+    lane.header->setContent(name, name + " of " + track.name + ", label",
                             name + ": the composite plays " + juce::String(playedBeats, 1) + " of its " +
                                 juce::String(take.lengthBeats, 1) + " beats",
                             model.colour, 1.0f, playedBeats > 0.0);
@@ -202,7 +204,10 @@ void TimelineTakeLanes::sync(bool animate) {
         it = collapsed.count(it->first) == 0 ? summaries_.erase(it) : std::next(it);
     for (auto it = expanded_.begin(); it != expanded_.end();)
         it = collapsed.count(*it) == 0 ? expanded_.erase(it) : std::next(it);
-    if (fold_.retarget(collapsed, animate) && onLayoutChanged)
+    const bool moved = fold_.retarget(collapsed, animate);
+    for (const auto& [track, summary] : summaries_)
+        summary->setOpenness(fold_.openness(synth::TrackId{track}));
+    if (moved && onLayoutChanged)
         onLayoutChanged();
 }
 

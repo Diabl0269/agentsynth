@@ -142,14 +142,20 @@ void MainComponentAudioImport::writePeaksFor(MainComponent& mc, const juce::Stri
 void MainComponentAudioImport::backfillMissingPeaks(MainComponent& mc) {
     std::vector<AudioAndPeaks> missing;
     std::set<juce::String> seen;
-    for (const auto& track : mc.timelineDoc.getTracks())
-        for (const auto& clip : track.clips) {
-            if (clip.assetRef.isEmpty() || !seen.insert(clip.assetRef).second)
-                continue;
-            auto target = audioAndPeaksFor(mc, clip.assetRef);
-            if (target.audio != juce::File() && !target.peaks.existsAsFile())
-                missing.push_back(std::move(target));
-        }
+    const auto consider = [&](const juce::String& assetRef) {
+        if (assetRef.isEmpty() || !seen.insert(assetRef).second)
+            return;
+        auto target = audioAndPeaksFor(mc, assetRef);
+        if (target.audio != juce::File() && !target.peaks.existsAsFile())
+            missing.push_back(std::move(target));
+    };
+    for (const auto& track : mc.timelineDoc.getTracks()) {
+        for (const auto& clip : track.clips)
+            consider(clip.assetRef);
+        for (const auto& set : track.takeSets) // a take the composite leaves out still shows its waveform in its lane
+            for (const auto& take : set.takes)
+                consider(take.assetRef);
+    }
     if (missing.empty())
         return;
 

@@ -4,7 +4,7 @@
 # What a user does:
 #   1. Opens a project whose Vocal track holds four loop-recording passes (the composite plays the last one).
 #   2. Clicks the "4 takes" strip under the track: four take lanes fold out below it.
-#   3. Swipes across the second lane from beat 2 to beat 4: that stretch of the composite now plays take 2.
+#   3. Swipes across the second lane across its first bar: that stretch of the composite now plays take 2.
 #   4. Undoes (one step) and redoes it.
 #   5. Collapses the lanes with the strip, saves and reopens: the takes and the composite come back.
 record: true
@@ -16,13 +16,15 @@ steps:
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
-  - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: "Takes of Vocal: 4 takes, hidden", visible: true, within_ms: 3000}
   - mark: {check: 1, name: takes-strip-under-the-track}
   - click: {id: "Takes of Vocal: 4 takes, hidden"}
   - wait: {}
   - wait: {}
   - mark: {check: 2, name: four-take-lanes-open}
-  - drag: {from: "Take 2 of Vocal, plays 0.0 of 8.0 beats", fromX: 200, fromY: 14, to: "Take 2 of Vocal, plays 0.0 of 8.0 beats", toX: 400, toY: 14}
+  - drag: {from: "Take 2 of Vocal, plays 0.0 of 8.0 beats", fromX: 8, fromY: 14, to: "Take 2 of Vocal, plays 0.0 of 8.0 beats", toX: 98, toY: 14, instant: "a swipe commits the range at once, like any clip edit: the outlines and the composite clips redraw in one frame"}
   - wait: {}
   - mark: {check: 3, name: swiped-stretch-plays-take-two}
   - key: {keys: cmd+z}

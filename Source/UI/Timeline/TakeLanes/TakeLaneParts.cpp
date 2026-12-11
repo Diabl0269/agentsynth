@@ -21,6 +21,13 @@ TakeHeader::TakeHeader(Kind kind)
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
 
+void TakeHeader::setOpenness(float openness) {
+    if (openness == openness_)
+        return;
+    openness_ = openness;
+    repaint();
+}
+
 void TakeHeader::setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
                             juce::Colour trackColour, float openness, bool playing) {
     label_ = label;

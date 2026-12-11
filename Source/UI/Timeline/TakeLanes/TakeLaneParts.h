@@ -27,6 +27,7 @@ public:
      *  somewhere. */
     void setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
                     juce::Colour trackColour, float openness, bool playing);
+    void setOpenness(float openness);
     std::function<void()> onPress;        // click, Enter or Space
     std::function<void(int)> onMoveFocus; // Up / Down: -1 or +1
 
