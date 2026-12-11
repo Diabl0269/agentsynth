@@ -260,9 +260,11 @@ void StepGridComponent::syncPattern() {
 }
 
 void StepGridComponent::poll() {
-    // Preferences > Chord symbols is process-wide: every step grid repaints its names within a tick of a change.
+    // Preferences > Chord symbols is process-wide: every step grid cross-fades its names within a tick of a change.
     if (const auto style = stepgrid::chordSymbolStyle(); style != seenChordStyle_) {
+        const auto from = seenChordStyle_;
         seenChordStyle_ = style;
+        startStyleFade(from);
         repaint();
     }
     const int startsBefore = glideStarts_;
@@ -372,6 +374,10 @@ void StepGridComponent::addTestModeState(juce::DynamicObject& into) const {
                                      chordTextRoom(step)));
         }
         into.setProperty("chordNamesShown", shown.joinIntoString("|"));
+        into.setProperty("chordSymbolStyle", stepgrid::chordSymbolStyleToString(stepgrid::chordSymbolStyle()));
+        // The style the labels are fading from, empty when no style fade runs.
+        into.setProperty("chordStyleFadeFrom",
+                         styleFadeFrom_ ? stepgrid::chordSymbolStyleToString(*styleFadeFrom_) : juce::String());
         into.setProperty("columnWidth", columnWidth());
         into.setProperty("hoveredChordStep", hoverChordStep_ + 1);
         into.setProperty("chordHover", chordHover_.value());

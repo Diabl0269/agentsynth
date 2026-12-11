@@ -229,10 +229,17 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
   (a pick, undo, redo) the old and new label cross-fade in 120 ms (80 under Reduce Motion). The step's screen-reader text
   gains ", chord <name> (<numeral>)", always the full name.
 - **Chord symbol style** (Preferences > Panels & Windows > Chord symbols, also Cmd+K "Chord symbols"; `ChordSymbolStyle`
-  in `StepGridChords`, saved as `chordSymbolStyle`, applied at once to every card and picker chip, no restart): Standard
-  (default) spells the quality out (Dmaj7, Am7, Bm7b5, Cdim); Lead sheet writes the jazz marks (DΔ7, A-7, Bø7, C°, F#-Δ7 for mMaj7). Each style has its own ladder rungs (Lead sheet: A-7 > A- > A, DΔ7 > D), so a narrow column never
-  shows a minor chord as a major one in either. Cmd+K, Preferences and the card agree because the three read one
-  process-wide value. Cubase (Event Display > Chords & Pitches) and Studio One (score chord display) offer a style choice too.
+  in `StepGridChords`, saved as `chordSymbolStyle` by name, applied at once to every card, picker chip, tooltip and spoken
+  name, no restart). Four styles, in menu order: Standard (default: Dmaj7, Am7, Bm7b5, Cdim); Spelled out (min for minor,
+  like Cubase's default chord text: Dmaj7, Amin7, Bmin7b5, Cdim, Aaug, F#minMaj7); Compact (the chart marks: DM7, Am7,
+  Bø7, C°, A+, F#mM7); Lead sheet (the jazz marks: DΔ7, A-7, Bø7, C°, F#-Δ7 for mMaj7). Each style keeps its own
+  spelling on every narrow rung (Spelled out Amin7 > Amin > A- > A, Compact DM7 > D, Lead sheet A-7 > A- > A); a
+  half-diminished chord, which has no shorter spelled-out form, steps through ø in every style, dim and aug step to ° and
+  +, and a minor chord always ends on the minus, so a narrow column never shows a minor chord as a major one. Changing
+  the style cross-fades every name from its old spelling to the new over the label fade's 120 ms (80 under Reduce Motion,
+  at once with Animations Off), the step's current chord in both, never a swap in one frame. Cmd+K, Preferences and the
+  card agree because the three read one process-wide value. Cubase (Preferences > Event Display > Chords & Pitches) and
+  Studio One (score chord display) offer a style choice too; Cubase adds per-quality custom symbols, left out on purpose.
 - **A name too wide for its column shortens along the lead-sheet ladder, never to an ellipsis** (`shortChordName`, the
   rungs in `ChordLabel::shorter`, built from the chord's quality, not by cutting the string): the full name, then the
   short symbol (G#m7b5 to G#ø7, F#mMaj7 to F#mM7, Amaj7#5 to A+M7, Dmaj7 to DM7, Csus4 to Csus, dim to °),

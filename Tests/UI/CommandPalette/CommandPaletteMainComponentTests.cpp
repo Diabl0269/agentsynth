@@ -651,8 +651,8 @@ TEST_F(CommandPaletteWindowTest, TheChordSymbolsSettingIsFoundByNameAndSetFromIt
     ASSERT_EQ(picker().getVisibleItemTextsForTest().front(), "Chord symbols");
     EXPECT_TRUE(picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey)));
     const auto texts = picker().getVisibleItemTextsForTest();
-    ASSERT_EQ(texts.size(), 3u) << "the heading and the two styles";
-    picker().chooseVisibleItemForTest(2);
+    ASSERT_EQ(texts.size(), 5u) << "the heading and the four styles";
+    picker().chooseVisibleItemForTest(4); // Standard, Spelled out, Compact, Lead sheet
     EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyle(), ChordSymbolStyle::leadSheet);
     EXPECT_EQ(settingsFile().getValue("chordSymbolStyle"), "leadSheet");
     {
