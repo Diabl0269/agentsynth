@@ -4,5 +4,6 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardJackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardDropHintTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardDropSlideTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardInkTests.cpp
 )

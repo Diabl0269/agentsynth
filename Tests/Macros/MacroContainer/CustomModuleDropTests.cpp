@@ -9,6 +9,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -72,7 +73,7 @@ struct Rig {
 
 } // namespace
 
-TEST(CustomModuleDrop, TheOutlineIsOneFoldedCardAndTheMacroLandsFoldedExactlyThere) {
+TEST(CustomModuleDrop, TheOutlineIsTheFacedCardAndTheMacroLandsFoldedExactlyThere) {
     Rig rig(/*withFace=*/true);
     ASSERT_TRUE(rig.editor.getMacros().find(rig.macroId)->face.has_value());
     DragSource source;
@@ -81,14 +82,18 @@ TEST(CustomModuleDrop, TheOutlineIsOneFoldedCardAndTheMacroLandsFoldedExactlyThe
     rig.editor.itemDragEnter(details);
     ASSERT_TRUE(rig.editor.getDragDropController().isDragPreviewActive());
     const auto outline = rig.editor.getDragDropController().getDragPreviewGhost();
-    EXPECT_EQ(outline.getWidth(), synth::LayoutUtil::kSingleWidth);
-    EXPECT_EQ(outline.getHeight(), 90);
+    EXPECT_EQ(outline.getWidth(), 420)
+        << "a faced custom module is outlined as its face's card, not a plain folded one";
+    EXPECT_GT(outline.getHeight(), 90);
 
     rig.editor.itemDropped(details);
     const auto* landed = rig.copy();
     ASSERT_NE(landed, nullptr);
     EXPECT_TRUE(landed->collapsed);
     EXPECT_EQ(landed->bounds, outline) << "what the outline showed is where the card stands";
+    const auto* card = rig.editor.getMacroController().getMacroCard(landed->id);
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(card->getBounds(), outline) << "and the card that is drawn there is the same size";
 }
 
 TEST(CustomModuleDrop, TheLandedCopyKeepsItsFaceOnItsOwnModulesAndHasNoLinkBack) {

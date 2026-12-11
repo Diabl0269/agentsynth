@@ -1,14 +1,14 @@
 # Custom module design: a folded macro with a face
 
-Data built, card not yet. A **custom module** is a macro whose folded card shows a **face**: a card layout the
+Data and card built. A **custom module** is a macro whose folded card shows a **face**: a card layout the
 user designs, whose controls point at parameters of the modules inside. There is no new node type and no
 new library kind: any macro may get a face, a faced macro saves and pastes like any macro, and the sound
 comes from its ordinary member modules. This doc records the decisions (the founder's round-2 picks
 are in [Choices](#choices)), the data model, the face validator and the risks. Built so far: the face
 on the macro record, its save and load, undo, pruning, the snippet and clipboard remap and the
 validator (`Source/MacroFace.*`, `Source/MacroFaceSnippet.*`, `MacroSet`,
-`MacroGroupController::setMacroFace`). Not yet: the faced card, the editor, the library steps and
-the AI path.
+`MacroGroupController::setMacroFace`) and the faced card (below). Not yet: the face's MIDI Learn, Automate, rings and Poly
+switch, the editor and the AI path.
 
 Background: [macros.md](macros.md) (the macro model and its deliberate limits),
 [module-card-layout.md](../layout/module-card-layout.md) (the `CardLayout` v2 model, `CardBody` and the
@@ -113,11 +113,12 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 
 ## Rendering and editing
 
-- **The faced card.** `MacroCardComponent` draws the face instead of its preview boxes when `face` is
+- **The faced card (built).** `MacroCardComponent` draws the face instead of its preview boxes when `face` is
   set and the macro is collapsed. Jacks move from the side strips to module-card jack rows at the top
   (inputs left, outputs right, body below every jack, `getContentTopY`'s rule), so a single-width face
   keeps three knobs per row (Q3 A). Its height is measured from the layout, as
-  module cards are, and makes room through the existing macro make-room path.
+  module cards are, and makes room through the existing macro make-room path. How it is built:
+  [macro-cards.md](../layout/macro-cards.md#a-folded-macro-with-a-face).
 - **`CardBody` needs a parameter source (built).** Each `CardBodyItem` carries its own processor and node
   (`module`, `node`), so conditions, dim rules, the per-widget extras and every per-control call follow the item,
   not one module. `CardBodyPlan::forFace(layout, resolver)` resolves each item's `(node, paramId)` to a member's
@@ -145,7 +146,7 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   sets the new value on the voice graph of every poly-capable member as one undo step (seed
   `PolyChainController` with all of them, unioning their voice graphs; the track question is asked once).
   The pill never toggles itself, as today.
-- **Fold motion.** Folding a faced macro flies each member into the bounding box of its own controls on
+- **Fold motion (built).** Folding a faced macro flies each member into the bounding box of its own controls on
   the face, or the card centre if it has none (`macro_preview::boxes` gains a face mode).
 
 ---
@@ -158,8 +159,8 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   else (`SnippetManager::isCustomModuleSnippet`); that row's drag ghost is the folded card's size (the standard card
   width by the macro card height), and it lands collapsed with its face, as one card where the outline showed
   (`GraphEditor::insertSnippetAt`; paste, duplicate and track presets keep the macro's own fold state). The row is
-  spoken "Wobble Bass, custom module, snippet" and its tooltip lists the modules inside. Until the faced card is drawn
-  the folded macro shows as the plain macro card, with the face data in place. Alternatives: a patch
+  spoken "Wobble Bass, custom module, snippet" and its tooltip lists the modules inside. The drag ghost is still the
+  standard card size, not the faced card's. Alternatives: a patch
   preset (rejected on the board: a preset replaces the whole patch) or a separate "My modules" listing
   of the same files.
 - **Copies are independent** (Q6 A, decided, built): no link from a placed copy back to the
@@ -259,8 +260,12 @@ Built (the face data):
 - `Tests/Macros/MacroGroupController/MacroGroupControllerFaceTests.cpp`: one undo step per write, none for
   an unchanged write, and a member removal drops its items in the same step.
 
-Still to come with the card: the Poly pill's mixed state and its one-step click; the faced card's
-measured height matches the built card; the AI module request refused for every validator rule and
+Built with the card: `Tests/Macros/MacroFaceCardTests.cpp` (the fixture's face validates; the face shows after a load
+and nothing moves; measured height equals built height at width steps 1 and 2; a faceless macro keeps its strips and
+size; jacks along the top and each cable end on its painted jack; a face knob turns the member's parameter and undo
+restores it; a member delete and an ungroup; the fold boxes in face mode).
+
+Still to come: the Poly pill's mixed state and its one-step click; the AI module request refused for every validator rule and
 applied in one undo step otherwise.
 
 ## Accessibility (when built)

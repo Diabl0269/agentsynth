@@ -9,6 +9,7 @@
 #include "UI/Graph/CableColour.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ReplaceWithPicker.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -423,6 +424,8 @@ void MixerInsertList::removeRow(int rowIndex) {
         // it points at -- see onBeforeNodeRemoved's own comment.
         if (onBeforeNodeRemoved)
             onBeforeNodeRemoved(nodeId);
+        graphEditor_->getMacroController().dropFacesBoundTo(
+            {nodeId}); // a folded macro's face may hold this node's parameters
         graph_->removeNode(nodeId);
         macros_->removeMemberEverywhere(uuid);
         return true;

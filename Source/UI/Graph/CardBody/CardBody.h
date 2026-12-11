@@ -16,6 +16,7 @@ namespace cardbody {
 struct BodyGeometry;
 }
 
+class CardBodyHost;
 class CardMoreButton;
 class ModuleCardLayoutStore;
 class PolarityMarks;

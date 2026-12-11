@@ -1,12 +1,16 @@
 #pragma once
 
-#include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "Modules/CardLayout.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
+#include <vector>
 
 enum class ModuleType;
 
 namespace synth {
+
+struct CardDimRule;
+class DefaultCardLayouts;
 
 /**
  * The size a freshly built card of factory type `typeName` takes, measured from its card-body plan

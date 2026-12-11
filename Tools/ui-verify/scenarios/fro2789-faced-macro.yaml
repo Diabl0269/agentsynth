@@ -1,0 +1,64 @@
+# Feature: a folded macro that has a face draws that face as its card: its controls, jacks along the top and the
+# card's own width. Turning a face knob moves the member module's parameter; opening the macro shows the patch and
+# folding it again brings the face back with the new value.
+#
+# What a user does:
+#   1. Opens a project with the folded macro "Wobble Bass" (an Oscillator, a Filter and an LFO, with a face of Cutoff,
+#      Resonance, Waveform and Rate, 1.5 cards wide) and clicks its card: the face is the card.
+#   2. Glides the face's Cutoff knob: the Filter inside has the new cutoff.
+#   3. Opens the macro by double-clicking the card's body: the three modules are on the canvas.
+#   4. Folds it again with the macro's own fold control: the face comes back with the cutoff turned.
+# Each mark sits on the landed state, after its setup. The last steps drag the card by its empty body and film the face
+# in two themes.
+record: true
+motion: true
+pop_check: {undo: false}   # nothing here undoes; the fold and the open are the macro's own controls
+save_project: "FRO984 faced macro"
+steps:
+  - copyFixture: {name: faced-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro.agsproj"}
+  - wait: {}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4, faceWidthStep: 1.5, faceWidth: 420}   # In and Out jacks sit along its top
+  - click: {id: "macroCard:Wobble Bass", x: 200, y: 16}
+  - wait: {settleMs: 600}
+  - expect: {id: "macroCard:Wobble Bass", selected: true}
+  - hover: {id: window, x: 1000, y: 888, instant: "the pointer leaves the canvas so no tooltip covers the still"}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: face-card}
+  - remember: {id: "card:Filter > Cutoff", field: value, as: cutoffBefore}
+  - glide: {name: cutoff-turn, frames: 12, do: {drag: {from: "macroCard:Wobble Bass > Cutoff", to: "macroCard:Wobble Bass > Cutoff", toY: 4, steps: 10}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: cutoffBefore}}
+  - remember: {id: "macroCard:Wobble Bass > Cutoff", field: value, as: cutoffTurned}
+  - hover: {id: window, x: 1000, y: 888, instant: "the pointer leaves the canvas so no tooltip covers the still"}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: cutoff-turns-filter}
+  - click: {id: "macroCard:Wobble Bass", x: 2, y: 60, clicks: 2}   # the body's left margin, clear of every control
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: false}
+  - expect: {id: "card:Filter", showing: true}
+  - expect: {id: "card:LFO", showing: true}
+  - hover: {id: window, x: 1000, y: 888, instant: "the pointer leaves the canvas so no tooltip covers the still"}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: open-shows-patch}
+  - glide: {name: fold-back, frames: 12, do: {click: {id: "macroCard:Wobble Bass > fold"}}}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4}
+  - expect: {id: "macroCard:Wobble Bass > Cutoff", value: {remembered: cutoffTurned}}
+  - hover: {id: window, x: 1000, y: 888, instant: "the pointer leaves the canvas so no tooltip covers the still"}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: fold-face-returns}
+  - drag: {from: "macroCard:Wobble Bass", fromX: 2, fromY: 60, to: window, toX: 700, toY: 560, steps: 10}
+  - wait: {settleMs: 600}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4}
+  - screenshot: {id: window, name: after-body-drag}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1000, y: 888, instant: "the pointer leaves the canvas so no tooltip covers the still"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: theme-daylight}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1000, y: 888, instant: "the pointer leaves the canvas so no tooltip covers the still"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: theme-neon}

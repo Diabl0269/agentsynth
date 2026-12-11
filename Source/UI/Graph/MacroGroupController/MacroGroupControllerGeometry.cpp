@@ -9,6 +9,8 @@
 #include "MacroGroupController.h"
 #include "MacroGroupControllerInternal.h"
 #include "ModelCardBounds.h"
+#include "UI/Graph/JackInset.h"
+#include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
 
 #include "AudioEngine/NodeUuidCache.h"
 #include "MacroOwnerIndex.h"
@@ -591,6 +593,10 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
     // One 16px row per port from kMacroPortRowsTop down; the card grows to fit (macroCardHeightFor),
     // so N ports on one side never outgrow it. The label area spans the strip past the jack.
     const auto widths = macroCardStripWidths(macroId);
+    // A faced card has its jacks along the top, like a module card's (macro_face): rows of 20 px, inputs left, outputs
+    // right, the labels beside the dots. The same rows and ports, only placed apart.
+    const bool faced = macro_face::drawsFace(*macro);
+    const int cardWidth = faced ? macro_face::cardWidth(*macro->face) : synth::LayoutUtil::kSingleWidth;
     auto placeSide = [&](const std::vector<const synth::MacroPort*>& side, int x, bool isInputSide) {
         int row = 0;
         auto emit = [&](const synth::MacroPort& p, const juce::String& name, int visibleJack) {
@@ -604,12 +610,15 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
             port.visibleJack = visibleJack;
             port.order = p.order;
             port.jackPos = {x, rowTop + kMacroPortRowHeight / 2};
-            if (isInputSide)
+            if (faced) {
+                port.jackPos = {x, macro_face::jackY(port.row)};
+                port.labelArea = synth::ui::jackLabelBounds(port.jackPos, isInputSide);
+            } else if (isInputSide)
                 port.labelArea = {kMacroPortStripInset, rowTop, widths.first - kMacroPortStripInset,
                                   kMacroPortRowHeight};
             else
-                port.labelArea = {synth::LayoutUtil::kSingleWidth - widths.second, rowTop,
-                                  widths.second - kMacroPortStripInset, kMacroPortRowHeight};
+                port.labelArea = {cardWidth - widths.second, rowTop, widths.second - kMacroPortStripInset,
+                                  kMacroPortRowHeight};
             port.colour = p.colour; // MacroCardComponent falls back to the kind tint
             result.push_back(port);
         };
@@ -625,12 +634,14 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
         }
     };
     placeSide(inputs, kMacroCardJackInsetX, true);
-    placeSide(outputs, synth::LayoutUtil::kSingleWidth - kMacroCardJackInsetX, false);
+    placeSide(outputs, cardWidth - kMacroCardJackInsetX, false);
     return result;
 }
 
 std::pair<int, int> MacroGroupController::macroCardStripWidths(const juce::String& macroId) const {
-    (void)macroId;
+    const auto* macro = host_.getMacros().find(macroId);
+    if (macro != nullptr && macro_face::drawsFace(*macro))
+        return {0, 0}; // a faced card has no side strips
     return macroStripWidths(false);
 }
 

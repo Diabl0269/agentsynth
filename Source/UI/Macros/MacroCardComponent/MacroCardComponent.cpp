@@ -1,5 +1,6 @@
 #include "MacroCardComponent.h"
 #include "MacroCardInk.h"
+#include "MacroFaceGeometry.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -28,7 +29,10 @@ MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     showContextMenuHook_ = [](juce::PopupMenu& menu) { menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer()); };
 }
 
-MacroCardComponent::~MacroCardComponent() { finishRename(false); }
+MacroCardComponent::~MacroCardComponent() {
+    finishRename(false);
+    dropFaceBody(); // before the card goes: the body's widgets are its children
+}
 
 // Test mode: `cableDropHint` is what a cable hovering the card would do ("port", "newPort" or empty), with
 // `cableDropHintPort` naming the port that takes it.
@@ -56,6 +60,11 @@ void MacroCardComponent::addTestModeState(juce::DynamicObject& into) const {
     const auto hull = macro != nullptr ? owner.getMacroController().macroHullBounds(macroId) : juce::Rectangle<int>();
     into.setProperty("hull", hull.isEmpty() ? juce::String() : hull.toString());
     addCableDropHintState(into, macro, cableDropHint_);
+    // The face: shown or not, how many controls it draws, its width step and the card's width in px.
+    into.setProperty("face", isShowingFace());
+    into.setProperty("faceControls", getFaceControlCount());
+    into.setProperty("faceWidthStep", isShowingFace() && macro != nullptr ? macro->face->widthStep : 0.0);
+    into.setProperty("faceWidth", isShowingFace() ? getWidth() : 0);
 }
 
 void MacroCardComponent::paint(juce::Graphics& g) {
@@ -76,6 +85,8 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     g.drawRoundedRectangle(bounds.reduced(1.0f), 8.0f, selected ? 2.0f : 1.5f);
     synth::theme::paintCardInnerShade(g, bounds.reduced(1.0f), 8.0f, synth::theme::themeOf(*this)); // Rich only
 
+    if (isShowingFace())
+        paintFace(g, *macro, ink, macroColour, themeColors);
     if (nameEditor != nullptr)
         return; // editor covers the name; member-count line still reads fine underneath
 
@@ -86,10 +97,13 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
     g.drawText(macro->name.isNotEmpty() ? macro->name : "Macro", titleRow, juce::Justification::centredLeft);
 
-    auto countRow = textArea.removeFromBottom(14);
-    g.setFont(juce::Font(juce::FontOptions(11.0f)));
-    g.setColour(themeColors.textMuted);
-    g.drawText(getModuleCountText(), countRow, juce::Justification::bottomLeft);
+    const bool faced = isShowingFace();
+    if (!faced) {
+        auto countRow = textArea.removeFromBottom(14);
+        g.setFont(juce::Font(juce::FontOptions(11.0f)));
+        g.setColour(themeColors.textMuted);
+        g.drawText(getModuleCountText(), countRow, juce::Justification::bottomLeft);
+    }
 
     // ---- Content preview ----------------------------
     // A collapsed macro used to be an opaque box with nothing but a name and a count. Draw a
@@ -99,7 +113,7 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     // the macro would show, and one box per nested macro (macro_preview::paintMacroBox). Drawn in the middle column
     // between the two port strips.
     const auto previewArea = getPreviewArea();
-    if (!previewArea.isEmpty()) {
+    if (!faced && !previewArea.isEmpty()) { // a face draws its controls instead of the member boxes
         const auto members = owner.getMacroController().macroMemberPreviews(macroId);
         std::vector<juce::Rectangle<int>> memberBounds;
         for (const auto& member : members)

@@ -23,6 +23,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
 #include <algorithm>
 #include <optional>
 
@@ -33,6 +34,12 @@ using namespace detail;
 namespace {
 // The one size of a folded macro card: the drop outline of a custom module and the bounds it lands with.
 juce::Point<int> foldedCardSize() { return {synth::LayoutUtil::kSingleWidth, kMacroCardHeight}; }
+
+// The card a custom module lands as: its face's card (the one measure the live card uses) or the plain folded card.
+juce::Point<int> customModuleCardSize(const juce::var& snippet) {
+    const auto faced = macro_face::estimateSnippetCardSize(snippet);
+    return faced.x > 0 ? faced : foldedCardSize();
+}
 } // namespace
 
 // Footprint of the group a snippet drag payload would drop, for the landing ghost. A custom module is one folded
@@ -46,7 +53,7 @@ juce::Point<int> GraphEditor::estimateSnippetSize(const juce::String& payload) c
 
     auto snippet = snippetProvider(synth::SnippetManager::nameFromPayload(payload));
     if (synth::SnippetManager::isCustomModuleSnippet(snippet))
-        return foldedCardSize();
+        return customModuleCardSize(snippet);
     auto* obj = snippet.getDynamicObject();
     if (obj == nullptr || !obj->hasProperty("nodes"))
         return fallback;
@@ -99,10 +106,11 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
             synth::SnippetManager::insertSnippet(snippet, graph, dropPos, /*includeExtraState=*/false, &addedMacros);
         // A custom module lands folded with its face, as one card standing where the outline showed.
         const bool foldOnLanding = synth::SnippetManager::isCustomModuleSnippet(snippet);
+        const auto landed = foldOnLanding ? customModuleCardSize(snippet) : juce::Point<int>();
         for (auto& macro : addedMacros) {
             if (foldOnLanding && macro.parentId.isEmpty() && macro.face.has_value()) {
                 macro.collapsed = true;
-                macro.bounds = {dropPos.x, dropPos.y, foldedCardSize().x, foldedCardSize().y};
+                macro.bounds = {dropPos.x, dropPos.y, landed.x, landed.y};
             }
             macros.add(macro);
         }
