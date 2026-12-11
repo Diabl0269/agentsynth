@@ -224,6 +224,7 @@ single `layout(bool apply)` function (the measure-and-apply rule from `layoutDef
 Views are created through a small registry (`view id → factory`) so the existing scope, response,
 envelope, LFO curve and threshold components plug in unchanged.
 
+- **Host and parameter source.** A body asks its component for everything through `CardBodyHost` (`ModuleCardBodyHost` answers for a module card; a macro face supplies its own), and each `CardBodyItem` names the processor and node that own its parameter, which its conditions, dim rules and per-widget extras read; `CardBodyPlan::forFace` builds a plan from items that each name a member node.
 - **Bindings do not change.** Every parameter keeps its attachment, MIDI Learn registration,
   modulation-amount gesture and knob-bound CV jack exactly as today; `CardBody` only decides which
   widget and where. Widgets are looked up by `paramId` (`CardBody::findWidget`, and a modulation

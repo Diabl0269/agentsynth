@@ -118,11 +118,13 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   (inputs left, outputs right, body below every jack, `getContentTopY`'s rule), so a single-width face
   keeps three knobs per row (Q3 A). Its height is measured from the layout, as
   module cards are, and makes room through the existing macro make-room path.
-- **`CardBody` needs a parameter source.** Today it binds every widget to one `ModuleBase`. A face
-  needs each item resolved through `(node, paramId)` to a member's processor and parameter: attachments,
-  MIDI Learn, automation markers, modulation rings and conditions all follow from the resolved
-  parameter. Proposed: a small `CardBodyParamSource` interface with a single-module implementation (today)
-  and a macro-face one. Knob-bound CV jacks do not exist on a face (its jacks are the macro's ports).
+- **`CardBody` needs a parameter source (built).** Each `CardBodyItem` carries its own processor and node
+  (`module`, `node`), so conditions, dim rules, the per-widget extras and every per-control call follow the item,
+  not one module. `CardBodyPlan::forFace(layout, resolver)` resolves each item's `(node, paramId)` to a member's
+  processor and parameter (an unresolved item is dropped; a face item is keyed by member and id, since two
+  members can both have "cutoff") and `CardBody` has a constructor for it. What the body asks of its
+  component is the `CardBodyHost` interface: `ModuleCardBodyHost` answers for a module card, the macro card
+  will be the other host. Knob-bound CV jacks do not exist on a face (its jacks are the macro's ports).
 - **Cable dropped on a face knob.** Recommended: it creates an inlet port wired to that parameter's
   CV input through the existing auto-port path ([auto-ports.md](auto-ports.md)); a parameter with no CV
   input refuses the drop (**pending founder pick**; not on the board, small).
@@ -225,8 +227,8 @@ The founder's picks on the Custom Module Design board (round 2, 2026-10-18).
 ## Risks
 
 - **`CardBody` generalisation** is the largest piece: it is written around one module (conditions, dim
-  rules, the Poly pill, modulation rings, the size estimate). Doing it behind a parameter-source interface
-  keeps the single-module path byte-identical (the card-body goldens pin it).
+  rules, the Poly pill, modulation rings, the size estimate). The per-item source and the `CardBodyHost`
+  interface keep the single-module path byte-identical (the card-body goldens pin it).
 - **Stale references.** Any membership change that forgets to prune leaves an item pointing at a node
   outside the macro. Mitigation: prune in `MacroSet` itself whenever members change, and have the reader
   drop items whose node is not a descendant (a test per membership path).

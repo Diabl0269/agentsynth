@@ -6,6 +6,7 @@
 // (CardBodySwapMotion.cpp); only a show or hide that is not a swap fades here.
 #include "CardBody.h"
 #include "CardBodyViews.h"
+#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 
@@ -21,12 +22,12 @@ void CardBody::attachViewFade(int item) {
 }
 
 // One frame of any fade of this body: the card measures itself again (refreshReveals reads every fade's progress).
-void CardBody::relayoutForFade() { card_.updateLayout(); }
+void CardBody::relayoutForFade() { host_->updateLayout(); }
 
 // A fade-out has ended: the card is as small as it will be, so its neighbours get their room back.
 void CardBody::settleAfterFade() {
-    card_.updateLayout();
-    card_.owner.handleModuleResized(&card_);
+    host_->updateLayout();
+    host_->moduleResized();
 }
 
 // What a view takes of its height while it fades. A view that is not fading follows `open` (-1), which keeps a
@@ -103,7 +104,7 @@ void CardBody::attachMoreAndSectionFades() {
         moreFade_.attach(
             std::move(moreTargets), [this] { relayoutForFade(); },
             [this] {
-                card_.updateLayout();
+                host_->updateLayout();
                 finishMoreResize(); // a peek's fold gives no room back: nothing was made
             });
 
@@ -124,7 +125,7 @@ void CardBody::attachMoreAndSectionFades() {
 // away stays in the layout (`holding`) until its controls have faded out, one coming stays hidden until the fade
 // starts. Returns false when none of them fades, which leaves everything to applyVisibility.
 bool CardBody::beginSectionFades(const std::vector<bool>& wasVisible) {
-    if (!ui::FadeVisibility::canAnimateIn(&card_))
+    if (!ui::FadeVisibility::canAnimateIn(&host_->hostComponent()))
         return false;
     for (int s = 0; s < (int)plan_.sections.size() && (size_t)s < wasVisible.size(); ++s) {
         auto& section = plan_.sections[(size_t)s];

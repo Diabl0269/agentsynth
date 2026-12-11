@@ -6,6 +6,7 @@
 #include "CardBody.h"
 #include "CardBodyMoreButton.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -66,7 +67,7 @@ void CardBody::createMoreButton() {
         if (moreOpenedByDrag_)
             applyMoreUnfolded(false, /*peek=*/true);
     };
-    card_.addAndMakeVisible(*moreButton_);
+    host_->hostComponent().addAndMakeVisible(*moreButton_);
 }
 
 juce::Button* CardBody::getMoreButton() const { return moreButton_.get(); }
@@ -93,8 +94,8 @@ void CardBody::paintMoreHighlight(juce::Graphics& g) const {
     const float shown = moreFade_.isAttached() ? moreFade_.fraction() : (moreUnfolded_ ? 1.0f : 0.0f);
     if (shown <= 0.01f)
         return;
-    const auto& theme = synth::theme::themeOf(card_);
-    const auto body = synth::ui::cardBodyRect(card_.getLocalBounds().toFloat());
+    const auto& theme = synth::theme::themeOf(host_->hostComponent());
+    const auto body = synth::ui::cardBodyRect(host_->hostComponent().getLocalBounds().toFloat());
     auto area = body.withTop((float)moreButton_->getY() - 3.0f).reduced(3.0f, 0.0f);
     area.removeFromBottom(3.0f);
     area = area.getIntersection(body);
@@ -113,36 +114,35 @@ void CardBody::applyMoreUnfolded(bool unfolded, bool peek) {
     if (!hasMoreRow() || unfolded == moreUnfolded_)
         return;
     if (moreFade_.isAttached())
-        if (auto* memo = graph_editor_paint::CanvasMemo::of(card_.owner))
-            memo->cableEndGlide().begin(card_, unfolded); // records the cable ends before the row changes
+        host_->beginCableEndGlide(unfolded); // records the cable ends before the row changes
     moreUnfolded_ = unfolded;
     moreOpenedByDrag_ = false;   // any other change is the person's or already settled
     peekHoldsNeighbours_ = peek; // set before the resize below, which must already skip make-room
     foldGrace_.stopTimer();
     if (!moreFade_.isAttached()) {
         applyVisibility();
-        card_.updateLayout();
+        host_->updateLayout();
         finishMoreResize();
-        card_.repaint();
+        host_->hostComponent().repaint();
         return;
     }
     startingMore_ = true; // applyVisibility leaves the row's controls to their fade
     applyVisibility();
     startingMore_ = false;
-    moreFade_.setShown(unfolded, settlingFootprint_, [this] { card_.updateLayout(); }, [this] { finishMoreResize(); });
-    card_.repaint();
+    moreFade_.setShown(unfolded, settlingFootprint_, [this] { host_->updateLayout(); }, [this] { finishMoreResize(); });
+    host_->hostComponent().repaint();
 }
 
 // The card has its new height. A peek only re-anchors the cable ends (the row overlaps its neighbours, nothing
 // moves) and ends once the row is folded again; otherwise the canvas makes room or gives it back.
 void CardBody::finishMoreResize() {
     if (!peekHoldsNeighbours_) {
-        card_.owner.handleModuleResized(&card_);
+        host_->moduleResized();
         return;
     }
     if (!moreUnfolded_)
         peekHoldsNeighbours_ = false;
-    card_.owner.notifyModuleContentChanged();
+    host_->moduleContentChanged();
 }
 
 bool CardBody::unfoldForCableDragAt(juce::Point<int> cardLocal) {
@@ -150,8 +150,8 @@ bool CardBody::unfoldForCableDragAt(juce::Point<int> cardLocal) {
         !moreButton_->getBounds().contains(cardLocal))
         return false;
     applyMoreUnfolded(true, /*peek=*/true);
-    moreOpenedByDrag_ = true; // after the unfold, which clears it as it does for any other change
-    card_.toFront(false);     // the revealed controls draw over the neighbour they overlap
+    moreOpenedByDrag_ = true;              // after the unfold, which clears it as it does for any other change
+    host_->hostComponent().toFront(false); // the revealed controls draw over the neighbour they overlap
     return true;
 }
 
@@ -174,7 +174,7 @@ void CardBody::cableDragEnded(bool keepOpen) {
     if (keepOpen) {
         moreOpenedByDrag_ = false;
         peekHoldsNeighbours_ = false; // the cable landed on a revealed control: the neighbours make room now
-        card_.owner.handleModuleResized(&card_);
+        host_->moduleResized();
     } else
         applyMoreUnfolded(false, /*peek=*/true);
 }

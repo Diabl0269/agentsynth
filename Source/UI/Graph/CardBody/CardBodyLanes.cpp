@@ -379,7 +379,7 @@ void placeCaptionSync(const CardBodyPlan& plan, const LaneCell& cell, int x, int
                           cell.syncWidth, kSyncButtonHeight);
 }
 
-void placeLaneCellBody(const CardBodyPlan& plan, juce::AudioProcessor& module, const LaneCell& cell, int x, int y,
+void placeLaneCellBody(const CardBodyPlan& plan, juce::AudioProcessor* module, const LaneCell& cell, int x, int y,
                        const cardbody::BodyGeometry& g) {
     const auto* item = cell.cell.item >= 0 ? &plan.items[(size_t)cell.cell.item] : nullptr;
     if (item == nullptr)
@@ -412,7 +412,7 @@ void placeLaneCellBody(const CardBodyPlan& plan, juce::AudioProcessor& module, c
     }
 }
 
-void placeLaneCell(const CardBodyPlan& plan, juce::AudioProcessor& module, const LaneCell& cell, int x, int y,
+void placeLaneCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const LaneCell& cell, int x, int y,
                    const cardbody::BodyGeometry& g) {
     placeLaneCellBody(plan, module, cell, x, y, g);
     for (int member : cellMembers(plan, cell.cell)) // the cell is as wide as the words, so they are never squeezed
@@ -477,7 +477,7 @@ void raiseCell(const CardBodyPlan& plan, const LaneCell& cell) {
                 part->toFront(false);
 }
 
-void placeLane(const CardBodyPlan& plan, juce::AudioProcessor& module, const Lane& lane, int index,
+void placeLane(const CardBodyPlan& plan, juce::AudioProcessor* module, const Lane& lane, int index,
                const LaneGridPlace& place, const cardbody::BodyGeometry& g) {
     const auto& section = plan.sections[(size_t)lane.section];
     const auto slot = place.slots[(size_t)index];
@@ -606,7 +606,7 @@ int cardBodyLaneWidthNeeded(const CardBodyPlan& plan) {
     return laneCardWidthFor(laneGridWidthNeeded(laneGridFrom(plan, first).shape), modeWidthNeeded(plan));
 }
 
-int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor& module, int first, int y,
+int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
                         const cardbody::BodyGeometry& g, bool apply) {
     const auto grid = laneGridFrom(plan, first);
     if (grid.lanes.empty())
@@ -628,7 +628,7 @@ int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor& module, 
     return y + titleBand + grid.shape.band;
 }
 
-int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor&, int section, int y,
+int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor*, int section, int y,
                           const cardbody::BodyGeometry& g, bool apply) {
     const auto row = modeRowOf(plan, section);
     const bool selector = row.selector >= 0;

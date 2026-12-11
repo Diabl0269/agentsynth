@@ -22,7 +22,7 @@ std::vector<Cell> cellsOf(const CardBodyPlan& plan, const std::vector<int>& indi
 
 /** Places `cell` (caption and widget, and a swap group's other members) exactly as its run layout would place a run
  *  of one in `box`, a box that is the cell's own (never a double-width card, one column). */
-void placeCellIn(const CardBodyPlan& plan, juce::AudioProcessor& module, const Cell& cell, juce::Rectangle<int> box,
+void placeCellIn(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell, juce::Rectangle<int> box,
                  const cardbody::BodyGeometry& g);
 
 } // namespace synth::cardcells

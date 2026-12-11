@@ -2,6 +2,7 @@
 
 #include "Modules/CardLayout.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -33,8 +34,16 @@ struct CardBodyItem {
 
     Kind kind = Kind::Knob;
     juce::RangedAudioParameter* param = nullptr; ///< Null for a view.
-    CardView view = CardView::Scope;             ///< Meaningful for a view only.
-    CardWidget widgetAsked = CardWidget::Auto;   ///< The widget the layout item names (Auto when none).
+    /** The processor that owns `param`, which the item's conditions, dim rules and per-widget extras read. A body's own
+     *  module for every item of a single module's card; the member's for an item of a face. Null for a view. */
+    juce::AudioProcessor* module = nullptr;
+    /** The graph node of `module`; invalid = the body's own (the card's node). */
+    juce::AudioProcessorGraph::NodeID node;
+    /** A face item only: the layout's `node` string it was resolved from. With `param`'s id it is the item's key, so
+     * two members that share a parameter id stay two items. Empty for a single module's item. */
+    juce::String faceNode;
+    CardView view = CardView::Scope;           ///< Meaningful for a view only.
+    CardWidget widgetAsked = CardWidget::Auto; ///< The widget the layout item names (Auto when none).
     /** An XY pad only: the parameter its vertical axis drives (`param` drives the horizontal one). */
     juce::RangedAudioParameter* partner = nullptr;
     /** A Button only: held (on while pressed) instead of toggling. */
@@ -92,6 +101,16 @@ struct CardBodyItem {
     /** True when this item stands in a lane as the Sync button of another control's caption (no cell of its own). */
     bool isLaneSync(const CardBodyPlan& plan) const;
 };
+
+/** What a face parameter resolves to: the processor that owns it, the parameter, and the processor's graph node. A null
+ *  processor or parameter means the item is dropped. */
+struct FaceParam {
+    juce::AudioProcessor* module = nullptr;
+    juce::RangedAudioParameter* param = nullptr;
+    juce::AudioProcessorGraph::NodeID node;
+};
+/** Maps a face item's node string (a uuid in a project) and parameter id to what it names. */
+using FaceParamResolver = std::function<FaceParam(const juce::String& nodeUuid, const juce::String& paramId)>;
 
 /**
  * What a card body shows and where, built from a module and its resolved layout without creating
@@ -178,6 +197,8 @@ struct CardBodyPlan {
     std::vector<TabGroup> tabGroups;
     std::vector<AltGroup> altGroups;
     std::vector<DimRule> dimRules;
+    /** Built by forFace: items name their own member nodes, so a parameter id alone is not an item's key. */
+    bool face = false;
 
     /** A card chrome toggle (Show Envelope Graph) that takes a pill at the right end of the mode row, after the
      * layout's own controls: `widget` is the card's button (null when only measuring) and `text` its label. Set by the
@@ -197,16 +218,29 @@ struct CardBodyPlan {
     static CardBodyPlan forModule(juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
                                   const std::vector<CardDimRule>& dimRules = {});
 
-    /** Re-reads every condition and dim rule against `module`'s current values. Message thread. */
-    ConditionChange evaluateConditions(juce::AudioProcessor& module);
+    /** The plan of a macro's face: `layout`'s param items, each naming a member node that `resolve` maps to the
+     *  processor and parameter to bind. An item that cannot be resolved (or names a parameter twice) is dropped; views,
+     *  hidden parameters, section conditions and the More row do not apply. The processors must outlive the plan. */
+    static CardBodyPlan forFace(const CardLayout& layout, const FaceParamResolver& resolve);
+
+    /** Re-reads every condition and dim rule now. An item reads its own `module`; `module` (null for a face) stands in
+     *  for a section's condition and for any item without one. Message thread. */
+    ConditionChange evaluateConditions(juce::AudioProcessor* module = nullptr);
+    ConditionChange evaluateConditions(juce::AudioProcessor& module) { return evaluateConditions(&module); }
     /** Every parameter a condition or dim rule reads, once each. */
-    std::vector<juce::RangedAudioParameter*> watchedParameters(juce::AudioProcessor& module) const;
+    std::vector<juce::RangedAudioParameter*> watchedParameters(juce::AudioProcessor* module = nullptr) const;
+    std::vector<juce::RangedAudioParameter*> watchedParameters(juce::AudioProcessor& module) const {
+        return watchedParameters(&module);
+    }
 
     /** The tooltip of the rule that disables `item` right now, or empty when no rule does. */
-    juce::String disabledHint(int item, juce::AudioProcessor& module) const;
+    juce::String disabledHint(int item, juce::AudioProcessor* module = nullptr) const;
+    juce::String disabledHint(int item, juce::AudioProcessor& module) const { return disabledHint(item, &module); }
 
     /** The parameter item for `paramId`, or -1. */
     int findParam(const juce::String& paramId) const;
+    /** The item of a face for `paramId` on the member `faceNode` (the layout's node string), or -1. */
+    int findParam(const juce::String& paramId, const juce::String& faceNode) const;
     /** True when the item sits in a section shown now (a swapped-out member keeps its cell); a tab
      *  section is shown only while its tab is selected. */
     bool isOnCard(int item) const;
@@ -258,6 +292,8 @@ int macroIndexOf(const juce::String& paramId);
 /** Captions every Macros knob in `plan` with its module's own name for it, and an XY pad with both its axes' names
  *  (nothing on any other module). */
 void applyMacroNames(juce::AudioProcessor& module, CardBodyPlan& plan);
+/** The same for a plan whose items each name their own processor (a face). */
+void applyMacroNames(CardBodyPlan& plan);
 
 /** True when the card builds its parameter widgets through a CardBody (every built-in module). */
 bool cardBodyBuildsWidgetsFor(juce::AudioProcessor& module);

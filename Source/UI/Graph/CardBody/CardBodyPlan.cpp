@@ -114,6 +114,7 @@ void addParameterItems(juce::AudioProcessor& module, CardBodyPlan& plan) {
             CardBodyItem item;
             item.kind = *kind;
             item.param = param;
+            item.module = &module;
             item.keyField = isSequencer(module) && param->paramID == sequencer_ids::kScaleRoot;
             plan.items.push_back(item);
         }
@@ -237,9 +238,12 @@ struct SectionPlacer {
             openGroupParam.clear();
             return;
         }
-        if (openGroupParam.isEmpty() || openGroupParam != source.when->param || repeatsMember(source)) {
+        // Two members' conditions on a parameter of the same id are not one test.
+        const auto groupKey =
+            (plan.face ? source.node.value_or(juce::String()) + "/" : juce::String()) + source.when->param;
+        if (openGroupParam.isEmpty() || openGroupParam != groupKey || repeatsMember(source)) {
             plan.swapGroups.push_back({});
-            openGroupParam = source.when->param;
+            openGroupParam = groupKey;
         }
         auto& group = plan.swapGroups.back();
         group.members.push_back(index);
@@ -337,10 +341,16 @@ void placeAlternate(CardBodyPlan& plan, int index, const CardParamItem& source, 
         section.freeform = true;
 }
 
+// The item a layout item names: by parameter id in a single module's plan, by member node and parameter id in a
+// face's (two members can both have "cutoff").
+int findItem(const CardBodyPlan& plan, const CardParamItem& source, const juce::String& paramId) {
+    return plan.face ? plan.findParam(paramId, source.node.value_or(juce::String())) : plan.findParam(paramId);
+}
+
 // An XY pad item draws a pad when its partner exists, is not the pad's own parameter and is not drawn anywhere else;
 // the partner then stands in the pad (no cell, no More-row entry of its own). Any other pad item draws a knob.
 void bindXYPartner(CardBodyPlan& plan, int index, const CardParamItem& source, std::set<int>& named) {
-    const int partner = source.yParamId.has_value() ? plan.findParam(*source.yParamId) : -1;
+    const int partner = source.yParamId.has_value() ? findItem(plan, source, *source.yParamId) : -1;
     if (partner < 0 || partner == index || named.count(partner) > 0 || plan.items[(size_t)partner].section >= 0 ||
         plan.items[(size_t)partner].kind != CardBodyItem::Kind::Knob)
         return;
@@ -352,11 +362,11 @@ void bindXYPartner(CardBodyPlan& plan, int index, const CardParamItem& source, s
 
 // One layout item: a parameter (its widget, caption, and place unless hidden) or a view. An id the
 // module does not have, or one named a second time (but in an alternative look), is ignored.
-void placeItem(juce::AudioProcessor& module, const CardLayout& layout, const CardItem& item, SectionPlacer& placer,
+void placeItem(juce::AudioProcessor* module, const CardLayout& layout, const CardItem& item, SectionPlacer& placer,
                std::set<int>& named) {
     auto& plan = placer.plan;
     if (const auto* p = std::get_if<CardParamItem>(&item)) {
-        const int index = plan.findParam(p->paramId);
+        const int index = findItem(plan, *p, p->paramId);
         if (index < 0)
             return;
         if (!named.insert(index).second) {
@@ -379,7 +389,7 @@ void placeItem(juce::AudioProcessor& module, const CardLayout& layout, const Car
             named.erase(index);
     } else if (const auto* v = std::get_if<CardViewItem>(&item)) {
         placer.openGroupParam.clear();
-        if (const int view = addViewItem(module, v->view, plan); view >= 0) {
+        if (const int view = module != nullptr ? addViewItem(*module, v->view, plan) : -1; view >= 0) {
             plan.items[(size_t)view].open = v->open;
             plan.items[(size_t)view].at = v->at;
             if (v->at && !placer.section.footer)
@@ -393,6 +403,8 @@ void placeItem(juce::AudioProcessor& module, const CardLayout& layout, const Car
 // The Poly toggle is card chrome on a card with a footer: unless the layout places or hides it, it
 // joins the footer row instead of the More row.
 void placePolyInFooter(const CardLayout& layout, CardBodyPlan& plan, const std::set<int>& named) {
+    if (plan.face)
+        return;
     const int poly = plan.findParam("poly");
     if (poly < 0 || named.count(poly) > 0 || layout.hidden.contains("poly"))
         return;
@@ -487,7 +499,7 @@ void joinTabGroup(const CardSection& source, CardBodyPlan& plan) {
 // Sections in layout order, except that a footer section (CardSection::kFooterId) always comes last,
 // wherever the layout lists it. A parameter listed in `hidden`, named nowhere, or named a second time
 // goes to the More row.
-void placeFromLayout(juce::AudioProcessor& module, const CardLayout& layout, CardBodyPlan& plan) {
+void placeFromLayout(juce::AudioProcessor* module, const CardLayout& layout, CardBodyPlan& plan) {
     std::vector<const CardSection*> order;
     for (const auto& source : layout.sections)
         if (source.id != CardSection::kFooterId)
@@ -604,7 +616,7 @@ CardBodyPlan CardBodyPlan::forModule(juce::AudioProcessor& module, const std::op
     CardBodyPlan plan;
     addParameterItems(module, plan);
     if (layout.has_value() && !layout->sections.empty() && cardBodyLayoutIsDataDriven(module)) {
-        placeFromLayout(module, *layout, plan);
+        placeFromLayout(&module, *layout, plan);
         bindDimRules(module, dimRules, plan);
         bindDimRules(module, joinedJackRules(module), plan);
         bindDimRules(module, macroCountRules(module), plan);
@@ -617,6 +629,48 @@ CardBodyPlan CardBodyPlan::forModule(juce::AudioProcessor& module, const std::op
         }
     }
     applyMacroNames(module, plan);
+    return plan;
+}
+
+// One face item for a layout param item: nothing for one without a node, one that does not resolve, or one the face
+// already lists (the first wins). The widget kind is the parameter's own until the layout's widget is applied.
+static bool addFaceItem(CardBodyPlan& plan, const CardParamItem& source, const FaceParamResolver& resolve) {
+    if (!source.node.has_value() || !resolve || plan.findParam(source.paramId, *source.node) >= 0)
+        return false;
+    const auto found = resolve(*source.node, source.paramId);
+    if (found.module == nullptr || found.param == nullptr)
+        return false;
+    const auto kind = kindFor(*found.param);
+    if (!kind.has_value())
+        return false;
+    CardBodyItem item;
+    item.kind = *kind;
+    item.param = found.param;
+    item.module = found.module;
+    item.node = found.node;
+    item.faceNode = *source.node;
+    plan.items.push_back(item);
+    return true;
+}
+
+CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamResolver& resolve) {
+    CardBodyPlan plan;
+    plan.face = true;
+    CardLayout placed;
+    placed.widthStep = layout.widthStep;
+    for (const auto& source : layout.sections) {
+        CardSection section = source;
+        section.items.clear();
+        section.visibleWhen.reset();
+        for (const auto& item : source.items)
+            if (const auto* p = std::get_if<CardParamItem>(&item); p != nullptr && addFaceItem(plan, *p, resolve))
+                section.items.push_back(item);
+        placed.sections.push_back(std::move(section));
+    }
+    placeFromLayout(nullptr, placed, plan);
+    plan.more.clear();
+    plan.evaluateConditions();
+    applyMacroNames(plan);
     return plan;
 }
 
@@ -685,6 +739,14 @@ int CardBodyPlan::findParam(const juce::String& paramId) const {
     return -1;
 }
 
+int CardBodyPlan::findParam(const juce::String& paramId, const juce::String& faceNode) const {
+    for (int i = 0; i < (int)items.size(); ++i)
+        if (items[(size_t)i].param != nullptr && items[(size_t)i].param->paramID == paramId &&
+            items[(size_t)i].faceNode == faceNode)
+            return i;
+    return -1;
+}
+
 // The Macros knob named `paramId` ("macro3" is 3), or -1.
 int macroIndexOf(const juce::String& paramId) {
     if (!paramId.startsWith("macro") || !paramId.substring(5).containsOnly("0123456789") || paramId.length() <= 5)
@@ -694,12 +756,10 @@ int macroIndexOf(const juce::String& paramId) {
 }
 
 // A Macros knob is captioned with its own name (Edit Layout's Name field), whatever label a layout gave it.
-void applyMacroNames(juce::AudioProcessor& module, CardBodyPlan& plan) {
-    auto* macros = dynamic_cast<MacroControlModule*>(&module);
-    if (macros == nullptr)
-        return;
+static void nameMacroItems(juce::AudioProcessor* fallback, CardBodyPlan& plan) {
     for (auto& item : plan.items) {
-        const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
+        auto* macros = dynamic_cast<MacroControlModule*>(item.module != nullptr ? item.module : fallback);
+        const int index = macros != nullptr && item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
         if (index < 0)
             continue;
         const auto name = macros->getMacroName(index);
@@ -710,6 +770,10 @@ void applyMacroNames(juce::AudioProcessor& module, CardBodyPlan& plan) {
         item.caption = name == MacroControlModule::macroName(index) ? std::nullopt : std::optional(name);
     }
 }
+
+void applyMacroNames(juce::AudioProcessor& module, CardBodyPlan& plan) { nameMacroItems(&module, plan); }
+
+void applyMacroNames(CardBodyPlan& plan) { nameMacroItems(nullptr, plan); }
 
 bool cardBodyBuildsWidgetsFor(juce::AudioProcessor& module) {
     return dynamic_cast<MidiKeyboardModule*>(&module) == nullptr &&
