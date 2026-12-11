@@ -3,7 +3,7 @@
 # their shorter rungs, and the chord picker's chips follow.
 #
 # What a user does:
-#   1. Opens a saved project whose Poly Sequencer has a different chord on each of 16 steps.
+#   1. Opens a saved project whose Poly Sequencer has a sharp chord on every step (G#m7b5, F#m, C#dim, Dmaj7, ...).
 #   2. Presses Cmd+K, types "chord symbols", Return: the four styles are listed, Standard ticked.
 #   3. Types "spelled", Return: the names fade to Spelled out (min for minor). Escape twice closes the bar.
 #   4. Same with "compact": the names fade to the chart marks (M7, o-slash, degree, +).
@@ -16,7 +16,7 @@ settings:
   themeId: obsidian
   themeMode: Dark
 steps:
-  - openProject: {path: "${FIXTURES}/poly-sequencer-chord-names.agsproj"}
+  - openProject: {path: "${FIXTURES}/fro2419-poly-chords.agsproj"}
   - wait: {settleMs: 600}
   - expect: {id: stepGrid, showing: true, within_ms: 3000}
   - expect: {id: stepGrid, contains: {chordSymbolStyle: standard}}
@@ -24,20 +24,26 @@ steps:
   - expect: {id: commandPalette, showing: true, within_ms: 2000}
   - type: {text: chord symbols}
   - wait: {}
-  - glide: {name: styles-open, frames: 12, do: {key: {keys: return}}}
+  - key: {keys: return}
   - wait: {}
   - expect: {id: "modMatrixPicker > Back, Chord symbols choices", exists: true}
   - mark: {check: 1, name: four-styles-listed}
   - type: {text: spelled}
   - wait: {}
-  - key: {keys: return}
+  - glide: {name: to-spelled-out, frames: 14, do: {key: {keys: return}}}
   - expect: {id: stepGrid, contains: {chordSymbolStyle: spelledOut}, within_ms: 1000}
   - key: {keys: escape}
   - key: {keys: escape}
   - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
   - wait: {settleMs: 400}
-  - expect: {id: stepGrid, contains: {chordNamesShown: "min"}}
+  # The card's ~30 px columns: Spelled out keeps its own rungs (Dmaj7 has no M7 rung, so D; F#min steps to the minus).
+  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#-|C#°|D|D#-|B|G#|C|G#ø|F#-|C#°|D|D#-|B|G#2|A+"}
   - mark: {check: 2, name: spelled-out-names}
+  - click: {id: stepGrid, x: 59, y: 93}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: picker-spelled-out}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
   - key: {keys: cmd+k}
   - expect: {id: commandPalette, showing: true, within_ms: 2000}
   - type: {text: chord symbols}
@@ -46,11 +52,15 @@ steps:
   - wait: {}
   - type: {text: compact}
   - wait: {}
-  - key: {keys: return}
+  - glide: {name: to-compact, frames: 14, do: {key: {keys: return}}}
   - expect: {id: stepGrid, contains: {chordSymbolStyle: compact}, within_ms: 1000}
   - key: {keys: escape}
   - key: {keys: escape}
   - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
   - wait: {settleMs: 400}
-  - expect: {id: stepGrid, contains: {chordNamesShown: "M7"}}
+  # Compact at ~30 px: the chart marks (DM7, G#ø, C#°, A+); the minors fit as F#m.
+  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#m|C#°|DM7|D#m|B|G#|C|G#ø|F#m|C#°|DM7|D#m|B|G#2|A+"}
   - mark: {check: 3, name: compact-names}
+  - click: {id: stepGrid, x: 59, y: 93}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: picker-compact}
