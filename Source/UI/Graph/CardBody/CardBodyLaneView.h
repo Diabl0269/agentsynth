@@ -7,6 +7,7 @@
 
 #include "UI/Graph/CardBody/CardBodyLaneGeometry.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
+#include <functional>
 #include <vector>
 
 namespace synth::cardbody {
@@ -67,8 +68,11 @@ inline constexpr int kLaneHoverRoom = 32;
  *  section `targetSection` at `visibleSlot` (counted among the cells that lane packs, the moved cell not counted),
  *  in a card whose content is `contentWidth` wide now; the card only ever widens. A control enters the Out lane only
  *  as a small knob; the Out lane itself never moves, but its cells may leave it (drawn at their own size again).
- *  `hoverRoom` only draws the target lane wider: `widens` and the arrangement ignore it. */
+ *  `hoverRoom` only draws the target lane wider: `widens` and the arrangement ignore it. `fitCardWidth`, when set,
+ * turns the width the lanes need into the width the drop leaves the card at (its width step), so the preview is the
+ * commit. */
 LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedParamId, int targetSection,
-                            int visibleSlot, int contentWidth, int hoverRoom = 0);
+                            int visibleSlot, int contentWidth, int hoverRoom = 0,
+                            const std::function<int(int)>& fitCardWidth = {});
 
 } // namespace synth::cardbody

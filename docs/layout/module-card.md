@@ -18,6 +18,7 @@ Card widths are standardised into three named buckets, defined in `LayoutUtil.h`
 | `Double` | `kDoubleWidth` | 560 px | Sequencer, PolySequencer (wider when a lane grid needs more, like the Wavetable), MidiKeyboard |
 
 `kDoubleWidth == 2 * kSingleWidth`, so a Double module occupies exactly two standard column slots.
+A card's layout may store a width step (1, 1.5, 2 or 2.5 card columns) that Edit Layout sets; the card is then that wide, never narrower than its content ([card-width-steps.md](card-width-steps.md)).
 Attenuverter modules are excluded from the visible card grid entirely — they draw no
 `ModuleComponent` and are skipped by auto-arrange.
 

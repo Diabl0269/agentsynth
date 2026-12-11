@@ -40,6 +40,11 @@ public:
 
     std::vector<CardLayoutEditorParam> parameters() const override;
     CardLayout currentLayout() const override;
+    /** The width `layout`'s content would need on this card (px), before any width step; what the step is fitted to. */
+    int contentWidthFor(const CardLayout& layout) const;
+    /** The width the card is left at by a write that makes its lanes need `lanesWidth`: its content's width, at the
+     *  step that write fits (cardwidth::stepAfterEdit). What a lane drop's preview draws, so it is the commit. */
+    int fittedWidthForLanes(int lanesWidth) const;
     void apply(const CardLayout& layout, bool allOfType) override;
     CardLayout reset(bool allOfType) override;
     /** Writes back the node's override as it stood when this source was made (or clears it, when it had

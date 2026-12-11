@@ -9,6 +9,7 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
+#include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/PointerState.h"
 #include <algorithm>
@@ -167,7 +168,9 @@ void CardLayoutOnCardEditor::dragLaneTo(juce::Point<int> pointer) {
     const int section = now.laneSections[(size_t)lane];
     const int slot = slotAt(now, lane, key, inGrid);
     const int room = section != own ? cardbody::kLaneHoverRoom : 0; // another lane makes room; its own stays at rest
-    const auto preview = cardbody::previewLaneMove(plan, key, section, slot, laidOutContentWidth(), room);
+    const auto preview =
+        cardbody::previewLaneMove(plan, key, section, slot, laidOutContentWidth(), room,
+                                  [this](int lanesWidth) { return source_->fittedWidthForLanes(lanesWidth); });
     drag_.lane.valid = preview.valid;
     drag_.lane.widens = preview.valid && preview.widens;
     drag_.lane.section = section;

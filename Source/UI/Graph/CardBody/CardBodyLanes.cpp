@@ -749,7 +749,8 @@ LaneGridView laneGridView(const CardBodyPlan& plan, int contentWidth) {
 }
 
 LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedParamId, int targetSection,
-                            int visibleSlot, int contentWidth, int hoverRoom) {
+                            int visibleSlot, int contentWidth, int hoverRoom,
+                            const std::function<int(int)>& fitCardWidth) {
     LanePreview preview;
     const int first = firstLaneSection(plan);
     if (first < 0)
@@ -778,11 +779,14 @@ LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedP
     target.insert(target.begin() + slot, cell);
     shapeGrid(grid);
     // The card only widens while a cell is carried: the lanes may need more than it has, never less than it keeps.
-    const int needed = laneCardWidthFor(laneGridWidthNeeded(grid.shape), modeWidthNeeded(plan));
+    const auto fitted = [&fitCardWidth](int width) { return fitCardWidth ? fitCardWidth(width) : width; };
+    const int needed = fitted(laneCardWidthFor(laneGridWidthNeeded(grid.shape), modeWidthNeeded(plan)));
     const int current = contentWidth + 2 * kContentMargin;
     preview.widens = needed > current;
     // The hover room is drawn only: what the drop writes (and so whether the card widens) is measured without it.
     const int room = std::max(0, hoverRoom);
+    // The room is drawn at the lanes' own pixels, not at a width step, so only the lit lane takes it; the drop then
+    // settles the card on its step.
     const int drawn =
         room > 0 ? laneCardWidthFor(laneGridWidthNeeded(grid.shape) + room, modeWidthNeeded(plan)) : needed;
     const bool sameSlot = from.lane == to && from.index == slot;

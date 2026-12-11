@@ -209,9 +209,9 @@ restores only position and uuid by name today, so the implementation checks that
 undo restores `cardLayout` and adds it to that path if not. Hosted plugins keep their existing
 extra-state key; nothing migrates.
 
-Width stays per type ([module-card.md](module-card.md#width-buckets)): hiding parameters shortens a
-card, it never moves it to another width bucket. The custom module is the only card whose width a
-layout may choose.
+A card's width is its content's width (per type, [module-card.md](module-card.md#width-buckets)) unless its layout
+stores a width step (1, 1.5, 2 or 2.5 card columns), which Edit Layout sets by dragging the card's edge or by fitting it
+to the controls: [card-width-steps.md](card-width-steps.md). Hiding parameters shortens a card, never narrows it.
 
 ---
 
@@ -595,7 +595,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     fader's grid cell, `cardBodyCellSize`), not just the widget in it: a position written for a cell puts that box
     there and centres the widget in it, so a fader (narrower than its box) must not be taken for the whole box.
     The ADSR's five stages are five 51 px boxes, which fit the 256 px content width flush. The card's width is
-    fixed per module type (280, or 560 on a double-width card), so a row that truly has no room for another
+    its content's (280, or 560 on a double-width card) or its stored width step ([card-width-steps.md](card-width-steps.md)), so a row that truly has no room for another
     box wraps it to a row below; a control is never placed past the content's inner edge. Boxes that fit the
     content width flush (three 3-column boxes, the stages) are never refused for the 8 px gap alone.
   - *Changing a control's style.* "Show as" (fader, knob) in the per-control panel changes the control's

@@ -257,4 +257,4 @@ moves a neighbour. A write whose caller glides itself (a drop's settle and push,
 drop from the Add panel) holds `GlideHold` so the glide is not started twice. Under Reduce Motion, Animations Off or a
 canvas that is not on screen the write lands at once. `OnCardWriteGlide` (`OnCardControlMotionTests.cpp`) pins one
 write kind per case, with motion (first frame is where it was, a glide is in flight, the end is where it landed) and
-under Reduce Motion (landed at once).
+under Reduce Motion (landed at once). A width change (the card's edge dragged or stepped between its width steps, or fitted to a control added or removed) is one more write of this kind: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).
