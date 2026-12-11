@@ -8,4 +8,5 @@ list(APPEND APPUI_SOURCES
     Source/UI/Macros/MacroCardComponent/MacroFaceBodyHost.h
     Source/UI/Macros/MacroCardComponent/MacroFaceBodyHost.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardFace.cpp
+    Source/UI/Macros/MacroCardComponent/MacroFaceMeasure.h
 )

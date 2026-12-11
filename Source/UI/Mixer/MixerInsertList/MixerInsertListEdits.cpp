@@ -423,6 +423,7 @@ void MixerInsertList::removeRow(int rowIndex) {
         // it points at -- see onBeforeNodeRemoved's own comment.
         if (onBeforeNodeRemoved)
             onBeforeNodeRemoved(nodeId);
+        graphEditor_->dropMacroFacesFor({nodeId}); // a folded macro's face may hold this node's parameters
         graph_->removeNode(nodeId);
         macros_->removeMemberEverywhere(uuid);
         return true;

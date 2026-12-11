@@ -96,9 +96,63 @@
         "x": 1040,
         "y": 200
       }
+    },
+    {
+      "id": 5,
+      "type": "Macro In",
+      "uuid": "aaaaaaaa-0000-4000-8000-000000000005",
+      "params": {
+        "bypassed": false
+      },
+      "state": {
+        "shape": "mono",
+        "voices": 1
+      },
+      "position": {
+        "x": 300,
+        "y": 200
+      }
+    },
+    {
+      "id": 6,
+      "type": "Macro Out",
+      "uuid": "aaaaaaaa-0000-4000-8000-000000000006",
+      "params": {
+        "bypassed": false
+      },
+      "state": {
+        "shape": "mono",
+        "voices": 1
+      },
+      "position": {
+        "x": 800,
+        "y": 200
+      }
     }
   ],
-  "connections": [],
+  "connections": [
+    {
+      "src": 5,
+      "srcPort": 0,
+      "dst": 2,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 2,
+      "srcPort": 0,
+      "dst": 6,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 6,
+      "srcPort": 0,
+      "dst": 3,
+      "dstPort": 0,
+      "isMidi": false
+    }
+  ],
   "modulations": [],
   "timeline": {
     "version": 1,
@@ -125,9 +179,26 @@
       "members": [
         "aaaaaaaa-0000-4000-8000-000000000001",
         "aaaaaaaa-0000-4000-8000-000000000002",
-        "aaaaaaaa-0000-4000-8000-000000000004"
+        "aaaaaaaa-0000-4000-8000-000000000004",
+        "aaaaaaaa-0000-4000-8000-000000000005",
+        "aaaaaaaa-0000-4000-8000-000000000006"
       ],
-      "ports": [],
+      "ports": [
+        {
+          "nodeUuid": "aaaaaaaa-0000-4000-8000-000000000005",
+          "isInput": true,
+          "name": "In",
+          "order": 0,
+          "kind": "audioCV"
+        },
+        {
+          "nodeUuid": "aaaaaaaa-0000-4000-8000-000000000006",
+          "isInput": false,
+          "name": "Out",
+          "order": 0,
+          "kind": "audioCV"
+        }
+      ],
       "face": {
         "width": 1.5,
         "layout": {

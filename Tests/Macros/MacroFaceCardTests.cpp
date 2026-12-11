@@ -11,14 +11,14 @@
 #include "Modules/FilterModule.h"
 #include "Modules/OscillatorModule.h"
 #include "ProjectBundle.h"
+#include "SnippetManager.h"
 #include "TestPaths.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
+#include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
 #include "UI/Macros/MacroCardComponent/MacroPreviewLayout.h"
 #include <gtest/gtest.h>
 
@@ -276,4 +276,75 @@ TEST(MacroFaceCard, TheCardReportsItsFaceToTestMode) {
     EXPECT_TRUE((bool)state.getProperty("face"));
     EXPECT_EQ((int)state.getProperty("faceControls"), 4);
     EXPECT_EQ((double)state.getProperty("faceWidthStep"), 1.5);
+}
+
+// Regression test for the kind view-outlives-processor: a removal that goes around the restore seams (a mixer row's
+// Remove) frees a member's processor; the face must already be dropped, so a repaint touches no freed parameter.
+TEST(MacroFaceCard, AMemberRemovedAroundTheRestoreSeamsFindsItsFaceAlreadyDropped) {
+    FacedProject p;
+    ASSERT_TRUE(p.loaded);
+    auto* card = p.card();
+    ASSERT_NE(card, nullptr);
+    ASSERT_EQ(card->getFaceControlCount(), 4);
+    const auto filter = p.nodeOf("Filter");
+
+    p.editor.dropMacroFacesFor({filter});
+    EXPECT_EQ(card->getFaceControlCount(), 0) << "the face is gone before the processor is freed";
+    EXPECT_EQ(card->findChildWithID("Cutoff"), nullptr);
+    p.engine.getGraph().removeNode(filter);
+    card->createComponentSnapshot(card->getLocalBounds()); // a repaint with the member gone
+
+    p.editor.updateComponents(); // the sync builds the face again from the members that are left
+    card = p.card();
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(card->getFaceControlCount(), 2);
+}
+
+TEST(MacroFaceCard, ADropOutlineIsTheCardThatLands) {
+    FacedProject p;
+    ASSERT_TRUE(p.loaded);
+    p.editor.getMacroController().selectMacro(p.macroId, false);
+    const auto snippet = p.editor.extractSelectionSnippet("Wobble");
+    ASSERT_TRUE(synth::SnippetManager::isCustomModuleSnippet(snippet));
+
+    const auto outline = macro_face::estimateSnippetCardSize(snippet); // the size the drop outline draws
+    EXPECT_EQ(outline.x, p.card()->getWidth()) << "the same width step as the macro it came from";
+    EXPECT_EQ(outline.y, p.card()->getHeight());
+
+    ASSERT_TRUE(p.editor.insertSnippetAt(snippet, {900, 700}));
+    MacroCardComponent* landed = nullptr;
+    for (const auto& macro : p.editor.getMacros().getAll())
+        if (macro.id != p.macroId)
+            landed = p.editor.getMacroController().getMacroCard(macro.id);
+    ASSERT_NE(landed, nullptr);
+    EXPECT_TRUE(landed->isShowingFace());
+    EXPECT_EQ(landed->getWidth(), outline.x);
+    EXPECT_EQ(landed->getHeight(), outline.y);
+}
+
+TEST(MacroFaceCard, APressOnAControlNeverDragsTheCardAndOneOnTheEmptyBodyDoes) {
+    FacedProject p;
+    ASSERT_TRUE(p.loaded);
+    auto* card = p.card();
+    ASSERT_NE(card, nullptr);
+
+    auto* knob = card->findChildWithID("Cutoff");
+    ASSERT_NE(knob, nullptr);
+    EXPECT_EQ(card->getComponentAt(knob->getBounds().getCentre()), knob) << "the control takes the press itself";
+
+    // A point on the body below every control: nothing but the card is there, so the card takes the press.
+    int lowest = 0;
+    for (auto* child : card->getChildren())
+        if (child->isVisible())
+            lowest = std::max(lowest, child->getBottom());
+    const juce::Point<int> empty(card->getWidth() / 2, card->getHeight() - 2);
+    ASSERT_GE(card->getHeight() - 2, lowest - 1) << "the body keeps a strip under its lowest control";
+    EXPECT_EQ(card->getComponentAt(empty), card);
+
+    const auto before = card->getPosition();
+    const auto down = empty.toFloat();
+    card->mouseDown(mouseEvent(*card, down, down, false));
+    card->mouseDrag(mouseEvent(*card, down + juce::Point<float>(40.0f, 24.0f), down, true));
+    card->mouseUp(mouseEvent(*card, down + juce::Point<float>(40.0f, 24.0f), down, true));
+    EXPECT_NE(card->getPosition(), before);
 }

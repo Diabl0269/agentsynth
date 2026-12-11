@@ -6,11 +6,16 @@
 #include "MacroCardComponent.h"
 #include "MacroFaceBodyHost.h"
 #include "MacroFaceGeometry.h"
+#include "MacroFaceMeasure.h"
 #include "MacroPortRepair.h"
 #include "MacroPreviewLayout.h"
+#include "Modules/MacroInletModule.h"
+#include "Modules/MacroOutletModule.h"
 #include "Modules/ModuleBase.h"
+#include "SnippetManager.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyHost.h"
+#include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -20,27 +25,12 @@
 
 namespace {
 
-// A face item's node uuid and parameter id to the member's processor and parameter: only a descendant member that is
-// not a port, is a built-in module and has the parameter (the validator's rule, validateMacroFace). Poly is left to the
-// face's own switch.
+// The face's resolver over the live graph: one function with the snippet drop outline's (macro_face::faceResolver).
 synth::FaceParamResolver makeResolver(GraphEditor& owner, const juce::String& macroId) {
-    return [&owner, macroId](const juce::String& uuid, const juce::String& paramId) {
-        synth::FaceParam out;
-        auto& macros = owner.getMacros();
-        const auto* member = macros.findByMember(uuid);
-        if (member == nullptr || member->memberIsPort(uuid) || macros.descendantMembers(macroId).count(uuid) == 0)
-            return out;
-        const auto nodeId = owner.getMacroController().resolveMemberNodeId(uuid);
-        auto* node = owner.getAudioEngine().getGraph().getNodeForId(nodeId);
-        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
-        if (module == nullptr || module->getModuleType() == ModuleType::HostedPlugin ||
-            synth::isMacroPortModule(module) || paramId == "poly")
-            return out;
-        out.module = module;
-        out.node = nodeId;
-        out.param = findParameterByID(module, paramId);
-        return out;
-    };
+    return macro_face::faceResolver(
+        owner.getMacros(), macroId, [&owner](const juce::String& uuid) -> juce::AudioProcessorGraph::Node* {
+            return owner.getAudioEngine().getGraph().getNodeForId(owner.getMacroController().resolveMemberNodeId(uuid));
+        });
 }
 
 // The processors a face's items resolve to, in item order (null for one that does not): what a built body is compared
@@ -85,7 +75,7 @@ void MacroCardComponent::syncFace() {
 
     auto host = std::make_unique<synth::MacroFaceBodyHost>(*this);
     faceHost_ = host.get();
-    faceBody_ = std::make_unique<synth::CardBody>(std::move(host), macro->face->layout, resolve);
+    faceBody_.reset(new synth::CardBody(std::move(host), macro->face->layout, resolve));
     faceBody_->createViews();
     faceBody_->createParameterWidgets();
     builtFace_ = macro->face;
@@ -95,6 +85,8 @@ void MacroCardComponent::syncFace() {
     layoutFace();
     repaint();
 }
+
+void MacroCardComponent::FaceBodyDeleter::operator()(synth::CardBody* body) const noexcept { delete body; }
 
 void MacroCardComponent::dropFaceBody(bool processorsAlive) {
     if (faceBody_ == nullptr)
@@ -249,3 +241,85 @@ void MacroCardComponent::paintFace(juce::Graphics& g, const synth::Macro&, juce:
     g.setColour(theme.colors.surface);
     g.fillRoundedRectangle(panel, 6.0f);
 }
+
+juce::Rectangle<int> MacroCardComponent::getFoldControlBoundsForTest() const {
+    return owner.getMacroController().macroCollapseButtonBounds(macroId).translated(-getX(), -getY());
+}
+
+// ---- The face card's size from its plan alone (MacroFaceMeasure.h) ----
+
+namespace macro_face {
+
+std::function<synth::FaceParam(const juce::String&, const juce::String&)>
+faceResolver(const synth::MacroSet& macros, const juce::String& macroId, MemberLookup lookup) {
+    return [&macros, macroId, lookup = std::move(lookup)](const juce::String& uuid, const juce::String& paramId) {
+        synth::FaceParam out;
+        const auto* member = macros.findByMember(uuid);
+        if (member == nullptr || member->memberIsPort(uuid) || macros.descendantMembers(macroId).count(uuid) == 0)
+            return out;
+        auto* node = lookup(uuid);
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        if (module == nullptr || module->getModuleType() == ModuleType::HostedPlugin ||
+            synth::isMacroPortModule(module) || paramId == "poly")
+            return out;
+        out.module = module;
+        out.node = node->nodeID;
+        out.param = findParameterByID(module, paramId);
+        return out;
+    };
+}
+
+int faceCardHeight(const synth::Macro& macro, const synth::MacroSet& macros, const MemberLookup& lookup, int jackRows) {
+    const auto plan = synth::CardBodyPlan::forFace(macro.face->layout, faceResolver(macros, macro.id, lookup));
+    const auto g = synth::cardbody::BodyGeometry::forCardWidth(cardWidth(*macro.face));
+    int y = synth::layoutCardBodySections(plan, nullptr, bodyTop(jackRows), g, false);
+    if (plan.hasFooter())
+        y = synth::layoutCardBodyFooter(plan, {}, y, g, false);
+    return std::max(kMinHeight, y + synth::cardbody::kBottomPadding);
+}
+
+namespace {
+
+// The rows a macro's jacks take on its busier side; a two-jack Stereo audio port takes two.
+int jackRowsOf(const synth::Macro& macro, const MemberLookup& lookup) {
+    int rows[2] = {0, 0};
+    for (const auto& port : macro.ports) {
+        int take = 1;
+        if (port.kind == synth::MacroPortKind::AudioCV) {
+            auto* node = lookup(port.nodeUuid);
+            auto* processor = node != nullptr ? node->getProcessor() : nullptr;
+            std::optional<MacroPortShape> shape;
+            if (auto* inlet = dynamic_cast<MacroInletModule*>(processor))
+                shape = inlet->getPortShape();
+            else if (auto* outlet = dynamic_cast<MacroOutletModule*>(processor))
+                shape = outlet->getPortShape();
+            if (shape == MacroPortShape::Stereo || shape == MacroPortShape::StereoCollapsed)
+                take = 2;
+        }
+        rows[port.isInput ? 0 : 1] += take;
+    }
+    return std::max(rows[0], rows[1]);
+}
+
+} // namespace
+
+juce::Point<int> estimateSnippetCardSize(const juce::var& snippet) {
+    juce::AudioProcessorGraph scratch;
+    std::vector<synth::Macro> added;
+    synth::SnippetManager::insertSnippet(snippet, scratch, {0, 0}, false, &added);
+    synth::MacroSet macros;
+    for (const auto& macro : added)
+        macros.add(macro);
+    const MemberLookup lookup = [&scratch](const juce::String& uuid) -> juce::AudioProcessorGraph::Node* {
+        for (auto* node : scratch.getNodes())
+            if (node->properties["uuid"].toString() == uuid)
+                return node;
+        return nullptr;
+    };
+    for (const auto& macro : added)
+        if (macro.parentId.isEmpty() && macro.face.has_value())
+            return {cardWidth(*macro.face), faceCardHeight(macro, macros, lookup, jackRowsOf(macro, lookup))};
+    return {};
+}
+
+} // namespace macro_face

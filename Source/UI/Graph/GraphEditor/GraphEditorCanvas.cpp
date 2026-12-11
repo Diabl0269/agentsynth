@@ -142,6 +142,14 @@ void GraphEditor::detachModuleComponentsFor(const std::vector<juce::AudioProcess
     modMatrix.clearRows();
 }
 
+// A removal that goes around the restore seams (a mixer row's Remove) frees processors a folded macro's face is bound
+// to; the face goes first and the next sync builds it again from the members that are left.
+void GraphEditor::dropMacroFacesFor(const std::vector<juce::AudioProcessorGraph::NodeID>& doomed) {
+    for (auto* card : content.getMacroCards())
+        if (card->faceBoundTo(doomed))
+            card->dropFaceBody();
+}
+
 void GraphEditor::updateComponents() {
     // Not re-entrant: a card constructed below is not in `modules` until this pass adds it, so a nested pass
     // would not see it and would build a second card for the same node, and so on without end. Nothing may

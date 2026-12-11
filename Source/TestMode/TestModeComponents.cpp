@@ -7,6 +7,7 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Theme/BipolarMark.h"
 #include <functional>
 #if !JUCE_WINDOWS
@@ -86,6 +87,21 @@ Lookup findJack(juce::Component& owner, const juce::String& part) {
     }
     out.component = card;
     out.anchor = *centre;
+    return out;
+}
+
+// "fold" on a macro card: the open macro's own fold control, painted on the canvas hull. The answer is the card plus
+// the control's centre in the card's coordinates (the card is hidden while the macro is open, its position is not).
+Lookup findFoldControl(juce::Component& owner) {
+    Lookup out;
+    const auto* card = dynamic_cast<MacroCardComponent*>(&owner);
+    const auto bounds = card != nullptr ? card->getFoldControlBoundsForTest() : juce::Rectangle<int>();
+    if (bounds.isEmpty()) {
+        out.error = "\"" + owner.getComponentID() + "\" has no fold control: it is not an open macro";
+        return out;
+    }
+    out.component = &owner;
+    out.anchor = bounds.getCentre();
     return out;
 }
 
@@ -192,6 +208,8 @@ Lookup findComponent(const juce::String& id) {
     }
     juce::Component* current = nullptr;
     for (const auto& part : parts) {
+        if (current != nullptr && part == "fold" && part == parts[parts.size() - 1])
+            return findFoldControl(*current);
         if (current != nullptr && part.startsWith("jack:") && part == parts[parts.size() - 1])
             return findJack(*current, part);
         juce::Component* next = nullptr;

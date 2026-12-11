@@ -96,6 +96,9 @@ public:
     juce::Point<int> getFaceSize() const;
     /** How many controls the face shows. */
     int getFaceControlCount() const;
+    /** Where the open macro's own fold control (the hull's collapse button) is, in this card's coordinates: test mode's
+     *  `macroCard:<name> > fold`. Empty while the macro is folded. */
+    juce::Rectangle<int> getFoldControlBoundsForTest() const;
     /** The card-local bounds of each preview's controls on the face, one box per entry of `memberUuids` (the uuids that
      *  stand for that preview); the card's centre for one with none (macro_preview::faceBoxes). */
     std::vector<juce::Rectangle<float>> faceMemberBoxes(const std::vector<std::set<juce::String>>& memberUuids) const;
@@ -316,7 +319,11 @@ private:
     int faceBodyTop() const;
     int faceMeasuredHeight() const;
     void nameFaceControls();
-    std::unique_ptr<synth::CardBody> faceBody_;
+    /** Frees the face body where CardBody is a complete type, so this header and its includers never need it. */
+    struct FaceBodyDeleter {
+        void operator()(synth::CardBody* body) const noexcept;
+    };
+    std::unique_ptr<synth::CardBody, FaceBodyDeleter> faceBody_;
     synth::MacroFaceBodyHost* faceHost_ = nullptr;
     synth::MacroFaceRef builtFace_;
     std::vector<const juce::AudioProcessor*> faceProcessors_;
