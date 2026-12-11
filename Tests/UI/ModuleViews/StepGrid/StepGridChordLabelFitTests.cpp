@@ -1,6 +1,7 @@
 // StepGridChordLabelFitTests.cpp -- a Poly Sequencer chord name in a narrow column: it shortens along the lead-sheet
 // ladder (full name, short symbol, triad, root) and never to an ellipsis, and its hover pill stands clear of the
 // column's focus ring at every column width and on every theme.
+#include "../../Layout/FadeVisibilityTestGuard.h"
 #include "Music/MusicalScale.h"
 #include "StepGridCardFixture.h"
 #include "UI/Layout/FocusRing.h"
@@ -25,7 +26,7 @@ const juce::String kHalfDim = juce::String::fromUTF8("\xC3\xB8");
 const juce::String kDim = juce::String::fromUTF8("\xC2\xB0");
 
 // The compact rung that keeps a chord's quality (root + minus, o-slash, degree or plus), or empty for a major-family
-// chord, whose bare root is correct. Read off the name's suffix after the root (the label's last rung).
+// chord, whose bare root is correct. Read off the name's suffix after the root (the label's last rung), in every style.
 juce::String compactQualityRung(const ChordLabel& label) {
     if (label.shorter.empty())
         return {};
@@ -33,13 +34,15 @@ juce::String compactQualityRung(const ChordLabel& label) {
     if (!label.name.startsWith(root))
         return {};
     const auto suffix = label.name.substring(root.length());
-    if (suffix == "m7b5")
+    if (suffix == "m7b5" || suffix == "min7b5" || suffix.startsWith(kHalfDim))
         return root + kHalfDim;
-    if (suffix == "dim7" || suffix == "dim")
+    if (suffix == "dim7" || suffix == "dim" || suffix.startsWith(kDim))
         return root + kDim;
-    if (suffix == "maj7#5" || suffix == "aug")
+    if (suffix == "maj7#5" || suffix == "aug" || suffix.startsWith("+"))
         return root + "+";
-    if (suffix == "mMaj7" || suffix == "m7" || suffix == "madd9" || suffix == "m6" || suffix == "m")
+    if (suffix.startsWith("m") && !suffix.startsWith("maj"))
+        return root + "-"; // m, m7, m6, madd9, mMaj7, mM7, min, min7, min6, minadd9, minMaj7
+    if (suffix.startsWith("-"))
         return root + "-";
     return {};
 }
@@ -74,7 +77,7 @@ std::vector<ChordLabel> everyChordLabel() {
     const auto cMajor = synth::makeScale(0, 0);
     const auto aHarmonicMinor = synth::makeScale(9, 2); // its III is Cmaj7#5
     std::vector<ChordLabel> labels;
-    for (const auto style : {ChordSymbolStyle::standard, ChordSymbolStyle::leadSheet}) {
+    for (const auto style : synth::ui::stepgrid::kChordSymbolStyles) {
         StyleGuard guard(style);
         for (int chord = 0; chord < synth::kSequencerChordCount; ++chord)
             for (int root = 36; root < 84; ++root)
@@ -279,5 +282,81 @@ TEST(StepGridChordNames, ACardOnScreenRepaintsItsNamesWhenTheStyleChanges) {
     c.grid->poll();
     c.grid->addTestModeState(state);
     EXPECT_TRUE(state.getProperty("chordNamesShown").toString().startsWith("D" + kDelta + "7"))
+        << state.getProperty("chordNamesShown").toString();
+}
+
+// Preferences > Chord symbols, Spelled out: min for minor (F#min7, G#min7b5), each name keeping its own spelling on the
+// narrow rungs (F#min) before the minus and the root; dim and aug step down to their marks.
+TEST(StepGridChordNames, SpelledOutStyleWritesMinAndKeepsItOnTheNarrowRungs) {
+    StyleGuard guard(ChordSymbolStyle::spelledOut);
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Min7, 54)),
+              (std::vector<juce::String>{"F#min7", "F#min", "F#-", "F#"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::HalfDim7, 56)),
+              (std::vector<juce::String>{"G#min7b5", "G#" + kHalfDim + "7", "G#" + kHalfDim, "G#"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Maj7, 62)), (std::vector<juce::String>{"Dmaj7", "D"}))
+        << "no M7 rung: that is the Compact style's spelling";
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Dim, 60)), (std::vector<juce::String>{"Cdim", "C" + kDim, "C"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Aug, 57)), (std::vector<juce::String>{"Aaug", "A+", "A"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Minor, 59)), (std::vector<juce::String>{"Bmin", "B-", "B"}));
+    EXPECT_EQ(labelOn(SequencerChord::MinMaj7, 54).name, "F#minMaj7");
+    EXPECT_EQ(labelOn(SequencerChord::Dom7, 55).name, "G7") << "a dominant seventh reads the same in every style";
+
+    const auto cMajor = synth::makeScale(0, 0);
+    EXPECT_EQ(synth::ui::stepgrid::chordPickerContent(62, cMajor).rows[1].chips[0].name, "Dmin7")
+        << "the Seventh chip follows the style";
+    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 62, cMajor).spoken(), "Dmin7 (ii7)");
+}
+
+// Compact: the chart marks (DM7, F#m7, G#o-slash 7, C degree, A+), stepping down without leaving them.
+TEST(StepGridChordNames, CompactStyleWritesTheChartMarksAndStillShortensToTheRoot) {
+    StyleGuard guard(ChordSymbolStyle::compact);
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Maj7, 62)), (std::vector<juce::String>{"DM7", "D"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Min7, 54)),
+              (std::vector<juce::String>{"F#m7", "F#m", "F#-", "F#"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::HalfDim7, 56)),
+              (std::vector<juce::String>{"G#" + kHalfDim + "7", "G#" + kHalfDim, "G#"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Dim, 60)), (std::vector<juce::String>{"C" + kDim, "C"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Aug, 57)), (std::vector<juce::String>{"A+", "A"}));
+    EXPECT_EQ(shownAsItNarrows(labelOn(SequencerChord::Minor, 59)), (std::vector<juce::String>{"Bm", "B-", "B"}));
+    EXPECT_EQ(labelOn(SequencerChord::MinMaj7, 54).name, "F#mM7");
+
+    const auto cMajor = synth::makeScale(0, 0);
+    EXPECT_EQ(synth::ui::stepgrid::chordPickerContent(60, cMajor).rows[1].chips[0].name, "CM7");
+    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 59, cMajor).spoken(), "B" + kHalfDim + "7 (vii" + kHalfDim + "7)");
+}
+
+// Every style's saved name reads back as that style, and each has its own menu item.
+TEST(StepGridChordNames, EveryStyleRoundTripsThroughItsSavedNameAndHasItsOwnMenuItem) {
+    juce::StringArray names, items;
+    for (const auto style : synth::ui::stepgrid::kChordSymbolStyles) {
+        const auto saved = synth::ui::stepgrid::chordSymbolStyleToString(style);
+        EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyleFromString(saved), style) << saved;
+        names.addIfNotAlreadyThere(saved);
+        items.addIfNotAlreadyThere(synth::ui::stepgrid::chordSymbolStyleMenuName(style));
+    }
+    EXPECT_EQ(names.size(), 4);
+    EXPECT_EQ(items.size(), 4);
+    EXPECT_EQ(items[0], "Standard (Cmaj7, Cm7, Cm7b5)") << "the default leads the menu";
+}
+
+// Motion: a style change on a card on screen cross-fades every name from its old spelling to its new one (the chord on
+// the step, never the last glide's), instead of swapping them in one frame.
+TEST(StepGridChordNames, AStyleChangeCrossFadesTheNamesFromTheOldSpelling) {
+    StyleGuard guard(ChordSymbolStyle::standard);
+    FadeAnimateGuard animate; // the fixture's card is never shown, and a fade only starts on a card that can animate
+    SeqCard c("Poly Sequencer");
+    c.grid->setSize(900, c.grid->currentLayoutHeight()); // wide enough for the full F#min7, not the F#- fallback
+    auto pattern = c.module->getPattern();
+    pattern.steps[0].chord = SequencerChord::Min7;
+    pattern.steps[0].pitch = 54;
+    c.module->setPattern(pattern);
+    c.grid->poll();
+    synth::ui::stepgrid::setChordSymbolStyle(ChordSymbolStyle::spelledOut);
+    c.grid->poll();
+    juce::DynamicObject state;
+    c.grid->addTestModeState(state);
+    EXPECT_EQ(state.getProperty("chordSymbolStyle").toString(), "spelledOut");
+    EXPECT_EQ(state.getProperty("chordStyleFadeFrom").toString(), "standard") << "the names fade from Standard";
+    EXPECT_TRUE(state.getProperty("chordNamesShown").toString().startsWith("F#min"))
         << state.getProperty("chordNamesShown").toString();
 }

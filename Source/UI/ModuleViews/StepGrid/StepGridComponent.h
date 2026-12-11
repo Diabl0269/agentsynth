@@ -270,6 +270,8 @@ private:
     float shownNormal(SequencerLane lane, int step) const;
     float shownPitch(int step) const;
     stepgrid::ChordLabel labelOf(SequencerChord chord, int playedRoot, int step) const;
+    stepgrid::ChordLabel labelOf(SequencerChord chord, int playedRoot, int step,
+                                 stepgrid::ChordSymbolStyle style) const;
     /** A written-note outline and how opaque it is. */
     struct WrittenOutline {
         juce::Rectangle<float> rect;
@@ -303,6 +305,9 @@ private:
     // StepGridChordActions.cpp
     bool chordLabelAt(juce::Point<int> p, int step) const;
     void startLabelFade();
+    /** A Chord symbols change: every label fades from its name in `from` to its name in the style now in force. */
+    void startStyleFade(stepgrid::ChordSymbolStyle from);
+    void runLabelFade();
 
     // StepGridToolActions.cpp
     void commitPatternTool(const SequencerPattern& next, std::optional<int> newSteps);
@@ -377,6 +382,8 @@ private:
     AnimationDriver labelFadeAnim_;
     float labelFadeT_ = 1.0f;
     bool labelFading_ = false;
+    /** Set while the fade is a style change: the old label is the same chord in this style, never glideFrom_'s. */
+    std::optional<stepgrid::ChordSymbolStyle> styleFadeFrom_;
     std::array<float, kSequencerLaneCount> revealFrom_{};
     std::array<float, kSequencerLaneCount> revealTo_{};
     float pageFrom_ = 0.0f;

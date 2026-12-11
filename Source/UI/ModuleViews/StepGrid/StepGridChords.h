@@ -32,8 +32,9 @@ struct ChordPickerContent {
 
 ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale);
 
-/** The name of `chord` in the style in force (chordName for Standard). Unknown shapes keep their interval list. */
-juce::String styledChordName(const ScaleChord& chord);
+/** The name of `chord` in `style`, by default the style in force (chordName for Standard). Unknown shapes keep their
+ *  interval list. */
+juce::String styledChordName(const ScaleChord& chord, ChordSymbolStyle style = chordSymbolStyle());
 
 /** A step's label over its bar: the chord's name, and with a scale its roman numeral. A single note is just the note
  *  name (octave numbering where middle C is C3). `shorter` holds the name's shorter forms, longest first, ending at
@@ -49,7 +50,7 @@ struct ChordLabel {
 };
 
 /** The longest form of `label`'s name that fits a label `maxWidth` px wide (11 px text): the name itself, else its
- *  lead-sheet short symbol, its triad, and at last its root, which is shown whole even when wider; never an
+ *  short symbol, its triad, its compact mark, and at last its root, which is shown whole even when wider; never an
  *  ellipsis. */
 juce::String shortChordName(const ChordLabel& label, float maxWidth);
 
@@ -59,7 +60,8 @@ float widestRootWidth();
 /** The label of a single note `pitch`: "G#3", shortening to "G#". */
 ChordLabel noteLabel(int pitch);
 
+/** A step's label, spelled in `style` (by default the style in force; the style cross-fade asks for the old one). */
 ChordLabel chordLabelFor(SequencerChord chord, int playedRoot, const MusicalScale& scale, std::uint32_t seed,
-                         int stepIndex);
+                         int stepIndex, ChordSymbolStyle style = chordSymbolStyle());
 
 } // namespace synth::ui::stepgrid

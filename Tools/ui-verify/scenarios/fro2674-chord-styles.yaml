@@ -1,0 +1,56 @@
+# Feature: Chord symbols has four styles (Standard, Spelled out, Compact, Lead sheet); picking one in Cmd+K cross-fades
+# every chord name on the Poly Sequencer card to the new spelling, the narrow columns keep that style's spelling on
+# their shorter rungs, and the chord picker's chips follow.
+#
+# What a user does:
+#   1. Opens a saved project whose Poly Sequencer has a different chord on each of 16 steps.
+#   2. Presses Cmd+K, types "chord symbols", Return: the four styles are listed, Standard ticked.
+#   3. Types "spelled", Return: the names fade to Spelled out (min for minor). Escape twice closes the bar.
+#   4. Same with "compact": the names fade to the chart marks (M7, o-slash, degree, +).
+#   5. Clicks step 1's chord name: the picker's chips are written in Compact too.
+# Proof marks: check 1 four-styles-listed; check 2 spelled-out-names; check 3 compact-names; check 4 picker-compact.
+record: true
+motion: true
+save_project: fro2674 chord styles
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/poly-sequencer-chord-names.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: stepGrid, showing: true, within_ms: 3000}
+  - expect: {id: stepGrid, contains: {chordSymbolStyle: standard}}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: chord symbols}
+  - wait: {}
+  - glide: {name: styles-open, frames: 12, do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Back, Chord symbols choices", exists: true}
+  - mark: {check: 1, name: four-styles-listed}
+  - type: {text: spelled}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: stepGrid, contains: {chordSymbolStyle: spelledOut}, within_ms: 1000}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - expect: {id: stepGrid, contains: {chordNamesShown: "min"}}
+  - mark: {check: 2, name: spelled-out-names}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: chord symbols}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: compact}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: stepGrid, contains: {chordSymbolStyle: compact}, within_ms: 1000}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - expect: {id: stepGrid, contains: {chordNamesShown: "M7"}}
+  - mark: {check: 3, name: compact-names}

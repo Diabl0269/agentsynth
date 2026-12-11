@@ -143,6 +143,19 @@ void StepGridComponent::pickChord(int step, SequencerChord chord) {
 // A label whose chord changed fades from the old text to the new in 120 ms (80 under Reduce Motion, at once with
 // Animations Off or when the grid is not on screen). The old chord is read from glideFrom_.
 void StepGridComponent::startLabelFade() {
+    styleFadeFrom_.reset();
+    runLabelFade();
+}
+
+// Preferences > Chord symbols changed: every label fades from its old spelling to the new one over the same 120 ms, so
+// the names never swap in one frame. The chord itself is the step's current one.
+void StepGridComponent::startStyleFade(stepgrid::ChordSymbolStyle from) {
+    runLabelFade();
+    if (labelFading_)
+        styleFadeFrom_ = from;
+}
+
+void StepGridComponent::runLabelFade() {
     labelFadeAnim_.stop(vblank_);
     labelFading_ = false;
     if (!module_.isPoly() || !FadeVisibility::canAnimateIn(this))
@@ -157,6 +170,7 @@ void StepGridComponent::startLabelFade() {
         },
         [this] {
             labelFading_ = false;
+            styleFadeFrom_.reset();
             repaint();
         });
 }

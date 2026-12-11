@@ -58,9 +58,14 @@ float StepGridComponent::shownPitch(int step) const {
 
 // The label over a bar: the note for a mono step or a single note, the chord (and its numeral) on the Poly Sequencer.
 stepgrid::ChordLabel StepGridComponent::labelOf(SequencerChord chord, int playedRoot, int step) const {
+    return labelOf(chord, playedRoot, step, stepgrid::chordSymbolStyle());
+}
+
+stepgrid::ChordLabel StepGridComponent::labelOf(SequencerChord chord, int playedRoot, int step,
+                                                stepgrid::ChordSymbolStyle style) const {
     if (!module_.isPoly())
         return noteLabel(playedRoot);
-    return chordLabelFor(chord, playedRoot, scale_, module_.getPattern().seed, step);
+    return chordLabelFor(chord, playedRoot, scale_, module_.getPattern().seed, step, style);
 }
 
 // The bar of `step` at pitch `played` in the Pitch lane `lane` (its full box), the one place both painting and the
@@ -180,16 +185,21 @@ void StepGridComponent::paintStepsMarker(juce::Graphics& g, const StepGridLayout
     }
 }
 
-// A step whose chord just changed cross-fades from its old label to the new one.
+// A step whose chord just changed, or every step after a Chord symbols change, cross-fades from its old label to the
+// new one.
 void StepGridComponent::paintStepLabel(juce::Graphics& g, int step, int playedRoot, juce::Rectangle<float> area) const {
     const auto& entry = module_.getPattern().steps[(size_t)step];
     const auto now = labelOf(entry.chord, playedRoot, step);
-    const auto& before = glideFrom_.steps[(size_t)step];
     const float strength = columnStrength(step);
-    if (labelFading_ && module_.isPoly() && before.chord != entry.chord) {
-        paintLabel(g, labelOf(before.chord, playedRoot, step), area, (1.0f - labelFadeT_) * strength);
-        paintLabel(g, now, area, labelFadeT_ * strength);
-        return;
+    if (labelFading_ && module_.isPoly()) {
+        const auto& before = glideFrom_.steps[(size_t)step];
+        const auto old = styleFadeFrom_ ? labelOf(entry.chord, playedRoot, step, *styleFadeFrom_)
+                                        : labelOf(before.chord, playedRoot, step);
+        if (styleFadeFrom_ ? old != now : before.chord != entry.chord) {
+            paintLabel(g, old, area, (1.0f - labelFadeT_) * strength);
+            paintLabel(g, now, area, labelFadeT_ * strength);
+            return;
+        }
     }
     paintLabel(g, now, area, strength);
 }
