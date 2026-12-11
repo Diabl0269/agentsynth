@@ -1,0 +1,179 @@
+#include "MacroFace.h"
+#include "MacroSet.h"
+#include "Modules/ModuleBase.h"
+#include <algorithm>
+
+namespace synth {
+
+// MacroFaceRef holds the face by pointer so MacroSet.h, included almost everywhere, does not pull in the card-layout
+// headers; copies are deep, so it behaves like std::optional<MacroFace>.
+MacroFaceRef::MacroFaceRef() = default;
+MacroFaceRef::MacroFaceRef(std::nullopt_t) {}
+MacroFaceRef::MacroFaceRef(const MacroFace& face)
+    : face_(std::make_unique<MacroFace>(face)) {}
+MacroFaceRef::MacroFaceRef(const MacroFaceRef& other)
+    : face_(other.face_ ? std::make_unique<MacroFace>(*other.face_) : nullptr) {}
+MacroFaceRef::MacroFaceRef(MacroFaceRef&& other) noexcept = default;
+MacroFaceRef& MacroFaceRef::operator=(const MacroFaceRef& other) {
+    if (this != &other)
+        face_ = other.face_ ? std::make_unique<MacroFace>(*other.face_) : nullptr;
+    return *this;
+}
+MacroFaceRef& MacroFaceRef::operator=(MacroFaceRef&& other) noexcept = default;
+MacroFaceRef::~MacroFaceRef() = default;
+void MacroFaceRef::reset() noexcept { face_.reset(); }
+bool MacroFaceRef::operator==(const MacroFaceRef& other) const {
+    if (!face_ || !other.face_)
+        return face_ == other.face_;
+    return *face_ == *other.face_;
+}
+
+bool MacroFace::isWidthStep(double width) {
+    return std::find(kWidthSteps.begin(), kWidthSteps.end(), width) != kWidthSteps.end();
+}
+
+juce::var MacroFace::toVar() const {
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty("width", widthStep);
+    obj->setProperty("layout", layout.toVar());
+    return juce::var(obj);
+}
+
+// A face is always written in sections form; the one exception is an emptied face, which CardLayout writes as an empty
+// v1 slot list (nothing in it needs v2). Any other v1 body is refused: a v1 slot cannot name its node.
+std::optional<MacroFace> MacroFace::fromVar(const juce::var& v) {
+    auto* obj = v.getDynamicObject();
+    if (obj == nullptr)
+        return std::nullopt;
+    const juce::var widthVar = obj->getProperty("width");
+    if (!widthVar.isInt() && !widthVar.isInt64() && !widthVar.isDouble())
+        return std::nullopt;
+    MacroFace face;
+    face.widthStep = static_cast<double>(widthVar);
+    if (!isWidthStep(face.widthStep))
+        return std::nullopt;
+
+    auto parsed = CardLayout::fromVar(obj->getProperty("layout"));
+    if (parsed.status != CardLayout::ParseStatus::Ok || !parsed.layout.slots.empty())
+        return std::nullopt;
+    face.layout = std::move(parsed.layout);
+    face.layout.version = CardLayout::kCurrentVersion;
+    return face;
+}
+
+bool MacroFace::retainNodes(const std::set<juce::String>& nodes) {
+    bool changed = false;
+    remapNodes([&](const juce::String& node) -> std::optional<juce::String> {
+        if (nodes.count(node) > 0)
+            return node;
+        changed = true;
+        return std::nullopt;
+    });
+    return changed;
+}
+
+// A param item with no node at all cannot be placed on a face, so it is dropped as an unresolved one would be.
+void MacroFace::remapNodes(const std::function<std::optional<juce::String>(const juce::String&)>& map) {
+    for (auto& section : layout.sections) {
+        auto& items = section.items;
+        items.erase(std::remove_if(items.begin(), items.end(),
+                                   [&](CardItem& item) {
+                                       auto* param = std::get_if<CardParamItem>(&item);
+                                       if (param == nullptr)
+                                           return false;
+                                       if (!param->node)
+                                           return true;
+                                       auto mapped = map(*param->node);
+                                       if (!mapped)
+                                           return true;
+                                       param->node = *mapped;
+                                       return false;
+                                   }),
+                    items.end());
+    }
+}
+
+namespace {
+
+bool textTooLong(const std::optional<juce::String>& text) { return text && text->length() > MacroFace::kMaxTextLength; }
+
+juce::String checkParamItem(const CardParamItem& item, const std::set<juce::String>& faceNodes,
+                            const MacroFaceParamLookup& paramsOf) {
+    if (!item.node || faceNodes.count(*item.node) == 0)
+        return "a control names a module outside the macro";
+    const auto params = paramsOf(*item.node);
+    if (!params)
+        return "a control names a module that cannot be shown on a face";
+    if (!params->contains(item.paramId))
+        return "a control names an unknown parameter";
+    if (item.yParamId && !params->contains(*item.yParamId))
+        return "a pad names an unknown parameter";
+    if (item.when && !params->contains(item.when->param))
+        return "a condition names an unknown parameter";
+    if (textTooLong(item.label))
+        return "a label is too long";
+    return {};
+}
+
+} // namespace
+
+// The whole gate for faces from a file or the assistant. It never relaxes the patch validator; the layout's own
+// reader already bounded every number and enum when the face was parsed.
+juce::String validateMacroFace(const MacroFace& face, const std::set<juce::String>& faceNodes,
+                               const MacroFaceParamLookup& paramsOf) {
+    if (!MacroFace::isWidthStep(face.widthStep))
+        return "the width is not a face width";
+    const auto& layout = face.layout;
+    if (!layout.slots.empty() || !layout.hidden.isEmpty() || layout.basedOn)
+        return "the layout is not a face layout";
+    if ((int)layout.sections.size() > MacroFace::kMaxSections)
+        return "too many sections";
+
+    int itemCount = 0;
+    for (const auto& section : layout.sections) {
+        if (section.id.length() > MacroFace::kMaxSectionIdLength || textTooLong(section.title))
+            return "a section name is too long";
+        if (section.visibleWhen)
+            return "a section condition cannot name its module";
+        for (const auto& item : section.items) {
+            if (++itemCount > MacroFace::kMaxItems)
+                return "too many controls";
+            const auto* param = std::get_if<CardParamItem>(&item);
+            if (param == nullptr)
+                return "views are not supported on a face";
+            if (auto reason = checkParamItem(*param, faceNodes, paramsOf); reason.isNotEmpty())
+                return reason;
+        }
+    }
+    return {};
+}
+
+MacroFaceParamLookup macroFaceParamsInGraph(juce::AudioProcessorGraph& graph) {
+    return [&graph](const juce::String& nodeUuid) -> std::optional<juce::StringArray> {
+        for (auto* node : graph.getNodes()) {
+            if (node->properties["uuid"].toString() != nodeUuid)
+                continue;
+            auto* module = dynamic_cast<ModuleBase*>(node->getProcessor());
+            if (module == nullptr)
+                return std::nullopt;
+            switch (module->getModuleType()) {
+            case ModuleType::HostedPlugin:
+            case ModuleType::MacroInlet:
+            case ModuleType::MacroOutlet:
+            case ModuleType::MacroMidiInlet:
+            case ModuleType::MacroMidiOutlet:
+                return std::nullopt;
+            default:
+                break;
+            }
+            juce::StringArray ids;
+            for (auto* param : module->getParameters())
+                if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
+                    ids.add(withId->paramID);
+            return ids;
+        }
+        return std::nullopt;
+    };
+}
+
+} // namespace synth

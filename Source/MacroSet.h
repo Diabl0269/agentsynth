@@ -3,11 +3,41 @@
 #include <algorithm>
 #include <juce_core/juce_core.h>
 #include <juce_graphics/juce_graphics.h>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
 
 namespace synth {
+
+struct MacroFace;
+
+/** A macro's optional face as a deep-copying value; include MacroFace.h to read or build one. */
+class MacroFaceRef {
+public:
+    MacroFaceRef();
+    MacroFaceRef(std::nullopt_t);
+    MacroFaceRef(const MacroFace& face);
+    MacroFaceRef(const MacroFaceRef& other);
+    MacroFaceRef(MacroFaceRef&& other) noexcept;
+    MacroFaceRef& operator=(const MacroFaceRef& other);
+    MacroFaceRef& operator=(MacroFaceRef&& other) noexcept;
+    ~MacroFaceRef();
+
+    bool has_value() const noexcept { return face_ != nullptr; }
+    explicit operator bool() const noexcept { return has_value(); }
+    const MacroFace& operator*() const { return *face_; }
+    MacroFace& operator*() { return *face_; }
+    const MacroFace* operator->() const { return face_.get(); }
+    MacroFace* operator->() { return face_.get(); }
+    void reset() noexcept;
+
+    bool operator==(const MacroFaceRef& other) const;
+    bool operator==(std::nullopt_t) const noexcept { return !has_value(); }
+
+private:
+    std::unique_ptr<MacroFace> face_;
+};
 
 /** Whether a MacroPort carries an audio/CV signal (a channel shape — Mono/Stereo/Poly-N, see
  *  MacroInletModule) or MIDI (no shape at all, just note/CC events — see MacroMidiInletModule).
@@ -109,6 +139,9 @@ struct Macro {
     // MacroSet::fromVar rejects a saved macro where that does not hold. Order in this vector is
     // NOT the draw order; each port's own `order` decides (docs/macros/configure-io.md#renaming-and-reordering-ports).
     std::vector<MacroPort> ports;
+
+    /** The designed face shown while folded; nullopt = the plain folded card. */
+    MacroFaceRef face;
 
     bool hasMember(const juce::String& memberUuid) const {
         return std::find(members.begin(), members.end(), memberUuid) != members.end();
@@ -218,6 +251,12 @@ public:
      *  / TimelineReconciler::reconcile.
      *  @return true if anything was dropped or dissolved. */
     bool retainOnly(const std::vector<juce::String>& aliveMemberUuids);
+
+    /** Sets or clears `macroId`'s face; false if the macro is unknown or the face is unchanged. */
+    bool setFace(const juce::String& macroId, MacroFaceRef face);
+
+    /** Drops face items whose node is not a non-port descendant member; true if any was dropped. */
+    bool pruneFaces();
 
     juce::var toVar() const;
 

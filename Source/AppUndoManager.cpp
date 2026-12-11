@@ -682,6 +682,7 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
     if (!mutation())
         return false;
 
+    macros.pruneFaces(); // a membership change drops face items it orphaned, inside this same step
     const auto graphAfter = captureGraph(graph);
     const auto macrosAfter = macros.toVar();
 
@@ -923,6 +924,7 @@ bool AppUndoManager::recordGraphAndMacroChange(juce::AudioProcessorGraph& graph,
     const juce::var macrosBefore = macrosBeforeOverride.isVoid() ? macros.toVar() : macrosBeforeOverride;
 
     mutation();
+    macros.pruneFaces();
 
     const juce::var graphAfter = captureGraph(graph);
     const juce::var macrosAfter = macros.toVar();
@@ -957,6 +959,7 @@ bool AppUndoManager::recordGraphTimelineAndMacroChange(juce::AudioProcessorGraph
     const juce::var midiRemoteBefore = midiRemoteDoc != nullptr ? midiRemoteDoc->toVar() : juce::var();
 
     mutation();
+    macros.pruneFaces();
 
     const juce::var graphAfter = captureGraph(graph);
     const juce::var timelineAfter = doc.toVar();

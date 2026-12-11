@@ -8,3 +8,11 @@ target_sources(Core PRIVATE
     Source/MacroPortRepair.h
     Source/MacroPortRepair.cpp
 )
+
+# A macro's designed face (docs/macros/custom-module-design.md): its data, validator and snippet remap.
+target_sources(Core PRIVATE
+    Source/MacroFace.h
+    Source/MacroFace.cpp
+    Source/MacroFaceSnippet.h
+    Source/MacroFaceSnippet.cpp
+)
