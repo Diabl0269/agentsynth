@@ -1,6 +1,7 @@
 #include "TimelineSnapshot.h"
 #include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TrackFolders.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -223,11 +224,14 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
     snapshot->tracks.reserve(docTracks.size());
 
     for (const auto& track : docTracks) {
+        // A folder row plays nothing: its mute and solo reach the members here (docs/timeline/track-folders.md).
+        if (track.kind == TrackKind::Folder)
+            continue;
         TrackInfo info;
         info.trackId = track.id.value;
         info.kind = static_cast<int>(track.kind);
-        info.muted = track.muted;
-        info.soloed = track.soloed;
+        info.muted = isMutedWithFolder(doc, track);
+        info.soloed = isSoloedWithFolder(doc, track);
         info.armed = track.armed;
         copyFixedString(info.bindingUuid, track.bindingUuid);
         if (track.kind == TrackKind::Audio) {
@@ -250,7 +254,7 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
         // same document-wide predicate a soloed MIDI track is — solo would otherwise mean "solo,
         // except audio", which is not what any DAW's solo button does. Automation tracks stay out:
         // nothing plays them.
-        if ((track.kind == TrackKind::Midi || track.kind == TrackKind::Audio) && track.soloed)
+        if ((track.kind == TrackKind::Midi || track.kind == TrackKind::Audio) && info.soloed)
             snapshot->anySoloed = true;
 
         // -- notes: flatten every clip into one sorted run -----------------------
@@ -369,7 +373,8 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
     // Solo follows the input: a soloed Audio track recording "Another track" solos its source too, or the source's
     // clips would be suppressed and the take recorded silence (docs/timeline/tracks.md#the-input-row).
     for (const auto& track : docTracks) {
-        if (track.kind != TrackKind::Audio || !track.soloed || track.audioInput.kind != AudioInputChoice::Kind::Track)
+        if (track.kind != TrackKind::Audio || !isSoloedWithFolder(doc, track) ||
+            track.audioInput.kind != AudioInputChoice::Kind::Track)
             continue;
         for (auto& info : snapshot->tracks)
             if (info.trackId == track.audioInput.sourceTrack.value)

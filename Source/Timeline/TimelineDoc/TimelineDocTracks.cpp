@@ -138,6 +138,9 @@ bool TimelineDoc::moveTrack(TrackId id, int newIndex) {
 
     if (track->kind == TrackKind::Automation)
         return true; // pinned after every other track: never moves, and nothing moves below it
+    // A folder row moves with its members, as one block (TimelineDocFolders.cpp).
+    if (track->kind == TrackKind::Folder)
+        return moveFolderBlock(id, newIndex);
     const int oldIndex = (int)(track - tracks.data());
     // The other tracks stay above the Automation track(s), so the last index they may take is the
     // last non-Automation slot.
@@ -153,8 +156,10 @@ bool TimelineDoc::moveTrack(TrackId id, int newIndex) {
         // at clampedIndex in the now-shorter vector already lands one slot earlier than it would
         // have pre-erase, which is exactly the compensation a target index ABOVE oldIndex needs.
         Track moved = std::move(tracks[(size_t)oldIndex]);
+        moved.folder = {}; // where it lands decides, not where it came from
         tracks.erase(tracks.begin() + oldIndex);
         tracks.insert(tracks.begin() + clampedIndex, std::move(moved));
+        settleFolderMembership(); // dropped strictly inside a folder's block = a member now; anywhere else, not
         return true;
     });
 }

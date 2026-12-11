@@ -187,6 +187,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineShowFocusedTrackModule",
         "timelineToggleFocusedTrackPluginWindow",
         "trackHeaderTogglePoly", // TimelineTrackHeaderComponent::keyPressed
+        "timelineGroupTracks",
+        "timelineUngroupFolder",
     };
     return ids;
 }

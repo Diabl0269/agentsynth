@@ -47,19 +47,21 @@ using MarkerId = detail::TimelineId<detail::MarkerIdTag>;
 using SectionId = detail::TimelineId<detail::SectionIdTag>;
 using PlacementId = detail::TimelineId<detail::PlacementIdTag>;
 
-// Serialised as an int, so these numbers are format. Values 3..15 are reserved for future
+// Serialised as an int, so these numbers are format. Values 4..15 are reserved for future
 // kinds; a file carrying one is rejected by fromVar rather than coerced into a kind this
 // build understands.
 enum class TrackKind : int {
     Midi = 0,
     Audio = 1,      // Track Audio clip: docs/modules/modules.md#track-audio-module-timeline-audio-source-hidden
     Automation = 2, // holds lanes no single track owns; always last ("Unassigned automation")
+    Folder = 3,     // a row that groups the tracks right below it (Track::folder); plays nothing, owns no clips
 };
 
 static_assert(static_cast<int>(TrackKind::Midi) == 0, "TrackKind is serialised as an int - renumbering breaks files");
 static_assert(static_cast<int>(TrackKind::Audio) == 1, "TrackKind is serialised as an int - renumbering breaks files");
 static_assert(static_cast<int>(TrackKind::Automation) == 2,
               "TrackKind is serialised as an int - renumbering breaks files");
+static_assert(static_cast<int>(TrackKind::Folder) == 3, "TrackKind is serialised as an int - renumbering breaks files");
 
 // Interpolation from a breakpoint to the next one. Serialised as an int (same contract as
 // TrackKind: the numbers are format).

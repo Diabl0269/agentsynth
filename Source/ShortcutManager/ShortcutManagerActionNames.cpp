@@ -272,6 +272,10 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select All Tracks";
     if (actionId == "timelinePasteTracks")
         return "Paste Tracks";
+    if (actionId == "timelineGroupTracks")
+        return "Group Tracks into Folder";
+    if (actionId == "timelineUngroupFolder")
+        return "Ungroup Folder";
     if (actionId == "timelineShowFocusedTrackModule")
         return "Show Focused Track Module";
     if (actionId == "timelineToggleFocusedTrackPluginWindow")
