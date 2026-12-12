@@ -5,6 +5,7 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/AudioInputModule.h"
 #include "Modules/CardLayout.h"
+#include "Modules/ModuleBase.h"
 #include "SnippetManager/SnippetManagerInternal.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -98,6 +99,25 @@ struct SnippetNameComparator {
 // may carry it: the sequencers' pattern.
 bool stateIsSafeInSnippetFile(const juce::var& type) {
     return type == juce::var("Sequencer") || type == juce::var("Poly Sequencer");
+}
+
+// The node key that carries a module's still-missing sound names through the in-app clipboard.
+constexpr const char* kSavedWithKey = "savedWith";
+
+// Only the in-memory copy carries the key (prepareForInsert drops it from a file).
+void restoreSavedWith(const juce::Array<juce::var>& preparedNodes,
+                      const std::map<int, juce::AudioProcessorGraph::NodeID>& idMap, juce::AudioProcessorGraph& graph) {
+    for (const auto& prepared : preparedNodes) {
+        const auto it = idMap.find((int)prepared.getProperty("id", -1));
+        auto* node = it != idMap.end() ? graph.getNodeForId(it->second) : nullptr;
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        const auto saved = savedSoundsFromVar(prepared.getProperty(kSavedWithKey, {}));
+        if (module == nullptr || saved.empty())
+            continue;
+        auto view = module->getCardViewState();
+        view.savedWith = saved;
+        module->setCardViewState(view);
+    }
 }
 
 } // namespace
@@ -412,6 +432,10 @@ juce::var SnippetManager::extractSnippet(juce::AudioProcessorGraph& graph, const
                 n->setProperty(kCardLayoutNodeProperty, nObj->getProperty(kCardLayoutNodeProperty));
             if (includeExtraState && nObj->getProperty(kControlStyleNodeProperty).isObject())
                 n->setProperty(kControlStyleNodeProperty, nObj->getProperty(kControlStyleNodeProperty));
+            // The sounds a module is still waiting for, so a copy names them too.
+            if (const auto saved = nObj->getProperty("cardView").getProperty("savedWith", {});
+                includeExtraState && saved.isArray())
+                n->setProperty(kSavedWithKey, saved);
             auto pos = readPosition(nObj);
             n->setProperty("position", makePosition({pos.x - origin.x, pos.y - origin.y}));
             nodes.add(juce::var(n.get()));
@@ -522,6 +546,8 @@ juce::var SnippetManager::prepareForInsert(const juce::var& snippet, juce::Point
                 n->setProperty(kCardLayoutNodeProperty, nObj->getProperty(kCardLayoutNodeProperty));
             if (includeExtraState && nObj->getProperty(kControlStyleNodeProperty).isObject())
                 n->setProperty(kControlStyleNodeProperty, nObj->getProperty(kControlStyleNodeProperty));
+            if (includeExtraState && nObj->hasProperty(kSavedWithKey))
+                n->setProperty(kSavedWithKey, nObj->getProperty(kSavedWithKey));
             auto pos = readPosition(nObj);
             n->setProperty("position", makePosition({pos.x + dropPos.x, pos.y + dropPos.y}));
             nodes.add(juce::var(n.get()));
@@ -802,6 +828,8 @@ std::vector<SnippetManager::NodeID> SnippetManager::insertSnippet(const juce::va
             continue; // attenuverters rebuilt for modulations aren't user-selectable
         added.push_back(node->nodeID);
     }
+
+    restoreSavedWith(*preparedNodes, idMap, graph);
 
     if (outMacros != nullptr)
         restoreMacros(*outMacros, arrayProperty(preparedObj, "macros"), idMap, graph);

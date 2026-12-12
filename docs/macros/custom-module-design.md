@@ -165,14 +165,13 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   of the same files.
 - **Copies are independent** (Q6 A, decided, built): no link from a placed copy back to the
   library file; the copy gets a fresh macro id and its face's controls resolve to the copy's own modules.
-- **Non-parameter state.** A `.agsnip` written to disk drops extra state today (`includeExtraState`
-  false), so a Sampler's recording and a Wavetable's loaded file are not saved. Picked (Q7 C, round 2):
-  pack sounds are saved by name (pack id + sound id, never a raw path) and the user's own recordings are
-  copied into the saved module when they choose ("Include recordings (3 files, 12 MB)", on by default;
-  off offers "Find in sound browser"). That turns a saved module into a bundle (a manifest plus the
-  copied audio, size-capped, names sanitised). State that is safe and self-contained (an LFO's drawn
-  wave, a custom filter's shapes) should be checked per module type: if it lives in extra state it is
-  lost too, which is a known gap to close by moving it to parameters or a validated state key.
+- **Non-parameter state.** (Q7 C, decided, built for audio.) Pack sounds are saved by name (pack id, never a raw
+  path) and the user's own recordings are copied into the saved module when they choose ("Include recordings (3 files,
+  12 MB)", on by default); left out, the card names them and offers "Find in sound browser". A saved module with
+  recordings exports as a bundle (the description plus the copied audio, size-capped, names checked). Details:
+  [sounds in a snippet](../layout/snippets-clipboard.md#sounds-in-a-snippet). Other extra state is still dropped from
+  a snippet file: if a module type keeps something there (an LFO's drawn wave, a filter's custom shapes), saving it
+  as a module loses it, a known gap to close by moving it to parameters or a validated key.
 - **Sharing.** (Q8 A, decided, built.) Export... on a snippet row (every snippet row, since a snippet file is the same
   thing) and Import... on the Snippets header (also its right-click and menu-key menu) copy a `.agsnip` out of and into the snippets folder.
   Import runs the full untrusted insert path (`validatePatch` strict, then `validateMacroFace`, as an insert into a
@@ -234,8 +233,7 @@ The founder's picks on the Custom Module Design board (round 2, 2026-10-18).
   outside the macro. Mitigation: prune in `MacroSet` itself whenever members change, and have the reader
   drop items whose node is not a descendant (a test per membership path).
 - **Older builds drop the face** on re-save. Acceptable; noted in the release note.
-- **Lost extra state** in saved modules (recordings, possibly drawn LFO waves) can surprise users; the
-  save prompt says what is left out.
+- **Lost extra state** in saved modules (possibly drawn LFO waves; audio is covered) can surprise users.
 - **AI pass rate.** A larger schema can lower the pass rate of ordinary patches; measured, and the key
   can be offered only when asked for.
 - **Face height.** A double-width face with many controls can be very tall; the make-room path handles

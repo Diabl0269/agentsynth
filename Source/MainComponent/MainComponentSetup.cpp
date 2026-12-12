@@ -21,6 +21,7 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Timeline/ToolHintDuration.h"
@@ -379,6 +380,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     moduleCardLayoutBinding_ = std::make_unique<synth::ModuleCardLayoutBinding>(graphEditor, moduleCardLayoutStore);
     // A Drum Kit card's "Drum machine" button: enabled while a track plays the kit; the press shows the Timeline.
     graphEditor.drumKit.openSoundPacks = [this] { launchSettingsWindow("Sound packs"); };
+    graphEditor.drumKit.findInSounds = [this](const juce::String& query) { showSoundsSearching(query); };
     graphEditor.drumKit.hasTrack = [this](juce::AudioProcessorGraph::NodeID id) {
         return trackPlayingNode(id).isValid();
     };

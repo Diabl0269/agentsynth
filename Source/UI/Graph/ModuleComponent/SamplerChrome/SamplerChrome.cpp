@@ -2,6 +2,7 @@
 // file drop are in SamplerChromeLoad.cpp; the picker, its choosers and the undo step in InstrumentPickerRow.cpp.
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
@@ -55,6 +56,7 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
             *mode, [this](float index) { applyMode(juce::roundToInt(index) == SamplerModule::kModeInstrument, true); });
     refreshSampleLabel();
     applyMode(isInstrumentMode(), false);
+    MissingSoundNotice::sync(notice_, sampler_, card);
 }
 
 SamplerChrome::~SamplerChrome() {
@@ -83,6 +85,12 @@ void SamplerChrome::applyMode(bool instrument, bool animate) {
         sampleFade_.snapTo(!instrument);
         instrumentFade_.snapTo(instrument);
     }
+    placeNotice();
+}
+
+void SamplerChrome::placeNotice() {
+    if (notice_ != nullptr)
+        notice_->setBounds(isInstrumentMode() ? strip_.getBounds() : waveform_.getBounds());
 }
 
 // The sample set keeps its old order (waveform, then the load row); the instrument set reads top to bottom: picker,
@@ -102,6 +110,7 @@ int SamplerChrome::layout(int y, int contentX, int contentW, int narrowX, int na
     const int captionBottom = row_.layout(y, contentX, contentW - kEditMapWidth - kEditMapGap, contentW, true);
     const int stripY = captionBottom + kStripGap;
     strip_.setBounds(contentX, stripY, contentW, y + total - kSectionGap - stripY);
+    placeNotice();
     return y + total;
 }
 
@@ -113,11 +122,15 @@ void SamplerChrome::poll() {
         strip_.poll();
     if (mapView_ != nullptr)
         mapView_->poll();
+    if (MissingSoundNotice::sync(notice_, sampler_, *host_.card))
+        placeNotice();
 }
 
 void SamplerChrome::refreshLoaded() {
     refreshSampleLabel();
     row_.refresh();
+    if (MissingSoundNotice::sync(notice_, sampler_, *host_.card))
+        placeNotice();
 }
 
 void SamplerChrome::refreshSampleLabel(const juce::String& fallbackMessage) {

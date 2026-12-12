@@ -155,57 +155,6 @@ void MainComponent::refreshSnippetLibrary() {
         synth::SnippetManager::listSnippets(synth::SnippetManager::getDefaultSnippetsDirectory()));
 }
 
-/** Asks for a name and saves the canvas selection as a snippet. No-op (with a status-bar
- *  note) when nothing is selected. */
-void MainComponent::promptSaveSnippet() {
-    const int selectionCount = graphEditor.getSelectionCount();
-    if (selectionCount == 0) {
-        statusBar.showMessage("Select one or more modules first (Shift+drag on the canvas)");
-        return;
-    }
-
-    auto* window = new juce::AlertWindow("Save Snippet",
-                                         "Name this group of " + juce::String(selectionCount) +
-                                             (selectionCount == 1 ? " module:" : " modules:"),
-                                         juce::AlertWindow::NoIcon);
-    window->addTextEditor("name", graphEditor.getMacroController().soleSelectedMacroName(), "Snippet name:");
-    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-
-    // SafePointer, not a raw `this`: the dialog outlives this call and the window can be closed
-    // while it is still open, which would otherwise leave the callback touching a destroyed
-    // MainComponent. The AlertWindow itself is owned by the unique_ptr below (it added itself to
-    // the desktop in its constructor, so it is visible without any extra call).
-    juce::Component::SafePointer<MainComponent> safeThis(this);
-
-    synth::ui::PopupMotion::attach(*window);
-    window->enterModalState(true, juce::ModalCallbackFunction::create([safeThis, window](int result) {
-                                std::unique_ptr<juce::AlertWindow> owned(window);
-                                if (result != 1)
-                                    return;
-
-                                auto* self = safeThis.getComponent();
-                                if (self == nullptr)
-                                    return;
-
-                                auto name = synth::SnippetManager::sanitiseName(owned->getTextEditorContents("name"));
-                                if (name.isEmpty()) {
-                                    self->statusBar.showMessage("Snippet not saved - the name was empty or unusable");
-                                    return;
-                                }
-
-                                auto snippet = self->graphEditor.extractSelectionSnippet(name);
-                                auto dir = synth::SnippetManager::getDefaultSnippetsDirectory();
-                                if (synth::SnippetManager::saveSnippet(dir, name, snippet)) {
-                                    self->refreshSnippetLibrary();
-                                    self->statusBar.showMessage("Saved snippet \"" + name + "\"");
-                                } else {
-                                    self->statusBar.showMessage("Could not save snippet \"" + name + "\"");
-                                }
-                            }),
-                            false);
-}
-
 // ---- Repeat ----
 
 /** The repeat verb's ACTUAL work, split out from the command so it can be driven without the

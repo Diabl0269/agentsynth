@@ -12,13 +12,16 @@
 
 namespace synth::ui {
 
+class MissingSoundNotice;
 class DrumKitChrome : public InstrumentChrome {
 public:
-    /** The height the chrome adds above the body. */
+    /** The height the chrome adds above the body, not counting a missing-sound notice (MissingSoundNotice::heightFor).
+     */
     static int height();
 
     /** The kit must outlive this. */
     DrumKitChrome(Host host, DrumKitModule& kit);
+    ~DrumKitChrome() override;
 
     int layout(int y, int contentX, int contentW, int narrowX, int narrowW, bool apply) override;
     int layoutAfterChrome(int y, int contentX, int contentW, bool apply) override {
@@ -38,6 +41,8 @@ public:
     juce::Button& getDrumMachineButton() noexcept { return drumMachineButton_; }
     juce::Button* editorButton() override { return drumMachineButton_.isEnabled() ? &drumMachineButton_ : nullptr; }
     DrumKitPadsSection& getPads() noexcept { return pads_; }
+    /** Null until the kit has had a sound missing. */
+    MissingSoundNotice* getMissingNotice() noexcept { return notice_.get(); }
     /** Re-reads whether a track plays the kit and enables the button to match. */
     void refreshDrumMachineButton();
 
@@ -51,6 +56,7 @@ private:
     std::unique_ptr<juce::TextButton> drumMachineButtonOwned_; // a CardEditorKeyButton, made in the .cpp
     juce::TextButton& drumMachineButton_;
     DrumKitPadsSection pads_;
+    std::unique_ptr<MissingSoundNotice> notice_;
     int pollsSinceRefresh_ = 0;
     int captionCount_ = 0;
 
