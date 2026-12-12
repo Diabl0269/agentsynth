@@ -388,7 +388,7 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     // Drum Kit track, the first chip).
     paintClipsBackChip(g, theme, backButtonBounds_, hoveredHeaderButton_ == HeaderButtonId::Back);
     if (const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr) {
-        const int left = backButtonBounds_.getRight() + 7;
+        const int left = clipEditorNameLeft(backButtonBounds_);
         const bool switchShown = drumKitTrack_ && viewSwitch_->getWidth() > 0;
         const int right = (switchShown ? viewSwitch_->getX() : quantiseButtonBounds_.getX()) - 4;
         paintClipEditorName(g, theme, {left, 0, right - left, kToolbarHeight}, clip->name);
