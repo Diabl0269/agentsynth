@@ -18,6 +18,7 @@
 #include "UI/Graph/PluginKnobPicker/HostedParameterCardMenu.h"
 #include "UI/Graph/PluginKnobPicker/PluginKnobPickerComponent.h"
 #include "UI/Layout/CardEditorKeyButton.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 using namespace detail;

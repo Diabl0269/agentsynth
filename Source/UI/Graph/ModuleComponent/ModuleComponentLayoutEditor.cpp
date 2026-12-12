@@ -10,6 +10,7 @@
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 
 namespace {
 std::function<void(std::unique_ptr<juce::Component>)>& launcherForTest() {
@@ -63,7 +64,7 @@ void ModuleComponent::launchCardLayoutEditorCallOutBox(std::unique_ptr<juce::Com
 // drives two macros, so each gets its own submenu with Automate and the MIDI Learn block. False for any other control.
 bool ModuleComponent::showMacroWidgetMenu(juce::Component& pad) {
     if (dynamic_cast<synth::ui::CardButton*>(&pad) != nullptr) {
-        if (const auto* entry = midiLearnableRegistry_.find(&pad); entry != nullptr)
+        if (const auto* entry = midiLearnableRegistry_->find(&pad); entry != nullptr)
             if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(entry->param))
                 showAutomateMenuForSlider(ranged);
         return true;

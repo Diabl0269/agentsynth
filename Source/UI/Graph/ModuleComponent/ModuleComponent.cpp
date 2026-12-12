@@ -43,6 +43,7 @@
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
@@ -174,6 +175,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     , nodeId(nId)
     , owner(owner)
     , undoManager(undoMgr) {
+    midiLearnableRegistry_ = std::make_unique<synth::ui::MidiLearnableRegistry>();
     moduleSerial_ = serialOf(m);
 
     // See the member's own comment and detachFromProcessor() for why this is captured
@@ -661,7 +663,7 @@ void ModuleComponent::timerCallback() {
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     if (midiLearnArmedParamId_.isNotEmpty()) {
-        for (const auto& e : midiLearnableRegistry_.entries()) {
+        for (const auto& e : midiLearnableRegistry_->entries()) {
             if (e.param != nullptr && e.paramId == midiLearnArmedParamId_) {
                 repaint(getLocalArea(e.component, e.component->getLocalBounds()).expanded(2));
                 ++midiLearnArmedRepaintCount_;
@@ -815,7 +817,7 @@ int ModuleComponent::destChannelForKnob(juce::RangedAudioParameter* param, const
         return hosted->modChannelForParam(id.fromFirstOccurrenceOf(":", false, false));
     // A Drum Kit pad knob drives whichever pad is picked: its registry entry names that pad's parameter now.
     if (auto* slots = dynamic_cast<synth::ModSlotHost*>(module))
-        for (const auto& entry : midiLearnableRegistry_.entries())
+        for (const auto& entry : midiLearnableRegistry_->entries())
             if (entry.component == &knob && !entry.hosted)
                 return slots->modChannelForParam(entry.paramId);
     return -1;

@@ -46,6 +46,7 @@ struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/Curve
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MorphShapesCard;       // Forward declaration — see MorphShapesCard/MorphShapesCard.h
+class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
@@ -396,31 +397,18 @@ public:
     void driveEqKnobGlideForTest(bool force, double stepMs); ///< Test: the EQ knob glide, lane slide and height glide.
     /** Test/inspection: the param a right-click on `component` would open MIDI Learn for, or null
      *  (also null for a hosted entry -- see findMidiLearnableEntryForTest() below). */
-    juce::RangedAudioParameter* findMidiLearnableParamForTest(const juce::Component* component) const {
-        const auto* entry = midiLearnableRegistry_.find(component);
-        return entry != nullptr ? dynamic_cast<juce::RangedAudioParameter*>(entry->param) : nullptr;
-    }
+    juce::RangedAudioParameter* findMidiLearnableParamForTest(const juce::Component* component) const;
 
     /** Test/inspection: a registered control's paramId + hosted flag, or nullopt if unregistered. */
     struct MidiLearnableEntryForTest {
         juce::String paramId;
         bool hosted = false;
     };
-    std::optional<MidiLearnableEntryForTest> findMidiLearnableEntryForTest(const juce::Component* component) const {
-        const auto* entry = midiLearnableRegistry_.find(component);
-        if (entry == nullptr)
-            return std::nullopt;
-        return MidiLearnableEntryForTest{entry->paramId, entry->hosted};
-    }
+    std::optional<MidiLearnableEntryForTest> findMidiLearnableEntryForTest(const juce::Component* component) const;
     std::vector<MidiLearnableEntryForTest> midiLearnableEntriesForTest() const;
 
     /** Test/inspection: `component`'s MIDI-mapped badge cache, as of the last timerCallback() tick. */
-    bool isMidiLearnBadgeMappedForTest(const juce::Component* component) const {
-        for (const auto& e : midiLearnableRegistry_.entries())
-            if (e.component == component)
-                return e.mapped;
-        return false;
-    }
+    bool isMidiLearnBadgeMappedForTest(const juce::Component* component) const;
 
     // Test seam for the armed breathing outline's per-tick repaint -- see timerCallback().
     int getMidiLearnArmedRepaintCountForTest() const noexcept { return midiLearnArmedRepaintCount_; }
@@ -535,51 +523,7 @@ private:
     juce::Array<juce::RangedAudioParameter*> sliderParams;
     juce::Array<juce::RangedAudioParameter*> comboParams;
 
-    /** Every learnable control on this card and the parameter it drives (non-owning, same lifetime as
-     *  sliderParams). Design: ModuleComponentMidiLearn.cpp. */
-    class MidiLearnableRegistry {
-    public:
-        struct Entry {
-            juce::Component* component = nullptr;
-            juce::AudioProcessorParameter* param = nullptr; // base class: ranged (built-in) or hosted
-            juce::String paramId;                           // ranged: param->paramID; hosted: the slot's stable paramId
-            bool hosted = false;                            // true for a plugin-card knob/toggle/choice
-            bool mapped = false;                            // badge cache, written only by refreshBadges() below
-            juce::String tooltip;                    // assignment text, e.g. "MIDI: Knob 1 on Launchkey Mini MK3"
-            juce::String baseTooltip;                // component's own tooltip at registration (e.g. "Bypass")
-            synth::ui::AutomatedMarkerFade marker;   // the "has an automation lane" glyph's fade
-            juce::String automatedName;              // what the tooltip says is automated; set with the marker
-            juce::String descriptionBeforeAutomated; // restored when the lane goes
-        };
-
-        void add(juce::Component& component, juce::RangedAudioParameter* param);
-        /** Points `component`'s entry at `param` (adds one if missing); true when it added. */
-        bool rebind(juce::Component& component, juce::RangedAudioParameter* param);
-        /** Hosted-card counterpart of add() -- see the .cpp for why `param`/`paramId` differ. */
-        void addHosted(juce::Component& component, juce::AudioProcessorParameter& param, const juce::String& paramId);
-        /** Drops every hosted entry; call before a hosted card rebuild destroys its widgets. */
-        void clearHosted();
-        const Entry* find(const juce::Component* component) const;
-        /** A tooltip given to `component` after it registered; no-op for an unregistered one. */
-        void setBaseTooltip(const juce::Component& component, const juce::String& tooltip);
-        const std::vector<Entry>& entries() const { return entries_; }
-
-        /** Mapped display label for `paramId` ("Knob 1 on Launchkey Mini"), or empty if unmapped.
-         *  Refreshes every entry's badge/tooltip cache; returns whether anything changed. */
-        bool refreshBadges(const std::function<juce::String(const juce::String&)>& mappingLabelFor);
-
-        /** Moves every entry's automated marker towards its parameter's state, and rewrites the control's tooltip
-         *  and screen-reader description to match. Returns whether any entry changed target. */
-        bool refreshAutomated(const std::set<juce::String>& automatedParamIds, double nowMs, bool reducedMotion);
-        /** The control's tooltip: its own text, then the MIDI mapping, then the "Automated: ..." line. */
-        static void applyTooltip(Entry& entry);
-        std::vector<Entry>& mutableEntries() { return entries_; }
-
-    private:
-        std::vector<Entry> entries_;
-    };
-
-    MidiLearnableRegistry midiLearnableRegistry_;
+    std::unique_ptr<synth::ui::MidiLearnableRegistry> midiLearnableRegistry_;
     juce::String midiLearnArmedParamId_; // the control that should breathe, while armed
     double midiLearnArmedSinceMs_ = 0.0;
     // Backs getMidiLearnArmedRepaintCountForTest() -- test-only, never read in production.
@@ -828,12 +772,6 @@ private:
     void appendMidiLearnMenuItems(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
     void appendMidiLearnMenuItems(juce::PopupMenu& menu, const juce::String& paramId, const juce::String& displayName);
 
-    /** "MIDI Learn"/"MIDI Learn again" menu action: fires owner.onMidiLearnRequested(nodeId, paramId). */
-    void armMidiLearnFor(const juce::String& paramId);
-
-    /** "Forget MIDI" menu action: fires owner.onMidiForgetRequested(nodeId, paramId). */
-    void forgetMidiFor(const juce::String& paramId);
-
     /** Refreshes every registered control's MIDI-mapped badge cache (ONE query per module) and
      *  repaints only if something changed. Called from the existing gated 15 Hz timerCallback. */
     void refreshMidiLearnBadges();
@@ -847,14 +785,8 @@ private:
 public:
     /** Test/inspection: whether `component`'s parameter was automated as of the last tick, and its marker's level now.
      */
-    bool isAutomatedMarkerShownForTest(const juce::Component* component) const {
-        const auto* e = midiLearnableRegistry_.find(component);
-        return e != nullptr && e->marker.isAutomated();
-    }
-    float automatedMarkerLevelForTest(const juce::Component* component) const {
-        const auto* e = midiLearnableRegistry_.find(component);
-        return e != nullptr ? e->marker.level(synth::ui::AutomatedMarkerFade::nowMs()) : 0.0f;
-    }
+    bool isAutomatedMarkerShownForTest(const juce::Component* component) const;
+    float automatedMarkerLevelForTest(const juce::Component* component) const;
 
     // ---- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ----
     // Public so a menu item and a test call the same code as each other.

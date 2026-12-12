@@ -411,17 +411,34 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
     const auto textOff = button.findColour(juce::ToggleButton::textColourId);
     // The lit pill is the accent to its edge, which would swallow the ring: while the ring shows, the fill and its rim
     // step in from it (focusSteppedFill), so the surface shows as a band between them.
-    const auto body = synth::ui::focusSteppedFill(button, theme, bounds, bounds, amounts.on);
+    // Between mixed and on the two amounts swap places; their sum keeps the half already lit from dimming on the way.
+    const float filled = juce::jmin(1.0f, amounts.on + amounts.mixed);
+    const auto body = synth::ui::focusSteppedFill(button, theme, bounds, bounds, filled);
     const float bodyRadius = body.getHeight() * 0.5f;
     g.setColour(ButtonStateEase::mix(c.surface, tick, amounts.on));
     g.fillRoundedRectangle(body, bodyRadius);
-    g.setColour(ButtonStateEase::mix(outline, tick, amounts.on));
+    // Mixed: the fill covers the left half only, the same half-filled mark a macro card's mixed bypass and mute use.
+    const auto leftHalf = body.withWidth(body.getWidth() * 0.5f).getSmallestIntegerContainer();
+    if (amounts.mixed > 0.0f) {
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));
+        g.setColour(ButtonStateEase::mix(c.surface, tick, filled));
+        g.fillRoundedRectangle(body, bodyRadius);
+    }
+    g.setColour(ButtonStateEase::mix(outline, tick, filled));
     g.drawRoundedRectangle(body, bodyRadius, theme.metrics.borderWidth);
 
-    const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * amounts.on);
-    g.setColour(ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha));
+    const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * filled);
+    const auto textColour = ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha);
+    g.setColour(textColour);
     g.setFont(uiFont(kTogglePillFontHeight));
     g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    if (amounts.mixed > 0.0f) { // the letters on the filled half read in the lit pill's ink
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));
+        g.setColour(ButtonStateEase::mix(textOff, c.bg0, filled).withMultipliedAlpha(textAlpha));
+        g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    }
 
     if (disabled)
         g.endTransparencyLayer();

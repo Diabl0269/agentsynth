@@ -1,6 +1,6 @@
 // HostedPluginCardMidiLearnTests.cpp
 // (docs/control/plugin-card-layout.md#interaction-with-controllers-and-automation): a plugin-card knob/toggle/choice
-// behaves like every other module-card control -- registered in ModuleComponent::MidiLearnableRegistry, surviving a
+// behaves like every other module-card control -- registered in synth::ui::MidiLearnableRegistry, surviving a
 // layout-triggered rebuild without leaving a stale entry, and right-clickable through the exact same real mouseDown()
 // path ModuleComponentMidiLearnTests.cpp already proves for built-in controls (never a direct call to the menu builder
 // -- see that file's rightClickChild() comment for why).

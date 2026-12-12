@@ -28,6 +28,8 @@
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/PopoverPointer.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
+#include "UI/MidiRemote/NodeParamMenu.h"
 #include <cmath>
 
 using namespace detail;
@@ -87,23 +89,13 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
     if (param == nullptr)
         return;
 
-    // The popup's actions run asynchronously, so `this` is re-checked, never captured raw: the module (and its
-    // selection) may be gone by the time an item is picked (a delete, an undo, a preset load while the menu is open).
-    juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    const auto nodeIdCopy = nodeId;
-    const juce::String paramId = param->paramID;
-
     juce::PopupMenu menu;
     appendModulateItem(menu, param);
-    menu.addItem("Automate '" + param->getName(100) + "'", [safeThis, nodeIdCopy, paramId] {
-        if (safeThis == nullptr)
-            return;
-        if (safeThis->owner.onAutomateParameterRequested)
-            safeThis->owner.onAutomateParameterRequested(nodeIdCopy, paramId);
-    });
+    synth::ui::midilearn::appendAutomateItem(menu, owner, nodeId, param->paramID, param->getName(100),
+                                             synth::ui::midilearn::whileAlive(*this));
     appendMidiLearnMenuItems(menu, param);
     synth::ui::cutoffsnap::appendMenuItems(menu, module, param, sliders[sliderParams.indexOf(param)]);
-    synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), paramId);
+    synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), param->paramID);
     // Through showContextMenuHook_, not showMenuAsync, so a test can capture the built menu headlessly.
     menuAnchor_ = screenAnchor;
     showContextMenuHook_(menu);
@@ -525,7 +517,7 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
                 if (e.mods.isPopupMenu()) {
                     if (sliderParams[i] != nullptr) {
                         showAutomateMenuForSlider(sliderParams[i]);
-                    } else if (const auto* entry = midiLearnableRegistry_.find(e.eventComponent);
+                    } else if (const auto* entry = midiLearnableRegistry_->find(e.eventComponent);
                                entry != nullptr && entry->hosted && entry->param != nullptr) {
                         // A hosted-plugin card knob -- sliderParams[i] is always null for
                         // these (a hosted parameter is not a RangedAudioParameter), so the registry
@@ -544,9 +536,9 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
         // both handled above).
         if (e.mods.isPopupMenu()) {
             // A part of a composite control (a stepper's buttons) resolves to the registered control.
-            const MidiLearnableRegistry::Entry* found = nullptr;
+            const synth::ui::MidiLearnableRegistry::Entry* found = nullptr;
             for (auto* c = e.eventComponent; found == nullptr && c != nullptr && c != this; c = c->getParentComponent())
-                found = midiLearnableRegistry_.find(c);
+                found = midiLearnableRegistry_->find(c);
             if (const auto* entry = found) {
                 if (entry->hosted) {
                     if (entry->param != nullptr)

@@ -7,6 +7,7 @@
 #include "MacroFaceBodyHost.h"
 #include "MacroFaceGeometry.h"
 #include "MacroFaceMeasure.h"
+#include "MacroFacePoly.h"
 #include "MacroPortRepair.h"
 #include "MacroPreviewLayout.h"
 #include "Modules/MacroInletModule.h"
@@ -64,16 +65,20 @@ void MacroCardComponent::syncFace() {
     if (!want) {
         if (faceBody_ != nullptr)
             dropFaceBody(allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph()));
+        polyPill_.reset();
         return;
     }
     const auto resolve = makeResolver(owner, macroId);
     auto processors = resolvedProcessors(*macro->face, resolve);
-    if (faceBody_ != nullptr && builtFace_ == macro->face && processors == faceProcessors_)
+    if (faceBody_ != nullptr && builtFace_ == macro->face && processors == faceProcessors_) {
+        syncPolyPill(); // a member may have come, gone or changed voices without touching the face's controls
+        layoutFace();
         return;
+    }
     if (faceBody_ != nullptr)
         dropFaceBody(allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph()));
 
-    auto host = std::make_unique<synth::MacroFaceBodyHost>(*this);
+    auto host = std::make_unique<synth::MacroFaceBodyHost>(*this, owner);
     faceHost_ = host.get();
     faceBody_.reset(new synth::CardBody(std::move(host), macro->face->layout, resolve));
     faceBody_->createViews();
@@ -81,7 +86,10 @@ void MacroCardComponent::syncFace() {
     builtFace_ = macro->face;
     faceProcessors_ = std::move(processors);
     nameFaceControls();
+    faceHost_->controlsNamed();
     faceBody_->applyDimHints();
+    syncPolyPill();
+    faceHost_->tickRings();
     layoutFace();
     repaint();
 }
@@ -133,8 +141,7 @@ int MacroCardComponent::faceMeasuredHeight() const {
     const auto g = synth::cardbody::BodyGeometry::forCardWidth(macro_face::cardWidth(*macro->face));
     int y = macro_face::bodyTop(jackRowsOf(owner, macroId));
     y = faceBody_->layout(y, g, false);
-    if (faceBody_->hasFooter())
-        y = faceBody_->layoutFooter(y, g, false, {});
+    y = faceBody_->layoutFooter(y, g, false, {polyPill_.get()});
     return std::max(macro_face::kMinHeight, y + synth::cardbody::kBottomPadding);
 }
 
@@ -160,8 +167,7 @@ void MacroCardComponent::layoutFace() {
     const auto g = synth::cardbody::BodyGeometry::forCardWidth(getWidth());
     int y = faceBodyTop();
     y = faceBody_->layout(y, g, true);
-    if (faceBody_->hasFooter())
-        faceBody_->layoutFooter(y, g, true, {});
+    faceBody_->layoutFooter(y, g, true, {polyPill_.get()});
 }
 
 void MacroCardComponent::resized() { layoutFace(); }
@@ -240,6 +246,11 @@ void MacroCardComponent::paintFace(juce::Graphics& g, const synth::Macro&, juce:
         return;
     g.setColour(theme.colors.surface);
     g.fillRoundedRectangle(panel, 6.0f);
+    // Rings under the controls, marks on their corners, as a module card orders them.
+    if (faceHost_ != nullptr) {
+        faceHost_->paintRings(g);
+        faceHost_->paintMarks(g, armedNode_, armedParamId_, armedSinceMs_);
+    }
 }
 
 juce::Rectangle<int> MacroCardComponent::getFoldControlBoundsForTest() const {
@@ -273,8 +284,10 @@ int faceCardHeight(const synth::Macro& macro, const synth::MacroSet& macros, con
     const auto plan = synth::CardBodyPlan::forFace(macro.face->layout, faceResolver(macros, macro.id, lookup));
     const auto g = synth::cardbody::BodyGeometry::forCardWidth(cardWidth(*macro.face));
     int y = synth::layoutCardBodySections(plan, nullptr, bodyTop(jackRows), g, false);
-    if (plan.hasFooter())
-        y = synth::layoutCardBodyFooter(plan, {}, y, g, false);
+    std::vector<synth::CardFooterExtra> poly;
+    if (synth::macroPolyState(macros, macro.id, lookup).total() > 0)
+        poly.push_back({nullptr, "Poly"});
+    y = synth::layoutCardBodyFooter(plan, poly, y, g, false);
     return std::max(kMinHeight, y + synth::cardbody::kBottomPadding);
 }
 

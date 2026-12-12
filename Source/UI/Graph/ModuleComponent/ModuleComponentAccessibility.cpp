@@ -14,6 +14,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/TooltipHelpHandler.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include <algorithm>
 #include <limits>
 #include <map>
@@ -193,7 +194,7 @@ void ModuleComponent::applyControlAccessibility() {
             c->setTitle(name);
         if (auto* tip = dynamic_cast<juce::SettableTooltipClient*>(c); tip != nullptr && tip->getTooltip().isEmpty()) {
             tip->setTooltip(name);
-            midiLearnableRegistry_.setBaseTooltip(*c, name);
+            midiLearnableRegistry_->setBaseTooltip(*c, name);
             if (captioned.count(c) > 0)
                 c->getProperties().set(synth::ui::AppTooltipWindow::kNameDrawnBeside, name);
         }

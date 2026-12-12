@@ -44,7 +44,7 @@ namespace synth::ui {
 
 void MixerColumnComponent::registerMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param) {
     if (param == nullptr)
-        return; // mirrors ModuleComponent::MidiLearnableRegistry::add's own no-op
+        return; // mirrors synth::ui::MidiLearnableRegistry::add's own no-op
 
     if (std::find(midiLearnListenerTargets_.begin(), midiLearnListenerTargets_.end(), &control) ==
         midiLearnListenerTargets_.end()) {

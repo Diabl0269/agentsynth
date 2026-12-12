@@ -395,7 +395,9 @@ void CardBody::createChoice(CardBodyItem& item, juce::AudioParameterChoice& para
         combo->addItemList(param.choices, 1);
     host_->hostComponent().addAndMakeVisible(combo);
     combo->setTooltip(explainedChoiceTooltip(param.paramID));
-    host_->bindLearnableControl(*combo, &param, item.node);
+    host_->bindLearnableControl(
+        *combo, &param, item.node,
+        true); // its text is a child label that takes the press // its text is a child label that takes the press
     comboAttachments_.add(new juce::ComboBoxParameterAttachment(param, *combo));
 
     auto* label = new juce::Label(param.getName(100), item.captionText());

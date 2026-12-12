@@ -23,6 +23,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
 #include <algorithm>
 #include <optional>
@@ -868,6 +869,8 @@ void GraphEditor::timerCallback() {
     modRingPump_->routingsRebuilt(rebuilt); // a moving routing starts the rings' frames
     cachedModDisplayInfo = std::move(rebuilt);
     modRingPump_->tick();
+    for (auto* card : content.getMacroCards())
+        card->tickFace();
     // Mod dots follow the routing set; layout changes re-sync from the card's own layout pass.
     if (modDot_->recountIfRoutingsChanged(cachedModRoutings)) {
         const ModuleComponent::JackLayoutPass pass; // each card reads its targets and knob anchors once

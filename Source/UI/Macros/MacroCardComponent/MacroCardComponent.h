@@ -6,6 +6,7 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/GraphEditor/GraphEditorTypes.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -45,7 +46,8 @@ struct Colors;
 class MacroCardComponent
     : public juce::Component
     , public juce::TooltipClient
-    , public synth::testmode::StateSource {
+    , public synth::testmode::StateSource
+    , public synth::ui::KeyboardContextMenuProvider {
 public:
     MacroCardComponent(GraphEditor& owner, juce::String macroId);
     ~MacroCardComponent() override;
@@ -114,6 +116,23 @@ public:
     void faceCableEndsMoved();
     bool faceRefusesEdit() const;
     const synth::CardBody* getFaceBody() const noexcept { return faceBody_.get(); }
+    // The face's controls behaving as on their own modules (MacroFaceControls.cpp).
+    /** The editor's tick: the Poly switch, the rings, the MIDI badges, the automated markers and the armed outline. */
+    void tickFace();
+    /** One ring frame; true when a ring was repainted. */
+    bool tickFaceRings();
+    /** Draws (or, with an empty `paramId`, clears) the armed MIDI Learn outline on the face control of that node. */
+    void setFaceMidiLearnArmed(juce::AudioProcessorGraph::NodeID node, const juce::String& paramId);
+    /** Shows a face control's menu, beside `screenAnchor` when given, else at the pointer. */
+    void showFaceMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenAnchor);
+    /** The face controls the keys walk, in reading order. */
+    std::vector<juce::Component*> getFaceKeyboardControls() const;
+    /** Moves keyboard focus to the first face control; false without one. */
+    bool enterFaceFromKeyboard();
+    bool keyPressed(const juce::KeyPress& key) override;
+    bool showContextMenuForKeyboardFocus() override;
+    /** Test seam: the face control that counts as focused, where a headless test has no window to focus in. */
+    void setFaceFocusForTest(juce::Component* control) { focusForTest_ = control; }
     void resized() override;
 
     /** Opens the inline rename editor over the card. Public so a test can drive it without
@@ -136,9 +155,7 @@ public:
      *  capturing hook to inspect the menu the real mouseDown() gesture actually built — including
      *  the addCandidateSelection it was passed — without ever opening a popup. */
     void setShowContextMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
-        showContextMenuHook_ = hook ? std::move(hook) : [](juce::PopupMenu& m) {
-            m.showMenuAsync(synth::ui::contextMenuOptionsAtPointer());
-        };
+        showContextMenuHook_ = hook ? std::move(hook) : [this](juce::PopupMenu& m) { showMenuByDefault(m); };
     }
 
     bool setPortColourPreview(const juce::String& nodeUuid, juce::Colour c); // live jack preview; true iff moved
@@ -329,6 +346,20 @@ private:
     synth::MacroFaceBodyHost* faceHost_ = nullptr;
     synth::MacroFaceRef builtFace_;
     std::vector<const juce::AudioProcessor*> faceProcessors_;
+
+    void showMenuByDefault(juce::PopupMenu& menu) {
+        menu.showMenuAsync(synth::ui::contextMenuOptions(menuAnchor_)); // the pointer's without an anchor
+    }
+    std::optional<juce::Rectangle<int>> menuAnchor_; // set while a keyboard-opened face menu is built
+    juce::Component* faceKeyboardFocus() const;
+    juce::Component::SafePointer<juce::Component> focusForTest_;
+    void syncPolyPill();
+    void facePolyClicked();
+    std::unique_ptr<juce::ToggleButton> polyPill_; // a MacroFacePolyPill; the card's own, so a face rebuild keeps it
+    juce::AudioProcessorGraph::NodeID armedNode_;
+    juce::String armedParamId_;
+    double armedSinceMs_ = 0.0;
+    int faceTicks_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroCardComponent)
 };

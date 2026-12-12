@@ -374,7 +374,7 @@ private:
     void commitHeaderRename(const juce::String& newName);
 
     /** Registers `control` as a MIDI-learnable target for `param` (a no-op if `param` is null,
-     *  mirroring ModuleComponent::MidiLearnableRegistry::add) and, the FIRST time `control` is
+     *  mirroring synth::ui::MidiLearnableRegistry::add) and, the FIRST time `control` is
      *  seen, attaches this column as its MouseListener so a right-click on it reaches mouseDown()
      *  below -- see MixerColumnMidiLearn.cpp. */
     void registerMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param);

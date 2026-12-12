@@ -9,6 +9,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/ModuleComponent/ModRingPaint.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -46,29 +47,7 @@ inline bool activityLedNeedsRepaint(const ActivityLedState& painted, const Activ
     return painted.shown != now.shown || (now.shown && std::abs(painted.alpha - now.alpha) > 0.05f);
 }
 
-// ---- Modulation-ring geometry --------------------------------------------------------
-// The ONE place the ring/band centre and radius are computed from a knob's bounds -- shared by
-// paintModulationRings (ModuleComponentPaint.cpp), the drop-target ring, getModTargetKnobAnchor and
-// CardKnobSlider's annulus hit-tests (wantsModAmountGesture, wired up in
-// ModuleComponent::createControls), so a drag gesture's "am I on the ring" test can never drift
-// from what actually gets painted there.
-// The dial is not centred in the slider's bounds: the value text box takes a strip on one side
-// (below for most knobs, ABOVE for ADSR -- see CardBody.cpp's setFloatKnobStyle), so the centre is shifted
-// by the slider's own layout (getSliderLayout().sliderBounds, the rect drawRotarySlider paints in)
-// relative to its local bounds. `boundsInCallerSpace` is the slider's bounds in whatever frame the
-// caller works in (card-local getBounds(), or the knob's own getLocalBounds()); only its size and
-// position are used, the layout offset is frame-independent. Below-text-box knobs get exactly the
-// old centreY - 10.
-inline juce::Point<float> modRingCentreFor(const juce::Slider& slider, juce::Rectangle<float> boundsInCallerSpace) {
-    const auto layoutCentre =
-        slider.getLookAndFeel().getSliderLayout(const_cast<juce::Slider&>(slider)).sliderBounds.toFloat().getCentre();
-    const auto offset = layoutCentre - slider.getLocalBounds().toFloat().getCentre();
-    return boundsInCallerSpace.getCentre() + offset;
-}
-inline float modRingRadiusFor(juce::Rectangle<float> sliderBounds) {
-    return std::min(sliderBounds.getWidth(), sliderBounds.getHeight()) / 2.0f - 11.0f;
-}
-
+// ---- Modulation-ring geometry: modRingCentreFor/modRingRadiusFor come from ModRingPaint.h ----
 // A point on the ring's own circle for a given 0..1 norm, in the SAME coordinate space as
 // `centre` -- shared with AppLookAndFeel::drawModulationRing via modRingAngleForNorm (the ONE
 // angle-mapping helper) so a cable re-anchored onto a knob (ModuleComponent::getModTargetKnobAnchor,

@@ -1,0 +1,34 @@
+# Feature: a folded macro's face has one Poly switch for every module inside: it reads mixed when they differ, a click
+# makes them all poly, and one Cmd+Z puts them back.
+#
+# What a user does:
+#   1. Opens a project with the folded macro "Wobble Bass": the Oscillator inside is poly, the Filter is not.
+#   2. Clicks the face's Poly switch, half lit: it lights fully.
+#   3. Presses Cmd+Z: it is half lit again.
+record: true
+motion: true
+save_project: "FRO2790 face poly"
+steps:
+  - copyFixture: {name: faced-macro-controls.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro-controls.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass > Poly", title: "Poly, mixed, 1 of 2 modules", toggleState: false}
+  - mark: {check: 1, name: poly-mixed}
+  - slow_motion: {factor: 3}
+  - glide: {name: poly-all-on, frames: 16, do: {click: {id: "macroCard:Wobble Bass > Poly"}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: "macroCard:Wobble Bass > Poly", title: "Poly, on, 2 of 2 modules", toggleState: true}
+  - hover: {id: window, x: 1000, y: 888}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: poly-all-on}
+  - glide: {name: poly-undo, frames: 16, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: "macroCard:Wobble Bass > Poly", title: "Poly, mixed, 1 of 2 modules", toggleState: false}
+  - mark: {check: 3, name: poly-undone}
+  - slow_motion: {factor: 1}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "macroCard:Wobble Bass", name: card-daylight}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "macroCard:Wobble Bass", name: card-neon}

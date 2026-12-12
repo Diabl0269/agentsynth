@@ -140,20 +140,42 @@ bool CanvasCardKeyboard::selectInDirection(CardDirection direction) {
     for (auto* card : editor_.getModuleComponents())
         if (card != nullptr && card->getModule() != nullptr && card->isVisible())
             cards.push_back({card->getNodeId(), card->getBounds().toFloat()});
+    // A folded macro's card is a card too: it takes a stand-in id no graph node has.
+    constexpr juce::uint32 kMacroIdBase = 0xF0000000u;
+    std::vector<MacroCardComponent*> folded;
+    for (const auto& macro : editor_.getMacros().getAll())
+        if (auto* card = editor_.getMacroController().getMacroCard(macro.id); card != nullptr && card->isVisible()) {
+            cards.push_back({juce::AudioProcessorGraph::NodeID{kMacroIdBase + (juce::uint32)folded.size()},
+                             card->getBounds().toFloat()});
+            folded.push_back(card);
+        }
     if (cards.empty())
         return false;
 
     const auto selected = editor_.getSelectedNodes();
-    const auto from = selected.empty() ? juce::AudioProcessorGraph::NodeID{} : selected.back();
+    auto from = selected.empty() ? juce::AudioProcessorGraph::NodeID{} : selected.back();
+    for (size_t i = 0; i < folded.size(); ++i)
+        if (folded[i]->getMacroId() == selectedMacroId())
+            from = juce::AudioProcessorGraph::NodeID{kMacroIdBase + (juce::uint32)i};
     const auto target = synth::ui::nearestCardInDirection(cards, from, direction);
     if (target.uid == 0)
         return true;
 
-    editor_.selectModule(target, /*additive=*/false);
     // Keyboard focus stays on the canvas while the selection moves, so nothing a screen reader
     // follows changes: say which card the arrow landed on.
-    if (auto* card = findCard(editor_, target); card != nullptr && card->getTitle().isNotEmpty())
-        juce::AccessibilityHandler::postAnnouncement(card->getTitle() + ", card",
+    juce::String landed;
+    if (target.uid >= kMacroIdBase) {
+        const auto& macroId = folded[target.uid - kMacroIdBase]->getMacroId();
+        editor_.getMacroController().selectMacro(macroId, /*additive=*/false);
+        if (const auto* macro = editor_.getMacros().find(macroId))
+            landed = macro->name;
+    } else {
+        editor_.selectModule(target, /*additive=*/false);
+        if (auto* card = findCard(editor_, target))
+            landed = card->getTitle();
+    }
+    if (landed.isNotEmpty())
+        juce::AccessibilityHandler::postAnnouncement(landed + ", card",
                                                      juce::AccessibilityHandler::AnnouncementPriority::medium);
     for (const auto& c : cards)
         if (c.id == target && !editor_.getVisibleCanvasRect().contains(c.bounds))
@@ -211,7 +233,11 @@ bool CanvasCardKeyboard::enterSelectedCard() {
     if (selected.empty())
         return false;
     auto* card = findCard(editor_, selected.back());
-    return card != nullptr && card->isVisible() && card->enterFromKeyboard();
+    if (card != nullptr && card->isVisible())
+        return card->enterFromKeyboard();
+    // The selection is a folded macro's hidden members: Return steps into its face.
+    auto* face = editor_.getMacroController().getMacroCard(selectedMacroId());
+    return face != nullptr && face->isVisible() && face->enterFaceFromKeyboard();
 }
 
 ModuleComponent* CanvasCardKeyboard::getSingleSelectedCard() const {

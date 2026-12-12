@@ -11,6 +11,7 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
 #include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 
 namespace {
 constexpr float kParkedDotGap = 1.0f;  // clear space between the dot and the button's border
@@ -57,7 +58,7 @@ ModuleComponent::parkedPlaceFor(const ModulationTarget& target) const {
         return parkedTabPlaceFor(*knob);
     if (!DrumKitModule::isPadParamId(target.paramId))
         return std::nullopt;
-    for (const auto& entry : midiLearnableRegistry_.entries()) {
+    for (const auto& entry : midiLearnableRegistry_->entries()) {
         if (entry.hosted || !DrumKitModule::isPadParamId(entry.paramId) || entry.component == nullptr)
             continue;
         const auto* panel = entry.component->getParentComponent();

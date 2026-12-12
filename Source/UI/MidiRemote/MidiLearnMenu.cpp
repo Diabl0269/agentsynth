@@ -2,7 +2,7 @@
 // functions below) so the mixer column and the transport bar call the SAME code instead
 // of a second implementation. Deliberately holds only the pieces that need no registry of their
 // own -- each surface keeps its OWN MidiLearnableRegistry-shaped type
-// (ModuleComponent::MidiLearnableRegistry, MixerColumnComponent's, TimelineTransportBar's),
+// (synth::ui::MidiLearnableRegistry, MixerColumnComponent's, TimelineTransportBar's),
 // because what a registry entry keys on differs per surface (a juce::RangedAudioParameter* for a
 // parameter target, a juce::String actionId for an action target) and a shared generic registry
 // would cost more in indirection than the ~20 lines of add()/find()/refreshBadges() it would save
