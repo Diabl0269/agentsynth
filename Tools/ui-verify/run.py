@@ -77,7 +77,7 @@ import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
 import runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
-                             _check_mark, _check_slow_motion)
+                             _check_mark, _check_slow_motion, _print_proof)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -814,7 +814,10 @@ class Runner:
         if self.scenario.realism.skip_reopen_check or not expects:
             return True, ""
         before = [runner_reopen.describe(args, self.app, list_ids) for args in expects]
-        self.app.stop()  # the scenario's own instance has said what it holds; the fresh one reads the bundle
+        try:
+            self.app.stop()  # the scenario's own instance has said what it holds; the fresh one reads the bundle
+        except TestModeError as error:
+            return False, str(error)
         self.slowed = False  # nothing is left to set back
         try:
             message = runner_reopen.reopen_message(self.app_factory, self.app_path, bundle, expects, before, self.remembered,
@@ -894,7 +897,7 @@ class Runner:
         os.makedirs(self.out_dir, exist_ok=True)
         self.settings_dir = tempfile.mkdtemp(prefix="agentsynth-scenario-")
         self.variables["SCRATCH"] = self.settings_dir
-        stub = None
+        stub, passed, message = None, False, ""
         self._write_settings(self.settings_dir)
         if self.scenario.record:
             frames_dir = os.path.join(self.settings_dir, "video-frames")
@@ -909,10 +912,9 @@ class Runner:
             if self.scenario.save_project and self.app is not None:
                 save_error = self._save_project()
                 if save_error and passed:
-                    return False, "save_project: %s" % save_error
-                if passed and not save_error:
+                    passed, message = False, "save_project: %s" % save_error
+                elif passed and not save_error:
                     passed, message = self._reopen_check()
-            return passed, message
         finally:
             runner_stub.stop(stub)
             if self.app is not None:
@@ -921,13 +923,17 @@ class Runner:
                         self.app.call("slowMotion", factor=1)  # back to real time before the instance goes
                     except (TestModeError, OSError):
                         pass
-                self.app.stop()
+                try:
+                    self.app.stop()
+                except TestModeError as error:  # a crash on quit; the video and run log below are still written
+                    passed, message = False, "; ".join(filter(None, [str(error), message]))
             if self.recorder is not None:
                 self._write_video()
             shutil.rmtree(self.settings_dir, ignore_errors=True)
             with open(os.path.join(self.out_dir, "run.log"), "w", encoding="utf-8") as handle:
                 for entry in self.log:
                     handle.write(json.dumps(entry) + "\n")
+        return passed, message
 
 
 def _stale_known_scenarios():
@@ -936,12 +942,6 @@ def _stale_known_scenarios():
     names = {os.path.splitext(f)[0] for f in os.listdir(folder)} if os.path.isdir(folder) else set()
     listed = {name for name, _ in load_known_pops()} | {name for name, _ in runner_realism.load_known_realism()}
     return sorted(listed - names)
-
-
-def _print_proof(runner):
-    for mark in runner.marks:
-        print("  check %d %s: still %s%s" % (mark["check"], mark["name"], mark["still"],
-                                             ", clip %s" % mark["reply"]["clip"] if mark["reply"]["clip"] else ""))
 
 
 def main(argv=None):

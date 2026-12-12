@@ -1,4 +1,5 @@
-"""Parse-time checks of one scenario step (mark, glide, slow_motion, instant), apart from the runner."""
+"""Parse-time checks of one scenario step (mark, glide, slow_motion, instant) and the proof printout, apart from the
+runner."""
 
 import re
 
@@ -73,3 +74,9 @@ def _check_glide(args, index, name, record, seen):
     frames = args.get("frames", GLIDE_DEFAULT_FRAMES)
     if isinstance(frames, bool) or not isinstance(frames, int) or not 4 <= frames <= 40:
         raise ScenarioError("%s: `frames` must be an integer from 4 to 40, got %r" % (where, frames))
+
+
+def _print_proof(runner):
+    for mark in runner.marks:
+        print("  check %d %s: still %s%s" % (mark["check"], mark["name"], mark["still"],
+                                             ", clip %s" % mark["reply"]["clip"] if mark["reply"]["clip"] else ""))

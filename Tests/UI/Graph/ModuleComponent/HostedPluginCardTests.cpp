@@ -803,9 +803,13 @@ TEST(HostedPluginCardTest, AFailedLoadSaysWhyOnTheCardAndAsTheOpenEditorTooltip)
     // A later successful load clears the label and restores the tooltip.
     rig.backend.failWith = {};
     rig.module->loadPlugin(stubDescription(), rig.backend);
-    ASSERT_TRUE(pumpUntil([&] { return rig.module->hasInstance() && !statusLabelOf(*card)->isVisible(); }));
+    // The card's own timer enables the button, so wait for that too: an enabled button's tip also names the other ways
+    // in.
+    ASSERT_TRUE(pumpUntil(
+        [&] { return rig.module->hasInstance() && !statusLabelOf(*card)->isVisible() && openEditor->isEnabled(); }));
     EXPECT_FALSE(statusLabelOf(*card)->isVisible());
-    EXPECT_EQ(openEditor->getTooltip(), kOpenEditorTip);
+    EXPECT_TRUE(openEditor->getTooltip().startsWith(kOpenEditorTip + ", or double-click the card"))
+        << openEditor->getTooltip();
 }
 
 TEST(HostedPluginCardTest, ASwitchedOffPluginsCardSaysItIsSwitchedOffForThisOpen) {
