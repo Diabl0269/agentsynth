@@ -18,6 +18,7 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/ModCurve.h"
 #include "SnippetManager.h"
+#include "SnippetManager/SnippetSounds.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -101,9 +102,14 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
-    auto doInsert = [this, &graph, &snippet, dropPos, &added, &addedMacros] {
-        added =
-            synth::SnippetManager::insertSnippet(snippet, graph, dropPos, /*includeExtraState=*/false, &addedMacros);
+    juce::StringArray leftOut; // sounds the snippet was saved with that did not come along
+    auto doInsert = [this, &graph, &snippet, dropPos, &added, &addedMacros, &leftOut] {
+        std::map<int, juce::AudioProcessorGraph::NodeID> copies;
+        added = synth::SnippetManager::insertSnippet(snippet, graph, dropPos, /*includeExtraState=*/false, &addedMacros,
+                                                     /*trustedPayload=*/false, &copies);
+        // Before the cards are built and inside the undo step, so both see the loaded sounds.
+        leftOut =
+            synth::SnippetSounds::restore(snippet, graph, copies, synth::SnippetManager::getDefaultSnippetsDirectory());
         // A custom module lands folded with its face, as one card standing where the outline showed.
         const bool foldOnLanding = synth::SnippetManager::isCustomModuleSnippet(snippet);
         const auto landed = foldOnLanding ? customModuleCardSize(snippet) : juce::Point<int>();
@@ -128,6 +134,9 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
     // Leave the freshly inserted group selected: it is what the user will want to move next.
     applySelectionChange(added);
     repaint();
+    // Said here as well as on the card, which a folded module hides.
+    if (!leftOut.isEmpty() && onStatusMessage)
+        onStatusMessage("Saved with " + leftOut.joinIntoString(", ") + " (not included)");
     return true;
 }
 

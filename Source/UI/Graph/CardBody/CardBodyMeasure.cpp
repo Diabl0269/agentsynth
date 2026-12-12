@@ -18,6 +18,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
 #include "UI/Layout/LayoutUtil.h"
 #include <map>
 
@@ -154,7 +155,8 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
     if (dynamic_cast<SamplerModule*>(&module) != nullptr)
         y += kWaveformHeight + 8 + kRowHeight + 8;
     if (auto* kit = dynamic_cast<DrumKitModule*>(&module)) // the picker row, then the pads above the body
-        y += ui::DrumKitChrome::height() + ui::DrumKitPadsSection::height(*kit);
+        y += ui::DrumKitChrome::height() + ui::MissingSoundNotice::heightFor(*kit) +
+             ui::DrumKitPadsSection::height(*kit);
     if (module.getModuleType() == ModuleType::Wavetable) // beside the jack gutter on its double-width card
         y = std::max(y, ModuleComponent::wavetableChromeBottomY());
     y = layoutCardBodySections(plan, &module, y, g, /*apply*/ false);

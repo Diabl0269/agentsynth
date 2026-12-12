@@ -16,6 +16,15 @@ void MainComponent::toggleLibraryView(synth::ui::SidebarView view) {
     }
 }
 
+// Toggling the view that already shows would close the column, so this only opens or switches.
+void MainComponent::showSoundsSearching(const juce::String& query) {
+    if (!isLibraryVisible || librarySidebar_->getView() != synth::ui::SidebarView::Sounds)
+        toggleLibraryView(synth::ui::SidebarView::Sounds);
+    getTopLevelComponent()->toFront(true); // the card may be in the popped-out canvas window
+    librarySidebar_->getSounds().setQuery(query);
+    librarySidebar_->getSounds().focusSearchField();
+}
+
 // The toolbar button shows or hides the column on the view it last showed, and its tooltip names both view keys.
 void MainComponent::refreshLibraryToggleTooltip() {
     const auto key = [this](const char* action) {

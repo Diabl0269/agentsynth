@@ -12,7 +12,9 @@
 
 namespace synth::ui {
 bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
-}
+// MissingSoundNotice::sync for a slot typed as a plain component; declared here for the same reason.
+bool syncMissingSoundNotice(std::unique_ptr<juce::Component>& slot, const ModuleBase& module, juce::Component& parent);
+} // namespace synth::ui
 
 /**
     Draws the wavetable frame the oscillator plays now, with a few frames from either side
@@ -41,15 +43,24 @@ public:
 
     explicit WavetableDisplayComponent(WavetableOscillatorModule& moduleToDisplay)
         : module(moduleToDisplay) {
-        setInterceptsMouseClicks(false, false);
+        setInterceptsMouseClicks(false, true); // only the missing-sound notice takes clicks
         setComponentID("wavetableDisplay");
         setTitle("Wavetable display");
         setDescription("The wavetable frame the oscillator plays now");
         setTooltip("Wavetable display: the frame the oscillator plays now");
         shownPosition = lastTarget = module.getModulatedScanPosition();
         refreshWaveform();
+        synth::ui::syncMissingSoundNotice(missingNotice, module, *this);
         startTimerHz(kRestHz);
     }
+
+    void resized() override {
+        if (missingNotice != nullptr)
+            missingNotice->setBounds(getLocalBounds());
+    }
+
+    /** Null until the oscillator has had its table file missing. */
+    juce::Component* getMissingNotice() noexcept { return missingNotice.get(); }
 
     ~WavetableDisplayComponent() override { stopTimer(); }
 
@@ -80,6 +91,8 @@ public:
         const float target = module.getModulatedScanPosition();
         const double elapsed = lastTickMs < 0.0 ? 0.0 : nowMs - lastTickMs;
         lastTickMs = nowMs;
+        if (synth::ui::syncMissingSoundNotice(missingNotice, module, *this))
+            resized();
         shownPosition = glideToward(shownPosition, target, elapsed, synth::ui::motionMs(kGlideMs, 0.0));
         shownWarpAmount = module.getModulatedWarpAmount();
 
@@ -169,6 +182,7 @@ public:
     }
 
 private:
+    std::unique_ptr<juce::Component> missingNotice;
     /** Builds a polyline for one trace. `depth` pushes the trace up and inwards so the
         ghost frames sit "behind" the active one. */
     static juce::Path buildTrace(const std::vector<float>& samples, juce::Rectangle<float> bounds, float depth) {
