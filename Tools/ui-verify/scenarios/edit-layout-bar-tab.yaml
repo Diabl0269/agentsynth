@@ -26,7 +26,8 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
-  - glide: {name: bar-fades-in-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 42}, do: {key: {keys: return}}}
+  - glide: {name: bar-fades-in-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 48}, do: {key: {keys: return}}}
+  - hover: {id: window, x: 1300, y: 600}   # off the card, so no tooltip covers the clip
   - wait: {settleMs: 800}
   - mark: {check: 1, name: bar-fades-in, before_s: 5}
   - glide: {name: bar-fades-out-done-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 42}, do: {click: {id: "Done"}}}
