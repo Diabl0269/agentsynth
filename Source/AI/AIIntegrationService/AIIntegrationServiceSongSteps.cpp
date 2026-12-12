@@ -73,6 +73,7 @@ AIProvider::RequestId AIIntegrationService::planSong(const juce::String& text, c
     body->setProperty("instruments", buildableInstruments());
     body->setProperty("sounds", true);
     body->setProperty("sections", true);
+    body->setProperty("fmGrowl", true);
     if (length.isNotEmpty())
         body->setProperty("length", length);
     if (detail.isNotEmpty())
@@ -138,6 +139,7 @@ AIProvider::RequestId AIIntegrationService::buildSong(const juce::String& reques
     body->setProperty("instruments", buildableInstruments());
     body->setProperty("sounds", true);
     body->setProperty("sections", true);
+    body->setProperty("fmGrowl", true);
     body->setProperty("plan", reply.plan.raw);
     body->setProperty("token", reply.token);
 
