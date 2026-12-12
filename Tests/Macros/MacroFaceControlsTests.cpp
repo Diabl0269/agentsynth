@@ -429,8 +429,9 @@ TEST(MacroFaceControls, TheMixedPillsLitHalfStaysLitWhileItEasesToOn) {
 // A MIDI source feeding a module inside: the click inserts the Poly MIDI node the module card's pill would, and the
 // same one undo step takes it out again.
 TEST(MacroFaceControls, PolyWithMidiFeedingAMemberInsertsAndUndoesThePolyMidiNodeInOneStep) {
-    FaceControls p;
+    FaceControls p(true);
     ASSERT_TRUE(p.loaded);
+    REQUIRE_WINDOW(p);
     auto& graph = p.engine.getGraph();
     auto keys = graph.addNode(std::make_unique<MidiKeyboardModule>());
     keys->properties.set("x", 700);
@@ -442,7 +443,7 @@ TEST(MacroFaceControls, PolyWithMidiFeedingAMemberInsertsAndUndoesThePolyMidiNod
     p.editor->updateComponents();
     const int before = graph.getNumNodes();
     ASSERT_NE(p.polyPill(), nullptr);
-    p.polyPill()->onClick();
+    ASSERT_TRUE(p.click(*p.polyPill(), Button::left));
     EXPECT_TRUE(p.isPoly("Oscillator") && p.isPoly("Filter"));
     EXPECT_GT(graph.getNumNodes(), before) << "the Poly MIDI node";
     ASSERT_TRUE(p.undo.undo());
