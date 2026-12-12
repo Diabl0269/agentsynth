@@ -348,6 +348,8 @@ private:
     // which case the loop/playhead gesture below it must not also run.
     bool handleMarkerMouseDown(const juce::MouseEvent& e);
     void paintMarkers(juce::Graphics& g) const;
+    void paintFineTicks(juce::Graphics& g, double beatsPerBar, int labelRowHeight, const juce::Font& font,
+                        juce::Colour labelColour) const;
 
     Zone zoneAtY(float y) const noexcept;
     // The beat<->x mapping every paint/gesture site goes through: the shared view state normally,

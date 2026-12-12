@@ -12,12 +12,15 @@ namespace synth::ui {
 
 struct TimelineViewState {
     // Zoom clamp bounds (pixels per beat). 1.5 keeps a many-minute arrangement scrollable in a
-    // panel-width view; 512 is close enough to sample-accurate editing for a beat-grid timeline.
+    // panel-width view; 512 is the default ceiling (maxPixelsPerBeat), enough for a note grid.
     static constexpr double kMinPixelsPerBeat = 1.5;
     static constexpr double kMaxPixelsPerBeat = 512.0;
 
-    double pixelsPerBeat = 24.0;   // zoom; always clamped to [kMinPixelsPerBeat, kMaxPixelsPerBeat]
+    double pixelsPerBeat = 24.0;   // zoom; clamped to [kMinPixelsPerBeat, maxPixelsPerBeat]
     double firstVisibleBeat = 0.0; // scroll; the beat at local x == 0, always clamped >= 0
+    // This instance's zoom-in ceiling. Only the timeline raises it (TimelineZoomDepth.h); the piano roll and the drum
+    // machine keep the default.
+    double maxPixelsPerBeat = kMaxPixelsPerBeat;
 
     double beatToX(double beat) const noexcept { return (beat - firstVisibleBeat) * pixelsPerBeat; }
     double xToBeat(double x) const noexcept { return firstVisibleBeat + x / pixelsPerBeat; }
@@ -30,7 +33,9 @@ struct TimelineViewState {
     // to the clamp by design — there is no valid firstVisibleBeat that satisfies both.
     void zoomAroundX(double factor, double anchorX) noexcept {
         const double anchorBeat = xToBeat(anchorX);
-        pixelsPerBeat = std::clamp(pixelsPerBeat * factor, kMinPixelsPerBeat, kMaxPixelsPerBeat);
+        // A tempo change can lower the ceiling under a zoom already past it: that zoom stays until zoomed out.
+        const double ceiling = std::max(maxPixelsPerBeat, pixelsPerBeat);
+        pixelsPerBeat = std::clamp(pixelsPerBeat * factor, kMinPixelsPerBeat, ceiling);
         firstVisibleBeat = std::max(0.0, anchorBeat - anchorX / pixelsPerBeat);
     }
 

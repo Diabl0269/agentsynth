@@ -18,6 +18,7 @@
 #include "UI/Timeline/ScrollPolicy.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 
 namespace synth::ui {
 
@@ -52,6 +53,7 @@ constexpr double kMinBeatLinePixelsPerBeat = 8.0;
 // per wheel unit, converted to beats at the CURRENT zoom ("natural": the same physical gesture
 // covers less musical time when zoomed in).
 constexpr double kZoomWheelSensitivity = 2.0;
+constexpr float kFineGridLineAlpha = 0.7f; // fainter than the snap grid it sits among
 constexpr double kScrollPixelsPerWheelUnit = 200.0;
 
 constexpr int kSnapComboWidth = 90;
@@ -347,6 +349,14 @@ void TimelinePanelComponent::mouseMagnify(const juce::MouseEvent& e, float scale
 void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX) {
     if (!std::isfinite(factor) || factor <= 0.0)
         return;
+    // The ceiling is a number of pixels per sample, so it follows the tempo and rate in force now.
+    synth::ConstantTempoMap tempo;
+    if (transport_ != nullptr) {
+        const auto snap = transport_->getPositionSnapshot();
+        if (snap.bpm > 0.0 && snap.sampleRate > 0.0)
+            tempo = {snap.bpm, snap.sampleRate};
+    }
+    viewState_.maxPixelsPerBeat = synth::ui::timelineMaxPixelsPerBeat(tempo, viewState_.xToBeat(anchorX));
     viewState_.zoomAroundX(factor, anchorX);
     ruler_.repaint();
     sectionStrip_->repaint();
@@ -708,9 +718,22 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
         const bool drawSubdivisionLines = drawBeatLines && TimelineViewState::linesFallOffBeats(division) &&
                                           synth::ui::gridLevelIsReadable(division, viewState_.pixelsPerBeat);
 
+        // Past the default ceiling the view holds less than a beat or two, so the grid follows the ruler's fine ticks.
+        std::vector<synth::ui::FineTick> fineTicks;
+        if (transport != nullptr) {
+            const auto snap = transport->getPositionSnapshot();
+            fineTicks = synth::ui::fineTicksIn(
+                synth::ui::fineTickPlanFor(viewState_.pixelsPerBeat, snap.bpm, snap.sampleRate), startBeat, endBeat);
+        }
+
         const auto barColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, border, bg);
         const auto beatColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Beat, border, bg);
         const auto subColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Subdivision, border, bg);
+
+        g.setColour(subColour.withMultipliedAlpha(kFineGridLineAlpha));
+        for (const auto& tick : fineTicks)
+            g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(viewState_.beatToX(tick.beat)), (float)top,
+                               (float)bottom);
 
         for (juce::int64 bar = firstBar; bar <= lastBar; ++bar) {
             const double barBeat = (double)bar * beatsPerBar;

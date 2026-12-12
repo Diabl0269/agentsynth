@@ -1,0 +1,34 @@
+# Zooming the timeline into an audio clip stopped far short of single samples.
+# What a user does: opens a project with an audio clip, keeps Cmd+scrolling over it until the wave is a line with a dot
+# on every sample and the ruler counts samples inside the beat, then scrolls back out. The probe `waveformSource` says
+# what the wave was drawn from: `peaks`, `samples` (exact columns) or `line` (the sample line).
+record: true
+save_project: timeline-zoom-to-samples
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - screenshot: {name: 1-default-zoom}
+  - wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: 0.5, mods: [cmd], count: 5, everyMs: 40}
+  - wait: {}
+  - expect: {id: timelineClipPitches, waveformSource: samples, within_ms: 5000}
+  - screenshot: {name: 2-exact-columns}
+  - glide:
+      name: zoom-to-samples
+      frames: 24
+      do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, waveformSource: line, within_ms: 5000}
+  - screenshot: {name: 3-sample-line}
+  - mark: {check: 1, name: samples-as-a-line}
+  - glide:
+      name: zoom-back-out
+      frames: 24
+      do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: -0.3, mods: [cmd], count: 16, everyMs: 90}}
+  - wait: {}
+  - screenshot: {name: 4-zoomed-back-out}

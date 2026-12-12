@@ -74,6 +74,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/PickTargetOverlay/PickTargetOverlay.cpp
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
+    Source/UI/Timeline/TimelineZoomDepth.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h
@@ -799,8 +800,7 @@ set(APPUI_SOURCES
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlay.h
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlay.cpp
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlayEntries.cpp
-    # Plugin hosting UI (TL7-5) — native editor windows for hosted VST3/AU plugins. In AppUI (a
-    # window), not Core, mirroring HostedPluginModule/HostedPluginBackend's Core placement above.
+    # Plugin hosting UI (TL7-5): native editor windows for hosted VST3/AU plugins. Windows, so AppUI, not Core.
     Source/Plugin/Hosting/HostedPluginEditorFrame.cpp
     Source/Plugin/Hosting/HostedPluginEditorFrame.h
     Source/Plugin/Hosting/HostedPluginEditorWindow.cpp

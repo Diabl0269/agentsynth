@@ -350,3 +350,41 @@ TEST(TimelineClipLaneWaveformZoom, RealSamplesAgreeWithThePeaksJustBelowTheSwitc
     EXPECT_LT(samplesVersusPeaksDifference(0.0, 95.0), 0.2);
     EXPECT_LT(samplesVersusPeaksDifference(1.0, 95.0), 0.2);
 }
+
+// The deepest timeline zoom at the fallback 44.1 kHz and 120 BPM: 8 px per sample.
+constexpr double kDeepestPixelsPerBeat = 176400.0;
+
+TEST(TimelineClipLaneDeepZoom, TheDeepestZoomDrawsTheSampleLineWithADotPerSample) {
+    WaveformScene s;
+    const auto base = baselineAt(s, kDeepestPixelsPerBeat);
+    s.installPeaks();
+    s.installSamples();
+    s.f.state.firstVisibleBeat = 0.5;
+    const auto img = s.paint();
+    EXPECT_EQ(s.f.lane.getLastWaveformSourceForTest(), Source::SampleLine);
+    EXPECT_LE(s.largestRead, 1 << 20) << "only the samples on screen are read";
+    const auto rect = s.f.lane.getClipRect(s.clip);
+    const auto ink = s.inkPerColumn(img, base, rect.withX(0).withWidth(1000));
+    ASSERT_GT(ink.size(), 900u);
+    // 7.35 px per sample: a dot adds ink at every sample, so the ink rises and falls with the sample spacing.
+    int peaks = 0;
+    for (std::size_t i = 1; i + 1 < ink.size(); ++i)
+        peaks += ink[i] > ink[i - 1] && ink[i] >= ink[i + 1] ? 1 : 0;
+    EXPECT_GT(peaks, 80);
+}
+
+TEST(TimelineClipLaneDeepZoom, AClipStartingFarOffScreenEndsOnItsExactPixel) {
+    ClipLaneFixture f;
+    const auto track = f.doc.addTrack(TrackKind::Midi, "Lead");
+    const auto clip = f.doc.addClip(track, 0.0, 2000.0, ""); // about 350 million pixels wide at this zoom
+    ASSERT_TRUE(clip.isValid());
+    f.lane.setSize(1000, 200);
+    f.state.pixelsPerBeat = kDeepestPixelsPerBeat;
+    f.state.firstVisibleBeat = 2000.0 - 500.0 / kDeepestPixelsPerBeat;
+    f.lane.refreshFromDoc();
+    const auto img = WaveformScene::paintLaneSoftware(f.lane);
+    const int y = f.lane.getClipRect(clip).getCentreY();
+    EXPECT_GT(img.getPixelAt(100, y).getAlpha(), 0) << "the clip body reaches across the view";
+    EXPECT_GT(img.getPixelAt(495, y).getAlpha(), 0) << "up to its end";
+    EXPECT_EQ(img.getPixelAt(505, y).getAlpha(), 0) << "and no further";
+}

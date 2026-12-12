@@ -12,6 +12,7 @@
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
 #include "Transport/TransportService.h"
@@ -341,8 +342,10 @@ juce::Rectangle<int> TimelineClipLaneArea::computeClipRect(const TimelineViewSta
                                                            double startBeat, double lengthBeats) {
     const double x0 = viewState.beatToX(startBeat);
     const double x1 = viewState.beatToX(startBeat + lengthBeats);
-    const int left = (int)TimelineViewState::pixelOf(x0);
-    const int right = (int)TimelineViewState::pixelOf(x1);
+    // Far off screen at full zoom a beat maps past what an int (and the sum of two) holds.
+    constexpr double kFarPx = 1 << 29;
+    const int left = (int)TimelineViewState::pixelOf(juce::jlimit(-kFarPx, kFarPx, x0));
+    const int right = (int)TimelineViewState::pixelOf(juce::jlimit(-kFarPx, kFarPx, x1));
     return {left, layout.trackTop(trackIndex) - (int)std::llround(viewState.trackScrollY), std::max(right - left, 1),
             layout.trackRowHeight(trackIndex)};
 }
@@ -546,6 +549,9 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         return;
     ++clipsPainted_;
 
+    // Shapes are drawn through `shown`; `rect` keeps the clip's true extent for what maps time to pixels.
+    const auto shown = paintableRect(rect, g.getClipBounds());
+
     const bool selected = selection_.contains(clip.id);
     // A clip is dimmed when EITHER its track or the clip itself is muted — the two flags are
     // independent in the model (see synth::Clip::muted) and OR together here for the same reason
@@ -562,7 +568,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         themeColours.accent, frozen);
     const juce::Colour fill = selected ? base.brighter(0.15f) : base; // "slight fill lift" when selected
 
-    const auto bodyBounds = rect.toFloat().reduced(1.0f);
+    const auto bodyBounds = shown.toFloat().reduced(1.0f);
     const juce::Colour bodyFill = fill.withAlpha(selected ? 0.85f : 0.65f);
     g.setColour(bodyFill);
     g.fillRoundedRectangle(bodyBounds, 3.0f);
@@ -582,7 +588,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
             handles_->applyWaveformGain(g, clip, rect);
             paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
         } else
-            paintMissingAssetPlaceholder(g, clip, rect);
+            paintMissingAssetPlaceholder(g, clip, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
         // Fixed white, not a theme token: these lines sit on `fill`, which is resolveTrackColour's
         // arbitrary per-track/per-user hue, not a theme colour — the contrast they need to read
@@ -595,8 +601,8 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
             const double noteStartBeat = geometry.start + note.startBeat; // notes are clip-relative
             const double x0 = glidedNoteX(clip.id, viewState_.beatToX(noteStartBeat), restingRect);
             const double x1 = glidedNoteX(clip.id, viewState_.beatToX(noteStartBeat + note.lengthBeats), restingRect);
-            const auto nx0 = (float)juce::jlimit((double)rect.getX(), (double)rect.getRight(), x0);
-            const auto nx1 = (float)juce::jlimit((double)rect.getX(), (double)rect.getRight(), x1);
+            const auto nx0 = (float)juce::jlimit((double)shown.getX(), (double)shown.getRight(), x0);
+            const auto nx1 = (float)juce::jlimit((double)shown.getX(), (double)shown.getRight(), x1);
             if (nx1 <= nx0)
                 continue;
 
@@ -628,11 +634,11 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
         g.drawText(clip.name, nameArea, juce::Justification::topLeft, true);
     }
-    if (!markBounds.isEmpty())
+    if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
         paintLinkMark(g, rect, synth::isMutedWithFolder(*doc_, track) || clip.muted);
     handles_->paintOver(g, clip, track, rect, selected);
     if (clip.id == activeClip_)
-        paintSizingReadout(g, rect);
+        paintSizingReadout(g, shown);
 }
 
 juce::String TimelineClipLaneArea::emptyRowHintFor(synth::TrackKind kind) {

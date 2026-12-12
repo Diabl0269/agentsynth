@@ -13,6 +13,7 @@
 #include "ClipFadeGainHandles.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -289,7 +290,7 @@ void TimelineClipLaneArea::paintKeyboardClipRing(juce::Graphics& g) {
     const auto rect = getClipRect(id);
     if (rect.isEmpty())
         return;
-    synth::ui::paintFocusRing(g, rect.toFloat().expanded(1.5f), *this, 4.0f);
+    synth::ui::paintFocusRing(g, paintableRect(rect, g.getClipBounds()).toFloat().expanded(1.5f), *this, 4.0f);
 }
 
 void TimelineClipLaneArea::focusGained(juce::Component::FocusChangeType) {

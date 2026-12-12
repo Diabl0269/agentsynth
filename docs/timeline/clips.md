@@ -453,7 +453,10 @@ inner layer; nobody draws the waveform as a grey wash. So:
   (`kWaveformMinContrast`). It is opaque, so the lane never shows through.
 - **RMS core** (+-rms): the same shade, a further step toward black or white. A sine's core sits at about 70% of
   its peak, a drum hit's is thin, so the core shows how loud a part sounds, the peak shape how far it swings.
-- **Sample line** (zoomed past 2 samples per pixel) and a version 1 sidecar without RMS: the peak shade.
+- **Sample line** (zoomed past 2 samples per pixel) and a version 1 sidecar without RMS: the peak shade. From 3 px
+  per sample a dot fades in on every sample, full at 6 px.
+- **Zoom depth**: the timeline zooms to 8 px per sample ([view](view.md#beat-and-pixel-mapping)); only the columns and
+  samples on screen are computed.
 - **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display.
 - **Live strip**: the same rule from the strip's own fill (accent over `bg-1`), so a take looks the same while it
   records and once it is a clip.

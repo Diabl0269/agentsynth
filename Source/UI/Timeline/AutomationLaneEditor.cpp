@@ -470,6 +470,8 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
         g.setColour(outline.withMultipliedAlpha(presence));
         g.drawEllipse(x - r, y - r, r * 2.0f, r * 2.0f, 1.0f);
     };
+    // A point far off screen at full zoom is past what the rasteriser takes, and none of it would show.
+    const auto offScreen = [this](float x) { return x < -(float)getWidth() || x > 2.0f * (float)getWidth(); };
 
     // Crowded handles are left out (visibleHandleMask) so a dense run reads as its curve; the one being
     // dragged, scrubbed, erased, hovered or selected is always drawn.
@@ -487,13 +489,16 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
         if (!visible[i] && !active && !erased && !hovered && !selected && !touched)
             continue;
         const auto at = drawnPointPosition(bp, moved);
+        if (offScreen(at.x))
+            continue;
         const float presence = glide_.presence(bp.beat);
         drawDot(at.x, at.y, erased ? erase : (active || selected ? accent : normal),
                 presence * pointTween_.alphaFor(lane_key::tweenKey(bp.beat)), presence);
     }
     for (const auto& gone : glide_.leaving()) { // removed points shrink and fade out where they were
         const float presence = glide_.presence(gone.beat);
-        drawDot((float)viewState_.beatToX(gone.beat), (float)valueToY(gone.value), normal, presence, presence);
+        if (const auto x = (float)viewState_.beatToX(gone.beat); !offScreen(x))
+            drawDot(x, (float)valueToY(gone.value), normal, presence, presence);
     }
 }
 

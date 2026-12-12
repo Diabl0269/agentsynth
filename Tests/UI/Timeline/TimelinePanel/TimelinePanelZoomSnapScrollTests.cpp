@@ -82,7 +82,7 @@ TEST(TimelinePanelInteractionTest, WheelScrollsAndCmdWheelZooms) {
 
     EXPECT_NE(state.pixelsPerBeat, ppbBeforeZoom);
     EXPECT_GE(state.pixelsPerBeat, synth::ui::TimelineViewState::kMinPixelsPerBeat);
-    EXPECT_LE(state.pixelsPerBeat, synth::ui::TimelineViewState::kMaxPixelsPerBeat);
+    EXPECT_LE(state.pixelsPerBeat, state.maxPixelsPerBeat);
     EXPECT_NEAR(state.xToBeat(anchorXInRuler), anchorBeatBefore, 1e-6);
 }
 
@@ -338,7 +338,8 @@ TEST(TimelinePanelZoomApiTest, HorizontalZoomKeepsTheVisibleCentreBeatAndClamps)
 
     for (int i = 0; i < 20; ++i)
         panel.zoomTimelineHorizontal(2.0);
-    EXPECT_DOUBLE_EQ(state.pixelsPerBeat, View::kMaxPixelsPerBeat);
+    // With no transport the ceiling is 8 px per sample at 120 BPM and 44.1 kHz.
+    EXPECT_DOUBLE_EQ(state.pixelsPerBeat, 176400.0);
 
     for (int i = 0; i < 40; ++i)
         panel.zoomTimelineHorizontal(0.5);

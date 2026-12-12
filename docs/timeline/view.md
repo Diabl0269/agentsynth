@@ -14,7 +14,11 @@ The panel shell is [timeline](timeline.md); the strip the mapping is drawn into 
 No JUCE dependency; `TimelinePanelComponent` owns the one instance and exposes it via
 `getViewState()`:
 
-- `pixelsPerBeat` — zoom, clamped to `[kMinPixelsPerBeat = 1.5, kMaxPixelsPerBeat = 512]`
+- `pixelsPerBeat` — zoom, clamped to `[kMinPixelsPerBeat = 1.5, maxPixelsPerBeat]`. `maxPixelsPerBeat` is each view's
+  own and defaults to `kMaxPixelsPerBeat = 512` (the piano roll and drum machine keep it). The timeline raises it on
+  every zoom to 8 px per audio sample (`timelineMaxPixelsPerBeat()`, `TimelineZoomDepth.h`, read through the
+  `TempoMap` seam), so single samples show. Anything wider than the view is painted clipped to it
+  (`paintableRect()`): a clip can be hundreds of millions of pixels wide at that depth.
 - `firstVisibleBeat` — horizontal scroll, clamped `>= 0`
 - `beatToX()` / `xToBeat()`
 - `zoomAroundX(factor, anchorX)` — keeps the beat under `anchorX` fixed on screen, clamps

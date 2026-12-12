@@ -36,7 +36,10 @@ struct Span {
 /** A block from its two edge x positions: inset kBlockInsetY top and bottom, never narrower than kMinBlockWidth. */
 inline juce::Rectangle<float> blockRect(float xStart, float xEnd, int stripHeight) noexcept {
     const float height = std::max(0.0f, (float)stripHeight - 2.0f * kBlockInsetY);
-    return {xStart, kBlockInsetY, std::max(kMinBlockWidth, xEnd - xStart), height};
+    // Zoomed to single samples a block is millions of pixels wide: kept within what the rasteriser takes.
+    constexpr float kFarPx = 1.0e6f;
+    const float left = std::clamp(xStart, -kFarPx, kFarPx);
+    return {left, kBlockInsetY, std::max(kMinBlockWidth, std::clamp(xEnd, -kFarPx, kFarPx) - left), height};
 }
 
 /** The variation chip's rect inside a block: a pill at the right end, 4 px in, 6 px shorter than the block. Empty when
