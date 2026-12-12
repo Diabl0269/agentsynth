@@ -48,6 +48,23 @@ TEST(TimelineDeepZoom, CmdWheelReachesTheSampleZoomAndHoldsTheBeatUnderThePointe
     EXPECT_DOUBLE_EQ(state.pixelsPerBeat, View::kMinPixelsPerBeat);
 }
 
+TEST(TimelineDeepZoom, PinchReachesTheSampleZoomToo) {
+    synth::ui::TimelinePanelComponent panel;
+    panel.setSize(1200, 220);
+    const juce::ModifierKeys timeOnly(juce::ModifierKeys::commandModifier);
+    for (int i = 0; i < 40; ++i)
+        panel.mouseMagnify(makeClickEvent(panel, {700.0f, 100.0f}, timeOnly), 1.5f);
+    EXPECT_DOUBLE_EQ(panel.getViewState().pixelsPerBeat, kDeepest);
+}
+
+TEST(TimelineDeepZoom, TheKeyboardZoomReachesTheSampleZoomWithoutAWheelFirst) {
+    synth::ui::TimelinePanelComponent panel;
+    panel.setSize(1200, 220);
+    for (int i = 0; i < 60; ++i)
+        panel.zoomTimelineHorizontal(1.25); // what the zoom-in shortcut calls
+    EXPECT_DOUBLE_EQ(panel.getViewState().pixelsPerBeat, kDeepest);
+}
+
 TEST(TimelineDeepZoom, OtherViewsKeepTheDefaultCeiling) {
     View other;
     other.zoomAroundX(1.0e9, 100.0);

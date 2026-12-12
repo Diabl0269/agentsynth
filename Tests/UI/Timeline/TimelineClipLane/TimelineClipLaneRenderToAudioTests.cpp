@@ -5,6 +5,7 @@
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/EditTool.h"
+#include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.h"
 
 using synth::TrackId;
@@ -252,6 +253,17 @@ TEST(TimelineClipLaneRenderDropTest, DroppingAMidiClipOnAnAudioTrackAsksForARend
     EXPECT_FALSE(f.undo.canUndo()) << "the lane edits nothing: the render is the one undo step";
 }
 
+TEST(TimelineClipLaneRenderDropTest, TheGhostHoldsItsPlaceUntilTheHostIsDoneWithTheRender) {
+    DragFixture f;
+    const auto to = f.at(8.0, 3);
+    f.start(to);
+    f.release(to);
+    const auto& drop = f.lane.getRenderDropForTest();
+    EXPECT_TRUE(drop.isPending()) << "no gap between letting go and the clip landing";
+    f.requests.clear(); // landed, failed or cancelled: the host lets the spans go
+    EXPECT_FALSE(drop.isPending());
+}
+
 TEST(TimelineClipLaneRenderDropTest, StraightDownRendersInPlace) {
     DragFixture f;
     const auto to = f.at(5.0, 3);
@@ -293,7 +305,7 @@ TEST(TimelineClipLaneRenderDropTest, ATrackWithNoChannelSaysWhyAndTheReleaseDoes
     const auto to = f.at(8.0, 3);
     f.start(to);
     EXPECT_EQ(f.lane.getRenderDropForTest().state(), ClipRenderDrop::State::Blocked);
-    EXPECT_STREQ(f.lane.getRenderDropForTest().hint(), "No mixer channel to render from");
+    EXPECT_EQ(f.lane.getLimitHint().getShownText(), "No mixer channel to render from") << "shown beside the pointer";
     EXPECT_TRUE(f.lane.getRenderDropForTest().ghostRect(f.lane.getRowLayout()).isEmpty()) << "nothing to preview";
     f.release(to);
     EXPECT_TRUE(f.requests.empty());

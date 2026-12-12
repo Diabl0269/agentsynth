@@ -21,6 +21,7 @@ steps:
   - glide:
       name: zoom-to-samples
       frames: 24
+      crop: {x: 440, y: 98, w: 1160, h: 92}
       do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
   - wait: {}
   - expect: {id: timelineClipPitches, waveformSource: line, within_ms: 5000}
@@ -29,6 +30,7 @@ steps:
   - glide:
       name: zoom-back-out
       frames: 24
+      crop: {x: 440, y: 98, w: 1160, h: 92}
       do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: -0.3, mods: [cmd], count: 16, everyMs: 90}}
   - wait: {}
   - screenshot: {name: 4-zoomed-back-out}

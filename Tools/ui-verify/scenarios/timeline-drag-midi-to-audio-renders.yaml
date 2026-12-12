@@ -18,28 +18,56 @@ steps:
   - wait: {}
   - screenshot: {name: 1-clip-and-audio-track}
   - mouseDown: {id: timelineClipLaneArea, x: 30, y: 28}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 70, y: 60}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 150, y: 84}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 70, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 222, y: 28}
+  - glide:
+      name: onto-the-audio-row
+      frames: 12
+      crop: {x: 236, y: 740, w: 520, h: 138}
+      do: {mouseMoveHeld: {id: timelineClipLaneArea, x: 222, y: 84}}
+  - glide:
+      name: back-to-the-midi-row
+      frames: 12
+      crop: {x: 236, y: 740, w: 520, h: 138}
+      do: {mouseMoveHeld: {id: timelineClipLaneArea, x: 222, y: 28}}
+  - wait: {}
   - mouseMoveHeld: {id: timelineClipLaneArea, x: 222, y: 84}
   - expect: {id: timelineClipPitches, renderDrop: render, within_ms: 2000}
   - wait: {}
   - mark: {check: 1, name: ghost-says-render}
-  - glide: {name: escape-fades-the-ghost, frames: 10, do: {key: {keys: escape}}}
+  - glide:
+      name: escape-fades-the-ghost
+      frames: 12
+      crop: {x: 236, y: 740, w: 520, h: 138}
+      do: {key: {keys: escape}}
   - mouseUp: {id: timelineClipLaneArea, x: 222, y: 84}
   - wait: {}
   - expect: {id: timelineClipPitches, renderDrop: "", clipAudio: "", within_ms: 2000}
   - mouseDown: {id: timelineClipLaneArea, x: 30, y: 28}
   - mouseMoveHeld: {id: timelineClipLaneArea, x: 100, y: 70}
   - mouseMoveHeld: {id: timelineClipLaneArea, x: 222, y: 84}
-  - mouseUp: {id: timelineClipLaneArea, x: 222, y: 84}
+  - glide:
+      name: release-to-rendered-clip
+      frames: 20
+      crop: {x: 236, y: 740, w: 520, h: 138}
+      do: {mouseUp: {id: timelineClipLaneArea, x: 222, y: 84}}
   - expect: {id: timelineClipPitches, contains: {clipAudio: render-1}, within_ms: 30000}
   - wait: {}
   - screenshot: {name: 2-rendered}
   - mark: {check: 2, name: rendered-where-the-ghost-was}
-  - key: {keys: cmd+z}
+  - glide:
+      name: undo-the-drop
+      frames: 12
+      crop: {x: 236, y: 740, w: 520, h: 138}
+      do: {key: {keys: cmd+z}}
   - wait: {}
   - expect: {id: timelineClipPitches, clipAudio: "", within_ms: 5000}
   - screenshot: {name: 3-undone}
-  - key: {keys: cmd+shift+z}
+  - glide:
+      name: redo-the-drop
+      frames: 12
+      crop: {x: 236, y: 740, w: 520, h: 138}
+      do: {key: {keys: cmd+shift+z}}
   - wait: {}
+  - mark: {check: 2, name: undo-and-redo}
   - expect: {id: timelineClipPitches, contains: {clipAudio: render-1}, within_ms: 5000}

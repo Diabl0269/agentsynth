@@ -364,13 +364,20 @@ TEST(TimelineClipLaneDeepZoom, TheDeepestZoomDrawsTheSampleLineWithADotPerSample
     EXPECT_EQ(s.f.lane.getLastWaveformSourceForTest(), Source::SampleLine);
     EXPECT_LE(s.largestRead, 1 << 20) << "only the samples on screen are read";
     const auto rect = s.f.lane.getClipRect(s.clip);
-    const auto ink = s.inkPerColumn(img, base, rect.withX(0).withWidth(1000));
-    ASSERT_GT(ink.size(), 900u);
-    // 7.35 px per sample: a dot adds ink at every sample, so the ink rises and falls with the sample spacing.
-    int peaks = 0;
-    for (std::size_t i = 1; i + 1 < ink.size(); ++i)
-        peaks += ink[i] > ink[i - 1] && ink[i] >= ink[i + 1] ? 1 : 0;
-    EXPECT_GT(peaks, 80);
+    // 7.35 px per sample: a dot on every sample makes the sample columns carry more ink than the ones between them.
+    const double samplesPerPixel = kFileRate / 2.0 / kDeepestPixelsPerBeat; // 2 beats a second at 120 BPM
+    const double firstSample = s.f.state.firstVisibleBeat * kFileRate / 2.0;
+    const auto inkNear = [&](double offset) {
+        double sum = 0.0;
+        for (int i = 2; i < 120; ++i) {
+            const int x = (int)std::floor(((double)i + offset) / samplesPerPixel);
+            for (int y = rect.getY() + 1; y < rect.getBottom() - 1; ++y)
+                sum += std::abs(base.getPixelAt(x, y).getBrightness() - img.getPixelAt(x, y).getBrightness());
+        }
+        return sum;
+    };
+    ASSERT_DOUBLE_EQ(firstSample, std::floor(firstSample)) << "the view starts on a sample";
+    EXPECT_GT(inkNear(0.0), inkNear(0.5) * 1.3);
 }
 
 TEST(TimelineClipLaneDeepZoom, AClipStartingFarOffScreenEndsOnItsExactPixel) {

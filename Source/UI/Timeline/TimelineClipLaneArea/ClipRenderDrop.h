@@ -23,7 +23,8 @@ public:
     void press();
     /** The drag is at `pointer`, the owner's coordinates, `deltaBeats` being its snapped travel. */
     void update(juce::Point<int> pointer, double deltaBeats);
-    /** The drag ended or was abandoned: a ghost still showing fades where it was. */
+    /** The drag ended or was abandoned: a ghost still showing fades where it was, unless a render is on its way to it.
+     */
     void end();
 
     State state() const noexcept { return state_; }
@@ -36,13 +37,17 @@ public:
     void paint(juce::Graphics& g, const TimelineRowLayout& layout) const;
     /** The release: asks the host to render when Render, does nothing when Blocked. False when Off. */
     bool release();
+    /** True from a release that asked for a render until the host is done with it: the ghost stays up meanwhile. */
+    bool isPending() const noexcept { return pending_ != 0; }
 
 private:
     /** What is being dragged: only one MIDI track's clips can render to one place. */
-    enum class Source { None, ManyTracks, NoChannel, Ready };
+    enum class Source { None, ManyTracks, Unchecked, NoChannel, Ready };
 
     double dropStartBeat() const noexcept;
     void setState(State state, int targetRow);
+    /** A token the host holds while it renders; the last copy going away fades the ghost. */
+    std::shared_ptr<void> holdGhost();
 
     TimelineClipLaneArea& owner_;
     std::unique_ptr<FadeAmount> fade_;
@@ -51,6 +56,8 @@ private:
     RenderSpan span_;
     int targetRow_ = -1;
     double deltaBeats_ = 0.0;
+    int lastRender_ = 0;
+    int pending_ = 0; // the render the ghost is waiting for, 0 if none
 };
 
 } // namespace synth::ui

@@ -30,6 +30,7 @@ ClipRenderDrop::ClipRenderDrop(TimelineClipLaneArea& owner)
 ClipRenderDrop::~ClipRenderDrop() = default;
 
 void ClipRenderDrop::press() {
+    pending_ = 0;
     end();
     targetRow_ = -1;
     fade_->snapTo(false);
@@ -61,7 +62,7 @@ void ClipRenderDrop::press() {
     if (manyTracks)
         source_ = Source::ManyTracks;
     else
-        source_ = owner_.renderableTracksIn({span_}).empty() ? Source::NoChannel : Source::Ready;
+        source_ = Source::Unchecked; // asked on the first audio row: the answer walks the whole graph
 }
 
 void ClipRenderDrop::update(juce::Point<int> pointer, double deltaBeats) {
@@ -74,6 +75,8 @@ void ClipRenderDrop::update(juce::Point<int> pointer, double deltaBeats) {
     const bool overAudio = juce::isPositiveAndBelow(row, (int)tracks.size()) &&
                            tracks[(std::size_t)row].kind == synth::TrackKind::Audio &&
                            !tracks[(std::size_t)row].freeze.active();
+    if (overAudio && source_ == Source::Unchecked)
+        source_ = owner_.renderableTracksIn({span_}).empty() ? Source::NoChannel : Source::Ready;
     if (!overAudio)
         setState(State::Off, -1);
     else
@@ -93,7 +96,19 @@ void ClipRenderDrop::setState(State state, int targetRow) {
 void ClipRenderDrop::end() {
     source_ = Source::None;
     state_ = State::Off;
-    fade_->setShown(false);
+    if (pending_ == 0)
+        fade_->setShown(false);
+}
+
+std::shared_ptr<void> ClipRenderDrop::holdGhost() {
+    pending_ = ++lastRender_;
+    const juce::Component::SafePointer<TimelineClipLaneArea> lane(&owner_);
+    return {static_cast<void*>(this), [this, lane, render = pending_](void*) {
+                if (lane == nullptr || pending_ != render) // the lane owns this class
+                    return;
+                pending_ = 0;
+                fade_->setShown(false);
+            }};
 }
 
 const char* ClipRenderDrop::hint() const noexcept {
@@ -139,6 +154,7 @@ bool ClipRenderDrop::release() {
         auto span = span_;
         span.dropTrack = owner_.doc_->getTracks()[(std::size_t)targetRow_].id;
         span.dropStartBeat = dropStartBeat();
+        span.hold = holdGhost();
         owner_.onRenderToAudioRequested({span});
     }
     return true;

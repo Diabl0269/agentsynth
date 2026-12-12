@@ -64,6 +64,7 @@ std::vector<Item> MainComponentRenderToAudio::resolveItems(MainComponent& mc,
         item.strip = link.stripId;
         item.dropTrack = span.dropTrack;
         item.dropStartBeat = span.dropStartBeat;
+        item.hold = span.hold;
         items.push_back(std::move(item));
     }
     return items;
