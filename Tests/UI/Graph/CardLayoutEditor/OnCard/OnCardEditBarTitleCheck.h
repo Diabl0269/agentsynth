@@ -1,7 +1,7 @@
 #pragma once
 
-// OnCardEditBarTitleCheck.h -- the edit bar's tab against the card's title: it stands on the card's top edge, joined to
-// it, and neither the bar nor its glow and outline come near the title's ink. Called by
+// OnCardEditBarTitleCheck.h -- the edit bar against the card's title: it floats just above the card's top edge, and
+// neither the bar nor its glow and outline come near the title's ink. Called by
 // CardBodyOverlap.EveryCardsEditLayoutOutlinesClear...
 
 #include "OnCardTestHelpers.h"
@@ -36,9 +36,9 @@ inline juce::Rectangle<float> cardTitleInk(ModuleComponent& card, float scale) {
     return ink.toFloat() / scale;
 }
 
-/** Fails when the tab is not joined to the card's top edge, or when the bar's bounds above that edge, or any pixel the
- *  tab draws, lie within kCaptionClear of the card title's ink, at 1x and 2x. Returns whether the title had ink at both
- * scales. */
+/** Fails when the bar does not float kCardGap above the card's top edge, or when the bar's bounds above that edge, or
+ * any pixel the tab draws, lie within kCaptionClear of the card title's ink, at 1x and 2x. Returns whether the title
+ * had ink at both scales. */
 inline bool checkEditBarClearOfTitle(const juce::String& context, ModuleComponent& card,
                                      synth::ui::CardLayoutOnCardEditor& editor) {
     using synth::ui::CardLayoutEditBar;
@@ -46,9 +46,8 @@ inline bool checkEditBarClearOfTitle(const juce::String& context, ModuleComponen
     const auto cardInEditor = card.getPosition() - editor.getPosition();
     auto& tab = editor.getEditTabForTest();
     const auto bar = editor.getEditBarForTest().getBounds() + tab.getPosition();
-    EXPECT_EQ(bar.getBottom() - CardLayoutEditBar::kJoin, cardInEditor.y)
-        << context << ": the tab's foot meets the card's top edge";
-    EXPECT_LT(bar.getY(), cardInEditor.y) << context << ": the tab stands above the card";
+    EXPECT_EQ(bar.getBottom() + synth::ui::CardLayoutEditTab::kCardGap, cardInEditor.y)
+        << context << ": the bar floats above the card's top edge";
     EXPECT_GE(bar.getX(), cardInEditor.x) << context;
     EXPECT_LE(bar.getRight(), cardInEditor.x + card.getWidth()) << context;
     EXPECT_LE(std::abs(bar.getCentreX() - (cardInEditor.x + card.getWidth() / 2)), 1) << context << ": centred";

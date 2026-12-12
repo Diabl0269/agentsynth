@@ -39,7 +39,7 @@ float shiftToHold(float lo, float hi, float from, float to, float margin) {
 
 } // namespace
 
-// Pans the view so the tab, the card and the strip under it are on screen. `tabOnly` (opening) pans only down to a tab
+// Pans the view so the bar, the card and the strip under it are on screen. `tabOnly` (opening) pans only down to a bar
 // cut off at the view's top, and moves nothing else. A mouse button down means the user is dragging the card
 // themselves, and the canvas's own edge scroll owns that.
 void CardLayoutOnCardEditor::followCard(bool tabOnly) {
@@ -50,7 +50,7 @@ void CardLayoutOnCardEditor::followCard(bool tabOnly) {
     const auto visible = graph->getVisibleCanvasRect();
     const auto view = graph->getViewDoc();
     const auto zoom = std::max(view.zoom, 0.01f);
-    const auto area = getBounds().withTrimmedTop(kTabRoom - CardLayoutEditBar::kTabHeight).toFloat();
+    const auto area = getBounds().withTrimmedTop(CardLayoutEditTab::kGlow).toFloat();
     const float margin = kFollowMarginPx / zoom;
     float dx = shiftToHold(visible.getX(), visible.getRight(), area.getX(), area.getRight(), margin);
     float dy = shiftToHold(visible.getY(), visible.getBottom(), area.getY(), area.getBottom(), margin);

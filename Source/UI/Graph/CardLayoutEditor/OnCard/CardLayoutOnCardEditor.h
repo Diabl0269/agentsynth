@@ -68,7 +68,7 @@ class CardLayoutOnCardEditor final
 public:
     /** The "+ Add control" row: the overlay reaches this far past the card's bottom. */
     static constexpr int kAddStripHeight = 30;
-    /** The overlay reaches this far above the card's top, where the edit bar's tab stands. Card pixels are overlay
+    /** The overlay reaches this far above the card's top, where the edit bar floats. Card pixels are overlay
      *  pixels less `cardOffset()`: cells, guides, slots and drags are all card pixels. */
     static constexpr int kTabRoom = CardLayoutEditTab::kRoom;
     static juce::Point<int> cardOffset() noexcept { return {0, kTabRoom}; }
@@ -116,7 +116,7 @@ public:
     CardLayoutEditTab& getEditTabForTest() noexcept { return editTab_; }
     /** The entrance as on screen; with setForceAnimateForTest, stepFadeForTest drives it. */
     void playEntranceForTest() { playEntrance(); }
-    /** Puts the overlay's fade (and the tab's slide) at `elapsedMs`; nothing when none runs. */
+    /** Puts the overlay's fade (and the bar's rise) at `elapsedMs`; nothing when none runs. */
     void stepFadeForTest(double elapsedMs) {
         if (auto frame = fadeFrame_)
             frame(elapsedMs);

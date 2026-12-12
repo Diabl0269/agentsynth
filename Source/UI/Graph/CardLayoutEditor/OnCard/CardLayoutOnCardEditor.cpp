@@ -23,7 +23,7 @@ constexpr double kReducedFadeMs = 80.0;
 constexpr int kBarMargin = 8;
 constexpr int kAddGap = 4;
 
-// The overlay is the card, the room above it for the edit bar's tab and the strip under it for "+ Add control".
+// The overlay is the card, the room above it for the edit bar and the strip under it for "+ Add control".
 juce::Rectangle<int> overlayBoundsFor(juce::Rectangle<int> card) {
     return card.withTop(card.getY() - CardLayoutOnCardEditor::kTabRoom)
         .withBottom(card.getBottom() + CardLayoutOnCardEditor::kAddStripHeight);
@@ -179,7 +179,7 @@ void CardLayoutOnCardEditor::placeOver(juce::Rectangle<int> card) {
         updateMinimapRoom(true);
 }
 
-// The mini map gives way while it would lie over the tab; the user's own preference is not touched.
+// The mini map gives way while it would lie over the bar; the user's own preference is not touched.
 void CardLayoutOnCardEditor::updateMinimapRoom(bool wanted) {
     auto* graph = graphEditor_.getComponent();
     if (graph == nullptr)
@@ -430,7 +430,7 @@ void CardLayoutOnCardEditor::finishClose() {
         onClosed();
 }
 
-// The whole overlay (outlines, grips, bar) fades together, and the bar's tab slides on the same progress: 160 ms out of
+// The whole overlay (outlines, grips, bar) fades together, and the bar rises on the same progress: 160 ms out of
 // nothing, 110 ms back into it, 80 ms either way under Reduce Motion; with nothing on screen it is simply there or
 // gone.
 void CardLayoutOnCardEditor::fadeTo(float target, std::function<void()> done) {
@@ -438,26 +438,26 @@ void CardLayoutOnCardEditor::fadeTo(float target, std::function<void()> done) {
     const float from = getAlpha();
     const double ms = prefersReducedMotion() ? kReducedFadeMs : (target > from ? kFadeInMs : kFadeOutMs);
     fadeFrame_ = nullptr;
-    const bool slides = !prefersReducedMotion();
+    const bool rises = !prefersReducedMotion();
     if (!canAnimate() || animationsOff()) {
         setAlpha(target);
-        editTab_.setShown(target > 0.0f || !slides ? 1.0f : 0.0f);
+        editTab_.setShown(target > 0.0f || !rises ? 1.0f : 0.0f);
         if (done)
             done();
         return;
     }
     const auto ease = target > from ? easeOutCubic : easeInCubic;
-    fadeFrame_ = [this, from, target, ms, ease, slides](double elapsed) {
+    fadeFrame_ = [this, from, target, ms, ease, rises](double elapsed) {
         const auto t = (float)juce::jlimit(0.0, 1.0, elapsed / ms);
         const float alpha = from + (target - from) * ease(t);
         setAlpha(alpha);
-        editTab_.setShown(slides ? alpha : 1.0f);
+        editTab_.setShown(rises ? alpha : 1.0f);
     };
     fadePump_.runElapsed(ms, fadeFrame_, std::move(done));
 }
 
 bool CardLayoutOnCardEditor::hitTest(int x, int y) {
-    if (y < kTabRoom) // above the card only the tab takes the mouse
+    if (y < kTabRoom) // above the card only the bar takes the mouse
         return editBar_.getBounds().translated(editTab_.getX(), editTab_.getY()).contains(x, y);
     for (auto* outline : outlines_)
         if (outline->isPassThrough() && outline->getHitArea()
@@ -524,10 +524,10 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     }
 }
 
-// Above the card the tab's room; under it one row: the Time and tempo switch (ADSR cards) on the left of
+// Above the card the bar's room; under it one row: the Time and tempo switch (ADSR cards) on the left of
 // "+ Add control", which takes the rest.
 void CardLayoutOnCardEditor::resized() {
-    editTab_.setBounds(0, 0, getWidth(), CardLayoutEditTab::kHeight);
+    editTab_.setBounds(0, 0, getWidth(), CardLayoutEditTab::kRoom);
     const auto row = getLocalBounds().removeFromBottom(kAddStripHeight);
     auto strip = row.withTrimmedTop(kAddGap);
     if (const float shown = timeTempoFade_.progress(); shown > 0.0f) {
