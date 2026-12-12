@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentCardReply.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "UI/Assistant/AIChatComponent/ChatHistoryPicker.h"
@@ -58,11 +59,20 @@ void AIChatComponent::updateDowngradeStrip() {
 void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::String, juce::String>>& roleContentPairs) {
     messages.clear();
     transcript.clear();
+    cardReply_->clear();
     for (const auto& pair : roleContentPairs) {
         const auto& role = pair.first;
         juce::String content = pair.second;
         if (role == "system")
             continue;
+        // A reply the server (or the saved chat) kept with its context block shows as the quote line over the user's
+        // own words; the anchor is not kept, so an answer to it shows no "On top of" link.
+        juce::String replyTitle;
+        if (role == "user")
+            if (const auto parsed = cardreply::parse(content)) {
+                replyTitle = parsed->title;
+                content = parsed->userText;
+            }
         const int tookMs = takeDurationMarker(content);
         const auto savedSong = takeSongMarker(content);
 
@@ -77,6 +87,7 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         // notice deliberately left empty: a replayed turn never
         // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
         messages.push_back({role, cleanText.trim(), planJson});
+        messages.back().replyTitle = replyTitle;
         messages.back().planApplied = applied && !planJson.isEmpty();
         messages.back().responseMs = role == "assistant" ? tookMs : -1;
         attachPlanPreview(messages.back(), plan);
@@ -90,8 +101,12 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
     const juce::String took = data.role == "assistant" && data.responseMs >= 0
                                   ? kDurationMarkerStart + juce::String(data.responseMs) + " -->"
                                   : juce::String();
+    // A reply is saved with the context block's header, so a reopened chat still shows what it was asked on top of.
+    const juce::String text = data.role == "user" && data.replyTitle.isNotEmpty()
+                                  ? cardreply::build(cardreply::Quote{data.replyTitle, {}, false}, data.text)
+                                  : data.text;
     if (data.planJson.isEmpty())
-        return data.text + took;
+        return text + took;
     return data.text + "\n```json\n" + data.planJson + "\n```" +
            (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + took;
 }

@@ -19,6 +19,7 @@ The class is split by concern across that directory:
 | `AIChatTitleBar.h/.cpp`, `AIChatComponentTitleBar.cpp` | The title bar (mark, name, usage widget, New chat, History, Knowledge, Export chat) and the panel's wiring of it |
 | `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
+| `AIChatComponentCardReply.h/.cpp`, `CardReplyContext.h`, `CardReplyViews.h/.cpp`, `ReplyQuoteStrip.h/.cpp` | [Reply on a card](#reply-on-a-card): the quote strip, the anchor, the context block, the corner button and the "On top of" link |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -230,6 +231,39 @@ card (`FollowUpRow.h/.cpp`; when it shows and what a press does is `AIChatCompon
   Escape elsewhere keeps cancelling a request, and no key on the row stops a build (there is no row while one runs).
 - The row is one component the message list keeps across redraws, after every bubble, so it can fade; it fades in and
   out with `FadeVisibility` and the list closes up as it leaves.
+
+## Reply on a card
+
+Any result card (an edit plan with changes, a waiting or built song) can be asked on top of. While the card is hovered
+or holds the keys, a small Reply button (the reply arrow glyph) shows in its top-right corner (`CardReplyCorner`): it is
+always laid out and a Tab stop, clear and click-through at rest, fading in over 160 ms. It comes after the card's own
+controls in the Tab order (the feedback thumbs, then Reply; Up and Down in the panel step onto it too), and shows when it holds the keys; the card keeps 28 px free
+right of its title, so the button never covers it.
+
+- **The quote.** Pressing Reply puts one chip "Replying to <card title>" with an x inside its right end (`ReplyQuoteStrip`, the follow-up chip's
+  style via `cardactions::applyChipStyle`) directly above the request field and the keys in the field. The input row
+  layout reserves the strip's slot, which follows the fade (160 ms in and out; the chip also slides 8 px, never under
+  Reduce Motion). The quoted card keeps an accent edge drawn by its bubble (not `studioglow::strength()`, so it shows in
+  Flat depth and under Reduce Motion). The x, or Escape, drops the quote: the Escape is consumed, so it neither cancels a
+  request in flight nor leaves the panel. Reply on another card replaces the quote; a new or restored chat drops it.
+- **A card's title** is what it already calls itself: the song's name, or "Edit plan" with " . N changes" (the card's
+  rows) when it has rows.
+- **What is sent.** `sendRequest` routes on the user's own words only (`shouldUseStructuredOutput`, `shouldPlanSong`,
+  the sign-in gate, the song plan index). Only the text that goes to the model, in `dispatchRequest` and
+  `startSongPlan`, gets the fixed block from `CardReplyContext.h`:
+  `[Reply to earlier card: <title>]`, a line of what the card changed (its rows) or is (a song), "Build on that change,
+  not on the newest card.", `[End reply context]`, then the user's text. It is one request, no new field and no server
+  route. A reply on a song plan that is still waiting changes THAT plan (its index replaces the newest pick).
+- **The anchor is a message id** (`MessageData::id`, assigned when a message is created), never an index: a notice
+  erased between two messages shifts every index. `lastRequestText_` and `ChatNotice::resendReplyId` keep the id
+  with the text, so Try again rebuilds the same context. The song plan reply looks its previous plan up by identity.
+- **In the chat.** The user's bubble shows a dim first line "reply glyph + card title" above the typed words
+  (`MessageData::replyTitle`); the answer, whatever it is, shows "On top of: <title>" with the title as a link
+  (Tab stop, "Show the card this builds on"): hovering it lights the quoted card, pressing it scrolls the chat so the
+  card's head is 12 px under the top of the view (`CardReply::showCard`).
+- **History.** The Pro server stores what it was sent, so the replay (`replayMessagesFrom`) reads the block with
+  `cardreply::parse` and turns it back into the quote line and the user's own words; a local save writes the block's
+  header (title only) for the same reason. An answer replayed has no anchor, so it shows no "On top of" link.
 
 ## Response timing marker
 

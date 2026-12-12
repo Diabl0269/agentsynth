@@ -1,5 +1,6 @@
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentCardReply.h"
 #include "AIChatNotice.h"
 #include "SongFollowUps.h"
 #include "SpinnerDot.h"
@@ -148,19 +149,20 @@ void AIChatComponent::startSongPlan(const juce::String& text, size_t pendingPlan
     const bool changing = pendingPlanIndex < messages.size() && messages[pendingPlanIndex].song != nullptr;
     const auto previous = changing ? messages[pendingPlanIndex].song : nullptr;
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
+    // The user's words route the request; the model also gets the context of the card a reply is on top of.
     const auto id =
-        aiService.planSong(text, previous ? SongSession::lengthName(previous->lengthIndex) : "",
+        aiService.planSong(cardReply_->modelText(text), previous ? SongSession::lengthName(previous->lengthIndex) : "",
                            previous ? SongSession::detailName(previous->detailIndex) : "",
                            previous ? previous->reply.plan.raw : juce::var(),
-                           [safeThis, text, pendingPlanIndex](const AIIntegrationService::SongPlanOutcome& outcome) {
+                           [safeThis, text, previous](const AIIntegrationService::SongPlanOutcome& outcome) {
                                if (auto* self = safeThis.getComponent())
-                                   self->handleSongPlan(text, pendingPlanIndex, outcome);
+                                   self->handleSongPlan(text, previous, outcome);
                            });
     if (isWaitingForResponse)
         activeRequestId = id;
 }
 
-void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPlanIndex,
+void AIChatComponent::handleSongPlan(const juce::String& text, const std::shared_ptr<SongSession>& previous,
                                      const AIIntegrationService::SongPlanOutcome& outcome) {
     using Kind = AIIntegrationService::SongPlanOutcome::Kind;
     if (!isWaitingForResponse)
@@ -200,8 +202,9 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     session->turnIndex = activeTurn_ == kNoTurn ? -1 : (int)activeTurn_;
     activeTurn_ = kNoTurn;
     recordSongPlan(session, outcome.reply);
-    if (pendingPlanIndex < messages.size() && messages[pendingPlanIndex].song) {
-        const auto& old = messages[pendingPlanIndex].song;
+    // The plan being changed is found by identity: a notice erased since the request went out moves every index.
+    if (previous != nullptr) {
+        const auto& old = previous;
         session->requestText = old->requestText;
         session->lengthIndex = old->lengthIndex;
         session->detailIndex = old->detailIndex;
@@ -213,6 +216,7 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     }
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().responseMs = elapsed;
+    cardReply_->stamp(messages.back());
     messages.back().song = session;
     messages.back().turnIndex = session->turnIndex;
     updateChatDisplay();

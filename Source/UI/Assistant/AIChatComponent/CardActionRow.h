@@ -29,4 +29,11 @@ int fitWidth(const juce::TextButton& button, int pad, int minWidth = 0);
 /** Transparent fill with a 1 px theme border, for the second action; call again after a theme change. */
 void applyOutlinedStyle(juce::TextButton& button, const synth::theme::Colors& colours);
 
+constexpr float kChipFontHeight = 12.0f; ///< The text size of a chip.
+constexpr int kChipPad = 12;             ///< The padding at each side of a chip's text.
+
+/** The one chip style of the chat (a follow-up suggestion, the reply quote): a filled pill with a 3:1 border, the
+ *  accent while lit (toggled on). Sets the text size too; call again after a theme change. */
+void applyChipStyle(juce::TextButton& button, const synth::theme::Colors& colours);
+
 } // namespace synth::ui::cardactions

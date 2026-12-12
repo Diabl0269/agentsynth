@@ -438,14 +438,15 @@ int BuildStepsCard::layoutBuiltHeader(int inner, bool apply) {
     const int nameX = playSize + kGap + kLedGutter;
     const int nameW = inner - nameX;
     int y = kPadding;
-    const int nameH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), nameW));
+    const int titleW = nameW - titleReserve_;
+    const int nameH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), titleW));
     const int metaH = juce::jmax(16, wrappedCardHeight(metaLabel.getFont(), metaLabel.getText(), nameW));
     const int block = nameH + 2 + metaH;
     const int rowH = juce::jmax(playSize, block);
     if (apply) {
         playButton.setBounds(kPadding, y + (rowH - playSize) / 2, playSize, playSize);
         const int textY = y + (rowH - block) / 2;
-        titleLabel.setBounds(kPadding + nameX, textY, nameW, nameH);
+        titleLabel.setBounds(kPadding + nameX, textY, titleW, nameH);
         metaLabel.setBounds(kPadding + nameX, textY + nameH + 2, nameW, metaH);
         ledBounds = {kPadding + playSize + kGap, textY + (18 - 8) / 2, 8, 8};
     }

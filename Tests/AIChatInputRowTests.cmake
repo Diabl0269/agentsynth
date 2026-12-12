@@ -1,5 +1,5 @@
 # The AI chat request field's wrap and growing input row tests, and the AI cards' one action-row rule
-# (docs/ai/chat-component.md) and the History list's names, pins and row menu tests (docs/ai/history.md), and the no-em-dash sweep, kept in their own list so
+# (docs/ai/chat-component.md) and the History list's names, pins and row menu tests (docs/ai/history.md), the reply-on-a-card tests, and the no-em-dash sweep, kept in their own list so
 # Tests/CMakeLists.txt stays under the file-size cap.
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentInputRowTests.cpp
@@ -7,5 +7,6 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/SongCardTipsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/SongDetailsRowsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentHistoryNamesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentCardReplyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/NoEmDashTests.cpp
 )

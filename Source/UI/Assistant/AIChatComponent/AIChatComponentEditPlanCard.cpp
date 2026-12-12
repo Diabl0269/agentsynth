@@ -473,7 +473,7 @@ int AIChatComponent::EditPlanCard::notesHeight(int width) const {
 
 void AIChatComponent::EditPlanCard::resized() {
     auto b = getLocalBounds().reduced(kPadding);
-    headerLabel.setBounds(b.removeFromTop(kHeaderHeight));
+    headerLabel.setBounds(b.removeFromTop(kHeaderHeight).withTrimmedRight(titleReserve));
     b.removeFromTop(kRowGap);
     auto rowsArea = b.removeFromTop(rowsHeight());
     for (size_t i = 0; i < rowViews.size(); ++i) {

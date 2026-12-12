@@ -20,5 +20,12 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/FollowUpRow.h
     Source/UI/Assistant/AIChatComponent/FollowUpRow.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentFollowUps.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentCardReply.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentCardReply.cpp
+    Source/UI/Assistant/AIChatComponent/CardReplyContext.h
+    Source/UI/Assistant/AIChatComponent/CardReplyViews.h
+    Source/UI/Assistant/AIChatComponent/CardReplyViews.cpp
+    Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.h
+    Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAI.cpp
 )

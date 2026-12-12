@@ -1,0 +1,34 @@
+# Reply on a built song card. Check 1: hovering the song card shows the Reply button in its corner, clear of the song's
+# name. Check 2: pressing it puts "Replying to <song>" above the field and lights the card.
+# `songCard` with an `envelope` puts the song card in as a real build leaves it (docs/ai/song-steps.md#apply-again).
+record: true
+motion: true
+test_account: true
+save_project: fro2689 song reply
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the chat as shown"
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the corner button and the quote strip"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show Panel"}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  # A tall window, so the whole song card is on screen with its header.
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - songCard:
+      phase: built
+      steps: 6
+      envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Song Bass","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Song Lead","instrument":"Oscillator"}]}'
+  - wait: {settleMs: 1500}
+  - expect: {id: aiCardReply, showing: true, within_ms: 3000}
+  - hover: {id: aiCardReply}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: song-reply-shows}
+  - glide: {name: quote-in, do: {click: {id: aiCardReply}}}
+  - expect: {id: aiReplyQuote, showing: true, within_ms: 3000}
+  - expect: {id: aiReplyQuote, contains: {litCard: "Dark drum and bass"}}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: song-quote}

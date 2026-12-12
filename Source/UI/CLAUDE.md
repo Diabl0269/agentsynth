@@ -12,6 +12,7 @@ One rule per bullet; mechanism and history live in the linked docs.
 - **Every search box uses `Layout/SearchMatch.h`** (`searchMatches`/`searchScore`/`drawSearchHighlightedText`); never `containsIgnoreCase`. → [chrome](../../docs/layout/chrome.md#shared-search)
 - **Every search or filter box is a `Layout/SearchPillField`**, never a raw `juce::TextEditor`/`NavigationSearchField` (it paints the pill, magnifier, key cap, clear button and focus ring; a site sets title, placeholder, tooltip and bounds only). → [search-field](../../docs/layout/search-field.md)
 - **An AI chat notice is never saved, exported or replayed**, and a sign-in sends only what was asked for while signed out. → [chat-component](../../docs/ai/chat-component.md#notices)
+- **A reply on an AI card routes on the user's own words only, and anchors the card by message id**: the context block (`CardReplyContext.h`) is added only where the text goes to the model, never before a routing decision; an anchor is `MessageData::id`, never a vector index (notices are erased from `messages`). → [chat-component](../../docs/ai/chat-component.md#reply-on-a-card)
 - **No em dash in a string** (`NoEmDash` test).
 - **No high-frequency `writeToLog`** (per-sample, frame, parameter or connection). → [chat-component](../../docs/ai/chat-component.md#logging-rules)
 - **A rebuild that removes a live drag's component calls `GraphEditor::cancelLiveDragGestures()`.** → [selection](../../docs/layout/selection.md#drag-in-progress-flags-and-their-reset-sites)
