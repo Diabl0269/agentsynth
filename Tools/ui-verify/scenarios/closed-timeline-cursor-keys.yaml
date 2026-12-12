@@ -1,17 +1,19 @@
 # With the timeline (bottom panel) closed, every global key still acts and a toast over the canvas says what it did.
 #
+# The last steps open the timeline with the toast's button and show the Range button lit, matching the toast.
+#
 # What a user does: with a new empty project and the timeline closed, presses Option+2 (the position readout in the
 # status bar jumps to the right loop locator, 002.1.000) and Option+1 (back to the left locator, 001.1.000), then
 # Cmd+Right (the readout steps one grid step to 001.2.000, and no glide is left held), the tool key 2 (a toast says
-# "Range Tool"), J (a toast says what snap became) and the mixer's Inserts toggle (a toast with a Show mixer button).
+# "Tool: Range"), J (a toast says what snap became) and the mixer's Inserts toggle (a toast with a Show mixer button).
 # The jump's exact beat, the step and the "No loop locators set" toast (a new project always has a loop) are asserted by
 # the gtests GlobalKeySweep.EveryGlobalKeyActsWithItsAreaClosed,
 # GlobalKeySweep.CmdRightWithTheTimelineClosedStepsTheCursorOncePerPressAndHoldsNothing and
 # GlobalKeySweep.ALocatorJumpWithNoLocatorsAndTheTimelineClosedSaysSo.
-# Proof marks: check 1, Option+2 moves the readout (locator-right-closed); check 1, Option+1 moves it back
-# (locator-left-closed); check 1, Cmd+Right steps it once (glide-step-closed); check 2, the tool key toasts its tool
-# (tool-key-closed-toast); check 3, J toasts the snap state (snap-key-closed-toast); check 4, the mixer toggle toasts
-# (mixer-key-closed-toast).
+# Proof marks: check 1, Option+2 and Option+1 toast their locator and move the readout (locator-right-closed,
+# locator-left-closed), Cmd+Right steps it once (glide-step-closed); check 2, the tool key toasts its tool
+# (tool-key-closed-toast) and its button is lit once the toast's button opens the timeline (tool-lit-timeline-open);
+# check 3, J and the mixer toggle still toast (snap-key-closed-toast, mixer-key-closed-toast).
 motion: true
 record: true
 save_project: closed-timeline-keys
@@ -22,21 +24,28 @@ steps:
   - expect: {id: timelineTransportLoop, showing: false}
   - click: {id: window, x: 700, y: 300, instant: "the canvas takes the keys"}
   - key: {keys: alt+2, instant: "the position readout changes its digits"}
+  - expect: {id: "Cursor: locator 2", showing: true, within_ms: 1500}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: locator-right-closed}
   - key: {keys: alt+1, instant: "the position readout changes its digits"}
+  - expect: {id: "Cursor: locator 1", showing: true, within_ms: 1500}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: locator-left-closed}
   - key: {keys: cmd+right, instant: "the position readout changes its digits"}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: glide-step-closed}
   - key: {keys: "2"}
-  # The toast reads "Range Tool"; the id matches its Show timeline button (the Range Tool button itself is off screen).
-  - expect: {id: "Show timeline", showing: true, within_ms: 1500}
+  - expect: {id: "Tool: Range", showing: true, within_ms: 1500}
   - mark: {check: 2, name: tool-key-closed-toast}
   - key: {keys: j}
   - expect: {id: "Snap off", showing: true, within_ms: 1500}
   - mark: {check: 3, name: snap-key-closed-toast}
   - key: {keys: ctrl+i}
   - expect: {id: "Inserts hidden", showing: true, within_ms: 1500}
-  - mark: {check: 4, name: mixer-key-closed-toast}
+  - mark: {check: 3, name: mixer-key-closed-toast}
+  # The tool key again, then the toast's own button: the timeline slides up with the Range button lit.
+  - key: {keys: "2"}
+  - expect: {id: "Tool: Range", showing: true, within_ms: 1500}
+  - glide: {name: open-timeline, frames: 14, do: {click: {id: "Show timeline"}}}
+  - expect: {id: "Range Tool", toggleState: true, showing: true, within_ms: 1500}
+  - mark: {check: 2, name: tool-lit-timeline-open}

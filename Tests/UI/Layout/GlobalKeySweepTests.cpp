@@ -500,7 +500,7 @@ TEST_F(GlobalKeySweep, TheToolKeyWithTheTimelineOffScreenPicksTheToolAndToastsIt
         toast->finishMotionForTest();
         EXPECT_EQ(panel().getActiveTool(), EditTool::Range) << "pass " << pass;
         ASSERT_TRUE(toast->isToastShown()) << "pass " << pass;
-        EXPECT_EQ(toast->getMessageForTest(), "Range Tool");
+        EXPECT_EQ(toast->getMessageForTest(), "Tool: Range");
         EXPECT_EQ(toast->getActionButton().getButtonText(), "Show timeline");
     }
     toast->getActionButton().triggerClick();
@@ -551,8 +551,7 @@ TEST_F(GlobalKeySweep, EveryGlobalKeyActsWithItsAreaClosed) {
         if (toast->isToastShown())
             EXPECT_FALSE(toast->getMessageForTest().containsIgnoreCase("closed")) << action;
         else
-            EXPECT_TRUE(scope->owner == synth::KeyOwner::aiPanel || action.startsWith("timelineGlide") ||
-                        action.startsWith("timelineJumpToLocator"))
+            EXPECT_TRUE(scope->owner == synth::KeyOwner::aiPanel || action.startsWith("timelineGlide"))
                 << action << " said nothing about what it did";
         if (probe.after)
             probe.after();
@@ -589,6 +588,15 @@ TEST_F(GlobalKeySweep, TheToastOfAClosedAreaSaysTheStateTheKeyLeft) {
         const auto second = press(action);
         EXPECT_NE(second, first) << action << ": the word flips on a second press";
         EXPECT_TRUE(second.startsWith(word)) << second;
+    }
+    for (const auto& [action, said] : {std::pair<const char*, const char*>{"timelineToolRange", "Tool: Range"},
+                                       {"timelineToolDraw", "Tool: Draw"},
+                                       {"timelineJumpToLocator1", "Cursor: locator 1"},
+                                       {"timelineJumpToLocator2", "Cursor: locator 2"}}) {
+        transport().setLoop(4.0, 8.0, false); // both locators set, so a jump has somewhere to go
+        settleTransport();
+        EXPECT_EQ(press(action), said);
+        EXPECT_EQ(toast->getActionButton().getButtonText(), "Show timeline");
     }
     panel().openPianoRoll(clip_);
     const auto lane = press("pianoRollToggleVelocityLane");
