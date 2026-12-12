@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatComponentCardReply.h"
 #include "AIChatComponentKnowledgeParts.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
@@ -30,6 +31,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     : aiService(service)
     , appProperties(props) {
     setUpFollowUps(); // first: every redraw and layout below places the row
+    cardReply_ = std::make_unique<CardReply>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -82,7 +84,11 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // Belt and braces for Escape: keyPressed() catches the bubbled press, but a TextEditor with an
     // onEscapeKey handler consumes it before it can bubble, so the two must agree.
     // Escape cancels a request in flight, otherwise it is how focus leaves the box.
-    inputField.onEscapeKey = [this]() { isWaitingForResponse ? handleUserCancel() : grabKeyboardFocus(); };
+    inputField.onEscapeKey = [this]() {
+        if (cardReply_->drop()) // a quote showing: this Escape is its, never a cancel
+            return;
+        isWaitingForResponse ? handleUserCancel() : grabKeyboardFocus();
+    };
     inputField.addListener(this);
     inputField.setTitle("Message to the AI assistant");
     inputField.setTooltip("Type a message and press Enter or Send (Shift+Enter for a new line)");
@@ -336,6 +342,7 @@ void AIChatComponent::timerCallback() {
     if (auto notice = noticeFor(error)) {
         notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
         notice->resendText = lastRequestText_;
+        notice->resendReplyId = cardReply_->anchorId();
         pushNotice(std::move(notice), elapsed);
     } else {
         messages.push_back({"assistant",
@@ -385,8 +392,9 @@ void AIChatComponent::attachPaneKeys() {
     // Escape keeps cancelling a request. Sign in and a reply's Upgrade to Pro show later; their keys bubble to
     // keyPressed().
     inputField.addKeyListener(&inputKeys_);
+    // The reply strip's x is left out: its Escape drops the quote (AIChatComponent::keyPressed), not the pane's.
     for (auto* stop : synth::ui::focusableDescendants(*this))
-        if (stop != &inputField)
+        if (stop != &inputField && !cardReply_->strip->isParentOf(stop))
             paneKeys_->attach(*stop);
     paneKeys_->attach(upsellButton);
     paneKeys_->attach(cancelButton);
@@ -420,6 +428,9 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
 
 bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
     if (handleTitleBarShortcut(key))
+        return true;
+    // With a reply quote showing, Escape drops it first: it neither cancels the request nor leaves the panel.
+    if (key == juce::KeyPress::escapeKey && cardReply_->drop())
         return true;
 
     // Escape only means "cancel" while something is actually in flight; otherwise let it through

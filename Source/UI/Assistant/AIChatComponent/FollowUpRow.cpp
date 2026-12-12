@@ -9,9 +9,7 @@ namespace synth {
 namespace {
 constexpr int kChipHeight = synth::ui::cardactions::kButtonHeight;
 constexpr int kChipGap = synth::ui::cardactions::kButtonGap;
-constexpr int kChipPad = 12;
-constexpr float kChipFontHeight = 12.0f;
-constexpr double kChipBorderContrast = 3.0; // WCAG 1.4.11, against the chat's background
+constexpr int kChipPad = synth::ui::cardactions::kChipPad;
 constexpr int kNoteGap = 4;
 constexpr int kHeaderGap = 2;        // between the header line and the first chip row
 constexpr float kHeaderFont = 11.0f; // the label's size, the same as the "hidden" note beside it
@@ -35,7 +33,6 @@ FollowUpRow::FollowUpRow() {
             if (onSend)
                 onSend(pressed.getButtonText());
         };
-        button.getProperties().set(synth::theme::AppLookAndFeel::kTextFontHeightProperty, kChipFontHeight);
         button.addKeyListener(this);
         addChildComponent(button);
     }
@@ -178,15 +175,8 @@ bool FollowUpRow::keyPressed(const juce::KeyPress& key, juce::Component* origin)
 
 void FollowUpRow::applyColours() {
     const auto& c = synth::theme::themeOf(*this).colors;
-    for (auto& button : chips_) {
-        synth::ui::cardactions::applyOutlinedStyle(button, c);
-        // A chip is filled like the song card's pills, so it reads as a button on the chat's background.
-        button.setColour(juce::TextButton::buttonColourId, c.surfaceHi);
-        button.setColour(juce::ComboBox::outlineColourId,
-                         synth::theme::nudgeToContrast(c.border, {c.bg0}, kChipBorderContrast));
-        button.setColour(juce::TextButton::buttonOnColourId, c.accent);
-        button.setColour(juce::TextButton::textColourOnId, synth::theme::readableTextOn(c.accent, c.textPrimary));
-    }
+    for (auto& button : chips_)
+        synth::ui::cardactions::applyChipStyle(button, c);
     header_.setColour(juce::Label::textColourId, synth::ui::chatPaletteFor(*this).mutedText);
     note_.setColour(juce::Label::textColourId, synth::ui::chatPaletteFor(*this).mutedText);
 }

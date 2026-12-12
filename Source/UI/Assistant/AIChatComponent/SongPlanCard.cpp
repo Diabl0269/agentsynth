@@ -467,7 +467,8 @@ int SongPlanCard::layoutFor(int width, bool apply) {
     auto next = [&](int h) { y += h + kGap; };
 
     // The song's name first, then its length, tempo and key (the build card starts with the same two lines).
-    next(place(titleLabel, wrappedHeight(titleLabel.getFont(), titleLabel.getText(), inner)));
+    const int titleWidth = inner - titleReserve_;
+    next(place(titleLabel, wrappedHeight(titleLabel.getFont(), titleLabel.getText(), titleWidth), 0, titleWidth));
     y -= kGap / 2;
     const int metaHeight = place(metaLabel, wrappedHeight(metaLabel.getFont(), metaLabel.getText(), inner));
     y += metaHeight + kGap;

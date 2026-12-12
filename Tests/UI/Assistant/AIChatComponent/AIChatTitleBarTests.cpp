@@ -147,8 +147,8 @@ TEST_F(AIChatComponentTest, HistoryListOpensUnderItsButtonNeverOverItAndTheButto
 TEST(AIChatTitleBarGlyphs, NewGlyphsDrawInkInsideTheirSquare) {
     using synth::theme::Glyph;
     juce::MessageManager::getInstance();
-    for (const auto icon :
-         {Glyph::Plus, Glyph::Clock, Glyph::Export, Glyph::Send, Glyph::Person, Glyph::Retry, Glyph::Note}) {
+    for (const auto icon : {Glyph::Plus, Glyph::Clock, Glyph::Export, Glyph::Send, Glyph::Person, Glyph::Retry,
+                            Glyph::Note, Glyph::Reply}) {
         juce::Image image(juce::Image::ARGB, 14, 14, true, juce::SoftwareImageType());
         {
             juce::Graphics g(image);

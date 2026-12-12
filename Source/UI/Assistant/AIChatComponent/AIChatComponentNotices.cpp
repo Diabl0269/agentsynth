@@ -1,6 +1,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AccountUsage.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentCardReply.h"
 #include "AIChatNotice.h"
 #include "Branding.h"
 #include "ChatCrossFade.h"
@@ -187,7 +188,7 @@ void AIChatComponent::resendNotice(const std::shared_ptr<ChatNotice>& notice) {
         notice->busy = true;
     else
         removeNotices([&notice](const ChatNotice& n) { return &n == notice.get(); });
-    sendRequest(notice->resendText, false);
+    sendRequest(notice->resendText, false, notice->resendReplyId);
 }
 
 // On a sign-in or sign-out the failures belong to the account that was: notices and plan cards' error lines go, and a
@@ -243,9 +244,11 @@ bool AIChatComponent::askToSignInForSong(const juce::String& text) {
         return false;
     removeNotices([](const ChatNotice&) { return true; });
     messages.push_back({"user", text, ""});
+    cardReply_->stamp(messages.back());
     auto notice = std::make_shared<ChatNotice>();
     notice->kind = Kind::signInRequest;
     notice->resendText = text;
+    notice->resendReplyId = cardReply_->anchorId();
     pushNotice(std::move(notice));
     updateChatDisplay();
     return true;
@@ -292,7 +295,7 @@ void AIChatComponent::resumeAfterSignIn() {
     const auto notice = messages.back().notice;
     messages.pop_back();
     pushNotice(signedInLine());
-    sendRequest(notice->resendText, false);
+    sendRequest(notice->resendText, false, notice->resendReplyId);
 }
 
 } // namespace synth

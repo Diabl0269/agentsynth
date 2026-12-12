@@ -413,6 +413,20 @@ void paintRetry(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+// A head pointing left on a line that hooks down at its right end: the reply arrow.
+void paintReply(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.startNewSubPath(f.at(6.6f, 3.4f));
+    path.lineTo(f.at(3.2f, 6.8f));
+    path.lineTo(f.at(6.6f, 10.2f));
+    path.startNewSubPath(f.at(3.2f, 6.8f));
+    path.lineTo(f.at(9.6f, 6.8f));
+    path.quadraticTo(f.at(13.0f, 6.8f), f.at(13.0f, 10.2f));
+    path.lineTo(f.at(13.0f, 12.6f));
+    g.strokePath(path, f.stroke());
+}
+
 // Two beamed eighth notes: filled heads, a stem up from each and a beam across the tops.
 void paintNote(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
@@ -615,6 +629,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Note:
         paintNote(g, area);
+        break;
+    case Glyph::Reply:
+        paintReply(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

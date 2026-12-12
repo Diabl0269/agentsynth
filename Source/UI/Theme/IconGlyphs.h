@@ -52,7 +52,8 @@ enum class Glyph {
     SocialGitHub,    // the Octicons mark
     SocialTikTok,    // a note with a flag
     SocialInstagram, // a rounded square, a lens and a dot
-    Cable            // a short cable with a plug at each end: audio patched straight through (the mixer's Direct)
+    Cable,           // a short cable with a plug at each end: audio patched straight through (the mixer's Direct)
+    Reply            // an arrow that turns back on itself: reply to the card it sits on (the AI panel)
 };
 
 // Fills or strokes `glyph` in `colour`, centred in the shorter side of `area`. Nothing else is drawn.

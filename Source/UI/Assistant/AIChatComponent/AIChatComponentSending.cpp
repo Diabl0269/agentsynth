@@ -1,5 +1,6 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentCardReply.h"
 #include "AIChatNotice.h"
 #include "SpinnerDot.h"
 
@@ -100,11 +101,17 @@ void AIChatComponent::sendButtonClicked() {
 
     inputField.clear();
     updateInputRowHeight(false); // back to one line, eased
-    sendRequest(text, true);
+    const auto replyTo = cardReply_->quoted();
+    cardReply_->drop(); // the quote moves into the message it is sent with
+    sendRequest(text, true, replyTo);
 }
 
-void AIChatComponent::sendRequest(const juce::String& text, bool addBubble) {
+// `replyTo` is the id of the card this request is asked on top of, or 0. Everything below that routes reads `text`
+// alone: the context block for the card is added only where the text goes to the model (dispatchRequest,
+// startSongPlan).
+void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std::int64_t replyTo) {
     lastRequestText_ = text;
+    cardReply_->setAnchor(replyTo);
     // One input, one kind of answer. With a timeline wired in, a message that asks for a change
     // (the classifier below; always on a hosted provider, which has no free-text chat) asks for an
     // edit plan through sendProjectMessage: hosted project.generate, or the local model with the
@@ -123,8 +130,10 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble) {
 
     // Add user message to local state immediately
     removeNotices([](const ChatNotice& n) { return !n.busy && n.kind != ChatNotice::Kind::signedInLine; });
-    if (addBubble)
+    if (addBubble) {
         messages.push_back({"user", text, ""});
+        cardReply_->stamp(messages.back());
+    }
     setWaiting(true);
     requestStartMs = juce::Time::getMillisecondCounter();
     updateChatDisplay();
@@ -155,7 +164,9 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble) {
 
     // A hosted song request (or a change to a plan still waiting to be built) goes through the free plan first; the
     // rest, and a service without the song routes, use the single project request.
-    const int pendingPlan = pendingSongPlanIndex();
+    // A reply on a plan that is still waiting changes THAT plan, not the newest one.
+    const int quotedPlan = cardReply_->anchoredWaitingPlan();
+    const int pendingPlan = quotedPlan >= 0 ? quotedPlan : pendingSongPlanIndex();
     const bool songRequest = aiService.hasTimelineContext() && aiService.canPlanSongs() &&
                              (pendingPlan >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
     beginTurn(text, songRequest   ? ChatTurn::Kind::song
@@ -189,8 +200,9 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
     };
 
     aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
-    const auto requestId = projectPlan ? aiService.sendProjectMessage(text, std::move(completion))
-                                       : aiService.sendMessage(text, std::move(completion), editRequest);
+    const auto modelText = cardReply_->modelText(text);
+    const auto requestId = projectPlan ? aiService.sendProjectMessage(modelText, std::move(completion))
+                                       : aiService.sendMessage(modelText, std::move(completion), editRequest);
 
     // Only record the handle if we are still waiting. A provider that answers synchronously (test
     // doubles, or the "no provider selected" path) has already run the teardown above by now, and
@@ -234,6 +246,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
         messages.push_back({"assistant", prose.trim(), planJson});
         messages.back().responseMs = elapsed;
+        cardReply_->stamp(messages.back());
         messages.back().followUps = std::move(followUps);
         // Only present on a Pro-plan hosted response whose persistence succeeded (see
         // AIResponse::messageId's doc comment) — empty for every other case (local Ollama, free
@@ -255,6 +268,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     } else if (auto notice = noticeFor(aiResponse.error)) {
         recordFailure(turn, aiResponse.error.message);
         notice->resendText = lastRequestText_;
+        notice->resendReplyId = cardReply_->anchorId();
         pushNotice(std::move(notice), elapsed);
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);

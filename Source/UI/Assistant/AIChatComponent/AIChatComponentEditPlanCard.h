@@ -46,6 +46,8 @@ public:
     void snapshotsDropped();
 
     void resized() override;
+    /** Keeps `px` free to the right of the title (the chat's Reply button sits there). */
+    void setTitleReserve(int px) { titleReserve = px; }
 
     // The one line a plan with repairs shows under its preview: "1 detail skipped: <first note>", "(and N more)"
     // after it when there are several. "skipped" when every note dropped something, else "adjusted". Empty for none.
@@ -92,6 +94,7 @@ private:
     void relayout();
     int commentRowSlot() const;
 
+    int titleReserve = 0;
     static constexpr int kPadding = 8;
     static constexpr int kRowGap = 8;
     static constexpr int kHeaderHeight = 20;

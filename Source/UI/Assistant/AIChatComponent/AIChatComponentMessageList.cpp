@@ -1,10 +1,12 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentKnowledgeParts.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "BuildStepsCard.h"
+#include "CardReplyViews.h"
 #include "ChatEmptyState.h"
 #include "FollowUpRow.h"
 #include "SelectableChatText.h"
@@ -26,12 +28,15 @@ namespace synth {
 // to MessageBubble*, so it has to live alongside its full definition rather than in the general layout code).
 
 //==============================================================================
-class AIChatComponent::MessageBubble : public juce::Component {
+class AIChatComponent::MessageBubble
+    : public juce::Component
+    , public CardReplyTarget {
 public:
     MessageBubble(const MessageData& data, std::function<bool()> applyPlan, AIChatNotice::Actions noticeActions,
                   EditPlanCard::RateCallback onRate, std::function<void(bool)> onFoldChanged, SongHooks songHooks = {},
-                  CardUndoHooks cardHooks = {})
-        : onFoldChangedCallback(std::move(onFoldChanged)) {
+                  CardUndoHooks cardHooks = {}, CardReplyHooks replyHooks = {})
+        : messageId(data.id)
+        , onFoldChangedCallback(std::move(onFoldChanged)) {
         role = data.role;
         text = data.text;
         responseMs = data.responseMs;
@@ -73,6 +78,7 @@ public:
                 std::make_unique<EditPlanCard>(data, std::move(applyPlan), std::move(onRate), std::move(cardHooks));
             addAndMakeVisible(*planCard);
         }
+        addReplyViews(data, std::move(replyHooks));
     }
 
     ~MessageBubble() override { foldAnim.stop(vblank); }
@@ -131,6 +137,12 @@ public:
     void applyThemeColours() { textView.setTextColour(themeColors().textPrimary); }
 
     void paintOverChildren(juce::Graphics& g) override {
+        // The card a reply builds on stays lit: an accent edge of its own, never studioglow (which is off in Flat depth
+        // and under Reduce Motion, where this state must still show).
+        if (cardLit && card() != nullptr) {
+            g.setColour(themeColors().accent);
+            g.drawRoundedRectangle(card()->getBounds().toFloat().expanded(2.0f), 8.0f, 2.0f);
+        }
         if (textView.focusedByKeyboard())
             synth::ui::paintFocusRingAlways(g, getLocalBounds().reduced(2).toFloat(), *this, 10.0f);
     }
@@ -150,6 +162,10 @@ public:
         if (!cardOnly())
             b.removeFromTop(kRoleBandHeight + kRoleContentGap);
         const int contentWidth = b.getWidth();
+        if (topRow) {
+            topRow->setBounds(b.removeFromTop(kTopRowHeight));
+            b.removeFromTop(kTopRowGap);
+        }
 
         if (planCard) {
             planCard->setBounds(b.removeFromBottom(planCard->getRequiredHeight(b.getWidth())));
@@ -164,6 +180,8 @@ public:
         if (notice)
             notice->setBounds(b.removeFromBottom(notice->getRequiredHeight(contentWidth)));
 
+        if (corner)
+            corner->place();
         if (cardOnly()) {
             textClip.setVisible(false);
             foldLink.setVisible(false);
@@ -184,13 +202,14 @@ public:
         int contentWidth = width - kOuterPadding * 2;
         if (notice)
             return notice->getRequiredHeight(contentWidth) + kOuterPadding * 2;
+        const int topRowHeight = topRow ? kTopRowHeight + kTopRowGap : 0;
         if (cardOnly())
-            return songCard->getRequiredHeight(contentWidth) + kOuterPadding * 2;
+            return songCard->getRequiredHeight(contentWidth) + kOuterPadding * 2 + topRowHeight;
         const TextMetrics m = measureText(contentWidth);
         int textHeight = visibleTextHeight(m) + (m.foldable ? kFoldLinkHeight : 0);
         // Outer padding (top+bottom) + the role band + the gap below it, on top of the wrapped
         // message text — see resized()'s matching reservation.
-        int height = textHeight + kOuterPadding * 2 + kRoleBandHeight + kRoleContentGap;
+        int height = textHeight + kOuterPadding * 2 + kRoleBandHeight + kRoleContentGap + topRowHeight;
 
         if (planCard)
             height += kRoleContentGap + planCard->getRequiredHeight(contentWidth);
@@ -222,6 +241,29 @@ public:
         repaint();
     }
 
+    // Reply on a card (CardReplyViews.h): the corner button, the quote line of a reply, the "On top of" link of an
+    // answer.
+    std::int64_t replyMessageId() const override { return messageId; }
+    void setCardLit(bool lit) override {
+        if (lit != cardLit) {
+            cardLit = lit;
+            repaint();
+        }
+    }
+    int cardHeadY() const override { return card() != nullptr ? card()->getY() : 0; }
+    void focusOfChildComponentChanged(FocusChangeType) override {
+        if (corner)
+            corner->refresh();
+    }
+    void refreshReply() override {
+        if (corner)
+            corner->refresh();
+    }
+    juce::Button* replyButton() const override { return corner ? &corner->button() : nullptr; }
+    bool replyRevealed() const override { return corner && corner->isRevealed(); }
+    juce::Component* replyTopRow() const override { return topRow.get(); }
+    juce::Component* replyCard() const override { return card(); }
+
     // Whether this bubble shows an edit-plan card (test hook).
     bool hasEditPlanCard() const { return planCard != nullptr; }
     EditPlanCard* getPlanCard() const { return planCard.get(); }
@@ -233,6 +275,32 @@ public:
     static constexpr int kReplyInset = 8; // where a reply's text and cards start from the left
 
 private:
+    juce::Component* card() const {
+        return songCard != nullptr ? static_cast<juce::Component*>(songCard) : planCard.get();
+    }
+
+    void addReplyViews(const MessageData& data, CardReplyHooks hooks) {
+        if (hooks.onReply && card() != nullptr) {
+            // The card keeps the corner free to the right of its title, so the button never covers it.
+            if (planCard)
+                planCard->setTitleReserve(CardReplyCorner::kTitleReserve);
+            if (songCard)
+                songCard->setTitleReserve(CardReplyCorner::kTitleReserve);
+            corner = std::make_unique<CardReplyCorner>(*this, *card(), std::move(hooks.onReply));
+        }
+        if (data.replyTitle.isEmpty() || data.notice)
+            return;
+        if (role == "user") {
+            topRow = std::make_unique<ReplyQuoteLine>(data.replyTitle);
+            setDescription("In reply to " + data.replyTitle);
+        } else if (hooks.onTargetClick) {
+            topRow = std::make_unique<OnTopOfRow>(data.replyTitle, std::move(hooks.onTargetHover),
+                                                  std::move(hooks.onTargetClick));
+        }
+        if (topRow)
+            addAndMakeVisible(*topRow);
+    }
+
     void createSongCard(const std::shared_ptr<SongSession>& session, SongHooks hooks,
                         EditPlanCard::RateCallback onRate) {
         const auto phase = session->phase;
@@ -348,6 +416,8 @@ private:
     static constexpr int kOuterPadding = 8;
     static constexpr int kRoleBandHeight = 16;
     static constexpr int kRoleContentGap = 8;
+    static constexpr int kTopRowHeight = 18;
+    static constexpr int kTopRowGap = 4;
 
     juce::String role;
     juce::String text;
@@ -358,6 +428,10 @@ private:
     std::unique_ptr<BuildStepsCard> buildCard;
     SongCardBase* songCard = nullptr;
     std::unique_ptr<AIChatNotice> notice;
+    std::int64_t messageId = 0;
+    bool cardLit = false;
+    std::unique_ptr<juce::Component> topRow; // a reply's quote line, or an answer's "On top of" row
+    std::unique_ptr<CardReplyCorner> corner;
 
     std::function<void(bool)> onFoldChangedCallback;
     bool unfolded = false;
@@ -442,12 +516,14 @@ void AIChatComponent::resized() {
     const int inputRowHeight = currentInputRowHeight();
     constexpr int kSendRowHeight = 40; // Send, Cancel and the dot keep their size, at the bottom of the row
     constexpr int kModelRowHeight = 24;
-    auto bottomArea = b.removeFromBottom(inputRowHeight + kChromeGap + kModelRowHeight + accountRowHeight +
+    const int quoteSlot = cardReply_->slotHeight(); // the reply quote strip above the request box, while one shows
+    auto bottomArea = b.removeFromBottom(inputRowHeight + quoteSlot + kChromeGap + kModelRowHeight + accountRowHeight +
                                          accountRowGap + hostedNoticeHeight + hostedNoticeGap + downgradeStripHeight +
                                          downgradeStripGap + upsellStripHeight + upsellStripGap);
 
     // Bottom row: Input + Send (+ Cancel when waiting + spinner dot)
     auto inputRow = bottomArea.removeFromBottom(inputRowHeight);
+    cardReply_->placeStrip(bottomArea.removeFromBottom(quoteSlot));
 
     // Cancel button occupies the same slot as Send — only one is visible at a time.
     // We size both identically so the layout is stable regardless of visibility.
@@ -637,7 +713,7 @@ AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
             if (i < messages.size())
                 messages[i].textUnfolded = unfolded;
         },
-        makeSongHooks(i), cardUndoHooks(i));
+        makeSongHooks(i), cardUndoHooks(i), cardReply_->hooksFor(data));
 }
 
 void AIChatComponent::updateChatDisplay() {
@@ -679,6 +755,12 @@ void AIChatComponent::updateChatDisplay() {
     syncFollowUps();
     resized();
     scrollToBottom();
+    cardReply_->syncLit();
+}
+
+std::int64_t AIChatComponent::nextMessageId() {
+    static std::int64_t last = 0;
+    return ++last;
 }
 
 AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {

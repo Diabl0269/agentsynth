@@ -103,6 +103,10 @@ public:
     // Runs the title-bar action `key` is bound to. False when it is none of them.
     bool handleTitleBarShortcut(const juce::KeyPress& key);
 
+    /** Reply on a card (AIChatComponentCardReply.h): the quote strip, the anchor and what routes a reply. */
+    struct CardReply;
+    CardReply& cardReplyForTesting() { return *cardReply_; }
+
     void refreshModels();
     void sendButtonClicked();
     void triggerSend() { sendButtonClicked(); }
@@ -337,11 +341,7 @@ public:
         renameHistoryConversation(id, title);
     }
 
-    // Testing hook: installs a fake AuthClient::HttpPerformer for the rating callback's
-    // feedback-sync POST, so a test can assert on the request the detached background thread sends
-    // without ever opening a real socket. Mirrors setHistorySourcesForTesting's fake-transport
-    // idiom, but at the HttpPerformer layer rather than ConversationHistorySource, since this call
-    // constructs its own AuthClient directly.
+    // Testing hook: a fake AuthClient::HttpPerformer for the rating callback's feedback-sync POST (no real socket).
     void setFeedbackHttpPerformerForTesting(synth::AuthClient::HttpPerformer performer) {
         testFeedbackHttpPerformer = std::move(performer);
     }
@@ -535,22 +535,14 @@ private:
     // bottom-chrome stack — see updateHostedModeNotice() and resized().
     juce::Label hostedModeNotice;
 
-    // Upsell strip: an "Upgrade to Pro" button, shown whenever !isProPlan(snapshot) —
-    // including with NO AccountService attached at all, which deliberately diverges from
-    // accountRow/hostedModeNotice's "invisible until a service says otherwise"
-    // convention: those default to invisible because they have nothing true to say yet, but "not
-    // Pro" is already true before any AccountService is ever attached (every caller starts on the
-    // free tier, signed out). The explanatory text ("Your history is saved on this computer only.
-    // subscribers get automatic cloud backup across devices.") lives on historyButton's tooltip
-    // instead of a separate label, so it doesn't compete for space in the bottom-chrome stack —
-    // see updateUpsellStrip().
+    // Upsell strip: an "Upgrade to Pro" button, shown whenever !isProPlan(snapshot), including with no AccountService
+    // (unlike accountRow, "not Pro" is already true then). Its explanation is historyButton's tooltip
+    // (updateUpsellStrip).
     juce::TextButton upsellButton;
 
-    // Downgrade notice: "Your subscription has lapsed, so your saved history will be deleted on
-    // {date}." Shown only once signed in, !isProPlan(snapshot), AND a grace-period deletion date is
-    // known — which is learned ONLY from an explicit History-button click (listConversations()
-    // writes on read, docs/ai/history.md#server-side-conversation-history — must not be polled). See
-    // historyButtonClicked()/updateDowngradeStrip().
+    // Downgrade notice ("Your subscription has lapsed, ..."): shown once signed in, not Pro, and a deletion date is
+    // known, which only a History click learns (listConversations() writes on read: never poll). See
+    // updateDowngradeStrip().
     juce::Label downgradeStripLabel;
     juce::String lastDeletionScheduledAt; // "" = none known/pending
 
@@ -622,6 +614,7 @@ private:
     // itself written to PatchFeedbackStore — only Up/Down get persisted.
     enum class PatchRatingUiState { None, Up, Down };
 
+    static std::int64_t nextMessageId();
     struct MessageData {
         juce::String role;
         juce::String text;
@@ -683,6 +676,11 @@ private:
 
         // The ChatTranscript turn this message belongs to; -1 for a message restored from history or added by the chat.
         int turnIndex = -1;
+
+        // Reply on a card (AIChatComponentCardReply.h). Last, so `{role, text, planJson}` still builds a message.
+        std::int64_t id = nextMessageId(); // stable for the session: an index shifts when a notice is erased
+        std::int64_t replyToId = 0;        // the card this message was asked on top of, by id; 0 for none
+        juce::String replyTitle;           // that card's title, as it read when the reply was sent
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
@@ -721,7 +719,7 @@ private:
     // -------------------------------------------------------------------------- Sends `text` as a hosted song plan;
     // the user bubble and waiting state are already set up by the caller.
     void startSongPlan(const juce::String& text, size_t pendingPlanIndex);
-    void handleSongPlan(const juce::String& text, size_t pendingPlanIndex,
+    void handleSongPlan(const juce::String& text, const std::shared_ptr<SongSession>& previous,
                         const AIIntegrationService::SongPlanOutcome& outcome);
     void replanSong(size_t index, int lengthIndex, int detailIndex, const juce::String& changeText,
                     const juce::String& noticeAfter);
@@ -794,7 +792,8 @@ private:
     juce::Component* bubbleComponent(size_t index) const;
     AccountState lastAuthState_ = AccountState::SignedOut;
     // Sends `text` as typing it and pressing Send does; `addBubble` false when the chat already shows it.
-    void sendRequest(const juce::String& text, bool addBubble);
+    void sendRequest(const juce::String& text, bool addBubble, std::int64_t replyTo = 0);
+    std::unique_ptr<CardReply> cardReply_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
@@ -966,14 +965,8 @@ private:
     // popup from (local deleteAll() when !isProPlan, cloud deleteAllConversations() when Pro).
     void performClearHistory();
 
-    // Returns the backend to use for this call — the test double from
-    // setHistorySourcesForTesting() when one was installed, otherwise a freshly constructed real
-    // implementation OWNED BY `fallbackStorage` (a unique_ptr living in the CALLER's stack frame).
-    // Every ConversationHistorySource implementation here only touches its own state during the
-    // synchronous portion of list()/get()/deleteAll() (CloudHistorySource copies what its
-    // background thread needs before returning — see its class comment), so it's safe for
-    // `fallbackStorage` to go out of scope immediately after that one call completes; nothing
-    // holds onto the returned pointer past it.
+    // The backend for this call: the test double when one was installed, else a real one owned by `fallbackStorage`
+    // (in the caller's frame; it may go out of scope once the one call returns, nothing keeps the pointer).
     ConversationHistorySource* resolveLocalHistorySource(std::unique_ptr<ConversationHistorySource>& fallbackStorage);
     ConversationHistorySource* resolveCloudHistorySource(std::unique_ptr<ConversationHistorySource>& fallbackStorage);
 

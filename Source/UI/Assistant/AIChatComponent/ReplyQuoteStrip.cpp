@@ -1,0 +1,85 @@
+#include "ReplyQuoteStrip.h"
+#include "CardActionRow.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+
+namespace synth {
+
+// Concern: the reply quote strip's own look and motion. The chat decides when it shows and what it says.
+
+ReplyQuoteStrip::ReplyQuoteStrip() {
+    setComponentID("aiReplyQuote");
+    setTitle("Replying to a card");
+    setFocusContainerType(juce::Component::FocusContainerType::focusContainer);
+    setInterceptsMouseClicks(false, true);
+
+    chip_.setComponentID("aiReplyQuoteChip");
+    chip_.setClickingTogglesState(false);
+    chip_.setInterceptsMouseClicks(false, false);
+    chip_.setWantsKeyboardFocus(false);
+    chip_.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, kHeight - 4);
+    chip_.setTooltip("The card your next message builds on");
+    addAndMakeVisible(chip_);
+
+    close_.setComponentID("aiReplyQuoteClose");
+    close_.setTitle("Stop replying");
+    close_.setTooltip("Stop replying to this card (Esc)");
+    close_.setWantsKeyboardFocus(true);
+    close_.onClick = [this] {
+        if (onClose)
+            onClose();
+    };
+    addAndMakeVisible(close_);
+
+    fade_.onFrame = [this] {
+        resized();
+        if (onLayoutChanged)
+            onLayoutChanged();
+    };
+    setVisible(false);
+}
+
+void ReplyQuoteStrip::show(const juce::String& cardTitle) {
+    const juce::String text = "Replying to " + cardTitle;
+    const bool wasShown = isShown();
+    chip_.setButtonText(text);
+    chip_.setTitle(text);
+    applyColours();
+    resized();
+    if (!wasShown)
+        fade_.setShown(true);
+    if (onLayoutChanged)
+        onLayoutChanged();
+}
+
+void ReplyQuoteStrip::hide() {
+    fade_.setShown(false);
+    if (onLayoutChanged)
+        onLayoutChanged();
+}
+
+int ReplyQuoteStrip::slotHeight() const {
+    if (!isVisible())
+        return 0;
+    return juce::jmax(1, juce::roundToInt(static_cast<float>(kHeight + kGap) * fade_.progress()));
+}
+
+void ReplyQuoteStrip::resized() {
+    // The chip slides down into place while the strip fades in (the fade alone under Reduce Motion); the strip is cut
+    // to its slot, so a chip still on its way is clipped, not drawn over the rows around it.
+    const int slide = synth::ui::prefersReducedMotion()
+                          ? 0
+                          : juce::roundToInt(static_cast<float>(kSlide) * (1.0f - fade_.progress()));
+    const int closeWidth = kHeight;
+    // One chip: the x sits inside its right end, and the chip's text is centred in what is left of it.
+    constexpr int kTextPad = 8;
+    const int chipWidth = juce::jmin(getWidth(), synth::ui::cardactions::fitWidth(chip_, kTextPad, 40) + closeWidth);
+    chip_.setBounds(0, -slide, juce::jmax(0, chipWidth), kHeight);
+    close_.setBounds(chip_.getRight() - closeWidth, -slide, closeWidth, kHeight);
+}
+
+void ReplyQuoteStrip::applyColours() {
+    synth::ui::cardactions::applyChipStyle(chip_, synth::theme::themeOf(*this).colors);
+}
+
+} // namespace synth
