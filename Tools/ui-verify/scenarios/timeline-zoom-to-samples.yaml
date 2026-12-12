@@ -32,6 +32,9 @@ steps:
       frames: 24
       crop: {x: 440, y: 98, w: 1160, h: 92}
       do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: -0.3, mods: [cmd], count: 16, everyMs: 90}}
+  # Letting go of Cmd puts away the shortcut hints it brought up.
+  - hover: {id: timelineClipLaneArea, x: 200, y: 28}
+  - wait: {}
+  - mark: {check: 2, name: zoomed-back-out}
   - wait: {}
   - screenshot: {name: 4-zoomed-back-out}
-  - mark: {check: 2, name: zoomed-back-out}
