@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatTitleBar.h"
+#include "WordReplyContext.h"
 
 namespace synth {
 
@@ -135,7 +136,8 @@ std::vector<ChatTurn> AIChatComponent::collectExportTurns() const {
         }
         ChatTurn turn;
         turn.at = restoredAt;
-        turn.request = message.text;
+        turn.request = wordreply::build(message.wordReplies ? *message.wordReplies : std::vector<wordreply::Item>(),
+                                        message.text); // a reply's quotes read with its words
         const MessageData* answer = nullptr;
         for (size_t j = i + 1; j < messages.size() && messages[j].role != "user"; ++j)
             if (messages[j].role == "assistant" && !messages[j].notice) {

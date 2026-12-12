@@ -1,9 +1,11 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "UI/Assistant/AIChatComponent/ChatHistoryPicker.h"
 #include "UI/Layout/PopupHost.h"
+#include "WordReplyContext.h"
 
 namespace synth {
 
@@ -60,6 +62,7 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
     messages.clear();
     transcript.clear();
     cardReply_->clear();
+    wordReplies_->clear();
     for (const auto& pair : roleContentPairs) {
         const auto& role = pair.first;
         juce::String content = pair.second;
@@ -68,11 +71,17 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         // A reply the server (or the saved chat) kept with its context block shows as the quote line over the user's
         // own words; the anchor is not kept, so an answer to it shows no "On top of" link.
         juce::String replyTitle;
-        if (role == "user")
+        std::vector<wordreply::Item> wordReplies;
+        if (role == "user") {
             if (const auto parsed = cardreply::parse(content)) {
                 replyTitle = parsed->title;
                 content = parsed->userText;
             }
+            if (const auto parsed = wordreply::parse(content)) {
+                wordReplies = parsed->items;
+                content = parsed->field;
+            }
+        }
         const int tookMs = takeDurationMarker(content);
         const auto savedSong = takeSongMarker(content);
 
@@ -88,6 +97,8 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
         messages.push_back({role, cleanText.trim(), planJson});
         messages.back().replyTitle = replyTitle;
+        if (!wordReplies.empty())
+            messages.back().wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
         messages.back().planApplied = applied && !planJson.isEmpty();
         messages.back().responseMs = role == "assistant" ? tookMs : -1;
         attachPlanPreview(messages.back(), plan);
@@ -102,9 +113,13 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
                                   ? kDurationMarkerStart + juce::String(data.responseMs) + " -->"
                                   : juce::String();
     // A reply is saved with the context block's header, so a reopened chat still shows what it was asked on top of.
+    const juce::String body =
+        data.role == "user"
+            ? wordreply::build(data.wordReplies ? *data.wordReplies : std::vector<wordreply::Item>(), data.text)
+            : data.text;
     const juce::String text = data.role == "user" && data.replyTitle.isNotEmpty()
-                                  ? cardreply::build(cardreply::Quote{data.replyTitle, {}, false}, data.text)
-                                  : data.text;
+                                  ? cardreply::build(cardreply::Quote{data.replyTitle, {}, false}, body)
+                                  : body;
     if (data.planJson.isEmpty())
         return text + took;
     return data.text + "\n```json\n" + data.planJson + "\n```" +

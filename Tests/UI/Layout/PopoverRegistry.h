@@ -18,6 +18,7 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Assistant/AIChatComponent/AIChatComponent.h", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentUsage.cpp", {"UsageCard"}},
+        {"Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.cpp", {"WordReplyBox"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentKnowledgeParts.h", {"KnowledgeCard"}},
         {"Source/UI/Chrome/ColourPickerPopupShow.cpp", {"ColourPickerPopup"}},
         {"Source/UI/DrumMachine/DrumMachineIdeas.cpp", {"DrumIdeasPanel"}},

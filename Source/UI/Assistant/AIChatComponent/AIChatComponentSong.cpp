@@ -1,6 +1,7 @@
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "SongFollowUps.h"
 #include "SpinnerDot.h"
@@ -150,14 +151,14 @@ void AIChatComponent::startSongPlan(const juce::String& text, size_t pendingPlan
     const auto previous = changing ? messages[pendingPlanIndex].song : nullptr;
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     // The user's words route the request; the model also gets the context of the card a reply is on top of.
-    const auto id =
-        aiService.planSong(cardReply_->modelText(text), previous ? SongSession::lengthName(previous->lengthIndex) : "",
-                           previous ? SongSession::detailName(previous->detailIndex) : "",
-                           previous ? previous->reply.plan.raw : juce::var(),
-                           [safeThis, text, previous](const AIIntegrationService::SongPlanOutcome& outcome) {
-                               if (auto* self = safeThis.getComponent())
-                                   self->handleSongPlan(text, previous, outcome);
-                           });
+    const auto id = aiService.planSong(
+        wordReplies_->modelText(text), previous ? SongSession::lengthName(previous->lengthIndex) : "",
+        previous ? SongSession::detailName(previous->detailIndex) : "",
+        previous ? previous->reply.plan.raw : juce::var(),
+        [safeThis, text, previous](const AIIntegrationService::SongPlanOutcome& outcome) {
+            if (auto* self = safeThis.getComponent())
+                self->handleSongPlan(text, previous, outcome);
+        });
     if (isWaitingForResponse)
         activeRequestId = id;
 }

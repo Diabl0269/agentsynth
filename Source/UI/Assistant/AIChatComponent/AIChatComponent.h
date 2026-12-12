@@ -31,6 +31,10 @@ class KnowledgeSwitch;
 } // namespace synth::ui
 
 namespace synth {
+
+namespace wordreply {
+struct Item;
+}
 namespace planrevert {
 struct Conflict;
 }
@@ -106,7 +110,8 @@ public:
     /** Reply on a card (AIChatComponentCardReply.h): the quote strip, the anchor and what routes a reply. */
     struct CardReply;
     CardReply& cardReplyForTesting() { return *cardReply_; }
-
+    struct WordReplies; // reply on highlighted words (AIChatComponentWordReply.h)
+    WordReplies& wordRepliesForTesting() { return *wordReplies_; }
     void refreshModels();
     void sendButtonClicked();
     void triggerSend() { sendButtonClicked(); }
@@ -681,6 +686,7 @@ private:
         std::int64_t id = nextMessageId(); // stable for the session: an index shifts when a notice is erased
         std::int64_t replyToId = 0;        // the card this message was asked on top of, by id; 0 for none
         juce::String replyTitle;           // that card's title, as it read when the reply was sent
+        std::shared_ptr<const std::vector<wordreply::Item>> wordReplies; // replies to quoted words (WordReplies)
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
@@ -794,6 +800,7 @@ private:
     // Sends `text` as typing it and pressing Send does; `addBubble` false when the chat already shows it.
     void sendRequest(const juce::String& text, bool addBubble, std::int64_t replyTo = 0);
     std::unique_ptr<CardReply> cardReply_;
+    std::unique_ptr<WordReplies> wordReplies_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.

@@ -427,6 +427,24 @@ void paintReply(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+// A speech bubble with a plus inside it: add this reply to the message.
+void paintReplyAdd(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path bubble;
+    bubble.addRoundedRectangle(f.square.getX() + 1.5f * f.scale, f.square.getY() + 2.0f * f.scale, 13.0f * f.scale,
+                               9.0f * f.scale, 2.0f * f.scale);
+    bubble.startNewSubPath(f.at(5.0f, 11.0f));
+    bubble.lineTo(f.at(4.0f, 14.2f));
+    bubble.lineTo(f.at(8.0f, 11.0f));
+    g.strokePath(bubble, f.stroke());
+    juce::Path plus;
+    plus.startNewSubPath(f.at(8.0f, 4.4f));
+    plus.lineTo(f.at(8.0f, 8.6f));
+    plus.startNewSubPath(f.at(5.9f, 6.5f));
+    plus.lineTo(f.at(10.1f, 6.5f));
+    g.strokePath(plus, f.stroke());
+}
+
 // Two beamed eighth notes: filled heads, a stem up from each and a beam across the tops.
 void paintNote(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
@@ -632,6 +650,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Reply:
         paintReply(g, area);
+        break;
+    case Glyph::ReplyAdd:
+        paintReplyAdd(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

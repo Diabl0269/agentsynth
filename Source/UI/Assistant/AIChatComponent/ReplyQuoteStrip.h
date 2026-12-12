@@ -1,9 +1,10 @@
 #pragma once
 
 #include "UI/Layout/FadeVisibility.h"
-#include "UI/Layout/IconButton.h"
+#include "WordReplyButtons.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth {
 
@@ -33,12 +34,14 @@ public:
     bool isShown() const { return fade_.isShown(); }
 
     /** The chip's text, "Replying to <title>". */
-    juce::String text() const { return chip_.getButtonText(); }
+    juce::String text() const { return text_; }
     /** The height the chat reserves for the strip and its gap now: 0 hidden, the full height shown, between mid-fade.
      */
     int slotHeight() const;
+    /** The width the chip and its x need for the text it shows. */
+    int preferredWidth() const;
     juce::Component& chip() { return chip_; }
-    juce::Button& closeButton() { return close_; }
+    juce::Button& closeButton() { return *close_; }
 
     void resized() override;
     void lookAndFeelChanged() override { applyColours(); }
@@ -48,7 +51,8 @@ private:
     void applyColours();
 
     juce::TextButton chip_;
-    synth::ui::IconButton close_{"Stop replying", synth::theme::Glyph::Close};
+    juce::String text_; // the whole quote; the chip shows it cut to fit
+    std::unique_ptr<juce::Button> close_;
     synth::ui::FadeVisibility fade_{this};
 };
 

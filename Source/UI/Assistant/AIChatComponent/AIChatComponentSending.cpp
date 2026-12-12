@@ -1,6 +1,7 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "SpinnerDot.h"
 
@@ -95,21 +96,24 @@ void AIChatComponent::setProjectLoading(bool loading) {
 void AIChatComponent::sendButtonClicked() {
     if (projectLoading_)
         return; // Enter in the input reaches here too: nothing goes out while a project loads
-    auto text = inputField.getText().trim();
-    if (text.isEmpty())
+    const auto field = inputField.getText().trim();
+    if (field.isEmpty() && !wordReplies_->hasChips())
         return;
 
     inputField.clear();
     updateInputRowHeight(false); // back to one line, eased
     const auto replyTo = cardReply_->quoted();
     cardReply_->drop(); // the quote moves into the message it is sent with
-    sendRequest(text, true, replyTo);
+    sendRequest(wordReplies_->armChips(field), true, replyTo);
 }
 
 // `replyTo` is the id of the card this request is asked on top of, or 0. Everything below that routes reads `text`
 // alone: the context block for the card is added only where the text goes to the model (dispatchRequest,
 // startSongPlan).
 void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std::int64_t replyTo) {
+    // `text` is the user's own words (the replies to quoted words, then the request field): what every routing decision
+    // below reads. The quotes join it only in modelText.
+    wordReplies_->beginRequest();
     lastRequestText_ = text;
     cardReply_->setAnchor(replyTo);
     // One input, one kind of answer. With a timeline wired in, a message that asks for a change
@@ -131,8 +135,9 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // Add user message to local state immediately
     removeNotices([](const ChatNotice& n) { return !n.busy && n.kind != ChatNotice::Kind::signedInLine; });
     if (addBubble) {
-        messages.push_back({"user", text, ""});
+        messages.push_back({"user", wordReplies_->bubbleText(text), ""});
         cardReply_->stamp(messages.back());
+        wordReplies_->stamp(messages.back());
     }
     setWaiting(true);
     requestStartMs = juce::Time::getMillisecondCounter();
@@ -200,7 +205,7 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
     };
 
     aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
-    const auto modelText = cardReply_->modelText(text);
+    const auto modelText = wordReplies_->modelText(text);
     const auto requestId = projectPlan ? aiService.sendProjectMessage(modelText, std::move(completion))
                                        : aiService.sendMessage(modelText, std::move(completion), editRequest);
 
@@ -269,6 +274,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         recordFailure(turn, aiResponse.error.message);
         notice->resendText = lastRequestText_;
         notice->resendReplyId = cardReply_->anchorId();
+        notice->resendWords = wordReplies_->snapshot();
         pushNotice(std::move(notice), elapsed);
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);
