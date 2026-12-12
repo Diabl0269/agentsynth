@@ -28,9 +28,9 @@ calling that area's own `keyPressed` (so the key does exactly what it does there
 button). A global action whose area already had the key (focus inside it) is not run twice.
 
 **No global key refuses with its area closed.** The key acts on the hidden area, and a toast over the canvas says what it
-did ("Range Tool", "Inserts hidden", "Velocity lane on", "Previewing Kick", "No sound selected") with a button that shows the area ("Show timeline", "Show mixer", "Show
+did ("Tool: Range", "Cursor: locator 1", "Inserts hidden", "Velocity lane on", "Previewing Kick", "No sound selected") with a button that shows the area ("Show timeline", "Show mixer", "Show
 Sounds"). An action that already said what it did (Snap on, Follow playhead on, "Section made") is not toasted twice, and
-the Cmd+Left/Right glides and the Option+1/2 locator jumps need no toast: the transport readout shows the move. A
+the Cmd+Left/Right glides, held keys, need no toast: the transport readout shows the move. A
 locator jump with no loop locators set toasts "No loop locators set". The AI panel's keys are the one exception in
 kind: what they do lives inside the panel (a history menu, a new chat nobody sees), so they open the panel first and then
 run. A key the area cannot act on (the piano roll's scale filter with no clip open) is let go to whatever else binds it.
@@ -47,4 +47,4 @@ real window (each main view, a piano roll open, the AI panel and Sounds view ope
 the tool and Snap keys on every focusable control and fails a control that takes them and does nothing with them
 (a text field must type the digit and leave the tool alone); it checks a rebind, the tool toast on a closed timeline, a closed-timeline glide and the
 tool-window relay; `EveryGlobalKeyActsWithItsAreaClosed` presses every global action with its own area closed and needs it to
-run without a toast that says anything is closed. A global action with no probe in the sweep fails it.
+run and to toast (the glides and the AI panel's keys excepted), never a toast that says anything is closed. A global action with no probe in the sweep fails it.

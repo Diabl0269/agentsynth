@@ -87,7 +87,7 @@ bool startedInside(const juce::Component& root) {
 // Runs the first global action bound to `key` on its owner, shown or not. A key never refuses because its owner is
 // closed: the AI panel's keys open the panel first (their result lives inside it); every other key acts on the hidden
 // owner, and a toast says what it did with a button that shows the area, unless the action said so itself (the
-// timeline's own messages) or the transport readout already shows the move (the glides and locator jumps). A key the
+// timeline's own messages) or it is a cursor glide (a held key; the transport readout shows the move). A key the
 // owner cannot act on (a scale filter with no clip open) goes on, as it always did.
 bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
     for (const auto& action : synth::globalActionsForKey(shortcutManager, key)) {
@@ -103,6 +103,11 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
             root = &timelinePanel;
             open = bottomDock.isTimelineShowing();
             run = [this, key] { return timelinePanel.keyPressed(key); };
+            // The strip and the readout are off screen, so a tool key and a locator jump name what they did.
+            if (action.startsWith("timelineTool"))
+                said = "Tool: " + action.fromFirstOccurrenceOf("timelineTool", false, false);
+            else if (action.startsWith("timelineJumpToLocator"))
+                said = "Cursor: locator " + action.getLastCharacters(1);
             show = [this] { showBottomDockTab(Tab::Timeline); };
             showLabel = "Show timeline";
             break;
@@ -168,14 +173,14 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
         const bool ran = run();
         timelinePanel.setKeyedWhileClosed(false);
         if (!ran) {
-            // The transport shows where a jump went; with no locators to jump to the key says so.
+            // With no locators to jump to the key says so.
             if (!open && action.startsWith("timelineJumpToLocator") && toast_) {
                 toast_->show(synth::ToastSurface::canvas, "No loop locators set", showLabel, show, "Open the timeline");
                 return true;
             }
             continue;
         }
-        const bool silent = action.startsWith("timelineGlide") || action.startsWith("timelineJumpToLocator");
+        const bool silent = action.startsWith("timelineGlide"); // a held key: a toast per step would only flicker
         if (!open && scope.whenClosed == synth::WhenOwnerClosed::acts && !silent && toast_ &&
             toast_->shownCount() == toastsBefore)
             toast_->show(synth::ToastSurface::canvas,
