@@ -2,6 +2,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h"
 
@@ -64,7 +65,7 @@ const char* waveformSourceName(WaveformSource source) {
 // by name in track order, and `keyboardClip`: the name of the keyboard-mode clip, empty when none. `copyDrag`: a
 // held clip drag is a copy now, `limitHint` the section-limit text beside the pointer (empty
 // when hidden), and `copyGhostFade` how far the copy ghosts are faded in (0 to 1), so a scenario can see Option flip a
-// held drag.
+// held drag. `renderDrop`: "render" while a release would render onto the audio row, "blocked" when it cannot.
 void TimelineClipLaneArea::addTestModeProbe() {
     testModeProbe_ = std::make_unique<ClipPitchesProbe>([this](juce::DynamicObject& into) {
         juce::StringArray clips;
@@ -100,6 +101,10 @@ void TimelineClipLaneArea::addTestModeProbe() {
         into.setProperty("sizingReadout", sizingReadout());
         into.setProperty("limitHint", limitHint_->getShownText());
         into.setProperty("copyDrag", copyDrag_);
+        const auto drop = renderDrop_->state();
+        into.setProperty("renderDrop", drop == ClipRenderDrop::State::Render    ? "render"
+                                       : drop == ClipRenderDrop::State::Blocked ? "blocked"
+                                                                                : "");
         into.setProperty("copyGhostFade", static_cast<double>(getCopyGhostFadeForTest()));
         // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain;
         // `handleReadout`: the value a held fade or gain handle shows, empty when none.

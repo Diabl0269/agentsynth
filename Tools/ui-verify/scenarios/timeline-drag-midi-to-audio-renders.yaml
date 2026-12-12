@@ -1,0 +1,45 @@
+# Dragging a MIDI clip onto an audio track renders it there, the same render as "Render to audio track".
+# What a user does: opens a project with one instrument track holding a clip, adds an audio track, drags the clip down
+# onto it and a bar or two to the right (the clip stays put and a ghost marked "Render to audio" shows where it will
+# land), presses Escape once to see that nothing happens, drags again and lets go: the audio clip lands where the ghost
+# was, the source clip is greyed, and one Cmd+Z takes it all back.
+record: true
+motion: true
+save_project: drag-midi-to-audio
+steps:
+  - copyFixture: {name: macros-osc-track.agsproj}
+  - openProject: {path: "${SCRATCH}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Audio Track, Track"}
+  - wait: {}
+  - screenshot: {name: 1-clip-and-audio-track}
+  - mouseDown: {id: timelineClipLaneArea, x: 30, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 70, y: 60}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 150, y: 84}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 222, y: 84}
+  - expect: {id: timelineClipPitches, renderDrop: render, within_ms: 2000}
+  - wait: {}
+  - mark: {check: 1, name: ghost-says-render}
+  - glide: {name: escape-fades-the-ghost, frames: 10, do: {key: {keys: escape}}}
+  - mouseUp: {id: timelineClipLaneArea, x: 222, y: 84}
+  - wait: {}
+  - expect: {id: timelineClipPitches, renderDrop: "", clipAudio: "", within_ms: 2000}
+  - mouseDown: {id: timelineClipLaneArea, x: 30, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 100, y: 70}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 222, y: 84}
+  - mouseUp: {id: timelineClipLaneArea, x: 222, y: 84}
+  - expect: {id: timelineClipPitches, contains: {clipAudio: render-1}, within_ms: 30000}
+  - wait: {}
+  - screenshot: {name: 2-rendered}
+  - mark: {check: 2, name: rendered-where-the-ghost-was}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipAudio: "", within_ms: 5000}
+  - screenshot: {name: 3-undone}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - expect: {id: timelineClipPitches, contains: {clipAudio: render-1}, within_ms: 5000}

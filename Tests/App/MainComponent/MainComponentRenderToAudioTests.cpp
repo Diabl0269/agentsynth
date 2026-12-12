@@ -274,6 +274,29 @@ TEST_F(RenderToAudioTest, AddsTheTrackRightBelowItsSourceAsOneUndoStep) {
     EXPECT_EQ(stripCount(), strips + 1);
 }
 
+TEST_F(RenderToAudioTest, ADropPutsTheRenderOnThatAudioTrackAsOneUndoStep) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    auto& doc = mc->getTimelineDoc();
+    const auto target = doc.addTrack(synth::TrackKind::Audio, "Takes");
+    mc->getUndoManager().clearUndoHistory();
+
+    ASSERT_TRUE(render({{lead, 0.0, 8.0, target, 12.0}}));
+    EXPECT_EQ(status(), "Rendered to Takes");
+    ASSERT_EQ(doc.getTracks().size(), 2u) << "no new track";
+    ASSERT_EQ(doc.getTrack(target)->clips.size(), 1u);
+    const auto& clip = doc.getTrack(target)->clips[0];
+    EXPECT_DOUBLE_EQ(clip.startBeat, 12.0);
+    EXPECT_DOUBLE_EQ(clip.lengthBeats, 8.0);
+    EXPECT_TRUE(clip.assetRef.isNotEmpty());
+    EXPECT_TRUE(doc.getTrack(lead)->clips[0].muted) << "the source is kept and muted";
+
+    mc->simulateUndoClick();
+    EXPECT_TRUE(doc.getTrack(target)->clips.empty());
+    EXPECT_FALSE(doc.getTrack(lead)->clips[0].muted);
+    EXPECT_FALSE(mc->getUndoManager().canUndo()) << "the drop was ONE undo step";
+}
+
 TEST_F(RenderToAudioTest, ARangeOverTwoTracksMakesATrackUnderEachSource) {
     ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
     const auto a = addLead(60);

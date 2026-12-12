@@ -8,6 +8,7 @@
 
 #include "TimelineClipLaneArea.h"
 #include "ClipFadeGainHandles.h"
+#include "ClipRenderDrop.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/FrozenTrackLook.h"
@@ -85,6 +86,7 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
         }
     };
     copyGhostFade_ = std::make_unique<FadeAmount>(*this);
+    renderDrop_ = std::make_unique<ClipRenderDrop>(*this);
     handles_ = std::make_unique<ClipFadeGainHandles>(*this);
     handles_->addAnchors();
     setComponentID("timelineClipLaneArea");
@@ -443,7 +445,7 @@ TimelineClipLaneArea::Geometry TimelineClipLaneArea::effectiveGeometryFor(const 
     // the ghosts do. Guarding only the row (as this did before) slid every original sideways under
     // the pointer, which reads as a move that also happens to be drawing outlines — the opposite
     // of what Alt means.
-    if (dragMode_ == DragMode::Move && !copyDrag_) {
+    if (dragMode_ == DragMode::Move && !copyDrag_ && !renderDrop_->active()) {
         for (const auto& origin : dragClips_)
             if (origin.id == clip.id) {
                 // The length the drop commits: cut back to the end of the section placement the new start lands in.
@@ -466,7 +468,7 @@ TimelineClipLaneArea::Geometry TimelineClipLaneArea::effectiveGeometryFor(const 
 // original — its destination is drawn as a separate ghost (see paintDragGhosts).
 int TimelineClipLaneArea::effectiveRowFor(synth::ClipId id, int trackIndex) const {
     // Same copyDrag_ guard as effectiveGeometryFor above, and it must stay the same — see there.
-    if (dragMode_ != DragMode::Move || copyDrag_ || previewRowDelta_ == 0)
+    if (dragMode_ != DragMode::Move || copyDrag_ || previewRowDelta_ == 0 || renderDrop_->active())
         return trackIndex;
     for (const auto& origin : dragClips_)
         if (origin.id == id)
@@ -524,6 +526,7 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
 
     // Tool affordances paint LAST, over the clips they describe.
     paintDragGhosts(g);
+    renderDrop_->paint(g, layout);
     paintDrawGhost(g);
     paintSplitPreview(g);
     paintRange(g);

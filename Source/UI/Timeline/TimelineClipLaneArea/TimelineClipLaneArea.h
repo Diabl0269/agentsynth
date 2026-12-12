@@ -73,6 +73,7 @@ class EdgeScrollTimer;
 class SectionLimitHint;
 class FadeAmount;
 class ClipFadeGainHandles;
+class ClipRenderDrop;
 class RestoreWatch;
 class TrackFreezeUi;
 struct ClipColourGlide;
@@ -95,10 +96,6 @@ enum class WaveformSource : int;
 // that rect — see the class comment above; "no second place ever paints the grid" still holds).
 // synth::ui::PianoRollComponent, which owns its own mapping and therefore genuinely does paint its
 // own grid, includes this header for the same policy so the two surfaces can never drift.
-//
-// Nothing here is per-frame work: both painters already walk their visible line ranges from view
-// state alone, and these are constant-time colour choices made inside that existing walk.
-
 /** Which level of the time grid a vertical line belongs to, weakest to strongest. Ordered so the
  *  enum's own ordering IS the visual hierarchy — a test can assert monotonicity by walking it. */
 enum class GridLineLevel { Subdivision = 0, Beat, Bar };
@@ -617,6 +614,7 @@ public:
     ClipColourGlide& getColourGlideForTest() noexcept { return *clipColours_; }
     // The track-row offset the in-flight move/copy drag would apply; 0 when any clip's drop is illegal.
     int getPreviewRowDeltaForTest() const noexcept { return previewRowDelta_; }
+    const ClipRenderDrop& getRenderDropForTest() const noexcept { return *renderDrop_; }
 
 protected:
     // THE paint-count seam for the tool previews (the Split tool's hover line and the Draw tool's
@@ -649,6 +647,7 @@ public:
 private:
     enum class DragMode { None, Move, ResizeLeft, ResizeRight, Marquee, Draw, Range, Handle };
     friend class ClipFadeGainHandles;
+    friend class ClipRenderDrop;
 
     synth::ClipSizingMode dragSizingMode() const noexcept;
     juce::String sizingReadout() const;
@@ -919,6 +918,7 @@ private:
     // Alt held NOW (re-read every drag event) — see mouseDown (TimelineClipLaneMouse.cpp) for the copy-drag contract.
     bool copyDrag_ = false;
     std::unique_ptr<FadeAmount> copyGhostFade_;    // the copy ghosts' fade
+    std::unique_ptr<ClipRenderDrop> renderDrop_;   // a MIDI drag over an audio track renders there
     std::unique_ptr<ClipFadeGainHandles> handles_; // an audio clip's fade and gain handles
 
     // ---- Edit tool ----

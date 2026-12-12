@@ -5,6 +5,7 @@
 // TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this directory hold the
 // rest of the class.
 
+#include "ClipRenderDrop.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -83,6 +84,7 @@ void TimelineClipLaneArea::setActiveTool(EditTool tool) {
     previewRowDelta_ = 0;
     copyDrag_ = false;
     copyGhostFade_->snapTo(false);
+    renderDrop_->end();
     pendingEmptyClick_ = false;
     marqueeRect_ = {};
     clearToolPreviews();
@@ -121,8 +123,11 @@ void TimelineClipLaneArea::applyToolCursor() {
 }
 
 void TimelineClipLaneArea::updateMoveCursor() {
-    const bool started = dragMode_ == DragMode::Move && (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0);
-    if (started)
+    if (dragMode_ != DragMode::Move)
+        return;
+    if (renderDrop_->active()) // a render adds a clip and keeps the dragged ones, so it reads as a copy
+        showDragCursor(*this, renderDrop_->state() == ClipRenderDrop::State::Render);
+    else if (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0 || getMouseCursor() == dragCopyCursor())
         showDragCursor(*this, copyDrag_);
 }
 

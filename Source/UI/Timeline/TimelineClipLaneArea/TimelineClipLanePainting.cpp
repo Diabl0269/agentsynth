@@ -5,6 +5,7 @@
 // declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this
 // directory hold the rest of the class.
 
+#include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
@@ -55,7 +56,7 @@ float TimelineClipLaneArea::getCopyGhostFadeForTest() const noexcept { return co
 
 std::vector<juce::Rectangle<int>> TimelineClipLaneArea::getDragGhostRectsForTest() const {
     std::vector<juce::Rectangle<int>> rects;
-    if (dragMode_ != DragMode::Move || !copyDrag_)
+    if (dragMode_ != DragMode::Move || !copyDrag_ || renderDrop_->active())
         return rects;
     const auto layout = getRowLayout();
     rects.reserve(dragClips_.size());
@@ -79,7 +80,7 @@ std::optional<std::pair<double, double>> TimelineClipLaneArea::getEffectiveGeome
 void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
     // The ghosts are drawn while Option holds them and while they fade out after it let go.
     const float fade = copyGhostFade_->value();
-    if (dragMode_ != DragMode::Move || fade <= 0.0f || doc_ == nullptr)
+    if (dragMode_ != DragMode::Move || renderDrop_->active() || fade <= 0.0f || doc_ == nullptr)
         return;
 
     const auto layout = getRowLayout();

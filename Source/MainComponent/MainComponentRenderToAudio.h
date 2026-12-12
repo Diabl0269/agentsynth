@@ -11,7 +11,8 @@
 
 namespace synth {
 struct StemResult;
-}
+class TimelineDoc;
+} // namespace synth
 
 class MainComponent;
 
@@ -46,6 +47,8 @@ struct MainComponentRenderToAudio {
     static bool placeRenderedFiles(MainComponent& mc, Plan& plan, const synth::StemResult& result);
     static int addRenderedTracks(MainComponent& mc, const Plan& plan);
     static bool addRenderedTrack(MainComponent& mc, const Item& item);
+    static bool canTakeDrop(const synth::TimelineDoc& doc, synth::TrackId track);
+    static bool addRenderedClip(synth::TimelineDoc& doc, const Item& item, synth::TrackId track, double startBeat);
     static void commitRender(Safe safe, std::shared_ptr<Plan> plan);
     static void commitFreeze(Safe safe, std::shared_ptr<Plan> plan);
     static void finishRender(Safe safe, Window window, std::shared_ptr<Plan> plan, const synth::StemResult& result);

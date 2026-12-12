@@ -6,6 +6,7 @@
 // directory hold the rest of the class.
 
 #include "ClipFadeGainHandles.h"
+#include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
@@ -165,6 +166,7 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
         }
         previewDeltaBeats_ = 0.0;
         previewRowDelta_ = 0;
+        renderDrop_->press();
     }
 
     repaint();
@@ -300,7 +302,9 @@ void TimelineClipLaneArea::stepDragPreview() {
                 }
             }
         }
-        previewRowDelta_ = rowDelta;
+        // Over an audio row a MIDI drag renders there instead of moving: the clips then stay where they are.
+        renderDrop_->update(lastDragPointer_, previewDeltaBeats_);
+        previewRowDelta_ = renderDrop_->active() ? 0 : rowDelta;
     } else if (dragMode_ == DragMode::ResizeRight) {
         const double rawEnd = resizeOriginalStart_ + resizeOriginalLength_ + deltaBeats;
         const double snappedEnd = viewState_.snapBeat(rawEnd, beatsPerBar);
@@ -391,6 +395,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     previewRowDelta_ = 0;
     copyDrag_ = false;
     copyGhostFade_->snapTo(false);
+    renderDrop_->end();
     stretchOnce_ = false;
     pendingEmptyClick_ = false;
     applyToolCursor();
@@ -439,7 +444,9 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
         return;
     }
 
-    if (doc_ != nullptr) {
+    // A drop on an audio row renders (or, blocked, does nothing) in place of the move.
+    const bool rendered = dragMode_ == DragMode::Move && renderDrop_->release();
+    if (doc_ != nullptr && !rendered) {
         const bool moved = std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0;
         if (dragMode_ == DragMode::Move && moved) {
             // Destination track ids are resolved BEFORE the mutation: track ids and their order
@@ -564,6 +571,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     previewRowDelta_ = 0;
     copyDrag_ = false;
     copyGhostFade_->snapTo(false);
+    renderDrop_->end();
     stretchOnce_ = false;
     repaint();
 }

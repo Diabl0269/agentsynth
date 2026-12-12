@@ -255,6 +255,9 @@ clip's destination row exists and accepts its payload. `TimelineDoc::moveClipToT
 an audio clip (non-empty `assetRef`) only onto a `TrackKind::Audio` row, a MIDI clip only onto
 `TrackKind::Midi`, neither onto `Automation`.
 
+The exception: MIDI clips dragged onto an Audio row [render there](render-to-audio.md#dragging-onto-an-audio-track)
+instead.
+
 An illegal drop for **any** clip in the set clamps the whole group's row delta back to 0 — a
 same-lane move — rather than dropping only the clips that would have fit and silently tearing the
 selection apart. `getPreviewRowDeltaForTest()` is the row delta the in-flight drag would apply.
