@@ -132,7 +132,9 @@ TEST(PianoRollControllerLaneTest, TheNextLaneKeyOpensTheStripAndCycles) {
 #if JUCE_MAC
     const juce::KeyPress key('v', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier, 0);
 #else
-    const juce::KeyPress key('v', juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier, 0);
+    const juce::KeyPress key(
+        'v', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier,
+        0);
 #endif
     EXPECT_TRUE(f.roll.keyPressed(key));
     EXPECT_TRUE(f.roll.isVelocityLaneVisible());
@@ -141,6 +143,23 @@ TEST(PianoRollControllerLaneTest, TheNextLaneKeyOpensTheStripAndCycles) {
     EXPECT_EQ(f.controller().shownController(), 11);
     f.roll.keyPressed(key);
     EXPECT_EQ(f.controller().shownController(), PianoRollControllerLane::kVelocity);
+}
+
+TEST(PianoRollControllerLaneTest, DraggingAnExistingPointIsOneUndoStep) {
+    ControllerLaneFixture f;
+    ASSERT_TRUE(f.doc.setClipControllerLane(f.bed.clipId, 1, {{1.0, 20.0}, {3.0, 100.0}}));
+    f.controller().showController(1);
+    f.drag(f.at(3.0, 100), f.at(3.0, 40));
+
+    ASSERT_NE(f.clipLane(), nullptr);
+    ASSERT_EQ(f.clipLane()->points.size(), 2u);
+    EXPECT_NEAR(f.clipLane()->points[1].value, 40.0, 3.0);
+    ASSERT_TRUE(f.undo.canUndo());
+    f.undo.undo();
+    f.roll.refreshFromDoc();
+    ASSERT_NE(f.clipLane(), nullptr);
+    EXPECT_NEAR(f.clipLane()->points[1].value, 100.0, 1e-9);
+    EXPECT_FALSE(f.undo.canUndo()) << "one drag, one undo step";
 }
 
 // Regression guard: the empty lane's flat line sets one point at the clip's start, in one undo step.

@@ -189,8 +189,11 @@ TEST(ControllerLanesPlayback, ALaterClipTakesOverAndAGapHoldsTheLastValue) {
     EXPECT_EQ(events.back().value, 90);
 }
 
-// The whole chain offline: a drawn mod wheel ramp opens a VCA through the MIDI CC module, so the rendered sound grows.
-TEST(ControllerLanesPlayback, AModWheelRampChangesTheRenderedSound) {
+namespace {
+
+// Offline: Track In plays `points` as the mod wheel, MIDI CC turns it into the VCA's level, and four beats of a saw
+// are rendered.
+juce::AudioBuffer<float> renderThroughModWheelVca(const std::vector<synth::CcPoint>& points) {
     AudioEngine engine(AudioEngine::HostMode::Hosted);
     engine.initialise();
     const juce::String patchJson = juce::String(R"({
@@ -211,13 +214,13 @@ TEST(ControllerLanesPlayback, AModWheelRampChangesTheRenderedSound) {
             {"src": 4, "srcPort": 0,  "dst": 5, "dstPort": 0}
         ]
     })";
-    ASSERT_TRUE(synth::AIStateMapper::applyJSONToGraph(juce::JSON::parse(patchJson), engine.getGraph(), true, true));
+    EXPECT_TRUE(synth::AIStateMapper::applyJSONToGraph(juce::JSON::parse(patchJson), engine.getGraph(), true, true));
     engine.prepareForHost(kSampleRate, kBlock, 0, 2);
 
     Doc d(kMyUuid, 4.0);
-    drawRamp(d);
+    EXPECT_TRUE(d.doc.setClipControllerLane(d.clipId, 1, points));
     engine.getTimelineSnapshots().publish(TimelineSnapshot::buildFrom(d.doc));
-    ASSERT_TRUE(engine.getTransport().play());
+    EXPECT_TRUE(engine.getTransport().play());
 
     const int blocks = 4 * kSamplesPerBeat / kBlock;
     juce::AudioBuffer<float> rendered(1, blocks * kBlock);
@@ -228,28 +231,50 @@ TEST(ControllerLanesPlayback, AModWheelRampChangesTheRenderedSound) {
         engine.processHostBlock(buffer, midi);
         rendered.copyFrom(0, block * kBlock, buffer, 0, 0, kBlock);
     }
-
-    const int quarter = rendered.getNumSamples() / 4;
-    const float first = rendered.getRMSLevel(0, 0, quarter);
-    const float last = rendered.getRMSLevel(0, 3 * quarter, quarter);
-    EXPECT_GT(last, 0.05f);
-    EXPECT_GT(last, first * 3.0f);
-
-    if (const auto dir = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_CC_RENDER_DIR", {}); dir.isNotEmpty()) {
-        const auto file = juce::File(dir).getChildFile("mod-wheel-ramp.wav");
-        file.getParentDirectory().createDirectory();
-        file.deleteFile();
-        std::unique_ptr<juce::OutputStream> stream(file.createOutputStream());
-        juce::WavAudioFormat wav;
-        const auto writer = wav.createWriterFor(
-            stream,
-            juce::AudioFormatWriterOptions().withSampleRate(kSampleRate).withNumChannels(1).withBitsPerSample(16));
-        ASSERT_NE(writer, nullptr);
-        writer->writeFromAudioSampleBuffer(rendered, 0, rendered.getNumSamples());
-    }
-
     engine.releaseFromHost();
     engine.shutdown();
+    return rendered;
+}
+
+// For listening by hand: set AGENTSYNTH_CC_RENDER_DIR to get a flat mod wheel, 1.5 s of silence, then the ramp.
+void writeListeningClip(const juce::AudioBuffer<float>& flat, const juce::AudioBuffer<float>& ramp) {
+    const auto dir = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_CC_RENDER_DIR", {});
+    if (dir.isEmpty())
+        return;
+    const int gap = static_cast<int>(1.5 * kSampleRate);
+    juce::AudioBuffer<float> joined(1, flat.getNumSamples() + gap + ramp.getNumSamples());
+    joined.clear();
+    joined.copyFrom(0, 0, flat, 0, 0, flat.getNumSamples());
+    joined.copyFrom(0, flat.getNumSamples() + gap, ramp, 0, 0, ramp.getNumSamples());
+    joined.applyGain(0.5f);
+
+    const auto file = juce::File(dir).getChildFile("mod-wheel-flat-then-ramp.wav");
+    file.getParentDirectory().createDirectory();
+    file.deleteFile();
+    std::unique_ptr<juce::OutputStream> stream(file.createOutputStream());
+    juce::WavAudioFormat wav;
+    const auto writer = wav.createWriterFor(
+        stream, juce::AudioFormatWriterOptions().withSampleRate(kSampleRate).withNumChannels(1).withBitsPerSample(16));
+    ASSERT_NE(writer, nullptr);
+    writer->writeFromAudioSampleBuffer(joined, 0, joined.getNumSamples());
+}
+
+} // namespace
+
+// The whole chain offline: a drawn mod wheel ramp opens a VCA, so the rendered sound grows where a flat curve's holds.
+TEST(ControllerLanesPlayback, AModWheelRampChangesTheRenderedSound) {
+    const auto flat = renderThroughModWheelVca({{0.0, 96.0}});
+    const auto ramp = renderThroughModWheelVca({{0.0, 0.0}, {4.0, 127.0}});
+
+    const int quarter = ramp.getNumSamples() / 4;
+    const float rampFirst = ramp.getRMSLevel(0, 0, quarter);
+    const float rampLast = ramp.getRMSLevel(0, 3 * quarter, quarter);
+    EXPECT_GT(rampLast, 0.05f);
+    EXPECT_GT(rampLast, rampFirst * 3.0f);
+    EXPECT_NEAR(flat.getRMSLevel(0, 3 * quarter, quarter), flat.getRMSLevel(0, quarter, quarter), 0.01f);
+    std::printf("mod wheel render RMS: ramp %.3f -> %.3f, flat %.3f -> %.3f\n", rampFirst, rampLast,
+                flat.getRMSLevel(0, quarter, quarter), flat.getRMSLevel(0, 3 * quarter, quarter));
+    writeListeningClip(flat, ramp);
 }
 
 TEST(MidiCcModuleTest, FollowsItsControllerAndRestsOnReset) {

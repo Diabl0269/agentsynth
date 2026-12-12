@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
 
 // Audio thread: plays a Track In's controller curves as MIDI CC messages. A pure function of the block's position and

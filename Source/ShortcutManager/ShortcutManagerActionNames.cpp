@@ -423,7 +423,6 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
     return {};
 }
 
-// The Drum Machine, Mixer, Layout Editor and EQ categories, tried in turn.
 // The strip under the piano roll's notes.
 juce::String noteStripActionName(const juce::String& actionId) {
     if (actionId == "pianoRollToggleVelocityLane")
@@ -433,6 +432,7 @@ juce::String noteStripActionName(const juce::String& actionId) {
     return {};
 }
 
+// The Drum Machine, Mixer, Layout Editor and EQ categories, tried in turn.
 juce::String nonTimelineActionName(const juce::String& actionId) {
     for (const auto& name : {drumMachineActionName(actionId), mixerActionName(actionId),
                              layoutEditorActionName(actionId), eqActionName(actionId), noteStripActionName(actionId)})

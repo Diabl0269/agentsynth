@@ -3,7 +3,8 @@
 #
 # What a user does: opens a project whose MIDI CC module drives a VCA (fixture cc-lane.agsproj), opens the clip in the
 # piano roll, drags the strip taller, opens the strip's lane menu, picks CC 1 Mod wheel with the lane key,
-# double-clicks two points to make a rising curve, undoes and redoes one gesture, then walks the lanes round to
+# double-clicks two points to make a rising curve, undoes and redoes one gesture, drags the line to bend it and takes the whole drag back
+# with one undo, then walks the lanes round to
 # velocity and back with the lane key.
 motion: true
 record: true
@@ -23,7 +24,7 @@ steps:
   - screenshot: {name: 1-velocity}
   - click: {id: pianoRollLaneSelector}
   - wait: {settleMs: 600}
-  - mark: {check: 1, name: lane-menu}
+  - mark: {check: 1, name: lane-menu, before_s: 3}
   - key: {keys: escape}
   - wait: {}
   - key: {keys: "ctrl+shift+v"}
@@ -36,20 +37,26 @@ steps:
   - click: {id: pianoRollControllerCurve, x: 1100, y: 12, clicks: 2}
   - wait: {settleMs: 600}
   - screenshot: {name: 3-ramp}
-  - mark: {check: 1, name: mod-wheel-ramp}
+  - mark: {check: 2, name: mod-wheel-ramp}
   - glide: {name: undo-curve, frames: 10, crop: {x: 484, y: 392, w: 1116, h: 264}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 600}
   - screenshot: {name: 4-undo}
   - key: {keys: cmd+shift+z}
   - wait: {settleMs: 600}
   - screenshot: {name: 5-redo}
+  - drag: {from: pianoRollControllerCurve, fromX: 1100, fromY: 12, to: pianoRollControllerCurve, toX: 1100, toY: 130}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 6-segment-bent}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 7-drag-undone}
   - key: {keys: "ctrl+shift+v"}
   - wait: {settleMs: 600}
-  - screenshot: {name: 6-expression}
+  - screenshot: {name: 8-expression}
   - key: {keys: "ctrl+shift+v"}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollControllerCurve, showing: false, within_ms: 1500}
-  - screenshot: {name: 7-velocity-again}
+  - screenshot: {name: 9-velocity-again}
   - key: {keys: "ctrl+shift+v"}
   - wait: {settleMs: 600}
-  - screenshot: {name: 8-mod-wheel-kept}
+  - screenshot: {name: 10-mod-wheel-kept}

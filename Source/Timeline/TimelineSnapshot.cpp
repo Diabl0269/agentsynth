@@ -136,9 +136,6 @@ void appendRowRepeats(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipG
     }
 }
 
-// Flattens one clip's notes onto the end of `out`, applying the clip's mute, solo, swing and per-hit drum settings
-// (see TimelineSnapshot::notePlays). The run is stable-sorted by start afterwards: swing, nudge, repeats, flams and
-// repeated drum patterns all move events out of the stored order.
 // One controller's run across a track's clips (sorted by start): a later clip takes over from an earlier one, and the
 // jump between two clips is a Hold, never a ramp towards a clip that has not started.
 std::vector<CcPoint> trackControllerRun(const Track& track, int controller) {
@@ -184,6 +181,9 @@ void appendTrackControllers(TimelineSnapshot& snapshot, const Track& track, Time
     info.numCcLanes = static_cast<int>(snapshot.ccLanes.size()) - info.firstCcLane;
 }
 
+// Flattens one clip's notes onto the end of `out`, applying the clip's mute, solo, swing and per-hit drum settings
+// (see TimelineSnapshot::notePlays). The run is stable-sorted by start afterwards: swing, nudge, repeats, flams and
+// repeated drum patterns all move events out of the stored order.
 void appendClipNotes(std::vector<TimelineSnapshot::NoteEvent>& out, const Clip& clip, double beatsPerBar,
                      int linkIndex) {
     const auto runStart = out.size();
