@@ -1,5 +1,6 @@
 #include "WordReplyBox.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "WordReplyButtons.h"
 #include "WordReplyContext.h"
 
 namespace synth {
@@ -33,7 +34,9 @@ private:
 WordReplyBox::WordReplyBox(const juce::String& quote, const juce::String& reply)
     : quote_(quote)
     , fieldHolder_(std::make_unique<ReplyField>(quote))
-    , field_(*fieldHolder_) {
+    , field_(*fieldHolder_)
+    , add_(makeWordReplyButton(WordReplyButtonKind::Add))
+    , send_(makeWordReplyButton(WordReplyButtonKind::Send)) {
     setComponentID("aiWordReplyBox");
     setTitle("Reply to highlighted words");
     setFocusContainerType(juce::Component::FocusContainerType::focusContainer);
@@ -61,22 +64,25 @@ WordReplyBox::WordReplyBox(const juce::String& quote, const juce::String& reply)
     field_.onTextChange = [this] { refreshEnabled(); };
     addAndMakeVisible(field_);
 
-    add_.setComponentID("aiWordReplyAdd");
-    add_.setTitle("Add to message");
-    add_.setTooltip("Add to message: keep this reply and write more");
-    add_.onClick = [this] {
+    add_->setComponentID("aiWordReplyAdd");
+    add_->setTitle("Add to message");
+    add_->setTooltip("Add to message: keep this reply and write more");
+    add_->onClick = [this] {
         if (field_.getText().trim().isNotEmpty() && onAdd)
             onAdd(field_.getText().trim());
     };
-    addAndMakeVisible(add_);
+    addAndMakeVisible(*add_);
 
-    send_.setComponentID("aiWordReplySend");
-    send_.setTitle("Send now");
-    send_.setTooltip("Send now (Return)");
-    send_.onClick = [this] { field_.onReturnKey(); };
-    addAndMakeVisible(send_);
+    send_->setComponentID("aiWordReplySend");
+    send_->setTitle("Send now");
+    send_->setTooltip("Send now (Return)");
+    send_->onClick = [this] { field_.onReturnKey(); };
+    addAndMakeVisible(*send_);
     refreshEnabled();
 }
+
+juce::Button& WordReplyBox::addButton() { return *add_; }
+juce::Button& WordReplyBox::sendButton() { return *send_; }
 
 WordReplyBox::~WordReplyBox() {
     if (onGone)
@@ -85,8 +91,8 @@ WordReplyBox::~WordReplyBox() {
 
 void WordReplyBox::refreshEnabled() {
     const bool any = field_.getText().trim().isNotEmpty();
-    add_.setEnabled(any);
-    send_.setEnabled(any);
+    add_->setEnabled(any);
+    send_->setEnabled(any);
 }
 
 void WordReplyBox::resized() {
@@ -94,9 +100,9 @@ void WordReplyBox::resized() {
     quoteLabel_.setBounds(b.removeFromTop(kQuoteHeight));
     b.removeFromTop(4);
     auto row = b.removeFromTop(kRowHeight);
-    send_.setBounds(row.removeFromRight(kButton));
+    send_->setBounds(row.removeFromRight(kButton));
     row.removeFromRight(4);
-    add_.setBounds(row.removeFromRight(kButton));
+    add_->setBounds(row.removeFromRight(kButton));
     row.removeFromRight(6);
     field_.setBounds(row);
 }

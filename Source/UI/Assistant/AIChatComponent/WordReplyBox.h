@@ -1,9 +1,9 @@
 #pragma once
 
-#include "UI/Layout/IconButton.h"
 #include "UI/Layout/PopoverContent.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth {
 
@@ -37,8 +37,8 @@ public:
     /** Sets the reply text as typing it would. */
     void setReply(const juce::String& text) { field_.setText(text, juce::sendNotification); }
     juce::TextEditor& field() { return field_; }
-    juce::Button& addButton() { return add_; }
-    juce::Button& sendButton() { return send_; }
+    juce::Button& addButton();
+    juce::Button& sendButton();
 
     void resized() override;
     void parentHierarchyChanged() override;
@@ -51,8 +51,8 @@ private:
     juce::Label quoteLabel_;
     std::unique_ptr<ReplyField> fieldHolder_;
     juce::TextEditor& field_;
-    synth::ui::IconButton add_{"Add to message", synth::theme::Glyph::ReplyAdd};
-    synth::ui::IconButton send_{"Send now", synth::theme::Glyph::Send};
+    std::unique_ptr<juce::Button> add_;
+    std::unique_ptr<juce::Button> send_;
 };
 
 } // namespace synth

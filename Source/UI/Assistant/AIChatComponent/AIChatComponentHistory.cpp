@@ -5,6 +5,7 @@
 #include "Branding.h"
 #include "UI/Assistant/AIChatComponent/ChatHistoryPicker.h"
 #include "UI/Layout/PopupHost.h"
+#include "WordReplyContext.h"
 
 namespace synth {
 
@@ -96,7 +97,8 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
         messages.push_back({role, cleanText.trim(), planJson});
         messages.back().replyTitle = replyTitle;
-        messages.back().wordReplies = std::move(wordReplies);
+        if (!wordReplies.empty())
+            messages.back().wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
         messages.back().planApplied = applied && !planJson.isEmpty();
         messages.back().responseMs = role == "assistant" ? tookMs : -1;
         attachPlanPreview(messages.back(), plan);
@@ -111,7 +113,10 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
                                   ? kDurationMarkerStart + juce::String(data.responseMs) + " -->"
                                   : juce::String();
     // A reply is saved with the context block's header, so a reopened chat still shows what it was asked on top of.
-    const juce::String body = data.role == "user" ? wordreply::build(data.wordReplies, data.text) : data.text;
+    const juce::String body =
+        data.role == "user"
+            ? wordreply::build(data.wordReplies ? *data.wordReplies : std::vector<wordreply::Item>(), data.text)
+            : data.text;
     const juce::String text = data.role == "user" && data.replyTitle.isNotEmpty()
                                   ? cardreply::build(cardreply::Quote{data.replyTitle, {}, false}, body)
                                   : body;

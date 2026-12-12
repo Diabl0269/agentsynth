@@ -14,7 +14,6 @@
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "WordReplyContext.h"
 #include <atomic>
 #include <juce_animation/juce_animation.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -32,6 +31,10 @@ class KnowledgeSwitch;
 } // namespace synth::ui
 
 namespace synth {
+
+namespace wordreply {
+struct Item;
+}
 namespace planrevert {
 struct Conflict;
 }
@@ -107,10 +110,8 @@ public:
     /** Reply on a card (AIChatComponentCardReply.h): the quote strip, the anchor and what routes a reply. */
     struct CardReply;
     CardReply& cardReplyForTesting() { return *cardReply_; }
-    /** Reply on highlighted words (AIChatComponentWordReply.h): the box, chips, marks and request text. */
-    struct WordReplies;
+    struct WordReplies; // reply on highlighted words (AIChatComponentWordReply.h)
     WordReplies& wordRepliesForTesting() { return *wordReplies_; }
-
     void refreshModels();
     void sendButtonClicked();
     void triggerSend() { sendButtonClicked(); }
@@ -682,10 +683,10 @@ private:
         int turnIndex = -1;
 
         // Reply on a card (AIChatComponentCardReply.h). Last, so `{role, text, planJson}` still builds a message.
-        std::int64_t id = nextMessageId();        // stable for the session: an index shifts when a notice is erased
-        std::int64_t replyToId = 0;               // the card this message was asked on top of, by id; 0 for none
-        juce::String replyTitle;                  // that card's title, as it read when the reply was sent
-        std::vector<wordreply::Item> wordReplies; // the replies to quoted words this message carries (WordReplies)
+        std::int64_t id = nextMessageId(); // stable for the session: an index shifts when a notice is erased
+        std::int64_t replyToId = 0;        // the card this message was asked on top of, by id; 0 for none
+        juce::String replyTitle;           // that card's title, as it read when the reply was sent
+        std::shared_ptr<const std::vector<wordreply::Item>> wordReplies; // replies to quoted words (WordReplies)
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100

@@ -332,9 +332,9 @@ private:
             markOverlay = std::make_unique<WordMarkOverlay>(textView, std::move(hooks.marks));
             addAndMakeVisible(*markOverlay); // beside the clip, never in it: the clip holds only the text view
         }
-        if (data.wordReplies.empty() || role != "user")
+        if (data.wordReplies == nullptr || data.wordReplies->empty() || role != "user")
             return;
-        sentList = std::make_unique<WordReplySentList>(data.wordReplies, std::move(hooks.onQuoteHover));
+        sentList = std::make_unique<WordReplySentList>(*data.wordReplies, std::move(hooks.onQuoteHover));
         addAndMakeVisible(*sentList);
         setDescription(getDescription() + " " + sentList->getDescription());
         if (text.isEmpty())

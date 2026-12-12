@@ -13,8 +13,10 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponentCardReply.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentWordReply.h"
 #include "UI/Assistant/AIChatComponent/AIChatNotice.h"
+#include "UI/Assistant/AIChatComponent/ReplyQuoteStrip.h"
 #include "UI/Assistant/AIChatComponent/WordReplyContext.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace {
 
@@ -192,8 +194,8 @@ TEST_F(AIChatComponentTest, ADragOverWordsOpensTheBoxBesideThemAndReturnSendsTha
     EXPECT_EQ(rig.words().chipCount(), 1) << "the other chips stay";
     EXPECT_FALSE(rig.words().boxOpen());
     EXPECT_EQ(rig.chat->getMessageTextForTesting(2), "") << "the bubble holds only what was typed (nothing)";
-    ASSERT_FALSE(rig.words().messagesForTesting()[2].wordReplies.empty());
-    EXPECT_EQ(rig.words().messagesForTesting()[2].wordReplies[0].reply, "make it wobble");
+    ASSERT_NE(rig.words().messagesForTesting()[2].wordReplies, nullptr);
+    EXPECT_EQ((*rig.words().messagesForTesting()[2].wordReplies)[0].reply, "make it wobble");
 }
 
 TEST_F(AIChatComponentTest, AddToMessageMakesAChipAboveTheFieldAndMarksTheWordsOfThatMessage) {
@@ -260,7 +262,7 @@ TEST_F(AIChatComponentTest, ThreeRepliesOneOnTheUsersOwnMessageGoOutAsOneMessage
     ASSERT_GE(rig.chat->getMessageCountForTesting(), 4u);
     const auto& message = rig.words().messagesForTesting()[2];
     EXPECT_EQ(message.role, "user");
-    EXPECT_EQ(message.wordReplies.size(), 3u);
+    EXPECT_EQ(message.wordReplies->size(), 3u);
     auto* user = dynamic_cast<juce::Component*>(rig.cards().targetFor(message.id));
     ASSERT_NE(user, nullptr);
     auto* list = dynamic_cast<synth::WordReplySentList*>(rig.bubble(message.id)->wordSentList());
@@ -337,13 +339,13 @@ TEST_F(AIChatComponentTest, ASavedReplyShowsItsQuotesAgainWhenTheChatIsReplayed)
     reopened.setSize(400, 700);
     size_t at = 0;
     while (at < reopened.getMessageCountForTesting() &&
-           reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies.empty())
+           reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies == nullptr)
         ++at;
     ASSERT_LT(at, reopened.getMessageCountForTesting()) << "the block is read back into the bubble";
     EXPECT_EQ(reopened.wordRepliesForTesting().messagesForTesting()[at].text, "and a pad");
-    ASSERT_EQ(reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies.size(), 1u);
-    EXPECT_EQ(reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies[0].quote, "strings");
-    EXPECT_EQ(reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies[0].reply, "fewer");
+    ASSERT_EQ(reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies->size(), 1u);
+    EXPECT_EQ((*reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies)[0].quote, "strings");
+    EXPECT_EQ((*reopened.wordRepliesForTesting().messagesForTesting()[at].wordReplies)[0].reply, "fewer");
 
     bool savedHeader = false;
     for (const auto& file : rig.historyDir.findChildFiles(juce::File::findFiles, false))
@@ -375,8 +377,15 @@ TEST_F(AIChatComponentTest, TryAgainSendsTheSameRepliesAndTheSameWords) {
     EXPECT_EQ(words.chipCount(), 0);
 }
 
+// Also the input row's part of the bug kind measured-font-not-drawn-font sweep: a chip given less room than its words
+// cuts them with "..." at the font the app's look and feel draws it with, never squeezes them.
 TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQuote) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    struct AppLook {
+        AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&lf); }
+        ~AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+        synth::theme::AppLookAndFeel lf;
+    } look;
     for (const int width : {280, 340, 520}) {
         WordRig rig;
         rig.chat->setSize(width, 700);
@@ -397,6 +406,11 @@ TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQ
             EXPECT_GE(row.chip(i).getX(), right) << "no overlap at " << width;
             right = row.chip(i).getRight();
             EXPECT_LE(row.chip(i).getRight(), row.getWidth()) << width;
+            auto& button = dynamic_cast<juce::TextButton&>(row.chip(i));
+            const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
+            EXPECT_LE(juce::GlyphArrangement::getStringWidth(font, button.getButtonText()),
+                      (float)synth::theme::AppLookAndFeel::textButtonLabelArea(button).getWidth())
+                << "\"" << button.getButtonText() << "\" at " << width;
         }
         if (width >= 340)
             EXPECT_EQ(row.shownCount(), 3) << "all three fit at " << width;
@@ -408,6 +422,27 @@ TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQ
         EXPECT_TRUE(rig.chat->getLocalBounds().contains(row.getBounds())) << width;
         EXPECT_LE(row.getBottom(), rig.chat->getInputFieldForTesting().getY()) << width;
     }
+}
+
+TEST(ReplyQuoteStripFit, ACardQuoteTooLongForItsRoomIsCutNotSqueezed) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    synth::theme::AppLookAndFeel lf;
+    juce::LookAndFeel::setDefaultLookAndFeel(&lf);
+    {
+        synth::ReplyQuoteStrip strip;
+        strip.setSize(140, synth::ReplyQuoteStrip::kHeight);
+        strip.show("Edit plan - 2 changes to Oscillator 2 and the Filter");
+        auto& quote = dynamic_cast<juce::TextButton&>(strip.chip());
+        const auto font = quote.getLookAndFeel().getTextButtonFont(quote, quote.getHeight());
+        EXPECT_TRUE(quote.getButtonText().endsWith("...")) << quote.getButtonText();
+        EXPECT_LE(juce::GlyphArrangement::getStringWidth(font, quote.getButtonText()),
+                  (float)synth::theme::AppLookAndFeel::textButtonLabelArea(quote).getWidth());
+        EXPECT_EQ(strip.text(), "Replying to Edit plan - 2 changes to Oscillator 2 and the Filter")
+            << "the whole quote is kept for its name";
+        strip.setSize(600, synth::ReplyQuoteStrip::kHeight);
+        EXPECT_EQ(quote.getButtonText(), strip.text()) << "given room, the whole quote shows again";
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 
 TEST_F(AIChatComponentTest, ShiftArrowsSelectInAFocusedMessageAndReturnOpensTheBox) {

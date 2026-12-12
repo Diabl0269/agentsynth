@@ -3,11 +3,14 @@
 #include "GlyphTextButton.h"
 #include "SongCardBase.h"
 #include "SongSession.h"
-#include "WordReplyContext.h"
 #include <functional>
 #include <memory>
 
 namespace synth {
+
+namespace wordreply {
+struct Sent;
+}
 
 // What one notice in the chat says (docs/ai/chat-component.md, Notices). Session-only: never saved, exported or
 // replayed, so a restored chat can neither show one nor send anything because of one.

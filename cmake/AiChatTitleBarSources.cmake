@@ -30,6 +30,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/WordReplyContext.h
     Source/UI/Assistant/AIChatComponent/WordReplyViews.h
     Source/UI/Assistant/AIChatComponent/WordReplyViews.cpp
+    Source/UI/Assistant/AIChatComponent/WordReplyButtons.h
+    Source/UI/Assistant/AIChatComponent/WordReplyButtons.cpp
     Source/UI/Assistant/AIChatComponent/WordReplyBox.h
     Source/UI/Assistant/AIChatComponent/WordReplyBox.cpp
     Source/UI/Assistant/AIChatComponent/WordReplyChips.h

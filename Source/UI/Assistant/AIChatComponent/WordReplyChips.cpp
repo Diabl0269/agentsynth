@@ -2,6 +2,7 @@
 #include "CardActionRow.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "WordReplyButtons.h"
 #include "WordReplyContext.h"
 
 namespace synth {
@@ -27,9 +28,8 @@ public:
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
         juce::TextButton::paintButton(g, highlighted, down);
         const auto& colours = synth::theme::themeOf(*this).colors;
-        synth::theme::paintGlyph(g, synth::theme::Glyph::Note,
-                                 {6.0f, (static_cast<float>(getHeight()) - kGlyphSize) * 0.5f, kGlyphSize, kGlyphSize},
-                                 colours.textPrimary);
+        paintWordReplyNote(g, {6.0f, (static_cast<float>(getHeight()) - kGlyphSize) * 0.5f, kGlyphSize, kGlyphSize},
+                           colours.textPrimary);
     }
 
 private:
@@ -56,9 +56,10 @@ private:
 
 struct WordReplyChips::Chip {
     ChipButton button;
-    synth::ui::IconButton close{"Remove this reply", synth::theme::Glyph::Close};
+    juce::String full; // the whole reply; the button shows it cut to fit
+    std::unique_ptr<juce::Button> close = makeWordReplyButton(WordReplyButtonKind::Remove);
     bool closeOver = false;
-    bool touched() const { return button.touched() || closeOver || close.hasKeyboardFocus(false); }
+    bool touched() const { return button.touched() || closeOver || close->hasKeyboardFocus(false); }
 };
 
 WordReplyChips::WordReplyChips() {
@@ -89,6 +90,7 @@ void WordReplyChips::setEntries(const std::vector<Entry>& entries) {
         const int index = (int)i;
         const auto text = wordreply::oneLine(entries[i].reply);
         chip->button.setComponentID("aiWordReplyChip");
+        chip->full = text;
         chip->button.setButtonText(text);
         chip->button.setTitle("Reply on " + wordreply::oneLine(entries[i].quote));
         chip->button.setTooltip("\"" + wordreply::oneLine(entries[i].quote) + "\": " + text + " (Return edits it)");
@@ -101,21 +103,21 @@ void WordReplyChips::setEntries(const std::vector<Entry>& entries) {
                 onOpen(index);
         };
         chip->button.onTouchChanged = [this] { relight(); };
-        chip->close.setComponentID("aiWordReplyRemove");
-        chip->close.setTitle("Remove this reply");
-        chip->close.setTooltip("Remove this reply");
-        chip->close.setWantsKeyboardFocus(true);
-        chip->close.onClick = [this, index] {
+        chip->close->setComponentID("aiWordReplyRemove");
+        chip->close->setTitle("Remove this reply");
+        chip->close->setTooltip("Remove this reply");
+        chip->close->setWantsKeyboardFocus(true);
+        chip->close->onClick = [this, index] {
             if (onRemove)
                 onRemove(index);
         };
         auto* raw = chip.get();
-        chip->close.onStateChange = [this, raw] {
-            raw->closeOver = raw->close.isOver();
+        chip->close->onStateChange = [this, raw] {
+            raw->closeOver = raw->close->isOver();
             relight();
         };
         addAndMakeVisible(chip->button);
-        addAndMakeVisible(chip->close);
+        addAndMakeVisible(*chip->close);
         chips_.push_back(std::move(chip));
     }
     applyColours();
@@ -130,7 +132,7 @@ void WordReplyChips::setEntries(const std::vector<Entry>& entries) {
 
 juce::Button& WordReplyChips::chip(int index) { return chips_[(size_t)index]->button; }
 
-juce::Button& WordReplyChips::removeButton(int index) { return chips_[(size_t)index]->close; }
+juce::Button& WordReplyChips::removeButton(int index) { return *chips_[(size_t)index]->close; }
 
 int WordReplyChips::slotHeight() const {
     if (!isVisible())
@@ -180,8 +182,9 @@ void WordReplyChips::resized() {
     std::vector<int> wide((size_t)shown);
     int total = 0;
     for (int i = 0; i < shown; ++i) {
-        wide[(size_t)i] = synth::ui::cardactions::fitWidth(chips_[(size_t)i]->button, kTextPad, 40) + kGlyphInset +
-                          kHeight - kTextPad;
+        wide[(size_t)i] =
+            synth::ui::cardactions::fitWidth(chips_[(size_t)i]->button, chips_[(size_t)i]->full, kTextPad, 40) +
+            kGlyphInset + kHeight - kTextPad;
         total += wide[(size_t)i];
     }
     // Chips that fit are left at their own width; otherwise the longest give way first.
@@ -200,12 +203,14 @@ void WordReplyChips::resized() {
         auto& chip = *chips_[(size_t)i];
         const bool drawn = i < shown;
         chip.button.setVisible(drawn);
-        chip.close.setVisible(drawn);
+        chip.close->setVisible(drawn);
         if (!drawn)
             continue;
         const int w = juce::jmin(wide[(size_t)i], juce::jmax(0, getWidth() - x));
         chip.button.setBounds(x, -slide, w, kHeight);
-        chip.close.setBounds(x + w - kHeight, -slide, kHeight, kHeight);
+        chip.close->setBounds(x + w - kHeight, -slide, kHeight, kHeight);
+        chip.button.setButtonText(synth::ui::cardactions::fitText(
+            chip.button, chip.full, synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth()));
         x += w + kChipGap;
     }
     more_.setVisible(shown < n);

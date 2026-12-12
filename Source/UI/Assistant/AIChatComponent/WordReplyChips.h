@@ -2,7 +2,6 @@
 
 #include "ReplyQuoteStrip.h"
 #include "UI/Layout/FadeVisibility.h"
-#include "UI/Layout/IconButton.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>

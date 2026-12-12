@@ -187,7 +187,10 @@ juce::String AIChatComponent::WordReplies::bubbleText(const juce::String& routin
     return current_.items.empty() ? routing : current_.field;
 }
 
-void AIChatComponent::WordReplies::stamp(AIChatComponent::MessageData& m) const { m.wordReplies = current_.items; }
+void AIChatComponent::WordReplies::stamp(AIChatComponent::MessageData& m) const {
+    m.wordReplies =
+        current_.items.empty() ? nullptr : std::make_shared<const std::vector<wordreply::Item>>(current_.items);
+}
 
 juce::String AIChatComponent::WordReplies::modelText(const juce::String& routing) {
     lastModel_ =
@@ -209,7 +212,7 @@ WordReplyHooks AIChatComponent::WordReplies::hooksFor(const AIChatComponent::Mes
         auto* self = safeChat.getComponent();
         return self != nullptr ? self->wordReplies_->marksFor(id) : std::vector<WordMark>();
     };
-    if (m.role == "user" && !m.wordReplies.empty())
+    if (m.role == "user" && m.wordReplies != nullptr)
         hooks.onQuoteHover = [safeChat, id](const wordreply::Item& item, bool over) {
             if (auto* self = safeChat.getComponent())
                 self->wordReplies_->setSentLit(item, over, id);
