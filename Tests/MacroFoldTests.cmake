@@ -10,6 +10,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/MacroFold/MacroFoldOpenNeighbourTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroContainer/CustomModuleDropTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Project/SnippetManager/SnippetManagerShareTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Project/SnippetManager/SnippetSoundsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Project/SnippetManager/SnippetSoundsBundleTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/SnippetSoundCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Library/ModuleLibraryCustomModuleTests.cpp
 )
 

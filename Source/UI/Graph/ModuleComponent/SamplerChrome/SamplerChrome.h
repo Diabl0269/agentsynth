@@ -22,6 +22,7 @@ class AppUndoManager;
 
 namespace synth::ui {
 
+class MissingSoundNotice;
 class ModMatrixPicker;
 
 class SamplerChrome : public InstrumentChrome {
@@ -79,6 +80,8 @@ public:
     juce::Label& getCaption() noexcept { return row_.caption(); }
     juce::TextButton& getLoadSampleButton() noexcept { return loadButton_; }
     SampleWaveformComponent& getWaveform() noexcept { return waveform_; }
+    /** Null until the sampler has had a sound missing. */
+    MissingSoundNotice* getMissingNotice() noexcept { return notice_.get(); }
     /** When set, openPicker() hands its list here instead of opening a call-out. */
     static std::function<void(std::unique_ptr<ModMatrixPicker>)>& pickerHookForTest() {
         return InstrumentPickerRow::pickerHookForTest();
@@ -87,6 +90,8 @@ public:
 private:
     void applyMode(bool instrument, bool animate);
     void closeMap();
+    /** Lays the notice over the waveform, or over the key strip in Instrument mode. */
+    void placeNotice();
     void launchSampleChooser();
 
     Host host_;
@@ -100,6 +105,7 @@ private:
     SamplerKeyStrip strip_;
     FadeVisibility sampleFade_{&waveform_, &loadButton_, &nameLabel_};
     FadeVisibility instrumentFade_{&row_.picker(), &editMapButton_, &row_.caption(), &strip_};
+    std::unique_ptr<MissingSoundNotice> notice_;
     juce::Component::SafePointer<juce::DialogWindow> mapWindow_;
     juce::Component::SafePointer<SamplerMapView> mapView_;
     std::unique_ptr<juce::ParameterAttachment> modeAttachment_;
