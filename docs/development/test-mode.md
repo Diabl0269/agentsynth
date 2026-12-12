@@ -398,7 +398,8 @@ python3 Tools/ui-verify/run.py Tools/ui-verify/scenarios [--app <Agent Synth.app
 
 Each scenario starts its own instance (port 0, temporary settings directory), runs its steps, writes screenshots and a
 JSON-lines `run.log` under `<out>` (one folder per scenario when a directory runs), prints one PASS/FAIL line per scenario and a summary, and the exit status
-is non-zero when any step failed. A failed `expect` names the field that differed.
+is non-zero when any step failed. A failed `expect` names the field that differed. An app
+that ends on a signal or a non-zero exit code by itself, on quit or earlier, fails its scenario too.
 
 A file is a list of steps, or a mapping with `steps:` and optional `settings:` (values written to the instance's settings
 file before it first starts, for an install that has to look old; quote a string value such as `animationMode: "off"`, since YAML reads a bare `off`, `on`, `yes` or `no` as a boolean, written as 0 or 1), and `motion: true` to start with `--automation-motion`, for a check that needs a slide or fade to run; see also [Video and saved project](#video-and-saved-project)). A step is one mapping, `- <command>: {args}`: any
@@ -408,7 +409,7 @@ protocol command above (`click`, `drag`, `key`, `getState`, `openProject`, ...) 
 | --- | --- |
 | `type: {text, target?}` | one `key` per character, each sent to `target` when given (a text field of another window, e.g. `name` in the Save Snippet dialog) |
 | `wait: {}` | `waitForIdle` |
-| `restart: {}` | quit and start again on the same settings directory |
+| `restart: {}` | quit and start again on the same settings directory; fails when the old instance crashed |
 | `copyFixture: {name, from?, to?}` | copies `${FIXTURES}/<name>` into `${SCRATCH}/<to or name>`, so a scenario can change a fixture without touching the committed copy; `from` (`~` expanded) copies a bundle outside the repository instead, such as the private Load test project, without its autosave sidecars, and fails the step when it is missing |
 | `screenshot: {id?, name}` | saves `<name>.png` in the output folder (default id `window`) |
 | `expect: {id, field: value, ...}` | equality on `getState` fields |
