@@ -168,7 +168,9 @@ void PianoRollComponent::initHeaderChips() {
         stops.push_back(&hearNotes_->button());
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
-        stops.push_back(velocityLane_.get());
+        if (auto* controller = velocityLane_->controllerLane())
+            stops.push_back(&controller->selector());
+        stops.push_back(&velocityLane_->plotStop());
         return stops;
     });
 }

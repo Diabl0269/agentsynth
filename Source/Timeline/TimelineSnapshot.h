@@ -73,6 +73,8 @@ struct TimelineSnapshot {
         int numLanes = 0;
         int firstAudioClip = 0; // range into audioClips[]
         int numAudioClips = 0;
+        int firstCcLane = 0; // range into ccLanes[]
+        int numCcLanes = 0;
         // An Audio track's live input: its synth::MonitorMode and the device inputs it plays (0-based first, and a
         // count of 0 when its input is not a device's -- no input or the whole mix -- so there is nothing to play).
         int monitorMode = 0;
@@ -126,6 +128,14 @@ struct TimelineSnapshot {
         int curve = 0; // a synth::BreakpointCurve value
     };
 
+    // One controller curve of one MIDI track: every unmuted clip's curve for that controller, in absolute beats. A
+    // clip's curve holds its first value from the clip's start and its last one after it, until the next clip's.
+    struct CcLaneInfo {
+        int controller = 0;
+        int firstPoint = 0; // range into ccPoints[]
+        int numPoints = 0;
+    };
+
     // One audio clip on an Audio-kind track, in the form the audio thread needs it.
     //
     // `clipId` is the doc's own ClipId value and is the IDENTITY synth::AudioClipStreamer keys its
@@ -151,6 +161,7 @@ struct TimelineSnapshot {
     static_assert(std::is_trivially_copyable_v<NoteEvent>, "audio-thread PODs only - no juce::String, no vectors");
     static_assert(std::is_trivially_copyable_v<LaneInfo>, "audio-thread PODs only - no juce::String, no vectors");
     static_assert(std::is_trivially_copyable_v<Point>, "audio-thread PODs only - no juce::String, no vectors");
+    static_assert(std::is_trivially_copyable_v<CcLaneInfo>, "audio-thread PODs only - no juce::String, no vectors");
     static_assert(std::is_trivially_copyable_v<AudioClipInfo>, "audio-thread PODs only - no juce::String, no vectors");
 
     TimelineSnapshot();
@@ -162,9 +173,11 @@ struct TimelineSnapshot {
     TimelineSnapshot& operator=(const TimelineSnapshot&) = delete;
 
     std::vector<TrackInfo> tracks;
-    std::vector<NoteEvent> notes; // per-track runs, absolute beats, each run sorted by startBeat
-    std::vector<LaneInfo> lanes;  // per-track runs
-    std::vector<Point> points;    // per-lane runs, sorted by beat
+    std::vector<NoteEvent> notes;    // per-track runs, absolute beats, each run sorted by startBeat
+    std::vector<LaneInfo> lanes;     // per-track runs
+    std::vector<Point> points;       // per-lane runs, sorted by beat
+    std::vector<CcLaneInfo> ccLanes; // per-track runs, sorted by controller
+    std::vector<Point> ccPoints;     // per-CC-lane runs, sorted by beat
     // Per-track runs, sorted by startBeat. Only Audio-kind tracks contribute.
     std::vector<AudioClipInfo> audioClips;
 

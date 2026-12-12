@@ -1,4 +1,5 @@
 #include "MidiClipFile.h"
+#include "Timeline/ControllerLanes.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -176,12 +177,46 @@ bool MidiClipFile::importIntoTrack(TimelineDoc& doc, TrackId trackId, double sta
     return true;
 }
 
+namespace {
+
+// How finely a controller curve is written out: a ramp becomes one event per changed value, at most this far apart.
+constexpr double kControllerExportStepBeats = 1.0 / 64.0;
+
+// One clip's curves as CC events over [from, to) clip-relative beats, written at `tickBeat + beat`. A value is written
+// when it changes, starting with the value in effect at `from`.
+void addControllerEvents(juce::MidiMessageSequence& sequence, const Clip& clip, double from, double to,
+                         double tickBeat) {
+    for (const auto& lane : clip.ccLanes) {
+        std::vector<double> beats{from};
+        for (double beat = from + kControllerExportStepBeats; beat < to; beat += kControllerExportStepBeats)
+            beats.push_back(beat);
+        for (const auto& point : lane.points)
+            if (point.beat > from && point.beat < to)
+                beats.push_back(point.beat);
+        std::sort(beats.begin(), beats.end());
+
+        int last = -1;
+        for (const double beat : beats) {
+            const int value = juce::jlimit(0, 127, static_cast<int>(std::lround(evaluateCc(lane.points, beat))));
+            if (value == last)
+                continue;
+            auto message = juce::MidiMessage::controllerEvent(1, lane.controller, value);
+            message.setTimeStamp((double)std::llround((tickBeat + beat) * (double)MidiClipFile::kExportPpq));
+            sequence.addEvent(message);
+            last = value;
+        }
+    }
+}
+
+} // namespace
+
 bool MidiClipFile::exportClip(const TimelineDoc& doc, ClipId clipId, juce::OutputStream& stream) {
     const Clip* clip = doc.getClip(clipId);
     if (clip == nullptr)
         return false;
 
     juce::MidiMessageSequence sequence;
+    addControllerEvents(sequence, *clip, 0.0, clip->lengthBeats, 0.0); // first, so they precede notes on the same tick
     for (const auto& note : clip->notes) {
         const double onTick = note.startBeat * (double)kExportPpq;
         const double offTick = (note.startBeat + note.lengthBeats) * (double)kExportPpq;
@@ -250,6 +285,10 @@ juce::MidiMessageSequence buildTrackSequence(const Track& track, double origin, 
         endBeat = std::max(endBeat, clip.startBeat + clip.lengthBeats);
         if (track.muted || clip.muted)
             continue;
+        const double from = trimmed ? std::max(0.0, origin - clip.startBeat) : 0.0;
+        const double to = trimmed ? std::min(clip.lengthBeats, limit - clip.startBeat) : clip.lengthBeats;
+        if (to > from)
+            addControllerEvents(sequence, clip, from, to, clip.startBeat - origin);
         for (const auto& note : clip.notes) {
             if (note.muted)
                 continue;

@@ -41,6 +41,7 @@
 #include "../../Modules/Mallet/MalletModule.h"
 #include "../../Modules/MasterModule.h"
 #include "../../Modules/MathModule.h"
+#include "../../Modules/MidiCcModule.h"
 #include "../../Modules/MidiKeyboardModule.h"
 #include "../../Modules/ModuleBase.h"
 #include "../../Modules/NoiseModule.h"
@@ -122,6 +123,7 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Macros", []() { return std::make_unique<MacroControlModule>(); }},
         {"Sample & Hold", []() { return std::make_unique<SampleHoldModule>(); }},
         {"Comparator", []() { return std::make_unique<ComparatorModule>(); }},
+        {"MIDI CC", []() { return std::make_unique<MidiCcModule>(); }},
         {"Sampler", []() { return std::make_unique<SamplerModule>(); }},
         {"Drum Kit", []() { return std::make_unique<DrumKitModule>(); }},
         {"Pluck", []() { return std::make_unique<PluckModule>(); }},

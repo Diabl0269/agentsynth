@@ -2,10 +2,12 @@
 // live in PianoRollVelocityLaneGestures.cpp and painting in PianoRollVelocityLanePainting.cpp.
 
 #include "PianoRollVelocityLane.h"
+#include "Timeline/MidiControllers.h"
 
 #include "UI/Chrome/ShortcutHint/ShortcutHintLayout.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/AutomationLaneEditor.h"
 #include "VelocityLaneMath.h"
 #include <algorithm>
 
@@ -43,12 +45,46 @@ PianoRollVelocityLane::PianoRollVelocityLane() {
 
 PianoRollVelocityLane::~PianoRollVelocityLane() { fade_.stop(vblank_); }
 
-void PianoRollVelocityLane::resized() { resizeHandle_.setBounds(0, 0, getWidth(), PanelResizeHandle::kHeight); }
+void PianoRollVelocityLane::resized() {
+    resizeHandle_.setBounds(0, 0, getWidth(), PanelResizeHandle::kHeight);
+    if (controller_ != nullptr)
+        controller_->setBounds(getLocalBounds());
+}
+
+void PianoRollVelocityLane::syncController() {
+    if (controller_ != nullptr)
+        controller_->sync();
+}
+
+juce::String PianoRollVelocityLane::shownLaneName() const {
+    return showsController() ? synth::controllerTitle(controller_->shownController()) : juce::String("Velocity");
+}
+
+juce::Component& PianoRollVelocityLane::plotStop() noexcept {
+    if (showsController())
+        return controller_->curveEditor();
+    return *this;
+}
 
 PanelResizeHandle& PianoRollVelocityLane::getResizeHandle() noexcept { return resizeHandle_; }
 float PianoRollVelocityLane::getReadoutOpacity() const noexcept { return readoutOpacity_; }
 
-void PianoRollVelocityLane::setHost(Host host) { host_ = std::move(host); }
+void PianoRollVelocityLane::setHost(Host host) {
+    host_ = std::move(host);
+    if (controller_ != nullptr || host_.view == nullptr || host_.snapSource == nullptr)
+        return;
+    controller_ = std::make_unique<PianoRollControllerLane>(*host_.view, *host_.snapSource);
+    controller_->setContextProvider(host_.controllerContext);
+    controller_->onViewScrolled = host_.onViewScrolled;
+    controller_->onShownChanged = [this] {
+        setTitle(showsController() ? synth::controllerTitle(controller_->shownController()) + " strip"
+                                   : juce::String("Velocity strip"));
+        repaint();
+    };
+    addAndMakeVisible(*controller_);
+    resizeHandle_.toFront(false); // the top edge stays draggable over the curve
+    resized();
+}
 
 bool PianoRollVelocityLane::isGestureActive() const noexcept { return gesture_ != Gesture::None; }
 PianoRollVelocityLane::Gesture PianoRollVelocityLane::getGesture() const noexcept { return gesture_; }
@@ -125,7 +161,7 @@ void PianoRollVelocityLane::setReadoutOpacity(float value) {
 int PianoRollVelocityLane::gutterWidth() const { return host_.gutterWidth ? host_.gutterWidth() : 0; }
 
 std::vector<PianoRollVelocityLane::Stick> PianoRollVelocityLane::currentSticks() const {
-    return host_.sticks ? host_.sticks() : std::vector<Stick>{};
+    return host_.sticks && !showsController() ? host_.sticks() : std::vector<Stick>{};
 }
 
 } // namespace synth::ui

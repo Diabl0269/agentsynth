@@ -81,6 +81,7 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.lengthBeats = clip->lengthBeats;
         entry.name = clip->name;
         entry.notes = clip->notes; // MidiNote copies carry each note's own muted flag
+        entry.ccLanes = clip->ccLanes;
         entry.muted = clip->muted;
         entry.assetRef = clip->assetRef;
         entry.gainDb = clip->gainDb;
@@ -170,6 +171,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 continue;
             for (const auto& note : entry.notes)
                 doc_->addNote(newId, note);
+            for (const auto& lane : entry.ccLanes)
+                doc_->setClipControllerLane(newId, lane.controller, lane.points);
             // Through the setters, not into the struct: setClipAsset is the gate that rejects an
             // assetRef that is not bundle-relative, and a clipboard is not a trusted source.
             if (entry.assetRef.isNotEmpty() || entry.sourceStartSeconds != 0.0)
@@ -381,6 +384,7 @@ bool TimelinePanelComponent::copyRange() {
             entry.lengthBeats = fragment->lengthBeats;
             entry.name = fragment->name;
             entry.notes = fragment->notes;
+            entry.ccLanes = fragment->ccLanes;
             entry.muted = fragment->muted;
             entry.assetRef = fragment->assetRef;
             entry.gainDb = fragment->gainDb;

@@ -424,9 +424,18 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
 }
 
 // The Drum Machine, Mixer, Layout Editor and EQ categories, tried in turn.
+// The strip under the piano roll's notes.
+juce::String noteStripActionName(const juce::String& actionId) {
+    if (actionId == "pianoRollToggleVelocityLane")
+        return "Show or Hide Velocity Strip";
+    if (actionId == "pianoRollNextLane")
+        return "Next Lane Under Notes (Velocity, CC)";
+    return {};
+}
+
 juce::String nonTimelineActionName(const juce::String& actionId) {
     for (const auto& name : {drumMachineActionName(actionId), mixerActionName(actionId),
-                             layoutEditorActionName(actionId), eqActionName(actionId)})
+                             layoutEditorActionName(actionId), eqActionName(actionId), noteStripActionName(actionId)})
         if (name.isNotEmpty())
             return name;
     return {};
@@ -627,8 +636,6 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Show Only Scale Notes";
     if (actionId == "pianoRollToggleScalePanel")
         return "Toggle Scale Panel";
-    if (actionId == "pianoRollToggleVelocityLane")
-        return "Show or Hide Velocity Strip";
     if (const auto other = nonTimelineActionName(actionId); other.isNotEmpty())
         return other;
     return actionId;

@@ -66,6 +66,7 @@ int arrangeRoleRank(ModuleType t) {
     case ModuleType::MacroControl:
     case ModuleType::SampleHold:
     case ModuleType::Comparator:
+    case ModuleType::MidiCc:
     case ModuleType::EnvelopeFollower:
         return 3;
     default:

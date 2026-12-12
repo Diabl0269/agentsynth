@@ -58,15 +58,15 @@ struct Clip {
     double lengthBeats = 4.0;
     std::vector<MidiNote> notes;
 
-    // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected: a security
-    // boundary.
+    std::vector<CcLane> ccLanes; // drawn controller curves, sorted by controller
+
+    // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected (security).
     juce::String assetRef;
 
-    // Playback gain applied to the asset, in dB. 0 dB = unity, and the value is deliberately
-    // unbounded here (the model does not know what a sane ceiling is for a given renderer).
+    // Playback gain applied to the asset, in dB; unbounded here (no model-level ceiling).
     double gainDb = 0.0;
 
-    // Fades measured in beats from the clip's own start / end. 0 = no fade. Never negative.
+    // Fades in beats from the clip's own start / end; never negative.
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
 
@@ -468,8 +468,7 @@ public:
     // Mutes / un-mutes the clip: a muted clip is excluded WHOLESALE from TimelineSnapshot (see
     // Clip::muted). Setting the flag it already has is a no-op — no revision bump, no notification.
     bool setClipMuted(ClipId id, bool muted);
-    // Drum-machine settings. stepsPerBar must be 8, 16, 32 or 64 and pitch 0..127, else false; a
-    // no-op change returns true without bumping the revision.
+    // Drum-machine settings. stepsPerBar must be 8/16/32/64 and pitch 0..127, else false; a no-op change returns true.
     bool setClipStepsPerBar(ClipId id, int stepsPerBar);
     // Swing must be 0.5 to 0.75, else false.
     bool setClipSwing(ClipId id, double swing);
@@ -477,12 +476,12 @@ public:
     bool setClipHumanise(ClipId id, double amount);
     // The Ideas genre (-1 clears, else 0..Clip::kMaxDrumStyle).
     bool setClipDrumStyle(ClipId id, int style);
-    // A drum's own length in steps (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else
-    // Clip::isValidSwing). pitch 0..127.
+    // A drum's own length (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else isValidSwing).
     bool setClipRowLength(ClipId id, int pitch, int lengthSteps);
     bool setClipRowSwing(ClipId id, int pitch, double swing);
     bool setClipScale(ClipId id, std::optional<synth::MusicalScale> scale, bool visible);
     bool setClipNoteRange(ClipId id, std::optional<std::pair<int, int>> range);
+    bool setClipControllerLane(ClipId id, int controller, std::vector<CcPoint> points); // empty points remove it
     bool setClipPitchMuted(ClipId id, int pitch, bool muted);
     bool setClipPitchSoloed(ClipId id, int pitch, bool soloed);
 

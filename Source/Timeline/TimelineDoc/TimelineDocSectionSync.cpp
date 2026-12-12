@@ -60,7 +60,8 @@ bool sameClipContent(const Clip& a, const Clip& b) {
            a.stepsPerBar == b.stepsPerBar && a.swing == b.swing && a.humanise == b.humanise &&
            a.drumStyle == b.drumStyle && sameDrumRows(a.drumRows, b.drumRows) && a.mutedPitches == b.mutedPitches &&
            a.soloPitches == b.soloPitches && a.scale == b.scale && a.scaleVisible == b.scaleVisible &&
-           a.noteRange == b.noteRange && a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm;
+           a.noteRange == b.noteRange && a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm &&
+           a.ccLanes == b.ccLanes;
 }
 
 bool samePlacementContent(const PlacementContent& a, const PlacementContent& b) {

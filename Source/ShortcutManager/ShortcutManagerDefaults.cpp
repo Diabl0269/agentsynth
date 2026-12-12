@@ -636,6 +636,14 @@ void ShortcutManager::addPianoRollDefaultBindings() {
         defaultsPlatform == DefaultsPlatform::Mac
             ? juce::KeyPress('v', juce::ModifierKeys::ctrlModifier, 0)
             : juce::KeyPress('v', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+    // The next lane under the notes (velocity, then each controller curve): the strip's key with Shift.
+    bindings["pianoRollNextLane"] =
+        defaultsPlatform == DefaultsPlatform::Mac
+            ? juce::KeyPress('v', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier, 0)
+            : juce::KeyPress('v',
+                             juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier |
+                                 juce::ModifierKeys::shiftModifier,
+                             0);
 
     // Show / hide the mixer's Inserts, Sends and EQ rows while the mixer has focus -- the keyboard
     // twins of its toolbar toggles. On macOS a REAL Ctrl+letter, like "pianoRollToggleScalePanel":

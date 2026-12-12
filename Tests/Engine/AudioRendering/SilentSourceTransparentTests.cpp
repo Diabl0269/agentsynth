@@ -64,15 +64,16 @@ const std::vector<Processor>& processors() {
 // Registered modules that do not process a source's audio in place: sources, modulators, routing, envelopes.
 const std::set<std::string>& notProcessors() {
     static const std::set<std::string> names = {
-        "ADSR",          "Amp Env",       "Attenuverter",  "Audio Input",
-        "Audio Output",  "Comparator",    "Drum Kit",      "Envelope Follower",
-        "External MIDI", "Filter Env",    "Hosted Plugin", "LFO",
-        "MIDI Keyboard", "Macro In",      "Macro MIDI In", "Macro MIDI Out",
-        "Macro Out",     "Macros",        "Mallet",        "Master",
-        "Math",          "Midi Input",    "Mod Slot",      "Noise",
-        "Oscillator",    "Pluck",         "Poly MIDI",     "Poly Sequencer",
-        "Rec Tap",       "Sample & Hold", "Sampler",       "Sequencer",
-        "Track Audio",   "Track In",      "Voice Mixer",   "Wavetable",
+        "ADSR",           "Amp Env",       "Attenuverter",  "Audio Input",
+        "Audio Output",   "Comparator",    "Drum Kit",      "Envelope Follower",
+        "External MIDI",  "Filter Env",    "Hosted Plugin", "LFO",
+        "MIDI CC",        "MIDI Keyboard", "Macro In",      "Macro MIDI In",
+        "Macro MIDI Out", "Macro Out",     "Macros",        "Mallet",
+        "Master",         "Math",          "Midi Input",    "Mod Slot",
+        "Noise",          "Oscillator",    "Pluck",         "Poly MIDI",
+        "Poly Sequencer", "Rec Tap",       "Sample & Hold", "Sampler",
+        "Sequencer",      "Track Audio",   "Track In",      "Voice Mixer",
+        "Wavetable",
     };
     return names;
 }

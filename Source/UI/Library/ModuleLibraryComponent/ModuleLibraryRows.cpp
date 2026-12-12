@@ -93,6 +93,9 @@ juce::String ModuleLibraryComponent::descriptionFor(const juce::String& moduleNa
         return "Sums multiple polyphonic voices down to a stereo mix.";
     if (moduleName.equalsIgnoreCase("Math"))
         return "Dual-input math/logic utility - Sum, Difference, Min, Max and Product of A and B.";
+    if (moduleName.equalsIgnoreCase("MIDI CC"))
+        return "Turns a MIDI controller (mod wheel, expression, a curve drawn under a clip's notes) into a CV. "
+               "Patch MIDI in and its CV to any modulation jack.";
     if (moduleName.equalsIgnoreCase("Comparator"))
         return "Emits a gate while the Signal is above Threshold, plus the inverted gate. Slice "
                "an LFO, a kick, or any CV into a pulse.";
@@ -464,6 +467,7 @@ void ModuleLibraryComponent::rebuildEntries() {
             "Macros",
             "Sample & Hold",
             "Comparator",
+            "MIDI CC",
             "Voice Mixer",
             "Math",
         }},

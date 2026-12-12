@@ -402,6 +402,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"pianoRollQuantiseGroove", ShortcutCategory::PianoRoll},
             {"pianoRollToggleScalePanel", ShortcutCategory::PianoRoll},
             {"pianoRollToggleVelocityLane", ShortcutCategory::PianoRoll},
+            {"pianoRollNextLane", ShortcutCategory::PianoRoll},
             {"pianoRollToggleScaleFilter", ShortcutCategory::PianoRoll},
             // Drum machine -- consulted by DrumMachineComponent::keyPressed only.
             {"drumMachineToggleHit", ShortcutCategory::DrumMachine},
@@ -419,8 +420,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"mixerMoveRowUp", ShortcutCategory::Mixer},
             {"mixerMoveRowDown", ShortcutCategory::Mixer},
             {"mixerFocusTopBar", ShortcutCategory::Mixer},
-            // Layout Editor -- the card layout editor's list (CardLayoutEditorComponent) and the on-card
-            // editor's nudge keys (CardLayoutOnCardEditor), live only while an editor is open.
+            // Layout Editor -- the card layout editor's list and the on-card nudge keys, while one is open.
             {"layoutEditorToggleShown", ShortcutCategory::LayoutEditor},
             {"layoutEditorMoveUp", ShortcutCategory::LayoutEditor},
             {"layoutEditorMoveDown", ShortcutCategory::LayoutEditor},

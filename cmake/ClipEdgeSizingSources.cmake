@@ -15,3 +15,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneSizing.cpp
 )
 include(cmake/ClipFadeGainHandlesSources.cmake) # the fade and gain handles, in the same lane
+include(cmake/MidiControllerSources.cmake)     # controller curves under a clip's notes

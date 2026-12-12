@@ -29,6 +29,7 @@
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
+#include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
 #include <map>
@@ -229,6 +230,11 @@ protected:
                 if (panel().getPianoRoll().isVelocityLaneVisible() != on)
                     panel().getPianoRoll().keyPressed(keyOf("pianoRollToggleVelocityLane"));
             });
+        const auto velocityShows = [this] { return !panel().getPianoRoll().getVelocityLane().showsController(); };
+        p["pianoRollNextLane"] = flipProbe(rollOpen, velocityShows, [this, velocityShows](bool on) {
+            for (int i = 0; i < 4 && velocityShows() != on; ++i)
+                panel().getPianoRoll().keyPressed(keyOf("pianoRollNextLane"));
+        });
         const auto mixerShows = [this] { return mc_->getBottomDock().isMixerShowing(); };
         // The mixer's section toggles read back through its toolbar buttons ("Inserts", "EQ"), lit while the section
         // shows; clicking one flips the section back. (Read through the window, so this file reaches no mixer header.)

@@ -421,6 +421,9 @@ own `beatToX`, so a stick sits exactly under its note's left edge at every zoom 
 open. The value shows beside a stick while it is hovered or dragged, fading in and out rather than
 popping (see **Readout fade** below).
 
+The same strip can show a MIDI controller curve instead of the sticks, picked from the chip in its gutter: see
+[controller lanes](controller-lanes.md).
+
 **Resizing.** Drag the strip's top edge (the shared `PanelResizeHandle`, a 5 px child of the lane
 that shows the up/down resize cursor) to make it taller or shorter. The height is at least 32 px
 (`PianoRollVelocityLane::kMinHeight`) and at most half of the editor's canvas band, re-clamped at

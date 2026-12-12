@@ -11,6 +11,7 @@
 #include "ToastHost.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Library/LibrarySidebarViews.h"
+#include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 
 //==============================================================================
 void MainComponent::paint(juce::Graphics& g) {
@@ -119,6 +120,8 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
                 auto& roll = timelinePanel.getPianoRoll();
                 if (action == "pianoRollToggleVelocityLane")
                     said = juce::String("Velocity lane ") + (roll.isVelocityLaneVisible() ? "on" : "off");
+                else if (action == "pianoRollNextLane")
+                    said = roll.getVelocityLane().shownLaneName();
                 else if (action == "pianoRollToggleScaleFilter")
                     said = juce::String("Scale filter ") + (roll.isScaleFilterOn() ? "on" : "off");
                 return ran;

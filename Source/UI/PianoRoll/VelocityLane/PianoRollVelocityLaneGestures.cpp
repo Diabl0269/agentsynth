@@ -35,7 +35,7 @@ synth::NoteId PianoRollVelocityLane::stickUnder(juce::Point<float> pos) const {
 void PianoRollVelocityLane::mouseDown(const juce::MouseEvent& e) {
     if (gesture_ != Gesture::None)
         finishGesture(false); // a press can never stack on a gesture whose release was lost
-    if (!e.mods.isLeftButtonDown())
+    if (!e.mods.isLeftButtonDown() || showsController())
         return;
     grabKeyboardFocus();
     if (e.position.x < (float)gutterWidth())
@@ -199,6 +199,8 @@ void PianoRollVelocityLane::finishGesture(bool commit) {
 }
 
 bool PianoRollVelocityLane::cancelGesture() {
+    if (controller_ != nullptr && controller_->cancelGesture())
+        return true;
     if (gesture_ == Gesture::None)
         return false;
     finishGesture(false);

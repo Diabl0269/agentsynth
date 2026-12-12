@@ -1,11 +1,13 @@
 #include "TimelineSnapshot.h"
 #include "Timeline/AudioClipCrossfade.h"
+#include "Timeline/ControllerLanes.h"
 #include "Timeline/GrooveMath.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TrackFolders.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
 
 namespace synth {
 
@@ -137,6 +139,51 @@ void appendRowRepeats(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipG
 // Flattens one clip's notes onto the end of `out`, applying the clip's mute, solo, swing and per-hit drum settings
 // (see TimelineSnapshot::notePlays). The run is stable-sorted by start afterwards: swing, nudge, repeats, flams and
 // repeated drum patterns all move events out of the stored order.
+// One controller's run across a track's clips (sorted by start): a later clip takes over from an earlier one, and the
+// jump between two clips is a Hold, never a ramp towards a clip that has not started.
+std::vector<CcPoint> trackControllerRun(const Track& track, int controller) {
+    std::vector<CcPoint> run;
+    const int hold = static_cast<int>(BreakpointCurve::Hold);
+    for (const auto& clip : track.clips) {
+        const auto* lane = clip.muted ? nullptr : findCcLane(clip.ccLanes, controller);
+        if (lane == nullptr)
+            continue;
+        auto points = ccBefore({*lane}, clip.lengthBeats).front().points;
+        if (points.front().beat > 0.0)
+            points.insert(points.begin(), {0.0, points.front().value, 0.0f, hold});
+        points.back().curve = hold;
+        while (!run.empty() && run.back().beat >= clip.startBeat)
+            run.pop_back();
+        if (!run.empty())
+            run.back().curve = hold;
+        for (auto p : points) {
+            p.beat += clip.startBeat;
+            run.push_back(p);
+        }
+    }
+    return run;
+}
+
+void appendTrackControllers(TimelineSnapshot& snapshot, const Track& track, TimelineSnapshot::TrackInfo& info) {
+    info.firstCcLane = static_cast<int>(snapshot.ccLanes.size());
+    if (track.kind == TrackKind::Midi) {
+        std::set<int> controllers;
+        for (const auto& clip : track.clips)
+            for (const auto& lane : clip.ccLanes)
+                controllers.insert(lane.controller);
+        for (const int controller : controllers) {
+            const auto run = trackControllerRun(track, controller);
+            if (run.empty())
+                continue;
+            snapshot.ccLanes.push_back(
+                {controller, static_cast<int>(snapshot.ccPoints.size()), static_cast<int>(run.size())});
+            for (const auto& p : run)
+                snapshot.ccPoints.push_back({p.beat, p.value, p.tension, p.curve});
+        }
+    }
+    info.numCcLanes = static_cast<int>(snapshot.ccLanes.size()) - info.firstCcLane;
+}
+
 void appendClipNotes(std::vector<TimelineSnapshot::NoteEvent>& out, const Clip& clip, double beatsPerBar,
                      int linkIndex) {
     const auto runStart = out.size();
@@ -297,6 +344,7 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
         }
 
         info.numNotes = static_cast<int>(snapshot->notes.size()) - info.firstNote;
+        appendTrackControllers(*snapshot, track, info);
 
         // -- audio clips -----------------------------------------------------------
         // Audio tracks only, and no merge step: the doc keeps a track's clips sorted by
@@ -425,6 +473,19 @@ bool TimelineSnapshot::selfCheck() const noexcept {
             if (i > track.firstAudioClip && clip.startBeat < audioClips[static_cast<std::size_t>(i - 1)].startBeat)
                 return false;
         }
+    }
+
+    for (const auto& track : tracks)
+        if (track.firstCcLane < 0 || track.numCcLanes < 0 ||
+            track.firstCcLane + track.numCcLanes > static_cast<int>(ccLanes.size()))
+            return false;
+    for (const auto& lane : ccLanes) {
+        if (lane.firstPoint < 0 || lane.numPoints <= 0 ||
+            lane.firstPoint + lane.numPoints > static_cast<int>(ccPoints.size()))
+            return false;
+        for (int i = lane.firstPoint + 1; i < lane.firstPoint + lane.numPoints; ++i)
+            if (ccPoints[static_cast<std::size_t>(i)].beat < ccPoints[static_cast<std::size_t>(i - 1)].beat)
+                return false;
     }
 
     for (const auto& lane : lanes) {
