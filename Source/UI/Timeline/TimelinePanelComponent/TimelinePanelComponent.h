@@ -93,6 +93,7 @@ class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelecti
 namespace synth::ui {
 class TrackFolderFold;
 class TrackFreezeUi; // UI/Timeline/TrackFreezeUi.h
+class TimelineTakeLanes;
 class TimelinePanelComponent
     : public juce::Component
     , public DockBackSlot
@@ -553,6 +554,7 @@ public:
     TrackFolderFold& getFolderFoldForTest() noexcept { return foldState(); }
     /** The frozen tracks' shared look, toggle and edit lock; the host sets its callbacks (TimelinePanelFreeze.cpp). */
     TrackFreezeUi& freezeUi();
+    TimelineTakeLanes& takeLanes(); // the take lanes under audio tracks with takes; made on first use
     synth::ui::ExitEnterListMotion& getTrackListMotionForTest() noexcept { return trackListMotion_; }
     void focusTrackRow(synth::TrackId id);
     bool handleRootFocusKey(const juce::KeyPress& key);
@@ -712,7 +714,9 @@ private:
     bool handleFolderKey(const juce::KeyPress& key);
     std::unique_ptr<TrackFolderFold> folderFold_; // made on first use (keeps its header out of this one)
     TrackFolderFold& foldState();
-    std::unique_ptr<TrackFreezeUi> freezeUi_; // made on first use (TimelinePanelFreeze.cpp)
+    std::unique_ptr<TrackFreezeUi> freezeUi_;      // made on first use (TimelinePanelFreeze.cpp)
+    std::unique_ptr<TimelineTakeLanes> takeLanes_; // made on first use (TimelinePanelTakes.cpp)
+    bool handleTakeKey(const juce::KeyPress& key);
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
 
     // Delete and undo motion: the picture of the rows taken before a removal, which tracks the last rebuild added and
@@ -752,14 +756,10 @@ private:
     void initAutomationLanes();
     void initSongKeyField(); // the transport bar Key field's hooks, part of the constructor
     void fitProjectToSongKey(const MusicalScale& key);
-    // Re-syncs the lane pools, pushes their row geometry into the clip lanes and relayouts.
-    void syncAutomationLanes();
-    // Pushes the lanes' extra heights and the section-row override into the clip lanes' layout.
-    void pushAutomationGeometry();
-    // Pushes fold state into the track headers, relayouts the rows and re-clamps the scroll.
-    void layoutAutomationRows();
-    // Repositions the lane editors after a scroll, resize or relayout.
-    void placeLaneBodies();
+    void syncAutomationLanes();    // re-syncs the lane pools, pushes their row geometry and relayouts
+    void pushAutomationGeometry(); // the lane and take extra heights and the section-row override, into the layout
+    void layoutAutomationRows();   // pushes fold state into the headers, relayouts and re-clamps the scroll
+    void placeLaneBodies();        // repositions the lane and take editors after a scroll, resize or relayout
     // The picker for `track`, wired to create and show the chosen lane; null without a host or doc.
     std::unique_ptr<ModMatrixPicker> buildAddAutomationPickerFor(synth::TrackId track);
     void addAutomationLaneFromPicker(synth::TrackId track, const TrackHeaderHost::AutomatableParameter& parameter);

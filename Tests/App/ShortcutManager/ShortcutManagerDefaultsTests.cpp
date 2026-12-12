@@ -191,6 +191,11 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineGroupTracks",
         "timelineUngroupFolder",
         "timelineFreezeTrack", // TimelineTrackHeaderComponent::keyPressed
+        "timelineToggleTakeLanes",
+        "timelineTakeLaneUp",
+        "timelineTakeLaneDown",
+        "timelineCompBar",
+        "timelineKeepComposite",
     };
     return ids;
 }

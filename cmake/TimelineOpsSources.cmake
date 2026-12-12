@@ -26,4 +26,7 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/TimelineDocFolders.cpp
     Source/Timeline/TimelineDoc/TimelineDocFreeze.cpp
     Source/Timeline/TrackFolders.h
+    Source/Timeline/TakeComp.cpp
+    Source/Timeline/TakeComp.h
+    Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
 )

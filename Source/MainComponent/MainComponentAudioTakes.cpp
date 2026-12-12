@@ -8,6 +8,7 @@
 #include "Mixer/TrackChannelLink.h"
 #include "Modules/ChannelStripModule.h"
 #include "ProjectBundle.h"
+#include "Timeline/TakeComp.h"
 #include "Timeline/TakePlacement.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -73,6 +74,21 @@ synth::TakePlacement placeTake(const AudioTake& take, const TakeResult& result) 
     input.bpm = take.captureBpm > 0.0 ? take.captureBpm : 120.0;
     input.minClipLengthBeats = detail::kMinAudioClipLengthBeats;
     return synth::computeTakePlacement(input);
+}
+
+// A recording that rolled over the loop keeps every pass as a take of one set on its track, the comp starting as the
+// latest pass everywhere. False for a recording of one pass, which commits the plain clip it always did.
+bool addPassesAsTakes(synth::TimelineDoc& doc, const AudioTake& take, const synth::TakePlacement& placement) {
+    const double secondsPerBeat = 60.0 / take.captureBpm;
+    const auto passes = synth::splitIntoPasses(
+        placement.clipStartBeat, placement.clipLengthBeats, placement.sourceStartSeconds, take.captureLooping,
+        take.captureLoopStartBeat, take.captureLoopEndBeat, secondsPerBeat, detail::kMinAudioClipLengthBeats);
+    if (passes.size() < 2)
+        return false;
+    std::vector<synth::Take> takes;
+    for (const auto& pass : passes)
+        takes.push_back({take.assetRef, pass.sourceStartSeconds, pass.startBeat, pass.lengthBeats, {}});
+    return synth::addTakeSet(doc, take.track, std::move(takes), secondsPerBeat) > 0;
 }
 
 } // namespace
@@ -256,6 +272,10 @@ bool MainComponent::startAudioTakes(std::vector<AudioTake>& takes, double punchI
         // Frozen NOW, not re-read at commit time -- see the AudioTake field comments.
         take.captureSampleRate = rate;
         take.captureBpm = bpm > 0.0 ? bpm : 120.0;
+        const auto position = audioEngine.getTransport().getPositionSnapshot();
+        take.captureLooping = position.looping && position.loopEndPpq > position.loopStartPpq;
+        take.captureLoopStartBeat = position.loopStartPpq;
+        take.captureLoopEndBeat = position.loopEndPpq;
         // An internal source has no round trip through the device, so nothing is shifted back for it.
         take.captureRecordingLatencySamples =
             take.source == AudioTake::Source::Track ? 0 : audioEngine.getRecordingLatencySamples();
@@ -302,6 +322,8 @@ void MainComponent::commitAudioRecording() {
     if (!placed.empty()) {
         undoManager.recordTimelineChange(timelineDoc, [&] {
             for (const auto& entry : placed) {
+                if (addPassesAsTakes(timelineDoc, *entry.take, entry.placement))
+                    continue;
                 const auto clip = timelineDoc.addClip(entry.take->track, entry.placement.clipStartBeat,
                                                       entry.placement.clipLengthBeats, "Take");
                 if (!clip.isValid())

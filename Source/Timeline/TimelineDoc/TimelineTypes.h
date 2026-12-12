@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <juce_core/juce_core.h>
+#include <vector>
 
 // The timeline's ids, enums and small value types, for code that names them without needing the
 // document model. TimelineDoc.h includes this.
@@ -162,5 +164,46 @@ struct TrackFreeze {
 
 /** The snapshot's id for a frozen track's player; negative so it never meets a doc clip id (which start at 1). */
 inline std::int64_t frozenPlayerClipId(std::int64_t trackId) noexcept { return -trackId; }
+// Recorded takes and the comp built from them (the rules are in Timeline/TakeComp.h; Track::takeSets holds them).
+/** One recorded pass: a window onto an audio file that starts at `startBeat` and covers `lengthBeats`. */
+struct Take {
+    juce::String assetRef;           // bundle-relative, the same rule as Clip::assetRef
+    double sourceStartSeconds = 0.0; // where in the file `startBeat` is
+    double startBeat = 0.0;
+    double lengthBeats = 0.0;
+    juce::String name; // empty reads "Take N"
+    double endBeat() const noexcept { return startBeat + lengthBeats; }
+    bool operator==(const Take&) const = default;
+};
+
+/** Beats [startBeat, endBeat) play from take `take` (an index into TakeSet::takes). */
+struct CompSegment {
+    double startBeat = 0.0;
+    double endBeat = 0.0;
+    int take = 0;
+    bool operator==(const CompSegment&) const = default;
+};
+
+/** The takes of one recording and the comp built from them. `comp` is sorted, disjoint, and every segment lies inside
+ *  its take's span. Ids are per track. */
+struct TakeSet {
+    static constexpr int kMaxTakes = 64;
+    int id = 0;
+    std::vector<Take> takes;
+    std::vector<CompSegment> comp;
+    double startBeat() const noexcept {
+        double v = takes.empty() ? 0.0 : takes.front().startBeat;
+        for (const auto& t : takes)
+            v = std::min(v, t.startBeat);
+        return v;
+    }
+    double endBeat() const noexcept {
+        double v = takes.empty() ? 0.0 : takes.front().endBeat();
+        for (const auto& t : takes)
+            v = std::max(v, t.endBeat());
+        return v;
+    }
+    bool operator==(const TakeSet&) const = default;
+};
 
 } // namespace synth

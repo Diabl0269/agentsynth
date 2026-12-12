@@ -8,6 +8,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TrackFolderFold.h"
 #include <algorithm>
 #include <cmath>
@@ -376,7 +377,9 @@ void TimelinePanelComponent::placeTrackHeaders() {
         header->setVisible(rowHeight > 0);
         header->setAlpha(track != nullptr && track->folder.isValid() ? foldState().openness(track->folder) : 1.0f);
         header->setBounds(0, y, width, rowHeight);
-        automationLanes_.placeHeadersFor(header->getTrackId(), y + rowHeight, width);
+        takeLanes().placeHeadersFor(header->getTrackId(), y + rowHeight, width, rowHeight > 0, header->getAlpha());
+        automationLanes_.placeHeadersFor(header->getTrackId(),
+                                         y + rowHeight + takeLanes().blockHeight(header->getTrackId()), width);
         header->setLift(lift);
         if (lift > 0.0f)
             header->toFront(false);

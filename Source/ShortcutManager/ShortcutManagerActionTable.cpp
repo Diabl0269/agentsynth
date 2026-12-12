@@ -70,10 +70,24 @@ void spliceFolderRows(std::vector<Entry>& rows) {
     rows.insert(at + 1, folderRows.begin(), folderRows.end());
 }
 
+// Take lanes: show them, move between them, swipe a bar into the composite, keep it. Filed after the folder rows.
+template <class Entry>
+void spliceTakeRows(std::vector<Entry>& rows) {
+    const std::vector<Entry> takeRows{{"timelineToggleTakeLanes", ShortcutCategory::Timeline},
+                                      {"timelineTakeLaneUp", ShortcutCategory::Timeline},
+                                      {"timelineTakeLaneDown", ShortcutCategory::Timeline},
+                                      {"timelineCompBar", ShortcutCategory::Timeline},
+                                      {"timelineKeepComposite", ShortcutCategory::Timeline}};
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "timelineUngroupFolder"; });
+    rows.insert(at + 1, takeRows.begin(), takeRows.end());
+}
+
 template <class Entry>
 void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceSnapRows(rows);
     spliceFolderRows(rows);
+    spliceTakeRows(rows);
     spliceRenderRow(rows);
     spliceClipLevelRows(rows);
     spliceDrumRowLengthRows(rows);

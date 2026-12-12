@@ -21,6 +21,7 @@
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/ClipSizingButton.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TrackFolderFold.h"
@@ -391,6 +392,7 @@ viewport_drag_scroll::ViewportDragFollower& TimelinePanelComponent::trackFollowe
 }
 
 TimelinePanelComponent::~TimelinePanelComponent() {
+    takeLanes_.reset(); // its cells sit in the header list, which is still alive here
     if (doc_ != nullptr)
         doc_->removeListener(this);
     if (shortcutsWeak_ != nullptr)
@@ -607,6 +609,7 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
     automationLanes_.setTimelineDoc(doc_);
     if (doc_ != nullptr)
         freezeUi().sync(*doc_, undoManager_); // a new document's frozen tracks are at rest, before their rows exist
+    takeLanes().setTimelineDoc(doc_);
     routingPane_.setDoc(doc_);
     // A row reads the doc it was built against, and syncTrackHeaders() keeps rows by track id, which a new doc can
     // reuse: every row is built afresh against the new one.

@@ -47,6 +47,9 @@ public:
     static constexpr int kFolderRowHeight = 32;
     /** True once a track's rows are folded away inside a collapsed folder (the panel answers; unset = never). */
     std::function<bool(synth::TrackId)> isFoldedAway;
+    /** Height of the take lanes between a track's clip row and its lanes (the panel answers; unset = none). */
+    std::function<int(synth::TrackId)> takeBlockHeight;
+    int takeBlockOf(synth::TrackId track) const { return takeBlockHeight ? takeBlockHeight(track) : 0; }
 
     /** `headerParent` holds the lane headers and must outlive this object. */
     TimelineAutomationLanes(TimelineViewState& viewState, juce::Component& headerParent);

@@ -270,6 +270,7 @@ const std::map<std::string, std::string> kNotAValue = {
     {"ClipSizingButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"SnapModeButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"TimelineClipLaneArea", kPoints},
+    {"TakeBody", "sweeps a bar range to play from this take, no value is dragged"},
     {"AudioClipEditorComponent", "drags the clip handles the lane shares (its entry above), Shift starts none of them"},
     {"TimelineSectionStrip", kReorder},
     {"CurveEditorComponent", kPoints},

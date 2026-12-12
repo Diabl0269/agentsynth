@@ -10,6 +10,7 @@
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -517,6 +518,8 @@ void TimelinePanelComponent::resized() {
     // roll takes that rect over while it is open, so they hide with the clip lanes.
     automationLanes_.getBodies().setBounds(gridLanesBounds_);
     automationLanes_.setBodiesOpen(!rollOpen);
+    takeLanes().getBodies().setBounds(gridLanesBounds_);
+    takeLanes().setBodiesOpen(!rollOpen);
     placeLaneBodies();
 
     layoutTransportRow();
