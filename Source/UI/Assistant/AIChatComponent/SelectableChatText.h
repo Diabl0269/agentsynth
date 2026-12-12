@@ -65,12 +65,46 @@ public:
     }
 
     // Cmd+C with nothing selected copies the whole message, so a keyboard user who Tabs to a message can copy it.
+    // Shift with an arrow, Home or End extends the selection (a read-only editor declines every key but Cmd+C and
+    // Cmd+A), and Return with words selected replies to them.
     bool keyPressed(const juce::KeyPress& key) override {
         if (key == juce::KeyPress('c', juce::ModifierKeys::commandModifier, 0) && getHighlightedRegion().isEmpty()) {
             juce::SystemClipboard::copyTextToClipboard(getText());
             return true;
         }
+        if (key.isKeyCode(juce::KeyPress::returnKey) && !getHighlightedRegion().isEmpty() && onReplyToWords) {
+            onReplyToWords(getHighlightedRegion());
+            return true;
+        }
+        if (key.getModifiers().isShiftDown() && extendSelection(key))
+            return true;
         return juce::TextEditor::keyPressed(key);
+    }
+
+    // The words the reader chose to reply to: a drag or a double click that ended on a selection, Return with one, or
+    // the menu item. The range is in characters of getText().
+    std::function<void(juce::Range<int>)> onReplyToWords;
+
+    void mouseUp(const juce::MouseEvent& e) override {
+        juce::TextEditor::mouseUp(e);
+        if (onReplyToWords && !e.mods.isPopupMenu() && !getHighlightedRegion().isEmpty() &&
+            (e.mouseWasDraggedSinceMouseDown() || e.getNumberOfClicks() > 1))
+            onReplyToWords(getHighlightedRegion());
+    }
+
+    void addPopupMenuItems(juce::PopupMenu& menu, const juce::MouseEvent* e) override {
+        juce::TextEditor::addPopupMenuItems(menu, e);
+        if (onReplyToWords) {
+            menu.addSeparator();
+            menu.addItem(kReplyMenuId, "Reply to these words", !getHighlightedRegion().isEmpty());
+        }
+    }
+
+    void performPopupMenuAction(int menuItemID) override {
+        if (menuItemID == kReplyMenuId && onReplyToWords && !getHighlightedRegion().isEmpty())
+            onReplyToWords(getHighlightedRegion());
+        else
+            juce::TextEditor::performPopupMenuAction(menuItemID);
     }
 
     // Called when keyboard focus enters or leaves, so the owner can draw its focus ring.
@@ -91,6 +125,27 @@ public:
     }
 
 private:
+    static constexpr int kReplyMenuId = 0x57524c59;
+
+    bool extendSelection(const juce::KeyPress& key) {
+        const auto mods = key.getModifiers();
+        const bool word = mods.isAltDown();
+        const bool line = mods.isCommandDown();
+        if (key.isKeyCode(juce::KeyPress::leftKey))
+            return line ? moveCaretToStartOfLine(true) : moveCaretLeft(word, true);
+        if (key.isKeyCode(juce::KeyPress::rightKey))
+            return line ? moveCaretToEndOfLine(true) : moveCaretRight(word, true);
+        if (key.isKeyCode(juce::KeyPress::upKey))
+            return moveCaretUp(true);
+        if (key.isKeyCode(juce::KeyPress::downKey))
+            return moveCaretDown(true);
+        if (key.isKeyCode(juce::KeyPress::homeKey))
+            return moveCaretToTop(true);
+        if (key.isKeyCode(juce::KeyPress::endKey))
+            return moveCaretToEnd(true);
+        return false;
+    }
+
     bool tabStop_ = true;
     bool clickGrab_ = false;
     bool focusByKeyboard_ = false;

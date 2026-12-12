@@ -27,5 +27,14 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/CardReplyViews.cpp
     Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.h
     Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.cpp
+    Source/UI/Assistant/AIChatComponent/WordReplyContext.h
+    Source/UI/Assistant/AIChatComponent/WordReplyViews.h
+    Source/UI/Assistant/AIChatComponent/WordReplyViews.cpp
+    Source/UI/Assistant/AIChatComponent/WordReplyBox.h
+    Source/UI/Assistant/AIChatComponent/WordReplyBox.cpp
+    Source/UI/Assistant/AIChatComponent/WordReplyChips.h
+    Source/UI/Assistant/AIChatComponent/WordReplyChips.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAI.cpp
 )

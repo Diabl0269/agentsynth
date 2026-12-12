@@ -8,6 +8,7 @@
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
+#include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/ModuleViews/EQKeyList.h"
@@ -61,6 +62,9 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             summary.periodStartIso = "2026-12-01";
                             return std::make_unique<synth::UsageCard>(summary, [] {});
                         },
+                        {}});
+        list.push_back({"WordReplyBox",
+                        [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", "make it wobble"); },
                         {}});
         list.push_back({"KnowledgeCard",
                         [] {

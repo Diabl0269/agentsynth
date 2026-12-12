@@ -20,6 +20,7 @@ The class is split by concern across that directory:
 | `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentCardReply.h/.cpp`, `CardReplyContext.h`, `CardReplyViews.h/.cpp`, `ReplyQuoteStrip.h/.cpp` | [Reply on a card](#reply-on-a-card): the quote strip, the anchor, the context block, the corner button and the "On top of" link |
+| `AIChatComponentWordReply.h/.cpp`, `WordReplyContext.h`, `WordReplyBox.h/.cpp`, `WordReplyChips.h/.cpp`, `WordReplyViews.h/.cpp` | [Reply on words](#reply-on-words): the box, chips, marks, sent quotes and the block of quotes |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -264,6 +265,57 @@ right of its title, so the button never covers it.
 - **History.** The Pro server stores what it was sent, so the replay (`replayMessagesFrom`) reads the block with
   `cardreply::parse` and turns it back into the quote line and the user's own words; a local save writes the block's
   header (title only) for the same reason. An answer replayed has no anchor, so it shows no "On top of" link.
+
+## Reply on words
+
+Any words in any message (Synthy's answers and the user's own) can be replied to. Dragging over words in a message text
+(`SelectableChatText`), a double click, Return with words selected, or the text's right-click item "Reply to these words"
+calls the bubble's `onReplyToWords`, which opens a small box beside the words through `launchPopover` (`WordReplyBox`,
+pointing at `getTextBounds(range)` in screen coordinates, anchored on the chat). The box shows the quoted words on one
+line in double quotes, a one-line field ("Reply to this...") and two icon buttons. Return, or Send now, sends that reply
+alone at once (one message, one request; the chips stay and no card quote goes with it). Add to message turns it into a
+chip. Escape closes only the box (the popover path; `AIChatComponent::keyPressed` and the field's Escape also close an
+open box first, so the card quote and a request in flight are untouched). Cmd+C with nothing selected in the field
+copies the quoted words.
+
+- **Chips.** Each added reply is a chip above the request field, in the slot of the card quote strip and on the same
+  line (`WordReplies::placeRow`: the card quote keeps what its text needs, down to 96 px, the chips share the rest and
+  fall back to a "+n" count past what fits). `WordReplyChips`: the follow-up chip style (`cardactions::applyChipStyle`),
+  24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end, tooltip with quote and reply, name
+  "Reply on <quote>". The row slides 8 px and fades in over 160 ms (the fade alone under Reduce Motion). Hovering or
+  keying onto a chip lights its quoted words; pressing it reopens the box with its reply to edit.
+- **Marks.** Quoted words stay marked until sent: `WordMarkOverlay`, a click-through child above the bubble's text view,
+  asks the chat for its marks at every paint (`WordReplyHooks::marks`) and draws an accent wash and underline (stronger
+  while lit) from `getTextBounds`. A mark in the folded part of a long message is clipped with the text.
+- **Anchors are ids and ranges.** A chip and a mark are `{MessageData::id, character range}` (`wordreply::Item`), never
+  an index: notices are erased from `messages`, and bubbles are rebuilt on every `updateChatDisplay`.
+- **What is sent.** Send with chips (the field may be empty) is ONE message and ONE request. `sendRequest` routes on the
+  user's own words only (`wordreply::ownWords`: the replies, then the field), never on a quote: a quote that says "make a
+  song" starts no song. The block from `WordReplyContext.h` is added only where the text goes to the model
+  (`WordReplies::modelText`, called from `dispatchRequest` and `startSongPlan`; a card quote's block comes first):
+
+  ```
+  [Replies to quoted words]
+  Quote: "<words, newlines as spaces>"
+  Reply: <reply, newlines as spaces>
+  [End quoted replies]
+  <the request field's text>
+  ```
+
+  Quotes are model output, so every control character is a space; the block is read line by line from its top, so no
+  quote or reply can end it or start a line of its own. The bubble holds only the typed words; its replies show above
+  them (`WordReplySentList`, quote in the muted colour, hovering one lights the words in the source message by id and
+  range, or by searching earlier messages for the quote after a reload). Chips and marks clear on send.
+- **Try again.** `ChatNotice::resendWords` keeps what the request carried, like `resendReplyId`; `resendNotice` arms it
+  again before `sendRequest`.
+- **History and export.** `reconstructMessageContent` writes the block (the card block outside it), `replayMessagesFrom`
+  reads it back with `wordreply::parse`, and the export request is the block plus the words. A new or restored chat
+  clears the chips, marks and box.
+- **Keyboard.** A message text is a Tab stop; Shift with an arrow, Home or End selects in it (a read-only editor takes no
+  other keys, so `SelectableChatText` extends the selection itself); Return with words selected opens the box with the
+  keys in its field. Chips are Tab stops with the focus ring.
+
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp`; scenario `ai-word-reply.yaml`.
 
 ## Response timing marker
 

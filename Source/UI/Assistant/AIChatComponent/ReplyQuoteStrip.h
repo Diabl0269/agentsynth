@@ -37,6 +37,8 @@ public:
     /** The height the chat reserves for the strip and its gap now: 0 hidden, the full height shown, between mid-fade.
      */
     int slotHeight() const;
+    /** The width the chip and its x need for the text it shows. */
+    int preferredWidth() const;
     juce::Component& chip() { return chip_; }
     juce::Button& closeButton() { return close_; }
 

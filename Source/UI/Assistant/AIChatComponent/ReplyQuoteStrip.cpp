@@ -64,6 +64,11 @@ int ReplyQuoteStrip::slotHeight() const {
     return juce::jmax(1, juce::roundToInt(static_cast<float>(kHeight + kGap) * fade_.progress()));
 }
 
+int ReplyQuoteStrip::preferredWidth() const {
+    constexpr int kTextPad = 8;
+    return synth::ui::cardactions::fitWidth(chip_, kTextPad, 40) + kHeight;
+}
+
 void ReplyQuoteStrip::resized() {
     // The chip slides down into place while the strip fades in (the fade alone under Reduce Motion); the strip is cut
     // to its slot, so a chip still on its way is clipped, not drawn over the rows around it.
@@ -72,8 +77,7 @@ void ReplyQuoteStrip::resized() {
                           : juce::roundToInt(static_cast<float>(kSlide) * (1.0f - fade_.progress()));
     const int closeWidth = kHeight;
     // One chip: the x sits inside its right end, and the chip's text is centred in what is left of it.
-    constexpr int kTextPad = 8;
-    const int chipWidth = juce::jmin(getWidth(), synth::ui::cardactions::fitWidth(chip_, kTextPad, 40) + closeWidth);
+    const int chipWidth = juce::jmin(getWidth(), preferredWidth());
     chip_.setBounds(0, -slide, juce::jmax(0, chipWidth), kHeight);
     close_.setBounds(chip_.getRight() - closeWidth, -slide, closeWidth, kHeight);
 }

@@ -3,6 +3,7 @@
 #include "GlyphTextButton.h"
 #include "SongCardBase.h"
 #include "SongSession.h"
+#include "WordReplyContext.h"
 #include <functional>
 #include <memory>
 
@@ -13,13 +14,14 @@ namespace synth {
 struct ChatNotice {
     enum class Kind { signInRequest, signInContinue, quotaFree, quotaPro, failed, signedInLine };
     Kind kind = Kind::failed;
-    juce::String refillDate;           // the quota kinds: "1 Jan 2027", empty when the server sent none
-    juce::String reason;               // failed and signInContinue: the small line
-    juce::String resendText;           // the kept request; empty when `song` is rebuilt instead
-    std::int64_t resendReplyId = 0;    // the card that request was asked on top of (a message id), or 0
-    std::shared_ptr<SongSession> song; // the song card whose build this notice stands for, or null
-    bool canSendAgain = false;         // quotaFree: the account has uses again
-    bool busy = false;                 // its request is out again
+    juce::String refillDate;        // the quota kinds: "1 Jan 2027", empty when the server sent none
+    juce::String reason;            // failed and signInContinue: the small line
+    juce::String resendText;        // the kept request; empty when `song` is rebuilt instead
+    std::int64_t resendReplyId = 0; // the card that request was asked on top of (a message id), or 0
+    std::shared_ptr<const wordreply::Sent> resendWords; // the replies to quoted words that request carried, or null
+    std::shared_ptr<SongSession> song;                  // the song card whose build this notice stands for, or null
+    bool canSendAgain = false;                          // quotaFree: the account has uses again
+    bool busy = false;                                  // its request is out again
     bool fadeInPending = true;
 
     bool isLimit() const { return kind == Kind::quotaFree || kind == Kind::quotaPro; }

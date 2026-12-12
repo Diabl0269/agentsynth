@@ -2,6 +2,7 @@
 #include "AI/AccountUsage.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "Branding.h"
 #include "ChatCrossFade.h"
@@ -188,6 +189,7 @@ void AIChatComponent::resendNotice(const std::shared_ptr<ChatNotice>& notice) {
         notice->busy = true;
     else
         removeNotices([&notice](const ChatNotice& n) { return &n == notice.get(); });
+    wordReplies_->arm(notice->resendWords);
     sendRequest(notice->resendText, false, notice->resendReplyId);
 }
 
@@ -243,12 +245,14 @@ bool AIChatComponent::askToSignInForSong(const juce::String& text) {
     if (!song)
         return false;
     removeNotices([](const ChatNotice&) { return true; });
-    messages.push_back({"user", text, ""});
+    messages.push_back({"user", wordReplies_->bubbleText(text), ""});
     cardReply_->stamp(messages.back());
+    wordReplies_->stamp(messages.back());
     auto notice = std::make_shared<ChatNotice>();
     notice->kind = Kind::signInRequest;
     notice->resendText = text;
     notice->resendReplyId = cardReply_->anchorId();
+    notice->resendWords = wordReplies_->snapshot();
     pushNotice(std::move(notice));
     updateChatDisplay();
     return true;
@@ -295,6 +299,7 @@ void AIChatComponent::resumeAfterSignIn() {
     const auto notice = messages.back().notice;
     messages.pop_back();
     pushNotice(signedInLine());
+    wordReplies_->arm(notice->resendWords);
     sendRequest(notice->resendText, false, notice->resendReplyId);
 }
 

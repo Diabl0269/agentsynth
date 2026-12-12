@@ -2,6 +2,7 @@
 #include "AI/UpgradeUrl.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
@@ -32,6 +33,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     , appProperties(props) {
     setUpFollowUps(); // first: every redraw and layout below places the row
     cardReply_ = std::make_unique<CardReply>(*this);
+    wordReplies_ = std::make_unique<WordReplies>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -85,7 +87,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // onEscapeKey handler consumes it before it can bubble, so the two must agree.
     // Escape cancels a request in flight, otherwise it is how focus leaves the box.
     inputField.onEscapeKey = [this]() {
-        if (cardReply_->drop()) // a quote showing: this Escape is its, never a cancel
+        if (wordReplies_->closeBox() || cardReply_->drop()) // the box or a quote showing: this Escape is theirs
             return;
         isWaitingForResponse ? handleUserCancel() : grabKeyboardFocus();
     };
@@ -343,6 +345,7 @@ void AIChatComponent::timerCallback() {
         notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
         notice->resendText = lastRequestText_;
         notice->resendReplyId = cardReply_->anchorId();
+        notice->resendWords = wordReplies_->snapshot();
         pushNotice(std::move(notice), elapsed);
     } else {
         messages.push_back({"assistant",
@@ -430,7 +433,7 @@ bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
     if (handleTitleBarShortcut(key))
         return true;
     // With a reply quote showing, Escape drops it first: it neither cancels the request nor leaves the panel.
-    if (key == juce::KeyPress::escapeKey && cardReply_->drop())
+    if (key == juce::KeyPress::escapeKey && (wordReplies_->closeBox() || cardReply_->drop()))
         return true;
 
     // Escape only means "cancel" while something is actually in flight; otherwise let it through

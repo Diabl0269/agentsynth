@@ -15,6 +15,7 @@
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeInput.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
+#include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
@@ -121,6 +122,7 @@ std::vector<ContentEntry> contentEntries() {
          },
          nullptr},
         {"KeyPicker", keyPicker, nullptr},
+        {"WordReplyBox", [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", ""); }, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},
         {"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, nullptr},

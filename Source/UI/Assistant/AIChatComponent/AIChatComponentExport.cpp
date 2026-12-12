@@ -135,7 +135,7 @@ std::vector<ChatTurn> AIChatComponent::collectExportTurns() const {
         }
         ChatTurn turn;
         turn.at = restoredAt;
-        turn.request = message.text;
+        turn.request = wordreply::build(message.wordReplies, message.text); // a reply's quotes read with its words
         const MessageData* answer = nullptr;
         for (size_t j = i + 1; j < messages.size() && messages[j].role != "user"; ++j)
             if (messages[j].role == "assistant" && !messages[j].notice) {
