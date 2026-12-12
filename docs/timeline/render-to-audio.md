@@ -27,6 +27,10 @@ covers exactly the clip the release adds: the union of the dragged clips' span, 
 lands on that track (no new track), and the source is split and muted exactly as [the edit](#the-edit) says, in the
 same one undo step. Back over a MIDI row the drag is an ordinary move again; Escape abandons it.
 
+The ghost holds its place from the release until the render has landed, failed or been cancelled, then fades, so
+nothing blinks out between letting go and the clip appearing. The host keeps `RenderSpan::hold` alive for exactly that
+long.
+
 Clips of more than one track, or a track with no mixer channel, cannot render there: the text beside the pointer says
 which, and the release does nothing. A drag that includes an audio clip is an ordinary move. If the target track is
 deleted or frozen while the render runs, nothing changes.

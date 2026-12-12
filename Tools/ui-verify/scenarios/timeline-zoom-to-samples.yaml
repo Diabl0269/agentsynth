@@ -34,3 +34,4 @@ steps:
       do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: -0.3, mods: [cmd], count: 16, everyMs: 90}}
   - wait: {}
   - screenshot: {name: 4-zoomed-back-out}
+  - mark: {check: 2, name: zoomed-back-out}
