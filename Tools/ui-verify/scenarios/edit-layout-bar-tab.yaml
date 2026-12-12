@@ -2,8 +2,12 @@
 # accent outline and glow: it fades in with a small rise out of the card's top edge, fades out on every close path and
 # never covers the card's title.
 #
-# What a user does: opens Edit Layout on the Filter (fixture fro2396-lfo-filter.agsproj) and closes it with Done, Cancel
-# and Esc, looks at the bar in every theme, then pans the card to the top of the view and opens Edit Layout there.
+# The open and close glides are cropped to the bar's own strip: below it the Filter's curve follows its LFO and never
+# stops moving, and the canvas tooltip comes up under the resting pointer once the bar is gone.
+#
+# What a user does: opens Edit Layout on the Filter (fixture fro2396-lfo-filter.agsproj) and closes it with Done, Cancel,
+# Esc and Enter (two Shift+Tab presses take the keyboard from the first control, past the width handle, to Done), looks
+# at the bar in every theme, then pans the card to the top of the view and opens Edit Layout there.
 record: true
 motion: true
 save_project: FRO2768 floating edit bar
@@ -22,10 +26,10 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
-  - glide: {name: bar-fades-in-strip, frames: 32, do: {key: {keys: return}}}
+  - glide: {name: bar-fades-in-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 42}, do: {key: {keys: return}}}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: bar-fades-in, before_s: 5}
-  - glide: {name: bar-fades-out-done-strip, frames: 32, do: {click: {id: "Done"}}}
+  - glide: {name: bar-fades-out-done-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 42}, do: {click: {id: "Done"}}}
   - wait: {settleMs: 600}
   - expect: {id: "Done", exists: false}
   - mark: {check: 2, name: closed-by-done, before_s: 4}
@@ -38,7 +42,7 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 800}
-  - glide: {name: bar-fades-out-cancel-strip, frames: 32, do: {click: {id: "Cancel"}}}
+  - glide: {name: bar-fades-out-cancel-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 42}, do: {click: {id: "Cancel"}}}
   - wait: {settleMs: 600}
   - expect: {id: "Done", exists: false}
   - mark: {check: 2, name: closed-by-cancel, before_s: 4}
@@ -51,10 +55,28 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 800}
-  - glide: {name: bar-fades-out-esc-strip, frames: 32, do: {key: {keys: escape}}}
+  - glide: {name: bar-fades-out-esc-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 42}, do: {key: {keys: escape}}}
   - wait: {settleMs: 600}
   - expect: {id: "Done", exists: false}
   - mark: {check: 2, name: closed-by-esc, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  # Back from the first control: the card's width handle, then Done.
+  - key: {keys: shift+tab}
+  - key: {keys: shift+tab}
+  - wait: {settleMs: 600}
+  - screenshot: {name: done-focused}
+  - glide: {name: bar-fades-out-enter-strip, frames: 32, crop: {x: 760, y: 100, w: 420, h: 42}, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Done", exists: false}
+  - mark: {check: 2, name: closed-by-enter, before_s: 4}
   - slow_motion: {factor: 1}
   - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
   - wait: {settleMs: 600}

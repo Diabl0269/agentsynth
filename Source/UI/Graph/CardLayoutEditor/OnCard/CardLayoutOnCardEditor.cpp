@@ -417,6 +417,10 @@ void CardLayoutOnCardEditor::close(bool keep) {
         card_->removeComponentListener(this);
     source_.reset();
     closed_ = true;
+    // The keyboard goes back to the canvas, where the card is still selected, not to a button that is fading out.
+    if (hasKeyboardFocus(true))
+        if (auto* graph = graphEditor_.getComponent())
+            graph->grabKeyboardFocus();
     updateMinimapRoom(false);
     setInterceptsMouseClicks(false, false);
     fadeTo(0.0f, [this] { finishClose(); });

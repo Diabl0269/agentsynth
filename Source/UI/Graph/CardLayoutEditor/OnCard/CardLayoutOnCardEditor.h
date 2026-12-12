@@ -290,6 +290,7 @@ private:
     void close(bool keep);
     void finishClose();
     void fadeTo(float alpha, std::function<void()> done = {});
+    void walkFocus(bool forward);
     void componentMovedOrResized(juce::Component& component, bool wasMoved, bool wasResized) override;
     void componentBeingDeleted(juce::Component& component) override;
     void handleAsyncUpdate() override;

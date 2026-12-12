@@ -677,10 +677,10 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     dropped one settles in 140 ms, none under Reduce Motion. A drop that changes nothing writes nothing.
     The first drop turns a flowing group into a positioned one, with every control exactly where it was
     and the group exactly as tall, so the groups under it do not move.
-  - *Keys.* Tab moves between the edit bar and the controls (the outlines are one focus stop each, with
-    the accent focus ring and a solid outline plus a faint wash on hover or focus). The arrow keys move
-    the focused control 1 px, Shift+arrow 8 px; the control moves at once and the write waits until the
-    keys stop for 250 ms, so a held arrow is one write. These are the rebindable **Layout Editor** actions
+  - *Keys.* Tab and Shift+Tab walk the session (bar, width handle, controls, Add control) round both ends, not the app's
+    regions; Done and Cancel give the keyboard back to the canvas. Each control's outline is one focus stop (accent ring,
+    solid outline and a faint wash on hover or focus). The arrow keys move the focused control 1 px, Shift+arrow 8 px;
+    the control moves at once and the write waits until the keys stop for 250 ms, so a held arrow is one write. These are the rebindable **Layout Editor** actions
     `layoutEditorNudgeLeft`/`Right`/`Up`/`Down` and `...Big` ([shortcuts.md](../control/shortcuts.md#layout-editor)).
     Backspace (or Delete) removes the focused control, as the panel's Hide from card does (any outlined control,
     panel-only ones too; `layoutEditorRemoveControl`, rebindable): it shrinks away, goes to the More row, is announced
