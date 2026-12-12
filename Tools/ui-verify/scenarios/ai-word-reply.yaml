@@ -36,7 +36,7 @@ steps:
   - expect: {id: aiWordReplies, contains: {chipTexts: "make it wobble"}}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: chip-added}
-  - drag: {from: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", to: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", fromX: 141, fromY: 6, toX: 176, toY: 6}
+  - drag: {from: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", to: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", fromX: 133, fromY: 6, toX: 181, toY: 6}
   - wait: {settleMs: 600}
   - expect: {id: aiWordReplies, boxQuote: "strings"}
   - type: {text: "fewer of these"}
