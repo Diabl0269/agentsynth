@@ -1,0 +1,28 @@
+# Feature: a knob on a folded macro's face has the same right-click menu as on its module: Automate and MIDI Learn
+# (and a filter cutoff's Snap to notes).
+#
+# What a user does:
+#   1. Opens a project with the folded macro "Wobble Bass".
+#   2. Right-clicks the face's Cutoff knob: the menu opens beside the pointer.
+#   3. Closes it, presses Return to step into the selected card and Shift+F10: the menu opens beside the knob.
+record: true
+motion: true
+pop_check: {undo: false}   # nothing here undoes; a menu is the only change
+save_project: "FRO2790 face menu"
+steps:
+  - copyFixture: {name: faced-macro-controls.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro-controls.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4}
+  - glide: {name: menu-open, frames: 12, do: {click: {id: "macroCard:Wobble Bass > Cutoff", button: right}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: face-knob-menu}
+  - key: {keys: escape, instant: "a context menu closes in one step"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Wobble Bass", x: 200, y: 16}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: menu-key-beside-knob}

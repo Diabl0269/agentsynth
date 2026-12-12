@@ -30,6 +30,7 @@
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <limits>
@@ -425,7 +426,7 @@ juce::Colour ModuleComponent::resolveMacroPortJackColour(const synth::MacroPort*
 
 juce::String ModuleComponent::hostedParamForDropChannel(int channel) const {
     if (channel <= kUnboundPadKnobChannelBase) {
-        const auto& entries = midiLearnableRegistry_.entries();
+        const auto& entries = midiLearnableRegistry_->entries();
         const auto entry = (size_t)(kUnboundPadKnobChannelBase - channel);
         return entry < entries.size() ? entries[entry].paramId : juce::String();
     }

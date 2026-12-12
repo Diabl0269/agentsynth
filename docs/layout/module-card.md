@@ -247,6 +247,9 @@ layout adds it.
   (`AppLookAndFeel::togglePillWidth`, which the size estimate uses too). Pill and footer-caption
   text is measured and painted in the embedded Inter (`AppLookAndFeel::uiTextWidth` / `uiFont`), never
   the system typeface, so every width is the same on every platform.
+- **Mixed.** A pill that stands for several switches that disagree (a folded macro face's Poly) sets
+  `ButtonStateEase::kMixedProperty`: the left half fills with the tick colour and its letters take the lit ink, the
+  same half-filled mark a macro card's mixed bypass and mute use. It eases in and out like on and off.
 
 ## Tab strips
 

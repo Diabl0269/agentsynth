@@ -19,6 +19,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include <set>
 
 // Wires the third card-control claim: a plain press on the landing dot of a knob that has at least one
@@ -163,7 +164,7 @@ ModuleComponent::PadKnob ModuleComponent::padKnobForTarget(const ModulationTarge
         host->modChannelForParam(target.paramId) != target.channelIndex ||
         dynamic_cast<const synth::HostedPluginModule*>(module) != nullptr)
         return {};
-    for (const auto& entry : midiLearnableRegistry_.entries()) {
+    for (const auto& entry : midiLearnableRegistry_->entries()) {
         if (entry.hosted || entry.paramId != target.paramId)
             continue;
         auto* knob = dynamic_cast<juce::Slider*>(entry.component);
@@ -181,7 +182,7 @@ std::optional<ModuleComponent::Port> ModuleComponent::padSlotPortForPoint(juce::
     auto* host = dynamic_cast<const synth::ModSlotHost*>(module);
     if (host == nullptr || dynamic_cast<const synth::HostedPluginModule*>(module) != nullptr)
         return std::nullopt;
-    const auto& entries = midiLearnableRegistry_.entries();
+    const auto& entries = midiLearnableRegistry_->entries();
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         if (entry.hosted || !DrumKitModule::isPadParamId(entry.paramId) || entry.component == nullptr ||
@@ -220,7 +221,7 @@ ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* comp
     auto* param = index >= 0 ? sliderParams[index] : nullptr;
     ModControl control{slider, param, destChannelForKnob(param, *slider), {}, {}};
     if (auto* slots = dynamic_cast<synth::ModSlotHost*>(module)) {
-        for (const auto& entry : midiLearnableRegistry_.entries())
+        for (const auto& entry : midiLearnableRegistry_->entries())
             if (entry.component == slider && entry.param != nullptr && slots->canModulateParam(entry.paramId)) {
                 control.slotParamId = entry.paramId;
                 control.slotParamName = entry.param->getName(100);
@@ -294,7 +295,7 @@ bool ModuleComponent::showFocusedControlMenu() {
             return false;
         const auto area = focused->getScreenBounds();
         if (dynamic_cast<synth::ui::CardButton*>(focused) != nullptr) {
-            const auto* entry = midiLearnableRegistry_.find(focused);
+            const auto* entry = midiLearnableRegistry_->find(focused);
             auto* ranged = entry != nullptr ? dynamic_cast<juce::RangedAudioParameter*>(entry->param) : nullptr;
             if (ranged != nullptr)
                 showAutomateMenuForSlider(ranged, area);
@@ -313,7 +314,7 @@ bool ModuleComponent::showFocusedControlMenu() {
         showAutomateMenuForSlider(target.param, area);
         return true;
     }
-    const auto* entry = midiLearnableRegistry_.find(slider);
+    const auto* entry = midiLearnableRegistry_->find(slider);
     if (entry == nullptr || entry->param == nullptr)
         return false;
     menuAnchor_ = area;

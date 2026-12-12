@@ -26,7 +26,7 @@ MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     };
     setInterceptsMouseClicks(true, false);
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
-    showContextMenuHook_ = [](juce::PopupMenu& menu) { menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer()); };
+    showContextMenuHook_ = [this](juce::PopupMenu& menu) { showMenuByDefault(menu); };
 }
 
 MacroCardComponent::~MacroCardComponent() {

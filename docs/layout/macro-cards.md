@@ -348,8 +348,8 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
 
 - **The body.** A `CardBody` built with the face constructor and a `MacroFaceBodyHost` (`CardBodyHost` for the card).
   Each face item resolves through `MacroGroupController::resolveMemberNodeId` to the member's processor and parameter;
-  only a descendant, non-port, built-in member counts, and a `poly` item is left out until the face has its own Poly
-  switch. The controls sit on a panel in the theme's card surface under the macro-coloured header, so a knob reads as
+  only a descendant, non-port, built-in member counts, and a `poly` item is left out (the face has one Poly switch of
+  its own, below). The controls sit on a panel in the theme's card surface under the macro-coloured header, so a knob reads as
   on any module card. The preview boxes and the member count are not drawn. The body is rebuilt when the face, a
   resolved processor or the membership changes, and dropped, before the processors go, from
   `GraphEditor::fireBeforeDetachAllModuleComponents` and `detachModuleComponentsFor`, and, for a removal that goes
@@ -372,14 +372,30 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
 - **Fold motion.** The existing fly. `macro_preview::faceBoxes` is the face mode of `boxes`: each member flies to the
   bounding box of its own controls, or to a small box at the card's centre when it has none, and the card (face
   included) takes over from the ghosts on the same frames as a plain card.
-- **Keyboard and screen reader.** The controls are the card's children in layout order, so Tab walks them; each is
-  named by its parameter and described as "Cutoff, knob, Filter". Double-click elsewhere on the card still opens the
-  macro, and folding it again brings the face back with the values the parameters have.
+- **Control menu.** Right-click (or the menu key on a focused control, which puts the menu beside it) gives the items
+  the member's own module card gives: a knob or fader "Automate", then the MIDI Learn block
+  (`UI/MidiRemote/NodeParamMenu.h`, shared with the module card), then a Filter cutoff's "Snap to notes"; a choice or
+  switch the MIDI Learn block alone. The module card's "Modulate" and card layout items are not offered, and a mod dot,
+  ring-amount drag or cable drop on a face knob is not built. Items act on the member node.
+- **Marks and rings.** The face keeps one `MidiLearnableRegistry` per member node, the module card's own class
+  (`UI/MidiRemote/MidiLearnableRegistry.h`), so MIDI badges, the armed outline, automated markers and their tooltip and
+  screen-reader lines match. Rings use the module card's fades and painter (`ModRingFades`, `ModRingPaint.h`). The card
+  has no picture cache: rings are drawn in `paint`, and a ring frame repaints only the ring's own box
+  (`GraphEditor::timerCallback` -> `tickFace`, `ModRingPump` for its frames).
+- **The Poly switch.** One pill in the footer (`MacroFacePoly.h`) over every member, nested ones included, that has a
+  Poly switch: lit when all are poly, half lit when they differ, dark when none; none at all without such a member. A
+  click makes all poly, or all mono when all already are, through `PolyChainController::setNodesPoly` as one undo step;
+  modules outside the macro are not switched. Its accessible name is "Poly, mixed, 2 of 3 modules". It has no MIDI
+  Learn (it stands for several parameters).
+- **Keyboard and screen reader.** The arrows select a folded card like any module card, Return steps into its face,
+  Tab and Option+arrows walk the controls and the Poly switch in reading order, Esc (or Tab past either end) goes back
+  to the canvas. Each control is named by its parameter and described as "Cutoff, knob, Filter". Double-click
+  elsewhere on the card still opens the macro, and folding it again brings the face back with the values the parameters
+  have.
 - **Test mode.** The card's state adds `face`, `faceControls`, `faceWidthStep` and `faceWidth`; a control is
   `macroCard:<name> > <parameter name>`. The open macro's own fold control (the hull's collapse button, painted on the
-  canvas) is `macroCard:<name> > fold`.
-
-Not yet (FRO2790): MIDI Learn, Automate, modulation rings and the face's own Poly switch.
+  canvas) is `macroCard:<name> > fold`. The hidden `macroCard:<name> > faceState` reports `rings` (each ringed control
+  as `name:position`), `badges` and `automated`; the pill is `macroCard:<name> > Poly`.
 
 ## Undo and persistence
 

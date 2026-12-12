@@ -380,7 +380,9 @@ rather than raw channel numbers.
 (The same switch is on each instrument track's header as one note / chord icon toggle: [the Mono/Poly switch](../timeline/tracks.md#the-monopoly-switch).)
 
 A user click on the **Poly** pill (or Space on it) of an Oscillator, Wavetable, Noise, Filter, ADSR or VCA
-switches the whole **voice graph** of that module, not the one card. `PolyChainController`
+switches the whole **voice graph** of that module, not the one card. (A folded macro face's Poly switch is different:
+it sets exactly the poly-capable members of the macro through `setNodesPoly`, as one undo step, and asks no
+other-tracks question; [macro cards](../layout/macro-cards.md#a-folded-macro-with-a-face).) `PolyChainController`
 (`Source/UI/Graph/PolyChain/`) does it as ONE undo step:
 
 1. **The voice graph** (`planPolyVoiceGraph`, `Source/Mixer/ChannelFlows/PolyVoiceGraph.cpp`) is an undirected walk

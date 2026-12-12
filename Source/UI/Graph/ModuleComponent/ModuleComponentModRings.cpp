@@ -13,6 +13,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 using namespace detail;
@@ -24,46 +25,6 @@ const synth::theme::Colors& themeColours(juce::Component& card) {
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&card.getLookAndFeel());
     return lf != nullptr ? lf->getTheme().colors : fallback;
 }
-
-// The fader's slider proportion for a parameter's normalised value: through the real value, so a fader
-// whose slider range differs from the parameter's (the ADSR times' display skew) still lines up.
-double faderProportionFor(synth::ui::CardFader& fader, const juce::RangedAudioParameter* param, float norm) {
-    if (param == nullptr)
-        return norm;
-    return fader.valueToProportionOfLength(param->convertFrom0to1(juce::jlimit(0.0f, 1.0f, norm)));
-}
-
-// A fader's live modulation: a bar beside the slot from the base value to base + CV, positive or
-// negative colour by the CV's sign. The bar sits inside the fader's own bounds.
-void paintFaderModulation(juce::Graphics& g, synth::ui::CardFader& fader, const juce::RangedAudioParameter* param,
-                          float baseNorm, float modNorm, const synth::theme::Colors& colours, bool positive,
-                          bool hovered) {
-    const auto bar =
-        fader.modBarBetween(faderProportionFor(fader, param, baseNorm), faderProportionFor(fader, param, modNorm));
-    synth::ui::paintCardFaderModBar(g, bar.translated((float)fader.getX(), (float)fader.getY()),
-                                    positive ? colours.modRingPositive : colours.modRingNegative, hovered);
-}
-
-// Everything drawn between construction and destruction is drawn at `alpha` (a ring fading in or out).
-class AlphaLayer {
-public:
-    AlphaLayer(juce::Graphics& g, float alpha)
-        : g_(g)
-        , on_(alpha < 1.0f) {
-        if (on_)
-            g_.beginTransparencyLayer(alpha);
-    }
-    ~AlphaLayer() {
-        if (on_)
-            g_.endTransparencyLayer();
-    }
-    AlphaLayer(const AlphaLayer&) = delete;
-    AlphaLayer& operator=(const AlphaLayer&) = delete;
-
-private:
-    juce::Graphics& g_;
-    bool on_;
-};
 
 // The card's picture leaves a ringed knob out, so the live layer draws it over its ring: the order the card's own paint
 // gives (rings, then the knobs). It is drawn from its own picture, so a ring frame paints no knob. A knob not held yet
@@ -80,37 +41,6 @@ void paintKnobOverRing(juce::Graphics& g, juce::Component& card, juce::Component
     if (!g.reduceClipRegion(knob.getLocalBounds()))
         return;
     picture->paint(g);
-}
-
-// A knob's ring: the reachable-range band goes UNDER the live ring, one per routing (two routings on one knob -> two
-// bands, never summed), visible even at rest, since it answers "how far could this move", not "where is it now".
-void paintKnobRing(juce::Graphics& g, synth::theme::AppLookAndFeel& lf, const juce::Slider& knob,
-                   juce::Rectangle<float> bounds, const ModulationDisplayInfo& info, float baseNorm, bool hovered) {
-    const auto centre = modRingCentreFor(knob, bounds);
-    const float radius = modRingRadiusFor(bounds);
-    const auto band = synth::ui::modDepthBandRange(baseNorm, info.amount, info.sourceBipolar);
-    const bool bandNegative = synth::ui::modDepthBandUsesNegativeColour(info.amount, info.sourceBipolar);
-    const auto bandColour = bandNegative ? lf.getTheme().colors.modRingNegative : lf.getTheme().colors.modRingPositive;
-    lf.drawModulationDepthBand(g, centre, radius, band.startNorm, band.endNorm, bandColour);
-
-    const float modNorm = juce::jlimit(0.0f, 1.0f, baseNorm + info.modSignalValue);
-    lf.drawModulationRing(g, centre, radius, baseNorm, modNorm, info.modSignalValue >= 0.0f, hovered);
-}
-
-// What a ring draws reaches this far past its circle: half the widest stroke (hovered) and a pixel or two of
-// anti-aliasing. Nothing of it is drawn outside the box this gives.
-juce::Rectangle<int> ringDrawnBounds(juce::Point<float> centre, float radius, const synth::theme::Metrics& metrics) {
-    const float reach = radius + (metrics.knobRingWidth + metrics.modRingHoverWidthBoost) * 0.5f + 2.0f;
-    return juce::Rectangle<float>(centre.x - reach, centre.y - reach, reach * 2.0f, reach * 2.0f)
-        .getSmallestIntegerContainer();
-}
-
-// A fader's bar sits in its own track; the hovered bar is half a pixel wider each side.
-juce::Rectangle<int> barDrawnBounds(const synth::ui::CardFader& fader) {
-    return fader.modBarTrack()
-        .translated((float)fader.getX(), (float)fader.getY())
-        .expanded(2.0f)
-        .getSmallestIntegerContainer();
 }
 
 } // namespace
@@ -211,8 +141,8 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
 
     // A pad knob with no cable slot yet is named by its registry entry (padSlotPortForPoint).
     if (const auto entry = (size_t)(kUnboundPadKnobChannelBase - modDropTargetChannel);
-        modDropTargetChannel <= kUnboundPadKnobChannelBase && entry < midiLearnableRegistry_.entries().size())
-        if (auto* knob = dynamic_cast<juce::Slider*>(midiLearnableRegistry_.entries()[entry].component);
+        modDropTargetChannel <= kUnboundPadKnobChannelBase && entry < midiLearnableRegistry_->entries().size())
+        if (auto* knob = dynamic_cast<juce::Slider*>(midiLearnableRegistry_->entries()[entry].component);
             knob != nullptr && knob->isShowing()) {
             const auto b = getLocalArea(knob, knob->getLocalBounds()).toFloat();
             const float radius = modRingRadiusFor(b);
