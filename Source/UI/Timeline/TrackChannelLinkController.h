@@ -142,6 +142,8 @@ private:
     // back in the same reconcile funnel.
     bool reconciling_ = false;
 
+    // The colour popover can close after this is destroyed (quit with it open), so its callbacks hold this weakly.
+    JUCE_DECLARE_WEAK_REFERENCEABLE(TrackChannelLinkController)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackChannelLinkController)
 };
 
