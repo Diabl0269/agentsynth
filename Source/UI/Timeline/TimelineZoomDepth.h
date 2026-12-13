@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Transport/TempoMap.h"
+#include <algorithm>
 #include <cstdint>
 #include <juce_graphics/juce_graphics.h>
 #include <vector>
@@ -33,6 +34,20 @@ struct FineTick {
 
 /** Every tick of `plan` in [startBeat, endBeat]; whole beats are left to the beat lines. */
 std::vector<FineTick> fineTicksIn(const FineTickPlan& plan, double startBeat, double endBeat);
+
+/** fn(tick, plan) for every fine tick in [startBeat, endBeat], each stretch of one tempo with its own plan: a
+ *  millisecond or a sample is a different part of a beat after a tempo change. */
+template <typename Fn>
+void forEachFineTick(const synth::TempoMapData& map, double pixelsPerBeat, double sampleRate, double startBeat,
+                     double endBeat, Fn&& fn) {
+    for (int i = 0; i < map.segmentCount(); ++i) {
+        const double from = i == 0 ? startBeat : std::max(startBeat, map.segment(i).startBeat);
+        const double to = i + 1 < map.segmentCount() ? std::min(endBeat, map.segment(i + 1).startBeat) : endBeat;
+        const auto plan = fineTickPlanFor(pixelsPerBeat, map.segment(i).bpm, sampleRate);
+        for (const auto& tick : fineTicksIn(plan, from, to))
+            fn(tick, plan);
+    }
+}
 
 /** "2.3 +100 ms" or "2.3 +64 smp": the bar.beat it counts from, so one label says where the view is. */
 juce::String fineTickLabel(const FineTick& tick, const FineTickPlan& plan, double beatsPerBar,

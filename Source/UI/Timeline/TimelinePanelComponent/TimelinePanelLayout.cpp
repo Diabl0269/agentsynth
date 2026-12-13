@@ -712,10 +712,8 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
         std::vector<synth::ui::FineTick> fineTicks;
         if (transport != nullptr) {
             const auto snap = transport->getPositionSnapshot();
-            fineTicks = synth::ui::fineTicksIn(
-                synth::ui::fineTickPlanFor(viewState_.pixelsPerBeat,
-                                           transport->getTempoMap().segmentAtBeat(startBeat).bpm, snap.sampleRate),
-                startBeat, endBeat);
+            synth::ui::forEachFineTick(transport->getTempoMap(), viewState_.pixelsPerBeat, snap.sampleRate, startBeat,
+                                       endBeat, [&](const auto& tick, const auto&) { fineTicks.push_back(tick); });
         }
 
         const auto barColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, border, bg);

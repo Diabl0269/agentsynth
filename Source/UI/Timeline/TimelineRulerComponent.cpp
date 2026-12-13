@@ -687,21 +687,21 @@ void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBa
         return;
     const auto snap = transport_->getPositionSnapshot();
     const auto& meter = transport_->getTempoMap();
-    const auto plan =
-        fineTickPlanFor(mapPixelsPerBeat(), meter.segmentAtBeat(mapFirstVisibleBeat()).bpm, snap.sampleRate);
     const auto border = synth::theme::themeOf(*this).colors.border;
     g.setFont(font);
-    for (const auto& tick : fineTicksIn(plan, mapFirstVisibleBeat(), mapXToBeat((double)getWidth()))) {
+    const auto paintTick = [&](const FineTick& tick, const FineTickPlan& plan) {
         const int x = (int)std::llround(mapBeatToX(tick.beat));
         g.setColour(border.withAlpha(0.4f));
         g.drawVerticalLine(x, (float)getHeight() * 0.5f, (float)getHeight());
         const double roomPx = ((double)tick.wholeBeat + 1.0 - tick.beat) * mapPixelsPerBeat();
         if (roomPx < (double)kFineLabelWidth)
-            continue;
+            return;
         g.setColour(labelColour);
         g.drawText(fineTickLabel(tick, plan, beatsPerBar, &meter), x + 3, 0, kFineLabelWidth, labelRowHeight,
                    juce::Justification::centredLeft, false);
-    }
+    };
+    forEachFineTick(meter, mapPixelsPerBeat(), snap.sampleRate, mapFirstVisibleBeat(), mapXToBeat((double)getWidth()),
+                    paintTick);
 }
 
 //==============================================================================
