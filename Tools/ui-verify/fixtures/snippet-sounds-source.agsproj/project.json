@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Sampler",
+      "uuid": "fa4b3e03-9fac-5f96-9bc4-24a85993a1c0",
+      "params": {
+        "playMode": "Instrument"
+      },
+      "position": {
+        "x": 80,
+        "y": 80
+      },
+      "state": {
+        "instrumentPack": "starter/french-horn"
+      }
+    },
+    {
+      "id": 2,
+      "type": "Sampler",
+      "uuid": "cccf308b-a806-55aa-8341-5ab42f4a8b68",
+      "params": {},
+      "position": {
+        "x": 640,
+        "y": 80
+      },
+      "state": {
+        "sampleFile": "Samples/drum loop.wav"
+      }
+    }
+  ],
+  "connections": [],
+  "modulations": [],
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 1,
+    "nextClipId": 1,
+    "nextLaneId": 1,
+    "nextNoteId": 1,
+    "nextMarkerId": 1,
+    "tracks": []
+  },
+  "macros": [],
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 90,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0,
+    "loopEndBeat": 4,
+    "loopEnabled": false
+  },
+  "view": {
+    "zoom": 1,
+    "panX": 0,
+    "panY": 0
+  }
+}

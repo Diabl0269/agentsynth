@@ -1,6 +1,7 @@
 // DrumKitChrome.cpp -- the Drum Kit card's picker row: which kits it offers and what its caption says.
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h"
 #include "UI/Layout/CardEditorKeyButton.h"
 
@@ -54,7 +55,10 @@ DrumKitChrome::DrumKitChrome(Host host, DrumKitModule& kit)
             host_.openDrumMachine();
     };
     refreshDrumMachineButton();
+    MissingSoundNotice::sync(notice_, kit_, *host.card);
 }
+
+DrumKitChrome::~DrumKitChrome() = default;
 
 // Joins the card before the pads area's components, so the Tab order follows the card top to bottom.
 const InstrumentChrome::Host& DrumKitChrome::addDrumMachineButton(const Host& host) {
@@ -64,9 +68,13 @@ const InstrumentChrome::Host& DrumKitChrome::addDrumMachineButton(const Host& ho
 
 int DrumKitChrome::layout(int y, int contentX, int contentW, int /*narrowX*/, int /*narrowW*/, bool apply) {
     const int below = row_.layout(y, contentX, contentW, contentW, apply) + kButtonGap;
-    if (apply)
+    const int noticeY = below + synth::cardbody::kRowHeight + kButtonGap;
+    if (apply) {
         drumMachineButton_.setBounds(contentX, below, contentW, synth::cardbody::kRowHeight);
-    return below + synth::cardbody::kRowHeight + kSectionGap;
+        if (notice_ != nullptr)
+            notice_->setBounds(contentX, noticeY, contentW, MissingSoundNotice::kHeight);
+    }
+    return below + synth::cardbody::kRowHeight + kSectionGap + MissingSoundNotice::heightFor(kit_);
 }
 
 void DrumKitChrome::poll() {
@@ -78,6 +86,12 @@ void DrumKitChrome::poll() {
     }
     if (++pollsSinceRefresh_ >= kAvailabilityPollEvery)
         refreshDrumMachineButton();
+    if (MissingSoundNotice::sync(notice_, kit_, *host_.card) && host_.relayout) {
+        // A leaving notice keeps its row until it has faded, so the pads never move up beneath it.
+        notice_->setOnFadedOut(host_.relayout);
+        if (notice_->isNeeded() || !notice_->isFading())
+            host_.relayout(); // an arriving notice gets its row before it fades in
+    }
 }
 
 // Enabled only while a track plays this kit; the tooltip says why it is not, so the control never just goes dead.

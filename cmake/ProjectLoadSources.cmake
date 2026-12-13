@@ -22,6 +22,11 @@ target_sources(Core PRIVATE
     Source/SnippetManager/SnippetManagerCustomModule.cpp
     Source/SnippetManager/SnippetManagerInternal.h
     Source/SnippetManager/SnippetManagerShare.cpp
+    Source/SnippetManager/SnippetSounds.h
+    Source/SnippetManager/SnippetSoundsInternal.h
+    Source/SnippetManager/SnippetSoundsCapture.cpp
+    Source/SnippetManager/SnippetSoundsRestore.cpp
+    Source/SnippetManager/SnippetSoundsBundle.cpp
 )
 
 # The card width steps (1, 1.5, 2, 2.5 card columns) a card layout stores, and the pure rules over them

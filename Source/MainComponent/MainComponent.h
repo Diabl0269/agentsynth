@@ -761,8 +761,8 @@ private:
     void setLibraryVisible(bool v);
     /** Cmd+B / Cmd+Opt+B: open on `view`, switch to it, or (already showing it) close the column. */
     void toggleLibraryView(synth::ui::SidebarView view);
+    void showSoundsSearching(const juce::String& query); // a card's "Find in sound browser"
     void refreshLibraryToggleTooltip();
-
     // ---- Welcome screen ----
     void hideWelcomeScreen();
     void showWelcomeScreen();
