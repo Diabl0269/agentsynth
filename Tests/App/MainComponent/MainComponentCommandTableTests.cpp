@@ -132,6 +132,7 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     // Jump to the next/previous timeline marker, appended after the rows above.
     AppCommands::transportJumpToNextMarker,
     AppCommands::transportJumpToPreviousMarker,
+    AppCommands::editTempoAtPlayhead,
     // buildSelectionStepCommandRows(), appended after the transport rows.
     AppCommands::selectNextModule,
     AppCommands::selectPreviousModule,

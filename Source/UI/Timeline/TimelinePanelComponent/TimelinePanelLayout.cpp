@@ -11,6 +11,7 @@
 #include "UI/Layout/KeyRing.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -349,12 +350,12 @@ void TimelinePanelComponent::mouseMagnify(const juce::MouseEvent& e, float scale
 void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX) {
     if (!std::isfinite(factor) || factor <= 0.0)
         return;
-    // The ceiling is a number of pixels per sample, so it follows the tempo and rate in force now.
+    // The ceiling is a number of pixels per sample, so it follows the tempo under the anchor and the rate in force.
     synth::ConstantTempoMap tempo;
     if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
-        if (snap.bpm > 0.0 && snap.sampleRate > 0.0)
-            tempo = {snap.bpm, snap.sampleRate};
+        const double bpm = transport_->getTempoMap().segmentAtBeat(viewState_.xToBeat(anchorX)).bpm;
+        if (const auto snap = transport_->getPositionSnapshot(); snap.sampleRate > 0.0)
+            tempo = {bpm, snap.sampleRate};
     }
     viewState_.maxPixelsPerBeat = synth::ui::timelineMaxPixelsPerBeat(tempo, viewState_.xToBeat(anchorX));
     viewState_.zoomAroundX(factor, anchorX);
@@ -679,23 +680,12 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
     // alpha, because on dark themes `border` alone sits too close to bg0 to read at any alpha.
     if (gridLanesBounds_.getWidth() > 0 && gridLanesBounds_.getHeight() > 0) {
         synth::TransportService* transport = ruler_.getTransport();
-        double beatsPerBar = 4.0;
-        if (transport != nullptr) {
-            const auto snap = transport->getPositionSnapshot();
-            const double tsBeatsPerBar =
-                (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-            if (tsBeatsPerBar > 0.0)
-                beatsPerBar = tsBeatsPerBar;
-        }
+        const double beatsPerBar = synth::ui::beatsPerBarFor(transport);
 
         const double widthPx = (double)gridLanesBounds_.getWidth();
         const double startBeat = viewState_.firstVisibleBeat;
         const double endBeat = viewState_.xToBeat(widthPx);
         const bool drawBeatLines = viewState_.pixelsPerBeat >= kMinBeatLinePixelsPerBeat;
-        const int beatsPerBarRounded = std::max(1, (int)std::llround(beatsPerBar));
-
-        const juce::int64 firstBar = (juce::int64)std::floor(startBeat / beatsPerBar) - 1;
-        const juce::int64 lastBar = (juce::int64)std::ceil(endBeat / beatsPerBar) + 1;
 
         const int top = gridLanesBounds_.getY();
         const int bottom = gridLanesBounds_.getBottom();
@@ -723,7 +713,9 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
         if (transport != nullptr) {
             const auto snap = transport->getPositionSnapshot();
             fineTicks = synth::ui::fineTicksIn(
-                synth::ui::fineTickPlanFor(viewState_.pixelsPerBeat, snap.bpm, snap.sampleRate), startBeat, endBeat);
+                synth::ui::fineTickPlanFor(viewState_.pixelsPerBeat,
+                                           transport->getTempoMap().segmentAtBeat(startBeat).bpm, snap.sampleRate),
+                startBeat, endBeat);
         }
 
         const auto barColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, border, bg);
@@ -735,49 +727,50 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
             g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(viewState_.beatToX(tick.beat)), (float)top,
                                (float)bottom);
 
-        for (juce::int64 bar = firstBar; bar <= lastBar; ++bar) {
-            const double barBeat = (double)bar * beatsPerBar;
-            const double x = viewState_.beatToX(barBeat);
-            // Cull only the BAR LINE itself when it sits outside the view — never the whole bar.
-            // A bar whose own line has scrolled off the left edge still owns beats and
-            // subdivisions that ARE on screen; a whole-bar `continue` here is exactly the bug
-            // where every grid line left of the first visible bar line vanished while scrolling.
-            // The beat/subdivision loops below cull per line.
-            if (x >= -1.0 && x <= widthPx + 1.0) {
-                g.setColour(barColour);
-                g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(x), (float)top, (float)bottom);
-            }
-
-            if (drawBeatLines) {
-                for (int beatInBar = 1; beatInBar < beatsPerBarRounded; ++beatInBar) {
-                    const double beatX = viewState_.beatToX(barBeat + (double)beatInBar);
-                    if (beatX < 0.0 || beatX > widthPx)
-                        continue;
-                    g.setColour(beatColour);
-                    g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(beatX), (float)top, (float)bottom);
+        synth::forEachBar(
+            viewState_.meter, beatsPerBar, startBeat, endBeat, [&](std::int64_t, double barBeat, double barLength) {
+                const int beatsInBar = std::max(1, (int)std::llround(std::ceil(barLength - 1e-9)));
+                const double x = viewState_.beatToX(barBeat);
+                // Cull only the BAR LINE itself when it sits outside the view — never the whole bar.
+                // A bar whose own line has scrolled off the left edge still owns beats and
+                // subdivisions that ARE on screen; a whole-bar `continue` here is exactly the bug
+                // where every grid line left of the first visible bar line vanished while scrolling.
+                // The beat/subdivision loops below cull per line.
+                if (x >= -1.0 && x <= widthPx + 1.0) {
+                    g.setColour(barColour);
+                    g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(x), (float)top, (float)bottom);
                 }
-            }
 
-            if (drawSubdivisionLines) {
-                g.setColour(subColour);
-                // Lines sit at whole multiples of the division counted from beat 0 (the snap grid), each worked out as
-                // k * division rather than by adding up steps, so a triplet third never drifts; a dotted grid does not
-                // restart at every bar.
-                const auto firstStep = (juce::int64)std::ceil(barBeat / division - 1e-9);
-                for (juce::int64 step = firstStep; (double)step * division < barBeat + beatsPerBar - division * 0.5;
-                     ++step) {
-                    const double beatAbs = (double)step * division;
-                    // Skip positions that already got a bar/beat line — a subdivision line under
-                    // a stronger one would just anti-alias the stronger line's edge.
-                    if (std::abs(beatAbs - std::round(beatAbs)) < 1e-6)
-                        continue;
-                    const double subX = viewState_.beatToX(beatAbs);
-                    if (subX < 0.0 || subX > widthPx)
-                        continue;
-                    g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(subX), (float)top, (float)bottom);
+                if (drawBeatLines) {
+                    for (int beatInBar = 1; beatInBar < beatsInBar; ++beatInBar) {
+                        const double beatX = viewState_.beatToX(barBeat + (double)beatInBar);
+                        if (beatX < 0.0 || beatX > widthPx)
+                            continue;
+                        g.setColour(beatColour);
+                        g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(beatX), (float)top, (float)bottom);
+                    }
                 }
-            }
-        }
+
+                if (drawSubdivisionLines) {
+                    g.setColour(subColour);
+                    // Lines sit at whole multiples of the division counted from beat 0 (the snap grid), each worked out
+                    // as k * division rather than by adding up steps, so a triplet third never drifts; a dotted grid
+                    // does not restart at every bar.
+                    const auto firstStep = (juce::int64)std::ceil(barBeat / division - 1e-9);
+                    for (juce::int64 step = firstStep; (double)step * division < barBeat + barLength - division * 0.5;
+                         ++step) {
+                        const double beatAbs = (double)step * division;
+                        // Skip positions that already got a bar/beat line — a subdivision line under
+                        // a stronger one would just anti-alias the stronger line's edge.
+                        if (std::abs(beatAbs - std::round(beatAbs)) < 1e-6)
+                            continue;
+                        const double subX = viewState_.beatToX(beatAbs);
+                        if (subX < 0.0 || subX > widthPx)
+                            continue;
+                        g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(subX), (float)top, (float)bottom);
+                    }
+                }
+            });
     }
 
     // ---- Column divider: the track-header column | lanes seam ----

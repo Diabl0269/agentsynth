@@ -57,11 +57,18 @@ std::vector<FineTick> fineTicksIn(const FineTickPlan& plan, double startBeat, do
     return ticks;
 }
 
-juce::String fineTickLabel(const FineTick& tick, const FineTickPlan& plan, double beatsPerBar) {
+juce::String fineTickLabel(const FineTick& tick, const FineTickPlan& plan, double beatsPerBar,
+                           const synth::TempoMapData* meter) {
     const int perBar = std::max(1, (int)std::llround(beatsPerBar));
+    auto bar = tick.wholeBeat / perBar;
+    auto beatInBar = tick.wholeBeat % perBar;
+    if (meter != nullptr && meter->hasMeterChanges()) {
+        bar = meter->barAtBeat((double)tick.wholeBeat);
+        beatInBar = tick.wholeBeat - (std::int64_t)std::floor(meter->beatOfBar(bar) + 1.0e-9);
+    }
     const double amount = tick.step * plan.stepAmount;
     const bool whole = std::abs(amount - std::round(amount)) < 1e-6;
-    return juce::String(tick.wholeBeat / perBar + 1) + "." + juce::String((int)(tick.wholeBeat % perBar) + 1) + " +" +
+    return juce::String(bar + 1) + "." + juce::String((int)beatInBar + 1) + " +" +
            (whole ? juce::String((std::int64_t)std::llround(amount)) : juce::String(amount, 1)) +
            (plan.inSamples ? " smp" : " ms");
 }

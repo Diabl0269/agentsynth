@@ -129,7 +129,10 @@ public:
     // = 1/960 of a beat (zero-padded to 3 digits). Pure — no JUCE GUI dependency, so it is testable
     // headlessly with no component at all, same contract as StatusBarComponent's static helpers.
     // See Tests/UI/Timeline/TimelineTransportBarTests.cpp's FormatBarBeatTable for the pinned strings.
-    static juce::String formatBarBeat(double ppq, int tsNumerator, int tsDenominator);
+    // `barStartPpq`/`barIndex` name the bar the count starts from (a position snapshot's own bar under a meter
+    // change).
+    static juce::String formatBarBeat(double ppq, int tsNumerator, int tsDenominator, double barStartPpq = 0.0,
+                                      juce::int64 barIndex = 0);
 
     // ---- test accessors ----
     juce::Button& getPlayStopButton() noexcept { return playStopButton_; }

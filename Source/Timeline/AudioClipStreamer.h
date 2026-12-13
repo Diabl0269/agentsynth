@@ -10,6 +10,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 class ClipWarp;
 
 /**
@@ -234,7 +236,8 @@ public:
      *
      *  With the prefetch thread paused for a test this fills synchronously on the calling thread,
      *  exactly like `pumpForTest()`, so an offline render stays deterministic and sleep-free. */
-    bool waitUntilPrimed(double beat, double bpm, double sampleRate, int framesAhead, int timeoutMs = 2000);
+    bool waitUntilPrimed(double beat, double bpm, double sampleRate, int framesAhead, int timeoutMs = 2000,
+                         const TempoMapData* map = nullptr);
 
     // ---- Audio thread (lock-free, allocation-free, never blocks) ----
 
@@ -390,7 +393,8 @@ private:
     };
     using PrimeTargets = std::array<PrimeTarget, kMaxStreams>;
 
-    PrimeTargets primeTargetsForBeat(double beat, double bpm, double sampleRate, int framesAhead) const;
+    PrimeTargets primeTargetsForBeat(double beat, double bpm, double sampleRate, int framesAhead,
+                                     const TempoMapData* map) const;
     static std::int64_t warpedFramesAhead(double sourceBpm, double bpm, double sampleRate, int framesAhead) noexcept;
     void publishWantedFrames(const PrimeTargets& targets);
     bool isPrimed(const PrimeTargets& targets) const;

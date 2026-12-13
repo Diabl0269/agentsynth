@@ -12,6 +12,10 @@
 
 namespace synth {
 
+class TempoMapData; // Transport/TempoMap.h
+bool tempoMapVaries(const TempoMapData& map) noexcept;
+double secondsBetweenBeats(const TempoMapData& map, double fromBeat, double toBeat) noexcept;
+
 class TimelineDoc;
 
 // The audio thread's view of the timeline: a flat, immutable, allocation-free-to-read
@@ -238,7 +242,12 @@ struct TimelineSnapshot {
 // any other clip reads seconds at the song's `bpm`. Never negative: a beat before the clip starts
 // reads its first frame.
 inline double sourcePositionForClipBeat(double clipStartBeat, double sourceStartSeconds, double sourceBpm, double beat,
-                                        double bpm, double sampleRate) noexcept {
+                                        double bpm, double sampleRate, const TempoMapData* map = nullptr) noexcept {
+    // Under a tempo change a recording's position is the time the song takes from the clip's start to the beat.
+    if (!(sourceBpm > 0.0) && map != nullptr && tempoMapVaries(*map)) {
+        const double seconds = secondsBetweenBeats(*map, clipStartBeat, beat) + sourceStartSeconds;
+        return std::max(0.0, seconds * sampleRate);
+    }
     const double songSecondsPerBeat = (bpm > 0.0) ? (60.0 / bpm) : 0.5;
     const double secondsPerBeat = sourceBpm > 0.0 ? 60.0 / sourceBpm : songSecondsPerBeat;
     const double frames = ((beat - clipStartBeat) * secondsPerBeat + sourceStartSeconds) * sampleRate;
@@ -246,9 +255,10 @@ inline double sourcePositionForClipBeat(double clipStartBeat, double sourceStart
 }
 
 inline std::int64_t sourceFrameForClipBeat(double clipStartBeat, double sourceStartSeconds, double sourceBpm,
-                                           double beat, double bpm, double sampleRate) noexcept {
+                                           double beat, double bpm, double sampleRate,
+                                           const TempoMapData* map = nullptr) noexcept {
     return (std::int64_t)std::llround(
-        sourcePositionForClipBeat(clipStartBeat, sourceStartSeconds, sourceBpm, beat, bpm, sampleRate));
+        sourcePositionForClipBeat(clipStartBeat, sourceStartSeconds, sourceBpm, beat, bpm, sampleRate, map));
 }
 
 } // namespace synth

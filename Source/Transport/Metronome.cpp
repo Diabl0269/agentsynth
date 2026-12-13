@@ -1,4 +1,5 @@
 #include "Metronome.h"
+#include "TempoMap.h"
 #include <algorithm>
 #include <cmath>
 
@@ -113,6 +114,25 @@ void Metronome::scanRange(juce::AudioBuffer<float>& buffer, double rangeStart, d
     }
 }
 
+void Metronome::scanBars(juce::AudioBuffer<float>& buffer, const TempoMapData& map, double rangeStart, double rangeEnd,
+                         int baseOffset, double beatsPerSample, int lastSample, int numSamplesInBlock,
+                         double sampleRate) noexcept {
+    if (!(rangeEnd > rangeStart))
+        return;
+
+    for (auto bar = map.barAtBeat(rangeStart); map.beatOfBar(bar) < rangeEnd - kBeatEpsilon; ++bar) {
+        const double barStart = map.beatOfBar(bar);
+        const double length = map.segmentAtBar(bar).beatsPerBar();
+        for (double inBar = 0.0; inBar < length - kBeatEpsilon; inBar += 1.0) {
+            const double beat = barStart + inBar;
+            if (beat < rangeStart - kBeatEpsilon || beat >= rangeEnd - kBeatEpsilon)
+                continue;
+            startClick(buffer, beatToOffset(beat, rangeStart, beatsPerSample, baseOffset, lastSample),
+                       numSamplesInBlock, inBar == 0.0, sampleRate);
+        }
+    }
+}
+
 void Metronome::renderClicks(juce::AudioBuffer<float>& buffer, const BlockTimeInfo& info) noexcept {
     const bool active = !muted_.load(std::memory_order_relaxed) &&
                         (enabled_.load(std::memory_order_relaxed) || forcedOn_.load(std::memory_order_relaxed));
@@ -142,6 +162,8 @@ void Metronome::renderClicks(juce::AudioBuffer<float>& buffer, const BlockTimeIn
     if (!(beatsPerSample > 0.0))
         return;
 
+    const bool barsVary = info.tempoMap != nullptr && info.tempoMap->hasMeterChanges();
+
     const double beatsPerBar = beatsPerBarFrom(info.timeSigNumerator, info.timeSigDenominator);
     const int lastSample = juce::jmax(0, numSamples - 1);
     const bool wraps = info.loopWrapSample >= 0;
@@ -149,8 +171,14 @@ void Metronome::renderClicks(juce::AudioBuffer<float>& buffer, const BlockTimeIn
     // Primary range, capped at the loop end when this block wraps — mirrors
     // TimelineMidiSourceModule::emitBlock exactly (info.endPpq is the UNWRAPPED virtual end and
     // would emit beats the transport never actually reaches).
-    scanRange(buffer, info.startPpq, wraps ? info.loopEndPpq : info.endPpq, /*baseOffset=*/0, beatsPerSample,
-              beatsPerBar, lastSample, numSamples, info.sampleRate);
+    const auto scan = [&](double start, double end, int baseOffset, double perSample) {
+        if (barsVary)
+            scanBars(buffer, *info.tempoMap, start, end, baseOffset, perSample, lastSample, numSamples,
+                     info.sampleRate);
+        else
+            scanRange(buffer, start, end, baseOffset, perSample, beatsPerBar, lastSample, numSamples, info.sampleRate);
+    };
+    scan(info.startPpq, wraps ? info.loopEndPpq : info.endPpq, 0, beatsPerSample);
 
     if (!wraps)
         return;
@@ -159,9 +187,9 @@ void Metronome::renderClicks(juce::AudioBuffer<float>& buffer, const BlockTimeIn
     // The wrapped range's end, derived the same way TimelineMidiSourceModule derives it (samples
     // remaining after the wrap, converted to beats) — BlockTimeInfo reports only the FIRST wrap in a
     // block, so a loop shorter than the remainder degrades to "some repeats missing", never a leak.
-    const double wrappedRangeEnd = info.loopStartPpq + (double)(numSamples - wrapOffset) * beatsPerSample;
-    scanRange(buffer, info.loopStartPpq, wrappedRangeEnd, wrapOffset, beatsPerSample, beatsPerBar, lastSample,
-              numSamples, info.sampleRate);
+    const double afterWrap = info.beatsPerSampleAfterWrap();
+    const double wrappedRangeEnd = info.loopStartPpq + (double)(numSamples - wrapOffset) * afterWrap;
+    scan(info.loopStartPpq, wrappedRangeEnd, wrapOffset, afterWrap);
 }
 
 } // namespace synth

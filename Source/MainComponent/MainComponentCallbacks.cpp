@@ -409,7 +409,8 @@ void MainComponent::timerCallback() {
         // AppUI), so this is the one call site that does the formatting.
         statusBar.updateTransport(position.playing,
                                   synth::ui::TimelineTransportBar::formatBarBeat(
-                                      position.ppq, position.timeSigNumerator, position.timeSigDenominator),
+                                      position.ppq, position.timeSigNumerator, position.timeSigDenominator,
+                                      position.barStartPpq, position.barIndex),
                                   position.bpm);
     }
 }

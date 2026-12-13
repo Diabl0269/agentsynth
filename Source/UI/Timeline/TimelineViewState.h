@@ -8,6 +8,10 @@
 // owns the single instance and hands a reference to TimelineRulerComponent (getViewState() exposes
 // it), so every consumer maps beats to pixels identically and there is exactly one place
 // zoom/scroll/snap state lives.
+namespace synth {
+class TempoMapData;
+}
+
 namespace synth::ui {
 
 struct TimelineViewState {
@@ -15,6 +19,12 @@ struct TimelineViewState {
     // panel-width view; 512 is the default ceiling (maxPixelsPerBeat), enough for a note grid.
     static constexpr double kMinPixelsPerBeat = 1.5;
     static constexpr double kMaxPixelsPerBeat = 512.0;
+
+    // The song's bar lines when its time signature changes along the way; null or unchanged means every bar is the
+    // `beatsPerBar` a caller passes. Non-owning (the transport's map).
+    const synth::TempoMapData* meter = nullptr;
+    // True when the song's time signature changes, so bar lines are not a whole number of `beatsPerBar` apart.
+    bool barsVary() const noexcept;
 
     double pixelsPerBeat = 24.0;   // zoom; clamped to [kMinPixelsPerBeat, maxPixelsPerBeat]
     double firstVisibleBeat = 0.0; // scroll; the beat at local x == 0, always clamped >= 0
@@ -246,9 +256,14 @@ private:
 
     // floor(beat / step + offset) * step, with the step an exact fraction of a beat when it has one so a triplet
     // step (a third of a beat) never drifts.
+    // onGrid under a meter change: the grid restarts at every bar line, and never steps past the next one.
+    double onBarGrid(double beat, double offset) const noexcept;
+
     double onGrid(double beat, double beatsPerBar, double offset) const noexcept {
         if (!snapEnabled)
             return beat;
+        if (barsVary() && snap != Snap::Off)
+            return onBarGrid(beat, offset);
         long long num = 0;
         long long den = 1;
         if (exactStep(snap, num, den))

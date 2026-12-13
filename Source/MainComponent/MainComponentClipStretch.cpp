@@ -63,7 +63,10 @@ void MainComponentAudioImport::stretchAudioClip(MainComponent& mc, synth::ClipId
         return;
     }
     const auto snap = mc.audioEngine.getTransport().getPositionSnapshot();
-    const double bpm = snap.bpm > 0.0 ? snap.bpm : kFallbackBpm;
+    const auto& tempo = mc.audioEngine.getTransport().getTempoMap();
+    const double bpm = tempo.hasTempoChanges() ? tempo.averageBpm(clip->startBeat, clip->startBeat + newLengthBeats)
+                       : snap.bpm > 0.0        ? snap.bpm
+                                               : kFallbackBpm;
     const auto window = windowFor(mc, *clip, newLengthBeats, 60.0 / bpm);
     const juce::File source =
         window ? mc.audioEngine.getAudioClipStreamer().resolveAssetRef(window->sourceRef) : juce::File();

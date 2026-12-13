@@ -121,6 +121,11 @@ private:
                    double beatsPerSample, double beatsPerBar, int lastSample, int numSamplesInBlock,
                    double sampleRate) noexcept;
 
+    // scanRange's counterpart for a song whose bar length changes: beats are counted from each bar's start.
+    void scanBars(juce::AudioBuffer<float>& buffer, const TempoMapData& map, double rangeStart, double rangeEnd,
+                  int baseOffset, double beatsPerSample, int lastSample, int numSamplesInBlock,
+                  double sampleRate) noexcept;
+
     std::atomic<bool> enabled_{false};
     std::atomic<bool> forcedOn_{false};
     std::atomic<bool> muted_{false};

@@ -35,7 +35,8 @@ struct FineTick {
 std::vector<FineTick> fineTicksIn(const FineTickPlan& plan, double startBeat, double endBeat);
 
 /** "2.3 +100 ms" or "2.3 +64 smp": the bar.beat it counts from, so one label says where the view is. */
-juce::String fineTickLabel(const FineTick& tick, const FineTickPlan& plan, double beatsPerBar);
+juce::String fineTickLabel(const FineTick& tick, const FineTickPlan& plan, double beatsPerBar,
+                           const synth::TempoMapData* meter = nullptr);
 
 /** How far past the painted area a shape keeps its own edge, so a rounded corner never shows at the cut. */
 inline constexpr int kPaintOverhangPx = 32;

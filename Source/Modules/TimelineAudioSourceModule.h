@@ -5,6 +5,7 @@
 #include "../Timeline/TrackInputMonitor.h"
 #include "../Transport/TransportService.h"
 #include "ModuleBase.h"
+#include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -193,8 +194,10 @@ private:
         const int wrapOffset = juce::jlimit(0, lastSample, info.loopWrapSample);
         // WRAPPED range: from the loop start to where the transport ACTUALLY lands after this block,
         // so the two ranges tile the timeline exactly with no beat rendered twice and none skipped.
-        renderRange(snapshot, track, info, streamer, buffer, info.loopStartPpq,
-                    beatFromSample(predictNextBlockStart(info), info), wrapOffset, beatsPerSample, audible);
+        const double wrappedEnd =
+            info.nextStartPpq >= 0.0 ? info.nextStartPpq : beatFromSample(predictNextBlockStart(info), info);
+        renderRange(snapshot, track, info, streamer, buffer, info.loopStartPpq, wrappedEnd, wrapOffset,
+                    info.beatsPerSampleAfterWrap(), audible);
     }
 
     void renderRange(const synth::TimelineSnapshot& snapshot, const synth::TimelineSnapshot::TrackInfo& track,
@@ -237,12 +240,13 @@ private:
         // Beat -> PLAYBACK FRAME (engine rate), through the shared mapping the streamer's offline priming also uses:
         // the two must agree on which frame a beat reads, or a primed ring is primed at the wrong
         // place. See synth::sourceFrameForClipBeat.
+        const double bpm = info.bpmFrom(baseOffset > 0);
         const double sourcePosition = synth::sourcePositionForClipBeat(
-            clip.startBeat, clip.sourceStartSeconds, clip.sourceBpm, overlapStart, info.bpm, info.sampleRate);
+            clip.startBeat, clip.sourceStartSeconds, clip.sourceBpm, overlapStart, bpm, info.sampleRate, info.tempoMap);
         const std::int64_t sourceFrame = (std::int64_t)std::llround(sourcePosition);
         // A clip that follows the song's tempo reads `warpRatio` source frames per output frame, stretched at the same
         // pitch; at exactly its own tempo it plays the file as it is.
-        const double warpRatio = clip.sourceBpm > 0.0 && info.bpm > 0.0 ? info.bpm / clip.sourceBpm : 1.0;
+        const double warpRatio = clip.sourceBpm > 0.0 && bpm > 0.0 ? bpm / clip.sourceBpm : 1.0;
         const bool warped = std::abs(warpRatio - 1.0) > kWarpRatioEpsilon;
 
         const auto* handle = streamer.acquire(clip.clipId);
@@ -314,10 +318,14 @@ private:
     }
 
     static double beatFromSample(std::int64_t samplePosition, const synth::BlockTimeInfo& info) noexcept {
+        if (info.tempoMap != nullptr && info.tempoMap->hasTempoChanges() && info.sampleRate > 0.0)
+            return info.tempoMap->beatFromSeconds((double)samplePosition / info.sampleRate);
         return (info.sampleRate > 0.0) ? (double)samplePosition * info.bpm / (60.0 * info.sampleRate) : 0.0;
     }
 
     static std::int64_t sampleFromBeat(double beat, const synth::BlockTimeInfo& info) noexcept {
+        if (info.tempoMap != nullptr && info.tempoMap->hasTempoChanges())
+            return (std::int64_t)std::llround(info.tempoMap->secondsFromBeat(beat) * info.sampleRate);
         return (info.bpm > 0.0) ? (std::int64_t)std::llround(beat * 60.0 * info.sampleRate / info.bpm) : 0;
     }
 
@@ -327,6 +335,8 @@ private:
     static std::int64_t predictNextBlockStart(const synth::BlockTimeInfo& info) noexcept {
         if (!info.playing || info.numSamples <= 0)
             return info.blockStartSample;
+        if (info.nextStartSample >= 0)
+            return info.nextStartSample;
 
         std::int64_t endSample = info.blockStartSample + info.numSamples;
         if (info.looping && info.loopEndPpq > info.loopStartPpq) {

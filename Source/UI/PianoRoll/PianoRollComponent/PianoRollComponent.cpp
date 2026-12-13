@@ -61,6 +61,7 @@
 #include "AppUndoManager.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
+#include "Transport/TransportService.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
@@ -558,6 +559,7 @@ AppUndoManager* PianoRollComponent::getUndoManager() const noexcept { return und
 // A transport wired after a clip opened brings the song key a following clip uses: re-read it now.
 void PianoRollComponent::setTransport(synth::TransportService* transport) noexcept {
     transport_ = transport;
+    rollView_.meter = transport != nullptr ? &transport->getTempoMap() : nullptr;
     refreshSongKey();
 }
 

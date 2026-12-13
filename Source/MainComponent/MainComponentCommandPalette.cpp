@@ -490,13 +490,13 @@ void MainComponentCommandPalette::addTrackAndMarkerEntries() {
             });
         });
     }
-    const double beatsPerBar = synth::beatsPerBarOf(mc_.audioEngine.getTransport().getPositionSnapshot());
+    const auto& tempoMap = mc_.audioEngine.getTransport().getTempoMap();
     for (const auto& marker : mc_.timelineDoc.getMarkers()) {
         PaletteEntry entry;
         entry.kind = PaletteKind::Marker;
         entry.key = "marker:" + juce::String(marker.id.value);
         entry.text = marker.text.isEmpty() ? juce::String("Marker") : marker.text;
-        entry.detail = "Bar " + juce::String((int)std::floor(marker.beat / beatsPerBar) + 1);
+        entry.detail = "Bar " + juce::String(tempoMap.barAtBeat(marker.beat) + 1);
         entry.keywords = "jump playhead locate go to";
         entries_.push_back(entry);
         const double beat = marker.beat;

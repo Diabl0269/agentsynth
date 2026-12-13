@@ -297,16 +297,16 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"transportRecord", ShortcutCategory::General},
             {"transportToggleMetronome", ShortcutCategory::General},
             {"transportReturnToStart", ShortcutCategory::General},
-            // Cursor moves and loop jumps, unbound by default like the transport verbs above.
+            // Cursor moves, loop and marker jumps and selection stepping, all unbound by default.
             {"transportNudgeBackBeat", ShortcutCategory::General},
             {"transportNudgeForwardBeat", ShortcutCategory::General},
             {"transportNudgeBackBar", ShortcutCategory::General},
             {"transportNudgeForwardBar", ShortcutCategory::General},
             {"transportJumpToLoopStart", ShortcutCategory::General},
             {"transportJumpToLoopEnd", ShortcutCategory::General},
-            // Jump to the next/previous timeline marker and selection stepping, unbound by default.
             {"transportJumpToNextMarker", ShortcutCategory::General},
             {"transportJumpToPreviousMarker", ShortcutCategory::General},
+            {"transportEditTempoAtPlayhead", ShortcutCategory::General},
             {"selectNextModule", ShortcutCategory::General},
             {"selectPreviousModule", ShortcutCategory::General},
             {"selectNextTrack", ShortcutCategory::General},

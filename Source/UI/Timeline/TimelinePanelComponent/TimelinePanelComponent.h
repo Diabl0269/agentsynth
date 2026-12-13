@@ -856,10 +856,11 @@ private:
         bool looping = false;
         double loopStartPpq = 0.0;
         double loopEndPpq = 0.0;
-
+        std::uint32_t tempoRevision = 0;
         bool operator==(const RulerTransportState& other) const noexcept {
             return timeSigNumerator == other.timeSigNumerator && timeSigDenominator == other.timeSigDenominator &&
-                   looping == other.looping && loopStartPpq == other.loopStartPpq && loopEndPpq == other.loopEndPpq;
+                   looping == other.looping && loopStartPpq == other.loopStartPpq && loopEndPpq == other.loopEndPpq &&
+                   tempoRevision == other.tempoRevision;
         }
     };
     RulerTransportState rulerState_;

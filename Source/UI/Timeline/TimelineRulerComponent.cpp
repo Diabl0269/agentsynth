@@ -3,11 +3,13 @@
 #include "Transport/TransportService.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReorderDrag/ReorderCancelKey.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include <algorithm>
 #include <cmath>
@@ -39,12 +41,6 @@ constexpr float kInactiveBraceAlpha = 0.7f;
 constexpr float kMarkerHoverBrighten = 0.25f;
 constexpr float kMarkerStemAlpha = 0.75f;
 
-// Same formula as TransportService::getPosition() (a beat is always a quarter note, regardless of
-// the file's notated denominator) — kept in sync there rather than shared, since that one lives on
-// the audio-thread-facing side and this is message-thread-only UI.
-double beatsPerBarFrom(int numerator, int denominator) noexcept {
-    return (double)numerator * 4.0 / (double)std::max(1, denominator);
-}
 } // namespace
 
 //==============================================================================
@@ -53,6 +49,7 @@ TimelineRulerComponent::TimelineRulerComponent(TimelineViewState& viewState)
     , edgeScroll_(std::make_unique<EdgeScrollTimer>(*this))
     , cancelKey_(std::make_unique<ReorderCancelKey>()) {
     colourGlide_ = std::make_unique<synth::ui::RestoredColourGlide>(*this);
+    chipFade_ = std::make_unique<KeyedColourTween>(*this);
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
     colourGlide_->setOnDirty([this](juce::Rectangle<int>) {
         repaint();
@@ -84,13 +81,7 @@ void TimelineRulerComponent::syncMarkerColours() {
 TimelineRulerComponent::~TimelineRulerComponent() = default;
 
 //==============================================================================
-double TimelineRulerComponent::currentBeatsPerBar() const noexcept {
-    if (transport_ == nullptr)
-        return 4.0;
-    const auto snap = transport_->getPositionSnapshot();
-    const double beatsPerBar = beatsPerBarFrom(snap.timeSigNumerator, snap.timeSigDenominator);
-    return beatsPerBar > 0.0 ? beatsPerBar : 4.0;
-}
+double TimelineRulerComponent::currentBeatsPerBar() const noexcept { return synth::ui::beatsPerBarFor(transport_); }
 
 double TimelineRulerComponent::mapBeatToX(double beat) const noexcept {
     return overrideView_ != nullptr ? (double)overrideOffsetPx_ + overrideView_->beatToX(beat)
@@ -227,6 +218,10 @@ bool TimelineRulerComponent::handleMarkerMouseDown(const juce::MouseEvent& e) {
 void TimelineRulerComponent::applyHoverCursor() {
     if (hoveredMarker_.isValid()) {
         setMouseCursor(dragGrabCursor());
+        return;
+    }
+    if (hoveredTempoBar_ >= 0) {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
         return;
     }
     if (!hoveredZone_.has_value())
@@ -465,7 +460,7 @@ void TimelineRulerComponent::mouseDown(const juce::MouseEvent& e) {
 
     // Markers are hit-tested BEFORE the zone split and before the transport check: a marker lives
     // on the doc, so it stays draggable and editable in a build with no transport wired in.
-    if (handleMarkerMouseDown(e))
+    if (handleMarkerMouseDown(e) || handleTempoMouseDown(e))
         return;
 
     // RIGHT BUTTON STOPS HERE, always — the gate TimelineClipLaneArea::mouseDown has and this
@@ -552,6 +547,12 @@ void TimelineRulerComponent::mouseUp(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu())
         return;
 
+    if (const int pressed = std::exchange(pressedTempoBar_, -1); pressed >= 0) {
+        if (!e.mouseWasDraggedSinceMouseDown())
+            openTempoEditor(pressed);
+        return;
+    }
+
     endDrag();
     if (draggingMarker_.isValid()) {
         const auto id = draggingMarker_;
@@ -611,16 +612,19 @@ void TimelineRulerComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 void TimelineRulerComponent::mouseEnter(const juce::MouseEvent& e) {
     setHoveredZone(zoneAtY(e.position.y));
     setHoveredMarker(markerAt(e.position));
+    setHoveredTempoBar(tempoChipBarAt(e.position));
 }
 
 void TimelineRulerComponent::mouseMove(const juce::MouseEvent& e) {
     setHoveredZone(zoneAtY(e.position.y));
     setHoveredMarker(markerAt(e.position));
+    setHoveredTempoBar(tempoChipBarAt(e.position));
 }
 
 void TimelineRulerComponent::mouseExit(const juce::MouseEvent&) {
     setHoveredZone(std::nullopt);
     setHoveredMarker({});
+    setHoveredTempoBar(-1);
 }
 
 void TimelineRulerComponent::setHoveredZone(std::optional<Zone> zone) {
@@ -682,7 +686,9 @@ void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBa
     if (transport_ == nullptr)
         return;
     const auto snap = transport_->getPositionSnapshot();
-    const auto plan = fineTickPlanFor(mapPixelsPerBeat(), snap.bpm, snap.sampleRate);
+    const auto& meter = transport_->getTempoMap();
+    const auto plan =
+        fineTickPlanFor(mapPixelsPerBeat(), meter.segmentAtBeat(mapFirstVisibleBeat()).bpm, snap.sampleRate);
     const auto border = synth::theme::themeOf(*this).colors.border;
     g.setFont(font);
     for (const auto& tick : fineTicksIn(plan, mapFirstVisibleBeat(), mapXToBeat((double)getWidth()))) {
@@ -693,7 +699,7 @@ void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBa
         if (roomPx < (double)kFineLabelWidth)
             continue;
         g.setColour(labelColour);
-        g.drawText(fineTickLabel(tick, plan, beatsPerBar), x + 3, 0, kFineLabelWidth, labelRowHeight,
+        g.drawText(fineTickLabel(tick, plan, beatsPerBar, &meter), x + 3, 0, kFineLabelWidth, labelRowHeight,
                    juce::Justification::centredLeft, false);
     }
 }
@@ -724,9 +730,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     double loopEndBeat = 4.0;
     if (transport_ != nullptr) {
         const auto snap = transport_->getPositionSnapshot();
-        beatsPerBar = beatsPerBarFrom(snap.timeSigNumerator, snap.timeSigDenominator);
-        if (beatsPerBar <= 0.0)
-            beatsPerBar = 4.0;
+        beatsPerBar = currentBeatsPerBar();
         looping = snap.looping;
         loopStartBeat = snap.loopStartPpq;
         loopEndBeat = snap.loopEndPpq;
@@ -742,14 +746,6 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     while (barWidthPx * (double)labelEveryNBars < kMinLabelSpacingPx)
         labelEveryNBars *= 2;
 
-    // ONE decision per paint, from the pure helper the tests drive directly (see
-    // rulerTickPlanFor) — never re-derived inside the loop.
-    const auto tickPlan = rulerTickPlanFor(mapPixelsPerBeat(), beatsPerBar);
-    const int beatsPerBarRounded = std::max(1, (int)std::llround(beatsPerBar));
-
-    const juce::int64 firstBar = (juce::int64)std::floor(startBeat / beatsPerBar) - 1;
-    const juce::int64 lastBar = (juce::int64)std::ceil(endBeat / beatsPerBar) + 1;
-
     // Both fonts built once per paint, outside the bar sweep — the loop itself allocates nothing.
     const juce::Font barFont{juce::FontOptions(kBarLabelFontHeight)};
     const juce::Font beatFont{juce::FontOptions(kBeatLabelFontHeight)};
@@ -760,9 +756,19 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     // on the same beat (see rulerLabelRowHeight — flags used to be drawn straight over the numbers).
     const int labelRowHeight = (int)std::llround(rulerLabelRowHeight(getHeight()));
 
+    const auto chips = buildTempoChips();
+    const auto underChip = [&chips](int x, int width, int height) {
+        return std::any_of(chips.begin(), chips.end(), [&](const TempoChip& chip) {
+            return chip.bounds.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat());
+        });
+    };
+
     g.setFont(barFont);
-    for (juce::int64 bar = firstBar; bar <= lastBar; ++bar) {
-        const double barBeat = (double)bar * beatsPerBar;
+    const synth::TempoMapData* meter = transport_ != nullptr ? &transport_->getTempoMap() : nullptr;
+    synth::forEachBar(meter, beatsPerBar, startBeat, endBeat, [&](std::int64_t bar, double barBeat, double barLength) {
+        // ONE decision per bar, from the pure helper the tests drive directly (see rulerTickPlanFor).
+        const auto tickPlan = rulerTickPlanFor(mapPixelsPerBeat(), barLength);
+        const int beatsInBar = std::max(1, (int)std::llround(std::ceil(barLength - 1e-9)));
         const double x = mapBeatToX(barBeat);
         // Cull only the bar line and its number — never the whole bar. A bar whose line has
         // scrolled off the left edge still owns beat ticks/labels that ARE on screen; a whole-bar
@@ -773,7 +779,9 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
             g.setColour(border);
             g.drawVerticalLine((int)std::llround(x), 0.0f, (float)bounds.getHeight());
 
-            if (bar >= 0 && (bar % labelEveryNBars) == 0) {
+            const int numberWidth = (int)std::llround((double)juce::String(bar + 1).length() * 6.5);
+            if (bar >= 0 && (bar % labelEveryNBars) == 0 &&
+                !underChip((int)std::llround(x) + 3, numberWidth, labelRowHeight)) {
                 g.setColour(textMuted);
                 g.drawText(juce::String(bar + 1), (int)std::llround(x) + 3, 0, kBarLabelWidth, labelRowHeight,
                            juce::Justification::centredLeft, false);
@@ -781,7 +789,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
         }
 
         if (tickPlan.drawBeatTicks) {
-            for (int beatInBar = 1; beatInBar < beatsPerBarRounded; ++beatInBar) {
+            for (int beatInBar = 1; beatInBar < beatsInBar; ++beatInBar) {
                 const double beatX = mapBeatToX(barBeat + (double)beatInBar);
                 if (beatX < 0.0 || beatX > widthPx)
                     continue;
@@ -794,7 +802,8 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
                 // "bar.beat" (Cubase's "80.2"), 1-based on both halves so it matches the bar
                 // numbers above and the transport bar's own readout. Only once there is real room
                 // — see rulerTickPlanFor.
-                if (tickPlan.drawBeatLabels && bar >= 0) {
+                if (tickPlan.drawBeatLabels && bar >= 0 &&
+                    !underChip((int)std::llround(beatX) + 3, kBeatLabelWidth / 2, labelRowHeight)) {
                     g.setFont(beatFont);
                     g.setColour(beatLabelColour);
                     g.drawText(juce::String(bar + 1) + "." + juce::String(beatInBar + 1), (int)std::llround(beatX) + 3,
@@ -803,7 +812,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
                 }
             }
         }
-    }
+    });
 
     paintFineTicks(g, beatsPerBar, labelRowHeight, beatFont, beatLabelColour);
 
@@ -835,6 +844,8 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
             g.fillRect(clampedEnd - 1.5f, 0.0f, 1.5f, kLoopBraceTickHeight);
         }
     }
+
+    paintTempoChips(g);
 
     // Markers last: their flags sit in the lower band (clear of the brace above) and must read on
     // top of the bar lines and beat ticks they cross.

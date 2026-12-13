@@ -110,7 +110,18 @@ void PianoRollComponent::paintGridLines(juce::Graphics& g, juce::Colour lineColo
     if (TimelineViewState::linesFallOffBeats(division))
         drawLevel(division, GridLineLevel::Subdivision);
     drawLevel(1.0, GridLineLevel::Beat);
-    drawLevel(currentBeatsPerBar(), GridLineLevel::Bar);
+    if (!rollView_.barsVary()) {
+        drawLevel(currentBeatsPerBar(), GridLineLevel::Bar);
+        return;
+    }
+    g.setColour(gridLineColourFor(GridLineLevel::Bar, lineColour, background));
+    synth::forEachBar(rollView_.meter, currentBeatsPerBar(), rollView_.firstVisibleBeat,
+                      rollView_.firstVisibleBeat + (double)grid.getWidth() / rollView_.pixelsPerBeat,
+                      [&](std::int64_t, double barBeat, double) {
+                          const int x = (int)std::llround(beatToX(barBeat));
+                          if (barBeat >= 0.0 && x >= grid.getX() && x <= grid.getRight())
+                              g.drawVerticalLine(x, top, bottom);
+                      });
 }
 
 void PianoRollComponent::paintGrid(juce::Graphics& g) {

@@ -81,8 +81,12 @@ void MainComponentRenderToAudio::commitFreeze(Safe safe, std::shared_ptr<Plan> p
     freeze.assetRef = item.file.assetRef;
     freeze.stripUuid = chain.stripUuid;
     freeze.startBeat = plan->startBeat;
-    freeze.lengthBeats = (plan->endBeat - plan->startBeat) + kTailSeconds / plan->secondsPerBeat;
-    freeze.bpm = 60.0 / plan->secondsPerBeat;
+    const double tailEnd = plan->tempo.beatFromSeconds(plan->tempo.secondsFromBeat(plan->endBeat) + kTailSeconds);
+    freeze.lengthBeats = tailEnd - plan->startBeat;
+    // A render at one tempo follows later tempo edits by stretching. One that crosses a change already holds it, so it
+    // plays as a recording (0 = not stretched).
+    freeze.bpm =
+        plan->tempo.singleTempoIn(plan->startBeat, tailEnd) ? plan->tempo.segmentAtBeat(plan->startBeat).bpm : 0.0;
     const bool pushed = chain.ok() && mc->undoManager.recordTimelineChange(mc->timelineDoc, [&] {
         mc->timelineDoc.setTrackFreeze(item.source, freeze);
     });

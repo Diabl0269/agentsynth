@@ -177,7 +177,9 @@ enum CommandIDs {
     // Opens the editor window of the card that holds focus, else the selected one (EQ, instrument map, shapes, plugin).
     openCardEditor,
     // Flips the Macros controller that holds focus between Unipolar and Bipolar (one undo step).
-    toggleMacroPolarity
+    toggleMacroPolarity,
+    // Opens the tempo / time signature change editor for the playhead's bar; unbound by default.
+    editTempoAtPlayhead
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

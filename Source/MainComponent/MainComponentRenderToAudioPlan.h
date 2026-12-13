@@ -4,6 +4,7 @@
 
 #include "MainComponent/MainComponentRenderToAudio.h"
 #include "MainComponent/MainComponentTypes.h"
+#include "Transport/TempoMap.h"
 #include <memory>
 #include <optional>
 #include <vector>
@@ -35,6 +36,7 @@ struct MainComponentRenderToAudio::Plan {
     double startBeat = 0.0; // the union of the items' spans: the one range the session renders
     double endBeat = 0.0;
     double secondsPerBeat = 0.5;
+    synth::TempoMapData tempo;
     juce::File scratch;
     bool freeze = false; // a freeze (the track keeps its clips and plays the render) rather than new audio tracks
 };

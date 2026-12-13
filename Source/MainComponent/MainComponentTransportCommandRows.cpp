@@ -225,6 +225,22 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
              return glidedJump(m, synth::jumpToAdjacentMarker(m.audioEngine.getTransport(), m.transportNudge_,
                                                               markerBeats(m.getTimelineDoc()), false));
          }},
+        {AppCommands::editTempoAtPlayhead,
+         "Tempo / Time Signature Change at Playhead",
+         "Set the tempo or time signature from the playhead's bar on",
+         "Transport",
+         "transportEditTempoAtPlayhead",
+         {},
+         [](MainComponent& m) {
+             m.focusRegions_.focusRegionById("timeline");
+             // The editor anchors on the ruler, which has no place until the show slide lands.
+             m.timelineSlide_.whenSettled(
+                 [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving()] {
+                     if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
+                         safe->timelinePanel.getRuler().openTempoEditorAtPlayhead();
+                 });
+             return true;
+         }},
     };
 }
 

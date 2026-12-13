@@ -24,9 +24,15 @@ void MainComponent::promptExportMidi() {
     const auto position = audioEngine.getTransport().getPositionSnapshot();
 
     auto request = std::make_shared<MidiExportRequest>();
-    request->options.bpm = position.bpm;
-    request->options.timeSigNumerator = position.timeSigNumerator;
-    request->options.timeSigDenominator = position.timeSigDenominator;
+    const auto& tempoMap = audioEngine.getTransport().getTempoMap();
+    const auto& first = tempoMap.segment(0);
+    request->options.bpm = first.bpm;
+    request->options.timeSigNumerator = first.numerator;
+    request->options.timeSigDenominator = first.denominator;
+    for (int i = 1; i < tempoMap.segmentCount(); ++i) {
+        const auto& s = tempoMap.segment(i);
+        request->options.tempoEvents.push_back({s.startBeat, s.bpm, s.numerator, s.denominator});
+    }
     request->suggested = detail::resolveExportSubdirectory(currentBundleDir_, detail::kExportsFolderName)
                              .getChildFile(currentPatchName_ + ".mid");
 

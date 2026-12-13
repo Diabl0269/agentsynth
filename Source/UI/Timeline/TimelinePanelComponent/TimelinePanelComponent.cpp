@@ -520,6 +520,7 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
 // Snap::Bar).
 void TimelinePanelComponent::setTransport(synth::TransportService* transport) {
     transport_ = transport; // this panel's own copy — see the member's comment
+    viewState_.meter = transport != nullptr ? &transport->getTempoMap() : nullptr;
     ruler_.setTransport(transport);
     sectionStrip_->setTransport(transport);
     playhead_.setTransport(transport);
@@ -569,8 +570,10 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     // OUTSIDE its own mouse gestures (a preset/bundle load, a host tempo map, the transport
     // controls), so this poll is where that is noticed. Diffed, not unconditional: an idle poll
     // repaints nothing.
-    const RulerTransportState state{snapshot.timeSigNumerator, snapshot.timeSigDenominator, snapshot.looping,
-                                    snapshot.loopStartPpq, snapshot.loopEndPpq};
+    const RulerTransportState state{
+        snapshot.timeSigNumerator, snapshot.timeSigDenominator,
+        snapshot.looping,          snapshot.loopStartPpq,
+        snapshot.loopEndPpq,       transport_ != nullptr ? transport_->getTempoMapRevision() : 0u};
     if (!hasRulerState_) {
         hasRulerState_ = true;
         rulerState_ = state;
@@ -580,9 +583,10 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
         return;
 
     const bool timeSigChanged = state.timeSigNumerator != rulerState_.timeSigNumerator ||
-                                state.timeSigDenominator != rulerState_.timeSigDenominator;
+                                state.timeSigDenominator != rulerState_.timeSigDenominator ||
+                                state.tempoRevision != rulerState_.tempoRevision; // bar lines or clip lengths moved
     rulerState_ = state;
-    ruler_.repaint();
+    ruler_.syncTempoChips();
     // The lanes grid's bar spacing comes from the time signature too — but only that, so a mere
     // loop change costs the ruler strip alone.
     if (timeSigChanged)

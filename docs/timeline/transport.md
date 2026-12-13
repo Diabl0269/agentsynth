@@ -409,3 +409,28 @@ count-in choreography — locate-back, forced-on click, the punch-in filter — 
 Layout: `metronomeButton_` (a square button, like its siblings) + `kGap` + `countInCombo_` (64 px)
 + `kGap * 2`, inserted between the loop button and the BPM label. The bar's fixed-width strip grows
 by roughly 98 px, well inside the timeline panel's normal width.
+
+## Tempo and time signature changes
+
+A song can change tempo and time signature at any bar. Bar 1 holds the song's own tempo and signature (the transport
+bar's values in an old project); each later change says which of the two it replaces, and keeps the other. Changes are
+jumps at a bar line, not ramps, at most 64 per song. They save with the project under `transport.tempoChanges`; a
+project without them saves and plays exactly as before, and a list with anything out of range is dropped on load.
+
+**Editing.** Right-click the ruler for "Tempo or time signature change at bar N...", or click a change's flag to edit
+it (right-click to delete). The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,
+also in the command palette. In the editor an empty field keeps the value in force before that bar, Return applies and
+Escape closes. Each edit is one undo step. The BPM and time-signature labels show the values at the playhead and edit
+the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`).
+
+**What follows the changes.** Playback of notes, automation and tempo-synced modules, audio clips (an unstretched
+recording keeps its real length, a stretched one follows the new tempo), the metronome and count-in, recording, bounce,
+stems, Render to Audio, freeze, MIDI export, the ruler's and lanes' bar lines, snapping, and the bar readout.
+
+**Seam.** `TempoMapData` (`Source/Transport/TempoMap.h`) converts beats, seconds and bars through every change without
+allocating. The audio thread owns its own copy, rebuilt from a list handed over through an SPSC ring; the message
+thread reads `TransportService::getTempoMap()`. A block that crosses a change uses one average tempo, so a change lands
+within one block of its beat.
+
+**Still one value per song.** AI chat edits set bar 1's tempo and read bar numbers in bar 1's signature; drum
+patterns, sections, swing and the export dialog's bar labels also count in bar 1's signature.
