@@ -40,7 +40,7 @@ steps:
   - type: {text: "3/4", target: "Time signature from this bar, as N/D"}
   - key: {keys: return, target: "Time signature from this bar, as N/D"}
   - wait: {settleMs: 800}
-  - screenshot: {name: 4-three-four-from-bar-13}
+  - screenshot: {name: 4-three-four-from-bar-11}
   - mark: {check: 2, name: three-four-bar-lines}
   - click: {id: timelineRuler, x: 200, y: 23}
   - wait: {settleMs: 500}
