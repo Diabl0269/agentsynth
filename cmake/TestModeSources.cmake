@@ -16,6 +16,8 @@ target_sources(AppUI PRIVATE
     Source/TestMode/TestModeInput.h
     Source/TestMode/TestModeFeedVisual.cpp
     Source/TestMode/TestModeFeedVisual.h
+    Source/TestMode/TestModeFileDrop.cpp
+    Source/TestMode/TestModeFileDrop.h
     Source/TestMode/TestModeLevel.h
     Source/TestMode/TestModeLaunch.cpp
     Source/TestMode/TestModeLaunch.h

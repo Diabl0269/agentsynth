@@ -295,27 +295,28 @@ public:
     // dropped on the empty space under the last track: the OWNER makes a new audio track holding the clip. Unset: that
     // space takes no drop and shows no hint.
     std::function<void(double startBeat, juce::File)> onAudioFileDroppedBelowTracks;
+    // A .mid dropped on a MIDI row (that track) or under the last one (no track). Unset: MIDI files are refused.
+    std::function<void(std::optional<synth::TrackId>, double startBeat, juce::File)> onMidiFileDropped;
+    // Selects the clips an import or a paste just added; those in `growing` grow in as an undo's returning clips do.
+    void showArrivedClips(const std::vector<synth::ClipId>& added, const std::vector<synth::ClipId>& growing);
 
-    // ---- juce::FileDragAndDropTarget: dropping audio files from the OS ----
-    // Interested when at least one dragged file has an extension a juce::AudioFormatManager can
-    // read (extension only — nothing here opens a dragged file).
+    // ---- juce::FileDragAndDropTarget: dropping audio and MIDI files from the OS ----
+    // Interested by extension only (nothing here opens a dragged file).
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
-    // Highlights the AUDIO row under the cursor, repainting ONLY on a row change (and only the two
-    // rows involved) — no row is highlighted over a Midi/Automation row or below the last row, and
-    // a drop there is refused.
+    // Highlights the row under the cursor that takes the file's kind, repainting ONLY on a row change (and only the
+    // two rows involved).
     void fileDragMove(const juce::StringArray& files, int x, int y) override;
     void fileDragExit(const juce::StringArray& files) override;
-    // The FIRST readable audio file only, reported through onAudioFileDropped. Multi-file drops
-    // deliberately import one clip rather than fanning out.
+    // The FIRST droppable file only. Multi-file drops deliberately take one file rather than fanning out.
     void filesDropped(const juce::StringArray& files, int x, int y) override;
     bool takesStretchedLoops() const override { return true; }
 
     // The track row currently highlighted for a file drop, or -1. Test hook (the drop highlight is
     // otherwise only observable as pixels).
     int getFileDropRowForTest() const noexcept { return fileDropRow_; }
-    // True while the "New audio track" strip under the last track is highlighted for a drop. Test hook.
+    // True while the new-track strip under the last track is highlighted for a drop. Test hook.
     bool isBelowTracksHintForTest() const noexcept { return belowTracksHint_; }
-    // The strip under the last track that marks where a new audio track would be made. Test hook.
+    // The strip under the last track that marks where a new track would be made. Test hook.
     juce::Rectangle<int> getBelowTracksStripForTest() const { return belowTracksStrip(); }
     // ---- Empty-row hint ----
     // The hint line an EMPTY row of this kind paints (empty String for Automation — nothing to
@@ -714,11 +715,9 @@ private:
     void requestAudioFileFor(synth::TrackId track, double startBeat);
     // The real async chooser audioFileChooser_ defaults to (see setAudioFileChooser).
     void launchAudioFileChooser(std::function<void(const juce::File&)> onChosen);
-    // True when `file`'s EXTENSION is one audioFormats_ can read. No file is ever opened.
     bool isReadableAudioFile(const juce::File& file) const;
-    // The first file in `files` isReadableAudioFile() accepts, or an invalid File.
-    juce::File firstAudioFileIn(const juce::StringArray& files) const;
-    // The audio row `x, y` would drop onto, or -1 (no audio row there, or nothing droppable).
+    juce::File firstDroppableFileIn(const juce::StringArray& files) const;
+    // The row `x, y` would drop onto, or -1.
     int dropRowFor(const juce::StringArray& files, int x, int y) const;
     void setFileDropRow(int row);
 
@@ -829,11 +828,11 @@ private:
     void paintFileDropHighlight(juce::Graphics& g, juce::Rectangle<int> bounds);
     // The faint outline of an audio row that would take the Sound being dragged.
     void paintSoundDropOutline(juce::Graphics& g, juce::Rectangle<int> bounds);
-    // The "New audio track" strip under the last track: faint while a Sound is dragged, full while a drop would land.
+    // The new-track strip under the last track: faint while a Sound is dragged, full while a drop would land.
     void paintBelowTracksStrip(juce::Graphics& g);
     juce::Rectangle<int> belowTracksStrip() const;
     bool isBelowTracks(juce::Point<int> pos) const;
-    void setBelowTracksHint(bool on);
+    void setBelowTracksHint(bool on, bool midi);
     // The backdrops of the rows that are not clip rows: a track's automation lanes, the Automation
     // track's section row.
     void paintAutomationRows(juce::Graphics& g, const TimelineRowLayout& layout);
@@ -992,7 +991,8 @@ private:
     AudioFileChooser audioFileChooser_;
     std::unique_ptr<juce::FileChooser> fileChooser_; // kept alive for the duration of launchAsync
     int fileDropRow_ = -1;                           // -1 = nothing highlighted
-    bool belowTracksHint_ = false;                   // a drop would make a new audio track
+    bool belowTracksHint_ = false;                   // a drop would make a new track
+    bool belowTracksMidi_ = false;                   // ... a MIDI one
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimelineClipLaneArea)
 };

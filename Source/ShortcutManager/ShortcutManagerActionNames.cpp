@@ -461,6 +461,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Export Audio";
     if (actionId == "exportPatchOnly")
         return "Export Patch Only";
+    if (actionId == "importMidi")
+        return "Import MIDI";
     if (actionId == "openProject")
         return "Open Project";
     if (actionId == "newPatch")

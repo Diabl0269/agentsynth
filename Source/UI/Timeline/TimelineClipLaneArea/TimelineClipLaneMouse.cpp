@@ -1,9 +1,9 @@
 // TimelineClipLaneMouse.cpp
 //
 // Mouse handling: mouseDown/mouseDrag/mouseUp/mouseDoubleClick, drag-preview and
-// auto-scroll updates, double-click clip creation, and file drag/drop. TimelineClipLaneArea
-// is declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this
-// directory hold the rest of the class.
+// auto-scroll updates and double-click clip creation (file drag/drop: TimelineClipLaneFileDrop.cpp).
+// TimelineClipLaneArea is declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this directory
+// hold the rest of the class.
 
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
@@ -731,101 +731,6 @@ void TimelineClipLaneArea::launchAudioFileChooser(std::function<void(const juce:
                                   if (file != juce::File() && onChosen)
                                       onChosen(file);
                               });
-}
-
-//==============================================================================
-bool TimelineClipLaneArea::isReadableAudioFile(const juce::File& file) const {
-    return audioFormats_.findFormatForFileExtension(file.getFileExtension()) != nullptr;
-}
-
-juce::File TimelineClipLaneArea::firstAudioFileIn(const juce::StringArray& files) const {
-    for (const auto& path : files) {
-        const juce::File file(path);
-        if (isReadableAudioFile(file))
-            return file;
-    }
-    return {};
-}
-
-int TimelineClipLaneArea::dropRowFor(const juce::StringArray& files, int x, int y) const {
-    if (doc_ == nullptr || firstAudioFileIn(files) == juce::File())
-        return -1;
-    const auto row = trackIndexAt({x, y});
-    if (!row)
-        return -1;
-    // Audio rows only: a MIDI/Automation row cannot hold an asset, so it neither highlights nor
-    // accepts a drop; nor does a frozen one.
-    const auto& track = doc_->getTracks()[(std::size_t)*row];
-    return track.kind == synth::TrackKind::Audio && !track.freeze.active() ? *row : -1;
-}
-
-void TimelineClipLaneArea::setFileDropRow(int row) {
-    if (row == fileDropRow_)
-        return; // repaint ONLY on a row change — a drag reports every pixel of movement
-    const auto layout = getRowLayout();
-    const int previous = fileDropRow_;
-    fileDropRow_ = row;
-    if (previous >= 0)
-        repaint(rowBounds(layout, previous));
-    if (fileDropRow_ >= 0)
-        repaint(rowBounds(layout, fileDropRow_));
-}
-
-bool TimelineClipLaneArea::isInterestedInFileDrag(const juce::StringArray& files) {
-    return firstAudioFileIn(files) != juce::File();
-}
-
-// The empty space under the last track (or the whole area when there are no tracks): a drop there makes a new audio
-// track. It needs the owner's callback, so a lane area with none shows no hint and takes no drop there.
-bool TimelineClipLaneArea::isBelowTracks(juce::Point<int> pos) const {
-    return doc_ != nullptr && onAudioFileDroppedBelowTracks && pos.y >= 0 &&
-           pos.y + (int)std::llround(viewState_.trackScrollY) >= getRowLayout().totalHeight();
-}
-
-juce::Rectangle<int> TimelineClipLaneArea::belowTracksStrip() const {
-    if (doc_ == nullptr)
-        return {};
-    constexpr int kInset = 3;
-    const int top = getRowLayout().totalHeight() - (int)std::llround(viewState_.trackScrollY);
-    return juce::Rectangle<int>(kInset, top + kInset, getWidth() - 2 * kInset, getRowHeight() - 2 * kInset)
-        .getIntersection(getLocalBounds());
-}
-
-void TimelineClipLaneArea::setBelowTracksHint(bool on) {
-    if (on == belowTracksHint_)
-        return;
-    belowTracksHint_ = on;
-    repaint(belowTracksStrip());
-}
-
-void TimelineClipLaneArea::fileDragMove(const juce::StringArray& files, int x, int y) {
-    setFileDropRow(dropRowFor(files, x, y));
-    setBelowTracksHint(firstAudioFileIn(files) != juce::File() && isBelowTracks({x, y}));
-}
-
-void TimelineClipLaneArea::fileDragExit(const juce::StringArray& files) {
-    juce::ignoreUnused(files);
-    setFileDropRow(-1);
-    setBelowTracksHint(false);
-}
-
-void TimelineClipLaneArea::filesDropped(const juce::StringArray& files, int x, int y) {
-    const auto file = firstAudioFileIn(files);
-    const bool below = file != juce::File() && isBelowTracks({x, y});
-    const int row = dropRowFor(files, x, y);
-    setFileDropRow(-1);
-    setBelowTracksHint(false);
-    if (file == juce::File() || doc_ == nullptr)
-        return;
-
-    if (const auto frozenRow = trackIndexAt({x, y}); frozenRow && !below && row < 0)
-        TrackFreezeUi::refuseEdit(freezeUi_, *doc_,
-                                  doc_->getTracks()[(std::size_t)*frozenRow].id); // says why it ignores the drop
-    const double startBeat = floorSnappedBeatAt(viewState_.xToBeat((double)x));
-    if (below)
-        onAudioFileDroppedBelowTracks(startBeat, file);
-    else if (row >= 0 && onAudioFileDropped)
-        onAudioFileDropped(doc_->getTracks()[(std::size_t)row].id, startBeat, file);
 }
 
 void TimelineClipLaneArea::mouseMove(const juce::MouseEvent& e) {

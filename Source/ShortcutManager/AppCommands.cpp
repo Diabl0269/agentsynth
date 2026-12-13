@@ -13,6 +13,49 @@ static juce::CommandID cardCommandFor(const juce::String& actionId) {
     return kNoCommand;
 }
 
+namespace {
+
+// The transport family of getCommandForAction; kNoCommand for any other action.
+juce::CommandID transportCommandFor(const juce::String& actionId) {
+    if (actionId == "transportPlay")
+        return transportPlay;
+    if (actionId == "transportStop")
+        return transportStop;
+    if (actionId == "transportTogglePlayStop")
+        return togglePlayback;
+    if (actionId == "transportToggleLoop")
+        return transportToggleLoop;
+    if (actionId == "transportRecord")
+        return transportRecord;
+    if (actionId == "transportToggleMetronome")
+        return transportToggleMetronome;
+    if (actionId == "transportReturnToStart")
+        return transportReturnToStart;
+    if (actionId == "setSongKey")
+        return setSongKey;
+    if (actionId == "transportNudgeBackBeat")
+        return transportNudgeBackBeat;
+    if (actionId == "transportNudgeForwardBeat")
+        return transportNudgeForwardBeat;
+    if (actionId == "transportNudgeBackBar")
+        return transportNudgeBackBar;
+    if (actionId == "transportNudgeForwardBar")
+        return transportNudgeForwardBar;
+    if (actionId == "transportJumpToLoopStart")
+        return transportJumpToLoopStart;
+    if (actionId == "transportJumpToLoopEnd")
+        return transportJumpToLoopEnd;
+    if (actionId == "transportEditTempoAtPlayhead")
+        return editTempoAtPlayhead;
+    if (actionId == "transportJumpToNextMarker")
+        return transportJumpToNextMarker;
+    if (actionId == "transportJumpToPreviousMarker")
+        return transportJumpToPreviousMarker;
+    return kNoCommand;
+}
+
+} // namespace
+
 /** Maps an action id to the command it dispatches. Rationale per command, for whoever adds or
  *  changes a mapping below.
  *
@@ -158,6 +201,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return exportAudio;
     if (actionId == "exportPatchOnly")
         return exportPatchOnly;
+    if (actionId == "importMidi")
+        return importMidi;
     if (actionId == "openProject")
         return openProject;
     if (actionId == "newPatch")
@@ -301,40 +346,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return replaceSelectedModule;
     if (const auto card = cardCommandFor(actionId); card != kNoCommand)
         return card;
-    if (actionId == "transportPlay")
-        return transportPlay;
-    if (actionId == "transportStop")
-        return transportStop;
-    if (actionId == "transportTogglePlayStop")
-        return togglePlayback;
-    if (actionId == "transportToggleLoop")
-        return transportToggleLoop;
-    if (actionId == "transportRecord")
-        return transportRecord;
-    if (actionId == "transportToggleMetronome")
-        return transportToggleMetronome;
-    if (actionId == "transportReturnToStart")
-        return transportReturnToStart;
-    if (actionId == "setSongKey")
-        return setSongKey;
-    if (actionId == "transportNudgeBackBeat")
-        return transportNudgeBackBeat;
-    if (actionId == "transportNudgeForwardBeat")
-        return transportNudgeForwardBeat;
-    if (actionId == "transportNudgeBackBar")
-        return transportNudgeBackBar;
-    if (actionId == "transportNudgeForwardBar")
-        return transportNudgeForwardBar;
-    if (actionId == "transportJumpToLoopStart")
-        return transportJumpToLoopStart;
-    if (actionId == "transportJumpToLoopEnd")
-        return transportJumpToLoopEnd;
-    if (actionId == "transportEditTempoAtPlayhead")
-        return editTempoAtPlayhead;
-    if (actionId == "transportJumpToNextMarker")
-        return transportJumpToNextMarker;
-    if (actionId == "transportJumpToPreviousMarker")
-        return transportJumpToPreviousMarker;
+    if (const auto transport = transportCommandFor(actionId); transport != kNoCommand)
+        return transport;
     if (actionId == "selectNextModule")
         return selectNextModule;
     if (actionId == "selectPreviousModule")

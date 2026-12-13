@@ -27,7 +27,7 @@
 46 Source/Timeline/AutomationApplier.h
 44 Source/Timeline/AutomationBinding.h
 6 Source/Timeline/AutomationRecorder.h
-26 Source/Timeline/MidiClipFile.h
+24 Source/Timeline/MidiClipFile.h
 14 Source/Timeline/MidiRecorder.h
 22 Source/Timeline/PeaksFile.h
 10 Source/Timeline/TimelineOps.h

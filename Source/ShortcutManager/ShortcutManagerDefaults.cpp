@@ -40,6 +40,8 @@ void ShortcutManager::addGeneralDefaultBindings() {
     // (Cmd+Shift+E); 'P' reads as "Patch".
     bindings["exportPatchOnly"] =
         juce::KeyPress('p', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+    // Unbound by default, as in Cubase.
+    bindings["importMidi"] = juce::KeyPress();
     bindings["openProject"] = juce::KeyPress('o', juce::ModifierKeys::commandModifier, 0);
     bindings["newPatch"] = juce::KeyPress('n', juce::ModifierKeys::commandModifier, 0);
     bindings["undo"] = juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0);

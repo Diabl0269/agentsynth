@@ -57,6 +57,7 @@ public:
     struct ImportedTrack {
         juce::String name;           // from a MetaEvent track-name event, if present; empty otherwise
         std::vector<MidiNote> notes; // sorted by (startBeat, pitch), same invariant as Clip::notes
+        std::vector<CcLane> ccLanes; // controller curves as held steps; empty unless the reader asked for them
     };
 
     struct ImportResult {
@@ -65,6 +66,10 @@ public:
         std::vector<ImportedTrack> tracks; // empty tracks are never included
     };
 
+    // Limits of importFromFile: size, and tracks with notes.
+    static constexpr juce::int64 kMaxImportFileBytes = 4 * 1024 * 1024;
+    static constexpr int kMaxImportTracks = 64;
+
     // Parses a Standard MIDI File (type 0 or 1) from a stream — NOT only from a File, so a future
     // caller can feed an in-memory .mid blob straight from a model response. See the class
     // comment for the pairing/tempo/bounds contract. Rejects (ok=false):
@@ -72,12 +77,16 @@ public:
     //  - a file using SMPTE time format — message mentions "SMPTE";
     //  - any track whose note count would exceed TimelineDoc::kMaxNotesPerClip — rejects the WHOLE
     //    import, not just that track.
-    static ImportResult importFromStream(juce::InputStream& stream);
+    // `readControllers` (off for the AI path) also fills ccLanes; a lane over kMaxBreakpointsPerLane rejects the file.
+    static ImportResult importFromStream(juce::InputStream& stream, bool readControllers = false);
+
     static ImportResult importFromFile(const juce::File& file);
+
+    static double clipLengthBeats(const ImportedTrack& track);
 
     // Convenience: creates one clip per non-empty ImportedTrack on `trackId`, all starting at the
     // same `startBeat` (stacked, not sequenced — the caller decides layout). Each clip's length is
-    // ceil(last note end) within that track, floored at 1 beat. All-or-nothing against the doc's
+    // clipLengthBeats(): its last note end or controller change, in whole beats. All-or-nothing against the doc's
     // kMaxClipsPerTrack cap: if the track doesn't have room for every incoming clip, NOTHING is
     // added and this returns false (the doc is left byte-identical). Also returns false, with no
     // mutation, if `result.ok` is false, `trackId` doesn't resolve to a track, or there is nothing

@@ -8,6 +8,7 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
 #include "MainComponentInternal.h"
+#include "MainComponentMidiImport.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
@@ -401,6 +402,11 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onAudioFileDroppedBelowTracks = [this](double startBeat, juce::File file) {
         MainComponentAudioImport::addAudioTrackWithClip(*this, startBeat, file,
                                                         synth::soundbrowser::rememberedLoopTempo(file));
+    };
+    // A .mid dropped on a MIDI row, or under the last track (no track: new ones).
+    timelinePanel.getClipLaneArea().onMidiFileDropped = [this](std::optional<synth::TrackId> track, double startBeat,
+                                                               juce::File file) {
+        MainComponentMidiImport::importFile(*this, file, track, startBeat);
     };
     // P on the clip lanes = loop the selection. The lane area knows the span; only this owns the
     // transport (same division as every other callback above). Whether P also ARMS looping is the

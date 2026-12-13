@@ -234,6 +234,8 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportJumpToNextMarker",
         // The tempo change editor, also on the ruler and in the command palette.
         "transportEditTempoAtPlayhead",
+        // Import MIDI: File menu and command palette.
+        "importMidi",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

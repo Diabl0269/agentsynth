@@ -11,6 +11,7 @@
 #include "TestMode/TestModeAudioPump.h"
 #include "TestMode/TestModeComponents.h"
 #include "TestMode/TestModeFeedVisual.h"
+#include "TestMode/TestModeFileDrop.h"
 #include "TestMode/TestModeInput.h"
 #include "TestMode/TestModeMidiInject.h"
 #include "TestMode/TestModePopWatch.h"
@@ -674,6 +675,7 @@ CommandTable CommandTable::standard() {
     registerMidiInjectCommands(table);
     registerAiAnswerCommands(table);
     registerFeedVisualCommands(table);
+    registerFileDropCommands(table);
     table.add("slowMotion", {cmdSlowMotion});
     table.add("quit", {cmdQuit});
     table.add("requestQuit", {cmdRequestQuit});

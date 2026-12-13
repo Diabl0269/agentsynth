@@ -704,7 +704,7 @@ void TimelineClipLaneArea::paintBelowTracksStrip(juce::Graphics& g) {
     g.drawRoundedRectangle(strip.toFloat().reduced(0.5f), radius, belowTracksHint_ ? 2.0f : theme.metrics.borderWidth);
     g.setColour(belowTracksHint_ ? theme.colors.textPrimary : theme.colors.textMuted);
     g.setFont(juce::Font{juce::FontOptions(kHintFontHeight)});
-    g.drawText("New audio track", strip, juce::Justification::centred, false);
+    g.drawText(belowTracksMidi_ ? "New MIDI track" : "New audio track", strip, juce::Justification::centred, false);
 }
 
 void TimelineClipLaneArea::paintMarquee(juce::Graphics& g) {
