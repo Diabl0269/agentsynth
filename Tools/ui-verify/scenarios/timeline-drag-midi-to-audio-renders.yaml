@@ -71,3 +71,7 @@ steps:
   - wait: {}
   - mark: {check: 3, name: undo-and-redo}
   - expect: {id: timelineClipPitches, contains: {clipAudio: render-1}, within_ms: 5000}
+  # Taken back once more, so the saved project starts before the drag.
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipAudio: "", within_ms: 5000}
