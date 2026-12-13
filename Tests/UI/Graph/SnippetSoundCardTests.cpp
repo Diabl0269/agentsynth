@@ -11,6 +11,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
+#include "UI/ModuleViews/WavetableDisplayComponent.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UserSettings.h"
 
@@ -103,8 +104,16 @@ TEST_F(SnippetSoundCardTest, ADrumKitCardGrowsForItsNoticeAndShrinksWhenThePadIs
 TEST_F(SnippetSoundCardTest, AWavetableCardNamesItsMissingTableOnTheDisplay) {
     const auto table = music.getChildFile("table.wav");
     ASSERT_TRUE(writeTone(table, 2048 * 4));
-    const auto snippet =
-        leftOutSnippet<WavetableOscillatorModule>([&](WavetableOscillatorModule& w) { w.loadWavetableFile(table); });
+    // Loading a file from the card also turns Table to "Loaded File", which is what makes the file sound.
+    const auto chooseTable = [](juce::AudioProcessor& module, int choice) {
+        auto* param = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "table"));
+        ASSERT_NE(param, nullptr);
+        *param = choice;
+    };
+    const auto snippet = leftOutSnippet<WavetableOscillatorModule>([&](WavetableOscillatorModule& w) {
+        w.loadWavetableFile(table);
+        chooseTable(w, WavetableOscillatorModule::kLoadedTableChoice);
+    });
     ASSERT_TRUE(editor.insertSnippetAt(snippet, {100, 100}));
     auto* display = editor.getModuleComponents().getLast()->findChildWithID("wavetableDisplay");
     ASSERT_NE(display, nullptr);
@@ -112,6 +121,45 @@ TEST_F(SnippetSoundCardTest, AWavetableCardNamesItsMissingTableOnTheDisplay) {
     ASSERT_NE(notice, nullptr);
     EXPECT_EQ(notice->getText(), "Saved with table.wav");
     EXPECT_EQ(notice->getBounds(), display->getLocalBounds());
+
+    // Picking a built-in table is a replacement: the notice must stop covering its waveform.
+    auto* card = editor.getModuleComponents().getLast();
+    auto* module =
+        dynamic_cast<WavetableOscillatorModule*>(engine.getGraph().getNodeForId(card->getNodeId())->getProcessor());
+    ASSERT_NE(module, nullptr);
+    auto* wavetable = dynamic_cast<WavetableDisplayComponent*>(display);
+    ASSERT_NE(wavetable, nullptr);
+    chooseTable(*module, 0);
+    wavetable->tick(0.0); // the display's own timer tick, which follows the Table choice
+    EXPECT_TRUE(SnippetSounds::stillMissing(*module).empty());
+    EXPECT_FALSE(notice->isNeeded());
+    EXPECT_FALSE(notice->isVisible());
+
+    chooseTable(*module, WavetableOscillatorModule::kLoadedTableChoice);
+    wavetable->tick(100.0);
+    EXPECT_EQ(SnippetSounds::stillMissing(*module).size(), 1u);
+    EXPECT_TRUE(notice->isVisible());
+}
+
+// Picking a kit fills every pad with it, the one whose own file was left out too.
+TEST_F(SnippetSoundCardTest, PickingAKitClearsADrumPadsMissingName) {
+    const auto kick = music.getChildFile("kick.wav");
+    ASSERT_TRUE(writeTone(kick));
+    const auto snippet = leftOutSnippet<DrumKitModule>([&](DrumKitModule& k) { k.setPadFile(0, kick); });
+    ASSERT_TRUE(editor.insertSnippetAt(snippet, {100, 100}));
+    auto* chrome = chromeOfDroppedCard<synth::ui::DrumKitChrome>();
+    ASSERT_NE(chrome, nullptr);
+    auto* notice = chrome->getMissingNotice();
+    ASSERT_NE(notice, nullptr);
+    auto* card = editor.getModuleComponents().getLast();
+    auto* kit = dynamic_cast<DrumKitModule*>(engine.getGraph().getNodeForId(card->getNodeId())->getProcessor());
+    ASSERT_NE(kit, nullptr);
+
+    kit->fillPadsWithKit();
+    chrome->poll();
+    EXPECT_TRUE(SnippetSounds::stillMissing(*kit).empty());
+    EXPECT_FALSE(notice->isNeeded());
+    EXPECT_FALSE(notice->isVisible());
 }
 
 TEST_F(SnippetSoundCardTest, UndoAndRedoOfADropKeepTheMissingName) {

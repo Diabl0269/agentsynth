@@ -83,9 +83,9 @@ it plays, with their key ranges. A drum pad that plays another module goes out a
 
 **A sound that did not come along** is remembered on the module (`CardViewState::savedWith`: names and pad numbers
 only). While its place is still empty the card shows **Saved with loop.wav** and **Find in sound browser**, which opens
-the Sounds view searching for that name; the status bar says the same on the drop, for a folded custom module. Loading
-anything in its place removes the notice, saving the module again keeps the name, and copy, paste and duplicate carry
-it.
+the Sounds view searching for that name; the status bar says the same on the drop, for a folded custom module. Putting
+anything else in its place (a file, an instrument or kit, a built-in wavetable picked in Table) removes the notice;
+while the notice shows, saving the module again keeps the name, and copy, paste and duplicate carry it.
 
 **Recordings are copied by content and never removed with the snippet**: a project that dropped it plays from that
 copy.

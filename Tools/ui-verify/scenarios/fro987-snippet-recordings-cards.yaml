@@ -1,0 +1,45 @@
+# Feature: a Drum Kit and a Wavetable saved without their recordings name the missing file on the card, and the name
+# leaves as soon as something else is put in its place.
+#
+# What a user does:
+#   1. Opens a project with a Drum Kit and a Wavetable playing their own files, selects both, saves them as a snippet
+#      with "Include recordings" switched off.
+#   2. Opens another project and drags the snippet in: the Drum Kit reads "Saved with my kick.wav" and the Wavetable's
+#      display reads "Saved with my table.wav".
+#   3. Picks a built-in table in the Wavetable's Table box: the notice leaves and the waveform shows.
+record: true
+save_project: snippet-recordings-cards
+steps:
+  - copyFixture: {name: snippet-sounds-cards.agsproj}
+  - copyFixture: {name: snippet-sounds-target.agsproj}
+  - openProject: {path: "${SCRATCH}/snippet-sounds-cards.agsproj"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Drum Kit", x: 90, y: 13}
+  - click: {id: "card:Wavetable", x: 90, y: 13, mods: shift}
+  - key: {keys: "cmd+alt+s"}
+  - wait: {settleMs: 600}
+  - type: {text: "Kick and table", target: name}
+  - key: {keys: tab, target: "Save Snippet"}
+  - key: {keys: return, target: "Save Snippet"}
+  - wait: {settleMs: 600}
+  - expect: {id: includeRecordingsSwitch, toggleState: false}
+  - key: {keys: tab, target: "Save Snippet"}
+  - key: {keys: return, target: "Save Snippet"}
+  - wait: {settleMs: 800}
+  - openProject: {path: "${SCRATCH}/snippet-sounds-target.agsproj"}
+  - wait: {settleMs: 800}
+  - drag: {from: "Module library", fromX: 60, fromY: 107, to: window, toX: 230, toY: 360}
+  - wait: {settleMs: 1500}
+  - hover: {id: statusBar}                                      # off the canvas, so no tooltip covers a card
+  - wait: {settleMs: 900}
+  - screenshot: {id: window, name: cards-dropped-without}
+  - expect: {count: {prefix: findInSoundBrowser, equals: 2}}
+  - mark: {check: 8, name: drum-kit-and-wavetable-say-saved-with}
+  - click: {id: "card:Wavetable", x: 342, y: 170}                # the Table box
+  - wait: {settleMs: 600}
+  - key: {keys: up}                                              # the table above "Loaded File"
+  - key: {keys: return}
+  - wait: {settleMs: 1200}
+  - expect: {count: {prefix: findInSoundBrowser, equals: 1}}     # only the Drum Kit's notice is left
+  - screenshot: {id: window, name: wavetable-built-in-picked}
+  - mark: {check: 9, name: built-in-table-clears-the-notice}
