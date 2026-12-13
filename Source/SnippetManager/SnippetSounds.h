@@ -29,7 +29,7 @@ public:
     static constexpr const char* kKey = "sounds";
     /** Folder beside the library's snippets that holds the recordings, as Audio/<sha256>/<file name>. */
     static constexpr const char* kAudioDirName = "Audio";
-    static constexpr juce::int64 kMaxRecordingBytes = 200 * 1024 * 1024;
+    static constexpr juce::int64 kMaxRecordingBytes = 200 * 1000 * 1000;
     static constexpr int kMaxRecordings = 256;
 
     /** What "Include recordings" would copy. `snippet` comes from extractSnippet on `graph`. */

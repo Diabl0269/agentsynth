@@ -3,6 +3,7 @@
 #include "Modules/OscillatorModule.h"
 #include "Modules/SequencerModule.h"
 #include "SnippetSoundsTestHelpers.h"
+#include "SoundPacks/SoundPackIndex.h"
 
 namespace {
 
@@ -23,6 +24,10 @@ protected:
         return snippet;
     }
 };
+
+TEST(SnippetRecordingLimitTest, IsShownAsTheDocumented200Megabytes) {
+    EXPECT_EQ(synth::soundpacks::formatPackSize(SnippetSounds::kMaxRecordingBytes), "200 MB");
+}
 
 TEST_F(SnippetSoundsTest, ASnippetWithNoSoundsIsLeftByteForByte) {
     juce::AudioProcessorGraph graph;
