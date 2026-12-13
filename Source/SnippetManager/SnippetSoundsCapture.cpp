@@ -170,10 +170,15 @@ bool slotIsEmpty(const ModuleBase& module, const SavedSound& saved) {
                    sampler->getInstrumentKind() == sampler::InstrumentSource::Kind::None;
         return !sampler->isSampleLoadPending() && sampler->getSampleName().isEmpty();
     }
-    // A pad left without its file falls back to its built-in drum; a kit or instrument picked on it replaces the file.
-    if (const auto* kit = dynamic_cast<const DrumKitModule*>(&module))
-        return saved.slot >= 0 ? kit->pad(saved.slot).kind == drums::PadKind::BuiltIn
-                               : !kit->hasRecordedKit() && !kit->isInstrumentLoadPending();
+    // A pad left without its file plays its built-in drum, which a Kit pad with no recording for it does too; a kit
+    // recording or an instrument picked on it replaces the file.
+    if (const auto* kit = dynamic_cast<const DrumKitModule*>(&module)) {
+        if (saved.slot < 0)
+            return !kit->hasRecordedKit() && !kit->isInstrumentLoadPending();
+        const auto kind = kit->pad(saved.slot).kind;
+        return kind == drums::PadKind::BuiltIn ||
+               (kind == drums::PadKind::Kit && !kit->isInstrumentLoadPending() && !kit->padPlaysRecording(saved.slot));
+    }
     // A table file sounds only while Table is "Loaded File": picking a built-in table replaces it.
     if (const auto* table = dynamic_cast<const WavetableOscillatorModule*>(&module)) {
         const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(

@@ -155,6 +155,13 @@ TEST_F(SnippetSoundCardTest, PickingAKitClearsADrumPadsMissingName) {
     auto* kit = dynamic_cast<DrumKitModule*>(engine.getGraph().getNodeForId(card->getNodeId())->getProcessor());
     ASSERT_NE(kit, nullptr);
 
+    // Kit pads with no kit loaded still play the synth drums, so the file is as missing as before.
+    kit->fillPadsWithKit();
+    chrome->poll();
+    EXPECT_EQ(SnippetSounds::stillMissing(*kit).size(), 1u);
+    EXPECT_TRUE(notice->isNeeded());
+
+    ASSERT_TRUE(kit->loadInstrumentFromPack("testpack", "keys")); // covers every note
     kit->fillPadsWithKit();
     chrome->poll();
     EXPECT_TRUE(SnippetSounds::stillMissing(*kit).empty());
