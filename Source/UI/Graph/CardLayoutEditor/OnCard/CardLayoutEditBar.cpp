@@ -37,6 +37,13 @@ CardLayoutEditBar::CardLayoutEditBar() {
     addAndMakeVisible(done_);
 }
 
+void CardLayoutEditBar::setScopeButtonsShown(bool shown) {
+    preset_.setVisible(shown);
+    applyTo_.setVisible(shown);
+}
+
+int CardLayoutEditBar::preferredWidth() const { return preset_.isVisible() ? kMinWidth : kButtonWidth * 2 + kGap + 16; }
+
 // Done is the primary action: the accent fill, with the text every accent-filled button has.
 void CardLayoutEditBar::parentHierarchyChanged() { lookAndFeelChanged(); }
 
@@ -88,7 +95,7 @@ CardLayoutEditTab::CardLayoutEditTab(CardLayoutEditBar& bar)
 }
 
 juce::Rectangle<int> CardLayoutEditTab::restingBarBounds() const {
-    const int width = std::min(getWidth() - 16, CardLayoutEditBar::kMinWidth);
+    const int width = std::min(getWidth() - 16, bar_.preferredWidth());
     return {(getWidth() - width) / 2, kGlow, width, CardLayoutEditBar::kHeight};
 }
 

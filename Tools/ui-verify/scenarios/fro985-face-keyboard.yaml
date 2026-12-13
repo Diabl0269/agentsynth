@@ -1,0 +1,67 @@
+# Edit Layout on a folded macro with the keyboard only: the arrows select the card, its menu key opens the card menu,
+# Backspace takes a control off, Return on Add control adds one, Tab walks to Done and Return keeps the face.
+# Checks: 1 the menu key and Return open the suggested face with focus on its first control, 2 Backspace takes that
+# control off, 3 Add control is reached with Shift+Tab and puts Detune on the face, 4 Done is reached with Tab and keeps
+# the face as edited.
+record: true
+motion: true
+# The runner's own Undo and Redo clicks would take keyboard focus off the editor between two keys.
+pop_check: {undo: false}
+save_project: "FRO985 face keyboard"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro985-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro985-macro.agsproj"}
+  - wait: {settleMs: 800}
+  # One click on empty canvas gives it the keyboard; from here on only keys.
+  - click: {id: window, x: 900, y: 600, instant: "the canvas takes the keyboard"}
+  - wait: {settleMs: 300}
+  - key: {keys: right, instant: "the card takes the selection border"}
+  - wait: {settleMs: 500}
+  - key: {keys: shift+f10, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true, faceControls: 12}
+  - expect: {id: "layoutOutline:Macros.macro1", hasFocus: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: opened-by-keys}
+  - key: {keys: backspace}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:Macros.macro2", hasFocus: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: removed-by-key}
+  # From the first control: the width handle, Done, Cancel, then round to Add control.
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - expect: {id: "Add control", hasFocus: true}
+  - key: {keys: return, instant: "the list opens"}
+  - wait: {settleMs: 900}
+  - type: {text: detune}
+  - wait: {settleMs: 500}
+  - key: {keys: return, instant: "the control lands and the list stays open for more"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", faceControls: 12}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: added-by-key}
+  # Esc closes the list; Done is two Tab stops on from Add control, past Cancel.
+  - key: {keys: escape, instant: "the list closes"}
+  - wait: {settleMs: 700}
+  - key: {keys: tab, instant: "the focus ring moves"}
+  - key: {keys: tab, instant: "the focus ring moves"}
+  - expect: {id: "Done", hasFocus: true}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true, faceControls: 12}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: done-by-key}

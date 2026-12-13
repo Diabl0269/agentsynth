@@ -240,7 +240,10 @@ public:
         recordMacroColourHook;
     void setMacroColour(const juce::String& macroId, juce::Colour colour);
     /** Sets or clears a macro's face as one undo step; a write that changes nothing records nothing. */
-    void setMacroFace(const juce::String& macroId, synth::MacroFaceRef face);
+    void setMacroFace(const juce::String& macroId, synth::MacroFaceRef face, bool recordUndo = true);
+    /** Shows `face` on a faceless folded macro without writing anything (nullopt takes it down again); the next
+     *  setMacroFace makes room from the plain card's footprint. */
+    void previewMacroFace(const juce::String& macroId, synth::MacroFaceRef face);
     /** Drops every folded face bound to one of `doomed`; call before those nodes are removed. */
     void dropFacesBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& doomed);
     /** A macro's colour was written straight at the MacroSet (a live picker frame, a track mirror, a restore): re-syncs
@@ -705,6 +708,9 @@ private:
         juce::String shownJoin;
         std::vector<juce::String> leaving;
     } groupDrag_;
+
+    // A previewing macro's plain-card rectangle: what its first face write grew from.
+    std::map<juce::String, juce::Rectangle<int>> previewFrom_;
 
     // The shared return walk behind returnDisplacedNeighbours and reflowForResizedModule: offers each record (newest
     // first, repeated until a pass returns nothing) its way back and answers the ones that could not go, in push

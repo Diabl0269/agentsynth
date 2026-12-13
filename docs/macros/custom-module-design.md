@@ -7,8 +7,7 @@ comes from its ordinary member modules. This doc records the decisions (the foun
 are in [Choices](#choices)), the data model, the face validator and the risks. Built so far: the face
 on the macro record, its save and load, undo, pruning, the snippet and clipboard remap and the
 validator (`Source/MacroFace.*`, `Source/MacroFaceSnippet.*`, `MacroSet`,
-`MacroGroupController::setMacroFace`) and the faced card (below). Not yet: the face's MIDI Learn, Automate, rings and Poly
-switch, the editor and the AI path.
+`MacroGroupController::setMacroFace`), the faced card and its editor (below). Not yet: the AI path.
 
 Background: [macros.md](macros.md) (the macro model and its deliberate limits),
 [module-card-layout.md](../layout/module-card-layout.md) (the `CardLayout` v2 model, `CardBody` and the
@@ -129,15 +128,20 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 - **Cable dropped on a face knob.** Recommended: it creates an inlet port wired to that parameter's
   CV input through the existing auto-port path ([auto-ports.md](auto-ports.md)); a parameter with no CV
   input refuses the drop (**pending founder pick**; not on the board, small).
-- **Editor.** "Edit Layout..." joins the macro menu (`GraphEditor::buildMacroMenu`) and opens the
-  existing on-card editor over the faced card with a new `MacroFaceLayoutSource` (a
-  `CardLayoutEditorSource`). Differences from a module card: the edit bar shows Cancel and Done (no Preset, no Apply to: a face belongs to one macro); the Add control panel
-  lists every member's parameters grouped by module, plus "New knob of your own", which raises the
-  member Macros bank's `macroCount` (adding a Macros member first if none) and places the new knob.
-- **First open.** Recommended (Q1 B, decided): a suggested face. Order: the Macros
-  bank's visible knobs, then each member in signal order with its code default's `knobLarge` items, its
-  first `segmented` item and an ADSR's stage faders, capped at 12 controls. The alternative is an empty
-  face.
+- **Editor (built).** "Edit Layout..." on a folded macro's menu opens the on-card editor
+  (`CardLayoutOnCardEditor`, the one module cards use) over the card, with `MacroFaceLayoutSource` as its
+  `OnCardLayoutSource`; the card answers as an `OnCardSurface`. Differences from a module card: the edit bar has
+  Cancel and Done only (a face belongs to one macro); "+ Add control" lists every control of every member module,
+  nested ones too, grouped by module and searchable by control or module name, then "+ New knob of your own",
+  which puts the next unused Macros knob on the face (raising `macroCount`, or adding a Macros member first) as one
+  undo step. Every control goes by its item key (member and parameter id, `CardItemKey.h`), so two members'
+  "Waveform" stay two controls. Every write goes through `setMacroFace` with a face `validateMacroFace` accepts.
+- **First open (built).** A suggested face (Q1 B): the Macros bank's shown knobs, then the members' main controls
+  (those on their own cards, not in More), members in signal order, one control each in turn, at most 12. The macro
+  is not changed until something is edited: the suggestion is a transient `Macro::previewFace` that is never saved.
+  The first edit writes the suggestion and the change as one step; Done with no edits writes the suggestion as one
+  step; Cancel puts the macro back as it was, as one more step when it differs: the opening face (none for a macro
+  that had none), the Macros knobs' names, polarity, curves and count, and no Macros module that "New knob" added.
 - **Width.** (Q2 D, round 2.) The width follows the controls: the face grows to the next step when a row
   needs room and shrinks when controls are removed, and the right edge drags between 1, 1.5, 2 and 2.5
   columns (Left/Right step it by key, 160 ms ease), the same Edit Layout behaviour every module card gets.
@@ -265,10 +269,13 @@ and nothing moves; measured height equals built height at width steps 1 and 2; a
 size; jacks along the top and each cable end on its painted jack; a face knob turns the member's parameter and undo
 restores it; a member delete and an ungroup; the fold boxes in face mode).
 
-Still to come: the Poly pill's mixed state and its one-step click; the AI module request refused for every validator rule and
-applied in one undo step otherwise.
+Built with the editor: `Tests/Macros/MacroFaceEditorTests.cpp` (the menu item; the suggestion writes nothing; one
+step for the first edit, for Done and for Cancel; same-id members; the Add list and search; a new knob; a knob rename
+and its undo; a member deleted or the macro expanded while open; Escape; the width handle).
 
-## Accessibility (when built)
+Still to come: the AI module request refused for every validator rule and applied in one undo step otherwise.
+
+## Accessibility
 
 Every face control follows the card rules ([module-card-layout.md](../layout/module-card-layout.md#accessibility)),
 with its owning module in the accessible description ("Wobble, knob, Macros knob 1"). The width switch is

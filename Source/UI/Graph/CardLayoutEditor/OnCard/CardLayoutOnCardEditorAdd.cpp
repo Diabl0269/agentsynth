@@ -7,6 +7,7 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/CardItemKey.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -18,13 +19,13 @@ namespace synth::ui {
 // The panel opens from the button, in a call-out like the per-control panel's. It lists what the card does
 // not show, and the button is off when that is nothing.
 void CardLayoutOnCardEditor::openAddPanel() {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr || addPanel_ != nullptr)
         return;
     flushNudge();
     endDrag();
     closePanel();
-    auto controls = addableControls(*body);
+    auto controls = addableNow();
     if (controls.empty())
         return;
     auto panel = std::make_unique<CardLayoutAddPanel>();
@@ -33,24 +34,35 @@ void CardLayoutOnCardEditor::openAddPanel() {
         if (auto* e = self.getComponent())
             e->addControl(paramId);
     };
-    panel->onDrag = [self](const juce::String& paramId, CardLayoutAddRow::DragPhase phase, juce::Point<int> at) {
-        if (auto* e = self.getComponent())
-            e->dragAdded(paramId, phase, at);
-    };
+    if (source_->ownAddableControls().has_value())
+        panel->setGroupedByModule();
+    else
+        panel->onDrag = [self](const juce::String& paramId, CardLayoutAddRow::DragPhase phase, juce::Point<int> at) {
+            if (auto* e = self.getComponent())
+                e->dragAdded(paramId, phase, at);
+        };
     panel->onRequestClose = [self] {
         if (auto* e = self.getComponent())
-            e->closePanel();
+            e->dismissPanel();
     };
     panel->setControls(std::move(controls));
     addPanel_ = panel.get();
     launchPanel(std::move(panel), addControl_.getScreenBounds());
 }
 
+std::vector<AddableControl> CardLayoutOnCardEditor::addableNow() const {
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
+    if (source_ == nullptr || body == nullptr)
+        return {};
+    if (auto own = source_->ownAddableControls())
+        return std::move(*own);
+    return addableControls(*body);
+}
+
 // After a rebuild: the button is on while something is off the card, and the open panel lists what is
 // left (it closes when nothing is).
 void CardLayoutOnCardEditor::refreshAddPanel() {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
-    auto controls = body != nullptr ? addableControls(*body) : std::vector<AddableControl>();
+    auto controls = addableNow();
     addControl_.setEnabled(!controls.empty());
     auto* panel = addPanel_.getComponent();
     if (panel == nullptr)
@@ -66,18 +78,18 @@ std::vector<juce::Rectangle<int>> CardLayoutOnCardEditor::occupiedIn(int planSec
         if (cell.section == planSection)
             rects.push_back(cell.rect);
     if (card_ != nullptr)
-        for (const auto& view : collectViews(*card_, planSection))
+        for (const auto& view : collectViews(*surface(), planSection))
             rects.push_back(view.rect);
     return rects;
 }
 
 // The size its widget and caption take in that group, by the same rule the group's layout sizes a cell.
 juce::Point<int> CardLayoutOnCardEditor::addedCellSize(int planSection, const juce::String& paramId) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     const int item = body != nullptr ? body->getPlan().findParam(paramId) : -1;
     if (item < 0 || planSection < 0 || planSection >= (int)body->getPlan().sections.size())
         return {};
-    const auto g = card_->bodyGeometry();
+    const auto g = surface()->bodyGeometry();
     // A control that swaps with others (Rate in Hz or by note) takes the box of the tallest member, as its cell does.
     const auto& plan = body->getPlan();
     const int group = plan.items[(size_t)item].swapGroup;
@@ -87,10 +99,10 @@ juce::Point<int> CardLayoutOnCardEditor::addedCellSize(int planSection, const ju
 
 // A place that overlaps nothing and keeps the 8 px gap, as a free position (from the group's content origin).
 juce::Point<int> CardLayoutOnCardEditor::freeSpotIn(int planSection, const juce::String& paramId) const {
-    const auto* body = card_->getCardBody();
-    const auto g = card_->bodyGeometry();
+    const auto* body = surface()->getCardBody();
+    const auto g = surface()->bodyGeometry();
     const auto spot = oncard::findFreeSpot(addedCellSize(planSection, paramId), occupiedIn(planSection),
-                                           limitsFor(*body, planSection, card_->bodyGeometry()));
+                                           limitsFor(*body, planSection, surface()->bodyGeometry()));
     return {spot.x - g.contentX, spot.y - body->getPlan().sections[(size_t)planSection].cellTop};
 }
 
@@ -98,11 +110,19 @@ juce::Point<int> CardLayoutOnCardEditor::freeSpotIn(int planSection, const juce:
 // code default puts it in, else the last grid group). A positioned group gets it at the next free spot; a
 // flowing one just takes it in its flow.
 void CardLayoutOnCardEditor::addControl(const juce::String& paramId) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr)
         return;
     flushNudge();
-    const auto layout = body->explicitLayout();
+    if (addOwnControl(paramId))
+        return;
+    if (auto added = source_->layoutWithAdded(paramId)) {
+        writeLayout(*added);
+        const int cell = indexOfCell(paramId);
+        finishAdded(paramId, cell >= 0 ? cells_[(size_t)cell].caption : cardItemKeyParam(paramId));
+        return;
+    }
+    const auto layout = source_->currentLayout();
     const auto& plan = body->getPlan();
     const int item = plan.findParam(paramId);
     const auto codeDefault = body->codeDefaultLayout();
@@ -119,6 +139,20 @@ void CardLayoutOnCardEditor::addControl(const juce::String& paramId) {
     const auto name = item >= 0 ? plan.items[(size_t)item].captionText() : paramId;
     writeLayout(withControlAdded(layout, paramId, at, target, defaults));
     finishAdded(paramId, name);
+}
+
+bool CardLayoutOnCardEditor::addOwnControl(const juce::String& paramId) {
+    writing_ = true;
+    const auto added = source_->addOwnControl(paramId);
+    writing_ = false;
+    if (!added.has_value())
+        return false;
+    keepHomes_ = true;
+    syncToCard();
+    keepHomes_ = false;
+    const int cell = indexOfCell(*added);
+    finishAdded(*added, cell >= 0 ? cells_[(size_t)cell].caption : cardItemKeyParam(*added));
+    return true;
 }
 
 void CardLayoutOnCardEditor::finishAdded(const juce::String& paramId, const juce::String& name) {

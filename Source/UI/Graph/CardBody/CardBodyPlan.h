@@ -96,6 +96,8 @@ struct CardBodyItem {
      *  body each time it lays out; negative = follow `open`, as in a plan that is only measured. */
     mutable float reveal = -1.0f;
 
+    /** The item's editor key (CardItemKey.h); empty for a view. */
+    juce::String key() const;
     /** The text the card shows for this parameter: the override, else the parameter's name. */
     juce::String captionText() const;
     /** True when this item stands in a lane as the Sync button of another control's caption (no cell of its own). */
@@ -237,7 +239,7 @@ struct CardBodyPlan {
     juce::String disabledHint(int item, juce::AudioProcessor* module = nullptr) const;
     juce::String disabledHint(int item, juce::AudioProcessor& module) const { return disabledHint(item, &module); }
 
-    /** The parameter item for `paramId`, or -1. */
+    /** The parameter item for `paramId` (or a face item key), or -1. */
     int findParam(const juce::String& paramId) const;
     /** The item of a face for `paramId` on the member `faceNode` (the layout's node string), or -1. */
     int findParam(const juce::String& paramId, const juce::String& faceNode) const;

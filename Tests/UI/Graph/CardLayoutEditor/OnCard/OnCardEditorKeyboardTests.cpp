@@ -5,6 +5,8 @@
 #include "../../../Layout/RealKeyDelivery.h"
 #include "OnCardTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutAddPanel.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutEditBar.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h"
 
@@ -237,4 +239,29 @@ TEST(OnCardEditorKeyboard, ClosingFromTheBarByKeyGivesTheKeyboardBackToTheCanvas
         EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), &session.rig.canvas.editor)
             << key.getTextDescription();
     }
+}
+
+// A call-out takes the keyboard with it when it goes; with no owner, Tab and every editor key are dead.
+TEST(OnCardEditorKeyboard, EscOnACallOutGivesTheKeyboardBackToWhatOpenedIt) {
+    if (nativeWindowsAbortHere())
+        GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+    KeyboardSession session;
+    ASSERT_NE(session.editor, nullptr);
+    auto& done = session.editor->getEditBarForTest().getDoneButton();
+    const juce::KeyPress esc(juce::KeyPress::escapeKey);
+    press(*session.editor, "drive", juce::KeyPress::backspaceKey); // something for Add control to list
+
+    auto& add = session.editor->getAddButtonForTest();
+    add.onClick();
+    ASSERT_NE(session.editor->getAddPanelForTest(), nullptr);
+    if (!real_keys::takeFocus(done))
+        GTEST_SKIP() << "no window to hold focus";
+    session.editor->getAddPanelForTest()->keyPressed(esc);
+    EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), &add);
+
+    press(*session.editor, "cutoff", juce::KeyPress::returnKey);
+    ASSERT_NE(session.editor->getControlPanelForTest(), nullptr);
+    ASSERT_TRUE(real_keys::takeFocus(done));
+    session.editor->getControlPanelForTest()->keyPressed(esc);
+    EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), session.editor->getOutlineForTest("cutoff"));
 }

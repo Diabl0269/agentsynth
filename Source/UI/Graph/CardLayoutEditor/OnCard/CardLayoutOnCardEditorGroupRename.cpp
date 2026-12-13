@@ -20,7 +20,7 @@ void CardLayoutOnCardEditor::startRename(const juce::String& sectionId) {
     if (closed_ || card_ == nullptr || section < 0)
         return;
     cancelRename();
-    const auto& s = card_->getCardBody()->getPlan().sections[(size_t)section];
+    const auto& s = surface()->getCardBody()->getPlan().sections[(size_t)section];
     renamingId_ = sectionId;
     renameLabel_.setText(s.title->trim(), juce::dontSendNotification);
     renameLabel_.setBounds(toOverlay(s.header->getBounds()));
@@ -33,11 +33,11 @@ void CardLayoutOnCardEditor::commitRename(const juce::String& text) {
     const auto id = std::exchange(renamingId_, juce::String());
     const auto title = text.trim();
     const int section = planSectionOfGroup(id);
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr || section < 0 || title.isEmpty() ||
         title == body->getPlan().sections[(size_t)section].title->trim())
         return;
-    const auto layout = body->explicitLayout();
+    const auto layout = source_->currentLayout();
     const auto written = oncard::withGroupTitle(layout, layoutSectionIndexOfPlan(layout, section), title);
     if (written == layout)
         return;

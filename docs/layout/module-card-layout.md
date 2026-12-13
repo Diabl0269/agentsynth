@@ -852,13 +852,13 @@ model stays validatable so that path can be opened later without a format change
 
 ---
 
-## Custom module (face data built, card in progress)
+## Custom module (a folded macro's face)
 
 A user-built "synth in one card" is a folded macro with a **face**: any macro may get one, and its
 items point at member parameters through `ParamItem.node` (a member uuid in a project, the member's
 snippet node id in a snippet or clipboard payload). The face is stored on the macro record
 (`Macro::face`, `Source/MacroFace.h`), not on a node; module cards never set `node`. The design (data
-model, the face validator, snippet remap, undo, poly, library saving and AI authoring) is in
+model, the face validator, snippet remap, undo, poly, library saving, the editor over the face and AI authoring) is in
 [custom-module-design.md](../macros/custom-module-design.md).
 
 ---
@@ -884,7 +884,7 @@ tooltip naming the full parameter name when the label was shortened or renamed.
   "Drag to move (arrow keys nudge, Shift for 8px, Backspace removes). Right-click for options"; the arrow keys
   nudge, Backspace removes the control, Esc cancels, and each move is announced. The per-control panel is titled "<caption> options"; its fields are
   titled "Show as", "Size" (a knob) or "Direction" (a fader), "Label", "Minimum", "Maximum" and "Hide from card", each with a tooltip, in that Tab order
-  (the text fields and buttons carry the shared accent focus ring); Esc closes it.
+  (the text fields and buttons carry the shared accent focus ring); Esc closes it (focus returns to the control, or to Add control from its list).
 - List editor (built): each row (a control or a group header) is one focus stop with the accent focus ring,
   a title and a tooltip naming its keys as bound now. Up/Down move between rows (fixed list keys);
   Space shows or hides, Cmd+Up/Down moves (across a group's edge into the next group), Enter renames:

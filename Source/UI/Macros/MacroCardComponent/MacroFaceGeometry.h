@@ -19,8 +19,8 @@ inline constexpr int kRowStep = 20;   // one jack row
 inline constexpr int kBandInset = 4;  // the body panel's inset from the card edge
 inline constexpr int kMinHeight = 90; // never shorter than a plain folded card
 
-/** True when `macro` draws its face: folded and carrying one. */
-inline bool drawsFace(const synth::Macro& macro) { return macro.collapsed && macro.face.has_value(); }
+/** True when `macro` draws its face: folded and carrying one (or previewing one). */
+inline bool drawsFace(const synth::Macro& macro) { return macro.collapsed && macro.shownFace() != nullptr; }
 
 /** The card width: the face's step, never narrower than a standard card. */
 inline int cardWidth(const synth::MacroFace& face) {

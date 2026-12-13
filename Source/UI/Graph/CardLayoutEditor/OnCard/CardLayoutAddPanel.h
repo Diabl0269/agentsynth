@@ -33,6 +33,9 @@ public:
         onDrag;
     std::function<void()> onRequestClose;
 
+    /** A face's panel: rows listed under their module, spoken "<name>, <module>, N of M", picked and never dragged. */
+    void setGroupedByModule();
+
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
     void parentHierarchyChanged() override;
@@ -45,6 +48,7 @@ public:
     int getRowCountForTest() const { return rows_.size(); }
     CardLayoutAddRow* getRowForTest(int index) const { return rows_[index]; }
     CardLayoutAddRow* getRowForTest(const juce::String& paramId) const;
+    juce::StringArray getHeaderTextsForTest() const;
     juce::StringArray getRowNamesForTest() const;
     int getChosenIndexForTest() const noexcept { return chosen_; }
     juce::String getCountTextForTest() const { return count_.getText(); }
@@ -67,6 +71,9 @@ private:
     juce::Viewport viewport_;
     juce::Component list_;
     juce::OwnedArray<CardLayoutAddRow> rows_;
+    juce::OwnedArray<juce::Label> headers_; ///< One per run of rows of the same module.
+    std::vector<int> rowTops_;              ///< Each row's y in the list.
+    bool grouped_ = false;
     int chosen_ = -1;
     int focusTries_ = 0;
 

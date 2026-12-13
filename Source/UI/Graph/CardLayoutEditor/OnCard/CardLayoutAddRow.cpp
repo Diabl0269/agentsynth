@@ -66,7 +66,11 @@ void CardLayoutAddRow::paintButton(juce::Graphics& g, bool highlighted, bool) {
         g.setColour(colours.accent.withAlpha(selected_ ? kWash : kHoverWash));
         g.fillRoundedRectangle(area, 6.0f);
     }
+    if (!isEnabled())
+        g.beginTransparencyLayer(0.5f);
     nameWithMatches(control_.name, query_, colours).draw(g, getLocalBounds().reduced(14, 0).toFloat());
+    if (!isEnabled())
+        g.endTransparencyLayer();
 }
 
 void CardLayoutAddRow::mouseDown(const juce::MouseEvent& e) {
@@ -87,7 +91,7 @@ void CardLayoutAddRow::mouseUp(const juce::MouseEvent& e) {
     if (std::exchange(dragging_, false)) {
         if (onDrag)
             onDrag(DragPhase::End, e.getScreenPosition());
-    } else if (!e.mods.isPopupMenu() && getLocalBounds().contains(e.getPosition()) && onClick) {
+    } else if (isEnabled() && !e.mods.isPopupMenu() && getLocalBounds().contains(e.getPosition()) && onClick) {
         onClick();
     }
 }

@@ -19,7 +19,7 @@ std::vector<AddableControl> addableControls(const synth::CardBody& body) {
             // If there's a custom label, show "OriginalName (CustomLabel)"; otherwise just the name.
             const auto displayName =
                 originalName != captionName ? (originalName + " (" + captionName + ")") : captionName;
-            controls.push_back({item.param->paramID, displayName});
+            controls.push_back({item.key(), displayName});
         }
     }
     return controls;
@@ -27,22 +27,37 @@ std::vector<AddableControl> addableControls(const synth::CardBody& body) {
 
 std::vector<AddableControl> matchingControls(const std::vector<AddableControl>& controls, const juce::String& query) {
     std::vector<std::pair<int, AddableControl>> scored;
-    for (const auto& control : controls)
-        if (const int score = searchScore(control.name, query); score >= 0)
+    std::vector<AddableControl> fixed;
+    bool grouped = false;
+    for (const auto& control : controls) {
+        grouped = grouped || control.group.isNotEmpty();
+        if (control.alwaysListed) {
+            fixed.push_back(control);
+            continue;
+        }
+        int score = searchScore(control.name, query);
+        if (score < 0 && control.group.isNotEmpty())
+            score = searchScore(control.group, query);
+        if (score >= 0)
             scored.emplace_back(score, control);
-    std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    }
+    // A grouped list keeps its modules together; a flat one puts the best match first.
+    if (!grouped)
+        std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<AddableControl> matches;
     for (auto& entry : scored)
         matches.push_back(std::move(entry.second));
+    matches.insert(matches.end(), fixed.begin(), fixed.end());
     return matches;
 }
 
-juce::String addCountText(int shown, int total, const juce::String& query) {
-    const auto noun = total == 1 ? "hidden control" : "hidden controls";
+juce::String addCountText(int shown, int total, const juce::String& query, const juce::String& noun) {
+    const auto plural = total == 1 ? noun : noun + "s";
     if (query.trim().isEmpty())
-        return juce::String(total) + " " + noun;
-    return shown == 0 ? juce::String("No control matches")
-                      : juce::String(shown) + " of " + juce::String(total) + " " + noun;
+        return juce::String(total) + " " + plural;
+    if (shown == 0)
+        return "No control matches";
+    return juce::String(shown) + " of " + juce::String(total) + " " + plural;
 }
 
 int lastGridSectionIndex(const CardLayout& layout) {

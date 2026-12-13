@@ -68,11 +68,15 @@ void MacroCardComponent::syncFace() {
         polyPill_.reset();
         return;
     }
+    const auto& face = *macro->shownFace();
     const auto resolve = makeResolver(owner, macroId);
-    auto processors = resolvedProcessors(*macro->face, resolve);
-    if (faceBody_ != nullptr && builtFace_ == macro->face && processors == faceProcessors_) {
+    auto processors = resolvedProcessors(face, resolve);
+    if (faceBody_ != nullptr && builtFace_.has_value() && *builtFace_ == face && processors == faceProcessors_) {
         syncPolyPill(); // a member may have come, gone or changed voices without touching the face's controls
         layoutFace();
+        faceBody_->refreshMacroNames(); // an undo renames a Macros knob without touching the face
+        if (std::exchange(faceCaptions_, captionsOfFace()) != faceCaptions_)
+            faceRebuilt();
         return;
     }
     if (faceBody_ != nullptr)
@@ -80,11 +84,12 @@ void MacroCardComponent::syncFace() {
 
     auto host = std::make_unique<synth::MacroFaceBodyHost>(*this, owner);
     faceHost_ = host.get();
-    faceBody_.reset(new synth::CardBody(std::move(host), macro->face->layout, resolve));
+    faceBody_.reset(new synth::CardBody(std::move(host), face.layout, resolve));
     faceBody_->createViews();
     faceBody_->createParameterWidgets();
-    builtFace_ = macro->face;
+    builtFace_ = face;
     faceProcessors_ = std::move(processors);
+    faceCaptions_ = captionsOfFace();
     nameFaceControls();
     faceHost_->controlsNamed();
     faceBody_->applyDimHints();
@@ -92,6 +97,33 @@ void MacroCardComponent::syncFace() {
     faceHost_->tickRings();
     layoutFace();
     repaint();
+    faceRebuilt();
+}
+
+juce::String MacroCardComponent::captionsOfFace() const {
+    juce::String captions;
+    if (faceBody_ != nullptr)
+        for (const auto& item : faceBody_->getPlan().items)
+            if (item.param != nullptr)
+                captions << item.captionText() << '\n';
+    return captions;
+}
+
+void MacroCardComponent::faceRebuilt() {
+    if (onFaceRebuilt_)
+        onFaceRebuilt_();
+}
+
+synth::CardBody* MacroCardComponent::getCardBody() const { return faceBody_.get(); }
+
+synth::cardbody::BodyGeometry MacroCardComponent::bodyGeometry() const {
+    return synth::cardbody::BodyGeometry::forCardWidth(getWidth());
+}
+
+void MacroCardComponent::setLayoutHeld(bool held) noexcept { faceHeld_ = held; }
+
+void MacroCardComponent::setBodyRebuiltCallback(std::function<void()> callback) {
+    onFaceRebuilt_ = std::move(callback);
 }
 
 void MacroCardComponent::FaceBodyDeleter::operator()(synth::CardBody* body) const noexcept { delete body; }
@@ -105,7 +137,9 @@ void MacroCardComponent::dropFaceBody(bool processorsAlive) {
     faceHost_ = nullptr;
     builtFace_ = std::nullopt;
     faceProcessors_.clear();
+    faceCaptions_.clear();
     repaint();
+    faceRebuilt();
 }
 
 bool MacroCardComponent::faceBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) const {
@@ -138,7 +172,7 @@ int MacroCardComponent::faceMeasuredHeight() const {
     const auto* macro = owner.getMacros().find(macroId);
     if (faceBody_ == nullptr || macro == nullptr)
         return 0;
-    const auto g = synth::cardbody::BodyGeometry::forCardWidth(macro_face::cardWidth(*macro->face));
+    const auto g = synth::cardbody::BodyGeometry::forCardWidth(macro_face::cardWidth(*macro->shownFace()));
     int y = macro_face::bodyTop(jackRowsOf(owner, macroId));
     y = faceBody_->layout(y, g, false);
     y = faceBody_->layoutFooter(y, g, false, {polyPill_.get()});
@@ -149,7 +183,7 @@ juce::Point<int> MacroCardComponent::getFaceSize() const {
     const auto* macro = owner.getMacros().find(macroId);
     if (faceBody_ == nullptr || macro == nullptr)
         return {};
-    return {macro_face::cardWidth(*macro->face), faceMeasuredHeight()};
+    return {macro_face::cardWidth(*macro->shownFace()), faceMeasuredHeight()};
 }
 
 // While a port shape change glides the card's height, the body rides the card's bottom edge, so it moves with its
@@ -170,7 +204,10 @@ void MacroCardComponent::layoutFace() {
     faceBody_->layoutFooter(y, g, true, {polyPill_.get()});
 }
 
-void MacroCardComponent::resized() { layoutFace(); }
+void MacroCardComponent::resized() {
+    if (!faceHeld_)
+        layoutFace();
+}
 
 void MacroCardComponent::faceContentChanged() {
     if (faceBody_ == nullptr)
@@ -185,8 +222,13 @@ void MacroCardComponent::faceContentChanged() {
 }
 
 void MacroCardComponent::faceResized() {
-    if (auto* macro = owner.getMacros().find(macroId))
+    if (auto* macro = owner.getMacros().find(macroId)) {
+        if (!macro->face) { // a preview writes nothing
+            owner.notifyModuleContentChanged();
+            return;
+        }
         macro->bounds.setHeight(getHeight());
+    }
     owner.getMacroController().makeRoomFor("m:" + macroId);
     owner.notifyModuleContentChanged();
 }

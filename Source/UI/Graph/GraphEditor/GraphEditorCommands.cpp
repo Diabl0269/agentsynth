@@ -303,6 +303,13 @@ bool GraphEditor::showContextMenuForKeyboardFocus() {
         }
     }
 
+    // A folded macro selected whole (what the arrows select) has its card's menu, as a right-click does.
+    if (auto* card = macroController_.getMacroCard(cardKeyboard_->selectedMacroId());
+        card != nullptr && card->isVisible()) {
+        card->showCardMenuFromKeyboard();
+        return true;
+    }
+
     // Anchored at the middle of the view, where "Paste Here" lands a paste.
     const auto centre = getLocalBounds().getCentre();
     const auto screenCentre = localPointToGlobal(centre);

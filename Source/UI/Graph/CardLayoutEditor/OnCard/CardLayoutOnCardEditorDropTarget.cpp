@@ -26,7 +26,7 @@ constexpr int kChipGap = 2;
 
 // A stacked group takes a dim when it is one a control can be dropped on.
 bool CardLayoutOnCardEditor::sectionTakesDims(int section) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || section < 0 || section >= (int)body->getPlan().sections.size())
         return false;
     const auto& s = body->getPlan().sections[(size_t)section];
@@ -42,7 +42,7 @@ int CardLayoutOnCardEditor::litSection() const {
 }
 
 int CardLayoutOnCardEditor::sectionCount() const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     return body != nullptr ? (int)body->getPlan().sections.size() : 0;
 }
 
@@ -75,7 +75,7 @@ int CardLayoutOnCardEditor::getUndimmedSectionCountForTest() const {
 // "Stages": the group's title (its display name when it has none). No row number: a control is placed by eye, and the
 // lit slot shows where.
 juce::String CardLayoutOnCardEditor::slotNameFor(int section) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || section < 0 || section >= (int)body->getPlan().sections.size())
         return {};
     const auto& s = body->getPlan().sections[(size_t)section];
@@ -184,10 +184,10 @@ void CardLayoutOnCardEditor::applyDragFadeFrame(float t) {
 // The room a group that lost its last control keeps under its title, drawn as a quiet dashed slot with a hint.
 std::vector<juce::Rectangle<int>> CardLayoutOnCardEditor::getEmptySlotsForTest() const {
     std::vector<juce::Rectangle<int>> slots;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return slots;
-    const auto g = card_->bodyGeometry();
+    const auto g = surface()->bodyGeometry();
     for (const auto& s : body->getPlan().sections)
         if (s.visible && s.isEmptyTitled())
             slots.emplace_back(g.contentX, s.cellTop, g.contentW, cardbody::kRowHeight);
@@ -213,7 +213,7 @@ void CardLayoutOnCardEditor::paintDropTarget(juce::Graphics& g) const {
     if (dragFade_ <= 0.0f)
         return;
     const auto& theme = synth::theme::themeOf(*this);
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return;
     const int lit = litSection();

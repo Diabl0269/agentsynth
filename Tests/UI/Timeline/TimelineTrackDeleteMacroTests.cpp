@@ -453,7 +453,7 @@ protected:
         const auto menu = editor().buildMacroMenu(macroId);
         juce::PopupMenu::MenuItemIterator it(menu, true);
         while (it.next())
-            if (it.getItem().text == "Delete Macro && Modules") {
+            if (it.getItem().text == "Delete Macro & Modules") {
                 ASSERT_TRUE(static_cast<bool>(it.getItem().action));
                 it.getItem().action();
                 return;
