@@ -923,7 +923,6 @@ if(WIN32)
         COMMENT "Copying WinSparkle.dll next to Tests"
     )
 endif()
-
 # Writes Tests.pdb (MSVC) so the in-process crash reporter (WindowsCrashReport.h) can print function names.
 # Off by default; the Windows CI job turns it on. /DEBUG turns off the linker's default /OPT, so restore it.
 option(AGENTSYNTH_TEST_PDB "Link Tests with /DEBUG so crash stacks are symbolized (MSVC)" OFF)
@@ -988,6 +987,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/HostedPluginTests.cmake) # the hosted plugin
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowserTests.cmake) # the sound index and the Sounds view
 include(${CMAKE_CURRENT_SOURCE_DIR}/StartupGuardTests.cmake) # window placement, unhandled-exception log
 include(${CMAKE_CURRENT_SOURCE_DIR}/LoopWrapTests.cmake) # Track In across a loop wrap, every block size
+include(${CMAKE_CURRENT_SOURCE_DIR}/MidiControllerTests.cmake) # controller curves and the MIDI CC module
 include(${CMAKE_CURRENT_SOURCE_DIR}/ControlStyleTests.cmake) # knob and fader styles, per module and per type
 include(${CMAKE_CURRENT_SOURCE_DIR}/CustomFilterTests.cmake) # the Filter's Custom type and its per-note modes
 include(${CMAKE_CURRENT_SOURCE_DIR}/ThemeSweepTests.cmake) # the theme sweep: every dialog, window, card and the shell in all themes

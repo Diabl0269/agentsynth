@@ -63,6 +63,16 @@ inline juce::KeyPress velocityLaneToggleKey() noexcept {
 #endif
 }
 
+// "pianoRollNextLane"'s fallback: the strip's chord with Shift (Ctrl+Alt+Shift+V where Cmd is Ctrl).
+inline juce::KeyPress nextLaneKey() noexcept {
+#if JUCE_MAC
+    return modKey('v', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier);
+#else
+    return modKey('v', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier |
+                           juce::ModifierKeys::shiftModifier);
+#endif
+}
+
 // The properties-file key remembering whether the velocity strip is shown (absent = shown).
 inline const char* velocityLaneVisibleKey() noexcept { return "pianoRollVelocityLaneVisible"; }
 // ... and the height the user dragged it to (absent = PianoRollVelocityLane::kDefaultHeight).

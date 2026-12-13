@@ -48,13 +48,15 @@ void PianoRollVelocityLane::paint(juce::Graphics& g) {
 
         // Faint guides at the three scale values, then the separator from the grid above.
         g.setColour(palette.border.withAlpha(0.45f));
-        for (const int v : {velocitylane::kMaxVelocity, 64, velocitylane::kMinVelocity})
-            g.drawHorizontalLine((int)std::lround(yForVelocity(v)), (float)gutter, (float)plot.getRight());
+        if (!showsController())
+            for (const int v : {velocitylane::kMaxVelocity, 64, velocitylane::kMinVelocity})
+                g.drawHorizontalLine((int)std::lround(yForVelocity(v)), (float)gutter, (float)plot.getRight());
         g.setColour(palette.border);
         g.drawHorizontalLine(plot.getY(), (float)plot.getX(), (float)plot.getRight());
         g.drawVerticalLine(gutter - 1, (float)plot.getY(), (float)plot.getBottom());
 
-        paintScale(g, gutter);
+        if (!showsController()) // a controller curve has its own readout; its value scale would read as velocity
+            paintScale(g, gutter);
         paintSticks(g, gutter);
     }
     paintFocusRing(g, getLocalBounds().toFloat(), *this);

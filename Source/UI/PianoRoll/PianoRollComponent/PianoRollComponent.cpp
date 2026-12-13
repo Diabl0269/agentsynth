@@ -265,6 +265,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     setHorizontalView(fitted, clip->startBeat);
     syncHeaderChipStates();
     refreshAccessibilityValue();
+    velocityLane_->syncController();
     repaint();
 }
 
@@ -301,6 +302,7 @@ void PianoRollComponent::closeRoll() {
     if (scalePanelAnim_.isRunning())
         finishScalePanelAnimation();
     refreshAccessibilityValue();
+    velocityLane_->syncController();
     repaint();
 }
 
@@ -358,6 +360,7 @@ void PianoRollComponent::refreshFromDoc() {
     else
         rebuildVisiblePitches();
     refreshAccessibilityValue(); // a nudge or velocity edit changes what the focused note reads as
+    velocityLane_->syncController();
     repaint();
 }
 

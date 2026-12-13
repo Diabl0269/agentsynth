@@ -36,6 +36,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "pianoRollTransposeDown",
         "pianoRollToggleScalePanel",
         "pianoRollToggleVelocityLane",
+        "pianoRollNextLane",
         // AIChatTitleBar::handleShortcut
         "aiNewChat",
         "aiHistory",

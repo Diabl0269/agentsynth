@@ -3,9 +3,11 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/PanelResizeHandle.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/PianoRoll/ControllerLane/PianoRollControllerLane.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -55,6 +57,11 @@ public:
         // Every drag event of a pen or ramp (the drags that follow the roll's view), with the pointer and the press in
         // lane coordinates: the owner runs its edge scroll from them and calls followScroll after each scroll.
         std::function<void(juce::Point<int> pointer, juce::Point<int> press)> onDragAt;
+        // The controller lanes drawn over the sticks: made only when both views are given.
+        TimelineViewState* view = nullptr;
+        const TimelineViewState* snapSource = nullptr;
+        std::function<PianoRollControllerLane::Context()> controllerContext;
+        std::function<void()> onViewScrolled;
     };
 
     enum class Gesture { None, Stick, Pen, Ramp };
@@ -63,6 +70,13 @@ public:
     ~PianoRollVelocityLane() override;
 
     void setHost(Host host);
+    /** The controller lanes, or null without views in the host. */
+    PianoRollControllerLane* controllerLane() noexcept { return controller_.get(); }
+    void syncController();
+    juce::String shownLaneName() const;
+    bool showsController() const noexcept { return controller_ != nullptr && controller_->showsCurve(); }
+    /** What a Tab lands on for the strip: the curve while one shows, else the strip itself. */
+    juce::Component& plotStop() noexcept;
 
     // Abandons an in-flight gesture (nothing committed, onCancel fired); false when idle.
     bool cancelGesture();
@@ -146,6 +160,7 @@ private:
     PanelResizeHandle resizeHandle_{*this};
     juce::VBlankAnimatorUpdater vblank_{this};
     AnimationDriver fade_;
+    std::unique_ptr<PianoRollControllerLane> controller_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PianoRollVelocityLane)
 };

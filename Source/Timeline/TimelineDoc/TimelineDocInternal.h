@@ -40,6 +40,10 @@ inline bool noteLess(const MidiNote& a, const MidiNote& b) {
     return a.id.value < b.id.value;
 }
 
+// -- controller curves (TimelineDocControllers.cpp) ----------------------------
+void writeClipControllerFields(juce::DynamicObject& out, const Clip& clip);
+bool readClipControllerFields(const juce::DynamicObject& in, Clip& clip);
+
 // -- note partitioning --------------------------------------------------------
 // THE rule for cutting a clip's notes at a clip-relative beat, shared by splitClip and every
 // range edit (trimClipStart/trimClipEnd/clipToRange) so a cut can never mean two different things.

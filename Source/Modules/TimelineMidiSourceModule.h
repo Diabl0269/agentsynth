@@ -3,6 +3,7 @@
 #include "../Timeline/TimelineSnapshot.h"
 #include "../Transport/TransportService.h"
 #include "ModuleBase.h"
+#include "TimelineControllerSender.h"
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -184,6 +185,7 @@ public:
         if (isBypassed()) {
             if (!wasBypassed_) {
                 flushActiveNotes(midiMessages);
+                controllers_.release(midiMessages);
                 wasBypassed_ = true;
             }
             // A bypassed source emits nothing, so anything the UI posted while we were bypassed is
@@ -207,6 +209,7 @@ public:
             // usable at all in that state, and queueing the events for whenever a transport shows up
             // would sound a click the user made minutes ago.
             flushActiveNotes(midiMessages);
+            controllers_.release(midiMessages);
             discardAuditionEvents();
             dropClipPreview();
             restartPending_ = false;
@@ -275,6 +278,10 @@ public:
         drainAuditionEvents(midiMessages);
         runClipPreview(info, snapshot, numSamples, midiMessages);
 
+        if (!info.playing)
+            controllers_.release(midiMessages);
+        else if (restarted)
+            controllers_.forget(); // the receivers restarted too: send the curves' values again
         if (!info.playing || snapshot == nullptr || numSamples <= 0) {
             pushActivity(numSamples);
             return;
@@ -284,6 +291,7 @@ public:
         if (track == nullptr) {
             // The track was deleted, unbound or re-bound elsewhere while we held notes down.
             flushTimelineNotes(midiMessages);
+            controllers_.release(midiMessages);
             wasSuppressed_ = false;
             pushActivity(numSamples);
             return;
@@ -293,6 +301,7 @@ public:
         if (suppressed) {
             if (!wasSuppressed_)
                 flushTimelineNotes(midiMessages);
+            controllers_.release(midiMessages);
             wasSuppressed_ = true;
             pushActivity(numSamples);
             return;
@@ -303,6 +312,7 @@ public:
             resumeHeldNotes(midiMessages, info.startPpq);
         if (afterFold)
             releaseNotesPastLoopEnd(midiMessages, info.loopEndPpq);
+        controllers_.emitBlock(*snapshot, *track, info, beatFromSample(nextBlockStart, info), midiMessages);
         emitBlock(*snapshot, *track, info, midiMessages, nextBlockStart);
         pushActivity(numSamples);
     }
@@ -669,6 +679,7 @@ private:
     ActiveNote active_[kMaxActiveNotes];
     bool restartPending_ = false; // prepared since the last real block: see Restart in the class comment
     int numActive_ = 0;
+    TimelineControllerSender controllers_;
 
     // Message thread -> audio thread, single producer / single consumer. Same shape as
     // TransportService's command FIFO: a fixed POD slot array plus a juce::AbstractFifo, so a push

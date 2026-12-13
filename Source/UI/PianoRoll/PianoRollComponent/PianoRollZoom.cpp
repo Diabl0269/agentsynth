@@ -199,6 +199,16 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
 
+    if (matchesAction(key, "pianoRollNextLane", nextLaneKey())) {
+        if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+            return false;
+        if (auto* controller = velocityLane_->controllerLane()) {
+            setVelocityLaneVisible(true); // a lane picked on a hidden strip would be picked unseen
+            controller->cycleLane();
+        }
+        return true;
+    }
+
     // Escape and Delete/Backspace are FIXED, never manager-resolved: "cancel" and "delete the
     // selection" are platform conventions every surface in the app answers identically, not app
     // shortcuts a user would expect to find in a rebinding list.

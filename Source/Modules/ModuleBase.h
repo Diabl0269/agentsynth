@@ -125,9 +125,9 @@ enum class ModuleType {
     // engine counts (docs/mixer/mixer.md#node-types). Created by the channel-creation flows, never offered by
     // the library or the replace menu, never authorable by a model (kNonAuthorableModuleTypes).
     ChannelStrip,
-    // Internal-only: the mix bus every strip feeds, spliced in front of Rec Tap / Audio Output
-    // when the first channel is created (docs/mixer/mixer.md#node-types). Same exclusions as ChannelStrip.
-    Master
+    // Internal-only: the mix bus every strip feeds (docs/mixer/mixer.md#node-types); excluded as ChannelStrip is.
+    Master,
+    MidiCc // Turns one MIDI controller (mod wheel, expression, ...) into a CV.
 };
 
 // True for a MIDI-DRIVEN INSTRUMENT type — the shared predicate behind MainComponent's add-track

@@ -81,6 +81,7 @@ const std::vector<ModuleLevelPolicy>& levelPolicies() {
         {"Sequencer", LevelPolicy::NoLevelByDesign, nullptr, "Pitch/gate CV and MIDI output."},
         {"Poly Sequencer", LevelPolicy::NoLevelByDesign, nullptr, "Pitch/gate CV and MIDI output."},
         {"MIDI Keyboard", LevelPolicy::NoLevelByDesign, nullptr, "MIDI output."},
+        {"MIDI CC", LevelPolicy::NoLevelByDesign, nullptr, "CV output: the controller's value, 0..1."},
         {"Poly MIDI", LevelPolicy::NoLevelByDesign, nullptr, "Pitch/gate CV output — scaling pitch CV detunes."},
         {"External MIDI", LevelPolicy::NoLevelByDesign, nullptr, "MIDI output."},
         {"Audio Input", LevelPolicy::NoLevelByDesign, nullptr,

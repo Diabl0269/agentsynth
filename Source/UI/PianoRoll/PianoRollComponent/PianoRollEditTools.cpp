@@ -224,6 +224,7 @@ void PianoRollComponent::setActiveTool(EditTool tool) {
     if (activeTool_ == tool)
         return;
     activeTool_ = tool;
+    velocityLane_->syncController();
 
     // Any gesture already in flight belonged to the OLD tool — finishing it under the new one
     // would commit an edit the user has just said they no longer want to make.

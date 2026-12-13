@@ -206,4 +206,20 @@ struct TakeSet {
     bool operator==(const TakeSet&) const = default;
 };
 
+// One drawn point of a clip's controller curve. Beats are clip-relative; `curve` and `tension` describe the segment to
+// the next point, exactly as an automation breakpoint's do.
+struct CcPoint {
+    double beat = 0.0;
+    double value = 0.0; // 0..127
+    float tension = 0.0f;
+    int curve = 1; // a BreakpointCurve value; 1 = Linear
+    bool operator==(const CcPoint&) const = default;
+};
+
+struct CcLane {
+    int controller = 1;          // the mod wheel
+    std::vector<CcPoint> points; // sorted by beat, beats unique, never empty
+    bool operator==(const CcLane&) const = default;
+};
+
 } // namespace synth

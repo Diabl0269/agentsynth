@@ -542,6 +542,7 @@ juce::var writeClipVar(const Clip& clip) {
     writeClipDrumFields(*c, clip);
     writeClipScaleFields(*c, clip);
     writeClipStretchOrigin(*c, clip);
+    writeClipControllerFields(*c, clip);
 
     juce::Array<juce::var> noteVars;
     for (const auto& note : clip.notes) {
@@ -594,7 +595,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         !readOptionalDouble(cObj->getProperty("sourceStartSeconds"), clip.sourceStartSeconds) ||
         !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm))
         return false;
-    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip))
+    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip) ||
+        !readClipControllerFields(*cObj, clip))
         return false;
 
     const juce::Array<juce::var>* noteList = nullptr;

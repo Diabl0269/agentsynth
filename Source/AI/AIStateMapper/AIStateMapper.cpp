@@ -234,6 +234,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Sample & Hold";
         case ModuleType::Comparator:
             return "Comparator";
+        case ModuleType::MidiCc:
+            return "MIDI CC";
         case ModuleType::ExternalMidi:
             return "External MIDI";
         case ModuleType::TimelineMidiSource:

@@ -1,4 +1,5 @@
 // Concern: clips, including their audio (streamed-asset) fields.
+#include "Timeline/ControllerLanes.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -394,6 +395,8 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         partitionNotesAt(
             clip->notes, atBeat, [this](const MidiNote&) { return NoteId{nextNoteId++}; }, leftNotes, rightNotes);
 
+        const auto rightCc = ccAfter(clip->ccLanes, atBeat);
+        clip->ccLanes = ccBefore(clip->ccLanes, atBeat);
         clip->notes = std::move(leftNotes);
         clip->lengthBeats = atBeat;
         // Neither half is the content the group shares any more, so both leave it (the right half
@@ -406,6 +409,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         right.startBeat = rightStart;
         right.lengthBeats = rightLength;
         right.notes = std::move(rightNotes);
+        right.ccLanes = rightCc;
         // The halves keep pointing at the same asset with the same gain, and
         // each keeps the fade at the edge it still owns (the left half's fade-out and the right
         // half's fade-in are at the cut, where there is nothing to fade). `sourceStartSeconds` is
@@ -479,6 +483,7 @@ bool TimelineDoc::joinClips(ClipId a, ClipId b) {
         std::merge(clipA->notes.begin(), clipA->notes.end(), rebasedB.begin(), rebasedB.end(),
                    std::back_inserter(merged), noteLess);
         clipA->notes = std::move(merged);
+        clipA->ccLanes = ccJoined(clipA->ccLanes, clipB->ccLanes, clipA->lengthBeats, rebase);
         clipA->lengthBeats = newEnd - clipA->startBeat;
         // `a` keeps its OWN asset, gain, source offset and fade-in; `b`'s are dropped along
         // with `b`. Two audio clips naming different assets cannot become one clip naming both, so
@@ -541,6 +546,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.scaleVisible = clip->scaleVisible;
         dup.noteRange = clip->noteRange;
         dup.stretchOrigin = clip->stretchOrigin;
+        dup.ccLanes = clip->ccLanes;
         dup.notes.reserve(clip->notes.size());
         for (const auto& note : clip->notes) {
             MidiNote copy = note;

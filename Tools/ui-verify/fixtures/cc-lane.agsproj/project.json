@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 2,
+    "nextClipId": 2,
+    "nextLaneId": 1,
+    "nextNoteId": 3,
+    "nextMarkerId": 1,
+    "tracks": [
+      {
+        "id": 1,
+        "kind": 0,
+        "name": "Mod wheel",
+        "colourArgb": 4283215696,
+        "muted": false,
+        "soloed": false,
+        "armed": false,
+        "bindingUuid": "c2659000-0000-4000-8000-000000000002",
+        "clips": [
+          {
+            "id": 1,
+            "name": "Clip 1",
+            "startBeat": 0.0,
+            "lengthBeats": 8.0,
+            "muted": false,
+            "notes": [
+              {
+                "id": 1,
+                "startBeat": 0.0,
+                "lengthBeats": 8.0,
+                "pitch": 57,
+                "velocity": 100,
+                "channel": 1,
+                "muted": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "markers": []
+  },
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 120.0,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0.0,
+    "loopEndBeat": 4.0,
+    "loopEnabled": false
+  },
+  "connections": [
+    {
+      "src": 2,
+      "srcPort": -1,
+      "dst": 3,
+      "dstPort": -1,
+      "isMidi": true
+    },
+    {
+      "src": 2,
+      "srcPort": -1,
+      "dst": 4,
+      "dstPort": -1,
+      "isMidi": true
+    },
+    {
+      "src": 3,
+      "srcPort": 0,
+      "dst": 5,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 4,
+      "srcPort": 0,
+      "dst": 5,
+      "dstPort": 1,
+      "isMidi": false
+    },
+    {
+      "src": 5,
+      "srcPort": 0,
+      "dst": 1,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 5,
+      "srcPort": 0,
+      "dst": 1,
+      "dstPort": 1,
+      "isMidi": false
+    }
+  ],
+  "modulations": [],
+  "macros": [],
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Audio Output",
+      "uuid": "c2659000-0000-4000-8000-000000000001",
+      "params": {},
+      "position": {
+        "x": 1200,
+        "y": 40
+      }
+    },
+    {
+      "id": 2,
+      "type": "Track In",
+      "uuid": "c2659000-0000-4000-8000-000000000002",
+      "params": {},
+      "position": {
+        "x": 104,
+        "y": 64
+      }
+    },
+    {
+      "id": 3,
+      "type": "Oscillator",
+      "uuid": "c2659000-0000-4000-8000-000000000003",
+      "params": {
+        "waveform": "Saw"
+      },
+      "position": {
+        "x": 424,
+        "y": 64
+      }
+    },
+    {
+      "id": 4,
+      "type": "MIDI CC",
+      "uuid": "c2659000-0000-4000-8000-000000000004",
+      "params": {},
+      "position": {
+        "x": 424,
+        "y": 520
+      }
+    },
+    {
+      "id": 5,
+      "type": "VCA",
+      "uuid": "c2659000-0000-4000-8000-000000000005",
+      "params": {},
+      "position": {
+        "x": 800,
+        "y": 64
+      }
+    }
+  ]
+}

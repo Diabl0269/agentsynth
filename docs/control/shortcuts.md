@@ -1,8 +1,8 @@
 # Keyboard Shortcuts
 
 Shortcuts are configurable in **Settings → Keyboard Shortcuts** (`Source/UI/Settings/ShortcutsSettingsTab.h/.cpp`).
-`ShortcutManager` (`Source/ShortcutManager/ShortcutManager.h`) registers **158 actions**, grouped by category —
-**General** (57, app-wide or routed per focused editor), **Graph** (15), **Timeline** (35), **Piano Roll** (14),
+`ShortcutManager` (`Source/ShortcutManager/ShortcutManager.h`) registers **159 actions**, grouped by category —
+**General** (57, app-wide or routed per focused editor), **Graph** (15), **Timeline** (35), **Piano Roll** (15),
 **Mixer** (5), **Layout Editor** (22), **EQ** (13, [shortcuts-eq.md](shortcuts-eq.md)) and **Track Header** (1), **AI Panel** (3, [shortcuts-ai-panel.md](shortcuts-ai-panel.md)), **Sampler Map** (1, `samplerMapPlaySelected`: P plays the selected recording while the Sampler's map window has focus), **Shape Editor** (7, [shortcuts-shape-editor.md](shortcuts-shape-editor.md)) — every one rebindable, including keys that used to be hardcoded: nudge/transpose/octave, note navigation, quantise, the snap toggle, the loop keys and the seven tool digits. Click a row's binding button to rebind it (button turns orange, "Press a key…"); pressing
 any key except Escape commits it, swapping with whatever action in the **same category** already
 held that key. The tab groups rows into one collapsible section per category with a search box
@@ -16,8 +16,7 @@ Reset restores the defaults below. A native macOS menu bar (File + Edit) provide
 `ApplicationCommandManager`.
 
 Not every action reaches the settings tab's rows the same way it reaches a keypress — see
-[**Command vs surface actions**](#command-vs-surface-actions) below for the split that matters most
-when reasoning about a key that "does nothing."
+[**Command vs surface actions**](#command-vs-surface-actions) below, the split that matters for a key that "does nothing."
 
 ## General
 
@@ -736,6 +735,7 @@ dispatched through `ApplicationCommandManager`:
 | J | Toggle Snap — grid magnetism on/off, the **shared** `timelineSnapToggle` the timeline panel also uses (one binding, one key, whichever surface has focus; deliberately NOT duplicated into a piano-roll action, since two "Toggle Snap" rows on the same key flipping the same flag is a Settings list nobody could reason about). **Magnetism only: the chosen grid stays VISIBLE either way**. The roll's own Snap header chip was removed as redundant with the timeline toolbar's own Snap button — both read/write this same shared flag by reference, and J remains the roll's own control for it |
 | Ctrl+S | Toggle the Scale Assist panel (`pianoRollToggleScalePanel`) — real Control, not Cmd (Cmd+S stays the app's save); inert while a text field inside the panel has focus |
 | Shift+Space | **Play or Stop the Clip** (`drumMachinePlayClip`, ⇧Space on a Mac), the same binding in the piano roll and the drum machine: loops the open clip even with the song stopped; plain Space stays the song's play key. See [`timeline/piano-roll.md`](../timeline/piano-roll.md#play-clip) |
+| Ctrl+Shift+V (macOS) / Ctrl+Alt+Shift+V (Windows, Linux) | **Next Lane Under Notes (Velocity, CC)** (`pianoRollNextLane`): steps the strip under the notes through Velocity, Mod wheel, Expression and any other controller the clip has a curve for, opening the strip if it is hidden. See [`timeline/controller-lanes.md`](../timeline/controller-lanes.md) |
 | Ctrl+V (macOS) / Cmd+Shift+V (Windows, Linux) | **Show or Hide Velocity Strip** (`pianoRollToggleVelocityLane`) — the Velocity header chip's twin. A real Control on macOS, where Cmd+V is Paste; on Windows/Linux JUCE's Cmd *is* Ctrl, so Ctrl+V would be Paste and those platforms take Cmd+Shift+V instead — the same per-platform split as the AI panel's Ctrl+A / Cmd+Shift+A. Inert while a text field (the header's velocity box) has focus. See [`timeline/piano-roll.md`](../timeline/piano-roll.md#velocity-strip) |
 | Option+S | **Show Only Scale Notes** (`pianoRollToggleScaleFilter`) — collapses the out-of-scale rows out of the grid, and makes ↑/↓ step by scale degree (above). One modifier away from Ctrl+S on purpose: adjacent verbs on adjacent chips should rhyme, and modifier equality is exact so they cannot collide. Remembered per clip; falls through with no clip open |
 
