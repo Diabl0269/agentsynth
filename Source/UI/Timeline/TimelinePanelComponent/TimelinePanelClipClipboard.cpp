@@ -5,6 +5,7 @@
 // TimelinePanel*.cpp files in this directory hold the rest of the class.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
 #include "UI/Timeline/SectionCapMessages.h"
@@ -28,16 +29,7 @@ synth::TrackId TimelinePanelComponent::firstTrackOfKind(synth::TrackKind kind) c
     return {};
 }
 
-double TimelinePanelComponent::currentBeatsPerBarForPaste() const {
-    double beatsPerBar = 4.0;
-    if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
-        const double tsBeatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-        if (tsBeatsPerBar > 0.0)
-            beatsPerBar = tsBeatsPerBar;
-    }
-    return beatsPerBar;
-}
+double TimelinePanelComponent::currentBeatsPerBarForPaste() const { return synth::ui::beatsPerBarFor(transport_); }
 
 // Copies WHOLE clips: notes (each with its own muted flag), name, length, muted flag and every
 // audio field (assetRef, gainDb, the two fades, sourceStartSeconds) -- see the header for the

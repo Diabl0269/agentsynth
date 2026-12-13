@@ -270,16 +270,18 @@ MainComponentRenderToAudio::Window MainComponentRenderToAudio::openProgressWindo
 
 namespace {
 
-void fillRange(Plan& plan, double secondsPerBeat) {
+void fillRange(Plan& plan, const synth::TempoMapData& tempo) {
     plan.startBeat = plan.items.front().startBeat;
     plan.endBeat = plan.items.front().endBeat;
     for (auto& item : plan.items) {
         plan.startBeat = std::min(plan.startBeat, item.startBeat);
         plan.endBeat = std::max(plan.endBeat, item.endBeat);
     }
-    plan.secondsPerBeat = secondsPerBeat;
+    // One rate for the whole render (its average across a tempo change); offsets follow the map exactly.
+    plan.secondsPerBeat = 60.0 / tempo.averageBpm(plan.startBeat, plan.endBeat);
+    plan.tempo = tempo;
     for (auto& item : plan.items)
-        item.offsetSeconds = (item.startBeat - plan.startBeat) * secondsPerBeat;
+        item.offsetSeconds = tempo.secondsFromBeat(item.startBeat) - tempo.secondsFromBeat(plan.startBeat);
     for (auto& item : plan.items)
         item.fileOwner = std::none_of(plan.items.begin(), plan.items.end(), [&item](const Item& other) {
             return &other < &item && other.strip == item.strip;
@@ -329,8 +331,7 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
         return false;
     }
 
-    const auto position = mc.audioEngine.getTransport().getPositionSnapshot();
-    fillRange(*plan, 60.0 / (position.bpm > 0.0 ? position.bpm : 120.0));
+    fillRange(*plan, mc.audioEngine.getTransport().getTempoMap());
 
     synth::BounceOptions options;
     options.startBeat = plan->startBeat;

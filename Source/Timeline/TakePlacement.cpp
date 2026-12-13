@@ -1,4 +1,5 @@
 #include "TakePlacement.h"
+#include "Transport/TempoMap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,8 +18,10 @@ TakePlacement computeTakePlacement(const TakePlacementInput& input) noexcept {
     const double bpm = input.bpm > 0.0 ? input.bpm : 120.0;
     const double samplesPerBeat = 60.0 * sampleRate / bpm;
 
-    const std::int64_t punchSample =
-        std::max((std::int64_t)0, (std::int64_t)std::llround(input.punchInBeat * samplesPerBeat));
+    const auto* map = input.tempoMap != nullptr && input.tempoMap->hasTempoChanges() ? input.tempoMap : nullptr;
+    const double punchSamples =
+        map != nullptr ? map->secondsFromBeat(input.punchInBeat) * sampleRate : input.punchInBeat * samplesPerBeat;
+    const std::int64_t punchSample = std::max((std::int64_t)0, (std::int64_t)std::llround(punchSamples));
 
     if (!input.captureStartValid) {
         // No anchor: the tap never captured a block under a transport playhead. Fall back to the
@@ -43,8 +46,13 @@ TakePlacement computeTakePlacement(const TakePlacementInput& input) noexcept {
         out.hasContent = true;
     }
 
-    out.clipStartBeat = (double)out.clipStartSample / samplesPerBeat;
-    out.clipLengthBeats = std::max((double)out.lengthFrames / samplesPerBeat, input.minClipLengthBeats);
+    const auto beatAt = [&](std::int64_t sample) {
+        return map != nullptr ? map->beatFromSeconds((double)sample / sampleRate) : (double)sample / samplesPerBeat;
+    };
+    out.clipStartBeat = beatAt(out.clipStartSample);
+    const double lengthBeats = map != nullptr ? beatAt(out.clipStartSample + out.lengthFrames) - out.clipStartBeat
+                                              : (double)out.lengthFrames / samplesPerBeat;
+    out.clipLengthBeats = std::max(lengthBeats, input.minClipLengthBeats);
     out.sourceStartSeconds = (double)out.trimFrames / sampleRate;
     return out;
 }

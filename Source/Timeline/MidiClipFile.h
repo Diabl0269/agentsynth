@@ -97,12 +97,20 @@ public:
     static bool exportClip(const TimelineDoc& doc, ClipId clipId, juce::OutputStream& stream);
     static bool exportClipToFile(const TimelineDoc& doc, ClipId clipId, const juce::File& file);
 
-    // What exportArrangement writes besides the notes. TimelineDoc has no tempo map, so the caller
-    // (the transport's current values) supplies one constant tempo and time signature.
+    // What exportArrangement writes besides the notes. TimelineDoc holds no tempo, so the caller supplies
+    // the song's tempo and time signature, and their changes.
     struct ArrangementExportOptions {
         double bpm = 120.0;
         int timeSigNumerator = 4;
         int timeSigDenominator = 4;
+        // Later values, ascending by absolute beat; each event carries the tempo and signature from there on.
+        struct TempoEvent {
+            double beat = 0.0;
+            double bpm = 120.0;
+            int numerator = 4;
+            int denominator = 4;
+        };
+        std::vector<TempoEvent> tempoEvents;
         // Absolute beats [start, end). When set, the file is TRIMMED to it: notes wholly outside are
         // dropped, notes crossing a boundary are cut at it, and range start becomes tick 0.
         std::optional<std::pair<double, double>> rangeBeats;

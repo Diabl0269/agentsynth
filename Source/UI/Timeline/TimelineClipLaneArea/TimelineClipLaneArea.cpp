@@ -13,6 +13,7 @@
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
@@ -286,16 +287,7 @@ bool TimelineClipLaneArea::hitTest(int x, int y) {
     return kind != synth::TrackKind::Automation && kind != synth::TrackKind::Folder;
 }
 
-double TimelineClipLaneArea::currentBeatsPerBar() const {
-    double beatsPerBar = 4.0;
-    if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
-        const double tsBeatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-        if (tsBeatsPerBar > 0.0)
-            beatsPerBar = tsBeatsPerBar;
-    }
-    return beatsPerBar;
-}
+double TimelineClipLaneArea::currentBeatsPerBar() const { return synth::ui::beatsPerBarFor(transport_); }
 
 double TimelineClipLaneArea::snappedBeatAt(double rawBeat) const {
     return viewState_.snapBeat(rawBeat, currentBeatsPerBar());

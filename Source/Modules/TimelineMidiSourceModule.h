@@ -4,6 +4,7 @@
 #include "../Transport/TransportService.h"
 #include "ModuleBase.h"
 #include "TimelineControllerSender.h"
+#include "Transport/TempoMap.h"
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -312,7 +313,8 @@ public:
             resumeHeldNotes(midiMessages, info.startPpq);
         if (afterFold)
             releaseNotesPastLoopEnd(midiMessages, info.loopEndPpq);
-        controllers_.emitBlock(*snapshot, *track, info, beatFromSample(nextBlockStart, info), midiMessages);
+        const double nextPpq = info.nextStartPpq >= 0.0 ? info.nextStartPpq : beatFromSample(nextBlockStart, info);
+        controllers_.emitBlock(*snapshot, *track, info, nextPpq, midiMessages);
         emitBlock(*snapshot, *track, info, midiMessages, nextBlockStart);
         pushActivity(numSamples);
     }
@@ -393,8 +395,10 @@ private:
         // final partial pass and the whole passes in between are simply not emitted (the multi-wrap
         // bound in the class comment); note hygiene is unaffected, the release above saw to that.
         ++transportPass_;
-        emitRange(snapshot, track, midiMessages, info.loopStartPpq, beatFromSample(nextBlockStartSample, info),
-                  wrapOffset, beatsPerSample, lastSample, transportPass_);
+        const double wrappedEnd =
+            info.nextStartPpq >= 0.0 ? info.nextStartPpq : beatFromSample(nextBlockStartSample, info);
+        emitRange(snapshot, track, midiMessages, info.loopStartPpq, wrappedEnd, wrapOffset,
+                  info.beatsPerSampleAfterWrap(), lastSample, transportPass_);
     }
 
     // Emits every note edge inside one beat range, at offsets measured from `baseOffset`. Notes are
@@ -496,13 +500,16 @@ private:
         return (int)juce::jlimit<std::int64_t>(baseOffset, juce::jmax(baseOffset, lastSample), offset);
     }
 
-    // ConstantTempoMap's two conversions, recomputed from BlockTimeInfo (which publishes both the
-    // bpm and the sample rate the transport used for THIS block).
+    // The transport's two conversions: through its map, or at one tempo for a hand-built block with none.
     static double beatFromSample(std::int64_t samplePosition, const synth::BlockTimeInfo& info) noexcept {
+        if (info.tempoMap != nullptr && info.tempoMap->hasTempoChanges() && info.sampleRate > 0.0)
+            return info.tempoMap->beatFromSeconds((double)samplePosition / info.sampleRate);
         return (info.sampleRate > 0.0) ? (double)samplePosition * info.bpm / (60.0 * info.sampleRate) : 0.0;
     }
 
     static std::int64_t sampleFromBeat(double beat, const synth::BlockTimeInfo& info) noexcept {
+        if (info.tempoMap != nullptr && info.tempoMap->hasTempoChanges())
+            return (std::int64_t)std::llround(info.tempoMap->secondsFromBeat(beat) * info.sampleRate);
         return (info.bpm > 0.0) ? (std::int64_t)std::llround(beat * 60.0 * info.sampleRate / info.bpm) : 0;
     }
 
@@ -513,6 +520,8 @@ private:
     static std::int64_t predictNextBlockStart(const synth::BlockTimeInfo& info) noexcept {
         if (!info.playing || info.numSamples <= 0)
             return info.blockStartSample; // a stopped transport republishes the same position
+        if (info.nextStartSample >= 0)
+            return info.nextStartSample;
 
         std::int64_t endSample = info.blockStartSample + info.numSamples;
         if (info.looping && info.loopEndPpq > info.loopStartPpq) {

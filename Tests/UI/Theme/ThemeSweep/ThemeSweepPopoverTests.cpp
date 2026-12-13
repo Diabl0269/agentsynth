@@ -7,6 +7,7 @@
 #include "../../Layout/PopoverRegistry.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
+#include "Transport/TransportService.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
@@ -16,6 +17,7 @@
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
+#include "UI/Timeline/TempoChangeEditor.h"
 #include <functional>
 #include <gtest/gtest.h>
 #include <map>
@@ -36,6 +38,10 @@ struct PopoverSurface {
     std::string content;                                    // the class name PopoverRegistry.h gives
     std::function<std::unique_ptr<juce::Component>()> make; // empty for an exempt content
     std::string exemptReason;
+};
+
+struct TempoSweepTransport {
+    synth::TransportService transport;
 };
 
 const std::vector<PopoverSurface>& popoverSurfaces() {
@@ -77,6 +83,17 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             auto card = std::make_unique<Owned>();
                             card->setSize(synth::ui::KnowledgeCard::kWidth, 320);
                             return card;
+                        },
+                        {}});
+        list.push_back({"TempoChangeEditor",
+                        [] {
+                            struct Owned
+                                : private TempoSweepTransport
+                                , public synth::ui::TempoChangeEditor {
+                                Owned()
+                                    : synth::ui::TempoChangeEditor(transport, 4) {}
+                            };
+                            return std::make_unique<Owned>();
                         },
                         {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});

@@ -142,6 +142,9 @@ inline RulerTickPlan rulerTickPlanFor(double pixelsPerBeat, double beatsPerBar) 
 }
 
 class RestoredColourGlide;
+struct TweenColour;
+template <typename T>
+class KeyedTween;
 
 class TimelineRulerComponent : public juce::Component {
 public:
@@ -165,7 +168,10 @@ public:
     /** The Esc a real drag receives from the window (cancels a marker or loop drag); false when idle. */
     bool sendEscapeForTest();
 
-    void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
+    void setTransport(synth::TransportService* transport) noexcept {
+        transport_ = transport;
+        syncTempoChips();
+    }
     synth::TransportService* getTransport() const noexcept { return transport_; }
 
     // ---- Markers ----
@@ -269,6 +275,24 @@ public:
     // hasMappingOverrideForTest() is what actually gates whether that 0 means anything).
     int getMappingOverrideOffsetForTest() const noexcept { return overrideOffsetPx_; }
 
+    // ---- Tempo and time signature changes (TimelineRulerTempo.cpp) ----
+    /** One change's flag, painted and clickable, in this component's coordinates. */
+    struct TempoChip {
+        int bar = 0; // counts from 0
+        juce::Rectangle<float> bounds;
+        juce::String text;
+    };
+    /** Every change whose flag is in view, by bar. */
+    std::vector<TempoChip> buildTempoChips() const;
+    /** The bar of the flag at `pos`, or -1. */
+    int tempoChipBarAt(juce::Point<float> pos) const;
+    /** Re-reads the song's changes after an edit, fading flags in and out. */
+    void syncTempoChips();
+    /** Opens the editor for bar `bar` (from 0); nothing without a transport. */
+    void openTempoEditor(int bar);
+    void openTempoEditorAtPlayhead();
+    void removeTempoChange(int bar);
+
     void paint(juce::Graphics& g) override;
 
     // Loop zone (top half): press-drag-release sets the loop to the snapped
@@ -351,6 +375,11 @@ private:
     void paintFineTicks(juce::Graphics& g, double beatsPerBar, int labelRowHeight, const juce::Font& font,
                         juce::Colour labelColour) const;
 
+    juce::Rectangle<float> tempoChipBounds(int bar, const juce::String& text) const;
+    void paintTempoChips(juce::Graphics& g) const;
+    void setHoveredTempoBar(int bar);
+    bool handleTempoMouseDown(const juce::MouseEvent& e);
+    void openTempoMenu(int bar);
     Zone zoneAtY(float y) const noexcept;
     // The beat<->x mapping every paint/gesture site goes through: the shared view state normally,
     // the override (offset by overrideOffsetPx_) while one is installed.
@@ -421,6 +450,13 @@ private:
     bool markerDragMoved_ = false;
 
     synth::MarkerId hoveredMarker_;
+
+    // Tempo flags: the hovered and pressed one (-1 none), and what was last shown, for the fades.
+    int hoveredTempoBar_ = -1;
+    int pressedTempoBar_ = -1;
+    std::unique_ptr<KeyedTween<TweenColour>> chipFade_;
+    std::map<int, juce::String> knownChips_;
+    std::map<int, juce::String> leavingChips_;
 
     // The inline rename editor (see beginRenameMarker) — null when no rename is open.
     std::unique_ptr<juce::TextEditor> renameEditor_;

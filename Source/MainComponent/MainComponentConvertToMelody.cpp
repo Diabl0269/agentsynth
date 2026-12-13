@@ -76,7 +76,10 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
         return;
     }
     const auto snapshot = mc.audioEngine.getTransport().getPositionSnapshot();
-    const double bpm = snapshot.bpm > 0.0 ? snapshot.bpm : kFallbackBpm;
+    const auto& tempo = mc.audioEngine.getTransport().getTempoMap();
+    const double bpm = tempo.hasTempoChanges() ? tempo.averageBpm(clip->startBeat, clip->startBeat + clip->lengthBeats)
+                       : snapshot.bpm > 0.0    ? snapshot.bpm
+                                               : kFallbackBpm;
     const double secondsPerBeat = synth::clipSecondsPerBeat(*clip, 60.0 / bpm);
     const auto songKey = mc.audioEngine.getTransport().getDocumentState().songKey;
 

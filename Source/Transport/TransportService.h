@@ -19,7 +19,7 @@ class SpscRing; // AudioEngine/SpscRing.h, included by TransportService.cpp only
 struct TimelineSnapshot;
 class AudioClipStreamer;
 
-// The one clock. Owns play state, sample position, BPM, time signature and
+// The one clock. Owns play state, sample position, BPM, time signature, their changes along the song and
 // loop bounds (in beats). The message thread posts commands through a lock-free
 // SPSC FIFO; the audio thread drains them at the top of every callback via tick(),
 // which also publishes the block's BlockTimeInfo. No locks, no allocation on the
@@ -50,6 +50,17 @@ public:
     bool setLoop(double startBeat, double endBeat, bool enabled);
     bool setBpm(double newBpm);
     bool setTimeSignature(int numerator, int denominator);
+    // setBpm/setTimeSignature above set the song's own values (from bar 1). These two set the value in effect at
+    // `beat`: the change that governs it, or the song's own when there is none before it.
+    bool setBpmAt(double beat, double newBpm);
+    bool setTimeSignatureAt(double beat, int numerator, int denominator);
+    // Replaces every tempo and time-signature change along the song. False (nothing changed) for an invalid list.
+    bool setTempoChanges(const TempoChangeList& changes);
+    // Message thread: the map built from the requested state (see getDocumentState). The reference stays valid for
+    // the service's lifetime and its contents follow every setter.
+    const TempoMapData& getTempoMap() const noexcept { return documentMap_; }
+    // Message thread: counts the changes of getTempoMap(), so a view can tell it has to repaint.
+    std::uint32_t getTempoMapRevision() const noexcept { return tempoMapRevision_; }
 
     // Message thread only. Fires after a time signature that differs from the last requested one was queued, from
     // every path (the transport bar, a project load, undo), so an owner can republish what depends on the bar length.
@@ -223,6 +234,8 @@ public:
         // Counts the locates the audio thread has applied; a change between two snapshots is a jump, not playback.
         std::uint32_t locateCount = 0;
         double lastLocateBeat = 0.0; // where the latest of them put the transport
+        double barStartPpq = 0.0;    // the start of the bar holding ppq, and that bar's 0-based index
+        std::int64_t barIndex = 0;
         // juce::Time::getMillisecondCounterHiRes() when the audio thread published this snapshot (0 = never stamped,
         // as in a hand-built snapshot). The UI uses it to extrapolate the position between blocks.
         double publishedAtMs = 0.0;
@@ -258,13 +271,20 @@ private:
     void drainCommands() noexcept;
     void applyCommand(const Command& command) noexcept;
     void publishSnapshot() noexcept;
+    static void averageBlockTempo(BlockTimeInfo& block, double nextPpq) noexcept;
+    void rebuildAudioMap() noexcept;
+    void rebuildDocumentMap() noexcept;
 
     // Message thread only; see getDocumentState.
     TransportDoc documentState_;
     std::atomic<std::uint32_t> songKeyPacked_{0};
+    TempoMapData documentMap_; // message thread only
+    std::uint32_t tempoMapRevision_ = 0;
 
     // -- Audio-thread state ---------------------------------------------------
-    ConstantTempoMap tempoMap;
+    PiecewiseTempoMap tempoMap;
+    double bpm_ = 120.0; // the song's own tempo; changes_ apply on top of it
+    TempoChangeList changes_;
     double ppqPosition = 0.0;        // canonical position, in beats
     std::int64_t samplePosition = 0; // always consistent with ppqPosition under tempoMap
     std::uint32_t locateCount = 0;   // LocateBeat commands applied so far (published in the snapshot)
@@ -304,6 +324,8 @@ private:
     static constexpr int kFifoCapacity = 256;
     // Heap-held (built in the constructor, message thread) so this widely included header need not include SpscRing.h.
     std::unique_ptr<SpscRing<Command>> commandRing;
+    static constexpr int kChangeFifoCapacity = 32;
+    std::unique_ptr<SpscRing<TempoChangeList>> changeRing; // the newest list wins
 
     // -- Seqlock-published snapshot (audio thread -> any thread) --------------
     // Individual atomics (no torn fields) + a version counter for cross-field
@@ -313,6 +335,8 @@ private:
         std::atomic<double> ppq{0.0};
         std::atomic<std::int64_t> samplePosition{0};
         std::atomic<double> bpm{120.0};
+        std::atomic<double> barStartPpq{0.0};
+        std::atomic<std::int64_t> barIndex{0};
         std::atomic<double> sampleRate{44100.0};
         std::atomic<int> timeSigNumerator{4};
         std::atomic<int> timeSigDenominator{4};

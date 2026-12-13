@@ -470,19 +470,12 @@ bool stateOf(MainComponent& mc, const juce::String& action) {
 // timeline-only command (says the timeline is closed), or one of the plain transport moves that need no sentence.
 const std::map<std::string, std::string> kToggles = {
     {"transportToggleLoop", "Loop"}, {"transportRecord", "Record"}, {"transportToggleMetronome", "Metronome"}};
-const std::set<std::string> kPlainTransportMoves = {"togglePlayback",
-                                                    "transportPlay",
-                                                    "transportStop",
-                                                    "setSongKey",
-                                                    "transportReturnToStart",
-                                                    "transportNudgeBackBeat",
-                                                    "transportNudgeForwardBeat",
-                                                    "transportNudgeBackBar",
-                                                    "transportNudgeForwardBar",
-                                                    "transportJumpToLoopStart",
-                                                    "transportJumpToLoopEnd",
-                                                    "transportJumpToNextMarker",
-                                                    "transportJumpToPreviousMarker"};
+const std::set<std::string> kPlainTransportMoves = {
+    "togglePlayback", "transportPlay", "transportStop", "setSongKey", "transportReturnToStart",
+    "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar", "transportNudgeForwardBar",
+    "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker", "transportJumpToPreviousMarker",
+    // Opens the timeline itself, like setSongKey.
+    "transportEditTempoAtPlayhead"};
 
 bool isTimelineOnly(const std::string& category, const std::string& actionId) {
     return category == "Timeline" || actionId == "selectNextTrack" || actionId == "selectPreviousTrack";

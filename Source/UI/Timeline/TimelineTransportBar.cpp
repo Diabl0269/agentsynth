@@ -186,18 +186,18 @@ TimelineTransportBar::TimelineTransportBar() {
     addAndMakeVisible(bpmLabel_);
     bpmLabel_.setComponentID("timelineTransportBpmLabel");
     bpmLabel_.setJustificationType(juce::Justification::centred);
-    bpmLabel_.setTooltip("Tempo (double-click to type, drag to scrub - hold Shift for fine)");
+    bpmLabel_.setTooltip("Tempo at the playhead (double-click to type, drag to scrub - hold Shift for fine)");
     bpmLabel_.setEditable(false, true, false); // double-click to edit, same idiom as the track-name label
     bpmLabel_.setText(formatBpm(120.0), juce::dontSendNotification);
     bpmLabel_.onTextChange = [this] {
         if (transport_ != nullptr)
-            transport_->setBpm(bpmLabel_.getText().getDoubleValue());
+            transport_->setBpmAt(transport_->getPositionSnapshot().ppq, bpmLabel_.getText().getDoubleValue());
     };
 
     addAndMakeVisible(timeSigLabel_);
     timeSigLabel_.setComponentID("timelineTransportTimeSigLabel");
     timeSigLabel_.setJustificationType(juce::Justification::centred);
-    timeSigLabel_.setTooltip("Time signature (double-click to type as N/D)");
+    timeSigLabel_.setTooltip("Time signature at the playhead (double-click to type as N/D)");
     timeSigLabel_.setEditable(false, true, false);
     timeSigLabel_.setText(formatTimeSig(4, 4), juce::dontSendNotification);
     timeSigLabel_.onTextChange = [this] {
@@ -207,7 +207,7 @@ TimelineTransportBar::TimelineTransportBar() {
         if (slashPos > 0 && transport_ != nullptr) {
             const int numerator = text.substring(0, slashPos).trim().getIntValue();
             const int denominator = text.substring(slashPos + 1).trim().getIntValue();
-            applied = transport_->setTimeSignature(numerator, denominator);
+            applied = transport_->setTimeSignatureAt(transport_->getPositionSnapshot().ppq, numerator, denominator);
         }
         if (!applied) {
             // Revert to whatever the transport is CURRENTLY reporting (not a remembered value —
@@ -239,7 +239,7 @@ void TimelineTransportBar::applyDraggedBpm(double anchorBpm, float deltaY) {
     if (transport_ == nullptr)
         return;
     const double newBpm = anchorBpm + (double)(deltaY / kBpmDragPixelsPerStep);
-    transport_->setBpm(newBpm);
+    transport_->setBpmAt(transport_->getPositionSnapshot().ppq, newBpm);
     const double clamped = juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, newBpm);
     bpmLabel_.setText(formatBpm(clamped), juce::dontSendNotification);
 }
@@ -298,7 +298,8 @@ void TimelineTransportBar::updateFromTransport(const synth::TransportService::Po
 }
 
 void TimelineTransportBar::refreshReadout(const synth::TransportService::PositionSnapshot& snapshot) {
-    const juce::String text = formatBarBeat(snapshot.ppq, snapshot.timeSigNumerator, snapshot.timeSigDenominator);
+    const juce::String text = formatBarBeat(snapshot.ppq, snapshot.timeSigNumerator, snapshot.timeSigDenominator,
+                                            snapshot.barStartPpq, snapshot.barIndex);
     if (text == lastReadoutText_)
         return;
     lastReadoutText_ = text;
@@ -313,9 +314,10 @@ juce::String TimelineTransportBar::formatTimeSig(int numerator, int denominator)
     return juce::String(numerator) + "/" + juce::String(denominator);
 }
 
-juce::String TimelineTransportBar::formatBarBeat(double ppq, int tsNumerator, int tsDenominator) {
+juce::String TimelineTransportBar::formatBarBeat(double ppq, int tsNumerator, int tsDenominator, double barStartPpq,
+                                                 juce::int64 barIndex) {
     const double beatsPerBar = beatsPerBarFrom(tsNumerator, tsDenominator);
-    const double safePpq = std::isfinite(ppq) ? std::max(0.0, ppq) : 0.0;
+    const double safePpq = std::isfinite(ppq) ? std::max(0.0, ppq - barStartPpq) : 0.0;
 
     juce::int64 bar = (juce::int64)std::floor(safePpq / beatsPerBar);
     double beatInBar = safePpq - (double)bar * beatsPerBar;
@@ -341,7 +343,7 @@ juce::String TimelineTransportBar::formatBarBeat(double ppq, int tsNumerator, in
         ++bar;
     }
 
-    const juce::String barStr = juce::String(bar + 1).paddedLeft('0', 3);
+    const juce::String barStr = juce::String(barIndex + bar + 1).paddedLeft('0', 3);
     const juce::String ticksStr = juce::String(ticks).paddedLeft('0', 3);
     return barStr + "." + juce::String(beatNumber) + "." + ticksStr;
 }

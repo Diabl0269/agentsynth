@@ -14,6 +14,7 @@
 #include "PressProbe.h"
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeInput.h"
+#include "Transport/TransportService.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
@@ -37,6 +38,7 @@
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
+#include "UI/Timeline/TempoChangeEditor.h"
 #include <cstring>
 #include <functional>
 #include <gtest/gtest.h>
@@ -93,6 +95,17 @@ struct OwnedKnowledgeCard
         : synth::ui::KnowledgeCard(store) {}
 };
 
+// The tempo change editor with the transport it edits.
+struct TransportRig {
+    synth::TransportService transport;
+};
+struct OwnedTempoChangeEditor
+    : private TransportRig
+    , public synth::ui::TempoChangeEditor {
+    OwnedTempoChangeEditor()
+        : synth::ui::TempoChangeEditor(transport, 4) {}
+};
+
 std::vector<ContentEntry> contentEntries() {
     const auto colourPicker = [] {
         return std::make_unique<ColourPickerPopup>(
@@ -122,6 +135,7 @@ std::vector<ContentEntry> contentEntries() {
          },
          nullptr},
         {"KeyPicker", keyPicker, nullptr},
+        {"TempoChangeEditor", [] { return std::make_unique<OwnedTempoChangeEditor>(); }, nullptr},
         {"WordReplyBox", [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", ""); }, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},

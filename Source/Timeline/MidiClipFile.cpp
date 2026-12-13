@@ -319,6 +319,21 @@ juce::MidiMessageSequence buildConductorSequence(const MidiClipFile::Arrangement
     sequence.addEvent(juce::MidiMessage::textMetaEvent(3, "Tempo"));
     sequence.addEvent(juce::MidiMessage::tempoMetaEvent((int)std::llround(60.0e6 / options.bpm)));
     sequence.addEvent(juce::MidiMessage::timeSignatureMetaEvent(options.timeSigNumerator, options.timeSigDenominator));
+    // A trimmed export starts at the range: a change before it lands on tick 0, where the last one wins.
+    const double origin = options.rangeBeats.has_value() ? options.rangeBeats->first : 0.0;
+    for (const auto& event : options.tempoEvents) {
+        if (event.bpm <= 0.0 || (options.rangeBeats.has_value() && event.beat >= options.rangeBeats->second))
+            continue;
+        const double tick = (double)toTick(std::max(event.beat - origin, 0.0));
+        auto tempo =
+            juce::MidiMessage::tempoMetaEvent((int)std::min<long long>(0xffffff, std::llround(60.0e6 / event.bpm)));
+        tempo.setTimeStamp(tick);
+        sequence.addEvent(tempo);
+        auto signature = juce::MidiMessage::timeSignatureMetaEvent(event.numerator, event.denominator);
+        signature.setTimeStamp(tick);
+        sequence.addEvent(signature);
+    }
+    endTick = std::max(endTick, sequence.getEndTime());
     auto endOfTrack = juce::MidiMessage::endOfTrack();
     endOfTrack.setTimeStamp(endTick);
     sequence.addEvent(endOfTrack);

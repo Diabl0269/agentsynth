@@ -65,6 +65,10 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
             bpm = snap.bpm;
         if (snap.sampleRate > 0.0)
             sampleRate = snap.sampleRate;
+        // Under a tempo change the clip spans its own time, not the playhead's tempo.
+        const auto& tempo = transport_->getTempoMap();
+        if (tempo.hasTempoChanges())
+            bpm = tempo.averageBpm(clip.startBeat, clip.startBeat + clip.lengthBeats);
     }
     // A warped clip's beat is its own source tempo's beat, whatever the song tempo is.
     if (clip.sourceBpm > 0.0)

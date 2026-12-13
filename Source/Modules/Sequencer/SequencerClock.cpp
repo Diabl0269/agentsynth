@@ -42,8 +42,12 @@ SequencerClockBlock SequencerClock::synced(const BlockTimeInfo& info, double rat
 
     if (wraps) {
         endPpq = info.loopStartPpq + (info.endPpq - info.loopEndPpq);
-        block.segments[1] = {info.loopStartPpq / rateBeats,         endPpq / rateBeats, info.loopWrapSample,
-                             info.numSamples - info.loopWrapSample, samplesPerUnit,     true};
+        block.segments[1] = {info.loopStartPpq / rateBeats,
+                             endPpq / rateBeats,
+                             info.loopWrapSample,
+                             info.numSamples - info.loopWrapSample,
+                             rateBeats / info.beatsPerSampleAfterWrap(),
+                             true};
         block.count = 2;
     }
     mode_ = Mode::Synced;

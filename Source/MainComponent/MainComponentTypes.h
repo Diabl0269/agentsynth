@@ -6,6 +6,7 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineOps.h" // InstrumentTrackInsert
+#include "Transport/TempoMap.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_graphics/juce_graphics.h>
 #include <vector>
@@ -83,6 +84,7 @@ struct AudioTake {
 
     double captureSampleRate = 44100.0;
     double captureBpm = 120.0;
+    synth::TempoMapData captureTempoMap; // the song's tempo and changes at record-on
     int captureRecordingLatencySamples = 0;
     // The loop at record-on: a recording that rolls over its end is cut into one take per pass at commit.
     bool captureLooping = false;

@@ -35,7 +35,7 @@ public:
                       beatsPerSample);
             if (wraps && !info.wrapsAtBlockEnd)
                 emitRange(points, lane, midi, info.loopStartPpq, wrappedEndPpq, wrapOffset, info.numSamples,
-                          beatsPerSample);
+                          info.beatsPerSampleAfterWrap());
         }
     }
 

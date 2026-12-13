@@ -4,6 +4,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 /**
  * @brief Where a finished audio take lands on the timeline.
  *
@@ -60,6 +62,8 @@ struct TakePlacementInput {
 
     double sampleRate = 44100.0;
     double bpm = 120.0;
+    /** The song's map; used instead of `bpm` when the tempo changes along the song. */
+    const TempoMapData* tempoMap = nullptr;
 
     /** Floor for the committed clip's length, in beats (the caller's kMinAudioClipLengthBeats). */
     double minClipLengthBeats = 1.0 / 32.0;

@@ -188,6 +188,7 @@ void ShortcutManager::addGeneralDefaultBindings() {
     // Jump to the next/previous timeline marker -- same unbound-by-default reasoning.
     bindings["transportJumpToNextMarker"] = juce::KeyPress();
     bindings["transportJumpToPreviousMarker"] = juce::KeyPress();
+    bindings["transportEditTempoAtPlayhead"] = juce::KeyPress();
     // Selection stepping -- unbound like the transport family, reachable from MIDI Remote.
     bindings["selectNextModule"] = juce::KeyPress();
     bindings["selectPreviousModule"] = juce::KeyPress();

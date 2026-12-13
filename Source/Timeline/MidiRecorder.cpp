@@ -1,5 +1,6 @@
 #include "MidiRecorder.h"
 #include "../AppUndoManager.h"
+#include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -54,7 +55,7 @@ void MidiRecorder::captureNote(int source, const std::uint8_t* bytes, int sample
     const double beatsPerSample = info.beatsPerSample();
     double beat;
     if (info.loopWrapSample >= 0 && samplePosition >= info.loopWrapSample)
-        beat = info.loopStartPpq + (double)(samplePosition - info.loopWrapSample) * beatsPerSample;
+        beat = info.loopStartPpq + (double)(samplePosition - info.loopWrapSample) * info.beatsPerSampleAfterWrap();
     else
         beat = info.startPpq + (double)samplePosition * beatsPerSample;
     if (beat < punchInBeat)

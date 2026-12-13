@@ -305,7 +305,6 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return transportPlay;
     if (actionId == "transportStop")
         return transportStop;
-    // The alias -- see its enum-side comment above.
     if (actionId == "transportTogglePlayStop")
         return togglePlayback;
     if (actionId == "transportToggleLoop")
@@ -330,6 +329,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return transportJumpToLoopStart;
     if (actionId == "transportJumpToLoopEnd")
         return transportJumpToLoopEnd;
+    if (actionId == "transportEditTempoAtPlayhead")
+        return editTempoAtPlayhead;
     if (actionId == "transportJumpToNextMarker")
         return transportJumpToNextMarker;
     if (actionId == "transportJumpToPreviousMarker")
@@ -344,7 +345,6 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return selectPreviousTrack;
     if (actionId == "openCommandPalette")
         return openCommandPalette;
-    // Every SURFACE action lands here — see kNoCommand.
     return kNoCommand;
 }
 } // namespace AppCommands

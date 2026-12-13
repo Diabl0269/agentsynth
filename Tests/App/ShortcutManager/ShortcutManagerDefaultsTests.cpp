@@ -232,6 +232,8 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportJumpToLoopEnd",
         // Jump to the next/previous timeline marker.
         "transportJumpToNextMarker",
+        // The tempo change editor, also on the ruler and in the command palette.
+        "transportEditTempoAtPlayhead",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

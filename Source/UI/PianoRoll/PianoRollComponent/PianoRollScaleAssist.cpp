@@ -6,6 +6,7 @@
 // zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
 #include "Music/SongKey.h"
@@ -376,16 +377,7 @@ std::optional<PianoRollComponent::NoteHit> PianoRollComponent::hitTestNote(juce:
     return std::nullopt;
 }
 
-double PianoRollComponent::currentBeatsPerBar() const {
-    double beatsPerBar = 4.0;
-    if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
-        const double tsBeatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-        if (tsBeatsPerBar > 0.0)
-            beatsPerBar = tsBeatsPerBar;
-    }
-    return beatsPerBar;
-}
+double PianoRollComponent::currentBeatsPerBar() const { return synth::ui::beatsPerBarFor(transport_); }
 
 double PianoRollComponent::currentGridBeats() const { return viewState_.divisionBeats(currentBeatsPerBar()); }
 

@@ -72,6 +72,7 @@ synth::TakePlacement placeTake(const AudioTake& take, const TakeResult& result) 
     input.recordingLatencySamples = take.captureRecordingLatencySamples;
     input.sampleRate = take.captureSampleRate > 0.0 ? take.captureSampleRate : 44100.0;
     input.bpm = take.captureBpm > 0.0 ? take.captureBpm : 120.0;
+    input.tempoMap = &take.captureTempoMap;
     input.minClipLengthBeats = detail::kMinAudioClipLengthBeats;
     return synth::computeTakePlacement(input);
 }
@@ -79,7 +80,11 @@ synth::TakePlacement placeTake(const AudioTake& take, const TakeResult& result) 
 // A recording that rolled over the loop keeps every pass as a take of one set on its track, the comp starting as the
 // latest pass everywhere. False for a recording of one pass, which commits the plain clip it always did.
 bool addPassesAsTakes(synth::TimelineDoc& doc, const AudioTake& take, const synth::TakePlacement& placement) {
-    const double secondsPerBeat = 60.0 / take.captureBpm;
+    const auto& map = take.captureTempoMap;
+    // One rate for the whole loop: the loop's own average when the tempo changes inside it.
+    const double secondsPerBeat =
+        60.0 /
+        (map.hasTempoChanges() ? map.averageBpm(take.captureLoopStartBeat, take.captureLoopEndBeat) : take.captureBpm);
     const auto passes = synth::splitIntoPasses(
         placement.clipStartBeat, placement.clipLengthBeats, placement.sourceStartSeconds, take.captureLooping,
         take.captureLoopStartBeat, take.captureLoopEndBeat, secondsPerBeat, detail::kMinAudioClipLengthBeats);
@@ -272,6 +277,7 @@ bool MainComponent::startAudioTakes(std::vector<AudioTake>& takes, double punchI
         // Frozen NOW, not re-read at commit time -- see the AudioTake field comments.
         take.captureSampleRate = rate;
         take.captureBpm = bpm > 0.0 ? bpm : 120.0;
+        take.captureTempoMap = audioEngine.getTransport().getTempoMap();
         const auto position = audioEngine.getTransport().getPositionSnapshot();
         take.captureLooping = position.looping && position.loopEndPpq > position.loopStartPpq;
         take.captureLoopStartBeat = position.loopStartPpq;

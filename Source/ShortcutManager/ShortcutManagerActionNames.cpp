@@ -43,6 +43,8 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Jump to Loop Start";
     if (actionId == "transportJumpToLoopEnd")
         return "Jump to Loop End";
+    if (actionId == "transportEditTempoAtPlayhead")
+        return "Tempo / Time Signature Change at Playhead";
     // Jump to the next/previous timeline marker relative to the current position.
     if (actionId == "transportJumpToNextMarker")
         return "Jump to Next Marker";
