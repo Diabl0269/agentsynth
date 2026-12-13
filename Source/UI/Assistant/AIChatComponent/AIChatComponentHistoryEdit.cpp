@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 
 namespace synth {
@@ -15,6 +16,7 @@ void AIChatComponent::startNewChat() {
     messages.clear();
     cardReply_->clear();
     wordReplies_->clear();
+    selection_->clear();
     firstBuiltMessage_ = 0;
     transcript.clear();
     currentLocalConversationId.clear();

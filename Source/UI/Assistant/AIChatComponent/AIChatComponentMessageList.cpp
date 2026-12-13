@@ -11,6 +11,7 @@
 #include "ChatEmptyState.h"
 #include "FollowUpRow.h"
 #include "SelectableChatText.h"
+#include "SelectionSentLine.h"
 #include "SongPlanCard.h"
 #include "ThinkingDots.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -82,6 +83,11 @@ public:
         }
         addReplyViews(data, std::move(replyHooks));
         addWordViews(data, std::move(wordHooks));
+        if (data.selection != nullptr && role == "user" && !data.notice) { // what was selected when it was sent
+            selectionLine = std::make_unique<SelectionSentLine>(*data.selection);
+            addAndMakeVisible(*selectionLine);
+            setDescription(getDescription() + " " + selectionLine->getTitle());
+        }
     }
 
     ~MessageBubble() override { foldAnim.stop(vblank); }
@@ -169,6 +175,10 @@ public:
             topRow->setBounds(b.removeFromTop(kTopRowHeight));
             b.removeFromTop(kTopRowGap);
         }
+        if (selectionLine) {
+            selectionLine->setBounds(b.removeFromTop(kTopRowHeight));
+            b.removeFromTop(kTopRowGap);
+        }
         if (sentList) {
             sentList->setBounds(b.removeFromTop(sentList->heightFor(contentWidth)));
             b.removeFromTop(kTopRowGap);
@@ -211,7 +221,8 @@ public:
         int contentWidth = width - kOuterPadding * 2;
         if (notice)
             return notice->getRequiredHeight(contentWidth) + kOuterPadding * 2;
-        const int topRowHeight = topRow ? kTopRowHeight + kTopRowGap : 0;
+        const int topRowHeight =
+            (topRow ? kTopRowHeight + kTopRowGap : 0) + (selectionLine ? kTopRowHeight + kTopRowGap : 0);
         if (cardOnly())
             return songCard->getRequiredHeight(contentWidth) + kOuterPadding * 2 + topRowHeight;
         const TextMetrics m = measureText(contentWidth);
@@ -475,8 +486,9 @@ private:
     bool cardLit = false;
     std::unique_ptr<juce::Component> topRow; // a reply's quote line, or an answer's "On top of" row
     std::unique_ptr<CardReplyCorner> corner;
-    std::unique_ptr<WordMarkOverlay> markOverlay; // the quoted words' marks, over the text view
-    std::unique_ptr<WordReplySentList> sentList;  // a sent message's replies, above its own words
+    std::unique_ptr<WordMarkOverlay> markOverlay;   // the quoted words' marks, over the text view
+    std::unique_ptr<WordReplySentList> sentList;    // a sent message's replies, above its own words
+    std::unique_ptr<juce::Component> selectionLine; // the selection a sent message carried, under its quote line
 
     std::function<void(bool)> onFoldChangedCallback;
     bool unfolded = false;

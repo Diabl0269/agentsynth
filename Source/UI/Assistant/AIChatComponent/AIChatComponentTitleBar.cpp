@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentSelection.h"
 #include "AIChatTitleBar.h"
 
 namespace synth {
@@ -15,6 +16,8 @@ void AIChatComponent::setUpTitleBar() {
     titleBar->onKnowledge = [this] { showKnowledgeCard(); };
     titleBar->onExport = [this] { exportChatClicked(); };
     titleBar->usageWidget().onClick = [this] { usageWidgetClicked(); };
+    titleBar->onAskAboutSelection = [this] { selection_->askAbout(); };
+    titleBar->onKeysChanged = [this] { selection_->refreshTooltips(); };
     updateExportButton();
 }
 

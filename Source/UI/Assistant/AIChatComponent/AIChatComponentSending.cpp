@@ -1,6 +1,7 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "SpinnerDot.h"
@@ -103,7 +104,8 @@ void AIChatComponent::sendButtonClicked() {
     inputField.clear();
     updateInputRowHeight(false); // back to one line, eased
     const auto replyTo = cardReply_->quoted();
-    cardReply_->drop(); // the quote moves into the message it is sent with
+    cardReply_->drop();     // the quote moves into the message it is sent with
+    selection_->armChips(); // and so does the selection the chips show
     sendRequest(wordReplies_->armChips(field), true, replyTo);
 }
 
@@ -114,6 +116,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // `text` is the user's own words (the replies to quoted words, then the request field): what every routing decision
     // below reads. The quotes join it only in modelText.
     wordReplies_->beginRequest();
+    selection_->beginRequest();
     lastRequestText_ = text;
     cardReply_->setAnchor(replyTo);
     // One input, one kind of answer. With a timeline wired in, a message that asks for a change
@@ -138,6 +141,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
         messages.push_back({"user", wordReplies_->bubbleText(text), ""});
         cardReply_->stamp(messages.back());
         wordReplies_->stamp(messages.back());
+        selection_->stamp(messages.back());
     }
     setWaiting(true);
     requestStartMs = juce::Time::getMillisecondCounter();
@@ -275,6 +279,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         notice->resendText = lastRequestText_;
         notice->resendReplyId = cardReply_->anchorId();
         notice->resendWords = wordReplies_->snapshot();
+        notice->resendSelection = selection_->snapshot();
         pushNotice(std::move(notice), elapsed);
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);

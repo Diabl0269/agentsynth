@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ChipRemoveKeys.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "WordReplyButtons.h"
 #include <functional>
@@ -21,9 +22,12 @@ public:
     static constexpr int kSlide = 8;
 
     ReplyQuoteStrip();
+    ~ReplyQuoteStrip() override;
 
     /** The x was pressed. */
     std::function<void()> onClose;
+    /** Backspace or Delete reached the x (ChipRemoveKeys); unset, it closes as the x does. */
+    std::function<void()> onRemoveKey;
     /** The slot's height changes (a fade frame): lay the chat out again. */
     std::function<void()> onLayoutChanged;
 
@@ -53,6 +57,12 @@ private:
     juce::TextButton chip_;
     juce::String text_; // the whole quote; the chip shows it cut to fit
     std::unique_ptr<juce::Button> close_;
+    ChipRemoveKeys removeKeys_{[this] {
+        if (onRemoveKey)
+            onRemoveKey();
+        else if (onClose)
+            onClose();
+    }};
     synth::ui::FadeVisibility fade_{this};
 };
 

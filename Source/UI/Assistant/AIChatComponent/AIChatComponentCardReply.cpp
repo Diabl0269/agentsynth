@@ -1,4 +1,5 @@
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentSelection.h"
 #include "TestMode/TestModeStateProvider.h"
 
 namespace synth {
@@ -27,6 +28,10 @@ AIChatComponent::CardReply::CardReply(AIChatComponent& owner)
     , strip(std::make_unique<ReplyQuoteStrip>()) {
     chat.addChildComponent(*strip);
     strip->onClose = [this] { drop(); };
+    strip->onRemoveKey = [this] {
+        drop();
+        chat.selection_->focusAfterRemoval(ChipGroup::card, 0);
+    };
     strip->onLayoutChanged = [this] { chat.resized(); };
     synth::testmode::setStateProvider(*strip, [this](juce::DynamicObject& into) {
         into.setProperty("quote", quoteText());

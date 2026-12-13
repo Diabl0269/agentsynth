@@ -1,4 +1,5 @@
 #include "AIChatComponentWordReply.h"
+#include "AIChatComponentSelection.h"
 #include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/PopupHost.h"
@@ -14,7 +15,9 @@ constexpr int kMinCardChip = 96; // the card quote chip's narrowest, when chips 
 
 AIChatComponent::WordReplies::WordReplies(AIChatComponent& owner)
     : chat(owner)
-    , chipRow(std::make_unique<WordReplyChips>()) {
+    , chipRow(std::make_unique<ChatChipRow>(
+          ChatChipRow::Look{"aiWordReplies", "Replies to quoted words", "aiWordReplyChip", "aiWordReplyRemove",
+                            "aiWordRepliesMore", "Remove this reply", paintWordReplyNote})) {
     chat.addChildComponent(*chipRow);
     chipRow->onLayoutChanged = [this] { chat.resized(); };
     chipRow->onOpen = [this](int index) {
@@ -130,7 +133,7 @@ void AIChatComponent::WordReplies::remove(int index) {
     chips_.erase(chips_.begin() + index);
     syncRow();
     if (hadKeys)
-        chat.inputField.grabKeyboardFocus();
+        chat.selection_->focusAfterRemoval(ChipGroup::words, index);
 }
 
 void AIChatComponent::WordReplies::clear() {
@@ -144,9 +147,12 @@ void AIChatComponent::WordReplies::clear() {
 
 void AIChatComponent::WordReplies::syncRow() {
     hoveredChip_ = -1;
-    std::vector<WordReplyChips::Entry> entries;
-    for (const auto& chip : chips_)
-        entries.push_back({chip.quote, chip.reply});
+    std::vector<ChatChipRow::Entry> entries;
+    for (const auto& chip : chips_) {
+        const auto text = wordreply::oneLine(chip.reply);
+        const auto quote = wordreply::oneLine(chip.quote);
+        entries.push_back({text, "Reply on " + quote, "\"" + quote + "\": " + text + " (Return edits it)"});
+    }
     chipRow->setEntries(entries);
     refreshMarks();
     chat.resized();
@@ -193,8 +199,9 @@ void AIChatComponent::WordReplies::stamp(AIChatComponent::MessageData& m) const 
 }
 
 juce::String AIChatComponent::WordReplies::modelText(const juce::String& routing) {
-    lastModel_ =
-        chat.cardReply_->modelText(wordreply::build(current_.items, current_.items.empty() ? routing : current_.field));
+    // Innermost the selection, then the quotes, then the card: replayMessagesFrom peels them in that order's reverse.
+    lastModel_ = chat.cardReply_->modelText(
+        wordreply::build(current_.items, chat.selection_->wrap(current_.items.empty() ? routing : current_.field)));
     return lastModel_;
 }
 
@@ -273,21 +280,41 @@ juce::String AIChatComponent::WordReplies::chipTexts() const {
     return texts.joinIntoString(" | ");
 }
 
+int AIChatComponent::WordReplies::slotHeight() const {
+    return juce::jmax(chipRow->slotHeight(), chat.cardReply_->slotHeight(), chat.selection_->chipRow->slotHeight());
+}
+
 void AIChatComponent::WordReplies::placeRow(juce::Rectangle<int> area) {
-    // The card quote chip and the reply chips share one line: the card's keeps what its text needs, down to
-    // kMinCardChip when the reply chips need room, and the reply chips take the rest.
+    // The card quote chip, the reply chips and the selection chips share one line: the card's keeps what its text
+    // needs, down to kMinCardChip when chips need room; the selection keeps its whole words when the replies leave
+    // room for them, never less than its narrowest, and the replies take the rest.
+    auto& selection = *chat.selection_->chipRow;
+    const int gap = ChatChipRow::kChipGap;
     const bool card = chat.cardReply_->strip->isVisible();
     const bool words = chipRow->isVisible();
+    const bool chosen = selection.isVisible();
+    const int chipsMin =
+        (words ? chipRow->minWidth() : 0) + (chosen ? selection.minWidth() : 0) + (words && chosen ? gap : 0);
     int cardWidth = card ? chat.cardReply_->strip->preferredWidth() : 0;
-    if (card && words) {
-        const int room = area.getWidth() - WordReplyChips::kChipGap - juce::jmin(chipRow->minWidth(), area.getWidth());
+    if (card && (words || chosen)) {
+        const int room = area.getWidth() - gap - juce::jmin(chipsMin, area.getWidth());
         cardWidth = juce::jmin(cardWidth, juce::jmax(kMinCardChip, room));
     }
     cardWidth = juce::jmin(cardWidth, area.getWidth());
     chat.cardReply_->placeStrip(area.removeFromLeft(cardWidth));
     if (card)
-        area.removeFromLeft(WordReplyChips::kChipGap);
+        area.removeFromLeft(gap);
+    if (words && chosen) {
+        const int rest = juce::jmax(0, area.getWidth() - gap);
+        const int wanted = juce::jmax(selection.minWidth(), rest - chipRow->preferredWidth());
+        const int selectionWidth = juce::jmin(rest, selection.preferredWidth(), wanted);
+        chipRow->setBounds(area.removeFromLeft(rest - selectionWidth));
+        area.removeFromLeft(gap);
+        selection.setBounds(area);
+        return;
+    }
     chipRow->setBounds(area);
+    selection.setBounds(area);
 }
 
 } // namespace synth

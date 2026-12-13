@@ -190,7 +190,7 @@ void spliceLaneRows(std::vector<Entry>& rows) {
 // AI Panel -- keys read only while keyboard focus is inside the AI panel (AIChatComponent).
 template <class Entry>
 void appendAIChatRows(std::vector<Entry>& rows) {
-    for (const char* id : {"aiNewChat", "aiHistory", "aiExportChat"})
+    for (const char* id : {"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection"})
         rows.push_back(Entry{id, ShortcutCategory::AIChat});
 }
 
