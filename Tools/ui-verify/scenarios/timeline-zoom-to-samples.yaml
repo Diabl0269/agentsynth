@@ -25,6 +25,9 @@ steps:
       do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
   - wait: {}
   - expect: {id: timelineClipPitches, waveformSource: line, within_ms: 5000}
+  # Letting go of Cmd puts away the shortcut hints it brings up.
+  - hover: {id: timelineClipLaneArea, x: 48, y: 28}
+  - wait: {}
   - screenshot: {name: 3-sample-line}
   - mark: {check: 1, name: samples-as-a-line}
   - glide:
