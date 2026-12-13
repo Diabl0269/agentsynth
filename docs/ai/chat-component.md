@@ -20,7 +20,9 @@ The class is split by concern across that directory:
 | `AIChatNotice.h/.cpp`, `AIChatComponentNotices.cpp`, `ChatCrossFade.h`, `GlyphTextButton.h` | The [notices](#notices): their panel, wording, actions, the signed-out gate and the cross-fade into a reply |
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentCardReply.h/.cpp`, `CardReplyContext.h`, `CardReplyViews.h/.cpp`, `ReplyQuoteStrip.h/.cpp` | [Reply on a card](#reply-on-a-card): the quote strip, the anchor, the context block, the corner button and the "On top of" link |
-| `AIChatComponentWordReply.h/.cpp`, `WordReplyContext.h`, `WordReplyBox.h/.cpp`, `WordReplyChips.h/.cpp`, `WordReplyViews.h/.cpp` | [Reply on words](#reply-on-words): the box, chips, marks, sent quotes and the block of quotes |
+| `AIChatComponentWordReply.h/.cpp`, `WordReplyContext.h`, `WordReplyBox.h/.cpp`, `WordReplyViews.h/.cpp` | [Reply on words](#reply-on-words): the box, chips, marks, sent quotes and the block of quotes |
+| `ChatChipRow.h/.cpp`, `ChipRemoveKeys.h` | The one row of chips above the request field (word replies and the selection) and the Backspace/Delete key every chip of that line shares |
+| `AIChatComponentSelection.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the block and the sent line |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -280,7 +282,7 @@ copies the quoted words.
 
 - **Chips.** Each added reply is a chip above the request field, in the slot of the card quote strip and on the same
   line (`WordReplies::placeRow`: the card quote keeps what its text needs, down to 96 px, the chips share the rest and
-  fall back to a "+n" count past what fits). `WordReplyChips`: the follow-up chip style (`cardactions::applyChipStyle`),
+  fall back to a "+n" count past what fits). `ChatChipRow`: the follow-up chip style (`cardactions::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end, tooltip with quote and reply, name
   "Reply on <quote>". The row slides 8 px and fades in over 160 ms (the fade alone under Reduce Motion). Hovering or
   keying onto a chip lights its quoted words; pressing it reopens the box with its reply to edit.
@@ -316,6 +318,62 @@ copies the quoted words.
   keys in its field. Chips are Tab stops with the focus ring.
 
 Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp`; scenario `ai-word-reply.yaml`.
+
+## Selection as context
+
+What is selected in the project shows as chips above the request field and goes with the next typed message, so what
+the assistant reads is visible. One chip per kind, on the same line as the card quote and the word-reply chips (after
+them; `WordReplies::placeRow` gives the selection its whole words when the replies leave room, never less than its
+narrowest, and each row falls back to "+n"):
+
+| Kind | Read from | Chip |
+|------|-----------|------|
+| Cards | `GraphEditor::getSelectedNodes`, each by the title its card shows (`moduleTitle`); two of one title are numbered "Bass 1", "Bass 2" by `partnames::numbered` (`Source/AI/PartNames.h`, shared with the edit-plan rows) | "Selected: Filter, Reverb" |
+| Clips | `TimelinePanelComponent::getClipSelection`: name (its track's when it has none) and bar span | "Clip: Bass, bars 17-32" |
+| Bars | the Range tool's `getRangeSpan`, with its tracks in the tooltip | "Bars 9-16" |
+| Tracks | `selectedTracks()` (the mixer strips share it), only when no clip or range is selected: those already name their tracks | "Track: Bass" |
+| Notes | the open piano roll's selected notes | "4 notes in Bass" |
+
+- **Feed.** `MainComponentSetup` gives the panel a provider (`setSelectionProvider`, `readAISelection` in
+  `MainComponentAISelection.cpp`; no `GraphEditor` member). The panel reads it on a 5 Hz timer only while it is visible
+  (`SelectionChips::syncTimer` from `visibilityChanged`) and rebuilds nothing unless the snapshot changed; the same kinds
+  with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them.
+- **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
+  at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
+  selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
+  chat shows everything again. Only a typed send carries it: a follow-up suggestion, a starter or a word reply sent alone
+  do not. The send rule is unchanged: an empty field with no word chips sends nothing.
+- **What is sent.** Routing reads the typed words only (a card named "Make a song" starts no song). The block from
+  `SelectionContext.h` joins the text only where it goes to the model, inside the quotes block (`WordReplies::modelText`,
+  so both `dispatchRequest` and `startSongPlan` get it): card block, then quotes, then
+
+  ```
+  [Selected in the project]
+  Cards: Filter, Reverb
+  Bars: 9-16 on Bass, Lead
+  [End selection]
+  <the request field's text>
+  ```
+
+  Every name is one line (`selectionctx::oneLine`), and the block is read line by line from its top, so no name can end
+  it. No request field or server route is added. Try again keeps it (`ChatNotice::resendSelection`, like `resendWords`).
+- **In the chat.** The sent bubble shows a dim line under any quote line, a dashed square and the parts joined by a middle
+  dot ("Filter, Reverb · Bars 9-16", `SelectionSentLine`). `reconstructMessageContent` saves the block (inside the quotes
+  block) and `replayMessagesFrom` peels card, quotes, then selection, so a reopened chat shows the line, never the block.
+- **Keys.** Each chip and its x are Tab stops with the shared focus ring; the chip is named "Selection: <what>", the x
+  "Remove this from the message", and the tooltip names everything selected and the Ask About Selection key. Backspace or
+  Delete on any chip of the line (selection, word reply or the card quote's x) removes it and puts the keys on the next
+  chip, else the field (`ChipRemoveKeys`, consumed at the chip so the app never deletes the cards it names). Opt+Cmd+A
+  (`aiAskAboutSelection`, [shortcuts](../control/shortcuts-ai-panel.md)) opens the panel, shows every kind again and
+  puts the caret in the field.
+- **Motion.** The row is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
+  Reduce Motion), like the word chips.
+- **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
+  `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
+  sent line `aiSelectionSentLine`.
+
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`; scenarios `ai-selection-chips.yaml`
+(and `-light`, `-neon`).
 
 ## Response timing marker
 
@@ -517,7 +575,8 @@ a Get Pro link); Space stays the transport, so the widget takes Return and click
 unknown. Motion: 200 ms pill to pie cross-fade and an eased slice through `synth::ui::motionMs`, 80 ms under Reduce Motion, nothing
 when animation is off. Everything reads `UsageSummary` (`Source/AI/UsageSummary.h`); see [accounts.md](accounts.md).
 
-The keys are rebindable `ShortcutManager` actions (`aiNewChat`, `aiHistory`, `aiExportChat`, see
+The keys are rebindable `ShortcutManager` actions (`aiNewChat`, `aiHistory`, `aiExportChat`, and `aiAskAboutSelection`
+with no button, see
 [shortcuts.md](../control/shortcuts-ai-panel.md)) handled by the panel while it has focus. History opens its list as a
 popover under the History button, never over it; the button stays lit while the list is open and the list grows out of
 the button and shrinks back into it on every close (Esc, a click outside, picking a chat, a click on the button).
