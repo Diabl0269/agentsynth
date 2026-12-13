@@ -10,7 +10,6 @@ namespace synth {
 
 namespace {
 constexpr int kTextPad = 8;
-constexpr int kGlyphInset = 22; // the glyph's room at the chip's left end
 constexpr float kGlyphSize = 12.0f;
 } // namespace
 
@@ -129,8 +128,7 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
         chip->button.glyph = look_.glyph;
         chip->button.setClickingTogglesState(false);
         chip->button.setWantsKeyboardFocus(true);
-        chip->button.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty,
-                                         look_.glyph ? kGlyphInset - 4 : kTextPad);
+        chip->button.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty, kHeight - 4);
         chip->button.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, kHeight - 4);
         chip->button.onClick = [this, index] {
             if (onOpen)
@@ -153,7 +151,7 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
             relight();
         };
         addAndMakeVisible(chip->button);
-        addAndMakeVisible(*chip->close);
+        chip->button.addAndMakeVisible(*chip->close); // a child of the chip: the x sits inside it
         chips_.push_back(std::move(chip));
     }
     applyColours();
@@ -185,8 +183,7 @@ int ChatChipRow::minWidth() const {
 }
 
 int ChatChipRow::naturalWidth(const Chip& chip) const {
-    return synth::ui::cardactions::fitWidth(chip.button, chip.full, kTextPad, 40) +
-           (look_.glyph ? kGlyphInset : kTextPad) + kHeight - kTextPad;
+    return synth::ui::cardactions::fitWidth(chip.button, chip.full, kTextPad, 40) + 2 * kHeight - kTextPad;
 }
 
 int ChatChipRow::preferredWidth() const {
@@ -272,7 +269,7 @@ void ChatChipRow::resized() {
             continue;
         const int w = juce::jmin(wide[(size_t)i], juce::jmax(0, getWidth() - x));
         chip.button.setBounds(x, -slide, w, kHeight);
-        chip.close->setBounds(x + w - kHeight, -slide, kHeight, kHeight);
+        chip.close->setBounds(w - kHeight, 0, kHeight, kHeight);
         chip.button.setButtonText(synth::ui::cardactions::fitText(
             chip.button, chip.full, synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth()));
         x += w + kChipGap;

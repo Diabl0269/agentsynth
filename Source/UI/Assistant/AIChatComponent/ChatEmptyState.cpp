@@ -138,7 +138,9 @@ void ChatEmptyState::resized() {
     // The body line only shows when there is room for it as well.
     const int bodyH = AIChatComponent::computeWrappedTextHeight(juce::Font(juce::FontOptions(kBodyFont)), kBody, w);
     const bool showBody = getHeight() >= mascot + rest + bodyH + kGap;
-    int y = juce::jmax(0, (getHeight() - (mascot + rest + (showBody ? bodyH + kGap : 0))) / 2);
+    // Centred; in a panel too short for all of it the top (mascot, greeting) is what runs off, never the last starter.
+    const int total = mascot + rest + (showBody ? bodyH + kGap : 0);
+    int y = juce::jmin((getHeight() - total) / 2, getHeight() - total);
     mascot_ = juce::Rectangle<int>(mascot, mascot).withCentre({getWidth() / 2, y + mascot / 2});
     y += mascot + kGap;
     greetingArea_ = {x0, y, w, kGreetingHeight};

@@ -22,8 +22,8 @@ public:
     static constexpr int kHeight = ReplyQuoteStrip::kHeight;
     static constexpr int kGap = ReplyQuoteStrip::kGap;
     static constexpr int kChipGap = 4;
-    static constexpr int kMinChipWidth = 56;
-    static constexpr int kMoreWidth = 28; // the "+n" count past the chips that fit
+    static constexpr int kMinChipWidth = 60; // room for the two insets and an ellipsis
+    static constexpr int kMoreWidth = 28;    // the "+n" count past the chips that fit
 
     /** What sets one row apart: its ids, names and glyph. */
     struct Look {
