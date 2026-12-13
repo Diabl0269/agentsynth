@@ -222,7 +222,10 @@ TEST_F(ToolbarButtonTest, NothingAToolbarButtonPaintsLiesOutsideItsFocusRing) {
                             auto& b = make(Icon::ToolbarSnap, ToolbarGroup::Edit, captioned ? "Snap" : "");
                             b.setLayout(layout);
                             b.setSize(layout == ToolbarButtonLayout::Stacked ? 88 : b.getPreferredWidth() + 12,
-                                      layout == ToolbarButtonLayout::Stacked ? 44 : 28);
+                                      layout == ToolbarButtonLayout::Stacked
+                                          ? 44
+                                          : (int)synth::ui::toolbarChipSpec(layout).chipHeight +
+                                                synth::ui::kChipRingPad);
                             b.setContentCentred(!captioned || lit);
                             b.setToggleState(lit, juce::dontSendNotification);
                             b.setState(state == State::Rest    ? juce::Button::buttonNormal
@@ -240,7 +243,7 @@ TEST_F(ToolbarButtonTest, NothingAToolbarButtonPaintsLiesOutsideItsFocusRing) {
                             juce::Point<int> first;
                             // A captioned inline button's ring follows its chip's corners.
                             float ringRadius = theme.metrics.pillRadius;
-                            if (captioned && layout != ToolbarButtonLayout::Stacked)
+                            if (layout != ToolbarButtonLayout::Stacked)
                                 ringRadius = synth::ui::toolbarChipSpec(layout).chipRadius -
                                              synth::ui::focusRingThickness(theme);
                             const float outerRadius = ringRadius + synth::ui::focusRingThickness(theme) * 0.5f;

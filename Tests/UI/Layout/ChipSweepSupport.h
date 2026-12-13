@@ -5,14 +5,22 @@
 // and pixel-box measures. Header-only; not registered in Tests/CMakeLists.txt. Images use SoftwareImageType().
 #include "../Layout/NativeWindowTestGuard.h"
 #include "TestMode/TestModeInput.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <vector>
+
+// Declared here, not by including BuiltInThemes.h: that header is already near its reach cap.
+namespace synth::theme {
+std::vector<Theme> builtInThemes();
+}
 
 namespace chipsweep {
 
@@ -161,6 +169,63 @@ struct AnimationsOff {
     ~AnimationsOff() { synth::ui::setAnimationMode(previous); }
     synth::ui::AnimationMode previous;
 };
+
+// A lit tile at Rich carries light and shade layers, so its fill is the pixels within this of its colour.
+constexpr int kLitTolerance = 70;
+
+// Runs `body(theme, lookAndFeel, label)` for every built-in theme at Soft and at Rich depth.
+template <class Body>
+inline void forEveryThemeAndDepth(Body body) {
+    for (auto theme : synth::theme::builtInThemes())
+        for (const auto level : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
+            theme.treatment.depth = level;
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(theme);
+            body(theme, lf, theme.id.toStdString() + (level == synth::theme::DepthLevel::Rich ? " Rich" : " Soft"));
+        }
+}
+
+// The lit chip `chip` inside `root` (shown in `window`) is one box, whole, lit with and without keyboard focus (a click
+// gives it focus; `clickable` false focuses it by key instead, for a chip whose click does something), and its tile
+// stands inside its button with room for the focus ring on all four sides. Returns how many states were measured.
+inline int expectLitChipWhole(juce::Component& root, synth::ui::ToolbarButton& chip, const synth::theme::Theme& theme,
+                              Window& window, bool clickable) {
+    chip.refreshArt();
+    const auto tile = root.getLocalArea(&chip, synth::theme::toolbarChipBounds(chip).toNearestInt());
+    const auto box = root.getLocalArea(&chip, chip.getLocalBounds());
+    int measured = 0;
+    juce::Rectangle<int> unfocused;
+    for (const auto state : {State::Lit, State::ClickFocused, State::KeyFocused}) {
+        SCOPED_TRACE(name(state));
+        rest(chip);
+        chip.setToggleState(true, juce::dontSendNotification);
+        drive(chip, state, window, clickable);
+        chip.setToggleState(true, juce::dontSendNotification);
+        synth::ui::ButtonStateEase::stepAllForTest(1.0f);
+        const auto image = render(root);
+        const auto fillColour = dominantColour(image, tile.reduced(2));
+        const auto fillBox = boxOf(image, tile.expanded(1), [&](int x, int y) {
+            return channelDiff(image.getPixelAt(x, y), fillColour) <= kLitTolerance;
+        });
+        EXPECT_FALSE(fillBox.isEmpty());
+        EXPECT_GE(fillBox.getWidth(), tile.getWidth() - 2) << "the fill reaches the chip's own box";
+        EXPECT_GE(fillBox.getHeight(), tile.getHeight() - 2) << "the fill reaches the chip's own box";
+        if (state == State::Lit)
+            unfocused = fillBox;
+        else
+            EXPECT_EQ(fillBox, unfocused) << "the lit tile does not shrink while focused";
+        ++measured;
+    }
+    rest(chip);
+    // The ring clears the tile: the tile sits inside the button with room for the ring and its gap on every side.
+    const auto inset =
+        (int)std::ceil(synth::ui::focusRingInset(theme) - synth::ui::kFocusRingGap + synth::ui::kFocusFillGap);
+    EXPECT_GE(tile.getX() - box.getX(), inset) << "left";
+    EXPECT_GE(tile.getY() - box.getY(), inset) << "top";
+    EXPECT_LE(tile.getRight(), box.getRight() - inset) << "right";
+    EXPECT_LE(tile.getBottom(), box.getBottom() - inset) << "bottom";
+    return measured;
+}
 
 constexpr int kBodyTop = 2;
 constexpr int kHeaderCentreY = 14;

@@ -35,7 +35,7 @@ juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button)
     const auto full = button.getLocalBounds().toFloat();
     const float middleY = juce::jmax(0.0f, (full.getHeight() - spec.chipHeight) * 0.5f);
     if (button.isInline()) {
-        const float room = synth::ui::toolbarChipRingRoom(button.getLayout(), button.getButtonText().isNotEmpty());
+        const float room = synth::ui::toolbarChipRingRoom(button.getLayout());
         const float x = button.getButtonText().isEmpty()
                             ? full.getCentreX() - spec.chipWidth * 0.5f
                             : spec.inlineLeftInset + room + button.getInlineContentOffset();
@@ -64,11 +64,13 @@ juce::Rectangle<float> toolbarBodyRect(const synth::ui::ToolbarButton& button) {
 // body.
 std::pair<juce::Rectangle<float>, float> toolbarBackdrop(const synth::ui::ToolbarButton& button, const Theme& theme) {
     const auto body = toolbarBodyRect(button);
-    if (!button.isInline() || button.getButtonText().isEmpty())
+    if (!button.isInline())
         return {body, theme.metrics.pillRadius};
     const auto chip = toolbarChipBounds(button);
+    if (button.getButtonText().isEmpty()) // an icon-only inline chip is its tile, with its ring room around it
+        return {chip, synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
     // A centred button (Add Track) stops as far short of its right edge as its content stands in from the left.
-    const float room = synth::ui::toolbarChipRingRoom(button.getLayout(), true);
+    const float room = synth::ui::toolbarChipRingRoom(button.getLayout());
     return {chip.withRight(body.getRight() - room - button.getInlineContentOffset()),
             synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
 }
@@ -77,7 +79,7 @@ std::pair<juce::Rectangle<float>, float> toolbarBackdrop(const synth::ui::Toolba
 // pill radius would cut its left corners rounder than its right ones: there the clip's outer corner (radius plus half
 // the ring) stays inside the chip's own.
 float toolbarBodyRadius(const synth::ui::ToolbarButton& button, const Theme& theme) {
-    if (!button.isInline() || button.getButtonText().isEmpty())
+    if (!button.isInline())
         return theme.metrics.pillRadius;
     const float chipRadius = synth::ui::toolbarChipSpec(button.getLayout()).chipRadius;
     return juce::jmax(0.0f, chipRadius - synth::ui::focusRingThickness(theme));
