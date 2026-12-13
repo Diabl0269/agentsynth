@@ -8,6 +8,7 @@
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AutomationLaunch.h"
 #include "MainComponent.h"
+#include "MainComponentAISelection.h"
 #include "MainComponentGivenMelody.h"
 #include "MainComponentSnippetShareSeams.h"
 #include "Mixer/MasterSplice.h"
@@ -24,6 +25,7 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/ToolHintDuration.h"
 
 // The dock's persisted-visible flag used to be keyed "timelinePanelVisible" (the dock only ever
@@ -271,6 +273,11 @@ void MainComponent::wireAiChatAndAccount() {
     // state changes that arrive from it (sign-in surface for the AI panel).
     aiChatComponent.setAccountService(&accountService);
     aiChatComponent.setShortcutManager(&shortcutManager);
+    // The AI panel shows what is selected as chips above its field, and sends it with the next message.
+    aiChatComponent.setSelectionProvider([this] {
+        return readAISelection(graphEditor, timelinePanel, timelineDoc,
+                               synth::ui::beatsPerBarFor(&audioEngine.getTransport()));
+    });
     // The AI button's cable pulses while a request is out.
     aiChatComponent.onWaitingChanged = [this](bool waiting) { toggleAiPanelButton.setBusy(waiting); };
     accountService.attemptSilentSignIn();

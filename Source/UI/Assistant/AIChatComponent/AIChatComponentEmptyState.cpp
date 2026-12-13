@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentSelection.h"
 #include "ChatEmptyState.h"
 
 namespace synth {
@@ -38,6 +39,8 @@ void AIChatComponent::updateEmptyState() {
 
 // The panel opening is when a waiting greeting is first seen, so it makes its entrance then.
 void AIChatComponent::visibilityChanged() {
+    if (selection_ != nullptr)
+        selection_->syncTimer(); // the selection is read only while the panel is visible
     if (isVisible() && emptyStateShownForTesting())
         emptyState->playEntrance();
 }

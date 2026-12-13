@@ -2,8 +2,8 @@
 
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "ChatChipRow.h"
 #include "WordReplyBox.h"
-#include "WordReplyChips.h"
 #include "WordReplyContext.h"
 #include "WordReplyViews.h"
 
@@ -64,7 +64,7 @@ struct AIChatComponent::WordReplies {
     void refreshMarks();
 
     /** The height the chat reserves above the request box for the card quote and the chips, and placing them. */
-    int slotHeight() const { return juce::jmax(chipRow->slotHeight(), chat.cardReply_->slotHeight()); }
+    int slotHeight() const;
     void placeRow(juce::Rectangle<int> area);
 
     /** Test mode: what the box, the chips and the marks show. */
@@ -76,7 +76,7 @@ struct AIChatComponent::WordReplies {
     int markedCount() const { return (int)chips_.size(); }
 
     AIChatComponent& chat;
-    std::unique_ptr<WordReplyChips> chipRow;
+    std::unique_ptr<ChatChipRow> chipRow;
 
 private:
     struct Lit {

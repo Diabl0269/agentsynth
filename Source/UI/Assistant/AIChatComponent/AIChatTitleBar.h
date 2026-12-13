@@ -26,6 +26,8 @@ public:
     static constexpr const char* kNewChatAction = "aiNewChat";
     static constexpr const char* kHistoryAction = "aiHistory";
     static constexpr const char* kExportAction = "aiExportChat";
+    // The panel's one key with no button: puts the selection back above the field (AIChatComponentSelection.h).
+    static constexpr const char* kAskSelectionAction = "aiAskAboutSelection";
 
     AIChatTitleBar();
     ~AIChatTitleBar() override;
@@ -35,6 +37,9 @@ public:
     std::function<void()> onHistory;
     std::function<void()> onKnowledge; // opens the Knowledge card; it has no rebindable key
     std::function<void()> onExport;
+    /** The ask-about-selection key fired; and the keys were rebound (the selection chips name that key). */
+    std::function<void()> onAskAboutSelection;
+    std::function<void()> onKeysChanged;
 
     /** The manager whose live bindings the tooltips name; null names the factory keys. Rebinding refreshes them. */
     void setShortcutManager(ShortcutManager* shortcuts);
@@ -58,8 +63,10 @@ public:
     /** The free stretch between the name and the icons, where the usage widget lands. Empty until the first layout. */
     juce::Rectangle<int> usageSlotBounds() const { return usageSlot_; }
 
-    /** Runs the button's action as its shortcut would. False when `key` is none of the three bindings. */
+    /** Runs the button's action as its shortcut would (and the ask-about-selection key). False for any other key. */
     bool handleShortcut(const juce::KeyPress& key);
+    /** The ask-about-selection key as a tooltip names it (Mac glyphs on the Mac). */
+    juce::String askSelectionKeyText() const { return keyText(kAskSelectionAction); }
 
     void resized() override;
     void paint(juce::Graphics& g) override;

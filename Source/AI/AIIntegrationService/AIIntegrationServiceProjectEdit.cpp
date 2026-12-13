@@ -5,6 +5,7 @@
 // the same fields). Reading and running a plan lives in AIIntegrationServiceProjectEditRun.cpp; the
 // whole mechanism is documented in docs/ai/timeline-ops.md#one-edit-plan.
 #include "../generated/ProjectGenerate.g.h"
+#include "AI/PartNames.h"
 #include "AI/PatchDiff.h"
 #include "AI/PatchEval.h"
 #include "AI/PlanRevert/PlanRevert.h"
@@ -421,19 +422,14 @@ public:
         for (const auto& change : changes)
             if (change.nodeUuid.isNotEmpty())
                 named.insert(change.nodeUuid);
-        std::map<juce::String, int> total, seen;
         auto* nodes = after.getProperty("nodes", {}).getArray();
         if (nodes == nullptr)
             return;
+        std::vector<std::pair<juce::String, juce::String>> all;
         for (const auto& node : *nodes)
-            ++total[node.getProperty("displayName", node.getProperty("type", {})).toString()];
-        for (const auto& node : *nodes) {
-            const auto type = node.getProperty("displayName", node.getProperty("type", {})).toString();
-            const auto uuid = node.getProperty("uuid", {}).toString();
-            const int number = ++seen[type];
-            if (total[type] > 1 && named.count(uuid) > 0)
-                names_[uuid] = type + " " + juce::String(number);
-        }
+            all.emplace_back(node.getProperty("uuid", {}).toString(),
+                             node.getProperty("displayName", node.getProperty("type", {})).toString());
+        names_ = partnames::numbered(all, named);
     }
     juce::String of(const PatchChange& change) const {
         const auto found = names_.find(change.nodeUuid);

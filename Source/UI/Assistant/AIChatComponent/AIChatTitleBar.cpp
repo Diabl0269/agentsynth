@@ -126,6 +126,8 @@ void AIChatTitleBar::refreshTooltips() {
     knowledge_.setTooltip("Knowledge: short notes the assistant reads with each request");
     const auto exportTip = hint("Export chat", kExportAction);
     export_.setTooltip(exportEnabled_ ? exportTip : exportTip + ": nothing to export yet, send a message first");
+    if (onKeysChanged)
+        onKeysChanged();
 }
 
 void AIChatTitleBar::setHistoryLit(bool lit) {
@@ -157,6 +159,11 @@ bool AIChatTitleBar::handleShortcut(const juce::KeyPress& key) {
         if (row.button->isEnabled() && row.button->onClick)
             row.button->onClick();
         return true; // a greyed button still owns its key: the press does nothing, and nothing else reads it
+    }
+    if (ShortcutManager::keyPressMatches(manager.getBinding(kAskSelectionAction), key)) {
+        if (onAskAboutSelection)
+            onAskAboutSelection();
+        return true;
     }
     return false;
 }

@@ -1,0 +1,50 @@
+# The selection as chips above the AI request field. With the AI panel open the user clicks the LFO 1 card
+# and Cmd-clicks LFO 2: one chip "Selected: LFO 1, LFO 2" fades and slides in above the field. They type
+# a question and send it: the request ends with the selection block, the sent bubble shows the dim line
+# "LFO 1, LFO 2" and the chip leaves. They close the panel and press Opt+Cmd+A: the panel opens, the chip
+# comes back and the caret is in the field.
+# Check 1: the chip fades and slides in, then its words change in place (glide). Check 2: the sent message with its selection line. Check 3: Opt+Cmd+A.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the chip, the sent line and the chip coming back"}
+save_project: fro2691 selection chips
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot-two-lfos.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: 'Both LFOs move the filter at nearly the same rate, so they blur into one sweep.'}
+  - expect: {id: aiSelectionChips, contains: {polling: "true"}}
+  - expect: {id: aiSelectionChips, contains: {chips: "0"}}
+  - glide: {name: two-cards-chip, frames: 40, crop: {x: 1300, y: 960, w: 300, h: 110}, do: {click: {id: "card:LFO 1", x: 60, y: 12}}, then: {click: {id: "card:LFO 2", x: 60, y: 12, mods: cmd}}}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: LFO 1, LFO 2"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1450, y: 600}
+  - mark: {check: 1, name: two-cards-chip}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "why do these sound the same?"}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {lastRequest: "Cards: LFO 1, LFO 2\n[End selection]\nwhy do these sound the same?"}, within_ms: 8000}
+  - expect: {id: aiSelectionSentLine, showing: true, within_ms: 4000}
+  - expect: {id: aiSelectionChips, contains: {chips: "0"}}
+  - wait: {settleMs: 1500}
+  - hover: {id: window, x: 1450, y: 600}
+  - mark: {check: 2, name: sent-with-selection}
+  - click: {id: toggleAiPanel}
+  - expect: {id: aiSelectionChips, showing: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: "cmd+alt+a"}
+  - expect: {id: aiSelectionChips, showing: true, within_ms: 2000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: LFO 1, LFO 2", fieldHasKeys: "true", asks: "1"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1450, y: 600}
+  - mark: {check: 3, name: opt-cmd-a}

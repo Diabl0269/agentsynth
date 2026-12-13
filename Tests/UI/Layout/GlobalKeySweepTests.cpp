@@ -21,6 +21,7 @@
 #include "ShortcutManager/ShortcutScope.h"
 #include "Transport/TransportNudge.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponent.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -274,6 +275,12 @@ protected:
                          button->setEnabled(*wasEnabled);
                      }};
         }
+        // The ask-about-selection key has no button: it counts its asks (and puts the keys in the request field).
+        auto asks = std::make_shared<int>(0);
+        p["aiAskAboutSelection"] = {
+            [this] { return mc_->isAiPanelConfiguredVisible(); },
+            [this, asks] { *asks = mc_->getAiChatComponent().selectionForTesting().askCount(); },
+            [this, asks] { return mc_->getAiChatComponent().selectionForTesting().askCount() == *asks + 1; }};
         auto toggles = std::make_shared<int>(0);
         const auto previewToggles = [this] {
             juce::DynamicObject state;

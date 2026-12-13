@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
@@ -63,6 +64,7 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
     transcript.clear();
     cardReply_->clear();
     wordReplies_->clear();
+    selection_->clear();
     for (const auto& pair : roleContentPairs) {
         const auto& role = pair.first;
         juce::String content = pair.second;
@@ -72,13 +74,19 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         // own words; the anchor is not kept, so an answer to it shows no "On top of" link.
         juce::String replyTitle;
         std::vector<wordreply::Item> wordReplies;
-        if (role == "user") {
+        std::shared_ptr<const selectionctx::Snapshot> selection;
+        if (role == "user") { // the blocks nest card, quotes, selection: peeled in that order
+
             if (const auto parsed = cardreply::parse(content)) {
                 replyTitle = parsed->title;
                 content = parsed->userText;
             }
             if (const auto parsed = wordreply::parse(content)) {
                 wordReplies = parsed->items;
+                content = parsed->field;
+            }
+            if (const auto parsed = selectionctx::parse(content)) {
+                selection = std::make_shared<const selectionctx::Snapshot>(parsed->snapshot);
                 content = parsed->field;
             }
         }
@@ -97,6 +105,7 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
         // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
         messages.push_back({role, cleanText.trim(), planJson});
         messages.back().replyTitle = replyTitle;
+        messages.back().selection = selection;
         if (!wordReplies.empty())
             messages.back().wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
         messages.back().planApplied = applied && !planJson.isEmpty();
@@ -115,7 +124,9 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
     // A reply is saved with the context block's header, so a reopened chat still shows what it was asked on top of.
     const juce::String body =
         data.role == "user"
-            ? wordreply::build(data.wordReplies ? *data.wordReplies : std::vector<wordreply::Item>(), data.text)
+            ? wordreply::build(
+                  data.wordReplies ? *data.wordReplies : std::vector<wordreply::Item>(),
+                  selectionctx::build(data.selection ? *data.selection : selectionctx::Snapshot(), data.text))
             : data.text;
     const juce::String text = data.role == "user" && data.replyTitle.isNotEmpty()
                                   ? cardreply::build(cardreply::Quote{data.replyTitle, {}, false}, body)

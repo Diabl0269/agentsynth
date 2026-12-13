@@ -35,6 +35,9 @@ namespace synth {
 namespace wordreply {
 struct Item;
 }
+namespace selectionctx {
+struct Snapshot;
+}
 namespace planrevert {
 struct Conflict;
 }
@@ -54,13 +57,7 @@ class FollowUpRow;
 
 /**
  * @class AIChatComponent
- * @brief Enhanced chat interface with collapsible patch cards and loading indicators.
- *
- * Phase 5 additions:
- *  - Cancel button: visible only while waiting; aborts in-flight request.
- *  - Animated pulse indicator: a small dot that throbs while waiting, stops on
- *    completion or cancel.  Confined to the input row — no per-tick global repaint.
- *  - Tooltips on all interactive controls.
+ * @brief The AI chat panel (docs/ai/chat-component.md), split by concern across this directory.
  */
 class AIChatComponent
     : public juce::Component
@@ -112,6 +109,10 @@ public:
     CardReply& cardReplyForTesting() { return *cardReply_; }
     struct WordReplies; // reply on highlighted words (AIChatComponentWordReply.h)
     WordReplies& wordRepliesForTesting() { return *wordReplies_; }
+    struct SelectionChips; // the project's selection as chips above the field (AIChatComponentSelection.h)
+    SelectionChips& selectionForTesting() { return *selection_; }
+    /** Where the project's selection is read from (the app); unset, no selection chip shows. */
+    void setSelectionProvider(std::function<selectionctx::Snapshot()> provider);
     void refreshModels();
     void sendButtonClicked();
     void triggerSend() { sendButtonClicked(); }
@@ -289,15 +290,8 @@ public:
     // Compact wait-time label for the AI role row ("340ms", "1.2s", "1m 5s").
     static juce::String formatResponseTime(int ms);
 
-    // Height (in px) needed to render `text` word-wrapped at `width` using `font`, measured with
-    // a juce::GlyphArrangement (the same wrapping primitive drawFittedText()/drawLabel() use
-    // under the hood), rounded up so a bounding box that lands exactly on a line boundary still
-    // gets the extra line rather than one short. Never less than one line's height. Shared by
-    // every element in this panel whose text length varies at runtime — EditPlanCard's preview
-    // text, hostedModeNotice, downgradeStripLabel — so none of them estimate their own height from
-    // a fixed single-line constant or a naive line count (the bug that clipped the "Preview
-    // unavailable..." status line and truncated the downgrade notice). Public + static, mirroring
-    // formatResponseTime()'s testable-helper precedent above.
+    // Height (in px) of `text` word-wrapped at `width` in `font`, never less than one line: every element of the panel
+    // whose text length varies at runtime measures with this, never a fixed line count.
     static int computeWrappedTextHeight(const juce::Font& font, const juce::String& text, int width);
 
     // Testing hook: text of the in-flight "AI is thinking..." status label, or empty when not waiting.
@@ -687,6 +681,7 @@ private:
         std::int64_t replyToId = 0;        // the card this message was asked on top of, by id; 0 for none
         juce::String replyTitle;           // that card's title, as it read when the reply was sent
         std::shared_ptr<const std::vector<wordreply::Item>> wordReplies; // replies to quoted words (WordReplies)
+        std::shared_ptr<const selectionctx::Snapshot> selection;         // the selection it carried (SelectionChips)
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
@@ -801,6 +796,7 @@ private:
     void sendRequest(const juce::String& text, bool addBubble, std::int64_t replyTo = 0);
     std::unique_ptr<CardReply> cardReply_;
     std::unique_ptr<WordReplies> wordReplies_;
+    std::unique_ptr<SelectionChips> selection_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.

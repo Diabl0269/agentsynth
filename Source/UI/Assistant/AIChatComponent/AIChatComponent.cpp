@@ -2,6 +2,7 @@
 #include "AI/UpgradeUrl.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
@@ -34,6 +35,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     setUpFollowUps(); // first: every redraw and layout below places the row
     cardReply_ = std::make_unique<CardReply>(*this);
     wordReplies_ = std::make_unique<WordReplies>(*this);
+    selection_ = std::make_unique<SelectionChips>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -346,6 +348,7 @@ void AIChatComponent::timerCallback() {
         notice->resendText = lastRequestText_;
         notice->resendReplyId = cardReply_->anchorId();
         notice->resendWords = wordReplies_->snapshot();
+        notice->resendSelection = selection_->snapshot();
         pushNotice(std::move(notice), elapsed);
     } else {
         messages.push_back({"assistant",
@@ -576,6 +579,9 @@ juce::String AIChatComponent::formatResponseTime(int ms) {
     return juce::String(minutes) + "m " + juce::String(seconds) + "s";
 }
 
+// Measured with a juce::GlyphArrangement (the wrapping drawFittedText()/drawLabel() use) and rounded up, so a box that
+// lands exactly on a line boundary gets the extra line rather than one short: a fixed single-line height clipped the
+// "Preview unavailable..." status line and truncated the downgrade notice.
 int AIChatComponent::computeWrappedTextHeight(const juce::Font& font, const juce::String& text, int width) {
     if (text.isEmpty())
         return (int)std::ceil(font.getHeight());

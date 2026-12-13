@@ -26,6 +26,7 @@ ReplyQuoteStrip::ReplyQuoteStrip()
     close_->setTitle("Stop replying");
     close_->setTooltip("Stop replying to this card (Esc)");
     close_->setWantsKeyboardFocus(true);
+    close_->addKeyListener(&removeKeys_);
     close_->onClick = [this] {
         if (onClose)
             onClose();
@@ -39,6 +40,8 @@ ReplyQuoteStrip::ReplyQuoteStrip()
     };
     setVisible(false);
 }
+
+ReplyQuoteStrip::~ReplyQuoteStrip() { close_->removeKeyListener(&removeKeys_); }
 
 void ReplyQuoteStrip::show(const juce::String& cardTitle) {
     const juce::String text = "Replying to " + cardTitle;
