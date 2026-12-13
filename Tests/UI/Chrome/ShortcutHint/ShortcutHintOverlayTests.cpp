@@ -451,3 +451,23 @@ TEST_F(ShortcutHintOverlayTest, TheTweenTimingsAreOneSixtyInAndOneTenOut) {
     EXPECT_DOUBLE_EQ(ShortcutHintOverlay::kFadeOutMs, 110.0);
     EXPECT_DOUBLE_EQ(ShortcutHintOverlay::kShowDelayMs, 500.0);
 }
+
+// Holding Cmd to wheel- or pinch-zoom must not bring every key cap up over what is being zoomed.
+TEST_F(ShortcutHintOverlayTest, ScrollingOrPinchingWithCmdHeldSpendsTheHold) {
+    const juce::MouseEvent e(juce::Desktop::getInstance().getMainMouseSource(), {}, kCmdOnly, 0.0f, 0.0f, 0.0f, 0.0f,
+                             0.0f, &host_, &host_, juce::Time(), {}, juce::Time(), 0, false);
+    juce::MouseListener& listener = *overlay_; // how the desktop delivers them
+    for (const bool pinch : {false, true}) {
+        overlay_->modifierKeysChanged(kNoMods);
+        overlay_->modifierKeysChanged(kCmdOnly);
+        ASSERT_TRUE(overlay_->isPending()) << pinch;
+        if (pinch)
+            listener.mouseMagnify(e, 1.1f);
+        else
+            listener.mouseWheelMove(e, juce::MouseWheelDetails{});
+        EXPECT_FALSE(overlay_->isPending()) << pinch;
+        nowMs_ += 900.0;
+        overlay_->modifierKeysChanged(kCmdOnly);
+        EXPECT_FALSE(overlay_->areHintsShowing()) << pinch;
+    }
+}

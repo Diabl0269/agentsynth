@@ -3,6 +3,7 @@
 # on every sample and the ruler counts samples inside the beat, then scrolls back out. The probe `waveformSource` says
 # what the wave was drawn from: `peaks`, `samples` (exact columns) or `line` (the sample line).
 record: true
+motion: true
 save_project: timeline-zoom-to-samples
 steps:
   - copyFixture: {name: stretch-from-original.agsproj}
@@ -25,9 +26,6 @@ steps:
       do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
   - wait: {}
   - expect: {id: timelineClipPitches, waveformSource: line, within_ms: 5000}
-  # Letting go of Cmd puts away the shortcut hints it brings up.
-  - hover: {id: timelineClipLaneArea, x: 48, y: 28}
-  - wait: {}
   - screenshot: {name: 3-sample-line}
   - mark: {check: 1, name: samples-as-a-line}
   - glide:
@@ -35,9 +33,6 @@ steps:
       frames: 24
       crop: {x: 440, y: 98, w: 1160, h: 92}
       do: {wheel: {id: timelineClipLaneArea, x: 48, y: 28, dy: -0.3, mods: [cmd], count: 16, everyMs: 90}}
-  # Letting go of Cmd puts away the shortcut hints it brought up.
-  - hover: {id: timelineClipLaneArea, x: 200, y: 28}
-  - wait: {}
   - mark: {check: 2, name: zoomed-back-out}
   - wait: {}
   - screenshot: {name: 4-zoomed-back-out}
