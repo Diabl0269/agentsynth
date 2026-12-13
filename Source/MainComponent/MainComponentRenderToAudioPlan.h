@@ -4,6 +4,8 @@
 
 #include "MainComponent/MainComponentRenderToAudio.h"
 #include "MainComponent/MainComponentTypes.h"
+#include <memory>
+#include <optional>
 #include <vector>
 
 namespace synth::maincomponent {
@@ -22,6 +24,9 @@ struct MainComponentRenderToAudio::Item {
         file;                   // where this item's strip render lands in the project (shared by items on one strip)
     bool fileOwner = false;     // the first item on a strip moves the file; later ones reuse its asset
     double offsetSeconds = 0.0; // the clip's start within the rendered file
+    std::optional<synth::TrackId> dropTrack; // the existing Audio track the render lands on, else a new one
+    double dropStartBeat = 0.0;
+    std::shared_ptr<void> hold; // the span's RenderSpan::hold, released when this item goes
 };
 
 // The whole job, shared by the runner's completion and the commit queued after it.

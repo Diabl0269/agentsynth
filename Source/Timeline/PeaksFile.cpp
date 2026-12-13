@@ -92,6 +92,21 @@ BucketBlend blendFor(std::int64_t count, std::int64_t numColumns, std::int64_t x
 
 float blendValues(float a, float b, float t) { return a + (b - a) * t; }
 
+// The wanted window of `numColumns` columns as a [from, to) pair.
+std::pair<std::int64_t, std::int64_t> columnWindow(int numColumns, int firstWanted, int numWanted) {
+    const std::int64_t from = std::clamp<std::int64_t>(firstWanted, 0, numColumns);
+    return {from, numWanted < 0 ? numColumns : std::min<std::int64_t>(numColumns, from + numWanted)};
+}
+
+template <typename T>
+std::vector<T> sliced(std::vector<T> all, std::pair<std::int64_t, std::int64_t> window) {
+    if (window.first == 0 && window.second == (std::int64_t)all.size())
+        return all;
+    const auto from = std::min<std::int64_t>(window.first, (std::int64_t)all.size());
+    const auto to = std::clamp<std::int64_t>(window.second, from, (std::int64_t)all.size());
+    return std::vector<T>(all.begin() + (std::ptrdiff_t)from, all.begin() + (std::ptrdiff_t)to);
+}
+
 } // namespace
 
 //==============================================================================
@@ -312,15 +327,16 @@ std::vector<float> PeaksFile::aggregateRmsToColumns(const std::vector<float>& rm
 // exact min/max, so no peak is lowered). Channels fold per bucket first.
 std::vector<std::pair<float, float>> PeaksFile::smoothToColumns(const std::vector<std::pair<float, float>>& buckets,
                                                                 int numChannels, int firstBucket, int bucketCount,
-                                                                int numColumns) {
+                                                                int numColumns, int firstWanted, int numWanted) {
     if (numChannels <= 0 || numColumns <= 0 || firstBucket < 0)
         return {};
     const std::int64_t available = (std::int64_t)(buckets.size() / (std::size_t)numChannels) - firstBucket;
     const std::int64_t count = std::min<std::int64_t>(bucketCount, available);
     if (count <= 0)
         return {};
+    const auto window = columnWindow(numColumns, firstWanted, numWanted);
     if (count >= numColumns)
-        return aggregateToColumns(buckets, numChannels, firstBucket, bucketCount, numColumns);
+        return sliced(aggregateToColumns(buckets, numChannels, firstBucket, bucketCount, numColumns), window);
 
     std::vector<std::pair<float, float>> folded;
     folded.reserve((std::size_t)count);
@@ -328,9 +344,9 @@ std::vector<std::pair<float, float>> PeaksFile::smoothToColumns(const std::vecto
         folded.push_back(foldBucket(buckets, numChannels, firstBucket + b));
 
     std::vector<std::pair<float, float>> columns;
-    columns.reserve((std::size_t)numColumns);
+    columns.reserve((std::size_t)(window.second - window.first));
     std::int64_t next = 0;
-    for (std::int64_t x = 0; x < numColumns; ++x) {
+    for (std::int64_t x = window.first; x < window.second; ++x) {
         const auto [i0, i1, t] = blendFor(count, numColumns, x, next);
         columns.emplace_back(blendValues(folded[(std::size_t)i0].first, folded[(std::size_t)i1].first, t),
                              blendValues(folded[(std::size_t)i0].second, folded[(std::size_t)i1].second, t));
@@ -341,15 +357,16 @@ std::vector<std::pair<float, float>> PeaksFile::smoothToColumns(const std::vecto
 // The RMS twin of smoothToColumns: the per-bucket RMS (channels folded as aggregateRmsToColumns does) blended between
 // bucket centres when there are fewer buckets than columns, aggregateRmsToColumns otherwise.
 std::vector<float> PeaksFile::smoothRmsToColumns(const std::vector<float>& rms, int numChannels, int firstBucket,
-                                                 int bucketCount, int numColumns) {
+                                                 int bucketCount, int numColumns, int firstWanted, int numWanted) {
     if (rms.empty() || numChannels <= 0 || numColumns <= 0 || firstBucket < 0)
         return {};
     const std::int64_t available = (std::int64_t)(rms.size() / (std::size_t)numChannels) - firstBucket;
     const std::int64_t count = std::min<std::int64_t>(bucketCount, available);
     if (count <= 0)
         return {};
+    const auto window = columnWindow(numColumns, firstWanted, numWanted);
     if (count >= numColumns)
-        return aggregateRmsToColumns(rms, numChannels, firstBucket, bucketCount, numColumns);
+        return sliced(aggregateRmsToColumns(rms, numChannels, firstBucket, bucketCount, numColumns), window);
 
     std::vector<float> folded((std::size_t)count, 0.0f);
     for (std::int64_t b = 0; b < count; ++b) {
@@ -361,9 +378,9 @@ std::vector<float> PeaksFile::smoothRmsToColumns(const std::vector<float>& rms, 
         folded[(std::size_t)b] = (float)std::sqrt(sumSquares / (double)numChannels);
     }
     std::vector<float> columns;
-    columns.reserve((std::size_t)numColumns);
+    columns.reserve((std::size_t)(window.second - window.first));
     std::int64_t next = 0;
-    for (std::int64_t x = 0; x < numColumns; ++x) {
+    for (std::int64_t x = window.first; x < window.second; ++x) {
         const auto [i0, i1, t] = blendFor(count, numColumns, x, next);
         columns.push_back(blendValues(folded[(std::size_t)i0], folded[(std::size_t)i1], t));
     }

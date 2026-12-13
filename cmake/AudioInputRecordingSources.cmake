@@ -23,6 +23,7 @@ target_sources(AppUI PRIVATE
     Source/UI/Chrome/RenderProgressDialog.h
     Source/UI/Timeline/RenderSpan.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneRenderToAudio.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.cpp
     Source/MainComponent/MainComponentAudioInputSurface.cpp
     Source/MainComponent/MainComponentAudioInputSurface.h
     Source/UI/Timeline/TrackAudioInputSurface.h

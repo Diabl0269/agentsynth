@@ -24,6 +24,7 @@
 #include "Transport/TransportService.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/SectionColours.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
@@ -193,7 +194,7 @@ void TimelineClipLaneArea::paintRange(juce::Graphics& g) {
     const juce::Colour wash = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;
     const juce::Colour edge = synth::theme::themeOf(*this).colors.accent;
 
-    const auto rectF = rect.toFloat();
+    const auto rectF = paintableRect(rect, g.getClipBounds()).toFloat();
     g.setColour(wash.withAlpha(0.16f));
     g.fillRect(rectF);
     g.setColour(edge.withAlpha(0.9f));

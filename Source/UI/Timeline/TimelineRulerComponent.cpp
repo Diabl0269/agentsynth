@@ -8,6 +8,7 @@
 #include "UI/Layout/ReorderDrag/ReorderCancelKey.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 #include <algorithm>
 #include <cmath>
 
@@ -26,6 +27,7 @@ constexpr float kBeatLabelFontHeight = 9.0f;
 constexpr float kBeatLabelAlpha = 0.65f;
 constexpr int kBarLabelWidth = 40;
 constexpr int kBeatLabelWidth = 34;
+constexpr int kFineLabelWidth = 76; // "12.4 +250 ms"
 constexpr float kLoopBraceHeight = 4.0f;
 constexpr float kLoopBraceTickHeight = 8.0f;
 // Hover affordance: just enough tint to read which half is armed, not enough to fight the ticks.
@@ -672,6 +674,30 @@ void TimelineRulerComponent::reArmLoopIfClickOnInactiveBrace(const juce::MouseEv
     repaint();
 }
 
+// Past the default zoom ceiling no beat line may be on screen at all: ticks every few milliseconds or samples, each
+// labelled with the bar.beat it counts from, keep the strip readable. A label that would run into the next beat's own
+// is left out.
+void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBar, int labelRowHeight,
+                                            const juce::Font& font, juce::Colour labelColour) const {
+    if (transport_ == nullptr)
+        return;
+    const auto snap = transport_->getPositionSnapshot();
+    const auto plan = fineTickPlanFor(mapPixelsPerBeat(), snap.bpm, snap.sampleRate);
+    const auto border = synth::theme::themeOf(*this).colors.border;
+    g.setFont(font);
+    for (const auto& tick : fineTicksIn(plan, mapFirstVisibleBeat(), mapXToBeat((double)getWidth()))) {
+        const int x = (int)std::llround(mapBeatToX(tick.beat));
+        g.setColour(border.withAlpha(0.4f));
+        g.drawVerticalLine(x, (float)getHeight() * 0.5f, (float)getHeight());
+        const double roomPx = ((double)tick.wholeBeat + 1.0 - tick.beat) * mapPixelsPerBeat();
+        if (roomPx < (double)kFineLabelWidth)
+            continue;
+        g.setColour(labelColour);
+        g.drawText(fineTickLabel(tick, plan, beatsPerBar), x + 3, 0, kFineLabelWidth, labelRowHeight,
+                   juce::Justification::centredLeft, false);
+    }
+}
+
 //==============================================================================
 void TimelineRulerComponent::paint(juce::Graphics& g) {
     using namespace synth::theme;
@@ -778,6 +804,8 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
             }
         }
     }
+
+    paintFineTicks(g, beatsPerBar, labelRowHeight, beatFont, beatLabelColour);
 
     // Hover affordance: tint the half the pointer is over, so which gesture is armed is visible
     // before pressing. Drawn under the loop brace so the brace stays legible.

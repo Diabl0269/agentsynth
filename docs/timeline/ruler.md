@@ -27,6 +27,10 @@ arrangement must not turn the strip into a grey smear.
    on both halves, faded to 65% alpha and two points smaller than the bar number) once
    `pixelsPerBeat >= 48` (`kMinBeatLabelSpacingPx`).
 
+4. **Finer than a beat** — past 512 px per beat (only the timeline gets there) ticks and lane grid lines subdivide the
+   beat in milliseconds, then in samples, at least 80 px apart, labelled with the bar.beat and the offset (`"3.2 +100 ms"`,
+   `"3.2 +64 smp"`). `fineTickPlanFor()` / `fineTicksIn()` (`TimelineZoomDepth.h`) decide both the ruler's and the lanes'.
+
 `rulerTickPlanFor(pixelsPerBeat, beatsPerBar)` (`TimelineRulerComponent.h`) is the ONE pure
 decision behind bands 2 and 3 (`RulerTickPlan{drawBeatTicks, drawBeatLabels}`): a label implies a
 tick by construction (a label with no tick to sit against would float), and a bar of one beat or

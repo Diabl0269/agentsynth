@@ -5,9 +5,11 @@
 // declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this
 // directory hold the rest of the class.
 
+#include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
 #include "Transport/TransportService.h"
@@ -54,7 +56,7 @@ float TimelineClipLaneArea::getCopyGhostFadeForTest() const noexcept { return co
 
 std::vector<juce::Rectangle<int>> TimelineClipLaneArea::getDragGhostRectsForTest() const {
     std::vector<juce::Rectangle<int>> rects;
-    if (dragMode_ != DragMode::Move || !copyDrag_)
+    if (dragMode_ != DragMode::Move || !copyDrag_ || renderDrop_->active())
         return rects;
     const auto layout = getRowLayout();
     rects.reserve(dragClips_.size());
@@ -78,7 +80,7 @@ std::optional<std::pair<double, double>> TimelineClipLaneArea::getEffectiveGeome
 void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
     // The ghosts are drawn while Option holds them and while they fade out after it let go.
     const float fade = copyGhostFade_->value();
-    if (dragMode_ != DragMode::Move || fade <= 0.0f || doc_ == nullptr)
+    if (dragMode_ != DragMode::Move || renderDrop_->active() || fade <= 0.0f || doc_ == nullptr)
         return;
 
     const auto layout = getRowLayout();
@@ -102,7 +104,7 @@ void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
             base = synth::ui::resolveTrackColour(track.colourArgb, origin.trackIndex, track.muted);
         }
 
-        const auto body = rect.toFloat().reduced(1.0f);
+        const auto body = paintableRect(rect, g.getClipBounds()).toFloat().reduced(1.0f);
         g.setColour(base.withAlpha(kDragGhostFillAlpha * fade));
         g.fillRoundedRectangle(body, 3.0f);
         g.setColour(base.brighter(0.4f).withAlpha(kDragGhostOutlineAlpha * fade));
@@ -124,9 +126,9 @@ void TimelineClipLaneArea::paintDrawGhost(juce::Graphics& g) {
     const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
 
     g.setColour(accent.withAlpha(0.18f));
-    g.fillRoundedRectangle(ghost.toFloat().reduced(1.0f), 3.0f);
+    g.fillRoundedRectangle(paintableRect(ghost, g.getClipBounds()).toFloat().reduced(1.0f), 3.0f);
     g.setColour(accent.withAlpha(0.75f));
-    g.drawRoundedRectangle(ghost.toFloat().reduced(1.0f), 3.0f, 1.5f);
+    g.drawRoundedRectangle(paintableRect(ghost, g.getClipBounds()).toFloat().reduced(1.0f), 3.0f, 1.5f);
 }
 
 void TimelineClipLaneArea::paintSplitPreview(juce::Graphics& g) {
@@ -306,7 +308,7 @@ void TimelineClipLaneArea::paintLiveRecordingStrip(juce::Graphics& g, const Live
     // fill), but no flat white literal that could wash out against a light theme's background.
     const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
 
-    const auto bodyBounds = strip.rect.toFloat().reduced(1.0f);
+    const auto bodyBounds = paintableRect(strip.rect, g.getClipBounds()).toFloat().reduced(1.0f);
     g.setColour(accent.withAlpha(0.12f)); // translucent — visibly "in progress", distinct from a
                                           // committed clip's fill
     g.fillRoundedRectangle(bodyBounds, 3.0f);
@@ -354,7 +356,10 @@ void TimelineClipLaneArea::paintAutomationRows(juce::Graphics& g, const Timeline
                 for (const auto& clip : member.clips) {
                     const auto rect = computeClipRect(viewState_, layout, i, clip.startBeat, clip.lengthBeats);
                     if (rect.expanded(2).intersects(g.getClipBounds()))
-                        g.fillRoundedRectangle(rect.toFloat().reduced(0.5f, (float)row.getHeight() * 0.3f), 2.0f);
+                        g.fillRoundedRectangle(paintableRect(rect, g.getClipBounds())
+                                                   .toFloat()
+                                                   .reduced(0.5f, (float)row.getHeight() * 0.3f),
+                                               2.0f);
                 }
             }
         }

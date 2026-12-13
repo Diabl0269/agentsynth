@@ -8,6 +8,7 @@
 #include "TimelineClipLaneArea.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 #include <algorithm>
 #include <cmath>
 
@@ -78,6 +79,30 @@ void ClipFadeGainHandles::applyWaveformGain(juce::Graphics& g, const synth::Clip
             juce::AffineTransform::scale(1.0f, (float)std::pow(10.0, db / 20.0), 0.0f, (float)clipRect.getCentreY()));
 }
 
+namespace {
+// A fade's shade and line: silent (bottom) at `silentX`, full (top) at `fullX`. Only the part inside `shown` is built,
+// worked out in double, so a long fade on a clip zoomed to single samples stays exact.
+void paintFadeRamp(juce::Graphics& g, juce::Rectangle<int> shown, double silentX, double fullX) {
+    const double left = std::max(std::min(silentX, fullX), (double)shown.getX());
+    const double right = std::min(std::max(silentX, fullX), (double)shown.getRight());
+    if (right <= left)
+        return;
+    const double top = shown.getY();
+    const double bottom = shown.getBottom();
+    const auto yAt = [&](double x) { return (float)(bottom - (x - silentX) / (fullX - silentX) * (bottom - top)); };
+    juce::Path shade;
+    shade.startNewSubPath((float)left, (float)top);
+    shade.lineTo((float)right, (float)top);
+    shade.lineTo((float)right, yAt(right));
+    shade.lineTo((float)left, yAt(left));
+    shade.closeSubPath();
+    g.setColour(juce::Colours::black.withAlpha(kShadeAlpha));
+    g.fillPath(shade);
+    g.setColour(juce::Colours::white.withAlpha(kFadeLineAlpha));
+    g.drawLine((float)left, yAt(left), (float)right, yAt(right), 1.2f);
+}
+} // namespace
+
 void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
                                     juce::Rectangle<int> clipRect, bool selected) {
     if (clip.assetRef.isEmpty() || clipRect.getWidth() < 4 || track.freeze.active())
@@ -96,31 +121,17 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         }
     }
 
-    const auto body = clipRect.reduced(1).toFloat();
-    const float top = body.getY();
-    const float bottom = body.getBottom();
-    const float inWidth = std::min((float)(fadeIn * ppb), body.getWidth());
-    const float outWidth = std::min((float)(fadeOut * ppb), body.getWidth());
-    const auto ink = juce::Colours::white.withAlpha(kFadeLineAlpha);
     {
+        const auto body = clipRect.reduced(1);
+        const double inWidth = std::min(fadeIn * ppb, (double)body.getWidth());
+        const double outWidth = std::min(fadeOut * ppb, (double)body.getWidth());
         juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(clipRect.reduced(1));
-        if (inWidth >= 1.0f) {
-            juce::Path shade;
-            shade.addTriangle(body.getX(), top, body.getX() + inWidth, top, body.getX(), bottom);
-            g.setColour(juce::Colours::black.withAlpha(kShadeAlpha));
-            g.fillPath(shade);
-            g.setColour(ink);
-            g.drawLine(body.getX(), bottom, body.getX() + inWidth, top, 1.2f);
-        }
-        if (outWidth >= 1.0f) {
-            juce::Path shade;
-            shade.addTriangle(body.getRight() - outWidth, top, body.getRight(), top, body.getRight(), bottom);
-            g.setColour(juce::Colours::black.withAlpha(kShadeAlpha));
-            g.fillPath(shade);
-            g.setColour(ink);
-            g.drawLine(body.getRight() - outWidth, top, body.getRight(), bottom, 1.2f);
-        }
+        g.reduceClipRegion(body);
+        const auto shown = paintableRect(body, g.getClipBounds());
+        if (inWidth >= 1.0)
+            paintFadeRamp(g, shown, (double)body.getX(), (double)body.getX() + inWidth);
+        if (outWidth >= 1.0)
+            paintFadeRamp(g, shown, (double)body.getRight(), (double)body.getRight() - outWidth);
     }
 
     const auto rects = rectsFor(clip, clipRect);
@@ -128,6 +139,8 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         const auto accent = synth::theme::themeOf(host_.surface()).colors.accent;
         const auto bright = accent.brighter(0.3f);
         for (const auto* r : {&rects.fadeIn, &rects.fadeOut, &rects.gain}) {
+            if (!r->intersects(g.getClipBounds()))
+                continue; // a handle far off screen at full zoom is not worth a path
             const bool gain = r == &rects.gain;
             auto handle = r->toFloat();
             g.setColour(juce::Colours::black.withAlpha(0.55f));

@@ -62,6 +62,9 @@ std::vector<Item> MainComponentRenderToAudio::resolveItems(MainComponent& mc,
         item.startBeat = span.startBeat;
         item.endBeat = span.endBeat;
         item.strip = link.stripId;
+        item.dropTrack = span.dropTrack;
+        item.dropStartBeat = span.dropStartBeat;
+        item.hold = span.hold;
         items.push_back(std::move(item));
     }
     return items;
@@ -118,6 +121,9 @@ int MainComponentRenderToAudio::addRenderedTracks(MainComponent& mc, const Plan&
     auto& doc = mc.timelineDoc;
     int added = 0;
     for (const auto& item : plan.items) {
+        // A drop's track can go or freeze while the render runs; the source is then left as it was.
+        if (item.dropTrack && !canTakeDrop(doc, *item.dropTrack))
+            continue;
         // A channel several covered tracks share is rendered once, as the sum it is: the first of them gets the track.
         if (item.fileOwner && addRenderedTrack(mc, item))
             ++added;
@@ -129,10 +135,26 @@ int MainComponentRenderToAudio::addRenderedTracks(MainComponent& mc, const Plan&
     return added;
 }
 
+bool MainComponentRenderToAudio::canTakeDrop(const synth::TimelineDoc& doc, synth::TrackId track) {
+    const auto* target = doc.getTrack(track);
+    return target != nullptr && target->kind == synth::TrackKind::Audio && !target->freeze.active();
+}
+
+// The render as one clip on `track`, `item`'s span long.
+bool MainComponentRenderToAudio::addRenderedClip(synth::TimelineDoc& doc, const Item& item, synth::TrackId track,
+                                                 double startBeat) {
+    const auto clip = doc.addClip(track, startBeat, item.endBeat - item.startBeat, item.sourceName);
+    if (clip.isValid())
+        doc.setClipAsset(clip, item.file.assetRef, item.offsetSeconds);
+    return clip.isValid();
+}
+
 // One new Audio track with its channel, named and coloured after `item`'s source, placed right under it and holding the
 // render as one clip at the item's span.
 bool MainComponentRenderToAudio::addRenderedTrack(MainComponent& mc, const Item& item) {
     auto& doc = mc.timelineDoc;
+    if (item.dropTrack)
+        return addRenderedClip(doc, item, *item.dropTrack, item.dropStartBeat);
     juce::String ignoredName;
     const auto id = MainComponentAudioImport::buildAudioTrackChannel(mc, (int)doc.getTracks().size(), ignoredName);
     if (!id.isValid())
@@ -153,9 +175,7 @@ bool MainComponentRenderToAudio::addRenderedTrack(MainComponent& mc, const Item&
     if (source != tracks.end())
         doc.moveTrack(id, (int)(source - tracks.begin()) + 1);
 
-    const auto clip = doc.addClip(id, item.startBeat, item.endBeat - item.startBeat, item.sourceName);
-    if (clip.isValid())
-        doc.setClipAsset(clip, item.file.assetRef, item.offsetSeconds);
+    addRenderedClip(doc, item, id, item.startBeat);
     return true;
 }
 
@@ -180,10 +200,15 @@ void MainComponentRenderToAudio::commitRender(Safe safe, std::shared_ptr<Plan> p
             if (item.fileOwner)
                 files.push_back(item.file);
         deleteRenderedFiles(files);
-        mc->statusBar.showMessage("Could not add the rendered tracks");
+        mc->statusBar.showMessage("Could not add the rendered audio");
         return;
     }
-    mc->statusBar.showMessage("Rendered " + juce::String(added) + (added == 1 ? " track" : " tracks") + " to audio");
+    // A drag renders one source onto one track, which the message can name.
+    const auto& drop = plan->items.front().dropTrack;
+    const auto* target = drop ? mc->timelineDoc.getTrack(*drop) : nullptr;
+    mc->statusBar.showMessage(target != nullptr ? "Rendered to " + target->name
+                                                : "Rendered " + juce::String(added) +
+                                                      (added == 1 ? " track" : " tracks") + " to audio");
 }
 
 // The runner's completion: closes the progress window, then either cleans up (cancel, failure) or places the files and

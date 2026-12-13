@@ -950,7 +950,7 @@ overlay is `ShortcutHintOverlay` (`Source/UI/Chrome/ShortcutHint/`), a full-wind
   the hints appear and re-read on a rebind while they are up. An action with no key gets no bubble.
 - **Timing.** They appear 500 ms after Cmd goes down alone and animate in over 160 ms
   (`easeOutCubic`); on release the same motion runs back over 110 ms (`easeInCubic`). Pressing Cmd
-  again while they are fading out resumes from where they are, with no second delay. Any other key (including a Cmd chord such as Cmd+S), a mouse click, another
+  again while they are fading out resumes from where they are, with no second delay. Any other key (including a Cmd chord such as Cmd+S), a mouse click, a scroll or pinch (a Cmd+wheel zoom), another
   modifier held with Cmd, or the window losing focus cancels at once with no fade, and the hold stays
   spent until Cmd is released. A key that a focused text field consumes never reaches the cancel hook,
   so the hints can still appear there. Nothing runs at rest: a one-shot 500 ms timer is armed only
