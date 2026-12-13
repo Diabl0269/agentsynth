@@ -900,7 +900,7 @@ TEST(MixerChipSweepTest, ThePitchGridSnapChipsHaveRingRoom) {
             for (ToolbarButton* chip :
                  {static_cast<ToolbarButton*>(&rows->getSnap()), static_cast<ToolbarButton*>(&rows->getSnapMode())}) {
                 SCOPED_TRACE(chip->getName());
-                ASSERT_TRUE(chip->isShowing());
+                ASSERT_TRUE(chip->isVisible()); // not isShowing: headless Linux has no native window
                 EXPECT_GE(chip->getHeight(), (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
                                                  synth::ui::kChipRingPad);
                 measured += chipsweep::expectLitChipWhole(editor, *chip, theme, window, false);

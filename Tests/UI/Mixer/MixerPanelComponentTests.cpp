@@ -733,7 +733,7 @@ TEST(MixerChipSweepTest, TheTimelineTransportRowChipsAreAsTallAsTheirChipAndRing
              {Site{"Add Track", &panel.getAddTrackButton(), false}, Site{"Snap", &panel.getSnapToggleButton(), true},
               Site{"Sizing", &panel.getClipSizingButton(), false}}) {
             SCOPED_TRACE(site.name);
-            ASSERT_TRUE(site.button->isShowing());
+            ASSERT_TRUE(site.button->isVisible()); // not isShowing: headless Linux has no native window
             EXPECT_GE(site.button->getHeight(),
                       (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
                           synth::ui::kChipRingPad);

@@ -793,7 +793,7 @@ TEST_F(ModuleComponentTest, TheModCurveWindowSnapChipsHaveRingRoomSoALitChipStay
             for (ToolbarButton* chip : {static_cast<ToolbarButton*>(&content.snapButton()),
                                         static_cast<ToolbarButton*>(&content.snapModeButton())}) {
                 SCOPED_TRACE(chip->getName());
-                ASSERT_TRUE(chip->isShowing());
+                ASSERT_TRUE(chip->isVisible()); // not isShowing: headless Linux has no native window
                 EXPECT_GE(chip->getHeight(), (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
                                                  synth::ui::kChipRingPad);
                 measured += chipsweep::expectLitChipWhole(content, *chip, theme, window, false);
