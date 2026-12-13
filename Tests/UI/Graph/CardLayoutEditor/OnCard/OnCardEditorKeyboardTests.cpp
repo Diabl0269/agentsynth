@@ -1,8 +1,11 @@
-// OnCardEditorKeyboardTests.cpp -- nudging a focused control with the arrow keys, Esc, and the
-// shortcut actions the keys are bound through.
+// OnCardEditorKeyboardTests.cpp -- nudging a focused control with the arrow keys, Esc, Tab through the session with
+// real key delivery, and the shortcut actions the keys are bound through.
 
+#include "../../../Layout/NativeWindowTestGuard.h"
+#include "../../../Layout/RealKeyDelivery.h"
 #include "OnCardTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutEditBar.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h"
 
 using namespace oncard_test;
@@ -157,4 +160,81 @@ TEST(OnCardEditorKeyboard, RemoveControlIsARebindableActionBoundToBackspace) {
                                                  juce::KeyPress(juce::KeyPress::backspaceKey)));
     EXPECT_NE(ShortcutManager::getActionDescription("layoutEditorRemoveControl"),
               juce::String("layoutEditorRemoveControl"));
+}
+
+namespace {
+
+const juce::KeyPress kTab(juce::KeyPress::tabKey, juce::ModifierKeys(), 0);
+const juce::KeyPress kShiftTab(juce::KeyPress::tabKey, juce::ModifierKeys(juce::ModifierKeys::shiftModifier), 0);
+
+/** Stands where the app's region cycle stands, above the canvas: it takes any Tab that bubbles this far. */
+struct RegionCycle : juce::KeyListener {
+    bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
+        if (key.getKeyCode() != juce::KeyPress::tabKey)
+            return false;
+        ++taken;
+        return true;
+    }
+    int taken = 0;
+};
+
+/** A Filter in an open session on a real window, with the region cycle above the canvas. */
+struct KeyboardSession {
+    KeyboardSession() {
+        rig.canvas.editor.setSize(1200, 800);
+        rig.canvas.editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        rig.canvas.editor.addKeyListener(&regions);
+        editor = rig.openOnCard(rig.add(std::make_unique<FilterModule>(), 200, 200));
+    }
+    ~KeyboardSession() {
+        rig.canvas.editor.removeKeyListener(&regions);
+        rig.canvas.editor.removeFromDesktop();
+    }
+    OnCardRig rig;
+    RegionCycle regions;
+    CardLayoutOnCardEditor* editor = nullptr;
+};
+
+} // namespace
+
+namespace real_keys = synth::test::real_keys;
+
+TEST(OnCardEditorKeyboard, TabWalksTheBarAndTheControlsInsteadOfLeavingForTheAppsRegions) {
+    if (nativeWindowsAbortHere())
+        GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+    KeyboardSession session;
+    ASSERT_NE(session.editor, nullptr);
+    auto traverser = session.editor->createKeyboardFocusTraverser();
+    const auto stops = traverser->getAllComponents(session.editor);
+    ASSERT_GT(stops.size(), 5u);
+    auto& done = session.editor->getEditBarForTest().getDoneButton();
+    auto* control = stops[4]; // the first stop past the bar's four buttons
+    if (!real_keys::takeFocus(*control))
+        GTEST_SKIP() << "no window to hold focus";
+
+    EXPECT_TRUE(real_keys::deliver(*control, kShiftTab).handled);
+    EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), &done)
+        << "Shift+Tab from the first stop past the bar is Done";
+    real_keys::deliver(done, kTab);
+    EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), control);
+    for (size_t i = 0; i < stops.size(); ++i)
+        real_keys::deliver(*juce::Component::getCurrentlyFocusedComponent(), kTab);
+    EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), control) << "a full walk comes back round";
+    EXPECT_EQ(session.regions.taken, 0);
+}
+
+TEST(OnCardEditorKeyboard, ClosingFromTheBarByKeyGivesTheKeyboardBackToTheCanvas) {
+    if (nativeWindowsAbortHere())
+        GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+    for (const auto& key : {real_keys::kReturn, real_keys::kEscape}) {
+        KeyboardSession session;
+        ASSERT_NE(session.editor, nullptr);
+        auto& done = session.editor->getEditBarForTest().getDoneButton();
+        if (!real_keys::takeFocus(done))
+            GTEST_SKIP() << "no window to hold focus";
+        real_keys::deliver(done, key);
+        EXPECT_TRUE(session.editor->isClosed()) << key.getTextDescription();
+        EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), &session.rig.canvas.editor)
+            << key.getTextDescription();
+    }
 }

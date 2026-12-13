@@ -13,6 +13,7 @@ namespace synth::ui {
  * (CardControlGestures: modulation-amount drag, cable pickup, hover, keyboard steps) plus the mixer
  * fader's Shift-fine drag and Cmd-click / double-click reset to the parameter's default (set with
  * setDoubleClickReturnValue). A right click is left to the card's mouse listener (the control menu).
+ * Its value is plain text on the card, with no box behind it.
  * docs/layout/module-card.md#faders-switches-and-steppers.
  */
 class CardFader
@@ -77,6 +78,7 @@ protected:
 
 private:
     void lookAndFeelChanged() override;
+    void styleBareValueBox();
     void styleCompactValueBox();
     void reanchor(juce::Point<float> mouse);
 

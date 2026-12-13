@@ -12,7 +12,7 @@
 #include "Project/ViewDoc.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h"
-#include "UI/Graph/CardOutline.h"
+#include "UI/Theme/ThemeManager.h"
 
 using namespace oncard_test;
 
@@ -129,7 +129,7 @@ TEST(OnCardEditorSession, ANudgePendingWhenDoneIsPressedIsWrittenFirst) {
     EXPECT_EQ(widgetOf(*rig.card(id), "cutoff")->getX(), start.getX() + 1);
 }
 
-// ---- The edit bar's tab ----
+// ---- The floating edit bar ----
 
 using synth::ui::AnimationMode;
 using synth::ui::CardLayoutEditBar;
@@ -167,25 +167,117 @@ const std::pair<const char*, Close> kClosePaths[] = {
     {"Done", [](CardLayoutOnCardEditor& e) { e.getEditBarForTest().getDoneButton().onClick(); }},
     {"Cancel", [](CardLayoutOnCardEditor& e) { e.getEditBarForTest().getCancelButton().onClick(); }},
     {"Esc", [](CardLayoutOnCardEditor& e) { e.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)); }},
+    {"Enter",
+     [](CardLayoutOnCardEditor& e) {
+         juce::Component& done = e.getEditBarForTest().getDoneButton();
+         done.keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
+         synth::test::flushMessageQueue(); // the button posts its click
+     }},
+};
+
+juce::Image rendered(juce::Component& component) {
+    juce::Image image(juce::Image::ARGB, component.getWidth(), component.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    if (auto* tab = dynamic_cast<CardLayoutEditTab*>(&component))
+        tab->paint(g); // the glow alone, without the bar over it
+    else
+        component.paintEntireComponent(g, false);
+    return image;
+}
+
+/** An open session whose editor wears `themeId`. */
+struct ThemedOpen : Open {
+    explicit ThemedOpen(const char* themeId) {
+        synth::theme::ThemeManager themes;
+        themes.setActiveTheme(themeId);
+        laf.applyTheme(themes.getActiveTheme());
+        if (editor != nullptr)
+            editor->setLookAndFeel(&laf);
+    }
+    ~ThemedOpen() {
+        if (editor != nullptr)
+            editor->setLookAndFeel(nullptr);
+    }
+    synth::theme::AppLookAndFeel laf;
 };
 
 } // namespace
 
-TEST(OnCardEditTab, TheBarStandsOnTheCardsTopEdgeAndTheAddStripStaysBelow) {
+TEST(OnCardEditTab, TheBarFloatsFourPixelsAboveTheCardAndTheAddStripStaysBelow) {
     Open open;
     ASSERT_NE(open.editor, nullptr);
     auto& card = *open.card(open.id);
     checkEditBarClearOfTitle("Filter", card, *open.editor); // the title ink itself is swept in every theme elsewhere
     const int cardTop = card.getY() - open.editor->getY();
     EXPECT_EQ(cardTop, CardLayoutOnCardEditor::kTabRoom);
+    const auto bar = barIn(*open.editor);
+    EXPECT_EQ(cardTop - bar.getBottom(), 4);
+    EXPECT_EQ(bar.getHeight(), 30);
+    auto& edit = open.editor->getEditBarForTest();
+    for (auto* button :
+         {&edit.getPresetButton(), &edit.getApplyToButton(), &edit.getCancelButton(), &edit.getDoneButton()}) {
+        EXPECT_EQ(button->getHeight(), 22);
+        EXPECT_EQ(button->getY(), edit.getHeight() - button->getBottom()) << button->getButtonText() << " centred";
+    }
     EXPECT_GE(open.editor->getAddButtonForTest().getY(), cardTop + card.getHeight());
     EXPECT_FLOAT_EQ(open.editor->getEditTabForTest().getShown(), 1.0f);
 }
 
-// The card draws its outline kCardBodyInset in, and a selected card a second ring 1.5px further: both end under the
-// tab.
-TEST(OnCardEditTab, TheJoinCoversTheCardsOwnOutlineUnderTheTab) {
-    EXPECT_GE((float)CardLayoutEditBar::kJoin, synth::ui::kCardBodyInset + 1.5f + 0.5f);
+TEST(OnCardEditTab, TheBarIsFilledLikeTheCardsHeaderAndOutlinedAllRoundInEveryTheme) {
+    for (const char* themeId : {"obsidian", "neon", "warm", "daylight"}) {
+        ThemedOpen open(themeId);
+        ASSERT_NE(open.editor, nullptr);
+        auto& bar = open.editor->getEditBarForTest();
+        const auto drawn = rendered(bar);
+        auto& card = *open.card(open.id);
+        // A glass theme's surface is see-through: both are compared over the canvas, as they are seen.
+        const auto canvas = open.laf.getTheme().colors.bg0;
+        juce::Image panel(juce::Image::ARGB, card.getWidth(), card.getHeight(), true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(panel);
+            g.fillAll(canvas);
+            open.laf.drawModulePanelBody(g, card.getLocalBounds().toFloat(), ModuleComponent::kHeaderHeight, false,
+                                         false);
+        }
+        const auto fill = canvas.overlaidWith(drawn.getPixelAt(4, bar.getHeight() / 2));
+        const auto header = panel.getPixelAt(card.getWidth() / 2, 6);
+        EXPECT_NEAR(fill.getRed(), header.getRed(), 6) << themeId;
+        EXPECT_NEAR(fill.getGreen(), header.getGreen(), 6) << themeId;
+        EXPECT_NEAR(fill.getBlue(), header.getBlue(), 6) << themeId;
+        const auto accent = open.laf.getTheme().colors.accent;
+        for (const auto at : {juce::Point<int>(bar.getWidth() / 2, 0),
+                              {bar.getWidth() / 2, bar.getHeight() - 1},
+                              {0, bar.getHeight() / 2},
+                              {bar.getWidth() - 1, bar.getHeight() / 2}}) {
+            const auto edge = drawn.getPixelAt(at.x, at.y);
+            EXPECT_NEAR(edge.getRed(), accent.getRed(), 40) << themeId << " " << at.toString();
+            EXPECT_NEAR(edge.getGreen(), accent.getGreen(), 40) << themeId << " " << at.toString();
+            EXPECT_NEAR(edge.getBlue(), accent.getBlue(), 40) << themeId << " " << at.toString();
+        }
+        for (const auto corner : {juce::Point<int>(0, 0),
+                                  {bar.getWidth() - 1, 0},
+                                  {0, bar.getHeight() - 1},
+                                  {bar.getWidth() - 1, bar.getHeight() - 1}})
+            EXPECT_LT(drawn.getPixelAt(corner.x, corner.y).getAlpha(), 40) << themeId << " round corner";
+    }
+}
+
+TEST(OnCardEditTab, TheGlowFadesOutBeforeTheCardAndTheSidesInEveryTheme) {
+    for (const char* themeId : {"obsidian", "neon", "warm", "daylight"}) {
+        ThemedOpen open(themeId);
+        ASSERT_NE(open.editor, nullptr);
+        auto& tab = open.editor->getEditTabForTest();
+        const auto drawn = rendered(tab);
+        const auto bar = open.editor->getEditBarForTest().getBounds();
+        EXPECT_GT(drawn.getPixelAt(bar.getCentreX(), bar.getY() - 2).getAlpha(), 16) << themeId << " it glows";
+        for (int x = 0; x < drawn.getWidth(); ++x)
+            EXPECT_LE(drawn.getPixelAt(x, drawn.getHeight() - 1).getAlpha(), 4) << themeId << " cut at card, x " << x;
+        for (int y = 0; y < drawn.getHeight(); ++y) {
+            EXPECT_LE(drawn.getPixelAt(0, y).getAlpha(), 4) << themeId << " cut at the left, y " << y;
+            EXPECT_LE(drawn.getPixelAt(drawn.getWidth() - 1, y).getAlpha(), 4)
+                << themeId << " cut at the right, y " << y;
+        }
+    }
 }
 
 TEST(OnCardEditTab, DoneIsFilledWithTheAccent) {
@@ -195,24 +287,26 @@ TEST(OnCardEditTab, DoneIsFilledWithTheAccent) {
     EXPECT_EQ(done.findColour(juce::TextButton::buttonColourId), synth::theme::themeOf(done).colors.accent);
 }
 
-TEST(OnCardEditTab, TheTabSlidesOutFromBehindTheCardOnEntering) {
+TEST(OnCardEditTab, TheBarFadesInWithASmallRiseNeverOverlappingTheCard) {
     Open open;
     ASSERT_NE(open.editor, nullptr);
     const int rest = barIn(*open.editor).getY();
     animate(*open.editor, false);
     open.editor->playEntranceForTest();
-    EXPECT_GE(barIn(*open.editor).getY(), CardLayoutOnCardEditor::kTabRoom) << "wholly behind the card's top edge";
-    open.editor->stepFadeForTest(60.0);
-    const int mid = barIn(*open.editor).getY();
-    EXPECT_GT(mid, rest);
-    EXPECT_LT(mid, CardLayoutOnCardEditor::kTabRoom);
-    EXPECT_LE(open.editor->getEditTabForTest().getBottom(), CardLayoutOnCardEditor::kTabRoom + CardLayoutEditBar::kJoin)
-        << "the holder clips the bar at the card's edge";
+    EXPECT_EQ(barIn(*open.editor).getY(), rest + CardLayoutEditTab::kRise);
+    EXPECT_FLOAT_EQ(open.editor->getAlpha(), 0.0f);
+    open.editor->stepFadeForTest(40.0);
+    EXPECT_GT(barIn(*open.editor).getY(), rest);
+    EXPECT_LT(barIn(*open.editor).getY(), rest + CardLayoutEditTab::kRise);
+    EXPECT_LE(barIn(*open.editor).getBottom(), CardLayoutOnCardEditor::kTabRoom);
+    EXPECT_GT(open.editor->getAlpha(), 0.0f);
+    EXPECT_LT(open.editor->getAlpha(), 1.0f);
     open.editor->stepFadeForTest(160.0);
     EXPECT_EQ(barIn(*open.editor).getY(), rest);
+    EXPECT_FLOAT_EQ(open.editor->getAlpha(), 1.0f);
 }
 
-TEST(OnCardEditTab, EveryCloseSlidesTheTabBackBehindTheCard) {
+TEST(OnCardEditTab, EveryCloseFadesTheBarOutDownTowardsTheCard) {
     for (const auto& [name, close] : kClosePaths) {
         Open open;
         ASSERT_NE(open.editor, nullptr);
@@ -222,9 +316,11 @@ TEST(OnCardEditTab, EveryCloseSlidesTheTabBackBehindTheCard) {
         ASSERT_TRUE(open.editor->isClosed()) << name;
         open.editor->stepFadeForTest(80.0);
         EXPECT_GT(barIn(*open.editor).getY(), rest) << name;
-        EXPECT_LT(barIn(*open.editor).getY(), CardLayoutOnCardEditor::kTabRoom) << name;
+        EXPECT_LE(barIn(*open.editor).getBottom(), CardLayoutOnCardEditor::kTabRoom) << name;
+        EXPECT_GT(open.editor->getAlpha(), 0.0f) << name;
+        EXPECT_LT(open.editor->getAlpha(), 1.0f) << name;
         open.editor->stepFadeForTest(110.0);
-        EXPECT_GE(barIn(*open.editor).getY(), CardLayoutOnCardEditor::kTabRoom) << name;
+        EXPECT_FLOAT_EQ(open.editor->getAlpha(), 0.0f) << name;
     }
 }
 
@@ -236,12 +332,12 @@ TEST(OnCardEditTab, ReduceMotionOnlyFadesTheTab) {
         animate(*open.editor, true);
         open.editor->playEntranceForTest();
         open.editor->stepFadeForTest(40.0);
-        EXPECT_EQ(barIn(*open.editor).getY(), rest) << "no slide in";
+        EXPECT_EQ(barIn(*open.editor).getY(), rest) << "no rise in";
         EXPECT_LT(open.editor->getAlpha(), 1.0f);
         open.editor->stepFadeForTest(80.0);
         close(*open.editor);
         open.editor->stepFadeForTest(40.0);
-        EXPECT_EQ(barIn(*open.editor).getY(), rest) << name << ": no slide out";
+        EXPECT_EQ(barIn(*open.editor).getY(), rest) << name << ": no rise out";
         EXPECT_LT(open.editor->getAlpha(), 1.0f) << name;
     }
 }
@@ -296,7 +392,7 @@ TEST(OnCardEditTab, ClicksBesideAndAboveTheTabPassThrough) {
 TEST(OnCardEditTab, ACardAtTheCanvasTopIsPannedDownSoItsTabShowsAndCanBeClicked) {
     Open open(200, 0);
     ASSERT_NE(open.editor, nullptr);
-    const auto tabTop = (float)(open.card(open.id)->getY() - CardLayoutEditBar::kTabHeight);
+    const auto tabTop = (float)(open.card(open.id)->getY() - CardLayoutEditBar::kHeight - CardLayoutEditTab::kCardGap);
     EXPECT_LE(open.canvas.editor.getVisibleCanvasRect().getY(), tabTop);
     auto& done = open.editor->getEditBarForTest().getDoneButton();
     EXPECT_EQ(pressedAt(open, *open.editor, open.editor->getLocalArea(&done, done.getLocalBounds()).getCentre()), &done)

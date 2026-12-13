@@ -531,17 +531,17 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   as fader picks `faderV` ([module-card.md](module-card.md#hide-or-show-from-the-right-click-menu)).
 - **Edit Layout... (built): the card is the editor, and the only editor of a built-in card.** From a control's menu or the module menu (in the
   block after Bypass Module), the card gets an accent outline and an edit bar (**Preset**,
-  **Apply to**, **Cancel**, **Done**) in a tab joined to the card's top edge (`CardLayoutEditBar` in
-  `CardLayoutEditTab`): rounded top corners, no bottom edge, the card's accent outline carried round tab and card as one
-  line, with a soft accent glow that stops at the card's edge. It stands above the card, so it never covers the card's
-  title (`CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther`, every theme at 1x and 2x, also
-  with a long custom title). The tab slides out from behind the card's top edge on the overlay's fade (160 ms in, 110 ms
-  out on every way of closing; fade only under Reduce Motion, instant under Animations Off). Only the bar answers the
-  mouse above the card; a press beside it reaches the canvas. Replacing the session by opening Edit Layout on another
-  card destroys the old overlay at once, with no slide. The overlay reaches `kTabRoom` above the card, so
+  **Apply to**, **Cancel**, **Done**) floating as its own chip 4 px above the card's top edge (`CardLayoutEditBar` in
+  `CardLayoutEditTab`): 30 px tall, all four corners round, its own closed accent outline, filled with the colour the
+  card's header band paints, and an accent glow that fades to nothing before the card and the overlay's sides. It never
+  covers the card's title (`CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther`, every theme at
+  1x and 2x, also with a long custom title). It fades with the overlay and rises 4 px out of the card's top edge (160 ms
+  in, 110 ms out on every way of closing, sinking back; fade only under Reduce Motion, instant under Animations Off),
+  never overlapping the card. Only the bar answers the mouse above the card; a press beside it reaches the canvas. Replacing the session by opening Edit Layout on another
+  card destroys the old overlay at once, with no fade. The overlay reaches `kTabRoom` above the card, so
   card pixels are overlay pixels less `cardOffset()`; it is a child of `GraphEditor` just above the canvas, wearing the
-  canvas's transform, so a card at the canvas's top wall still shows a tab that can be clicked. Opening pans down, eased,
-  when the tab would be cut off at the top of the view, and the mini map slides away while it would lie over the tab (the
+  canvas's transform, so a card at the canvas's top wall still shows a bar that can be clicked. Opening pans down, eased,
+  when the bar would be cut off at the top of the view, and the mini map slides away while it would lie over the bar (the
   user's choice is kept). Opening also moves every card that overlaps the edited one, or is within the 12 px clearance,
   clear of it (`clearCrowding`, the [make-room rules](layout.md#making-room-when-something-grows)). That is no undo step
   and Done and Cancel keep it, so undoing a change made here never puts a card back under the one being edited
@@ -677,10 +677,10 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     dropped one settles in 140 ms, none under Reduce Motion. A drop that changes nothing writes nothing.
     The first drop turns a flowing group into a positioned one, with every control exactly where it was
     and the group exactly as tall, so the groups under it do not move.
-  - *Keys.* Tab moves between the edit bar and the controls (the outlines are one focus stop each, with
-    the accent focus ring and a solid outline plus a faint wash on hover or focus). The arrow keys move
-    the focused control 1 px, Shift+arrow 8 px; the control moves at once and the write waits until the
-    keys stop for 250 ms, so a held arrow is one write. These are the rebindable **Layout Editor** actions
+  - *Keys.* Tab and Shift+Tab walk the session (bar, width handle, controls, Add control) round both ends, not the app's
+    regions; Done and Cancel give the keyboard back to the canvas. Each control's outline is one focus stop (accent ring,
+    solid outline and a faint wash on hover or focus). The arrow keys move the focused control 1 px, Shift+arrow 8 px;
+    the control moves at once and the write waits until the keys stop for 250 ms, so a held arrow is one write. These are the rebindable **Layout Editor** actions
     `layoutEditorNudgeLeft`/`Right`/`Up`/`Down` and `...Big` ([shortcuts.md](../control/shortcuts.md#layout-editor)).
     Backspace (or Delete) removes the focused control, as the panel's Hide from card does (any outlined control,
     panel-only ones too; `layoutEditorRemoveControl`, rebindable): it shrinks away, goes to the More row, is announced

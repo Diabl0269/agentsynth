@@ -1,7 +1,7 @@
 #pragma once
 
 // The on-card layout editor's bar: Preset and Apply to (each opens a menu the editor builds), then Cancel and Done,
-// drawn as a tab on the card's top edge (CardLayoutEditTab), which slides out from behind it.
+// drawn as a chip floating above the card's top edge (CardLayoutEditTab), which fades in with a small rise.
 // docs/layout/module-card-layout.md#editing-a-layout.
 
 #include <functional>
@@ -12,13 +12,9 @@ namespace synth::ui {
 class CardLayoutEditBar final : public juce::Component {
 public:
     static constexpr int kButtonHeight = 22;
-    /** How far the bar reaches below the card's top edge, covering under the tab every line the card draws there:
-     *  its body outline (kCardBodyInset in) and the selection's inner ring. */
-    static constexpr int kJoin = 5;
-    /** The tab above the card's top edge, then the join. */
-    static constexpr int kTabHeight = 30;
-    static constexpr int kHeight = kTabHeight + kJoin;
+    static constexpr int kHeight = 30;
     static constexpr float kCornerRadius = 10.0f;
+    static constexpr float kStroke = 1.5f;
     static constexpr int kButtonWidth = 56;
     static constexpr int kPresetWidth = 52;
     static constexpr int kApplyToWidth = 60;
@@ -50,34 +46,32 @@ private:
     juce::TextButton done_{"Done"};
 };
 
-/** The room above the card the bar slides in: it clips the bar at the card's top edge, draws the tab's outline (the
- *  card's accent outline carried round the tab, open under it) and its glow. Only the bar answers the mouse. The bar
- *  must outlive it. */
+/** The room above the card the bar floats in: it places the bar and draws its glow, which fades out before the card's
+ *  top edge and this component's sides. Only the bar answers the mouse. The bar must outlive it. */
 class CardLayoutEditTab final : public juce::Component {
 public:
-    /** Room above the tab for its glow. */
+    /** Room above the bar for its glow. */
     static constexpr int kGlow = 16;
-    /** From the top of this component to the card's top edge. */
-    static constexpr int kRoom = kGlow + CardLayoutEditBar::kTabHeight;
-    static constexpr int kHeight = kRoom + CardLayoutEditBar::kJoin;
+    /** Between the bar's foot and the card's top edge. */
+    static constexpr int kCardGap = 4;
+    /** How far the bar rises while it fades in: never more than the gap, so it never overlaps the card. */
+    static constexpr int kRise = kCardGap;
+    /** From the top of this component to the card's top edge, which is its height. */
+    static constexpr int kRoom = kGlow + CardLayoutEditBar::kHeight + kCardGap;
     static constexpr float kGlowAlpha = 0.45f;
-    static constexpr float kStroke = 1.5f;
 
     explicit CardLayoutEditTab(CardLayoutEditBar& bar);
 
-    /** 0: the bar is wholly behind the card's top edge; 1: the tab stands on it. */
+    /** 0: the bar stands kRise below its place; 1: at rest. The fade itself is the owner's. */
     void setShown(float shown);
     float getShown() const noexcept { return shown_; }
-    /** Where the bar stands once the tab is fully out (this component's pixels). */
+    /** Where the bar stands once it is fully in (this component's pixels). */
     juce::Rectangle<int> restingBarBounds() const;
 
     void paint(juce::Graphics&) override;
-    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
 private:
-    juce::Path outline() const;
-
     CardLayoutEditBar& bar_;
     float shown_ = 1.0f;
 };

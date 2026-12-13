@@ -28,7 +28,7 @@ switches.
 
 ## Flipping it
 
-The **Bi** chip on each Macros control (a pill hanging from the bottom of the knob's dial above its value, under a fader's value, on an XY pad's
+The **Bi** chip on each Macros control (a pill hanging from the bottom of the knob's dial above its value, under a fader's value (plain text on the card, with no box behind it or the chip), on an XY pad's
 bottom edge for X and left edge for Y) lights while the controller is bipolar and flips it with one click; it is never on
 the jack, where a press starts a cable. With the control focused, **U** (`cardTogglePolarity`, rebindable, also in the
 command palette) does the same: on a pad, for the X axis. The chip is not a Tab stop, so the bank's Tab walk is

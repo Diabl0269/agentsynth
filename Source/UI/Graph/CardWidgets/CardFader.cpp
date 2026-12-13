@@ -73,14 +73,33 @@ void CardFader::reserveBelowValueText(int px) {
     reservedBelow_ = px;
     setTextBoxStyle(isVerticalFader() ? juce::Slider::TextBoxBelow : juce::Slider::TextBoxRight, false,
                     getTextBoxWidth(), getTextBoxHeight() + px);
+    styleBareValueBox();
     styleCompactValueBox();
 }
 
 // The slider's value box is a child label the slider rebuilds on a look change, so the style is reapplied.
 void CardFader::lookAndFeelChanged() {
     juce::Slider::lookAndFeelChanged();
+    styleBareValueBox();
     if (compactValueText_)
         styleCompactValueBox();
+}
+
+// The value reads as plain text on the card. Only the label is cleared, not the slider's textBoxBackgroundColourId:
+// JUCE gives the box's text editor that colour with its alpha forced to 1, so typing would sit on solid black. A
+// rebuilt box arrives on top of whatever the card hung on the slider (the Bi chip), so it goes to the back. A
+// horizontal fader's value ends flush with the box, which keeps the control's ink centred where it is placed.
+void CardFader::styleBareValueBox() {
+    for (auto* child : getChildren())
+        if (auto* box = dynamic_cast<juce::Label*>(child)) {
+            box->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+            box->setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
+            if (isHorizontal()) {
+                box->setBorderSize(juce::BorderSize<int>(0));
+                box->setJustificationType(juce::Justification::centredRight);
+            }
+            box->toBack();
+        }
 }
 
 void CardFader::styleCompactValueBox() {

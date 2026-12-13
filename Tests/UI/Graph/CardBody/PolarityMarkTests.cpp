@@ -20,7 +20,9 @@
 #include "UI/Graph/ModuleComponent/PolarityJackMark.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BipolarMark.h"
+#include "UI/Theme/ThemeManager.h"
 
 using namespace cardbody_test;
 
@@ -408,4 +410,59 @@ TEST(PolarityChip, TheKeyFlipsTheFocusedControlAndLeavesATextFieldAlone) {
     MacrosCard xy(macrosPreset("XY"));
     EXPECT_TRUE(xy.canvas.editor.getCardKeyboard().togglePolarity(xy.pad()));
     EXPECT_TRUE(xy.module->isBipolar(0)) << "the pad itself flips its X axis";
+}
+
+namespace {
+
+juce::Image picture(juce::Component& component) {
+    juce::Image image(juce::Image::ARGB, component.getWidth(), component.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    component.paintEntireComponent(g, false);
+    return image;
+}
+
+juce::Label* valueBoxOf(juce::Slider& slider) {
+    for (auto* child : slider.getChildren())
+        if (auto* box = dynamic_cast<juce::Label*>(child))
+            return box;
+    return nullptr;
+}
+
+} // namespace
+
+// The value under a fader is plain text: beside its digits and the chip, the box paints the card and nothing else.
+TEST(PolarityChip, AFadersValueSitsOnTheCardWithNoBoxBehindItInEveryTheme) {
+    for (const char* themeId : {"obsidian", "neon", "warm", "daylight"}) {
+        synth::theme::ThemeManager themes;
+        themes.setActiveTheme(themeId);
+        synth::theme::AppLookAndFeel laf;
+        laf.applyTheme(themes.getActiveTheme());
+        MacrosCard c(macrosPreset("Faders"));
+        c.card().setLookAndFeel(&laf);
+        c.setBipolar(1, true);
+        for (const char* id : {"macro1", "macro2"}) {
+            auto& fader = c.slider(id);
+            auto* box = valueBoxOf(fader);
+            ASSERT_NE(box, nullptr) << themeId << " " << id;
+            const auto area = c.card().getLocalArea(&fader, box->getBounds());
+            const auto with = picture(c.card());
+            fader.setVisible(false);
+            const auto without = picture(c.card());
+            fader.setVisible(true);
+            int differing = 0;
+            for (int y = area.getY(); y < area.getBottom(); ++y)
+                for (const int x : {area.getX(), area.getX() + 1, area.getRight() - 2, area.getRight() - 1})
+                    differing += with.getPixelAt(x, y) != without.getPixelAt(x, y) ? 1 : 0;
+            EXPECT_EQ(differing, 0) << themeId << " " << id << ": a box is painted behind the value";
+        }
+        // The slider rebuilds its value box on a look change: still no box, and the chip stays above it.
+        c.slider("macro2").sendLookAndFeelChange();
+        auto* box = valueBoxOf(c.slider("macro2"));
+        ASSERT_NE(box, nullptr);
+        EXPECT_TRUE(box->findColour(juce::Label::backgroundColourId).isTransparent()) << themeId;
+        auto* chip = chipOn(c.widget("macro2"), 1);
+        ASSERT_NE(chip, nullptr);
+        EXPECT_EQ(c.card().getComponentAt(centreOnCard(c.card(), *chip)), chip) << themeId;
+        c.card().setLookAndFeel(nullptr);
+    }
 }
