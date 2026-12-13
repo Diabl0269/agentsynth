@@ -6,31 +6,53 @@
 #include "AppUndoManager.h"
 #include "MacroFace.h"
 #include "MacroGroupController.h"
+#include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
-void MacroGroupController::setMacroFace(const juce::String& macroId, synth::MacroFaceRef face) {
+void MacroGroupController::setMacroFace(const juce::String& macroId, synth::MacroFaceRef face, bool recordUndo) {
     auto* macro = host_.getMacros().find(macroId);
     if (macro == nullptr || macro->face == face)
         return;
 
-    // A face that makes the folded card bigger pushes its neighbours aside inside the same undo record (the card is
-    // sized by its face in syncMacroCards, which the write runs first).
+    // A face that makes the folded card bigger pushes its neighbours aside, and one that makes it smaller gives room
+    // back, inside the same undo record (the card is sized by its face in syncMacroCards, which the write runs first).
     auto doSetFace = [this, macroId, face] {
         const auto* card = getMacroCard(macroId);
-        const auto before = card != nullptr && card->isVisible() ? card->getBounds() : juce::Rectangle<int>();
+        auto before = card != nullptr && card->isVisible() ? card->getBounds() : juce::Rectangle<int>();
+        if (auto* m = host_.getMacros().find(macroId); m != nullptr && m->previewFace) {
+            if (const auto from = previewFrom_.find(macroId); from != previewFrom_.end())
+                before = from->second;
+            m->previewFace.reset();
+        }
+        CardGlideAnimator::Scope glide(host_.cardGlide());
         host_.getMacros().setFace(macroId, face);
         host_.syncMacroCards();
         const auto* after = getMacroCard(macroId);
         const auto* m = host_.getMacros().find(macroId);
-        if (m != nullptr && m->collapsed && after != nullptr && after->isVisible() &&
-            (after->getWidth() > before.getWidth() || after->getHeight() > before.getHeight()))
+        if (m == nullptr || !m->collapsed || after == nullptr || !after->isVisible() || before.isEmpty())
+            return;
+        if (after->getWidth() > before.getWidth() || after->getHeight() > before.getHeight())
             makeRoomFor("m:" + macroId, before);
+        else if (after->getWidth() < before.getWidth() || after->getHeight() < before.getHeight())
+            returnDisplacedNeighbours(macroId);
     };
-    if (host_.undo())
+    if (recordUndo && host_.undo())
         host_.undo()->recordGraphAndMacroChange(host_.graph(), host_.getMacros(), doSetFace);
     else
         doSetFace();
 
+    host_.syncMacroCards();
+    host_.requestRepaint();
+}
+
+void MacroGroupController::previewMacroFace(const juce::String& macroId, synth::MacroFaceRef face) {
+    auto* macro = host_.getMacros().find(macroId);
+    if (macro == nullptr || macro->previewFace == face || (face && macro->face))
+        return;
+    if (face && !macro->previewFace)
+        if (const auto* card = getMacroCard(macroId); card != nullptr && card->isVisible())
+            previewFrom_[macroId] = card->getBounds();
+    macro->previewFace = std::move(face);
     host_.syncMacroCards();
     host_.requestRepaint();
 }

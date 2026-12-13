@@ -39,7 +39,8 @@ bool toggleMacroPolarity(GraphEditor& editor, AppUndoManager* undo, juce::AudioP
 
 bool setMacroPolarity(GraphEditor& editor, AppUndoManager* undo, juce::AudioProcessorGraph::NodeID nodeId, int index,
                       bool bipolar) {
-    return synth::ui::BuiltInCardLayoutSource(editor, undo, nodeId).setMacroKnob(index, std::nullopt, bipolar);
+    return synth::ui::BuiltInCardLayoutSource(editor, undo, nodeId)
+        .setMacroKnob("macro" + juce::String(index + 1), std::nullopt, bipolar);
 }
 
 } // namespace synth

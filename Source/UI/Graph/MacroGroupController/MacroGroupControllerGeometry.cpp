@@ -596,7 +596,7 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
     // A faced card has its jacks along the top, like a module card's (macro_face): rows of 20 px, inputs left, outputs
     // right, the labels beside the dots. The same rows and ports, only placed apart.
     const bool faced = macro_face::drawsFace(*macro);
-    const int cardWidth = faced ? macro_face::cardWidth(*macro->face) : synth::LayoutUtil::kSingleWidth;
+    const int cardWidth = faced ? macro_face::cardWidth(*macro->shownFace()) : synth::LayoutUtil::kSingleWidth;
     auto placeSide = [&](const std::vector<const synth::MacroPort*>& side, int x, bool isInputSide) {
         int row = 0;
         auto emit = [&](const synth::MacroPort& p, const juce::String& name, int visibleJack) {

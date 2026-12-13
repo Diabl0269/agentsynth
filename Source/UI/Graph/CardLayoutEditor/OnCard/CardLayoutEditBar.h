@@ -29,6 +29,11 @@ public:
     std::function<void()> onCancel;
     std::function<void()> onDone;
 
+    /** Hides Preset and Apply to, leaving Cancel and Done (a folded macro's face). */
+    void setScopeButtonsShown(bool shown);
+    /** kMinWidth, or just Cancel and Done's. */
+    int preferredWidth() const;
+
     void paint(juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;

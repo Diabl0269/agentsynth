@@ -14,11 +14,11 @@ namespace synth::ui {
 
 // Only an ADSR card whose layout still has its stages (in either mode) shows the switch, on that mode.
 void CardLayoutOnCardEditor::refreshTimeTempo() {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     bool shown = false;
     int index = 0;
     if (source_ != nullptr && body != nullptr && hasAdsrTimeTempo(source_->moduleType()))
-        if (const auto mode = adsrTimeTempoOf(body->explicitLayout())) {
+        if (const auto mode = adsrTimeTempoOf(source_->currentLayout())) {
             shown = true;
             index = *mode == AdsrTimeTempo::Separate ? 1 : 0;
         }
@@ -32,11 +32,11 @@ void CardLayoutOnCardEditor::refreshTimeTempo() {
 
 // Written like every other edit of the session, so Cancel undoes it and Done keeps it in the one undo step.
 void CardLayoutOnCardEditor::chooseTimeTempo(int index) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr)
         return;
     flushNudge();
-    const auto before = body->explicitLayout();
+    const auto before = source_->currentLayout();
     const bool separate = index == 1;
     auto after = withAdsrTimeTempo(before, separate ? AdsrTimeTempo::Separate : AdsrTimeTempo::Shared);
     if (after == before)
@@ -50,7 +50,7 @@ bool CardLayoutOnCardEditor::hasSyncLooks() const {
 }
 
 juce::RangedAudioParameter* CardLayoutOnCardEditor::syncParameter() const {
-    auto* card = findCard();
+    auto* card = source_ != nullptr ? dynamic_cast<ModuleComponent*>(source_->findCard()) : nullptr;
     auto* module = card != nullptr ? card->getModule() : nullptr;
     return module != nullptr ? findParameterByID(module, "tempoSync") : nullptr;
 }

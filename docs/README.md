@@ -82,7 +82,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/macros/auto-ports.md`](macros/auto-ports.md) — the auto-port preference, auto-creating ports when grouping, a modulation cable through an attenuverter, ungroup and direct deletion of a port, ports on a cable drag
 - [`docs/macros/configure-io.md`](macros/configure-io.md) — the Configure I/O dialog: adding/renaming/reordering/deleting a port, changing its shape, per-port colour, keyboard handling
 - [`docs/macros/menu-and-membership.md`](macros/menu-and-membership.md) — the macro menu's entry points, adding to/removing from a macro, incremental port splicing, Cmd-drag across a hull border (join, leave, transfer; the drag-without-Cmd preference), dropping a library module into a macro, dropping a macro into another, the collapse button
-- [`docs/macros/custom-module-design.md`](macros/custom-module-design.md) — design (pending picks): a folded macro with a designed face, saved to the library, buildable by the AI
+- [`docs/macros/custom-module-design.md`](macros/custom-module-design.md) — a folded macro with a designed face, saved to the library, buildable by the AI
 - [`docs/mixer/mixer.md`](mixer/mixer.md) — hub: what a channel is, node types, channels follow audio not tracks, solo as a render-time gate, mono/stereo, bypass/mute, inserts, building a channel, AI authorability
 - [`docs/mixer/fader.md`](mixer/fader.md) — the mixer fader's own Cubase-like taper (FRO150): UI-only position mapping vs. the linear-dB parameter, Shift fine-drag, Cmd-click/double-click reset
 - [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level and peak numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group

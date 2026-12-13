@@ -506,7 +506,7 @@ TEST(MacroMemberContextMenu, RightClickingAMacroMemberOffersTheMacroSubmenu) {
     // silently pass against an empty or unrelated submenu.
     EXPECT_NE(findMenuItemByText(capturedMenu, "Ungroup"), nullptr);
     EXPECT_NE(findMenuItemByText(capturedMenu, "Configure I/O..."), nullptr);
-    EXPECT_NE(findMenuItemByText(capturedMenu, "Delete Macro && Modules"), nullptr);
+    EXPECT_NE(findMenuItemByText(capturedMenu, "Delete Macro & Modules"), nullptr);
 }
 
 TEST(MacroMemberContextMenu, UngroupFromTheSubmenuDissolvesTheRightMacroDespiteAMixedSelection) {

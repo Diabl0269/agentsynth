@@ -63,7 +63,7 @@ void MacroCardComponent::addTestModeState(juce::DynamicObject& into) const {
     // The face: shown or not, how many controls it draws, its width step and the card's width in px.
     into.setProperty("face", isShowingFace());
     into.setProperty("faceControls", getFaceControlCount());
-    into.setProperty("faceWidthStep", isShowingFace() && macro != nullptr ? macro->face->widthStep : 0.0);
+    into.setProperty("faceWidthStep", isShowingFace() && macro != nullptr ? macro->shownFace()->widthStep : 0.0);
     into.setProperty("faceWidth", isShowingFace() ? getWidth() : 0);
 }
 
@@ -431,6 +431,12 @@ void MacroCardComponent::showContextMenu(const std::vector<juce::AudioProcessorG
         },
         &priorSelection);
     showContextMenuHook_(menu);
+}
+
+void MacroCardComponent::showCardMenuFromKeyboard() {
+    menuAnchor_ = getScreenBounds();
+    showContextMenu({}); // as a right-click on an unselected card: no outside module was picked to add
+    menuAnchor_.reset();
 }
 
 juce::String MacroCardComponent::getModuleCountText() const {

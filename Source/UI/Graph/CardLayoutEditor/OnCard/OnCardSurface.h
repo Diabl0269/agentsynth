@@ -1,0 +1,46 @@
+#pragma once
+
+// What the on-card layout editor asks of the card it lies over, a module card or a folded macro's face, as a handle
+// over either. A handle rather than a base class: both cards' headers are widely included.
+
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include <functional>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <vector>
+
+class MacroCardComponent;
+class ModuleComponent;
+
+namespace synth {
+class CardBody;
+}
+
+namespace synth::ui {
+
+class OnCardSurface {
+public:
+    /** False for null or any other component. */
+    explicit OnCardSurface(juce::Component* card);
+    OnCardSurface(juce::Component& card) // implicit: a card is passed where its surface is asked for
+        : OnCardSurface(&card) {}
+    explicit operator bool() const noexcept { return module_ != nullptr || macro_ != nullptr; }
+    const OnCardSurface* operator->() const noexcept { return this; }
+    const OnCardSurface& operator*() const noexcept { return *this; }
+
+    /** The body the card draws now; null while it draws none. */
+    synth::CardBody* getCardBody() const;
+    synth::cardbody::BodyGeometry bodyGeometry() const;
+    /** Where a lane control may be placed freely; empty for a face, which has no lanes. */
+    juce::Rectangle<int> freePlaceArea() const;
+    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly) const;
+    /** While held, a resize leaves the body where it is (the editor places it). */
+    void setLayoutHeld(bool held) const noexcept;
+    /** `callback` runs when a face's body is rebuilt while the card stays (a module card is replaced instead). */
+    void setBodyRebuiltCallback(std::function<void()> callback) const;
+
+private:
+    ModuleComponent* module_ = nullptr;
+    MacroCardComponent* macro_ = nullptr;
+};
+
+} // namespace synth::ui

@@ -4,7 +4,6 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
 #include <map>
 #include <utility>
@@ -40,7 +39,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     for (int member : members) {
         const auto& item = plan.items[(size_t)member];
         if (item.param != nullptr)
-            cell.paramIds.push_back(item.param->paramID);
+            cell.paramIds.push_back(item.key());
         if (shown == nullptr && item.shown && item.param != nullptr && item.widget != nullptr &&
             item.widget->isVisible())
             shown = &item;
@@ -54,7 +53,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     const int widgetWidth = rect.getWidth();
     if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);
-    cell.key = shown->param->paramID;
+    cell.key = shown->key();
     cell.caption = shown->captionText();
     cell.section = sectionIndex;
     cell.rect = rect;
@@ -132,7 +131,7 @@ juce::Rectangle<float> widgetInkRect(juce::Component& widget) {
            widget.getPosition().toFloat();
 }
 
-std::vector<OnCardCell> collectCells(const ModuleComponent& card, bool syncLooks) {
+std::vector<OnCardCell> collectCells(const OnCardSurface& card, bool syncLooks) {
     std::vector<OnCardCell> cells;
     std::vector<std::pair<int, std::vector<int>>> sources; // each cell's section and members, to rebuild it narrower
     const auto* body = card.getCardBody();
@@ -174,7 +173,7 @@ std::vector<OnCardCell> collectCells(const ModuleComponent& card, bool syncLooks
     return cells;
 }
 
-std::vector<OnCardView> collectViews(const ModuleComponent& card, int section) {
+std::vector<OnCardView> collectViews(const OnCardSurface& card, int section) {
     std::vector<OnCardView> views;
     const auto* body = card.getCardBody();
     if (body == nullptr)

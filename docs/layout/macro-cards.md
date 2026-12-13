@@ -143,7 +143,7 @@ still just selects the macro (a click on the hull of an already-selected macro c
 ## The macro menu
 
 `GraphEditor::buildMacroMenu(macroId, renameAction)` is the single builder behind both the collapsed
-card's right-click menu and the expanded hull's: Expand/Collapse, Rename, Change Colour, Save as
+card's right-click menu and the expanded hull's: Expand/Collapse, Edit Layout (folded only), Rename, Change Colour, Save as
 Snippet, Ungroup, Delete Macro & Modules (on a track's macro this deletes the track with it, after a question: [tracks](../timeline/tracks.md#row-context-menu)). Rename is the one item that varies by caller — the
 collapsed card passes its own inline-`TextEditor` opener (`MacroCardComponent::beginRename`), and
 every other caller falls back to `GraphEditor::promptRenameMacro`'s `juce::AlertWindow` dialog (the
@@ -391,11 +391,18 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
   Tab and Option+arrows walk the controls and the Poly switch in reading order, Esc (or Tab past either end) goes back
   to the canvas. Each control is named by its parameter and described as "Cutoff, knob, Filter". Double-click
   elsewhere on the card still opens the macro, and folding it again brings the face back with the values the parameters
-  have.
+  have. With a folded card selected, the menu key (Shift+F10) opens the card's own menu beside it, so Edit Layout
+  needs no mouse.
 - **Test mode.** The card's state adds `face`, `faceControls`, `faceWidthStep` and `faceWidth`; a control is
   `macroCard:<name> > <parameter name>`. The open macro's own fold control (the hull's collapse button, painted on the
   canvas) is `macroCard:<name> > fold`. The hidden `macroCard:<name> > faceState` reports `rings` (each ringed control
   as `name:position`), `badges` and `automated`; the pill is `macroCard:<name> > Poly`.
+
+- **Edit Layout.** The module card's on-card editor opens over the face
+  ([custom-module-design.md](../macros/custom-module-design.md#rendering-and-editing)). A faceless macro draws the
+  suggested face from the transient `Macro::previewFace` while the editor is open; it is never saved, and every geometry
+  read (`macro_face::drawsFace`, `Macro::shownFace`) sees it. A rebuild of the body tells the open editor, so an undo
+  re-syncs its outlines.
 
 ## Undo and persistence
 

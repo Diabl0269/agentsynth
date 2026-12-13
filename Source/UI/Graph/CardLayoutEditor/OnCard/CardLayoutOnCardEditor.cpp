@@ -4,6 +4,7 @@
 #include "CardLayoutOnCardEditor.h"
 #include "AppUndoManager.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardItemKey.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
@@ -39,13 +40,11 @@ void clearCrowding(GraphEditor& editor, ModuleComponent& card) {
 
 } // namespace
 
-CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoManager* undo,
-                                               juce::AudioProcessorGraph::NodeID nodeId,
+CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, std::unique_ptr<OnCardLayoutSource> source,
                                                const ShortcutManager* shortcuts)
     : graphEditor_(&editor)
-    , nodeId_(nodeId)
     , shortcuts_(shortcuts)
-    , source_(std::make_unique<BuiltInCardLayoutSource>(editor, undo, nodeId)) {
+    , source_(std::move(source)) {
     setTitle("Layout editing");
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     editBar_.onCancel = [this] { cancel(); };
@@ -58,9 +57,10 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoMan
     };
     editBar_.setExplicitFocusOrder(1); // the bar's buttons are the first Tab stops
     editTab_.setExplicitFocusOrder(1);
+    editBar_.setScopeButtonsShown(source_->offersScopes());
     addAndMakeVisible(editTab_);
     addControl_.setTitle("Add control");
-    addControl_.setTooltip("Add a hidden control");
+    addControl_.setTooltip(source_->offersScopes() ? "Add a hidden control" : "Add a control to the face");
     addControl_.onClick = [this] { openAddPanel(); };
     addAndMakeVisible(addControl_);
     timeTempo_.setTooltip("Shared: one set of controls for the Time and Tempo looks. Separate: each look has its "
@@ -103,18 +103,8 @@ CardLayoutOnCardEditor::~CardLayoutOnCardEditor() {
 // The canvas slides every card its restore resized, as a snapshot drawn over the card. The editor animates its own
 // card, so it is left out of that slide while the session lasts.
 void CardLayoutOnCardEditor::releaseCardGlide() {
-    if (auto* graph = graphEditor_.getComponent())
-        graph->getCardGlide().setCardExempt(nodeId_.uid, false);
-}
-
-ModuleComponent* CardLayoutOnCardEditor::findCard() const {
-    auto* editor = graphEditor_.getComponent();
-    if (editor == nullptr)
-        return nullptr;
-    for (auto* comp : editor->getModuleComponents())
-        if (comp != nullptr && comp->getNodeId() == nodeId_)
-            return comp;
-    return nullptr;
+    if (auto* graph = graphEditor_.getComponent(); graph != nullptr && source_ != nullptr)
+        graph->getCardGlide().setCardExempt(source_->glideKey(), false);
 }
 
 std::unique_ptr<CardLayoutOnCardEditor> CardLayoutOnCardEditor::open(GraphEditor& editor, ::AppUndoManager* undo,
@@ -126,38 +116,63 @@ std::unique_ptr<CardLayoutOnCardEditor> CardLayoutOnCardEditor::open(GraphEditor
         const auto* body = comp->getCardBody();
         if (body == nullptr || !body->drawsFromLayout() || comp->getParentComponent() == nullptr)
             return nullptr;
-        std::unique_ptr<CardLayoutOnCardEditor> opened(new CardLayoutOnCardEditor(editor, undo, nodeId, shortcuts));
-        opened->attachTo(*comp);
-        editor.getCardGlide().setCardExempt(nodeId.uid, true);
-        clearCrowding(editor, *comp);
-        // An undo or redo rebuilds the card; the editor re-syncs to it before the restore returns, so no frame shows
-        // the restored layout under outlines still at the old one.
-        if (undo != nullptr)
-            opened->restoreHook_ =
-                undo->addRestoreSettledHook([self = opened.get()] { self->handleUpdateNowIfNeeded(); });
-        opened->rememberSync();
-        opened->syncToCard();
-        opened->followCard(true);
-        if (opened->isShowing()) {
-            opened->playEntrance();
-            if (auto* first = opened->outlines_.getFirst())
-                first->grabKeyboardFocus();
-        }
+        auto opened =
+            openOver(editor, undo, std::make_unique<BuiltInCardLayoutSource>(editor, undo, nodeId), shortcuts);
+        if (opened != nullptr)
+            clearCrowding(editor, *comp);
         return opened;
     }
     return nullptr;
+}
+
+std::unique_ptr<CardLayoutOnCardEditor> CardLayoutOnCardEditor::openOver(GraphEditor& editor, ::AppUndoManager* undo,
+                                                                         std::unique_ptr<OnCardLayoutSource> source,
+                                                                         const ShortcutManager* shortcuts) {
+    auto* card = source != nullptr ? source->findCard() : nullptr;
+    const OnCardSurface surface(card);
+    if (!surface || surface.getCardBody() == nullptr || card->getParentComponent() == nullptr)
+        return nullptr;
+    const auto glideKey = source->glideKey();
+    std::unique_ptr<CardLayoutOnCardEditor> opened(new CardLayoutOnCardEditor(editor, std::move(source), shortcuts));
+    opened->attachTo(*card);
+    editor.getCardGlide().setCardExempt(glideKey, true);
+    // An undo or redo rebuilds the card; the editor re-syncs to it before the restore returns, so no frame shows
+    // the restored layout under outlines still at the old one.
+    if (undo != nullptr)
+        opened->restoreHook_ = undo->addRestoreSettledHook([self = opened.get()] { self->handleUpdateNowIfNeeded(); });
+    opened->rememberSync();
+    opened->syncToCard();
+    opened->followCard(true);
+    if (opened->isShowing()) {
+        opened->playEntrance();
+        if (auto* first = opened->outlines_.getFirst())
+            first->grabKeyboardFocus();
+    }
+    return opened;
+}
+
+void CardLayoutOnCardEditor::cardBodyRebuilt() {
+    if (writing_ || closing_ || closed_)
+        return;
+    cardRebuilt_ = true;
+    triggerAsyncUpdate();
 }
 
 // The overlay is a child of the GraphEditor just above the canvas, wearing the canvas's own transform, so its bounds
 // are canvas coordinates; a child of the card could not outlive the rebuild every write causes, and a child of the
 // canvas could neither draw nor be clicked above a card at the canvas's top wall. It follows the card's bounds and
 // rejoins whichever card the node has next.
-void CardLayoutOnCardEditor::attachTo(ModuleComponent& card) {
+void CardLayoutOnCardEditor::attachTo(juce::Component& card) {
     if (card_ != nullptr && card_ != &card)
         card_->removeComponentListener(this);
     card_ = &card;
     cardIdentity_ = &card;
     card.addComponentListener(this);
+    if (const OnCardSurface attached(&card); attached)
+        attached.setBodyRebuiltCallback([self = juce::Component::SafePointer<CardLayoutOnCardEditor>(this)] {
+            if (auto* editor = self.getComponent())
+                editor->cardBodyRebuilt();
+        });
     cardHeld_ = false;
     auto* graph = graphEditor_.getComponent();
     if (auto* canvas = card.getParentComponent(); canvas != nullptr && graph != nullptr) {
@@ -204,8 +219,9 @@ void CardLayoutOnCardEditor::playEntrance() {
 void CardLayoutOnCardEditor::syncToCard() {
     if (closed_)
         return;
-    auto* card = findCard();
-    if (card == nullptr || !source_->isAlive()) {
+    auto* card = source_->findCard();
+    const OnCardSurface surface(card);
+    if (!surface || surface.getCardBody() == nullptr || !source_->isAlive()) {
         close(true);
         return;
     }
@@ -219,7 +235,7 @@ void CardLayoutOnCardEditor::syncToCard() {
     guides_.clear();
     refreshTimeTempo();
     placeOver(card->getBounds());
-    cells_ = collectCells(*card, hasSyncLooks());
+    cells_ = collectCells(surface, hasSyncLooks());
     refreshHomes();
     watchTabs(*card);
     reconcileOutlines();
@@ -256,6 +272,9 @@ void CardLayoutOnCardEditor::syncAfterOutsideChange() {
         finishGlide_ = nullptr;
         glideFrame_ = nullptr;
     }
+    writing_ = true; // putting a face's suggestion back rebuilds the body; that is part of this re-sync
+    source_->beforeResync();
+    writing_ = false;
     const auto before = cells_;
     const auto shapesBefore = groupShapes_;
     const auto beforeImage = cardImage_;
@@ -307,8 +326,8 @@ void CardLayoutOnCardEditor::animateRestore(const std::vector<OnCardCell>& befor
 
 // A tab switch or a Sync flip changes which controls are on the card without resizing it: the card says so,
 // and the outlines are read again.
-void CardLayoutOnCardEditor::watchTabs(ModuleComponent& card) {
-    if (auto* body = card.getCardBody()) {
+void CardLayoutOnCardEditor::watchTabs(juce::Component& card) {
+    if (auto* body = OnCardSurface(&card).getCardBody()) {
         const auto resync = [self = juce::Component::SafePointer<CardLayoutOnCardEditor>(this)] {
             if (self != nullptr)
                 self->triggerAsyncUpdate();
@@ -335,6 +354,10 @@ void CardLayoutOnCardEditor::reconcileOutlines() {
         auto* outline = getOutlineForTest(cell.key);
         if (outline == nullptr) {
             outline = outlines_.add(new CardLayoutOutline(cell.key, cell.caption));
+            if (const auto module = source_->moduleOf(cell.key); module.isNotEmpty()) {
+                outline->setModuleName(module);
+                outline->setComponentID(CardLayoutOutline::idFor(module + "." + cardItemKeyParam(cell.key)));
+            }
             wireOutline(*outline);
             addAndMakeVisible(outline);
         }
@@ -368,7 +391,15 @@ CardLayoutOutline* CardLayoutOnCardEditor::getOutlineForTest(const juce::String&
     return nullptr;
 }
 
-void CardLayoutOnCardEditor::done() { close(true); }
+void CardLayoutOnCardEditor::done() {
+    if (closed_ || closing_)
+        return;
+    flushNudge();
+    writing_ = true;
+    source_->sessionDone(); // before close() lets the source go
+    writing_ = false;
+    close(true);
+}
 
 void CardLayoutOnCardEditor::cancel() { close(false); }
 
@@ -412,6 +443,7 @@ void CardLayoutOnCardEditor::close(bool keep) {
         dropPendingHide();
         source_->restoreOpeningLayout();
     }
+    source_->sessionEnded();
     restoreSync();
     if (card_ != nullptr)
         card_->removeComponentListener(this);

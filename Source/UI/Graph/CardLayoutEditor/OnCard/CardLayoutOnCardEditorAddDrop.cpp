@@ -23,7 +23,7 @@ const juce::Rectangle<int> kNowhere(-100000, -100000, 0, 0);
 
 // The group a drop at `y` lands in: the last one whose top (header included) is at or above it, else the first.
 int CardLayoutOnCardEditor::editableSectionAt(int y) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return -1;
     int best = -1;
@@ -44,7 +44,7 @@ void CardLayoutOnCardEditor::dragAdded(const juce::String& paramId, CardLayoutAd
                                        juce::Point<int> screenPosition) {
     const auto at = keptInCanvasView(getLocalPoint(nullptr, screenPosition) - cardOffset());
     auto* box = addPanel_ != nullptr ? addPanel_->findParentComponentOfClass<juce::CallOutBox>() : nullptr;
-    const int section = card_ != nullptr && card_->getCardBody() != nullptr ? editableSectionAt(at.y) : -1;
+    const int section = card_ != nullptr && surface()->getCardBody() != nullptr ? editableSectionAt(at.y) : -1;
     if (phase == CardLayoutAddRow::DragPhase::Begin && box != nullptr)
         box->setAlpha(kDraggedPanelAlpha);
     addDrag_.paramId = paramId;
@@ -60,8 +60,9 @@ void CardLayoutOnCardEditor::dragAdded(const juce::String& paramId, CardLayoutAd
         });
     if (phase != CardLayoutAddRow::DragPhase::End && section >= 0 && cardArea().contains(at)) {
         const auto size = addedCellSize(section, paramId);
-        addDrag_.ghost = oncard::clampToLimits({at - size / 2, at - size / 2 + size},
-                                               limitsFor(*card_->getCardBody(), section, card_->bodyGeometry()));
+        addDrag_.ghost =
+            oncard::clampToLimits({at - size / 2, at - size / 2 + size},
+                                  limitsFor(*surface()->getCardBody(), section, surface()->bodyGeometry()));
     }
     repaint();
     if (phase != CardLayoutAddRow::DragPhase::End)
@@ -77,14 +78,14 @@ void CardLayoutOnCardEditor::dragAdded(const juce::String& paramId, CardLayoutAd
 // Writes every cell of the group at its place after the push (the group becomes positioned, as a drop of
 // a control already on the card makes it), then the new control at the drop.
 void CardLayoutOnCardEditor::dropAdded(const juce::String& paramId, juce::Point<int> at) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     const int section = body != nullptr ? editableSectionAt(at.y) : -1;
     if (closed_ || source_ == nullptr || section < 0)
         return;
     flushNudge();
-    const auto layout = body->explicitLayout();
+    const auto layout = source_->currentLayout();
     const int layoutSection = layoutSectionIndexOfPlan(layout, section);
-    const auto limits = limitsFor(*body, section, card_->bodyGeometry());
+    const auto limits = limitsFor(*body, section, surface()->bodyGeometry());
     const auto size = addedCellSize(section, paramId);
     const auto dropped = oncard::clampToLimits({at - size / 2, at - size / 2 + size}, limits);
 
@@ -97,9 +98,9 @@ void CardLayoutOnCardEditor::dropAdded(const juce::String& paramId, juce::Point<
         placed.back().rect = pushed[k];
         moves.push_back({placed.back().key, cells_[(size_t)indices[k]].rect, pushed[k], kPushMs, false});
     }
-    const auto g = card_->bodyGeometry();
+    const auto g = surface()->bodyGeometry();
     const int top = body->getPlan().sections[(size_t)section].cellTop;
-    const auto positioned = withCellPositions(layout, placed, collectViews(*card_, section), g.contentX, top);
+    const auto positioned = withCellPositions(layout, placed, collectViews(*surface(), section), g.contentX, top);
     const int item = body->getPlan().findParam(paramId);
     const auto name = item >= 0 ? body->getPlan().items[(size_t)item].captionText() : paramId;
     GlideHold hold(*this); // the glide below

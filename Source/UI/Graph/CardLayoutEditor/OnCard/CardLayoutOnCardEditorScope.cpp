@@ -50,12 +50,12 @@ juce::PopupMenu CardLayoutOnCardEditor::buildApplyToMenu() const {
 
 // Choosing a scope writes the layout being edited to it at once, and every later write follows it.
 void CardLayoutOnCardEditor::chooseScope(bool allOfType) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr || allOfType == applyToAll_)
         return;
     flushNudge();
     applyToAll_ = allOfType;
-    writeLayout(body->explicitLayout());
+    writeLayout(source_->currentLayout());
     announce(allOfType ? "Applying to " + source_->allScopeText() : "Applying to this module");
 }
 
@@ -105,12 +105,12 @@ void CardLayoutOnCardEditor::loadPreset(const juce::String& name) {
 
 // A preset is the layout the card draws now, named; the reserved name "default" is refused by the store.
 void CardLayoutOnCardEditor::savePreset(const juce::String& name) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr)
         return;
     flushNudge();
-    announce(source_->savePreset(name, body->explicitLayout()) ? "Saved preset " + name
-                                                               : "Could not save the preset " + name);
+    announce(source_->savePreset(name, source_->currentLayout()) ? "Saved preset " + name
+                                                                 : "Could not save the preset " + name);
 }
 
 // Removes the chosen scope's layout, so the card goes back to whatever it resolves to without it.

@@ -1,0 +1,68 @@
+# Edit Layout on a folded macro: a new knob, the ways out and the width. Cancel after edits leaves the faceless macro
+# as it was; Add control's search finds a control by its module; the right edge drags to a wider step and Done keeps it.
+# Checks: 1 "+ New knob of your own" puts a knob on the face, 2 Cancel takes the edits and the suggestion away and the
+# plain card is back, 3 the search lists a module's controls, 4 the edge drag steps the face wider.
+record: true
+motion: true
+save_project: "FRO985 face width"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro985-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro985-macro.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - click: {id: "layoutOutline:Filter.resonance", button: right, instant: "the control's options open"}
+  - wait: {settleMs: 500}
+  - click: {id: "Hide from card", instant: "the panel closes as the control leaves"}
+  - wait: {settleMs: 700}
+  - click: {id: "Add control", instant: "the list opens"}
+  - wait: {settleMs: 700}
+  - type: {text: knob of your own}
+  - wait: {settleMs: 500}
+  - screenshot: {name: new-knob-row, instant: "+ New knob of your own"}
+  - key: {keys: return, instant: "the list closes as the knob lands"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: new-knob-added, instant: "the new knob on the face"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: new-knob-of-your-own}
+  - glide: {name: cancel, frames: 12, do: {click: {id: "Cancel"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: false}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: cancel-leaves-it-plain}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - click: {id: "Add control", instant: "the list opens"}
+  - wait: {settleMs: 700}
+  - type: {text: filter}
+  - wait: {settleMs: 600}
+  - screenshot: {name: search-module, instant: "the Filter's controls listed under its name"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: search-by-module}
+  - key: {keys: escape, instant: "the list closes"}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: "Card width"}
+  - glide: {name: edge-out, frames: 14, do: {mouseMoveHeld: {id: "Card width", x: 150, y: 0}}, instant: "the edge follows the pointer"}
+  - mouseUp: {id: "Card width", x: 150, y: 0, instant: "the edge lands on a width step"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: wider, instant: "the face at a wider step"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: edge-drag-widens, before_s: 10}
+  - glide: {name: done, frames: 12, do: {click: {id: "Done"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}

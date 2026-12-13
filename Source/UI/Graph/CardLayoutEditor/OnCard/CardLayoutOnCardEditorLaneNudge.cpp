@@ -32,7 +32,7 @@ juce::String sentenceOf(juce::Point<int> nudge) {
 
 std::optional<CardLayoutOnCardEditor::LaneFreeSpot>
 CardLayoutOnCardEditor::laneFreeSpotOf(const juce::String& key) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     const int index = indexOfCell(key);
     const auto view = laneViewNow();
     const auto* cell = laneCellFor(view, key);
@@ -41,7 +41,7 @@ CardLayoutOnCardEditor::laneFreeSpotOf(const juce::String& key) const {
     const int gridTop = body->getPlan().sections[(size_t)cells_[(size_t)index].section].cellTop - view.titleBand;
     LaneFreeSpot spot;
     spot.packed = cell->packed.translated(0, gridTop);
-    spot.area = card_->freePlaceArea();
+    spot.area = surface()->freePlaceArea();
     spot.shown =
         cardbody::clampFreeNudge(spot.packed, spot.area, cell->rect.getPosition() - cell->packed.getPosition());
     return spot;
@@ -64,13 +64,13 @@ void CardLayoutOnCardEditor::dragLaneNudge(juce::Point<int> pointer) {
 // The release: the offset is stored (or, at zero, cleared) as one write; nothing changed writes nothing.
 void CardLayoutOnCardEditor::commitLaneNudge(int cell, juce::Rectangle<int> start, juce::Point<int> nudge,
                                              bool announceIt) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || cell < 0 || cell >= (int)cells_.size() || closed_)
         return;
     const auto key = cells_[(size_t)cell].key;
     const auto caption = cells_[(size_t)cell].caption;
     const auto layout =
-        nudgeLaneItem(body->explicitLayout(), body->getPlan(), key, cells_[(size_t)cell].section, nudge);
+        nudgeLaneItem(source_->currentLayout(), body->getPlan(), key, cells_[(size_t)cell].section, nudge);
     if (!layout) {
         liftedParts_.restore();
         moveCellTo(cell, start);
@@ -124,12 +124,12 @@ void CardLayoutOnCardEditor::flushLaneNudge() {
 // Shift+Alt+0: the control back at its packed place, as one write.
 void CardLayoutOnCardEditor::resetLaneNudgeOf(const juce::String& key) {
     flushNudge();
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     const int cell = indexOfCell(key);
     if (body == nullptr || cell < 0 || closed_)
         return;
     const auto caption = cells_[(size_t)cell].caption;
-    const auto layout = resetLaneNudge(body->explicitLayout(), body->getPlan(), key, cells_[(size_t)cell].section);
+    const auto layout = resetLaneNudge(source_->currentLayout(), body->getPlan(), key, cells_[(size_t)cell].section);
     if (!layout) {
         announce(caption + " is already at its slot");
         return;

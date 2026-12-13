@@ -30,6 +30,10 @@ namespace synth::theme {
 struct Colors;
 }
 
+namespace synth::cardbody {
+struct BodyGeometry;
+}
+
 /** The collapsed on-canvas representation of a synth::Macro — "a macro reads as one
  *  card on the canvas". One instance per collapsed macro, owned by GraphEditor's
  *  GraphContentComponent exactly like a ModuleComponent, and only ever visible while its macro
@@ -109,6 +113,14 @@ public:
     /** True when a face control is bound to a processor of `nodes` (a removal or restore is about to free them). */
     bool faceBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) const;
     /** The body's controls changed what the card shows (a condition flipped): re-measure and re-lay out. */
+    // ---- The layout editor over the face (OnCardSurface) ----
+    synth::CardBody* getCardBody() const;
+    synth::cardbody::BodyGeometry bodyGeometry() const;
+    /** While held, a resize leaves the face where it is (the editor places it). */
+    void setLayoutHeld(bool held) noexcept;
+    /** `callback` runs when the face is rebuilt while the card stays (a module card is replaced instead). */
+    void setBodyRebuiltCallback(std::function<void()> callback);
+
     void faceContentChanged();
     /** The face's height changed: the card takes its new size and neighbours make room. */
     void faceResized();
@@ -131,6 +143,8 @@ public:
     bool enterFaceFromKeyboard();
     bool keyPressed(const juce::KeyPress& key) override;
     bool showContextMenuForKeyboardFocus() override;
+    /** The card's own right-click menu, beside the card: the menu key with this folded macro selected. */
+    void showCardMenuFromKeyboard();
     /** Test seam: the face control that counts as focused, where a headless test has no window to focus in. */
     void setFaceFocusForTest(juce::Component* control) { focusForTest_ = control; }
     void resized() override;
@@ -346,6 +360,11 @@ private:
     synth::MacroFaceBodyHost* faceHost_ = nullptr;
     synth::MacroFaceRef builtFace_;
     std::vector<const juce::AudioProcessor*> faceProcessors_;
+    juce::String captionsOfFace() const;
+    void faceRebuilt(); // tells an open layout editor its outlines are stale
+    juce::String faceCaptions_;
+    bool faceHeld_ = false;
+    std::function<void()> onFaceRebuilt_;
 
     void showMenuByDefault(juce::PopupMenu& menu) {
         menu.showMenuAsync(synth::ui::contextMenuOptions(menuAnchor_)); // the pointer's without an anchor

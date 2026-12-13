@@ -154,7 +154,7 @@ std::optional<int> visibleLayoutSection(const synth::CardBody& body, const CardL
     // One parameter drawn in two looks is one plan item sharing a widget (alsoIn) or one item per look (a twin).
     std::vector<int> candidates;
     for (const auto& planned : plan.items) {
-        if (planned.param == nullptr || planned.param->paramID != paramId)
+        if (planned.param == nullptr || planned.key() != paramId)
             continue;
         candidates.push_back(planned.section);
         for (const auto& placement : planned.alsoIn)

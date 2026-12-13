@@ -114,7 +114,7 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
     if (key != juce::KeyPress::escapeKey)
         return false;
     if (panel_ != nullptr || addPanel_ != nullptr)
-        closePanel();
+        dismissPanel();
     else if (drag_.pressed)
         cancelDrag();
     else

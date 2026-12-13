@@ -64,6 +64,8 @@ public:
         repaint();
     }
     const juce::Rectangle<float>& getWidgetInk() const noexcept { return widgetInk_; }
+    /** A face's control is spoken with its module. */
+    void setModuleName(const juce::String& module);
     /** Renames the control: the accessible title and tooltip follow its caption. */
     void setCaption(const juce::String& caption);
     /** A footer or tab control: no grip, no drag; it only opens its options (Return, double-click, right-click). */
@@ -116,6 +118,7 @@ private:
 
     juce::String paramId_;
     juce::String caption_;
+    juce::String moduleName_;
     bool panelOnly_ = false;
     bool lane_ = false;
     bool passThrough_ = false;

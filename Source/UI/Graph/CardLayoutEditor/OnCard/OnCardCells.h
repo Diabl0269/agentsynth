@@ -6,12 +6,11 @@
 
 #include "Modules/CardLayout.h"
 #include "OnCardLayoutMath.h"
+#include "OnCardSurface.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <utility>
 #include <vector>
-
-class ModuleComponent;
 
 namespace synth {
 class CardBody;
@@ -63,7 +62,7 @@ juce::Rectangle<float> widgetInkRect(juce::Component& widget);
  *  The footer's, the mode row's and the selected tab's cells are `panelOnly`. A lane's Sync button has no cell: its
  * host's outline holds it, except on a card with Time and Tempo looks (`syncLooks`), whose tempoSync outline passes the
  * mouse on. */
-std::vector<OnCardCell> collectCells(const ModuleComponent& card, bool syncLooks = false);
+std::vector<OnCardCell> collectCells(const OnCardSurface& card, bool syncLooks = false);
 
 /** A view a grid section shows (its bounds on the card); views are not outlined, but keep their place. */
 struct OnCardView {
@@ -72,7 +71,7 @@ struct OnCardView {
 };
 
 /** The views drawn in section `section` of `card` now. */
-std::vector<OnCardView> collectViews(const ModuleComponent& card, int section);
+std::vector<OnCardView> collectViews(const OnCardSurface& card, int section);
 
 /** Where section `section`'s cells may sit on a card `cardWidth` wide. */
 oncard::Limits limitsFor(const synth::CardBody& body, int section, const synth::cardbody::BodyGeometry& g);

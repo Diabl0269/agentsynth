@@ -143,6 +143,11 @@ struct Macro {
     /** The designed face shown while folded; nullopt = the plain folded card. */
     MacroFaceRef face;
 
+    /** Never serialised: the suggestion shown while the layout editor is open and nothing is written yet. */
+    MacroFaceRef previewFace;
+
+    const MacroFace* shownFace() const { return face ? &*face : previewFace ? &*previewFace : nullptr; }
+
     bool hasMember(const juce::String& memberUuid) const {
         return std::find(members.begin(), members.end(), memberUuid) != members.end();
     }

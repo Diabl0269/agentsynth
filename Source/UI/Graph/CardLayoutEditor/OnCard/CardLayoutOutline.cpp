@@ -47,8 +47,14 @@ void CardLayoutOutline::setCell(juce::Rectangle<int> cell) {
     setBounds(bounds);
 }
 
-void CardLayoutOutline::setCaption(const juce::String& caption) {
-    caption_ = caption;
+void CardLayoutOutline::setModuleName(const juce::String& module) {
+    moduleName_ = module;
+    setCaption(caption_);
+}
+
+void CardLayoutOutline::setCaption(const juce::String& newCaption) {
+    caption_ = newCaption;
+    const auto caption = moduleName_.isEmpty() ? caption_ : caption_ + ", " + moduleName_;
     if (passThrough_) {
         setTitle(caption + ", layout: Space switches the look being edited, Return for options");
         setTooltip("Switches between the Time and Tempo looks you are editing. Right-click for options");

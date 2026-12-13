@@ -54,9 +54,11 @@ CardWidget widgetFor(CardBodyItem::Kind kind) {
     return CardWidget::Knob;
 }
 
+} // namespace
+
 // The widgets that suit `param`: its automatic one first, then every other the card would really draw
 // it as (cardBodyKindFor answers the automatic kind for one that does not suit, which is left out).
-std::vector<CardWidget> widgetChoicesFor(const juce::RangedAudioParameter& param) {
+std::vector<CardWidget> cardWidgetChoicesFor(const juce::RangedAudioParameter& param) {
     std::vector<CardWidget> choices;
     const auto automatic = cardBodyKindFor(param, CardWidget::Auto);
     if (!automatic.has_value())
@@ -73,8 +75,6 @@ std::vector<CardWidget> widgetChoicesFor(const juce::RangedAudioParameter& param
     }
     return choices;
 }
-
-} // namespace
 
 BuiltInCardLayoutSource::BuiltInCardLayoutSource(GraphEditor& editor, AppUndoManager* undo,
                                                  juce::AudioProcessorGraph::NodeID nodeId)
@@ -168,7 +168,7 @@ std::vector<CardLayoutEditorParam> BuiltInCardLayoutSource::parameters() const {
     for (const auto& item : CardBodyPlan::forModule(*processor, std::nullopt).items) {
         if (item.param == nullptr)
             continue;
-        params.push_back({item.param->paramID, item.param->getName(100), -1, widgetChoicesFor(*item.param)});
+        params.push_back({item.param->paramID, item.param->getName(100), -1, cardWidgetChoicesFor(*item.param)});
     }
     return params;
 }
@@ -273,9 +273,20 @@ const std::vector<std::pair<juce::String, CardLayout>>& BuiltInCardLayoutSource:
     return entry != nullptr ? entry->presets : none;
 }
 
-bool BuiltInCardLayoutSource::setMacroKnob(int index, const std::optional<juce::String>& name,
+std::optional<OnCardMacroKnob> BuiltInCardLayoutSource::macroKnob(const juce::String& paramId) const {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(module());
+    const int index = macros != nullptr ? macroIndexOf(paramId) : -1;
+    if (index < 0)
+        return std::nullopt;
+    return OnCardMacroKnob{macros, index, nodeId_};
+}
+
+juce::Component* BuiltInCardLayoutSource::findCard() const { return card(); }
+
+bool BuiltInCardLayoutSource::setMacroKnob(const juce::String& paramId, const std::optional<juce::String>& name,
                                            std::optional<bool> bipolar) {
     auto* macros = dynamic_cast<MacroControlModule*>(module());
+    const int index = macroIndexOf(paramId);
     if (macros == nullptr || index < 0 || index >= MacroControlModule::kMaxMacros)
         return false;
     const auto before = snapshotBeforeWrite();

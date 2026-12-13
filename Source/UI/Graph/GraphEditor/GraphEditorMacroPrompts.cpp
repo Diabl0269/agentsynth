@@ -22,6 +22,7 @@
 #include "GraphEditor.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Chrome/ColourPickerPopup.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
@@ -386,6 +387,11 @@ GraphEditor::buildMacroMenu(const juce::String& macroId, std::function<void()> r
         if (safeThis != nullptr)
             safeThis->getMacroController().setMacroCollapsed(macroId, !collapsed);
     });
+    if (collapsed) // the face is designed on the folded card
+        m.addItem("Edit Layout...", [safeThis, macroId] {
+            if (safeThis != nullptr)
+                synth::ui::openMacroFaceEditor(*safeThis, macroId);
+        });
 
     // The collapsed card passes its own inline-TextEditor opener here; everywhere else (the
     // expanded hull's right-click menu) there is no card to host that editor, so it falls back to
@@ -510,7 +516,7 @@ GraphEditor::buildMacroMenu(const juce::String& macroId, std::function<void()> r
                   });
     }
     m.addSeparator();
-    m.addItem("Delete Macro && Modules", [safeThis, macroId] {
+    m.addItem("Delete Macro & Modules", [safeThis, macroId] {
         if (safeThis != nullptr)
             safeThis->getMacroController().requestDeleteMacro(macroId);
     });

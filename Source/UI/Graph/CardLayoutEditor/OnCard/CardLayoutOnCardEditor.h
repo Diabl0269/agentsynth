@@ -10,6 +10,8 @@
 #include "OnCardCells.h"
 #include "OnCardGroupMove.h"
 #include "OnCardLayoutMath.h"
+#include "OnCardLayoutSource.h"
+#include "OnCardSurface.h"
 #include "UI/Graph/CardBody/CardBodyRaise.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ControlMotion.h"
@@ -40,7 +42,6 @@ struct LanePreview;
 
 namespace synth::ui {
 
-class BuiltInCardLayoutSource;
 class EdgeResizeHandle;
 
 /**
@@ -81,6 +82,12 @@ public:
     static std::unique_ptr<CardLayoutOnCardEditor> open(GraphEditor& editor, ::AppUndoManager* undo,
                                                         juce::AudioProcessorGraph::NodeID nodeId,
                                                         const ShortcutManager* shortcuts);
+    /** The same over whatever card `source` names (a folded macro's face); null when it has no body to outline. */
+    static std::unique_ptr<CardLayoutOnCardEditor> openOver(GraphEditor& editor, ::AppUndoManager* undo,
+                                                            std::unique_ptr<OnCardLayoutSource> source,
+                                                            const ShortcutManager* shortcuts);
+    /** The card's body was rebuilt without the card going (a macro's face): re-sync once the dust settles. */
+    void cardBodyRebuilt();
     ~CardLayoutOnCardEditor() override;
 
     /** Runs once the session has ended and the overlay is off the canvas, for the owner to destroy it. */
@@ -227,7 +234,7 @@ public:
     const juce::String& getLastAnnouncementForTest() const noexcept { return lastAnnouncement_; }
 
 private:
-    CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoManager* undo, juce::AudioProcessorGraph::NodeID nodeId,
+    CardLayoutOnCardEditor(GraphEditor& editor, std::unique_ptr<OnCardLayoutSource> source,
                            const ShortcutManager* shortcuts);
 
     using CellRects = std::vector<std::pair<int, juce::Rectangle<int>>>;
@@ -266,8 +273,9 @@ private:
     };
 
     // ---- Session and sync (CardLayoutOnCardEditor.cpp) -----------------------------------------
-    ModuleComponent* findCard() const;
-    void attachTo(ModuleComponent& card);
+    /** The card `card_` is, as the surface the editor outlines; only while card_ is alive. */
+    OnCardSurface surface() const { return OnCardSurface(card_.getComponent()); }
+    void attachTo(juce::Component& card);
     void syncToCard();
     void syncAfterOutsideChange();
     void
@@ -285,7 +293,7 @@ private:
     void rememberGroupShapes();
     void rememberCardImage();
     void reconcileOutlines();
-    void watchTabs(ModuleComponent& card);
+    void watchTabs(juce::Component& card);
     void wireOutline(CardLayoutOutline& outline);
     void close(bool keep);
     void finishClose();
@@ -477,6 +485,8 @@ private:
     /** A Macros knob's Name or Polarity field: one undo step, then the card, outlines and panel follow. */
     void changeMacroKnob(const juce::String& paramId, std::optional<juce::String> name, std::optional<bool> bipolar);
     void closePanel();
+    /** closePanel for Esc: the keyboard goes back to what opened the panel. */
+    void dismissPanel();
     void refreshPanel();
     /** What a write does with the controls it moves or resizes: they glide from where they were drawn to where the
      *  card put them (`Moves`, 160 ms), or too, a control it gains grows in and one it loses shrinks away
@@ -508,6 +518,10 @@ private:
     };
     void openAddPanel();
     void refreshAddPanel();
+    /** What the Add control panel lists now: the source's own list, else the body's hidden controls. */
+    std::vector<AddableControl> addableNow() const;
+    /** A write the source makes itself (a new knob on a face): the card re-syncs, then the control is announced. */
+    bool addOwnControl(const juce::String& paramId);
     void addControl(const juce::String& paramId);
     juce::Point<int> freeSpotIn(int planSection, const juce::String& paramId) const;
     void dragAdded(const juce::String& paramId, CardLayoutAddRow::DragPhase phase, juce::Point<int> screenPosition);
@@ -580,10 +594,9 @@ private:
     void timerCallback() override;
 
     juce::Component::SafePointer<GraphEditor> graphEditor_;
-    juce::AudioProcessorGraph::NodeID nodeId_;
     const ShortcutManager* shortcuts_;
-    std::unique_ptr<BuiltInCardLayoutSource> source_;
-    juce::Component::SafePointer<ModuleComponent> card_;
+    std::unique_ptr<OnCardLayoutSource> source_;
+    juce::Component::SafePointer<juce::Component> card_;
     const juce::Component* cardIdentity_ = nullptr; ///< Which card the listener is on; never dereferenced.
     bool closing_ = false;                          ///< close() is running: no write may glide.
     bool closed_ = false;        ///< The session has ended; the overlay is only fading out or waiting to be destroyed.

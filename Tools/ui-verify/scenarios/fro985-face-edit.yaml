@@ -1,0 +1,93 @@
+# Edit Layout on a folded macro. The card opens on a suggested face, two controls are removed, Detune is added from the
+# list, the first knob is renamed Wobble, Done keeps the face and Cmd+Z steps back.
+# Checks: 1 the folded card grows into a suggested face, 2 a removed control leaves and the face closes up, 3 Add control
+# lists every member's controls under its module, 4 search finds Detune and puts it on the face, 5 the renamed knob reads
+# Wobble, 6 Done keeps the face as edited, 7 Cmd+Z steps back one edit at a time.
+record: true
+motion: true
+save_project: "FRO985 face editor"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro985-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro985-macro.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: false}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - glide: {name: open-face, frames: 12, do: {key: {keys: return}}, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}
+  - screenshot: {name: suggested, instant: "the suggested face in Edit Layout"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: suggested-face}
+  - click: {id: "layoutOutline:Filter.resonance", button: right, instant: "the control's options open"}
+  - wait: {settleMs: 500}
+  - glide: {name: remove-resonance, frames: 12, do: {click: {id: "Hide from card"}}, instant: "the panel closes as the control leaves"}
+  - wait: {settleMs: 700}
+  - click: {id: "layoutOutline:LFO.shape", button: right, instant: "the control's options open"}
+  - wait: {settleMs: 500}
+  - glide: {name: remove-lfo-wave, frames: 12, do: {click: {id: "Hide from card"}}, instant: "the panel closes as the control leaves"}
+  - wait: {settleMs: 700}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: two-controls-removed}
+  - click: {id: "Add control", instant: "the list opens"}
+  - wait: {settleMs: 700}
+  - type: {text: level}
+  - wait: {settleMs: 500}
+  - screenshot: {name: add-list, instant: "one control of each module, each under its module's name"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: list-grouped-by-module}
+  - key: {keys: cmd+a, instant: "the search text is selected"}
+  - type: {text: detune}
+  - wait: {settleMs: 500}
+  - screenshot: {name: add-search, instant: "the search over every member's controls"}
+  - glide: {name: add-detune, frames: 12, do: {key: {keys: return}}, instant: "the list closes as the control lands"}
+  - wait: {settleMs: 900}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: detune-added}
+  - click: {id: "layoutOutline:Macros.macro1", button: right, instant: "the control's options open"}
+  - wait: {settleMs: 500}
+  - click: {id: "Name", clicks: 2}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+a}
+  - type: {text: Wobble}
+  - key: {keys: return, instant: "the name is taken"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the options close"}
+  - wait: {settleMs: 700}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: knob-renamed}
+  - glide: {name: done, frames: 12, do: {click: {id: "Done"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true, faceControls: 11}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: done-keeps-face}
+  - glide: {name: undo-rename, frames: 10, do: {key: {keys: cmd+z}}, instant: "a caption changes in one step"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", faceControls: 11}
+  - screenshot: {name: undo-1-rename, instant: "the knob's old name is back, Detune stays"}
+  - glide: {name: undo-add, frames: 10, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", faceControls: 10}
+  - screenshot: {name: undo-2-detune, instant: "Detune is gone, the two removals stay"}
+  - glide: {name: undo-lfo, frames: 10, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", faceControls: 11}
+  - screenshot: {name: undo-3-lfo, instant: "the LFO shape is back"}
+  - glide: {name: undo-resonance, frames: 10, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: false}
+  - screenshot: {name: undo-4-plain, instant: "the plain folded card again"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 7, name: undo-steps-back, before_s: 30}

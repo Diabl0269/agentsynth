@@ -6,6 +6,7 @@
 #include "CardBodyPlan.h"
 #include "CardBodyGeometry.h"
 #include "CardBodyViews.h"
+#include "CardItemKey.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/ExternalMidiModule.h"
 #include "Modules/MacroControlModule.h"
@@ -732,7 +733,13 @@ bool CardBodyItem::isLaneSync(const CardBodyPlan& plan) const {
     return sync && section >= 0 && plan.sections[(size_t)section].lane && !syncHosts.empty();
 }
 
+juce::String CardBodyItem::key() const {
+    return param != nullptr ? cardItemKey(faceNode, param->paramID) : juce::String();
+}
+
 int CardBodyPlan::findParam(const juce::String& paramId) const {
+    if (isFaceItemKey(paramId))
+        return findParam(cardItemKeyParam(paramId), cardItemKeyNode(paramId));
     for (int i = 0; i < (int)items.size(); ++i)
         if (items[(size_t)i].param != nullptr && items[(size_t)i].param->paramID == paramId)
             return i;
