@@ -143,6 +143,9 @@ bool TimelineRulerComponent::handleTempoMouseDown(const juce::MouseEvent& e) {
 }
 
 void TimelineRulerComponent::openTempoMenu(int bar) {
+    // A menu needs a strip on screen: without one there is nowhere to put it, and it would hold the app modal.
+    if (!isShowing())
+        return;
     juce::Component::SafePointer<TimelineRulerComponent> safeThis(this);
     const bool exists = transport_->getDocumentState().changes.atBar(bar) != nullptr;
     const auto at = " at bar " + juce::String(bar + 1);
