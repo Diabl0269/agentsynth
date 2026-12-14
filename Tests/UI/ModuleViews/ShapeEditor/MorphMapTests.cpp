@@ -293,7 +293,7 @@ TEST(MorphMap, StopsAreNamedWithTheirValuesAndTooltipped) {
     EXPECT_EQ(rig.map.getCursorStop()->getTitle(), "Morph cursor, X 0.50, Y 0.50");
     EXPECT_EQ(rig.map.getDotStop(0)->getTitle(), "Dot 1 of 3, shape ah, position X 20%, Y 25%");
     rig.map.getCursorStop()->keyPressed(key(juce::KeyPress::rightKey));
-    EXPECT_EQ(rig.map.getCursorStop()->getTitle(), "Morph cursor, X 0.52, Y 0.50");
+    EXPECT_EQ(rig.map.getCursorStop()->getTitle(), "Morph cursor, X 0.51, Y 0.50");
 
     EXPECT_EQ(rig.map.tooltipAt(rig.map.getCursorCentre().roundToInt()), "Morph cursor - drag to blend shapes");
     EXPECT_EQ(rig.map.tooltipAt(rig.map.getDotCentre(1).roundToInt()),

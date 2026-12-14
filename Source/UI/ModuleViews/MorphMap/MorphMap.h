@@ -59,7 +59,7 @@ public:
     enum class Gesture { Dot, Cursor };
     enum class Axis { None, X, Y };
 
-    static constexpr float kStep = 0.02f;
+    static constexpr float kStep = 0.01f;
     static constexpr float kBigStep = 0.1f;
     static constexpr int kStripThickness = 10;
     /** The modulation bar's thickness, px. */

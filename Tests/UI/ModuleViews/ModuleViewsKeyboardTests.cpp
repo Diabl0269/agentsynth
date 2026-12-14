@@ -335,8 +335,8 @@ TEST(CurveEditorKeyboard, AltUpAndDownMoveTheLevelAndClampAtTheRangeEnds) {
     for (int i = 0; i < 3; ++i)
         rig.press(juce::KeyPress::rightKey);
     rig.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_NEAR(rig.node(3).y, 0.42f, 1e-5f);
-    for (int i = 0; i < 40; ++i)
+    EXPECT_NEAR(rig.node(3).y, 0.41f, 1e-5f);
+    for (int i = 0; i < 100; ++i)
         rig.press(juce::KeyPress::upKey, kAlt);
     EXPECT_FLOAT_EQ(rig.node(3).y, 1.0f);
     rig.events.clear();
@@ -344,7 +344,7 @@ TEST(CurveEditorKeyboard, AltUpAndDownMoveTheLevelAndClampAtTheRangeEnds) {
     EXPECT_TRUE(rig.events.empty()) << "a press that changes nothing records no undo step";
     EXPECT_FALSE(rig.press(juce::KeyPress::downKey, kAlt | kShift)) << "Alt+Shift is not the fine move any more";
     rig.press(juce::KeyPress::downKey, kCtrl | kShift);
-    EXPECT_NEAR(rig.node(3).y, 0.996f, 1e-5f);
+    EXPECT_NEAR(rig.node(3).y, 0.998f, 1e-5f);
 }
 
 TEST(CurveEditorKeyboard, AnAxisThatIsPinnedDoesNotMove) {
@@ -394,7 +394,7 @@ TEST(CurveEditorKeyboard, TheSpokenValueFollowsTheSelectedPoint) {
     rig.press(juce::KeyPress::rightKey);
     EXPECT_EQ(spoken(rig.editor), "Point 3 of 5, time 0.5, level 0.50");
     rig.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_EQ(spoken(rig.editor), "Point 3 of 5, time 0.5, level 0.52");
+    EXPECT_EQ(spoken(rig.editor), "Point 3 of 5, time 0.5, level 0.51");
 }
 
 TEST(CurveEditorKeyboard, TabbingInSelectsAPointButAClickDoesNot) {

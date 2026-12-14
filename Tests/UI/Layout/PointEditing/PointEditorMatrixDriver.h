@@ -86,8 +86,8 @@ public:
     /** The most one tap of the move key may move the point, in position() and value() units: the first step of a
      *  keyboard move stays fine (the "tap-is-fine" column). */
     struct TapLimit {
-        double position = 0.25;
-        double value = 0.1;
+        double position = 0.012; // about a hundredth of the axis (the curve editors and the morph map step by that)
+        double value = 0.012;
     };
     virtual TapLimit tapLimit() const { return {}; }
     /** The point the move probes use: one whose position and value can both change. */

@@ -34,7 +34,7 @@ TEST(MorphMapNames, EveryDotIsNamedByItsPlaceInTheListItsShapeAndItsPosition) {
     EXPECT_EQ(map.getDotStop(3)->getTitle(), "Dot 4 of 4, shape oo, position X 50%, Y 80%") << "later dots renumber";
 
     EXPECT_TRUE(map.getDotStop(0)->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
-    EXPECT_EQ(map.getDotStop(0)->getTitle(), "Dot 1 of 4, shape ah, position X 22%, Y 25%") << "a move renames the dot";
+    EXPECT_EQ(map.getDotStop(0)->getTitle(), "Dot 1 of 4, shape ah, position X 21%, Y 25%") << "a move renames the dot";
 }
 
 namespace {
