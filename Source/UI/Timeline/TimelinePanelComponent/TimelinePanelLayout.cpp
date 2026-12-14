@@ -62,7 +62,9 @@ constexpr int kSnapComboWidth = 90;
 // A marker's stem where it crosses the CLIPS, well under the ruler flag's own alpha: it has to
 // locate the marker against the arrangement without competing with the clips for attention.
 constexpr float kMarkerLaneStemAlpha = 0.40f;
-constexpr int kFollowPlayheadButtonWidth = 30;
+// The Follow button is the Snap chip's size: the 30 px chip plus its ring room, and the 4 px the bar leaves between
+// chips (reduced(2, 0) each side), so its rows and gap to the panel's top edge are Snap's.
+constexpr int kFollowPlayheadButtonWidth = 30 + synth::ui::kChipRingPad + 4;
 } // namespace
 
 // Restores/persists the snap-selector choice under the "timelineSnap" key, same pattern as
@@ -560,7 +562,7 @@ void TimelinePanelComponent::layoutTransportRow() {
     // The chips (Snap, Sizing) fill the bar's height: their 24 px chip plus the ring room is the bar.
     snapToggleButton_.setBounds(transportBar.removeFromRight(snapToggleButton_.getPreferredWidth() + 4).reduced(2, 0));
     // Follow-playhead sits immediately left of the snap toggle — see its member comment.
-    followPlayheadButton_.setBounds(transportBar.removeFromRight(kFollowPlayheadButtonWidth).reduced(2));
+    followPlayheadButton_.setBounds(transportBar.removeFromRight(kFollowPlayheadButtonWidth).reduced(2, 0));
     // The Sizing field, then the tool strip, sit immediately left of the snap controls: all are "how the next edit
     // behaves" chrome, so they read as one group, and none pushes the transport controls off their left-aligned
     // home. The tools are laid out left-to-right in EditTool order (1, 2, 3, 4, 5, 7, 8).
@@ -654,24 +656,6 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
     // Thin top border separating the panel from the graph editor above it.
     g.setColour(border);
     g.drawHorizontalLine(0, 0.0f, (float)getWidth());
-
-    // Follow-playhead toggle: an always-visible pill outline, drawn HERE in the PARENT's paint()
-    // (which always runs before the child's — same ordering the grid/clip-lane-area comment above
-    // relies on) rather than trusting either the button's own resting-state fill or its icon
-    // having loaded. AppLookAndFeel::drawDrawableButton's off/non-hovered fill is deliberately
-    // transparent for a plain DrawableButton, and applyToolStripTheme() may not have found a
-    // themed LookAndFeel by the time it first ran (see parentHierarchyChanged() above) — or this
-    // build may simply have no icon asset linked at all. Either way the button painted NOTHING at
-    // rest: present in the tree and clickable, but genuinely invisible — the reported bug.
-    // snapToggleButton_ never has this problem because a plain TextButton always gets
-    // AppLookAndFeel::drawButtonBackground's pill+border fill; this gives the one DrawableButton
-    // on the strip with no text label to fall back on that same always-on affordance.
-    if (const auto followBounds = followPlayheadButton_.getBounds().toFloat(); !followBounds.isEmpty()) {
-        g.setColour(border.withAlpha(0.35f));
-        g.fillRoundedRectangle(followBounds, 3.0f);
-        g.setColour(border.withAlpha(0.7f));
-        g.drawRoundedRectangle(followBounds.reduced(0.5f), 3.0f, 1.0f);
-    }
 
     // Bar/beat/subdivision grid across the lanes region (below the ruler), using the SAME shared
     // TimelineViewState the ruler paints from. Colours come from the shared three-level policy in

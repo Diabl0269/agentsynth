@@ -602,6 +602,8 @@ TEST(ParkedDotClearance, NoPadNameOrTabTitleLeavesItsTileOrTabInEveryTheme) {
             for (auto* s : {&strip, &empty}) {
                 s->setLookAndFeel(&lookAndFeel);
                 s->setLabelClearLeft(clear);
+                for (int i = 0; i < s->getNumSegments(); ++i)
+                    s->setSegmentDotParked(i, true); // a dot on every tab: each title keeps clear of it
                 s->setSize(232, 24);
                 s->setSelectedIndex(0, juce::dontSendNotification);
             }
@@ -614,7 +616,9 @@ TEST(ParkedDotClearance, NoPadNameOrTabTitleLeavesItsTileOrTabInEveryTheme) {
                 const auto ink = differingBox(withTitles, without, segment->getBounds().reduced(1));
                 EXPECT_FALSE(ink.isEmpty());
                 EXPECT_TRUE(area.expanded(0, 1).contains(ink)) << "the title stays in its label area";
-                EXPECT_GE(ink.getX() - segment->getX(), clear) << "and clear of the dot's room at the tab's left";
+                // One pixel of slack: a glyph's anti-aliased edge can bleed a pixel left of its layout box on some
+                // platforms.
+                EXPECT_GE(ink.getX() - segment->getX(), clear - 1) << "and clear of the dot's room at the tab's left";
             }
             strip.setLookAndFeel(nullptr);
             empty.setLookAndFeel(nullptr);

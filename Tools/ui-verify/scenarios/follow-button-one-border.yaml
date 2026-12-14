@@ -1,0 +1,44 @@
+# The timeline bar's Follow button has one outline, the Snap chip's height and the same gap to the panel's top edge,
+# at rest, lit and with the keyboard ring on it (FRO2827).
+#
+# What a user does: opens the timeline and looks at the Follow button left of Snap (check 1: one outline, top and bottom
+# in line with Snap). Clicks it, so it follows the playhead (check 2: still one outline, now with the lit wash). Tabs to
+# it with the keyboard (check 3: one focus ring). Stills at 8x of the button and the whole bar row.
+motion: true
+record: true
+pop_check: {off: "the proof is the button's outline and rows; the lit fade is filmed by the click glide"}
+save_project: fro2827 follow button
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineFollowPlayheadToggle, showing: true}
+  - hover: {id: window, x: 1000, y: 800}
+  - wait: {settleMs: 500}
+  - screenshot: {id: timelineFollowPlayheadToggle, name: follow-rest, scale: 8}
+  - screenshot: {id: timelineSnapToggle, name: snap-rest, scale: 8}
+  - screenshot: {id: timelinePanel, name: row-rest}
+  - mark: {check: 1, name: follow-rest}
+  - glide: {name: follow-on, frames: 10, do: {click: {id: timelineFollowPlayheadToggle}}}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1000, y: 800}
+  - wait: {settleMs: 500}
+  - screenshot: {id: timelineFollowPlayheadToggle, name: follow-lit, scale: 8}
+  - screenshot: {id: timelinePanel, name: row-lit}
+  - mark: {check: 2, name: follow-lit}
+  - key: {keys: cmd+shift+up}
+  - expect: {id: timelineTopBarRing, topBarRing: "Play / Stop", within_ms: 2000}
+  - key: {keys: end}
+  - key: {keys: left}
+  - key: {keys: left}
+  - expect: {id: timelineTopBarRing, topBarRing: "Follow Playhead"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: timelineFollowPlayheadToggle, name: follow-ring, scale: 8}
+  - screenshot: {id: timelinePanel, name: row-ring}
+  - mark: {check: 3, name: follow-ring}

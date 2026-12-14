@@ -17,7 +17,9 @@ namespace {
 constexpr int kSegmentRadioGroup = 0x53454731; // 'SEG1'
 
 constexpr float kLabelFontHeight = 13.0f;
-constexpr int kLabelPadding = 12;          // between a segment's edge and its label, left and right
+constexpr int kLabelPadding = 12;     // between a segment's edge and its label, left and right
+constexpr double kDotGlideMs = 140.0; // a word glides aside for (or back from) a parked dot
+constexpr double kDotGlideReducedMs = 80.0;
 constexpr float kChosenAccentMix = 0.16f;  // how much accent the chosen segment's fill takes from the surface
 constexpr int kLabelTextInset = 4;         // the look-and-feel's own inset on each side of a button's label
 constexpr int kRingClear = 4;              // from a tight strip's end to its outer words, clear of its ring
@@ -62,9 +64,11 @@ void CardSegmentedSwitch::setLabelClearLeft(int px) {
 }
 
 // Padding is what is left once the widest label fits its segment: the full 12 px each side where there is room, shared
-// out (down to none) where there is not, as in the note-division picker's 13 px segments. Room kept clear on the left
-// for a parked cable's dot is never given up. The inset properties are added to the look-and-feel's own inset, so a
-// padding smaller than that is written as a negative inset.
+// out (down to none) where there is not, as in the note-division picker's 13 px segments. Both sides are equal, so a
+// word rests centred in its segment. Where a parked cable's dot stands on a segment too narrow to keep its centred
+// word clear of it, the word moves aside by the dot's room (setSegmentDotParked), glided by the dot's shift amount.
+// The inset properties are added to the look-and-feel's own inset, so a padding smaller than that is written as a
+// negative inset.
 void CardSegmentedSwitch::fitLabelPadding() {
     int widest = 0;
     int narrowest = std::numeric_limits<int>::max();
@@ -74,31 +78,76 @@ void CardSegmentedSwitch::fitLabelPadding() {
         narrowest = juce::jmin(narrowest, segment->getWidth());
     }
     const int spare = juce::jmax(0, narrowest - widest);
-    const int left = juce::jmax(labelClearLeft_, juce::jmin(kLabelPadding, spare / 2));
-    const int right = juce::jlimit(0, kLabelPadding, spare - left);
-    tight_ = juce::jmin(left, right) < kTightPadding;
+    const int pad = juce::jmin(kLabelPadding, spare / 2);
+    const int left = pad;
+    const int right = pad;
+    tight_ = pad < kTightPadding;
     for (int i = 0; i < segments_.size(); ++i) {
         auto* segment = segments_[i];
         int segmentLeft = left;
         int segmentRight = right;
+        const int wordWidth = synth::theme::AppLookAndFeel::uiTextWidth(segment->getButtonText(), kLabelFontHeight);
+        const int room = juce::jmax(0, segment->getWidth() - wordWidth);
         // An outer segment of a tight strip keeps its word off the end the ring runs round, as far as it has room. A
         // word that stands clear when centred stays centred.
         if (tight_) {
-            const int room = juce::jmax(0, segment->getWidth() - synth::theme::AppLookAndFeel::uiTextWidth(
-                                                                     segment->getButtonText(), kLabelFontHeight));
             const bool crowded = room < 2 * kRingClear;
             if (crowded && i == 0) {
                 segmentLeft = juce::jmax(left, juce::jmin(kRingClear, room));
                 segmentRight = juce::jlimit(0, right, room - segmentLeft);
             } else if (crowded && i == segments_.size() - 1) {
                 segmentRight = juce::jmax(right, juce::jmin(kRingClear, room));
-                segmentLeft = juce::jlimit(labelClearLeft_, juce::jmax(labelClearLeft_, left), room - segmentRight);
+                segmentLeft = juce::jlimit(0, left, room - segmentRight);
             }
+        }
+        // The word's left edge when centred is room / 2 from the segment's edge: a dot's room beyond that moves it.
+        const float shift = i < (int)dotNow_.size() && room / 2 < labelClearLeft_ ? dotNow_[(size_t)i] : 0.0f;
+        if (shift > 0.0f) {
+            const int asideLeft =
+                juce::jmax(segmentLeft, labelClearLeft_); // a longer word is cut, never moved onto the dot
+            const int asideRight = juce::jmax(0, room - asideLeft);
+            segmentLeft = juce::roundToInt((float)segmentLeft + shift * (float)(asideLeft - segmentLeft));
+            segmentRight = juce::roundToInt((float)segmentRight + shift * (float)(asideRight - segmentRight));
         }
         auto& props = segment->getProperties();
         props.set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty, segmentLeft - kLabelTextInset);
         props.set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, segmentRight - kLabelTextInset);
     }
+}
+
+void CardSegmentedSwitch::setSegmentDotParked(int index, bool parked) {
+    if (index < 0 || index >= segments_.size())
+        return;
+    if (dotTo_.size() != (size_t)segments_.size()) {
+        dotNow_.assign((size_t)segments_.size(), 0.0f);
+        dotFrom_ = dotNow_;
+        dotTo_ = dotNow_;
+    }
+    const float target = parked ? 1.0f : 0.0f;
+    if (dotTo_[(size_t)index] == target)
+        return;
+    dotTo_[(size_t)index] = target;
+    dotFrom_ = dotNow_;
+    if ((!isShowing() && !dotGlideOffScreen_) || animationsOff()) {
+        dotGlide_.stop();
+        dotNow_ = dotTo_;
+        fitLabelPadding();
+        repaint();
+        return;
+    }
+    // Several dots changing in one pass restart one glide from where each word is now, so nothing jumps.
+    dotGlide_.start(
+        vblank_, motionMs(kDotGlideMs, kDotGlideReducedMs), easeOutCubic,
+        [this](float t) {
+            for (size_t k = 0; k < dotNow_.size(); ++k)
+                dotNow_[k] = dotFrom_[k] + t * (dotTo_[k] - dotFrom_[k]);
+            fitLabelPadding();
+            repaint();
+        },
+        [this] {
+            dotNow_ = dotTo_;
+            fitLabelPadding();
+        });
 }
 
 // The strip is one bordered control: the chosen segment's fill is painted here, clipped to the strip's rounded outline;

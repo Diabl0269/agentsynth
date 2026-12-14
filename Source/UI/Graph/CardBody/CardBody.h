@@ -178,6 +178,9 @@ public:
     juce::Component* tabStripOf(const juce::Component& widget) const;
     /** The tab button that shows `widget`'s tab, or null for a widget in no tab. */
     juce::Component* tabButtonOf(const juce::Component& widget) const;
+    /** Tells each tab strip which of its tabs a parked cable's dot stands on (`dots`: the dots' centres in the card's
+     *  own coordinates; none clears them all). A title rests centred and moves aside only for a dot on its tab. */
+    void setParkedTabDots(const std::vector<juce::Point<float>>& dots);
 
     // ---- The More row ----------------------------------------------------------------------------
     bool hasMoreRow() const { return !plan_.more.empty(); }
