@@ -62,7 +62,7 @@ const std::vector<Row>& rows() {
             global(KeyOwner::timeline));
         add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane", "pianoRollNextLane"},
             global(KeyOwner::pianoRoll));
-        add({"mixerToggleInserts", "mixerToggleEq"}, global(KeyOwner::mixer));
+        add({"mixerToggleInserts", "mixerToggleSends", "mixerToggleEq"}, global(KeyOwner::mixer));
         add({"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection"}, globalOpeningOwner(KeyOwner::aiPanel));
         add({"soundPreviewToggle"}, global(KeyOwner::soundBrowser));
 
@@ -121,8 +121,6 @@ const std::vector<Row>& rows() {
         add({"drumMachinePlayClip"}, panel("Shift+Space is also the Sounds view's preview key"));
 
         // ---- Panel: the mixer's focused column and rows.
-        add({"mixerToggleSends"},
-            panel("Ctrl+S is also the piano roll's Scale panel on the Mac and Ctrl+Alt+S Save Snippet elsewhere"));
         add({"mixerEnterRows", "mixerFocusTopBar"}, panel(kNavigation));
         add({"mixerOpenEq", "mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
              "mixerNudgeFaderUp", "mixerNudgeFaderDown", "mixerToggleRowBypass", "mixerToggleEqBypass",

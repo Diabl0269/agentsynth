@@ -17,8 +17,9 @@ Which focus a rebindable shortcut works from; the full key list is [shortcuts.md
   Delete, an edit follows the area that holds the keyboard); it is an arrow, Return or Space, which every area keeps
   for its own walk; it belongs to a tool window (the shape window's tool digits, the sampler map's P); it opens a
   menu (Shift+8, the pen's shape menu: a menu opened by keyboard opens beside the focused control); or its chord is
-  also a command's or another global key's on one platform (the mixer's Sends toggle and the piano roll's Scale
-  panel share Ctrl+S on the Mac, and Ctrl+S is Save off it; the drum machine's Shift+Space is the Sounds preview).
+  also a command's or another global key's on one platform (the piano roll's Scale panel shares Ctrl+S with the
+  mixer's Sends toggle on the Mac, where a focused piano roll takes it first, and Ctrl+S is Save off it; the drum machine's
+  Shift+Space is the Sounds preview).
 
 **"No clash" is JUCE's own bubbling.** The focused component and its parents get a key first, so a text field types
 its digits, a knob opens its type-in on a digit, a track row keeps M, a tool window keeps its own tool digits and

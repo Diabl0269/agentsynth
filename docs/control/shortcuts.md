@@ -787,17 +787,17 @@ tool (`timelineToolRange`, bare **2**) arrived without moving any other key.
 
 ## Mixer
 
-The Mixer actions are surface-resolved like the piano roll's: `MixerPanelComponent::keyPressed()`
-reads them only while the mixer (the panel, a column control, or its side pane's list) has focus. The first
-three are the keyboard twins of the toolbar's Inserts / Sends / EQ toggles and call the same
-`MixerSectionLayout::toggleHidden`, so a key and a click can never disagree; the toggles' tooltips
-name the current binding ("Hide Sends  (Ctrl+S)") and follow a rebind. The other two are
-[row navigation and the EQ key](#mixer-row-navigation).
+The Mixer's row and column keys are surface-resolved like the piano roll's: `MixerPanelComponent::keyPressed()`
+reads them only while the mixer (the panel, a column control, or its side pane's list) has focus. The first three are
+global ([key scope](shortcuts-key-scope.md)): they work from any focus, and with the bottom panel closed a toast says
+"Sends hidden" with a Show mixer button (a focused piano roll keeps Ctrl+S for its Scale panel). They are the keyboard
+twins of the toolbar's Inserts / Sends / EQ toggles (same `MixerSectionLayout::toggleHidden`; tooltips name the
+binding and follow a rebind). The other two are [row navigation and the EQ key](#mixer-row-navigation).
 
 | Shortcut (macOS) | Windows / Linux | Action |
 |------------------|-----------------|--------|
 | Ctrl+I | Ctrl+Alt+I | Show or Hide Mixer Inserts (`mixerToggleInserts`) |
-| Ctrl+S | Ctrl+Alt+S | Show or Hide Mixer Sends (`mixerToggleSends`) |
+| Ctrl+S | Ctrl+Alt+D | Show or Hide Mixer Sends (`mixerToggleSends`; Ctrl+Alt+S is Save Snippet off the Mac) |
 | Ctrl+E | Ctrl+Alt+E | Show or Hide Mixer EQ (`mixerToggleEq`) |
 | Down | Down | Enter Mixer Insert, Send and EQ Rows (`mixerEnterRows`; an install that kept the old Tab moves to Down once) |
 | Shift+Up / Shift+Down | same | Raise / Lower Mixer Fader (`mixerNudgeFaderUp`, `mixerNudgeFaderDown`); Alt added: 0.1 dB |

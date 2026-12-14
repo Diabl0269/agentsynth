@@ -646,17 +646,19 @@ void ShortcutManager::addPianoRollDefaultBindings() {
                                  juce::ModifierKeys::shiftModifier,
                              0);
 
-    // Show / hide the mixer's Inserts, Sends and EQ rows while the mixer has focus -- the keyboard
-    // twins of its toolbar toggles. On macOS a REAL Ctrl+letter, like "pianoRollToggleScalePanel":
-    // Cmd+S is Save and Cmd+I/E are taken, while Ctrl is a distinct physical key there. On
-    // Windows/Linux Cmd IS Ctrl, so Ctrl+S would shadow Save whenever the mixer is focused; those
-    // platforms take Ctrl+Alt+letter instead.
+    // Show / hide the mixer's Inserts, Sends and EQ rows from any focus -- the keyboard twins of its
+    // toolbar toggles. On macOS a REAL Ctrl+letter, like "pianoRollToggleScalePanel": Cmd+S is Save and
+    // Cmd+I/E are taken, while Ctrl is a distinct physical key there. (Ctrl+S is also the piano roll's
+    // Scale panel: a focused piano roll takes it first, anywhere else it is the Sends key.) On
+    // Windows/Linux Cmd IS Ctrl, so Ctrl+S would shadow Save; those platforms take Ctrl+Alt+letter
+    // instead, except Sends: Ctrl+Alt+S is Save Snippet there, so Sends takes Ctrl+Alt+D (the "d" of Sends).
     const auto mixerSectionMods =
         defaultsPlatform == DefaultsPlatform::Mac
             ? juce::ModifierKeys(juce::ModifierKeys::ctrlModifier)
             : juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier);
     bindings["mixerToggleInserts"] = juce::KeyPress('i', mixerSectionMods, 0);
-    bindings["mixerToggleSends"] = juce::KeyPress('s', mixerSectionMods, 0);
+    bindings["mixerToggleSends"] =
+        juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 's' : 'd', mixerSectionMods, 0);
     bindings["mixerToggleEq"] = juce::KeyPress('e', mixerSectionMods, 0);
 
     // Down moves from the focused column into its insert, send and EQ rows (Tab is the app-wide region cycle, so it
