@@ -116,14 +116,23 @@ inline bool isAudioOutputIONode(juce::AudioProcessor* module) {
 
 using synth::ui::audioOutputJackLabel;
 
-/** The label beside input jack `jack` of `module`; `outputRightFollowsLeft` is the engine's Audio Output normalling. */
-inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool outputRightFollowsLeft) {
+/** True when visible input jack `jack` is the Right of `mb`'s split stereo pair and plays what Left plays because it
+ * has no cable (Dual I/O on, Left patched, Right not). Visible jack 1 is the Right of every module with a stereo input
+ * pair (stereoInputLabel, splitAudioLabel); a collapsed jack has no Right to label. */
+inline bool rightInputFollowsLeft(const ModuleBase& mb, int jack) {
+    return jack == 1 && mb.isDualIO() && mb.isNormalLeftToRight();
+}
+
+/** The label beside input jack `jack` of `module`; `rightFollowsLeft` says the jack is a Right that plays what Left
+ * plays: Audio Output's from the engine's normalling, a module's from `rightInputFollowsLeft`. */
+inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool rightFollowsLeft) {
     if (auto* mb = dynamic_cast<ModuleBase*>(module))
-        return mb->getInputPortLabel(jack);
+        return rightFollowsLeft ? synth::ui::followsLeftLabel(mb->getInputPortLabel(jack))
+                                : mb->getInputPortLabel(jack);
     // Audio Output's Left is "L / Mono": it normals onto Right while Right is unpatched (getTooltip() says so on
     // hover), and Right says it follows Left meanwhile. Audio Input has no normalling, so plain Left/Right.
     if (isAudioOutputIONode(module))
-        return audioOutputJackLabel(jack, jack == 1 && outputRightFollowsLeft);
+        return audioOutputJackLabel(jack, jack == 1 && rightFollowsLeft);
     if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(module) != nullptr)
         return (jack == 0) ? "Left" : (jack == 1) ? "Right" : "In " + juce::String(jack);
     return "In " + juce::String(jack);

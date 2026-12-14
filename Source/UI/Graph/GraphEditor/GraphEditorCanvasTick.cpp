@@ -54,13 +54,20 @@ void CanvasMemo::storeHull(const juce::String& macroId, juce::Rectangle<int> hul
 // cables without going through repaintCanvas() still reaches the memo here, now that the tick no longer rebuilds
 // every cable on every frame.
 // The Audio Output card's Right label reads "follows L" from the engine's normalling, which the engine refreshes on
-// this same broadcast; the repaint is asynchronous, so it paints after both listeners ran, whatever their order.
+// this same broadcast; the repaint is asynchronous, so it paints after both listeners ran, whatever their order. A
+// Dual I/O module's Right label reads the same flag, set by the same refresh.
 void CanvasMemo::changeListenerCallback(juce::ChangeBroadcaster*) {
     editor_.repaintCanvas();
-    for (auto* card : editor_.getModuleComponents())
-        if (card != nullptr && editor_.isOutputDockNode(card->getNodeId()) &&
+    for (auto* card : editor_.getModuleComponents()) {
+        if (card == nullptr)
+            continue;
+        if (editor_.isOutputDockNode(card->getNodeId()) &&
             dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(card->getModule()) != nullptr)
             card->repaint();
+        else if (auto* mb = dynamic_cast<ModuleBase*>(card->getModule());
+                 mb != nullptr && mb->isDualIO() && mb->hasStereoAudioInputPair())
+            card->repaint();
+    }
 }
 
 // The tick does not drop the cable memo: rebuilding every cable 30 times a second made an idle canvas cost in

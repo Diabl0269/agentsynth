@@ -224,6 +224,8 @@ void ModuleComponent::syncPortAccessibility() {
         auto label = mb != nullptr ? mb->getInputPortLabel(i) : ioNode ? ioLabel(i) : juce::String();
         if (label.isEmpty())
             label = "In " + juce::String(i);
+        if (mb != nullptr && detail::rightInputFollowsLeft(*mb, i))
+            label = synth::ui::followsLeftLabel(label);
         jacks.emplace_back(label + " input", getPortCenter(i, true));
     }
     if (module->producesMidi())
