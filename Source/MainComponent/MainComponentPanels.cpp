@@ -872,9 +872,13 @@ juce::Component& asComponent(MixerPanelComponent& mixer) { return mixer; } // fo
 // What a section toggle key left, for the toast a closed mixer gets ("Inserts shown"); empty for any other action.
 juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& actionId) {
     const bool inserts = actionId == "mixerToggleInserts";
-    if (!inserts && actionId != "mixerToggleEq")
+    const bool sends = actionId == "mixerToggleSends";
+    if (!inserts && !sends && actionId != "mixerToggleEq")
         return {};
-    const bool hidden = mixer.getSectionLayout().isHidden(inserts ? MixerSection::Inserts : MixerSection::Eq);
-    return juce::String(inserts ? "Inserts" : "EQ") + (hidden ? " hidden" : " shown");
+    const auto section = inserts ? MixerSection::Inserts : sends ? MixerSection::Sends : MixerSection::Eq;
+    return juce::String(inserts ? "Inserts"
+                        : sends ? "Sends"
+                                : "EQ") +
+           (mixer.getSectionLayout().isHidden(section) ? " hidden" : " shown");
 }
 } // namespace synth::ui

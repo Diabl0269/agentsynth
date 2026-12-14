@@ -237,9 +237,11 @@ protected:
                 panel().getPianoRoll().keyPressed(keyOf("pianoRollNextLane"));
         });
         const auto mixerShows = [this] { return mc_->getBottomDock().isMixerShowing(); };
-        // The mixer's section toggles read back through its toolbar buttons ("Inserts", "EQ"), lit while the section
-        // shows; clicking one flips the section back. (Read through the window, so this file reaches no mixer header.)
-        for (const auto& [id, title] : {std::pair{"mixerToggleInserts", "Inserts"}, std::pair{"mixerToggleEq", "EQ"}}) {
+        // The mixer's section toggles read back through its toolbar buttons ("Inserts", "Sends", "EQ"), lit while the
+        // section shows; clicking one flips the section back. (Read through the window, so this file reaches no mixer
+        // header.)
+        for (const auto& [id, title] : {std::pair{"mixerToggleInserts", "Inserts"},
+                                        std::pair{"mixerToggleSends", "Sends"}, std::pair{"mixerToggleEq", "EQ"}}) {
             const juce::String name(title);
             const auto button = [this, name] {
                 auto* showing = showingButtonTitled(*mc_, name);
@@ -573,6 +575,37 @@ TEST_F(GlobalKeySweep, EveryGlobalKeyActsWithItsAreaClosed) {
     EXPECT_GE(swept, 30);
 }
 
+// Regression test for FRO2836: Sends was panel-only while Inserts and EQ worked from anywhere; the three mixer
+// section toggles are one family: one scope, one owner.
+TEST_F(GlobalKeySweep, TheMixerSectionKeysShareOneScopeAndOwner) {
+    for (const auto* id : {"mixerToggleInserts", "mixerToggleSends", "mixerToggleEq"}) {
+        const auto scope = synth::shortcutScopeOf(id);
+        ASSERT_TRUE(scope.has_value()) << id;
+        EXPECT_EQ(scope->scope, synth::KeyScope::global) << id;
+        EXPECT_EQ(scope->owner, synth::KeyOwner::mixer) << id;
+    }
+}
+
+// On the Mac Sends shares Ctrl+S with the piano roll's Scale panel: with the roll focused the key is the roll's, from
+// anywhere else it is the Sends key.
+#if JUCE_MAC
+TEST_F(GlobalKeySweep, CtrlSWithThePianoRollFocusedStillTogglesTheScalePanelAndElsewhereTheSends) {
+    openEverything();
+    mc_->setMainViewForTest(Tab::Timeline);
+    panel().openPianoRoll(clip_);
+    mc_->resized();
+    auto& roll = panel().getPianoRoll();
+    const auto ctrlS = keyOf("mixerToggleSends");
+    ASSERT_EQ(ctrlS, keyOf("pianoRollToggleScalePanel"));
+    const bool scaleBefore = roll.isScalePanelTargetVisibleForTest();
+    EXPECT_TRUE(roll.keyPressed(ctrlS));
+    EXPECT_NE(roll.isScalePanelTargetVisibleForTest(), scaleBefore);
+    EXPECT_TRUE(roll.keyPressed(ctrlS));
+    EXPECT_EQ(roll.isScalePanelTargetVisibleForTest(), scaleBefore);
+    panel().closePianoRoll();
+}
+#endif
+
 // A closed area's toast names the state the key left, not the action's menu name.
 TEST_F(GlobalKeySweep, TheToastOfAClosedAreaSaysTheStateTheKeyLeft) {
     openEverything();
@@ -593,8 +626,9 @@ TEST_F(GlobalKeySweep, TheToastOfAClosedAreaSaysTheStateTheKeyLeft) {
         toast->finishMotionForTest();
         return toast->isToastShown() ? toast->getMessageForTest() : juce::String();
     };
-    for (const auto& [action, word] :
-         {std::pair<const char*, const char*>{"mixerToggleInserts", "Inserts"}, {"mixerToggleEq", "EQ"}}) {
+    for (const auto& [action, word] : {std::pair<const char*, const char*>{"mixerToggleInserts", "Inserts"},
+                                       {"mixerToggleSends", "Sends"},
+                                       {"mixerToggleEq", "EQ"}}) {
         const auto first = press(action);
         EXPECT_TRUE(first == juce::String(word) + " shown" || first == juce::String(word) + " hidden") << first;
         EXPECT_EQ(toast->getActionButton().getButtonText(), "Show mixer");
