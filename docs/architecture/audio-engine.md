@@ -280,6 +280,11 @@ edge**: `AudioEngine::refreshNormalling()` recomputes two atomics by scanning th
   dimmed "Right (follows L)" (`detail::audioOutputJackLabel`, ModuleComponentInternal.h), and the jack tooltips say one cable on
   L / Mono plays on both sides until Right gets its own. The card repaints on the graph broadcast that refreshes the
   flag (`CanvasMemo::changeListenerCallback`). Guard: `GraphEditorTest.AudioOutputRightReadsFollowsLeftOnlyWhileLeftAloneIsCabled`.
+- **Every split module says so too.** A Dual I/O module with a stereo input pair (Filter, VCA, the FX) whose Left has a
+  cable and Right has none (`ModuleBase::isNormalLeftToRight()` with Dual I/O on) reads "<Right label> (follows L)",
+  dimmed, with the same tooltip (`detail::rightInputFollowsLeft`, ModuleComponentInternal.h; the card repaints on the same
+  broadcast). Guard: `DualIOFollowsLeft.EveryStereoPairModuleSaysRightFollowsLeftWhileOnlyLeftIsCabled`; scenario
+  `Tools/ui-verify/scenarios/dual-io-right-follows-left.yaml`.
 
 ### Stereo down-mix (FRO326)
 

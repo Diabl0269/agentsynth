@@ -32,12 +32,19 @@ inline juce::Rectangle<int> jackLabelBounds(juce::Point<int> centre, bool isInpu
     return {x, centre.y - kJackLabelHeight / 2, kJackLabelWidth, kJackLabelHeight};
 }
 
+/** A Right input jack's label while it plays what Left plays (no cable of its own): "Audio R" becomes
+ * "Audio R (follows L)". Audio Output, every Dual I/O module with a stereo input pair, one wording. */
+inline juce::String followsLeftLabel(const juce::String& base) { return base + " (follows L)"; }
+
+/** The hover text of a Right input jack that borrows Left while it has no cable of its own. */
+inline juce::String rightFollowsLeftTooltip() { return "Right - plays what Left plays until a cable lands here"; }
+
 /** The label beside Audio Output input jack `jack`; `rightFollowsLeft` is the engine's normalling. */
 inline juce::String audioOutputJackLabel(int jack, bool rightFollowsLeft) {
     if (jack == 0)
         return "L / Mono";
     if (jack == 1)
-        return rightFollowsLeft ? "Right (follows L)" : "Right";
+        return rightFollowsLeft ? followsLeftLabel("Right") : "Right";
     return "In " + juce::String(jack);
 }
 
