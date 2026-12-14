@@ -36,6 +36,7 @@ steps:
   - expect: {id: timelineTopBarRing, topBarRing: "Play / Stop", within_ms: 2000}
   - key: {keys: end}
   - key: {keys: left}
+  - key: {keys: left}
   - expect: {id: timelineTopBarRing, topBarRing: "Follow Playhead"}
   - wait: {settleMs: 500}
   - screenshot: {id: timelineFollowPlayheadToggle, name: follow-ring, scale: 8}
