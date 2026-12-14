@@ -113,8 +113,8 @@ before the app's own commands, so Cmd+D copies the band instead of duplicating t
 | Left / Right | Select the previous / next band (all 24, on or off; stops at the ends). Tabbing in selects band 1 |
 | Shift+Left / Shift+Right | Extend the selection one band along the frequency line (bands that are on; reversing shrinks it back toward where it began) |
 | Cmd+A | Select every band that is on |
-| Alt+Left / Alt+Right | Frequency down / up a semitone (Shift: a quarter of that); every selected band moves. Hold the key and the dots glide on, speeding up the longer it is held; two arrows held go diagonal; the whole hold is one undo step |
-| Alt+Up / Alt+Down | Gain +1 / -1 dB (Shift: 0.25 dB); holds glide like Alt+Left / Right |
+| Alt+Left / Alt+Right | Frequency down / up a tenth of a semitone (about 5.8 Hz at 1 kHz; Ctrl+Shift: a quarter of that); every selected band moves. Hold the key and the dots glide on from a slow start, speeding up the longer it is held; two arrows held go diagonal; the whole hold is one undo step |
+| Alt+Up / Alt+Down | Gain +0.1 / -0.1 dB (Ctrl+Shift: 0.025 dB); holds glide like Alt+Left / Right |
 | Up / Down | Wider / narrower: Q down / up a quarter octave (Shift: a quarter of the step) |
 | S | Solo the selected band (toggle) |
 | T | Open the selected band's type menu beside its dot |

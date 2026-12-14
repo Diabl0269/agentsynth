@@ -14,6 +14,7 @@
 
 #include "EQBandKinds.h"
 #include "EQCurveHoldState.h"
+#include "EQCurveKeyStep.h"
 #include "ModuleViewAccessibility.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
@@ -65,11 +66,11 @@ bool plusKeyArrives(const juce::KeyPress& binding, const juce::KeyPress& key) {
     return shiftOnly && (key.getKeyCode() == '+' || key.getKeyCode() == '=');
 }
 
-// A semitone, in octaves, and the Shift (fine) fraction every keyboard step shrinks to (EQCurveKeyGlide.cpp holds the
-// same steps for a held key).
-constexpr float kSemitoneOctaves = 1.0f / 12.0f;
-constexpr float kFineFactor = 0.25f;
-constexpr float kGainStepDb = 1.0f;
+// The Alt+arrow tap steps live in EQCurveKeyStep.h (EQCurveKeyGlide.cpp holds the same ones for a held key); the Q
+// step and the fine fraction every keyboard step shrinks to stay here.
+using eq_key_step::kFineFactor;
+using eq_key_step::kTapGainDb;
+using eq_key_step::kTapOctaves;
 constexpr float kQStepOctaves = 0.25f;
 } // namespace
 
@@ -205,8 +206,8 @@ bool EQCurveComponent::handleActionKey(const juce::KeyPress& key) {
         float octaves;
         float db;
     };
-    for (const auto& move : {Move{"eqMoveLeft", -kSemitoneOctaves, 0.0f}, Move{"eqMoveRight", kSemitoneOctaves, 0.0f},
-                             Move{"eqMoveUp", 0.0f, kGainStepDb}, Move{"eqMoveDown", 0.0f, -kGainStepDb}})
+    for (const auto& move : {Move{"eqMoveLeft", -kTapOctaves, 0.0f}, Move{"eqMoveRight", kTapOctaves, 0.0f},
+                             Move{"eqMoveUp", 0.0f, kTapGainDb}, Move{"eqMoveDown", 0.0f, -kTapGainDb}})
         if (matchesAction(key, move.id))
             return pressMove(key.getKeyCode(), move.octaves, move.db, false);
     // Up widens (a lower Q), Down narrows, like Page Up/Down's opposite.

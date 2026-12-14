@@ -57,6 +57,8 @@ public:
         h.tapMs = synth::ui::lane_key::kTapMs;
         return h;
     }
+    // A tap is a tenth of a semitone (1/120 octave) and 0.1 dB.
+    TapLimit tapLimit() const override { return {1.0 / 120.0 + 1e-6, 0.1 + 1e-6}; }
     // The chips follow the band number, so they stay 0, 1, 2 however the frequencies are laid out.
     bool ordered() const override { return false; }
     // Slots 0..2 become 4 kHz, 200 Hz, 1 kHz: out of frequency order, so Delete must still go to the next chip.

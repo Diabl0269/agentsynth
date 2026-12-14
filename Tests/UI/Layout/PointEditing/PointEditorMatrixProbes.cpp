@@ -90,6 +90,25 @@ std::string altMove(PointDriver& d) {
     return d.editSteps() == steps + 1 ? "" : "a value move was not one undo step";
 }
 
+// One tap of the move key is a fine step: the point moves, but by no more than the editor's tapLimit() on each axis.
+std::string tapIsFine(PointDriver& d) {
+    const int p = d.movePoint();
+    d.selectPoint(p);
+    const auto limit = d.tapLimit();
+    const double x = d.position(p), y = d.value(p);
+    if (!d.moveKey(juce::KeyPress::rightKey))
+        return "the move key was not taken";
+    const double dx = std::abs(d.position(p) - x);
+    if (dx > limit.position)
+        return said("one Right tap moved the position by ", dx, ", more than ", limit.position);
+    if (!d.moveKey(juce::KeyPress::upKey))
+        return "the move key was not taken";
+    const double dy = std::abs(d.value(p) - y);
+    if (dy > limit.value)
+        return said("one Up tap moved the value by ", dy, ", more than ", limit.value);
+    return "";
+}
+
 // Holds the move key on the selected point: the hold is live, the point glides past its tap, and the end of the hold is
 // one undo step. With `diagonal`, an arrow of the other axis joins and each axis keeps moving on its own.
 std::string holdScript(PointDriver& d, bool diagonal) {
@@ -427,6 +446,7 @@ const std::vector<Behaviour>& behaviours() {
                                                {"click-one-of-group", clickOneOfGroup},
                                                {"shift-extend", shiftExtend},
                                                {"alt-move", altMove},
+                                               {"tap-is-fine", tapIsFine},
                                                {"held-glide", heldGlide},
                                                {"two-arrows-diagonal", diagonal},
                                                {"duplicate", duplicate},
