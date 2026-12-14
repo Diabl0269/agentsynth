@@ -13,9 +13,14 @@ save_project: fro2831 focus ring daylight
 steps:
   - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
   - wait: {}
-  - key: {keys: cmd+t}
+  - key: {keys: cmd+shift+t}
   - wait: {}
-  - click: {id: trackDrumMachineButton}
+  - key: {keys: tab}   # the Sections lane
+  - key: {keys: tab}   # the header column divider
+  - key: {keys: tab}   # the Drum Kit track's row
+  - key: {keys: tab}   # its clip
+  - wait: {}
+  - key: {keys: return} # opens the drum machine with the grid focused
   - wait: {}
   - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
   - expect: {id: drumMachineState, contains: {focused: Drum machine}}
