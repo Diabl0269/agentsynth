@@ -409,6 +409,23 @@ TEST_F(AIChatComponentTest, ASignedOutFailureSaysSignInToContinueAndResendsOnceA
     EXPECT_EQ(rig.notice(Kind::signInContinue), nullptr);
 }
 
+TEST_F(AIChatComponentTest, AFailureRightAfterSignInLeavesAnEnabledTryAgain) {
+    NoticeRig rig;
+    rig.send("make me a dark drum and bass song");
+    ASSERT_NE(rig.notice(Kind::signInRequest), nullptr);
+    rig.failWith(ErrorKind::Network);
+    rig.signIn();
+    auto* view = rig.notice(Kind::failed);
+    ASSERT_NE(view, nullptr) << "the request sent after sign-in fails and shows its notice";
+    EXPECT_TRUE(view->primaryButtonForTesting().isEnabled()) << "Try again is usable right after sign-in";
+    rig.provider->failure = {};
+    const auto routes = rig.provider->routes.size();
+    rig.press(view->primaryButtonForTesting());
+    synth::test::waitUntil([&] { return rig.notice(Kind::failed) == nullptr; });
+    EXPECT_EQ(rig.provider->routes.size(), routes + 1) << "Try again sends the waiting song request once";
+    EXPECT_EQ(rig.notice(Kind::failed), nullptr);
+}
+
 // Regression test for FRO2504: an error stayed in the chat after the account changed.
 TEST_F(AIChatComponentTest, ASignInOrSignOutClearsEveryErrorNoticeAndCardError) {
     for (const auto kind : {ErrorKind::Network, ErrorKind::Quota}) {
