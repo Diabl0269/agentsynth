@@ -25,6 +25,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/SearchPillField.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <gtest/gtest.h>
 
@@ -465,4 +466,47 @@ TEST(MacroFaceEditor, TheNewKnobRowsTooltipReadsAsASentence) {
     FaceRig rig;
     ASSERT_NE(rig.open(), nullptr);
     EXPECT_EQ(rig.addPanel()->getRowForTest("+knob")->getTooltip(), "Add a new knob of your own to the face");
+}
+
+// Regression test for FRO2800: the New knob row was the last of about 35 rows, below the fold of the scrolling list.
+TEST(MacroFaceEditor, TheNewKnobRowStaysInViewWhateverTheListScrollsTo) {
+    FaceRig rig;
+    ASSERT_NE(rig.open(), nullptr);
+    auto* panel = rig.addPanel();
+    ASSERT_NE(panel, nullptr);
+    ASSERT_GT(panel->getRowCountForTest(), 20) << "every member's controls are listed";
+    auto* knob = panel->getRowForTest("+knob");
+    ASSERT_NE(knob, nullptr);
+    const auto inPanel = [&] { return panel->getLocalBounds().contains(knob->getBoundsInParent()); };
+    EXPECT_EQ(knob->getParentComponent(), panel) << "pinned outside the scrolling list";
+    EXPECT_TRUE(inPanel());
+    // Walk to the last of the other rows: the list scrolls, the pinned row does not move.
+    const auto before = knob->getBoundsInParent();
+    for (int i = 0; i < panel->getRowCountForTest(); ++i)
+        panel->getSearchFieldForTest().onNavigationKey(juce::KeyPress(juce::KeyPress::downKey));
+    EXPECT_EQ(knob->getBoundsInParent(), before);
+    EXPECT_TRUE(inPanel());
+    // The pinned row is the last stop of the arrow walk, and Return adds it.
+    EXPECT_EQ(panel->getChosenIndexForTest(), panel->getRowCountForTest() - 1);
+    EXPECT_TRUE(knob->isSelected());
+    panel->setQueryForTest("detune");
+    EXPECT_EQ(panel->getRowForTest("+knob")->getParentComponent(), panel);
+}
+
+// Regression test for FRO2800: the dashed boxes round the LFO's Bipolar and Retrig overlapped a few pixels.
+TEST(MacroFaceEditor, NoTwoOutlinesOnTheSuggestedFaceTouch) {
+    FaceRig rig;
+    auto* open = rig.open();
+    ASSERT_NE(open, nullptr);
+    std::vector<std::pair<juce::String, juce::Rectangle<float>>> areas;
+    for (const auto& key : rig.drawn())
+        if (auto* outline = open->getOutlineForTest(key); outline != nullptr && !outline->isPassThrough())
+            areas.emplace_back(key,
+                               outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY()));
+    ASSERT_GT(areas.size(), 3u);
+    for (size_t i = 0; i < areas.size(); ++i)
+        for (size_t j = i + 1; j < areas.size(); ++j)
+            EXPECT_FALSE(areas[i].second.expanded(0.99f).intersects(areas[j].second))
+                << areas[i].first << " " << areas[i].second.toString() << " and " << areas[j].first << " "
+                << areas[j].second.toString() << " touch or overlap";
 }

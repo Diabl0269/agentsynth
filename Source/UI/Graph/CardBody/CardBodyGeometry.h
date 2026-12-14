@@ -45,6 +45,9 @@ inline constexpr int kPanelGap = 6;                  // between the controls and
 // a control row and the captioned row under it: wide enough that Edit Layout's outlines, which keep clear room round
 // every caption, do not touch the row above.
 inline constexpr int kBlockGap = 13;
+// Between two stacked toggles: the pills' ink is shorter than their row, and Edit Layout's outlines keep clear room
+// round every control's ink, so the next row starts far enough down for the two outlines not to touch.
+inline constexpr int kToggleRunGap = 9;
 // The one gap between the body above (the controls, footer rows and panels) and the More button under it, on every
 // card in every mode, so the button never touches the fader value boxes or pills above it.
 inline constexpr int kMoreRowGap = kBlockGap;

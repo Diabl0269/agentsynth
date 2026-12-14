@@ -132,7 +132,7 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   (`CardLayoutOnCardEditor`, the one module cards use) over the card, with `MacroFaceLayoutSource` as its
   `OnCardLayoutSource`; the card answers as an `OnCardSurface`. Differences from a module card: the edit bar has
   Cancel and Done only (a face belongs to one macro); "+ Add control" lists every control of every member module,
-  nested ones too, grouped by module and searchable by control or module name, then "+ New knob of your own",
+  nested ones too, grouped by module and searchable by control or module name, then "+ New knob of your own" (pinned under the scrolling list, so it is always in view and is the last stop of the arrow keys),
   which puts the next unused Macros knob on the face (raising `macroCount`, or adding a Macros member first) as one
   undo step. Every control goes by its item key (member and parameter id, `CardItemKey.h`), so two members'
   "Waveform" stay two controls. Every write goes through `setMacroFace` with a face `validateMacroFace` accepts.
