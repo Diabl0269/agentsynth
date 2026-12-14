@@ -1,7 +1,8 @@
 #pragma once
 
 // The on-card editor's Add control panel: a search field over the controls the card does not show, a count
-// line, the matching rows and a hint line. It lives in a call-out the editor launches and holds no layout of
+// line, the matching rows and a hint line. A row marked always-listed (a face's "New knob") is pinned under the
+// scrolling list, in the same arrow walk. It lives in a call-out the editor launches and holds no layout of
 // its own: a pick or a drag goes out through a callback and the editor hands back the controls still off the
 // card. Up/Down move the chosen row, Return adds it, typing searches.
 // docs/layout/module-card-layout.md#editing-a-layout.
@@ -57,6 +58,7 @@ public:
 private:
     void rebuildRows(const juce::String& keepChosen);
     void choose(int index);
+    void announceChosen();
     bool handleNavigationKey(const juce::KeyPress& key);
     void pickChosen();
     int arrange();
@@ -72,7 +74,7 @@ private:
     juce::Component list_;
     juce::OwnedArray<CardLayoutAddRow> rows_;
     juce::OwnedArray<juce::Label> headers_; ///< One per run of rows of the same module.
-    std::vector<int> rowTops_;              ///< Each row's y in the list.
+    std::vector<int> rowTops_;              ///< Each row's y in the list; -1 for a pinned row.
     bool grouped_ = false;
     int chosen_ = -1;
     int focusTries_ = 0;

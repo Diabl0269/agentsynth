@@ -65,10 +65,10 @@ int layoutToggleRun(const std::vector<juce::Component*>& toggles, int y, const B
     for (auto* toggle : toggles) {
         if (apply)
             place(toggle, {g.contentX, y, g.contentW, kRowHeight});
-        y += kRowHeight + 2;
+        y += kRowHeight + kToggleRunGap;
     }
     // What follows (a knob's caption, the next block) keeps the block gap, so Edit Layout's outlines do not touch.
-    return toggles.empty() ? y : y + kBlockGap - 2;
+    return toggles.empty() ? y : y + kBlockGap - kToggleRunGap;
 }
 
 int gridCellWidth(int columns, const BodyGeometry& g) {

@@ -15,6 +15,7 @@ constexpr int kLineH = 16;
 constexpr int kHeaderH = 20;
 constexpr int kGap = 6;
 constexpr int kFocusTries = 60;
+constexpr int kPinnedTop = -1; ///< rowTops_ entry of a row that stands under the list, not in it.
 
 void styleLine(juce::Label& label) {
     label.setFont(juce::Font(juce::FontOptions(12.0f)));
@@ -123,7 +124,8 @@ void CardLayoutAddPanel::rebuildRows(const juce::String& keepChosen) {
             if (onDrag)
                 onDrag(juce::String(id), phase, at);
         };
-        list_.addAndMakeVisible(row);
+        // An always-listed row stands under the list, so it never scrolls out of reach.
+        (control.alwaysListed ? static_cast<juce::Component&>(*this) : list_).addAndMakeVisible(row);
     }
     int listed = 0, shown = 0;
     for (const auto& control : all_)
@@ -174,11 +176,19 @@ void CardLayoutAddPanel::choose(int index) {
     if (chosen_ < 0)
         return;
     const int top = rowTops_[(size_t)chosen_];
+    if (top == kPinnedTop) {
+        announceChosen();
+        return;
+    }
     const int view = viewport_.getViewPositionY();
     if (top < view)
         viewport_.setViewPosition(0, top);
     else if (top + CardLayoutAddRow::kHeight > view + viewport_.getHeight())
         viewport_.setViewPosition(0, top + CardLayoutAddRow::kHeight - viewport_.getHeight());
+    announceChosen();
+}
+
+void CardLayoutAddPanel::announceChosen() {
     const auto spoken = grouped_ ? rows_[chosen_]->getTitle()
                                  : rows_[chosen_]->getControl().name + ", " + juce::String(chosen_ + 1) + " of " +
                                        juce::String(rows_.size());
@@ -193,8 +203,14 @@ int CardLayoutAddPanel::arrange() {
     std::vector<std::pair<int, juce::String>> heads;
     int listH = 0;
     juce::String group;
+    std::vector<CardLayoutAddRow*> pinned;
     for (auto* row : rows_) {
         const auto& control = row->getControl();
+        if (control.alwaysListed) {
+            pinned.push_back(row);
+            rowTops_.push_back(kPinnedTop);
+            continue;
+        }
         if (grouped_ && control.group.isNotEmpty() && control.group != group) {
             group = control.group;
             heads.emplace_back(listH, group);
@@ -223,8 +239,13 @@ int CardLayoutAddPanel::arrange() {
         headers_[(int)i]->setBounds(4, heads[i].first, list_.getWidth() - 8, kHeaderH);
     }
     for (int i = 0; i < rows_.size(); ++i)
-        rows_[i]->setBounds(0, rowTops_[(size_t)i], list_.getWidth(), CardLayoutAddRow::kHeight);
+        if (rowTops_[(size_t)i] != kPinnedTop)
+            rows_[i]->setBounds(0, rowTops_[(size_t)i], list_.getWidth(), CardLayoutAddRow::kHeight);
     y += rowsH + (rowsH > 0 ? kGap : 0);
+    for (auto* row : pinned) {
+        row->setBounds(kPad - 4, y, width + 8, CardLayoutAddRow::kHeight);
+        y += CardLayoutAddRow::kHeight + kGap;
+    }
     hint_.setBounds(kPad, y, width, kLineH);
     return y + kLineH + kPad;
 }
