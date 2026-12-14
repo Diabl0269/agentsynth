@@ -50,6 +50,7 @@ private:
     void rebuildEntries();
     void addActionEntries();
     void addSplitAtPlayheadEntry();
+    void addZoomFitEntries();
     void addPlaceEntries();
     void addModuleEntries();
     void addTrackAndMarkerEntries();

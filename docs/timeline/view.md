@@ -230,6 +230,20 @@ cursor position, and is routed per focused surface by `MainComponent::resolveEdi
 [`shortcuts.md`](../control/shortcuts.md#zoom) for the full per-surface table and the
 Graph-is-horizontal-only exception.
 
+**Zoom to fit** (`TimelineViewFit`, `UI/Timeline/TimelineViewFit.cpp`) brings a span of beats edge to edge in one
+key: Z the selected clips (else the Range tool's span), Shift+Z the whole song (beat 0 to the last clip's end), Alt+Z
+the loop locators, Alt+Shift+Z back to the zoom before the last fit (a second press goes forward again). Four
+rebindable Timeline actions (`timelineZoomToSelection`, `timelineZoomToSong`, `timelineZoomToLoop`,
+`timelineZoomPrevious`), panel-scoped, also rows in the command palette. The target comes from
+`TimelineViewState::viewFitting` (a 12 px margin each side; the zoom is clamped like every zoom, so a span too short for
+the ceiling is centred at it and one too long stops at the floor) and every frame lands through
+`TimelineViewState::setView`, so the clamps live in one place. The view glides there over 160 ms (`easeOutCubic`, the
+locate glide's time: the centre beat moves linearly and the zoom geometrically); with Reduce Motion, Animations Off
+or the panel off screen it lands at once, and a wheel zoom, scroll or drag mid-glide ends it. A fit stops following the
+playhead (as a manual scroll does). With nothing to fit (no clips, no selection, no loop, no earlier zoom) a toast
+says what to do. With a clip editor open the keys are the editor's; the piano roll has no fit verbs yet. Tests:
+`TimelinePanelZoomFitTests.cpp`.
+
 **The grid division** is likewise reachable from the keyboard, alongside the snap combo:
 Ctrl+Shift+1..8 set it outright (`TimelinePanelComponent::setSnapValue`, `1/1` through `1/128`), and
 Ctrl+Shift+Left/Right step it by one (`cycleSnapValue`), clamped coarsest↔finest and never wrapped

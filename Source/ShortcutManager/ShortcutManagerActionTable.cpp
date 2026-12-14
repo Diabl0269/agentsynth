@@ -93,6 +93,19 @@ void spliceSplitAtPlayheadRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"timelineSplitAtPlayhead", ShortcutCategory::Timeline});
 }
 
+// The four fit-the-view keys (Z, Shift+Z, Alt+Z, Alt+Shift+Z), filed right after the split at playhead row.
+template <class Entry>
+void spliceZoomFitRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "timelineSplitAtPlayhead";
+    });
+    const std::vector<Entry> zoomRows = {Entry{"timelineZoomToSelection", ShortcutCategory::Timeline},
+                                         Entry{"timelineZoomToSong", ShortcutCategory::Timeline},
+                                         Entry{"timelineZoomToLoop", ShortcutCategory::Timeline},
+                                         Entry{"timelineZoomPrevious", ShortcutCategory::Timeline}};
+    rows.insert(at + 1, zoomRows.begin(), zoomRows.end());
+}
+
 template <class Entry>
 void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceSnapRows(rows);
@@ -102,6 +115,7 @@ void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceClipLevelRows(rows);
     spliceDrumRowLengthRows(rows);
     spliceSplitAtPlayheadRow(rows);
+    spliceZoomFitRows(rows);
 }
 
 // The positional dock keys sit right before the per-view show actions they replace as the digit owners: show the tab

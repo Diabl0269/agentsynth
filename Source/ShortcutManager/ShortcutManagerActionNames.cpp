@@ -422,6 +422,14 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Duplicate Selected Clips as Linked Copies";
     if (actionId == "timelineSplitAtPlayhead")
         return "Split Clips at Playhead";
+    if (actionId == "timelineZoomToSelection")
+        return "Zoom to Selection";
+    if (actionId == "timelineZoomToSong")
+        return "Zoom to Song";
+    if (actionId == "timelineZoomToLoop")
+        return "Zoom to Loop";
+    if (actionId == "timelineZoomPrevious")
+        return "Previous Zoom";
     if (actionId == "timelineMakeSection")
         return "Make Section from Range";
     if (actionId == "timelineRenderToAudioTrack")

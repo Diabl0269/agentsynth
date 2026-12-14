@@ -273,8 +273,7 @@ verbs use, in/out factor `1.25` / `1 / 1.25` (`MainComponent::kZoomInFactor`/`kZ
 | Mixer | **Inactive** — the column strip has a fixed layout, no zoom concept at all | **Inactive** |
 
 Each keypress reports its own status-bar message ("Canvas: zoom", "Timeline: zoom" / "Timeline:
-track height", "Piano roll: zoom" / "Piano roll: vertical zoom") so a held key's effect is visible
-even with no mouse involved.
+track height", "Piano roll: zoom" / "Piano roll: vertical zoom"), so a held key's effect shows with no mouse.
 
 ### Transport family
 
@@ -544,6 +543,7 @@ header's Right, `TimelineTrackHeaderComponent::keyPressed`). See [`timeline/focu
 | Shift+↑ / ↓ | Raise / Lower Clip Gain (`timelineClipGainUp` / `timelineClipGainDown`) — the selected audio clip's gain by 0.5 dB, within -60 to +12 dB, one undo step |
 | Shift+Cmd+D | Duplicate Selected Clips as Linked Copies (`timelineClipDuplicateLinked`) — every selected MIDI clip gets a copy linked to it, the copies tiled after the selection as one block, one undo step (audio clips are skipped). Also "Duplicate linked" in the clip's menu ([linked clips](../timeline/linked-clips.md)) |
 | Opt+X (Alt+X on Windows and Linux) | Split Clips at Playhead (`timelineSplitAtPlayhead`) — cuts every selected clip at the playhead, or every clip the playhead is inside when none is selected, as one undo step; works playing or paused, from any timeline focus (a clip, a track row, the ruler). Also "Split at playhead" in the clip menu and in the command palette ([split at playhead](../timeline/clips.md#split-at-playhead)) |
+| Z / Shift+Z / Alt+Z / Alt+Shift+Z | Zoom to Selection / Song / Loop / Previous Zoom (`timelineZoomToSelection`, `timelineZoomToSong`, `timelineZoomToLoop`, `timelineZoomPrevious`) — fits the selected clips (else the Range span), the whole song or the loop edge to edge, gliding there; the last one goes back to the zoom before the fit. Also rows in the command palette ([zoom to fit](../timeline/view.md#keyboard-zoom-and-grid-commands)) |
 | Shift+Cmd+J | Make Section from Range (`timelineMakeSection`) — the live Range tool selection becomes a named section on the Sections strip above the ruler, one undo step, its name open for typing. Also "Make section" in the range menu ([sections](../timeline/sections.md)). |
 | Shift+Cmd+R (Ctrl+Alt+Shift+R off the Mac) | Render Range or Selected Clips to Audio Track (`timelineRenderToAudioTrack`) — the live Range tool selection, else the selected clips, rendered to new audio tracks ([render to audio track](../timeline/render-to-audio.md)). Also in the range menu and the clip menu |
 | Alt+↑ / Alt+↓ | Move Automation Lane Up / Down (`timelineMoveLaneUp` / `timelineMoveLaneDown`) — the lane whose header controls or curve editor hold focus swaps with its neighbour within its track, one undo step ([automation](../timeline/automation.md#reordering-lanes)). The same chord as every other "move this item one place" key (a canvas card, a mixer row). In a curve editor with points selected it moves the points instead; with none selected, the lane. An install that saved the old Cmd+Alt+↑/↓ moves to it once, unless it was rebound. On a focused modulator row it moves the row within its lane, and past the lane's end into the next lane on screen that can take it, across tracks, focus following it |

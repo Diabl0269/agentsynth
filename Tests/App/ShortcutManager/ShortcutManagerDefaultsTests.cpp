@@ -153,6 +153,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineShapeMenu",
         "timelineJumpToLocator1",
         "timelineJumpToLocator2",
+        "timelineZoomToSelection",
+        "timelineZoomToSong",
+        "timelineZoomToLoop",
+        "timelineZoomPrevious",
         // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
         "timelineClipPrevious",
         "timelineClipNext",

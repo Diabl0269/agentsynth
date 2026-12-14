@@ -15,6 +15,7 @@
 #include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TimelineViewFit.h"
 
 namespace synth::ui {
 
@@ -246,6 +247,11 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
             onShowMessage(splitatplayhead::messageFor(result));
         return true;
     }
+
+    // Z / Shift+Z / Alt+Z = zoom to the selection / song / loop, Alt+Shift+Z = back to the previous zoom (the view
+    // glides). With a clip editor open the keys are the editor's.
+    if (const auto fit = viewfit::kindForKey(shortcuts_, key); fit && !clipEditorOpen())
+        return viewFit().run(*fit);
 
     // P = loop the selection. With the roll open the "selection" is the edited clip; otherwise the
     // lane area already handles P itself when focused — this is the fallback for other focus

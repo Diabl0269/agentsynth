@@ -29,6 +29,7 @@
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/TimelineTransportBar.h"
+#include "UI/Timeline/TimelineViewFit.h"
 #include "UserSettings.h"
 
 using synth::ui::PaletteEntry;
@@ -375,6 +376,27 @@ void MainComponentCommandPalette::addActionEntries() {
         runners_.push_back([this, command] { mc_.commandManager.invokeDirectly(command, true); });
     }
     addSplitAtPlayheadEntry();
+    addZoomFitEntries();
+}
+
+// The timeline's zoom-to-fit verbs: not commands (they act on the timeline's own view), so their own rows with the
+// key's text. A pick shows the timeline first, then fits as the key does (the view glides there).
+void MainComponentCommandPalette::addZoomFitEntries() {
+    using synth::ui::ViewFitKind;
+    for (const auto kind : {ViewFitKind::Song, ViewFitKind::Selection, ViewFitKind::Loop, ViewFitKind::Previous}) {
+        const juce::String actionId = synth::ui::viewfit::actionIdFor(kind);
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = "action:" + actionId;
+        entry.text = ShortcutManager::getActionDescription(actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+        entry.keywords = "zoom fit view whole song arrangement selection loop range back previous";
+        entries_.push_back(entry);
+        runners_.push_back([this, kind] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            mc_.timelinePanel.viewFit().run(kind);
+        });
+    }
 }
 
 // Not a command (it acts on the timeline's clips, like its key, which only the timeline takes): its own row, with the

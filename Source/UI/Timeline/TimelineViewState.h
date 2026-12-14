@@ -49,6 +49,37 @@ struct TimelineViewState {
         firstVisibleBeat = std::max(0.0, anchorBeat - anchorX / pixelsPerBeat);
     }
 
+    // The horizontal view as one value (zoom and scroll), for a fit, a glide and "back to the previous zoom".
+    struct View {
+        double pixelsPerBeat = 24.0;
+        double firstVisibleBeat = 0.0;
+        bool operator==(const View&) const = default;
+    };
+    View view() const noexcept { return {pixelsPerBeat, firstVisibleBeat}; }
+    // Sets the view through the same clamps as every zoom and scroll (zoom within [min, ceiling], origin >= 0).
+    void setView(const View& v) noexcept {
+        // As zoomAroundX: a zoom already past a lowered ceiling may stay, never grow.
+        pixelsPerBeat = std::clamp(v.pixelsPerBeat, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, pixelsPerBeat));
+        firstVisibleBeat = std::max(0.0, v.firstVisibleBeat);
+    }
+    // The view that shows [startBeat, endBeat] across `widthPx` with `marginPx` of air each side. The zoom is clamped
+    // like every zoom (a span too short for the ceiling is centred at it; one too long stops at the floor), and the
+    // origin never goes below beat 0.
+    View viewFitting(double startBeat, double endBeat, double widthPx, double marginPx = kFitMarginPx) const noexcept {
+        const double span = std::max(endBeat - startBeat, 1.0e-6);
+        const double usable = std::max(widthPx - 2.0 * marginPx, 1.0);
+        const double zoom = std::clamp(usable / span, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, kMinPixelsPerBeat));
+        const double centre = 0.5 * (startBeat + endBeat);
+        const double first = centre - widthPx / (2.0 * zoom);
+        if (first >= 0.0 || zoom <= kMinPixelsPerBeat)
+            return {zoom, std::max(0.0, first)};
+        // A span that starts at the very beginning cannot be given air on its left (the origin stops at beat 0): the
+        // margin goes to the right edge only, so it still fills the width.
+        const double fromZero = std::max(widthPx - marginPx, 1.0) / std::max(endBeat, 1.0e-6);
+        return {std::clamp(fromZero, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, kMinPixelsPerBeat)), 0.0};
+    }
+    static constexpr double kFitMarginPx = 12.0;
+
     // The pixel a line at `x` is drawn on. A line exactly halfway between two pixels would round either way depending
     // on float error in the origin, so a scrolling grid flickered; the nudge makes those ties always round up.
     static long long pixelOf(double x) noexcept { return std::llround(x + 1e-6); }

@@ -330,11 +330,24 @@ void addSplitAtPlayheadBinding(std::map<juce::String, juce::KeyPress>& bindings)
     bindings["timelineSplitAtPlayhead"] = juce::KeyPress('x', juce::ModifierKeys::altModifier, 0);
 }
 
+// Zoom to fit (docs/timeline/view.md#keyboard-zoom-and-grid-commands): Z the selection (Logic's and Ableton's key),
+// Shift+Z the whole song, Alt+Z the loop, Alt+Shift+Z back to the zoom before the last fit. No other binding uses 'z'
+// without Cmd.
+void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    const auto shift = juce::ModifierKeys::shiftModifier;
+    const auto alt = juce::ModifierKeys::altModifier;
+    bindings["timelineZoomToSelection"] = juce::KeyPress('z', juce::ModifierKeys::noModifiers, 0);
+    bindings["timelineZoomToSong"] = juce::KeyPress('z', shift, 0);
+    bindings["timelineZoomToLoop"] = juce::KeyPress('z', alt, 0);
+    bindings["timelineZoomPrevious"] = juce::KeyPress('z', alt | shift, 0);
+}
+
 // Take lanes under an audio track with recorded takes (docs/timeline/take-comping.md): Cmd+Alt+Shift+T shows or hides
 // them, Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from the
 // active lane into the composite and Cmd+Alt+Shift+K keeps the composite. Plain Up / Down / Left / Right / Enter work
 // inside a lane as well.
 void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    addZoomFitBindings(bindings);
     addSplitAtPlayheadBinding(bindings); // filed here: a timeline binding group that is not part of the main function
     const auto takeChord = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
     bindings["timelineToggleTakeLanes"] = juce::KeyPress('t', takeChord | juce::ModifierKeys::shiftModifier, 0);
