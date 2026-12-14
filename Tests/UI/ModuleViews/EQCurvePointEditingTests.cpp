@@ -289,14 +289,14 @@ TEST(EQCurvePointEditing, AltArrowsMoveEverySelectedBandAsOneUndoStep) {
     rig.starts = rig.ends = 0;
     const float f0 = rig.band(0).freqHz, f1 = rig.band(1).freqHz, f2 = rig.band(2).freqHz;
     EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kEqAlt));
-    EXPECT_NEAR(rig.band(0).freqHz, f0 * std::pow(2.0f, 1.0f / 12.0f), 0.1f);
-    EXPECT_NEAR(rig.band(1).freqHz, f1 * std::pow(2.0f, 1.0f / 12.0f), 0.2f);
+    EXPECT_NEAR(rig.band(0).freqHz, f0 * std::pow(2.0f, 1.0f / 120.0f), 0.02f);
+    EXPECT_NEAR(rig.band(1).freqHz, f1 * std::pow(2.0f, 1.0f / 120.0f), 0.04f);
     EXPECT_FLOAT_EQ(rig.band(2).freqHz, f2) << "an unselected band stays put";
     EXPECT_EQ(rig.starts, 1);
     EXPECT_EQ(rig.ends, 1);
     rig.press(juce::KeyPress::upKey, kEqAlt);
-    EXPECT_NEAR(rig.band(0).gainDb, 4.0f, 0.01f);
-    EXPECT_NEAR(rig.band(1).gainDb, -3.0f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, 3.1f, 0.001f) << "a tap is 0.1 dB";
+    EXPECT_NEAR(rig.band(1).gainDb, -3.9f, 0.001f);
 }
 
 TEST(EQCurvePointEditing, DraggingOneOfSeveralSelectedBandsMovesThemAllByTheSameAmount) {
@@ -368,7 +368,7 @@ TEST(EQCurvePointEditing, AHeldAltArrowGlidesPastATapAndIsOneUndoStep) {
     auto& hold = rig.curve->getKeyHoldForTest();
     ASSERT_TRUE(hold.active());
     const float tap = rig.band(1).freqHz;
-    EXPECT_NEAR(tap, f0 * std::pow(2.0f, 1.0f / 12.0f), 0.2f) << "the press is one step";
+    EXPECT_NEAR(tap, f0 * std::pow(2.0f, 1.0f / 120.0f), 0.04f) << "the press is one step";
     rig.frame(300.0);
     const float glided = rig.band(1).freqHz;
     EXPECT_GT(glided, tap);
