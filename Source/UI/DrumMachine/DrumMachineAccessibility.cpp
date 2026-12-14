@@ -95,8 +95,9 @@ static juce::String focusedNameIn(const juce::Component& owner) {
 }
 
 // Test mode: a hidden child (id `drumMachineState`) reports `hitCount` (cells holding a hit), `hits` (each row's steps
-// as `pitch:step,step;...`), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the
-// focused control inside the editor, empty when focus is elsewhere).
+// as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide runs),
+// `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the editor,
+// empty when focus is elsewhere).
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -125,6 +126,16 @@ public:
                          static_cast<int>(std::count_if(owner_.cells_.begin(), owner_.cells_.end(),
                                                         [](const auto& kv) { return kv.second.ids.size() > 1; })));
         into.setProperty("hits", rows.joinIntoString(";"));
+        // The velocity of each hit as `pitch:step=velocity,...`, and whether an undo's glide still runs on any of them.
+        std::map<drumgrid::CellKey, int> velocities;
+        for (const auto& [key, hits] : owner_.cells_)
+            velocities[key] = hits.velocity;
+        juce::StringArray velocityList;
+        for (const auto& [key, velocity] : velocities)
+            velocityList.add(juce::String(static_cast<int>(key / 1000000)) + ":" +
+                             juce::String(static_cast<int>(key % 1000000)) + "=" + juce::String(velocity));
+        into.setProperty("velocities", velocityList.joinIntoString(","));
+        into.setProperty("velocityGliding", owner_.isVelocityGlideActive());
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
         into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
         into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());

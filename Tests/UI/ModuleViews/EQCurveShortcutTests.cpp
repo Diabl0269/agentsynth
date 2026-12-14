@@ -134,13 +134,14 @@ TEST(EQShortcuts, LeftAndRightSelectAndAltArrowsMoveFrequencyAndGainWithCtrlShif
     rig.starts = rig.ends = 0;
 
     EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kAlt));
-    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 12.0f), 0.5f);
+    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 120.0f), 0.05f)
+        << "a tap is a tenth of a semitone: 5.8 Hz";
     EXPECT_TRUE(rig.press(juce::KeyPress::leftKey, kFine));
-    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 0.75f / 12.0f), 0.5f) << "Ctrl+Shift is a quarter step";
+    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 0.75f / 120.0f), 0.05f) << "Ctrl+Shift is a quarter step";
     EXPECT_TRUE(rig.press(juce::KeyPress::upKey, kAlt));
-    EXPECT_NEAR(rig.band(0).gainDb, 1.0f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, 0.1f, 0.001f) << "a tap is 0.1 dB";
     EXPECT_TRUE(rig.press(juce::KeyPress::downKey, kFine));
-    EXPECT_NEAR(rig.band(0).gainDb, 0.75f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, 0.075f, 0.001f);
     EXPECT_EQ(rig.starts, 4);
     EXPECT_EQ(rig.ends, 4);
     // Regression test for FRO2005: Alt+Shift+arrows used to be the EQ's fine move; it is not a move now.

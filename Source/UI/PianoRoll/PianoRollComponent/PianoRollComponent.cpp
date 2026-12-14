@@ -266,6 +266,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     setHorizontalView(fitted, clip->startBeat);
     syncHeaderChipStates();
     refreshAccessibilityValue();
+    velocityLane_->syncVelocities(clip->notes, false); // the baseline the first undo glides from
     velocityLane_->syncController();
     repaint();
 }
@@ -361,6 +362,7 @@ void PianoRollComponent::refreshFromDoc() {
     else
         rebuildVisiblePitches();
     refreshAccessibilityValue(); // a nudge or velocity edit changes what the focused note reads as
+    velocityLane_->syncVelocities(clip->notes, restored); // an undo or redo eases the sticks and the notes' colour
     velocityLane_->syncController();
     repaint();
 }

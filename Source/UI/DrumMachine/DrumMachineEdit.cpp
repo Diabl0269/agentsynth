@@ -37,8 +37,12 @@ void DrumMachineComponent::rebuildCells(bool animate) {
     cellsStepBeats_ = stepLen;
     const bool stagger = staggerNext_ && !prefersReducedMotion();
     leavingHits_.clear();
-    if (!animate || !sameGrid)
+    if (!animate || !sameGrid) {
         hitMotions_.clear(); // its keys were steps of the old grid
+        velocityTween_.clear();
+    } else {
+        glideChangedVelocities(previous);
+    }
     if (!animate)
         return;
     for (const auto& [key, hits] : cells_)

@@ -11,6 +11,7 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/ClipEditorHeader.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
@@ -287,6 +288,18 @@ public:
     bool isHitMotionActive(int row, int step) const;
     /** The scale the hit at (row, step) is drawn at right now (1 at rest). */
     float hitScaleForTest(int row, int step) const;
+    /** The height (velocity, 0..127) the hit at (row, step) is drawn at right now: where an undo or redo is gliding it
+     *  (DrumMachineMotion.cpp). Its rest value when nothing glides. */
+    float drawnVelocityForTest(int row, int step) const;
+    /** How opaque the hit's fill is drawn from the velocity glide alone (below 1 only in Reduce Motion's fade). */
+    float velocityAlphaForTest(int row, int step) const;
+    /** The accent tick's strength at (row, step), 0..1: it fades with the glide when an undo adds or takes the accent.
+     */
+    float accentTickForTest(int row, int step) const;
+    bool isVelocityGlideActive() const noexcept { return velocityTween_.isAnimating(); }
+    /** Tests: run the velocity glide as if the grid were on screen, and step its clock. */
+    void forceVelocityGlideForTest(bool force) noexcept { velocityTween_.forceAnimateForTest(force); }
+    void stepVelocityGlideForTest(double ms) { velocityTween_.stepForTest(ms); }
     /** How many hits of the previous grid are still shrinking out. */
     int getLeavingHitCount() const noexcept { return static_cast<int>(leavingHits_.size()); }
     /** Test seam: makes every running hit motion `ms` older, standing in for the frames an off-screen grid never gets.
@@ -429,6 +442,9 @@ private:
     void hearEdit(int pitch, int velocity); ///< audition, when Hear notes while editing is on
     bool isPastRowEnd(int pitch, int step) const;
     void rebuildCells(bool animate = true);
+    // DrumMachineMotion.cpp
+    void glideChangedVelocities(const std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>& previous);
+    juce::Point<float> drawnHit(drumgrid::CellKey key, int velocity) const;
 
     // DrumMachineMotion.cpp
     bool motionAllowed() const;
@@ -609,7 +625,11 @@ private:
     bool holdChangedForTest_ = false;
     std::vector<synth::MidiNote> seenNotes_; ///< the clip's notes at the last refresh
     RestoreWatch restoreWatch_;              ///< tells a refresh inside or after an undo or redo
-    bool ownEditPending_ = false;            ///< the next refresh follows this grid's own click or stroke
+    bool glideRestore_ = false;              ///< true while refreshFromDoc handles an undo or redo: values glide
+    /** The drawn velocity of each hit (x) and accent tick strength (y), keyed by cell: an undo or redo that changes a
+     *  hit's velocity eases the fill and the tick to the restored value (DrumMachineMotion.cpp). */
+    KeyedPointTween velocityTween_{*this};
+    bool ownEditPending_ = false; ///< the next refresh follows this grid's own click or stroke
     double staggerTailMs_ = 0.0;
     bool staggerNext_ = false;
     int ideasFocusReturns_ = 0;
