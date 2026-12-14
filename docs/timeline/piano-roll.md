@@ -421,6 +421,10 @@ own `beatToX`, so a stick sits exactly under its note's left edge at every zoom 
 open. The value shows beside a stick while it is hovered or dragged, fading in and out rather than
 popping (see **Readout fade** below).
 
+An undo or redo that changes velocities eases the sticks, and the notes' colour in the grid with them, to the restored
+values over 160 ms (`PianoRollVelocityLane::syncVelocities`; [undo glide](../layout/undo-glide.md)); an edit made with
+the strip lands at once.
+
 The same strip can show a MIDI controller curve instead of the sticks, picked from the chip in its gutter: see
 [controller lanes](controller-lanes.md).
 

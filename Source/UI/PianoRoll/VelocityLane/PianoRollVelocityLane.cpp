@@ -41,9 +41,49 @@ PianoRollVelocityLane::PianoRollVelocityLane() {
         if (host_.onResizeCommitted)
             host_.onResizeCommitted(desired);
     };
+    // The roll colours its notes by velocity too, so a glide frame repaints the roll as well as the strip.
+    velocityTween_.onDirty = [this](juce::Rectangle<int>) {
+        repaint();
+        if (auto* roll = getParentComponent())
+            roll->repaint();
+    };
 }
 
 PianoRollVelocityLane::~PianoRollVelocityLane() { fade_.stop(vblank_); }
+
+namespace {
+KeyedPointTween::Key velocityKey(synth::NoteId id) { return static_cast<KeyedPointTween::Key>(id.value); }
+} // namespace
+
+void PianoRollVelocityLane::syncVelocities(const std::vector<synth::MidiNote>& notes, bool restored) {
+    std::map<synth::NoteId, int> next;
+    for (const auto& note : notes) {
+        const auto id = note.id;
+        const int velocity = note.velocity;
+        next[id] = velocity;
+        const auto old = restingVelocity_.find(id);
+        if (old == restingVelocity_.end() || old->second == velocity)
+            continue; // a new note grows in with the grid; an unchanged one keeps any glide it is in
+        const auto key = velocityKey(id);
+        if (restored)
+            velocityTween_.retarget(key, velocityTween_.drawnAt(key, {static_cast<float>(old->second), 0.0f}),
+                                    {static_cast<float>(velocity), 0.0f}, true);
+        else
+            velocityTween_.erase(key); // a live edit follows the pointer
+    }
+    for (const auto& [id, velocity] : restingVelocity_)
+        if (next.count(id) == 0)
+            velocityTween_.erase(velocityKey(id));
+    restingVelocity_ = std::move(next);
+}
+
+int PianoRollVelocityLane::drawnVelocity(synth::NoteId id, int velocity) const {
+    return juce::jlimit(
+        velocitylane::kMinVelocity, velocitylane::kMaxVelocity,
+        static_cast<int>(std::lround(velocityTween_.drawnAt(velocityKey(id), {static_cast<float>(velocity), 0.0f}).x)));
+}
+
+float PianoRollVelocityLane::velocityAlpha(synth::NoteId id) const { return velocityTween_.alphaFor(velocityKey(id)); }
 
 void PianoRollVelocityLane::resized() {
     resizeHandle_.setBounds(0, 0, getWidth(), PanelResizeHandle::kHeight);

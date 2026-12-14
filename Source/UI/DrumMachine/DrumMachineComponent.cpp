@@ -258,6 +258,7 @@ void DrumMachineComponent::refreshFromDoc() {
     const auto returned =
         restored ? firstReturnedHit(*c) : std::nullopt; // before outlinePatternChange moves seenNotes_
     const bool sameGrid = std::abs(cellsStepBeats_ - getStepBeats()) < 1.0e-12;
+    glideRestore_ = restored; // a velocity an undo or redo changed glides (cells and lanes), a live edit does not
     rebuildCells();
     outlinePatternChange(c->notes);
     syncRowLengths(sameGrid);
@@ -270,6 +271,7 @@ void DrumMachineComponent::refreshFromDoc() {
     if (returned) // an undo put a hit back: the keys stand on it, as the lane's cursor stands on a returned dot
         setFocusCell(*returned);
     refreshGroove();
+    glideRestore_ = false;
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();

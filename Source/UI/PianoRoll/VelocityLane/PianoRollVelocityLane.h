@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/PanelResizeHandle.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/PianoRoll/ControllerLane/PianoRollControllerLane.h"
@@ -87,6 +88,18 @@ public:
     // The roll's view moved `movedPx` under a still pointer: re-derives the gesture against the new note places.
     void followScroll(double movedPx);
 
+    // An undo or redo that changed notes' velocities eases the sticks (and the notes the roll colours by velocity)
+    // to the restored values: the roll hands the lane every note's velocity after each refresh from the document, and
+    // asks drawnVelocity() for what to draw (the stored value when nothing glides). With `restored` false a change
+    // lands at once. Reduce Motion lands it and fades the stick in; Animations Off lands it plain.
+    void syncVelocities(const std::vector<synth::MidiNote>& notes, bool restored);
+    int drawnVelocity(synth::NoteId id, int velocity) const;
+    float velocityAlpha(synth::NoteId id) const;
+    bool isVelocityGliding() const noexcept { return velocityTween_.isAnimating(); }
+    // Tests: glide as if the strip were on screen, and step the glide's clock.
+    void forceVelocityGlideForTest(bool force) noexcept { velocityTween_.forceAnimateForTest(force); }
+    void stepVelocityGlideForTest(double ms) { velocityTween_.stepForTest(ms); }
+
     // The y of `velocity`'s stick head, in this component's coordinates.
     float yForVelocity(int velocity) const noexcept;
     int velocityForY(float y) const noexcept;
@@ -160,6 +173,9 @@ private:
     PanelResizeHandle resizeHandle_{*this};
     juce::VBlankAnimatorUpdater vblank_{this};
     AnimationDriver fade_;
+    // Each note's stored velocity as of the last sync (x of the tween's points, keyed by note id).
+    std::map<synth::NoteId, int> restingVelocity_;
+    KeyedPointTween velocityTween_{*this};
     std::unique_ptr<PianoRollControllerLane> controller_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PianoRollVelocityLane)

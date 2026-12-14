@@ -421,7 +421,11 @@ PianoRollComponent::NoteGeometry PianoRollComponent::effectiveGeometryFor(const 
     // A velocity-strip gesture's live value (see PianoRollVelocity.cpp) — so the note recolours
     // while its stick is dragged, through the same resolveNoteColourFor every note paints with.
     const auto preview = velocityPreview_.find(note.id);
-    const int velocity = preview != velocityPreview_.end() ? preview->second : note.velocity;
+    // At rest, or while an undo's glide eases it, the velocity a note is drawn at
+    // (PianoRollVelocityLane::syncVelocities).
+    const int velocity = preview != velocityPreview_.end() ? preview->second
+                         : velocityLane_ != nullptr        ? velocityLane_->drawnVelocity(note.id, note.velocity)
+                                                           : note.velocity;
     return {note.startBeat, note.lengthBeats, note.pitch, velocity};
 }
 

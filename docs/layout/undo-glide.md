@@ -190,6 +190,20 @@ there over `control_motion::kReducedMs` from low opacity (`KeyedTween::retarget(
   Reduce Motion the rows are at their places on the first frame and fade in there; Animations Off and a mixer that is
   not showing land at once. A second restore mid-glide starts from the drawn looks. Guards: the `Mixer insert row`,
   `Mixer send row` and `Mixer insert bypass dim` entries in `UndoGlideSurfaces`, and `Tests/UI/Mixer/MixerRowsMotionTests.cpp`.
+- **Note velocity.** A velocity an undo or redo changes glides on every surface that draws it, on the
+  shared `KeyedPointTween` (160 ms `easeOutCubic`; a second Cmd+Z mid-glide continues from the drawn height; Reduce
+  Motion lands the value and fades it in; Animations Off and a hidden owner land it plain). A live edit (a drag, a key
+  step, a click) never glides: the fill follows the pointer. The drum grid keys one tween per cell
+  (`DrumMachineComponent::velocityTween_`, x the velocity, y how strongly the accent tick shows, so the tick fades in
+  or out with the fill; `refreshFromDoc` sets `glideRestore_` from its `RestoreWatch` and `rebuildCells` retargets each
+  cell whose velocity changed, `DrumMachineMotion.cpp`); a repeat ghost draws its source cell's height. Each lane
+  under the grid (`DrumHitLane`, every kind: loudness, chance, repeat, nudge, condition) keys one tween per step and
+  eases its bar when `setHits(..., glide)` follows a restore; picking another row lands at once. The piano roll's
+  strip owns the tween (`PianoRollVelocityLane::syncVelocities`, called from `PianoRollComponent::refreshFromDoc` and
+  `openClip` with every note): `effectiveGeometryFor` hands every painter the drawn velocity, so the stick and the note's
+  colour in the grid ease together; a live strip gesture's preview
+  still wins. Guards: the `Drum grid hit accent`, `Drum grid hit loudness`, `Drum lane bar` and `Piano roll velocity
+  stick` entries in `UndoGlideSurfaces`, `DrumMachineVelocityGlide.*` and `PianoRollVelocityGlide.*`.
 - **Drum Kit pad knobs.** `DrumPadControls` draws each of the four pad knobs at its parameter's value plus what is left of a
   `KeyedPointTween` glide (one key per knob, the value as a proportion of its range). A change the parameter makes while
   `AppUndoManager::isRestoring()` is true (an undo or redo of a knob change) and a pad pick both glide the drawn value from

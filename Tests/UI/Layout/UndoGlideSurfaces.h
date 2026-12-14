@@ -122,6 +122,13 @@ std::unique_ptr<Surface> makeMixerSendRowMove();
 std::unique_ptr<Surface> makeMixerInsertBypassDim();
 /** The Drum Kit pad panel's Level knob (a pad pick glides the same knobs; see DrumKitPadGlideTests). */
 std::unique_ptr<Surface> makeDrumPadKnob();
+/** Every surface that draws a note's velocity: the drum grid's hit fill (an accent, a loudness step), the drum
+ * machine's lane bar and the piano roll's velocity stick (UndoGlideSurfacesVelocity.cpp). drawn() is the height in
+ * velocity units (the lane bar's in pixels). */
+std::unique_ptr<Surface> makeDrumGridAccent();
+std::unique_ptr<Surface> makeDrumGridLoudness();
+std::unique_ptr<Surface> makeDrumLaneBar();
+std::unique_ptr<Surface> makePianoRollStick();
 /** The Sequencer card's Key: the pitch bars glide to the notes the new scale plays, and back on undo. */
 std::unique_ptr<Surface> makeSequencerKey();
 /** The Sequencer card's step bars: a step's note dragged in the Pitch lane, the bar gliding on undo and redo. */

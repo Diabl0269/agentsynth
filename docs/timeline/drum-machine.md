@@ -238,7 +238,9 @@ press moves to the option above or below it.
 Press and drag across a lane to set each hit under the pointer to the pointer's height (a discrete lane steps through its
 options); a drag is a straight ramp between its pointer samples, previewed in the lane and written once on release as ONE
 undo step, with exactly the values it previewed. Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
-Right move between the row's hits, Up and Down change the value, each press one undo step. The grid's cell text also
+Right move between the row's hits, Up and Down change the value, each press one undo step. Undo and redo glide a hit's
+height in the grid (the fill, and the accent tick fading in or out with it) and its bars in the lanes
+([undo glide](../layout/undo-glide.md)); a live drag does not. The grid's cell text also
 reads a hit's non-default settings ("Kick, step 5, hit, loudness 100, chance 50%, condition 2/4").
 
 The per-hit values are applied by the snapshot and Track In, never written into the notes' timing.

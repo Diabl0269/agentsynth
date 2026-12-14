@@ -147,20 +147,20 @@ TEST(EQCurveKeyboard, TabbingInSelectsTheFirstBandButAClickDoesNot) {
     EXPECT_EQ(rig.curve->getSelectedBand(), 0);
 }
 
-TEST(EQCurveKeyboard, AltUpAndDownChangeGainOneDbPerPressAsOneGesture) {
+TEST(EQCurveKeyboard, AltUpAndDownChangeGainATenthOfADbPerPressAsOneGesture) {
     EqRig rig;
     rig.press(juce::KeyPress::rightKey); // band 1
     EXPECT_TRUE(rig.press(juce::KeyPress::upKey, kAlt));
-    EXPECT_NEAR(rig.band(0).gainDb, 1.0f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, 0.1f, 0.001f);
     EXPECT_EQ(rig.starts, 1);
     EXPECT_EQ(rig.ends, 1);
     rig.press(juce::KeyPress::downKey, kAlt);
     rig.press(juce::KeyPress::downKey, kAlt);
-    EXPECT_NEAR(rig.band(0).gainDb, -1.0f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, -0.1f, 0.001f);
     EXPECT_EQ(rig.starts, 3);
     EXPECT_EQ(rig.ends, 3);
     rig.press(juce::KeyPress::upKey, kCtrl | kShift);
-    EXPECT_NEAR(rig.band(0).gainDb, -0.75f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, -0.075f, 0.001f);
 }
 
 TEST(EQCurveKeyboard, GainStopsAtTheRangeEndWithoutAnEmptyUndoStep) {
@@ -175,11 +175,11 @@ TEST(EQCurveKeyboard, GainStopsAtTheRangeEndWithoutAnEmptyUndoStep) {
     EXPECT_EQ(starts, 0);
 }
 
-TEST(EQCurveKeyboard, AltLeftAndRightMoveFrequencyBySemitones) {
+TEST(EQCurveKeyboard, AltLeftAndRightMoveFrequencyByATenthOfASemitone) {
     EqRig rig;
     rig.press(juce::KeyPress::rightKey);
     EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kAlt));
-    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 12.0f), 0.5f);
+    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 120.0f), 0.05f) << "5.8 Hz at 1 kHz";
     rig.press(juce::KeyPress::leftKey, kAlt);
     EXPECT_NEAR(rig.band(0).freqHz, 1000.0f, 0.5f);
     EXPECT_EQ(rig.curve->getSelectedBand(), 0) << "Alt+arrows edit, they do not move the selection";
@@ -251,9 +251,9 @@ TEST(EQCurveKeyboard, TheSpokenValueFollowsTheSelectedBand) {
     rig.press(juce::KeyPress::rightKey);
     EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +3.0 dB, Q 0.7");
     rig.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +4.0 dB, Q 0.7");
+    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +3.1 dB, Q 0.7");
     rig.press(juce::KeyPress::rightKey);
-    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +4.0 dB, Q 0.7") << "past the last band the selection stays";
+    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +3.1 dB, Q 0.7") << "past the last band the selection stays";
 }
 
 // ---------------------------------------------------------------------------

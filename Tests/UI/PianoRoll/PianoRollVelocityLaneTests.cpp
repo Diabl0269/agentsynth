@@ -7,9 +7,12 @@
 // Toolbar controls (value box, Humanize, chip, shortcut, persistence) are in
 // PianoRollVelocityToolbarTests.cpp.
 
+#include "../Layout/UndoGlideSurfaces.h"
 #include "PianoRollVelocityTestHelpers.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 
@@ -364,3 +367,107 @@ TEST(PianoRollVelocityLaneRingTest, TheLowestAndHighestHeadsSitInsideThePlotAndS
     lane.setLookAndFeel(nullptr);
     EXPECT_EQ(f.velocityOf(bed.notes[0]), 1) << "a drag past the plot's bottom lands on the lowest velocity";
 }
+
+// ============================================================================
+// Undo and redo glide the sticks and the notes' colour
+// ============================================================================
+
+namespace {
+
+struct GlideRoll : VelocityLaneFixture {
+    Bed bed;
+    GlideRoll() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+        synth::ui::setReducedMotionForTest(false);
+        bed = makeBed({100, 90});
+        lane().forceVelocityGlideForTest(true);
+    }
+    ~GlideRoll() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+        synth::ui::setReducedMotionForTest(std::nullopt);
+    }
+    int drawn(int index) {
+        return lane().drawnVelocity(bed.notes[(size_t)index], velocityOf(bed.notes[(size_t)index]));
+    }
+    void setVelocity(int index, int velocity) {
+        undo.recordTimelineChange(doc, [&] { doc.setNoteVelocity(bed.notes[(size_t)index], velocity); });
+        roll.refreshFromDoc();
+    }
+    // The velocity the grid colours the note by right now (the shown geometry every painted note reads).
+    int shownVelocity(int index) { return roll.getShownGeometryForTest(bed.notes[(size_t)index]).velocity; }
+};
+
+} // namespace
+
+TEST(PianoRollVelocityGlide, AnUndoEasesTheStickAndOnlyTheNoteThatChanged) {
+    GlideRoll f;
+    f.setVelocity(0, 40);
+    EXPECT_EQ(f.drawn(0), 40) << "an edit lands at once";
+    EXPECT_FALSE(f.lane().isVelocityGliding());
+    ASSERT_TRUE(f.undo.undo());
+    f.roll.refreshFromDoc();
+    EXPECT_NEAR(f.drawn(0), 40, 1) << "the first frame of the undo is the old height";
+    f.lane().stepVelocityGlideForTest(40.0);
+    EXPECT_GT(f.drawn(0), 40);
+    EXPECT_LT(f.drawn(0), 100);
+    EXPECT_EQ(f.drawn(1), 90) << "the other note stays put";
+    f.lane().stepVelocityGlideForTest(1000.0);
+    EXPECT_EQ(f.drawn(0), 100);
+    EXPECT_FALSE(f.lane().isVelocityGliding());
+}
+
+TEST(PianoRollVelocityGlide, TheNoteInTheGridIsColouredByTheDrawnVelocityNotTheStoredOne) {
+    GlideRoll f;
+    f.setVelocity(0, 40);
+    EXPECT_EQ(f.shownVelocity(0), 40);
+    ASSERT_TRUE(f.undo.undo());
+    f.roll.refreshFromDoc();
+    EXPECT_NEAR(f.shownVelocity(0), 40, 1) << "the first frame keeps the old colour";
+    f.lane().stepVelocityGlideForTest(40.0);
+    EXPECT_GT(f.shownVelocity(0), 40);
+    EXPECT_LT(f.shownVelocity(0), 100) << "mid-glide the note is between the two colours";
+    f.lane().stepVelocityGlideForTest(1000.0);
+    EXPECT_EQ(f.shownVelocity(0), 100);
+}
+
+// The registry's piano roll surface: a stick dragged to a new height and undone.
+namespace undo_glide_test {
+
+namespace {
+
+/** A stick of the piano roll's velocity strip (and the note it colours), dragged to a new height and undone. */
+class PianoRollStickSurface : public Surface {
+public:
+    PianoRollStickSurface() {
+        bed_ = f_.makeBed({100, 90});
+        f_.lane().forceVelocityGlideForTest(true);
+    }
+    void move() override {
+        f_.undo.recordTimelineChange(f_.doc, [this] { f_.doc.setNoteVelocity(bed_.notes[0], 40); });
+        f_.roll.refreshFromDoc();
+    }
+    bool undo() override { return restore(false); }
+    bool redo() override { return restore(true); }
+    // The stick's head as the strip draws it: a velocity, read from the same drawn value the stick and the note use.
+    double drawn() const override { return f_.lane().drawnVelocity(bed_.notes[0], velocity()); }
+    bool gliding() const override { return f_.lane().isVelocityGliding(); }
+    void stepTo(double elapsedMs) override { f_.lane().stepVelocityGlideForTest(elapsedMs); }
+    float alpha() const override { return f_.lane().velocityAlpha(bed_.notes[0]); }
+    juce::Component* paintedComponent() override { return &f_.lane(); }
+
+private:
+    int velocity() const { return f_.velocityOf(bed_.notes[0]); }
+    bool restore(bool forward) {
+        const bool did = forward ? f_.undo.redo() : f_.undo.undo();
+        f_.roll.refreshFromDoc(); // the owner of the roll refreshes it from the document change
+        return did;
+    }
+    mutable VelocityLaneFixture f_;
+    VelocityLaneFixture::Bed bed_;
+};
+
+} // namespace
+
+std::unique_ptr<Surface> makePianoRollStick() { return std::make_unique<PianoRollStickSurface>(); }
+
+} // namespace undo_glide_test

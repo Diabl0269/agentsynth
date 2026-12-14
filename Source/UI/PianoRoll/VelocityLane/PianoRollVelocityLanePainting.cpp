@@ -93,7 +93,7 @@ void PianoRollVelocityLane::paintSticks(juce::Graphics& g, int gutter) {
         const auto it = preview_.find(s.id);
         const int velocity = it != preview_.end() ? it->second : s.velocity;
         const float headY = yForVelocity(velocity);
-        g.setColour(s.selected ? palette.selected : s.colour);
+        g.setColour((s.selected ? palette.selected : s.colour).withMultipliedAlpha(velocityAlpha(s.id)));
         g.fillRect((float)s.x - 1.0f, headY, 2.0f, bottom - headY);
         g.fillEllipse((float)s.x - 3.0f, headY - 3.0f, 6.0f, 6.0f);
         if (s.id == readout_)

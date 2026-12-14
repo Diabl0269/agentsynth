@@ -66,7 +66,7 @@ void DrumMachineComponent::refreshLane() {
         std::vector<DrumHitLane::Hit> hits;
         for (const auto& [step, cell] : cells)
             hits.push_back({step, drumLaneValueOf(kind, *cell)});
-        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, row.colour);
+        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, row.colour, glideRestore_);
     }
     repaint(forBounds_);
 }

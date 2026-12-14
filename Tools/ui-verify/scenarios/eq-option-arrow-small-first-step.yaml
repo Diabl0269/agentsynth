@@ -1,0 +1,38 @@
+# FRO2828: one Option+arrow tap on a Parametric EQ band moves it only a little (a tenth of a semitone, 0.1 dB), and a
+# held arrow starts slowly and speeds up with no hop at the start.
+#
+# What a user does: opens the Parametric EQ card, focuses its curve, picks band 4 (8000 Hz, 0 dB), taps Option+Right
+# (the frequency goes up about 46 Hz here, a tenth of a semitone), taps Option+Up (the gain goes up 0.1 dB), then holds
+# Option+Right (the dot starts slowly and speeds up; the strip shows the frames), lets go and presses Cmd+Z once: the
+# whole hold is undone, the two taps stay.
+# Proof marks: 1 tap-right (the small step), 2 tap-up, 3 hold-start (the slow start), 4 hold-undone.
+motion: true
+pop_check: {off: "key taps move the band by one small step at once; the held glide is filmed by the strip below"}
+record: true
+save_project: eq-option-arrow-small-first-step
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: eqCardCurve, x: 5, y: 5}
+  - wait: {settleMs: 400}
+  - key: {keys: "4", target: eqCardCurve}
+  - wait: {settleMs: 600}
+  - expect: {id: eqCardStrip, selectedBand: 4}
+  - expect: {id: eqCardStrip, contains: {freqHz: "8000.0", gainDb: "0.0"}}
+  - key: {keys: "alt+right", target: eqCardCurve}
+  - wait: {settleMs: 600}
+  - expect: {id: eqCardStrip, contains: {freqHz: "8046."}}
+  - mark: {check: 1, name: tap-right}
+  - key: {keys: "alt+up", target: eqCardCurve}
+  - wait: {settleMs: 600}
+  - expect: {id: eqCardStrip, contains: {gainDb: "0.1"}}
+  - mark: {check: 2, name: tap-up}
+  - glide: {name: hold-start, frames: 24, crop: {x: 1296, y: 240, w: 300, h: 250}, do: {keyDown: {keys: alt+right}}}
+  - mark: {check: 3, name: hold-start}
+  - keyUp: {}
+  - wait: {settleMs: 600}
+  - key: {keys: "cmd+z", target: eqCardCurve}
+  - wait: {settleMs: 900}
+  - expect: {id: eqCardStrip, contains: {freqHz: "8046.", gainDb: "0.1"}, within_ms: 2000}
+  - mark: {check: 4, name: hold-undone}

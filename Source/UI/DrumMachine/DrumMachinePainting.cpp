@@ -308,7 +308,7 @@ void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, in
     if (const float amount = changedAmount(cell.key); amount > 0.0f) {
         if (!cell.dense) {
             juce::Graphics::ScopedSaveState state(g);
-            if (velocity > 0 && drumgrid::isAccent(velocity))
+            if (velocity > 0 && drawnHit(cell.hitKey, velocity).y > 0.0f)
                 g.excludeClipRegion(
                     rect.withTrimmedTop(1).withHeight(static_cast<int>(kAccentTickHeight)).reduced(2, 0));
             g.setColour(theme.colors.bg1.withMultipliedAlpha(amount));
@@ -382,8 +382,12 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
     const bool present = found != cells_.end();
     const bool noteMuted = present && found->second.muted;
     const auto marks = present ? describeCellMarks(found->second, getRowSwing(cell.pitch), cell.step) : DrumCellMarks{};
-    const float alpha = cell.rowAlpha * motionAlpha * (noteMuted ? kMutedHitAlpha : 1.0f);
-    const float fillHeight = std::max(1.0f, fillArea.getHeight() * static_cast<float>(velocity) / 127.0f);
+    // An undo or redo that changed the velocity eases the fill's height and the tick's strength (Reduce Motion: a
+    // fade).
+    const auto drawn = drawnHit(cell.hitKey, velocity);
+    const float alpha =
+        cell.rowAlpha * motionAlpha * velocityTween_.alphaFor(cell.hitKey) * (noteMuted ? kMutedHitAlpha : 1.0f);
+    const float fillHeight = std::max(1.0f, fillArea.getHeight() * drawn.x / 127.0f);
     const auto fill = fillArea.withTop(fillArea.getBottom() - fillHeight);
     const auto centre = area.getCentre();
     const auto scaled = juce::AffineTransform::scale(scale, scale, centre.x, centre.y);
@@ -398,10 +402,10 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
         g.reduceClipRegion(body.getBounds().getSmallestIntegerContainer());
         g.setColour(slot.lane.colour.withMultipliedAlpha(alpha * (marks.dimmed ? kChanceFillAlpha : 1.0f)));
         g.fillPath(fillPath);
-        if (drumgrid::isAccent(velocity) && !cell.dense) {
+        if (drawn.y > 0.0f && !cell.dense) {
             const auto tick = juce::Rectangle<float>(area.getX() + 2.0f, area.getY() + 1.0f, area.getWidth() - 4.0f,
                                                      kAccentTickHeight);
-            g.setColour(juce::Colours::white.withMultipliedAlpha(alpha));
+            g.setColour(juce::Colours::white.withMultipliedAlpha(alpha * drawn.y));
             g.fillRect(tick.transformedBy(scaled).getIntersection(area));
         }
     }

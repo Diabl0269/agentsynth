@@ -468,9 +468,9 @@ TEST(EQCurvePointEditing, ATapEasesTheDotToItsNewPlaceAndEverythingLandsWhenTheE
     const auto before = rig.curve->getDrawnBandPosition(1);
     rig.press(juce::KeyPress::rightKey, kEqAlt);
     const auto resting = rig.dot(1);
-    ASSERT_GT(resting.x, before.x + 1.0f);
+    ASSERT_GT(resting.x, before.x + 0.3f) << "a tap is a tenth of a semitone: under a pixel on this curve";
     const auto drawn = rig.curve->getDrawnBandPosition(1);
-    EXPECT_LT(drawn.x, resting.x - 0.5f) << "the dot trails the step instead of snapping";
+    EXPECT_LT(drawn.x, resting.x - 0.1f) << "the dot trails the step instead of snapping";
     EXPECT_GE(drawn.x, before.x - 0.5f);
     rig.curve->getBandGlideForTest().stepForTest(1000.0);
     EXPECT_NEAR(rig.curve->getDrawnBandPosition(1).x, resting.x, 0.01f);
