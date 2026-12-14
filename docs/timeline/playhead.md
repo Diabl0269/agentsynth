@@ -96,7 +96,7 @@ restricts; asking for a repaint is.
 
 A toggle button sits immediately next to the snap toggle in the panel's snap/tool strip
 (`followPlayheadButton_`, tinted via `Icon::FollowPlayhead` — see
-[`layout/icons.md`](../layout/icons.md)). The button is the Snap chip's size and rows: a 30 x 24 chip with 7 px corners and one outline of its own (`FollowPlayheadButton`, `kRestingChipProperty`, painted by `AppLookAndFeel::drawDrawableButton`), in a box as tall as the bar and `kFollowPlayheadButtonWidth` (45 px) wide, so its gap to the panel's top edge and its focus ring room are Snap's. The panel paints nothing behind it, so a lit button has one border; guard `FollowChip` in `Tests/UI/Timeline/FollowChipTests.cpp`. The snap
+[`layout/icons.md`](../layout/icons.md)). The button is the Snap chip's size and rows: a 30 x 24 chip with 7 px corners and one outline of its own (`FollowPlayheadButton`, an `ImageFitted` button painted by `AppLookAndFeel::drawDrawableButton`; JUCE's `ImageOnButtonBackground` style would put its own pill under it), in a box as tall as the bar and `kFollowPlayheadButtonWidth` (45 px) wide, so its gap to the panel's top edge and its focus ring room are Snap's. The panel paints nothing behind it, so a lit button has one border; guard `FollowChip` in `Tests/UI/Timeline/SideMenuMarkSweepTests.cpp`. The snap
 toggle is an inline `ToolbarButton` ([inline buttons](../layout/chrome.md#inline-buttons)): a 30 x 24 amber chip with the
 word `"Snap"` beside it (the chip alone when "Show button labels" is off), as wide as `getPreferredWidth()` plus a 4 px
 margin, lit while snapping is on.
