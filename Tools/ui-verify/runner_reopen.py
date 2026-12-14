@@ -74,6 +74,26 @@ def project_part(args):
     return kept if fields or "count" in kept or "exists" in kept else None
 
 
+def copy_bundle(source, destination):
+    """Copies a project bundle without its autosave sidecars (`openProject` refuses a bundle that has one)."""
+    shutil.copytree(source, destination)
+    for leftover in os.listdir(destination):
+        if leftover.startswith("autosave") and leftover.endswith(".json"):
+            os.remove(os.path.join(destination, leftover))
+
+
+def private_fixture(path, fixtures, scratch):
+    """The path `openProject` should open: a fixture bundle under `fixtures` is opened as this run's own copy, so the app
+    never autosaves beside the committed fixture and a sidecar left there by a run that died (a froze-app stop, a timeout)
+    cannot make `openProject` refuse the bundle for every later run (129 scenarios failed one night). Any other path stays."""
+    if not str(path).startswith(os.path.join(fixtures, "")) or not os.path.isdir(path):
+        return path
+    copy = os.path.join(scratch, "fixture-copies", os.path.relpath(path, fixtures))
+    shutil.rmtree(copy, ignore_errors=True)  # a second open starts from the fixture again, as the original did
+    copy_bundle(path, copy)
+    return copy
+
+
 def check_project_paths(steps, name):
     """Raises ValueError when an `openProject` names a project outside fixtures/ (and not a copy or a saved bundle)."""
     for index, (command, args) in enumerate(steps, 1):

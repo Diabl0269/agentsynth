@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -178,6 +179,28 @@ class UserProjectTests(unittest.TestCase):
             self.assertTrue(opened.endswith("/mine.agsproj"))
             self.assertNotEqual(os.path.dirname(opened), source)
             self.assertTrue(os.path.exists(os.path.join(bundle, "autosave-1.json")))  # the original is untouched
+
+    def test_opening_a_fixture_directly_opens_a_private_copy_without_its_autosave_sidecar(self):
+        with tempfile.TemporaryDirectory() as fixtures:
+            project = os.path.join(fixtures, "demo.agsproj")
+            os.makedirs(project)
+            for name in ("project.json", "autosave.json"):
+                open(os.path.join(project, name), "w").close()
+            seen = []
+
+            class Checking(DrawingApp):
+                def call(self, cmd, timeout_ms=None, **args):
+                    if cmd == "openProject":
+                        seen.append((args["path"], sorted(os.listdir(args["path"]))))
+                    return super().call(cmd, timeout_ms=timeout_ms, **args)
+
+            text = 'steps:\n  - openProject: {path: "${FIXTURES}/demo.agsproj"}\n  - openProject: {path: "${FIXTURES}/demo.agsproj"}\n'
+            with mock.patch.object(run, "FIXTURES", fixtures):
+                (ok, message), _, _ = run_with(text, Checking({}))
+            self.assertTrue(ok, message)
+            self.assertEqual([files for _, files in seen], [["project.json"]] * 2)
+            self.assertTrue(all(not path.startswith(fixtures) and path.endswith("demo.agsproj") for path, _ in seen))
+            self.assertEqual(sorted(os.listdir(project)), ["autosave.json", "project.json"])  # the fixture is untouched
 
     def test_every_shipped_scenario_that_saves_parses_and_opens_only_its_own_projects(self):
         run.load_scenarios(os.path.join(os.path.dirname(HERE), "scenarios"))

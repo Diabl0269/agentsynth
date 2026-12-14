@@ -50,6 +50,7 @@ only 16 ms, so a slowed glide needs about 10 x N frames: a glide after `slow_mot
 the landed state fails as "ended mid-motion".
 
 `${FIXTURES}`, `${OUT}` and `${SCRATCH}` (the run's temporary settings directory) are replaced in every string.
+An `openProject` of a path under `${FIXTURES}` opens the run's own copy of that bundle (autosave sidecars left out), so the app never autosaves beside the committed fixture and a stale sidecar there cannot block a run.
 `- copyFixture: {name: x.agsproj}` copies `${FIXTURES}/x.agsproj` into `${SCRATCH}/x.agsproj` for a scenario that
 changes its project and must not change the committed copy; `from: <bundle>` (`~` expanded) copies a project that is not
 in the repository instead (a private one on this machine), without its autosave sidecars; `to: <name>` puts the copy under another name (`name: SoundPacksBundledOnly, to: SoundPacks` seeds the sound-packs folder from a fixture of its own). An `expect` is retried for `within_ms` (default 500) so a
@@ -731,10 +732,7 @@ class Runner:
             if not os.path.isdir(source):
                 self._record(index, command, args, None, False, "no project at " + source)
                 return False, "copyFixture: no project at %s" % source
-            shutil.copytree(source, destination)
-            for leftover in os.listdir(destination):  # openProject refuses a bundle with an autosave sidecar
-                if leftover.startswith("autosave") and leftover.endswith(".json"):
-                    os.remove(os.path.join(destination, leftover))
+            runner_reopen.copy_bundle(source, destination)
             reply = {"copied": destination}
         elif command == "restart":
             app.stop()  # the settings directory is the runner's own, so it stays
@@ -871,6 +869,8 @@ class Runner:
             self.recorder.frame(self.app)
         for index, (command, raw_args) in enumerate(self.scenario.steps, 1):
             args = _substitute(raw_args, self.variables)
+            if command == "openProject":
+                args["path"] = runner_reopen.private_fixture(args.get("path", ""), FIXTURES, self.settings_dir)
             instant = args.pop("instant", None) if command not in ("expect", "mark") else None
             try:
                 ok, message = self._step(index, command, args, instant)
