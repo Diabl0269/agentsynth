@@ -1,6 +1,7 @@
 // DrumHitLane: the bars, the one-drag ramp, the keyboard and the screen-reader text of every lane under the grid.
 
 #include "DrumHitLane.h"
+#include "DrumCellBorder.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PointerState.h"
@@ -164,10 +165,10 @@ void DrumHitLane::paint(juce::Graphics& g) {
         for (int i = 0; i < static_cast<int>(hits_.size()); ++i)
             paintBar(g, i);
     }
-    if (hasKeyboardFocus(false) && focusedHit_ >= 0) {
+    if (showsFocusRing(*this) && focusedHit_ >= 0) {
         const auto bar = drawnBarBounds(focusedHit_);
         if (!bar.isEmpty())
-            paintFocusRingAlways(g, bar.toFloat().expanded(1.5f), *this, theme.metrics.cornerRadiusSmall);
+            drumcell::strokeFocusRing(g, theme, bar.toFloat(), theme.metrics.cornerRadiusSmall);
     }
 }
 
