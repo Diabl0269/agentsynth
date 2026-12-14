@@ -21,6 +21,7 @@
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/ToolCursors.h"
@@ -478,6 +479,20 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     };
     menu.addItem(split);
 
+    // The same cut at the playhead (Opt+X): the clicked clip, or the whole selection when it is one of several.
+    // Greyed, not hidden, unless the playhead is strictly inside one of them.
+    const auto playheadBeat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : -1.0;
+    const auto playheadTargets = clipsForMenuAction(id);
+    juce::PopupMenu::Item splitAtPlayhead("Split at playhead");
+    splitAtPlayhead.setEnabled(!splitatplayhead::targetsAt(*doc_, playheadTargets, playheadBeat).empty());
+    splitAtPlayhead.shortcutKeyDescription =
+        shortcutHintFor(shortcuts_, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0));
+    splitAtPlayhead.action = [this, playheadTargets, playheadBeat] {
+        if (doc_ != nullptr)
+            splitatplayhead::splitAt(*doc_, playheadTargets, playheadBeat, secondsPerBeat(), undoManager_, freezeUi_);
+    };
+    menu.addItem(splitAtPlayhead);
+
     // "Glue with next" is offered whenever a legal join target exists (see findGlueTarget) and
     // greyed out otherwise, rather than hidden — a menu whose items move around is harder to
     // learn than one whose items grey out.
@@ -583,7 +598,7 @@ void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextC
         if (!(atBeat > 0.0 && atBeat < clip->lengthBeats))
             return; // must land strictly inside
 
-        auto mutate = [this, id, atBeat] { doc_->splitClip(id, atBeat); };
+        auto mutate = [this, id, atBeat] { doc_->splitClipAtTempo(id, atBeat, secondsPerBeat()); };
         if (undoManager_)
             undoManager_->recordTimelineChange(*doc_, mutate);
         else

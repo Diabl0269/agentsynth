@@ -83,6 +83,16 @@ void spliceTakeRows(std::vector<Entry>& rows) {
     rows.insert(at + 1, takeRows.begin(), takeRows.end());
 }
 
+// Cuts the selected clips (every clip the playhead is inside when none is selected) at the playhead (Opt+X), filed
+// right after the linked duplicate.
+template <class Entry>
+void spliceSplitAtPlayheadRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "timelineClipDuplicateLinked";
+    });
+    rows.insert(at + 1, Entry{"timelineSplitAtPlayhead", ShortcutCategory::Timeline});
+}
+
 template <class Entry>
 void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceSnapRows(rows);
@@ -91,6 +101,7 @@ void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceRenderRow(rows);
     spliceClipLevelRows(rows);
     spliceDrumRowLengthRows(rows);
+    spliceSplitAtPlayheadRow(rows);
 }
 
 // The positional dock keys sit right before the per-view show actions they replace as the digit owners: show the tab

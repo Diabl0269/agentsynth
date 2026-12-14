@@ -420,6 +420,8 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Lower Clip Gain";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
+    if (actionId == "timelineSplitAtPlayhead")
+        return "Split Clips at Playhead";
     if (actionId == "timelineMakeSection")
         return "Make Section from Range";
     if (actionId == "timelineRenderToAudioTrack")

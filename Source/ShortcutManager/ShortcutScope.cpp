@@ -87,6 +87,7 @@ const std::vector<Row>& rows() {
              "timelineCompBar",
              "timelineKeepComposite",
              "timelineClipDuplicateLinked",
+             "timelineSplitAtPlayhead",
              "timelineRenderToAudioTrack",
              "timelineClipMoveEarlier",
              "timelineClipMoveLater",

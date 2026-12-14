@@ -1,0 +1,31 @@
+# Feature: Opt+X cuts the selected clip at the playhead. A clip is drawn, the playhead is placed inside it with a click
+# on the ruler, the clip is selected and Opt+X splits it in two (the selection stays on the left half); Cmd+Z joins it
+# again. With the clip unselected the same key cuts the clip under the playhead; the clip menu lists "Split at
+# playhead" with its key.
+record: true
+motion: true
+save_project: "FRO2750 split at playhead"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineToolDraw}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 12, fromY: 28, toX: 200, toY: 28, steps: 12}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  - click: {id: timelineRuler, x: 100, y: 23}
+  - wait: {settleMs: 400}
+  - click: {id: timelineClipLaneArea, x: 150, y: 28}
+  - expect: {id: timelineClipPitches, selectedClips: "Clip 1", within_ms: 2000}
+  - mark: {check: 1, name: before-the-cut}
+  - key: {keys: alt+x, target: timelineClipLaneArea}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineClipPitches, selectedClips: "Clip 1", within_ms: 2000}
+  - mark: {check: 1, name: cut-selection-stays}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: undo-joins}

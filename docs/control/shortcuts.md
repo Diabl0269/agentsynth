@@ -530,8 +530,7 @@ clips, and the arrow keys then walk them without the mouse. The "keyboard clip" 
 selected clip (stepping replaces the selection, so every selection-based verb — Delete, Cmd+C, the
 Split/Mute/Loop-the-selection keys — applies to it), drawn with an accent ring. All seven keys are
 rebindable Timeline-category actions, resolved by `TimelineClipLaneArea::keyPressed` (and, for the
-header's Right, `TimelineTrackHeaderComponent::keyPressed`). See
-[`timeline/focus.md`](../timeline/focus.md#clip-keyboard-mode).
+header's Right, `TimelineTrackHeaderComponent::keyPressed`). See [`timeline/focus.md`](../timeline/focus.md#clip-keyboard-mode).
 
 | Shortcut | Action |
 |----------|--------|
@@ -544,6 +543,7 @@ header's Right, `TimelineTrackHeaderComponent::keyPressed`). See
 | Ctrl+Alt+← / → (macOS) / Ctrl+Alt+Shift+← / → (Windows, Linux) | Lengthen / Shorten Clip Fade Out (`timelineClipFadeOutLonger` / `timelineClipFadeOutShorter`) — the same for the fade out; the handle moves the way the arrow points. Off the Mac Cmd is Ctrl, and Cmd+Alt+arrows stay unbound, so the chord takes Shift too |
 | Shift+↑ / ↓ | Raise / Lower Clip Gain (`timelineClipGainUp` / `timelineClipGainDown`) — the selected audio clip's gain by 0.5 dB, within -60 to +12 dB, one undo step |
 | Shift+Cmd+D | Duplicate Selected Clips as Linked Copies (`timelineClipDuplicateLinked`) — every selected MIDI clip gets a copy linked to it, the copies tiled after the selection as one block, one undo step (audio clips are skipped). Also "Duplicate linked" in the clip's menu ([linked clips](../timeline/linked-clips.md)) |
+| Opt+X (Alt+X on Windows and Linux) | Split Clips at Playhead (`timelineSplitAtPlayhead`) — cuts every selected clip at the playhead, or every clip the playhead is inside when none is selected, as one undo step; works playing or paused, from any timeline focus (a clip, a track row, the ruler). Also "Split at playhead" in the clip menu and in the command palette ([split at playhead](../timeline/clips.md#split-at-playhead)) |
 | Shift+Cmd+J | Make Section from Range (`timelineMakeSection`) — the live Range tool selection becomes a named section on the Sections strip above the ruler, one undo step, its name open for typing. Also "Make section" in the range menu ([sections](../timeline/sections.md)). |
 | Shift+Cmd+R (Ctrl+Alt+Shift+R off the Mac) | Render Range or Selected Clips to Audio Track (`timelineRenderToAudioTrack`) — the live Range tool selection, else the selected clips, rendered to new audio tracks ([render to audio track](../timeline/render-to-audio.md)). Also in the range menu and the clip menu |
 | Alt+↑ / Alt+↓ | Move Automation Lane Up / Down (`timelineMoveLaneUp` / `timelineMoveLaneDown`) — the lane whose header controls or curve editor hold focus swaps with its neighbour within its track, one undo step ([automation](../timeline/automation.md#reordering-lanes)). The same chord as every other "move this item one place" key (a canvas card, a mixer row). In a curve editor with points selected it moves the points instead; with none selected, the lane. An install that saved the old Cmd+Alt+↑/↓ moves to it once, unless it was rebound. On a focused modulator row it moves the row within its lane, and past the lane's end into the next lane on screen that can take it, across tracks, focus following it |

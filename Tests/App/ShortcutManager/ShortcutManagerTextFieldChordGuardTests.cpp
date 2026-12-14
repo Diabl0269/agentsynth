@@ -127,6 +127,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"timelineShapeTriangle", {nullptr, kAppWide}},
         {"timelineSnapToggle", {nullptr, kAppWide}},
         {"timelineSoloFocusedTrack", {nullptr, kSurfaceLocal}},
+        {"timelineSplitAtPlayhead", {nullptr, kSurfaceLocal}},
         {"timelineToggleTrackAutomation", {nullptr, kSurfaceLocal}},
         {"timelineToolDraw", {nullptr, kAppWide}},
         {"timelineToolErase", {nullptr, kAppWide}},

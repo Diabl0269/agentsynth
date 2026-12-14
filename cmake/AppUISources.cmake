@@ -205,6 +205,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/ClipAccessibilityText.h
     Source/UI/Timeline/ClipKeyboardNav.h
     Source/UI/Timeline/ClipKeyboardNav.cpp
+    Source/UI/Timeline/ClipSplitAtPlayhead.cpp
     Source/UI/Timeline/ClipSelectionModel.h
     Source/UI/Timeline/RangeSelectionModel.h
     Source/UI/Mixer/MixerColumnHeader.h
@@ -806,9 +807,8 @@ set(APPUI_SOURCES
     Source/Plugin/Hosting/HostedPluginEditorWindow.cpp
     Source/Plugin/Hosting/HostedPluginEditorWindow.h
     Source/Plugin/Hosting/HostedPluginWindowManager.h
-    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside, like
-    # Source/Update/UpdateManager.h below); its mac-only .mm is added to the AppUI target right after
-    # add_library(AppUI ...), mirroring root CMakeLists.txt's SparkleUpdateManager.mm registration.
+    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside, like Source/Update/UpdateManager.h
+    # below); its mac-only .mm is added to the AppUI target right after add_library(AppUI ...), as SparkleUpdateManager.mm is.
     Source/Plugin/Hosting/HostedPluginWindowMacKeyMonitor.h
     # Plugin card layout (FRO126) — the per-plugin-type store reads the settings folder, so it is
     # app layer, not Core; the resolver that consults it sits beside it.

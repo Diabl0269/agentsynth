@@ -24,6 +24,7 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Library/SoundBrowser/SoundDetailFields.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
+#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
@@ -373,6 +374,33 @@ void MainComponentCommandPalette::addActionEntries() {
         entries_.push_back(entry);
         runners_.push_back([this, command] { mc_.commandManager.invokeDirectly(command, true); });
     }
+    addSplitAtPlayheadEntry();
+}
+
+// Not a command (it acts on the timeline's clips, like its key, which only the timeline takes): its own row, with the
+// key's text. A pick shows the timeline first so the cut is seen, then cuts as the key does.
+void MainComponentCommandPalette::addSplitAtPlayheadEntry() {
+    constexpr auto actionId = "timelineSplitAtPlayhead";
+    PaletteEntry entry;
+    entry.kind = PaletteKind::Action;
+    entry.key = juce::String("action:") + actionId;
+    entry.text = ShortcutManager::getActionDescription(actionId);
+    entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+    entry.keywords = "cut slice clips playhead cursor";
+    entries_.push_back(entry);
+    runners_.push_back([this] {
+        auto& m = mc_;
+        m.showBottomDockTabFromShortcut(Tab::Timeline);
+        auto& lane = m.timelinePanel.getClipLaneArea();
+        if (auto* doc = lane.getTimelineDoc()) {
+            const auto result = synth::ui::splitatplayhead::splitAt(
+                *doc, m.timelinePanel.getClipSelection().getSelected(),
+                m.audioEngine.getTransport().getPositionSnapshot().ppq, lane.secondsPerBeat(), lane.getUndoManager(),
+                &m.timelinePanel.freezeUi());
+            if (m.timelinePanel.onShowMessage && synth::ui::splitatplayhead::messageFor(result).isNotEmpty())
+                m.timelinePanel.onShowMessage(synth::ui::splitatplayhead::messageFor(result));
+        }
+    });
 }
 
 void MainComponentCommandPalette::addPlaceEntries() {

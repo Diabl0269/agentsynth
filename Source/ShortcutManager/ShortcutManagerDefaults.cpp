@@ -324,11 +324,18 @@ void ShortcutManager::addClipLevelDefaultBindings() {
 }
 
 namespace {
+// Opt+X (Alt+X off the Mac): Cubase's Split at Cursor key. Cmd+T, Logic's, is Add..., Cmd+E is taken and no other
+// binding uses 'x' with Alt alone.
+void addSplitAtPlayheadBinding(std::map<juce::String, juce::KeyPress>& bindings) {
+    bindings["timelineSplitAtPlayhead"] = juce::KeyPress('x', juce::ModifierKeys::altModifier, 0);
+}
+
 // Take lanes under an audio track with recorded takes (docs/timeline/take-comping.md): Cmd+Alt+Shift+T shows or hides
 // them, Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from the
 // active lane into the composite and Cmd+Alt+Shift+K keeps the composite. Plain Up / Down / Left / Right / Enter work
 // inside a lane as well.
 void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    addSplitAtPlayheadBinding(bindings); // filed here: a timeline binding group that is not part of the main function
     const auto takeChord = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
     bindings["timelineToggleTakeLanes"] = juce::KeyPress('t', takeChord | juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineTakeLaneUp"] = juce::KeyPress(juce::KeyPress::upKey, takeChord, 0);

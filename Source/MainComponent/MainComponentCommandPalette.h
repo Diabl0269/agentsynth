@@ -49,6 +49,7 @@ struct MainComponentCommandPalette {
 private:
     void rebuildEntries();
     void addActionEntries();
+    void addSplitAtPlayheadEntry();
     void addPlaceEntries();
     void addModuleEntries();
     void addTrackAndMarkerEntries();
