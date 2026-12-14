@@ -17,8 +17,8 @@ namespace synth {
 namespace {
 
 constexpr const char* kTabStripTitle = "Control tabs";
-// A tab's title stays this far from its left edge, so a parked cable's dot there (its margin and diameter) and the
-// title keep a gap between them.
+// While a parked cable's dot stands on a tab, its title stays this far from the tab's left edge (the dot's margin
+// and diameter, then a gap); with no dot the title rests centred.
 constexpr int kTitleGapAfterDot = 6;
 constexpr const char* kTabStripTooltip = "Pages of this card's controls: Left and Right switch between them";
 
@@ -108,6 +108,23 @@ juce::Component* CardBody::tabButtonOf(const juce::Component& widget) const {
                                                              : nullptr;
     }
     return nullptr;
+}
+
+void CardBody::setParkedTabDots(const std::vector<juce::Point<float>>& dots) {
+    for (const auto& group : plan_.tabGroups) {
+        auto* strip = dynamic_cast<synth::ui::CardSegmentedSwitch*>(group.strip);
+        if (strip == nullptr)
+            continue;
+        for (int i = 0; i < strip->getNumSegments(); ++i) {
+            bool parked = false;
+            if (!dots.empty() && strip->isVisible()) {
+                const auto segment = strip->getSegment(i)->getBounds().toFloat();
+                for (const auto& dot : dots)
+                    parked = parked || segment.contains(strip->getLocalPoint(&host_->hostComponent(), dot));
+            }
+            strip->setSegmentDotParked(i, parked);
+        }
+    }
 }
 
 } // namespace synth

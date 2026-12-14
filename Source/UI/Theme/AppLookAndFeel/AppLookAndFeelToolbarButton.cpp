@@ -30,11 +30,19 @@ constexpr float kDisabledIconAlpha = 0.40f;
 // Stacked, with a caption, the chip sits 4 px from the top and the caption 2 px under it; without one (narrow
 // mode drops the text) the chip is centred in the button. Inline, the chip is centred vertically and sits at the
 // left with a caption, or in the middle without one.
+juce::Rectangle<float> toolbarIconChipIn(juce::Rectangle<float> full) {
+    const auto spec = synth::ui::toolbarChipSpec(synth::ui::ToolbarButtonLayout::Inline);
+    return {full.getCentreX() - spec.chipWidth * 0.5f, juce::jmax(0.0f, (full.getHeight() - spec.chipHeight) * 0.5f),
+            spec.chipWidth, spec.chipHeight};
+}
+
 juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button) {
     const auto spec = synth::ui::toolbarChipSpec(button.getLayout());
     const auto full = button.getLocalBounds().toFloat();
     const float middleY = juce::jmax(0.0f, (full.getHeight() - spec.chipHeight) * 0.5f);
     if (button.isInline()) {
+        if (button.getButtonText().isEmpty() && button.getLayout() == synth::ui::ToolbarButtonLayout::Inline)
+            return toolbarIconChipIn(full);
         const float room = synth::ui::toolbarChipRingRoom(button.getLayout());
         const float x = button.getButtonText().isEmpty()
                             ? full.getCentreX() - spec.chipWidth * 0.5f

@@ -289,7 +289,7 @@ envelope, LFO curve and threshold components plug in unchanged.
   (`ModuleComponent::getModTargetKnobAnchor`, and the size estimate's same rule): the jack stays in the
   gutter, so the jack layout is the same on every tab, while a cable dropped on the knob still lands on
   its jack. The strip is a `CardSegmentedSwitch`, one bordered control (1 px `border`, `pillRadius`, hairline dividers, 13 px labels,
-  a long title cut with an ellipsis and kept clear of a parked cable's dot, the chosen tab the accent mixed 16% into the surface): one Tab stop,
+  every title centred in its tab, a long title cut with an ellipsis, and a title on a tab too narrow to keep clear of a parked cable's dot (`CardBody::setParkedTabDots`, fed by `GraphEditor::reanchorCablesToKnobTargets`) glides aside only while the dot is there (`CardSegmentedSwitch::setSegmentDotParked`, kind `reserved-room-off-centre`), the chosen tab the accent mixed 16% into the surface): one Tab stop,
   Left/Right step through the tabs and stop at the ends, Home/End jump, the accent focus ring inside the border, titled "Control tabs" with a tooltip naming its keys, a group of radio buttons named after
   the tabs to a screen reader. The strip is created after every parameter widget, so the controls' child
   and screen-reader order stay the declaration order. The selected tab is the card's own (a rebuilt card

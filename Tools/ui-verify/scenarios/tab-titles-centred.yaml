@@ -1,0 +1,32 @@
+# A card's tab titles (String, Pick, Tune) sit in the middle of their tabs. A parked cable's dot never touches a title:
+# a title on a tab too narrow to stay clear of the dot steps aside while the dot is there, and comes back when it goes
+# (FRO2826).
+#
+# What a user does: opens a project with a Pluck whose card layout has three tabs and an LFO. With no cable, each word
+# has equal space left and right (check 1). Drops the LFO on Decay (String tab) and moves to the Tune tab: the String
+# tab's dot stands at its left and the word moves clear of it (check 2). The Pick tab never holds a cable here, so its
+# word stays centred throughout. The way back (the dot goes, the word glides to the middle) is stepped in the unit test.
+motion: true
+record: true
+pop_check: {off: "the title glide is 140 ms and is stepped frame by frame in the unit test; the clips film the states"}
+save_project: fro2826 tab titles centred
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/pluck-tabbed-layout.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Pluck > cardTabStrip", showing: true, within_ms: 3000}
+  - hover: {id: window, x: 1000, y: 800}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Pluck > cardTabStrip", name: no-cable, scale: 4}
+  - mark: {check: 1, name: no-cable-centred}
+  - drag: {from: "card:LFO 1 > jack:out:CV", to: "card:Pluck > Decay"}
+  - wait: {}
+  - glide: {name: title-aside, frames: 10, do: {click: {id: "card:Pluck > cardTabStrip", x: 216, y: 12}}}   # leave: Decay's cable parks on the String tab
+  - wait: {}
+  - expect: {id: "card:Pluck", contains: {cableEndGliding: "false"}, within_ms: 2000}
+  - hover: {id: window, x: 1000, y: 800}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Pluck > cardTabStrip", name: dot-on-string, scale: 4}
+  - mark: {check: 2, name: string-title-clear-of-dot}

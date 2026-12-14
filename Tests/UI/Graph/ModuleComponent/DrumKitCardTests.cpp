@@ -602,6 +602,8 @@ TEST(ParkedDotClearance, NoPadNameOrTabTitleLeavesItsTileOrTabInEveryTheme) {
             for (auto* s : {&strip, &empty}) {
                 s->setLookAndFeel(&lookAndFeel);
                 s->setLabelClearLeft(clear);
+                for (int i = 0; i < s->getNumSegments(); ++i)
+                    s->setSegmentDotParked(i, true); // a dot on every tab: each title keeps clear of it
                 s->setSize(232, 24);
                 s->setSelectedIndex(0, juce::dontSendNotification);
             }

@@ -837,7 +837,7 @@ private:
     FollowPlayheadState follow_;
     void followViewToBeat(double beat);
     void wireFollowPlayheadModes();
-    FollowPlayheadButton followPlayheadButton_{"Follow Playhead", juce::DrawableButton::ImageOnButtonBackground};
+    FollowPlayheadButton followPlayheadButton_{"Follow Playhead"};
     void persistFollowPlayheadChoice();
     void wirePianoRollLoopRequest();
     void wireDrumMachine();

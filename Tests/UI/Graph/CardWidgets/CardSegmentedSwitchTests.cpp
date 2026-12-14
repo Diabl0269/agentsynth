@@ -366,7 +366,7 @@ TEST(CardSegmentedSwitchLabels, DepthPickerAndEditLayoutSwitchesShowTheirWordsIn
     }
 }
 
-// A strip with room keeps the tab look: 12 px each side of a label, and the parked dot's 23 px on a card's tabs.
+// A strip with room keeps the tab look: 12 px each side of a label, centred whatever room a parked dot would need.
 TEST(CardSegmentedSwitchLabels, AWideStripKeepsItsPaddingAndATightOneGivesItToTheWords) {
     const auto areaOf = [](CardSegmentedSwitch& s) {
         return synth::theme::AppLookAndFeel::textButtonLabelArea(*dynamic_cast<juce::TextButton*>(s.getSegment(0)));
@@ -375,7 +375,9 @@ TEST(CardSegmentedSwitchLabels, AWideStripKeepsItsPaddingAndATightOneGivesItToTh
     wide.setSize(200, 24);
     EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(12, 0, 76, 24));
     wide.setLabelClearLeft(23);
-    EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(23, 0, 65, 24));
+    EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(12, 0, 76, 24)) << "no dot parked: the room is not reserved";
+    wide.setSegmentDotParked(0, true);
+    EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(12, 0, 76, 24)) << "a segment wide enough keeps its word centred";
 
     CardSegmentedSwitch tight("Feel", {"S", "T", "D"});
     tight.setSize(40, 24);
@@ -449,5 +451,77 @@ TEST(CardSegmentedSwitch, AFocusedNoteDivisionPickerIsNamedAndRingsAloneWithoutI
     EXPECT_TRUE(same(travel(), rest)) << "no ring on the cap while the picker has the keys";
     canvas.editor.removeFromDesktop();
     canvas.editor.setLookAndFeel(nullptr);
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+// Regression test for FRO2826: room reserved for an occasional parked dot pushed every tab title off centre, dot or no
+// dot. A title rests centred; only a tab too narrow to keep it clear of a dot moves it, and only while the dot is
+// there.
+TEST(CardSegmentedSwitchLabels, ATitleRestsCentredAndMovesAsideOnlyWhileADotIsParkedOnATightTab) {
+    synth::ui::setReducedMotionForTest(true);
+    const int clear = 23;
+    CardSegmentedSwitch strip("Control tabs", {"String", "Pick", "Tune"});
+    strip.setSize(180, 24); // 60 px tabs: String's centred word is 14 px in, short of the dot's 23
+    strip.setLabelClearLeft(clear);
+    const auto centreOffset = [&](int i) {
+        auto* segment = dynamic_cast<juce::TextButton*>(strip.getSegment(i));
+        const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment);
+        return area.getCentreX() - segment->getWidth() * 0.5f;
+    };
+    const auto wordLeft = [&](int i) {
+        auto* segment = dynamic_cast<juce::TextButton*>(strip.getSegment(i));
+        const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment);
+        const float word = (float)synth::theme::AppLookAndFeel::uiTextWidth(segment->getButtonText(), 13.0f);
+        return area.getX() + (area.getWidth() - word) * 0.5f;
+    };
+    for (int i = 0; i < 3; ++i)
+        EXPECT_LE(std::abs(centreOffset(i)), 1.0f) << "no dot: segment " << i << " is centred";
+
+    strip.setSegmentDotParked(0, true);
+    EXPECT_GE(wordLeft(0), (float)clear - 1.0f) << "the word on the dot's tab stands clear of the dot";
+    EXPECT_LE(std::abs(centreOffset(1)), 1.0f) << "the other tabs stay centred";
+    EXPECT_LE(std::abs(centreOffset(2)), 1.0f);
+
+    strip.setSegmentDotParked(0, false);
+    EXPECT_LE(std::abs(centreOffset(0)), 1.0f) << "and it comes back when the dot goes";
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+// Motion: the title glides aside for a parked dot and back when it goes; it never jumps, and an in-between
+// frame exists (the shift is strictly between 0 and 1 mid-glide, and the word's left edge follows it).
+TEST(CardSegmentedSwitchLabels, ATitleGlidesAsideForADotAndBackWithNoJump) {
+    synth::ui::setReducedMotionForTest(false);
+    CardSegmentedSwitch strip("Control tabs", {"String", "Pick", "Tune"});
+    strip.setSize(180, 24); // 60 px tabs: String's centred word is 14 px in, short of the dot's 23
+    strip.setLabelClearLeft(23);
+    strip.setDotGlideOffScreenForTest(true);
+    const auto wordLeft = [&] {
+        auto* segment = dynamic_cast<juce::TextButton*>(strip.getSegment(0));
+        const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment);
+        const float word = (float)synth::theme::AppLookAndFeel::uiTextWidth(segment->getButtonText(), 13.0f);
+        return area.getX() + (area.getWidth() - word) * 0.5f;
+    };
+    const float centred = wordLeft();
+    strip.setSegmentDotParked(0, true);
+    EXPECT_EQ(wordLeft(), centred) << "the glide starts from where the word is: no jump on the first frame";
+    strip.stepDotGlideForTest(0.0);
+    strip.stepDotGlideForTest(60.0);
+    const float mid = wordLeft();
+    EXPECT_GT(mid, centred) << "an in-between frame: the word is on its way";
+    EXPECT_GT(strip.getSegmentDotShift(0), 0.0f);
+    EXPECT_LT(strip.getSegmentDotShift(0), 1.0f);
+    strip.completeDotGlideForTest();
+    const float aside = wordLeft();
+    EXPECT_GT(aside, mid);
+    EXPECT_GE(aside, 22.0f) << "it lands clear of the dot";
+
+    strip.setSegmentDotParked(0, false);
+    EXPECT_EQ(wordLeft(), aside) << "and leaves from where it stands";
+    strip.stepDotGlideForTest(0.0);
+    strip.stepDotGlideForTest(60.0);
+    EXPECT_LT(wordLeft(), aside);
+    EXPECT_GT(wordLeft(), centred);
+    strip.completeDotGlideForTest();
+    EXPECT_LE(std::abs(wordLeft() - centred), 0.5f) << "back in the middle";
     synth::ui::setReducedMotionForTest(std::nullopt);
 }
