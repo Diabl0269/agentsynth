@@ -70,6 +70,7 @@
 #include "UI/Layout/PointerState.h"
 #include "UI/PianoRoll/NoteGlide.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include <algorithm>
 #include <cmath>
