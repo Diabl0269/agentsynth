@@ -15,6 +15,7 @@ constexpr double kMinHeldBeats = 1.0;
 struct PatternFix {
     juce::String notes;
     bool repeated = false;
+    bool varied = false; // the repeats of a melodic part were rearranged, not copied
     bool dropped = false;
 };
 
@@ -35,7 +36,37 @@ int writtenBars(const std::vector<SongNote>& notes) {
     return written;
 }
 
-bool fixPattern(const juce::var& pattern, PatternFix& fix) {
+// The pitches of copy `copy` (0-based) of the written bars: copy 0 as written, each later copy shifted along the
+// written order, the last one reversed as a turnaround. Always a rearrangement of the written pitches, so the line
+// stays in key; a copy that would sound like the written one takes the next shift.
+std::vector<int> copyPitches(const std::vector<SongNote>& written, int copy, int copies) {
+    std::vector<int> original;
+    for (const SongNote& note : written)
+        original.push_back(note.pitch);
+    if (copy == 0)
+        return original;
+    const size_t count = original.size();
+    if (copy == copies - 1) {
+        std::vector<int> reversed(original.rbegin(), original.rend());
+        if (reversed != original)
+            return reversed;
+    }
+    for (size_t by = static_cast<size_t>(copy); by < static_cast<size_t>(copy) + count; ++by) {
+        std::vector<int> shifted;
+        for (size_t i = 0; i < count; ++i)
+            shifted.push_back(original[(i + by) % count]);
+        if (shifted != original)
+            return shifted;
+    }
+    return original;
+}
+
+// True when `kept` has two different pitches, so a rearrangement of them can sound different.
+bool hasTwoPitches(const std::vector<SongNote>& notes) {
+    return std::any_of(notes.begin(), notes.end(), [&](const SongNote& n) { return n.pitch != notes.front().pitch; });
+}
+
+bool fixPattern(const juce::var& pattern, bool melodic, PatternFix& fix) {
     const int bars = static_cast<int>(pattern.getProperty("bars", 0));
     const juce::var text = pattern.getProperty("notes", {});
     if (bars < 1 || bars > kSongPatternMaxBars || !text.isString() || text.toString().length() > kSongNotesMaxChars)
@@ -60,15 +91,39 @@ bool fixPattern(const juce::var& pattern, PatternFix& fix) {
     juce::StringArray tokens;
     for (const SongNote& note : kept)
         tokens.add(token(note, note.startBeat, note.lengthBeats));
-    if (fix.repeated)
-        for (double offset = written * kBeatsPerBar; offset < end; offset += written * kBeatsPerBar)
-            for (const SongNote& note : kept)
+    if (fix.repeated) {
+        const double loop = written * kBeatsPerBar;
+        const int copies = static_cast<int>(std::ceil(end / loop));
+        fix.varied = melodic && hasTwoPitches(kept);
+        for (int copy = 1; copy < copies; ++copy) {
+            const double offset = copy * loop;
+            const std::vector<int> pitches = fix.varied ? copyPitches(kept, copy, copies) : std::vector<int>();
+            for (size_t i = 0; i < kept.size(); ++i) {
+                SongNote note = kept[i];
+                if (fix.varied)
+                    note.pitch = pitches[i];
                 if (note.startBeat + offset < end)
                     tokens.add(token(note, note.startBeat + offset,
                                      std::min(note.lengthBeats, end - note.startBeat - offset)));
+            }
+        }
+    }
     fix.notes = tokens.joinIntoString(" ");
     // A repeat that would pass the parser's size limit would silence the pattern; keep it as written.
     return fix.notes.length() <= kSongNotesMaxChars;
+}
+
+// The names of the tracks the answer builds as an instrument that plays pitches (not a Drum Kit or Sampler).
+std::set<juce::String> melodicTrackNames(const juce::var& envelope) {
+    std::set<juce::String> names;
+    if (const auto* ops = envelope.getProperty("timelineOps", {}).getArray())
+        for (const auto& op : *ops) {
+            const juce::String instrument = op.getProperty("instrument", {}).toString();
+            if (op.getProperty("op", {}).toString() == "addInstrumentTrack" && instrument.isNotEmpty() &&
+                instrument != "Drum Kit" && instrument != "Sampler")
+                names.insert(op.getProperty("name", {}).toString());
+        }
+    return names;
 }
 
 juce::String trackKeyOf(const juce::var& pattern) {
@@ -144,15 +199,18 @@ juce::var repairShortPatterns(const juce::var& envelope, juce::StringArray& note
     if (patterns == nullptr)
         return envelope;
     std::map<int, PatternFix> fixes;
-    juce::StringArray repeated, trimmed;
+    const std::set<juce::String> melodic = melodicTrackNames(envelope);
+    juce::StringArray repeated, varied, trimmed;
     for (int i = 0; i < std::min(patterns->size(), kSongMaxPatterns); ++i) {
         const juce::var& pattern = (*patterns)[i];
         PatternFix fix;
-        if (!pattern.isObject() || !fixPattern(pattern, fix))
+        const juce::var track = pattern.getProperty("track", {});
+        const bool isMelodic = track.isString() && melodic.count(track.toString()) > 0;
+        if (!pattern.isObject() || !fixPattern(pattern, isMelodic, fix))
             continue;
         const juce::String id = pattern.getProperty("id", {}).toString().substring(0, kSongIdMaxChars);
         if (fix.repeated)
-            repeated.add("\"" + id + "\"");
+            (fix.varied ? varied : repeated).add("\"" + id + "\"");
         if (fix.dropped)
             trimmed.add("\"" + id + "\"");
         fixes[i] = fix;
@@ -167,6 +225,10 @@ juce::var repairShortPatterns(const juce::var& envelope, juce::StringArray& note
     if (!repeated.isEmpty())
         notes.add("Song layout: " + repeated.joinIntoString(", ") +
                   " stopped before the last bar, so the written bars repeat to the end.");
+    if (!varied.isEmpty())
+        notes.add("Song layout: " + varied.joinIntoString(", ") +
+                  " stopped before the last bar, so the written bars repeat to the end, with the notes rearranged "
+                  "in each repeat.");
     if (!trimmed.isEmpty())
         notes.add("Song layout: notes written past the last bar of " + trimmed.joinIntoString(", ") +
                   " were left out.");

@@ -353,8 +353,8 @@ MainComponent::buildInstrumentTrackBody(std::shared_ptr<std::unique_ptr<juce::Au
     // Inside the caller's mutation, not after: MacroSet::retainOnly() (run by updateComponents())
     // must see every node above still alive to keep the macro's membership.
     graphEditor.updateComponents();
-    return synth::InstrumentTrackBuildResult{build.trackInUuid, build.instrumentUuid, build.insertUuids,
-                                             build.adsrUuid};
+    return synth::InstrumentTrackBuildResult{
+        build.trackInUuid, build.instrumentUuid, build.insertUuids, build.adsrUuid, false, build.filterUuid};
 }
 
 // buildInstrumentTrackBody step 3a: the op's "envelope" params onto the ADSR step 3 built (poly or

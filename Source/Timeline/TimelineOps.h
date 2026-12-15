@@ -41,6 +41,7 @@ struct InstrumentTrackBuildResult {
     std::vector<juce::String> insertUuids; // one per insert, in op order
     juce::String envelopeUuid;             // the track's own ADSR; empty for a Sampler (it has none)
     bool substitutedSampler = false;       // a pack Sampler was built in place of the planned stand-in
+    juce::String defaultFilterUuid;        // the bypassed Filter an Oscillator or Wavetable track gets; empty if none
 };
 
 /** What the app supplies so a batch can build graph-side tracks. */

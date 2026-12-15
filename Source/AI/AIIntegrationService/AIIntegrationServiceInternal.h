@@ -16,10 +16,11 @@
 
 namespace synth::projectedit {
 
-/** One id an addInstrumentTrack op reserves: its instrument, its envelope or one insert. */
+/** One id an addInstrumentTrack op reserves: its instrument, its envelope, its default Filter or one insert. */
 struct Reservation {
     static constexpr int kInstrument = -1;
     static constexpr int kEnvelope = -2;
+    static constexpr int kDefaultFilter = -3; // the bypassed Filter the build adds; binds nothing if it adds none
     juce::uint32 id = 0;
     int buildIndex = 0;            // which addInstrumentTrack op of the plan, counting only those
     int insertIndex = kInstrument; // kInstrument, kEnvelope, or the insert's index in op order
@@ -47,6 +48,9 @@ bool exceedsBadDetailLimit(const std::vector<PlanNote>& notes);
 /** The first rejection among `notes` that counts as a bad detail, worded for the model. */
 juce::String firstBadDetailError(const std::vector<PlanNote>& notes);
 
+/** A plan id: a whole number in uint32 range, the type a patch node id has. False for anything else. */
+bool readPlanId(const juce::var& v, juce::uint32& out);
+
 /** A response root split into the three phases it applies in, with its id namespace checked. */
 struct Plan {
     bool hasPatch = false;
@@ -65,6 +69,12 @@ struct Plan {
     std::vector<PlanNote> notes;        // what readPlan dropped or ignored; those ops are already out of otherOps
     std::set<juce::uint32> unusableIds; // ids that clashed: a writeLane naming one is ambiguous, so it is skipped
 };
+
+/** Points every writeLane on `cutoff` or `resonance` that names a module the answer never created at a Filter that
+ * exists (see docs/ai/timeline-ops.md#default-stages-and-inserts), noting each repair in `out`; a default Filter
+ * the lane lands on is reserved in `out.reservations`. `root` is the response's object, changed in place; `liveIds`
+ * = every node uid now live. Run after the plan's other repairs and before ids are reserved. */
+void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& liveIds, Plan& out);
 
 /** Reads `root` into `out`; empty on success, else the rejection. `liveIds` = every node uid now live. `request` is
  * the user's words, read only to judge whether accents were asked for. `existingTrackCount` = the timeline's
