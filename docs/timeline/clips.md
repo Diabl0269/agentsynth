@@ -428,8 +428,9 @@ have the playhead strictly inside them; with nothing selected, every clip the pl
 selection the playhead misses cuts nothing and says so in a toast (it never falls back to unselected clips). This is
 Cubase's and Logic's rule as we know it; neither was re-checked live. It is the same `TimelineDoc` cut as the Split
 tool (`splitClipAtTempo`: an audio clip's right half keeps the audio under the cut, fades are zero at the cut, a linked
-clip leaves its group), one undo step for all clips, the selection stays on the left halves, and playing or paused
-makes no difference. The cut has no animation of its own: nothing moves, so Reduce Motion changes nothing. The panel's
+clip leaves its group), one undo step for all clips, the selection stays on the left halves (the left half keeps the clip's id; a redo of
+the cut brings the right half back but selects it only when nothing selected is left, see
+`TimelineClipLaneArea::glideRestoredClips`), and playing or paused makes no difference. The cut has no animation of its own: nothing moves, so Reduce Motion changes nothing. The panel's
 `keyPressed` takes the key from any timeline focus (not with a clip editor open); the clip menu item and the command
 palette row call the same `synth::ui::splitatplayhead::splitAt` (`UI/Timeline/ClipSplitAtPlayhead.cpp`). It is
 panel-scoped (an edit of the timeline's own selection). Tests: `TimelinePanelSplitAtPlayheadTests.cpp`.

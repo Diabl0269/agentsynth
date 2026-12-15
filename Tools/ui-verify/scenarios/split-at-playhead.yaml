@@ -1,7 +1,7 @@
 # Feature: Opt+X cuts the selected clip at the playhead. A clip is drawn, the playhead is placed inside it with a click
-# on the ruler, the clip is selected and Opt+X splits it in two (the selection stays on the left half); Cmd+Z joins it
-# again. With the clip unselected the same key cuts the clip under the playhead; the clip menu lists "Split at
-# playhead" with its key.
+# on the ruler, the clip is selected and Opt+X splits it in two (the selection stays on the left half, the 4.000 one);
+# Delete then removes that left half and keeps the 5.000 right half; Cmd+Z twice joins it again. With the clip
+# unselected the same key cuts the clip under the playhead; the clip menu lists "Split at playhead" with its key.
 record: true
 motion: true
 save_project: "FRO2750 split at playhead"
@@ -28,6 +28,13 @@ steps:
   - expect: {id: timelineClipPitches, selectedClips: "Clip 1", within_ms: 2000}
   - expect: {id: timelineClipPitches, clipLengths: "Clip 1:4.000;Clip 1:5.000", within_ms: 2000}
   - mark: {check: 1, name: cut-selection-stays}
+  - key: {keys: delete, target: timelineClipLaneArea}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineClipPitches, clipLengths: "Clip 1:5.000", within_ms: 2000}
+  - mark: {check: 1, name: delete-removes-the-left-half}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineClipPitches, clipLengths: "Clip 1:4.000;Clip 1:5.000", within_ms: 2000}
   - key: {keys: cmd+z}
   - wait: {settleMs: 400}
   - expect: {id: timelineClipPitches, clipLengths: "Clip 1:9.000", within_ms: 2000}

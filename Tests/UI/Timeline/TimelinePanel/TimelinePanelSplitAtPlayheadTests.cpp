@@ -2,7 +2,9 @@
 // selected clip at the playhead, or every clip under it when nothing is selected, as one undo step; the clip menu
 // carries the same verb; an audio clip's right half keeps the audio that was under the cut.
 
+#include "../../../App/MainComponent/MainComponentTestFixture.h"
 #include "AppUndoManager.h"
+#include "AudioEngine/AudioEngine.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Transport/TransportService.h"
@@ -214,4 +216,46 @@ TEST(SplitAtPlayheadTest, ARebindingIsHonouredAndTheOldKeyGoesQuiet) {
     EXPECT_EQ(f.clipCount(), 3u);
     EXPECT_TRUE(f.panel.keyPressed(rebound));
     EXPECT_EQ(f.clipCount(), 5u);
+}
+
+// Regression test for FRO2750: a redo of the split selected the new right half (the lane selects clips a restore
+// puts back). In the whole app (undo hooks, publish, repaint) the key leaves the LEFT half selected, also after Cmd+Z
+// and redo, and Delete then removes the left half.
+TEST_F(MainComponentTest, SplitAtPlayheadKeepsTheLeftHalfSelectedInTheWholeApp) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& doc = mc.getTimelineDoc();
+    const auto track = doc.addTrack(synth::TrackKind::Midi, "Lead");
+    const auto clip = doc.addClip(track, 0.0, 9.0, "Clip 1");
+    auto& panel = mc.getTimelinePanel();
+    panel.getClipSelection().setSelection({clip});
+    auto& transport = mc.getAudioEngine().getTransport();
+    ASSERT_TRUE(transport.locateBeat(4.0));
+    transport.tick(64);
+    mc.getUndoManager().clearUndoHistory();
+
+    const auto expectLeftSelected = [&](const char* when) {
+        const synth::Clip* left = nullptr;
+        const synth::Clip* right = nullptr;
+        for (const auto& c : doc.getTrack(track)->clips)
+            (c.startBeat == 0.0 ? left : right) = &c;
+        ASSERT_NE(left, nullptr) << when;
+        ASSERT_NE(right, nullptr) << when;
+        EXPECT_DOUBLE_EQ(left->lengthBeats, 4.0) << when;
+        EXPECT_DOUBLE_EQ(right->startBeat, 4.0) << when;
+        EXPECT_TRUE(panel.getClipSelection().contains(left->id)) << when;
+        EXPECT_FALSE(panel.getClipSelection().contains(right->id)) << when;
+    };
+
+    EXPECT_TRUE(panel.keyPressed(optX()));
+    expectLeftSelected("after the key");
+    EXPECT_TRUE(mc.getUndoManager().undo());
+    EXPECT_TRUE(mc.getUndoManager().redo());
+    expectLeftSelected("after undo and redo");
+
+    EXPECT_TRUE(panel.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)) ||
+                panel.getClipLaneArea().keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 1u);
+    EXPECT_DOUBLE_EQ(doc.getTrack(track)->clips[0].startBeat, 4.0) << "Delete removed the left half";
 }

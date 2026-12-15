@@ -106,12 +106,21 @@ void TimelineClipLaneArea::glideRestoredClips() {
             clipGlide_->erase(id);
         }
     enterExit_->dropReturned([&](std::int64_t id) { return now.find(id) != now.end(); });
-    if (restored) { // clips an undo put back are selected, as the lane's dots are
-        std::vector<synth::ClipId> returned;
+    if (restored) {
+        // A selected clip that is still there stays selected: a redo of a split brings back the right half with a
+        // new id while the left half, which keeps the old one, is the selection. Only when nothing selected is left
+        // are the clips the restore put back selected, as the lane's dots are (an undo of a delete).
+        std::vector<synth::ClipId> alive;
         for (const auto& [id, place] : now)
-            if (clipPlaces_.find(id) == clipPlaces_.end())
-                returned.push_back(synth::ClipId{id});
-        selectReturnedClips(returned);
+            alive.push_back(synth::ClipId{id});
+        selection_.retainOnly(alive);
+        if (selection_.isEmpty()) {
+            std::vector<synth::ClipId> returned;
+            for (const auto& [id, place] : now)
+                if (clipPlaces_.find(id) == clipPlaces_.end())
+                    returned.push_back(synth::ClipId{id});
+            selectReturnedClips(returned);
+        }
     }
 
     if (change.animates)
