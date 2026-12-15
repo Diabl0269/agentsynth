@@ -18,6 +18,7 @@
 #include "Timeline/FitClipsToKey.h"
 #include "Timeline/FitToKey.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -544,6 +545,10 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("Convert to melody (snap to key and grid)", [this, id] { onConvertToMelodyRequested(id, true); });
     }
     addRenderToAudioItem(menu, renderSpansForClips(id));
+    synth::ui::asksynthy::appendItem(menu, [this, id] {
+        if (!selection_.contains(id)) // a clip that is one of several selected keeps the whole selection
+            selection_.setSelection({id});
+    });
     return menu;
 }
 

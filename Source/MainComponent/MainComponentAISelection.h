@@ -2,8 +2,12 @@
 
 #include "UI/Assistant/AIChatComponent/SelectionContext.h"
 
+#include <functional>
+#include <juce_gui_basics/juce_gui_basics.h>
+
 class GraphEditor;
 namespace synth {
+class AIChatComponent;
 class TimelineDoc;
 namespace ui {
 class TimelinePanelComponent;
@@ -16,3 +20,11 @@ class TimelinePanelComponent;
  */
 synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::TimelinePanelComponent& timeline,
                                               const synth::TimelineDoc& doc, double beatsPerBar);
+
+/** Wires the "Ask Synthy about this" menu item (UI/Assistant/AskSynthyMenu.h): picking it runs `openPanel`, then shows
+ *  the request as chips in `chat`; the item shows the ask-about-selection key `chat` names. */
+void wireAskSynthyMenu(synth::AIChatComponent& chat, std::function<void()> openPanel);
+
+/** The control the keyboard focus is on, as "<control> on <owner>" (a card's knob, a mixer strip's fader); empty when
+ *  focus is on none. Read before the AI panel opens, which takes the focus. */
+juce::String focusedControlLabel();

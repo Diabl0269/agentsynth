@@ -28,6 +28,8 @@
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/ModSlotHost.h"
+#include "UI/Assistant/AskSynthyControl.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
@@ -138,6 +140,23 @@ void ModuleComponent::appendMidiLearnMenuItems(juce::PopupMenu& menu, const juce
     if (module != nullptr)
         synth::ui::midilearn::appendNodeMidiLearnItems(menu, owner, nodeId, paramId, displayName,
                                                        synth::ui::midilearn::whileAlive(*this));
+}
+
+// The registered control that is, or holds, `control`, named for the ask-about key ("Cutoff on Filter").
+juce::String ModuleComponent::askLabelFor(const juce::Component* control) const {
+    for (const auto* c = control; c != nullptr && c != this; c = c->getParentComponent())
+        if (const auto* entry = midiLearnableRegistry_->find(c); entry != nullptr && entry->param != nullptr)
+            return synth::ui::asksynthy::controlLabel(entry->param->getName(100),
+                                                      synth::ui::midilearn::nodeOwnerName(owner, nodeId));
+    return {};
+}
+
+juce::String synth::ui::asksynthy::cardControlLabel(juce::Component* focused) {
+    if (focused == nullptr)
+        return {};
+    if (auto* card = focused->findParentComponentOfClass<ModuleComponent>())
+        return card->askLabelFor(focused);
+    return {};
 }
 
 // ============================================================================

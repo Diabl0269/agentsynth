@@ -3,6 +3,10 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponent.h"
+#include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
+#include "UI/Assistant/AskSynthyControl.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <set>
@@ -97,4 +101,22 @@ synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::Tim
     }
     add(snapshot, notesOf(timeline, doc));
     return snapshot;
+}
+
+void wireAskSynthyMenu(synth::AIChatComponent& chat, std::function<void()> openPanel) {
+    synth::ui::asksynthy::setHandler(
+        [&chat, openPanel = std::move(openPanel)](const synth::ui::asksynthy::Request& request) {
+            if (openPanel)
+                openPanel();
+            chat.askAboutSelection(request.pinned);
+        });
+    // Read when a menu is built, so a rebound key shows at once.
+    synth::ui::asksynthy::setKeyTextProvider([&chat] { return chat.getTitleBar().askSelectionKeyText(); });
+}
+
+juce::String focusedControlLabel() {
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    if (const auto card = synth::ui::asksynthy::cardControlLabel(focused); card.isNotEmpty())
+        return card;
+    return synth::ui::asksynthy::mixerControlLabel(focused);
 }

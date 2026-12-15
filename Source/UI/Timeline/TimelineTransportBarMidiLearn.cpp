@@ -16,6 +16,7 @@
 // project-doc one.
 
 #include "TimelineTransportBar.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -112,6 +113,7 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Transport");
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);

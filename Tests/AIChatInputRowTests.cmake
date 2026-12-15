@@ -10,5 +10,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentCardReplyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AskSynthyMenuTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AskSynthyCardTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AskSynthyTimelineTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AskSynthyPianoRollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/NoEmDashTests.cpp
 )

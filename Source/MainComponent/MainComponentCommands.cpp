@@ -7,6 +7,7 @@
 // it belongs to. MainComponent is declared in MainComponent.h; the rest of its implementation lives in the
 // sibling MainComponent*.cpp units next to this one.
 #include "MainComponent.h"
+#include "MainComponentAISelection.h"
 #include "ShortcutManager/ShortcutScope.h"
 #include "ToastHost.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
@@ -145,7 +146,12 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
         case KeyOwner::aiPanel:
             root = &aiChatComponent;
             open = isAiPanelVisible;
-            run = [this, key] { return aiChatComponent.handleTitleBarShortcut(key); };
+            run = [this, key, pinned = action == "aiAskAboutSelection" ? focusedControlLabel() : juce::String()] {
+                if (pinned.isEmpty())
+                    return aiChatComponent.handleTitleBarShortcut(key);
+                aiChatComponent.askAboutSelection(synth::selectionctx::pinnedPart(pinned)); // the focused control
+                return true;
+            };
             break;
         case KeyOwner::soundBrowser:
             root = &librarySidebar_->getSounds();

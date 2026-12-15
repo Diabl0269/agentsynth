@@ -8,6 +8,7 @@
 #include "Mixer/MixerModel/MixerModel.h"
 #include "MixerPanelInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -358,12 +359,41 @@ void MixerPanelComponent::showChannelMenu(const juce::String& channelId, std::op
             column->appendStereoPanModeItems(menu);
         }
     }
+    appendAskSynthyItem(menu, channelId);
     if (showZoneMenuHook_) {
         showZoneMenuHook_(menu);
         return;
     }
     const auto options = synth::ui::contextMenuOptions(anchor);
     menu.showMenuAsync(options);
+}
+
+void MixerPanelComponent::appendAskSynthyItem(juce::PopupMenu& menu, const juce::String& channelId) {
+    const auto entry = std::find_if(columnEntries_.begin(), columnEntries_.end(),
+                                    [&](const ColumnEntry& e) { return e.channelId == channelId; });
+    const auto tracks = entry != columnEntries_.end() ? entry->feedingTracks : std::vector<synth::TrackId>();
+    if (!tracks.empty() && selectionHost().select) {
+        juce::Component::SafePointer<MixerPanelComponent> safe(this);
+        synth::ui::asksynthy::appendItem(menu, [safe, tracks] {
+            if (safe == nullptr)
+                return;
+            const auto& host = safe->selectionHost();
+            const bool allSelected = host.isSelected && std::all_of(tracks.begin(), tracks.end(), host.isSelected);
+            if (allSelected)
+                return; // already (part of) the selection: it is kept whole
+            host.select(tracks.front(), juce::ModifierKeys());
+            for (size_t i = 1; i < tracks.size(); ++i)
+                host.select(tracks[i], juce::ModifierKeys(juce::ModifierKeys::commandModifier));
+        });
+        return;
+    }
+    juce::String name = channelId == synth::MixerViewDoc::kMasterId   ? "Master"
+                        : channelId == synth::MixerViewDoc::kDirectId ? "Direct"
+                                                                      : juce::String();
+    if (entry != columnEntries_.end())
+        if (auto* column = dynamic_cast<MixerColumnComponent*>(entry->component))
+            name = column->stripName();
+    synth::ui::asksynthy::appendControlItem(menu, name.isEmpty() ? juce::String() : name + " strip", {});
 }
 
 void MixerPanelComponent::wireHeaderMenus() {

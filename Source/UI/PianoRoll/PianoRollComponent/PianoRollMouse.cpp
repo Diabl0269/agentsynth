@@ -5,6 +5,7 @@
 // audition, clipboard, zoom).
 
 #include "PianoRollComponent.h"
+#include "PianoRollNoteMenu.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
@@ -51,8 +52,13 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     // A macOS Ctrl+left-click still arrives as the LEFT button with ctrlModifier set (JUCE only maps
     // buttonNumber 1 to the right button), so the velocity-scrub chord below is not filtered here.
+    if (e.mods.isRightButtonDown()) { // a true right button; Ctrl+click stays the velocity-scrub chord
+        if (const auto note = hitTestNote(e.getPosition()))
+            pianoroll::showNoteMenu(*this, note->id, std::nullopt);
+        return;
+    }
     if (!e.mods.isLeftButtonDown())
-        return; // no right-click menu in v1
+        return;
 
     const auto pos = e.getPosition();
     // The beat/pitch under the pointer RIGHT NOW, captured before any of the branches below run —

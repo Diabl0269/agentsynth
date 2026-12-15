@@ -278,6 +278,11 @@ void MainComponent::wireAiChatAndAccount() {
         return readAISelection(graphEditor, timelinePanel, timelineDoc,
                                synth::ui::beatsPerBarFor(&audioEngine.getTransport()));
     });
+    // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
+    wireAskSynthyMenu(aiChatComponent, [this] {
+        if (!isAiPanelVisible && toggleAiPanelButton.onClick)
+            toggleAiPanelButton.onClick();
+    });
     // The AI button's cable pulses while a request is out.
     aiChatComponent.onWaitingChanged = [this](bool waiting) { toggleAiPanelButton.setBusy(waiting); };
     accountService.attemptSilentSignIn();

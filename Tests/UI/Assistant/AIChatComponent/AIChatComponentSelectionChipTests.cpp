@@ -430,3 +430,48 @@ TEST_F(AIChatComponentTest, TheSelectionChipsShareOneLineWithTheCardQuoteAndTheR
             EXPECT_EQ(selection.shownCount(), 2) << "both kinds fit at " << width;
     }
 }
+
+// ---- "Ask Synthy about this": a part asked about by name is a chip of its own
+
+TEST_F(AIChatComponentTest, APinnedChipSurvivesThePollAndSendsAnAboutLine) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    SelectionRig rig;
+    ASSERT_TRUE(rig.chips().shown().empty());
+    const auto focusBefore = rig.chat->getInputFocusRequestsForTesting();
+    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
+    EXPECT_EQ(rig.chat->getInputFocusRequestsForTesting(), focusBefore + 1) << "the caret goes to the field";
+
+    for (int i = 0; i < 4; ++i)
+        rig.chips().poll(); // the 5 Hz read finds nothing selected and must not erase the pin
+    EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
+
+    rig.select(kFilterReverb);
+    ASSERT_EQ(rig.chips().shown().parts.size(), 2u) << "the live selection and the pin sit together, the pin last";
+    EXPECT_EQ(rig.chips().shown().parts.back().kind, sc::Kind::pinned);
+
+    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    EXPECT_EQ(rig.chips().shown().parts.back().full, "Cutoff on Filter, Fader on Bass")
+        << "pins join in one chip, none twice";
+
+    const auto calls = rig.replies->prompts.size();
+    rig.typeAndSend("why is this dull");
+    ASSERT_EQ(rig.replies->prompts.size(), calls + 1);
+    EXPECT_TRUE(rig.replies->prompts[calls].contains("About: Cutoff on Filter, Fader on Bass\n"))
+        << rig.replies->prompts[calls];
+    rig.chips().poll();
+    for (const auto& part : rig.chips().shown().parts)
+        EXPECT_NE(part.kind, sc::Kind::pinned);
+}
+
+TEST_F(AIChatComponentTest, TheXOnAPinnedChipRemovesItForGood) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    SelectionRig rig;
+    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    ASSERT_EQ(rig.chips().chipRow->count(), 1);
+    rig.chips().chipRow->removeButton(0).onClick();
+    EXPECT_TRUE(rig.chips().shown().empty());
+    rig.chips().poll();
+    EXPECT_TRUE(rig.chips().shown().empty()) << "the poll does not bring it back";
+}

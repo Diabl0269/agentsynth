@@ -642,6 +642,9 @@ private:
     static juce::String channelIdFor(const synth::MixerColumn& column);
     /** `anchor` (screen coordinates) places the menu at a column; empty opens it at the mouse. */
     void showChannelMenu(const juce::String& channelId, std::optional<juce::Rectangle<int>> anchor = {});
+    /** "Ask Synthy about this" for a channel's menu: a strip fed by tracks asks about them; Direct, Master and a bus
+     *  with no track ask about the strip by name. */
+    void appendAskSynthyItem(juce::PopupMenu& menu, const juce::String& channelId);
     void wireHeaderMenus();
 
     // ---- View edits (pin / hide) -- implemented in MixerPanelViewEdits.cpp ---------------------

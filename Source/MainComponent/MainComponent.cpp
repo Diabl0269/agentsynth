@@ -11,6 +11,7 @@
 #include "Telemetry/TelemetryService.h"
 #include "Timeline/AssetManager.h"
 #include "ToastHost.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
@@ -284,6 +285,7 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 }
 
 MainComponent::~MainComponent() {
+    synth::ui::asksynthy::setHandler(nullptr);   // the menu items hold the AI panel, which goes with this
     aiChatComponent.setShortcutManager(nullptr); // shortcutManager is declared after the panel and goes first
     canvasWindow_.reset(); // the window borrows graphEditor and canvasToolbar_: it goes before anything touches them
     systemSleepWatcher_.reset(); // before anything the guard reaches (modules, editor windows) goes away

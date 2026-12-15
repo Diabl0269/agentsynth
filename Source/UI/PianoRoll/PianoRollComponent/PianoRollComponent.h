@@ -5,6 +5,7 @@
 #include "Timeline/ClipKey.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/PianoRoll/NoteColour.h"
@@ -63,6 +64,7 @@ class HearNotes;             // UI/Layout/HearNotes.h
 class PianoRollComponent
     : public juce::Component
     , public juce::TooltipClient
+    , public KeyboardContextMenuProvider
     , public TimelinePlayheadOverlay::LocalPlayheadClient
     , private juce::Timer
     , public ClipLoopHooks {
@@ -148,9 +150,7 @@ public:
 
     // ---- Focused note and screen reader (PianoRollAccessibility.cpp) ----
 
-    // The focused note is the one note the selection holds (what Alt+Left/Right land on); invalid
-    // when nothing, or more than one note, is selected. It is outlined with the accent focus ring
-    // while the roll holds keyboard focus.
+    // The focused note: the one the selection holds (Alt+Left/Right land on it); invalid otherwise; ringed in focus.
     synth::NoteId getFocusedNote() const noexcept;
     int getSelectedNoteCount() const noexcept { return selection_.size(); }
     // What a screen reader says for the grid: the focused note ("C4, bar 2 beat 1, length 1/8,
@@ -465,6 +465,8 @@ public:
     juce::Button* getHeaderChipButtonForTest(HeaderButtonId which) noexcept;
     /** Paints the focused-note ring as if the roll held keyboard focus (no native window headless). */
     void setFocusRingForcedForTest(bool forced) noexcept;
+    juce::PopupMenu buildNoteContextMenu(synth::NoteId id); ///< the note's right-click menu (PianoRollNoteMenu.cpp)
+    bool showContextMenuForKeyboardFocus() override;        ///< Shift+F10 on the focused note
 
 protected:
     // Paint-count seams for tests (the local playhead line, the Split-tool hover preview, and the

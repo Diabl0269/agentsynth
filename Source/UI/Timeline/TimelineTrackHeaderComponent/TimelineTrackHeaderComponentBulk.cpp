@@ -1,6 +1,8 @@
 // Concern: M and S on a track row when several tracks are selected -- the single-track toggle for the clicked row,
 // then every other selected track made to take the state it ended in, as ONE undo step.
 #include "TimelineTrackHeaderComponent.h"
+#include "TimelineTrackHeaderInternal.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 
 namespace synth::ui {
 
@@ -136,6 +138,16 @@ void TimelineTrackHeaderComponent::toggleSoloedOne() {
     }
     const bool next = !t->soloed;
     performEdit([this, next] { doc_.setTrackSoloed(trackId_, next); });
+}
+
+juce::PopupMenu detail::withAskSynthyItem(TimelineTrackHeaderComponent& header, juce::PopupMenu menu) {
+    juce::Component::SafePointer<TimelineTrackHeaderComponent> safe(&header);
+    synth::ui::asksynthy::appendItem(menu, [safe] {
+        auto* self = safe.getComponent();
+        if (self != nullptr && !self->isSelected() && self->onSelectRequested)
+            self->onSelectRequested(juce::ModifierKeys()); // a row outside the selection is asked about alone
+    });
+    return menu;
 }
 
 } // namespace synth::ui

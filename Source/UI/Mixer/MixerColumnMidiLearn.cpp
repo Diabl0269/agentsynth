@@ -29,6 +29,8 @@
 #include "Mixer/StereoPanMode.h"
 #include "MixerColumnComponent.h"
 #include "Modules/ChannelStripModule.h"
+#include "UI/Assistant/AskSynthyControl.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
@@ -136,6 +138,7 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
         appendStereoPanModeItems(menu);
         menu.addSeparator();
     }
+    synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
     if (!graphEditor_->onMidiLearnRequested) {
         if (menu.getNumItems() > 0)
             showContextMenuHook_(menu);
@@ -225,9 +228,31 @@ void MixerColumnComponent::showSoloMidiLearnMenu() {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    synth::ui::asksynthy::appendControlItem(menu, "Solo", header_.getDisplayName());
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
+}
+
+// The learnable control that is, or holds, `control`, named for the ask-about key; empty when there is none.
+juce::String MixerColumnComponent::askLabelFor(const juce::Component* control) const {
+    for (const auto* c = control; c != nullptr && c != this; c = c->getParentComponent())
+        for (const auto& e : midiLearnableEntries_)
+            if (e.component == c) {
+                const auto name = e.isSolo             ? juce::String("Solo")
+                                  : e.param != nullptr ? e.param->getName(100)
+                                                       : e.targetName;
+                return synth::ui::asksynthy::controlLabel(name, header_.getDisplayName());
+            }
+    return {};
+}
+
+juce::String synth::ui::asksynthy::mixerControlLabel(juce::Component* focused) {
+    if (focused == nullptr)
+        return {};
+    if (auto* column = focused->findParentComponentOfClass<MixerColumnComponent>())
+        return column->askLabelFor(focused);
+    return {};
 }
 
 // ============================================================================
