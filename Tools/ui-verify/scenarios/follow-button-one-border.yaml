@@ -36,7 +36,7 @@ steps:
   - expect: {id: timelineTopBarRing, topBarRing: "Play / Stop", within_ms: 2000}
   - key: {keys: end}
   - key: {keys: left}
-  - key: {keys: left}
+  - glide: {name: ring-lands, frames: 8, do: {key: {keys: left}}}   # the ring steps onto Follow: the clip films the move
   - expect: {id: timelineTopBarRing, topBarRing: "Follow Playhead"}
   - wait: {settleMs: 500}
   - screenshot: {id: timelineFollowPlayheadToggle, name: follow-ring, scale: 8}
