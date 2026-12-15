@@ -412,6 +412,7 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // and BEFORE renderNextBlock's master-mute zero-fill, which runs after renderPass/renderSliced
     // return. That ordering is deliberate: master mute clears the WHOLE buffer, so it silences the
     // click along with everything else the engine produces, exactly as it silences the graph.
+    metronome_.setRecording(recordingEngaged_.load(std::memory_order_relaxed) || inputRecorder_.isAnyCapturing());
     metronome_.renderClicks(buffer, transport.getCurrentBlockInfo());
 
     // The first pass of the callback fixes where a preview loop aligns to; later slices of the same callback keep it.

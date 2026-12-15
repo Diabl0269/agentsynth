@@ -178,8 +178,9 @@ TEST(TimelineTransportBarTest, EveryInteractiveChildHasATooltip) {
             ++tooltipClientsChecked;
         }
     }
-    // The 5 glyph buttons, the count-in combo, the BPM/time-sig labels and the song key field.
-    EXPECT_EQ(tooltipClientsChecked, 9);
+    // The 5 glyph buttons, the metronome options button, the count-in combo, the BPM/time-sig labels and the song key
+    // field.
+    EXPECT_EQ(tooltipClientsChecked, 10);
 }
 
 // ---- 7. RecordReadsRedWhenEngaged ----

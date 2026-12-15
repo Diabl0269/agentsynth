@@ -406,9 +406,36 @@ cached elsewhere. See
 [`architecture/audio-engine.md`](../architecture/audio-engine.md#metronome--count-in) for the full
 count-in choreography — locate-back, forced-on click, the punch-in filter — this selector feeds.
 
-Layout: `metronomeButton_` (a square button, like its siblings) + `kGap` + `countInCombo_` (64 px)
-+ `kGap * 2`, inserted between the loop button and the BPM label. The bar's fixed-width strip grows
-by roughly 98 px, well inside the timeline panel's normal width.
+**Count-in only.** With the metronome off and a count-in of 1 or 2 bars, Record clicks through the pre-roll
+only (the count-in forces the click on), so "count-in only" needs no option of its own.
+
+Layout: `metronomeButton_` (a square button, like its siblings) + `metronomeOptionsButton_` (16 px, the three-dots
+glyph) + `kGap` + `countInCombo_` (64 px) + `kGap * 2`, inserted between the loop button and the BPM label. The
+bar's fixed-width strip grows by roughly 122 px, well inside the timeline panel's normal width.
+
+### Metronome options
+
+A popover (`MetronomeOptionsPanel`, a `CallOutBox` opened through `PopoverSlot`, so it follows
+[card-popovers](../layout/card-popovers.md)) grows out of the metronome button and stays open while the options
+change. It has a click volume slider (0 to 150 %, 100 % is the original level; each click takes the volume when it
+starts, so a drag is heard on the next beat), the click sound (Beep, Wood, Tick, Soft), and three switches: **Accent
+first beat** (off: beat 1 sounds like the others), **Only while recording** (silent on plain Play; it clicks while a
+take records, and through the count-in, which forces the click on) and **Click every half beat** (a click at 60 % of a
+plain beat halfway between two beats, in a bar-walking meter map too). These are app settings, not graph parameters
+and not undoable: `TimelineTransportBar` keeps them as `MetronomeOptions` (`Transport/MetronomeOptions.h`), restores
+and persists them next to `timelineMetronomeEnabled` (`timelineMetronomeVolume`, `timelineMetronomeSound`,
+`timelineMetronomeAccent`, `timelineMetronomeOnlyWhileRecording`, `timelineMetronomeHalfBeat`) and hands them to
+`Metronome::setOptions`, whichever of `setMetronome` and `setApplicationProperties` runs second. The engine feeds
+`Metronome::setRecording` each block from `recordingEngaged_` and the input recorder; the post-graph sum and the bounce
+force-off guard are unchanged (the guard still forces `enabled` and `forcedOn` off, so no option can bring the click
+into a render).
+
+It opens from the options button, "Metronome Options..." in the metronome button's right-click menu, the command
+palette row and the rebindable `transportMetronomeOptions` action (Ctrl+Alt+Shift+M), which shows the Timeline first.
+Inside, Tab walks the volume slider (arrows step it, Shift+drag is fine), the sound switch (arrows pick), and the three
+switches (Space toggles); Esc closes it and gives the focus back. Checked by render, not by ear:
+`Tests/Engine/MetronomeOptionsTests.cpp`; the controls: `Tests/App/MainComponent/MainComponentMetronomeOptionsTests.cpp`;
+scenario `metronome-options.yaml`.
 
 ## Tempo and time signature changes
 

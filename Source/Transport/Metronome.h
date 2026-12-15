@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BlockTimeInfo.h"
+#include "MetronomeOptions.h"
 #include <atomic>
 #include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -22,9 +23,9 @@ namespace synth {
  * is a downbeat when it lands on a bar start (`beatsPerBar = timeSigNumerator * 4 / timeSigDenominator`);
  * signatures where that never divides evenly (e.g. 5/8) just get plain, unaccented clicks.
  *
- * Clicks are short decaying sine bursts spanning block boundaries: `kNumVoices` (4) persistent
- * voices continue every call rather than resetting per block. Voice stealing takes the one with the
- * fewest samples remaining. Zero allocation, zero locks, zero logging (see CLAUDE.md's
+ * Clicks are short decaying bursts (`ClickSound`: a sine, a woodblock, a tick, a soft sine) spanning block boundaries:
+ * `kNumVoices` (4) persistent voices continue every call rather than resetting per block. Voice stealing takes the one
+ * with the fewest samples remaining. Zero allocation, zero locks, zero logging (see CLAUDE.md's
  * no-high-frequency-logging rule).
  *
  * `setEnabled`/`isEnabled` is the user-facing toggle (message thread writes, audio thread reads).
@@ -45,6 +46,15 @@ public:
     // Message thread writes; audio thread reads (relaxed — see the class comment).
     void setEnabled(bool enabled) noexcept { enabled_.store(enabled, std::memory_order_relaxed); }
     bool isEnabled() const noexcept { return enabled_.load(std::memory_order_relaxed); }
+
+    // Click options (message thread writes, audio thread reads, relaxed). The volume applies to each click as it
+    // starts, so a slider drag is heard on the next beat.
+    void setOptions(const MetronomeOptions& options) noexcept;
+    MetronomeOptions getOptions() const noexcept;
+
+    // Whether a take is recording right now; the engine feeds it before each render. Only read when
+    // `onlyWhileRecording` is set. Count-in (`forcedOn`) clicks through either way.
+    void setRecording(bool recording) noexcept { recording_.store(recording, std::memory_order_relaxed); }
 
     // Count-in: forces the click audible through the pre-roll regardless of the user toggle.
     void setForcedOn(bool forced) noexcept { forcedOn_.store(forced, std::memory_order_relaxed); }
@@ -84,17 +94,24 @@ private:
         int samplesRemaining = 0;
         double phase = 0.0;
         double phaseInc = 0.0;
+        double phase2 = 0.0; // the second partial (Wood)
+        double phaseInc2 = 0.0;
+        float partialMix = 0.0f;
+        float noiseMix = 0.0f; // share of the click that is noise (Tick)
+        std::uint32_t noiseState = 1u;
         float amp = 0.0f;
         float decayMul = 1.0f;
     };
 
+    // Which beat a click is for: the bar's first beat (accented unless turned off), a plain beat, or the softer click
+    // between two beats.
+    enum class ClickKind { Downbeat, Beat, Half };
+
     static constexpr int kNumVoices = 4;
-    static constexpr double kDecaySeconds = 0.004; // ~4 ms to -60 dB
     static constexpr double kDecayFloorDb = -60.0;
-    static constexpr double kDownbeatFrequencyHz = 1600.0;
-    static constexpr double kOtherBeatFrequencyHz = 1050.0;
     static constexpr float kDownbeatAmplitude = 0.35f;
     static constexpr float kOtherBeatAmplitude = 0.25f;
+    static constexpr float kHalfBeatLevel = 0.6f; // of a plain beat's amplitude
 
     // Renders one voice's remaining samples into `buffer`, starting at `fromSample`, for at most
     // `numSamplesInBlock - fromSample` samples (however many of its own `samplesRemaining` fit).
@@ -111,7 +128,7 @@ private:
     // Starts a new click at `offset` within THIS block and immediately renders whatever fraction of
     // it fits before `numSamplesInBlock`; the remainder (if any) carries over via the voice's own
     // persistent state for the next call.
-    void startClick(juce::AudioBuffer<float>& buffer, int offset, int numSamplesInBlock, bool downbeat,
+    void startClick(juce::AudioBuffer<float>& buffer, int offset, int numSamplesInBlock, ClickKind kind,
                     double sampleRate) noexcept;
 
     // Scans every integer beat in `[rangeStart, rangeEnd)`, mapping each to a block-relative sample
@@ -129,6 +146,12 @@ private:
     std::atomic<bool> enabled_{false};
     std::atomic<bool> forcedOn_{false};
     std::atomic<bool> muted_{false};
+    std::atomic<float> volume_{1.0f};
+    std::atomic<int> sound_{(int)ClickSound::Beep};
+    std::atomic<bool> accent_{true};
+    std::atomic<bool> onlyWhileRecording_{false};
+    std::atomic<bool> halfBeat_{false};
+    std::atomic<bool> recording_{false};
     Voice voices_[kNumVoices];
     std::atomic<std::uint64_t> clickCount_{0};
 

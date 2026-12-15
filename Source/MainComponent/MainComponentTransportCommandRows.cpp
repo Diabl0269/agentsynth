@@ -50,7 +50,20 @@ void sayAfterClick(MainComponent& m, const juce::String& what, std::function<boo
 // AppCommands.h for why that is always safe) so MainComponentCommandTableTests.cpp's
 // kExpectedOrder only gains a suffix.
 std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows() {
-    return {
+    // A command that points a popover or editor at a control of the timeline: it has no place until the show slide
+    // lands, and a slide closed again before it landed leaves nothing to point at.
+    const auto openOnceShown = [](std::function<void(MainComponent&)> open) {
+        return [open](MainComponent& m) {
+            m.focusRegions_.focusRegionById("timeline");
+            m.timelineSlide_.whenSettled(
+                [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving(), open] {
+                    if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
+                        open(*safe);
+                });
+            return true;
+        };
+    };
+    std::vector<MainComponent::CommandSpec> rows = {
         {AppCommands::transportPlay,
          "Play",
          "Start the timeline transport",
@@ -126,17 +139,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "Transport",
          "setSongKey",
          {},
-         [](MainComponent& m) {
-             m.focusRegions_.focusRegionById("timeline");
-             // The picker anchors under the key field, which has no place until the show slide lands.
-             m.timelineSlide_.whenSettled(
-                 [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving()] {
-                     // A slide closed again before it landed leaves nothing to anchor to.
-                     if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
-                         safe->timelinePanel.getTransportBar().getSongKeyField().openPicker();
-                 });
-             return true;
-         }},
+         openOnceShown(
+             [](MainComponent& shown) { shown.timelinePanel.getTransportBar().getSongKeyField().openPicker(); })},
         {AppCommands::transportReturnToStart,
          "Return to Start",
          "Locate the transport to beat 0",
@@ -231,17 +235,16 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "Transport",
          "transportEditTempoAtPlayhead",
          {},
-         [](MainComponent& m) {
-             m.focusRegions_.focusRegionById("timeline");
-             // The editor anchors on the ruler, which has no place until the show slide lands.
-             m.timelineSlide_.whenSettled(
-                 [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving()] {
-                     if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
-                         safe->timelinePanel.getRuler().openTempoEditorAtPlayhead();
-                 });
-             return true;
-         }},
+         openOnceShown([](MainComponent& shown) { shown.timelinePanel.getRuler().openTempoEditorAtPlayhead(); })},
+        {AppCommands::transportMetronomeOptions,
+         "Metronome Options",
+         "Open the metronome's options: click volume, sound, accent, only while recording, half beats",
+         "Transport",
+         "transportMetronomeOptions",
+         {},
+         openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTransportBar().openMetronomeOptions(); })},
     };
+    return rows;
 }
 
 // ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows

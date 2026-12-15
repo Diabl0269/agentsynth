@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Transport/MetronomeOptions.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/PickTargetOverlay/PickCandidate.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -11,6 +12,7 @@
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <memory>
 
 namespace synth {
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
@@ -44,7 +46,8 @@ class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 // moment Record is clicked. Both persist themselves via setApplicationProperties.
 namespace synth::ui {
 
-class FineDrag; // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
+class FineDrag;    // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
+class PopoverSlot; // UI/Layout/PopupHost.h
 
 // "Record also starts playback" (default ON): the Settings key, read at use time by the record flow and the tooltip.
 inline constexpr const char* kRecordStartsPlaybackKey = "recordStartsPlayback";
@@ -55,7 +58,7 @@ inline constexpr const char* kTimelineToolHintKey = "timelineToolHint";
 class TimelineTransportBar : public juce::Component {
 public:
     TimelineTransportBar();
-    ~TimelineTransportBar() override = default;
+    ~TimelineTransportBar() override;
 
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -108,6 +111,16 @@ public:
     // TimelinePanelComponent::setApplicationProperties uses for its snap combo.
     void setApplicationProperties(juce::ApplicationProperties* props);
 
+    // The metronome's options (click volume, sound, accent, only while recording, half beats): settings like
+    // "timelineMetronomeEnabled", persisted on every change and applied to the engine's Metronome the same
+    // either-order way. openMetronomeOptions() grows the options popover out of the metronome button (a second call
+    // closes it); the options button, the right-click menu and the Metronome Options action all call it.
+    void openMetronomeOptions();
+    void setMetronomeOptions(const MetronomeOptions& options);
+    const MetronomeOptions& getMetronomeOptions() const noexcept { return metronomeOptions_; }
+    /** The open popover's content (a MetronomeOptionsPanel), or null. */
+    juce::Component* getOpenMetronomeOptions() const;
+
     // 0 = off, 1 = one bar, 2 = two bars. Read by MainComponent's record flow at the moment Record
     // is clicked — never cached by the caller.
     int getCountInBars() const noexcept { return countInBars_; }
@@ -123,6 +136,7 @@ public:
     // ---- test accessors ----
     juce::Button& getReturnToStartButton() noexcept { return returnToStartButton_; }
     juce::Button& getMetronomeButton() noexcept { return metronomeButton_; }
+    juce::Button& getMetronomeOptionsButton() noexcept { return metronomeOptionsButton_; }
     juce::ComboBox& getCountInCombo() noexcept { return countInCombo_; }
 
     // "BAR.BEAT.TICKS" — 1-based bar (zero-padded to 3 digits), 1-based beat (unpadded), and ticks
@@ -252,6 +266,7 @@ private:
         double dragAnchorBpm_ = 120.0;
     };
 
+    void restoreMetronomeOptions(juce::PropertiesFile& settings);
     double currentBpmForDrag() const noexcept;
     void applyDraggedBpm(double anchorBpm, float deltaY);
     void refreshReadout(const synth::TransportService::PositionSnapshot& snapshot);
@@ -265,6 +280,8 @@ private:
     GlyphButton recordButton_{"timelineTransportRecord", GlyphButton::Glyph::Record};
     GlyphButton loopButton_{"timelineTransportLoop", GlyphButton::Glyph::Loop};
     GlyphButton metronomeButton_{"timelineTransportMetronome", GlyphButton::Glyph::Metronome};
+    synth::ui::IconButton metronomeOptionsButton_{"timelineTransportMetronomeOptions", synth::theme::Glyph::MenuDots,
+                                                  synth::ui::IconButton::Style::Bare};
     juce::ComboBox countInCombo_;
     BpmDragLabel bpmLabel_{*this};
     synth::ui::NonModalLabel timeSigLabel_;
@@ -279,6 +296,8 @@ private:
     // `metronome_` whichever runs second.
     synth::Metronome* metronome_ = nullptr;
     bool pendingMetronomeEnabled_ = false;
+    MetronomeOptions metronomeOptions_;
+    std::unique_ptr<PopoverSlot> optionsSlot_; // made on first use (TimelineTransportBarMetronomeOptions.cpp)
     int countInBars_ = 0;
     juce::ApplicationProperties* appProperties_ = nullptr;
 

@@ -132,12 +132,14 @@ void spliceDockKeyRows(std::vector<Entry>& rows) {
     rows.insert(at, dockRows.begin(), dockRows.end());
 }
 
-// Set Song Key follows Return to Start, the last of the transport verbs.
+// Set Song Key and Metronome Options follow Return to Start, the last of the transport verbs.
 template <class Entry>
 void spliceSongKeyRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "transportReturnToStart"; });
-    rows.insert(at + 1, Entry{"setSongKey", ShortcutCategory::General});
+    const std::vector<Entry> added = {Entry{"setSongKey", ShortcutCategory::General},
+                                      Entry{"transportMetronomeOptions", ShortcutCategory::General}};
+    rows.insert(at + 1, added.begin(), added.end());
 }
 
 // Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.

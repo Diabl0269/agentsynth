@@ -3,7 +3,8 @@
 A popover a card opens (a sequencer's Randomize panel, its key and chord pickers, the instrument and control-style
 panels, Replace with, a hosted plugin's modulation target list) or a panel of the main window opens (the timeline's track
 colour, key, add-track, automation and MIDI destination pickers, the mixer's colour and insert pickers, the MIDI Remote
-panel's pickers, the Mod Matrix pickers, Scale assist's key picker, the pen's shape flyout, the library's help popover)
+panel's pickers, the Mod Matrix pickers, Scale assist's key picker, the transport bar's metronome options, the pen's
+shape flyout, the library's help popover)
 is a `juce::CallOutBox`, its own top-level window, so a key it does not use never reaches the main window: Cmd+Z and
 Space would die there.
 

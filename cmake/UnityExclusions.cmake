@@ -39,6 +39,7 @@ set(SYNTH_UNITY_SKIP
     Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.cpp
     Source/UI/Timeline/AutomationLanes/PointReadout/PointValueField.cpp
     Source/UI/Timeline/TimelineTransportBar.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
     Source/UI/Timeline/TrackMonitorButton.cpp
     Tests/AI/AIIntegrationService/AIIntegrationServiceFollowUpEditTests.cpp
     Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditSkipTests.cpp

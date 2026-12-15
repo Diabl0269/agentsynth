@@ -511,6 +511,9 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     transportBar_.getMetronomeButton().setTooltip(
         synth::ui::formatShortcutHint("Metronome click (summed after the graph - never recorded or bounced)",
                                       shortcutHintFor(shortcuts_, "transportToggleMetronome", {})));
+    transportBar_.getMetronomeOptionsButton().setTooltip(
+        synth::ui::formatShortcutHint("Click volume, sound, accent, only while recording, half beats",
+                                      shortcutHintFor(shortcuts_, "transportMetronomeOptions", {})));
 
     refreshShapeTooltips();
 }

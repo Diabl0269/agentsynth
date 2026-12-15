@@ -147,6 +147,13 @@ static juce::CommandID cardCommandFor(const juce::String& actionId) {
  *    timeline. Two pairs rather than one focus-routed pair: a controller press must land the same
  *    way wherever the last mouse click was, and moving track focus itself changes which surface
  *    resolveEditSurface() reports. Appended last so no existing enumerator's value moves. */
+// The actions added after the long chain in getCommandForAction, so that function stays under the size cap.
+static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
+    if (actionId == "transportMetronomeOptions")
+        return transportMetronomeOptions;
+    return kNoCommand;
+}
+
 juce::CommandID getCommandForAction(const juce::String& actionId) {
     if (actionId == "openSettings")
         return openSettings;
@@ -345,6 +352,6 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return selectPreviousTrack;
     if (actionId == "openCommandPalette")
         return openCommandPalette;
-    return kNoCommand;
+    return getLaterCommandForAction(actionId);
 }
 } // namespace AppCommands

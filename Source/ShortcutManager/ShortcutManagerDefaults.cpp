@@ -330,6 +330,12 @@ void addSplitAtPlayheadBinding(std::map<juce::String, juce::KeyPress>& bindings)
     bindings["timelineSplitAtPlayhead"] = juce::KeyPress('x', juce::ModifierKeys::altModifier, 0);
 }
 
+// Ctrl+Alt+Shift+M opens the metronome's options, beside the Ctrl+M toggle (Ctrl+Shift+M is Go to Output off the Mac).
+void addMetronomeOptionsBinding(std::map<juce::String, juce::KeyPress>& bindings) {
+    bindings["transportMetronomeOptions"] = juce::KeyPress(
+        'm', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier, 0);
+}
+
 // Zoom to fit (docs/timeline/view.md#keyboard-zoom-and-grid-commands): Z the selection (Logic's and Ableton's key),
 // Shift+Z the whole song, Alt+Z the loop, Alt+Shift+Z back to the zoom before the last fit. No other binding uses 'z'
 // without Cmd.
@@ -347,6 +353,7 @@ void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
 // active lane into the composite and Cmd+Alt+Shift+K keeps the composite. Plain Up / Down / Left / Right / Enter work
 // inside a lane as well.
 void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    addMetronomeOptionsBinding(bindings);
     addZoomFitBindings(bindings);
     addSplitAtPlayheadBinding(bindings); // filed here: a timeline binding group that is not part of the main function
     const auto takeChord = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;

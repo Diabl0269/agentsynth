@@ -179,7 +179,9 @@ enum CommandIDs {
     // Flips the Macros controller that holds focus between Unipolar and Bipolar (one undo step).
     toggleMacroPolarity,
     // Opens the tempo / time signature change editor for the playhead's bar; unbound by default.
-    editTempoAtPlayhead
+    editTempoAtPlayhead,
+    // Opens the metronome's options popover (click volume, sound, accent, only while recording, half beats).
+    transportMetronomeOptions
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

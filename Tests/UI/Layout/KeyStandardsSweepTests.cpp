@@ -471,9 +471,10 @@ bool stateOf(MainComponent& mc, const juce::String& action) {
 const std::map<std::string, std::string> kToggles = {
     {"transportToggleLoop", "Loop"}, {"transportRecord", "Record"}, {"transportToggleMetronome", "Metronome"}};
 const std::set<std::string> kPlainTransportMoves = {
-    "togglePlayback", "transportPlay", "transportStop", "setSongKey", "transportReturnToStart",
-    "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar", "transportNudgeForwardBar",
-    "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker", "transportJumpToPreviousMarker",
+    "togglePlayback", "transportPlay", "transportStop", "setSongKey", "transportMetronomeOptions",
+    "transportReturnToStart", "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar",
+    "transportNudgeForwardBar", "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker",
+    "transportJumpToPreviousMarker",
     // Opens the timeline itself, like setSongKey.
     "transportEditTempoAtPlayhead"};
 

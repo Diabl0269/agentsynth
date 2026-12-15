@@ -105,6 +105,9 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
+    Source/UI/Timeline/MetronomeOptionsPanel.h
+    Source/UI/Timeline/MetronomeOptionsPanel.cpp
     Source/UI/Timeline/TimelineRowLayout.h
     Source/UI/Timeline/TimelineRowLayout.cpp
     Source/UI/Timeline/AutomationLanes/AddAutomation/AddAutomationRow.h

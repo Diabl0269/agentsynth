@@ -30,6 +30,8 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Return to Start";
     if (actionId == "setSongKey")
         return "Set Song Key";
+    if (actionId == "transportMetronomeOptions")
+        return "Metronome Options";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";

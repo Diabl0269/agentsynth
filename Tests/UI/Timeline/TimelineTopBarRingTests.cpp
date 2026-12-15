@@ -44,6 +44,7 @@ struct TopBarFixture {
                                           &bar.getRecordButton(),
                                           &bar.getLoopButton(),
                                           &bar.getMetronomeButton(),
+                                          &bar.getMetronomeOptionsButton(),
                                           &bar.getCountInCombo(),
                                           &bar.getBpmLabel(),
                                           &bar.getTimeSigLabel(),

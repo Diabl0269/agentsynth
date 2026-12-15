@@ -1,6 +1,7 @@
 #include "TimelineTransportBar.h"
 #include "Transport/Metronome.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -30,6 +31,7 @@ constexpr int kCaptionGap = 6;
 // Add Track button under the bar leaves a caption gap between the two.
 constexpr int kLabelHeightInset = 4;
 constexpr int kCountInComboWidth = 64;
+constexpr int kOptionsButtonWidth = 16; // the options button beside the metronome
 
 // Persistence keys — restored/persisted in setApplicationProperties(), the same idiom
 // TimelinePanelComponent uses for its own "timelineSnap" key.
@@ -99,6 +101,8 @@ void TimelineTransportBar::BpmDragLabel::mouseDrag(const juce::MouseEvent& e) {
 }
 
 //==============================================================================
+TimelineTransportBar::~TimelineTransportBar() = default;
+
 TimelineTransportBar::TimelineTransportBar() {
     addAndMakeVisible(returnToStartButton_);
     returnToStartButton_.setComponentID("timelineTransportReturnToStart");
@@ -168,6 +172,13 @@ TimelineTransportBar::TimelineTransportBar() {
         }
     };
 
+    addAndMakeVisible(metronomeOptionsButton_);
+    metronomeOptionsButton_.setTitle("Metronome Options");
+    metronomeOptionsButton_.setComponentID("timelineTransportMetronomeOptions");
+    metronomeOptionsButton_.setDescription("Open the metronome's click volume, sound, accent and recording options");
+    metronomeOptionsButton_.setTooltip("Click volume, sound, accent, only while recording, half beats");
+    metronomeOptionsButton_.onClick = [this] { openMetronomeOptions(); };
+
     addAndMakeVisible(countInCombo_);
     countInCombo_.setComponentID("timelineTransportCountIn");
     countInCombo_.setTooltip("Count-in before recording");
@@ -227,7 +238,8 @@ TimelineTransportBar::TimelineTransportBar() {
 
     // The labels and buttons are centred in the strip at different heights, which would sort them by top edge.
     synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
-                                     &metronomeButton_, &countInCombo_, &bpmLabel_, &timeSigLabel_, &songKeyField_});
+                                     &metronomeButton_, &metronomeOptionsButton_, &countInCombo_, &bpmLabel_,
+                                     &timeSigLabel_, &songKeyField_});
 }
 
 //==============================================================================
@@ -252,8 +264,10 @@ void TimelineTransportBar::setRecordingState(bool recording) noexcept {
 //==============================================================================
 void TimelineTransportBar::setMetronome(synth::Metronome* metronome) noexcept {
     metronome_ = metronome;
-    if (metronome_ != nullptr)
+    if (metronome_ != nullptr) {
         metronome_->setEnabled(pendingMetronomeEnabled_);
+        metronome_->setOptions(metronomeOptions_);
+    }
 }
 
 void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties* props) {
@@ -269,8 +283,12 @@ void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties*
     metronomeButton_.setToggleState(pendingMetronomeEnabled_, juce::dontSendNotification);
     countInCombo_.setSelectedId(countInBars_ + 1, juce::dontSendNotification);
 
-    if (metronome_ != nullptr)
+    restoreMetronomeOptions(*settings);
+
+    if (metronome_ != nullptr) {
         metronome_->setEnabled(pendingMetronomeEnabled_);
+        metronome_->setOptions(metronomeOptions_);
+    }
 }
 
 //==============================================================================
@@ -369,6 +387,9 @@ void TimelineTransportBar::resized() {
     bounds.removeFromLeft(kGap * 2);
 
     placeButton(metronomeButton_);
+    bounds.removeFromLeft(kGap);
+    metronomeOptionsButton_.setBounds(
+        bounds.removeFromLeft(kOptionsButtonWidth).withSizeKeepingCentre(kOptionsButtonWidth, buttonSize));
     bounds.removeFromLeft(kGap);
     countInCombo_.setBounds(bounds.removeFromLeft(kCountInComboWidth));
     bounds.removeFromLeft(kGap * 2);
