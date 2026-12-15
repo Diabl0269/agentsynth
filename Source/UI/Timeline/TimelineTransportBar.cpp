@@ -188,6 +188,8 @@ TimelineTransportBar::TimelineTransportBar()
     addAndMakeVisible(countInCombo_);
     countInCombo_.setComponentID("timelineTransportCountIn");
     countInCombo_.setTooltip("Count-in before recording");
+    // Compact: no chevron, text centred in the full 56 px; "2 bars" does not fit beside a chevron at this width.
+    countInCombo_.getProperties().set(synth::theme::AppLookAndFeel::kCompactComboProperty, true);
     countInCombo_.addItem("Off", 1);
     countInCombo_.addItem("1 bar", 2);
     countInCombo_.addItem("2 bars", 3);

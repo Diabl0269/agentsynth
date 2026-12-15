@@ -9,6 +9,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <algorithm>
@@ -274,4 +275,23 @@ TEST(ToolbarBarsUseToolbarButton, TheMixerToolbarHasNoPlainTextButton) {
     for (auto* button : found)
         EXPECT_TRUE(isAllowed(*button)) << "a plain TextButton in the Mixer toolbar, use ToolbarButton: "
                                         << describe(*button);
+}
+
+// Regression test for FRO2753: the count-in box is narrow; its longest value ("2 bars") must fit the text area the
+// app's look-and-feel leaves beside the chevron.
+TEST(TimelineTopBarRingTest, CountInComboShowsItsLongestValueUnclipped) {
+    synth::theme::AppLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    {
+        TopBarFixture f;
+        auto& combo = f.panel.getTransportBar().getCountInCombo();
+        const auto font = look.getComboBoxFont(combo);
+        int widest = 0;
+        for (int i = 0; i < combo.getNumItems(); ++i)
+            widest = juce::jmax(widest, juce::GlyphArrangement::getStringWidthInt(font, combo.getItemText(i)));
+        EXPECT_TRUE(combo.getProperties().getWithDefault(synth::theme::AppLookAndFeel::kCompactComboProperty, false));
+        EXPECT_LE(widest, combo.getWidth() - 2)
+            << "the count-in box is " << combo.getWidth() << " px, its items need " << widest;
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
