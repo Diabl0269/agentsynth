@@ -3,8 +3,6 @@
 #include "ModuleBase.h"
 #include "ModuleFileStateKeys.h"
 #include "Modules/ParameterText.h"
-#include "Modules/Sampler/SamplerChordVoices.h"
-#include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/Sampler/SamplerInstrumentHost.h"
 #include "Modules/Sampler/SamplerInstrumentSlot.h"
 #include "Modules/Sampler/SamplerSampleData.h"
@@ -14,6 +12,12 @@
 #include <bitset>
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
+
+namespace synth::sampler {
+class ChordVoices;
+class GrainCloud;
+struct GrainSpawn;
+} // namespace synth::sampler
 
 /**
  * Sample player / granular source / multi-sample instrument.
@@ -100,7 +104,7 @@ public:
     static constexpr int kNumChannels = 19;
 
     // ---- Limits --------------------------------------------------------------
-    static constexpr int kMaxGrains = synth::sampler::GrainCloud::kMaxGrains;
+    static constexpr int kMaxGrains = 24; ///< Grains one cloud holds at once; a spawn past it is dropped.
     /** Longest file we will pull into RAM: a multi-gigabyte file would hang the UI thread; truncate and say so. */
     static constexpr double kMaxSampleSeconds = 120.0;
     /** Largest block we cache CV for; longer blocks reuse the last cached value. */
@@ -449,11 +453,17 @@ private:
     synth::VoiceCountLatch voiceCountLatch; // the status bar's count; audio thread writes
     std::bitset<128> heldNotes;             // keyed by MIDI note number only, channel-agnostic (mirrors ADSRModule)
 
-    synth::sampler::GrainCloud grainCloud;
+    // Deleted where the types are complete, so the header needs only their names.
+    struct GranularDelete {
+        void operator()(synth::sampler::GrainCloud* cloud) const noexcept;
+        void operator()(synth::sampler::ChordVoices* voices) const noexcept;
+    };
+    // Made with the parameters, never on the audio thread.
+    std::unique_ptr<synth::sampler::GrainCloud, GranularDelete> grainCloud;
     double scanOffset = 0.0;   // frames the single cloud's scan has moved since the note started
     juce::Random random;       // spray draws
     juce::Random motionRandom; // pitch and pan spread draws, taken only while a spread is above 0
-    synth::sampler::ChordVoices chordVoices;
+    std::unique_ptr<synth::sampler::ChordVoices, GranularDelete> chordVoices;
     bool chordActive = false; // held notes play chord voices now
     bool chordTail = false;   // chord voices are held or still fading
     CvPatched patched;        // which CV inputs carry signal this block

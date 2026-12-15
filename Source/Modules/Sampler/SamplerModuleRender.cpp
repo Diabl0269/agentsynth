@@ -2,7 +2,11 @@
 //
 // Saved projects must render bit-identically (SamplerGranularGoldenTests): the arithmetic keeps its exact order
 // and types.
+#include "Modules/Sampler/SamplerChordVoices.h"
+#include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/SamplerModule.h"
+
+static_assert(SamplerModule::kMaxGrains == synth::sampler::GrainCloud::kMaxGrains);
 
 // Every value a Sample/Granular block reads once. `midiSemis` and `baseIncrement` change mid-block: a same-block
 // Note-On (legato, or a loop-restart Note-Off+Note-On pair) retunes them so the new note plays at its own pitch.
@@ -52,7 +56,7 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
         return;
     }
     if (isInstrumentMode()) {
-        chordVoices.reset();
+        chordVoices->reset();
         chordActive = chordTail = false;
         processInstrumentMode(buffer, midiMessages);
         voiceCountLatch.publish(instrumentPlayer.heldNoteCount(), numSamples, currentSampleRate, 1);
@@ -176,7 +180,7 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
             b.baseIncrement = std::pow(2.0, (double)(b.basePitch + b.midiSemis + b.baseFineSemis) / 12.0) * b.rateRatio;
             midiNoteOnThisSample = true;
             if (chordsWanted(b)) {
-                chordVoices.noteOn(message.getNoteNumber());
+                chordVoices->noteOn(message.getNoteNumber());
                 smoothedLevel.setCurrentAndTargetValue(levelParam->get()); // as onGateRising: a note starts at Level
             }
         }
@@ -269,16 +273,16 @@ void SamplerModule::updateChordState(const SampleBlock& b, bool midiEventThisSam
     const bool wanted = chordsWanted(b);
     if (wanted && !chordActive) {
         for (int note = 0; note < 128; ++note)
-            if (heldNotes.test((size_t)note) && !chordVoices.isHeld(note))
-                chordVoices.noteOn(note);
+            if (heldNotes.test((size_t)note) && !chordVoices->isHeld(note))
+                chordVoices->noteOn(note);
         chordActive = true;
     } else if (!wanted && chordActive) {
-        chordVoices.releaseAll();
+        chordVoices->releaseAll();
         chordActive = false;
     }
     if (chordActive && midiEventThisSample)
-        chordVoices.releaseNotesNotIn(heldNotes);
-    chordTail = (chordActive || chordTail) && chordVoices.anySounding();
+        chordVoices->releaseNotesNotIn(heldNotes);
+    chordTail = (chordActive || chordTail) && chordVoices->anySounding();
 }
 
 // What the next grain reads: the knobs plus their CV, read per sample but only consulted when a grain spawns. The
@@ -319,11 +323,11 @@ void SamplerModule::renderGranularFrame(const SampleBlock& b, synth::sampler::Gr
     if (envelopeTarget > 0.0f && !emptyRegion) {
         next.increment = b.reverse ? -increment : increment;
         next.scanOffset = scanOffset;
-        grainCloud.tick(next, densityAt(b, idx), currentSampleRate, random, motionRandom);
+        grainCloud->tick(next, densityAt(b, idx), currentSampleRate, random, motionRandom);
         scanOffset = synth::sampler::advanceScan(scanOffset, scanStepAt(b, idx), next.regionLength);
     }
 
-    grainCloud.render(b.srcL, b.srcR, b.sampleFrames, next.regionEnd, left, right);
+    grainCloud->render(b.srcL, b.srcR, b.sampleFrames, next.regionEnd, left, right);
     left *= b.grainNorm;
     right *= b.grainNorm;
 }
@@ -344,7 +348,7 @@ float SamplerModule::renderChordFrame(const SampleBlock& b, const synth::sampler
     frame.reverse = b.reverse;
     frame.emptyRegion = emptyRegion || !b.granular;
     frame.scanStep = scanStepAt(b, idx);
-    return chordVoices.render(frame, random, motionRandom, left, right);
+    return chordVoices->render(frame, random, motionRandom, left, right);
 }
 
 // Everything a Sample/Granular block does after its per-sample loop.
@@ -359,7 +363,7 @@ void SamplerModule::finishSampleBlock(juce::AudioBuffer<float>& buffer, const ju
     // Position readout for the UI -- once per block, never per sample. In Granular it is where grains read now: the
     // Start knob moved on by the scan (the newest held note's while chords play).
     if (b.granular) {
-        const double offset = chordTail ? chordVoices.newestScanOffset() : scanOffset;
+        const double offset = chordTail ? chordVoices->newestScanOffset() : scanOffset;
         if (offset == 0.0) {
             playheadNorm.store(juce::jlimit(0.0f, 1.0f, b.modulatedStart));
         } else {
@@ -374,7 +378,7 @@ void SamplerModule::finishSampleBlock(juce::AudioBuffer<float>& buffer, const ju
     }
     playingFlag.store(envelope > 0.0f || envelopeTarget > 0.0f || chordTail);
     if (chordActive) {
-        voiceCountLatch.publish(chordVoices.heldCount(), numSamples, currentSampleRate, 2);
+        voiceCountLatch.publish(chordVoices->heldCount(), numSamples, currentSampleRate, 2);
     } else {
         const auto on = [](const auto& m) { return m.getMessage().isNoteOn(); };
         const bool held = heldNotes.any() || std::any_of(midiMessages.begin(), midiMessages.end(), on);
@@ -456,8 +460,8 @@ void SamplerModule::onGateRising(float baseStart, float positionCV, float endPos
     const float position = juce::jlimit(0.0f, 1.0f, baseStart + positionCV);
     // A reversed note starts at the end of the region and runs down to `start`.
     playhead = (double)(reverse ? endPosition : position) * (double)(sampleFrames - 1);
-    grainCloud.restartClock(); // fire the first grain immediately
-    scanOffset = 0.0;          // a scan starts again from Start at every note
+    grainCloud->restartClock(); // fire the first grain immediately
+    scanOffset = 0.0;           // a scan starts again from Start at every note
     envelopeTarget = 1.0f;
     smoothedLevel.setCurrentAndTargetValue(levelParam->get());
 }

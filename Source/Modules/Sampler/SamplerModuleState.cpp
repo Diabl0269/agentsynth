@@ -1,4 +1,6 @@
 // SamplerModuleState.cpp -- the Sampler's parameters, jacks, saved state and sample publication.
+#include "Modules/Sampler/SamplerChordVoices.h"
+#include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/SamplerModule.h"
 
 // Instrument-mode parameters sit after every older one (saved projects keep their order); time knobs are skewed.
@@ -22,7 +24,13 @@ void SamplerModule::addInstrumentParameters() {
 
 // The Granular motion parameters sit after every older one, so saved projects keep their order. Chords is on for a
 // new Sampler; a stored one without the key keeps one cloud (applyStoredParamDefaults).
+// The grain clouds live behind pointers so this module's header, which much of the app includes, stays free of them.
+void SamplerModule::GranularDelete::operator()(synth::sampler::GrainCloud* cloud) const noexcept { delete cloud; }
+void SamplerModule::GranularDelete::operator()(synth::sampler::ChordVoices* voices) const noexcept { delete voices; }
+
 void SamplerModule::addGranularMotionParameters() {
+    grainCloud.reset(new synth::sampler::GrainCloud());
+    chordVoices.reset(new synth::sampler::ChordVoices());
     addParameter(pitchSpreadParam = synth::newRangedParameter("pitchSpread", "Pitch Spread", 0.0f, kMaxPitchSpread,
                                                               0.0f, synth::semitonesAttributes()));
     addParameter(stereoSpreadParam = synth::newFractionParameter("stereoSpread", "Stereo Spread", 0.0f));
@@ -182,9 +190,9 @@ void SamplerModule::resetPlayback() {
     envelopeTarget = 0.0f;
     lastGate = false;
     triggerEverConnected = false;
-    grainCloud.reset();
+    grainCloud->reset();
     scanOffset = 0.0;
-    chordVoices.reset();
+    chordVoices->reset();
     chordActive = false;
     chordTail = false;
     playheadNorm.store(0.0f);
