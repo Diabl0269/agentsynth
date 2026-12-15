@@ -70,6 +70,35 @@ int distinctLeadBars(const synth::TimelineDoc& doc) {
     return distinct;
 }
 
+// True when a note of `track` sounds somewhere in [first, last]: the sweep the track carries is then heard.
+bool trackPlaysIn(const synth::Track& track, double first, double last) {
+    for (const auto& clip : track.clips)
+        for (const auto& note : clip.notes) {
+            const double start = clip.startBeat + note.startBeat;
+            if (start < last && start + note.lengthBeats > first)
+                return true;
+        }
+    return false;
+}
+
+// A lane's track has notes inside the lane's span (a sweep on a silent track is never heard) unless no pitched track
+// plays there at all, as in an intro of drums alone; then nothing could have carried it. A lane left on the
+// Automation track (no track plays its module) has no clips to check.
+void expectLanesAreHeard(const synth::TimelineDoc& doc, const juce::String& scenario) {
+    for (const auto& track : doc.getTracks())
+        for (const auto& lane : track.lanes) {
+            if (lane.points.empty() || track.clips.empty())
+                continue;
+            const double first = lane.points.front().beat, last = lane.points.back().beat;
+            if (trackPlaysIn(track, first, last))
+                continue;
+            for (const auto& other : doc.getTracks())
+                EXPECT_TRUE(other.name.containsIgnoreCase("drum") || !trackPlaysIn(other, first, last))
+                    << scenario << ": a sweep over beats " << first << "-" << last << " sits on " << track.name
+                    << ", which is silent there, while " << other.name << " plays";
+        }
+}
+
 } // namespace
 
 class LocalSongAnswersGuard : public ChannelFlowTest {};
@@ -107,6 +136,7 @@ TEST_F(LocalSongAnswersGuard, EveryAnswerKeepsItsFilterSweepAndItsLeadVaries) {
         // A lane on an id the answer used for two modules is skipped on purpose (it could mean either).
         if (lanesWritten(plan) - result.skippedCount > 0)
             EXPECT_GT(lanes, 0) << scenario << " wrote an automation lane and the song has none";
+        expectLanesAreHeard(mc.getTimelineDoc(), scenario);
         EXPECT_NE(bars, 1) << scenario << ": the lead plays one bar over and over";
     }
     EXPECT_GE(applied, 8);

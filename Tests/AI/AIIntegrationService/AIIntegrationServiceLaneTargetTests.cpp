@@ -8,6 +8,8 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include <gtest/gtest.h>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -21,6 +23,21 @@ juce::var plan(const juce::String& tracks, const juce::StringArray& names) {
     return juce::JSON::parse(R"({"mode": "merge", "timelineOps": [)" + tracks +
                              R"(, {"op": "writeLane", "nodeId": 7050, "paramId": "cutoff",
         "points": [{"beat": 0, "value": 200, "curve": 1}, {"beat": 16, "value": 2000, "curve": 1}]}, )" +
+                             clips.joinIntoString(",") + "]}");
+}
+
+// The orphan cutoff lane runs beats 0-32; `playing` names each track and the beat its one 4-beat clip starts on.
+juce::var spanPlan(const juce::StringArray& tracks, const std::vector<std::pair<juce::String, int>>& playing) {
+    juce::StringArray adds, clips;
+    for (const auto& name : tracks)
+        adds.add(R"({"op": "addInstrumentTrack", "name": ")" + name + R"(", "instrument": "Oscillator"})");
+    for (const auto& [name, start] : playing)
+        clips.add(
+            R"({"op": "placeClips", "track": ")" + name + R"(", "clips": [{"startBeat": )" + juce::String(start) +
+            R"(, "lengthBeats": 4, "notes": [{"startBeat": 0, "lengthBeats": 4, "pitch": 60, "velocity": 100}]}]})");
+    return juce::JSON::parse(R"({"mode": "merge", "timelineOps": [)" + adds.joinIntoString(",") +
+                             R"(, {"op": "writeLane", "nodeId": 7050, "paramId": "cutoff",
+        "points": [{"beat": 0, "value": 200, "curve": 1}, {"beat": 32, "value": 2000, "curve": 1}]}, )" +
                              clips.joinIntoString(",") + "]}");
 }
 
@@ -96,4 +113,23 @@ TEST_F(LaneTargetTest, WithNoFilterToTakeItTheLaneIsStillSkipped) {
     const auto applied = applyAndExpect(plan(kit, {"Drums"}));
     EXPECT_EQ(applied.skippedCount, 1);
     EXPECT_EQ(totalLanes(mc), 0);
+}
+
+// Regression test for FRO2804: the sweep went on a Lead that first plays at beat 64, so nobody heard it.
+TEST_F(LaneTargetTest, TheSweepGoesToTheTrackThatPlaysUnderIt) {
+    applyAndExpect(spanPlan({"Lead", "Chords"}, {{"Lead", 64}, {"Chords", 0}}));
+    EXPECT_EQ(laneFilters(mc, "Chords"), juce::StringArray{"live"});
+    EXPECT_TRUE(laneFilters(mc, "Lead").isEmpty());
+}
+
+TEST_F(LaneTargetTest, WhenTheLeadPlaysUnderTheSweepToo) {
+    applyAndExpect(spanPlan({"Lead", "Chords"}, {{"Lead", 0}, {"Chords", 0}}));
+    EXPECT_EQ(laneFilters(mc, "Lead"), juce::StringArray{"live"});
+    EXPECT_TRUE(laneFilters(mc, "Chords").isEmpty());
+}
+
+TEST_F(LaneTargetTest, WhenNobodyPlaysUnderTheSweepTheLeadNamedTrackTakesIt) {
+    applyAndExpect(spanPlan({"Lead", "Chords"}, {{"Lead", 64}, {"Chords", 64}}));
+    EXPECT_EQ(laneFilters(mc, "Lead"), juce::StringArray{"live"});
+    EXPECT_TRUE(laneFilters(mc, "Chords").isEmpty());
 }

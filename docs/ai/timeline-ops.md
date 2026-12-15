@@ -173,8 +173,10 @@ An insert never stands beside an identical default stage (`MainComponentTrackDef
 - **A lane aimed at a module nobody created** ("nodeId" 3 when the answer's ids stop at 2) with `paramId` `cutoff` or
   `resonance` is re-targeted instead of skipped (`repairOrphanLanes`, `AIIntegrationServiceProjectEditLaneTarget.cpp`):
   to the one Filter the answer declares (an insert or a patch node of type Filter); else to the default Filter of the
-  Oscillator or Wavetable track (built without a Filter insert) whose name contains lead, melody, arp or acid, the
-  last such; else to the last such track. `InstrumentTrackBuildResult::defaultFilterUuid` carries that Filter from the
+  Oscillator or Wavetable track (built without a Filter insert) whose notes sound the most whole beats between the
+  lane's first and last point (the answer's `placeClips` notes, clipped to their clips); a tie goes to a track whose
+  name contains lead, melody, arp or acid, then to the last; when no such track plays in that span, to the last
+  lead-like one, else the last such track. The plan note names the chosen track. `InstrumentTrackBuildResult::defaultFilterUuid` carries that Filter from the
   build (the app's and the preview's stand-in alike) and `bindReservations` binds the lane's id to it. The sweep then
   turns the bypassed Filter on, like any lane. With no Filter to take it the lane is skipped as before.
 - **Gate, Parametric EQ, Compressor:** a trailing run of inserts in that order is the channel's own stages, which

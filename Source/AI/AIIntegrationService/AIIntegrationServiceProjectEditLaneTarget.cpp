@@ -2,13 +2,17 @@
 // with a "nodeId" one past the last id it declared (the Filter it means is the one its track already carries, which
 // the answer never names), and the lane would be skipped as "a module the answer never created". The intent is not
 // ambiguous when exactly one Filter exists in the answer, or when the answer builds Oscillator / Wavetable tracks,
-// each of which the build gives a bypassed default Filter. Documented in
+// each of which the build gives a bypassed default Filter; of those, the track that plays the most beats under the
+// sweep takes it. Documented in
 // docs/ai/timeline-ops.md#default-stages-and-inserts.
 #include "AIIntegrationServiceInternal.h"
 
 #include "Timeline/TimelineOps.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <set>
 
 namespace synth::projectedit {
 
@@ -94,17 +98,74 @@ bool containsAny(const juce::String& name, std::initializer_list<const char*> wo
     return std::any_of(words.begin(), words.end(), [&](const char* word) { return name.containsIgnoreCase(word); });
 }
 
-// The track a sweep goes to when the answer declares no Filter: the last lead-like one, else the last one.
-const TrackInfo* pickDefaultFilterTrack(const Declared& declared) {
-    const TrackInfo* lastOfAny = nullptr;
-    const TrackInfo* lastLeadLike = nullptr;
-    for (const auto& track : declared.tracks)
-        if (track.buildsDefaultFilter) {
-            lastOfAny = &track;
-            if (containsAny(track.name, {"lead", "melody", "arp", "acid"}))
-                lastLeadLike = &track;
+// First and last beat a lane's points are written on; false when it has none.
+bool laneSpan(const juce::DynamicObject& lane, double& first, double& last) {
+    const auto* points = lane.getProperty("points").getArray();
+    if (points == nullptr || points->isEmpty())
+        return false;
+    first = std::numeric_limits<double>::max();
+    last = std::numeric_limits<double>::lowest();
+    for (const auto& point : *points) {
+        const double beat = static_cast<double>(point.getProperty("beat", 0.0));
+        first = std::min(first, beat);
+        last = std::max(last, beat);
+    }
+    return true;
+}
+
+// Whole beats of [first, last] that a note of the clip sounds in, added to `cells`.
+void addClipBeats(const juce::var& clip, double first, double last, std::set<int>& cells) {
+    const double clipStart = static_cast<double>(clip.getProperty("startBeat", 0.0));
+    const double clipEnd = clipStart + static_cast<double>(clip.getProperty("lengthBeats", 0.0));
+    const auto* notes = clip.getProperty("notes", {}).getArray();
+    if (notes == nullptr)
+        return;
+    for (const auto& note : *notes) {
+        const double from = clipStart + static_cast<double>(note.getProperty("startBeat", 0.0));
+        const double to =
+            std::min(clipEnd, from + std::max(0.0, static_cast<double>(note.getProperty("lengthBeats", 0.0))));
+        const int firstCell = static_cast<int>(std::floor(std::max(from, first)));
+        const int endCell = static_cast<int>(std::ceil(std::min(to, last)));
+        for (int cell = firstCell; cell < endCell; ++cell)
+            cells.insert(cell);
+    }
+}
+
+// How many whole beats of [first, last] the notes the answer places on `trackName` sound in.
+int beatsPlayedInSpan(const juce::Array<juce::var>& ops, const juce::String& trackName, double first, double last) {
+    std::set<int> cells;
+    for (const auto& op : ops)
+        if (op.getProperty("op", {}).toString() == "placeClips" && op.getProperty("track", {}).isString() &&
+            op.getProperty("track", {}).toString() == trackName)
+            if (const auto* clips = op.getProperty("clips", {}).getArray())
+                for (const auto& clip : *clips)
+                    addClipBeats(clip, first, last, cells);
+    return static_cast<int>(cells.size());
+}
+
+// The track a sweep goes to when the answer declares no Filter: of the tracks that build a default Filter, the one
+// whose notes sound the most beats under the lane; a tie goes to a lead-like name, then the last. When none plays
+// under the lane (or it has no points): the last lead-like one, else the last one.
+const TrackInfo* pickDefaultFilterTrack(const Declared& declared, const juce::Array<juce::var>& ops,
+                                        const juce::DynamicObject& lane) {
+    double first = 0.0, last = 0.0;
+    const bool hasSpan = laneSpan(lane, first, last);
+    const TrackInfo* best = nullptr;
+    int bestBeats = 0;
+    bool bestLeadLike = false;
+    for (const auto& track : declared.tracks) {
+        if (!track.buildsDefaultFilter)
+            continue;
+        const bool leadLike = containsAny(track.name, {"lead", "melody", "arp", "acid"});
+        const int beats = hasSpan ? beatsPlayedInSpan(ops, track.name, first, last) : 0;
+        const bool better = best == nullptr || beats > bestBeats || (beats == bestBeats && (leadLike || !bestLeadLike));
+        if (better) {
+            best = &track;
+            bestBeats = beats;
+            bestLeadLike = leadLike;
         }
-    return lastLeadLike != nullptr ? lastLeadLike : lastOfAny;
+    }
+    return best;
 }
 
 PlanNote movedNote(const juce::String& where) {
@@ -128,9 +189,10 @@ bool aimAtDeclaredFilter(juce::DynamicObject& lane, juce::uint32 orphanId, const
     return true;
 }
 
-// Leaves the lane's id as it is and reserves it for the default Filter of the best track.
-bool aimAtDefaultFilter(juce::uint32 orphanId, const Declared& declared, Plan& out) {
-    const TrackInfo* track = pickDefaultFilterTrack(declared);
+// Leaves the lane's id as it is and reserves it for the default Filter of the track that plays under the sweep.
+bool aimAtDefaultFilter(const juce::DynamicObject& lane, juce::uint32 orphanId, const Declared& declared,
+                        const juce::Array<juce::var>& ops, Plan& out) {
+    const TrackInfo* track = pickDefaultFilterTrack(declared, ops, lane);
     if (track == nullptr)
         return false;
     const bool reserved = std::any_of(out.reservations.begin(), out.reservations.end(), [&](const Reservation& r) {
@@ -157,7 +219,7 @@ void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& 
             continue;
         // No target leaves the lane as it was: readPlan then skips it with its own note.
         if (!aimAtDeclaredFilter(*lane, id, declared, out) && declared.filters.empty())
-            aimAtDefaultFilter(id, declared, out);
+            aimAtDefaultFilter(*lane, id, declared, *ops, out);
     }
 }
 
