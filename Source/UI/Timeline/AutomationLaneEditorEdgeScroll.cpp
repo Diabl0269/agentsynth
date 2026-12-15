@@ -9,6 +9,7 @@
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/ScrollIntoView.h"
+#include "UI/Timeline/SnapWithinView.h"
 #include <algorithm>
 #include <cmath>
 
@@ -106,16 +107,7 @@ double AutomationLaneEditor::snappedBeatWithin(double rawBeat, double low, doubl
         if (rawBeat <= low)
             return low;
     }
-    const double snapped = snappedBeatAt(rawBeat);
-    if (snapped > high) {
-        const double line = viewState_.floorToGrid(high, bar);
-        return line >= low ? line : high;
-    }
-    if (snapped < low) {
-        const double line = viewState_.ceilToGrid(low, bar);
-        return line <= high ? line : low;
-    }
-    return snapped;
+    return snapBeatWithin(viewState_, rawBeat, bar, low, high);
 }
 
 // The timer runs only while a dot, the stretch box or a selection box is being dragged with the pointer inside an edge

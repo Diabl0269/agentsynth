@@ -9,6 +9,7 @@
 #include "UI/Layout/ReorderDrag/ReorderCancelKey.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
+#include "UI/Timeline/SnapWithinView.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include <algorithm>
@@ -105,6 +106,17 @@ double TimelineRulerComponent::mapFirstVisibleBeat() const noexcept {
 double TimelineRulerComponent::snappedBeatAtX(double x) const noexcept {
     // Snap division from the SHARED state (the one snap setting); mapping via the override.
     return viewState_.snapBeat(mapXToBeat(x), currentBeatsPerBar());
+}
+
+// The drag's beat: the pointer kept inside the strip (a real pointer can be far outside the window), snapped, and never
+// past the last grid line in view, so a coarse snap does not put a flag, brace end or playhead off screen. `grab` is
+// the offset of a marker flag from the beat under the pointer.
+double TimelineRulerComponent::snappedBeatInView(double x, double grab) const noexcept {
+    const double lastX = std::max(0.0, (double)getWidth() - 1.0);
+    const double low = std::max(0.0, mapXToBeat(0.0));
+    const double high = mapXToBeat(lastX);
+    const double raw = mapXToBeat(std::clamp(x, 0.0, lastX)) - grab;
+    return snapBeatWithin(viewState_, raw, currentBeatsPerBar(), low, high);
 }
 
 TimelineRulerComponent::Zone TimelineRulerComponent::zoneAtY(float y) const noexcept {
@@ -532,8 +544,7 @@ void TimelineRulerComponent::mouseDrag(const juce::MouseEvent& e) {
 
 // The marker under a pointer at `x`, keeping the grab offset; a mouse move and an edge-scroll tick both land here.
 void TimelineRulerComponent::previewMarkerAt(double x) {
-    const double raw = mapXToBeat(x) - markerDragGrabOffsetBeats_;
-    const double snapped = std::max(0.0, viewState_.snapBeat(raw, currentBeatsPerBar()));
+    const double snapped = std::max(0.0, snappedBeatInView(x, markerDragGrabOffsetBeats_));
     if (snapped == markerDragBeat_)
         return; // no new information — don't repaint once per pixel
     markerDragBeat_ = snapped;
@@ -638,7 +649,7 @@ void TimelineRulerComponent::setHoveredZone(std::optional<Zone> zone) {
 void TimelineRulerComponent::postSeekIfChanged(double x) {
     // Clamped the same way TransportService::locateBeat clamps, so the dedupe below can't be
     // fooled into re-posting identical seeks while the pointer drags left of beat 0.
-    const double beat = std::max(0.0, snappedBeatAtX(x));
+    const double beat = std::max(0.0, snappedBeatInView(x));
     if (beat == lastPostedSeekBeat_)
         return; // unchanged since the last post — the FIFO dedupes nothing, so don't spam it
 
@@ -649,7 +660,7 @@ void TimelineRulerComponent::postSeekIfChanged(double x) {
 }
 
 void TimelineRulerComponent::postLoopIfChanged(double x) {
-    const double current = snappedBeatAtX(x);
+    const double current = snappedBeatInView(x);
     const double start = std::min(dragAnchorBeat_, current);
     const double end = std::max(dragAnchorBeat_, current);
     if (end <= start)
