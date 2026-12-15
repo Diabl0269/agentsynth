@@ -827,6 +827,8 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
 
     // 1. Track-creating ops, in list order.
     PatchIdScope scope;
+    const auto cablesBefore = graph.getConnections();
+    const auto nodesBefore = nodeIdsOf(graph);
     juce::var patchRoot = plan.repairedRoot.isVoid() ? root : plan.repairedRoot;
     if (!plan.trackOps.isVoid()) {
         const auto before = nodeIdsOf(graph);
@@ -847,6 +849,15 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
         if (const auto error = runPatch(plan, patchRoot, graph, scope, checkStructure, idMap, out, router);
             error.isNotEmpty())
             return fail(error);
+    if (plan.hasPatch && out.merge) {
+        std::set<juce::uint32> fresh;
+        // Every module the run added, the macro ports a live apply mints for a cable crossing a track's boundary
+        // included.
+        for (auto* node : graph.getNodes())
+            if (nodesBefore.count(node->nodeID) == 0)
+                fresh.insert(node->nodeID.uid);
+        cutCablesUnderInsertedEffects(graph, cablesBefore, fresh, plan.request, out.notes);
+    }
     if (plan.hasPatch && out.merge)
         turnOnMovedFilters(patchRoot, graph, scope, idMap, out.notes);
 

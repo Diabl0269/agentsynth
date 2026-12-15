@@ -3,6 +3,7 @@
 # also what Tools/AIEvalHarness and the tests score a model's answer with.
 target_sources(Core PRIVATE
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditKeepStages.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditInsertCuts.cpp
     Source/AI/AIStateMapper/AIStateMapperMidiWiring.cpp
     Source/AI/AIStateMapper/AIStateMapperModuleTable.cpp
     Source/AI/AIStateMapper/AIStateMapperSavedJackEdges.cpp

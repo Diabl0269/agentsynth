@@ -19,11 +19,8 @@ bool isStageType(const juce::String& type) { return type == "Gate" || type == "P
 
 juce::String stageWord(const juce::String& type) { return type == "Parametric EQ" ? juce::String("EQ") : type; }
 
-// The user's own words: the reply-context block a card reply adds in front of them is not part of what was asked.
 bool asksToRemove(const juce::String& request) {
-    static const juce::String kEnd = "[End reply context]\n";
-    const int at = request.indexOf(kEnd);
-    const auto words = (at >= 0 ? request.substring(at + kEnd.length()) : request).toLowerCase();
+    const auto words = userWordsOf(request).toLowerCase();
     for (const char* verb : {"remove", "delete", "get rid", "take out", "drop ", "without", "strip out", "replace"})
         if (words.contains(verb))
             return true;
@@ -130,6 +127,13 @@ bool rewireIntoFirstStage(juce::var& root, const Run& run, const std::vector<Cab
 }
 
 } // namespace
+
+// The user's own words: the reply-context block a card reply adds in front of them is not part of what was asked.
+juce::String userWordsOf(const juce::String& request) {
+    static const juce::String kEnd = "[End reply context]\n";
+    const int at = request.indexOf(kEnd);
+    return at >= 0 ? request.substring(at + kEnd.length()) : request;
+}
 
 juce::var keepChannelStages(const juce::var& root, const juce::AudioProcessorGraph& graph, const juce::String& request,
                             std::vector<PlanNote>& notes) {

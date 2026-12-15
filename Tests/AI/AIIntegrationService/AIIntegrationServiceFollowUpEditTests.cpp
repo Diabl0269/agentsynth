@@ -200,8 +200,18 @@ bool reaches(juce::AudioProcessorGraph& graph, juce::uint32 from, juce::uint32 t
 }
 
 bool connected(juce::AudioProcessorGraph& graph, juce::uint32 from, juce::uint32 to) {
-    return std::any_of(graph.getConnections().begin(), graph.getConnections().end(),
-                       [&](const auto& c) { return c.source.nodeID.uid == from && c.destination.nodeID.uid == to; });
+    for (const auto& c : graph.getConnections())
+        if (c.source.nodeID.uid == from && c.destination.nodeID.uid == to)
+            return true;
+    return false;
+}
+
+std::vector<juce::AudioProcessorGraph::Connection> cablesFrom(juce::AudioProcessorGraph& graph, juce::uint32 id) {
+    std::vector<juce::AudioProcessorGraph::Connection> out;
+    for (const auto& c : graph.getConnections())
+        if (c.source.nodeID.uid == id)
+            out.push_back(c);
+    return out;
 }
 
 bool bodyHasNode(const juce::var& body, juce::uint32 id) {
@@ -278,6 +288,7 @@ TEST_F(ChannelFlowTest, AReplyOnTheTrackCardShowsThatTrackWithItsModuleIds) {
                 : insertAfter(rig.graph(), rig.filter, juce::String(ask) == "add delay" ? "Delay" : "Reverb",
                               "{\"mix\": 0.25}", 900);
         const auto before = rig.graph().getNodes().size();
+        const auto oldCables = cablesFrom(rig.graph(), rig.filter);
         std::set<juce::uint32> ids;
         for (auto* node : rig.graph().getNodes())
             ids.insert(node->nodeID.uid);
@@ -289,6 +300,15 @@ TEST_F(ChannelFlowTest, AReplyOnTheTrackCardShowsThatTrackWithItsModuleIds) {
             EXPECT_NE(rig.graph().getNodeForId(juce::AudioProcessorGraph::NodeID(id)), nullptr)
                 << ask << ": module " << id << " was removed";
         EXPECT_GE(rig.graph().getNodes().size(), before) << ask;
+        for (const auto& cable : oldCables) {
+            const bool effect = juce::String(ask) != "make it darker";
+            EXPECT_EQ(rig.graph().isConnected(cable), !effect) << ask << ": the cable the effect sits on";
+        }
+        if (juce::String(ask) != "make it darker") {
+            rig.mc.simulateUndoClick();
+            for (const auto& cable : oldCables)
+                EXPECT_TRUE(rig.graph().isConnected(cable)) << ask << ": undo restores the cable";
+        }
     }
 }
 
@@ -365,4 +385,39 @@ TEST_F(ChannelFlowTest, AMergeThatRemovesTheChannelStagesKeepsThemAndPutsTheEffe
     EXPECT_TRUE(reaches(graph, rig.filter, delay));
     EXPECT_TRUE(reaches(graph, delay, reverb));
     EXPECT_TRUE(reaches(graph, reverb, rig.strip));
+    EXPECT_FALSE(connected(graph, rig.filter, gate)) << "the effects sit in the chain, not beside it";
+    EXPECT_TRUE(connected(graph, rig.filter, delay));
+}
+
+// Regression test for FRO2810: an effect wired between two modules ran beside the old cable, doubling the dry signal.
+TEST_F(ChannelFlowTest, AnEffectWiredToAnUnrelatedModuleCutsNothing) {
+    Rig rig(false);
+    auto& graph = rig.graph();
+    const auto gate = uidOfType(graph, "Gate");
+    const auto oldCables = cablesFrom(graph, rig.filter);
+    ASSERT_FALSE(oldCables.empty());
+    // Filter -> Reverb -> Channel Strip: no Filter -> Channel Strip cable exists, so no cable sits under the Reverb.
+    const juce::String plan =
+        "{\"mode\": \"merge\", \"nodes\": [{\"id\": 900, \"type\": \"Reverb\"}], \"connections\": [{\"src\": " +
+        juce::String((int)rig.filter) +
+        ", \"srcPort\": 0, \"dst\": 900, \"dstPort\": 0}, {\"src\": 900, \"srcPort\": 0, "
+        "\"dst\": " +
+        juce::String((int)rig.strip) + ", \"dstPort\": 0}]}";
+    const auto applied = rig.service().applyProjectEdit(juce::JSON::parse(plan));
+    ASSERT_TRUE(applied.ok) << applied.message;
+    for (const auto& cable : oldCables)
+        EXPECT_TRUE(graph.isConnected(cable));
+    EXPECT_NE(gate, 0u);
+}
+
+TEST_F(ChannelFlowTest, AParallelRequestKeepsTheCableTheEffectSitsBeside) {
+    Rig rig(false);
+    auto& graph = rig.graph();
+    rig.service().setHistory({{"user", "add a delay in parallel"}});
+    const auto oldCables = cablesFrom(graph, rig.filter);
+    const auto applied = rig.service().applyProjectEdit(
+        juce::JSON::parse(insertAfter(graph, rig.filter, "Delay", "{\"mix\": 0.25}", 900)));
+    ASSERT_TRUE(applied.ok) << applied.message;
+    for (const auto& cable : oldCables)
+        EXPECT_TRUE(graph.isConnected(cable)) << "asked for parallel";
 }

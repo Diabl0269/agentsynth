@@ -26,6 +26,7 @@ model, and presets, snippets and undo snapshots all persist it.
   - `params`: optional key/value pairs for the module's parameters.
     A param left out takes the module's current default (an Oscillator or Wavetable with only `unison` set gets the default Detune, Blend, Width and Rand).
 - **`connections`** — the signal flow: `src`/`srcPort` to `dst`/`dstPort`, ports by index. A MIDI connection (a Sequencer or other MIDI source to an instrument) uses `srcPort` -1 and `dstPort` -1; a port index past a module's audio ports builds no cable (silently), so a sequencer cable written as port 0 to port 0 to an instrument would be lost (the Sequencer's `srcPort` 0 is its Mod CV jack, meant for a modulation target such as a Filter's cutoff) (edit plans repair that one case, see [timeline-ops](timeline-ops.md#one-edit-plan)).
+  A merge cannot cut a cable, so an edit plan's app code does it: when the plan's new cables run from a live module `A` through new modules only to a live module `B`, and `A` already feeds `B` on that channel, that cable is cut after the patch applies and the effect sits in the chain (unless the request asks for parallel, send, alongside or blend). See [timeline-ops](timeline-ops.md#one-bad-detail-does-not-sink-the-plan).
 - **`modulations`** — optional control routings, each created as an attenuverter between source and
   destination: `source`, optional `sourcePort` (default 0), `dest`, optional `amount` (-1 to 1,
   default 1) and `bypass`, and the destination channel named by **`destPort` or `destParam`** (see
