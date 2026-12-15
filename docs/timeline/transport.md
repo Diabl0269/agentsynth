@@ -409,9 +409,11 @@ count-in choreography — locate-back, forced-on click, the punch-in filter — 
 **Count-in only.** With the metronome off and a count-in of 1 or 2 bars, Record clicks through the pre-roll
 only (the count-in forces the click on), so "count-in only" needs no option of its own.
 
-Layout: `metronomeButton_` (a square button, like its siblings) + `metronomeOptionsButton_` (16 px, the three-dots
-glyph) + `kGap` + `countInCombo_` (64 px) + `kGap * 2`, inserted between the loop button and the BPM label. The
-bar's fixed-width strip grows by roughly 122 px, well inside the timeline panel's normal width.
+Layout: `metronomeButton_` (a square button, like its siblings) + `kOptionsGap` (4 px) + `metronomeOptionsButton_`
+(14 px, the three-dots glyph) + `kOptionsGap` + `countInCombo_` (56 px) + `kGap`, between the loop button and the BPM
+label. The group is 85 px wide, as the count-in combo and its gaps were before the options button (64 + `kGap * 2` + `kGap`),
+so the strip does not grow: on a narrow timeline panel the time signature stays clear of the tool strip
+(`LayoutGapShell`).
 
 ### Metronome options
 

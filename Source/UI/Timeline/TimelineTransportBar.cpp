@@ -31,8 +31,12 @@ constexpr int kCaptionGap = 6;
 // The tempo and time signature labels stop this far above the bar's bottom edge, which with the 2 px inset of the
 // Add Track button under the bar leaves a caption gap between the two.
 constexpr int kLabelHeightInset = 4;
-constexpr int kCountInComboWidth = 64;
-constexpr int kOptionsButtonWidth = 16; // the options button beside the metronome
+// The metronome group (options button, count-in combo, gap before BPM) is 85 px wide, as the count-in combo and its
+// gaps alone were before the options button: the bar's content does not grow, so on a narrow timeline panel the time
+// signature does not move toward the tool strip.
+constexpr int kCountInComboWidth = 56;
+constexpr int kOptionsButtonWidth = 14; // the options button beside the metronome
+constexpr int kOptionsGap = 4;          // either side of the options button: it belongs to the metronome
 
 // Persistence keys — restored/persisted in setApplicationProperties(), the same idiom
 // TimelinePanelComponent uses for its own "timelineSnap" key.
@@ -389,12 +393,12 @@ void TimelineTransportBar::resized() {
     bounds.removeFromLeft(kGap * 2);
 
     placeButton(metronomeButton_);
-    bounds.removeFromLeft(kGap);
+    bounds.removeFromLeft(kOptionsGap);
     metronomeOptionsButton_.setBounds(
         bounds.removeFromLeft(kOptionsButtonWidth).withSizeKeepingCentre(kOptionsButtonWidth, buttonSize));
-    bounds.removeFromLeft(kGap);
+    bounds.removeFromLeft(kOptionsGap);
     countInCombo_.setBounds(bounds.removeFromLeft(kCountInComboWidth));
-    bounds.removeFromLeft(kGap * 2);
+    bounds.removeFromLeft(kGap);
 
     const int labelHeight = std::max(0, bounds.getHeight() - kLabelHeightInset);
     bpmLabel_.setBounds(bounds.removeFromLeft(kBpmLabelWidth).withSizeKeepingCentre(kBpmLabelWidth, labelHeight));
