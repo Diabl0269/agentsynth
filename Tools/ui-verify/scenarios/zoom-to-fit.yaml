@@ -1,9 +1,10 @@
-# Feature: Shift+Z zooms the timeline to the whole song, Z to the selected clips, Alt+Z to the loop and Alt+Shift+Z goes
+# Feature (clipDrawn is the clip's rectangle in lane pixels, so each assert is the zoom and scroll the key produced): Shift+Z zooms the timeline to the whole song, Z to the selected clips, Alt+Z to the loop and Alt+Shift+Z goes
 # back to the zoom before the last fit. A clip is drawn, the view is zoomed far in, then each key glides the view
 # (motion: true films it) and the clip ends up edge to edge.
 record: true
 motion: true
 save_project: "FRO2751 zoom to fit"
+skip_reopen_check: "the view's zoom and scroll are not saved with the project, so a reopened app has the default view"
 steps:
   - click: {id: New empty project}
   - wait: {}
@@ -13,22 +14,26 @@ steps:
   - click: {id: "modMatrixPicker > Oscillator, Track"}
   - wait: {}
   - click: {id: timelineToolDraw}
-  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 12, fromY: 28, toX: 200, toY: 28, steps: 12}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 500, fromY: 28, toX: 850, toY: 28, steps: 12}
   - wait: {}
   - click: {id: timelineToolSelect}
-  - click: {id: timelineClipLaneArea, x: 150, y: 28}
+  - click: {id: timelineClipLaneArea, x: 650, y: 28}
   - expect: {id: timelineClipPitches, selectedClips: "Clip 1", within_ms: 2000}
   - key: {keys: cmd+=, target: timelineClipLaneArea}
   - key: {keys: cmd+=, target: timelineClipLaneArea}
   - key: {keys: cmd+=, target: timelineClipLaneArea}
   - wait: {settleMs: 400}
+  - expect: {id: timelineClipPitches, clipDrawn: "Clip 1:289,0,750,56", within_ms: 2000}
   - mark: {check: 1, name: zoomed-far-in}
   - key: {keys: shift+z, target: timelineClipLaneArea}
   - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, clipDrawn: "Clip 1:749,0,599,56", within_ms: 2000}
   - mark: {check: 1, name: song-fits-edge-to-edge}
   - key: {keys: alt+shift+z, target: timelineClipLaneArea}
   - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, clipDrawn: "Clip 1:289,0,750,56", within_ms: 2000}
   - mark: {check: 2, name: back-to-the-previous-zoom}
   - key: {keys: z, target: timelineClipLaneArea}
   - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, clipDrawn: "Clip 1:12,0,1336,56", within_ms: 2000}
   - mark: {check: 3, name: selection-fills-the-width}
