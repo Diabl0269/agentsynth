@@ -35,9 +35,7 @@ void LaneNameButton::setActionText(const juce::String& accessibleName, const juc
     setTooltip(tooltip);
 }
 
-juce::Font LaneNameButton::font() const {
-    return juce::Font(juce::FontOptions(kFontSize, bold_ ? juce::Font::bold : juce::Font::plain));
-}
+juce::Font LaneNameButton::font() const { return juce::Font(juce::FontOptions(kFontSize, juce::Font::bold)); }
 
 int LaneNameButton::getPreferredWidth() const {
     juce::GlyphArrangement glyphs;

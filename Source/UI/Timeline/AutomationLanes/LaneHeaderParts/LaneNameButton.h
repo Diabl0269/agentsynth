@@ -39,7 +39,6 @@ private:
     juce::String text_;
     FadeAmount hoverFade_{*this}; // the border: fades in and out with the hover
     bool hovered_ = false;
-    bool bold_ = true;
 };
 
 } // namespace synth::ui

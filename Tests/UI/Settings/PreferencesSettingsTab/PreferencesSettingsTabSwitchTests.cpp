@@ -28,8 +28,9 @@ TEST_F(PreferencesSettingsTabTest, ASwitchRowStillFlipsByKeyboard) {
     ASSERT_NE(toggle, nullptr);
     EXPECT_TRUE(toggle->getWantsKeyboardFocus()) << "Tab reaches it";
     const bool before = toggle->getToggleState();
-    // juce::Button::keyPressed is protected; the click it posts for Return is the one triggerClick runs.
-    toggle->triggerClick();
+    // Space is the transport's key app-wide; Return presses a focused button. Called through juce::Component,
+    // where keyPressed is public (juce::Button makes its override protected).
+    EXPECT_TRUE(static_cast<juce::Component&>(*toggle).keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_TRUE(synth::test::waitUntil([&] { return toggle->getToggleState() != before; }));
 }
 

@@ -1,6 +1,5 @@
 #include "UI/Layout/SearchPillField.h"
 
-#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Chrome/ShortcutHint/ShortcutHintText.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/FadeAmount.h"
