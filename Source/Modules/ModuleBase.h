@@ -163,8 +163,8 @@ public:
     // be a per-module opt-in call, and the Ring Modulator shipped a stereo output pair without it —
     // no header toggle, no Preferences row, no failing test. The only per-module decision left is
     // the *exception*, and every exception is documented — see the enumerators below and the
-    // `StereoDeclaration` suite in Tests/Modules/StereoVoiceModuleTests.cpp, which sweeps the whole factory
-    // against this rule plus its two exception tables.
+    // `StereoDeclaration` suite in Tests/Modules/StereoVoiceModule/StereoVoiceModuleDeclarationTests.cpp, which sweeps
+    // the whole factory against this rule plus its two exception tables.
     // -------------------------------------------------------------------------
     enum class StereoAudio {
         /** Default. The base infers it from the channel shape: **>= 2 inputs and EXACTLY 2 outputs**

@@ -837,9 +837,6 @@ private:
     // The backdrops of the rows that are not clip rows: a track's automation lanes, the Automation
     // track's section row.
     void paintAutomationRows(juce::Graphics& g, const TimelineRowLayout& layout);
-    // Shared by updateLiveRecording()'s "nothing recording (any more)" branch and its
-    // track-vanished branch.
-    void clearLiveRecording();
 
     TimelineViewState& viewState_;
     // Where each clip rested at the last sync, so a restore can glide the clips it moved (RestoreGlide.cpp).

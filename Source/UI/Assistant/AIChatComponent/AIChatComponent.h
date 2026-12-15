@@ -396,7 +396,6 @@ public:
     void toggleKnowledgeForSong();
     /** Opens the Knowledge card out of its button; a second call closes it. */
     void showKnowledgeCard();
-    bool isKnowledgeCardOpen() const;
     /** The words the "Use Knowledge" switch shows on hover, with its shortcut. */
     void setKnowledgeSwitchTooltip(const juce::String& text);
     synth::ui::IconButton& getKnowledgeButtonForTesting();

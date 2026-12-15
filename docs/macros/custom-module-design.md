@@ -256,10 +256,10 @@ Built (the face data):
 - `Tests/Macros/MacroFaceValidatorTests.cpp`: every refusal (unknown node, port or hosted node, unknown
   paramId, over-long text, too many items or sections, a view, a section condition, a bad width) and a
   valid face; `macroFaceParamsInGraph` on a real graph.
-- `Tests/Project/SnippetManager/SnippetManagerMacroFaceTests.cpp`: the face survives copy/paste and
+- `Tests/Project/SnippetManager/SnippetManagerMacroTests.cpp`: the face survives copy/paste and
   snippet insert with `node` remapped to the copies (twice, independently, and nested); a partial
   selection carries no face; hand-edited faces drop the bad item or the whole face, never the modules.
-- `Tests/Macros/MacroGroupController/MacroGroupControllerFaceTests.cpp`: one undo step per write, none for
+- `Tests/Macros/MacroGroupController/MacroGroupControllerTests.cpp`: one undo step per write, none for
   an unchanged write, and a member removal drops its items in the same step.
 
 Built with the card: `Tests/Macros/MacroFaceCardTests.cpp` (the fixture's face validates; the face shows after a load

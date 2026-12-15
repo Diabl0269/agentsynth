@@ -516,7 +516,7 @@ Every user-facing delete path funnels through `GraphEditor::deleteSelection()` o
 `::requestDeleteModule()`/`::deleteModule()` — the Delete key, this header's own `deleteButton`,
 and the canvas/card context menus' "Delete"/"Delete Module"/"Delete N Selected Modules" items all
 end up here. When the "Reconnect the chain when deleting a module" preference is on (the default —
-Settings → Preferences, `reconnectChainOnDelete`, `PreferencesSettingsTab::isReconnectChainOnDeleteEnabled`)
+Settings → Preferences, `reconnectChainOnDelete`, `PreferencesSettingsTab::setReconnectChainOnDeleteEnabled`)
 and a deleted module has EXACTLY one incoming and one outgoing audio cable — counted at the visible
 logical-cable level, so a stereo pair sharing both jacks is one leg, not two — the module's surviving
 upstream and downstream neighbours are wired directly to each other, with the same L->L/R->R mapping

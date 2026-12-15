@@ -469,6 +469,7 @@ add_executable(Tests
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabPanelDetachModeTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabInfoTooltipsTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabToolbarLabelsTests.cpp
+    UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabSwitchTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAnimationModeTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabMidiRemoteTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabUsageStatsTests.cpp
@@ -929,7 +930,6 @@ option(AGENTSYNTH_TEST_PDB "Link Tests with /DEBUG so crash stacks are symbolize
 if(MSVC AND AGENTSYNTH_TEST_PDB)
     target_link_options(Tests PRIVATE /DEBUG /OPT:REF /OPT:ICF)
 endif()
-
 target_link_libraries(Tests PRIVATE
     GTest::gtest
     # AppUI links Core PUBLIC. Linking the library instead of recompiling its sources here halves

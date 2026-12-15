@@ -841,7 +841,6 @@ void PianoRollComponent::resized() {
 //==============================================================================
 // ---- Simple accessors (moved out of the header — see PianoRollComponent.h for each contract) ----
 double PianoRollComponent::getPlayheadBeat() const noexcept { return playheadBeat_; }
-bool PianoRollComponent::hasPlayheadPosition() const noexcept { return hasPlayheadX_; }
 
 juce::Rectangle<int> PianoRollComponent::getBackButtonBounds() const noexcept { return backButtonBounds_; }
 juce::Rectangle<int> PianoRollComponent::getQuantiseButtonBounds() const noexcept { return quantiseButtonBounds_; }

@@ -233,7 +233,7 @@ pinned order, the second line, Shift+F10 and F2) and `Tools/ui-verify/scenarios/
 `Tests/AI/LocalHistoryStoreTests.cpp` (save/list/get/delete round trips; pure JSON transforms;
 age-based pruning at each offered retention value plus "forever"; the hard cap; out-of-range
 retention falling back to the default; an unparseable `updatedAt` being kept rather than treated as
-infinitely old). `Tests/UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp` (a thousand chats build only the rows in view, Return and a click open one chat, a 500-message restore builds only the newest bubbles and scrolling up builds older ones). `Tests/AIChatComponentTests.cpp` (upsell and downgrade strip visibility across
+infinitely old). `Tests/UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp` (a thousand chats build only the rows in view, Return and a click open one chat, a 500-message restore builds only the newest bubbles and scrolling up builds older ones). `Tests/UI/Assistant/AIChatComponent/AIChatComponentTests.cpp` (upsell and downgrade strip visibility across
 signed-out, free, pro and lapsed-with-date snapshots; history panel backend selection per plan via
 `setHistorySourcesForTesting()`; "Clear my history" wired to the plan-appropriate backend; restoring
 a conversation replaying its messages; every successful exchange saved locally regardless of plan).

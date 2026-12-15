@@ -112,11 +112,6 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
     refreshAccessibilityValue();
 }
 
-void CurveEditorComponent::setMinVisibleRange(double minRange) {
-    geometryConfig_.minVisibleRange = minRange;
-    repaint();
-}
-
 void CurveEditorComponent::setVisibleRangeOverride(std::optional<double> range) {
     geometryConfig_.explicitVisibleRange = range;
     repaint();

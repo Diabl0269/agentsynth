@@ -4,7 +4,6 @@
 #include "Modules/ParameterText.h"
 #include <algorithm>
 #include <cmath>
-#include <juce_dsp/juce_dsp.h>
 
 // Standard noise gate — Threshold/Attack/Hold/Release/Range, stereo-linked, with a Key (sidechain)
 // input the detector listens to while a cable reaches it. See docs/modules/fx-modules.md#gate-module

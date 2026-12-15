@@ -2,6 +2,7 @@
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 
@@ -17,7 +18,7 @@ constexpr float kReducedMs = 80.0f;  // a plain fade under Reduce Motion, as the
 constexpr float kPillMinPadX = 5.0f; // the side padding a narrow slot may squeeze the pill to before the ring goes
 const char* const kPillText = "Sign in";
 
-float lerp(float a, float b, float t) { return a + (b - a) * t; }
+using ui::lerp;
 
 juce::Font pillFont() { return synth::theme::AppLookAndFeel::uiSemiBoldFont(kTextHeight); }
 

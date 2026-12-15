@@ -79,8 +79,6 @@ int SoundPreviewPlayer::heldClips() const {
     return (int)clips_.size();
 }
 
-int SoundPreviewPlayer::heldClipCountForTests() const { return heldClips(); }
-
 // Message or decoder thread. A Play command carries a clip, which gets the next sequence number under the same lock
 // that orders the FIFO, so the audio thread meets clips in sequence order.
 void SoundPreviewPlayer::post(Command command, const std::shared_ptr<Clip>& owner) {

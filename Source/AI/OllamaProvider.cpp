@@ -562,20 +562,12 @@ void OllamaProvider::fetchAvailableModels(std::function<void(const juce::StringA
                 juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(4000),
                 [](juce::InputStream*) {})) {
             juce::String responseText = stream->readEntireStreamAsString();
-            // DBG("AI Discovery Response (before JSON parse): [" + responseText + "]"); // Potentially expensive
-            // DBG("AI Discovery Response: " + responseText); // Redundant
 
             juce::var jsonResponse = juce::JSON::parse(responseText);
 
-            DBG("AI Discovery Debug: jsonResponse.isObject() = " +
-                juce::String(jsonResponse.isObject() ? "true" : "false"));
             if (jsonResponse.isObject()) {
-                DBG("AI Discovery Debug: hasProperty(\"models\") = " +
-                    juce::String(jsonResponse.getDynamicObject()->hasProperty("models") ? "true" : "false"));
                 if (jsonResponse.getDynamicObject()->hasProperty("models")) {
                     auto modelsArray = jsonResponse["models"];
-                    DBG("AI Discovery Debug: modelsArray.isArray() = " +
-                        juce::String(modelsArray.isArray() ? "true" : "false"));
                     if (modelsArray.isArray()) {
                         for (int i = 0; i < modelsArray.size(); ++i) {
                             models.add(modelsArray[i]["name"].toString());

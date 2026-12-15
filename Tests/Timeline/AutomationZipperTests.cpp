@@ -420,7 +420,7 @@ TEST_P(AutomationZipperTest, SweepingTheParameterProducesNoDiscontinuity) {
                                  << " (channel " << worstChannel << ", block " << worstBlock
                                  << "). Smooth the parameter (juce::SmoothedValue, snapped at "
                                     "prepareToPlay) or, if the step is inherent, document it and raise the bound "
-                                    "for this case in Tests/AutomationZipperTests.cpp.";
+                                    "for this case in Tests/Timeline/AutomationZipperTests.cpp.";
 }
 
 INSTANTIATE_TEST_SUITE_P(EveryAutomatableFloatParam, AutomationZipperTest, ::testing::ValuesIn(makeCases()),

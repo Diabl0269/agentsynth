@@ -46,6 +46,7 @@ Fast checks first, so a lint failure does not wait on a full build.
    grows, so a ratchet that passes on the branch alone can fail there. See
    [Trial merge](#trial-merge-with-originmain) below.
 6. `bash scripts/check-docs.sh` against the real tree — see [`docs-guard.md`](docs-guard.md).
+6b. Three small tree guards, also in the `Docs` workflow job and the pre-commit hook: `scripts/check-doc-paths.sh` (every test-file and script path named in docs, `CLAUDE.md` files and `Source/`, `Tests/`, `Tools/` comments exists; deliberate exceptions in `scripts/doc-paths-allowlist.txt` with a reason), `scripts/check-tests-in-cmake.sh` (every `Tests/**/*Tests.cpp` is named in a CMake list, because a file in none is never built) and `scripts/check-timer-gates.sh` (a `Source/UI` file that starts a timer also stops it or checks `isShowing()` / `isScrolledOutOfView`; strict ratchet baseline `scripts/timer-gates-baseline.txt`). Each has a `scripts/tests/*.test.sh`. There is no dead-member guard: no C++ check finds an unused member cheaply without false positives (virtuals, templates, macros, test-only seams), so dead members are found by reading `git grep -nw`.
 7. Every `scripts/tests/*.test.sh`, globbed, so a newly added one is picked up automatically without
    editing this script. A test that checks a script against fixtures reruns only when it, a file it
    names, or what those name changed since it last passed (see

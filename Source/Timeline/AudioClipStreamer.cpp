@@ -46,8 +46,6 @@ void AudioClipStreamer::setAssetRoots(const juce::File& bundleRoot, const juce::
 
 juce::File AudioClipStreamer::getBundleRoot() const { return bundleRoot_; }
 
-juce::File AudioClipStreamer::getRecordingsRoot() const { return recordingsRoot_; }
-
 juce::File AudioClipStreamer::resolveAssetRef(const juce::String& ref) const {
     if (ref.isEmpty())
         return {};
@@ -468,11 +466,6 @@ int AudioClipStreamer::getActiveStreamCount() const noexcept {
 bool AudioClipStreamer::isClipReady(std::int64_t clipId) const noexcept {
     const int index = indexOfClip(clipId);
     return index >= 0 && streams_[(std::size_t)index].handle.ready.load(std::memory_order_acquire);
-}
-
-double AudioClipStreamer::getStreamFileSampleRate(std::int64_t clipId) const noexcept {
-    const int index = indexOfClip(clipId);
-    return index >= 0 ? streams_[(std::size_t)index].handle.fileSampleRate.load(std::memory_order_acquire) : 0.0;
 }
 
 int AudioClipStreamer::getResidentFramesForClip(std::int64_t clipId) const noexcept {

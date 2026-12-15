@@ -83,7 +83,6 @@ public:
     void setCablesOnTopEnabled(bool enabled);
     // Plain on/off, ON by default
     // (see docs/layout/module-card.md#deleting-a-module-reconnect-the-chain-fro23).
-    bool isReconnectChainOnDeleteEnabled() const;
     void setReconnectChainOnDeleteEnabled(bool enabled);
     // Plain on/off, unlike getMacroAutoPortPreference() below — these are automations that are ON by default with
     // a plain escape hatch, not a replacement for pre-existing silent behaviour (which is why that one is a
@@ -266,9 +265,6 @@ public:
     // the same key; this checkbox follows it while the tab is open.
     bool isPlayScaleOnBrowseEnabled() const;
     void setPlayScaleOnBrowseEnabled(bool enabled);
-    // "Hear notes while editing" (default ON): the note editors' toggle, the same setting.
-    bool isHearNotesEnabled() const;
-    void setHearNotesEnabled(bool enabled);
     bool isPianoRollKeyLabelModeAll() const;
     void setPianoRollKeyLabelModeAll(bool labelEveryKey);
 

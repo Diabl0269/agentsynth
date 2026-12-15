@@ -113,10 +113,8 @@ public:
 
     /** The key cap shown in the empty search field: the key that focuses it ("" for none). */
     void setSearchShortcutHint(const juce::String& key);
-    synth::ui::SearchPillField& getSearchPillField() noexcept;
 
-    /** Up from the search field with no row chosen: the owner takes focus to the control above
-     *  the library. Returns true when it did, so the key is consumed; unset, Up keeps its row stepping. */
+    /** Up from the search field with no row chosen: the owner focuses the control above; true consumes the key. */
     std::function<bool()> onUpFromTop;
     /** Escape in an empty search field: the owner takes focus back to the library's root. */
     std::function<void()> onEscapeFromSearch;

@@ -65,15 +65,13 @@ public:
         std::vector<ImportedTrack> tracks; // empty tracks are never included
     };
 
-    // Parses a Standard MIDI File (type 0 or 1) from a stream — NOT only from a File, so a future
-    // caller can feed an in-memory .mid blob straight from a model response. See the class
-    // comment for the pairing/tempo/bounds contract. Rejects (ok=false):
+    // Parses a Standard MIDI File (type 0 or 1) from a stream, so a caller can feed an in-memory .mid
+    // blob. See the class comment for the pairing/tempo/bounds contract. Rejects (ok=false):
     //  - a stream that isn't a valid SMF (bad header, truncated) — message is generic, no crash;
     //  - a file using SMPTE time format — message mentions "SMPTE";
     //  - any track whose note count would exceed TimelineDoc::kMaxNotesPerClip — rejects the WHOLE
     //    import, not just that track.
     static ImportResult importFromStream(juce::InputStream& stream);
-    static ImportResult importFromFile(const juce::File& file);
 
     // Convenience: creates one clip per non-empty ImportedTrack on `trackId`, all starting at the
     // same `startBeat` (stacked, not sequenced — the caller decides layout). Each clip's length is

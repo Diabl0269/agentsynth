@@ -189,10 +189,6 @@ void PreferencesSettingsTab::setDoubleClickPortDisconnectEnabled(bool enabled) {
     persistDoubleClickPortDisconnect(enabled);
 }
 
-bool PreferencesSettingsTab::isReconnectChainOnDeleteEnabled() const {
-    return reconnectChainOnDeleteToggle.getToggleState();
-}
-
 void PreferencesSettingsTab::setReconnectChainOnDeleteEnabled(bool enabled) {
     reconnectChainOnDeleteToggle.setToggleState(enabled, juce::dontSendNotification);
     persistReconnectChainOnDelete(enabled);

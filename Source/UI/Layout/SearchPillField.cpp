@@ -1,6 +1,5 @@
 #include "UI/Layout/SearchPillField.h"
 
-#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Chrome/ShortcutHint/ShortcutHintText.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/FadeAmount.h"
@@ -120,11 +119,6 @@ void SearchPillField::setShortcutHint(const juce::String& keyLabel) {
     updateTooltip();
     refreshAccessories();
     repaint();
-}
-
-void SearchPillField::setShortcutFromAction(const ShortcutManager* manager, const juce::String& actionId) {
-    setShortcutHint(manager != nullptr ? synth::ui::hint::formatKeyCapTextForPlatform(manager->getBinding(actionId))
-                                       : juce::String());
 }
 
 void SearchPillField::setSearchTooltip(const juce::String& text) {

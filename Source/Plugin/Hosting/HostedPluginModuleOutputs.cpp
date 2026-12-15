@@ -198,12 +198,6 @@ int HostedPluginModule::getShownAuxOutputBusCount() const {
     return count;
 }
 
-bool HostedPluginModule::isAuxOutputJack(int jack) const {
-    std::size_t pos = 0;
-    int leg = 0;
-    return !outputBuses_.empty() && locateJack(jack, pos, leg) && outputBuses_[pos].busIndex != 0;
-}
-
 bool HostedPluginModule::setOutputsFolded(bool folded) {
     if (outputsFolded_ == folded)
         return false;

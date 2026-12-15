@@ -39,7 +39,6 @@ public:
                             juce::Justification justification = juce::Justification::centredLeft,
                             TextLinkRole role = TextLinkRole::Link);
 
-    void setRole(TextLinkRole role);
     TextLinkRole getRole() const noexcept { return role_; }
 
     void setJustification(juce::Justification justification);

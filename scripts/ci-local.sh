@@ -371,7 +371,10 @@ fast_skip "the guards" || run_parallel "$CORES" \
     "check-header-reach::bash scripts/check-header-reach.sh" \
     "check-incomplete-unique-ptr::bash scripts/check-incomplete-unique-ptr.sh" \
     "check-wording::bash scripts/check-wording.sh" \
-    "check-docs::bash scripts/check-docs.sh" || fail "a guard failed (see above)."
+    "check-docs::bash scripts/check-docs.sh" \
+    "check-doc-paths::bash scripts/check-doc-paths.sh" \
+    "check-tests-in-cmake::bash scripts/check-tests-in-cmake.sh" \
+    "check-timer-gates::bash scripts/check-timer-gates.sh" || fail "a guard failed (see above)."
 
 # --- 2b. The ratchets on the branch merged into origin/main, which is what CI tests ---------------
 step "Ratchet guards on a trial merge with origin/main"

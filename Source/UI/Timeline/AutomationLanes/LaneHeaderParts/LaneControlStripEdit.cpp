@@ -28,10 +28,6 @@ LaneControlTray::LaneControlTray(LaneControlStrip& strip)
     setInterceptsMouseClicks(true, true);
 }
 
-juce::Rectangle<int> LaneControlTray::chipArea() const {
-    return {kPad, 0, juce::jmax(0, getWidth() - 3 * kPad - kDoneWidth), LaneControlStrip::kTrayHeight};
-}
-
 void LaneControlTray::resized() {
     done_.setBounds(getWidth() - kPad - kDoneWidth, (LaneControlStrip::kTrayHeight - kDoneHeight) / 2, kDoneWidth,
                     kDoneHeight);

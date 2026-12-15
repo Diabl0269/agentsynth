@@ -1,6 +1,7 @@
 // ToolbarAiSpark.cpp -- the AI button's pulse, glow and spark: keyframes of one 2.8 s cycle and their
 // drawing.
 #include "ToolbarAiSpark.h"
+#include "UI/Layout/UIAnimation.h"
 
 namespace synth::ui {
 
@@ -11,8 +12,6 @@ constexpr juce::Point<float> kPlugGlowCentre{17.5f, 7.6f};
 constexpr float kPlugGlowRadius = 3.0f;
 constexpr juce::Point<float> kSparkCentre{19.2f, 5.0f};
 constexpr float kSparkRadius = 3.6f;
-
-float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 // CSS cubic-bezier(x1, y1, x2, y2): the eased value at time fraction `x`.
 float cubicBezier(float x1, float y1, float x2, float y2, float x) {
