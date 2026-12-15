@@ -333,8 +333,7 @@ walk the selection instead of the mouse:
 These are two explicit pairs rather than one pair routed by `resolveEditSurface()` like Select All
 and Zoom. A controller has no notion of "where the last click was", and moving track focus itself
 changes which surface `resolveEditSurface()` reports (a track header is neither the clip lane nor
-the piano roll), so a routed pair would flip from tracks to modules between two presses of the same
-pad.
+the piano roll), so a routed pair would flip from tracks to modules between two presses of the same pad.
 
 ### Switching tabs
 
@@ -731,6 +730,7 @@ dispatched through `ApplicationCommandManager`:
 | **Q** | **Quantise Selected Notes** (`pianoRollQuantise`) — one-shot: snap the selected notes' STARTS (or all notes when nothing is selected) to the chosen grid, even while snap is toggled off. **Cubase parity:** on a note editor the bare, most reachable key belongs to the verb you use constantly, not to a switch you set once a session |
 | Alt+Q | **Quantise Selected Note Lengths** (`pianoRollQuantiseLength`) — the length twin of bare Q: snaps the selected notes' LENGTHS (or all notes when nothing is selected) to the nearest positive multiple of the chosen grid, floored at one grid unit so a note can never become zero-length. Exact-modifier matching keeps this clear of both bare Q and Option+Shift+Q, so no ordering is needed among the three. Has its own header chip (**Quantise Length**, between Quantise and Fit notes to key) |
 | Shift+Q | **Quantise with Groove** (`pianoRollQuantiseGroove`) — opens the Groove chip's menu at the chip: Swing, Timing drift, or the feel of another clip. A pick snaps the selected notes (or all) to the grid and applies the groove as one undo step |
+| Shift+F | **MIDI Functions Menu** (`pianoRollMidiFunctions`) — opens the Functions chip's menu at the chip: Legato, Fixed length, Transpose, Scale or Set velocity, Delete overlapping notes, Delete duplicate notes. A pick acts on the selected notes (or all) as one undo step. Legato, Fixed Length, Delete Overlapping Notes, Delete Duplicate Notes and Velocity Louder / Softer (`pianoRollLegato`, `pianoRollFixedLength`, `pianoRollDeleteOverlaps`, `pianoRollDeleteDuplicates`, `pianoRollVelocityUp`, `pianoRollVelocityDown`) are rebindable actions too, unbound and also in the command palette |
 | Option+Shift+Q | Fit Notes to Key (`pianoRollQuantisePitches`) — snaps the selected notes' PITCHES (or all notes when nothing is selected) into the scale picked in Scale Assist, via `MusicalScale::snapPitch`. Falls THROUGH (returns `false`) when no scale is chosen: "No scale" has nothing to quantise into. Matched BEFORE bare Q, since it is the more specific chord |
 | J | Toggle Snap — grid magnetism on/off, the **shared** `timelineSnapToggle` the timeline panel also uses (one binding, one key, whichever surface has focus; deliberately NOT duplicated into a piano-roll action, since two "Toggle Snap" rows on the same key flipping the same flag is a Settings list nobody could reason about). **Magnetism only: the chosen grid stays VISIBLE either way**. The roll's own Snap header chip was removed as redundant with the timeline toolbar's own Snap button — both read/write this same shared flag by reference, and J remains the roll's own control for it |
 | Ctrl+S | Toggle the Scale Assist panel (`pianoRollToggleScalePanel`) — real Control, not Cmd (Cmd+S stays the app's save); inert while a text field inside the panel has focus |

@@ -51,6 +51,7 @@ private:
     void addActionEntries();
     void addSplitAtPlayheadEntry();
     void addZoomFitEntries();
+    void addMidiFunctionEntries();
     void addPlaceEntries();
     void addModuleEntries();
     void addTrackAndMarkerEntries();

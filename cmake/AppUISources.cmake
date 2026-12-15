@@ -363,27 +363,6 @@ set(APPUI_SOURCES
     Source/UI/Layout/DetachablePanelHost/DetachablePanelHost.cpp
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.h
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.h
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollScaleAssist.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollPainting.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollEditTools.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAccessibility.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAudition.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollClipboardAndKeys.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollMouse.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollVelocity.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLaneGestures.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLanePainting.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollZoom.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollTestState.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollCopyDrag.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibrarySearch.cpp
@@ -395,7 +374,6 @@ set(APPUI_SOURCES
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryHelpPopover.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryAccessibility.cpp
     Source/UI/Library/ModuleLibraryAccessibilityText.h
-    Source/UI/PianoRoll/NoteSelectionModel.h
     Source/UI/Timeline/TimelineBeatsPerBar.h
     Source/UI/Timeline/AutomationLaneEditor.h
     Source/UI/Timeline/AutomationLaneEditor.cpp
@@ -987,6 +965,7 @@ set(APPUI_SOURCES
 include(cmake/ShortcutSources.cmake) # appends the shortcut manager and its users' units to APPUI_SOURCES
 include(cmake/DrumMachineSources.cmake) # appends the drum machine editor to APPUI_SOURCES
 include(cmake/TimelinePanelSources.cmake) # appends the timeline panel to APPUI_SOURCES
+include(cmake/PianoRollSources.cmake) # appends the piano roll to APPUI_SOURCES
 include(cmake/CardLayoutLaneSources.cmake) # appends the Edit Layout lane-card drag, nudge and keys to APPUI_SOURCES
 include(cmake/CardLayoutGroupMoveSources.cmake) # appends the Edit Layout group move and rename to APPUI_SOURCES
 list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from SoundBrowserSources.cmake

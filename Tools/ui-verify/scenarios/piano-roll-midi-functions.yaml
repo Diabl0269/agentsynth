@@ -1,0 +1,60 @@
+# New: the piano roll's Functions menu (Shift+F, or its chip) holds the everyday note fixes: Legato, Fixed length,
+# Transpose, Scale or set velocity, Delete overlapping notes, Delete duplicate notes. Each pick is one undo step.
+#
+# What a user does: opens a clip of eight short notes with gaps, presses Shift+F and picks Legato: every note now
+# reaches the next one (check 1); Cmd+Z undoes it; picks Transpose > Up 1 semitone: every pitch is one higher
+# (check 2); Cmd+Z; picks Set velocity > 32 (check 3); Cmd+Z puts everything back.
+record: true
+settings:
+  timelineSnap: 5 # Snap::Eighth
+save_project: "piano roll midi functions"
+steps:
+  - openProject: {path: "${FIXTURES}/quantize-groove.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteLengths: "0.250,0.250,0.250,0.250,0.250,0.250,0.250,0.250", within_ms: 3000}
+  - click: {id: timelinePianoRoll, x: 700, y: 9}
+  - screenshot: {name: before}
+  # Check 1: Legato.
+  - key: {keys: "shift+f", target: timelinePianoRoll}
+  - wait: {settleMs: 400}
+  - screenshot: {name: menu-open}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, noteLengths: "0.500,0.500,0.500,0.500,0.500,0.500,0.500,0.250", within_ms: 2000}
+  - mark: {check: 1, name: legato}
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, noteLengths: "0.250,0.250,0.250,0.250,0.250,0.250,0.250,0.250", within_ms: 2000}
+  # Check 2: Transpose > Up 1 semitone.
+  - key: {keys: "shift+f", target: timelinePianoRoll}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 300}
+  - screenshot: {name: transpose-submenu}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, notePitches: "63,65,67,61,63,65,67,61", within_ms: 2000}
+  - mark: {check: 2, name: transpose-up-1}
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, notePitches: "62,64,66,60,62,64,66,60", within_ms: 2000}
+  # Check 3: Set velocity > 32.
+  - key: {keys: "shift+f", target: timelinePianoRoll}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, noteVelocities: "32,32,32,32,32,32,32,32", within_ms: 2000}
+  - mark: {check: 3, name: set-velocity-32}
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, noteVelocities: "100,100,100,100,100,100,100,100", within_ms: 2000}

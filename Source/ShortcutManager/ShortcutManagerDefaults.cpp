@@ -638,6 +638,15 @@ void ShortcutManager::addPianoRollDefaultBindings() {
         juce::KeyPress('q', juce::ModifierKeys(juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier), 0);
     // Shift+Q opens the Groove chip's menu (swing, timing drift, another clip's feel): the Q family, one modifier up.
     bindings["pianoRollQuantiseGroove"] = juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0);
+    // Shift+F opens the Functions chip's menu (legato, fixed length, transpose, velocity, delete overlaps and
+    // doubles); each of its verbs is also a rebindable action, unbound by default.
+    bindings["pianoRollMidiFunctions"] = juce::KeyPress('f', juce::ModifierKeys::shiftModifier, 0);
+    bindings["pianoRollLegato"] = juce::KeyPress();
+    bindings["pianoRollFixedLength"] = juce::KeyPress();
+    bindings["pianoRollDeleteOverlaps"] = juce::KeyPress();
+    bindings["pianoRollDeleteDuplicates"] = juce::KeyPress();
+    bindings["pianoRollVelocityUp"] = juce::KeyPress();
+    bindings["pianoRollVelocityDown"] = juce::KeyPress();
     // Option+S, the keyboard twin of the header's row-filter chip. Clear of "pianoRollToggleScalePanel"
     // (Ctrl+S, below) on every platform: modifier equality is exact, and Alt is Alt even on
     // Windows/Linux where JUCE's Cmd collapses onto Ctrl.

@@ -420,6 +420,20 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Lower Clip Gain";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
+    if (actionId == "pianoRollMidiFunctions")
+        return "MIDI Functions Menu";
+    if (actionId == "pianoRollLegato")
+        return "Legato (Notes Reach the Next Note)";
+    if (actionId == "pianoRollFixedLength")
+        return "Fixed Length (Notes One Grid Step Long)";
+    if (actionId == "pianoRollDeleteOverlaps")
+        return "Delete Overlapping Notes";
+    if (actionId == "pianoRollDeleteDuplicates")
+        return "Delete Duplicate Notes";
+    if (actionId == "pianoRollVelocityUp")
+        return "Velocity Louder (110 Percent)";
+    if (actionId == "pianoRollVelocityDown")
+        return "Velocity Softer (90 Percent)";
     if (actionId == "timelineSplitAtPlayhead")
         return "Split Clips at Playhead";
     if (actionId == "timelineZoomToSelection")

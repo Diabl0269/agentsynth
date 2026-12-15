@@ -228,8 +228,7 @@ public:
     bool isScalePanelShowing() const noexcept { return isOpen() && scalePanelVisible_; }
     juce::Rectangle<int> getScaleButtonBounds() const noexcept;
 
-    // quantisePitchesToScale/quantisePitchesToActiveScale/isPitchQuantiseEnabled — see
-    // PianoRollScaleAssist.cpp for the full contract (undo-step shape, which scale each resolves).
+    // Fit notes to a scale (PianoRollScaleAssist.cpp: undo-step shape, which scale each resolves).
     void quantisePitchesToScale(const synth::MusicalScale& scale);
     bool quantisePitchesToActiveScale();
     bool isPitchQuantiseEnabled() const;
@@ -415,6 +414,10 @@ public:
     juce::String getNoteStartsText() const;
     /** Snap, then swing / drift (percent) or copy a clip's feel; selected notes or all; one undo step. */
     bool performGroove(double swingPercent, double driftPercent, synth::ClipId feelFrom = {});
+    /** A Functions-menu verb on the selected notes, or every note when none is selected; one undo step, the notes
+     *  glide. False when no note changes. */
+    bool performMidiFunction(const synth::midifn::Request& request);
+    pianoroll::NoteGlide& noteGlideForTest() noexcept { return *noteGlide_; }
 
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
 
@@ -452,6 +455,7 @@ public:
         QuantiseLength,
         QuantisePitches,
         Groove,
+        Functions,
         Scale,
         ScaleFilter,
         Velocity,
@@ -578,16 +582,14 @@ private:
     void applyToolCursor();
     void updateHoverCursor(juce::Point<int> pos);
 
-    // ---- Header button hover (Back/Quantise/Scale chips — Task D affordance) ---- see
-    // PianoRollPainting.cpp for the full contract.
+    // ---- Header chip hover (PianoRollPainting.cpp) ----
     juce::Rectangle<int> headerButtonBoundsFor(HeaderButtonId which) const noexcept;
     void updateHeaderButtonHover(juce::Point<int> pos);
     HeaderButtonId headerButtonAt(juce::Point<int> pos) const noexcept;
     // The one action a chip performs, shared by a click and by its keyboard button.
     void activateHeaderButton(HeaderButtonId which);
     juce::String headerTooltipText(HeaderButtonId which) const;
-    // The keyboard/screen-reader buttons over the painted chips (PianoRollAccessibility.cpp).
-    void initHeaderChips();
+    void initHeaderChips(); // the keyboard and screen-reader buttons over the painted chips
     void layoutHeaderChips();
     void syncHeaderChipStates();
     // Announces the grid's value text when it changed since the last announcement.
@@ -644,6 +646,9 @@ private:
     void performQuantise();
     void performQuantiseLength();
     void showGrooveMenu();
+    void showFunctionsMenu(); // PianoRollMidiFunctions.cpp
+    juce::String functionsTooltipText() const;
+    std::optional<synth::midifn::Request> functionRequestForKey(const juce::KeyPress& key) const;
     juce::String grooveTooltipText() const;
     void flashQuantiseButton();
     void flashQuantiseLengthButton();
@@ -814,7 +819,8 @@ private:
     // Post-drop / post-cancel ghost tween; runs on scalePanelVblankUpdater_ (created lazily).
     std::optional<pianoroll::GhostSettle> ghostSettle_;
     synth::ui::AnimationDriver ghostAnim_;
-    pianoroll::ScaleFade scaleFade_; // PianoRollScaleFade.cpp
+    pianoroll::ScaleFade scaleFade_;                  // PianoRollScaleFade.cpp
+    std::unique_ptr<pianoroll::NoteGlide> noteGlide_; // made in the constructor
     // Cmd+CLICK on a note is an additive-select TOGGLE, but Cmd+DRAG is an unsnapped move — and at
     // mouse-down the two are indistinguishable. So the note is ADDED immediately (the drag needs it in
     // the selection) and, if the gesture turns out not to have moved anything, mouse-up undoes that:
@@ -906,25 +912,16 @@ private:
     juce::PropertiesFile* propertiesFile_ = nullptr;
 
     // ---- Scale-panel slide animation (in/out — see setScalePanelVisible) ----
-    //
-    // The LOGICAL target (what the header button paints lit and what persists), separate from
-    // scalePanelOpenProgress_'s mid-slide VISUAL value below — the same split
-    // ModuleLibraryComponent's collapsedSections/sectionProgress pair uses for its own fold.
+    // The LOGICAL target (what the header button paints lit and what persists); the VISUAL value below is mid-slide.
     bool scalePanelVisible_ = false;
-    // 0 = fully closed, 1 = fully open — leftGutterWidth() is the ONE reader (see its comment).
-    // Animated by scalePanelAnim_'s per-frame callback via applyScalePanelOpenProgress(), or
-    // pinned straight to its target by finishScalePanelAnimation() when there is no VBlank to
-    // animate with (a headless test, a PropertiesFile restore, or a clip switch mid-slide).
+    // 0 = closed, 1 = open; leftGutterWidth() is the one reader. Pinned to its target by finishScalePanelAnimation()
+    // when there is no VBlank (a headless test, a PropertiesFile restore, a clip switch mid-slide).
     float scalePanelOpenProgress_ = 0.0f;
-    // The tween's own start/end, captured at the moment a toggle/restore is requested — kept as
-    // members (not lambda captures alone) so a test can assert the START point without a running
-    // VBlank (see getScalePanelAnimFromForTest).
+    // The tween's start and end, kept as members so a test can read the start without a running VBlank.
     float scalePanelAnimFrom_ = 0.0f;
     float scalePanelAnimTo_ = 0.0f;
     synth::ui::AnimationDriver scalePanelAnim_;
-    // Lazily created on the FIRST real (on-screen) toggle — mirrors ModuleLibraryComponent's own
-    // vblankUpdater, which is `this` (a juce::Component) and must therefore not exist before the
-    // component does.
+    // Created on the first real (on-screen) toggle: it is `this`, so it cannot exist before the component.
     std::optional<juce::VBlankAnimatorUpdater> scalePanelVblankUpdater_;
     // Eases a mouse-wheel NOTCH (axis 0 = beats, 1 = rows). Stopped before any other view move.
     synth::ui::WheelScrollRouter wheel_;
@@ -963,6 +960,7 @@ private:
     juce::Rectangle<int> quantiseLengthButtonBounds_; // note LENGTHS to the grid; Alt+Q's twin
     juce::Rectangle<int> quantisePitchButtonBounds_;  // note PITCHES into the scale
     juce::Rectangle<int> grooveButtonBounds_;         // the Groove menu (PianoRollGroove.cpp)
+    juce::Rectangle<int> functionsButtonBounds_;      // the Functions menu (PianoRollMidiFunctions.cpp)
     // "Show only scale notes": the row filter's primary control (funnel glyph), sharing the scale panel's state.
     juce::Rectangle<int> scaleFilterButtonBounds_;
     juce::Rectangle<int> keysColumnBounds_;
@@ -986,7 +984,7 @@ private:
 
     // Which header chip (if any) the pointer is currently over — see updateHeaderButtonHover.
     HeaderButtonId hoveredHeaderButton_ = HeaderButtonId::None;
-    std::array<std::unique_ptr<PianoRollHeaderChip>, 9> headerChips_; // indexed by HeaderButtonId - 1
+    std::array<std::unique_ptr<PianoRollHeaderChip>, 10> headerChips_; // indexed by HeaderButtonId - 1
     std::unique_ptr<CardSegmentedSwitch> viewSwitch_;
     juce::String announcedValueText_;
     bool focusRingForced_ = false;

@@ -129,6 +129,8 @@ std::unique_ptr<Surface> makeDrumGridAccent();
 std::unique_ptr<Surface> makeDrumGridLoudness();
 std::unique_ptr<Surface> makeDrumLaneBar();
 std::unique_ptr<Surface> makePianoRollStick();
+/** The piano roll's notes: a Legato pick stretching a note, and its undo and redo (PianoRollMidiFunctionsTests.cpp). */
+std::unique_ptr<Surface> makePianoRollNote();
 /** The Sequencer card's Key: the pitch bars glide to the notes the new scale plays, and back on undo. */
 std::unique_ptr<Surface> makeSequencerKey();
 /** The Sequencer card's step bars: a step's note dragged in the Pitch lane, the bar gliding on undo and redo. */

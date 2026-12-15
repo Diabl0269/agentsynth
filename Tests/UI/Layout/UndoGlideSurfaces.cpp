@@ -307,6 +307,7 @@ const std::vector<Entry>& surfaces() {
         {"Drum grid hit loudness", true, [] { return makeDrumGridLoudness(); }},
         {"Drum lane bar", true, [] { return makeDrumLaneBar(); }},
         {"Piano roll velocity stick", true, [] { return makePianoRollStick(); }},
+        {"Piano roll note length", false, [] { return makePianoRollNote(); }},
         {"Sequencer key bars", false, [] { return makeSequencerKey(); }, true},
         {"Sequencer step bars", false, [] { return makeStepGridBars(); }, true},
         {"Dual I/O jack split", false, [] { return makeDualIOSplit(); }},

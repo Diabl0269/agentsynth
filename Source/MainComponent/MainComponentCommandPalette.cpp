@@ -12,6 +12,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/MidiFunctions.h"
 #include "Transport/TransportNudge.h"
 #include "UI/AddList/AddList.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
@@ -23,6 +24,7 @@
 #include "UI/Library/LibrarySidebarSwitch.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Library/SoundBrowser/SoundDetailFields.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
 #include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
@@ -377,6 +379,7 @@ void MainComponentCommandPalette::addActionEntries() {
     }
     addSplitAtPlayheadEntry();
     addZoomFitEntries();
+    addMidiFunctionEntries();
 }
 
 // The timeline's zoom-to-fit verbs: not commands (they act on the timeline's own view), so their own rows with the
@@ -395,6 +398,26 @@ void MainComponentCommandPalette::addZoomFitEntries() {
         runners_.push_back([this, kind] {
             mc_.showBottomDockTabFromShortcut(Tab::Timeline);
             mc_.timelinePanel.viewFit().run(kind);
+        });
+    }
+}
+
+// The piano roll's note fixes (legato, fixed length, velocity, delete overlapping or duplicate notes): not commands
+// (they act on the open roll), so their own rows with the key's text. Greyed out unless a clip is open in the roll.
+void MainComponentCommandPalette::addMidiFunctionEntries() {
+    const bool rollOpen = mc_.timelinePanel.clipEditorOpen() && mc_.timelinePanel.getPianoRoll().isOpen();
+    for (const auto& verb : synth::midifn::verbs()) {
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = juce::String("action:") + verb.actionId;
+        entry.text = ShortcutManager::getActionDescription(verb.actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(verb.actionId));
+        entry.keywords = "midi notes piano roll legato length velocity overlap duplicate doubles function";
+        entry.enabled = rollOpen;
+        entries_.push_back(entry);
+        runners_.push_back([this, request = verb.request] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            mc_.timelinePanel.getPianoRoll().performMidiFunction(request);
         });
     }
 }

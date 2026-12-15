@@ -113,7 +113,9 @@ const std::vector<Row>& rows() {
         // ---- Panel: the piano roll and the drum machine.
         add({"pianoRollNudgeLeft", "pianoRollNudgeRight", "pianoRollTransposeUp", "pianoRollTransposeDown",
              "pianoRollTransposeOctaveUp", "pianoRollTransposeOctaveDown", "pianoRollQuantise",
-             "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove"},
+             "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove", "pianoRollMidiFunctions",
+             "pianoRollLegato", "pianoRollFixedLength", "pianoRollDeleteOverlaps", "pianoRollDeleteDuplicates",
+             "pianoRollVelocityUp", "pianoRollVelocityDown"},
             panel(kEditVerb));
         add({"pianoRollNavPrevNote", "pianoRollNavNextNote"}, panel(kNavigation));
         add({"pianoRollToggleScalePanel"},

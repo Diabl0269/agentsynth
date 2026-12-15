@@ -39,9 +39,27 @@ public:
         into.setProperty("selectedNotes", roll_.getSelectedNoteCount());
         into.setProperty("focusedNote", roll_.getFocusedNote().isValid());
         into.setProperty("noteStarts", roll_.getNoteStartsText());
+        addNoteLists(into);
     }
 
 private:
+    // `noteLengths` (beats, 3 decimals), `notePitches` and `noteVelocities`: the open clip's notes in start order,
+    // comma-separated, like `noteStarts`.
+    void addNoteLists(juce::DynamicObject& into) const {
+        juce::StringArray lengths, pitches, velocities;
+        const auto* doc = roll_.getTimelineDoc();
+        if (const auto* clip =
+                doc != nullptr && roll_.getClipId().isValid() ? doc->getClip(roll_.getClipId()) : nullptr)
+            for (const auto& note : clip->notes) {
+                lengths.add(juce::String(note.lengthBeats, 3));
+                pitches.add(juce::String(note.pitch));
+                velocities.add(juce::String(note.velocity));
+            }
+        into.setProperty("noteLengths", lengths.joinIntoString(","));
+        into.setProperty("notePitches", pitches.joinIntoString(","));
+        into.setProperty("noteVelocities", velocities.joinIntoString(","));
+    }
+
     const PianoRollComponent& roll_;
 };
 

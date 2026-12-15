@@ -26,6 +26,7 @@ to absolute beats via `clip->startBeat` and back.
 | `PianoRollAccessibility.cpp` | The focused note and its ring, the grid's screen-reader value, the keyboard buttons over the header chips (`PianoRollHeaderChip.h`) |
 | `PianoRollAudition.cpp` | Keys-column audition, note audition, clip-overrun after resize, tooltips |
 | `PianoRollClipPreview.cpp` | Play clip: gives the shared `ClipLoopPreview` this clip's range |
+| `PianoRollMidiFunctions.cpp` | The Functions chip: `performMidiFunction`, its menu, tooltip and the verbs keys |
 | `PianoRollClipboardAndKeys.cpp` | The note clipboard, arrow-key editing (nudge/transpose/navigate), the quantise verbs and the Groove chip's menu and `performGroove` |
 | `PianoRollMouse.cpp` | Mouse handling and edge-auto-scroll |
 | `PianoRollNoteMenu.h/.cpp` | The note's right-click menu (and Shift+F10 on the focused note): "Ask Synthy about this" |
@@ -349,6 +350,29 @@ the song starts playing, the roll closes, opens another clip, switches to the dr
 Play clip with the song playing stops the song and loops the clip (see [the drum machine's](drum-machine.md#play-clip)
 rules, which are the same).
 
+## Functions: the everyday note fixes
+
+The **Functions** chip (Shift+F, `pianoRollMidiFunctions`), right after Groove, opens a menu of the fixes anyone reaches
+for after playing or importing a part: **Legato** (each note is stretched, or shortened, to the next note's start; notes
+that start together count as one place and the last note stays), **Fixed length** (the grid step, 1/16 to a whole note),
+**Transpose** (up or down 1 to 7 semitones or 12), **Scale velocity** (50 to 150%, kept inside 1 to 127), **Set
+velocity** (32 to 127), **Delete overlapping notes** (of two notes of one pitch where the later starts before the
+earlier ends, the later goes) and **Delete duplicate notes** (same pitch and start, the later goes). They act on the
+selected notes, or every note when none is selected, like Quantise, and each pick is ONE undo step (`performMidiFunction`
+in `PianoRollMidiFunctions.cpp`: `moveNote`, `resizeNote`, `setNoteVelocity` and `removeNote` in one
+`recordTimelineChange`; linked clips share the result through the usual sync).
+
+The maths is pure, in `Timeline/MidiFunctions.h` (`plan()` answers what each target note becomes; the notes outside the
+targets are never read as neighbours). Six verbs are also rebindable actions, unbound by default and in the command
+palette (greyed out with no roll open): `pianoRollLegato`, `pianoRollFixedLength` (grid step),
+`pianoRollDeleteOverlaps`, `pianoRollDeleteDuplicates`, `pianoRollVelocityUp` and `pianoRollVelocityDown` (110% and 90%);
+transposing by one row keeps the arrow keys.
+
+Motion: the notes' geometry is final at once and the drawn start, length and pitch trail it, easing over 160 ms
+(`NoteGlide`, a `KeyedTween` pair, the same glide an undo or redo of any of these takes). A drag commit, a nudge and
+every other live edit land plain, and Reduce Motion or Animations Off land every glide plain. A deleted note is gone at
+once, as with the Delete key; a velocity change repaints at once (the velocity strip's own glide runs on undo only).
+
 ## Groove: swing, timing drift and another clip's feel
 
 The **Groove** chip (Shift+Q, `pianoRollQuantiseGroove`) opens a menu of three submenus: **Swing** (20 to 100%),
@@ -372,7 +396,7 @@ notes because the user asked for it here; it never touches `Clip::swing` or `Cli
 
 **Nine** drawn chips — not child `juce::Button`s; they are painted shapes hit-tested by position,
 `HeaderButtonId` — left to right: **"Clips"** (back), **Quantise**, **Quantise Length**, **Quantise
-Pitches**, **"Groove"**, **"Scale"**, **Show Only Scale Notes**, **"Velocity"**, **"Humanize"**. The three
+Pitches**, **"Groove"**, **"Functions"**, **"Scale"**, **Show Only Scale Notes**, **"Velocity"**, **"Humanize"**. The three
 quantise verbs (position, length, pitch) and **Groove** are grouped together in that order. Right after
 "Humanize" sits the velocity value box, a real child control (see **Velocity strip**).
 
@@ -869,7 +893,7 @@ fallback, the note clipboard's
 cross-clip survival and its clip-window clamps on paste and repeat, and the arrow keys' shared-delta
 clamp with an empty selection falling through. Audition lives in `PianoRollAuditionTests.cpp`, the
 header chips in `PianoRollHeaderChipsTests.cpp`, and the key bindings in
-`PianoRollShortcutsTests.cpp`. Groove is covered in `PianoRollHeaderChipsTests.cpp` and the maths in `TimelineSnapshotDrumTests.cpp`. The velocity strip is covered in `PianoRollVelocityLaneTests.cpp`
+`PianoRollShortcutsTests.cpp`. Functions is covered in `PianoRollMidiFunctionsTests.cpp` and `Tests/Timeline/MidiFunctionsTests.cpp`. Groove is covered in `PianoRollHeaderChipsTests.cpp` and the maths in `TimelineSnapshotDrumTests.cpp`. The velocity strip is covered in `PianoRollVelocityLaneTests.cpp`
 (layout band, stick alignment, every gesture driven through the strip's real mouse handlers, Escape,
 live recolour, one undo step), `PianoRollVelocityToolbarTests.cpp` (value box, Humanize, chip,
 shortcut, persistence), `PianoRollVelocitySlideTests.cpp` (slide maths, retarget, restore, the

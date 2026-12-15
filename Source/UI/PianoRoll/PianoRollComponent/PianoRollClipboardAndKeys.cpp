@@ -5,6 +5,7 @@
 // mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/PianoRoll/NoteGlide.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -497,6 +498,7 @@ void PianoRollComponent::timerCallback() {
 void PianoRollComponent::performQuantise() {
     if (!isQuantiseEnabled())
         return;
+    noteGlide_->arm(); // the notes ease to their snapped place
     const double grid = viewState_.divisionBeatsRaw(currentBeatsPerBar());
 
     const auto selectedIds = selection_.getSelected();
@@ -529,6 +531,7 @@ void PianoRollComponent::performQuantise() {
     }
     // An already-quantised clip mutates nothing, and recordTimelineChange creates no undo step for
     // a no-op — the button still flashes, so the click is never silent.
+    noteGlide_->settle(doc_->getClip(clipId_));
     repaint();
 }
 
@@ -540,6 +543,7 @@ void PianoRollComponent::performQuantise() {
 void PianoRollComponent::performQuantiseLength() {
     if (!isQuantiseEnabled())
         return;
+    noteGlide_->arm(); // the notes ease to their snapped place
     const double grid = viewState_.divisionBeatsRaw(currentBeatsPerBar());
 
     const auto selectedIds = selection_.getSelected();
@@ -572,6 +576,7 @@ void PianoRollComponent::performQuantiseLength() {
         else
             mutate();
     }
+    noteGlide_->settle(doc_->getClip(clipId_));
     repaint();
 }
 
@@ -644,10 +649,12 @@ bool PianoRollComponent::performGroove(double swingPercent, double driftPercent,
             if (const auto* note = doc_->getNote(id))
                 doc_->moveNote(id, start, note->pitch);
     };
+    noteGlide_->arm();
     if (undoManager_ != nullptr)
         undoManager_->recordTimelineChange(*doc_, mutate);
     else
         mutate();
+    noteGlide_->settle(doc_->getClip(clipId_));
     repaint();
     return !moves.empty();
 }

@@ -6,6 +6,7 @@
 // (construction/geometry, scale assist, painting, edit tools, audition, clipboard, mouse).
 
 #include "PianoRollComponent.h"
+#include "Timeline/MidiFunctions.h"
 #include "UI/Layout/ClipLoopPreview.h"
 
 #include "AppUndoManager.h"
@@ -154,6 +155,14 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
     // Shift+Q: the Groove chip's menu, opened at the chip (Tab then Return reaches the same chip).
     if (matchesAction(key, "pianoRollQuantiseGroove", modKey('q', juce::ModifierKeys::shiftModifier))) {
         showGrooveMenu();
+        return true;
+    }
+    if (matchesAction(key, "pianoRollMidiFunctions", modKey('f', juce::ModifierKeys::shiftModifier))) {
+        showFunctionsMenu();
+        return true;
+    }
+    if (const auto request = functionRequestForKey(key)) {
+        performMidiFunction(*request); // swallowed even when nothing changes: the key is this roll's
         return true;
     }
     if (matchesAction(key, "timelineSnapToggle", plainKey('j'))) {

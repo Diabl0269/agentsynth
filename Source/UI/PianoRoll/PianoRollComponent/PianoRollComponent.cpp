@@ -68,6 +68,7 @@
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/PianoRoll/NoteGlide.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include <algorithm>
@@ -105,6 +106,7 @@ PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     : viewState_(viewState)
     , autoScrollTimer_(std::make_unique<EdgeScrollTimer>(*this, kEdgeAutoScrollMaxRowsPerSec, 0.0)) {
     limitHint_ = std::make_unique<synth::ui::SectionLimitHint>(*this);
+    noteGlide_ = std::make_unique<pianoroll::NoteGlide>(*this);
     autoScrollTimer_->onTick = [this] { autoScrollTick(); };
     // A held note drag reads Option from the live key state every display frame: with the pointer still, the OS does
     // not always deliver the change to modifierKeysChanged(), and the copy/move flip must not wait for a move.
@@ -267,6 +269,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     syncHeaderChipStates();
     refreshAccessibilityValue();
     velocityLane_->syncVelocities(clip->notes, false); // the baseline the first undo glides from
+    noteGlide_->sync(clip->notes, false);              // and the notes' first glide
     velocityLane_->syncController();
     repaint();
 }
@@ -362,7 +365,9 @@ void PianoRollComponent::refreshFromDoc() {
     else
         rebuildVisiblePitches();
     refreshAccessibilityValue(); // a nudge or velocity edit changes what the focused note reads as
-    velocityLane_->syncVelocities(clip->notes, restored); // an undo or redo eases the sticks and the notes' colour
+    const bool glides = restored || noteGlide_->isArmed();
+    noteGlide_->sync(clip->notes, glides); // an undo, redo or Functions pick eases the notes to their new place
+    velocityLane_->syncVelocities(clip->notes, glides); // an undo or redo eases the sticks and the notes' colour
     velocityLane_->syncController();
     repaint();
 }

@@ -237,12 +237,29 @@ void spliceCardEditorRow(std::vector<Entry>& rows) {
                          Entry{"cardTogglePolarity", ShortcutCategory::Graph}});
 }
 
+// The Functions chip's menu key and its six verbs, filed right after the Groove row.
+template <class Entry>
+void splicePianoRollFunctionRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "pianoRollQuantiseGroove";
+    });
+    const std::vector<Entry> added = {Entry{"pianoRollMidiFunctions", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollLegato", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollFixedLength", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollDeleteOverlaps", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollDeleteDuplicates", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollVelocityUp", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollVelocityDown", ShortcutCategory::PianoRoll}};
+    rows.insert(at + 1, added.begin(), added.end());
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
     spliceCommandPaletteRow(rows);
     spliceFocusTransportRow(rows);
     spliceMixerColumnRows(rows);
     spliceTimelineRows(rows);
+    splicePianoRollFunctionRows(rows);
     spliceDockKeyRows(rows);
     spliceSongKeyRow(rows);
     spliceKnowledgeRow(rows);
