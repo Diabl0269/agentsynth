@@ -70,8 +70,7 @@ public:
     CurveModel& getModel() noexcept { return model_; }
     const CurveModel& getModel() const noexcept { return model_; }
 
-    /** Geometry tuning — see `CurveGeometryConfig`. Either call repaints. */
-    void setMinVisibleRange(double minRange);
+    /** Geometry tuning — see `CurveGeometryConfig`. Repaints. */
     void setVisibleRangeOverride(std::optional<double> range);
     std::optional<double> getVisibleRangeOverride() const noexcept { return geometryConfig_.explicitVisibleRange; }
     /** Pixel width a zero-duration segment occupies — see `CurveGeometryConfig::zeroSegmentPx`. */

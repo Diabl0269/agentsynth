@@ -184,8 +184,6 @@ void ModuleLibraryComponent::focusSearchField() { searchEditor->grabKeyboardFocu
 
 void ModuleLibraryComponent::setSearchShortcutHint(const juce::String& key) { searchEditor->setShortcutHint(key); }
 
-synth::ui::SearchPillField& ModuleLibraryComponent::getSearchPillField() noexcept { return *searchEditor; }
-
 bool ModuleLibraryComponent::simulateSearchFieldKeyPressForTest(const juce::KeyPress& key) {
     return keyPressed(key, searchEditor.get());
 }

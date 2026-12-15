@@ -222,25 +222,6 @@ juce::Rectangle<int> TimelineAutomationLanes::modulatorRowContentBounds(synth::L
     return {0, top, row.getWidth(), height};
 }
 
-juce::Rectangle<int> TimelineAutomationLanes::addRowContentBounds(synth::TrackId track,
-                                                                  const TimelineRowLayout& layout) const {
-    if (doc_ == nullptr)
-        return {};
-    const auto& tracks = doc_->getTracks();
-    for (int i = 0; i < (int)tracks.size(); ++i) {
-        const auto& candidate = tracks[(size_t)i];
-        if (candidate.id != track || !isVisibleLane(candidate))
-            continue;
-        if (addRowIsCompact(candidate))
-            return {};
-        int y = layout.trackTop(i) + layout.trackRowHeight(i) + takeBlockOf(candidate.id);
-        for (const auto& block : blocksOf(candidate))
-            y += block.height;
-        return {0, y, bodies_->getWidth(), addRowHeight()};
-    }
-    return {};
-}
-
 // Editors are positioned in the lanes region's own coordinates, i.e. content y minus the shared
 // vertical scroll -- the same offset the clip lanes subtract -- and clipped by the container.
 void TimelineAutomationLanes::placeBodies(const TimelineRowLayout& layout) {

@@ -3,7 +3,8 @@
 // PortRow snapshot handed in and intent callbacks fired out, so these tests drive the real
 // controls and read back what each button would send, with no GraphEditor/AudioEngine/message
 // loop involved at all. GraphEditor-side wiring (promptConfigureMacroIO) and the port-mutation
-// API these callbacks are meant to reach are covered separately in Tests/MacroPortFlowTests.cpp.
+// API these callbacks are meant to reach are covered separately in
+// Tests/Macros/MacroPortFlow/MacroPortFlowEditTests.cpp.
 
 #include "../UI/Layout/FadeVisibilityTestGuard.h"
 #include "../UI/Timeline/TimelinePanel/TimelinePanelTestEvents.h"

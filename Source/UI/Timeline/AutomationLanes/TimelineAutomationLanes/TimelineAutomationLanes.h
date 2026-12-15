@@ -105,8 +105,6 @@ public:
     void placeBodies(const TimelineRowLayout& layout);
     /** The lane's row in content coordinates (before scroll); empty when it is not visible. */
     juce::Rectangle<int> laneRowContentBounds(synth::LaneId lane, const TimelineRowLayout& layout) const;
-    /** The track's "+ Add automation..." row in content coordinates; empty when it has none (or is the compact "+"). */
-    juce::Rectangle<int> addRowContentBounds(synth::TrackId track, const TimelineRowLayout& layout) const;
 
     // ---- Lane access ----
     AutomationLaneEditor* editorFor(synth::LaneId lane) const;
@@ -262,8 +260,6 @@ public:
     EdgeResizeHandle* heightHandleFor(synth::LaneId lane, int modulatorIndex) const;
     /** Taller (+1), shorter (-1) or default (0) as one undo step; false when nothing changed or the lane is gone. */
     bool stepLaneHeight(synth::LaneId lane, int direction);
-    /** The same for the lane's modulator row stored under `orderKey`. */
-    bool stepModulatorHeight(synth::LaneId lane, const juce::String& orderKey, int direction);
     /** True while a lane's height handle is being dragged. */
     bool isLaneHeightDragActive() const noexcept { return heightDragLane_.isValid(); }
 

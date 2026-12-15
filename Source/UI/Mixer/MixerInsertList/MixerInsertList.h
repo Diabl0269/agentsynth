@@ -320,8 +320,6 @@ private:
     /** The width a row's buttons take at its right edge: bypass, and "Show on canvas" for a module. */
     int rowButtonsWidth(const synth::MixerInsertEntry& entry) const noexcept;
     int rowIndexAt(juce::Point<int> position) const;
-    /** Not-connected rows that sit right after chain row `slot` (-1: before the first row). */
-    int danglingAfterSlot(int slot) const noexcept;
     /** Whether a dragged run of rows `first..last` has a not-connected row between two of its rows. */
     bool danglingWithin(int first, int last) const noexcept;
     void paintDangling(juce::Graphics& g, int index);

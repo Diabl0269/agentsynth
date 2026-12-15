@@ -122,11 +122,6 @@ void SearchPillField::setShortcutHint(const juce::String& keyLabel) {
     repaint();
 }
 
-void SearchPillField::setShortcutFromAction(const ShortcutManager* manager, const juce::String& actionId) {
-    setShortcutHint(manager != nullptr ? synth::ui::hint::formatKeyCapTextForPlatform(manager->getBinding(actionId))
-                                       : juce::String());
-}
-
 void SearchPillField::setSearchTooltip(const juce::String& text) {
     tooltipBase_ = text;
     updateTooltip();

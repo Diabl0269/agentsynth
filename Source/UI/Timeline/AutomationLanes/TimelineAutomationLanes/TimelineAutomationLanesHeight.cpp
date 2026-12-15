@@ -226,10 +226,6 @@ bool TimelineAutomationLanes::stepLaneHeight(synth::LaneId lane, int direction) 
     return stepRowHeight({lane, {}}, direction);
 }
 
-bool TimelineAutomationLanes::stepModulatorHeight(synth::LaneId lane, const juce::String& orderKey, int direction) {
-    return !orderKey.isEmpty() && stepRowHeight({lane, orderKey}, direction);
-}
-
 // Taller / Shorter / Default (the track row's keys, rebindable) act on the focused lane header or modulator row only.
 bool TimelineAutomationLanes::handleRowHeightKey(const RowKey& row, const juce::KeyPress& key) {
     const auto matches = [this, &key](const char* action, const juce::KeyPress& fallback) {

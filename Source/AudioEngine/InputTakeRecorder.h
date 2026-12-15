@@ -46,10 +46,7 @@ public:
     /** MESSAGE THREAD. Stops every capturing slot, finalising its files. */
     void stopAll();
 
-    bool isSlotCapturing(int slot) const noexcept;
     bool isAnyCapturing() const noexcept { return capturingCount_.load(std::memory_order_relaxed) > 0; }
-    int getSlotChannelCount(int slot) const noexcept;
-    bool getSlotCaptureStart(int slot, juce::int64& timelineSample) const noexcept;
     /** MESSAGE THREAD. `out` (and `rmsOut`, when given) is cleared for an unknown slot. */
     void copyLivePeaks(int slot, std::vector<std::pair<float, float>>& out, std::vector<float>* rmsOut = nullptr) const;
 

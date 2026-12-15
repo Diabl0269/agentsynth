@@ -3,6 +3,7 @@
 // WavetableOscillatorModuleNotes.cpp / WavetableOscillatorModuleVoicing.cpp.
 
 #include "WavetableOscillatorModule.h"
+#include <juce_dsp/juce_dsp.h>
 
 // One sample of one stack (the live one, or a ghost running out): every unison sub-oscillator, the sub and, when
 // the warp oversamples, the decimation back to the base rate. Advances the stack's phases.

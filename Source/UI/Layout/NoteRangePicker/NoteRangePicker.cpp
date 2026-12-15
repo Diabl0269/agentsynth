@@ -155,12 +155,6 @@ juce::Component& NoteRangePicker::getStop(Part part) noexcept {
     return part == Part::LowEdge ? *lowStop_ : (part == Part::HighEdge ? *highStop_ : *bandStop_);
 }
 
-NoteRangePicker::Part NoteRangePicker::getFocusedPart() const {
-    if (highStop_->hasKeyboardFocus(false))
-        return Part::HighEdge;
-    return lowStop_->hasKeyboardFocus(false) ? Part::LowEdge : Part::Band;
-}
-
 // A note name sits inside its end of the band, clear of the handle. When the band is too narrow for both names it goes
 // outside, beside its handle; when its edge is off the strip it is pinned at the strip's end with a chevron.
 NoteRangePicker::LabelSpot NoteRangePicker::labelSpot(Part edge) const {

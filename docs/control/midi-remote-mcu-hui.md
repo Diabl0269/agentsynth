@@ -316,7 +316,7 @@ It is the same drain tick as v1, and feedback never leaves the message thread, w
 | File | Case | Verifies |
 |---|---|---|
 | `Tests/MidiRemote/McuDecodeTests.cpp` (new) | pitch bend ch 1–9, touch notes 104–112, V-Pot sign-magnitude, jog CC 60, strip/transport notes | decode to `SurfaceEvent` |
-| `Tests/MidiRemote/HuiDecodeTests.cpp` (new) | zone/port pairs, port without zone, fader hi/lo, V-Pot CCs | producer-state machine |
+| no test yet (new) | zone/port pairs, port without zone, fader hi/lo, V-Pot CCs | producer-state machine |
 | `Tests/MidiRemote/RemoteSinkRouterTests.cpp` (new) | a note, a CC and a sysex from an owned port | always consumed, never reach `RemoteEngine`; unowned port unchanged |
 | same | sysex longer than the slot | dropped, no allocation |
 | same | threading (TSan) | router republish during traffic from two ports |

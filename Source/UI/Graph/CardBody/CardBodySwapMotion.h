@@ -61,7 +61,6 @@ public:
     /** True while `component` is an arrival the motion keeps hidden (the leaving controls are still shrinking). */
     bool holdsHidden(const juce::Component& component) const;
     bool isRunning() const noexcept { return !finished_; }
-    int numGhosts() const noexcept;
     /** The picture rectangles of the leaving controls now, in card pixels. */
     std::vector<juce::Rectangle<float>> ghostRects() const;
     /** True when the controls ride the card's glide (rideContainer took effect: only arrivals or only departures). */

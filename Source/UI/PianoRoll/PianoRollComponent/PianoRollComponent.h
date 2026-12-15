@@ -208,7 +208,6 @@ public:
     // synth::ui::resolveNoteColour for the precedence (out-of-scale beats an override beats the
     // theme default).
     void setNoteColourOverrides(const synth::ui::NoteColourOverrides& overrides);
-    const synth::ui::NoteColourOverrides& getNoteColourOverrides() const noexcept;
 
     // The scale the grid checks notes/rows against — `isInScale` empty means no scale at all; see
     // PianoRollComponent.cpp for the pitchVisibilityOn/out-of-scale contract in full.
@@ -378,7 +377,6 @@ public:
 
     double getPlayheadBeat() const noexcept;
     int getPlayheadLineX() const noexcept;
-    bool hasPlayheadPosition() const noexcept;
 
     // ---- Test hooks; each one's contract is beside its definition in the matching PianoRoll<Concern>.cpp ----
     synth::ui::EditorTabWalk& getTabWalk() noexcept { return *tabWalk_; }

@@ -134,7 +134,7 @@ TEST_F(RecentProjectsTest, XmlRoundTripPreservesOrder) {
     EXPECT_EQ(restored.getEntries(), recent.getEntries());
 }
 
-// Same idiom Tests/Plugin/PluginScanTests.cpp's persistence test and MainComponentTests.cpp's
+// Same idiom Tests/Plugin/PluginScan/PluginScanPersistenceTests.cpp's persistence test and MainComponentTests.cpp's
 // resetPanelKeys() use: open the real shared "Agent Synth" settings file through
 // synth::userSettingsOptions() (the exact options MainComponent uses) so this proves the round
 // trip through an actual juce::PropertiesFile, not just XmlElement<->XmlElement. The key is reset

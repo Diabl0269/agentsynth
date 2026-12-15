@@ -232,9 +232,6 @@ void TimelineClipLaneArea::paintMissingAssetPlaceholder(juce::Graphics& g, const
     }
 }
 
-// One repaint over wherever the strips used to be, then a clean reset.
-void TimelineClipLaneArea::clearLiveRecording() { updateLiveRecordings({}); }
-
 void TimelineClipLaneArea::updateLiveRecording(const LiveRecordingInfo& info) {
     if (!info.active) {
         updateLiveRecordings({});

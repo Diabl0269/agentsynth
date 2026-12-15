@@ -13,7 +13,6 @@
 #include <atomic>
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
-#include <juce_dsp/juce_dsp.h>
 #include <memory>
 #include <vector>
 

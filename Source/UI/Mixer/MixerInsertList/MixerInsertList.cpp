@@ -119,10 +119,6 @@ void MixerInsertList::rebuildVisibleRows() {
     }
 }
 
-int MixerInsertList::danglingAfterSlot(int slot) const noexcept {
-    return (int)std::count(danglingSlot_.begin(), danglingSlot_.end(), slot);
-}
-
 bool MixerInsertList::danglingWithin(int first, int last) const noexcept {
     return std::any_of(danglingSlot_.begin(), danglingSlot_.end(), [&](int s) { return s >= first && s < last; });
 }

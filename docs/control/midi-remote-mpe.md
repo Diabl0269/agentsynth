@@ -255,7 +255,7 @@ ControllerProfile
 | same | profile `mpe.mode = off` + MCM | no zone, v1 behaviour byte-identical |
 | same | threading (TSan job) | concurrent MCM + mapped traffic on two sources |
 | `Tests/MidiRemote/RemoteModelTests.cpp` | `mpe` round-trip + malformed values | all-or-nothing load |
-| `Tests/Modules/PolyMidiMpeTests.cpp` (new) | two fingers, same note, different channels | independent voices, note-off by (channel, note) |
+| no test yet (new) | two fingers, same note, different channels | independent voices, note-off by (channel, note) |
 | same | member bend ±48 st | pitch fan Hz at the event sample |
 | same | manager bend + member bend | additive |
 | same | CC 74 before note-on | latched as the voice's initial timbre |

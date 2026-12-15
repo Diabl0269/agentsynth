@@ -153,7 +153,7 @@ TEST(ModuleAdoptionTests, EveryFactoryModuleIsClassified) {
     for (const auto& name : factoryModuleNames())
         EXPECT_TRUE(classified.count(name) > 0)
             << "Module '" << name
-            << "' is in the module factory but is not classified in Tests/ModuleAdoptionTests.cpp. "
+            << "' is in the module factory but is not classified in Tests/Modules/ModuleAdoptionTests.cpp. "
                "If its output carries audio it MUST have a level control — add it to the SharedStage bucket "
                "(and call addOutputLevelParameter/prepareOutputLevel/applyOutputLevel in the module). If it "
                "outputs CV/gate/MIDI, add it to NoLevelByDesign with a one-line rationale. See issue #122 and "

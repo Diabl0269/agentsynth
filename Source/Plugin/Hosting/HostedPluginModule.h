@@ -381,8 +381,6 @@ public:
     /** Jacks of the main bus (always shown, always first), and how many aux buses show. */
     int getMainOutputJackCount() const;
     int getShownAuxOutputBusCount() const;
-    /** True when output jack `jack` belongs to a shown aux bus (what the card's fold line gathers). */
-    bool isAuxOutputJack(int jack) const;
 
     /** The card's fold line: while true the shown aux outputs gather under one "+ N more outputs" line and their
      *  cables leave from it; false shows every switched-on output. View state kept in the module's extra state

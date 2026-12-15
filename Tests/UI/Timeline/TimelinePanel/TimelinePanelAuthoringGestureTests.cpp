@@ -24,7 +24,7 @@
 // ============================================================================
 // 6. Authoring gestures reaching the panel. The lane-area half of the gesture (snapping, length,
 //    one undo step) lives in Tests/UI/Timeline/TimelineClipLane/TimelineClipLaneAuthoringTests.cpp; the import half in
-//    Tests/AssetManagerTests.cpp.
+//    Tests/Project/AssetManagerTests.cpp.
 // ============================================================================
 
 // The panel's onClipDoubleClicked -> openPianoRoll wiring has to cover the clip a double-click on

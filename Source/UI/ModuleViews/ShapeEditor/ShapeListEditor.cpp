@@ -350,14 +350,6 @@ void ShapeListEditor::edit(const std::function<void(std::vector<ShapeItem>&)>& m
     syncAll();
 }
 
-void ShapeListEditor::applyStartFrom(int index) {
-    const auto entries = startFromEntries();
-    if (index < 0 || index >= (int)entries.size() || shapes_.empty())
-        return;
-    const auto curve = entries[(size_t)index].curve;
-    edit([&](std::vector<ShapeItem>& shapes) { shapes[(size_t)selected_].curve = curve; });
-}
-
 void ShapeListEditor::showMenuNow(juce::PopupMenu& menu, juce::Component& target) {
     if (showMenu)
         showMenu(menu);

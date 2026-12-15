@@ -72,7 +72,6 @@ public:
     /** False when the name would collide with the other edge's, or the band is one note (its name shows once). */
     bool labelVisible(Part edge) const;
     juce::Component& getStop(Part part) noexcept;
-    Part getFocusedPart() const;
     /** True while the band or the keys are gliding to their place. */
     bool isMotionRunning() const noexcept { return glideAnim_.isRunning() || fadeAnim_.isRunning(); }
     /** Test seam: lands a running glide on its final frame. */

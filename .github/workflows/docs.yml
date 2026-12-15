@@ -36,6 +36,14 @@ jobs:
         # filename convention -- see scripts/check-docs.sh's own doc comment for the full
         # mechanism and its ratchet baseline (scripts/docs-baseline.txt).
         run: bash scripts/check-docs.sh
+      - name: Check named test and script paths, tests built, timer gates
+        # Every Tests/...cpp and scripts/... path a doc or comment names exists; every Tests/**/*Tests.cpp is in a
+        # CMake list; a Source/UI file that starts a timer stops it or gates its tick (baseline
+        # scripts/timer-gates-baseline.txt). Each self-test runs first. ~2 s, no compiler.
+        run: >-
+          bash scripts/tests/check-doc-paths.test.sh && bash scripts/check-doc-paths.sh &&
+          bash scripts/tests/check-tests-in-cmake.test.sh && bash scripts/check-tests-in-cmake.sh &&
+          bash scripts/tests/check-timer-gates.test.sh && bash scripts/check-timer-gates.sh
       - name: Check file sizes
         # FRO61: hard 1000-line cap + strict ratchet baseline (scripts/file-size-baseline.txt).
         run: bash scripts/check-file-sizes.sh

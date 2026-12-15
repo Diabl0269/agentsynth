@@ -208,13 +208,6 @@ void SwapMotion::add(std::vector<Departure> leaving, std::vector<Arrival> arrivi
         pump();
 }
 
-int SwapMotion::numGhosts() const noexcept {
-    int count = 0;
-    for (const auto& wave : waves_)
-        count += wave->ghosts_.size();
-    return count;
-}
-
 bool SwapMotion::ridesContainer() const noexcept { return !waves_.empty() && waves_.front()->ridesContainer(); }
 
 double SwapMotion::shrinkMs() const noexcept { return waves_.empty() ? 0.0 : waves_.front()->shrinkMs(); }

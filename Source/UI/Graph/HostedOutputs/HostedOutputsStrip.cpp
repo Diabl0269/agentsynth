@@ -10,6 +10,7 @@
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
@@ -22,8 +23,6 @@ constexpr int kLineWidth = 140; // the fold line's box, ending 20 px in from the
 constexpr int kLineHeight = 18;
 constexpr int kGutterRight = 20; // a jack label ends here
 constexpr float kLineFontHeight = 12.0f;
-
-float lerp(float a, float b, float t) { return a + (b - a) * t; }
 } // namespace
 
 // ---- OutputFoldLine --------------------------------------------------------------------------------------------

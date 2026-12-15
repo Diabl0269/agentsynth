@@ -2,6 +2,7 @@
 // the key row's fade.
 #include "PerNoteBar.h"
 #include "UI/Controls/FineDrag/FineDragSlider.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -129,6 +130,8 @@ void PerNoteBar::refresh(const std::vector<ShapeItem>& shapes, bool glide) {
 }
 
 void PerNoteBar::timerCallback() {
+    if (!isShowing() || synth::ui::isScrolledOutOfView(*this))
+        return;
     if (!refreshed_)
         return;
     const auto p = adapter_.getPerNote();

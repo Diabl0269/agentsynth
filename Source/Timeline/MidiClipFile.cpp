@@ -128,16 +128,6 @@ MidiClipFile::ImportResult MidiClipFile::importFromStream(juce::InputStream& str
     return result;
 }
 
-MidiClipFile::ImportResult MidiClipFile::importFromFile(const juce::File& file) {
-    auto stream = file.createInputStream();
-    if (stream == nullptr) {
-        ImportResult result;
-        result.message = "Could not open file: " + file.getFullPathName();
-        return result;
-    }
-    return importFromStream(*stream);
-}
-
 bool MidiClipFile::importIntoTrack(TimelineDoc& doc, TrackId trackId, double startBeat, const ImportResult& result) {
     if (!result.ok)
         return false;

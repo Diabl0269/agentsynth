@@ -435,7 +435,6 @@ void PianoRollComponent::setNoteColourOverrides(const synth::ui::NoteColourOverr
     overrides_ = overrides;
     repaint();
 }
-const synth::ui::NoteColourOverrides& PianoRollComponent::getNoteColourOverrides() const noexcept { return overrides_; }
 
 synth::ui::ScaleAssistPanel& PianoRollComponent::getScaleAssistPanel() noexcept { return scalePanel_; }
 const synth::ui::ScaleAssistPanel& PianoRollComponent::getScaleAssistPanel() const noexcept { return scalePanel_; }

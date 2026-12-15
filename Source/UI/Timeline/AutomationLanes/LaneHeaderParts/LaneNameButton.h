@@ -19,7 +19,6 @@ public:
     void setName(const juce::String& text);
     /** The screen-reader name and the tooltip: what a press does ("Change source of LFO 1 on Cutoff"). */
     void setActionText(const juce::String& accessibleName, const juce::String& tooltip);
-    void setBold(bool bold);
     /** The width the name needs at the button's font, padding included. */
     int getPreferredWidth() const;
     void setHovered(bool hovered);

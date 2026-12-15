@@ -363,13 +363,6 @@ void PreferencesSettingsTab::persistPlayScaleOnBrowse(bool enabled) {
     appProperties.getUserSettings()->saveIfNeeded();
 }
 
-bool PreferencesSettingsTab::isHearNotesEnabled() const { return hearNotesToggle.getToggleState(); }
-
-void PreferencesSettingsTab::setHearNotesEnabled(bool enabled) {
-    hearNotesToggle.setToggleState(enabled, juce::dontSendNotification);
-    persistHearNotes(enabled);
-}
-
 // Nothing live to push: the note editors read this key at each edit and their toggles follow the settings file.
 void PreferencesSettingsTab::persistHearNotes(bool enabled) {
     synth::ui::setHearNotesEnabledIn(appProperties.getUserSettings(), enabled);

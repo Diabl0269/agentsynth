@@ -462,7 +462,7 @@ public:
     // Introspection for tests: the dimensions audioDeviceAboutToStart sized the device
     // callback's scratch to. The callback must never allocate, so the scratch has to cover the
     // widest/longest block the device can deliver BEFORE the first one arrives — see
-    // Tests/AudioInputTests.cpp.
+    // Tests/Engine/AudioInputTests.cpp.
     struct DeviceScratchInfo {
         int numChannelPointers = 0; // channel-pointer array the render buffer is built from
         int numScratchChannels = 0; // spare writable channels (inputs past the output count)

@@ -13,8 +13,6 @@ std::unique_ptr<AIChatComponent::KnowledgeParts> AIChatComponent::makeKnowledgeP
 
 KnowledgeStore& AIChatComponent::getKnowledgeStore() noexcept { return knowledge_->store; }
 
-bool AIChatComponent::isKnowledgeCardOpen() const { return knowledge_->slot.isOpen(); }
-
 void AIChatComponent::setKnowledgeSwitchTooltip(const juce::String& text) { knowledge_->songSwitch.setTooltip(text); }
 
 synth::ui::KnowledgeSwitch& AIChatComponent::getSongKnowledgeSwitchForTesting() { return knowledge_->songSwitch; }

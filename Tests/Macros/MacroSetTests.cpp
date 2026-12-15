@@ -2,7 +2,7 @@
 // Pure struct-level unit tests for synth::MacroPort and its interaction with synth::MacroSet
 // (Macro I/O, docs/macros/ports.md#port-set-and-ordering) — no
 // GraphEditor, no AudioEngine. The GraphEditor-level Macro behaviour (wrap/unwrap, persistence, cables, ...) lives in
-// Tests/MacroContainerTests.cpp; this file covers only:
+// Tests/Macros/MacroContainer/MacroContainerTests.cpp; this file covers only:
 //
 //   • MacroPort::toVar/fromVar   — round trip, both kinds, and rejection of malformed input
 //   • MacroSet::toVar/fromVar    — "ports" round trips, is optional (legacy compatibility),

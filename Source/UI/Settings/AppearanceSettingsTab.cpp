@@ -655,14 +655,6 @@ void AppearanceSettingsTab::resized() {
                           juce::jmax(consumedHeight, contentViewport.getHeight()));
 }
 
-juce::String AppearanceSettingsTab::getSelectedThemeId() const {
-    const int row = themeList.getSelectedRow();
-    const auto& themes = themeManager.getThemes();
-    if (row < 0 || row >= (int)themes.size())
-        return {};
-    return themes[(size_t)row].id;
-}
-
 void AppearanceSettingsTab::selectThemeRow(int row) {
     const auto& themes = themeManager.getThemes();
     if (row < 0 || row >= (int)themes.size())

@@ -82,7 +82,7 @@ shape, comment omission, 404/403/400/transport-failure mapping);
 (`MessageIdHeaderCapturedFromResponseIntoAIResponse`, and
 `MissingConversationIdHeaderLeavesAIResponseFieldEmpty` extended to assert `messageId` too);
 `Tests/AI/PatchFeedbackStoreTests.cpp` (`IncludesConversationAndMessageIdWhenProvided`,
-`OmitsConversationAndMessageIdWhenNotProvided`); and `Tests/AIChatComponentTests.cpp`
+`OmitsConversationAndMessageIdWhenNotProvided`); and `Tests/UI/Assistant/AIChatComponent/AIChatComponentTests.cpp`
 (`RatingWithServerMessageIdAndProAccountFiresExactlyOneFeedbackPost`,
 `RatingOnFreePlanAccountDoesNotFireFeedbackPost`,
 `RatingWithNoServerMessageIdDoesNotFireFeedbackPostEvenWhenPro`).

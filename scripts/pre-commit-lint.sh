@@ -132,4 +132,14 @@ if ! bash "$repo_root/scripts/check-docs.sh"; then
     exit 1
 fi
 
+# --- Named-path, tests-in-CMake and timer-gate guards: whole tree, fast.
+for guard in check-doc-paths check-tests-in-cmake check-timer-gates; do
+    if ! bash "$repo_root/scripts/$guard.sh"; then
+        echo "" >&2
+        echo "pre-commit: $guard failed (see above)." >&2
+        echo "  Bypass:   git commit --no-verify" >&2
+        exit 1
+    fi
+done
+
 exit 0
