@@ -247,7 +247,7 @@ controls in the Tab order (the feedback thumbs, then Reply; Up and Down in the p
 right of its title, so the button never covers it.
 
 - **The quote.** Pressing Reply puts one chip "Replying to <card title>" with an x inside its right end (`ReplyQuoteStrip`, the follow-up chip's
-  style via `cardactions::applyChipStyle`) directly above the request field and the keys in the field. The input row
+  style via `synth::theme::applyChipStyle`) directly above the request field and the keys in the field. The input row
   layout reserves the strip's slot, which follows the fade (160 ms in and out; the chip also slides 8 px, never under
   Reduce Motion). The quoted card keeps an accent edge drawn by its bubble (not `studioglow::strength()`, so it shows in
   Flat depth and under Reduce Motion). The x, or Escape, drops the quote: the Escape is consumed, so it neither cancels a
@@ -285,7 +285,7 @@ copies the quoted words.
 
 - **Chips.** Each added reply is a chip above the request field, in the slot of the card quote strip and on the same
   line (`WordReplies::placeRow`: the card quote keeps what its text needs, down to 96 px, the chips share the rest and
-  fall back to a "+n" count past what fits). `ChatChipRow`: the follow-up chip style (`cardactions::applyChipStyle`),
+  fall back to a "+n" count past what fits). `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end, tooltip with quote and reply, name
   "Reply on <quote>". The row slides 8 px and fades in over 160 ms (the fade alone under Reduce Motion). Hovering or
   keying onto a chip lights its quoted words; pressing it reopens the box with its reply to edit.

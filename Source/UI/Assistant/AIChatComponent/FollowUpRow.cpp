@@ -2,6 +2,7 @@
 #include "CardActionRow.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ReadableText.h"
 
 namespace synth {
@@ -9,7 +10,7 @@ namespace synth {
 namespace {
 constexpr int kChipHeight = synth::ui::cardactions::kButtonHeight;
 constexpr int kChipGap = synth::ui::cardactions::kButtonGap;
-constexpr int kChipPad = synth::ui::cardactions::kChipPad;
+constexpr int kChipPad = synth::theme::kChipPad;
 constexpr int kNoteGap = 4;
 constexpr int kHeaderGap = 2;        // between the header line and the first chip row
 constexpr float kHeaderFont = 11.0f; // the label's size, the same as the "hidden" note beside it
@@ -176,7 +177,7 @@ bool FollowUpRow::keyPressed(const juce::KeyPress& key, juce::Component* origin)
 void FollowUpRow::applyColours() {
     const auto& c = synth::theme::themeOf(*this).colors;
     for (auto& button : chips_)
-        synth::ui::cardactions::applyChipStyle(button, c);
+        synth::theme::applyChipStyle(button, c);
     header_.setColour(juce::Label::textColourId, synth::ui::chatPaletteFor(*this).mutedText);
     note_.setColour(juce::Label::textColourId, synth::ui::chatPaletteFor(*this).mutedText);
 }

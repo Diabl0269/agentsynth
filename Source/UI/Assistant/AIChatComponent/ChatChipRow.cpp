@@ -2,6 +2,7 @@
 #include "CardActionRow.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ButtonStyles.h"
 #include "WordReplyButtons.h"
 
 namespace synth {
@@ -282,7 +283,7 @@ void ChatChipRow::resized() {
 void ChatChipRow::applyColours() {
     const auto& colours = synth::theme::themeOf(*this).colors;
     for (auto& chip : chips_)
-        synth::ui::cardactions::applyChipStyle(chip->button, colours);
+        synth::theme::applyChipStyle(chip->button, colours);
     more_.setColour(juce::Label::textColourId, colours.textMuted);
 }
 

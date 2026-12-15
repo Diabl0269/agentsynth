@@ -337,6 +337,20 @@ ratio = (max(L1,L2) + 0.05) / (min(L1,L2) + 0.05)
 
 `Tests/UI/Theme/ThemeTests.cpp` enforces `ratio >= 4.5` for every built-in automatically.
 
+### Buttons
+
+The shared styles are in `Source/UI/Theme/ButtonStyles.h` (`synth::theme`); apply one again after a theme change.
+
+| Style | Use it for |
+|---|---|
+| Plain `juce::TextButton` | The default, including a card's primary action (filled with the accent). |
+| `applyOutlinedStyle` | A second action beside a primary one. |
+| `applyChipStyle` | A small choice or suggestion that sits in content and must read as a button: a follow-up suggestion, the reply quote. 12 px text, `surfaceHi` fill, accent while lit. |
+
+**The 3:1 border rule.** A chip's border reaches 3:1 (WCAG 1.4.11) against `bg0` **and** against whatever it sits on.
+On anything but the window background, pass that colour: `applyChipStyle(button, colours, {colours.surface})`.
+A translucent colour is taken as drawn over `bg0`.
+
 ## Colour-code kinds
 
 Every type label in the app is colour-coded: one hue per kind, so a row's kind reads at a glance without reading the

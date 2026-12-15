@@ -15,3 +15,6 @@ target_sources(Core PRIVATE
 
 # The switch-styled toggle's painter, a second look-and-feel unit in Core (the root CMakeLists.txt is at its line cap).
 target_sources(Core PRIVATE Source/UI/Theme/AppLookAndFeel/AppLookAndFeelSwitchToggle.cpp)
+
+# The shared button styles (docs/layout/theming.md#buttons).
+target_sources(Core PRIVATE Source/UI/Theme/ButtonStyles.h Source/UI/Theme/ButtonStyles.cpp)

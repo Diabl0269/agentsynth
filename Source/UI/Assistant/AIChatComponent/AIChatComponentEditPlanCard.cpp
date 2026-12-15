@@ -7,6 +7,7 @@
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ReadableText.h"
 
 namespace synth {
@@ -242,7 +243,7 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
         icon->setDoneColour(colours.success);
     }
     notesLabel.setTextColour(colours.textMuted);
-    synth::ui::cardactions::applyOutlinedStyle(savePresetButton, colours);
+    synth::theme::applyOutlinedStyle(savePresetButton, colours);
     commentField.setTextToShowWhenEmpty("Optional: why? (Enter to send)", colours.textMuted);
     if (applyButton) {
         // A plan applied with nothing to undo it with shows a quiet disabled "Applied"; every other state is the
@@ -253,7 +254,7 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
         const auto fill = quiet ? colours.surfaceHi : colours.accent;
         applyButton->setColour(juce::TextButton::textColourOffId,
                                synth::theme::readableTextOn(fill, quiet ? colours.textMuted : colours.textPrimary));
-        synth::ui::cardactions::applyOutlinedStyle(undoButton, colours);
+        synth::theme::applyOutlinedStyle(undoButton, colours);
         statusLabel.setColour(juce::Label::textColourId, colours.textMuted);
         conflict.applyColours(*this);
     }

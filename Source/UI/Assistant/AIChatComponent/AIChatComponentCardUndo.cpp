@@ -6,6 +6,7 @@
 #include "CardUndoConflict.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ReadableText.h"
 
 namespace synth {
@@ -261,7 +262,7 @@ void CardUndoConflict::applyColours(const juce::Component& themed) {
     titleText.setTextColour(c.textPrimary);
     bodyText.setTextColour(c.textPrimary);
     askText.setTextColour(c.textMuted);
-    synth::ui::cardactions::applyOutlinedStyle(keepMineButton, c);
+    synth::theme::applyOutlinedStyle(keepMineButton, c);
     undoAllButton.setColour(juce::TextButton::buttonColourId, c.accent);
     undoAllButton.setColour(juce::TextButton::textColourOffId, synth::theme::readableTextOn(c.accent, c.textPrimary));
 }
