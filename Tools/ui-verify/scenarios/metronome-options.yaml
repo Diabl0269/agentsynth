@@ -23,6 +23,10 @@ steps:
   - click: {id: metronomeOnlyRecording}
   - click: {id: metronomeHalfBeat}
   - wait: {settleMs: 300}
+  - expect: {id: metronomeVolume, value: 40.0}
+  - expect: {id: metronomeOnlyRecording, toggleState: true}
+  - expect: {id: metronomeHalfBeat, toggleState: true}
+  - expect: {id: metronomeAccent, toggleState: true}
   - mark: {check: 2, name: options-set}
   - click: {id: timelineTransportMetronomeOptions}
   - wait: {settleMs: 400}
