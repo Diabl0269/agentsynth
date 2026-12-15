@@ -47,14 +47,6 @@ add_executable(Tests
     Modules/NameCaseSweepTests.cpp
     Modules/Pluck/PluckModuleTests.cpp
     Modules/Mallet/MalletModuleTests.cpp
-    Modules/Sampler/SamplerRegionTests.cpp
-    Modules/Sampler/SamplerNoteNamesTests.cpp
-    Modules/Sampler/SamplerInstrumentTests.cpp
-    Modules/Sampler/SfzReaderTests.cpp
-    Modules/Sampler/SamplerVoicePoolTests.cpp
-    Modules/Sampler/SamplerInstrumentModeTests.cpp
-    Modules/Sampler/SamplerMapEditTests.cpp
-    Modules/Sampler/SoundPackLibraryTests.cpp
     SoundPacks/SoundPackIndexTests.cpp
     SoundPacks/CoreSoundsTests.cpp
     SoundPacks/StarterPackTests.cpp
@@ -994,6 +986,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/ThemeSweepTests.cmake) # the theme sweep: ev
 include(${CMAKE_CURRENT_SOURCE_DIR}/DrumKitPadSoundTests.cmake) # Drum Kit pads playing other modules, sounds and drops
 include(${CMAKE_CURRENT_SOURCE_DIR}/CableFoldTests.cmake) # the More row a cable drag opened folds away again
 include(${CMAKE_CURRENT_SOURCE_DIR}/MidiRemoteTests.cmake) # the MIDI Remote model, engine and MIDI Learn pages
+include(${CMAKE_CURRENT_SOURCE_DIR}/SamplerTests.cmake) # the Sampler engine: instruments, regions, granular
 include(GoogleTest)
 # The post-build discovery step runs the binary with --gtest_list_tests. CMake's default budget for
 # that is 5 s, which the suite outgrew somewhere past ~1250 tests: discovery times out, the build
