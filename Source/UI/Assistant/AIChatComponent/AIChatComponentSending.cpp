@@ -297,6 +297,20 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     focusNewestRetry();
 }
 
+namespace {
+// Why a plan was refused, in the words a person reads under the bubble: the engine's message without its "Patch: "
+// label, and a cable or modulation naming a module the project does not hold said plainly.
+juce::String plainRejectionReason(const juce::String& message) {
+    if (message.contains("unknown source node id") || message.contains("unknown destination node id"))
+        return "it named a module that isn't in this project";
+    auto reason = message.startsWith("Patch: ") ? message.substring(7) : message;
+    reason = reason.trim();
+    while (reason.endsWithChar('.'))
+        reason = reason.dropLastCharacters(1);
+    return reason;
+}
+} // namespace
+
 // Called when a message carrying a plan is created (a live answer or a history replay), through
 // AIIntegrationService::previewProjectEdit. Never from updateChatDisplay(), which reruns on every redraw and would
 // build a scratch graph and doc per plan each time.
@@ -308,8 +322,10 @@ void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     data.planOk = preview.ok;
     if (!preview.ok) {
         data.planPreviewLines = {"This plan was rejected and was not applied: " + preview.message};
+        const auto reason = plainRejectionReason(preview.message);
         if (data.text.isEmpty())
-            data.text = "I couldn't produce changes that apply to this project.";
+            data.text = "I couldn't produce changes that apply to this project" +
+                        (reason.isEmpty() ? juce::String() : ": " + reason) + ".";
         return;
     }
     data.planPreviewLines = preview.previewLines;

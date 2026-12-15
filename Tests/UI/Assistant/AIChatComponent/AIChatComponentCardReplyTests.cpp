@@ -115,6 +115,17 @@ TEST(CardReplyContext, ASongDescribesItselfAndATitleCannotBreakTheHeader) {
     EXPECT_EQ(parsed->userText, "more bass\nand a break");
 }
 
+TEST(CardReplyContext, TheBlockNamesTheTracksOfTheCardAndStillParses) {
+    synth::cardreply::Quote quote{"Edit plan", "TB303 Lead added", false, {}};
+    quote.tracks.add("TB303 Lead");
+    quote.tracks.add("Bass\n\"2\"");
+    const auto text = synth::cardreply::build(quote, "add reverb");
+    EXPECT_TRUE(text.contains("Tracks in that change: \"TB303 Lead\", \"Bass '2'\"\n")) << text;
+    const auto parsed = synth::cardreply::parse(text);
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->userText, "add reverb");
+}
+
 TEST(CardReplyContext, ABlockWithNoDetailAndPlainTextParseCorrectly) {
     const auto text = synth::cardreply::build({"Edit plan", {}, false}, "hello");
     EXPECT_FALSE(text.contains("That card"));

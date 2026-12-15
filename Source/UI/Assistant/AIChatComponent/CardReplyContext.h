@@ -11,6 +11,7 @@ struct Quote {
     juce::String title;
     juce::String detail;
     bool song = false;
+    juce::StringArray tracks; // the tracks that card's plan built or edited, by name
 };
 
 /** The title with newlines and the closing bracket made safe for the one-line header of the block. */
@@ -26,6 +27,15 @@ inline juce::String build(const Quote& quote, const juce::String& userText) {
     const auto detail = quote.detail.replace("\r", " ").replace("\n", " ").trim();
     if (detail.isNotEmpty())
         block << (quote.song ? "That card is: " : "That card changed: ") << detail << "\n";
+    juce::StringArray named;
+    for (const auto& track : quote.tracks) {
+        const auto clean = track.replace("\r", " ").replace("\n", " ").replace("\"", "'").trim();
+        if (clean.isNotEmpty())
+            named.add("\"" + clean + "\"");
+    }
+    // The request names these tracks, so the context the model reads shows them with their real module ids.
+    if (!named.isEmpty())
+        block << "Tracks in that change: " << named.joinIntoString(", ") << "\n";
     block << "Build on that change, not on the newest card.\n[End reply context]\n";
     return block + userText;
 }

@@ -328,6 +328,14 @@ of `runPlan`:
 - **Repaired:** a `"nodeId"` on any op but `writeLane` (the local grammar offers the field on every op, and a
   small model adds it to `addInstrumentTrack`) is dropped with a note before `TimelineOps` would refuse it as
   unknown. Not counted as a bad detail.
+- **Repaired:** a merge that removes a track's own Gate, Parametric EQ and Compressor keeps them
+  (`keepChannelStages`, `AIIntegrationServiceProjectEditKeepStages.cpp`, run before `validatePatch` and never
+  loosening it), unless the request says to remove, delete or replace something. The removed stages must be one
+  run (each feeds only the next, the last feeds one module); the id is dropped from `remove` and every new cable
+  that ended on the module after the run now ends on the first kept stage, on the channel the last stage fed it from.
+  The note reads "kept the track's Gate, EQ and Compressor and put the new effects before them". An unclean run
+  (stages that do not form one chain, or a cable with no matching channel) leaves the plan as sent. Not counted as
+  a bad detail.
 - **Clamped:** a `writeLane` point outside the parameter's range moves to the nearest end of it (the same
   bounds `runWriteLane` enforces, including an existing lane's narrower range). Not counted as a bad detail.
 - **Still refused,** with the first bad detail's own message: more than `kMaxBadDetails` (3) skipped or left-out

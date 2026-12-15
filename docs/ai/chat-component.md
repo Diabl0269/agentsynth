@@ -91,7 +91,9 @@ the same card (the engine treats it as a plan with no ops).
   `applyEditPlan()` -> `applyProjectEdit()` once: the whole plan as one undo step. A failure is
   reported as an assistant bubble, never swallowed, Apply stays enabled, and there is no retry loop
   (the plan was checked against the live project when it arrived). A refused plan's card reads "This plan was rejected and
-  was not applied: <reason>" and has no Apply;
+  was not applied: <reason>" and has no Apply; the bubble above it says why in plain words ("I couldn't produce changes
+  that apply to this project: <reason>."; a cable or modulation naming a module the project does not hold reads "it named
+  a module that isn't in this project", any other reason is the engine's message without its "Patch: " label);
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
 - **Rows**: the patch phase is one row per change, "part | setting | before -> after" (`PlanChangeRow`,

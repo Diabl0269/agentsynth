@@ -61,6 +61,7 @@ struct Plan {
     bool buildsInstrumentTracks = false;
     juce::var
         repairedRoot; // the response with the app's repairs (readPlan); the patch phase reads this, not the raw root
+    juce::String request;               // the user's words the plan answers (readPlan's `request`)
     std::vector<PlanNote> notes;        // what readPlan dropped or ignored; those ops are already out of otherOps
     std::set<juce::uint32> unusableIds; // ids that clashed: a writeLane naming one is ambiguous, so it is skipped
 };
@@ -70,6 +71,12 @@ struct Plan {
  * tracks other than Automation, so a `{"index": N}` track selector is matched to the tracks the plan adds. */
 juce::String readPlan(const juce::var& root, const std::set<juce::uint32>& liveIds, Plan& out,
                       const juce::String& request = {}, int existingTrackCount = 0);
+
+/** `root` with a merge's removal of the track's own Gate, EQ and Compressor undone and the new cables pointed at the
+ * first of them; `root` itself (and no note) when `request` asks for the removal or the stages are not one clean run.
+ */
+juce::var keepChannelStages(const juce::var& root, const juce::AudioProcessorGraph& graph, const juce::String& request,
+                            std::vector<PlanNote>& notes);
 
 /** What one run of the three phases produced. */
 struct RunResult {

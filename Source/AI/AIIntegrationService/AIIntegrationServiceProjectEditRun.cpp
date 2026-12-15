@@ -332,6 +332,7 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
     if (const auto accents = soundshape::checkAccents(expanded, request); !accents.pass)
         out.notes.push_back({PlanNote::Kind::Repaired, {}, accents.reason});
     out.repairedRoot = root;
+    out.request = request;
     auto* rootObj = root.getDynamicObject();
 
     for (const char* key : {"nodes", "connections", "remove", "modulations", "removeModulations"})
@@ -840,6 +841,8 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
 
     // 2. The patch, its namespace widened by the ids phase 1 bound.
     std::map<int, juce::AudioProcessorGraph::NodeID> idMap;
+    if (plan.hasPatch && plan.merge)
+        patchRoot = keepChannelStages(patchRoot, graph, plan.request, out.notes);
     if (plan.hasPatch)
         if (const auto error = runPatch(plan, patchRoot, graph, scope, checkStructure, idMap, out, router);
             error.isNotEmpty())
