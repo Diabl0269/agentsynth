@@ -44,8 +44,10 @@ steps:
   - wait: {settleMs: 500}
   - mark: {check: 1, name: daylight-plain-hit}
   # Arrow back onto the accented hit: ring hugs it all round and the white tick spans its full width.
+  - hover: {id: timelineSnapToggle}   # the pointer comes to the bar first; each arrow below is a visible step of the clip
+  - wait: {settleMs: 500}
   - key: {keys: right}
+  - wait: {settleMs: 500}
   - key: {keys: right}
   - expect: {id: drumMachineState, focusStep: 2}
-  - wait: {settleMs: 500}
   - mark: {check: 1, name: daylight-accent-hit}
