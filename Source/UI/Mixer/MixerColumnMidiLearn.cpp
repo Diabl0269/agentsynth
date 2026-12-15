@@ -138,8 +138,8 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
         appendStereoPanModeItems(menu);
         menu.addSeparator();
     }
-    synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
     if (!graphEditor_->onMidiLearnRequested) {
+        synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
         if (menu.getNumItems() > 0)
             showContextMenuHook_(menu);
         return; // the MIDI Remote host isn't wired (headless build)
@@ -179,6 +179,8 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
     }
 
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    // After the MIDI block, as on every card knob: the item sits in the same place on every control's menu.
+    synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
