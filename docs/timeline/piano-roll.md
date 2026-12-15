@@ -28,6 +28,7 @@ to absolute beats via `clip->startBeat` and back.
 | `PianoRollClipPreview.cpp` | Play clip: gives the shared `ClipLoopPreview` this clip's range |
 | `PianoRollClipboardAndKeys.cpp` | The note clipboard, arrow-key editing (nudge/transpose/navigate), the quantise verbs and the Groove chip's menu and `performGroove` |
 | `PianoRollMouse.cpp` | Mouse handling and edge-auto-scroll |
+| `PianoRollNoteMenu.h/.cpp` | The note's right-click menu (and Shift+F10 on the focused note): "Ask Synthy about this" |
 | `PianoRollCopyDrag.cpp` | Option+drag note copy: live copy/move toggle, ghost painting and settle tween, commit, Esc cancel |
 | `PianoRollZoom.cpp` | Anchored zoom and `keyPressed` dispatch |
 | `PianoRollVelocity.cpp` | The velocity strip's wiring (its `Host`, layout band, remembered visibility), the header's value box and Humanize |
@@ -328,6 +329,15 @@ plain drag from empty grid does nothing at all; the marquee is reached only thro
 entirely at `mouseDown`. JUCE dispatches `mouseDoubleClick` from `internalMouseUp` — i.e. AFTER the
 second `mouseDown`/`mouseUp` pair — so the deselect, or the select-a-note, has already happened by
 the time the create or delete runs; the double-click is the last word either way.
+
+## Note right-click menu
+
+A true right-button press on a note (Ctrl+click stays the velocity-scrub chord) opens a menu holding "Ask Synthy about
+this"; Shift+F10 opens it beside the focused note. Picking the item selects the note unless it is in the selection
+already (a multi-selection stays whole), opens the AI panel and shows the notes as a chip
+([selection as context](../ai/chat-component.md#selection-as-context)). With no AI panel wired the menu is empty and none
+opens. `buildNoteContextMenu` builds it; `pianoroll::showNoteMenu` shows it, and tests take the menu with
+`pianoroll::noteMenuHookForTest` instead of a real popup.
 
 ## Play clip
 

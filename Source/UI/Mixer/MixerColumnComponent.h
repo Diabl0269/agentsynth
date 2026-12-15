@@ -116,6 +116,10 @@ public:
     void toggleMuted();
     /** The Rename key: opens the header's inline name editor; false for a column with nothing to rename. */
     bool beginHeaderRename() { return header_.beginNameEdit(); }
+    /** The name the strip's header shows. */
+    juce::String stripName() const { return header_.getDisplayName(); }
+    /** "<control> on <strip>" for the learnable control that is or holds `control`; empty when it is none. */
+    juce::String askLabelFor(const juce::Component* control) const;
     void toggleSoloed();
 
     /** The fader nudged one undo step, or false when nothing is bound (Direct-column-style

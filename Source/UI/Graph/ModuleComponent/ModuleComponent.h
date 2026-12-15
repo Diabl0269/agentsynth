@@ -341,6 +341,9 @@ public:
      *  for tests, which cannot see a popup headless. */
     juce::PopupMenu buildModuleContextMenu();
 
+    /** "<control> on <card title>" for the learnable control that is or holds `control`; empty when it is none. */
+    juce::String askLabelFor(const juce::Component* control) const;
+
     /** A macro port node's right-click menu: "Delete Port", plus "Rename Port..." and "Configure I/O..." while its
      *  macro is live. Public for tests, like buildModuleContextMenu. */
     juce::PopupMenu buildMacroPortContextMenu();

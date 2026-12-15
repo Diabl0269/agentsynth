@@ -1,6 +1,9 @@
 // NodeParamMenu.cpp -- the control menu items a module card and a folded macro's face share.
 #include "UI/MidiRemote/NodeParamMenu.h"
 
+#include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/ModuleTitle.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
@@ -34,8 +37,15 @@ void appendAutomateItem(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioP
                  }));
 }
 
-void appendNodeMidiLearnItems(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioProcessorGraph::NodeID node,
-                              const juce::String& paramId, const juce::String& displayName, StillThere stillThere) {
+juce::String nodeOwnerName(GraphEditor& editor, juce::AudioProcessorGraph::NodeID node) {
+    const auto* graphNode = editor.getAudioEngine().getGraph().getNodeForId(node);
+    return graphNode != nullptr ? synth::moduleTitle(*graphNode) : juce::String();
+}
+
+namespace {
+
+void appendMidiBlock(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioProcessorGraph::NodeID node,
+                     const juce::String& paramId, const juce::String& displayName, StillThere stillThere) {
     if (paramId.isEmpty() || !editor.onMidiLearnRequested)
         return;
     MenuContent content;
@@ -60,6 +70,17 @@ void appendNodeMidiLearnItems(juce::PopupMenu& menu, GraphEditor& editor, juce::
         });
     }
     appendMidiLearnMenuItems(menu, content);
+}
+
+} // namespace
+
+// The control's own "Ask Synthy about this" item follows the MIDI block, named after the card it sits on.
+void appendNodeMidiLearnItems(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioProcessorGraph::NodeID node,
+                              const juce::String& paramId, const juce::String& displayName, StillThere stillThere) {
+    appendMidiBlock(menu, editor, node, paramId, displayName, stillThere);
+    if (!synth::ui::asksynthy::isWired() || paramId.isEmpty())
+        return;
+    synth::ui::asksynthy::appendControlItem(menu, displayName, nodeOwnerName(editor, node));
 }
 
 } // namespace synth::ui::midilearn

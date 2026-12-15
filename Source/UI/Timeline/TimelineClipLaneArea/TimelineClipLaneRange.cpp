@@ -22,6 +22,7 @@
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/SectionColours.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
@@ -268,6 +269,7 @@ juce::PopupMenu TimelineClipLaneArea::buildRangeContextMenu() {
     makeSection.shortcutKeyDescription = shortcutHintFor(shortcuts_, "timelineMakeSection", sectionKey());
     menu.addItem(makeSection);
     addRenderToAudioItem(menu, renderSpansForRange());
+    synth::ui::asksynthy::appendItem(menu, {}); // the range is the selection already
     return menu;
 }
 

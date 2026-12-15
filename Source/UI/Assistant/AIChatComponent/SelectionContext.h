@@ -8,8 +8,9 @@
 
 namespace synth::selectionctx {
 
-/** The kinds of selection a message can carry, in the order their chips and block lines appear. */
-enum class Kind { cards, clips, bars, tracks, notes };
+/** The kinds of selection a message can carry (`pinned`: a part the user asked about by name, a knob or a strip), in
+ * the order their chips and block lines appear. */
+enum class Kind { cards, clips, bars, tracks, notes, pinned };
 
 /** One kind of selection: `full` is everything it names on one line ("Filter, Reverb", "9-16 on Bass, Lead"). */
 struct Part {
@@ -51,6 +52,8 @@ inline juce::String headOf(Kind kind) {
         return "Tracks: ";
     case Kind::notes:
         return "Notes: ";
+    case Kind::pinned:
+        return "About: ";
     }
     return {};
 }
@@ -131,6 +134,13 @@ inline std::optional<Part> notesPart(int count, const juce::String& clipName) {
                                  (clip.isEmpty() ? juce::String() : " in " + clip)};
 }
 
+/** A part the user asked about by right-clicking it: `name` ("Cutoff on Filter"), on one line. None when it is empty.
+ */
+inline std::optional<Part> pinnedPart(const juce::String& name) {
+    const auto full = oneLine(name);
+    return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::pinned, full});
+}
+
 /** Adds `part` when there is one; parts are kept in Kind order. */
 inline void add(Snapshot& snapshot, const std::optional<Part>& part) {
     if (!part)
@@ -157,6 +167,8 @@ inline juce::String chipText(const Part& part) {
         return (several ? "Tracks: " : "Track: ") + part.full;
     case Kind::notes:
         return part.full;
+    case Kind::pinned:
+        return "About: " + part.full;
     }
     return part.full;
 }
@@ -174,6 +186,8 @@ inline juce::String fullText(const Part& part) {
         return "Selected tracks: " + part.full;
     case Kind::notes:
         return "Selected " + part.full;
+    case Kind::pinned:
+        return "Asked about: " + part.full;
     }
     return part.full;
 }
@@ -228,7 +242,7 @@ inline std::optional<Parsed> parse(const juce::String& text) {
             return parsed.snapshot.empty() ? std::nullopt : std::optional<Parsed>(std::move(parsed));
         }
         bool known = false;
-        for (const auto kind : {Kind::cards, Kind::clips, Kind::bars, Kind::tracks, Kind::notes})
+        for (const auto kind : {Kind::cards, Kind::clips, Kind::bars, Kind::tracks, Kind::notes, Kind::pinned})
             if (line.startsWith(headOf(kind))) {
                 parsed.snapshot.parts.push_back({kind, line.substring(headOf(kind).length())});
                 known = true;

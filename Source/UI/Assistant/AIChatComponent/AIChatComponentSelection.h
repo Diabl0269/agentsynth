@@ -35,8 +35,9 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     const selectionctx::Snapshot& live() const { return live_; }
     /** Hides chip `index`'s kind until that kind's selection changes. */
     void remove(int index);
-    /** The ask-about-selection key: every kind shows again and the keys go to the request field. */
-    void askAbout();
+    /** The ask-about-selection key or menu item: every kind shows again and the keys go to the request field; a
+     *  `pinned` part (Kind::pinned) joins the chips and stays until it is sent or removed. */
+    void askAbout(const std::optional<selectionctx::Part>& pinned = {});
     int askCount() const noexcept { return asks_; }
     /** The keys were rebound: the chips' tooltips name the new key. */
     void refreshTooltips() { sync(); }
@@ -72,6 +73,7 @@ private:
     std::function<selectionctx::Snapshot()> provider_;
     selectionctx::Snapshot live_;
     selectionctx::Snapshot shown_;
+    juce::StringArray pinned_;               // names asked about, shown as one chip
     std::vector<selectionctx::Part> hidden_; // a kind sent or removed, at the value it had then
     selectionctx::Snapshot armed_;
     selectionctx::Snapshot current_;

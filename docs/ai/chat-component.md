@@ -22,6 +22,7 @@ The class is split by concern across that directory:
 | `AIChatComponentCardReply.h/.cpp`, `CardReplyContext.h`, `CardReplyViews.h/.cpp`, `ReplyQuoteStrip.h/.cpp` | [Reply on a card](#reply-on-a-card): the quote strip, the anchor, the context block, the corner button and the "On top of" link |
 | `AIChatComponentWordReply.h/.cpp`, `WordReplyContext.h`, `WordReplyBox.h/.cpp`, `WordReplyViews.h/.cpp` | [Reply on words](#reply-on-words): the box, chips, marks, sent quotes and the block of quotes |
 | `ChatChipRow.h/.cpp`, `ChipRemoveKeys.h` | The one row of chips above the request field (word replies and the selection) and the Backspace/Delete key every chip of that line shares |
+| `AskSynthyMenu.h/.cpp`, `AskSynthyControl.h` | The shared "Ask Synthy about this" menu item and the lookups that name a focused control |
 | `AIChatComponentSelection.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the block and the sent line |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
@@ -368,13 +369,24 @@ narrowest, and each row falls back to "+n"):
   chip, else the field (`ChipRemoveKeys`, consumed at the chip so the app never deletes the cards it names). Opt+Cmd+A
   (`aiAskAboutSelection`, [shortcuts](../control/shortcuts-ai-panel.md)) opens the panel, shows every kind again and
   puts the caret in the field.
+- **Ask about one part.** "Ask Synthy about this" ends the right-click menu of a clip, a bar range, a track row, a
+  card, a knob or other control (on a card, in the mixer, on the transport bar and on a macro's face), a mixer strip
+  and a piano-roll note. One shared item (`UI/Assistant/AskSynthyMenu.h`; the app wires its one handler, so a build
+  with no panel shows no item) shows the Ask About Selection key. A part with a selection (clip, track, strip with
+  tracks, note, card) first joins the selection unless it is in one already (a multi-selection stays whole), then the
+  panel opens and the chips show it. A knob, the Master strip or a transport button has no selection, so its item adds a
+  pinned chip, "About: Cutoff on Filter" (`Kind::pinned`, block head `About: `). Pins join in one chip, sit after the
+  live parts, survive the 5 Hz read, and leave with an x or a Send (the sent line and the block carry them). Opt+Cmd+A
+  with the keys on a card knob or a mixer control pins that control the same way (`focusedControlLabel` reads the
+  focus before the panel takes it); anywhere else it brings the selection back as before. The piano roll's note menu
+  also opens from the keyboard (Shift+F10 on the focused note).
 - **Motion.** The row is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
   Reduce Motion), like the word chips.
 - **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
 
-Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`; scenarios `ai-selection-chips.yaml`
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios `ai-selection-chips.yaml`
 (and `-light`, `-neon`).
 
 ## Response timing marker

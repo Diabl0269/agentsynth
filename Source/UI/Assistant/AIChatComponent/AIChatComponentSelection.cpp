@@ -54,6 +54,10 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
 
 AIChatComponent::SelectionChips::~SelectionChips() { stopTimer(); }
 
+void AIChatComponent::askAboutSelection(const std::optional<selectionctx::Part>& pinned) {
+    selection_->askAbout(pinned);
+}
+
 void AIChatComponent::setSelectionProvider(std::function<selectionctx::Snapshot()> provider) {
     selection_->setProvider(std::move(provider));
 }
@@ -97,6 +101,10 @@ void AIChatComponent::SelectionChips::sync() {
     for (const auto& part : live_.parts)
         if (std::find(hidden_.begin(), hidden_.end(), part) == hidden_.end())
             shown_.parts.push_back(part);
+    // What the user asked about by name is no selection, so the poll never reads it away: it stays after the live
+    // parts until it is sent or removed.
+    if (pinned_.size() > 0)
+        shown_.parts.push_back({selectionctx::Kind::pinned, selectionctx::joinNames(pinned_)});
     // Same kinds with other names change the chips' words in place: a chip never blinks empty while the selection
     // moves, and one holding the keys keeps them.
     chipRow->setEntries(entries());
@@ -119,15 +127,21 @@ void AIChatComponent::SelectionChips::remove(int index) {
     if (index < 0 || index >= (int)shown_.parts.size())
         return;
     const bool hadKeys = chipRow->hasKeyboardFocus(true);
-    replaceKind(hidden_, shown_.parts[(size_t)index]);
+    if (shown_.parts[(size_t)index].kind == selectionctx::Kind::pinned)
+        pinned_.clear();
+    else
+        replaceKind(hidden_, shown_.parts[(size_t)index]);
     sync();
     if (hadKeys)
         focusAfterRemoval(ChipGroup::selection, index);
 }
 
-void AIChatComponent::SelectionChips::askAbout() {
+void AIChatComponent::SelectionChips::askAbout(const std::optional<selectionctx::Part>& pinned) {
     ++asks_;
     hidden_.clear();
+    if (pinned && pinned->kind == selectionctx::Kind::pinned && pinned->full.isNotEmpty() &&
+        !pinned_.contains(pinned->full))
+        pinned_.add(pinned->full);
     live_ = {}; // read afresh, so the chips show whatever is selected now
     poll();
     sync();
@@ -137,6 +151,7 @@ void AIChatComponent::SelectionChips::askAbout() {
 
 void AIChatComponent::SelectionChips::clear() {
     hidden_.clear();
+    pinned_.clear();
     armed_ = {};
     current_ = {};
     sync();
@@ -146,7 +161,9 @@ void AIChatComponent::SelectionChips::armChips() {
     poll();
     armed_ = shown_;
     for (const auto& part : shown_.parts)
-        replaceKind(hidden_, part);
+        if (part.kind != selectionctx::Kind::pinned)
+            replaceKind(hidden_, part);
+    pinned_.clear(); // a sent pin travels in armed_
     sync();
 }
 

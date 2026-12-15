@@ -10,6 +10,7 @@
 #include "Mixer/PeakMeterLatch.h"
 #include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
@@ -357,6 +358,7 @@ void MixerMasterColumn::mouseDown(const juce::MouseEvent& e) {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Master");
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);

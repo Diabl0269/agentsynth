@@ -14,7 +14,8 @@
 
 namespace synth::ui {
 class PluginOffBadge;
-}
+class TimelineTrackHeaderComponent;
+} // namespace synth::ui
 
 namespace synth::ui::detail {
 
@@ -22,6 +23,10 @@ namespace synth::ui::detail {
 // removes its slot and gap from `row`. Defined in TimelineTrackHeaderComponent.cpp, so the layout unit need not
 // include the badge header.
 void layoutPluginOffBadge(PluginOffBadge& badge, juce::Rectangle<int>& row, int gap);
+
+// `menu` with "Ask Synthy about this" at its end: picking it selects the header's track unless it is selected already.
+// Defined in TimelineTrackHeaderComponentBulk.cpp.
+juce::PopupMenu withAskSynthyItem(TimelineTrackHeaderComponent& header, juce::PopupMenu menu);
 
 // Fixed per-TrackKind label. Never edited, never doc-driven beyond the kind itself. Kept as the
 // fallback badge content for a headless build (no AppLookAndFeel) or one with no asset library —

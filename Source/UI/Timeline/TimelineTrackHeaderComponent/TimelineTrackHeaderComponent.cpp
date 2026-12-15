@@ -866,7 +866,7 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         ungroup.itemID = kUngroupFolderMenuId;
         ungroup.shortcutKeyDescription = bindingText("timelineUngroupFolder", kUngroupKey);
         menu.addItem(std::move(ungroup));
-        return menu;
+        return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
     }
     const bool inFolder = self != nullptr && self->folder.isValid();
     // Disabled rather than hidden once the track has a channel, so the row sits in
@@ -923,7 +923,7 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         deleteItem.shortcutKeyDescription =
             bindingText("timelineDeleteFocusedTrack", synth::ui::defaultDeleteTrackKey());
     menu.addItem(std::move(deleteItem));
-    return menu;
+    return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
 }
 
 bool TimelineTrackHeaderComponent::openColourForKeyboardFocus() {

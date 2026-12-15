@@ -16,6 +16,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ReplaceWithPicker.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
@@ -461,6 +462,8 @@ juce::PopupMenu ModuleComponent::buildModuleContextMenu() {
     deleteItem.setEnabled(deleteRefusal.isEmpty());
     deleteItem.action = [this] { owner.deleteModule(this); };
     m.addItem(deleteItem);
+
+    synth::ui::asksynthy::appendItem(m, {}); // the press that opened this menu already selected the card
 
     // This module's own menu also offers the macro it belongs to, as an appended submenu — never folded into the items
     // above, and never built when this module is in no macro (a module in no macro sees no change at all).
