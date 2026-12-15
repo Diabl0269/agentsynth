@@ -3,6 +3,7 @@
 #include "ModuleBase.h"
 #include "ModuleFileStateKeys.h"
 #include "Modules/ParameterText.h"
+#include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/Sampler/SamplerInstrumentHost.h"
 #include "Modules/Sampler/SamplerInstrumentSlot.h"
@@ -25,8 +26,10 @@
  *                    playback rate; `loop` wraps back to `start` at `end`; `reverse` plays the
  *                    region backwards (from `end` down to `start`, looping backwards).
  *   • **Granular** — scatters short windowed grains read from around the `start` position, never
- *                    from or past `end`. `grainSize`, `density` and `spray` shape the cloud;
- *                    `reverse` plays each grain backwards.
+ *                    from or past `end`. `grainSize`, `density`, `spray`, `grainShape`, `pitchSpread` and
+ *                    `stereoSpread` shape the cloud; `scan` moves its read centre; `reverse` plays each grain
+ *                    backwards; with `chords` on, each held MIDI note plays its own cloud (up to 8).
+ *                    See docs/modules/sampler-granular.md.
  *   • **Instrument** — polyphonic, MIDI-only playback of the loaded multi-sample instrument (an SFZ, a sound
  *                    pack entry or dropped files; see docs/modules/sampler-instruments.md). `pitch`, `fine`,
  *                    the Pitch / Fine / Level CV inputs and `level` apply; `attack`, `release`, `tone`, `feel`,
@@ -52,13 +55,16 @@
  *   | 13     | Feel CV (**)      | silent pass-through        |
  *   | 14     | Voices CV (**)    | silent pass-through        |
  *   | 15     | Glide CV (**)     | silent pass-through        |
+ *   | 16     | Pitch Spread CV   | silent pass-through        |
+ *   | 17     | Stereo Spread CV  | silent pass-through        |
+ *   | 18     | Scan CV           | silent pass-through        |
  *
  * (*) ignored in Instrument mode (MIDI only). (**) Instrument mode only: read once per block over the knob's span.
  *
  * As many outputs as inputs (kNumChannels) are declared though only 0-1 carry audio: JUCE's AudioProcessorGraph
  * copies an input channel only when `inputChan < numOutputs`, so fewer outputs than the highest CV channel read would
- * let our post-cache clear scribble on a buffer another node needs (see OscillatorModule). Root Note, End, Fine and the
- * Instrument CVs were APPENDED, not inserted, so no saved routing shifts.
+ * let our post-cache clear scribble on a buffer another node needs (see OscillatorModule). Root Note, End, Fine, the
+ * Instrument CVs and the Granular motion CVs were APPENDED, not inserted, so no saved routing shifts.
  *
  * Thread safety: the sample is owned by a reference-counted SampleData. loadSampleFile() (message
  * thread) publishes a new one under a SpinLock; processBlock() takes the *try*-lock, so the audio
@@ -88,7 +94,10 @@ public:
     static constexpr int kFeelCVCh = 13;
     static constexpr int kVoicesCVCh = 14;
     static constexpr int kGlideCVCh = 15;
-    static constexpr int kNumChannels = 16;
+    static constexpr int kPitchSpreadCVCh = 16; // the Granular motion CVs
+    static constexpr int kStereoSpreadCVCh = 17;
+    static constexpr int kScanCVCh = 18;
+    static constexpr int kNumChannels = 19;
 
     // ---- Limits --------------------------------------------------------------
     static constexpr int kMaxGrains = synth::sampler::GrainCloud::kMaxGrains;
@@ -106,6 +115,8 @@ public:
     static constexpr float kMinDensity = 1.0f;
     static constexpr float kMaxDensity = 100.0f;
     static constexpr float kDensitySpan = kMaxDensity - kMinDensity;
+    static constexpr float kMaxPitchSpread = 12.0f;  // semitones either way
+    static constexpr float kMaxScanPercent = 200.0f; // of the recorded speed, either way
 
     // ---- Play modes (the `playMode` choice index; Instrument is appended so saved Sample/Granular stay valid) ----
     static constexpr int kModeSample = 0;
@@ -143,7 +154,19 @@ public:
         // the split-block ones: one "Audio" jack that owns both raw legs.
         addMuteParameter();
         addInstrumentParameters();
+        addGranularMotionParameters();
         enableVisualBuffer(true);
+    }
+
+    /** A trusted stored node or state blob without `chords` predates it and keeps one cloud, as it played then. */
+    void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override;
+    /** The same for a binary state blob without the key. */
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    /** Reseeds the grain position, pitch and pan draws, so a render repeats. Message thread, before rendering. */
+    void seedGrainRandom(juce::int64 seed) {
+        random.setSeed(seed);
+        motionRandom.setSeed(seed + 1);
     }
 
     // =========================================================================
@@ -211,7 +234,8 @@ public:
         return lock.isLocked() ? activeSample : SampleData::Ptr();
     }
 
-    /** Normalised playhead (Sample mode) or scan position (Granular mode), 0-1, updated once per block for the UI. */
+    /** Normalised playhead (Sample mode) or grain read centre (Granular: Start moved on by the scan, the newest
+     *  held note's while chords play), 0-1, updated once per block for the UI. */
     float getPlayheadPosition() const noexcept { return playheadNorm.load(); }
 
     /** MESSAGE THREAD. Tells the module whether any cable feeds its MIDI input. While true the gate
@@ -331,7 +355,8 @@ public:
 private:
     struct CvPatched {
         bool trigger = false, pitch = false, position = false, grainSize = false, density = false, spray = false,
-             level = false, rootNote = false, end = false, fine = false;
+             level = false, rootNote = false, end = false, fine = false, pitchSpread = false, stereoSpread = false,
+             scan = false;
     };
     struct SampleBlock;
 
@@ -339,6 +364,7 @@ private:
     bool isInstrumentMode() const { return playModeParam->getIndex() == kModeInstrument; }
 
     void addInstrumentParameters();
+    void addGranularMotionParameters();
 
     bool loadInstrument(const synth::sampler::InstrumentSource& source) {
         if (!instrumentSlot.load(source))
@@ -351,10 +377,18 @@ private:
     void cacheSampleInputs(const juce::AudioBuffer<float>& buffer, int ns, int numSamples);
     SampleBlock beginSampleBlock(const SampleData& sample, int ns);
     void renderSampleFrame(SampleBlock& block, int i, const juce::MidiBuffer& midiMessages, float* outL, float* outR);
-    void renderGranularFrame(const SampleBlock& block, int idx, float position, double increment, double regionEnd,
+    bool chordsWanted(const SampleBlock& block) const;
+    void updateChordState(const SampleBlock& block, bool midiEventThisSample);
+    synth::sampler::GrainSpawn granularSpawnAt(const SampleBlock& block, int idx, float position, double regionEnd,
+                                               double regionLength);
+    float densityAt(const SampleBlock& block, int idx) const;
+    double scanStepAt(const SampleBlock& block, int idx) const;
+    void renderGranularFrame(const SampleBlock& block, synth::sampler::GrainSpawn next, int idx, double increment,
                              bool emptyRegion, float& left, float& right);
-    void finishSampleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages, bool granular,
-                           float modulatedStart, int sampleFrames);
+    float renderChordFrame(const SampleBlock& block, const synth::sampler::GrainSpawn& next, int idx, float pitchSemis,
+                           bool emptyRegion, float& left, float& right);
+    void finishSampleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages,
+                           const SampleBlock& block);
     void processInstrumentMode(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
 
     // ---- Sample publication (SamplerModuleState.cpp) ----
@@ -416,8 +450,13 @@ private:
     std::bitset<128> heldNotes;             // keyed by MIDI note number only, channel-agnostic (mirrors ADSRModule)
 
     synth::sampler::GrainCloud grainCloud;
-    juce::Random random; // spray draws
-    CvPatched patched;   // which CV inputs carry signal this block
+    double scanOffset = 0.0;   // frames the single cloud's scan has moved since the note started
+    juce::Random random;       // spray draws
+    juce::Random motionRandom; // pitch and pan spread draws, taken only while a spread is above 0
+    synth::sampler::ChordVoices chordVoices;
+    bool chordActive = false; // held notes play chord voices now
+    bool chordTail = false;   // chord voices are held or still fading
+    CvPatched patched;        // which CV inputs carry signal this block
 
     std::atomic<float> playheadNorm{0.0f};
     std::atomic<bool> playingFlag{false};
@@ -433,6 +472,9 @@ private:
     std::array<float, kMaxBlock> rootNoteCVCache{};
     std::array<float, kMaxBlock> endCache{};
     std::array<float, kMaxBlock> fineCache{};
+    std::array<float, kMaxBlock> pitchSpreadCache{};
+    std::array<float, kMaxBlock> stereoSpreadCache{};
+    std::array<float, kMaxBlock> scanCache{};
 
     juce::AudioParameterChoice* playModeParam = nullptr;
     juce::AudioParameterFloat* pitchParam = nullptr;
@@ -454,6 +496,11 @@ private:
     juce::AudioParameterBool* releaseSoundParam = nullptr;
     juce::AudioParameterFloat* glideParam = nullptr;
     juce::AudioParameterBool* monoParam = nullptr;
+    juce::AudioParameterFloat* pitchSpreadParam = nullptr;
+    juce::AudioParameterFloat* stereoSpreadParam = nullptr;
+    juce::AudioParameterFloat* scanParam = nullptr;
+    juce::AudioParameterChoice* grainShapeParam = nullptr;
+    juce::AudioParameterBool* chordsParam = nullptr;
 
     synth::sampler::InstrumentPlayer instrumentPlayer; // before the slot, which refers to it
     synth::sampler::InstrumentSlot instrumentSlot{instrumentPlayer, this};

@@ -191,8 +191,55 @@ juce::AudioBuffer<float> renderOverlappingNotes(SamplerModule& module) {
 
 } // namespace
 
+// With Chords off (a project saved before it existed) the notes play the one cloud.
 TEST(SamplerGranularGolden, OverlappingMidiNotesPlayOneRetriggeredCloud) {
     auto module = granularModule();
     module->installSample(stereoSource(), false);
+    setParam(*module, "chords", 0.0f);
     expectGolden("kOverlapping", renderOverlappingNotes(*module), kOverlapping);
+}
+
+// An old project's Sampler (saved before Chords existed) plays overlapping notes as one retriggered cloud, exactly as
+// it did: a trusted stored node without the key restores Chords off.
+TEST(SamplerGranularGolden, OldStoredNodeWithoutChordsKeepsOneCloud) {
+    auto module = granularModule();
+    module->installSample(stereoSource(), false);
+    module->applyStoredParamDefaults(juce::NamedValueSet(), /*trusted=*/true);
+    EXPECT_FALSE(findParameterByID(module.get(), "chords")->getValue() > 0.5f);
+    expectGolden("kOverlapping", renderOverlappingNotes(*module), kOverlapping);
+}
+
+// The same through a binary state blob without the key (a plugin host's saved state).
+TEST(SamplerGranularGolden, OldStateBlobWithoutChordsKeepsOneCloud) {
+    juce::MemoryBlock blob;
+    {
+        SamplerModule saved;
+        saved.getStateInformation(blob);
+    }
+    auto xml = juce::AudioProcessor::getXmlFromBinary(blob.getData(), (int)blob.getSize());
+    ASSERT_NE(xml, nullptr);
+    ASSERT_TRUE(xml->hasAttribute("chords"));
+    xml->removeAttribute("chords");
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+
+    auto module = granularModule();
+    module->setStateInformation(old.getData(), (int)old.getSize());
+    setParam(*module, "playMode", (float)SamplerModule::kModeGranular);
+    setParam(*module, "spray", 0.0f);
+    module->installSample(stereoSource(), false);
+    EXPECT_FALSE(findParameterByID(module.get(), "chords")->getValue() > 0.5f);
+    expectGolden("kOverlapping", renderOverlappingNotes(*module), kOverlapping);
+}
+
+// A model-authored patch (untrusted) is a new Sampler: it keeps Chords on, the new default.
+TEST(SamplerGranularGolden, UntrustedPatchKeepsTheChordsDefault) {
+    SamplerModule module;
+    module.applyStoredParamDefaults(juce::NamedValueSet(), /*trusted=*/false);
+    EXPECT_TRUE(findParameterByID(&module, "chords")->getValue() > 0.5f);
+    SamplerModule stored;
+    juce::NamedValueSet withKey;
+    withKey.set("chords", true);
+    stored.applyStoredParamDefaults(withKey, /*trusted=*/true);
+    EXPECT_TRUE(findParameterByID(&stored, "chords")->getValue() > 0.5f) << "a saved Chords on stays on";
 }

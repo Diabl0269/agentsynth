@@ -863,7 +863,7 @@ on ch7/ch8, which keep their channels, so the Knee jack is the last visible one)
 on ch5 (after Input Gain) and Sampler End on ch8 and Fine on ch9 (after Root Note). Compressor
 Knee and Limiter Ceiling follow the [normalised convention](#cv-in-normalised-units) and are read
 once per block. The Sampler's two follow its own per-sample convention (End: the parameter's 0-1
-span; Fine: 100 cents per unit). The Sampler's Reverse switch is a toggle and has no jack — see
+span; Fine: 100 cents per unit; ch16-18: [`sampler-granular.md`](sampler-granular.md#motion-controls)). Its Reverse and Chords switches have no jack — see
 [`fx-modules.md`](fx-modules.md#compressor-module),
 [`fx-modules.md`](fx-modules.md#limiter-module) and
 [`modules.md#sampler-module`](modules.md#sampler-module).

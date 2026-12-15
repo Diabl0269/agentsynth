@@ -22,7 +22,7 @@ using namespace cardlayout;
 // (earlier: group tabs, then the pads area) take the grid at 4. A stored layout based on an older revision is stale.
 constexpr int kLaneRevision = 2;
 constexpr int kOscillatorRevision = 4;
-constexpr int kSamplerRevision = 4;
+constexpr int kSamplerRevision = 5; // earlier 4: no Motion lane
 constexpr int kDrumKitRevision = 4;
 constexpr int kWavetableRevision = 4; // earlier 3: no FM, FM Ratio; 2: the first lane was titled "Hero"
 constexpr int kLfoRevision = 3;       // earlier: the old grid with a Free/Sync switch
@@ -73,10 +73,12 @@ CardLayout noiseLayout() {
 // swap with Attack and Release in the time lane, the three grain controls with Tone, Feel and Voices in the shape
 // lane, and Root Note's cell holds Glide in Instrument mode. The grain controls stay on the card in Sample mode (their
 // CV jacks are bound to them) and dim until the mode is Granular (a code rule: a swap member carries no second
-// condition).
+// condition). The Motion lane (Grain Shape, Pitch Spread, Stereo Spread, Scan, Chords) is Granular-only too: it stays
+// in place in every mode, dimmed outside Granular, so a mode switch still never resizes the card.
 CardLayout samplerLayout() {
     const juce::StringArray sampled{"Sample", "Granular"};
     const juce::StringArray instrument{"Instrument"};
+    const juce::StringArray granular{"Granular"};
     return layoutOf(
         {modeRow({param("playMode", CardWidget::Segmented), showWhen(param("loop"), "playMode", sampled),
                   showWhen(param("releaseSound"), "playMode", instrument),
@@ -91,6 +93,11 @@ CardLayout samplerLayout() {
          lane("time", "Time",
               {showWhen(param("start"), "playMode", sampled), showWhen(param("attack"), "playMode", instrument),
                showWhen(param("end"), "playMode", sampled), showWhen(param("release"), "playMode", instrument)}),
+         lane("motion", "Motion",
+              {dimUnless(param("grainShape", CardWidget::Choice), "playMode", granular),
+               dimUnless(param("pitchSpread"), "playMode", granular),
+               dimUnless(param("stereoSpread"), "playMode", granular), dimUnless(param("scan"), "playMode", granular),
+               dimUnless(param("chords"), "playMode", granular)}),
          outLane({param("level")})});
 }
 

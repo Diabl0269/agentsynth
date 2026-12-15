@@ -1,0 +1,60 @@
+# Sampler: Granular mode
+
+The Sampler's `Granular` mode reads a cloud of short windowed grains from the loaded sample. This page covers the
+grain engine and its motion controls; the module itself (loading, gate precedence, persistence) is in
+[`modules.md`](modules.md#sampler-module).
+
+Code: `Source/Modules/Sampler/SamplerGrainCloud.{h,cpp}` (one cloud: the pool, the spawn clock, the windows),
+`SamplerChordVoices.{h,cpp}` (one cloud per held note) and `SamplerModuleRender.cpp` (the per-sample loop).
+
+## The cloud
+
+- **Pool**: 24 grains per cloud, preallocated. A grain spawns every `sampleRate / density` samples while the gate is
+  open; when the pool is full the new grain is dropped.
+- **Where a grain reads**: around `start` (plus Start CV), scattered by `spray`, never from or past `end`; start
+  positions wrap rather than clamp, so spray near either end keeps scattering. `reverse` reads each grain backwards.
+- **Level**: the cloud is scaled by `1/sqrt(density x grainSize)` so loudness stays about the same as it thickens,
+  then hard-limited to [-1, 1]. A 64-sample ramp opens and closes the gate.
+
+## Motion controls
+
+All appended after `mono` (saved projects keep their parameter order) and on the card's Motion lane, dimmed unless
+Mode is Granular (they keep their place, so a mode switch never resizes the card).
+
+| Control | Id | Range | What it does |
+| :-- | :-- | :-- | :-- |
+| Grain Shape | `grainShape` | Hann, Smooth, Sharp (default Hann) | The grain window. Smooth is a Blackman window (softer edges), Sharp rises over the first 5 % and falls away (a plucked, rhythmic grain). Each shape is scaled to Hann's energy, so switching keeps the loudness. Captured when a grain spawns. |
+| Pitch Spread | `pitchSpread` | 0-12 st (default 0) | Each new grain gets a random pitch offset within +-spread. |
+| Stereo Spread | `stereoSpread` | 0-100 % (default 0) | Each new grain gets a random pan within +-spread, constant power (`L = sqrt(1-p)`, `R = sqrt(1+p)`, exactly 1 / 1 at the centre). |
+| Scan | `scan` | -200 to +200 % (default 0) | Moves the grains' read centre through Start..End at that fraction of the recorded speed while the gate is open, wrapping inside the region; negative runs backwards. 0 holds: sweeping back to 0 freezes the cloud wherever the scan got to. Each note starts again from Start. |
+| Chords | `chords` | on/off (default on) | Each held MIDI note plays its own cloud. See below. |
+
+Pitch Spread, Stereo Spread and Scan have CV jacks (ch16-18), reached through their knobs (`knobOnly`, no gutter
+jacks): Pitch Spread and Stereo Spread are read when a grain spawns, Scan every sample.
+
+The pitch and pan draws come from a second random generator drawn only while their spread is above 0, so with both at
+0 the spray positions, and so a saved project's render, are exactly what they were before these controls existed
+(`SamplerGranularGoldenTests` pins it).
+
+The waveform's playhead shows where grains read now: Start moved on by the scan (the newest held note's scan while
+chords play).
+
+## Chords
+
+Chords play when Mode is Granular, Chords is on, no Trigger cable has been seen and MIDI drives the module (a MIDI
+cable is wired or a note has arrived). Otherwise, as before, there is one cloud: every Note-On retriggers it at the
+last note's pitch.
+
+- Up to 8 held notes, each its own 24-grain cloud with its own 64-sample envelope, grain clock and scan. The same
+  note reuses its voice; a ninth note takes a silent voice, then the oldest releasing one, then the oldest held one.
+  A taken voice keeps its envelope and its sounding grains, so the steal does not click.
+- Pitch, Fine, Root Note and the Pitch and Fine CV apply to every voice; the status bar counts the held voices.
+- The voices sum incoherently: the sum is scaled by `1/sqrt(max(1, sum of voice envelopes))`, exactly 1 for one note
+  and continuous as voices fade in and out.
+- Switching Chords, the mode or patching a Trigger mid-note never clicks: the voices fade out with their own
+  envelopes while the single cloud fades in on a still-held note, and the other way round.
+
+**Old projects**: a Sampler saved before Chords existed has no `chords` key. On the trusted path (a project, undo,
+a preset, a snippet, a plugin host's state blob) it restores Chords off, so it plays one cloud as it did
+(`applyStoredParamDefaults` and `setStateInformation`, as the ADSR's Velocity). A model-authored patch keeps the
+default, on.

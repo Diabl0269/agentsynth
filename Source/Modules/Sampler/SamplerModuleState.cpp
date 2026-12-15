@@ -20,6 +20,31 @@ void SamplerModule::addInstrumentParameters() {
     addParameter(monoParam = new juce::AudioParameterBool("mono", "Mono", false));
 }
 
+// The Granular motion parameters sit after every older one, so saved projects keep their order. Chords is on for a
+// new Sampler; a stored one without the key keeps one cloud (applyStoredParamDefaults).
+void SamplerModule::addGranularMotionParameters() {
+    addParameter(pitchSpreadParam = synth::newRangedParameter("pitchSpread", "Pitch Spread", 0.0f, kMaxPitchSpread,
+                                                              0.0f, synth::semitonesAttributes()));
+    addParameter(stereoSpreadParam = synth::newFractionParameter("stereoSpread", "Stereo Spread", 0.0f));
+    addParameter(scanParam = synth::newRangedParameter("scan", "Scan", -kMaxScanPercent, kMaxScanPercent, 0.0f,
+                                                       synth::percentAttributes()));
+    addParameter(grainShapeParam =
+                     new juce::AudioParameterChoice("grainShape", "Grain Shape", {"Hann", "Smooth", "Sharp"}, 0));
+    addParameter(chordsParam = new juce::AudioParameterBool("chords", "Chords", true));
+}
+
+void SamplerModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) {
+    if (trusted && !storedParams.contains("chords"))
+        *chordsParam = false;
+}
+
+void SamplerModule::setStateInformation(const void* data, int sizeInBytes) {
+    ModuleBase::setStateInformation(data, sizeInBytes);
+    if (auto xml = getXmlFromBinary(data, sizeInBytes);
+        xml != nullptr && xml->hasTagName("ModuleState") && !xml->hasAttribute("chords"))
+        *chordsParam = false;
+}
+
 std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
     // Trigger (ch 0) is deliberately absent: a gate must arrive un-attenuated, so it must not be auto-wrapped in an
     // attenuverter.
@@ -38,13 +63,17 @@ std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
             {"Tone", kToneCVCh, "tone", true},
             {"Feel", kFeelCVCh, "feel", true},
             {"Voices", kVoicesCVCh, "voices", true},
-            {"Glide", kGlideCVCh, "glide", true}};
+            {"Glide", kGlideCVCh, "glide", true},
+            // The Granular motion knobs are on the card in every mode (dimmed outside Granular): reached through them.
+            {"Pitch Spread", kPitchSpreadCVCh, "pitchSpread", true},
+            {"Stereo Spread", kStereoSpreadCVCh, "stereoSpread", true},
+            {"Scan", kScanCVCh, "scan", true}};
 }
 
 juce::String SamplerModule::getInputPortLabel(int i) const {
-    static const char* const labels[] = {"Trig",  "Pitch",     "Start",  "Grain Size", "Density", "Spray",
-                                         "Level", "Root Note", "End",    "Fine",       "Attack",  "Release",
-                                         "Tone",  "Feel",      "Voices", "Glide"};
+    static const char* const labels[] = {
+        "Trig",   "Pitch",   "Start", "Grain Size", "Density", "Spray", "Level",        "Root Note",     "End", "Fine",
+        "Attack", "Release", "Tone",  "Feel",       "Voices",  "Glide", "Pitch Spread", "Stereo Spread", "Scan"};
     static_assert(std::size(labels) == kNumChannels, "one label per input channel");
     return (i >= 0 && i < kNumChannels) ? juce::String(labels[i]) : ModuleBase::getInputPortLabel(i);
 }
@@ -154,6 +183,10 @@ void SamplerModule::resetPlayback() {
     lastGate = false;
     triggerEverConnected = false;
     grainCloud.reset();
+    scanOffset = 0.0;
+    chordVoices.reset();
+    chordActive = false;
+    chordTail = false;
     playheadNorm.store(0.0f);
     playingFlag.store(false);
 }

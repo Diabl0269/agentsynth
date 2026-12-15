@@ -198,12 +198,13 @@ TEST(SourcesDefaultLayout, NoiseHasATypeSwitchThenColorAndLevelInTheirLanes) {
 TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
     CardCanvas canvas;
     const auto sampler = build(canvas, "Sampler");
-    EXPECT_EQ(sectionTitles(sampler), (std::vector<juce::String>{"", "Pitch", "Shape", "Time", "Out"}));
+    EXPECT_EQ(sectionTitles(sampler), (std::vector<juce::String>{"", "Pitch", "Shape", "Time", "Motion", "Out"}));
     EXPECT_EQ(kindOf(sampler, "playMode"), synth::CardBodyItem::Kind::Segmented);
     expectInSection(sampler, "mode", {"playMode", "loop", "reverse"});
     expectInSection(sampler, "pitch", {"pitch", "rootNote", "fine"});
     expectInSection(sampler, "shape", {"grainSize", "density", "spray"});
     expectInSection(sampler, "time", {"start", "end"});
+    expectInSection(sampler, "motion", {"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"});
     expectInSection(sampler, "out", {"level"});
     EXPECT_FALSE(sampler.body->hasMoreRow());
     EXPECT_FALSE(sampler.body->hasFooter());
@@ -240,6 +241,28 @@ TEST(SourcesDefaultLayout, SamplerGrainsDimUntilTheModeIsGranular) {
     EXPECT_EQ(widget(sampler, "grainSize")->getBounds(), grainSize);
     EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
     EXPECT_FALSE(sampler.body->hasMoreRow());
+}
+
+// The Motion lane stays in place in every mode, dimmed (and still operable) unless the mode is Granular.
+TEST(SourcesDefaultLayout, SamplerMotionLaneDimsUnlessGranularAndNeverResizesTheCard) {
+    CardCanvas canvas;
+    const auto sampler = build(canvas, "Sampler");
+    const auto size = sampler.card->getBounds();
+    const juce::StringArray motion{"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"};
+    for (const auto& paramId : motion) {
+        EXPECT_TRUE(widget(sampler, paramId)->isVisible()) << paramId;
+        expectDimmedAndOperable(sampler, paramId, true);
+    }
+    flip(canvas, sampler, "playMode", 1.0f); // Granular
+    for (const auto& paramId : motion)
+        expectDimmedAndOperable(sampler, paramId, false);
+    EXPECT_EQ(sampler.card->getBounds(), size);
+    flip(canvas, sampler, "playMode", 2.0f); // Instrument
+    for (const auto& paramId : motion) {
+        EXPECT_TRUE(widget(sampler, paramId)->isVisible()) << paramId;
+        expectDimmedAndOperable(sampler, paramId, true);
+    }
+    EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
 }
 
 // ---- LFO --------------------------------------------------------------------------------------------
@@ -434,8 +457,10 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         const auto* entry = defaults.find(type);
         ASSERT_NE(entry, nullptr);
         int revision = 2;
-        if (type == "Sampler" || type == "Drum Kit" || type == "Oscillator")
+        if (type == "Drum Kit" || type == "Oscillator")
             revision = 4;
+        else if (type == "Sampler")
+            revision = 5; // the Motion lane joined
         else if (type == "LFO")
             revision = 3; // the first lane is titled by its control, not "Hero"
         else if (type == "Wavetable")

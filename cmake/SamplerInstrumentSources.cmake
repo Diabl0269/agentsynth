@@ -23,6 +23,8 @@ target_sources(Core PRIVATE
     Source/Modules/Sampler/SamplerModuleState.cpp
     Source/Modules/Sampler/SamplerGrainCloud.cpp
     Source/Modules/Sampler/SamplerGrainCloud.h
+    Source/Modules/Sampler/SamplerChordVoices.cpp
+    Source/Modules/Sampler/SamplerChordVoices.h
     Source/Modules/Sampler/SoundPackLibrary.cpp
     Source/Modules/Sampler/SoundPackLibrary.h
 )
