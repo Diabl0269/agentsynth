@@ -310,7 +310,7 @@ void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, in
             juce::Graphics::ScopedSaveState state(g);
             if (velocity > 0 && drawnHit(cell.hitKey, velocity).y > 0.0f)
                 g.excludeClipRegion(
-                    rect.withTrimmedTop(1).withHeight(static_cast<int>(kAccentTickHeight)).reduced(2, 0));
+                    rect.withHeight(static_cast<int>(drumcell::kChangeOutlineWidth * 2.0f))); // the tick's band
             g.setColour(theme.colors.bg1.withMultipliedAlpha(amount));
             drumcell::strokeBorder(g, cell.area, cell.radius, drumcell::kChangeOutlineWidth,
                                    drumcell::kChangeOutlineWidth); // covers 1.5..3 px in
@@ -403,10 +403,13 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
         g.setColour(slot.lane.colour.withMultipliedAlpha(alpha * (marks.dimmed ? kChanceFillAlpha : 1.0f)));
         g.fillPath(fillPath);
         if (drawn.y > 0.0f && !cell.dense) {
-            const auto tick = juce::Rectangle<float>(area.getX() + 2.0f, area.getY() + 1.0f, area.getWidth() - 4.0f,
-                                                     kAccentTickHeight);
+            // The tick spans the hit's whole width from its top edge, clipped to the hit's rounded shape (the same
+            // shape the fill and the changed outline use), so no lane colour shows above or beside it.
+            juce::Graphics::ScopedSaveState tickState(g);
+            g.reduceClipRegion(body);
             g.setColour(juce::Colours::white.withMultipliedAlpha(alpha * drawn.y));
-            g.fillRect(tick.transformedBy(scaled).getIntersection(area));
+            g.fillRect(juce::Rectangle<float>(fillArea.getX(), fillArea.getY(), fillArea.getWidth(), kAccentTickHeight)
+                           .transformedBy(scaled));
         }
     }
     {
@@ -432,15 +435,16 @@ void DrumMachineComponent::paintPlayhead(juce::Graphics& g) {
 }
 
 void DrumMachineComponent::paintOverChildren(juce::Graphics& g) {
-    if (!hasKeyboardFocus(false) || !clipId_.isValid() || slots_.empty())
+    if (!showsFocusRing(*this) || !clipId_.isValid() || slots_.empty())
         return;
     const auto rect = cellBounds(focus_.row, focus_.step);
     if (rect.isEmpty() || !gridRegion().intersects(rect))
         return;
     juce::Graphics::ScopedSaveState state(g);
     g.reduceClipRegion(gridRegion());
-    paintFocusRingAlways(g, rect.toFloat().expanded(1.5f), *this,
-                         synth::theme::themeOf(*this).metrics.cornerRadiusSmall);
+    const auto& theme = synth::theme::themeOf(*this);
+    const bool dense = getStepBeats() * view_.pixelsPerBeat < kDenseStepPx; // the cells are square then
+    drumcell::strokeFocusRing(g, theme, rect.toFloat(), dense ? 0.0f : theme.metrics.cornerRadiusSmall);
 }
 
 //==============================================================================

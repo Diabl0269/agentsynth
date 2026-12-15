@@ -2,15 +2,20 @@
 // read from painted pixels: it is the theme's `changeOutline` token, it reads on the canvas and the cell surface (3:1),
 // it is not the accent (the focus ring's colour), and over a filled cell a line in the canvas colour parts it from the
 // lane colour. The outer band of a changed cell (its rounded corners included) is the same whatever lane colour the hit
-// has, at render scales 1 to 3: the fill never peeks out past the outline. Bug kind theme-sweep (a colour fixed in code
-// that only suits some themes) and painted-ignores-own-shape (a border drawn on a different shape than the fill).
+// has, at render scales 1 to 3: the fill never peeks out past the outline. The keyboard focus ring (on a cell and on a
+// velocity-lane bar) is solid accent over its whole band, corners included, and an accented hit's white tick spans the
+// cell's full width from its top edge, with and without the changed outline. Bug kind theme-sweep (a colour fixed in
+// code that only suits some themes) and painted-ignores-own-shape (a border drawn on a different shape than the fill).
 #include "../../DrumMachine/DrumMachineGrooveFixture.h"
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "../../PianoRoll/PianoRollTestHelpers.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
+#include "UI/DrumMachine/DrumCellBorder.h"
+#include "UI/DrumMachine/DrumHitLane.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/FocusRing.h"
 #include <gtest/gtest.h>
 
 using namespace synth::test::theme_sweep;
@@ -20,7 +25,8 @@ namespace {
 constexpr double kMinOutlineContrast = 3.0;    // a graphic mark, not text
 constexpr double kMinContrastWithAccent = 1.2; // a visibly different tone from the focus ring and playhead
 
-// A grid with one full kick on the first step, whose cell is marked as just changed and held at full strength.
+// A grid with one full kick on the first step, whose cell is marked as just changed and held at full strength (or, with
+// `outlined` false, a plain full kick that nothing changed).
 struct ChangedCellFixture {
     TimelineDoc doc;
     AppUndoManager undo;
@@ -28,7 +34,7 @@ struct ChangedCellFixture {
 
     int pitch;
 
-    explicit ChangedCellFixture(juce::LookAndFeel& lookAndFeel, int hitPitch = 36)
+    explicit ChangedCellFixture(juce::LookAndFeel& lookAndFeel, int hitPitch = 36, bool outlined = true)
         : pitch(hitPitch) {
         synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
         const auto track = doc.addTrack(TrackKind::Midi, "Drums");
@@ -38,12 +44,15 @@ struct ChangedCellFixture {
         grid.setUndoManager(&undo);
         grid.setSize(1000, 360);
         grid.openClip(clip);
-        grid.holdChangedOutlineForTest();
+        if (outlined)
+            grid.holdChangedOutlineForTest();
         auto note = makeNote(0.0, hitPitch, 0.25);
-        note.velocity = 100;
+        note.velocity = outlined ? 100 : 127;
         const auto first = doc.addNote(clip, note);
         grid.refreshFromDoc();
         grid.finishMotionsForTest(); // the hit is at full size and unmarked
+        if (!outlined)
+            return;
         // A change the grid did not make: the same cell, now at full velocity so its fill covers the whole cell.
         note.velocity = 127;
         doc.removeNote(first);
@@ -148,7 +157,10 @@ TEST_F(ThemeSweepChangeOutline, ItReadsInEveryThemeAndIsPartedFromTheHitsColour)
         const auto cell = f.kickCell();
         EXPECT_LT(nearestDistance(image, cell, 0, 2, c.changeOutline), 150.0) << theme.id << ": no outline painted";
         EXPECT_LT(nearestDistance(image, cell, 1, 3, canvas), 150.0) << theme.id << ": no canvas-colour line inside it";
-        const auto tick = image.getPixelAt(cell.getCentreX(), cell.getY() + 2);
+        // The tick shows below the 1.5 px outline until the pulled-in fill's 2 px tick ends at 2.75: sample a 4x
+        // render's device row that lies wholly inside it.
+        const auto sharp = renderScaled(f.grid, 4);
+        const auto tick = sharp.getPixelAt(cell.getCentreX() * 4, cell.getY() * 4 + 9);
         EXPECT_GT(std::min({tick.getRed(), tick.getGreen(), tick.getBlue()}), 230)
             << theme.id << ": accent tick hidden";
     }
@@ -194,6 +206,140 @@ TEST_F(ThemeSweepChangeOutline, TheLaneColourNeverShowsPastTheOutline) {
             ASSERT_GT(pixels, 0);
             EXPECT_LE(worst, kBandTolerance)
                 << theme.id << " at scale " << scale << ": the lane colour reaches the band";
+        }
+    }
+}
+
+//==============================================================================
+// The focus ring and the accent tick on a drum cell. A device pixel whose whole footprint lies inside a mark's
+// band must be that mark's colour: anything else (the canvas, the lane colour) is a sliver.
+
+namespace {
+
+struct ShownFocusRings {
+    ShownFocusRings() { synth::ui::setFocusRingsShownForTest(true); }
+    ~ShownFocusRings() { synth::ui::setFocusRingsShownForTest(false); }
+};
+
+int channelGap(juce::Colour a, juce::Colour b) {
+    return std::max({std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()),
+                     std::abs(a.getBlue() - b.getBlue())});
+}
+
+// Counts the pixels whose footprint lies wholly within [from, to] logical px of the rounded rectangle's edge (negative
+// inside) and, when `yRange` is set, whose centre lies within that many px of the top edge; `wrong` of them are not
+// `wanted`.
+struct BandCheck {
+    int counted = 0;
+    int wrong = 0;
+    juce::String firstWrong;
+};
+
+BandCheck checkBand(const juce::Image& image, juce::Rectangle<float> cell, float radius, int scale, float from,
+                    float to, juce::Colour wanted, float yFrom = -1.0e6f, float yTo = 1.0e6f, int tolerance = 8) {
+    BandCheck result;
+    const float margin = 0.72f / (float)scale; // half a device pixel's diagonal
+    const auto box = cell.expanded(4.0f);
+    for (int y = std::max(0, (int)(box.getY() * (float)scale));
+         y < std::min(image.getHeight(), (int)(box.getBottom() * (float)scale) + 1); ++y) {
+        for (int x = std::max(0, (int)(box.getX() * (float)scale));
+             x < std::min(image.getWidth(), (int)(box.getRight() * (float)scale) + 1); ++x) {
+            const juce::Point<float> centre(((float)x + 0.5f) / (float)scale, ((float)y + 0.5f) / (float)scale);
+            const float d = signedDistanceToRoundedRect(centre, cell, radius);
+            const float fromTop = centre.y - cell.getY();
+            if (d < from + margin || d > to - margin || fromTop < yFrom + margin || fromTop > yTo - margin)
+                continue;
+            ++result.counted;
+            const auto pixel = image.getPixelAt(x, y);
+            if (channelGap(pixel, wanted) > tolerance) {
+                ++result.wrong;
+                if (result.firstWrong.isEmpty())
+                    result.firstWrong = "device pixel " + juce::String(x) + "," + juce::String(y) + " is " +
+                                        pixel.toDisplayString(false) + " at " + juce::String(d, 2) +
+                                        " px from the edge";
+            }
+        }
+    }
+    return result;
+}
+
+} // namespace
+
+TEST_F(ThemeSweepChangeOutline, TheFocusRingHugsTheCellInEveryThemeAtEveryScale) {
+    ShownFocusRings shown;
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        const float radius = theme.metrics.cornerRadiusSmall;
+        const float thickness = synth::ui::focusRingThickness(theme);
+        for (const bool outlined : {false, true}) {
+            for (int scale = 1; scale <= 3; ++scale) {
+                ChangedCellFixture f(env.lookAndFeel(), kKickPitch, outlined);
+                f.grid.setFocusCell({f.grid.rowOfPitch(kKickPitch), 0});
+                const auto image = renderScaled(f.grid, scale);
+                if (scale == 3)
+                    writeSweepPng(outlined ? "drum-focus-ring-changed" : "drum-focus-ring", theme.id, image);
+                const auto band =
+                    checkBand(image, f.kickCell().toFloat(), radius, scale, -synth::ui::drumcell::kFocusRingOverlap,
+                              thickness - synth::ui::drumcell::kFocusRingOverlap, theme.colors.accent);
+                EXPECT_EQ(band.wrong, 0) << theme.id << " at scale " << scale << (outlined ? " (changed)" : "") << ": "
+                                         << band.firstWrong;
+                if (scale > 1)
+                    EXPECT_GT(band.counted, 20) << theme.id << ": the ring band holds too few pixels to prove it";
+            }
+        }
+    }
+}
+
+TEST_F(ThemeSweepChangeOutline, TheFocusRingHugsAVelocityLaneBar) {
+    ShownFocusRings shown;
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        const float radius = theme.metrics.cornerRadiusSmall;
+        const float thickness = synth::ui::focusRingThickness(theme);
+        for (int scale = 1; scale <= 3; ++scale) {
+            synth::ui::DrumHitLane lane(synth::ui::DrumLaneKind::Loudness);
+            lane.setLookAndFeel(&env.lookAndFeel());
+            synth::ui::DrumHitLane::Mapping mapping;
+            mapping.gutterWidth = 40;
+            mapping.stepRange = [](int step) { return juce::Range<int>(40 + step * 24, 40 + step * 24 + 24); };
+            mapping.stepAt = [](int x) { return x < 40 ? -1 : (x - 40) / 24; };
+            lane.setMapping(mapping);
+            lane.setSize(400, 80);
+            lane.setHits({{0, 100}, {1, 60}}, "Kick", theme.colors.accent);
+            lane.setFocusedHit(0);
+            const auto image = renderScaled(lane, scale);
+            const auto band = checkBand(image, lane.drawnBarBounds(0).toFloat(), radius, scale,
+                                        -synth::ui::drumcell::kFocusRingOverlap,
+                                        thickness - synth::ui::drumcell::kFocusRingOverlap, theme.colors.accent);
+            EXPECT_EQ(band.wrong, 0) << theme.id << " at scale " << scale << ": " << band.firstWrong;
+            lane.setLookAndFeel(nullptr);
+        }
+    }
+}
+
+TEST_F(ThemeSweepChangeOutline, TheAccentTickSpansTheCellsFullWidthFromItsTopEdge) {
+    constexpr float kTickHeight = 2.0f;
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        const float radius = theme.metrics.cornerRadiusSmall;
+        for (const bool outlined : {false, true}) {
+            for (int scale = 1; scale <= 3; ++scale) {
+                ChangedCellFixture f(env.lookAndFeel(), kKickPitch, outlined);
+                ASSERT_GT(f.grid.accentTickForTest(f.grid.rowOfPitch(kKickPitch), 0), 0.5f);
+                const auto image = renderScaled(f.grid, scale);
+                if (scale == 3)
+                    writeSweepPng(outlined ? "drum-accent-tick-changed" : "drum-accent-tick", theme.id, image);
+                // Under the changed outline the fill (and its tick) pull in by changeFillInset(1); the outline covers
+                // the outer kChangeOutlineWidth, the tick shows below it.
+                const float edge = outlined ? synth::ui::drumcell::kChangeOutlineWidth : 0.0f;
+                const float top = outlined ? synth::ui::drumcell::changeFillInset(1.0f) : 0.0f;
+                const auto band = checkBand(image, f.kickCell().toFloat(), radius, scale, -1.0e3f, -edge,
+                                            juce::Colours::white, std::max(top, edge), top + kTickHeight);
+                EXPECT_EQ(band.wrong, 0) << theme.id << " at scale " << scale << (outlined ? " (changed)" : "") << ": "
+                                         << band.firstWrong;
+                if (scale > 1) // at 1x a 2 px tick holds no pixel whose whole footprint is inside it
+                    EXPECT_GT(band.counted, 10) << theme.id << ": the tick band holds too few pixels to prove it";
+            }
         }
     }
 }

@@ -1,0 +1,51 @@
+# FRO2831: the orange keyboard focus ring on a drum cell hugs the cell exactly (no dark slivers at the corners), and the
+# accent hit's white tick spans the cell's full width from its top edge, in the Neon theme.
+#
+# What a user does, keys only: opens the drum machine (the grid has focus), presses Return (a hit on step 1), Right,
+# Right, Return, Shift+Return (an accented hit on step 3), then Left (the empty cell between them is outlined), Left (the
+# plain hit), Right, Right (the accented hit): the ring fits each cell all round.
+# Proof marks (check 1): neon-empty-cell, neon-plain-hit, neon-accent-hit.
+settings:
+  themeId: neon
+  themeMode: Dark
+record: true
+save_project: fro2831 focus ring neon
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {}
+  - key: {keys: tab}   # the Sections lane
+  - key: {keys: tab}   # the header column divider
+  - key: {keys: tab}   # the Drum Kit track's row
+  - key: {keys: tab}   # its clip
+  - wait: {}
+  - key: {keys: return} # opens the drum machine with the grid focused
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - expect: {id: drumMachineState, contains: {focused: Drum machine}}
+  # A plain hit on step 0, an accented hit on step 2 (Return toggles a hit, Shift+Return its accent).
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: shift+return}
+  - wait: {settleMs: 800}
+  - expect: {id: drumMachineState, hits: "36:0,2", within_ms: 1500}
+  - expect: {id: drumMachineState, contains: {velocities: "36:2=127"}}
+  # Arrow onto the empty cell between them: the ring fits an empty cell.
+  - key: {keys: left}
+  - expect: {id: drumMachineState, focusStep: 1}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: neon-empty-cell}
+  # Arrow onto the plain hit.
+  - key: {keys: left}
+  - expect: {id: drumMachineState, focusStep: 0}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: neon-plain-hit}
+  # Arrow back onto the accented hit: ring hugs it all round and the white tick spans its full width.
+  - key: {keys: right}
+  - key: {keys: right}
+  - expect: {id: drumMachineState, focusStep: 2}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: neon-accent-hit}
