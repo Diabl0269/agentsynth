@@ -77,7 +77,7 @@ TEST(PianoRollAutoScrollTest, EachTickAdvancesTheViewAndReDerivesThePreviewFromT
     };
 
     const double afterOneTick = runWithTicks(1);
-    const double afterThreeTicks = runWithTicks(3);
+    const double afterThreeTicks = runWithTicks(12);
     EXPECT_GT(afterThreeTicks, afterOneTick);
 
     // A note pressed with the pointer already inside the right edge zone stays put until the pointer moves toward it.

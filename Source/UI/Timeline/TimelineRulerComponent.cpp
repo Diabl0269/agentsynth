@@ -110,11 +110,12 @@ double TimelineRulerComponent::snappedBeatAtX(double x) const noexcept {
 
 // The drag's beat: the pointer kept inside the strip (a real pointer can be far outside the window), snapped, and never
 // past the last grid line in view, so a coarse snap does not put a flag, brace end or playhead off screen. `grab` is
-// the offset of a marker flag from the beat under the pointer.
-double TimelineRulerComponent::snappedBeatInView(double x, double grab) const noexcept {
+// the offset of a marker flag from the beat under the pointer, `reservePx` the width of a flag that extends right of
+// its beat and must show whole.
+double TimelineRulerComponent::snappedBeatInView(double x, double grab, double reservePx) const noexcept {
     const double lastX = std::max(0.0, (double)getWidth() - 1.0);
     const double low = std::max(0.0, mapXToBeat(0.0));
-    const double high = mapXToBeat(lastX);
+    const double high = std::max(low, mapXToBeat(std::max(0.0, lastX - reservePx)));
     const double raw = mapXToBeat(std::clamp(x, 0.0, lastX)) - grab;
     return snapBeatWithin(viewState_, raw, currentBeatsPerBar(), low, high);
 }
@@ -544,7 +545,10 @@ void TimelineRulerComponent::mouseDrag(const juce::MouseEvent& e) {
 
 // The marker under a pointer at `x`, keeping the grab offset; a mouse move and an edge-scroll tick both land here.
 void TimelineRulerComponent::previewMarkerAt(double x) {
-    const double snapped = std::max(0.0, snappedBeatInView(x, markerDragGrabOffsetBeats_));
+    double flagWidth = 0.0;
+    if (const auto* marker = doc_ != nullptr ? doc_->getMarker(draggingMarker_) : nullptr)
+        flagWidth = (double)markerFlagWidthFor(marker->text.length());
+    const double snapped = std::max(0.0, snappedBeatInView(x, markerDragGrabOffsetBeats_, flagWidth));
     if (snapped == markerDragBeat_)
         return; // no new information — don't repaint once per pixel
     markerDragBeat_ = snapped;
