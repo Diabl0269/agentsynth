@@ -1,0 +1,40 @@
+# The Sampler's Granular Motion lane: Grain Shape, Pitch Spread, Stereo Spread, Scan and Chords.
+#
+# What a user does (a project with one Sampler holding a short keys loop, saved before Chords existed, so Chords is
+# off there):
+#   1. Opens the project: the Sampler is in Sample mode and the Motion lane is dimmed in place.
+#   2. Switches Mode to Granular: the Motion lane lights up and the card keeps its size.
+#   3. Picks the Smooth grain shape, raises Pitch Spread and Stereo Spread, and sweeps Scan up and back to zero.
+#   4. Turns Chords on with a click: the switch fades to lit.
+# Check 1: the card shows the Motion lane, every control readable, with the values set. Check 2: Chords turns on.
+record: true
+motion: true
+# Undo off: a redone knob value lands at once on every card knob, not only on these.
+pop_check: {undo: false}
+save_project: granular test
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-granular-motion.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: Chords, toggleState: false}
+  - screenshot: {name: sample-mode-motion-dimmed}
+  - click: {id: Mode, x: 281, y: 12}
+  - wait: {}
+  - click: {id: Grain Shape}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: return, instant: "the picked value text changes"}
+  - wait: {}
+  - drag: {from: Pitch Spread, to: Pitch Spread, fromX: 28, fromY: 30, toX: 28, toY: -20}
+  - drag: {from: Stereo Spread, to: Stereo Spread, fromX: 46, fromY: 30, toX: 46, toY: -40}
+  - drag: {from: Scan, to: Scan, fromX: 28, fromY: 30, toX: 28, toY: 0}
+  - drag: {from: Scan, to: Scan, fromX: 28, fromY: 30, toX: 28, toY: 60}
+  - click: {id: Scan, clicks: 2, instant: "a value reset, and the focus ring lands at once"}
+  - wait: {}
+  - expect: {id: Scan, contains: {text: "0 %"}}
+  - mark: {check: 1, name: granular-motion-lane}
+  - slow_motion: {factor: 8}
+  - glide: {name: chords-on, frames: 30, do: {click: {id: Chords}}}
+  - wait: {}
+  - slow_motion: {factor: 1}
+  - expect: {id: Chords, toggleState: true}
+  - mark: {check: 2, name: chords-toggle-on}
