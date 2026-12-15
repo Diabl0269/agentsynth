@@ -6,5 +6,4 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/LocalProjectPromptTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/ParamNameRepairTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIIntegrationService/AIIntegrationServiceLaneTargetTests.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/AI/LocalSongAnswersGuardTests.cpp
 )

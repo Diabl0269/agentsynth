@@ -176,7 +176,9 @@ An insert never stands beside an identical default stage (`MainComponentTrackDef
   Oscillator or Wavetable track (built without a Filter insert) whose notes sound the most whole beats between the
   lane's first and last point (the answer's `placeClips` notes, clipped to their clips); a tie goes to a track whose
   name contains lead, melody, arp or acid, then to the last; when no such track plays in that span, to the last
-  lead-like one, else the last such track. The plan note names the chosen track. `InstrumentTrackBuildResult::defaultFilterUuid` carries that Filter from the
+  lead-like one, else the last such track, and then every point of the lane moves by the same amount so it starts at
+  that track's first note (same length and shape, ending no later than the last placed clip), and the plan note says so
+  ("... starting where the Lead comes in (bar 9)"). The plan note names the chosen track. `InstrumentTrackBuildResult::defaultFilterUuid` carries that Filter from the
   build (the app's and the preview's stand-in alike) and `bindReservations` binds the lane's id to it. The sweep then
   turns the bypassed Filter on, like any lane. With no Filter to take it the lane is skipped as before.
 - **Gate, Parametric EQ, Compressor:** a trailing run of inserts in that order is the channel's own stages, which

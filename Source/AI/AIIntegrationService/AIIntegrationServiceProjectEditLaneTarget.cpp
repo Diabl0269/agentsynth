@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <set>
 
 namespace synth::projectedit {
@@ -143,6 +144,49 @@ int beatsPlayedInSpan(const juce::Array<juce::var>& ops, const juce::String& tra
     return static_cast<int>(cells.size());
 }
 
+// Beats in a bar of the 4/4 the song layout is written in.
+constexpr double kBeatsPerBar = 4.0;
+
+// The first beat a note of `trackName` sounds on, and the last beat any placed clip reaches.
+bool placedSpan(const juce::Array<juce::var>& ops, const juce::String& trackName, double& firstNote, double& songEnd) {
+    bool found = false;
+    firstNote = std::numeric_limits<double>::max();
+    songEnd = 0.0;
+    for (const auto& op : ops) {
+        if (op.getProperty("op", {}).toString() != "placeClips")
+            continue;
+        const bool own = op.getProperty("track", {}).isString() && op.getProperty("track", {}).toString() == trackName;
+        if (const auto* clips = op.getProperty("clips", {}).getArray())
+            for (const auto& clip : *clips) {
+                const double start = static_cast<double>(clip.getProperty("startBeat", 0.0));
+                songEnd = std::max(songEnd, start + static_cast<double>(clip.getProperty("lengthBeats", 0.0)));
+                if (const auto* notes = clip.getProperty("notes", {}).getArray(); own && notes != nullptr)
+                    for (const auto& note : *notes) {
+                        firstNote =
+                            std::min(firstNote, start + static_cast<double>(note.getProperty("startBeat", 0.0)));
+                        found = true;
+                    }
+            }
+    }
+    return found;
+}
+
+// A sweep over a stretch where its track is silent moves, whole, to start where the track's first note sounds (the
+// same length and shape, kept inside the song). Returns that start beat when it moved.
+std::optional<double> shiftToTrackEntry(juce::DynamicObject& lane, const juce::Array<juce::var>& ops,
+                                        const juce::String& trackName) {
+    double first = 0.0, last = 0.0, entry = 0.0, songEnd = 0.0;
+    if (!laneSpan(lane, first, last) || !placedSpan(ops, trackName, entry, songEnd) ||
+        beatsPlayedInSpan(ops, trackName, first, last) > 0)
+        return std::nullopt;
+    const double shift = std::min(entry, songEnd - (last - first)) - first;
+    if (shift <= 0.0)
+        return std::nullopt;
+    for (const auto& point : *lane.getProperty("points").getArray())
+        point.getDynamicObject()->setProperty("beat", static_cast<double>(point.getProperty("beat", 0.0)) + shift);
+    return first + shift;
+}
+
 // The track a sweep goes to when the answer declares no Filter: of the tracks that build a default Filter, the one
 // whose notes sound the most beats under the lane; a tie goes to a lead-like name, then the last. When none plays
 // under the lane (or it has no points): the last lead-like one, else the last one.
@@ -190,7 +234,7 @@ bool aimAtDeclaredFilter(juce::DynamicObject& lane, juce::uint32 orphanId, const
 }
 
 // Leaves the lane's id as it is and reserves it for the default Filter of the track that plays under the sweep.
-bool aimAtDefaultFilter(const juce::DynamicObject& lane, juce::uint32 orphanId, const Declared& declared,
+bool aimAtDefaultFilter(juce::DynamicObject& lane, juce::uint32 orphanId, const Declared& declared,
                         const juce::Array<juce::var>& ops, Plan& out) {
     const TrackInfo* track = pickDefaultFilterTrack(declared, ops, lane);
     if (track == nullptr)
@@ -200,7 +244,12 @@ bool aimAtDefaultFilter(const juce::DynamicObject& lane, juce::uint32 orphanId, 
     });
     if (!reserved)
         out.reservations.push_back({orphanId, track->buildIndex, Reservation::kDefaultFilter});
-    out.notes.push_back(movedNote("the " + track->name.substring(0, kNoteNameMaxChars) + " track's filter"));
+    juce::String note =
+        "the filter sweep was put on the " + track->name.substring(0, kNoteNameMaxChars) + " track's filter";
+    if (const auto entry = shiftToTrackEntry(lane, ops, track->name); entry.has_value())
+        note += ", starting where the " + track->name.substring(0, kNoteNameMaxChars) + " comes in (bar " +
+                juce::String(static_cast<int>(std::floor(*entry / kBeatsPerBar)) + 1) + ")";
+    out.notes.push_back({PlanNote::Kind::Repaired, {}, note});
     return true;
 }
 
