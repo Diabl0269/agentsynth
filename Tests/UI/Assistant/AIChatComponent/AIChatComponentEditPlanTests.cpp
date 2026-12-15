@@ -211,6 +211,30 @@ TEST_F(AIChatComponentTest, ARefusedPlanShowsTheReasonAndNoApply) {
         << rig.chat->getLastPlanPreviewForTesting();
 }
 
+// Regression test for FRO2810: a refused plan's bubble only said it could not produce changes, never why.
+TEST_F(AIChatComponentTest, ARefusedPlansBubbleSaysWhyInPlainWords) {
+    PlanRig rig;
+    rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [
+        {"src": 32, "srcPort": 0, "dst": 36, "dstPort": 0}], "remove": [33]})";
+    rig.send("add reverb");
+
+    EXPECT_EQ(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1),
+              "I couldn't produce changes that apply to this project: it named a module that isn't in this project.");
+    EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().startsWith("This plan was rejected and was not applied: "));
+}
+
+TEST_F(AIChatComponentTest, ARefusedPlansBubbleDropsThePatchLabelOfOtherReasons) {
+    PlanRig rig;
+    rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [],
+        "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
+    rig.send("add a bass track");
+
+    const auto text = rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1);
+    EXPECT_TRUE(text.startsWith("I couldn't produce changes that apply to this project: ")) << text;
+    EXPECT_TRUE(text.contains("Theremin")) << text;
+    EXPECT_FALSE(text.contains("Patch: ")) << text;
+}
+
 TEST_F(AIChatComponentTest, APatchOnlyAnswerIsTheSameCardAndApplies) {
     PlanRig rig;
     rig.provider->answer = juce::String("Here you go:\n```json\n") + kPatchOnly + "\n```";

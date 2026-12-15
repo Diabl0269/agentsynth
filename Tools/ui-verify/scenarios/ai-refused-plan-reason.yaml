@@ -1,0 +1,22 @@
+# Check 2: a plan that names modules the project does not have is refused, and its bubble says why.
+# The track "TB303 Lead" is built by the first plan; the second plan (a real answer to "add reverb and delay on top of
+# it", captured with stale module numbers 32-36) names modules that are not in this project. Its bubble reads
+# "isn't in this project" instead of a bare "couldn't produce changes".
+record: true
+motion: true
+pop_check: {off: "the bubble is built whole by the chat redraw; the proof is the reason in its text, not a motion"}
+save_project: fro2810 refused plan reason
+steps:
+  - click: {id: "No thanks"}
+  - click: {id: "New empty project"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - aiAnswer: {text: '{"nodes":[],"connections":[],"mode":"merge","modulations":[{"source":3,"dest":2,"amount":0.6,"destParam":"cutoff"}],"timelineOps":[{"op":"addInstrumentTrack","name":"TB303 Lead","instrument":"Oscillator","instrumentId":1,"instrumentParams":{"waveform":"Saw","level":0.3},"inserts":[{"type":"Filter","id":2,"params":{"filterType":"LPF24","cutoff":500,"resonance":0.65}}],"envelope":{"id":3,"params":{"attack":0.002,"decay":0.2,"sustain":0.1,"release":0.1}}},{"op":"placeClips","track":"TB303 Lead","clips":[{"startBeat":0,"lengthBeats":4,"name":"303 line","notes":[{"startBeat":0,"lengthBeats":0.25,"pitch":45,"velocity":110},{"startBeat":0.5,"lengthBeats":0.25,"pitch":45,"velocity":70},{"startBeat":0.75,"lengthBeats":0.25,"pitch":57,"velocity":100},{"startBeat":1,"lengthBeats":0.25,"pitch":48,"velocity":90},{"startBeat":1.25,"lengthBeats":0.25,"pitch":45,"velocity":75},{"startBeat":1.5,"lengthBeats":0.5,"pitch":52,"velocity":105},{"startBeat":2.25,"lengthBeats":0.25,"pitch":45,"velocity":70},{"startBeat":2.5,"lengthBeats":0.25,"pitch":43,"velocity":90},{"startBeat":2.75,"lengthBeats":0.25,"pitch":45,"velocity":110},{"startBeat":3,"lengthBeats":0.25,"pitch":48,"velocity":80},{"startBeat":3.5,"lengthBeats":0.25,"pitch":52,"velocity":95},{"startBeat":3.75,"lengthBeats":0.25,"pitch":57,"velocity":115}]}]},{"op":"writeLane","paramId":"cutoff","points":[{"beat":0,"value":300,"curve":1},{"beat":2,"value":1400,"curve":1},{"beat":4,"value":400,"curve":0}],"nodeId":2}]}'}
+  - wait: {}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 1500}
+  - aiAnswer: {text: '{"nodes":[{"id":40,"type":"Delay","params":{"time":375,"feedback":0.35,"mix":0.25,"pingPong":0}},{"id":41,"type":"Reverb","params":{"roomSize":0.6,"damping":0.5,"width":0.999999,"mix":0.25,"preDelay":20}}],"connections":[{"src":32,"srcPort":0,"dst":40,"dstPort":0},{"src":32,"srcPort":1,"dst":40,"dstPort":1},{"src":40,"srcPort":0,"dst":41,"dstPort":0},{"src":40,"srcPort":1,"dst":41,"dstPort":1},{"src":41,"srcPort":0,"dst":36,"dstPort":0},{"src":41,"srcPort":1,"dst":36,"dstPort":4}],"mode":"merge","remove":[33,34,35]}'}
+  - wait: {settleMs: 800}
+  - expect: {id: "Assistant: I couldn't produce changes that apply to this project: it named a module that isn't in this project.", exists: true, within_ms: 3000}
+  - mark: {check: 2, name: refusal-says-why}

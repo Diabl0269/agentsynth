@@ -61,6 +61,7 @@ struct Plan {
     bool buildsInstrumentTracks = false;
     juce::var
         repairedRoot; // the response with the app's repairs (readPlan); the patch phase reads this, not the raw root
+    juce::String request;               // the user's words the plan answers (readPlan's `request`)
     std::vector<PlanNote> notes;        // what readPlan dropped or ignored; those ops are already out of otherOps
     std::set<juce::uint32> unusableIds; // ids that clashed: a writeLane naming one is ambiguous, so it is skipped
 };
@@ -70,6 +71,23 @@ struct Plan {
  * tracks other than Automation, so a `{"index": N}` track selector is matched to the tracks the plan adds. */
 juce::String readPlan(const juce::var& root, const std::set<juce::uint32>& liveIds, Plan& out,
                       const juce::String& request = {}, int existingTrackCount = 0);
+
+/** `root` with a merge's removal of the track's own Gate, EQ and Compressor undone and the new cables pointed at the
+ * first of them; `root` itself (and no note) when `request` asks for the removal or the stages are not one clean run.
+ */
+juce::var keepChannelStages(const juce::var& root, const juce::AudioProcessorGraph& graph, const juce::String& request,
+                            std::vector<PlanNote>& notes);
+
+/** What the person asked, without the reply-context block a card reply puts in front of it. */
+juce::String userWordsOf(const juce::String& request);
+
+/** After a merge's patch: every cable in `before` between two modules that were already there and that the patch also
+ *  routed through new modules only (`freshIds`) is cut so the new modules sit in the chain. No
+ *  cut when `request` asks for parallel, send, alongside or blend. Adds one note per route. */
+void cutCablesUnderInsertedEffects(juce::AudioProcessorGraph& graph,
+                                   const std::vector<juce::AudioProcessorGraph::Connection>& before,
+                                   const std::set<juce::uint32>& freshIds, const juce::String& request,
+                                   std::vector<PlanNote>& notes);
 
 /** What one run of the three phases produced. */
 struct RunResult {

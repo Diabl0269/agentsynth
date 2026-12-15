@@ -328,6 +328,22 @@ of `runPlan`:
 - **Repaired:** a `"nodeId"` on any op but `writeLane` (the local grammar offers the field on every op, and a
   small model adds it to `addInstrumentTrack`) is dropped with a note before `TimelineOps` would refuse it as
   unknown. Not counted as a bad detail.
+- **Repaired:** a merge that removes a track's own Gate, Parametric EQ and Compressor keeps them
+  (`keepChannelStages`, `AIIntegrationServiceProjectEditKeepStages.cpp`, run before `validatePatch` and never
+  loosening it), unless the request says to remove, delete or replace something. The removed stages must be one
+  run (each feeds only the next, the last feeds one module); the id is dropped from `remove` and every new cable
+  that ended on the module after the run now ends on the first kept stage, on the channel the last stage fed it from.
+  The note reads "kept the track's Gate, EQ and Compressor and put the new effects before them". An unclean run
+  (stages that do not form one chain, or a cable with no matching channel) leaves the plan as sent. Not counted as
+  a bad detail.
+- **Repaired:** an effect a merge wires between two live modules sits in the chain
+  (`cutCablesUnderInsertedEffects`, `AIIntegrationServiceProjectEditInsertCuts.cpp`, right after the patch applies,
+  in preview and apply alike, inside the same undo batch). A merge has no way to cut a cable, so without this the old
+  cable A->B ran beside A->effects->B (dry doubled, wet summed). When an A output feeds new modules (a macro port the
+  live apply mints counts as new) that reach B through new modules only, and that output already feeds that B jack, that
+  cable is removed; a leg the plan did not route is left alone; cables whose ends the
+  plan removes, and wiring to a module A never fed, cut nothing. Not done when the request asks for parallel, send,
+  alongside or blend. The note reads "put the Delay and Reverb in the chain between the Filter and the Gate".
 - **Clamped:** a `writeLane` point outside the parameter's range moves to the nearest end of it (the same
   bounds `runWriteLane` enforces, including an existing lane's narrower range). Not counted as a bad detail.
 - **Still refused,** with the first bad detail's own message: more than `kMaxBadDetails` (3) skipped or left-out

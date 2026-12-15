@@ -332,6 +332,7 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
     if (const auto accents = soundshape::checkAccents(expanded, request); !accents.pass)
         out.notes.push_back({PlanNote::Kind::Repaired, {}, accents.reason});
     out.repairedRoot = root;
+    out.request = request;
     auto* rootObj = root.getDynamicObject();
 
     for (const char* key : {"nodes", "connections", "remove", "modulations", "removeModulations"})
@@ -826,6 +827,8 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
 
     // 1. Track-creating ops, in list order.
     PatchIdScope scope;
+    const auto cablesBefore = graph.getConnections();
+    const auto nodesBefore = nodeIdsOf(graph);
     juce::var patchRoot = plan.repairedRoot.isVoid() ? root : plan.repairedRoot;
     if (!plan.trackOps.isVoid()) {
         const auto before = nodeIdsOf(graph);
@@ -840,10 +843,21 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
 
     // 2. The patch, its namespace widened by the ids phase 1 bound.
     std::map<int, juce::AudioProcessorGraph::NodeID> idMap;
+    if (plan.hasPatch && plan.merge)
+        patchRoot = keepChannelStages(patchRoot, graph, plan.request, out.notes);
     if (plan.hasPatch)
         if (const auto error = runPatch(plan, patchRoot, graph, scope, checkStructure, idMap, out, router);
             error.isNotEmpty())
             return fail(error);
+    if (plan.hasPatch && out.merge) {
+        std::set<juce::uint32> fresh;
+        // Every module the run added, the macro ports a live apply mints for a cable crossing a track's boundary
+        // included.
+        for (auto* node : graph.getNodes())
+            if (nodesBefore.count(node->nodeID) == 0)
+                fresh.insert(node->nodeID.uid);
+        cutCablesUnderInsertedEffects(graph, cablesBefore, fresh, plan.request, out.notes);
+    }
     if (plan.hasPatch && out.merge)
         turnOnMovedFilters(patchRoot, graph, scope, idMap, out.notes);
 

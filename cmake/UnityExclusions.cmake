@@ -40,6 +40,7 @@ set(SYNTH_UNITY_SKIP
     Source/UI/Timeline/AutomationLanes/PointReadout/PointValueField.cpp
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TrackMonitorButton.cpp
+    Tests/AI/AIIntegrationService/AIIntegrationServiceFollowUpEditTests.cpp
     Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditSkipTests.cpp
     Tests/AI/AIStateMapper/AIStateMapperIdScopeTests.cpp
     Tests/AI/FilterCustomShapesTrustTests.cpp

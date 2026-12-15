@@ -464,6 +464,10 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
     for (const auto& macro : macros.getAll())
         if (expanded.count(macro.id) == 0 && isChannelMacro(macro, audioGraph))
             collapsedIds.insert(macro.id);
+    // A lone track costs little to show, and "it" in a request can only mean that track.
+    if (collapsedIds.size() == 1 && std::count_if(macros.getAll().begin(), macros.getAll().end(),
+                                                  [&](const auto& m) { return isChannelMacro(m, audioGraph); }) == 1)
+        collapsedIds.clear();
 
     juce::StringArray lines;
     std::set<juce::String> hiddenUuids;
