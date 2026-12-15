@@ -9,6 +9,7 @@
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/PianoRoll/NoteGlide.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "PianoRollInternal.h"

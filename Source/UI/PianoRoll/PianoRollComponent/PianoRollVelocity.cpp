@@ -5,6 +5,7 @@
 // sees this class. See docs/timeline/piano-roll.md#velocity-strip.
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"

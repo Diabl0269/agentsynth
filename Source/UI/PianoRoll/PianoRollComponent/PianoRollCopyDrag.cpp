@@ -5,6 +5,7 @@
 // PianoRollEditTools.cpp and is shared with a plain move.
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "PianoRollInternal.h"
