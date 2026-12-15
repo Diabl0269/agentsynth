@@ -2,6 +2,7 @@
 #include "AI/PartNames.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponent.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
@@ -103,15 +104,19 @@ synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::Tim
     return snapshot;
 }
 
-void wireAskSynthyMenu(synth::AIChatComponent& chat, std::function<void()> openPanel) {
+void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shortcuts,
+                       std::function<void()> openPanel) {
     synth::ui::asksynthy::setHandler(
         [&chat, openPanel = std::move(openPanel)](const synth::ui::asksynthy::Request& request) {
             if (openPanel)
                 openPanel();
             chat.askAboutSelection(request.pinned);
         });
-    // Read when a menu is built, so a rebound key shows at once.
-    synth::ui::asksynthy::setKeyTextProvider([&chat] { return chat.getTitleBar().askSelectionKeyText(); });
+    // Read when a menu is built, so a rebound key shows at once; drawn with the glyphs every other menu row uses.
+    synth::ui::asksynthy::setKeyTextProvider([&shortcuts] {
+        const auto key = shortcuts.getBinding(synth::AIChatTitleBar::kAskSelectionAction);
+        return key.isValid() ? key.getTextDescriptionWithIcons() : juce::String();
+    });
 }
 
 juce::String focusedControlLabel() {

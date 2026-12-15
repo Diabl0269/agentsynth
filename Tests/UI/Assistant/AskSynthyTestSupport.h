@@ -4,6 +4,7 @@
 // a finder for the item in a built menu.
 
 #include "UI/Assistant/AskSynthyMenu.h"
+#include <gtest/gtest.h>
 #include <optional>
 #include <vector>
 
@@ -32,8 +33,12 @@ struct HandlerGuard {
 inline std::optional<juce::PopupMenu::Item> findAskItem(const juce::PopupMenu& menu) {
     juce::PopupMenu::MenuItemIterator it(menu, true);
     while (it.next())
-        if (it.getItem().text == kItemText)
+        if (it.getItem().text == kItemText) {
+            // A real click or Return reaches only an enabled item whose id is not 0 (JUCE's canBeTriggered); a test
+            // that runs the action directly would pass on an item nobody can pick.
+            EXPECT_TRUE(it.getItem().isEnabled && it.getItem().itemID != 0) << "the item cannot be picked";
             return it.getItem();
+        }
     return std::nullopt;
 }
 

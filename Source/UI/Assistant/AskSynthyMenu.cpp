@@ -18,7 +18,6 @@ std::function<juce::String()>& keyProvider() {
 void append(juce::PopupMenu& menu, std::function<void()> onPick) {
     menu.addSeparator();
     juce::PopupMenu::Item item("Ask Synthy about this");
-    item.itemID = 0;
     if (const auto& key = keyProvider(); key != nullptr)
         item.shortcutKeyDescription = key();
     item.action = std::move(onPick);

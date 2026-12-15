@@ -279,7 +279,7 @@ void MainComponent::wireAiChatAndAccount() {
                                synth::ui::beatsPerBarFor(&audioEngine.getTransport()));
     });
     // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
-    wireAskSynthyMenu(aiChatComponent, [this] {
+    wireAskSynthyMenu(aiChatComponent, shortcutManager, [this] {
         if (!isAiPanelVisible && toggleAiPanelButton.onClick)
             toggleAiPanelButton.onClick();
     });

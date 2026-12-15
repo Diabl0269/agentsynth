@@ -1,0 +1,31 @@
+# Ask Synthy about this on a piano-roll note. The user opens Clip 1 in the piano roll, right-clicks its first note (not
+# selected) and picks "Ask Synthy about this", the note menu's one item: the note is selected and the chat opens with
+# the chip "1 note in Clip 1" and the keys in the field.
+# Check 3: right-click a note, pick the item, the chat opens with the note's chip and the caret in the field.
+record: true
+test_account: true
+save_project: fro2798 ask synthy note
+skip_reopen_check: "the chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 120, y: 30, clicks: 2}
+  - wait: {settleMs: 800}
+  - expect: {id: pianoRollZoomState, selectedNotes: 0}
+  - expect: {id: aiSelectionChips, showing: false}
+  - click: {id: timelinePianoRoll, x: 110, y: 290, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down}                                        # the note menu's one item
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, showing: true, within_ms: 3000}
+  - expect: {id: pianoRollZoomState, selectedNotes: 1, within_ms: 2000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "1 note in Clip 1", fieldHasKeys: "true"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: note-chip}
