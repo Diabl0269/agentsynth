@@ -32,13 +32,14 @@ steps:
   - screenshot: {id: timelineFollowPlayheadToggle, name: follow-lit, scale: 8}
   - screenshot: {id: timelinePanel, name: row-lit}
   - mark: {check: 2, name: follow-lit}
+  - hover: {id: timelineSnapToggle}   # the pointer comes to the bar; the keys then walk the ring onto Follow (the clip films both)
   - key: {keys: cmd+shift+up}
   - expect: {id: timelineTopBarRing, topBarRing: "Play / Stop", within_ms: 2000}
   - key: {keys: end}
   - key: {keys: left}
-  - glide: {name: ring-lands, frames: 8, do: {key: {keys: left}}}   # the ring steps onto Follow: the clip films the move
+  - key: {keys: left}
   - expect: {id: timelineTopBarRing, topBarRing: "Follow Playhead"}
+  - mark: {check: 3, name: follow-ring}
   - wait: {settleMs: 500}
   - screenshot: {id: timelineFollowPlayheadToggle, name: follow-ring, scale: 8}
   - screenshot: {id: timelinePanel, name: row-ring}
-  - mark: {check: 3, name: follow-ring}
