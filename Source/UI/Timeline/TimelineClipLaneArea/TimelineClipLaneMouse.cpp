@@ -13,6 +13,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/SnapWithinView.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
 #include "AppUndoManager.h"
@@ -248,6 +249,9 @@ void TimelineClipLaneArea::stepDragPreview() {
     const int pointerX = keepInsideSpan(lastDragPointer_.x, 0, getWidth());
     const double deltaBeats = viewState_.xToBeat((double)pointerX) - mouseDownBeat_;
     const double beatsPerBar = currentBeatsPerBar();
+    // The visible span, so a coarse snap never rounds the dragged edge to a line past the lane's edge.
+    const double viewLow = viewState_.xToBeat(0.0);
+    const double viewHigh = viewState_.xToBeat(std::max(0.0, (double)getWidth() - 1.0));
 
     if (dragMode_ == DragMode::Move) {
         double anchorOriginal = 0.0;
@@ -255,7 +259,10 @@ void TimelineClipLaneArea::stepDragPreview() {
             if (origin.id == activeClip_)
                 anchorOriginal = origin.originalStart;
 
-        const double snappedAnchorStart = viewState_.snapBeat(anchorOriginal + deltaBeats, beatsPerBar);
+        // The grabbed spot is what must stay visible: the clip's start may sit left of it by the grab offset.
+        const double grab = mouseDownBeat_ - anchorOriginal;
+        const double snappedAnchorStart =
+            snapBeatWithin(viewState_, anchorOriginal + deltaBeats, beatsPerBar, viewLow - grab, viewHigh - grab);
         double delta = snappedAnchorStart - anchorOriginal;
 
         // Clamp so no dragged clip's start goes negative — the whole group is held back together
@@ -307,7 +314,7 @@ void TimelineClipLaneArea::stepDragPreview() {
         previewRowDelta_ = renderDrop_->active() ? 0 : rowDelta;
     } else if (dragMode_ == DragMode::ResizeRight) {
         const double rawEnd = resizeOriginalStart_ + resizeOriginalLength_ + deltaBeats;
-        const double snappedEnd = viewState_.snapBeat(rawEnd, beatsPerBar);
+        const double snappedEnd = snapBeatWithin(viewState_, rawEnd, beatsPerBar, viewLow, viewHigh);
         // A clip inside a section stops at the end of the placement it starts in (no sections: unchanged).
         const double cappedEnd = doc_->capToPlacementEnd(resizeOriginalStart_, snappedEnd);
         resizeHeldBySection_ = cappedEnd < snappedEnd - 1e-9;
@@ -315,7 +322,7 @@ void TimelineClipLaneArea::stepDragPreview() {
     } else if (dragMode_ == DragMode::ResizeLeft) {
         const double end = resizeOriginalStart_ + resizeOriginalLength_;
         const double rawStart = resizeOriginalStart_ + deltaBeats;
-        const double snappedStart = viewState_.snapBeat(rawStart, beatsPerBar);
+        const double snappedStart = snapBeatWithin(viewState_, rawStart, beatsPerBar, viewLow, viewHigh);
         // A clip inside a section stops at the start of the placement it starts in (no sections: at beat 0).
         const auto* placement = doc_->placementAt(resizeOriginalStart_);
         const double floorBeat = placement != nullptr ? placement->startBeat : 0.0;

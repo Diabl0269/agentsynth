@@ -76,8 +76,11 @@ TEST(TimelineRulerEdgeScroll, AMarkerHeldAtTheRightEdgeScrollsTheViewAndStaysUnd
     EXPECT_GT(rig.state.firstVisibleBeat, 0.0) << "the view scrolled right";
     EXPECT_EQ(rig.scrolled, 20) << "the panel hears each scroll (follow-playhead off, the strip repainted)";
     EXPECT_GT(rig.ruler.getMarkerDragBeatForTest(), before) << "the flag rides along";
-    EXPECT_DOUBLE_EQ(rig.ruler.getMarkerDragBeatForTest(), std::round(rig.state.xToBeat(edge.x) - grabOffset))
+    // The flag keeps its whole tab in view, so at the edge it stops at the last grid line that leaves room for it.
+    EXPECT_LE(rig.ruler.getMarkerDragBeatForTest(), std::round(rig.state.xToBeat(edge.x) - grabOffset))
         << "it is re-derived from the still pointer against the scrolled view";
+    EXPECT_GE(rig.ruler.getMarkerDragBeatForTest(), std::round(rig.state.xToBeat(edge.x) - grabOffset) - 1.0);
+    EXPECT_LE(rig.flagCentre().x, (float)kWidth) << "the flag stays in view";
 
     const double shown = rig.ruler.getMarkerDragBeatForTest();
     rig.ruler.mouseUp(makeDragEvent(rig.ruler, edge, press));

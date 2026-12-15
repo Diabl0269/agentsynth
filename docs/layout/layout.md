@@ -206,7 +206,11 @@ the window (`mouseMoveHeld`, [test-mode](../development/test-mode.md)). Each sur
   `track` starts or stops it from the pointer, `scrollView` moves a `TimelineViewState` and says how far). An owner
   that sets `onDragFrame` gets every display frame of a live drag, the pointer still or not, without scrolling: the
   clip lanes, the piano roll and the Sections strip read the held keys there (`currentModifiers()`), because macOS does
-  not always deliver a modifier change to the component holding a still drag. A drag that
+  not always deliver a modifier change to the component holding a still drag. A coarse snap never rounds the dragged
+  edge to a grid line past the view's edge: a clip's grabbed spot or edge, a note's, a ruler marker's flag (whole), the
+  loop end and the scrubbed playhead snap through `snapBeatWithin` (`Source/UI/Timeline/SnapWithinView.h`), the
+  nearest line when it is in view, else the last line in view, else (no line in view at this zoom) the edge itself,
+  as the lane editor's dot does. A drag that
   only changes one value (a velocity stick, a drum hit's loudness) never scrolls. The view stops at beat 0 and never
   stops to the right.
 - **Timeline, keys.** `kScrollIntoViewMargin` (`Source/UI/Timeline/ScrollIntoView.h`, a tenth of the view) is how far

@@ -388,6 +388,7 @@ private:
     double mapPixelsPerBeat() const noexcept;
     double mapFirstVisibleBeat() const noexcept;
     double snappedBeatAtX(double x) const noexcept;
+    double snappedBeatInView(double x, double grab = 0.0, double reservePx = 0.0) const noexcept;
     double currentBeatsPerBar() const noexcept;
     void postLoopIfChanged(double x);
     void postSeekIfChanged(double x);
