@@ -18,12 +18,11 @@ steps:
   - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, noteLengths: "0.250,0.250,0.250,0.250,0.250,0.250,0.250,0.250", within_ms: 3000}
-  - click: {id: timelinePianoRoll, x: 700, y: 9}
   - screenshot: {name: before}
   # Check 1: Legato.
   - key: {keys: "shift+f", target: timelinePianoRoll}
   - wait: {settleMs: 400}
-  - screenshot: {name: menu-open}
+  - mark: {check: 1, name: menu-open}
   - key: {keys: down}
   - key: {keys: return}
   - expect: {id: pianoRollZoomState, noteLengths: "0.500,0.500,0.500,0.500,0.500,0.500,0.500,0.250", within_ms: 2000}
