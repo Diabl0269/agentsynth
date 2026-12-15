@@ -70,6 +70,28 @@ TEST(CardBodyLaneGeometry, ALoneKnobShrinksTheBandAndTheOutLaneGrowsIt) {
     EXPECT_EQ(grid.lanes[1].columns.size(), 1u);
 }
 
+// A lane whose last column is a menu (ink across its whole cell) keeps more room before the Out lane, whose small
+// knobs draw past their cells, so a selected control's focus ring never crosses its neighbour's outline; a lane
+// ending in knobs, or one before an ordinary lane, keeps the plain clear space.
+TEST(CardBodyLaneGeometry, AFullInkColumnBeforeTheOutLaneKeepsMoreRoom) {
+    cb::LaneShape out;
+    out.out = true;
+    out.cells.push_back({cb::kSmallKnobCellWidth, cb::kSmallKnobCellHeight + cb::kLaneCellGap, true, false});
+    auto menu = choiceLane();
+    menu.cells.front().fullInk = true;
+
+    const auto plain = cb::laneNeeds(cb::shapeLaneGrid({knobLane(1), out}));
+    const auto inked = cb::laneNeeds(cb::shapeLaneGrid({menu, out}));
+    EXPECT_EQ(plain[0], 60 + cb::kLaneClear);
+    EXPECT_GT(inked[0], 124 + cb::kLaneClear);
+    EXPECT_EQ(cb::laneNeeds(cb::shapeLaneGrid({menu, knobLane(1)}))[0], 124 + cb::kLaneClear)
+        << "only the Out lane draws past its cells";
+
+    const auto place = cb::placeLaneGrid(cb::shapeLaneGrid({menu, out}), 0, 0, 0);
+    EXPECT_GT(place.slots[1].getX() + cb::kLaneClear - place.cells[0][0].rect.getRight(), 2 * cb::kLaneClear)
+        << "the menu's right edge stands further off the Out lane's knob";
+}
+
 namespace {
 
 cb::LaneShape smallLane(int knobs, bool out) {
