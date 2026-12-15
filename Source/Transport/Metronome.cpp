@@ -1,4 +1,5 @@
 #include "Metronome.h"
+#include "MetronomeOptions.h"
 #include "TempoMap.h"
 #include <algorithm>
 #include <cmath>

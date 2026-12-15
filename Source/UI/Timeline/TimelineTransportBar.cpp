@@ -1,5 +1,6 @@
 #include "TimelineTransportBar.h"
 #include "Transport/Metronome.h"
+#include "Transport/MetronomeOptions.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
@@ -103,7 +104,8 @@ void TimelineTransportBar::BpmDragLabel::mouseDrag(const juce::MouseEvent& e) {
 //==============================================================================
 TimelineTransportBar::~TimelineTransportBar() = default;
 
-TimelineTransportBar::TimelineTransportBar() {
+TimelineTransportBar::TimelineTransportBar()
+    : metronomeOptions_(std::make_unique<MetronomeOptions>()) {
     addAndMakeVisible(returnToStartButton_);
     returnToStartButton_.setComponentID("timelineTransportReturnToStart");
     returnToStartButton_.setTitle("Return to Start");
@@ -266,7 +268,7 @@ void TimelineTransportBar::setMetronome(synth::Metronome* metronome) noexcept {
     metronome_ = metronome;
     if (metronome_ != nullptr) {
         metronome_->setEnabled(pendingMetronomeEnabled_);
-        metronome_->setOptions(metronomeOptions_);
+        metronome_->setOptions(*metronomeOptions_);
     }
 }
 
@@ -287,7 +289,7 @@ void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties*
 
     if (metronome_ != nullptr) {
         metronome_->setEnabled(pendingMetronomeEnabled_);
-        metronome_->setOptions(metronomeOptions_);
+        metronome_->setOptions(*metronomeOptions_);
     }
 }
 

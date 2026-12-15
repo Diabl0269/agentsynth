@@ -1,12 +1,13 @@
 #pragma once
 
 #include "BlockTimeInfo.h"
-#include "MetronomeOptions.h"
 #include <atomic>
 #include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace synth {
+
+struct MetronomeOptions; // Transport/MetronomeOptions.h, included by the .cpp: this header is wide
 
 /**
  * @brief The metronome click generator — audio-thread synth, summed POST-graph.
@@ -147,7 +148,7 @@ private:
     std::atomic<bool> forcedOn_{false};
     std::atomic<bool> muted_{false};
     std::atomic<float> volume_{1.0f};
-    std::atomic<int> sound_{(int)ClickSound::Beep};
+    std::atomic<int> sound_{0}; // a ClickSound; 0 is Beep
     std::atomic<bool> accent_{true};
     std::atomic<bool> onlyWhileRecording_{false};
     std::atomic<bool> halfBeat_{false};

@@ -8,7 +8,6 @@
 // docs/layout/animation.md#popup-windows): one motion engine (PopupMotion), Escape and click-away rules in one place,
 // and the app's shortcuts handed to the main window the way the shape editor window does (makeAppShortcutRelay).
 #include "UI/Layout/PopoverContent.h"
-#include "UI/Layout/PopoverPointer.h"
 #include "UI/Layout/PopupMotion.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>

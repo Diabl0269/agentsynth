@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Transport/MetronomeOptions.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/PickTargetOverlay/PickCandidate.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -44,6 +43,10 @@ class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 // Metronome + count-in: `metronomeButton_` is a direct on/off toggle (no owner-side veto, unlike
 // record). `countInCombo_` ("Off"/"1 bar"/"2 bars") is read by MainComponent's record flow at the
 // moment Record is clicked. Both persist themselves via setApplicationProperties.
+namespace synth {
+struct MetronomeOptions; // Transport/MetronomeOptions.h, included by the .cpps: this header is wide
+}
+
 namespace synth::ui {
 
 class FineDrag;    // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
@@ -117,7 +120,7 @@ public:
     // closes it); the options button, the right-click menu and the Metronome Options action all call it.
     void openMetronomeOptions();
     void setMetronomeOptions(const MetronomeOptions& options);
-    const MetronomeOptions& getMetronomeOptions() const noexcept { return metronomeOptions_; }
+    const MetronomeOptions& getMetronomeOptions() const noexcept;
     /** The open popover's content (a MetronomeOptionsPanel), or null. */
     juce::Component* getOpenMetronomeOptions() const;
 
@@ -296,8 +299,8 @@ private:
     // `metronome_` whichever runs second.
     synth::Metronome* metronome_ = nullptr;
     bool pendingMetronomeEnabled_ = false;
-    MetronomeOptions metronomeOptions_;
-    std::unique_ptr<PopoverSlot> optionsSlot_; // made on first use (TimelineTransportBarMetronomeOptions.cpp)
+    std::unique_ptr<MetronomeOptions> metronomeOptions_; // made in the constructor, so this header holds only the name
+    std::unique_ptr<PopoverSlot> optionsSlot_;           // made on first use (TimelineTransportBarMetronomeOptions.cpp)
     int countInBars_ = 0;
     juce::ApplicationProperties* appProperties_ = nullptr;
 
