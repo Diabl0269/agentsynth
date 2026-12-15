@@ -3,6 +3,7 @@
 // driven with hand-built BlockTimeInfo blocks, so any energy measured is the click itself.
 
 #include "Transport/Metronome.h"
+#include "Transport/MetronomeOptions.h"
 #include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>

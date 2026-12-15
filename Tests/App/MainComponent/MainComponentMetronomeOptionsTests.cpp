@@ -5,6 +5,7 @@
 #include "MainComponentTestFixture.h"
 #include "ShortcutManager/AppCommands.h"
 #include "Transport/Metronome.h"
+#include "Transport/MetronomeOptions.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/TimelineTransportBar.h"
