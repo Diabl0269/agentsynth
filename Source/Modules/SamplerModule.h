@@ -13,6 +13,12 @@
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
 
+namespace synth::sampler {
+class ChordVoices;
+class GrainCloud;
+struct GrainSpawn;
+} // namespace synth::sampler
+
 /**
  * Sample player / granular source / multi-sample instrument.
  *
@@ -24,8 +30,10 @@
  *                    playback rate; `loop` wraps back to `start` at `end`; `reverse` plays the
  *                    region backwards (from `end` down to `start`, looping backwards).
  *   • **Granular** — scatters short windowed grains read from around the `start` position, never
- *                    from or past `end`. `grainSize`, `density` and `spray` shape the cloud;
- *                    `reverse` plays each grain backwards.
+ *                    from or past `end`. `grainSize`, `density`, `spray`, `grainShape`, `pitchSpread` and
+ *                    `stereoSpread` shape the cloud; `scan` moves its read centre; `reverse` plays each grain
+ *                    backwards; with `chords` on, each held MIDI note plays its own cloud (up to 8).
+ *                    See docs/modules/sampler-granular.md.
  *   • **Instrument** — polyphonic, MIDI-only playback of the loaded multi-sample instrument (an SFZ, a sound
  *                    pack entry or dropped files; see docs/modules/sampler-instruments.md). `pitch`, `fine`,
  *                    the Pitch / Fine / Level CV inputs and `level` apply; `attack`, `release`, `tone`, `feel`,
@@ -51,13 +59,16 @@
  *   | 13     | Feel CV (**)      | silent pass-through        |
  *   | 14     | Voices CV (**)    | silent pass-through        |
  *   | 15     | Glide CV (**)     | silent pass-through        |
+ *   | 16     | Pitch Spread CV   | silent pass-through        |
+ *   | 17     | Stereo Spread CV  | silent pass-through        |
+ *   | 18     | Scan CV           | silent pass-through        |
  *
  * (*) ignored in Instrument mode (MIDI only). (**) Instrument mode only: read once per block over the knob's span.
  *
- * 8 outputs are declared though only 0-1 carry audio: JUCE's AudioProcessorGraph copies an input channel only
- * when `inputChan < numOutputs`, so fewer outputs than the highest CV channel read would let our post-cache clear
- * scribble on a buffer another node needs (see OscillatorModule). Root Note, End, Fine and the Instrument CVs
- * were APPENDED, not inserted, so no saved routing shifts.
+ * As many outputs as inputs (kNumChannels) are declared though only 0-1 carry audio: JUCE's AudioProcessorGraph
+ * copies an input channel only when `inputChan < numOutputs`, so fewer outputs than the highest CV channel read would
+ * let our post-cache clear scribble on a buffer another node needs (see OscillatorModule). Root Note, End, Fine, the
+ * Instrument CVs and the Granular motion CVs were APPENDED, not inserted, so no saved routing shifts.
  *
  * Thread safety: the sample is owned by a reference-counted SampleData. loadSampleFile() (message
  * thread) publishes a new one under a SpinLock; processBlock() takes the *try*-lock, so the audio
@@ -87,10 +98,13 @@ public:
     static constexpr int kFeelCVCh = 13;
     static constexpr int kVoicesCVCh = 14;
     static constexpr int kGlideCVCh = 15;
-    static constexpr int kNumChannels = 16;
+    static constexpr int kPitchSpreadCVCh = 16; // the Granular motion CVs
+    static constexpr int kStereoSpreadCVCh = 17;
+    static constexpr int kScanCVCh = 18;
+    static constexpr int kNumChannels = 19;
 
     // ---- Limits --------------------------------------------------------------
-    static constexpr int kMaxGrains = 24;
+    static constexpr int kMaxGrains = 24; ///< Grains one cloud holds at once; a spawn past it is dropped.
     /** Longest file we will pull into RAM: a multi-gigabyte file would hang the UI thread; truncate and say so. */
     static constexpr double kMaxSampleSeconds = 120.0;
     /** Largest block we cache CV for; longer blocks reuse the last cached value. */
@@ -105,6 +119,8 @@ public:
     static constexpr float kMinDensity = 1.0f;
     static constexpr float kMaxDensity = 100.0f;
     static constexpr float kDensitySpan = kMaxDensity - kMinDensity;
+    static constexpr float kMaxPitchSpread = 12.0f;  // semitones either way
+    static constexpr float kMaxScanPercent = 200.0f; // of the recorded speed, either way
 
     // ---- Play modes (the `playMode` choice index; Instrument is appended so saved Sample/Granular stay valid) ----
     static constexpr int kModeSample = 0;
@@ -115,7 +131,7 @@ public:
 
     SamplerModule()
         // StereoAudio::Declared: its legs ARE the contiguous ch0/ch1 pair, but the module declares
-        // seven channels (CV inputs), so the Auto shape test cannot see it. Ships SPLIT.
+        // kNumChannels channels (CV inputs), so the Auto shape test cannot see it. Ships SPLIT.
         : ModuleBase("Sampler", kNumChannels, kNumChannels, StereoAudio::Declared) {
         addParameter(playModeParam =
                          new juce::AudioParameterChoice("playMode", "Mode", {"Sample", "Granular", "Instrument"}, 0));
@@ -142,7 +158,19 @@ public:
         // the split-block ones: one "Audio" jack that owns both raw legs.
         addMuteParameter();
         addInstrumentParameters();
+        addGranularMotionParameters();
         enableVisualBuffer(true);
+    }
+
+    /** A trusted stored node or state blob without `chords` predates it and keeps one cloud, as it played then. */
+    void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override;
+    /** The same for a binary state blob without the key. */
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    /** Reseeds the grain position, pitch and pan draws, so a render repeats. Message thread, before rendering. */
+    void seedGrainRandom(juce::int64 seed) {
+        random.setSeed(seed);
+        motionRandom.setSeed(seed + 1);
     }
 
     // =========================================================================
@@ -186,21 +214,7 @@ public:
 
     /** Publishes a decoded sample to the audio thread: the one install path of a picked file, a restore and a
      *  deferred project-open decode. False (keeping any loaded sample) for null. Message thread only. */
-    bool installSample(SampleData::Ptr loaded, bool fromRestoredState) {
-        if (loaded == nullptr)
-            return false;
-        if (loaded->truncated) {
-            // One line per load — not a per-block/per-sample log, so it cannot spam the in-app console.
-            juce::Logger::writeToLog("SamplerModule: '" + loaded->fileName + "' truncated to " +
-                                     juce::String(kMaxSampleSeconds, 0) + "s.");
-        }
-
-        // A file the user just picked free-runs until something is patched in; one restored from saved state
-        // waits for a trigger or a note, so opening a project never makes a sound by itself.
-        restoredFromState.store(fromRestoredState, std::memory_order_relaxed);
-        publishSample(loaded);
-        return true;
-    }
+    bool installSample(SampleData::Ptr loaded, bool fromRestoredState);
 
     /** Drops the loaded sample; the module then renders silence. */
     void clearSample() {
@@ -224,7 +238,8 @@ public:
         return lock.isLocked() ? activeSample : SampleData::Ptr();
     }
 
-    /** Normalised playhead (Sample mode) or scan position (Granular mode), 0-1, updated once per block for the UI. */
+    /** Normalised playhead (Sample mode) or grain read centre (Granular: Start moved on by the scan, the newest
+     *  held note's while chords play), 0-1, updated once per block for the UI. */
     float getPlayheadPosition() const noexcept { return playheadNorm.load(); }
 
     /** MESSAGE THREAD. Tells the module whether any cable feeds its MIDI input. While true the gate
@@ -290,32 +305,9 @@ public:
     // Non-parameter state (survives undo / preset load — see ModuleBase::getExtraState)
     // =========================================================================
 
-    // A file still decoding (a project opening) is what the module holds: a save or undo snapshot taken before it
-    // lands keeps it. The sample file and the instrument are both held; the play mode picks which one sounds.
-    juce::var getExtraState() const override {
-        const juce::String path = pendingPath.isNotEmpty() ? pendingPath : loadedPath;
-        const auto& source = instrumentSlot.sourceToSave();
-        if (path.isEmpty() && source.kind == synth::sampler::InstrumentSource::Kind::None)
-            return {};
-        juce::DynamicObject::Ptr state = new juce::DynamicObject();
-        if (path.isNotEmpty())
-            state->setProperty(synth::module_file_keys::kSampleFile, path);
-        synth::sampler::writeInstrumentState(source, *state);
-        return juce::var(state.get());
-    }
+    juce::var getExtraState() const override;
 
-    void setExtraState(const juce::var& state) override {
-        const auto* obj = state.getDynamicObject();
-        const auto path = obj ? obj->getProperty(synth::module_file_keys::kSampleFile).toString() : juce::String();
-        if (path.isNotEmpty() && !deferSampleLoad(juce::File(path)))
-            loadSampleFile(juce::File(path), /*fromRestoredState=*/true);
-        else if (path.isEmpty() && (loadedPath.isNotEmpty() || pendingPath.isNotEmpty()))
-            clearSample(); // a state with no file: undo of the first load drops the sample
-        if (obj)
-            instrumentSlot.restore(synth::sampler::readInstrumentState(*obj));
-        else
-            instrumentSlot.clear();
-    }
+    void setExtraState(const juce::var& state) override;
 
     /** True while a project open is still decoding this module's file. Message thread only. */
     bool isSampleLoadPending() const noexcept { return pendingPath.isNotEmpty(); }
@@ -334,229 +326,15 @@ public:
         resetPlayback();
     }
 
-    void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override {
-        const int numSamples = buffer.getNumSamples();
-        const int numCh = buffer.getNumChannels();
-        if (numCh == 0 || numSamples <= 0)
-            return;
-
-        // Pure source (CV/gate inputs only): no dry signal, so both branches clear, as OscillatorModule.
-        if (isBypassed() || isMuted()) {
-            buffer.clear();
-            instrumentPlayer.release();
-            playingFlag.store(false);
-            voiceCountLatch.reset();
-            return;
-        }
-        if (isInstrumentMode()) {
-            processInstrumentMode(buffer, midiMessages);
-            voiceCountLatch.publish(instrumentPlayer.heldNoteCount(), numSamples, currentSampleRate, 1);
-            return;
-        }
-        instrumentPlayer.release(); // left Instrument mode: its voices stop
-
-        const int ns = juce::jmin(numSamples, kMaxBlock);
-
-        midiWired = midiInputWired.load(std::memory_order_relaxed) || restoredFromState.load(std::memory_order_relaxed);
-        // ---- 1. Cache CV inputs before the buffer is cleared --------------------------------
-        // Every channel is probed over the whole block: a gate that rises at sample 100 would
-        // otherwise read as an unpatched jack and hand that block to the free-running fallback,
-        // firing a note nobody asked for.
-        const bool trigConnected = cacheChannel(buffer, kTriggerCh, ns, numSamples, triggerCache);
-        if (trigConnected)
-            triggerEverConnected = true;
-        const bool hasPitchCV = cacheChannel(buffer, kPitchCVCh, ns, numSamples, pitchCache);
-        const bool hasPosCV = cacheChannel(buffer, kPositionCVCh, ns, numSamples, positionCache);
-        const bool hasGrainCV = cacheChannel(buffer, kGrainSizeCVCh, ns, numSamples, grainSizeCache);
-        const bool hasDensityCV = cacheChannel(buffer, kDensityCVCh, ns, numSamples, densityCache);
-        const bool hasSprayCV = cacheChannel(buffer, kSprayCVCh, ns, numSamples, sprayCache);
-        const bool hasLevelCV = cacheChannel(buffer, kLevelCVCh, ns, numSamples, levelCache);
-        const bool hasRootNoteCV = cacheChannel(buffer, kRootNoteCVCh, ns, numSamples, rootNoteCVCache);
-        const bool hasEndCV = cacheChannel(buffer, kEndCVCh, ns, numSamples, endCache);
-        const bool hasFineCV = cacheChannel(buffer, kFineCVCh, ns, numSamples, fineCache);
-
-        // ---- 2. Clear every declared output channel -----------------------------------------
-        for (int ch = 0; ch < getTotalNumOutputChannels() && ch < numCh; ++ch)
-            buffer.clear(ch, 0, numSamples);
-
-        // ---- 3. Nothing loaded -> silence ----------------------------------------------------
-        SampleData::Ptr sample = getSample();
-        if (sample == nullptr || sample->audio.getNumSamples() < 2) {
-            playingFlag.store(false);
-            voiceCountLatch.publish(0, numSamples, currentSampleRate, 2); // silent; a new mode drops the old peak
-            pushSilenceToVisualBuffer(numSamples);
-            return;
-        }
-
-        // ---- 4. Render (MIDI note-on/off is consumed sample-accurately below, step 4b) -------
-        const int sampleFrames = sample->audio.getNumSamples();
-        const int sampleChannels = sample->audio.getNumChannels();
-        const float* srcL = sample->audio.getReadPointer(0);
-        const float* srcR = sample->audio.getReadPointer(sampleChannels > 1 ? 1 : 0);
-
-        // Source-rate correction: a 48k file on a 44.1k device must read slightly faster than 1.0.
-        const double rateRatio = sample->sourceSampleRate / currentSampleRate;
-        // Root Note is a discrete "which key is unison pitch" choice, not a per-sample signal (a
-        // glide through it would just make every already-playing grain/read-head jump pitch
-        // mid-flight) -- read once per block, exactly like Oscillator's Unison/Detune CV. A retrigger
-        // mid-block (below) re-reads it too, so a same-block Note-On always uses the current value.
-        const float rootNoteCV = hasRootNoteCV ? rootNoteCVCache[0] : 0.0f;
-        const float effectiveRootNote = modulateNormalised(*rootNoteParam, (float)rootNoteParam->get(), rootNoteCV);
-        // Mutable: a same-block Note-On (legato, or a loop-restart Note-Off+Note-On pair) updates
-        // these mid-loop so the retriggered note plays at its own pitch, not the block's stale one.
-        float midiSemis = midiEverReceived ? (midiNote - effectiveRootNote) : 0.0f;
-        // Pitch and Fine are a playback *rate* (the read head stays continuous through a change), and
-        // Start / End / Grain Size / Density / Spray are only consulted when a grain spawns or a loop
-        // wraps — discrete events. None of them can put a step in the rendered signal, so all of them
-        // are deliberately read raw. Level is the one that scales every sample, and it is smoothed.
-        const float basePitch = pitchParam->get();
-        const float baseFineSemis = fineParam->get() / 100.0f;
-        const float baseEnd = endParam->get();
-        const bool reverse = reverseParam->get();
-        const float baseStart = startParam->get();
-        const float baseGrainMs = grainSizeParam->get();
-        const float baseDensity = densityParam->get();
-        const float baseSpray = sprayParam->get();
-        smoothedLevel.setTargetValue(levelParam->get());
-        const bool granular = isGranularMode();
-        const bool looping = loopParam->get();
-
-        // Expected simultaneous grains, used to keep the cloud's loudness roughly independent of
-        // density/size. sqrt() because grains sum incoherently.
-        const float grainNorm =
-            granular ? 1.0f / std::sqrt(juce::jmax(1.0f, baseDensity * baseGrainMs * 0.001f)) : 1.0f;
-
-        // Pitch only varies per sample when pitch CV is patched, so the common case pays for one
-        // std::pow per block instead of one per sample. Mutable for the same reason as midiSemis.
-        double baseIncrement = std::pow(2.0, (double)(basePitch + midiSemis + baseFineSemis) / 12.0) * rateRatio;
-
-        float* outL = buffer.getWritePointer(0);
-        float* outR = (numCh > 1) ? buffer.getWritePointer(1) : nullptr;
-        float modulatedStart = juce::jlimit(0.0f, 1.0f, baseStart + (hasPosCV ? positionCache[0] : 0.0f));
-
-        for (int i = 0; i < numSamples; ++i) {
-            const int idx = juce::jmin(i, ns - 1);
-
-            // --- MIDI: consume any note-on/off landing on exactly this sample --------------
-            // Sample-accurate on purpose (mirrors ADSRModule's mono branch) -- see
-            // applyHeldNoteMessage's doc comment for why a block-net gate drops notes.
-            bool midiNoteOnThisSample = false;
-            for (const auto metadata : midiMessages) {
-                if (metadata.samplePosition != i)
-                    continue;
-                if (applyHeldNoteMessage(metadata.getMessage())) {
-                    midiSemis = midiNote - effectiveRootNote;
-                    baseIncrement = std::pow(2.0, (double)(basePitch + midiSemis + baseFineSemis) / 12.0) * rateRatio;
-                    midiNoteOnThisSample = true;
-                }
-            }
-
-            // --- gate ---
-            const float endPosition = juce::jlimit(0.0f, 1.0f, baseEnd + (hasEndCV ? endCache[idx] : 0.0f));
-            const bool gate = gateAt(idx);
-            // The Note-On EVENT retriggers, not an edge in the gate -- see the comment above.
-            if ((gate && !lastGate) || (midiNoteOnThisSample && !triggerEverConnected))
-                onGateRising(baseStart, hasPosCV ? positionCache[idx] : 0.0f, endPosition, reverse, sampleFrames);
-            else if (!gate && lastGate)
-                envelopeTarget = 0.0f;
-            lastGate = gate;
-
-            // --- per-sample parameter values (base + CV over the parameter's own span) ---
-            const double increment =
-                (hasPitchCV || hasFineCV)
-                    ? std::pow(2.0, (double)((hasPitchCV ? modulateNormalised(*pitchParam, basePitch, pitchCache[idx])
-                                                         : basePitch) +
-                                             midiSemis + baseFineSemis + (hasFineCV ? fineCache[idx] : 0.0f)) /
-                                        12.0) *
-                          rateRatio
-                    : baseIncrement;
-            const float position = juce::jlimit(0.0f, 1.0f, baseStart + (hasPosCV ? positionCache[idx] : 0.0f));
-            modulatedStart = position;
-            const float level =
-                juce::jlimit(0.0f, 1.0f, smoothedLevel.getNextValue() + (hasLevelCV ? levelCache[idx] : 0.0f));
-
-            float left = 0.0f, right = 0.0f;
-            // The played region. An empty one (start at or past end) is silent; end at 100 % keeps the
-            // plain file-length bound, so a patch from before End existed plays exactly as it did.
-            const double regionStart = (double)position * (double)(sampleFrames - 1);
-            const double regionEnd = (double)endPosition * (double)(sampleFrames - 1);
-            const bool emptyRegion = regionStart >= regionEnd && endPosition < 1.0f;
-
-            if (granular) {
-                const float grainMs = juce::jlimit(
-                    kMinGrainMs, kMaxGrainMs, baseGrainMs + (hasGrainCV ? grainSizeCache[idx] * kGrainMsSpan : 0.0f));
-                const float density = juce::jlimit(
-                    kMinDensity, kMaxDensity, baseDensity + (hasDensityCV ? densityCache[idx] * kDensitySpan : 0.0f));
-                const float spray = juce::jlimit(0.0f, 1.0f, baseSpray + (hasSprayCV ? sprayCache[idx] : 0.0f));
-
-                if (envelopeTarget > 0.0f && !emptyRegion) {
-                    grainClock -= 1.0;
-                    if (grainClock <= 0.0) {
-                        spawnGrain(position, spray, grainMs, reverse ? -increment : increment, regionEnd);
-                        grainClock += juce::jmax(1.0, currentSampleRate / (double)density);
-                    }
-                }
-
-                renderGrains(srcL, srcR, sampleFrames, regionEnd, left, right);
-                left *= grainNorm;
-                right *= grainNorm;
-            } else {
-                if (playhead >= 0.0 && !emptyRegion) { // an empty region holds the head and stays silent
-                    left = interpolate(srcL, sampleFrames, playhead);
-                    right = interpolate(srcR, sampleFrames, playhead);
-
-                    if (reverse)
-                        advanceReverse(increment, regionStart, regionEnd, looping);
-                    else
-                        advanceForward(increment, regionStart, regionEnd, looping, sampleFrames);
-                }
-            }
-
-            // --- click-free start/stop ramp ---
-            advanceEnvelope();
-            const float gain = envelope * level;
-            outL[i] = juce::jlimit(-1.0f, 1.0f, left * gain);
-            if (outR != nullptr)
-                outR[i] = juce::jlimit(-1.0f, 1.0f, right * gain);
-
-            if (envelope <= 0.0f && envelopeTarget <= 0.0f && !granular)
-                playhead = -1.0; // fully faded out: stop reading until the next trigger
-        }
-
-        finishSampleBlock(buffer, midiMessages, granular, modulatedStart, sampleFrames);
-    }
+    void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
 
     // =========================================================================
     // Graph / UI metadata
     // =========================================================================
 
-    std::vector<ModulationTarget> getModulationTargets() const override {
-        // Trigger (ch 0) is deliberately absent: a gate must arrive un-attenuated, so it must not
-        // be auto-wrapped in an attenuverter.
-        return {{"Pitch", kPitchCVCh},
-                {"Start", kPositionCVCh},
-                {"Grain Size", kGrainSizeCVCh},
-                {"Density", kDensityCVCh},
-                {"Spray", kSprayCVCh},
-                {"Level", kLevelCVCh},
-                {"Root Note", kRootNoteCVCh, "rootNote"},
-                {"End", kEndCVCh, "end"},
-                {"Fine", kFineCVCh, "fine"},
-                // Reached through their knobs only: the knobs show in Instrument mode, so no gutter jacks.
-                {"Attack", kAttackCVCh, "attack", true},
-                {"Release", kReleaseCVCh, "release", true},
-                {"Tone", kToneCVCh, "tone", true},
-                {"Feel", kFeelCVCh, "feel", true},
-                {"Voices", kVoicesCVCh, "voices", true},
-                {"Glide", kGlideCVCh, "glide", true}};
-    }
+    std::vector<ModulationTarget> getModulationTargets() const override;
 
-    juce::String getInputPortLabel(int i) const override {
-        const juce::String labels[] = {"Trig",  "Pitch",     "Start",  "Grain Size", "Density", "Spray",
-                                       "Level", "Root Note", "End",    "Fine",       "Attack",  "Release",
-                                       "Tone",  "Feel",      "Voices", "Glide"};
-        return (i >= 0 && i < kNumChannels) ? labels[i] : ModuleBase::getInputPortLabel(i);
-    }
+    juce::String getInputPortLabel(int i) const override;
 
     juce::String getOutputPortLabel(int i) const override {
         return isDualIO() ? (i == 1 ? "Audio R" : "Audio L") : "Audio";
@@ -572,52 +350,25 @@ public:
     ModulationCategory getModulationCategory() const override { return ModulationCategory::Oscillator; }
     ModuleType getModuleType() const override { return ModuleType::Sampler; }
 
-    LogicalPort mapInputChannel(int raw) const override {
-        if (raw >= 0 && raw < kNumChannels) {
-            LogicalPort p;
-            p.visibleJackIndex = raw;
-            p.role = (raw == kTriggerCh) ? PortRole::Gate : PortRole::ModCV;
-            p.isPolyGroupHead = true;
-            p.polyVoiceSpan = 1;
-            return p;
-        }
-        return ModuleBase::mapInputChannel(raw);
-    }
+    LogicalPort mapInputChannel(int raw) const override;
 
     /** Contiguous ch0/ch1 pair, so this is the FX-style collapse: one "Audio" jack owning both raw
         legs (polyVoiceSpan 2) when Dual I/O is off, separate jacks when it is on. */
     LogicalPort mapOutputChannel(int raw) const override { return mapStereoPairOutput(raw); }
 
 private:
-    struct Grain {
-        bool active = false;
-        double position = 0.0;
-        double increment = 1.0;
-        int elapsed = 0;
-        int length = 0;
+    struct CvPatched {
+        bool trigger = false, pitch = false, position = false, grainSize = false, density = false, spray = false,
+             level = false, rootNote = false, end = false, fine = false, pitchSpread = false, stereoSpread = false,
+             scan = false;
     };
+    struct SampleBlock;
 
     bool isGranularMode() const { return playModeParam->getIndex() == kModeGranular; }
     bool isInstrumentMode() const { return playModeParam->getIndex() == kModeInstrument; }
 
-    // Instrument-mode parameters sit after every older one (saved projects keep their order); time knobs are skewed.
-    void addInstrumentParameters() {
-        addParameter(attackParam = new juce::AudioParameterFloat(
-                         "attack", "Attack", juce::NormalisableRange<float>(0.001f, 2.0f, 0.0f, 0.3f), 0.002f,
-                         synth::secondsAttributes()));
-        addParameter(releaseParam = new juce::AudioParameterFloat(
-                         "release", "Release", juce::NormalisableRange<float>(0.01f, 8.0f, 0.0f, 0.4f), 0.6f,
-                         synth::secondsAttributes()));
-        addParameter(toneParam = synth::newFractionParameter("tone", "Tone", 1.0f));
-        addParameter(feelParam = synth::newFractionParameter("feel", "Feel", 0.7f));
-        addParameter(voicesParam = new juce::AudioParameterInt(juce::ParameterID("voices", 1), "Voices", 1,
-                                                               synth::sampler::VoicePool::kMaxVoices, 16));
-        addParameter(releaseSoundParam = new juce::AudioParameterBool("releaseSound", "Release Sound", true));
-        addParameter(glideParam = new juce::AudioParameterFloat("glide", "Glide",
-                                                                juce::NormalisableRange<float>(0.0f, 2.0f, 0.0f, 0.4f),
-                                                                0.0f, synth::secondsAttributes()));
-        addParameter(monoParam = new juce::AudioParameterBool("mono", "Mono", false));
-    }
+    void addInstrumentParameters();
+    void addGranularMotionParameters();
 
     bool loadInstrument(const synth::sampler::InstrumentSource& source) {
         if (!instrumentSlot.load(source))
@@ -626,301 +377,51 @@ private:
         return true;
     }
 
-    // Everything a Sample/Granular block does after its per-sample loop.
-    void finishSampleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages, bool granular,
-                           float modulatedStart, int sampleFrames) {
-        const int numSamples = buffer.getNumSamples();
-        // A MidiBuffer should never carry an event at/past numSamples; keep heldNotes correct anyway (as ADSRModule).
-        for (const auto metadata : midiMessages)
-            if (metadata.samplePosition >= numSamples)
-                applyHeldNoteMessage(metadata.getMessage());
+    // ---- Sample / Granular render (SamplerModuleRender.cpp) ----
+    void cacheSampleInputs(const juce::AudioBuffer<float>& buffer, int ns, int numSamples);
+    SampleBlock beginSampleBlock(const SampleData& sample, int ns);
+    void renderSampleFrame(SampleBlock& block, int i, const juce::MidiBuffer& midiMessages, float* outL, float* outR);
+    bool chordsWanted(const SampleBlock& block) const;
+    void updateChordState(const SampleBlock& block, bool midiEventThisSample);
+    synth::sampler::GrainSpawn granularSpawnAt(const SampleBlock& block, int idx, float position, double regionEnd,
+                                               double regionLength);
+    float densityAt(const SampleBlock& block, int idx) const;
+    double scanStepAt(const SampleBlock& block, int idx) const;
+    void renderGranularFrame(const SampleBlock& block, synth::sampler::GrainSpawn next, int idx, double increment,
+                             bool emptyRegion, float& left, float& right);
+    float renderChordFrame(const SampleBlock& block, const synth::sampler::GrainSpawn& next, int idx, float pitchSemis,
+                           bool emptyRegion, float& left, float& right);
+    void finishSampleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages,
+                           const SampleBlock& block);
+    void processInstrumentMode(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
 
-        // Position readout for the UI — once per block, never per sample.
-        if (granular)
-            playheadNorm.store(juce::jlimit(0.0f, 1.0f, modulatedStart));
-        else
-            playheadNorm.store(
-                playhead >= 0.0 ? juce::jlimit(0.0f, 1.0f, (float)(playhead / (double)(sampleFrames - 1))) : 0.0f);
-        playingFlag.store(envelope > 0.0f || envelopeTarget > 0.0f);
-        const auto on = [](const auto& m) { return m.getMessage().isNoteOn(); };
-        const bool held = heldNotes.any() || std::any_of(midiMessages.begin(), midiMessages.end(), on);
-        voiceCountLatch.publish(held ? 1 : 0, numSamples, currentSampleRate, 2); // these modes play one voice
+    // ---- Sample publication (SamplerModuleState.cpp) ----
+    void publishSample(SampleData::Ptr newSample);
+    bool deferSampleLoad(const juce::File& file);
+    void resetPlayback();
 
-        if (auto* vb = getVisualBuffer())
-            vb->pushBlock(buffer.getReadPointer(0), numSamples);
-    }
+    // ---- Gate handling (SamplerModuleRender.cpp) ----
+    /** Gate state for sample `idx`: a trigger cable, else held MIDI notes, else free-run. */
+    bool gateAt(int idx) const;
+    /** Updates `heldNotes`/`midiNote` from one message; true for a Note-On (the caller retriggers). */
+    bool applyHeldNoteMessage(const juce::MidiMessage& message);
+    void onGateRising(float baseStart, float positionCV, float endPosition, bool reverse, int sampleFrames);
+    void advanceForward(double increment, double regionStart, double regionEnd, bool looping, int sampleFrames);
+    void advanceReverse(double increment, double regionStart, double regionEnd, bool looping);
+    void advanceEnvelope();
 
-    void processInstrumentMode(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages) {
-        synth::sampler::PlayerBlockParams p;
-        const auto knob = [&](const juce::RangedAudioParameter& param, float base, int channel) {
-            return modulateNormalised(param, base, synth::sampler::blockMean(buffer, channel));
-        };
-        p.voice.attackSeconds = knob(*attackParam, attackParam->get(), kAttackCVCh);
-        p.voice.releaseSeconds = knob(*releaseParam, releaseParam->get(), kReleaseCVCh);
-        p.voice.tone = knob(*toneParam, toneParam->get(), kToneCVCh);
-        p.voice.feel = knob(*feelParam, feelParam->get(), kFeelCVCh);
-        p.voice.maxVoices = juce::roundToInt(knob(*voicesParam, (float)voicesParam->get(), kVoicesCVCh));
-        p.voice.releaseSound = releaseSoundParam->get();
-        p.voice.glideSeconds = knob(*glideParam, glideParam->get(), kGlideCVCh);
-        p.voice.mono = monoParam->get();
-        p.voice.pitchSemis =
-            (double)knob(*pitchParam, pitchParam->get(), kPitchCVCh) + (double)fineParam->get() / 100.0;
-        p.level = levelParam->get();
-        p.fineCvChannel = kFineCVCh;
-        p.levelCvChannel = kLevelCVCh;
-        instrumentPlayer.process(buffer, midiMessages, p);
-        playingFlag.store(instrumentPlayer.getSoundingNotes().any());
-        if (auto* vb = getVisualBuffer())
-            vb->pushBlock(buffer.getReadPointer(0), buffer.getNumSamples());
-    }
-
-    // =========================================================================
-    // Sample publication
-    // =========================================================================
-
-    void publishSample(SampleData::Ptr newSample) {
-        // Drop anything the audio thread has already let go of (refcount 1 == only this array
-        // holds it). Done here, on the message thread, so no destructor ever runs on the audio
-        // thread.
-        for (int i = retainedSamples.size(); --i >= 0;)
-            if (retainedSamples[i]->getReferenceCount() == 1)
-                retainedSamples.remove(i);
-
-        if (newSample != nullptr)
-            retainedSamples.add(newSample);
-
-        {
-            const juce::SpinLock::ScopedLockType lock(sampleLock);
-            activeSample = newSample;
-        }
-
-        loadedPath = newSample != nullptr ? newSample->filePath : juce::String();
-        loadedName = newSample != nullptr ? newSample->fileName : juce::String();
-        sampleGeneration.fetch_add(1);
-        resetPlayback();
-    }
-
-    // Inside a project open on screen (DeferredAssetLoads::active()) the file decodes on a worker and is installed
-    // through installSample here later, unless something loaded or cleared the module since (the serial moved) or the
-    // module is gone (the weak reference). False outside such an open: the caller decodes now.
-    bool deferSampleLoad(const juce::File& file) {
-        auto* loads = synth::DeferredAssetLoads::active();
-        if (loads == nullptr)
-            return false;
-        const int serial = ++fileLoadSerial;
-        pendingPath = file.getFullPathName();
-        juce::WeakReference<SamplerModule> self(this);
-        loads->enqueue(synth::DeferredAssetLoads::Kind::Sample, this, [self, serial, file] {
-            auto decoded = decodeSampleFile(file);
-            return synth::DeferredAssetLoads::Install([self, serial, decoded] {
-                auto* module = self.get();
-                if (module == nullptr || module->fileLoadSerial != serial)
-                    return;
-                module->pendingPath.clear();
-                module->installSample(decoded, /*fromRestoredState=*/true);
-            });
-        });
-        return true;
-    }
-
-    void resetPlayback() {
-        playhead = -1.0;
-        grainClock = 0.0;
-        envelope = 0.0f;
-        envelopeTarget = 0.0f;
-        lastGate = false;
-        triggerEverConnected = false;
-        for (auto& g : grains)
-            g.active = false;
-        playheadNorm.store(0.0f);
-        playingFlag.store(false);
-    }
-
-    // =========================================================================
-    // Gate handling
-    // =========================================================================
-
-    /** Gate state for sample `idx`.
-     *
-     *  Precedence: a trigger cable wins; failing that, MIDI (a MIDI cable is wired, or a Note-On has
-     *  been received, or the sample was restored from saved state); failing all of those, the module
-     *  free-runs so that dropping it on the canvas and loading a file makes sound without any wiring.
-     *  A restored Sampler waits for a note or trigger because the graph is rebuilt cable by cable while
-     *  the audio thread keeps rendering, so a Sampler seen mid-load looks unpatched for a moment.
-     *
-     *  "A cable is connected" is latched (`triggerEverConnected`) rather than re-derived per block:
-     *  a gate that is legitimately low reads as an all-zero channel, which is indistinguishable
-     *  from an unpatched jack, and re-deriving it every block would make a closed gate silently
-     *  hand control back to the free-running fallback. */
-    bool gateAt(int idx) const {
-        if (triggerEverConnected)
-            return triggerCache[(size_t)idx] >= 0.5f;
-        if (midiEverReceived || midiWired)
-            return heldNotes.any();
-        return true;
-    }
-
-    /** Updates `heldNotes`/`midiNote` from one MIDI message. Returns whether it was a Note-On --
-     *  the caller uses that to force a retrigger (via `onGateRising`) regardless of whether `gateAt`
-     *  itself reads a rising edge this sample.
-     *
-     *  Called once per message at its own exact `samplePosition` (see the processBlock loop), not
-     *  batched over the whole block: a block-net gate (the previous design) collapsed two Note-Ons
-     *  with no Note-Off between them (legato) into "gate never fell", and a Note-Off immediately
-     *  followed by a Note-On in the SAME block (a transport loop restart whose boundary lands inside
-     *  this block, see TimelineMidiSourceModule::emitBlock) into "gate never rose" -- both silently
-     *  swallowed the new note. Mirrors ADSRModule's mono branch. */
-    bool applyHeldNoteMessage(const juce::MidiMessage& message) {
-        if (message.isNoteOn()) {
-            heldNotes.set(static_cast<size_t>(message.getNoteNumber()));
-            midiEverReceived = true;
-            midiNote = (float)message.getNoteNumber();
-            return true;
-        }
-        if (message.isNoteOff())
-            heldNotes.reset(static_cast<size_t>(message.getNoteNumber()));
-        else if (message.isAllNotesOff() || message.isAllSoundOff())
-            heldNotes.reset();
-        return false;
-    }
-
-    void onGateRising(float baseStart, float positionCV, float endPosition, bool reverse, int sampleFrames) {
-        const float position = juce::jlimit(0.0f, 1.0f, baseStart + positionCV);
-        // A reversed note starts at the end of the region and runs down to `start`.
-        playhead = (double)(reverse ? endPosition : position) * (double)(sampleFrames - 1);
-        grainClock = 0.0; // fire the first grain immediately
-        envelopeTarget = 1.0f;
-        // A new note starts at the Level knob's CURRENT value rather than ramping up to it from
-        // whatever the last note left behind — the 64-sample fade-in above is what stops the note
-        // start clicking, and a second ramp on top of it would just make the attack lag the knob.
-        // Level smoothing is there for changes DURING a held note (timeline automation), and this
-        // snap does not weaken it.
-        smoothedLevel.setCurrentAndTargetValue(levelParam->get());
-    }
-
-    void advanceForward(double increment, double regionStart, double regionEnd, bool looping, int sampleFrames) {
-        playhead += increment;
-        if (playhead >= regionEnd) {
-            if (looping) {
-                playhead = regionStart;
-            } else {
-                envelopeTarget = 0.0f; // ramp out, then stop below
-                // End pulled in: hold the head on it, so the ramp-out never reads past the region.
-                if (regionEnd < (double)(sampleFrames - 1))
-                    playhead = regionEnd;
-            }
-        } else if (playhead < 0.0) {
-            playhead = looping ? (double)(sampleFrames - 1) : 0.0;
-        }
-    }
-
-    void advanceReverse(double increment, double regionStart, double regionEnd, bool looping) {
-        playhead = std::min(playhead, regionEnd) - increment; // End moved down mid-note: join the region
-        if (playhead < regionStart) {
-            if (looping) {
-                playhead = regionEnd;
-            } else {
-                envelopeTarget = 0.0f; // ramp out on the first frame of the region
-                playhead = regionStart;
-            }
-        }
-    }
-
-    void advanceEnvelope() {
-        const float step = 1.0f / (float)kFadeSamples;
-        if (envelope < envelopeTarget)
-            envelope = juce::jmin(envelopeTarget, envelope + step);
-        else if (envelope > envelopeTarget)
-            envelope = juce::jmax(envelopeTarget, envelope - step);
-    }
-
-    // =========================================================================
-    // Granular engine
-    // =========================================================================
-
-    /** `regionEnd` (in frames) is the upper bound of the source: grains start below it and wrap at it. */
-    void spawnGrain(float position, float spray, float grainMs, double increment, double regionEnd) {
-        Grain* slot = nullptr;
-        for (auto& g : grains) {
-            if (!g.active) {
-                slot = &g;
-                break;
-            }
-        }
-        if (slot == nullptr)
-            return; // pool exhausted — the cloud is already as dense as it gets
-
-        const float jitter = spray * ((random.nextFloat() * 2.0f) - 1.0f);
-        const double span = regionEnd;
-        double start = ((double)position + (double)jitter) * span;
-        // Wrap rather than clamp, so spray near either end keeps scattering instead of piling up.
-        start = std::fmod(start, span);
-        if (start < 0.0)
-            start += span;
-
-        slot->active = true;
-        slot->position = start;
-        slot->increment = increment;
-        slot->elapsed = 0;
-        slot->length = juce::jmax(8, (int)(grainMs * 0.001 * currentSampleRate));
-    }
-
-    void renderGrains(const float* srcL, const float* srcR, int sampleFrames, double regionEnd, float& left,
-                      float& right) {
-        for (auto& g : grains) {
-            if (!g.active)
-                continue;
-            if (regionEnd < 1.0) { // End pulled in to nothing: the cloud has no source left
-                g.active = false;
-                continue;
-            }
-
-            // Hann window — zero at both ends, so grains fade in and out with no discontinuity.
-            const float phase = (float)g.elapsed / (float)g.length;
-            const float window = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * phase);
-
-            left += interpolate(srcL, sampleFrames, g.position) * window;
-            right += interpolate(srcR, sampleFrames, g.position) * window;
-
-            g.position += g.increment;
-            if (g.position >= regionEnd || g.position < 0.0)
-                g.position = std::fmod(std::fmod(g.position, regionEnd) + regionEnd, regionEnd);
-
-            if (++g.elapsed >= g.length)
-                g.active = false;
-        }
-    }
-
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
-    /** 4-point Catmull-Rom. Linear interpolation of a pitched-down sample audibly dulls the top
-     *  octave; this costs three extra multiplies and does not. */
+    /** 4-point Catmull-Rom: linear interpolation of a pitched-down sample audibly dulls the top octave. */
     static float interpolate(const float* data, int numFrames, double position) {
         return synth::sampler::interpolateCatmullRom(data, numFrames, position);
     }
 
-    /** Copies `ch` into `dest` and reports whether it carried anything. A channel that is all-zero
-     *  over the whole block is treated as unpatched (the same heuristic NoiseModule uses). */
+    /** Copies `ch` into `dest`; false (and zeros) when the channel is silent over the whole block. */
     static bool cacheChannel(const juce::AudioBuffer<float>& buffer, int ch, int ns, int numSamples,
-                             std::array<float, kMaxBlock>& dest) {
-        std::fill_n(dest.data(), ns, 0.0f);
-        if (ch >= buffer.getNumChannels())
-            return false;
-
-        const float* data = buffer.getReadPointer(ch);
-        if (!hasAnyNonZero(data, numSamples))
-            return false;
-
-        std::copy_n(data, ns, dest.data());
-        return true;
-    }
+                             std::array<float, kMaxBlock>& dest);
 
     void pushSilenceToVisualBuffer(int numSamples) {
-        if (auto* vb = getVisualBuffer()) {
+        if (auto* vb = getVisualBuffer())
             vb->pushConstant(0.0f, numSamples);
-        }
     }
 
     // =========================================================================
@@ -939,7 +440,6 @@ private:
     double currentSampleRate = 44100.0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLevel;
     double playhead = -1.0; // -1 == stopped (Sample mode)
-    double grainClock = 0.0;
     float envelope = 0.0f;
     float envelopeTarget = 0.0f;
     bool lastGate = false;
@@ -953,8 +453,20 @@ private:
     synth::VoiceCountLatch voiceCountLatch; // the status bar's count; audio thread writes
     std::bitset<128> heldNotes;             // keyed by MIDI note number only, channel-agnostic (mirrors ADSRModule)
 
-    std::array<Grain, kMaxGrains> grains{};
-    juce::Random random;
+    // Deleted where the types are complete, so the header needs only their names.
+    struct GranularDelete {
+        void operator()(synth::sampler::GrainCloud* cloud) const noexcept;
+        void operator()(synth::sampler::ChordVoices* voices) const noexcept;
+    };
+    // Made with the parameters, never on the audio thread.
+    std::unique_ptr<synth::sampler::GrainCloud, GranularDelete> grainCloud;
+    double scanOffset = 0.0;   // frames the single cloud's scan has moved since the note started
+    juce::Random random;       // spray draws
+    juce::Random motionRandom; // pitch and pan spread draws, taken only while a spread is above 0
+    std::unique_ptr<synth::sampler::ChordVoices, GranularDelete> chordVoices;
+    bool chordActive = false; // held notes play chord voices now
+    bool chordTail = false;   // chord voices are held or still fading
+    CvPatched patched;        // which CV inputs carry signal this block
 
     std::atomic<float> playheadNorm{0.0f};
     std::atomic<bool> playingFlag{false};
@@ -970,6 +482,9 @@ private:
     std::array<float, kMaxBlock> rootNoteCVCache{};
     std::array<float, kMaxBlock> endCache{};
     std::array<float, kMaxBlock> fineCache{};
+    std::array<float, kMaxBlock> pitchSpreadCache{};
+    std::array<float, kMaxBlock> stereoSpreadCache{};
+    std::array<float, kMaxBlock> scanCache{};
 
     juce::AudioParameterChoice* playModeParam = nullptr;
     juce::AudioParameterFloat* pitchParam = nullptr;
@@ -991,6 +506,11 @@ private:
     juce::AudioParameterBool* releaseSoundParam = nullptr;
     juce::AudioParameterFloat* glideParam = nullptr;
     juce::AudioParameterBool* monoParam = nullptr;
+    juce::AudioParameterFloat* pitchSpreadParam = nullptr;
+    juce::AudioParameterFloat* stereoSpreadParam = nullptr;
+    juce::AudioParameterFloat* scanParam = nullptr;
+    juce::AudioParameterChoice* grainShapeParam = nullptr;
+    juce::AudioParameterBool* chordsParam = nullptr;
 
     synth::sampler::InstrumentPlayer instrumentPlayer; // before the slot, which refers to it
     synth::sampler::InstrumentSlot instrumentSlot{instrumentPlayer, this};

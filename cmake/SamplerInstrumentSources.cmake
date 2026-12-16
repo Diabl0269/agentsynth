@@ -1,5 +1,5 @@
-# The Sampler's multi-sample instrument engine (regions, SFZ reader, polyphonic voices). Part of Core; their own
-# list so the root file stays under the line cap.
+# The Sampler's engines (regions, SFZ reader, polyphonic voices, the grain cloud) and the module's out-of-line
+# units. Part of Core; their own list so the root file stays under the line cap.
 target_sources(Core PRIVATE
     Source/Modules/Sampler/SamplerSampleData.cpp
     Source/Modules/Sampler/SamplerSampleData.h
@@ -19,6 +19,12 @@ target_sources(Core PRIVATE
     Source/Modules/Sampler/SamplerRegionEdit.cpp
     Source/Modules/Sampler/SamplerRegionEdit.h
     Source/Modules/Sampler/SamplerModuleInstrument.cpp
+    Source/Modules/Sampler/SamplerModuleRender.cpp
+    Source/Modules/Sampler/SamplerModuleState.cpp
+    Source/Modules/Sampler/SamplerGrainCloud.cpp
+    Source/Modules/Sampler/SamplerGrainCloud.h
+    Source/Modules/Sampler/SamplerChordVoices.cpp
+    Source/Modules/Sampler/SamplerChordVoices.h
     Source/Modules/Sampler/SoundPackLibrary.cpp
     Source/Modules/Sampler/SoundPackLibrary.h
 )

@@ -199,11 +199,27 @@ LaneGridShape shapeLaneGrid(std::vector<LaneShape> lanes) {
     return grid;
 }
 
+// The Out lane's small knobs draw their ink past their cells, and a menu, stepper or horizontal fader fills its own,
+// so a lane ending in a column of those keeps a little more room before the Out lane: otherwise the two Edit Layout
+// outlines sit 1 px apart and a selected control's focus ring crosses its neighbour's.
+constexpr int kFullInkOutClear = 4;
+
+int clearRightOf(const LaneGridShape& grid, int i) {
+    const int count = (int)grid.lanes.size();
+    if (i >= count - 1)
+        return 0;
+    const auto& lane = grid.lanes[(size_t)i];
+    const bool fullInkEdge = grid.lanes[(size_t)i + 1].out && !lane.columns.empty() && !lane.columns.back().empty() &&
+                             std::all_of(lane.columns.back().begin(), lane.columns.back().end(),
+                                         [&lane](int cell) { return lane.cells[(size_t)cell].fullInk; });
+    return kLaneClear + (fullInkEdge ? kFullInkOutClear : 0);
+}
+
 std::vector<int> laneNeeds(const LaneGridShape& grid) {
     std::vector<int> needs;
     const int count = (int)grid.lanes.size();
     for (int i = 0; i < count; ++i)
-        needs.push_back(grid.lanes[(size_t)i].content + (i > 0 ? kLaneClear : 0) + (i < count - 1 ? kLaneClear : 0));
+        needs.push_back(grid.lanes[(size_t)i].content + (i > 0 ? kLaneClear : 0) + clearRightOf(grid, i));
     return needs;
 }
 
@@ -228,7 +244,7 @@ LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int content
     int x = contentX;
     for (int i = 0; i < count; ++i) {
         const int clearLeft = i > 0 ? kLaneClear : 0;
-        const int clearRight = i < count - 1 ? kLaneClear : 0;
+        const int clearRight = clearRightOf(grid, i);
         place.slots.push_back({x, y, widths[(size_t)i], height});
         place.usable.push_back({x + clearLeft, y, widths[(size_t)i] - clearLeft - clearRight, height});
         placeLaneCells(grid.lanes[(size_t)i], i, place.usable.back(), y + place.titleBand, place.band,
