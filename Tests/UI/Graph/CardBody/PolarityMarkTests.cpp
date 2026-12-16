@@ -683,6 +683,18 @@ TEST(MacroXYPad, TheChipsOnAFoldedMacrosFaceFlipTheControllerAndSayWhichWayItIsS
     chip->onClick();
     EXPECT_TRUE(module->isBipolar(0));
     EXPECT_EQ(chip->getButtonText(), "Bi");
+    const auto faceWord = [&canvas, &macroId] {
+        auto* shown = canvas.editor.getMacroController().getMacroCard(macroId);
+        if (shown != nullptr && shown->getCardBody() != nullptr)
+            for (const auto& item : shown->getCardBody()->getPlan().items)
+                if (item.widget != nullptr)
+                    if (auto* found = chipOn(item.widget, 0))
+                        return found->getButtonText();
+        return juce::String();
+    };
     ASSERT_TRUE(canvas.undo.undo());
     EXPECT_FALSE(module->isBipolar(0));
+    EXPECT_EQ(faceWord(), "Uni") << "undo takes the word back";
+    ASSERT_TRUE(canvas.undo.redo());
+    EXPECT_EQ(faceWord(), "Bi");
 }

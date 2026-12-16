@@ -30,14 +30,14 @@ steps:
   - expect: {id: cardXYPadState, drawnReadout: "X 0.50  Y 0.50"}
   - wait: {settleMs: 600}
   - slow_motion: {factor: 3}
-  - glide: {name: x-chip-uni-to-bi, frames: 32, do: {click: {id: "card:Macros XY > XY pad > polarityChip0"}}}
+  - glide: {name: x-chip-uni-to-bi, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {click: {id: "card:Macros XY > XY pad > polarityChip0"}}}
   - expect: {id: "card:Macros XY > XY pad > polarityChip0", text: "Bi", toggleState: true, within_ms: 3000}
   - expect: {id: cardXYPadState, bipolarMarkX: 1.0, bipolarMarkY: 0.0, drawnReadout: "X 0.00  Y 0.50", within_ms: 3000}
   - hover: {id: window, x: 1000, y: 40}
   - wait: {settleMs: 600}
   - screenshot: {id: "card:Macros XY", name: x-bipolar}
   - mark: {check: 2, name: x-chip-uni-to-bi}
-  - glide: {name: x-chip-undo, frames: 32, do: {key: {keys: cmd+z}}}
+  - glide: {name: x-chip-undo, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {key: {keys: cmd+z}}}
   - expect: {id: "card:Macros XY > XY pad > polarityChip0", text: "Uni", toggleState: false, within_ms: 3000}
   - expect: {id: cardXYPadState, bipolarMarkX: 0.0, drawnReadout: "X 0.50  Y 0.50", within_ms: 3000}
   - wait: {settleMs: 600}
@@ -46,13 +46,13 @@ steps:
   - click: {id: "card:Macros XY > XY pad", x: 52, y: 70, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}   # keyboard focus back on the pad; the cursor is already there
   - expect: {id: "card:Macros XY > XY pad", hasFocus: true}
   - wait: {settleMs: 400}
-  - glide: {name: y-key-uni-to-bi, frames: 32, do: {key: {keys: shift+u}}}
+  - glide: {name: y-key-uni-to-bi, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {key: {keys: shift+u}}}
   - expect: {id: "card:Macros XY > XY pad > polarityChip1", text: "Bi", toggleState: true, within_ms: 3000}
   - expect: {id: cardXYPadState, bipolarMarkY: 1.0, bipolarMarkX: 0.0, drawnReadout: "X 0.50  Y 0.00", within_ms: 3000}
   - wait: {settleMs: 600}
   - screenshot: {id: "card:Macros XY", name: y-bipolar}
   - mark: {check: 4, name: y-key-uni-to-bi}
-  - glide: {name: y-key-undo, frames: 32, do: {key: {keys: cmd+z}}}
+  - glide: {name: y-key-undo, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {key: {keys: cmd+z}}}
   - expect: {id: "card:Macros XY > XY pad > polarityChip1", text: "Uni", toggleState: false, within_ms: 3000}
   - expect: {id: cardXYPadState, bipolarMarkY: 0.0, drawnReadout: "X 0.50  Y 0.50", within_ms: 3000}
   - wait: {settleMs: 600}
