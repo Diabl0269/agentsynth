@@ -350,6 +350,9 @@ public:
     // paints at kDisabledControlAlpha, and so does a control marked kDimmedProperty (or a child of
     // one: a switch's segments, a stepper's buttons, a combo's text), which stays enabled.
     static constexpr const char* kTogglePillProperty = "togglePill";
+    // A pill holding both words draws the off one and the on one cross-faded by how lit it is, not its button text.
+    static constexpr const char* kPillOffWordProperty = "pillOffWord";
+    static constexpr const char* kPillOnWordProperty = "pillOnWord";
     static constexpr const char* kDimmedProperty = "dimmed";
     // role are unchanged. A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of
     // the n px at its right edge (a child icon there); the label is centred and ellipsised in what is left.

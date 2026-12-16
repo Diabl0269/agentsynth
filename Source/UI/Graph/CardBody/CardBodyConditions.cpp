@@ -504,6 +504,8 @@ void CardBody::addPolarityChip(juce::Component& control, int macroIndex, juce::A
                                   : Place::knob;
     if (vertical)
         static_cast<synth::ui::CardFader&>(control).reserveBelowValueText(PolarityChip::kFaderBand);
+    if (auto* pad = dynamic_cast<synth::ui::CardXYPad*>(&control))
+        pad->showAxisStrips();
     new PolarityChip(control, macroIndex, place,
                      [host = host_.get(), card = juce::Component::SafePointer<juce::Component>(&host_->hostComponent()),
                       macroIndex, node] {

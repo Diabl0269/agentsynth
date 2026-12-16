@@ -10,6 +10,8 @@ static juce::CommandID cardCommandFor(const juce::String& actionId) {
         return openCardEditor;
     if (actionId == "cardTogglePolarity")
         return toggleMacroPolarity;
+    if (actionId == "cardTogglePolarityY")
+        return toggleMacroPolarityY;
     return kNoCommand;
 }
 

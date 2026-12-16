@@ -49,7 +49,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     auto rect = shown->widget->getBounds();
     if (shown->label != nullptr && shown->label->isVisible())
         rect = rect.getUnion(shown->label->getBounds());
-    const auto box = cardBodyCellSize(shown->kind, section.columns, geometry);
+    const auto box = cardBodyCellSize(*shown, section.columns, geometry);
     const int widgetWidth = rect.getWidth();
     if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);

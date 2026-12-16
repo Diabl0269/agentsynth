@@ -27,16 +27,17 @@ inline constexpr int kCaptionSideInset = 9;
 // A caption whose words repeat its group's title (the group's one control, titled the same) is emptied and takes no
 // slot: the word shows once, in the title. The label carries this property.
 inline constexpr const char* kCaptionMergedProperty = "captionMergedIntoTitle";
-inline constexpr int kRowHeight = 24;         // combo box / toggle / button
-inline constexpr int kKnobHeight = 58;        // rotary + its text box
-inline constexpr int kKnobLargeHeight = 80;   // a 60 px dial + its text box
-inline constexpr int kFaderVHeight = 96;      // a vertical fader's travel + its text box
-inline constexpr int kFaderVLongHeight = 144; // a long vertical fader: half again the travel
-inline constexpr int kButtonHeight = 28;      // a Macros knob shown as a button (CardButton::kHeight)
-inline constexpr int kButtonWidth = 56;       // its widest face; a narrower cell narrows it
-inline constexpr int kXYPadWidth = 104;       // an XY pad: its square plot (CardXYPad::kSize)
-inline constexpr int kXYPadHeight = 120;      // the pad and the readout under it (CardXYPad::kHeight)
-inline constexpr int kFaderHHeight = 28;      // a horizontal fader, cap, modulation bar and text box
+inline constexpr int kRowHeight = 24;          // combo box / toggle / button
+inline constexpr int kKnobHeight = 58;         // rotary + its text box
+inline constexpr int kKnobLargeHeight = 80;    // a 60 px dial + its text box
+inline constexpr int kFaderVHeight = 96;       // a vertical fader's travel + its text box
+inline constexpr int kFaderVLongHeight = 144;  // a long vertical fader: half again the travel
+inline constexpr int kButtonHeight = 28;       // a Macros knob shown as a button (CardButton::kHeight)
+inline constexpr int kButtonWidth = 56;        // its widest face; a narrower cell narrows it
+inline constexpr int kXYPadWidth = 104;        // an XY pad: its square plot (CardXYPad::kSize)
+inline constexpr int kXYPadHeight = 120;       // the pad and the readout under it (CardXYPad::kHeight)
+inline constexpr int kXYPadStripsHeight = 156; // a Macros pad: an axis strip either side (CardXYPad::kStripsHeight)
+inline constexpr int kFaderHHeight = 28;       // a horizontal fader, cap, modulation bar and text box
 inline constexpr int kWaveformHeight = 72;
 inline constexpr int kFilterPictureHeight = 120;     // the Filter's response picture, shown
 inline constexpr int kFilterPictureStripHeight = 24; // what is left of it while hidden: room for its icon toggles

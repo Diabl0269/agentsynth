@@ -63,12 +63,13 @@ public:
 
     /** Whether "cardTogglePolarity" can act with focus on `focused`: a Macros control, or the Uni / Bi chip it carries.
      */
-    bool canTogglePolarity(const juce::Component* focused) const;
-    /** Flips that controller's polarity exactly as a click on its chip does. A pad's X axis for the pad itself. */
-    bool togglePolarity(const juce::Component* focused);
+    bool canTogglePolarity(const juce::Component* focused, bool padYAxis = false) const;
+    /** Flips that controller's polarity exactly as a click on its chip does. A pad's X axis for the pad itself, its Y
+     *  axis with `padYAxis` ("cardTogglePolarityY"), which acts on a pad only. */
+    bool togglePolarity(const juce::Component* focused, bool padYAxis = false);
 
 private:
-    synth::PolarityChip* polarityChipFor(const juce::Component* focused) const;
+    synth::PolarityChip* polarityChipFor(const juce::Component* focused, bool padYAxis) const;
     juce::Button* cardEditorButtonFor(const juce::Component* focused) const;
     juce::Button* foldedCardEditButtonFor(const juce::Component* focused) const;
     bool matches(const juce::KeyPress& key, const char* actionId, const juce::KeyPress& fallback) const;

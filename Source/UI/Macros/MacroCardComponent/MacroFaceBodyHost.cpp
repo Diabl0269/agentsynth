@@ -2,6 +2,8 @@
 #include "MacroFaceBodyHost.h"
 #include "MacroCardComponent.h"
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 namespace synth {
@@ -51,6 +53,14 @@ void MacroFaceBodyHost::moduleContentChanged() { card_.faceCableEndsMoved(); }
 void MacroFaceBodyHost::glideCableEnds() { card_.faceCableEndsMoved(); }
 
 bool MacroFaceBodyHost::refusesEdit() const { return card_.faceRefusesEdit(); }
+
+// The same one undo step a member card's chip takes; the face's own chips and readings then follow it.
+void MacroFaceBodyHost::toggleMacroPolarity(NodeID node, int macroIndex) {
+    juce::Component::SafePointer<MacroCardComponent> card(&card_);
+    synth::toggleMacroPolarity(editor_, editor_.getUndoManager(), node, macroIndex);
+    if (card != nullptr && card->getCardBody() != nullptr)
+        card->getCardBody()->refreshMacroNames();
+}
 
 MacroFaceBodyHost::Member& MacroFaceBodyHost::member(NodeID node) {
     auto& m = members_[node.uid];

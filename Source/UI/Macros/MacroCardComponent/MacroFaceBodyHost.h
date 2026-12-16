@@ -74,7 +74,7 @@ public:
     void addComboCaption(juce::Label&, NodeID) override {}
     void addToggle(juce::ToggleButton& toggle, NodeID node) override;
     void polyPillClicked(NodeID, bool) override {} // a face leaves member "poly" items out; it has its own pill
-    void toggleMacroPolarity(NodeID, int) override {}
+    void toggleMacroPolarity(NodeID node, int macroIndex) override;
 
 private:
     class State; // the test-mode readout, a hidden child of the card

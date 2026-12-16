@@ -303,6 +303,8 @@ void ShortcutManager::addGraphDefaultBindings() {
     bindings["cardOpenEditor"] = juce::KeyPress('e', none, 0);
     // Bare U flips the focused Macros controller's polarity (a Uni / Bi switch); only read while a control holds focus.
     bindings["cardTogglePolarity"] = juce::KeyPress('u', none, 0);
+    // Shift+U flips the Y axis of a focused XY pad, whose X axis is U's.
+    bindings["cardTogglePolarityY"] = juce::KeyPress('u', juce::ModifierKeys::shiftModifier, 0);
 }
 
 void ShortcutManager::addClipLevelDefaultBindings() {

@@ -237,6 +237,8 @@ juce::String canvasCardActionName(const juce::String& actionId) {
         return "Open Card Editor";
     if (actionId == "cardTogglePolarity")
         return "Switch Macro Between Unipolar and Bipolar";
+    if (actionId == "cardTogglePolarityY")
+        return "Switch XY Pad Y Axis Between Unipolar and Bipolar";
     return {};
 }
 

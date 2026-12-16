@@ -81,6 +81,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
     static const std::map<juce::String, TypingPolicy> policy{
         {"cardOpenEditor", {nullptr, kSurfaceLocal}},
         {"cardTogglePolarity", {nullptr, kSurfaceLocal}},
+        {"cardTogglePolarityY", {nullptr, kSurfaceLocal}},
         {"drumMachinePlayClip", {nullptr, kSurfaceLocal}},
         {"eqAddBand", {nullptr, kSurfaceLocal}},
         {"eqSolo", {nullptr, kSurfaceLocal}},

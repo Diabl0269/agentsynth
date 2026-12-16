@@ -14,7 +14,7 @@ switches.
 | Knob (every style) | the arc grows from the sweep's start | the arc grows from 12 o'clock, and a short tick in the text colour crosses the top of the track there. A symmetric range keeps its own centred arc and gets no tick. Ring and Analog cross-fade between the two pictures, since their zero LED and their -5 / 0 / +5 scale would switch in one frame |
 | Value readout | `60 %` | signed, `(pos * 2 - 1) * 100`: `-30 %`; typed text reads back the same way |
 | Fader (every fader style) | fills from the bottom (left) | fills from the middle to the cap, Analog's dots light between the two, and a short notch in the text colour sits either side of the slot at the middle |
-| XY pad axis | | a dashed line through the plot's middle and a small `0`, in the muted text colour |
+| XY pad axis | the strip names the axis (`Y ↑ Pan` above the plot, `X → Cutoff` below it); readout `X 0.50  Y 0.80` | also a dashed line through the plot's middle and a small `0`, in the muted text colour; that axis reads -1..1 |
 | Output jack | the name | a `±` (10 px, semibold, text colour) between the name and the dot; the name moves 11 px left to make room (`PolarityJackMark.h`) |
 
 ## What a screen reader hears
@@ -24,15 +24,24 @@ switches.
 | Knob or fader | "Cutoff, 60 %" | "Pan, bipolar, -30 %" (the title gains ", bipolar"; the value is the signed readout) |
 | Output jack | "Cutoff output, 0 to 1" | "Pan output, bipolar, -1 to +1" |
 | LFO jack | "CV output, 0 to 1" | "CV output, bipolar, -1 to +1" |
-| XY pad | "XY pad Cutoff 0.60, Pan bipolar -0.30" (the drawn readout leaves "bipolar" out) | |
+| XY pad | "XY pad Cutoff 0.60, Pan 0.35" | "XY pad Cutoff 0.60, Pan bipolar -0.30" (the drawn readout is `X 0.60  Y -0.30`) |
+| Polarity chip | "Cutoff polarity Uni" | "Pan polarity Bi" |
 
 ## Flipping it
 
-The **Bi** chip on each Macros control (a pill hanging from the bottom of the knob's dial above its value, under a fader's value (plain text on the card, with no box behind it or the chip), on an XY pad's
-bottom edge for X and left edge for Y) lights while the controller is bipolar and flips it with one click; it is never on
-the jack, where a press starts a cable. With the control focused, **U** (`cardTogglePolarity`, rebindable, also in the
-command palette) does the same: on a pad, for the X axis. The chip is not a Tab stop, so the bank's Tab walk is
-unchanged; its tooltip names the bound key. The LFO's own Bipolar pill in its mode row is the same affordance there.
+Each Macros control carries a polarity chip that reads **Uni** (outlined) or **Bi** (lit) and flips the controller
+with one click; the two words cross-fade with the fill (undo and redo too; Reduce Motion shortens it, Animations Off
+lands it). It is never on the jack, where a press starts a cable. It is a pill hanging from the bottom of the knob's dial
+above its value, or under a fader's value (plain text on the card, with no box behind it or the chip). On an XY pad it
+is never over the plot: the pad grows an axis strip above the plot (Y) and below it (X), 156 px in all, and each chip
+sits at its strip's right end, the axis's name cut short before it, so the cursor never passes under a chip. A press on a
+strip or the readout moves nothing. A pad that is not on a Macros knob has no strips and stays 120 px.
+
+With the control focused, **U** (`cardTogglePolarity`) does the same, on a pad for the X axis; **Shift+U**
+(`cardTogglePolarityY`) flips a focused pad's Y axis. Both are rebindable and listed in the command palette. The chip is
+not a Tab stop, so the bank's Tab walk is unchanged; its tooltip says Unipolar or Bipolar and names its own key. A folded
+macro's face carries the same chips. The LFO's own Bipolar pill in its mode row is a labelled mode toggle and keeps
+its name.
 The other ways in are Edit Layout's per-control Uni | Bi switch, or **Bipolar** in the control's right-click menu (ticked while on; on an XY
 pad, in each axis's submenu). Shift+F10 opens the same menu on a focused knob, fader, XY pad or button. All of them write
 through `BuiltInCardLayoutSource::setMacroKnob`, one undo step, and the card is not rebuilt, so undo and redo fade the
@@ -54,6 +63,7 @@ once.
   `fillOrigin`, `centreNotches`).
 - `Source/UI/Graph/CardBody/PolarityMarks.*`, `CardBodyConditions.cpp`, `PolarityMenuItem.*`.
 - `Source/UI/Graph/ModuleComponent/PolarityJackMark.*`; the jack names in `ModuleComponentAccessibility.cpp`.
+- `PolarityChip.*` (the chip), `CardXYPad::showAxisStrips` (the pad's strips), `xyPadHeight` (the measured height).
 - Tests: `Tests/UI/Theme/BipolarMarkPaintTests.cpp`, `Tests/UI/Graph/CardBody/PolarityMarkTests.cpp`.
 - Scenarios: `Tools/ui-verify/scenarios/macros-bipolar-*.yaml` (Row, Grid, Faders and XY flips, undo, the keyboard
   path, the four themes, a load), on the `macros-polarity.agsproj` fixture.
