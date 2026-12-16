@@ -48,15 +48,15 @@ type Sampler size 764x468
   child 46 knob id="Glide" at 12,398 71x58 visible=0 title="Glide" tip="Glide" focusOrder=0 wantsFocus=1
   child 47 label id="" at 12,377 71x15 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 48 toggle id="Mono" at 694,226 47x24 visible=0 title="Mono" tip="Mono" focusOrder=0 wantsFocus=1
-  child 49 knob id="Pitch Spread" at 411,381 83x58 visible=1 title="Pitch Spread" tip="Pitch Spread. How far each new grain's pitch is scattered up and down (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 49 knob id="Pitch Spread" at 411,381 83x58 visible=1 title="Pitch Spread" tip="Pitch Spread. Random pitch for each new grain (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 50 label id="" at 409,360 87x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 51 knob id="Stereo Spread" at 518,352 92x58 visible=1 title="Stereo Spread" tip="Stereo Spread. How far each new grain is panned left or right at random (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 51 knob id="Stereo Spread" at 518,352 92x58 visible=1 title="Stereo Spread" tip="Stereo Spread. Random pan for each new grain (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 52 label id="" at 516,331 96x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 53 knob id="Scan" at 629,329 56x58 visible=1 title="Scan" tip="Scan. Moves where grains read through the sample at this share of its speed; 0 holds the sound on one spot (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 53 knob id="Scan" at 629,329 56x58 visible=1 title="Scan" tip="Scan. Read speed through the sample; 0 freezes (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 54 label id="" at 627,308 60x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 55 combo id="Grain Shape" at 405,323 96x24 visible=1 title="Grain Shape" tip="Grain Shape. Hann: round. Smooth: softer edges. Sharp: a quick start that falls away, more rhythmic. (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 55 combo id="Grain Shape" at 405,323 96x24 visible=1 title="Grain Shape" tip="Grain Shape. Hann round, Smooth soft, Sharp rhythmic (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 56 label id="" at 405,302 96x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 57 toggle id="Chords" at 630,402 54x24 visible=1 title="Chords" tip="Chords. Each held MIDI note plays its own grain cloud; off plays one, at the last note (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 57 toggle id="Chords" at 630,402 54x24 visible=1 title="Chords" tip="Chords. A grain cloud per held note; off follows the last note (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 58 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 59 component id="" at 12,279 147x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 60 label id="cardSectionHeader" at 12,263 147x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

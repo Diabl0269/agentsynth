@@ -54,7 +54,7 @@ juce::String explainedChoiceTooltip(const juce::String& paramId) {
     if (paramId == "resonanceMode")
         return "Resonance Mode. Peak: a peak at the cutoff. Whole Shape: sharpens the drawn shape.";
     if (paramId == "grainShape")
-        return "Grain Shape. Hann: round. Smooth: softer edges. Sharp: a quick start that falls away, more rhythmic.";
+        return "Grain Shape. Hann round, Smooth soft, Sharp rhythmic";
     return {};
 }
 
@@ -74,12 +74,11 @@ juce::String explainedKnobTooltip(juce::AudioProcessor& module, const juce::Rang
     if (mb->getModuleType() == ModuleType::Mallet && paramId == "tremolo")
         return param.getName(100) + ". How deep the volume wobbles, about 5 times a second, like a vibraphone's motor.";
     if (mb->getModuleType() == ModuleType::Sampler && paramId == "pitchSpread")
-        return param.getName(100) + ". How far each new grain's pitch is scattered up and down";
+        return param.getName(100) + ". Random pitch for each new grain";
     if (mb->getModuleType() == ModuleType::Sampler && paramId == "stereoSpread")
-        return param.getName(100) + ". How far each new grain is panned left or right at random";
+        return param.getName(100) + ". Random pan for each new grain";
     if (mb->getModuleType() == ModuleType::Sampler && paramId == "scan")
-        return param.getName(100) + ". Moves where grains read through the sample at this share of its speed; 0 holds "
-                                    "the sound on one spot";
+        return param.getName(100) + ". Read speed through the sample; 0 freezes";
     if (mb->getModuleType() != ModuleType::Oscillator && mb->getModuleType() != ModuleType::Wavetable)
         return {};
     if (paramId == "phase")
@@ -505,7 +504,7 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
     // The Sampler's Chords says what it changes: one cloud per held note instead of one for the last note.
     if (auto* mb = dynamic_cast<ModuleBase*>(item.module);
         param.paramID == "chords" && mb != nullptr && mb->getModuleType() == ModuleType::Sampler)
-        toggle->setTooltip("Chords. Each held MIDI note plays its own grain cloud; off plays one, at the last note");
+        toggle->setTooltip("Chords. A grain cloud per held note; off follows the last note");
     host_->hostComponent().addAndMakeVisible(toggle);
     host_->bindLearnableControl(*toggle, &param, item.node);
     if (param.paramID == "poly")

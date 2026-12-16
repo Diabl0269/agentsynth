@@ -5,11 +5,12 @@
 #   1. Opens the project: the Sampler is in Sample mode and the Motion lane is dimmed in place.
 #   2. Switches Mode to Granular: the Motion lane lights up and the card keeps its size.
 #   3. Picks the Smooth grain shape, raises Pitch Spread and Stereo Spread, and sweeps Scan up and back to zero.
-#   4. Turns Chords on with a click: the switch fades to lit.
+#   4. Turns Chords on with a click: the switch fades to lit (check 2 films that fade slowed 8x).
 # Check 1: the card shows the Motion lane, every control readable, with the values set. Check 2: Chords turns on.
 record: true
 motion: true
-# Undo off: a redone knob value lands at once on every card knob, not only on these.
+# Undo off, both pre-existing on any card knob: the canvas focus outline appears in one frame after the toolbar Undo
+# click, and a redone knob value lands at once.
 pop_check: {undo: false}
 save_project: granular test
 steps:

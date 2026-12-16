@@ -88,8 +88,9 @@ TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
         if (auto* slider = dynamic_cast<juce::Slider*>(child); slider != nullptr && slider->isVisible())
             knobs[slider->getTitle()] = slider;
 
-    ASSERT_EQ(knobs.size(), 9u);
-    for (const char* title : {"Pitch", "Root Note", "Fine", "Start", "End", "Level"})
+    ASSERT_EQ(knobs.size(), 12u);
+    for (const char* title :
+         {"Pitch", "Root Note", "Fine", "Start", "End", "Pitch Spread", "Stereo Spread", "Scan", "Level"})
         ASSERT_NE(knobs.count(title), 0u) << title << " is shown";
 
     EXPECT_LT(knobs["Pitch"]->getX(), knobs["Start"]->getX()) << "the Pitch lane is left of the Time lane";
@@ -99,7 +100,8 @@ TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
 
     EXPECT_EQ(knobs["Start"]->getX(), knobs["End"]->getX());
     EXPECT_LT(knobs["Start"]->getY(), knobs["End"]->getY());
-    EXPECT_GT(knobs["Level"]->getX(), knobs["End"]->getX()) << "the Out lane is right of the Time lane";
+    EXPECT_GT(knobs["Pitch Spread"]->getX(), knobs["End"]->getX()) << "the Motion lane is right of the Time lane";
+    EXPECT_GT(knobs["Level"]->getX(), knobs["Scan"]->getX()) << "the Out lane is right of the Motion lane";
     EXPECT_GE(knobs["Level"]->getY(), knobs["Start"]->getY()) << "the lone Out knob is centred in the band";
     EXPECT_LE(knobs["Level"]->getBottom(), knobs["End"]->getBottom());
 }
