@@ -100,10 +100,11 @@ TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
 
     EXPECT_EQ(knobs["Start"]->getX(), knobs["End"]->getX());
     EXPECT_LT(knobs["Start"]->getY(), knobs["End"]->getY());
-    EXPECT_GT(knobs["Pitch Spread"]->getX(), knobs["End"]->getX()) << "the Motion lane is right of the Time lane";
-    EXPECT_GT(knobs["Level"]->getX(), knobs["Scan"]->getX()) << "the Out lane is right of the Motion lane";
-    EXPECT_GE(knobs["Level"]->getY(), knobs["Start"]->getY()) << "the lone Out knob is centred in the band";
-    EXPECT_LE(knobs["Level"]->getBottom(), knobs["End"]->getBottom());
+    EXPECT_GT(knobs["Level"]->getX(), knobs["End"]->getX()) << "the Out lane is right of the Time lane";
+    EXPECT_LT(knobs["Pitch Spread"]->getX(), knobs["Start"]->getX()) << "Pitch Spread is in the Pitch lane";
+    EXPECT_LT(knobs["Scan"]->getX(), knobs["Start"]->getX()) << "Scan is in the Shape lane";
+    EXPECT_EQ(knobs["Stereo Spread"]->getBounds().getCentreX(), knobs["Level"]->getBounds().getCentreX());
+    EXPECT_LT(knobs["Stereo Spread"]->getY(), knobs["Level"]->getY()) << "Level ends the Out lane";
 }
 
 // The ADSR has its own layout branch that used to position only its four sliders and return,

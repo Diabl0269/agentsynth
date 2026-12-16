@@ -22,7 +22,7 @@ using namespace cardlayout;
 // (earlier: group tabs, then the pads area) take the grid at 4. A stored layout based on an older revision is stale.
 constexpr int kLaneRevision = 2;
 constexpr int kOscillatorRevision = 4;
-constexpr int kSamplerRevision = 5; // earlier 4: no Motion lane
+constexpr int kSamplerRevision = 5; // earlier 4: no granular spreads, Scan or Chords
 constexpr int kDrumKitRevision = 4;
 constexpr int kWavetableRevision = 4; // earlier 3: no FM, FM Ratio; 2: the first lane was titled "Hero"
 constexpr int kLfoRevision = 3;       // earlier: the old grid with a Free/Sync switch
@@ -73,8 +73,9 @@ CardLayout noiseLayout() {
 // swap with Attack and Release in the time lane, the three grain controls with Tone, Feel and Voices in the shape
 // lane, and Root Note's cell holds Glide in Instrument mode. The grain controls stay on the card in Sample mode (their
 // CV jacks are bound to them) and dim until the mode is Granular (a code rule: a swap member carries no second
-// condition). The Motion lane (Grain Shape, Pitch Spread, Stereo Spread, Scan, Chords) is Granular-only too: it stays
-// in place in every mode, dimmed outside Granular, so a mode switch still never resizes the card.
+// condition). Pitch Spread, Scan, Stereo Spread (captioned Width) and Chords are Granular-only too: they fill the
+// lanes' free cells and the mode row, stay in place in every mode and dim outside Granular. Grain Shape has no free
+// cell or mode row room at this width, so it waits in the More row (dimmed by a code rule).
 CardLayout samplerLayout() {
     const juce::StringArray sampled{"Sample", "Granular"};
     const juce::StringArray instrument{"Instrument"};
@@ -82,23 +83,21 @@ CardLayout samplerLayout() {
     return layoutOf(
         {modeRow({param("playMode", CardWidget::Segmented), showWhen(param("loop"), "playMode", sampled),
                   showWhen(param("releaseSound"), "playMode", instrument),
-                  showWhen(param("reverse"), "playMode", sampled), showWhen(param("mono"), "playMode", instrument)}),
+                  showWhen(param("reverse"), "playMode", sampled), showWhen(param("mono"), "playMode", instrument),
+                  dimUnless(param("chords"), "playMode", granular)}),
          lane("pitch", "Pitch",
               {param("pitch"), showWhen(param("rootNote"), "playMode", sampled),
-               showWhen(param("glide"), "playMode", instrument), param("fine")}),
+               showWhen(param("glide"), "playMode", instrument), param("fine"),
+               labelled(dimUnless(param("pitchSpread"), "playMode", granular), "Spread")}),
          lane("shape", "Shape",
               {showWhen(param("grainSize"), "playMode", sampled), showWhen(param("tone"), "playMode", instrument),
                showWhen(param("density"), "playMode", sampled), showWhen(param("feel"), "playMode", instrument),
-               showWhen(param("spray"), "playMode", sampled), showWhen(param("voices"), "playMode", instrument)}),
+               showWhen(param("spray"), "playMode", sampled), showWhen(param("voices"), "playMode", instrument),
+               dimUnless(param("scan"), "playMode", granular)}),
          lane("time", "Time",
               {showWhen(param("start"), "playMode", sampled), showWhen(param("attack"), "playMode", instrument),
                showWhen(param("end"), "playMode", sampled), showWhen(param("release"), "playMode", instrument)}),
-         lane("motion", "Motion",
-              {dimUnless(param("grainShape", CardWidget::Choice), "playMode", granular),
-               dimUnless(param("pitchSpread"), "playMode", granular),
-               dimUnless(param("stereoSpread"), "playMode", granular), dimUnless(param("scan"), "playMode", granular),
-               dimUnless(param("chords"), "playMode", granular)}),
-         outLane({param("level")})});
+         outLane({labelled(dimUnless(param("stereoSpread"), "playMode", granular), "Width"), param("level")})});
 }
 
 CardDimRule dimUnlessGranular(const juce::String& paramId) {
@@ -106,6 +105,15 @@ CardDimRule dimUnlessGranular(const juce::String& paramId) {
                            auto* mode =
                                dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
                            return mode != nullptr && mode->getCurrentChoiceName() == "Sample";
+                       }};
+}
+
+// Grain Shape is not placed (More row), so its dim cannot be a layout condition.
+CardDimRule dimOutsideGranular(const juce::String& paramId) {
+    return CardDimRule{paramId, {"playMode"}, [](juce::AudioProcessor& module) {
+                           auto* mode =
+                               dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
+                           return mode != nullptr && mode->getCurrentChoiceName() != "Granular";
                        }};
 }
 
@@ -198,7 +206,8 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
                  {dimAtOneVoice("detune"), dimAtOneVoice("blend"), dimAtOneVoice("width")});
     defaults.add("Noise", noiseLayout(), kLaneRevision);
     defaults.add("Sampler", samplerLayout(), kSamplerRevision,
-                 {dimUnlessGranular("grainSize"), dimUnlessGranular("density"), dimUnlessGranular("spray")});
+                 {dimUnlessGranular("grainSize"), dimUnlessGranular("density"), dimUnlessGranular("spray"),
+                  dimOutsideGranular("grainShape")});
     defaults.add("Drum Kit", drumKitLayout(), kDrumKitRevision);
     defaults.add("Pluck", pluckLayout(), kLaneRevision);
     defaults.add("Mallet", malletLayout(), kLaneRevision);

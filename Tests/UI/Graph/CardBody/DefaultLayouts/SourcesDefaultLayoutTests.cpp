@@ -198,15 +198,14 @@ TEST(SourcesDefaultLayout, NoiseHasATypeSwitchThenColorAndLevelInTheirLanes) {
 TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
     CardCanvas canvas;
     const auto sampler = build(canvas, "Sampler");
-    EXPECT_EQ(sectionTitles(sampler), (std::vector<juce::String>{"", "Pitch", "Shape", "Time", "Motion", "Out"}));
+    EXPECT_EQ(sectionTitles(sampler), (std::vector<juce::String>{"", "Pitch", "Shape", "Time", "Out"}));
     EXPECT_EQ(kindOf(sampler, "playMode"), synth::CardBodyItem::Kind::Segmented);
-    expectInSection(sampler, "mode", {"playMode", "loop", "reverse"});
-    expectInSection(sampler, "pitch", {"pitch", "rootNote", "fine"});
-    expectInSection(sampler, "shape", {"grainSize", "density", "spray"});
+    expectInSection(sampler, "mode", {"playMode", "loop", "reverse", "chords"});
+    expectInSection(sampler, "pitch", {"pitch", "rootNote", "fine", "pitchSpread"});
+    expectInSection(sampler, "shape", {"grainSize", "density", "spray", "scan"});
     expectInSection(sampler, "time", {"start", "end"});
-    expectInSection(sampler, "motion", {"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"});
-    expectInSection(sampler, "out", {"level"});
-    EXPECT_FALSE(sampler.body->hasMoreRow());
+    expectInSection(sampler, "out", {"stereoSpread", "level"});
+    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape";
     EXPECT_FALSE(sampler.body->hasFooter());
 
     // The waveform and its load row are card chrome above the body: one panel, not two.
@@ -218,7 +217,7 @@ TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
         }
     EXPECT_EQ(waveforms, 1);
 
-    for (const auto* paramId : {"loop", "reverse"})
+    for (const auto* paramId : {"loop", "reverse", "chords"})
         expectModeRowPill(sampler, "playMode", paramId);
 }
 
@@ -240,29 +239,35 @@ TEST(SourcesDefaultLayout, SamplerGrainsDimUntilTheModeIsGranular) {
     expectDimmedAndOperable(sampler, "density", true);
     EXPECT_EQ(widget(sampler, "grainSize")->getBounds(), grainSize);
     EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
-    EXPECT_FALSE(sampler.body->hasMoreRow());
 }
 
-// The Motion lane stays in place in every mode, dimmed (and still operable) unless the mode is Granular.
-TEST(SourcesDefaultLayout, SamplerMotionLaneDimsUnlessGranularAndNeverResizesTheCard) {
+// Pitch Spread, Scan, Stereo Spread and Chords keep their places and Grain Shape waits in the More row. All five are
+// dimmed (and still operable) unless the mode is Granular, and a mode switch never resizes the card or overlaps two
+// controls.
+TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResizeTheCard) {
     CardCanvas canvas;
     const auto sampler = build(canvas, "Sampler");
+    ASSERT_TRUE(sampler.body->hasMoreRow());
+    EXPECT_FALSE(widget(sampler, "grainShape")->isVisible()) << "Grain Shape waits in the folded More row";
+    sampler.body->setMoreUnfolded(true);
     const auto size = sampler.card->getBounds();
-    const juce::StringArray motion{"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"};
-    for (const auto& paramId : motion) {
-        EXPECT_TRUE(widget(sampler, paramId)->isVisible()) << paramId;
-        expectDimmedAndOperable(sampler, paramId, true);
+    EXPECT_EQ(size.getWidth(), 468) << "a wider card would overlap a saved neighbour";
+
+    const juce::StringArray granularOnly{"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"};
+    for (const float mode : {0.0f, 1.0f, 2.0f}) { // Sample, Granular, Instrument
+        flip(canvas, sampler, "playMode", mode);
+        for (const auto& paramId : granularOnly) {
+            EXPECT_TRUE(widget(sampler, paramId)->isVisible()) << paramId;
+            expectDimmedAndOperable(sampler, paramId, mode != 1.0f);
+        }
+        EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
+        const auto& items = sampler.body->getPlan().items;
+        for (const auto& first : items)
+            for (const auto& second : items)
+                if (&first != &second && first.widget->isVisible() && second.widget->isVisible())
+                    EXPECT_FALSE(first.widget->getBounds().intersects(second.widget->getBounds()))
+                        << first.param->paramID << " over " << second.param->paramID << " in mode " << mode;
     }
-    flip(canvas, sampler, "playMode", 1.0f); // Granular
-    for (const auto& paramId : motion)
-        expectDimmedAndOperable(sampler, paramId, false);
-    EXPECT_EQ(sampler.card->getBounds(), size);
-    flip(canvas, sampler, "playMode", 2.0f); // Instrument
-    for (const auto& paramId : motion) {
-        EXPECT_TRUE(widget(sampler, paramId)->isVisible()) << paramId;
-        expectDimmedAndOperable(sampler, paramId, true);
-    }
-    EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
 }
 
 // ---- LFO --------------------------------------------------------------------------------------------
@@ -460,7 +465,7 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         if (type == "Drum Kit" || type == "Oscillator")
             revision = 4;
         else if (type == "Sampler")
-            revision = 5; // the Motion lane joined
+            revision = 5; // the granular spreads, Scan and Chords joined
         else if (type == "LFO")
             revision = 3; // the first lane is titled by its control, not "Hero"
         else if (type == "Wavetable")
