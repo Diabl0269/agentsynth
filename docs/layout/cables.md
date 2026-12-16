@@ -84,10 +84,10 @@ each matched endpoint from its LIVE anchor, so a slide started mid-drag stays at
 
 A cable that goes away does not vanish, and one that comes back does not blink in. `CableRetractAnimator`
 (`Source/UI/Graph/CableRetractAnimator/`) is pure state, armed by `GraphEditor::retractCablesGoneSince(before,
-growAdded)` with the cables drawn before a change (`snapshotCablesForRetract()`), and driven by one 220 ms tween.
+growAdded)` with the cables drawn before a change (`snapshotCablesForRetract()`), and driven by one tween: 320 ms when a cable retracts, 220 ms otherwise.
 
 - **Retract.** A cable no longer drawn pulls back into its source jack (`easeInOutCubic`), staying fully opaque
-  until 60% of the tween and then fading to 0 linearly. Callers: `disconnectCable`, `disconnectPort`,
+  until 87% of the tween (its end is then within 1% of the jack) and then fading to 0 linearly over the rest. Callers: `disconnectCable`, `disconnectPort`,
   `removeModulator` (and so the mod dot panel's remove button), `MacroGroupController::deleteMacroPortManually`
   (through the `GraphCanvasHost` seam), a delete that removes a macro (its cables retract while the
   card shrinks away) and `AppUndoManager::undo()`/`redo()`, so Cmd+Z taking a cable away

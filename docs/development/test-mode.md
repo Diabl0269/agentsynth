@@ -420,7 +420,7 @@ protocol command above (`click`, `drag`, `key`, `getState`, `openProject`, ...) 
 | `remember: {id, field?, as}` | keeps a `getState` field (default `value`) under a name; a later `expect` field of `{remembered: name}` compares against it, so a scenario can check that something came back as it was; `{differsFrom: name}` passes only when the field is anything but the kept value (a display that moved) |
 | `mark: {check, name, before_s?}` | proof for one check, see [Proof marks](#proof-marks) |
 | `slow_motion: {factor}` | sends `slowMotion` (1 to 20); the runner sets it back to 1 when the scenario ends |
-| `glide: {name, do, then?, frames?, crop?}` | sends `do` (one command) and, when given, `then` (one more command, sent straight after it while the first motion still runs: a second Cmd+Z mid-fold), then films the screen `frames` times in a row (4 to 40, default 12, 0.1 s each) and saves `proof/<name>-strip.png`; see [Proof marks](#proof-marks). `do` goes in as one command, so a `drag` inside a `glide` lands at once and films static frames ("filmed no motion"): film a drag as a plain `drag` step and `mark` after it |
+| `glide: {name, do, then?, frames?, crop?}` | sends `do` (one command) and, when given, `then` (one more command, sent straight after it while the first motion still runs: a second Cmd+Z mid-fold), then films the screen `frames` times in a row (4 to 80, default 12, 0.1 s each) and saves `proof/<name>-strip.png`; see [Proof marks](#proof-marks). `do` goes in as one command, so a `drag` inside a `glide` lands at once and films static frames ("filmed no motion"): film a drag as a plain `drag` step and `mark` after it |
 
 `stale_pixel_check: true` (or `{ignore: [ids], settle_ms: 1500}`) follows the window from launch and runs
 `checkStalePixels` after every step that can change it (not after `wait`, `expect`, `getState`, `list`, `screenshot`, or
@@ -472,7 +472,7 @@ into `proof/slide-strip.png` (`crop: {x, y, w, h}` limits the strip to the part 
 A motion shorter than about 250 ms (a 160 ms colour fade) falls between frames that are 90 to 180 ms apart, but each
 recorded frame stalls the message thread, and a stalled frame moves an `AnimationDriver` animation on by one 16 ms step:
 `frames` frames cover only `frames` x 16 ms of it. So a 160 ms fade is already filmed in ten steps by a default glide of 12
-frames with no `slow_motion` at all, and a factor of N needs about 10 x N frames (the limit is 40, so keep N at 2 to 3 for a
+frames with no `slow_motion` at all, and a factor of N needs about 10 x N frames (the limit is 80, so keep N at 2 to 3 for a
 160 ms motion); `slow_motion: {factor: 8}` on a 12-frame glide filmed a quarter of the fade and popped to the end colour
 (the FRO1946 macro clip). A glide after `slow_motion` therefore waits for the animation to finish, takes the landed frame
 and fails when its last frame still differs from it on more than 30% of the pixels the glide moved: "glide <name> ended

@@ -683,8 +683,8 @@ public:
     void advanceMacroCrossingAnimForTest(float t);
     /** Lands the tween at its final state, same as the real driver's onComplete. */
     void finishMacroCrossingAnimForTest();
-    /** Lands every macro border glide (MacroHullGlide.h), as the real driver's onComplete does. */
-    void finishHullGlideForTest();
+    void finishHullGlideForTest(); // lands every macro border glide (MacroHullGlide.h), as its driver's onComplete does
+    void advanceHullGlideForTest(double ms); // steps one `ms` after the edit
     bool isHullGlideLiveForTest() const noexcept { return hullGlide_.isLive(); }
     // ---- Cable-retract test seams (CableRetractAnimator.h) ----
     CableRetractAnimator& getCableRetractForTest() noexcept { return cableRetract_; }

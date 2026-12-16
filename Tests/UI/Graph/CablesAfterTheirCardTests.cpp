@@ -41,10 +41,68 @@ struct Pin {
     }
 };
 
-/** Both animators at `ms` after the edit, the way their VBlank drivers step them. */
+/** The macro border of a step (the macro of the first card the rig grouped, if any), as drawn before the edit. */
+struct Border {
+    juce::String id;
+    juce::Rectangle<int> before;
+};
+
+Border borderOf(GraphEditor& editor) {
+    const auto& all = editor.getMacros().getAll();
+    if (all.empty() || editor.getMacros().isEffectivelyCollapsed(all.front().id))
+        return {};
+    return {all.front().id, editor.paintedMacroHullBounds(all.front().id)};
+}
+
+/** Groups `nodes` into one open macro: a track's cards sit in a border like this. */
+void groupIntoOpenMacro(GraphEditor& editor, const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
+    editor.setSelectedNodes(nodes);
+    const auto id = editor.getMacroController().groupSelectionIntoMacro(/*autoCreatePorts=*/true);
+    ASSERT_FALSE(id.isEmpty());
+    editor.getMacroController().setMacroCollapsed(id, false);
+    editor.finishCardGlideForTest();
+    editor.finishHullGlideForTest();
+    editor.finishCableRetractForTest();
+}
+
+/** All three animators at `ms` after the edit, the way their VBlank drivers step them: cards, cables and border. */
 void at(GraphEditor& editor, double ms) {
     editor.getCardGlideForTest().applyTimelineAtMs(ms);
     editor.getCableRetractForTest().applyAtMs(ms);
+    editor.advanceHullGlideForTest(ms);
+}
+
+juce::Rectangle<int> painted(GraphEditor& editor, const Border& border) {
+    return editor.paintedMacroHullBounds(border.id);
+}
+juce::Rectangle<int> landed(GraphEditor& editor, const Border& border) {
+    return editor.getMacroController().macroHullBounds(border.id);
+}
+
+/** A border that closes or opens with its card (docs/layout/undo-glide.md): until `from` (when the card's own motion
+ *  starts) it is drawn as before the edit, it is on its way halfway through `span`, and it is where it lands when the
+ *  card's motion ends at `to`. `moves` says the edit changes the border at all. */
+void expectBorderWithCard(GraphEditor& editor, const Border& border, double from, double to, bool moves) {
+    if (border.id.isEmpty())
+        return;
+    const auto final = landed(editor, border);
+    if (moves)
+        ASSERT_NE(final, border.before) << "the edit changes the border";
+    at(editor, 0.0);
+    EXPECT_EQ(painted(editor, border), border.before) << "the border starts as it was";
+    if (from > 1.0) {
+        at(editor, from * 0.5);
+        EXPECT_EQ(painted(editor, border), border.before) << "and holds while the card has not started";
+        at(editor, from - 1.0);
+        EXPECT_EQ(painted(editor, border), border.before) << "up to the card's first frame";
+    }
+    if (moves) {
+        at(editor, from + (to - from) * 0.5);
+        EXPECT_NE(painted(editor, border), border.before) << "it moves with the card";
+        EXPECT_NE(painted(editor, border), final) << "and is still on its way halfway through";
+    }
+    at(editor, to);
+    EXPECT_EQ(painted(editor, border), final) << "it lands together with the card";
 }
 
 /** 0 until the cable motion has started (its progress is 0 through the hold), then rising: grow opacity reads it. */
@@ -58,13 +116,14 @@ std::set<uint32_t> nodeIds(AudioEngine& engine) {
 }
 
 /** A card came in with cables: the cables wait until it has grown, then move. */
-void expectCardThenCables(GraphEditor& editor, uint32_t entering) {
+void expectCardThenCables(GraphEditor& editor, uint32_t entering, const Border& border = {}, bool moves = false) {
     auto& cards = editor.getCardGlideForTest();
     auto& cables = editor.getCableRetractForTest();
     ASSERT_GE(cards.enterGhostCount(), 1) << "the card grows in";
     ASSERT_TRUE(cables.isLive()) << "its cables move";
     const double grown = cards.timeline().grownAtMs();
     ASSERT_GT(grown, 0.0);
+    expectBorderWithCard(editor, border, cards.timeline().beforeGrowMs(), grown, moves);
     EXPECT_NEAR(cables.holdMs(), grown, 0.5) << "the cables are held for exactly the card's grow";
 
     at(editor, 0.0);
@@ -81,7 +140,7 @@ void expectCardThenCables(GraphEditor& editor, uint32_t entering) {
 }
 
 /** A card went with cables: the cables pull back first, then the card shrinks. */
-void expectCablesThenCard(GraphEditor& editor, uint32_t leaving) {
+void expectCablesThenCard(GraphEditor& editor, uint32_t leaving, const Border& border = {}, bool moves = false) {
     auto& cards = editor.getCardGlideForTest();
     auto& cables = editor.getCableRetractForTest();
     ASSERT_GE(cards.exitGhostCount(), 1) << "the card shrinks away";
@@ -89,6 +148,7 @@ void expectCablesThenCard(GraphEditor& editor, uint32_t leaving) {
     EXPECT_EQ(cables.holdMs(), 0.0) << "the cables start at once";
     const double lead = cards.timeline().leadMs;
     EXPECT_DOUBLE_EQ(lead, cables.durationMs()) << "the card waits exactly the cables' length";
+    expectBorderWithCard(editor, border, lead, cards.timeline().exitEndMs(), moves);
 
     at(editor, 0.0);
     const auto whole = cards.ghostRectFor(leaving);
@@ -127,6 +187,7 @@ struct PolyRig {
         engine.getGraph().addConnection({{source, midi}, {adsr, midi}});
         engine.getGraph().addConnection({{osc, 0}, {vca, 0}});
         engine.getGraph().addConnection({{adsr, 0}, {vca, 1}});
+        groupIntoOpenMacro(editor, {source, osc, adsr, vca}); // a track: its cards sit inside a macro border
     }
     ~PolyRig() { land(); }
     NodeID add(const juce::String& type, int x) {
@@ -140,6 +201,7 @@ struct PolyRig {
     void land() {
         editor.finishCardGlideForTest();
         editor.finishCableRetractForTest();
+        editor.finishHullGlideForTest();
     }
 };
 
@@ -161,30 +223,37 @@ TEST(CablesAfterTheirCard, APolyClickGrowsThePolyMidiCardFirstAndThenItsCables) 
             Pin pin(mode.reduced);
             PolyRig rig;
             const auto before = nodeIds(rig.engine);
+            const auto border = borderOf(rig.editor);
+            ASSERT_FALSE(border.id.isEmpty());
             edit.click(rig, true);
             uint32_t added = 0;
             for (auto id : nodeIds(rig.engine))
                 if (before.count(id) == 0)
                     added = id;
             ASSERT_NE(added, 0u) << "the click added the Poly MIDI node";
-            expectCardThenCables(rig.editor, added);
+            expectCardThenCables(rig.editor, added, border,
+                                 /*moves=*/false); // this rig's Poly MIDI sits inside the border
             rig.land();
 
-            // Cmd+Z: the cables pull back into the card first, then it shrinks away; redo grows it again first.
+            // Cmd+Z: the cables pull back into the card first, then it shrinks away and the border closes with it;
+            // redo grows it again first.
+            const auto withPolyUndo = borderOf(rig.editor);
             ASSERT_TRUE(rig.undo.undo());
-            expectCablesThenCard(rig.editor, added);
+            expectCablesThenCard(rig.editor, added, withPolyUndo, /*moves=*/true);
             rig.land();
+            const auto monoRedo = borderOf(rig.editor);
             ASSERT_TRUE(rig.undo.redo());
             uint32_t back = 0;
             for (auto id : nodeIds(rig.engine))
                 if (before.count(id) == 0)
                     back = id;
-            expectCardThenCables(rig.editor, back);
+            expectCardThenCables(rig.editor, back, monoRedo, /*moves=*/true);
             rig.land();
 
             // Switching back to mono is the same departure as the undo.
+            const auto withPoly = borderOf(rig.editor);
             edit.click(rig, false);
-            expectCablesThenCard(rig.editor, back);
+            expectCablesThenCard(rig.editor, back, withPoly, /*moves=*/false); // the click pulls no neighbour back
         }
 }
 
@@ -203,12 +272,14 @@ struct InsertRig {
                 c.editor.connectPorts(row[i], j, row[i + 1], j, false, false);
         }
         land();
+        groupIntoOpenMacro(c.editor, row); // the chain sits in a macro border, as a track does
         c.editor.getCableRetractForTest().setForceMotionForTest(true);
         c.editor.getCardGlideForTest().setForceAnimateForTest(true); // not on screen: a glide only arms when forced
     }
     void land() {
         c.editor.finishCardGlideForTest();
         c.editor.finishCableRetractForTest();
+        c.editor.finishHullGlideForTest();
     }
 };
 
@@ -219,11 +290,12 @@ TEST(CablesAfterTheirCard, TheMixerAddGrowsItsCardBeforeItsCablesDrawOut) {
         SCOPED_TRACE(mode.name);
         InsertRig w(mode.reduced);
         auto& graph = w.c.engine.getGraph();
+        const auto border = borderOf(w.c.editor);
         const auto added =
             synth::insertModuleAfterNode(w.c.editor, w.c.undo, w.c.editor.getMacros(), "VCA", w.row[1],
                                          [&](NodeID node) { return graph.addConnection({{w.row[1], 0}, {node, 0}}); });
         ASSERT_NE(added.uid, 0u);
-        expectCardThenCables(w.c.editor, added.uid);
+        expectCardThenCables(w.c.editor, added.uid, border);
         w.land();
     }
 }
@@ -232,16 +304,21 @@ TEST(CablesAfterTheirCard, AModuleDroppedOnACableGrowsInBeforeTheCableSplitsToIt
     for (const auto& mode : kModes) {
         SCOPED_TRACE(mode.name);
         InsertRig w(mode.reduced);
-        const auto added = w.c.dropBetween("Delay", between(w.c.rect(w.row[0]), w.c.rect(w.row[1])));
+        const auto spot = between(w.c.rect(w.row[0]), w.c.rect(w.row[1]));
+        const auto border = borderOf(w.c.editor);
+        w.c.libraryEnter("Delay", spot); // the gap opens (and its border with it) before the drop
+        w.land();
+        const auto added = w.c.libraryDrop("Delay", spot);
         ASSERT_NE(added.uid, 0u);
         if (!mode.reduced)
             EXPECT_GT(w.c.editor.getCableRetractForTest().numSplitHalves(), 0u) << "the cable splits to the new card";
-        expectCardThenCables(w.c.editor, added.uid);
+        expectCardThenCables(w.c.editor, added.uid, border);
         w.land();
 
         // Cmd+Z: the halves run back together first, then the module shrinks away and the row closes up.
+        const auto withCard = borderOf(w.c.editor);
         ASSERT_TRUE(w.c.undo.undo());
-        expectCablesThenCard(w.c.editor, added.uid);
+        expectCablesThenCard(w.c.editor, added.uid, withCard);
         w.land();
     }
 }
@@ -250,9 +327,10 @@ TEST(CablesAfterTheirCard, TheDeleteKeyRunsTheCablesTogetherBeforeTheCardShrinks
     for (const auto& mode : kModes) {
         SCOPED_TRACE(mode.name);
         InsertRig w(mode.reduced);
+        const auto border = borderOf(w.c.editor);
         w.c.editor.setSelectedNodes({w.row[1]});
         ASSERT_TRUE(w.c.editor.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
-        expectCablesThenCard(w.c.editor, w.row[1].uid);
+        expectCablesThenCard(w.c.editor, w.row[1].uid, border);
         w.land();
     }
 }
@@ -293,4 +371,102 @@ TEST(CablesAfterTheirCard, AMacroTakeOutStillSlidesItsModuleFromTheFirstFrame) {
         editor.finishHullGlideForTest();
     }
     synth::ui::setAnimationMode(AnimationMode::followSystem);
+}
+
+// Cables that leave are seen going: they keep full opacity until their end is at the source jack and fade only over the
+// last stretch, and the retract runs long enough to follow. Sampled frame by frame on a Poly undo.
+TEST(CablesAfterTheirCard, ARetractingCableIsFullyDrawnUntilItsEndIsAtTheSourceJack) {
+    Pin pin(false);
+    PolyRig rig;
+    rig.editor.getPolyChain().polyPillClicked(rig.osc, true);
+    rig.land();
+    ASSERT_TRUE(rig.undo.undo());
+    auto& cables = rig.editor.getCableRetractForTest();
+    ASSERT_TRUE(cables.hasDepartures());
+    EXPECT_GE(cables.durationMs(), 300.0) << "long enough to see where the cables go";
+    EXPECT_LE(cables.durationMs(), 350.0);
+    const auto start = cables.ghosts();
+    ASSERT_FALSE(start.empty());
+    const auto distance = [&](const CableRetractAnimator::VisibleCable& c) { return c.p2.getDistanceFrom(c.p1); };
+    for (int frame = 0; frame <= 40; ++frame) {
+        const float t = static_cast<float>(frame) / 40.0f;
+        cables.applyTweenAt(t);
+        if (t <= 0.85f) {
+            EXPECT_EQ(cables.opacity(), 1.0f) << "still fully drawn at " << t;
+        }
+        if (cables.opacity() < 1.0f) {
+            const auto now = cables.ghosts();
+            for (size_t i = 0; i < now.size(); ++i)
+                EXPECT_LT(distance(now[i]), 0.03f * distance(start[i])) << "fading only once the end is at the jack";
+        }
+    }
+    EXPECT_EQ(cables.opacity(), 0.0f) << "and gone at the end";
+}
+
+// The border of a track closes with the card that leaves, frame by frame as the VBlank steps both (16 ms): it holds
+// around the card while the card is big, never cuts through it, and lands on its final shape on the frame the card is
+// removed, with no step of its own there. Sampled at the frames a VBlank presents, not at three instants: matching the
+// border to a timeline at a few instants let it run ahead of the card and jump on the last frame.
+namespace {
+constexpr double kFrameMs = 16.0;
+
+/** Runs a card-leaving step from the first frame to the one that removes the card, checking the border on each. */
+void expectBorderClosesInStepWithTheLeavingCard(GraphEditor& editor, const Border& border, uint32_t leaving) {
+    auto& cards = editor.getCardGlideForTest();
+    ASSERT_GE(cards.exitGhostCount(), 1);
+    const auto exitEnd = cards.timeline().exitEndMs();
+    const auto final = landed(editor, border);
+    ASSERT_NE(final, border.before) << "the step changes the border";
+    juce::Rectangle<int> last = border.before;
+    int ghostFrames = 0;
+    at(editor, 0.0);
+    const auto whole = cards.ghostRectFor(leaving);
+    ASSERT_FALSE(whole.isEmpty());
+    for (double ms = 0.0; ms <= exitEnd + kFrameMs; ms += kFrameMs) {
+        at(editor, std::min(ms, exitEnd));
+        const auto now = painted(editor, border);
+        const auto ghost = cards.ghostRectFor(leaving);
+        if (!ghost.isEmpty() &&
+            ghost.getWidth() >= MacroHullGlide::kLetGoBelowScale * whole.getWidth()) { // until the border lets go of it
+            ++ghostFrames;
+            EXPECT_TRUE(now.toFloat().contains(ghost)) << "the border encloses the card at " << ms << " ms: border "
+                                                       << now.toString() << " card " << ghost.toString();
+        }
+        const auto step =
+            std::max({std::abs(now.getX() - last.getX()), std::abs(now.getY() - last.getY()),
+                      std::abs(now.getRight() - last.getRight()), std::abs(now.getBottom() - last.getBottom())});
+        EXPECT_LE(step, 60) << "no jump: the border moved " << step << " px at " << ms << " ms: " << last.toString()
+                            << " -> " << now.toString();
+        last = now;
+    }
+    EXPECT_GT(ghostFrames, 3) << "the card is on screen for several frames";
+    EXPECT_EQ(last, final) << "the border is on its final shape when the card is gone";
+}
+} // namespace
+
+TEST(CablesAfterTheirCard, TheTrackBorderClosesInStepWithTheLeavingPolyCardWithNoJumpAtTheEnd) {
+    Pin pin(false);
+    PolyRig rig;
+    const auto before = nodeIds(rig.engine);
+    rig.editor.getPolyChain().polyPillClicked(rig.osc, true);
+    rig.land();
+    uint32_t added = 0;
+    for (auto id : nodeIds(rig.engine))
+        if (before.count(id) == 0)
+            added = id;
+    ASSERT_NE(added, 0u);
+    // As in the project the card was seen in: the Poly MIDI card sits under the track's other cards, so the border's
+    // bottom is its bottom and closing it takes the border a long way.
+    for (auto* card : rig.editor.getModuleComponents())
+        if (card != nullptr && card->getNodeId().uid == added) {
+            auto* node = rig.engine.getGraph().getNodeForId(card->getNodeId());
+            node->properties.set("x", 700);
+            node->properties.set("y", 560);
+            card->setTopLeftPosition(700, 560);
+        }
+    rig.editor.updateComponents();
+    rig.land();
+    const auto border = borderOf(rig.editor);
+    ASSERT_TRUE(rig.undo.undo());
+    expectBorderClosesInStepWithTheLeavingCard(rig.editor, border, added);
 }

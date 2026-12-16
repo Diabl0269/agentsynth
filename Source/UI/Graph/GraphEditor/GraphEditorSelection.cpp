@@ -258,6 +258,7 @@ void GraphEditor::deleteSelection() {
     auto doDelete = [this, ids] { removeNodesNow(ids, /*healChain=*/true, /*narrowDetach=*/false); };
 
     const auto cablesBefore = snapshotCablesForRetract();
+    const auto hullsBefore = snapshotPaintedHulls();
     const auto macroCountBefore = macros.getAll().size();
     {
         CardGlideAnimator::Scope glideScope(cardGlide_); // each card shrinks away, see noteCardExits
@@ -275,6 +276,7 @@ void GraphEditor::deleteSelection() {
         retractCablesGoneSince(cablesBefore);
     else
         morphCablesSince(cablesBefore);
+    glideHullsFrom(hullsBefore); // the border closes with the cards that left, on their timeline
     repaint();
 }
 

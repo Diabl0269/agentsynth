@@ -258,9 +258,10 @@ void PolyChainController::commit(const std::vector<NodeID>& nodes, bool poly) {
             undo->recordGraphAndMacroChange(graph, editor_.getMacros(), change);
         else
             change();
-        editor_.glideHullsFrom(hullsBefore);
     }
     editor_.retractCablesGoneSince(cablesBefore, /*growAdded=*/true);
+    // After the cables, like undo: the border rides the card timeline, whose lead the cable motion sets.
+    editor_.glideHullsFrom(hullsBefore);
     auto* undo = editor_.getUndoManager();
     announce(changed, poly, undo != nullptr ? undo->getEditSerial() : 0);
     if (onVoiceGraphChanged)
