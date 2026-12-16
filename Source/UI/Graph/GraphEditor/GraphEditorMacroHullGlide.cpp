@@ -132,23 +132,41 @@ void GraphEditor::glideHullsFrom(const MacroHullGlide::Hulls& before) {
     const auto cardSpan = cardGlide_.borderSpan();
     if (cardSpan && cardSpan->endMs > cardGlide_.elapsedMs()) {
         hullGlide_.followCards(*cardSpan);
-        const double fromMs = cardGlide_.elapsedMs();
-        const double runMs = cardSpan->endMs - fromMs;
-        hullGlide_.applyAtMs(fromMs);
-        // Each frame reads the card glide's own clock, not a clock of the border's own: the border cannot drift from
-        // the card it closes with (its driver only says when to stop).
-        hullGlideDriverAnim_.start(
-            vblankUpdater, runMs, [](float t) { return t; },
-            [safeEditor, frame](float) {
-                if (safeEditor != nullptr)
-                    safeEditor->hullGlide_.applyAtMs(safeEditor->cardGlide_.elapsedMs());
+        // Each frame reads the card glide's own clock, and the border lands when the card's motion has ended, not
+        // when a driver of its own runs out: two drivers on one VBlank run at different paces once frames arrive late
+        // (AnimationDriver's stall guard steps a driver by a nominal frame, and it counts that in the driver's own
+        // length), so a border with its own clock finished ahead of the card it closes with, in a filmed run.
+        const auto follow = std::make_shared<std::function<void()>>();
+        const std::weak_ptr<std::function<void()>> again = follow;
+        const double endMs = cardSpan->endMs;
+        *follow = [safeEditor, frame, endMs, again] {
+            if (safeEditor == nullptr)
+                return;
+            const double now = safeEditor->cardGlide_.elapsedMs();
+            if (!safeEditor->cardGlide_.borderSpan() || now >= endMs - 1.0) {
+                safeEditor->hullGlide_.finish();
                 frame();
-            },
-            [safeEditor, frame] {
-                if (safeEditor != nullptr)
-                    safeEditor->hullGlide_.finish();
-                frame();
-            });
+                return;
+            }
+            const auto self = again.lock(); // the running driver's completion keeps this watch alive until it fires
+            safeEditor->hullGlideDriverAnim_.start(
+                safeEditor->vblankUpdater, std::max(16.0, endMs - now), [](float t) { return t; },
+                [safeEditor, frame](float) {
+                    if (safeEditor == nullptr)
+                        return;
+                    if (safeEditor->cardGlide_.borderSpan())
+                        safeEditor->hullGlide_.applyAtMs(safeEditor->cardGlide_.elapsedMs());
+                    else
+                        safeEditor->hullGlide_.finish();
+                    frame();
+                },
+                [self] {
+                    const auto watch = self; // this completion is freed when the watch restarts the driver
+                    (*watch)();
+                });
+        };
+        hullGlide_.applyAtMs(cardGlide_.elapsedMs());
+        (*follow)();
         macroController_.dockMacroPortWidgets();
         repaintCanvas();
         return;

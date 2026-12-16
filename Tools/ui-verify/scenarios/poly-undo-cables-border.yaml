@@ -1,7 +1,9 @@
 # Undoing Poly (and clicking Poly off): the cables pull back slowly enough to see where they go (320 ms, fully drawn
 # until their ends are at the source jacks), then the Poly MIDI card shrinks away and the track's dashed macro border
 # closes with it, not before. Poly on is the same the other way round: the border opens with the card's grow. The
-# timing on a shared clock is asserted by CablesAfterTheirCardTests; each strip frame is about one presented frame.
+# order and the border frame by frame (16 ms steps) are asserted by CablesAfterTheirCardTests. A filmed run slows motion about
+# 4.5 times, so a strip frame is about 40 ms of motion and the card leaves in three or four frames: read the border against
+# the card in each frame (it encloses the card until the card is gone, then it is on its final line), not between frames.
 #
 # What a user does:
 #   1. Opens the "test poly seq" project and switches the Oscillator to Mono (setup).
