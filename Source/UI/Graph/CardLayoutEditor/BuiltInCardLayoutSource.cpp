@@ -86,6 +86,8 @@ BuiltInCardLayoutSource::BuiltInCardLayoutSource(GraphEditor& editor, AppUndoMan
         openedOn_ = node->getProcessor();
         moduleType_ = AIStateMapper::getFactoryTypeName(openedOn_);
         openingOverride_ = getCardLayoutOverride(graph, nodeId).clone();
+        if (const auto* bank = dynamic_cast<const MacroControlModule*>(openedOn_))
+            openingBank_ = MacroBankSnapshot::capture(*bank);
         if (auto* types = store()) {
             const auto stored = types->loadDefault(moduleType_);
             if (stored.status == ModuleCardLayoutStore::LoadStatus::Ok)
@@ -262,7 +264,13 @@ void BuiltInCardLayoutSource::restoreOpeningLayout() {
         else
             types->clearDefault(moduleType_);
     }
+    auto* bank = dynamic_cast<MacroControlModule*>(module());
+    if (bank != nullptr && openingBank_.has_value())
+        openingBank_->restore(*bank);
     refreshCard();
+    // An unchanged layout keeps the same card, whose captions would otherwise stay renamed.
+    if (auto* comp = card(); bank != nullptr && comp != nullptr && comp->getCardBody() != nullptr)
+        comp->getCardBody()->refreshMacroNames();
     recordSince(before);
 }
 

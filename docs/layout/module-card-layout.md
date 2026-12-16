@@ -686,7 +686,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
     panel-only ones too; `layoutEditorRemoveControl`, rebindable): it shrinks away, goes to the More row, is announced
     ("Cutoff removed") and is one undo step. Esc ends a drag, else cancels the session. Return on a control opens its options panel (below). Each move is announced ("Cutoff moved right 8").
   - *Ending.* **Done** keeps the layout; **Cancel** or Esc writes back the layout the card opened with
-    (the node's raw stored value, or none) and records nothing. The editor also closes if its card's
+    (the node's raw stored value, or none; a Macros card also gets its knob names, polarity and curves back) and records nothing. The editor also closes if its card's
     module is removed or the canvas goes. One session at a time: opening it on another card ends the
     running one as Done, and the ended one stays alive until its close has played, so its tab and outlines fade out
     instead of vanishing. The sessions hang on the GraphEditor's property set

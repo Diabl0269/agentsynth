@@ -726,6 +726,26 @@ TEST(MacroMembershipMenu, RemoveItemLabelPluralizesForAMultiMemberSelection) {
     EXPECT_NE(findMenuItemByText(menu, "Remove Selection from Macro"), nullptr);
 }
 
+TEST(MacroMembershipMenu, RemoveIsNotOfferedForASelectionThatIsTheWholeMacro) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    editor.setSize(1600, 1200);
+
+    auto a = addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), 100, 100);
+    auto b = addModuleAt(editor, engine, std::make_unique<FilterModule>(), 500, 100);
+    editor.setSelectedNodes({a, b});
+    auto macroId = editor.getMacroController().groupSelectionIntoMacro();
+    ASSERT_FALSE(macroId.isEmpty());
+    auto loose = addModuleAt(editor, engine, std::make_unique<VCAModule>(), 900, 100);
+
+    for (const auto& picked : {std::vector<juce::AudioProcessorGraph::NodeID>{a, b}, {a, b, loose}}) {
+        editor.setSelectedNodes(picked);
+        const auto menu = editor.buildMacroMenu(macroId);
+        EXPECT_EQ(findMenuItemByText(menu, "Remove Selection from Macro"), nullptr);
+        EXPECT_EQ(findMenuItemByText(menu, "Remove from Macro"), nullptr);
+    }
+}
+
 namespace {
 juce::MouseEvent makeCardRightClick(MacroCardComponent& comp, juce::Point<int> position) {
     const auto pos = position.toFloat();
@@ -818,10 +838,11 @@ TEST(MacroMembershipMenu, CardRightClickStillReselectsMacroWhenNothingWasSelecte
     card->mouseDown(makeCardRightClick(*card, {10, 10}));
 
     // Nothing at all was selected beforehand, so the old "highlight what you're about to act
-    // on" reselect must still fire -- this is what lets "Remove Selection from Macro" and
-    // "Ungroup" find the macro's own members via live selection when nothing else was selected.
+    // on" reselect must still fire -- it is what "Ungroup" acts on. That selection is the whole
+    // macro, so no removal is offered.
     EXPECT_TRUE(editor.getMacroController().isMacroSelected(macroId));
-    EXPECT_NE(findMenuItemByText(capturedMenu, "Remove Selection from Macro"), nullptr);
+    EXPECT_EQ(findMenuItemByText(capturedMenu, "Remove Selection from Macro"), nullptr);
+    EXPECT_NE(findMenuItemByText(capturedMenu, "Ungroup"), nullptr);
 }
 
 TEST(MacroMembershipMenu, RemoveSelectionFromMacroSurvivesTheRealCardRightClickWithAPartialSubset) {

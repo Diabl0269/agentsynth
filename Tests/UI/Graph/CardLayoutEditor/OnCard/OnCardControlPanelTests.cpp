@@ -741,6 +741,41 @@ TEST(OnCardMacros, FlippingAKnobToBiThroughThePanelSwitchIsPerKnobAndOneUndoStep
     EXPECT_FALSE(m.macros->isBipolar(1));
 }
 
+TEST(OnCardMacros, CancelAndEscPutKnobNamesPolarityAndCurvesBackAsOneStep) {
+    for (const bool viaEsc : {false, true}) {
+        SCOPED_TRACE(viaEsc ? "Esc" : "Cancel");
+        MacrosRig m;
+        auto* panel = openControlPanel(m.rig, *m.editor, "macro3");
+        ASSERT_NE(panel, nullptr);
+        panel->getNameEditorForTest().setText("Cutoff", false);
+        panel->commitNameForTest();
+        clickSegment(panel->getPolarityForTest(), 1);
+        panel->getCurveBoxForTest()->presetChip(1).onClick();
+        ASSERT_EQ(m.macros->getMacroName(2), "Cutoff");
+        ASSERT_TRUE(m.macros->isBipolar(2));
+        ASSERT_FALSE(m.macros->getMacroCurve(2).isLinear());
+
+        if (viaEsc)
+            m.editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+        else
+            m.editor->getEditBarForTest().getCancelButton().onClick();
+
+        EXPECT_EQ(m.macros->getMacroName(2), "M3");
+        EXPECT_EQ(widgetOf(m.card(), "macro3")->getTitle(), "M3");
+        EXPECT_FALSE(m.macros->isBipolar(2));
+        EXPECT_TRUE(m.macros->getMacroCurve(2).isLinear());
+
+        ASSERT_TRUE(m.rig.canvas.undo.undo()) << "Cmd+Z after Cancel brings the edits back in one step";
+        auto* node = m.rig.canvas.engine.getGraph().getNodeForId(m.id);
+        ASSERT_NE(node, nullptr);
+        auto* bank = dynamic_cast<MacroControlModule*>(node->getProcessor());
+        ASSERT_NE(bank, nullptr);
+        EXPECT_EQ(bank->getMacroName(2), "Cutoff");
+        EXPECT_TRUE(bank->isBipolar(2));
+        EXPECT_FALSE(bank->getMacroCurve(2).isLinear());
+    }
+}
+
 // ---- A Macros knob's response curve: the small box in the panel and the glyph on the card ----
 
 TEST(OnCardMacros, TheCurveBoxBendsTheKnobsCurveShowsTheGlyphAndIsOneUndoStep) {

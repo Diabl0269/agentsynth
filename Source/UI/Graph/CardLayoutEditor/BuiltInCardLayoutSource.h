@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Graph/CardLayoutEditor/OnCard/MacroBankSnapshot.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutSource.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -55,7 +56,8 @@ public:
     CardLayout reset(bool allOfType) override;
     /** Writes back the node's override as it stood when this source was made (or clears it, when it had
      *  none), puts back the type's default if an Apply to all or Reset changed it, and rebuilds the card:
-     *  a cancelled session leaves the layout as it opened. Recorded as one more undo step (when it
+     *  a cancelled session leaves the layout as it opened. On a Macros card, knob names, polarity and curves go back
+     *  too. Recorded as one more undo step (when it
      *  changes anything), so undo brings the cancelled edits back. */
     void restoreOpeningLayout() override;
 
@@ -94,11 +96,12 @@ private:
     juce::AudioProcessorGraph::NodeID nodeId_;
     juce::AudioProcessor* openedOn_ = nullptr; ///< Identity only, never dereferenced unless the node still holds it.
     juce::String moduleType_;
-    juce::var openingOverride_;                ///< The node's "cardLayout" JSON at construction; void = none.
-    std::optional<CardLayout> openingDefault_; ///< The type's stored default at construction; none = no file.
-    int groupDepth_ = 0;                       ///< Open beginGroupedWrite calls; a write records nothing while > 0.
-    juce::var groupBefore_;                    ///< The graph at the outermost begin.
-    bool defaultTouched_ = false;              ///< An Apply to all or Reset wrote or cleared the type's default.
+    juce::var openingOverride_;                    ///< The node's "cardLayout" JSON at construction; void = none.
+    std::optional<CardLayout> openingDefault_;     ///< The type's stored default at construction; none = no file.
+    int groupDepth_ = 0;                           ///< Open beginGroupedWrite calls; a write records nothing while > 0.
+    juce::var groupBefore_;                        ///< The graph at the outermost begin.
+    bool defaultTouched_ = false;                  ///< An Apply to all or Reset wrote or cleared the type's default.
+    std::optional<MacroBankSnapshot> openingBank_; ///< A Macros module's own state at construction.
 };
 
 } // namespace synth::ui

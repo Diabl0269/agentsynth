@@ -9,6 +9,7 @@
 #include "MacroSet.h"
 #include "Modules/ModCurve.h"
 #include "OnCardLayoutSource.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/MacroBankSnapshot.h"
 #include <tuple>
 
 class AppUndoManager;
@@ -76,11 +77,6 @@ private:
     void recorded(const std::function<void()>& mutation);
     juce::String addNewKnob();
     /** A member Macros module as the session opened on it: what Cancel gives back. */
-    struct OpeningBank {
-        juce::String uuid;
-        int count = 0;
-        std::vector<std::tuple<juce::String, bool, synth::ModCurve>> knobs;
-    };
     MacroControlModule* bankOf(const juce::String& uuid) const;
     void rememberBanks();
     void restoreBanks();
@@ -92,7 +88,7 @@ private:
     bool openedFaceless_ = false;
     MacroFaceRef opening_;
     MacroFace suggestion_;
-    std::vector<OpeningBank> openingBanks_;
+    std::vector<std::pair<juce::String, MacroBankSnapshot>> openingBanks_; // by member uuid
     std::vector<juce::String> addedBanks_; // the Macros modules "New knob" put in the macro
     int groupDepth_ = 0;
     juce::var graphBefore_, macrosBefore_;

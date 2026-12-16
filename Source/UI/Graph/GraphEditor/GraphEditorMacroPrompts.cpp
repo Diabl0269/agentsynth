@@ -23,6 +23,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.h"
+#include "UI/Graph/MacroGroupController/MacroNesting.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
@@ -381,6 +382,13 @@ GraphEditor::buildMacroMenu(const juce::String& macroId, std::function<void()> r
                 removableUuids.push_back(uuid);
         }
     }
+
+    // Removing every module the macro holds is Ungroup: don't offer it as a removal.
+    std::set<juce::String> selectedUuids;
+    for (auto id : selection.getSelected())
+        selectedUuids.insert(macroController_.nodeUuidFor(id));
+    if (macro_nesting::holdsOnlyModulesIn(macros, macroId, selectedUuids))
+        removableUuids.clear();
 
     juce::PopupMenu m;
     m.addItem(collapsed ? "Expand" : "Collapse", [safeThis, macroId, collapsed] {
