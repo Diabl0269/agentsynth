@@ -1,0 +1,39 @@
+# Undoing Poly (and clicking Poly off): the cables pull back slowly enough to see where they go (320 ms, fully drawn
+# until their ends are at the source jacks), then the Poly MIDI card shrinks away and the track's dashed macro border
+# closes with it, not before. Poly on is the same the other way round: the border opens with the card's grow. The
+# timing on a shared clock is asserted by CablesAfterTheirCardTests; each strip frame is about one presented frame.
+#
+# What a user does:
+#   1. Opens the "test poly seq" project and switches the Oscillator to Mono (setup).
+#   2. Clicks the Oscillator's Poly pill (setup, not filmed), then presses Cmd+Z: cables pull back, card shrinks, border closes.
+#   3. Clicks Poly on again and then off with the pill: the same departure.
+# Each mark sits on the landed state; proof/<glide>-strip.png is the frames across it.
+motion: true
+pop_check: {undo: false}   # the click's undo is itself under test here, filmed by its own strip
+record: true
+save_project: fro2706 poly card then cables
+steps:
+  - copyFixture: {name: "test-poly-seq.agsproj"}
+  - openProject: {path: "${SCRATCH}/test-poly-seq.agsproj"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Oscillator > Poly", instant: "setup: not under test"}
+  - wait: {settleMs: 1200}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 2000}
+  - click: {id: "card:Oscillator > Poly", instant: "setup: Poly on, then its undo is filmed"}
+  - wait: {settleMs: 2500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}
+  - glide: {name: undo-retract-strip, frames: 40, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 2500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 3000}
+  - mark: {check: 1, name: undo-retract}
+  - click: {id: "card:Oscillator > Poly", instant: "setup: Poly on again, then Poly off is filmed"}
+  - wait: {settleMs: 2500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}
+  - glide: {name: poly-off-retract-strip, frames: 40, do: {click: {id: "card:Oscillator > Poly"}}}
+  - wait: {settleMs: 2500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 3000}
+  - mark: {check: 2, name: poly-off-retract}
+  # End on the state the check judges: Poly on, the card, its cables and the border in place.
+  - click: {id: "card:Oscillator > Poly", instant: "teardown"}
+  - wait: {settleMs: 1500}
+  - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}

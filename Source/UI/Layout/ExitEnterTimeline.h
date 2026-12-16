@@ -77,6 +77,25 @@ struct ExitEnterTimeline {
     /** When an entering item has grown, from the start of the animation: what cables arriving with it wait for. */
     double grownAtMs() const noexcept { return together ? togetherMs : beforeGrowMs() + growMs(); }
 
+    /** When a macro border that grows or shrinks with these cards moves: a leaving card's border closes during that
+     *  card's exit (held through the lead, ending with it), an arriving card's border opens during its grow. */
+    struct BorderSpan {
+        double startMs = 0.0;
+        double endMs = 0.0;
+        bool leaving = false; // eased in like the exit (else out like the grow)
+    };
+    BorderSpan borderSpan() const noexcept {
+        if (hasExit)
+            return {leadMs, hasEnter ? grownAtMs() : exitEndMs(), !hasEnter};
+        return {beforeGrowMs(), grownAtMs(), false};
+    }
+    /** The eased 0..1 progress of a border over `span` at `elapsedMs`. */
+    static float borderProgress(const BorderSpan& span, double elapsedMs) noexcept {
+        const double len = span.endMs - span.startMs;
+        const float t = static_cast<float>(std::clamp(len > 0.0 ? (elapsedMs - span.startMs) / len : 1.0, 0.0, 1.0));
+        return span.leaving ? easeInCubic(t) : easeOutCubic(t);
+    }
+
     /** Where each phase stands `elapsedMs` after the animation began. */
     Frame at(double elapsedMs) const noexcept {
         Frame f;

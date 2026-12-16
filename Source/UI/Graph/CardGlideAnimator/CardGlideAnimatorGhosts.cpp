@@ -263,6 +263,12 @@ double CardGlideAnimator::msUntilEntersGrown() const noexcept {
     return std::max(0.0, timeline_.grownAtMs() - elapsedMs_);
 }
 
+std::optional<synth::ui::ExitEnterTimeline::BorderSpan> CardGlideAnimator::borderSpan() const noexcept {
+    if (!phased_ || items_.empty() || timeline_.together || (!timeline_.hasExit && !timeline_.hasEnter))
+        return std::nullopt;
+    return timeline_.borderSpan();
+}
+
 // Only before the first frame: a timeline already under way keeps its pace. Only the exit waits: cards that close the
 // gap after it wait with it, and cards that slide from the first frame (exitWithGap: a take-out's module,
 // CardGlideMacroTakeOutUndo) still do. The driver restarts with the longer total, so the VBlank and the test seams

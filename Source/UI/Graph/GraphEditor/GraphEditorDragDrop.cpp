@@ -304,6 +304,7 @@ void GraphEditor::addModuleAtCanvasPosition(const juce::String& name, juce::Poin
             if (onModuleAdded) // a user dropped or inserted this module from the library (usage statistics)
                 onModuleAdded(name);
             std::vector<VisibleCable> cablesBefore;
+            const auto hullsBefore = snapshotPaintedHulls();
             {
                 CardGlideAnimator::Scope glide(cardGlide_); // a snapped drop settles into place, see finalizeNewDrop
                 node->properties.set("x", initialPlaced.x);
@@ -323,8 +324,12 @@ void GraphEditor::addModuleAtCanvasPosition(const juce::String& name, juce::Poin
             }
             // An insert on a cable splits it in two, running to the new card once it has grown: after every open Scope
             // (the gap's Commit holds one around this record) has armed the card's timeline.
-            if (!cablesBefore.empty())
-                cardGlide_.afterScopes([this, cablesBefore] { morphCablesSince(cablesBefore); });
+            // The border it grows opens with the card's grow, on the same timeline (after the cables set their lead).
+            cardGlide_.afterScopes([this, cablesBefore, hullsBefore] {
+                if (!cablesBefore.empty())
+                    morphCablesSince(cablesBefore);
+                glideHullsFrom(hullsBefore);
+            });
         };
 
         // An insert can push collapsed macro cards, whose place lives in the macros: record those too.

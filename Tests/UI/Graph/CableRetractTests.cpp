@@ -121,15 +121,15 @@ TEST(CableRetract, DisconnectingACableRetractsIt) {
 
 // ---- The curves -------------------------------------------------------------------------------------------------
 
-TEST(CableRetract, TheOpacityHoldsUntilSixtyPercentThenFadesLinearly) {
+TEST(CableRetract, TheOpacityHoldsUntilEightySevenPercentThenFadesLinearly) {
     CableRetractAnimator retract;
     ASSERT_TRUE(retract.arm({cable(1, 2, {0, 0}, {100, 0})}, {}));
-    EXPECT_DOUBLE_EQ(retract.durationMs(), 220.0);
-    for (const float t : {0.0f, 0.3f, 0.6f}) {
+    EXPECT_DOUBLE_EQ(retract.durationMs(), 320.0);
+    for (const float t : {0.0f, 0.3f, 0.6f, 0.87f}) {
         retract.applyTweenAt(t);
         EXPECT_FLOAT_EQ(retract.opacity(), 1.0f) << t;
     }
-    retract.applyTweenAt(0.8f);
+    retract.applyTweenAt(0.935f);
     EXPECT_NEAR(retract.opacity(), 0.5f, 1e-5f);
     retract.applyTweenAt(1.0f);
     EXPECT_NEAR(retract.opacity(), 0.0f, 1e-5f);

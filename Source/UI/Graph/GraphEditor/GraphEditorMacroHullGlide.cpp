@@ -115,6 +115,31 @@ void GraphEditor::glideHullsFrom(const MacroHullGlide::Hulls& before) {
         safeEditor->macroController_.dockMacroPortWidgets();
         safeEditor->repaintCanvas();
     };
+    // Cards arriving or leaving with the border (an undo or a click of Poly): the border runs on their timeline, held
+    // for the same lead and moving with the same phase, so it neither closes before the card starts shrinking nor
+    // opens before it grows. The cable motion has set that lead by now (retractCablesGoneSince goes first).
+    const auto cardSpan = cardGlide_.borderSpan();
+    if (cardSpan && cardSpan->endMs > cardGlide_.elapsedMs()) {
+        hullGlide_.followCards(*cardSpan);
+        const double fromMs = cardGlide_.elapsedMs();
+        const double runMs = cardSpan->endMs - fromMs;
+        hullGlide_.applyAtMs(fromMs);
+        hullGlideDriverAnim_.start(
+            vblankUpdater, runMs, [](float t) { return t; },
+            [safeEditor, frame, fromMs, runMs](float t) {
+                if (safeEditor != nullptr)
+                    safeEditor->hullGlide_.applyAtMs(fromMs + static_cast<double>(t) * runMs);
+                frame();
+            },
+            [safeEditor, frame] {
+                if (safeEditor != nullptr)
+                    safeEditor->hullGlide_.finish();
+                frame();
+            });
+        macroController_.dockMacroPortWidgets();
+        repaintCanvas();
+        return;
+    }
     hullGlideDriverAnim_.start(
         vblankUpdater, 220.0, synth::ui::easeOutCubic,
         [safeEditor, frame](float t) {
@@ -127,6 +152,15 @@ void GraphEditor::glideHullsFrom(const MacroHullGlide::Hulls& before) {
                 safeEditor->hullGlide_.finish();
             frame();
         });
+    macroController_.dockMacroPortWidgets();
+    repaintCanvas();
+}
+
+void GraphEditor::advanceHullGlideForTest(double elapsedMs) {
+    if (hullGlide_.followsCards())
+        hullGlide_.applyAtMs(elapsedMs);
+    else // the plain border glide, as its own driver steps it
+        hullGlide_.applyTweenAt(synth::ui::easeOutCubic(static_cast<float>(juce::jlimit(0.0, 1.0, elapsedMs / 220.0))));
     macroController_.dockMacroPortWidgets();
     repaintCanvas();
 }

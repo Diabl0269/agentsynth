@@ -21,14 +21,19 @@ the card fully first, then its cables grow (or the cable it was dropped on split
 is held for the card's grow (`CableRetractAnimator::setHoldMs`, from `CardGlideAnimator::msUntilEntersGrown`, the
 `ExitEnterTimeline` phases, no constant of its own). The edit that takes the card away (its undo, Poly off, the Delete
 key) runs the other way round: the cables pull back (or run together) first, and the card's timeline waits for them
-before it shrinks and its neighbours close up (`ExitEnterTimeline::leadMs`, set to the cable motion's 220 ms, 80 ms
-under Reduce Motion, by `CardGlideAnimator::leadExitsBy`). Reduce Motion keeps the order with plain fades. Neighbours that
+before it shrinks and its neighbours close up (`ExitEnterTimeline::leadMs`, set to the cable motion's 320 ms, 80 ms
+under Reduce Motion, by `CardGlideAnimator::leadExitsBy`); the cables stay fully drawn until their ends are at the
+source jacks, so the eye sees where they go. The macro border the card sits in moves on the same timeline
+(`GraphEditor::glideHullsFrom` follows `CardGlideAnimator::borderSpan`): held until the card's own motion starts, then
+closing with its exit (or opening with its grow), so border and card share start and end, on undo, redo, Poly on and
+Poly off, Delete, the mixer's add and a drop on a cable. A border change with no such card keeps its own 220 ms glide.
+Reduce Motion keeps the order with plain fades. Neighbours that
 make room slide during the hold, before the card grows; the cable being split stays whole until then. Only the
 shrink waits: a module taken out of a macro still slides from the first frame (its undo and redo), and a step that both
 adds and removes cards keeps one movement for both. The cables are diffed after the card glide's Scope has
 closed on every path (`GraphEditorCableRetract.cpp`). Guard: `Tests/UI/Graph/CablesAfterTheirCardTests.cpp`, one
 sweep over every edit that adds a card plus cables and its undo, in full motion and Reduce Motion; a new such edit
-adds a case there.
+adds a case there, and asserts the macro border holds until the card moves and lands with it.
 
 ## Where it lives
 
@@ -61,7 +66,8 @@ adds a case there.
   A second Cmd+Z or Cmd+Shift+Z while the first fold or glide runs starts the new fold from where every card is drawn
   then; the first fold keeps going ([interruption](macro-fold-motion.md)).
 - **Macro borders.** `undo()`/`redo()` also snapshot the painted macro borders before the restore and hand them to
-  `GraphEditor::glideHullsFrom` after it, so the border a take-out or join moved glides (220 ms, `MacroHullGlide`) back
+  `GraphEditor::glideHullsFrom` after it, so the border a take-out or join moved glides (220 ms, `MacroHullGlide`; on the card's timeline when a card
+  arrives or leaves with it, see above) back
   to where it was, like it glided out.
 - **Timeline track rows.** `AppUndoManager::isRestoring()` is true during the restore. When the timeline panel rebuilds
   its header rows while it is set and the rebuild is a pure reorder (same tracks, new order),

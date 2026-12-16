@@ -160,6 +160,11 @@ public:
      *  grown, which is how long cables arriving with it are held. 0 with nothing entering, and for a step that also
      *  takes cards away (exit and entry keep one movement). */
     double msUntilEntersGrown() const noexcept;
+    /** Macro borders ride the cards (docs/layout/undo-glide.md): the span a border that closes or opens with the cards
+     * of the live phased timeline moves in, and where that timeline stands now; none for a timeline whose cards slide
+     *  from the first frame (a take-out) or a plain glide. */
+    std::optional<synth::ui::ExitEnterTimeline::BorderSpan> borderSpan() const noexcept;
+    double elapsedMs() const noexcept { return elapsedMs_; }
     /** The other half: cables leaving with a card pull back first. A timeline that only takes cards away and has not
      *  started yet holds its exit for `ms` (ExitEnterTimeline::leadMs); true when it did. */
     bool leadExitsBy(double ms);

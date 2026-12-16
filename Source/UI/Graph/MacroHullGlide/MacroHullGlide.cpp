@@ -7,6 +7,7 @@
 bool MacroHullGlide::arm(const Hulls& before, const Hulls& after) {
     from_.clear();
     to_.clear();
+    followsCards_ = false;
     progress_ = 0.0f;
     for (const auto& [id, was] : before) {
         const auto it = after.find(id);
@@ -18,11 +19,21 @@ bool MacroHullGlide::arm(const Hulls& before, const Hulls& after) {
     return isLive();
 }
 
+void MacroHullGlide::followCards(const synth::ui::ExitEnterTimeline::BorderSpan& span) noexcept {
+    followsCards_ = true;
+    span_ = span;
+}
+
+void MacroHullGlide::applyAtMs(double elapsedMs) noexcept {
+    progress_ = synth::ui::ExitEnterTimeline::borderProgress(span_, elapsedMs);
+}
+
 void MacroHullGlide::applyTweenAt(float t) noexcept { progress_ = juce::jlimit(0.0f, 1.0f, t); }
 
 void MacroHullGlide::finish() noexcept {
     from_.clear();
     to_.clear();
+    followsCards_ = false;
     progress_ = 1.0f;
 }
 
