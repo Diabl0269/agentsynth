@@ -64,7 +64,6 @@ once.
 - `Source/UI/Graph/CardBody/PolarityMarks.*`, `CardBodyConditions.cpp`, `PolarityMenuItem.*`.
 - `Source/UI/Graph/ModuleComponent/PolarityJackMark.*`; the jack names in `ModuleComponentAccessibility.cpp`.
 - `PolarityChip.*` (the chip), `CardXYPad::showAxisStrips` (the pad's strips), `xyPadHeight` (the measured height).
-- Tests: `Tests/UI/Theme/BipolarMarkPaintTests.cpp`, `Tests/UI/Graph/CardBody/PolarityMarkTests.cpp`,
-  `MacroXYPadTests.cpp`.
+- Tests: `Tests/UI/Theme/BipolarMarkPaintTests.cpp`, `Tests/UI/Graph/CardBody/PolarityMarkTests.cpp`.
 - Scenarios: `Tools/ui-verify/scenarios/macros-bipolar-*.yaml` (Row, Grid, Faders and XY flips, undo, the keyboard
   path, the four themes, a load), on the `macros-polarity.agsproj` fixture.
