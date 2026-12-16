@@ -1,7 +1,5 @@
 #include "CardActionRow.h"
 #include "UI/Layout/TextLinkButton.h"
-#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/ReadableText.h"
 
 namespace synth::ui::cardactions {
 
@@ -54,25 +52,6 @@ juce::String fitText(juce::TextButton& button, const juce::String& text, int roo
     while (n > 0 && width(text.substring(0, n).trimEnd() + "...") > (float)room)
         --n;
     return text.substring(0, n).trimEnd() + "...";
-}
-
-void applyOutlinedStyle(juce::TextButton& button, const synth::theme::Colors& colours) {
-    button.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
-    button.setColour(juce::TextButton::textColourOffId, colours.textPrimary);
-    button.setColour(juce::TextButton::textColourOnId, colours.textPrimary);
-    // The 1 px border is the look-and-feel's own (colours.border); a transparent fill leaves just the outline.
-}
-
-void applyChipStyle(juce::TextButton& button, const synth::theme::Colors& c) {
-    constexpr double kBorderContrast = 3.0; // WCAG 1.4.11, against the chat's background
-    button.getProperties().set(synth::theme::AppLookAndFeel::kTextFontHeightProperty, kChipFontHeight);
-    applyOutlinedStyle(button, c);
-    // A chip is filled like the song card's pills, so it reads as a button on the chat's background.
-    button.setColour(juce::TextButton::buttonColourId, c.surfaceHi);
-    button.setColour(juce::ComboBox::outlineColourId,
-                     synth::theme::nudgeToContrast(c.border, {c.bg0}, kBorderContrast));
-    button.setColour(juce::TextButton::buttonOnColourId, c.accent);
-    button.setColour(juce::TextButton::textColourOnId, synth::theme::readableTextOn(c.accent, c.textPrimary));
 }
 
 } // namespace synth::ui::cardactions

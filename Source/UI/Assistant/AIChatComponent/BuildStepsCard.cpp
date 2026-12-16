@@ -4,6 +4,7 @@
 #include "CardActionRow.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/ButtonStyles.h"
 #include <cmath>
 
 namespace synth {
@@ -299,7 +300,7 @@ void BuildStepsCard::refresh() {
     if (built && session.notice.isNotEmpty())
         applyAgainNote.setText(session.notice, juce::dontSendNotification);
     applyAgainNote.setColour(juce::Label::textColourId, session.noticeIsError ? c.warning : c.textMuted);
-    synth::ui::cardactions::applyOutlinedStyle(applyAgainButton, c);
+    synth::theme::applyOutlinedStyle(applyAgainButton, c);
     applyAgainNoteFade_.setShown(built && session.notice.isNotEmpty());
     styleFeedbackControls();
     if (building)

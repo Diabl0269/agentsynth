@@ -2,6 +2,7 @@
 #include "CardActionRow.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ButtonStyles.h"
 
 namespace synth {
 
@@ -89,8 +90,6 @@ void ReplyQuoteStrip::resized() {
         chip_, text_, synth::theme::AppLookAndFeel::textButtonLabelArea(chip_).getWidth()));
 }
 
-void ReplyQuoteStrip::applyColours() {
-    synth::ui::cardactions::applyChipStyle(chip_, synth::theme::themeOf(*this).colors);
-}
+void ReplyQuoteStrip::applyColours() { synth::theme::applyChipStyle(chip_, synth::theme::themeOf(*this).colors); }
 
 } // namespace synth
