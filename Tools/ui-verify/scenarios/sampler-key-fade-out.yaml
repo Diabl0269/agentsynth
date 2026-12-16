@@ -29,10 +29,7 @@ steps:
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
-  # The Sampler card is wider than the space right of where it lands: move it left so it all shows.
-  - drag: {from: "card:Sampler", fromX: 120, fromY: 14, to: window, toX: 360, toY: 110}
-  - wait: {}
-  - click: {id: Mode, x: 468, y: 12}
+  - click: {id: Mode, x: 165, y: 12}
   - wait: {settleMs: 600}
   - expect: {id: "Instrument, none", showing: true, within_ms: 3000}
   - click: {id: "Instrument, none"}
@@ -64,7 +61,7 @@ steps:
   - mouseDown: {id: "card:Sampler > 1 recording, one layer", x: 128, y: 45}
   - wait: {settleMs: 300}
   - mark: {check: 2, name: card-key-fades-out}
-  - glide: {name: card-key-fade, frames: 24, crop: {x: 330, y: 240, w: 110, h: 40}, do: {mouseUp: {id: "card:Sampler > 1 recording, one layer", x: 128, y: 45}}}
+  - glide: {name: card-key-fade, frames: 24, crop: {x: 960, y: 515, w: 170, h: 45}, do: {mouseUp: {id: "card:Sampler > 1 recording, one layer", x: 128, y: 45}}}
   - wait: {settleMs: 1500}
   - screenshot: {id: window, name: card-after-fade}
   - audioPump: {run: false}
