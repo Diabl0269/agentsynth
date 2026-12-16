@@ -20,6 +20,8 @@ constexpr double kRate = 44100.0;
 constexpr int kBlock = 512;
 constexpr int kBlocks = 8;
 constexpr int kStride = 97;
+// The values were recorded on arm64; x86 rounds the float grain math differently in the last bits (about 1e-6).
+constexpr double kTolerance = 1e-5;
 constexpr int kPicked = (kBlock * kBlocks + kStride - 1) / kStride;
 
 struct Golden {
@@ -112,12 +114,14 @@ void expectGolden(const char* name, const juce::AudioBuffer<float>& out, const G
             a += std::abs(x);
             s += x * x;
         }
-        EXPECT_NEAR(a, golden.absSum[ch], 1e-6 * std::max(1.0, golden.absSum[ch])) << name << " ch " << ch;
-        EXPECT_NEAR(s, golden.sqSum[ch], 1e-6 * std::max(1.0, golden.sqSum[ch])) << name << " ch " << ch;
+        EXPECT_NEAR(a, golden.absSum[ch], kTolerance * std::max(1.0, golden.absSum[ch])) << name << " ch " << ch;
+        EXPECT_NEAR(s, golden.sqSum[ch], kTolerance * std::max(1.0, golden.sqSum[ch])) << name << " ch " << ch;
     }
     for (int k = 0; k < kPicked; ++k) {
-        ASSERT_NEAR(out.getSample(0, k * kStride), golden.left[k], 1e-6f) << name << " L at " << k * kStride;
-        ASSERT_NEAR(out.getSample(1, k * kStride), golden.right[k], 1e-6f) << name << " R at " << k * kStride;
+        ASSERT_NEAR(out.getSample(0, k * kStride), golden.left[k], (float)kTolerance)
+            << name << " L at " << k * kStride;
+        ASSERT_NEAR(out.getSample(1, k * kStride), golden.right[k], (float)kTolerance)
+            << name << " R at " << k * kStride;
     }
 }
 
