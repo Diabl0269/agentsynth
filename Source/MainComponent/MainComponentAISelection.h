@@ -4,6 +4,8 @@
 
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <utility>
+#include <vector>
 
 class GraphEditor;
 class ShortcutManager;
@@ -21,6 +23,11 @@ class TimelinePanelComponent;
  */
 synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::TimelinePanelComponent& timeline,
                                               const synth::TimelineDoc& doc, double beatsPerBar);
+
+/** Every card of the patch by the name the AI panel gives it (its title, numbered "Filter 1", "Filter 2" when two cards
+ *  share one), as (node uid, name) in graph order. The selection chips, the edit-plan rows and the links in a reply's
+ * text all name a card this way. */
+std::vector<std::pair<juce::uint32, juce::String>> cardNamesOf(GraphEditor& graph);
 
 /** Wires the "Ask Synthy about this" menu item (UI/Assistant/AskSynthyMenu.h): picking it runs `openPanel`, then shows
  *  the request as chips in `chat`; the item shows the ask-about-selection key `chat` names. */

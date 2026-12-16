@@ -3,6 +3,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
 #include "MainComponentCommandPalette.h"          // commandPalette_ is destroyed here
+#include "MainComponentNameLinks.h"               // nameLinks_ is destroyed here
 #include "MidiRemote/Surface/SurfaceController.h" // controlSurfaces_ is destroyed here
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
@@ -286,6 +287,7 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 
 MainComponent::~MainComponent() {
     synth::ui::asksynthy::setHandler(nullptr);   // the menu items hold the AI panel, which goes with this
+    nameLinks_.reset();                          // its hooks hold the canvas and the timeline
     aiChatComponent.setShortcutManager(nullptr); // shortcutManager is declared after the panel and goes first
     canvasWindow_.reset(); // the window borrows graphEditor and canvasToolbar_: it goes before anything touches them
     systemSleepWatcher_.reset(); // before anything the guard reaches (modules, editor windows) goes away

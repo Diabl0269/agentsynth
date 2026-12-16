@@ -389,6 +389,41 @@ narrowest, and each row falls back to "+n"):
 Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios `ai-selection-chips.yaml`
 (and `-light`, `-neon`).
 
+## Names in replies
+
+A run of Synthy's answer that is exactly the name of a part of the open project is a link to that part. It is underlined
+in the accent; the user's own messages and notices have none. Matching is on this side only (`UI/Assistant/AIChatComponent/ChatNameLinks.h`,
+`synth::namelinks::find`); nothing about it is in a request or a response.
+
+- **What links.** A card (named as the selection chips name it: `cardNamesOf` in `MainComponentAISelection.cpp`, so two
+  cards that read alike are "Filter 1" and "Filter 2"), a track or a clip. The run must be the whole name, case-sensitive,
+  with no letter or digit right before or after it ("filter sweep" does not link "Filter"; "Bass 10" does not link "Bass 1").
+  The longest name wins and links never overlap. A name under two characters links nothing. When a card, a track and a
+  clip share a name the card wins, then the track. Two different parts of one kind with the same name ("Clip 1" twice)
+  link nothing: the link would be a guess.
+- **Hover** lights the part in the app: a soft accent wash and outline (`PartLitWash`) fades in over the card, the track
+  row or the clip, and out again when the pointer leaves. A part that is off screen is not lit and the view never moves
+  for a hover. The pointer is the pointing hand over a link.
+- **Click** selects the part; the view moves only when the part is off screen (a card is flown to, a track row or a clip
+  is scrolled into view), and a closed bottom dock or a hidden canvas is shown first. **Double click** selects it alone,
+  then centres and zooms to it (a card is zoomed to at least 100% and flown to; a clip is centred and zoomed to fill about
+  two thirds of the lanes). **Cmd-click** adds it to the selection (it never takes a selected part out). A click or double
+  click on a link is never a reply to words; a drag that starts on a link still selects the text. The work runs a turn
+  later, as the "On top of" link does, because the click can rebuild the list the link is in.
+- **Keys.** With the message focused and no words highlighted, Left and Right step through its links (Right from none goes
+  to the first, Left to the last; the ends hold), Return selects the link, Cmd+Return adds it, Option+Return shows it
+  (centre and zoom) and Escape lets it go. The link holding the keys is lit like a hovered one, wears the focus ring and is
+  announced ("Reverb, card. Return selects it, Option-Return shows it."). Return with words highlighted still replies to
+  the words, and a message with no links keeps its arrow keys as they were.
+- **Plan rows.** The part in an edit plan card's row (`PlanRowView`) is a link the same way when it is exactly one part of
+  the project: only that text takes the mouse and the rest of the row stays click-through; it is mouse only (the card's
+  Tab order is its buttons).
+- **Wiring.** `MainComponent` installs the one set of hooks (`namelinks::setHooks`, `MainComponentNameLinks.cpp`); with none
+  (the plugin, a test with no app) nothing links. The test-mode probe `aiNameLinks` reports `links`, `litPart`,
+  `selectedCards`, `viewZoom` and `focusedLink` (`scenarios/ai-name-links.yaml`).
+
+Tests: `Tests/UI/Assistant/AIChatComponent/ChatNameLinksTests.cpp`; scenarios `ai-name-links.yaml` (and `-light`).
+
 ## Response timing marker
 
 Assistant bubbles that end an in-flight wait — a successful reply, a provider error, a cancel, or

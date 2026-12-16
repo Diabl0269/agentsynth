@@ -1,15 +1,19 @@
 #pragma once
 
 #include "AI/AIIntegrationService/AIIntegrationService.h"
+#include "ChatNameLinks.h"
 #include "UI/Theme/Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 
 namespace synth {
 
 // One change of an edit plan, on one line: "Filter 1   Cutoff   2.0 kHz -> 800 Hz", the old value dimmed and struck
 // through, the new one in the accent. The part and the setting give way (with an ellipsis) before the values do. To a
 // screen reader the row reads "Filter 1, Cutoff, 2.0 kHz to 800 Hz". Not a Tab stop: the card's Tab order is its
-// buttons.
+// buttons. The part's name is a link when it is exactly the name of a card, track or clip of the open project
+// (ChatNameLinks.h): underlined, hover lights the part, a click selects it, a double click shows it, Cmd adds it; only
+// that text takes the mouse, the rest of the row stays click-through.
 class PlanRowView : public juce::Component {
 public:
     static constexpr int kHeight = 20;
@@ -17,8 +21,22 @@ public:
     PlanRowView(const PlanChangeRow& row, int index)
         : row_(row) {
         setComponentID("planRow:" + juce::String(index));
-        setInterceptsMouseClicks(false, false);
+        setInterceptsMouseClicks(true, false); // hitTest leaves all but the part's name to what is beneath
         setTitle(spoken());
+    }
+
+    ~PlanRowView() override { setLit(false); }
+
+    bool hitTest(int x, int y) override { return linkArea().contains(x, y); }
+    void mouseMove(const juce::MouseEvent& e) override { setLit(linkArea().contains(e.getPosition())); }
+    void mouseExit(const juce::MouseEvent&) override { setLit(false); }
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (const auto part = link(); part && !e.mouseWasDraggedSinceMouseDown())
+            synth::namelinks::activate(
+                *this, *part,
+                e.getNumberOfClicks() > 1
+                    ? synth::namelinks::Use::reveal
+                    : (e.mods.isCommandDown() ? synth::namelinks::Use::add : synth::namelinks::Use::select));
     }
 
     void setColours(const synth::theme::Colors& colours) {
@@ -40,41 +58,89 @@ public:
         const juce::Font font(12.0f);
         const juce::Font bold(12.0f, juce::Font::bold);
         auto area = getLocalBounds();
-        auto width = [](const juce::Font& f, const juce::String& text) {
-            return juce::GlyphArrangement::getStringWidthInt(f, text);
-        };
-        // The values keep their room; part and setting share what is left.
-        const int arrow = row_.before.isNotEmpty() ? width(font, " -> ") : 0;
-        const int afterWidth = width(font, row_.after);
-        const int beforeWidth = row_.before.isNotEmpty() ? width(font, row_.before) : 0;
-        const int valuesWidth = beforeWidth + arrow + afterWidth;
-        const int labelsRoom = juce::jmax(24, area.getWidth() - valuesWidth - 8);
-        const int partWidth = juce::jmin(width(bold, row_.part) + 12, labelsRoom * 2 / 5);
-        const int settingWidth = juce::jmin(width(font, row_.setting) + 12, labelsRoom - partWidth);
-
+        const auto m = measure();
         g.setFont(bold);
         g.setColour(colours_.textPrimary);
-        g.drawText(row_.part, area.removeFromLeft(partWidth), juce::Justification::centredLeft, true);
+        g.drawText(row_.part, area.removeFromLeft(m.partWidth), juce::Justification::centredLeft, true);
+        if (const auto text = linkArea(); !text.isEmpty()) {
+            const auto box = text.toFloat();
+            if (lit_) {
+                g.setColour(colours_.accent.withAlpha(0.16f));
+                g.fillRoundedRectangle(box, 2.0f);
+            }
+            g.setColour(colours_.accent.withAlpha(lit_ ? 1.0f : 0.8f));
+            g.fillRect(box.getX(), box.getBottom() - (lit_ ? 2.0f : 1.0f), box.getWidth(), lit_ ? 2.0f : 1.0f);
+        }
         g.setFont(font);
         g.setColour(colours_.textMuted);
-        g.drawText(row_.setting, area.removeFromLeft(settingWidth), juce::Justification::centredLeft, true);
+        g.drawText(row_.setting, area.removeFromLeft(m.settingWidth), juce::Justification::centredLeft, true);
         area.removeFromLeft(4);
         if (row_.before.isNotEmpty()) {
-            auto beforeArea = area.removeFromLeft(beforeWidth + 2);
+            auto beforeArea = area.removeFromLeft(m.beforeWidth + 2);
             g.setColour(colours_.textMuted.withMultipliedAlpha(0.7f));
             g.drawText(row_.before, beforeArea, juce::Justification::centredLeft, true);
             const float y = (float)beforeArea.getCentreY();
-            g.drawLine((float)beforeArea.getX(), y, (float)beforeArea.getX() + (float)beforeWidth, y, 1.0f);
+            g.drawLine((float)beforeArea.getX(), y, (float)beforeArea.getX() + (float)m.beforeWidth, y, 1.0f);
             g.setColour(colours_.textMuted);
-            g.drawText(" -> ", area.removeFromLeft(arrow), juce::Justification::centred, false);
+            g.drawText(" -> ", area.removeFromLeft(m.arrow), juce::Justification::centred, false);
         }
         g.setColour(colours_.accent);
         g.drawText(row_.after, area, juce::Justification::centredLeft, true);
     }
 
 private:
+    struct Metrics {
+        int partWidth = 0, settingWidth = 0, beforeWidth = 0, arrow = 0;
+    };
+    static int width(const juce::Font& f, const juce::String& text) {
+        return juce::GlyphArrangement::getStringWidthInt(f, text);
+    }
+    // The values keep their room; part and setting share what is left.
+    Metrics measure() const {
+        const juce::Font font(12.0f);
+        const juce::Font bold(12.0f, juce::Font::bold);
+        Metrics m;
+        m.arrow = row_.before.isNotEmpty() ? width(font, " -> ") : 0;
+        m.beforeWidth = row_.before.isNotEmpty() ? width(font, row_.before) : 0;
+        const int valuesWidth = m.beforeWidth + m.arrow + width(font, row_.after);
+        const int labelsRoom = juce::jmax(24, getWidth() - valuesWidth - 8);
+        m.partWidth = juce::jmin(width(bold, row_.part) + 12, labelsRoom * 2 / 5);
+        m.settingWidth = juce::jmin(width(font, row_.setting) + 12, labelsRoom - m.partWidth);
+        return m;
+    }
+
+    // The part when its name is exactly one part of the open project's (never when it is ambiguous or unknown).
+    std::optional<synth::namelinks::PartRef> link() const {
+        const auto links = synth::namelinks::linksIn(row_.part);
+        if (links.size() == 1 && links.front().range == juce::Range<int>(0, row_.part.length()))
+            return links.front().part;
+        return std::nullopt;
+    }
+
+    // Where the part's name is drawn, when it is a link.
+    juce::Rectangle<int> linkArea() const {
+        if (!link())
+            return {};
+        const int text = juce::jmin(width(juce::Font(12.0f, juce::Font::bold), row_.part), measure().partWidth - 2);
+        return {0, (getHeight() - 14) / 2, juce::jmax(0, text), 14};
+    }
+
+    void setLit(bool lit) {
+        if (lit == lit_)
+            return;
+        const auto part = link();
+        if (!part)
+            return;
+        lit_ = lit;
+        setMouseCursor(lit ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        if (const auto& hooks = synth::namelinks::hooks(); hooks.light)
+            hooks.light(*part, lit);
+        repaint();
+    }
+
     PlanChangeRow row_;
     synth::theme::Colors colours_;
+    bool lit_ = false;
 };
 
 } // namespace synth

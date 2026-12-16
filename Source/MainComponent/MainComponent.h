@@ -988,9 +988,9 @@ private:
     void finishPanelSlide();
 
     void setAlignmentGuidesEnabled(bool enabled);
-
     std::unique_ptr<synth::ToastHost> toast_; // transient message + Undo, over the surface its source names
     std::unique_ptr<struct MainComponentCommandPalette> commandPalette_; // Cmd+K (MainComponentCommandPalette.cpp)
+    std::unique_ptr<struct MainComponentNameLinks> nameLinks_; // names in Synthy's replies (MainComponentNameLinks.cpp)
 
     // Constructed last so all child components exist. Do NOT set tooltips here.
     std::unique_ptr<juce::Component> shortcutHints_; // Cmd-hold shortcut hints overlay

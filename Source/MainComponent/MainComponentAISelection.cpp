@@ -15,6 +15,25 @@
 // Concern: reading the project's selection for the AI panel's chips (docs/ai/chat-component.md#selection-as-context).
 // Only reads; the words are SelectionContext.h's, so they are tested without an app.
 
+std::vector<std::pair<juce::uint32, juce::String>> cardNamesOf(GraphEditor& graph) {
+    // Every card's title in graph order, so two cards that read alike are numbered the way the edit-plan rows number
+    // them ("Bass 1", "Bass 2"); a card whose title is its own keeps it.
+    auto& nodes = graph.getAudioEngine().getGraph();
+    std::vector<std::pair<juce::String, juce::String>> all;
+    std::set<juce::String> wanted;
+    for (auto* node : nodes.getNodes()) {
+        all.emplace_back(juce::String((int)node->nodeID.uid), synth::moduleTitle(*node));
+        wanted.insert(all.back().first);
+    }
+    const auto numbered = synth::partnames::numbered(all, wanted);
+    std::vector<std::pair<juce::uint32, juce::String>> names;
+    for (auto* node : nodes.getNodes()) {
+        const auto found = numbered.find(juce::String((int)node->nodeID.uid));
+        names.emplace_back(node->nodeID.uid, found != numbered.end() ? found->second : synth::moduleTitle(*node));
+    }
+    return names;
+}
+
 namespace {
 using namespace synth::selectionctx;
 
@@ -22,23 +41,14 @@ juce::StringArray cardNames(GraphEditor& graph) {
     const auto selected = graph.getSelectedNodes();
     if (selected.empty())
         return {};
-    // Every card's title in graph order, so two cards that read alike are numbered the way the edit-plan rows number
-    // them ("Bass 1", "Bass 2"); a card whose title is its own keeps it.
-    auto& nodes = graph.getAudioEngine().getGraph();
-    std::vector<std::pair<juce::String, juce::String>> all;
-    std::set<juce::String> wanted;
-    for (auto* node : nodes.getNodes())
-        all.emplace_back(juce::String((int)node->nodeID.uid), synth::moduleTitle(*node));
-    for (const auto id : selected)
-        wanted.insert(juce::String((int)id.uid));
-    const auto numbered = synth::partnames::numbered(all, wanted);
+    const auto all = cardNamesOf(graph);
     juce::StringArray names;
     for (const auto id : selected)
-        if (auto* node = nodes.getNodeForId(id)) {
-            const auto key = juce::String((int)id.uid);
-            const auto found = numbered.find(key);
-            names.add(found != numbered.end() ? found->second : synth::moduleTitle(*node));
-        }
+        for (const auto& [uid, name] : all)
+            if (uid == id.uid) {
+                names.add(name);
+                break;
+            }
     return names;
 }
 

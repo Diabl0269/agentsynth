@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ChatNameLinks.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -41,6 +42,41 @@ public:
     // True when the focus it holds came from Tab or the arrow keys, not from a click.
     bool focusedByKeyboard() const { return focusByKeyboard_; }
 
+    // Names of parts in an answer are links (ChatNameLinks.h): on only for an assistant message, and only where the app
+    // has installed hooks. The overlay that draws them is a sibling above this view; hover, click and keys go to
+    // links_.
+    void enableNameLinks() {
+        links_.onChanged = [this] {
+            if (overlay_)
+                overlay_->repaint();
+        };
+        links_.enable();
+        parentHierarchyChanged();
+    }
+    const synth::namelinks::State& nameLinks() const { return links_; }
+    void parentHierarchyChanged() override {
+        juce::TextEditor::parentHierarchyChanged();
+        if (links_.enabled() && !overlay_ && getParentComponent() != nullptr)
+            overlay_ = std::make_unique<synth::namelinks::NameLinkOverlay>(*this, links_);
+    }
+
+    void mouseMove(const juce::MouseEvent& e) override {
+        juce::TextEditor::mouseMove(e);
+        links_.mouseMove(e);
+    }
+    void mouseExit(const juce::MouseEvent& e) override {
+        juce::TextEditor::mouseExit(e);
+        links_.mouseExit();
+    }
+    void mouseDoubleClick(const juce::MouseEvent& e) override {
+        if (!links_.pressedOnLink()) // the word of a link is not picked as words to reply to
+            juce::TextEditor::mouseDoubleClick(e);
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (!links_.mouseDrag(e))
+            juce::TextEditor::mouseDrag(e);
+    }
+
     void mouseDown(const juce::MouseEvent& e) override {
         if (!tabStop_ && !hasKeyboardFocus(false)) {
             clickGrab_ = true;
@@ -49,7 +85,8 @@ public:
             setWantsKeyboardFocus(false);
             clickGrab_ = false;
         }
-        juce::TextEditor::mouseDown(e);
+        if (!links_.mouseDown(e)) // a press on a link selects no text unless it turns into a drag
+            juce::TextEditor::mouseDown(e);
     }
 
     // Replaces the text with `text` in `font` and `colour`, keeping no selection.
@@ -57,6 +94,7 @@ public:
         setFont(font);
         setText(text, juce::dontSendNotification);
         setTextColour(colour);
+        links_.refresh(true);
     }
 
     void setTextColour(juce::Colour colour) {
@@ -76,6 +114,8 @@ public:
             onReplyToWords(getHighlightedRegion());
             return true;
         }
+        if (links_.keyPressed(key, !getHighlightedRegion().isEmpty()))
+            return true;
         if (key.getModifiers().isShiftDown() && extendSelection(key))
             return true;
         return juce::TextEditor::keyPressed(key);
@@ -86,6 +126,8 @@ public:
     std::function<void(juce::Range<int>)> onReplyToWords;
 
     void mouseUp(const juce::MouseEvent& e) override {
+        if (links_.mouseUp(e)) // a click on a link is the link's, never a reply to words
+            return;
         juce::TextEditor::mouseUp(e);
         if (onReplyToWords && !e.mods.isPopupMenu() && !getHighlightedRegion().isEmpty() &&
             (e.mouseWasDraggedSinceMouseDown() || e.getNumberOfClicks() > 1))
@@ -120,6 +162,7 @@ public:
     void focusLost(FocusChangeType type) override {
         juce::TextEditor::focusLost(type);
         focusByKeyboard_ = false;
+        links_.focusLost();
         if (onFocusChanged)
             onFocusChanged();
     }
@@ -146,6 +189,8 @@ private:
         return false;
     }
 
+    synth::namelinks::State links_{*this};
+    std::unique_ptr<synth::namelinks::NameLinkOverlay> overlay_;
     bool tabStop_ = true;
     bool clickGrab_ = false;
     bool focusByKeyboard_ = false;

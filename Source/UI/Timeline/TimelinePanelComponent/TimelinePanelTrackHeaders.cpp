@@ -648,6 +648,13 @@ void TimelinePanelComponent::selectTrackFromMixer(synth::TrackId id, const juce:
         setFocusedTrack(id);
 }
 
+// A name in an AI reply brings its track into view, without selecting it or moving the keys.
+void TimelinePanelComponent::revealTrack(synth::TrackId id) {
+    for (int i = 0; i < trackHeaderList_.headers.size(); ++i)
+        if (trackHeaderList_.headers.getUnchecked(i)->getTrackId() == id)
+            return ensureTrackVisible(i);
+}
+
 void TimelinePanelComponent::selectTracks(const std::vector<synth::TrackId>& ids, synth::TrackId primary) {
     focusTrackKeepingSelection(primary);
     trackSelection_->selectAll(ids);
