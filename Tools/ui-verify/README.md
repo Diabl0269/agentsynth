@@ -85,6 +85,8 @@ a recorded drag trembles and overshoots (`straight_drags: "<reason>"` turns it o
 to answer fails (`max_step_ms: {ms, reason}`), `feedVisual` cannot sit with a Mute, Bypass or note check, the audio is
 re-attached at the end and a click under another window of the app fails (`click_through_windows: "<reason>"`). A scenario with `save_project` reopens the saved project in a fresh app and repeats its last `expect`s there (`skip_reopen_check: "<reason>"`); a user's own project is copied first with `copyFixture: {name, from}`.
 
+The app's local agent server is driven by a real MCP client with `mcp: {tool, patch?, mode?, arguments?, expect_error?, expect_contains?}` (`runner_mcp.py`, `mcp_client.py`, patches in `fixtures/mcp/`): turn the server on first with `click: {id: agentServerToggle}`; the step reads the address and key from that switch's state and talks HTTP to it ([mcp-server](../../docs/ai/mcp-server.md)). `python3 mcp_client.py --command '<copied command>' tools` does the same by hand.
+
 A few checks need a real, visible window (focus, CPU, keys the OS delivers). A scenario with `real_window: true` starts the
 app visible with motion on and sends its `key` and `type` steps to the app's pid through System Events. It runs only with
 `run.py <dir> --real-window` while nobody is at the machine (no input for `--idle-seconds`, default 300, or

@@ -76,7 +76,12 @@ TEST(CredentialSentToUnverifiedHostGuard, EveryAuthorizationHeaderSiteGatesOnThe
     static const std::regex authClientBuild(R"re(AuthClient\s*\(([^;]*))re");
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (std::regex_search(text, attach)) {
-            if (file == "Source/AI/RemoteProvider.cpp" || file == "Source/AI/RemoteProviderAuth.cpp") {
+            if (file.rfind("Source/AI/Mcp/", 0) == 0) {
+                // The local agent server checks (and its connect command names) its OWN per-start key on requests
+                // it receives; it never sends a header anywhere, and the account token must never reach it.
+                EXPECT_EQ(text.find("accessToken"), std::string::npos) << file << " must not touch the account token";
+                EXPECT_EQ(text.find("AccountService"), std::string::npos) << file;
+            } else if (file == "Source/AI/RemoteProvider.cpp" || file == "Source/AI/RemoteProviderAuth.cpp") {
                 EXPECT_NE(text.find("isOfficialServer"), std::string::npos)
                     << file << " attaches the token without checking isOfficialServer";
             } else {

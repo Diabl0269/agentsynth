@@ -1,3 +1,4 @@
+#include "AgentServerToggle.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
 #include "ShortcutManager/ShortcutManager.h"

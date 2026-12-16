@@ -87,9 +87,9 @@ protected:
         mc.getAudioEngine().suspendDeviceCallback();
     }
     synth::ProjectEditResult applyAndExpect(const juce::var& p) {
-        const auto preview = mc.getAiServiceForTest().previewProjectEdit(p);
+        const auto preview = mc.getAiService().previewProjectEdit(p);
         EXPECT_TRUE(preview.ok) << preview.message;
-        const auto applied = mc.getAiServiceForTest().applyProjectEdit(p);
+        const auto applied = mc.getAiService().applyProjectEdit(p);
         EXPECT_TRUE(applied.ok) << applied.message;
         return applied;
     }
@@ -148,11 +148,11 @@ TEST_F(LaneTargetTest, WhenNobodyPlaysUnderTheSweepTheLeadNamedTrackTakesIt) {
 TEST_F(LaneTargetTest, ASweepOverASilentStretchMovesToWhereItsTrackComesIn) {
     const auto p = spanPlan({"Lead", "Chords"}, {{"Lead", 32}, {"Chords", 60}}, 16);
     // The move is written into the plan the caller holds, so the preview (which runs first) is the one that says it.
-    const auto preview = mc.getAiServiceForTest().previewProjectEdit(p);
+    const auto preview = mc.getAiService().previewProjectEdit(p);
     ASSERT_TRUE(preview.ok) << preview.message;
     EXPECT_TRUE(preview.notes.joinIntoString(" | ").contains("starting where the Lead comes in (bar 9)"))
         << preview.notes.joinIntoString(" | ");
-    EXPECT_TRUE(mc.getAiServiceForTest().applyProjectEdit(p).ok);
+    EXPECT_TRUE(mc.getAiService().applyProjectEdit(p).ok);
     EXPECT_EQ(laneFilters(mc, "Lead"), juce::StringArray{"live"});
     for (const auto& track : mc.getTimelineDoc().getTracks())
         for (const auto& lane : track.lanes) {
@@ -277,7 +277,7 @@ TEST_F(LocalSongAnswersGuard, EveryAnswerKeepsItsFilterSweepAndItsLeadVaries) {
         const auto seed = dir.getChildFile("seed.json");
         seed.replaceWithText(kEmptyProject);
         ASSERT_TRUE(mc.openPatchForTest(seed, /*append=*/false));
-        const auto result = mc.getAiServiceForTest().applyProjectEdit(plan);
+        const auto result = mc.getAiService().applyProjectEdit(plan);
         if (!result.ok)
             continue; // a refused plan builds nothing (the replay skips it as well)
         ++applied;

@@ -343,6 +343,9 @@ public:
     /** Applies a JSON patch to the graph. */
     bool applyPatch(const juce::String& jsonString, bool mergeMode = false);
 
+    /** applyPatch() for a patch an outside agent wrote against the whole live patch (docs/ai/mcp-server.md). */
+    bool applyAgentPatch(const juce::String& jsonString, bool mergeMode);
+
     /** Computes the before/after graph snapshots a proposed patch would produce, WITHOUT applying
      *  anything to the live graph — the basis for the chat UI's diff preview.
      *

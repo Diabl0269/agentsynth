@@ -48,7 +48,7 @@ Times measure(int extraTracks) {
         return times;
     growProject(*mc, extraTracks);
     const juce::var plan = fullSongPlan();
-    auto& service = mc->getAiServiceForTest();
+    auto& service = mc->getAiService();
     bool previewOk = false, applyOk = false;
     times.preview = bench::timeAgainstBudget("previewing a full-song answer", 1500,
                                              [&] { previewOk = service.previewProjectEdit(plan).ok; });

@@ -291,7 +291,7 @@ TEST_F(MainComponentTest, AiApplyUndoRedoKeepTheProjectName) {
     mc.saveProjectForTest(tempRoot.getChildFile("My Track.agsproj"));
     ASSERT_EQ(mc.getCurrentPatchName(), "My Track");
 
-    ASSERT_TRUE(mc.getAiServiceForTest().applyPatch(kAiNamePatch));
+    ASSERT_TRUE(mc.getAiService().applyPatch(kAiNamePatch));
     EXPECT_EQ(mc.getCurrentPatchName(), "My Track") << "apply";
     ASSERT_TRUE(mc.getUndoManager().undo());
     EXPECT_EQ(mc.getCurrentPatchName(), "My Track") << "undo";
@@ -303,7 +303,7 @@ TEST_F(MainComponentTest, AiApplyOnUnnamedProjectDoesNotInventAName) {
     MainComponent mc(std::make_unique<MockProvider>());
     mc.getAudioEngine().suspendDeviceCallback();
     const auto before = mc.getCurrentPatchName();
-    ASSERT_TRUE(mc.getAiServiceForTest().applyPatch(kAiNamePatch));
+    ASSERT_TRUE(mc.getAiService().applyPatch(kAiNamePatch));
     EXPECT_EQ(mc.getCurrentPatchName(), before);
 }
 

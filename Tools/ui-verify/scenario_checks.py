@@ -5,7 +5,7 @@ import re
 
 from recording import GLIDE_DEFAULT_FRAMES
 
-RUNNER_STEPS = {"expect", "screenshot", "wait", "type", "restart", "copyFixture", "mark", "glide", "slow_motion", "remember"}
+RUNNER_STEPS = {"expect", "screenshot", "wait", "type", "restart", "copyFixture", "mark", "glide", "slow_motion", "remember", "mcp"}
 SLOW_MOTION_MAX = 20
 MARK_NAME = re.compile(r"^[a-z0-9-]+$")
 

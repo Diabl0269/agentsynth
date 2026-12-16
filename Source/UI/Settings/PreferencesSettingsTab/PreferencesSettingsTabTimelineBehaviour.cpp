@@ -1,4 +1,5 @@
 #include "AI/KnowledgeStore.h"
+#include "AgentServerToggle.h"
 #include "Music/SongKey.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"

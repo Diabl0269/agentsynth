@@ -216,13 +216,13 @@ TEST_F(ChannelFlowTest, AnEditPlanBuildsAFoldedCustomModuleAsOneUndoStep) {
     const size_t macrosBefore = mc.getGraphEditor().getMacros().getAll().size();
 
     const auto plan = juce::JSON::parse(kWobblePlan);
-    const auto preview = mc.getAiServiceForTest().previewProjectEdit(plan);
+    const auto preview = mc.getAiService().previewProjectEdit(plan);
     ASSERT_TRUE(preview.ok) << preview.message;
     EXPECT_TRUE(preview.previewLines.contains(
         "Adds a custom module \"Wobble Bass\" with 3 modules and 3 controls on its face."));
     expectSameSnapshotCFT(snapshotCFT(mc), before);
 
-    const auto applied = mc.getAiServiceForTest().applyProjectEdit(plan);
+    const auto applied = mc.getAiService().applyProjectEdit(plan);
     ASSERT_TRUE(applied.ok) << applied.message;
     expectTheWobbleModule(mc);
     EXPECT_EQ(mc.getGraphEditor().getMacros().getAll().size(), macrosBefore + 1);
@@ -244,7 +244,7 @@ TEST_F(ChannelFlowTest, ACustomModuleTheAssistantBuiltSurvivesASaveAndAReopen) {
         MainComponent mc(std::make_unique<MockProviderCFT>());
         mc.setSize(1600, 900);
         mc.getAudioEngine().suspendDeviceCallback();
-        const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(kWobblePlan));
+        const auto applied = mc.getAiService().applyProjectEdit(juce::JSON::parse(kWobblePlan));
         ASSERT_TRUE(applied.ok) << applied.message;
         savedMacros = juce::JSON::toString(mc.getGraphEditor().getMacros().toVar());
         ASSERT_TRUE(mc.saveProjectForTest(bundle));

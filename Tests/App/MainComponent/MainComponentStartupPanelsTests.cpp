@@ -79,7 +79,7 @@ TEST_F(MainComponentTest, StartupRestoresThePersistedAiRequestTimeout) {
 
     writeTimeoutPref("360000"); // 6 minutes — not the 240000 default
     MainComponent mainComp(std::make_unique<MockProvider>());
-    EXPECT_EQ(mainComp.getAiServiceForTest().getRequestTimeoutMs(), 360000)
+    EXPECT_EQ(mainComp.getAiService().getRequestTimeoutMs(), 360000)
         << "the persisted preference must survive construction, not just the in-memory default";
 
     writeTimeoutPref("240000"); // leave the shared settings file as it was found

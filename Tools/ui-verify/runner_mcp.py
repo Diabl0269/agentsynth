@@ -1,0 +1,67 @@
+"""`mcp: {...}` in a scenario: an MCP client talks to the app's local agent server over its real HTTP transport, the way
+Claude Code does (docs/ai/mcp-server.md). The address and token come from the Settings switch's state (the command its
+Copy button copies), so the switch must be on first: `click: {id: agentServerToggle}`, and the first `mcp` step runs
+while Settings is open (later ones reuse that address after Settings closes).
+
+    - mcp: {tool: apply_patch, patch: simple-synth.json, mode: replace}    # a patch file from fixtures/mcp/
+    - mcp: {tool: get_patch, expect_contains: "Filter"}
+    - mcp: {tool: apply_patch, patch: bad.json, expect_error: true}         # the refusal is the check
+
+Each step initializes, lists the tools (all four must be there) and makes the one call. The reply text is recorded."""
+
+import json
+import os
+
+from agentsynth_testmode import TestModeError
+from mcp_client import McpClient, McpError, parse_connect_command
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PATCHES = os.path.join(HERE, "fixtures", "mcp")
+TOOLS = ["get_patch", "get_module_catalog", "get_patch_schema", "apply_patch"]
+KEYS = {"tool", "patch", "mode", "arguments", "expect_error", "expect_contains"}
+
+
+_KNOWN = {}  # id(app) -> (url, token) read while the switch was on screen: Settings may be closed by a later step
+
+
+def _connection(app):
+    try:
+        state = app.call("getState", id="agentServerToggle")
+    except TestModeError:
+        if id(app) in _KNOWN:
+            return _KNOWN[id(app)]
+        raise TestModeError("mcp: the first mcp step must run while Settings shows agentServerToggle")
+    if not state.get("running"):
+        raise TestModeError("mcp: the agent server is off; click agentServerToggle first")
+    _KNOWN[id(app)] = parse_connect_command(state.get("connectCommand"))
+    return _KNOWN[id(app)]
+
+
+def run(app, args):
+    """Runs one `mcp` step against the app; returns the reply to record, or raises TestModeError."""
+    unknown = set(args) - KEYS
+    if unknown or "tool" not in args:
+        raise TestModeError("mcp takes `tool` and optionally %s, got %r" % (", ".join(sorted(KEYS - {"tool"})), sorted(args)))
+    url, token = _connection(app)
+    client = McpClient(url, token)
+    try:
+        info = client.initialize()
+        tools = client.tools()
+        if tools != TOOLS:
+            raise TestModeError("mcp: the server lists %r, expected %r" % (tools, TOOLS))
+        arguments = dict(args.get("arguments") or {})
+        if "patch" in args:
+            with open(os.path.join(PATCHES, args["patch"]), encoding="utf-8") as handle:
+                arguments["patch"] = json.load(handle)
+            arguments["mode"] = args.get("mode", "merge")
+        text = client.call(args["tool"], arguments)
+    except McpError as error:
+        if args.get("expect_error"):
+            return {"refused": str(error), "url": url}
+        raise TestModeError("mcp: %s" % error)
+    if args.get("expect_error"):
+        raise TestModeError("mcp: %s was expected to be refused, but answered: %s" % (args["tool"], text[:300]))
+    if args.get("expect_contains") and args["expect_contains"] not in text:
+        raise TestModeError("mcp: %r not in the reply: %s" % (args["expect_contains"], text[:300]))
+    return {"server": info.get("serverInfo"), "protocolVersion": info.get("protocolVersion"), "url": url,
+            "reply": text if len(text) < 600 else text[:600] + "..."}
