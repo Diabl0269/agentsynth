@@ -34,6 +34,12 @@ double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
     , appProperties(props) {
+    // Made before anything that lays the panel out.
+    upsellButton = std::make_unique<synth::ui::TextLinkButton>("Upgrade to Pro", juce::Justification::centredLeft,
+                                                               synth::ui::TextLinkRole::Link);
+    upsellFade_ =
+        std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{upsellButton.get()});
+    accountSignIn_ = std::make_unique<AccountSignIn>();
     setUpFollowUps(); // first: every redraw and layout below places the row
     cardReply_ = std::make_unique<CardReply>(*this);
     wordReplies_ = std::make_unique<WordReplies>(*this);
@@ -132,11 +138,6 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     };
 
     // Starts visible: "not Pro" is already true with no account. updateUpsellStrip() sets the real state.
-    upsellButton = std::make_unique<synth::ui::TextLinkButton>("Upgrade to Pro", juce::Justification::centredLeft,
-                                                               synth::ui::TextLinkRole::Link);
-    upsellFade_ =
-        std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{upsellButton.get()});
-    accountSignIn_ = std::make_unique<AccountSignIn>();
     addChildComponent(*upsellButton);
     upsellButton->setComponentID("aiUpgradeLink");
     upsellButton->useUpgradeHue();
