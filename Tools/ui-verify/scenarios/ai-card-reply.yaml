@@ -41,8 +41,6 @@ steps:
   # controls), Return quotes that card, Escape drops the quote.
   - click: {id: "Message to the AI assistant"}
   - key: {keys: up}
-  - key: {keys: up}
-  - key: {keys: up}
   - wait: {settleMs: 400}
   - mark: {check: 5, name: keyboard-reply-focused}
   - key: {keys: return}

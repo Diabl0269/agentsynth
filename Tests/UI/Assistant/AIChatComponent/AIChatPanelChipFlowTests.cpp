@@ -1,5 +1,5 @@
 // AIChatPanelChipFlowTests.cpp
-// Guard of the bug kind shared-line-cuts-every-label: the chips above the request field wrap over at most two rows,
+// Guard of the bug kind chip-labels-cut: the chips above the request field wrap over at most two rows,
 // each as wide as its words, and a chip that must be cut still keeps ChatChipRow::kMinLabelWidth for them.
 
 #include "UI/Assistant/AIChatComponent/ChatChipFlow.h"
