@@ -45,8 +45,6 @@ juce::String firstBadDetailError(const std::vector<PlanNote>& notes) {
     return {};
 }
 
-namespace {
-
 // A plan id: a whole number in uint32 range, the type a patch node id has (validatePatch's rule).
 bool readPlanId(const juce::var& v, juce::uint32& out) {
     double value = 0.0;
@@ -62,6 +60,8 @@ bool readPlanId(const juce::var& v, juce::uint32& out) {
     out = static_cast<juce::uint32>(value);
     return true;
 }
+
+namespace {
 
 juce::String opLabel(int index, const juce::String& opName) {
     return "timelineOps[" + juce::String(index) + "] (" + opName + "): ";
@@ -376,6 +376,7 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
         }
     }
     repairFilterModulationDest(*rootObj, liveIds, out);
+    repairOrphanLanes(*rootObj, liveIds, out);
     out.hasTrackOps = !trackOps.isEmpty();
     out.trackOps = envelopeOf(trackOps);
     out.otherOps = envelopeOf(otherOps);
@@ -539,8 +540,12 @@ juce::String bindReservations(const Plan& plan, const RecordingHost& recorder, j
         if (reservation.insertIndex == Reservation::kEnvelope && built.envelopeUuid.isEmpty())
             return "The instrument track built for envelope id " + juce::String(reservation.id) +
                    " has no envelope, so the id names nothing.";
-        const juce::String uuid = reservation.insertIndex == Reservation::kInstrument ? built.instrumentUuid
-                                  : reservation.insertIndex == Reservation::kEnvelope ? built.envelopeUuid
+        // A track the build gave no default Filter binds nothing: a lane naming the id is skipped later.
+        if (reservation.insertIndex == Reservation::kDefaultFilter && built.defaultFilterUuid.isEmpty())
+            continue;
+        const juce::String uuid = reservation.insertIndex == Reservation::kInstrument      ? built.instrumentUuid
+                                  : reservation.insertIndex == Reservation::kEnvelope      ? built.envelopeUuid
+                                  : reservation.insertIndex == Reservation::kDefaultFilter ? built.defaultFilterUuid
                                   : reservation.insertIndex < (int)built.insertUuids.size()
                                       ? built.insertUuids[(size_t)reservation.insertIndex]
                                       : juce::String();
@@ -926,8 +931,18 @@ StandInHost::buildStandIns(const juce::String& name, const juce::String& instrum
     result.instrumentUuid = addStandIn(instrumentType, instrumentParams);
     if (!TimelineOps::instrumentOwnsItsEnvelope(envelopeShapeType))
         result.envelopeUuid = addStandIn("ADSR", envelopeParams);
-    for (const auto& insert : inserts)
+    bool hasFilterInsert = false;
+    for (const auto& insert : inserts) {
         result.insertUuids.push_back(addStandIn(insert.type, insert.params));
+        hasFilterInsert = hasFilterInsert || insert.type == "Filter";
+    }
+    // The build gives an Oscillator or Wavetable track a bypassed Filter of its own unless the plan names one.
+    if (TimelineOps::instrumentSupportsPolyTrack(instrumentType) && !hasFilterInsert) {
+        result.defaultFilterUuid = addStandIn("Filter", {});
+        if (auto* node = nodeForUuid(graph_, result.defaultFilterUuid))
+            if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
+                module->setBypassed(true);
+    }
     return result;
 }
 

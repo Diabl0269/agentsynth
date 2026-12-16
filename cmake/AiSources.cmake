@@ -25,6 +25,7 @@ target_sources(Core PRIVATE
     Source/AI/SongSteps/SongDetailsText.h
     Source/AI/SongSteps/SongDetailsText.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceSongSteps.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditLaneTarget.cpp
     Source/AI/KnowledgeNote.h
     Source/AI/KnowledgeNote.cpp
     Source/AI/KnowledgeProjectDoc.h
