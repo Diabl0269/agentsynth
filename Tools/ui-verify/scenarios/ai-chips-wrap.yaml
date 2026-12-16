@@ -5,7 +5,6 @@
 record: true
 motion: true
 test_account: true
-pop_check: {off: "the proofs are the chip rows"}
 save_project: ai chips wrap
 settings:
   themeId: obsidian
@@ -24,67 +23,70 @@ steps:
   - key: {keys: return}
   - expect: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", showing: true, within_ms: 8000}
   - wait: {settleMs: 800}
-  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 1, y: 6}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 1, y: 6, instant: "the focus outline and caret of the clicked message"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "make the slow filter sweep wobble"}
-  - click: {id: aiWordReplyAdd}
+  - glide: {name: first-chip, frames: 14, do: {click: {id: aiWordReplyAdd}}}
   - wait: {settleMs: 600}
-  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 40, y: 6}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
+  - mark: {check: 1, name: first-chip-landed}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 40, y: 6, instant: "the focus outline and caret of the clicked message"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "fewer strings please"}
-  - click: {id: aiWordReplyAdd}
+  - glide: {name: second-row, frames: 14, do: {click: {id: aiWordReplyAdd}}}
   - wait: {settleMs: 600}
-  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 80, y: 6}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
+  - mark: {check: 2, name: second-row-landed}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 80, y: 6, instant: "the focus outline and caret of the clicked message"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "start with a drum intro"}
-  - click: {id: aiWordReplyAdd}
+  - glide: {name: third-chip, frames: 14, do: {click: {id: aiWordReplyAdd}}}
   - wait: {settleMs: 600}
+  - mark: {check: 3, name: third-chip-landed}
   - hover: {id: window, x: 700, y: 400}
-  - mark: {check: 1, name: three-chips-narrow}
-  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 120, y: 6}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
+  - mark: {check: 4, name: three-chips-narrow}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 120, y: 6, instant: "the focus outline and caret of the clicked message"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "keep the bass dry and short"}
   - click: {id: aiWordReplyAdd}
   - wait: {settleMs: 600}
-  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 160, y: 6}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 160, y: 6, instant: "the focus outline and caret of the clicked message"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "add a second chorus"}
   - click: {id: aiWordReplyAdd}
   - wait: {settleMs: 600}
-  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 200, y: 6}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
-  - key: {keys: shift+right}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 200, y: 6, instant: "the focus outline and caret of the clicked message"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "end on a long pad"}
-  - click: {id: aiWordReplyAdd}
+  - click: {id: aiWordReplyAdd, instant: "the +n count changes its digit"}
   - wait: {settleMs: 600}
   - hover: {id: window, x: 700, y: 400}
-  - mark: {check: 2, name: six-chips-narrow}
+  - mark: {check: 5, name: six-chips-narrow}

@@ -16,6 +16,9 @@ namespace synth {
  * removes it (ChipRemoveKeys). The group is the follow-up chip's style and the reply quote strip's height; it fades in
  * over 160 ms while its chips slide down 8 px (the fade alone under Reduce Motion). The chat flows every group's chips
  * together over at most two rows (ChatChipFlow) and tells each where its chips go (setLayout).
+ *
+ * Once the row is on show, a chip added to it fades in with the same slide, a chip the flow moves or re-sizes glides
+ * there, and the "+n" count fades: nothing lands in one frame (160 ms, 80 ms under Reduce Motion, none when Off).
  */
 class ChatChipRow : public juce::Component {
 public:
@@ -73,6 +76,9 @@ public:
     /** The pointer entering (true) or leaving (false) the chip, as a mouse move would report it. */
     void hoverForTesting(int index, bool over);
 
+    /** Puts a running change (a chip arriving or moving) at `progress` from 0 to 1; no VBlank reaches a test. */
+    void stepChangeForTesting(float progress);
+
     void resized() override;
     void lookAndFeelChanged() override { applyColours(); }
     void parentHierarchyChanged() override { applyColours(); }
@@ -85,14 +91,18 @@ private:
     void dropChips();
     void apply(Chip& chip, const Entry& entry);
     int naturalWidth(const Chip& chip) const;
+    void startChange();
 
     Look look_;
-    std::vector<juce::Rectangle<int>> places_;
     juce::Rectangle<int> morePlace_;
     int hidden_ = 0;
     std::vector<std::unique_ptr<Chip>> chips_;
     juce::Label more_;
     synth::ui::FadeVisibility fade_{this};
+    synth::ui::FadeVisibility moreFade_{&more_};
+    float change_ = 1.0f; // how far chips that arrived or moved have got
+    juce::VBlankAnimatorUpdater updater_{this};
+    synth::ui::AnimationDriver changeAnim_;
     int lit_ = -1;
 };
 

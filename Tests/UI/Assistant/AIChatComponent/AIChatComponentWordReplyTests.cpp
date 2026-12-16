@@ -497,3 +497,43 @@ TEST_F(AIChatComponentTest, ReplyChipsKeepReadableWordsOverAtMostTwoRows) {
             EXPECT_LE(row.getBottom(), rig.chat->getInputFieldForTesting().getY()) << where;
         }
 }
+
+// Regression test for FRO2812: a chip added to a row already on show landed in one frame, and chips the flow moved
+// jumped. It fades in, a moved chip glides, and with Animations off both land at once.
+TEST_F(AIChatComponentTest, AChipAddedToAShownRowFadesInAndAMovedOneGlides) {
+    plan_rig::PlanRig rig;
+    rig.chat->setSize(300, 700);
+    auto& words = rig.chat->wordRepliesForTesting();
+    FadeAnimateGuard animate;
+    words.add({1, {0, 3}, "add", "make the slow filter sweep wobble"});
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    auto& row = *words.chipRow;
+    const int alone = row.chip(0).getWidth();
+
+    words.add({1, {4, 7}, "the", "fewer strings please, and a second chorus at the end"});
+    EXPECT_FLOAT_EQ(row.chip(1).getAlpha(), 0.0f) << "a new chip starts clear";
+    row.stepChangeForTesting(0.5f);
+    EXPECT_NEAR(row.chip(1).getAlpha(), 0.5f, 0.01f);
+    const int halfway = row.chip(0).getWidth();
+    row.stepChangeForTesting(1.0f);
+    EXPECT_FLOAT_EQ(row.chip(1).getAlpha(), 1.0f);
+    EXPECT_FLOAT_EQ(row.chip(0).getAlpha(), 1.0f) << "a chip that stayed never blinks";
+    const int settled = row.chip(0).getWidth();
+    if (settled != alone)
+        EXPECT_EQ(halfway, alone + juce::roundToInt(static_cast<float>(settled - alone) * 0.5f));
+
+    words.remove(0);
+    EXPECT_GT(row.chip(0).getY(), 0) << "the chip left behind starts from its old place on the second row";
+    row.stepChangeForTesting(1.0f);
+    EXPECT_EQ(row.chip(0).getY(), 0);
+}
+
+TEST_F(AIChatComponentTest, WithAnimationsOffAnAddedChipLandsAtOnce) {
+    plan_rig::PlanRig rig;
+    rig.chat->setSize(300, 700);
+    auto& words = rig.chat->wordRepliesForTesting();
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    words.add({1, {0, 3}, "add", "first"});
+    words.add({1, {4, 7}, "the", "second"});
+    EXPECT_FLOAT_EQ(words.chipRow->chip(1).getAlpha(), 1.0f);
+}
