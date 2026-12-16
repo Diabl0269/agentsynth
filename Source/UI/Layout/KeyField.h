@@ -29,6 +29,8 @@ public:
     std::function<void()> onOpen;
 
     void showPopup() override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
     bool keyPressed(const juce::KeyPress& key) override;
 
 protected:
@@ -41,6 +43,8 @@ private:
     std::optional<MusicalScale> key_;
     juce::String noKeyText_{"No key"};
     std::optional<bool> following_;
+    bool pressHeld_ = false;
+    bool openedWhileHeld_ = false;
 
     JUCE_DECLARE_NON_COPYABLE(KeyField)
 };
