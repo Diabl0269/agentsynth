@@ -18,8 +18,10 @@ Code: `Source/Modules/Sampler/SamplerGrainCloud.{h,cpp}` (one cloud: the pool, t
 
 ## Motion controls
 
-All appended after `mono` (saved projects keep their parameter order) and on the card's Motion lane, dimmed unless
-Mode is Granular (they keep their place, so a mode switch never resizes the card).
+All appended after `mono` (saved projects keep their parameter order). On the card, Pitch Spread (captioned Spread) is
+in the Pitch lane, Scan in the Shape lane, Stereo Spread (captioned Width) in the Out lane above Level, Chords in the
+mode row and Grain Shape in the More row. All five dim unless Mode is Granular and keep their places, so a mode switch
+never resizes the card.
 
 | Control | Id | Range | What it does |
 | :-- | :-- | :-- | :-- |
