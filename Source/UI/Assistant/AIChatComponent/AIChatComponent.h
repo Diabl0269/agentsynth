@@ -449,6 +449,7 @@ private:
     // Wall-clock start of the in-flight wait (juce::Time::getMillisecondCounter).
     // Meaningful only while isWaitingForResponse is true.
     uint32_t requestStartMs = 0;
+    uint32_t requestSerial_ = 0;
 
     // Non-owning pointer to the "AI is thinking..." label in messageList (owned by messageList).
     // Null whenever not waiting. Cleared before messageList.deleteAllChildren().

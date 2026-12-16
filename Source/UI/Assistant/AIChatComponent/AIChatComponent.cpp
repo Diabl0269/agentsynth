@@ -328,19 +328,13 @@ void AIChatComponent::timerCallback() {
     takeRetriedNotice();
     AIProvider::AIError error;
     error.kind = AIProvider::AIErrorKind::Timeout;
-    if (auto notice = noticeFor(error)) {
-        notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
-        notice->resendText = lastRequestText_;
-        notice->resendReplyId = cardReply_->anchorId();
-        notice->resendWords = wordReplies_->snapshot();
-        notice->resendSelection = selection_->snapshot();
-        pushNotice(std::move(notice), elapsed);
-    } else {
-        messages.push_back({"assistant",
-                            "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.",
-                            ""});
-        messages.back().responseMs = elapsed;
-    }
+    auto notice = noticeFor(error); // never null for a timeout, whatever the provider
+    notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
+    notice->resendText = lastRequestText_;
+    notice->resendReplyId = cardReply_->anchorId();
+    notice->resendWords = wordReplies_->snapshot();
+    notice->resendSelection = selection_->snapshot();
+    pushNotice(std::move(notice), elapsed);
     updateChatDisplay();
     inputField.grabKeyboardFocus();
     focusNewestRetry();

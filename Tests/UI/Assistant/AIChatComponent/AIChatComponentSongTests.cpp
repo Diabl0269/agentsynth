@@ -65,6 +65,16 @@ TEST_F(AIChatComponentTest, ChangingLengthReplansWithThePreviousPlanAndUpdatesTh
     EXPECT_EQ(rig.provider->routes.size(), 2u) << "re-planning is free and builds nothing";
 }
 
+TEST_F(AIChatComponentTest, AReplanThatGetsNoAnswerSaysSoRatherThanBlamingTheConnection) {
+    SongRig rig;
+    rig.send("dark drum and bass");
+    rig.provider->failure = {synth::AIProvider::AIErrorKind::Timeout, "Error: Request timed out."};
+    rig.planCard()->chooseForTesting(2, rig.chat->getLastSongSessionForTesting()->detailIndex);
+    synth::test::waitUntil([&] { return rig.chat->getLastSongSessionForTesting()->noticeIsError; });
+    EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->notice,
+              juce::String("No answer, so the plan is unchanged. Try again."));
+}
+
 TEST_F(AIChatComponentTest, BuildStreamsTheStepsCardThenAppliesTheEnvelopeAsTheSong) {
     SongRig rig;
     rig.send("dark drum and bass");

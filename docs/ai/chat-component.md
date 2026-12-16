@@ -199,7 +199,8 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 | Sign in to continue | the hosted service answers `Auth` | Sign in |
 | This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
 | All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
-| That request did not go through | hosted `Network`, `Timeout`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+| That request did not go through | hosted `Network`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+| No answer, try again | any provider: the [request timeout](#request-timeout) ran out, the provider reported `Timeout` or dropped the request itself (replaced mid request), or the reply was empty (theme `warning`) | Try again, which takes the keyboard |
 
 - Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
   pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
@@ -208,8 +209,8 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 - Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
   (`ChatCrossFade.h`, through `FadeVisibility`).
 - Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
-- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
-  every provider.
+- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` and "No answer"
+  are notices for every provider.
 
 ## Follow-ups
 
@@ -473,6 +474,9 @@ provider's own hardcoded default.
 **Why one value.** Two independent constants drift: a UI watchdog shorter than the provider timeout
 cancels every request before a local model on modest hardware can legitimately finish, and always
 reports it as a timeout, which is misleading about where the limit came from.
+
+When it runs out, the thinking row is replaced by the "No answer, try again" [notice](#notices), whose small line says
+how long was waited. A song build is the exception: its card waits on the build stream and reports for itself.
 
 ## Bubble sizing and wrapped-height measurement
 

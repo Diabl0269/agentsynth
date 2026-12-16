@@ -201,10 +201,11 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
 
 void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest) {
     const bool wantsPlan = projectPlan || editRequest;
-    AIProvider::CompletionCallback completion = [this, wantsPlan](const AIProvider::AIResponse& aiResponse) {
+    const auto serial = ++requestSerial_; // a cancelled request's late answer must not end the next one
+    AIProvider::CompletionCallback completion = [this, wantsPlan, serial](const AIProvider::AIResponse& aiResponse) {
         juce::Component::SafePointer<AIChatComponent> safeThis(this);
-        juce::MessageManager::callAsync([safeThis, aiResponse, wantsPlan]() {
-            if (auto* self = safeThis.getComponent())
+        juce::MessageManager::callAsync([safeThis, aiResponse, wantsPlan, serial]() {
+            if (auto* self = safeThis.getComponent(); self != nullptr && self->requestSerial_ == serial)
                 self->handleResponse(aiResponse, wantsPlan);
         });
     };
@@ -230,11 +231,6 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     activeRequestId = {};
     cancelRequest(); // stops timer, spinner, cancel btn, restores input
 
-    // The user already got their "Cancelled." bubble from handleUserCancel(); the provider is just
-    // confirming. An error bubble here would contradict it.
-    if (aiResponse.error.kind == AIProvider::AIErrorKind::Cancelled)
-        return;
-
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
 
     // The server counts every hosted request, so re-read the entitlement and the plan badge's
@@ -248,7 +244,16 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
 
     // A retried request's notice leaves as its outcome arrives, whatever that is.
     const auto retried = takeRetriedNotice();
-    if (aiResponse.success) {
+    // A "successful" reply with nothing in it would draw an empty bubble: it is no answer. So is a Cancelled that gets
+    // this far: the user's own Cancel stops the waiting first, so the provider dropped this one itself (replaced mid
+    // request).
+    const bool dropped = aiResponse.error.kind == AIProvider::AIErrorKind::Cancelled;
+    const bool blank = aiResponse.success && aiResponse.content.trim().isEmpty();
+    AIProvider::AIError noAnswer;
+    noAnswer.kind = AIProvider::AIErrorKind::Timeout;
+    noAnswer.message = dropped ? "The request was dropped." : "The answer was empty.";
+    const auto& error = blank || dropped ? noAnswer : aiResponse.error;
+    if (aiResponse.success && !blank) {
         // Parsed once: the plan's root goes to the preview here and its JSON to the card's Apply.
         juce::String prose;
         juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
@@ -275,8 +280,10 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // that one can run on a provider worker thread and only has aiService.chatHistory
         // (unsplit text+plan), not this component's own text/planJson-split `messages`.
         saveCurrentConversationLocally();
-    } else if (auto notice = noticeFor(aiResponse.error)) {
-        recordFailure(turn, aiResponse.error.message);
+    } else if (auto notice = noticeFor(error)) {
+        recordFailure(turn, error.message);
+        if (blank || dropped)
+            notice->reason = dropped ? "The request was dropped" : "The answer came back empty";
         notice->resendText = lastRequestText_;
         notice->resendReplyId = cardReply_->anchorId();
         notice->resendWords = wordReplies_->snapshot();
@@ -285,7 +292,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);
         // prefixing those again read "Error: Error: ..." in the bubble.
-        const auto& text = aiResponse.error.message;
+        const auto& text = error.message;
         recordFailure(turn, text);
         messages.push_back({"assistant", text.startsWith("Error: ") ? text : "Error: " + text, ""});
         messages.back().responseMs = elapsed;

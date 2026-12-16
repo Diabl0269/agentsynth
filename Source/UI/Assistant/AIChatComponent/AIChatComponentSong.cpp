@@ -58,8 +58,9 @@ juce::String replanFailureText(const AIIntegrationService::SongPlanOutcome& outc
     case Kind::Auth:
         return "Sign in to update the plan. Nothing is spent.";
     case Kind::Network:
-    case Kind::Timeout:
         return "The plan could not be updated. Check your connection and try again.";
+    case Kind::Timeout:
+        return "No answer, so the plan is unchanged. Try again.";
     case Kind::Quota:
     case Kind::TrialExhausted:
         return "You have no uses left this month.";

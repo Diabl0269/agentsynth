@@ -56,12 +56,13 @@ std::shared_ptr<ChatNotice> AIChatComponent::makeLimitNotice() const {
     return notice;
 }
 
-// Quota is a notice whatever the provider; the other kinds only for the hosted service (a local server's own error
-// text says what to fix, so it stays a plain bubble). Null: no notice for this error.
+// Quota and a wait that ran out are notices whatever the provider; the other kinds only for the hosted service (a
+// local server's own error text says what to fix, so it stays a plain bubble). Null: no notice for this error.
 std::shared_ptr<ChatNotice> AIChatComponent::noticeFor(const AIProvider::AIError& error) const {
     if (error.kind == AIProvider::AIErrorKind::Quota)
         return makeLimitNotice();
-    if (!aiService.isCurrentProviderHosted())
+    const bool noAnswer = error.kind == AIProvider::AIErrorKind::Timeout;
+    if (!noAnswer && !aiService.isCurrentProviderHosted())
         return {};
     auto notice = std::make_shared<ChatNotice>();
     if (error.kind == AIProvider::AIErrorKind::Auth) {
@@ -69,6 +70,7 @@ std::shared_ptr<ChatNotice> AIChatComponent::noticeFor(const AIProvider::AIError
         notice->reason = "Nothing was spent. Your request is sent again once you are signed in.";
     } else if (isRetryable(error.kind)) {
         notice->kind = Kind::failed;
+        notice->noAnswer = noAnswer;
         notice->reason = plainReason(error);
     } else {
         return {};
