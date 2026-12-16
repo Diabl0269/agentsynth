@@ -73,7 +73,7 @@ macro was to ungroup it — dissolving the record — and group again.
 - **The forced reselect is skipped whenever there was ANY prior selection at all.** Both call sites
   check `priorSelection.empty()` before calling `selectMacro`/`isMacroSelected`. Any non-empty prior
   selection, addable or not, survives untouched along with its selection border; the reselect fires
-  only for the genuinely empty case, which is what lets "Remove Selection from Macro" and "Ungroup"
+  only for the genuinely empty case, which is what lets "Ungroup"
   find the macro's own members via live selection when nothing else was selected. Narrower conditions
   were tried and were both wrong: gating on "the prior selection has something addable" fixed a user
   seeing no cue for what "Add Selection to Macro" was about to insert, but left the symmetric bug
@@ -94,7 +94,8 @@ macro was to ungroup it — dissolving the record — and group again.
   Macro"'s own precedent of omitting a command that can only ever no-op. "Add Selection to Macro"
   needs the captured selection to contain at least one uuid not already a member of THIS macro;
   "Remove from Macro" needs at least one ordinary, non-port member of THIS macro in it. The label
-  pluralises ("Remove Selection from Macro") when more than one member is being removed.
+  pluralises ("Remove Selection from Macro") when more than one member is being removed. Neither label is
+  offered when the selection holds every module of the macro, nested ones included: that is "Ungroup".
 - **Ports are never pulled out of `members` by either path.** A port's uuid in the selection is
   skipped by `removeSelectionFromMacro`, not merely hidden from the count, since a port has its own
   delete affordance and removing one through this generic path would desync the "every port's

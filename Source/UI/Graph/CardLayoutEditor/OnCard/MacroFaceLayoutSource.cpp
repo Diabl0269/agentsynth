@@ -253,32 +253,15 @@ void MacroFaceLayoutSource::rememberBanks() {
         const auto* bank = bankOf(member.uuid);
         if (bank == nullptr)
             continue;
-        OpeningBank opening{member.uuid, bank->getMacroCount(), {}};
-        for (int i = 0; i < MacroControlModule::kMaxMacros; ++i)
-            opening.knobs.emplace_back(bank->getMacroName(i), bank->isBipolar(i), bank->getMacroCurve(i));
-        openingBanks_.push_back(std::move(opening));
+        openingBanks_.emplace_back(member.uuid, MacroBankSnapshot::capture(*bank));
     }
 }
 
 void MacroFaceLayoutSource::restoreBanks() {
     auto* editor = graphEditor();
-    for (const auto& opening : openingBanks_) {
-        auto* bank = bankOf(opening.uuid);
-        if (bank == nullptr)
-            continue;
-        for (int i = 0; i < (int)opening.knobs.size(); ++i) {
-            const auto& [name, bipolar, curve] = opening.knobs[(size_t)i];
-            bank->setMacroName(i, name);
-            if (bank->isBipolar(i) != bipolar)
-                if (auto* param = bank->getBipolarParameter(i))
-                    param->setValueNotifyingHost(bipolar ? 1.0f : 0.0f);
-            if (!(bank->getMacroCurve(i) == curve))
-                bank->setMacroCurve(i, curve);
-        }
-        if (bank->getMacroCount() != opening.count)
-            if (auto* count = dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(bank, "macroCount")))
-                count->setValueNotifyingHost(count->convertTo0to1((float)opening.count));
-    }
+    for (const auto& [uuid, snapshot] : openingBanks_)
+        if (auto* bank = bankOf(uuid))
+            snapshot.restore(*bank);
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     for (const auto& uuid : addedBanks_)
         if (bankOf(uuid) != nullptr)

@@ -50,6 +50,15 @@ bool allMoved(const std::set<juce::String>& uuids, const std::set<juce::String>&
 // Carried = collapsed and every descendant member moved, wherever it nests: a folded card riding
 // inside a moving container, a second folded macro selected beside the one being dragged, or the
 // dragged card itself (its own drag lands on the same position, so carrying it changes nothing).
+bool holdsOnlyModulesIn(const synth::MacroSet& macros, const juce::String& macroId,
+                        const std::set<juce::String>& uuids) {
+    const auto members = orderedDescendantMembers(macros, macroId);
+    return std::all_of(members.begin(), members.end(), [&](const juce::String& uuid) {
+        const auto* holder = macros.findByMember(uuid);
+        return (holder != nullptr && holder->memberIsPort(uuid)) || uuids.count(uuid) > 0;
+    });
+}
+
 std::vector<juce::String> collapsedMacrosCarriedBy(const synth::MacroSet& macros,
                                                    const std::set<juce::String>& movedUuids) {
     std::vector<juce::String> out;
