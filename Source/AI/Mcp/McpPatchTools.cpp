@@ -113,7 +113,7 @@ McpToolResult McpPatchTools::callTool(const juce::String& name, const juce::var&
 // and handed to the same untrusted apply the chat uses, which parses and validates it again from scratch.
 McpToolResult McpPatchTools::applyPatch(const juce::var& arguments) {
     auto patch = arguments.getProperty("patch", {});
-    if (patch.isString())
+    if (patch.isString() && !isNestedTooDeeply(patch.toString()))
         patch = juce::JSON::parse(patch.toString());
     if (patch.getDynamicObject() == nullptr)
         return {true, "`patch` must be a JSON object with \"nodes\" (see get_patch_schema)."};

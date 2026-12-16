@@ -108,3 +108,13 @@ TEST(McpProtocol, BadRequestsGetTheirJsonRpcErrors) {
               -32602);
     EXPECT_TRUE(tools.lastName.isEmpty());
 }
+
+TEST(McpProtocol, ADeeplyNestedBodyIsRefusedBeforeItIsParsed) {
+    FakeTools tools;
+    const auto bombs = {juce::String::repeatedString("[", 500000),
+                        juce::String(R"({"a":)") + juce::String::repeatedString("{\"a\":", 100000)};
+    for (const auto& bomb : bombs)
+        EXPECT_EQ(errorCode(ask(tools, bomb)), -32600);
+    EXPECT_FALSE(isNestedTooDeeply(R"({"text":"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["})"));
+    EXPECT_FALSE(isNestedTooDeeply(R"({'text':'\'{{{{'})"));
+}

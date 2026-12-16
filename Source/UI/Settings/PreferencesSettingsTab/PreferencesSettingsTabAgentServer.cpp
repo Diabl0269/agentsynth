@@ -42,8 +42,8 @@ void PreferencesSettingsTab::refreshAgentServerStatus(const juce::String& error)
     juce::String status;
     if (running)
         status = "Listening at " + controller->getUrl() +
-                 ". Copy the command into a terminal to connect Claude Code; "
-                 "copy it again after Agent Synth restarts.";
+                 ". Paste the command into a terminal to connect Claude Code. After a restart, run "
+                 "\"claude mcp remove agent-synth\" first.";
     else if (error.isNotEmpty())
         status = "Could not turn on: " + error + ".";
     agentServerStatusLabel.setText(status, juce::dontSendNotification);

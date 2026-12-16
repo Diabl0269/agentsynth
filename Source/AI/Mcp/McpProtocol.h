@@ -33,6 +33,10 @@ struct ServerIdentity {
     juce::String instructions;
 };
 
+/** True when `json` nests arrays and objects deeper than any message here needs. The parser recurses once per level,
+ *  so check agent text with this before parsing it. */
+bool isNestedTooDeeply(const juce::String& json);
+
 /** The reply body for one request body, or an empty string when nothing is owed (a notification or a reply). */
 juce::String handleMcpBody(const juce::String& body, McpTools& tools, const ServerIdentity& identity);
 

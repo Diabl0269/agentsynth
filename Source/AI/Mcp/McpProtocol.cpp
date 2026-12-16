@@ -7,6 +7,7 @@ namespace synth::mcp {
 
 namespace {
 
+constexpr int kMaxJsonDepth = 64;
 constexpr int kParseError = -32700;
 constexpr int kInvalidRequest = -32600;
 constexpr int kMethodNotFound = -32601;
@@ -84,9 +85,34 @@ juce::String callTool(const juce::var& id, const juce::var& params, McpTools& to
 
 juce::StringArray supportedProtocolVersions() { return {"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}; }
 
+// Counts brackets outside strings; either quote character opens one, as in juce::JSON.
+bool isNestedTooDeeply(const juce::String& json) {
+    int depth = 0;
+    juce::juce_wchar quote = 0;
+    for (auto p = json.getCharPointer(); !p.isEmpty();) {
+        const auto c = p.getAndAdvance();
+        if (quote != 0) {
+            if (c == '\\' && !p.isEmpty())
+                ++p;
+            else if (c == quote)
+                quote = 0;
+        } else if (c == '"' || c == '\'') {
+            quote = c;
+        } else if (c == '{' || c == '[') {
+            if (++depth > kMaxJsonDepth)
+                return true;
+        } else if (c == '}' || c == ']') {
+            --depth;
+        }
+    }
+    return false;
+}
+
 // A message with no "id" is a notification (or a client's reply to a request this server never sends): nothing is
 // owed, so the HTTP layer answers 202. Batches (a JSON array) are refused: the current protocol dropped them.
 juce::String handleMcpBody(const juce::String& body, McpTools& tools, const ServerIdentity& identity) {
+    if (isNestedTooDeeply(body))
+        return errorReply({}, kInvalidRequest, "the body is nested too deeply");
     juce::var message;
     if (!juce::JSON::parse(body, message).wasOk())
         return errorReply({}, kParseError, "the body is not valid JSON");

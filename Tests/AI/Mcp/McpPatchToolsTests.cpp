@@ -49,6 +49,13 @@ TEST_F(McpPatchToolsTest, ReadToolsReturnJson) {
     EXPECT_TRUE(juce::JSON::parse(tools.callTool("get_patch_schema", {}).text).isObject());
 }
 
+TEST_F(McpPatchToolsTest, APatchStringNestedTooDeeplyIsRefused) {
+    auto arguments = std::make_unique<juce::DynamicObject>();
+    arguments->setProperty("patch", juce::String::repeatedString("[", 500000));
+    EXPECT_TRUE(tools.callTool("apply_patch", juce::var(arguments.release())).isError);
+    EXPECT_EQ(graph.getNumNodes(), 0);
+}
+
 TEST_F(McpPatchToolsTest, ApplyBuildsThePatchAsOneUndoStep) {
     const auto result = apply(kSimpleSynth);
     ASSERT_FALSE(result.isError) << result.text;

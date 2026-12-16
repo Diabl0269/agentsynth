@@ -66,7 +66,9 @@ Each request passes this gate on the socket thread before the app sees it (`McpH
    operating system's secure random source (`std::random_device`; never `juce::Random`), new at every start, and never
    logged.
 5. Headers are capped at 16 KB and the body at 1 MB, and the body must come with a `Content-Length` (411 for chunked,
-   413 when too big). A client gets 10 s to send its request.
+   413 when too big). A client gets 10 s to send its request and 10 s to take the reply.
+
+A body, or a patch sent as a string, that nests more than 64 levels deep is refused before it is parsed.
 
 The server binds `127.0.0.1` only, so nothing off this computer can connect whatever the firewall says. The socket
 thread does I/O and the gate; the JSON-RPC handling and every tool run on the message thread (`MessageManager::callAsync`,
@@ -89,7 +91,7 @@ shown on screen). Where there is no controller (a plugin instance) the rows are 
 | `Source/AI/Mcp/McpHttp` | HTTP framing, the gate, responses | `Tests/AI/Mcp/McpHttpTests.cpp` |
 | `Source/AI/Mcp/McpProtocol` | JSON-RPC dispatch | `Tests/AI/Mcp/McpProtocolTests.cpp` |
 | `Source/AI/Mcp/McpPatchTools` | the four tools | `Tests/AI/Mcp/McpPatchToolsTests.cpp` (undo, refusals) |
-| `Source/AI/Mcp/McpServer` | the socket thread | `Tests/AI/Mcp/McpServerControllerTests.cpp` (real loopback requests) |
+| `Source/AI/Mcp/McpServer` | the socket thread | `Tests/AI/Mcp/McpServerTests.cpp` (large, abandoned and unread replies), `McpServerControllerTests.cpp` (real loopback requests) |
 | `Source/AI/Mcp/McpServerController` | on/off, key, connect command | same |
 | `PreferencesSettingsTabAgentServer.cpp` | the Settings rows | `Tests/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerTests.cpp` |
 
