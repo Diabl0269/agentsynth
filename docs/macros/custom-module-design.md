@@ -278,7 +278,11 @@ Still to come: the AI module request refused for every validator rule and applie
 Every face control follows the card rules ([module-card-layout.md](../layout/module-card-layout.md#accessibility)),
 with its owning module in the accessible description ("Wobble, knob, Macros knob 1"). The width switch is
 one Tab stop (Left/Right), titled "Face width" with a tooltip. The Poly pill reads its mixed state ("Poly,
-mixed, 2 of 3 modules") and its tooltip names what a click does. Add control rows read "<name>, <module>,
+mixed, 2 of 3 modules", with the module names after it when there are three or fewer) and its tooltip names every
+module it switches with its state and what a click does ("Poly: Oscillator on, Filter off. Click to switch both on";
+a long list is cut to "and N more"). The card header's Edit button ("Edit Layout", a pencil) is the last Tab stop on
+the face, opens the same Edit Layout as the menu item and is reached from the card by the Open Card Editor key
+(E, rebindable); the expand chevron's tooltip reads "Show the modules inside". Add control rows read "<name>, <module>,
 N of M". The app's accessibility coverage check passes with no new exemption.
 
 ## Docs updates (when built)

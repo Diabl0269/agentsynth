@@ -42,6 +42,8 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
         paintSpectrumGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::scope)
         paintScopeGlyph(g, glyphArea, ink);
+    else if (glyph_ == Glyph::edit)
+        paintPencilGlyph(g, glyphArea, ink);
     else
         synth::theme::paintGlyph(g, synth::theme::Glyph::Detach, glyphArea,
                                  ink); // the pop-out mark every surface shares

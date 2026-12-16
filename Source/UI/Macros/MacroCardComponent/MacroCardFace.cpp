@@ -66,8 +66,10 @@ void MacroCardComponent::syncFace() {
         if (faceBody_ != nullptr)
             dropFaceBody(allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph()));
         polyPill_.reset();
+        editButton_.reset();
         return;
     }
+    syncEditButton();
     const auto& face = *macro->shownFace();
     const auto resolve = makeResolver(owner, macroId);
     auto processors = resolvedProcessors(face, resolve);
@@ -202,6 +204,8 @@ void MacroCardComponent::layoutFace() {
     int y = faceBodyTop();
     y = faceBody_->layout(y, g, true);
     faceBody_->layoutFooter(y, g, true, {polyPill_.get()});
+    if (editButton_ != nullptr)
+        editButton_->setBounds(getEditButtonBounds());
 }
 
 void MacroCardComponent::resized() {

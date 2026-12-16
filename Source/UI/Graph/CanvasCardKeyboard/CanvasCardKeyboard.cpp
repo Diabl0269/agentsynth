@@ -117,7 +117,22 @@ juce::Button* CanvasCardKeyboard::cardEditorButtonFor(const juce::Component* foc
             card = candidate;
     if (card == nullptr)
         card = getSingleSelectedCard();
-    return card != nullptr && card->isVisible() ? card->cardEditorButton() : nullptr;
+    if (card != nullptr && card->isVisible())
+        return card->cardEditorButton();
+    return foldedCardEditButtonFor(focused); // a folded macro hides its members, whose cards are not visible
+}
+
+// A folded custom card: its Edit button, from a key on the card (or one of its controls) or when it is the selection.
+juce::Button* CanvasCardKeyboard::foldedCardEditButtonFor(const juce::Component* focused) const {
+    MacroCardComponent* found = nullptr;
+    for (const auto& macro : editor_.getMacros().getAll())
+        if (auto* face = editor_.getMacroController().getMacroCard(macro.id);
+            face != nullptr && face->isVisible() && focused != nullptr &&
+            (face == focused || face->isParentOf(focused)))
+            found = face;
+    if (found == nullptr)
+        found = editor_.getMacroController().getMacroCard(selectedMacroId());
+    return found != nullptr && found->isVisible() ? found->getEditButton() : nullptr;
 }
 
 bool CanvasCardKeyboard::canOpenCardEditor(const juce::Component* focused) const {

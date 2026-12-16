@@ -137,7 +137,9 @@ public:
     void setFaceMidiLearnArmed(juce::AudioProcessorGraph::NodeID node, const juce::String& paramId);
     /** Shows a face control's menu, beside `screenAnchor` when given, else at the pointer. */
     void showFaceMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenAnchor);
-    /** The face controls the keys walk, in reading order. */
+    /** The card's Edit button (opens Edit Layout, as the right-click item does); null while the card shows no face. */
+    juce::Button* getEditButton() const noexcept { return editButton_.get(); }
+    /** The face controls the keys walk, in reading order, then the Edit button. */
     std::vector<juce::Component*> getFaceKeyboardControls() const;
     /** Moves keyboard focus to the first face control; false without one. */
     bool enterFaceFromKeyboard();
@@ -187,6 +189,7 @@ public:
     juce::Rectangle<float> getRemovePortButtonBoundsForTest(bool isInput) const {
         return getRemovePortButtonBounds(isInput);
     }
+    juce::Rectangle<float> getExpandButtonBoundsForTest() const { return getExpandButtonBounds(); }
     juce::String getHoveredPortUuidForTest() const { return hoveredPortUuid_.value_or(juce::String()); }
 
     /** Where a cable hovering this card would land: one of the card's ports, or a new port on `isInput`'s side. */
@@ -322,7 +325,8 @@ private:
 
     // The port the mouse rests over, kept fresh by mouseMove()/mouseExit() — see those.
     std::optional<juce::String> hoveredPortUuid_;
-    int hoveredPortJack_ = -1; // the hovered row's MacroCardPort::visibleJack (-1 = whole port)
+    bool hoveredChevron_ = false; // the pointer is on the expand chevron: the tooltip says what it opens
+    int hoveredPortJack_ = -1;    // the hovered row's MacroCardPort::visibleJack (-1 = whole port)
 
     GraphEditor& owner;
     juce::String macroId;
@@ -373,8 +377,13 @@ private:
     juce::Component* faceKeyboardFocus() const;
     juce::Component::SafePointer<juce::Component> focusForTest_;
     void syncPolyPill();
+    void syncEditButton();
+    /** The Edit button's component bounds, card-local: its chip sits left of the bypass/mute badge slots, level with
+     *  the chevron. */
+    juce::Rectangle<int> getEditButtonBounds() const;
     void facePolyClicked();
-    std::unique_ptr<juce::ToggleButton> polyPill_; // a MacroFacePolyPill; the card's own, so a face rebuild keeps it
+    std::unique_ptr<juce::ToggleButton> editButton_; // a synth::ui::CardIconToggle; the card's own while it has a face
+    std::unique_ptr<juce::ToggleButton> polyPill_;   // a MacroFacePolyPill; the card's own, so a face rebuild keeps it
     juce::AudioProcessorGraph::NodeID armedNode_;
     juce::String armedParamId_;
     double armedSinceMs_ = 0.0;

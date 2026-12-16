@@ -385,10 +385,19 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
 - **The Poly switch.** One pill in the footer (`MacroFacePoly.h`) over every member, nested ones included, that has a
   Poly switch: lit when all are poly, half lit when they differ, dark when none; none at all without such a member. A
   click makes all poly, or all mono when all already are, through `PolyChainController::setNodesPoly` as one undo step;
-  modules outside the macro are not switched. Its accessible name is "Poly, mixed, 2 of 3 modules". It has no MIDI
-  Learn (it stands for several parameters).
+  modules outside the macro are not switched. Its accessible name is "Poly, mixed, 2 of 3 modules" (the module names
+  follow when there are three or fewer). Its tooltip lists the modules it switches by their card titles, each with
+  its state, and says what a click does ("Poly: Oscillator on, Filter off. Click to switch both on"); more than fit
+  the 90-character tooltip cap become "and N more" (`macroPolyTooltip`). It has no MIDI Learn (it stands for several
+  parameters).
+- **The Edit button.** A faced card has a pencil chip in its header, left of the bypass/mute badge slots and level
+  with the expand chevron (a `CardIconToggle` with the `edit` glyph, id `editFace`, title "Edit Layout"). It opens the
+  Edit Layout the right-click item opens. It is the last Tab stop of the face (after the Poly switch), and the Open
+  Card Editor key (E) presses it with the card selected or focused. A faceless folded card has none (its menu item
+  still suggests a face). The chevron's tooltip reads "Show the modules inside". The chip sits inside the header band,
+  so the card's height and jacks do not move; a long name shortens to leave it room.
 - **Keyboard and screen reader.** The arrows select a folded card like any module card, Return steps into its face,
-  Tab and Option+arrows walk the controls and the Poly switch in reading order, Esc (or Tab past either end) goes back
+  Tab and Option+arrows walk the controls and the Poly switch in reading order, then the Edit button, Esc (or Tab past either end) goes back
   to the canvas. Each control is named by its parameter and described as "Cutoff, knob, Filter". Double-click
   elsewhere on the card still opens the macro, and folding it again brings the face back with the values the parameters
   have. With a folded card selected, the menu key (Shift+F10) opens the card's own menu beside it, so Edit Layout

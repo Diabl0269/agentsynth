@@ -70,6 +70,7 @@ public:
 private:
     synth::PolarityChip* polarityChipFor(const juce::Component* focused) const;
     juce::Button* cardEditorButtonFor(const juce::Component* focused) const;
+    juce::Button* foldedCardEditButtonFor(const juce::Component* focused) const;
     bool matches(const juce::KeyPress& key, const char* actionId, const juce::KeyPress& fallback) const;
     bool focusIsInsideACanvasChild() const;
 

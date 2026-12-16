@@ -3,8 +3,10 @@
 #include "MacroFaceGeometry.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/UIAnimation.h"
@@ -223,7 +225,10 @@ juce::Rectangle<int> MacroCardComponent::getTitleRowBounds() const {
     // second copy of the "28 + 2 slots" arithmetic, so the two can never drift apart.
     // With the fixed-width strips the chevron and badges sit in the output strip, beyond this column, so only the
     // part that actually intrudes into the title row is reserved.
-    const int reserve = juce::jmax(0, titleRow.getRight() - (int)getToggleBadgeBounds(false).getX());
+    int reservedFrom = (int)getToggleBadgeBounds(false).getX();
+    if (editButton_ != nullptr)
+        reservedFrom = juce::jmin(reservedFrom, getEditButtonBounds().getX() + synth::ui::kCardChipRoom - 4);
+    const int reserve = juce::jmax(0, titleRow.getRight() - reservedFrom);
     titleRow.removeFromRight(reserve);
     return titleRow;
 }
@@ -367,6 +372,7 @@ void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
     // The ONE place hoveredPortUuid_ is armed — macroCardPortForPoint() is the SAME hit-test the
     // drop-target path (GraphEditor::endConnectionDrag) and the tooltip both read, so hovering,
     // pointing and clicking can never disagree about which jack the mouse is on. Nothing is painted for a hover.
+    hoveredChevron_ = getExpandButtonBounds().contains(e.position);
     const auto hit = owner.getMacroController().macroCardPortForPoint(macroId, e.getPosition());
     const std::optional<juce::String> newHover =
         hit.has_value() ? std::optional<juce::String>(hit->nodeUuid) : std::nullopt;
@@ -377,7 +383,10 @@ void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
     }
 }
 
-void MacroCardComponent::mouseExit(const juce::MouseEvent&) { hoveredPortUuid_.reset(); }
+void MacroCardComponent::mouseExit(const juce::MouseEvent&) {
+    hoveredPortUuid_.reset();
+    hoveredChevron_ = false;
+}
 
 void MacroCardComponent::beginRename() {
     finishRename(false);
@@ -469,6 +478,9 @@ juce::String MacroCardComponent::getTooltip() {
     if (hoveredPortUuid_.has_value())
         if (auto tip = portTooltip(*hoveredPortUuid_, hoveredPortJack_); tip.isNotEmpty())
             return tip;
+
+    if (hoveredChevron_)
+        return synth::ui::actiontext::kShowModulesInside;
 
     const auto names = owner.getMacroController().macroMemberNames(macroId);
     constexpr int kMaxNamesShown = 10;
