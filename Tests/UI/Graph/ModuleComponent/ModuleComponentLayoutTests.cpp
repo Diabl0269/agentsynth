@@ -88,9 +88,8 @@ TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
         if (auto* slider = dynamic_cast<juce::Slider*>(child); slider != nullptr && slider->isVisible())
             knobs[slider->getTitle()] = slider;
 
-    ASSERT_EQ(knobs.size(), 12u);
-    for (const char* title :
-         {"Pitch", "Root Note", "Fine", "Start", "End", "Pitch Spread", "Stereo Spread", "Scan", "Level"})
+    ASSERT_EQ(knobs.size(), 11u) << "Stereo Spread is folded in the More row";
+    for (const char* title : {"Pitch", "Root Note", "Fine", "Start", "End", "Pitch Spread", "Scan", "Level"})
         ASSERT_NE(knobs.count(title), 0u) << title << " is shown";
 
     EXPECT_LT(knobs["Pitch"]->getX(), knobs["Start"]->getX()) << "the Pitch lane is left of the Time lane";
@@ -103,8 +102,8 @@ TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
     EXPECT_GT(knobs["Level"]->getX(), knobs["End"]->getX()) << "the Out lane is right of the Time lane";
     EXPECT_LT(knobs["Pitch Spread"]->getX(), knobs["Start"]->getX()) << "Pitch Spread is in the Pitch lane";
     EXPECT_LT(knobs["Scan"]->getX(), knobs["Start"]->getX()) << "Scan is in the Shape lane";
-    EXPECT_EQ(knobs["Stereo Spread"]->getBounds().getCentreX(), knobs["Level"]->getBounds().getCentreX());
-    EXPECT_LT(knobs["Stereo Spread"]->getY(), knobs["Level"]->getY()) << "Level ends the Out lane";
+    EXPECT_GE(knobs["Level"]->getY(), knobs["Start"]->getY()) << "the lone Out knob is centred in the band";
+    EXPECT_LE(knobs["Level"]->getBottom(), knobs["End"]->getBottom());
 }
 
 // The ADSR has its own layout branch that used to position only its four sliders and return,

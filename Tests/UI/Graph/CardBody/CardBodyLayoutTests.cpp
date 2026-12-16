@@ -154,11 +154,11 @@ TEST(CardBodyLayout, NoLibraryCardShowsAMoreRowWithoutAHiddenParameter) {
     // Types whose card deliberately leaves rarely-touched parameters unplaced, so they sit in the More row: the
     // shared output stage's Mix and/or Pan on the EQ card
     // (docs/modules/fx-modules.md#mix-and-pan-shared-stage), and the voice-feel options (Oscillator: Phase, Rand, Glide
-    // Mode/Curve, Legato; ADSR: Legato). The effect cards (Delay, Reverb, Chorus, Flanger, Phaser, Distortion,
-    // Bitcrusher, Ring Modulator, Pitch Shifter) and the Filter, Compressor, Limiter and Gate place Mix, Pan and Output
-    // in their Out lane, so they have no More row.
-    static const std::set<juce::String> kMoreRowByDesign = {"Parametric EQ", "Oscillator", "Wavetable",
-                                                            "ADSR",          "Amp Env",    "Filter Env"};
+    // Mode/Curve, Legato; ADSR: Legato; Sampler: Grain Shape, which has no room on its 468 px card). The effect cards
+    // (Delay, Reverb, Chorus, Flanger, Phaser, Distortion, Bitcrusher, Ring Modulator, Pitch Shifter) and the Filter,
+    // Compressor, Limiter and Gate place Mix, Pan and Output in their Out lane, so they have no More row.
+    static const std::set<juce::String> kMoreRowByDesign = {"Parametric EQ", "Oscillator", "Wavetable", "ADSR",
+                                                            "Amp Env",       "Filter Env", "Sampler"};
     CardCanvas canvas;
     std::vector<NodeID> ids;
     int x = 0;

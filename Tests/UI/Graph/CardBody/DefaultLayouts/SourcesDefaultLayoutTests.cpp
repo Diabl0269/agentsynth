@@ -204,8 +204,8 @@ TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
     expectInSection(sampler, "pitch", {"pitch", "rootNote", "fine", "pitchSpread"});
     expectInSection(sampler, "shape", {"grainSize", "density", "spray", "scan"});
     expectInSection(sampler, "time", {"start", "end"});
-    expectInSection(sampler, "out", {"stereoSpread", "level"});
-    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape";
+    expectInSection(sampler, "out", {"level"});
+    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape and Stereo Spread";
     EXPECT_FALSE(sampler.body->hasFooter());
 
     // The waveform and its load row are card chrome above the body: one panel, not two.
@@ -241,14 +241,15 @@ TEST(SourcesDefaultLayout, SamplerGrainsDimUntilTheModeIsGranular) {
     EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
 }
 
-// Pitch Spread, Scan, Stereo Spread and Chords keep their places and Grain Shape waits in the More row. All five are
+// Pitch Spread, Scan and Chords keep their places; Grain Shape and Stereo Spread wait in the More row. All five are
 // dimmed (and still operable) unless the mode is Granular, and a mode switch never resizes the card or overlaps two
 // controls.
 TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResizeTheCard) {
     CardCanvas canvas;
     const auto sampler = build(canvas, "Sampler");
     ASSERT_TRUE(sampler.body->hasMoreRow());
-    EXPECT_FALSE(widget(sampler, "grainShape")->isVisible()) << "Grain Shape waits in the folded More row";
+    for (const auto* paramId : {"grainShape", "stereoSpread"})
+        EXPECT_FALSE(widget(sampler, paramId)->isVisible()) << paramId << " waits in the folded More row";
     sampler.body->setMoreUnfolded(true);
     const auto size = sampler.card->getBounds();
     EXPECT_EQ(size.getWidth(), 468) << "a wider card would overlap a saved neighbour";

@@ -1,12 +1,13 @@
-# The Sampler's Granular Motion lane: Grain Shape, Pitch Spread, Stereo Spread, Scan and Chords.
+# The Sampler's granular controls: Pitch Spread, Scan, Chords, and in the More row Stereo Spread and Grain Shape.
 #
 # What a user does (a project with one Sampler holding a short keys loop, saved before Chords existed, so Chords is
 # off there):
-#   1. Opens the project: the Sampler is in Sample mode and the Motion lane is dimmed in place.
-#   2. Switches Mode to Granular: the Motion lane lights up and the card keeps its size.
-#   3. Picks the Smooth grain shape, raises Pitch Spread and Stereo Spread, and sweeps Scan up and back to zero.
+#   1. Opens the project: the Sampler is in Sample mode and the granular controls are dimmed in place.
+#   2. Switches Mode to Granular: they light up and the card keeps its size.
+#   3. Raises Pitch Spread, sweeps Scan up and back to zero, then opens More, raises Stereo Spread and picks the
+#      Smooth grain shape.
 #   4. Turns Chords on with a click: the switch fades to lit (check 2 films that fade slowed 8x).
-# Check 1: the card shows the Motion lane, every control readable, with the values set. Check 2: Chords turns on.
+# Check 1: the card shows the controls, every one readable, with the values set. Check 2: Chords turns on.
 record: true
 motion: true
 # Undo off, both pre-existing on any card knob: the canvas focus outline appears in one frame after the toolbar Undo
@@ -17,22 +18,25 @@ steps:
   - openProject: {path: "${FIXTURES}/sampler-granular-motion.agsproj"}
   - wait: {settleMs: 800}
   - expect: {id: Chords, toggleState: false}
-  - screenshot: {name: sample-mode-motion-dimmed}
-  - click: {id: Mode, x: 281, y: 12}
+  - screenshot: {name: sample-mode-granular-dimmed}
+  - click: {id: Mode, x: 98, y: 12}
+  - wait: {}
+  - drag: {from: Pitch Spread, to: Pitch Spread, fromX: 28, fromY: 30, toX: 28, toY: -20}
+  - drag: {from: Scan, to: Scan, fromX: 28, fromY: 30, toX: 28, toY: 0}
+  - drag: {from: Scan, to: Scan, fromX: 28, fromY: 30, toX: 28, toY: 60}
+  - click: {id: Scan, clicks: 2, instant: "a value reset, and the focus ring lands at once"}
+  - wait: {}
+  - expect: {id: Scan, contains: {text: "0 %"}}
+  - click: {id: cardMoreRow}
+  - wait: {settleMs: 600}
+  - drag: {from: Stereo Spread, to: Stereo Spread, fromX: 28, fromY: 30, toX: 28, toY: -40}
   - wait: {}
   - click: {id: Grain Shape}
   - wait: {settleMs: 400}
   - key: {keys: down}
   - key: {keys: return, instant: "the picked value text changes"}
   - wait: {}
-  - drag: {from: Pitch Spread, to: Pitch Spread, fromX: 28, fromY: 30, toX: 28, toY: -20}
-  - drag: {from: Stereo Spread, to: Stereo Spread, fromX: 46, fromY: 30, toX: 46, toY: -40}
-  - drag: {from: Scan, to: Scan, fromX: 28, fromY: 30, toX: 28, toY: 0}
-  - drag: {from: Scan, to: Scan, fromX: 28, fromY: 30, toX: 28, toY: 60}
-  - click: {id: Scan, clicks: 2, instant: "a value reset, and the focus ring lands at once"}
-  - wait: {}
-  - expect: {id: Scan, contains: {text: "0 %"}}
-  - mark: {check: 1, name: granular-motion-lane}
+  - mark: {check: 1, name: granular-controls}
   - slow_motion: {factor: 8}
   - glide: {name: chords-on, frames: 30, do: {click: {id: Chords}}}
   - wait: {}
