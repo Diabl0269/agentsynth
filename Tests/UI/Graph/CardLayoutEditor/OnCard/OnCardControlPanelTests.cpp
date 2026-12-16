@@ -755,6 +755,7 @@ TEST(OnCardMacros, CancelAndEscPutKnobNamesPolarityAndCurvesBackAsOneStep) {
         ASSERT_TRUE(m.macros->isBipolar(2));
         ASSERT_FALSE(m.macros->getMacroCurve(2).isLinear());
 
+        panel->onRequestClose(); // the panel takes the first Esc; the session ends after it
         if (viaEsc)
             m.editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
         else
