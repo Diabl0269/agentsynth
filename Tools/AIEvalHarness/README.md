@@ -128,7 +128,7 @@ app's own code: a real `MainComponent` is built headless, loaded with the scenar
 and `applyProjectEdit` runs on its service with its own timeline host, so tracks get their Track In,
 instrument, envelope, inserts, wiring and channel exactly as the chat's Apply gives them. The result
 is written by the same call as File > Save. Each bundle is then read back and compared with the plan
-(tracks, clips, notes, lanes, every track bound to a Track In); the line says `verified` or `MISMATCH`.
+as the app ran it, after its repairs (tracks, clips, notes, lanes, every track bound to a Track In); the line says `verified` or `MISMATCH`.
 The run never touches your real app settings.
 
 ```bash

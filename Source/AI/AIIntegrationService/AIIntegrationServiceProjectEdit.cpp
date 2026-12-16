@@ -160,8 +160,10 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
     projectedit::StandInHost standIn(scratchDoc, scratchGraph);
     const auto run = projectedit::runPlan(plan, root, scratchDoc, scratchGraph, standIn, /*checkStructure=*/true);
     auto result = toResult(run);
-    if (run.ok)
+    if (run.ok) {
+        result.playedPlan = plan.repairedRoot;
         result.changeRows = projectedit::buildChangeRows(run, scratchGraph);
+    }
     return result;
 }
 

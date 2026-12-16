@@ -333,6 +333,7 @@ void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     data.planRows = preview.changeRows;
     data.planPatchLines = preview.patchLineCount;
     data.planNotes = preview.notes;
+    data.planPlayed = preview.playedPlan;
     data.planSkippedCount = preview.skippedCount;
     if (data.text.isEmpty())
         data.text = "Here is what I would change.";
