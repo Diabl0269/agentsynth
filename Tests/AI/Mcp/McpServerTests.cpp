@@ -3,6 +3,11 @@
 
 #include "AI/Mcp/McpServer.h"
 #include <gtest/gtest.h>
+#if JUCE_WINDOWS
+#include <winsock2.h>
+#else
+#include <sys/socket.h>
+#endif
 
 namespace synth {
 namespace {
@@ -64,6 +69,31 @@ TEST(McpServerTest, AClientThatHangsUpBeforeItsReplyDoesNotEndTheProcess) {
     handled = false;
     juce::StreamingSocket next;
     sendAndAwaitHandler(next, server.getPort(), handled);
+}
+
+// The reset lands at a different point of the write on each round; a write that meets it must not raise SIGPIPE, which
+// the app does not ignore.
+TEST(McpServerTest, ClientsThatResetMidReplyDoNotEndTheProcess) {
+    bool handled = false;
+    mcp::McpServer server("secret", [&handled](const juce::String&) {
+        handled = true;
+        return bigReply();
+    });
+    juce::String error;
+    ASSERT_TRUE(server.start(0, error)) << error;
+    for (int round = 0; round < 100; ++round) {
+        handled = false;
+        juce::StreamingSocket client;
+        sendAndAwaitHandler(client, server.getPort(), handled);
+        char chunk[65536];
+        for (int reads = 0; reads <= round % 5; ++reads)
+            if (client.waitUntilReady(true, 1000) == 1)
+                client.read(chunk, sizeof(chunk), false);
+        const linger reset{1, 0};
+        setsockopt(client.getRawSocketHandle(), SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&reset),
+                   sizeof(reset));
+        client.close();
+    }
 }
 
 TEST(McpServerTest, AClientThatNeverReadsDoesNotHoldUpSwitchingOff) {
