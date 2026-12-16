@@ -590,6 +590,9 @@ The title bar carries a **Knowledge** icon button right after History (the Pin g
 
 The message list is a `ChatMessageViewport` (a `juce::Viewport`): a Tab stop with the accent focus
 ring that scrolls with the arrow, Page and Home/End keys, exposed as a **list** titled "Chat messages".
+With focus on something inside the list, Up and Down step between its controls instead (a `juce::Viewport` would take
+them to scroll, stranding a keyboard user on a card button): they scroll only while the focused item is cut off in that
+direction, such as a long message, and a control stepped onto out of view is scrolled into view.
 Each `MessageBubble` is a **list item** whose title is the whole message, "You: ..." or "Assistant: ..."
 with a note when it carries an edit plan that can be applied (`ChatMessageAccessibilityText.h`);
 the text view inside it is a read-only text field titled "Message text" (so a screen-reader user can select and

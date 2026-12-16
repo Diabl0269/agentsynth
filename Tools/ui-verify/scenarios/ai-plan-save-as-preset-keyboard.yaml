@@ -1,7 +1,7 @@
 # The edit-plan card's Save as preset is reached and used from the keyboard alone. Check 4.
 #
-# What a keyboard user does: shows the AI panel and Tabs to it; Down walks to the card, Save as preset (focus ring on it, then
-# Apply after it, since FRO2256 put the card's buttons in one row, Save before Apply); Enter opens the Save preset window, a typed name and Enter save the preset, and the button reads
+# What a keyboard user does: shows the AI panel and Tabs to it; Down walks through the title bar and the chat to the card's Save as preset (focus ring on it,
+# then Apply after it, since FRO2256 put the card's buttons in one row, Save before Apply); Enter opens the Save preset window, a typed name and Enter save the preset, and the button reads
 # Saved.
 record: true
 motion: true
@@ -16,19 +16,47 @@ steps:
   - aiAnswer: {text: '{"nodes":[{"id":1,"type":"Oscillator","params":{"level":0.5}},{"id":2,"type":"Filter"},{"id":3,"type":"Audio Output"}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0},{"src":2,"srcPort":0,"dst":3,"dstPort":0}]}'}
   - wait: {}
   - expect: {id: "Save patch as preset", showing: true, within_ms: 3000}
-  - key: {keys: tab}
-  - key: {keys: tab}
-  - key: {keys: tab}
-  - key: {keys: tab}
+  # One key, one assert: a control added to the panel fails at its own hop instead of shifting a blind count.
   - key: {keys: tab}
   - wait: {}
+  - expect: {id: Toolbar, hasFocus: true}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: Library, hasFocus: true}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: "Canvas toolbar", hasFocus: true}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: "Patch canvas", hasFocus: true}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: "AI assistant", hasFocus: true}
   - key: {keys: down}
+  - wait: {}
+  - expect: {id: aiUsageWidget, hasFocus: true}
   - key: {keys: down}
+  - wait: {}
+  - expect: {id: aiNewChatButton, hasFocus: true}
   - key: {keys: down}
+  - wait: {}
+  - expect: {id: aiHistoryButton, hasFocus: true}
   - key: {keys: down}
+  - wait: {}
+  - expect: {id: aiKnowledgeButton, hasFocus: true}
   - key: {keys: down}
+  - wait: {}
+  - expect: {id: aiUpgradeLink, hasFocus: true}
   - key: {keys: down}
+  - wait: {}
+  - expect: {id: aiKnowledgeSongSwitch, hasFocus: true}
   - key: {keys: down}
+  - wait: {}
+  - expect: {id: "Message text", hasFocus: true}
+  - mark: {check: 4, name: message-text-focus-ring}
+  - key: {keys: down}
+  - wait: {}
+  - expect: {id: "Show details", hasFocus: true}
   - key: {keys: down}
   - wait: {}
   - expect: {id: "Save patch as preset", hasFocus: true}
