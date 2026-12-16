@@ -1,8 +1,10 @@
 # Signed out, the AI panel has one Sign in control (the pill at the top right): no bottom account row and no greyed
 # model box. The Upgrade link sits in the Use Knowledge row, and hosted mode says where the prompt goes in the greeting.
+# The hosted provider is picked by its setting; nothing is sent, so there is no network call.
 record: true
 save_project: ai panel one sign in
 settings:
+  aiProvider: remote
   themeId: obsidian
   themeMode: Dark
 steps:
