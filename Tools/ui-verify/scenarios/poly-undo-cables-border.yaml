@@ -22,14 +22,14 @@ steps:
   - click: {id: "card:Oscillator > Poly", instant: "setup: Poly on, then its undo is filmed"}
   - wait: {settleMs: 2500}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}
-  - glide: {name: undo-retract-strip, frames: 40, do: {key: {keys: cmd+z}}}
+  - glide: {name: undo-retract-strip, frames: 70, crop: {x: 200, y: 150, w: 420, h: 360}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 2500}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 3000}
   - mark: {check: 1, name: undo-retract}
   - click: {id: "card:Oscillator > Poly", instant: "setup: Poly on again, then Poly off is filmed"}
   - wait: {settleMs: 2500}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 3000}
-  - glide: {name: poly-off-retract-strip, frames: 40, do: {click: {id: "card:Oscillator > Poly"}}}
+  - glide: {name: poly-off-retract-strip, frames: 70, crop: {x: 200, y: 150, w: 420, h: 360}, do: {click: {id: "card:Oscillator > Poly"}}}
   - wait: {settleMs: 2500}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 3000}
   - mark: {check: 2, name: poly-off-retract}

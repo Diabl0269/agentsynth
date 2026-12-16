@@ -973,7 +973,7 @@ class ProofMarkTests(unittest.TestCase):
         ok = "record: true\nsteps:\n  - glide: %s\n"
         run.parse_scenario(ok % "{name: a, do: {key: {keys: cmd+z}}, crop: {x: 0, y: 0, w: 5, h: 5}}", "x")
         bad = ["{do: {click: {id: a}}}", "{name: a}", "{name: A, do: {click: {id: a}}}", "{name: a, do: {mark: {}}}",
-               "{name: a, do: {click: {id: a}}, frames: 3}", "{name: a, do: {click: {id: a}}, frames: 41}",
+               "{name: a, do: {click: {id: a}}, frames: 3}", "{name: a, do: {click: {id: a}}, frames: 81}",
                "{name: a, do: {click: {id: a}}, crop: {x: 0, y: 0, w: 0, h: 5}}", "{name: a, do: {click: 1}}"]
         for args in bad:
             with self.assertRaises(run.ScenarioError, msg=args):
