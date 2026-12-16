@@ -19,7 +19,6 @@ struct LaneCellShape {
     bool pill = false;
     /** Kept out of the columns: placed under them, centred, the block of both centred in the band. */
     bool under = false;
-    bool fullInk = false; ///< Its widget's ink spans the whole cell (a menu, a stepper, a horizontal fader).
 };
 
 /** One lane: its cells in order, then (filled by shapeLaneGrid) the columns they pack into. */
@@ -49,8 +48,7 @@ struct LaneGridShape {
  *  tallest cell when no column stacks two. */
 LaneGridShape shapeLaneGrid(std::vector<LaneShape> lanes);
 
-/** What each lane needs: its content and kLaneClear beside each hairline it has (more before the Out lane when the
- *  lane ends in a column of full-ink cells). */
+/** What each lane needs: its content and kLaneClear beside each hairline it has. */
 std::vector<int> laneNeeds(const LaneGridShape& grid);
 /** The width the lanes, their clear space and their hairlines take together. */
 int laneGridWidthNeeded(const LaneGridShape& grid);

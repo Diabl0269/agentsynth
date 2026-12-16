@@ -113,7 +113,6 @@ struct LaneCell {
     bool small = false;
     bool pill = false;
     bool under = false;   // placed under the lane's columns (CardBodyItem::underColumns)
-    bool fullInk = false; // its widget is drawn across the cell's whole width
     int sync = -1;        // the Sync button (an item index) at the end of this cell's caption, or -1
     int captionWidth = 0; // that caption's box, sized to its words
     int syncWidth = 0;    // and the button
@@ -257,9 +256,6 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = f
             out.width = std::max(out.width, out.captionWidth + kSyncCaptionGap + out.syncWidth);
         }
     }
-    out.fullInk = !out.small && !out.pill &&
-                  (cell.runKind == Kind::Choice || cell.runKind == Kind::Stepper || cell.runKind == Kind::Segmented ||
-                   cell.runKind == Kind::FaderH);
     out.height += kLaneCellGap; // a cell's slot in its column includes the gap to the next one
     return out;
 }
@@ -301,7 +297,7 @@ void shapeGrid(LaneGrid& grid) {
         shape.titled = lane.titled;
         shape.titleWidth = lane.titleWidth;
         for (const auto& cell : lane.cells)
-            shape.cells.push_back({cell.width, cell.height, cell.small, cell.pill, cell.under, cell.fullInk});
+            shape.cells.push_back({cell.width, cell.height, cell.small, cell.pill, cell.under});
         shapes.push_back(std::move(shape));
     }
     grid.shape = shapeLaneGrid(std::move(shapes));
