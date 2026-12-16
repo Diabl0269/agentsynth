@@ -105,6 +105,9 @@ const std::vector<Registered> kRegistered = {
     {"TakeBody",
      {"exempt: the shaded range is the very range the release commits, one snapped value with no second geometry"}},
     {"HueBar", {"exempt: the hue is written live through one selector change, the release only ends the drag"}},
+    {"SelectableChatText",
+     {"exempt: a drag selects text as the text editor always did; a press on a name link only "
+      "waits to see whether it becomes that selection"}},
     {"RangeSlider", {"exempt: a slider that writes its value live while it drags"}},
     {"CardFader", {"exempt: a fader that writes its value live while it drags"}},
     {"CardXYPad", {"exempt: a pad that writes both values live inside one open gesture while it drags"}},
@@ -166,6 +169,7 @@ const char* const kCanvasCards =
 const std::vector<Follows> kFollow = {
     {"SamplerMapBlocks", "follow-exempt: the keyboard is a fixed strip, the drag never scrolls or zooms the view"},
     {"SamplerKeyStrip", "follow-exempt: the card's key strip is fixed, the drag never scrolls or zooms the view"},
+    {"SelectableChatText", "follow-exempt: a text selection inside one chat message, which is sized to its whole text"},
     {"TimelineClipLaneArea", "follow:TimelineClipLaneAutoScrollTimerTest.GatedOnDragAndEdgeZoneOnly"},
     {"TakeBody", "follow-exempt:a swipe stays inside one take, clamped to its span; a range past the view edge is "
                  "reached with the keys"},
