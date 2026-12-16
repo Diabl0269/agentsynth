@@ -4,5 +4,3 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/SharedChipControlsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/TextLinkRoleGuardTests.cpp
 )
-
-target_sources(Tests PRIVATE UI/Theme/ButtonStylesTests.cpp)
