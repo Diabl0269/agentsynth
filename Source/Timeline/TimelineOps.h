@@ -13,6 +13,8 @@ class AppUndoManager; // Source/AppUndoManager.h — global namespace, like ever
 
 namespace synth {
 
+struct MacroFace;
+
 /** @brief Outcome of validating or applying a timeline-ops envelope. */
 struct TimelineOpsResult {
     /** False means NOTHING was applied — validation is all-or-nothing (see TimelineOps). */
@@ -71,6 +73,16 @@ struct TimelineOpsHost {
      * gives the ones with no position a spot beside what they connect to. The default places nothing. */
     virtual void placeNewModules(const std::vector<juce::AudioProcessorGraph::NodeID>& created) {
         juce::ignoreUnused(created);
+    }
+    /** True if this host can group an edit plan's new modules into a custom module; a plan with a "module" request
+     *  is refused without one. */
+    virtual bool canBuildCustomModules() const { return false; }
+    /** Inside recordBatch, after placeNewModules: groups `memberUuids` (fresh, already-validated nodes) into one folded
+     *  macro named `name` wearing `face`, with no undo record of its own. False = nothing was changed. */
+    virtual bool buildCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
+                                   const MacroFace& face) {
+        juce::ignoreUnused(name, memberUuids, face);
+        return false;
     }
     /** Inside recordBatch after a batch applied: files each new lane under the track that plays its module. */
     virtual void assignLanesToOwners() {}

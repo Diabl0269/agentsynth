@@ -158,6 +158,8 @@ bounded retry, narrow repair, prompt), measured with `Tools/AIPatchHarness`
 ([`docs/ai/patch-safety.md`](../ai/patch-safety.md)). If the goal becomes "the AI can build a macro",
 the correct shape is an app-side **tool or action** the model invokes, with the app authoring the
 macro from a validated node set — never a `"macros"` key the model writes directly.
+That is how it is built: an edit plan's separately gated [`"module"` request](../ai/patch-format.md#the-module-request)
+asks the app to group nodes the same patch creates into one folded custom module with a face.
 
 ## Deleting a card inside an open macro
 

@@ -128,6 +128,14 @@ TEST(AIChatComponentClassifierTest, BassSoundTipsIsTreatedAsPatchRelated) {
                                                                   synth::AIStateMapper::moduleFactoryTypeNames()));
 }
 
+// Regression test for FRO988: an ask for a custom module named no module type and no edit verb, so a local model was
+// asked a free-text question instead of an edit plan, and no plan card could come back.
+TEST(AIChatComponentClassifierTest, AnAskForOneModuleIsAnEdit) {
+    EXPECT_TRUE(synth::AIChatComponent::shouldUseStructuredOutput(
+        "make me a wobble bass as one module with cutoff, wobble and speed on the front",
+        synth::AIStateMapper::moduleFactoryTypeNames()));
+}
+
 // A genuinely keyword-free conversational message — no module type name, no edit-intent verb —
 // stays conversational. This is the counterpart to the two tests above: it proves the classifier
 // doesn't degenerate into "always true" once module names are folded in.

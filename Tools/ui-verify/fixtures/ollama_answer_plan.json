@@ -1,0 +1,23 @@
+{
+    "mode": "merge",
+    "nodes": [
+        {"id": 901, "type": "Oscillator", "params": {"waveform": "Saw"}},
+        {"id": 902, "type": "Filter", "params": {"cutoff": 400}},
+        {"id": 903, "type": "LFO", "params": {"rateSync": "1/8"}}
+    ],
+    "connections": [{"src": 901, "srcPort": 0, "dst": 902, "dstPort": 0}],
+    "modulations": [{"source": 903, "dest": 902, "destParam": "cutoff", "amount": 0.6}],
+    "module": {
+        "name": "Wobble Bass",
+        "members": [901, 902, 903],
+        "face": {
+            "rows": [
+                {"title": "Tone", "items": [{"node": 902, "param": "cutoff", "label": "Cutoff"}]},
+                {"title": "Wobble", "items": [
+                    {"node": 903, "param": "level", "label": "Wobble"},
+                    {"node": 903, "param": "rateSync", "label": "Speed"}
+                ]}
+            ]
+        }
+    }
+}

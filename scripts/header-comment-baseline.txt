@@ -30,7 +30,7 @@
 26 Source/Timeline/MidiClipFile.h
 14 Source/Timeline/MidiRecorder.h
 22 Source/Timeline/PeaksFile.h
-9 Source/Timeline/TimelineOps.h
+6 Source/Timeline/TimelineOps.h
 47 Source/Timeline/TimelineValidator.h
 26 Source/Transport/BounceExporter.h
 27 Source/Transport/OfflineTransportDriver.h

@@ -99,6 +99,8 @@ ProjectEditResult toResult(const projectedit::RunResult& run) {
     }
     juce::StringArray sentences;
     sentences.add(describePatchPhase(run));
+    if (run.module)
+        sentences.add(describeModule(*run.module));
     if (run.opsPreview.isNotEmpty())
         sentences.add(run.opsPreview.substring(0, 1).toUpperCase() + run.opsPreview.substring(1));
     sentences.removeEmptyStrings();
@@ -145,6 +147,8 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
         return rejected("This build has no timeline wired in, so timeline changes cannot be checked or applied.");
     if (plan.buildsInstrumentTracks && timelineOpsHost == nullptr)
         return rejected("This build cannot create instrument tracks from here.");
+    if (plan.module && (timelineOpsHost == nullptr || !timelineOpsHost->canBuildCustomModules()))
+        return rejected("This build cannot build a custom module from here.");
 
     TimelineDoc scratchDoc;
     if (timelineDoc != nullptr && !scratchDoc.fromVar(timelineDoc->toVar()))
@@ -179,7 +183,9 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
 // only through a host build failing, whose graph side the preview could not dry-run. Then the doc
 // is restored from its pre-batch toVar() and the graph from a pre-batch trusted graphToJSON() replay,
 // and the failure is returned. The macro set is the host's and is not restored here (the real host
-// removes what a failed build made; an EARLIER successful build in the same plan keeps its macro).
+// removes what a failed build made; an EARLIER successful build in the same plan keeps its macro),
+// except for a plan with a custom module: its grouping runs last (after placeNewModules, so the members
+// have spots), and a host that cannot group them puts the macros back too, so nothing half-built stays.
 ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) {
     if (editsRefused())
         return rejected("Still loading");
@@ -204,6 +210,7 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) 
 
     const juce::var docBefore = doc->toVar();
     const juce::var graphBefore = AIStateMapper::graphToJSON(audioGraph);
+    const juce::var macrosBefore = plan.module.has_value() ? timelineOpsHost->macroSnapshot() : juce::var();
     projectedit::RunResult run;
     const auto liveBefore = capturePlanSnapshot();
     const bool pushed = timelineOpsHost->recordBatch([&] {
@@ -211,10 +218,16 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) 
                                    &connectionRouter);
         if (run.ok) {
             timelineOpsHost->placeNewModules(nodesCreatedSince(audioGraph, uidsBefore));
-            return;
+            if (!run.module ||
+                timelineOpsHost->buildCustomModule(run.module->name, run.module->memberUuids, run.module->face))
+                return;
+            run.ok = false;
+            run.message = "The custom module could not be built, so nothing was applied.";
         }
         doc->fromVar(docBefore);
         AIStateMapper::applyJSONToGraph(graphBefore, audioGraph, /*clearExisting=*/true, /*trusted=*/true);
+        if (!macrosBefore.isVoid())
+            timelineOpsHost->restoreMacros(macrosBefore);
     });
 
     if (auto* self = weakThis.get())

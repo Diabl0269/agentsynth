@@ -26,6 +26,9 @@ public:
     synth::TimelineDoc* editableTimelineDoc() override;
     void placeNewModules(const std::vector<juce::AudioProcessorGraph::NodeID>& created) override;
     void assignLanesToOwners() override;
+    bool canBuildCustomModules() const override { return true; }
+    bool buildCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
+                           const synth::MacroFace& face) override;
     bool canSetTempo() const override { return true; }
     bool setTempo(double bpm) override;
     bool canSetSongKey() const override { return true; }

@@ -29,3 +29,10 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceValidatorTests.cpp
 )
+
+# The assistant's custom module: the "module" request's gate, the service's plan, and the real host's one undo step
+# (docs/ai/patch-format.md#the-module-request).
+target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/ModuleRequestTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp
+)

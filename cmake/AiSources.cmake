@@ -2,6 +2,8 @@
 # file-size cap. SoundShapeChecks reads only a parsed response (no graph, no provider), so it is
 # also what Tools/AIEvalHarness and the tests score a model's answer with.
 target_sources(Core PRIVATE
+    Source/AI/ModuleRequest.h
+    Source/AI/ModuleRequest.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditKeepStages.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditInsertCuts.cpp
     Source/AI/AIStateMapper/AIStateMapperMidiWiring.cpp

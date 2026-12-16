@@ -12,7 +12,7 @@ from agentsynth_testmode import TestModeError
 from scenario_checks import ScenarioError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STUBS = {"ollama_stall": ("ollama_stall_stub.py", 18935)}
+STUBS = {"ollama_stall": ("ollama_stall_stub.py", 18935), "ollama_answer": ("ollama_answer_stub.py", 18936)}
 
 
 def check(stub, name):

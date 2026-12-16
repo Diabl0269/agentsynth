@@ -1,0 +1,44 @@
+# Feature: the assistant builds a whole custom module in one Apply.
+#
+# Needs a model that answers with a fixed plan: the runner starts `Tools/ui-verify/fixtures/ollama_answer_stub.py`
+# (`stub: ollama_answer`, 127.0.0.1:18936), which answers every plan request with fixtures/ollama_answer_plan.json: an
+# Oscillator, a Filter and an LFO sweeping the cutoff, plus a "module" request grouping the three as "Wobble Bass" with
+# Cutoff, Wobble and Speed on its face.
+#
+# What a user does:
+#   1. In a new empty project, asks the chat "make me a wobble bass as one module with cutoff, wobble and speed on the
+#      front". The plan card says it adds a custom module with 3 modules and 3 controls on its face (check 1).
+#   2. Clicks Apply: one folded card "Wobble Bass" stands on the canvas, its face showing Cutoff, Wobble and Speed, with
+#      its cable to the output (check 2).
+#   3. Presses Cmd+Z once: the card, its modules and the cable are gone together (check 3).
+stub: ollama_answer   # the runner starts fixtures/ollama_answer_stub.py
+record: true
+pop_check: {off: "the plan card is built whole by the chat redraw and the module lands with the applied plan; the proofs are the card text, the faced card and the canvas after one undo"}
+save_project: fro988 wobble bass module
+settings:
+  aiProvider: ollama
+  ollamaHost: "http://127.0.0.1:18936"
+steps:
+  - click: {id: "No thanks"}
+  - click: {id: "New empty project"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - expect: {id: "AI model", text: "stub:latest", within_ms: 5000}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make me a wobble bass as one module with cutoff, wobble and speed on the front"}
+  - click: {id: aiSendButton}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: plan-card}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 3, within_ms: 3000}
+  - mark: {check: 2, name: module-applied}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 1200}
+  - expect: {id: "macroCard:Wobble Bass", exists: false, within_ms: 3000}
+  - mark: {check: 3, name: undo-removes}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 1200}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 3, within_ms: 3000}
