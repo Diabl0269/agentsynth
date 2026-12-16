@@ -463,3 +463,37 @@ TEST_F(AIChatComponentTest, ShiftArrowsSelectInAFocusedMessageAndReturnOpensTheB
     ASSERT_EQ(captured.opened, 1);
     EXPECT_EQ(captured.box()->quote(), "Sure");
 }
+
+// The same rule through the real panel: the words each drawn chip keeps.
+TEST_F(AIChatComponentTest, ReplyChipsKeepReadableWordsOverAtMostTwoRows) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    struct AppLook {
+        AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&lf); }
+        ~AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+        synth::theme::AppLookAndFeel lf;
+    } look;
+    // 300 is the panel's width in the app (its only one unless the theme changes it); 520 a wide one.
+    for (const int panel : {300, 520})
+        for (const int count : {1, 3, 6}) {
+            plan_rig::PlanRig rig;
+            rig.chat->setSize(panel, 700);
+            auto& words = rig.chat->wordRepliesForTesting();
+            for (int i = 0; i < count; ++i)
+                words.add({1, {0, 3}, "add", "make the slow filter sweep wobble number " + juce::String(i)});
+            rig.chat->resized();
+            auto& row = *words.chipRow;
+            const juce::String where = juce::String(count) + " chips at " + juce::String(panel);
+            std::set<int> tops;
+            for (int i = 0; i < row.shownCount(); ++i) {
+                auto& button = dynamic_cast<juce::TextButton&>(row.chip(i));
+                tops.insert(button.getY());
+                EXPECT_GE(synth::theme::AppLookAndFeel::textButtonLabelArea(button).getWidth(),
+                          ChatChipRow::kMinLabelWidth)
+                    << where;
+                EXPECT_TRUE(row.getLocalBounds().contains(button.getBounds())) << where;
+            }
+            EXPECT_LE(tops.size(), 2u) << where;
+            EXPECT_EQ(row.shownCount(), std::min(count, panel == 300 ? 4 : 6)) << where;
+            EXPECT_LE(row.getBottom(), rig.chat->getInputFieldForTesting().getY()) << where;
+        }
+}

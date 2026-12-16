@@ -530,7 +530,7 @@ void AIChatComponent::resized() {
     knowledge_->songSwitch.setBounds(
         toolsArea.removeFromRight(juce::jmin(toolsArea.getWidth(), knowledge_->songSwitch.idealWidth())));
     // Upgrade sits in the empty left half of the same row, so the bottom of the panel keeps every pixel.
-    upsellButton.setBounds(toolsArea.removeFromLeft(juce::jmin(toolsArea.getWidth(), upsellButton.getIdealWidth())));
+    upsellButton->setBounds(toolsArea.removeFromLeft(juce::jmin(toolsArea.getWidth(), upsellButton->getIdealWidth())));
 
     // Downgrade notice: same zero-height-when-absent contract, reserved only once
     // updateDowngradeStrip() has something true to say (see its doc comment). The height is measured, not guessed:

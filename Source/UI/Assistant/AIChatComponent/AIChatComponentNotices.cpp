@@ -7,6 +7,7 @@
 #include "AIChatNotice.h"
 #include "Branding.h"
 #include "ChatCrossFade.h"
+#include "UI/Assistant/AccountSignIn.h"
 #include <algorithm>
 
 namespace synth {
@@ -44,7 +45,7 @@ void AIChatComponent::startSignIn() {
     if (signInStarter)
         signInStarter();
     else
-        accountSignIn_.start(*this);
+        accountSignIn_->start(*this);
 }
 
 std::shared_ptr<ChatNotice> AIChatComponent::makeLimitNotice() const {

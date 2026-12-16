@@ -9,10 +9,8 @@
 #include "AI/PatchFeedbackStore.h"
 #include "ChatMessageViewport.h"
 #include "SongSession.h"
-#include "UI/Assistant/AccountSignIn.h"
 #include "UI/Assistant/EntitlementWatcher.h"
 #include "UI/Layout/FadeVisibility.h"
-#include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <atomic>
@@ -25,6 +23,7 @@ class ShortcutManager;
 
 namespace synth::ui {
 class PaneKeys;
+class TextLinkButton;
 class IconButton;
 class PopoverSlot;
 class KnowledgeCard;
@@ -48,6 +47,7 @@ struct CardUndoHooks;
 enum class CardPhase : int;
 
 class AIChatTitleBar;
+class AccountSignIn;
 class AIChatNotice;
 struct ChatNotice;
 class KnowledgeStore;
@@ -478,7 +478,7 @@ private:
     AccountService* accountServicePtr = nullptr;
     AccountService::ListenerId stateListenerId = 0;
     AccountService::ListenerId tokenListenerId = 0;
-    AccountSignIn accountSignIn_;
+    std::unique_ptr<AccountSignIn> accountSignIn_;
 
     // Handle for the request currently in flight, so cancelRequest() can tell the provider to
     // actually abandon it. Default (value 0) whenever nothing is outstanding — cleared by the
@@ -535,8 +535,7 @@ private:
 
     // The "Upgrade to Pro" link in the Use Knowledge row, shown whenever !isProPlan(snapshot), including with no
     // AccountService. Its explanation is historyButton's tooltip (updateUpsellStrip).
-    synth::ui::TextLinkButton upsellButton{"Upgrade to Pro", juce::Justification::centredLeft,
-                                           synth::ui::TextLinkRole::Link};
+    std::unique_ptr<synth::ui::TextLinkButton> upsellButton;
 
     // Downgrade notice ("Your subscription has lapsed, ..."): shown once signed in, not Pro, and a deletion date is
     // known, which only a History click learns (listConversations() writes on read: never poll). See
@@ -565,8 +564,8 @@ private:
     // they wrap.
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
     std::unique_ptr<synth::ui::FadeVisibility> spinnerFade_;
-    synth::ui::FadeVisibility modelFade_{&modelPicker}; // gone while the provider is hosted
-    synth::ui::FadeVisibility upsellFade_{&upsellButton};
+    synth::ui::FadeVisibility modelFade_{&modelPicker};     // gone while the provider is hosted
+    std::unique_ptr<synth::ui::FadeVisibility> upsellFade_; // made with the link
     synth::ui::FadeVisibility downgradeFade_{&downgradeStripLabel};
 
     // Opens a Quota error's "Upgrade to Pro" button target. Real default; overridden in tests via

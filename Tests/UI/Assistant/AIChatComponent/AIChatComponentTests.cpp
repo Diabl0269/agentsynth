@@ -12,6 +12,7 @@
 #include "../../../TestWait.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/AIChatNotice.h"
+#include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Theme/BuiltInThemes.h"
 
@@ -852,4 +853,25 @@ TEST(ChatPalette, ThePanelsButtonsFollowATreatmentSwitch) {
                               cancel->findColour(juce::TextButton::buttonColourId)),
               kTextContrast);
     chat.setLookAndFeel(nullptr);
+}
+
+TEST_F(AIChatComponentTest, KnowledgeHasItsOwnGlyphThatDrawsInEveryTheme) {
+    AudioEngine engine;
+    synth::AIIntegrationService service(engine.getGraph());
+    juce::ApplicationProperties props;
+    configurePaletteProps(props);
+    synth::AIChatComponent chat(service, props);
+    auto& button = chat.getTitleBar().knowledgeButton();
+    EXPECT_EQ(button.getGlyph(), synth::theme::Glyph::Knowledge) << "the pin means Pin help";
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        juce::Image image(juce::Image::ARGB, 56, 56, true, juce::SoftwareImageType());
+        juce::Graphics g(image);
+        g.addTransform(juce::AffineTransform::scale(2.0f));
+        synth::theme::paintGlyph(g, button.getGlyph(), {0.0f, 0.0f, 28.0f, 28.0f}, theme.colors.textMuted);
+        int painted = 0;
+        for (int y = 0; y < 56; ++y)
+            for (int x = 0; x < 56; ++x)
+                painted += image.getPixelAt(x, y).getAlpha() > 0 ? 1 : 0;
+        EXPECT_GT(painted, 60) << theme.id;
+    }
 }

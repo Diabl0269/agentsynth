@@ -15,7 +15,6 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponent.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
-#include "UI/Assistant/AccountSignIn.h"
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>

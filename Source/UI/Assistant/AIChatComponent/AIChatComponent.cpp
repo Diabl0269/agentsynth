@@ -12,11 +12,13 @@
 #include "SpinnerDot.h"
 #include "StudioGlow.h"
 #include "ThinkingDots.h"
+#include "UI/Assistant/AccountSignIn.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextLinkButton.h"
 #include <cmath>
 
 namespace synth {
@@ -130,20 +132,25 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     };
 
     // Starts visible: "not Pro" is already true with no account. updateUpsellStrip() sets the real state.
-    addChildComponent(upsellButton);
-    upsellButton.setComponentID("aiUpgradeLink");
-    upsellButton.useUpgradeHue();
-    upsellButton.setTitle("Upgrade to Pro");
-    upsellButton.setWantsKeyboardFocus(true);
-    upsellButton.setTooltip(
+    upsellButton = std::make_unique<synth::ui::TextLinkButton>("Upgrade to Pro", juce::Justification::centredLeft,
+                                                               synth::ui::TextLinkRole::Link);
+    upsellFade_ =
+        std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{upsellButton.get()});
+    accountSignIn_ = std::make_unique<AccountSignIn>();
+    addChildComponent(*upsellButton);
+    upsellButton->setComponentID("aiUpgradeLink");
+    upsellButton->useUpgradeHue();
+    upsellButton->setTitle("Upgrade to Pro");
+    upsellButton->setWantsKeyboardFocus(true);
+    upsellButton->setTooltip(
         "See the Pro plan: more hosted AI requests and cloud backup of your chat history. Hosted AI is in early "
         "access and improves with every update.");
     applyChatColours();
-    upsellButton.onClick = [this] { openUpgradePage(); };
+    upsellButton->onClick = [this] { openUpgradePage(); };
 
     // A fade frame changes a row's height, so the stack lays out again; the spinner keeps pulsing until
     // its fade-out has ended.
-    for (auto* fade : {&modelFade_, &upsellFade_, &downgradeFade_})
+    for (auto* fade : {&modelFade_, upsellFade_.get(), &downgradeFade_})
         fade->onFrame = [this] { resized(); };
     spinnerFade_->onHidden = [this] { spinnerDot->stopPulse(vblankUpdater); };
 
@@ -250,7 +257,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
         aiService.setAuthRefresher({});
     }
     accountServicePtr = service;
-    accountSignIn_.setAccountService(service);
+    accountSignIn_->setAccountService(service);
     lastAuthState_ = service != nullptr ? service->getSnapshot().state : AccountState::SignedOut;
     pushUsageToTitleBar();
     updateUpsellStrip();
@@ -266,7 +273,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     stateListenerId = service->addStateListener([safeThis] {
         if (auto* self = safeThis.getComponent()) {
-            self->accountSignIn_.refresh();
+            self->accountSignIn_->refresh();
             self->pushUsageToTitleBar();
             self->accountChanged();
             self->updateUpsellStrip();
@@ -368,8 +375,8 @@ void AIChatComponent::attachPaneKeys() {
     // One exception: a new chat's starters follow the message box, so Down from it reaches them and then Send.
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
-             &titleBar->exportButton(), &upsellButton, &knowledge_->songSwitch, &viewport, &modelPicker, &inputField,
-             emptyState.get(), &sendButton})
+             &titleBar->exportButton(), upsellButton.get(), &knowledge_->songSwitch, &viewport, &modelPicker,
+             &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. A reply's Upgrade to Pro shows later; their keys bubble to
@@ -379,7 +386,7 @@ void AIChatComponent::attachPaneKeys() {
     for (auto* stop : synth::ui::focusableDescendants(*this))
         if (stop != &inputField && !cardReply_->strip->isParentOf(stop))
             paneKeys_->attach(*stop);
-    paneKeys_->attach(upsellButton);
+    paneKeys_->attach(*upsellButton);
     paneKeys_->attach(cancelButton);
 }
 
