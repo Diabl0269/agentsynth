@@ -7,7 +7,7 @@
 
 namespace synth {
 
-// Concern: the chips' look, their one-line fit, their keys and their motion. The chat decides which chips exist.
+// Concern: the chips' look, their keys and their motion. The chat decides which chips exist and where each goes.
 
 namespace {
 constexpr int kTextPad = 8;
@@ -118,6 +118,8 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
         return;
     }
     dropChips();
+    places_.clear();
+    hidden_ = 0;
     for (size_t i = 0; i < entries.size(); ++i) {
         const int index = (int)i;
         auto chip = std::make_unique<Chip>([this, index] {
@@ -175,23 +177,22 @@ int ChatChipRow::slotHeight() const {
     return juce::jmax(1, juce::roundToInt(static_cast<float>(kHeight + kGap) * fade_.progress()));
 }
 
-int ChatChipRow::minWidth() const {
-    // The narrowest the row can show itself at: one chip at its narrowest and the "+n" count for the rest. Less than
-    // that and a chip would be cut below its narrowest (to an empty "..."), so the chat never gives the row less.
-    if (chips_.empty())
-        return 0;
-    return kMinChipWidth + (chips_.size() > 1 ? kChipGap + kMoreWidth : 0);
-}
-
 int ChatChipRow::naturalWidth(const Chip& chip) const {
     return synth::ui::cardactions::fitWidth(chip.button, chip.full, kTextPad, 40) + 2 * kHeight - kTextPad;
 }
 
-int ChatChipRow::preferredWidth() const {
-    int total = 0;
+std::vector<int> ChatChipRow::chipWidths() const {
+    std::vector<int> widths;
     for (const auto& chip : chips_)
-        total += naturalWidth(*chip);
-    return chips_.empty() ? 0 : total + ((int)chips_.size() - 1) * kChipGap;
+        widths.push_back(naturalWidth(*chip));
+    return widths;
+}
+
+void ChatChipRow::setLayout(std::vector<juce::Rectangle<int>> chips, juce::Rectangle<int> more, int hidden) {
+    places_ = std::move(chips);
+    morePlace_ = more;
+    hidden_ = hidden;
+    resized();
 }
 
 int ChatChipRow::shownCount() const {
@@ -233,51 +234,25 @@ void ChatChipRow::relight() {
 }
 
 void ChatChipRow::resized() {
-    // One line, every chip the same height. Each chip is as wide as its words need; when the line is too short they
-    // share it equally down to kMinChipWidth, and a chip that still cannot fit is left out and counted in "+n".
     const int slide = synth::ui::prefersReducedMotion()
                           ? 0
                           : juce::roundToInt(static_cast<float>(ReplyQuoteStrip::kSlide) * (1.0f - fade_.progress()));
-    const int n = (int)chips_.size();
-    const int fit = juce::jmax(0, (getWidth() + kChipGap) / (kMinChipWidth + kChipGap));
-    const int shown = juce::jmin(n, juce::jmax(n > 0 ? 1 : 0, n > fit ? juce::jmax(0, fit - 1) : fit));
-    const int moreWidth = shown < n ? kMoreWidth : 0;
-    const int room = juce::jmax(0, getWidth() - moreWidth - (shown > 0 ? (shown - 1) * kChipGap : 0));
-    std::vector<int> wide((size_t)shown);
-    int total = 0;
-    for (int i = 0; i < shown; ++i) {
-        wide[(size_t)i] = naturalWidth(*chips_[(size_t)i]);
-        total += wide[(size_t)i];
-    }
-    // Chips that fit are left at their own width; otherwise the longest give way first.
-    for (int guard = 0; total > room && guard < 4096; ++guard) {
-        int widest = 0;
-        for (int i = 1; i < shown; ++i)
-            if (wide[(size_t)i] > wide[(size_t)widest])
-                widest = i;
-        if (shown == 0 || wide[(size_t)widest] <= kMinChipWidth)
-            break;
-        --wide[(size_t)widest];
-        --total;
-    }
-    int x = 0;
-    for (int i = 0; i < n; ++i) {
-        auto& chip = *chips_[(size_t)i];
-        const bool drawn = i < shown;
+    for (size_t i = 0; i < chips_.size(); ++i) {
+        auto& chip = *chips_[i];
+        const auto place = i < places_.size() ? places_[i] : juce::Rectangle<int>();
+        const bool drawn = !place.isEmpty();
         chip.button.setVisible(drawn);
         chip.close->setVisible(drawn);
         if (!drawn)
             continue;
-        const int w = juce::jmin(wide[(size_t)i], juce::jmax(0, getWidth() - x));
-        chip.button.setBounds(x, -slide, w, kHeight);
-        chip.close->setBounds(w - kHeight, 0, kHeight, kHeight);
+        chip.button.setBounds(place.translated(0, -slide));
+        chip.close->setBounds(place.getWidth() - kHeight, 0, kHeight, kHeight);
         chip.button.setButtonText(synth::ui::cardactions::fitText(
             chip.button, chip.full, synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth()));
-        x += w + kChipGap;
     }
-    more_.setVisible(shown < n);
-    more_.setText("+" + juce::String(n - shown), juce::dontSendNotification);
-    more_.setBounds(x, -slide, juce::jmax(0, getWidth() - x), kHeight);
+    more_.setVisible(hidden_ > 0);
+    more_.setText("+" + juce::String(hidden_), juce::dontSendNotification);
+    more_.setBounds(morePlace_.translated(0, -slide));
 }
 
 void ChatChipRow::applyColours() {

@@ -458,7 +458,7 @@ void AIChatComponent::cancelSongBuild() {
     session->buildEndMs = juce::Time::getMillisecondCounter();
     session->model.markFailed("Cancelled", false);
     cancelRequest();
-    // The use was spent when the build started and stays spent: re-read the count so the account row shows it.
+    // The use was spent when the build started and stays spent: re-read the count so the usage widget shows it.
     if (accountServicePtr != nullptr)
         accountServicePtr->refreshEntitlement();
     updateChatDisplay();

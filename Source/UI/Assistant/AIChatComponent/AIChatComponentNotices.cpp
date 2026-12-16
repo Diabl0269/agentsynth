@@ -44,7 +44,7 @@ void AIChatComponent::startSignIn() {
     if (signInStarter)
         signInStarter();
     else
-        accountRow.startSignIn();
+        accountSignIn_.start(*this);
 }
 
 std::shared_ptr<ChatNotice> AIChatComponent::makeLimitNotice() const {

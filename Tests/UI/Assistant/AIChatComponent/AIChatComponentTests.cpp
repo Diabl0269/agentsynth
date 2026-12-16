@@ -1,7 +1,7 @@
 // AIChatComponentTests.cpp
 // Core AIChatComponent tests: construction/resizing, sending a message and rendering the
 // response, patch-vs-conversational classification, refreshModels()/provider install ordering,
-// hosted-mode notices, the account row, quota-error upgrade button, edit-plan card thumbs feedback,
+// hosted-mode notices, account placement, quota-error upgrade button, edit-plan card thumbs feedback,
 // and response-time/timeout display. Shared mocks and the AIChatComponentTest fixture live in
 // AIChatComponentTestFixture.h.
 //
@@ -219,7 +219,7 @@ TEST_F(AIChatComponentTest, RefreshModelsClearsStaleItemsBeforeSecondFetchResolv
 }
 
 // The privacy disclosure label is invisible for a local (non-hosted) provider — same
-// zero-height-when-absent contract as accountRow.
+// contract as before the line moved into the greeting.
 TEST_F(AIChatComponentTest, LocalProviderShowsNoHostedModeNotice) {
     AudioEngine engine;
     synth::AIIntegrationService service(engine.getGraph());
@@ -234,7 +234,7 @@ TEST_F(AIChatComponentTest, LocalProviderShowsNoHostedModeNotice) {
 
     synth::AIChatComponent chatComponent(service, props);
 
-    // The label exists in the tree (added via addChildComponent, same as accountRow)
+    // The label exists in the tree (added via addChildComponent in the greeting)
     // but must not be visible — findDescendantWithText() matches on text/type only, not
     // visibility, so the assertion has to be on isVisible() explicitly.
     auto* notice = findDescendantWithText<juce::Label>(
@@ -322,87 +322,6 @@ TEST_F(AIChatComponentTest, HostedProviderEmptyModelListShowsNoErrorText) {
     ASSERT_NE(modelPicker, nullptr);
     ASSERT_EQ(modelPicker->getNumItems(), 1);
     EXPECT_EQ(modelPicker->getItemText(0), "Model chosen automatically");
-}
-
-// REGRESSION LOCK: the 2-arg constructor used at 6+ call sites in this file (and by
-// SettingsWindowTests.cpp) must keep working exactly as before — no crash, no visible account
-// row — for every caller that never learns setAccountService() exists.
-TEST_F(AIChatComponentTest, NoAccountServiceMeansNoVisibleAccountRow) {
-    AudioEngine engine;
-    synth::AIIntegrationService service(engine.getGraph());
-    service.setProvider(std::make_unique<MockChatProvider>());
-
-    juce::ApplicationProperties props;
-    juce::PropertiesFile::Options options;
-    options.applicationName = "Test";
-    options.filenameSuffix = "test";
-    options.storageFormat = juce::PropertiesFile::storeAsXML;
-    props.setStorageParameters(options);
-
-    synth::AIChatComponent chatComponent(service, props);
-    chatComponent.setSize(400, 600);
-
-    EXPECT_NO_THROW(chatComponent.resized());
-
-    synth::AccountRow* accountRow = nullptr;
-    for (auto* child : chatComponent.getChildren()) {
-        if (auto* row = dynamic_cast<synth::AccountRow*>(child)) {
-            accountRow = row;
-            break;
-        }
-    }
-    ASSERT_NE(accountRow, nullptr);
-    EXPECT_FALSE(accountRow->isVisible());
-    EXPECT_EQ(accountRow->getPreferredHeight(), 0);
-}
-
-// Confirms the wiring connects: setAccountService() makes the row visible and reflects a real
-// AccountService's snapshot. The full device-flow UI interaction is out of scope here — that's
-// implicitly covered by AccountServiceTests.cpp (phase 1).
-TEST_F(AIChatComponentTest, SetAccountServiceMakesAccountRowVisibleAndReflectsSnapshot) {
-    AudioEngine engine;
-    synth::AIIntegrationService service(engine.getGraph());
-    service.setProvider(std::make_unique<MockChatProvider>());
-
-    juce::ApplicationProperties props;
-    juce::PropertiesFile::Options options;
-    options.applicationName = "Test";
-    options.filenameSuffix = "test";
-    options.storageFormat = juce::PropertiesFile::storeAsXML;
-    props.setStorageParameters(options);
-
-    // Declared BEFORE chatComponent so it outlives it: locals are destroyed in reverse
-    // declaration order, and chatComponent's destructor clears callback slots on whatever
-    // AccountService it was attached to (see ~AIChatComponent()'s comment) — the same ordering
-    // constraint MainComponent.h documents for its accountService/aiChatComponent members.
-    auto neverResolvingPerformer = [](const juce::String&, const juce::String&, const juce::StringPairArray&,
-                                      const juce::String&, int,
-                                      const std::atomic<bool>&) -> synth::AuthClient::HttpResult {
-        synth::AuthClient::HttpResult result;
-        result.transportFailed = true;
-        result.errorMessage = "not used by this test";
-        return result;
-    };
-    synth::AccountService accountService("http://mock-host:8787", neverResolvingPerformer,
-                                         std::make_unique<synth::InMemoryTokenStore>());
-
-    synth::AIChatComponent chatComponent(service, props);
-    chatComponent.setSize(400, 600);
-
-    chatComponent.setAccountService(&accountService);
-    chatComponent.resized();
-
-    synth::AccountRow* accountRow = nullptr;
-    for (auto* child : chatComponent.getChildren()) {
-        if (auto* row = dynamic_cast<synth::AccountRow*>(child)) {
-            accountRow = row;
-            break;
-        }
-    }
-    ASSERT_NE(accountRow, nullptr);
-    EXPECT_TRUE(accountRow->isVisible());
-    EXPECT_GT(accountRow->getPreferredHeight(), 0);
-    EXPECT_EQ(accountService.getSnapshot().state, synth::AccountState::SignedOut);
 }
 
 // ============================================================================
@@ -914,18 +833,21 @@ TEST(ChatPalette, ThePanelsButtonsFollowATreatmentSwitch) {
     lf.applyTheme(synth::theme::makeObsidian());
     chat.setLookAndFeel(&lf);
     auto* cancel = findButton(chat, "Cancel");
-    auto* upsell = findButton(chat, "Upgrade to Pro");
+    synth::ui::TextLinkButton* upsell = nullptr;
+    for (auto* child : chat.getChildren())
+        if (auto* link = dynamic_cast<synth::ui::TextLinkButton*>(child);
+            link != nullptr && link->getButtonText() == "Upgrade to Pro")
+            upsell = link;
     ASSERT_NE(cancel, nullptr);
     ASSERT_NE(upsell, nullptr);
     const auto obsidian = synth::theme::makeObsidian();
     EXPECT_EQ(cancel->findColour(juce::TextButton::buttonColourId), obsidian.colors.error);
-    EXPECT_EQ(upsell->findColour(juce::TextButton::buttonColourId), obsidian.colors.hueViolet);
+    EXPECT_TRUE(upsell->isUpgradeHue()) << "the link is painted in the theme's violet, so it follows the theme";
 
     lf.applyTheme(synth::theme::makeDaylight());
     chat.sendLookAndFeelChange();
     const auto daylight = synth::theme::makeDaylight();
     EXPECT_EQ(cancel->findColour(juce::TextButton::buttonColourId), daylight.colors.error);
-    EXPECT_EQ(upsell->findColour(juce::TextButton::buttonColourId), daylight.colors.hueViolet);
     EXPECT_GE(contrastBetween(cancel->findColour(juce::TextButton::textColourOffId),
                               cancel->findColour(juce::TextButton::buttonColourId)),
               kTextContrast);

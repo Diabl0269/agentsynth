@@ -21,7 +21,7 @@ The class is split by concern across that directory:
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentCardReply.h/.cpp`, `CardReplyContext.h`, `CardReplyViews.h/.cpp`, `ReplyQuoteStrip.h/.cpp` | [Reply on a card](#reply-on-a-card): the quote strip, the anchor, the context block, the corner button and the "On top of" link |
 | `AIChatComponentWordReply.h/.cpp`, `WordReplyContext.h`, `WordReplyBox.h/.cpp`, `WordReplyViews.h/.cpp` | [Reply on words](#reply-on-words): the box, chips, marks, sent quotes and the block of quotes |
-| `ChatChipRow.h/.cpp`, `ChipRemoveKeys.h` | The one row of chips above the request field (word replies and the selection) and the Backspace/Delete key every chip of that line shares |
+| `ChatChipRow.h/.cpp`, `ChatChipFlow.h/.cpp`, `ChipRemoveKeys.h` | The chips above the request field (word replies and the selection), how they wrap, and the Backspace/Delete key they all share |
 | `AskSynthyMenu.h/.cpp`, `AskSynthyControl.h` | The shared "Ask Synthy about this" menu item and the lookups that name a focused control |
 | `AIChatComponentSelection.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the block and the sent line |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
@@ -183,7 +183,7 @@ follows Left and Right, goes with Escape or the focus, never shows for a mouse c
 Nothing in the pane waits as static text. The one busy indicator is `SpinnerDot` (`SpinnerDot.h`, a small accent dot
 that pulses; held steady under Animations Off): it sits beside the thinking line and in the input row while a request
 waits, on the plan card's status line while the plan updates, on the plan card's sounds line while the pack list is
-checked, a pack installs or a download has no percent yet, and in the account row beside "Signing in...". Each dot fades
+checked, a pack installs or a download has no percent yet, and in the usage pill while a sign-in runs. Each dot fades
 in and out with its line (`FadeVisibility`) and pulses from the first frame of the fade-in to the end of the fade-out. A
 new pending state in the pane gets a dot and a case in the `AIPaneBusySweep` suite in `AIChatComponentWaitingTests.cpp`. The same file holds the tooltip sweep:
 every tooltip under the pane starts with a capital and has no em dash or double space.
@@ -283,11 +283,13 @@ chip. Escape closes only the box (the popover path; `AIChatComponent::keyPressed
 open box first, so the card quote and a request in flight are untouched). Cmd+C with nothing selected in the field
 copies the quoted words.
 
-- **Chips.** Each added reply is a chip above the request field, in the slot of the card quote strip and on the same
-  line (`WordReplies::placeRow`: the card quote keeps what its text needs, down to 96 px, the chips share the rest and
-  fall back to a "+n" count past what fits). `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
+- **Chips.** Each added reply is a chip above the request field, flowing after the card quote strip with the selection
+  chips (`WordReplies::placeRow`, `ChatChipFlow`): each chip is as wide as its own words, never wider than the panel, and
+  they wrap over at most two rows. When they do not fit, the longest give way, down to `ChatChipRow::kMinLabelWidth` (72
+  px) of words; past that the last ones are counted by one "+n". `slotHeight(width)` eases the second row in and out
+  (160 ms, 80 ms under Reduce Motion), so the message list never jumps. `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end, tooltip with quote and reply, name
-  "Reply on <quote>". The row slides 8 px and fades in over 160 ms (the fade alone under Reduce Motion). Hovering or
+  "Reply on <quote>". The chips slide 8 px and fade in over 160 ms (the fade alone under Reduce Motion). Hovering or
   keying onto a chip lights its quoted words; pressing it reopens the box with its reply to edit.
 - **Marks.** Quoted words stay marked until sent: `WordMarkOverlay`, a click-through child above the bubble's text view,
   asks the chat for its marks at every paint (`WordReplyHooks::marks`) and draws an accent wash and underline (stronger
@@ -325,9 +327,8 @@ Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp`; s
 ## Selection as context
 
 What is selected in the project shows as chips above the request field and goes with the next typed message, so what
-the assistant reads is visible. One chip per kind, on the same line as the card quote and the word-reply chips (after
-them; `WordReplies::placeRow` gives the selection its whole words when the replies leave room, never less than its
-narrowest, and each row falls back to "+n"):
+the assistant reads is visible. One chip per kind, flowing after the card quote and the word-reply chips over at most
+two rows (see [Chips](#reply-on-words)):
 
 | Kind | Read from | Chip |
 |------|-----------|------|
@@ -380,7 +381,7 @@ narrowest, and each row falls back to "+n"):
   with the keys on a card knob or a mixer control pins that control the same way (`focusedControlLabel` reads the
   focus before the panel takes it); anywhere else it brings the selection back as before. The piano roll's note menu
   also opens from the keyboard (Shift+F10 on the focused note).
-- **Motion.** The row is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
+- **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
   Reduce Motion), like the word chips.
 - **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
@@ -708,7 +709,7 @@ Locked by `AIChatComponentTest.RefreshModelsClearsStaleItemsBeforeSecondFetchRes
 ## Auth token re-push contract
 
 `AIIntegrationService::setAuthToken()` is a second instance of the same ordering hazard, for the
-same underlying reason: `AccountService` — and the `AIChatComponent`/`AccountRow` wiring that
+same underlying reason: `AccountService` — and the `AIChatComponent`/`AccountSignIn` wiring that
 observes it — can exist and fire callbacks before `MainComponent::initialiseCommon()` has installed
 a real `AIProvider` on the service.
 

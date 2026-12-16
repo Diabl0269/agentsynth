@@ -1,16 +1,22 @@
 #pragma once
 
 // UsageWidget.h -- the one place the AI panel shows how many uses an account has this month, in the title bar's usage
-// slot. Signed out it is a "Sign in" pill with a dashed empty ring; signed in it is a 16 px pie whose filled part is
-// what is used (accent), and at the limit the whole pie is the theme's stop red. Every number and word comes from one
-// UsageSummary (AI/UsageSummary.h), so no other surface can say a different count. A click or Return runs onClick: the
-// owner opens the details card (or the sign-in) from it.
+// slot. Signed out it is a "Sign in" pill with a dashed empty ring (a pulsing busy dot while a
+// sign-in runs); signed in it is a 16 px pie whose filled part is what is used (accent), and at the limit the whole pie
+// is the theme's stop red. Every number and word comes from one UsageSummary (AI/UsageSummary.h), so no other surface
+// can say a different count. A click or Return runs onClick: the owner opens the details card (or the sign-in) from it.
 #include "AI/UsageSummary.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace synth {
+
+class SpinnerDot;
+
+namespace ui {
+class FadeVisibility;
+}
 
 class UsageWidget : public juce::Button {
 public:
@@ -22,8 +28,9 @@ public:
     UsageWidget();
     ~UsageWidget() override;
 
-    /** Shows `summary`: signed out gives the pill, known the pie, neither (a signed-in account whose limit is not yet
-     *  known) nothing at all. A change cross-fades and eases; the first one, and any while off screen, lands at once.
+    /** Shows `summary`: signed out gives the pill, known the pie, a signed-in account whose limit is not yet known an
+     * empty pie (its card still holds Sign out). A change cross-fades and eases; the first one, and any while off
+     * screen, lands at once.
      */
     void setSummary(const UsageSummary& summary);
     const UsageSummary& summary() const { return summary_; }
@@ -49,6 +56,7 @@ public:
     void stepAnimationsForTest(double ms);
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+    void resized() override;
     void colourChanged() override { repaint(); }
     void lookAndFeelChanged() override;
     void focusGained(FocusChangeType) override { repaint(); }
@@ -59,6 +67,11 @@ private:
     float pillShare() const;
     void refreshAccessibleText();
     void animateTo(float pillTarget, float pieTarget, float sliceTarget);
+    void updateBusyDot();
+
+    juce::Label email_;
+    std::unique_ptr<SpinnerDot> dot_;
+    std::unique_ptr<synth::ui::FadeVisibility> dotFade_;
 
     UsageSummary summary_;
     bool hasSummary_ = false;

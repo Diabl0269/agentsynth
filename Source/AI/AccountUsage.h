@@ -8,10 +8,15 @@ namespace synth {
 // The usage reading of an account snapshot (see UsageSummary). Kept apart from UsageSummary.h so the widely
 // included UsageSummary need not pull in the account service.
 inline UsageSummary usageSummaryOf(const AccountSnapshot& snapshot) {
-    if (snapshot.state != AccountState::SignedIn)
-        return UsageSummary::signedOutSummary();
+    if (snapshot.state != AccountState::SignedIn) {
+        auto out = UsageSummary::signedOutSummary();
+        out.signingIn = snapshot.state == AccountState::SigningIn;
+        return out;
+    }
     auto summary = UsageSummary::of(snapshot.entitlementKnown, snapshot.requestsUsed, snapshot.monthlyRequestLimit);
     summary.pro = isProPlan(snapshot);
+    summary.signedIn = true;
+    summary.email = snapshot.email;
     summary.periodStartIso = snapshot.usagePeriodStartIso;
     return summary;
 }

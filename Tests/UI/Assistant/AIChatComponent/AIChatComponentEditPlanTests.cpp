@@ -395,41 +395,35 @@ TEST_F(AIChatComponentTest, ThePlanCardSaysHowLongTheAnswerTookAndKeepsItWhenThe
 }
 
 namespace {
-juce::Label* findHostedNotice(synth::AIChatComponent& chat) {
+juce::ComboBox* findModelPicker(synth::AIChatComponent& chat) {
     for (auto* child : chat.getChildren())
-        if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getText().startsWith("Hosted"))
-            return label;
+        if (auto* box = dynamic_cast<juce::ComboBox*>(child))
+            return box;
     return nullptr;
 }
 } // namespace
 
-// The hosted-mode notice strip fades and its height follows; it is hidden only after the fade.
-TEST_F(AIChatComponentTest, HostedNoticeFadesWithItsStripHeight) {
+// Hosted mode has no model box: it fades out on the way in and back on the way out, never popping.
+TEST_F(AIChatComponentTest, TheModelBoxFadesAsHostedModeComesAndGoes) {
     PlanRig rig(/*hosted=*/true);
-    auto* notice = findHostedNotice(*rig.chat);
-    ASSERT_NE(notice, nullptr);
-    ASSERT_TRUE(notice->isVisible());
-    const int fullHeight = notice->getHeight();
-    ASSERT_GT(fullHeight, 1);
+    auto* picker = findModelPicker(*rig.chat);
+    ASSERT_NE(picker, nullptr);
+    ASSERT_FALSE(picker->isVisible());
 
     FadeAnimateGuard guard;
     rig.provider->hosted = false;
     rig.chat->refreshModels();
-    EXPECT_TRUE(notice->isVisible()) << "still on screen while it fades out";
+    EXPECT_TRUE(picker->isVisible());
     synth::ui::FadeVisibility::stepAllForTest(0.5f);
-    EXPECT_TRUE(notice->isVisible());
-    EXPECT_LT(notice->getHeight(), fullHeight) << "the strip closes over the fade";
-    EXPECT_NEAR(notice->getAlpha(), 0.5f, 0.01f);
+    EXPECT_NEAR(picker->getAlpha(), 0.5f, 0.01f);
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_FALSE(notice->isVisible());
+    EXPECT_FLOAT_EQ(picker->getAlpha(), 1.0f);
 
     rig.provider->hosted = true;
     rig.chat->refreshModels();
-    EXPECT_TRUE(notice->isVisible());
-    EXPECT_FLOAT_EQ(notice->getAlpha(), 0.0f);
+    EXPECT_TRUE(picker->isVisible()) << "still on screen while it fades out";
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_EQ(notice->getHeight(), fullHeight);
-    EXPECT_FLOAT_EQ(notice->getAlpha(), 1.0f);
+    EXPECT_FALSE(picker->isVisible());
 }
 
 // A rating opens the comment row and Show details opens the panel, each by growing the card while it fades;

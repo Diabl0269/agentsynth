@@ -41,6 +41,10 @@ public:
 
     TextLinkRole getRole() const noexcept { return role_; }
 
+    /** A Link that offers the paid plan: the theme's violet, underlined at rest too, instead of the accent. */
+    void useUpgradeHue() { upgradeHue_ = true; }
+    bool isUpgradeHue() const noexcept { return upgradeHue_; }
+
     void setJustification(juce::Justification justification);
     juce::Justification getJustification() const noexcept { return justification_; }
 
@@ -52,6 +56,7 @@ public:
 private:
     juce::Justification justification_;
     TextLinkRole role_;
+    bool upgradeHue_ = false;
 };
 
 } // namespace synth::ui

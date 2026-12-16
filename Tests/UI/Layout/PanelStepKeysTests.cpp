@@ -88,7 +88,7 @@ TEST_F(AIChatComponentTest, UpgradeToProIsAStopOfTheAIPanelOnceShown) {
     props.setStorageParameters(options);
     synth::AIChatComponent chat(service, props);
     chat.setSize(400, 600);
-    auto* upsell = findDescendantWithText<juce::TextButton>(&chat, "Upgrade to Pro");
+    auto* upsell = findDescendantWithText<juce::Button>(&chat, "Upgrade to Pro");
     ASSERT_NE(upsell, nullptr);
     EXPECT_TRUE(chat.getPaneKeysForTest().isAttachedTo(*upsell));
     EXPECT_TRUE(upsell->getWantsKeyboardFocus());

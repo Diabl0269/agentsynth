@@ -39,13 +39,14 @@ enum class Glyph {
     Link,           // two linked chain rings: two things joined into one (a stereo pair)
     Speaker,        // a loudspeaker with two sound waves: hear it
     // The AI panel's line icons, drawn on a 16 px grid at 14 px in the style of Swap.
-    Plus,   // a plus: add or start a new one (a new chat)
-    Clock,  // a clock face: what came before (the chat history)
-    Export, // an arrow leaving a tray: save a copy out of the app (not Detach, which opens a window)
-    Send,   // a paper plane: send the message
-    Person, // a head over shoulders: the account, signed in or out
-    Retry,  // a circle arrow: send the same request again
-    Note,   // two beamed eighth notes: a melody (the song plan card's melody line)
+    Plus,      // a plus: add or start a new one (a new chat)
+    Clock,     // a clock face: what came before (the chat history)
+    Export,    // an arrow leaving a tray: save a copy out of the app (not Detach, which opens a window)
+    Send,      // a paper plane: send the message
+    Person,    // a head over shoulders: the account, signed in or out
+    Retry,     // a circle arrow: send the same request again
+    Note,      // two beamed eighth notes: a melody (the song plan card's melody line)
+    Knowledge, // an open book: the notes the assistant reads (the AI panel's Knowledge)
     // The brand marks of the welcome screen's social links, the same drawings as the website's.
     SocialDiscord,   // a chat bubble with two eyes
     SocialYouTube,   // a rounded screen with a play triangle

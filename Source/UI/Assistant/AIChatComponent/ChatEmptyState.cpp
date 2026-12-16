@@ -1,5 +1,6 @@
 #include "ChatEmptyState.h"
 #include "AIChatComponent.h"
+#include "Branding.h"
 #include "StepIcons.h"
 #include "StudioGlow.h"
 #include "UI/Layout/FocusRing.h"
@@ -13,6 +14,7 @@ namespace {
 
 constexpr float kGreetingFont = 17.0f;
 constexpr float kBodyFont = 12.5f;
+constexpr float kPrivacyFont = 11.0f;
 constexpr int kGreetingHeight = 24;
 constexpr int kGap = 8;
 constexpr int kMinMascot = 48;
@@ -91,6 +93,37 @@ ChatEmptyState::ChatEmptyState() {
         };
         addAndMakeVisible(button);
     }
+    privacy_.setComponentID("chatPrivacyLine");
+    privacy_.setText("Hosted mode sends your prompt and current patch to Agent Synth's servers.",
+                     juce::dontSendNotification);
+    // The tooltip says the same in full and where to read more.
+    privacy_.setTooltip(
+        "Hosted mode sends your prompt and current patch to Agent Synth's servers for processing. See " +
+        juce::String(synth::branding::kWebsiteUrl) + "/privacy for details.");
+    privacy_.setFont(juce::Font(juce::FontOptions(kPrivacyFont)));
+    privacy_.setJustificationType(juce::Justification::centred);
+    privacy_.setMinimumHorizontalScale(1.0f);
+    privacy_.setBorderSize({});
+    addChildComponent(privacy_);
+}
+
+void ChatEmptyState::setHosted(bool hosted) {
+    if (privacy_.isVisible() == hosted)
+        return;
+    lookAndFeelChanged();
+    privacy_.setVisible(hosted);
+    resized();
+    repaint();
+}
+
+void ChatEmptyState::lookAndFeelChanged() {
+    privacy_.setColour(juce::Label::textColourId, synth::theme::themeOf(*this).colors.textMuted);
+}
+
+int ChatEmptyState::privacyHeight(int width) const {
+    return privacy_.isVisible()
+               ? AIChatComponent::computeWrappedTextHeight(privacy_.getFont(), privacy_.getText(), width)
+               : 0;
 }
 
 ChatEmptyState::~ChatEmptyState() = default;
@@ -122,7 +155,9 @@ std::unique_ptr<juce::AccessibilityHandler> ChatEmptyState::createAccessibilityH
 }
 
 int ChatEmptyState::mascotSizeFor(int height) const {
-    const int rest = kGreetingHeight + kGap + kStarters * kStarterHeight + (kStarters - 1) * kStarterGap + kGap;
+    const int line = privacyHeight(juce::jmin(getWidth(), 360));
+    const int rest = kGreetingHeight + kGap + (line > 0 ? line + kGap : 0) + kStarters * kStarterHeight +
+                     (kStarters - 1) * kStarterGap + kGap;
     return juce::jlimit(kMinMascot, kMascotSize, height - rest);
 }
 
@@ -133,7 +168,9 @@ float ChatEmptyState::haloStrengthForTesting() const {
 void ChatEmptyState::resized() {
     const int w = juce::jmin(getWidth(), 360);
     const int x0 = (getWidth() - w) / 2;
-    const int rest = kGreetingHeight + kGap + kStarters * kStarterHeight + (kStarters - 1) * kStarterGap + kGap;
+    const int line = privacyHeight(w);
+    const int rest = kGreetingHeight + kGap + (line > 0 ? line + kGap : 0) + kStarters * kStarterHeight +
+                     (kStarters - 1) * kStarterGap + kGap;
     const int mascot = mascotSizeFor(getHeight());
     // The body line only shows when there is room for it as well.
     const int bodyH = AIChatComponent::computeWrappedTextHeight(juce::Font(juce::FontOptions(kBodyFont)), kBody, w);
@@ -148,6 +185,11 @@ void ChatEmptyState::resized() {
     bodyArea_ = showBody ? juce::Rectangle<int>(x0, y, w, bodyH) : juce::Rectangle<int>();
     if (showBody)
         y += bodyH + kGap;
+    // The privacy line is a disclosure: a short panel drops the body text first, never this.
+    if (line > 0) {
+        privacy_.setBounds(x0, y, w, line);
+        y += line + kGap;
+    }
     for (auto& s : starters_) {
         s->setBounds(x0, y, w, kStarterHeight);
         y += kStarterHeight + kStarterGap;

@@ -11,19 +11,21 @@
 namespace synth {
 
 /**
- * A row of chips on one line above the request box: the replies to quoted words and the selection that goes with the
- * next message. Each chip is a glyph and its words, cut with an ellipsis, with an x at the right end; Backspace or
- * Delete on a chip or its x removes it (ChipRemoveKeys). The row is the follow-up chip's style and the reply quote
- * strip's height; it fades in over 160 ms while its chips slide down 8 px (the fade alone under Reduce Motion). The
- * chat reserves slotHeight() for it beside the quote strip and gives each row its share of the line.
+ * One group of chips above the request box: the replies to quoted words, or the selection that goes with the next
+ * message. Each chip is a glyph and its words, with an x at the right end; Backspace or Delete on a chip or its x
+ * removes it (ChipRemoveKeys). The group is the follow-up chip's style and the reply quote strip's height; it fades in
+ * over 160 ms while its chips slide down 8 px (the fade alone under Reduce Motion). The chat flows every group's chips
+ * together over at most two rows (ChatChipFlow) and tells each where its chips go (setLayout).
  */
 class ChatChipRow : public juce::Component {
 public:
     static constexpr int kHeight = ReplyQuoteStrip::kHeight;
     static constexpr int kGap = ReplyQuoteStrip::kGap;
-    static constexpr int kChipGap = 4;
-    static constexpr int kMinChipWidth = 60; // room for the two insets and an ellipsis
-    static constexpr int kMoreWidth = 28;    // the "+n" count past the chips that fit
+    static constexpr int kChipGap = 4; // between chips, and between their two rows
+    /** The least room a cut chip keeps for its words, and the chip that gives it (the insets hold glyph and x). */
+    static constexpr int kMinLabelWidth = 72;
+    static constexpr int kMinChipWidth = kMinLabelWidth + 2 * (kHeight - 4);
+    static constexpr int kMoreWidth = 28; // the "+n" count past the chips that fit
 
     /** What sets one row apart: its ids, names and glyph. */
     struct Look {
@@ -54,11 +56,12 @@ public:
     bool isShown() const { return fade_.isShown(); }
     /** The height the chat reserves for the row and its gap now: 0 hidden, the full height shown, between mid-fade. */
     int slotHeight() const;
-    /** The narrowest the row can be: one chip at its smallest and the "+n" count, for the chat to leave room for. */
-    int minWidth() const;
-    /** The width the chips need to show their whole words. */
-    int preferredWidth() const;
-    /** How many chips are drawn at this width (the rest show as "+n"). */
+    /** The width each chip needs to show its whole words. */
+    std::vector<int> chipWidths() const;
+    /** Where the chips go, in this component's coordinates: one rectangle per chip (empty: not drawn), and the "+n"
+     *  count's place with the number it shows (0: none). */
+    void setLayout(std::vector<juce::Rectangle<int>> chips, juce::Rectangle<int> more, int hidden);
+    /** How many chips are drawn (the rest show as "+n"). */
     int shownCount() const;
     /** Puts the keys on chip `index` when it is drawn; false when there is none. */
     bool focusChip(int index);
@@ -84,6 +87,9 @@ private:
     int naturalWidth(const Chip& chip) const;
 
     Look look_;
+    std::vector<juce::Rectangle<int>> places_;
+    juce::Rectangle<int> morePlace_;
+    int hidden_ = 0;
     std::vector<std::unique_ptr<Chip>> chips_;
     juce::Label more_;
     synth::ui::FadeVisibility fade_{this};

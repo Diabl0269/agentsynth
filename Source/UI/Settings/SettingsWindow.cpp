@@ -185,7 +185,7 @@ public:
         // "we do not use your prompts to
         // train AI models" promise in the privacy policy this deliberately doesn't touch).
         // Disabled + "sign in required" tooltip when signed out, same gating precedent as
-        // AccountRow reading AccountService's published state.
+        // AccountSignIn reading AccountService's published state.
         addAndMakeVisible(promptLearningToggle);
         promptLearningToggle.setButtonText(
             juce::String::fromUTF8("Help improve AgentSynth - share my hosted-mode prompts for product learning"));
@@ -204,7 +204,7 @@ public:
             });
 
             // Reflect the last-known snapshot immediately (synchronous, matches
-            // AccountRow::setAccountService()'s contract), then kick a fresh fetch so the checkbox
+            // AccountSignIn::setAccountService()'s contract), then kick a fresh fetch so the checkbox
             // shows the server's actual current value rather than a possibly-stale cached one.
             refreshPromptLearningFromAccountService();
             if (accountService->getSnapshot().state == synth::AccountState::SignedIn)

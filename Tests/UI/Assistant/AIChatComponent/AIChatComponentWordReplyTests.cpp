@@ -379,7 +379,7 @@ TEST_F(AIChatComponentTest, TryAgainSendsTheSameRepliesAndTheSameWords) {
 
 // Also the input row's part of the bug kind measured-font-not-drawn-font sweep: a chip given less room than its words
 // cuts them with "..." at the font the app's look and feel draws it with, never squeezes them.
-TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQuote) {
+TEST_F(AIChatComponentTest, TheChipsWrapOverAtMostTwoRowsBesideTheCardQuote) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     struct AppLook {
         AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&lf); }
@@ -398,13 +398,12 @@ TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQ
 
         auto& row = *rig.words().chipRow;
         ASSERT_GE(row.shownCount(), 1) << width;
-        const int top = row.chip(0).getY();
-        int right = -1;
+        std::set<int> tops;
         for (int i = 0; i < row.shownCount(); ++i) {
-            EXPECT_EQ(row.chip(i).getY(), top) << "one line at " << width;
+            tops.insert(row.chip(i).getY());
             EXPECT_EQ(row.chip(i).getHeight(), synth::ReplyQuoteStrip::kHeight) << "one height at " << width;
-            EXPECT_GE(row.chip(i).getX(), right) << "no overlap at " << width;
-            right = row.chip(i).getRight();
+            for (int j = 0; j < i; ++j)
+                EXPECT_FALSE(row.chip(i).getBounds().intersects(row.chip(j).getBounds())) << "no overlap at " << width;
             EXPECT_LE(row.chip(i).getRight(), row.getWidth()) << width;
             auto& button = dynamic_cast<juce::TextButton&>(row.chip(i));
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
@@ -412,13 +411,16 @@ TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQ
                       (float)synth::theme::AppLookAndFeel::textButtonLabelArea(button).getWidth())
                 << "\"" << button.getButtonText() << "\" at " << width;
         }
+        EXPECT_LE(tops.size(), 2u) << width;
         if (width >= 340)
             EXPECT_EQ(row.shownCount(), 3) << "all three fit at " << width;
 
         rig.cards().begin(rig.idAt(1));
         rig.chat->resized();
         auto& strip = *rig.cards().strip;
-        EXPECT_FALSE(strip.getBounds().intersects(row.getBounds())) << "the card quote and the chips share the line";
+        for (int i = 0; i < row.shownCount(); ++i)
+            EXPECT_FALSE(strip.getBounds().intersects(row.chip(i).getBounds() + row.getPosition()))
+                << "the card quote and the chips flow together at " << width;
         EXPECT_TRUE(rig.chat->getLocalBounds().contains(row.getBounds())) << width;
         EXPECT_LE(row.getBottom(), rig.chat->getInputFieldForTesting().getY()) << width;
     }

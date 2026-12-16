@@ -55,7 +55,7 @@ ShortcutManager* AIChatTitleBar::shortcuts() const {
 AIChatTitleBar::AIChatTitleBar()
     : newChat_("New chat", synth::theme::Glyph::Plus)
     , history_("History", synth::theme::Glyph::Clock)
-    , knowledge_("Knowledge", synth::theme::Glyph::Pin)
+    , knowledge_("Knowledge", synth::theme::Glyph::Knowledge)
     , export_("Export chat", synth::theme::Glyph::Export) {
     setComponentID("aiTitleBar");
     setUpButton(newChat_, "New chat", "aiNewChatButton");

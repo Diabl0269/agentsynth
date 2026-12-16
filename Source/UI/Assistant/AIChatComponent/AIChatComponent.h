@@ -9,9 +9,10 @@
 #include "AI/PatchFeedbackStore.h"
 #include "ChatMessageViewport.h"
 #include "SongSession.h"
-#include "UI/Assistant/AccountRow.h"
+#include "UI/Assistant/AccountSignIn.h"
 #include "UI/Assistant/EntitlementWatcher.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <atomic>
@@ -201,10 +202,10 @@ public:
      *
      * Non-owning, nullable — mirrors AIIntegrationService::setUndoManager()'s precedent
      * ("constructing without one keeps the old ... behaviour"). Forwards to
-     * accountRow.setAccountService() and registers this component as a listener of
+     * accountSignIn_.setAccountService() and registers this component as a listener of
      * AccountService's state and access-token signals (deregistered on re-attach and in the
-     * destructor). AccountRow and SignInDialog never subscribe themselves; they are notified by
-     * AccountRow::refresh() (called from the state listener registered here), which forwards on
+     * destructor). SignInDialog never subscribes itself; it is notified by
+     * AccountSignIn::refresh() (called from the state listener registered here), which forwards on
      * to any open SignInDialog. Only MainComponent calls this, exactly once, after construction.
      */
     void setAccountService(AccountService* service);
@@ -312,7 +313,7 @@ public:
 
     // The Pro limit notice's Leave feedback: the host opens Settings on its Feedback tab.
     std::function<void()> onLeaveFeedback;
-    // Opens the sign-in; unset, the account row's own sign-in window. A test, or test mode, replaces it.
+    // Opens the sign-in; unset, AccountSignIn's sign-in window. A test, or test mode, replaces it.
     std::function<void()> signInStarter;
     // The notice of message `index` (null when it has none showing).
     AIChatNotice* noticeViewForTesting(size_t index) const;
@@ -477,7 +478,7 @@ private:
     AccountService* accountServicePtr = nullptr;
     AccountService::ListenerId stateListenerId = 0;
     AccountService::ListenerId tokenListenerId = 0;
-    AccountRow accountRow;
+    AccountSignIn accountSignIn_;
 
     // Handle for the request currently in flight, so cancelRequest() can tell the provider to
     // actually abandon it. Default (value 0) whenever nothing is outstanding — cleared by the
@@ -532,15 +533,10 @@ private:
     void syncSongKnowledgeSwitch(bool animate);
     juce::ComboBox modelPicker;
 
-    // Privacy disclosure: visible only while the active provider is hosted (RemoteProvider).
-    // Zero-height/invisible otherwise, same contract as accountRow below it in the
-    // bottom-chrome stack — see updateHostedModeNotice() and resized().
-    juce::Label hostedModeNotice;
-
-    // Upsell strip: an "Upgrade to Pro" button, shown whenever !isProPlan(snapshot), including with no AccountService
-    // (unlike accountRow, "not Pro" is already true then). Its explanation is historyButton's tooltip
-    // (updateUpsellStrip).
-    juce::TextButton upsellButton;
+    // The "Upgrade to Pro" link in the Use Knowledge row, shown whenever !isProPlan(snapshot), including with no
+    // AccountService. Its explanation is historyButton's tooltip (updateUpsellStrip).
+    synth::ui::TextLinkButton upsellButton{"Upgrade to Pro", juce::Justification::centredLeft,
+                                           synth::ui::TextLinkRole::Link};
 
     // Downgrade notice ("Your subscription has lapsed, ..."): shown once signed in, not Pro, and a deletion date is
     // known, which only a History click learns (listConversations() writes on read: never poll). See
@@ -569,7 +565,7 @@ private:
     // they wrap.
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
     std::unique_ptr<synth::ui::FadeVisibility> spinnerFade_;
-    synth::ui::FadeVisibility hostedNoticeFade_{&hostedModeNotice};
+    synth::ui::FadeVisibility modelFade_{&modelPicker}; // gone while the provider is hosted
     synth::ui::FadeVisibility upsellFade_{&upsellButton};
     synth::ui::FadeVisibility downgradeFade_{&downgradeStripLabel};
 
@@ -606,7 +602,7 @@ private:
     MessageBubble* bubbleForMessage(size_t index) const;
     void scrollToBottom();
 
-    // Syncs hostedModeNotice's visibility to aiService.isCurrentProviderHosted(). Called
+    // Syncs the model row and the greeting's privacy line to aiService.isCurrentProviderHosted(). Called
     // synchronously (provider identity is known immediately after setProvider(), no need to wait
     // for the async model fetch) from refreshModels() — the same post-setProvider() resync point
     // documented for model discovery (see CLAUDE.md "AI model discovery ordering").

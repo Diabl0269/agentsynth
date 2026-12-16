@@ -83,7 +83,7 @@ TEST_F(AIChatComponentTest, UpsellButtonOpensCheckoutWithSignedInEmail) {
         opened = true;
     });
 
-    auto* upsell = findDescendantWithText<juce::TextButton>(&chatComponent, "Upgrade to Pro");
+    auto* upsell = findDescendantWithText<juce::Button>(&chatComponent, "Upgrade to Pro");
     ASSERT_NE(upsell, nullptr);
     EXPECT_EQ(upsell->getTooltip(), "See the Pro plan: more hosted AI requests and cloud backup of your chat "
                                     "history. Hosted AI is in early access and improves with every update.");

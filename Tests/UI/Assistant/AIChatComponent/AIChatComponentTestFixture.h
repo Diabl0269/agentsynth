@@ -15,7 +15,7 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponent.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
-#include "UI/Assistant/AccountRow.h"
+#include "UI/Assistant/AccountSignIn.h"
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -373,7 +373,7 @@ ComponentType* findDescendantWithText(juce::Component* root, const juce::String&
             } else if constexpr (std::is_same_v<ComponentType, synth::SelectableChatText>) {
                 if (match->getText() == text)
                     return match;
-            } else if constexpr (std::is_same_v<ComponentType, juce::TextButton>) {
+            } else if constexpr (std::is_base_of_v<juce::Button, ComponentType>) {
                 if (match->getButtonText() == text)
                     return match;
             }
