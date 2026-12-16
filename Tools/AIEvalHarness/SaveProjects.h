@@ -199,7 +199,7 @@ struct SaveOutcome {
 };
 
 // Applies the plan in `response` on top of `seedPatch` (nullptr = empty project) and saves it to `dest`.
-inline SaveOutcome applyAndSave(const Environment& env, const char* seedPatch, const juce::String& response,
+inline SaveOutcome applyAndSave(const juce::File& scratchDir, const char* seedPatch, const juce::String& response,
                                 const juce::File& dest) {
     SaveOutcome out;
     out.file = dest;
@@ -217,7 +217,7 @@ inline SaveOutcome applyAndSave(const Environment& env, const char* seedPatch, c
     // and picks small ids of its own ("instrumentId": 1). Reloading the output under a large id keeps the plan's
     // ids free, so the plan applies exactly as it validated. A seeded scenario already carries its own ids.
     const char* start = seedPatch != nullptr ? seedPatch : kEmptyProject;
-    const auto seedFile = env.scratchDir().getChildFile("seed.json");
+    const auto seedFile = scratchDir.getChildFile("seed.json");
     seedFile.replaceWithText(juce::String(start));
     if (!mc.openPatchForTest(seedFile, /*append=*/false)) {
         out.message = "harness error: the starting patch did not load";
@@ -238,10 +238,9 @@ inline SaveOutcome applyAndSave(const Environment& env, const char* seedPatch, c
         return out;
     }
 
-    // Read it back and compare with what the plan asked for.
+    // Read it back and compare with the plan as the app ran it, its repairs applied.
     juce::String error;
-    juce::StringArray repairs;
-    auto want = planCounts(project_mode::asPlayed(plan, {}, repairs));
+    auto want = planCounts(applied.playedPlan);
     // A skipped op was a lane (the plan's other bad details leave the counts alone), so the bundle holds that many
     // fewer.
     want.lanes = std::max(0, want.lanes - applied.skippedCount);
@@ -277,7 +276,8 @@ inline bool seedForScenario(const juce::String& name, const char*& seed) {
 inline project_mode::SaveHook makeSaveHook(const Environment& env, const juce::File& dir, const juce::String& model) {
     return [&env, dir, model](const project_mode::Scenario& scenario, int run, const juce::String& response,
                               juce::String& savedPath) {
-        const auto out = applyAndSave(env, scenario.seedPatch, response, bundleFile(dir, model, scenario.name, run));
+        const auto out =
+            applyAndSave(env.scratchDir(), scenario.seedPatch, response, bundleFile(dir, model, scenario.name, run));
         if (out.saved)
             savedPath = out.file.getFullPathName();
         return out.saved ? "saved " + out.file.getFullPathName() + " (" + out.message + ")"
@@ -318,7 +318,7 @@ inline int replay(const Environment& env, const juce::File& results, const juce:
         else if (!seedForScenario(scenario, seed))
             line = "skipped: unknown scenario, so its starting state is not known";
         else {
-            const auto out = applyAndSave(env, seed, response, bundleFile(dir, model, scenario, run));
+            const auto out = applyAndSave(env.scratchDir(), seed, response, bundleFile(dir, model, scenario, run));
             saved += out.saved ? 1 : 0;
             line = out.saved ? "saved " + out.file.getFullPathName() + " (" + out.message + ")"
                              : "not saved: " + out.message;

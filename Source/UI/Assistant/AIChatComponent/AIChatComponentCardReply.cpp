@@ -62,9 +62,8 @@ juce::String AIChatComponent::CardReply::titleOf(const MessageData& m) {
 
 // The names of the tracks a plan builds (addTrack / addInstrumentTrack) or places things on (any op's "track" name), in
 // first-seen order.
-static juce::StringArray tracksNamedBy(const juce::String& planJson) {
+static juce::StringArray tracksNamedBy(const juce::var& plan) {
     juce::StringArray names;
-    const auto plan = juce::JSON::parse(planJson);
     if (const auto* ops = plan.getProperty("timelineOps", {}).getArray())
         for (const auto& op : *ops) {
             const auto kind = op.getProperty("op", {}).toString();
@@ -103,7 +102,7 @@ cardreply::Quote AIChatComponent::CardReply::quoteOf(const MessageData& m) {
         for (int i = m.planRows.empty() ? 0 : m.planPatchLines; i < m.planPreviewLines.size(); ++i)
             lines.add(m.planPreviewLines[i]);
         quote.detail = lines.joinIntoString("; ");
-        quote.tracks = tracksNamedBy(m.planJson);
+        quote.tracks = tracksNamedBy(m.planPlayed);
     }
     if (quote.detail.length() > kDetailMaxChars)
         quote.detail = quote.detail.substring(0, kDetailMaxChars);

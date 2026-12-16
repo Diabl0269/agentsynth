@@ -196,6 +196,22 @@ TEST_F(AIChatComponentTest, PressingReplyShowsTheQuoteAboveTheFieldAndLightsTheC
     EXPECT_EQ(reply.quoted(), rig.idAt(3)) << "Reply on another card replaces the quote";
 }
 
+// Regression test for FRO2935: a reply named a "Filter" track the plan had left out.
+TEST_F(AIChatComponentTest, AReplyNamesOnlyTheTracksThePlanBuilds) {
+    ReplyRig rig;
+    rig.replies->answer = R"({"nodes":[],"connections":[],"mode":"merge","timelineOps":[)"
+                          R"({"op":"addInstrumentTrack","name":"ReeseBass","instrument":"Oscillator"},)"
+                          R"({"op":"addInstrumentTrack","name":"ReeseFilter","instrument":"Filter"},)"
+                          R"({"op":"placeClips","track":"ReeseBass","clips":[{"startBeat":0,"lengthBeats":4,)"
+                          R"("notes":[{"startBeat":0,"lengthBeats":1,"pitch":33}]}]}]})";
+    rig.send("add a reese bass");
+    rig.bubble(rig.idAt(1))->replyButton()->onClick();
+    rig.send("make it darker");
+
+    const auto prompt = rig.replies->prompts[rig.replies->prompts.size() - 1];
+    EXPECT_TRUE(prompt.contains("Tracks in that change: \"ReeseBass\"\n")) << prompt;
+}
+
 TEST_F(AIChatComponentTest, TheCrossAndEscapeDropTheQuote) {
     ReplyRig rig;
     rig.twoCards();
