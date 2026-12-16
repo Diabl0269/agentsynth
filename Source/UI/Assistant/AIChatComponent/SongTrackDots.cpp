@@ -1,4 +1,5 @@
 #include "SongTrackDots.h"
+#include "AI/SongSteps/SongSteps.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyboardTip.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"

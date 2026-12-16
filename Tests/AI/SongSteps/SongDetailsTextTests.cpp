@@ -1,6 +1,7 @@
 // The plain-language details a built song shows under "Show details": tracks with their sound modules and note counts,
 // the sections with their bars, and the automation lanes.
 #include "AI/SongSteps/SongDetailsText.h"
+#include "AI/SongSteps/SongSteps.h"
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 

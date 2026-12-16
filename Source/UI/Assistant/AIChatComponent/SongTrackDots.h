@@ -1,6 +1,5 @@
 #pragma once
 
-#include "AI/SongSteps/SongSteps.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -9,6 +8,10 @@
 
 namespace synth::ui {
 class KeyboardTip;
+}
+
+namespace synth::songsteps {
+struct SongPlan; // AI/SongSteps/SongSteps.h
 }
 
 namespace synth {
