@@ -391,6 +391,11 @@ void CardLayoutOnCardEditor::stopPreviewGlides() {
 
 void CardLayoutOnCardEditor::moveCellTo(int cell, juce::Rectangle<int> rect) {
     auto& c = cells_[(size_t)cell];
+    // A part as wide as its cell (a mode-row switch across the card) stretches with it: a previewed card width.
+    if (const int wider = rect.getWidth() - c.rect.getWidth(); wider != 0)
+        for (auto* part : {&c.widgetRel, &c.labelRel})
+            if (part->getWidth() >= c.rect.getWidth())
+                part->setWidth(part->getWidth() + wider);
     c.rect = rect;
     placeCell(c, rect.getPosition());
     if (auto* outline = getOutlineForTest(c.key))
