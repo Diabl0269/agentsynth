@@ -488,7 +488,7 @@ TEST_F(AIChatComponentTest, ReplyChipsKeepReadableWordsOverAtMostTwoRows) {
                 auto& button = dynamic_cast<juce::TextButton&>(row.chip(i));
                 tops.insert(button.getY());
                 EXPECT_GE(synth::theme::AppLookAndFeel::textButtonLabelArea(button).getWidth(),
-                          ChatChipRow::kMinLabelWidth)
+                          synth::ChatChipRow::kMinLabelWidth)
                     << where;
                 EXPECT_TRUE(row.getLocalBounds().contains(button.getBounds())) << where;
             }

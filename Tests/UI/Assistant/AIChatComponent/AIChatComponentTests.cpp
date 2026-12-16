@@ -14,6 +14,7 @@
 #include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Assistant/ChatPalette.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UI/Theme/BuiltInThemes.h"
 
 TEST_F(AIChatComponentTest, InitializationAndResizing) {
