@@ -64,6 +64,10 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelAuthoringGestureTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelAudioClipEditorTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelMakeSectionKeyTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelSplitAtPlayheadTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelZoomFitTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiFunctionsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/PianoRoll/PianoRollMidiFunctionsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelToolStripTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelFollowPlayheadTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelFollowModeTests.cpp
@@ -253,4 +257,6 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TakeCompTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineTakeLanesTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TakeCompPlaybackTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/MetronomeOptionsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentMetronomeOptionsTests.cpp
 )

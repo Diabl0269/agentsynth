@@ -94,6 +94,7 @@ namespace synth::ui {
 class TrackFolderFold;
 class TrackFreezeUi; // UI/Timeline/TrackFreezeUi.h
 class TimelineTakeLanes;
+class TimelineViewFit;
 class TimelinePanelComponent
     : public juce::Component
     , public DockBackSlot
@@ -321,8 +322,7 @@ public:
     // Trackpad pinch: plain = time and row height together, Option/Shift = rows only, Cmd = time only.
     void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
 
-    // Pure geometry getters — later tasks and tests build on the same rects rather than
-    // re-deriving the arithmetic in resized().
+    // Pure geometry getters: later tasks and tests reuse these rects rather than re-deriving resized()'s arithmetic.
     juce::Rectangle<int> getTransportBarBounds() const noexcept { return transportBarBounds_; }
     // The WHOLE left column, including the "+ MIDI Track" strip at its top — the three regions
     // still tile the panel exactly (see TimelinePanelComponentTest.PanelRegionsTile).
@@ -357,8 +357,8 @@ public:
      *  @return true when the division changed. */
     bool cycleSnapValue(int direction);
 
-    /** Horizontal zoom by `factor` (> 1 in, < 1 out) around the CENTRE of the visible lanes. A
-     *  non-finite or non-positive factor is ignored. */
+    /** Horizontal zoom by `factor` (> 1 in, < 1 out) around the centre of the visible lanes; a bad factor is ignored.
+     */
     void zoomTimelineHorizontal(double factor);
 
     /** Vertical (track row height) zoom by `factor`, anchored on the middle row of the visible lanes. */
@@ -372,10 +372,8 @@ public:
     void setScrollInverted(bool inverted) noexcept;
     bool isScrollInverted() const noexcept { return scrollInverted_; }
 
-    /** App-level ZOOM-direction preference for the Cmd/Cmd+Shift wheel-zoom gestures (horizontal
-     *  and vertical) — independent of setScrollInverted above, which governs the PLAIN-scroll
-     *  branches only. Default false = "up zooms in". Forwarded to the piano roll for the same
-     *  reason setScrollInverted is. */
+    /** App-level zoom-direction preference for the Cmd and Cmd+Shift wheel zooms, apart from setScrollInverted
+     *  (plain scroll). Default false = "up zooms in". Forwarded to the piano roll too. */
     void setZoomScrollInverted(bool inverted) noexcept;
     bool isZoomScrollInverted() const noexcept { return zoomScrollInverted_; }
 
@@ -388,6 +386,7 @@ public:
     const ShortcutManager* getShortcutManager() const noexcept { return shortcuts_; }
 
     TimelineViewState& getViewState() noexcept { return viewState_; }
+    TimelineViewFit& viewFit(); // zoom to song, selection or loop, and back (TimelinePanelViewFit.cpp)
     TimelineRulerComponent& getRuler() noexcept { return ruler_; }
     TimelineSectionStrip& getSectionStrip() noexcept; // defined in the .cpp: the strip header stays out of here
     // Re-reads the "show the Sections strip" setting and re-lays out when the strip's height must change.
@@ -716,6 +715,7 @@ private:
     TrackFolderFold& foldState();
     std::unique_ptr<TrackFreezeUi> freezeUi_;      // made on first use (TimelinePanelFreeze.cpp)
     std::unique_ptr<TimelineTakeLanes> takeLanes_; // made on first use (TimelinePanelTakes.cpp)
+    std::unique_ptr<TimelineViewFit> viewFit_;     // made on first use (TimelinePanelViewFit.cpp)
     bool handleTakeKey(const juce::KeyPress& key);
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
 

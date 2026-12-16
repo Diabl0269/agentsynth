@@ -12,6 +12,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/MidiFunctions.h"
 #include "Transport/TransportNudge.h"
 #include "UI/AddList/AddList.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
@@ -23,11 +24,14 @@
 #include "UI/Library/LibrarySidebarSwitch.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Library/SoundBrowser/SoundDetailFields.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
+#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/TimelineTransportBar.h"
+#include "UI/Timeline/TimelineViewFit.h"
 #include "UserSettings.h"
 
 using synth::ui::PaletteEntry;
@@ -373,6 +377,75 @@ void MainComponentCommandPalette::addActionEntries() {
         entries_.push_back(entry);
         runners_.push_back([this, command] { mc_.commandManager.invokeDirectly(command, true); });
     }
+    addSplitAtPlayheadEntry();
+    addZoomFitEntries();
+    addMidiFunctionEntries();
+}
+
+// The timeline's zoom-to-fit verbs: not commands (they act on the timeline's own view), so their own rows with the
+// key's text. A pick shows the timeline first, then fits as the key does (the view glides there).
+void MainComponentCommandPalette::addZoomFitEntries() {
+    using synth::ui::ViewFitKind;
+    for (const auto kind : {ViewFitKind::Song, ViewFitKind::Selection, ViewFitKind::Loop, ViewFitKind::Previous}) {
+        const juce::String actionId = synth::ui::viewfit::actionIdFor(kind);
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = "action:" + actionId;
+        entry.text = ShortcutManager::getActionDescription(actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+        entry.keywords = "zoom fit view whole song arrangement selection loop range back previous";
+        entries_.push_back(entry);
+        runners_.push_back([this, kind] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            mc_.timelinePanel.viewFit().run(kind);
+        });
+    }
+}
+
+// The piano roll's note fixes (legato, fixed length, velocity, delete overlapping or duplicate notes): not commands
+// (they act on the open roll), so their own rows with the key's text. Greyed out unless a clip is open in the roll.
+void MainComponentCommandPalette::addMidiFunctionEntries() {
+    const bool rollOpen = mc_.timelinePanel.clipEditorOpen() && mc_.timelinePanel.getPianoRoll().isOpen();
+    for (const auto& verb : synth::midifn::verbs()) {
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = juce::String("action:") + verb.actionId;
+        entry.text = ShortcutManager::getActionDescription(verb.actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(verb.actionId));
+        entry.keywords = "midi notes piano roll legato length velocity overlap duplicate doubles function";
+        entry.enabled = rollOpen;
+        entries_.push_back(entry);
+        runners_.push_back([this, request = verb.request] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            mc_.timelinePanel.getPianoRoll().performMidiFunction(request);
+        });
+    }
+}
+
+// Not a command (it acts on the timeline's clips, like its key, which only the timeline takes): its own row, with the
+// key's text. A pick shows the timeline first so the cut is seen, then cuts as the key does.
+void MainComponentCommandPalette::addSplitAtPlayheadEntry() {
+    constexpr auto actionId = "timelineSplitAtPlayhead";
+    PaletteEntry entry;
+    entry.kind = PaletteKind::Action;
+    entry.key = juce::String("action:") + actionId;
+    entry.text = ShortcutManager::getActionDescription(actionId);
+    entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+    entry.keywords = "cut slice clips playhead cursor";
+    entries_.push_back(entry);
+    runners_.push_back([this] {
+        auto& m = mc_;
+        m.showBottomDockTabFromShortcut(Tab::Timeline);
+        auto& lane = m.timelinePanel.getClipLaneArea();
+        if (auto* doc = lane.getTimelineDoc()) {
+            const auto result = synth::ui::splitatplayhead::splitAt(
+                *doc, m.timelinePanel.getClipSelection().getSelected(),
+                m.audioEngine.getTransport().getPositionSnapshot().ppq, lane.secondsPerBeat(), lane.getUndoManager(),
+                &m.timelinePanel.freezeUi());
+            if (m.timelinePanel.onShowMessage && synth::ui::splitatplayhead::messageFor(result).isNotEmpty())
+                m.timelinePanel.onShowMessage(synth::ui::splitatplayhead::messageFor(result));
+        }
+    });
 }
 
 void MainComponentCommandPalette::addPlaceEntries() {

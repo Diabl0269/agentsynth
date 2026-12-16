@@ -324,11 +324,38 @@ void ShortcutManager::addClipLevelDefaultBindings() {
 }
 
 namespace {
+// Opt+X (Alt+X off the Mac): Cubase's Split at Cursor key. Cmd+T, Logic's, is Add..., Cmd+E is taken and no other
+// binding uses 'x' with Alt alone.
+void addSplitAtPlayheadBinding(std::map<juce::String, juce::KeyPress>& bindings) {
+    bindings["timelineSplitAtPlayhead"] = juce::KeyPress('x', juce::ModifierKeys::altModifier, 0);
+}
+
+// Ctrl+Alt+Shift+M opens the metronome's options, beside the Ctrl+M toggle (Ctrl+Shift+M is Go to Output off the Mac).
+void addMetronomeOptionsBinding(std::map<juce::String, juce::KeyPress>& bindings) {
+    bindings["transportMetronomeOptions"] = juce::KeyPress(
+        'm', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier, 0);
+}
+
+// Zoom to fit (docs/timeline/view.md#keyboard-zoom-and-grid-commands): Z the selection (Logic's and Ableton's key),
+// Shift+Z the whole song, Alt+Z the loop, Alt+Shift+Z back to the zoom before the last fit. No other binding uses 'z'
+// without Cmd.
+void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    const auto shift = juce::ModifierKeys::shiftModifier;
+    const auto alt = juce::ModifierKeys::altModifier;
+    bindings["timelineZoomToSelection"] = juce::KeyPress('z', juce::ModifierKeys::noModifiers, 0);
+    bindings["timelineZoomToSong"] = juce::KeyPress('z', shift, 0);
+    bindings["timelineZoomToLoop"] = juce::KeyPress('z', alt, 0);
+    bindings["timelineZoomPrevious"] = juce::KeyPress('z', alt | shift, 0);
+}
+
 // Take lanes under an audio track with recorded takes (docs/timeline/take-comping.md): Cmd+Alt+Shift+T shows or hides
 // them, Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from the
 // active lane into the composite and Cmd+Alt+Shift+K keeps the composite. Plain Up / Down / Left / Right / Enter work
 // inside a lane as well.
 void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    addMetronomeOptionsBinding(bindings);
+    addZoomFitBindings(bindings);
+    addSplitAtPlayheadBinding(bindings); // filed here: a timeline binding group that is not part of the main function
     const auto takeChord = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
     bindings["timelineToggleTakeLanes"] = juce::KeyPress('t', takeChord | juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineTakeLaneUp"] = juce::KeyPress(juce::KeyPress::upKey, takeChord, 0);
@@ -618,6 +645,15 @@ void ShortcutManager::addPianoRollDefaultBindings() {
         juce::KeyPress('q', juce::ModifierKeys(juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier), 0);
     // Shift+Q opens the Groove chip's menu (swing, timing drift, another clip's feel): the Q family, one modifier up.
     bindings["pianoRollQuantiseGroove"] = juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0);
+    // Shift+F opens the Functions chip's menu (legato, fixed length, transpose, velocity, delete overlaps and
+    // doubles); each of its verbs is also a rebindable action, unbound by default.
+    bindings["pianoRollMidiFunctions"] = juce::KeyPress('f', juce::ModifierKeys::shiftModifier, 0);
+    bindings["pianoRollLegato"] = juce::KeyPress();
+    bindings["pianoRollFixedLength"] = juce::KeyPress();
+    bindings["pianoRollDeleteOverlaps"] = juce::KeyPress();
+    bindings["pianoRollDeleteDuplicates"] = juce::KeyPress();
+    bindings["pianoRollVelocityUp"] = juce::KeyPress();
+    bindings["pianoRollVelocityDown"] = juce::KeyPress();
     // Option+S, the keyboard twin of the header's row-filter chip. Clear of "pianoRollToggleScalePanel"
     // (Ctrl+S, below) on every platform: modifier equality is exact, and Alt is Alt even on
     // Windows/Linux where JUCE's Cmd collapses onto Ctrl.

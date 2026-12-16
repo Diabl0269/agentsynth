@@ -79,7 +79,9 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     if (button == nullptr || !e.mods.isPopupMenu() || actionIdForGlyph(button->getGlyph()).isEmpty())
         return; // not a MIDI-learnable glyph button, or a left-click (the button's own business)
 
-    if (!onMidiLearnRequested)
+    // The metronome's menu also opens its options, so it shows without the MIDI Remote host (headless build).
+    const bool isMetronome = button->getGlyph() == GlyphButton::Glyph::Metronome;
+    if (!onMidiLearnRequested && !isMetronome)
         return; // headless build, or the MIDI Remote host isn't wired
 
     const juce::String actionId = actionIdForGlyph(button->getGlyph());
@@ -112,7 +114,16 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     }
 
     juce::PopupMenu menu;
-    synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    if (isMetronome) {
+        menu.addItem("Metronome Options...", [safeThis] {
+            if (safeThis != nullptr)
+                safeThis->openMetronomeOptions();
+        });
+        if (onMidiLearnRequested)
+            menu.addSeparator();
+    }
+    if (onMidiLearnRequested)
+        synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
     synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Transport");
     if (menu.getNumItems() == 0)
         return;

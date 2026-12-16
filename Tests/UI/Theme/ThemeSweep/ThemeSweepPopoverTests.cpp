@@ -16,6 +16,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
 #include <functional>
@@ -97,6 +98,9 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         },
                         {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
+        list.push_back({"MetronomeOptionsPanel",
+                        [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}); },
+                        {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
         for (const char* name :

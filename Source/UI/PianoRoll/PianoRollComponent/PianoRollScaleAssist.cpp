@@ -6,6 +6,7 @@
 // zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/PianoRoll/NoteGlide.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
@@ -426,7 +427,9 @@ PianoRollComponent::NoteGeometry PianoRollComponent::effectiveGeometryFor(const 
     const int velocity = preview != velocityPreview_.end() ? preview->second
                          : velocityLane_ != nullptr        ? velocityLane_->drawnVelocity(note.id, note.velocity)
                                                            : note.velocity;
-    return {note.startBeat, note.lengthBeats, note.pitch, velocity};
+    // A function's or an undo's glide: the geometry is final, the drawn start and length trail it.
+    const auto glide = noteGlide_->isGliding() ? noteGlide_->offsetFor(note.id) : pianoroll::NoteGlide::Offset{};
+    return {note.startBeat + glide.start, std::max(note.lengthBeats + glide.length, 0.0), note.pitch, velocity};
 }
 
 //==============================================================================

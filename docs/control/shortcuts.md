@@ -54,7 +54,7 @@ Not every action reaches the settings tab's rows the same way it reaches a keypr
 | Cmd+R (macOS) / Ctrl+Shift+R (Windows, Linux) | Repeat — off the Mac Cmd is Ctrl, and Ctrl+R belongs to Record. Prompts for a count (1–64) via an `AlertWindow` and creates that many back-to-back copies of the selection, tiled forward one selection-span at a time, as ONE undo step. Timeline-only: inactive on the Graph surface (see below) |
 | L | Toggle Looping (`transportToggleLoop`), keeping the loop's bounds: the transport bar's Loop button, from every focus region (graph, mixer, library, timeline, a pop-out window). A focused text field types the letter instead. See [**Transport family**](#transport-family) |
 | Space | Play / Stop (toggle the timeline transport); it stays the song's key in the Sounds view, where the rebindable Shift+Space (`soundPreviewToggle`, ⇧Space on a Mac) plays or stops the sound preview |
-| Ctrl+M | Toggle Metronome (`transportToggleMetronome`) on every platform. On macOS a REAL Control, so Cmd+M stays Toggle Mod Matrix; on Windows/Linux Mod Matrix moved to Ctrl+Alt+M — see [**Transport family**](#transport-family) |
+| Ctrl+M | Toggle Metronome (`transportToggleMetronome`) on every platform; Ctrl+Alt+Shift+M opens its options (`transportMetronomeOptions`). On macOS a REAL Control, so Cmd+M stays Toggle Mod Matrix; on Windows/Linux Mod Matrix moved to Ctrl+Alt+M — see [**Transport family**](#transport-family) |
 | Ctrl+R | Record (`transportRecord`) on every platform. On macOS a REAL Control, so Cmd+R stays Repeat; on Windows/Linux Repeat moved to Ctrl+Shift+R — see [**Transport family**](#transport-family) |
 | *(unbound)* | Play / Stop / Return to Start / Move Cursor Back or Forward (Beat, Bar) / Jump to Loop Start or End / Jump to Next or Previous Marker — see [**Transport family**](#transport-family) below |
 | *(unbound)* | Select Next / Previous Module, Select Next / Previous Track — see [**Selection stepping**](#selection-stepping) below |
@@ -273,8 +273,7 @@ verbs use, in/out factor `1.25` / `1 / 1.25` (`MainComponent::kZoomInFactor`/`kZ
 | Mixer | **Inactive** — the column strip has a fixed layout, no zoom concept at all | **Inactive** |
 
 Each keypress reports its own status-bar message ("Canvas: zoom", "Timeline: zoom" / "Timeline:
-track height", "Piano roll: zoom" / "Piano roll: vertical zoom") so a held key's effect is visible
-even with no mouse involved.
+track height", "Piano roll: zoom" / "Piano roll: vertical zoom"), so a held key's effect shows with no mouse.
 
 ### Transport family
 
@@ -304,7 +303,7 @@ which repairs installs where the first version kept them in memory only. `Shortc
 | `transportTogglePlayStop` | Play / Stop | **Alias, not a new action** — `AppCommands::getCommandForAction` resolves it straight to the existing `togglePlayback` command id. It is not a registered/rebindable id of its own and has no row in Settings; `togglePlayback` keeps its own Space binding untouched (see "Why the locator jumps are on plain Option+digit" above for why a default never migrates a persisted key, and why this alias is a lookup rather than a rename) |
 | `transportToggleLoop` | Toggle Looping | Bare **L** by default. Triggers the transport bar's own loop button (`setLoop(start, end, !looping)`), from any focus region. With the timeline closed a toast over the canvas says "Loop on" / "Loop off" (the state read after the click) with a "Show timeline" action; Record and Metronome do the same, and the timeline-only keys (snap grid, track step) toast what they did, "Grid: 1/8" or "Track: Bass" ([toast](../layout/chrome.md#toast)). It replaced the timeline-only surface key `timelineToggleLoop`; the one-shot `ShortcutManager::migrateLoopKeyToTransport` moves an install's saved key for that id (bare L, a rebind, or none) onto this action while it is still unbound, and removes the old id from the settings file |
 | `transportRecord` | Record | Triggers the transport bar's own Record button, so it reaches `MainComponent::handleRecordToggle`'s armed-track gate exactly as a mouse click would — never bypassed |
-| `transportToggleMetronome` | Toggle Metronome | Triggers the transport bar's own metronome button, so its persisted `timelineMetronomeEnabled` state stays authoritative |
+| `transportToggleMetronome` / `transportMetronomeOptions` | Toggle Metronome / Metronome Options | The toggle triggers the transport bar's own metronome button, so its persisted `timelineMetronomeEnabled` state stays authoritative. Options (Ctrl+Alt+Shift+M) shows the Timeline and grows the options popover out of the metronome button ([`transport.md`](../timeline/transport.md#metronome-options)); a second press closes it |
 | `transportReturnToStart` | Return to Start | `TransportService::locateBeat(0)` — relocates only, does not stop. The transport bar's Return to Start button runs this same command ([`transport.md`](../timeline/transport.md#return-to-start-button)) |
 | `setSongKey` | Set Song Key | Shift+Cmd+K. Shows the Timeline and opens the transport bar's song key picker ([`song-key.md`](../timeline/song-key.md)) |
 | `transportNudgeBackBeat` / `transportNudgeForwardBeat` | Move Cursor Back (Beat) / Move Cursor Forward (Beat) | Relocates one beat (a quarter note) back or forward from the current position, clamped at beat 0. Works playing or stopped; never starts or stops the transport |
@@ -334,8 +333,7 @@ walk the selection instead of the mouse:
 These are two explicit pairs rather than one pair routed by `resolveEditSurface()` like Select All
 and Zoom. A controller has no notion of "where the last click was", and moving track focus itself
 changes which surface `resolveEditSurface()` reports (a track header is neither the clip lane nor
-the piano roll), so a routed pair would flip from tracks to modules between two presses of the same
-pad.
+the piano roll), so a routed pair would flip from tracks to modules between two presses of the same pad.
 
 ### Switching tabs
 
@@ -530,8 +528,7 @@ clips, and the arrow keys then walk them without the mouse. The "keyboard clip" 
 selected clip (stepping replaces the selection, so every selection-based verb — Delete, Cmd+C, the
 Split/Mute/Loop-the-selection keys — applies to it), drawn with an accent ring. All seven keys are
 rebindable Timeline-category actions, resolved by `TimelineClipLaneArea::keyPressed` (and, for the
-header's Right, `TimelineTrackHeaderComponent::keyPressed`). See
-[`timeline/focus.md`](../timeline/focus.md#clip-keyboard-mode).
+header's Right, `TimelineTrackHeaderComponent::keyPressed`). See [`timeline/focus.md`](../timeline/focus.md#clip-keyboard-mode).
 
 | Shortcut | Action |
 |----------|--------|
@@ -544,6 +541,8 @@ header's Right, `TimelineTrackHeaderComponent::keyPressed`). See
 | Ctrl+Alt+← / → (macOS) / Ctrl+Alt+Shift+← / → (Windows, Linux) | Lengthen / Shorten Clip Fade Out (`timelineClipFadeOutLonger` / `timelineClipFadeOutShorter`) — the same for the fade out; the handle moves the way the arrow points. Off the Mac Cmd is Ctrl, and Cmd+Alt+arrows stay unbound, so the chord takes Shift too |
 | Shift+↑ / ↓ | Raise / Lower Clip Gain (`timelineClipGainUp` / `timelineClipGainDown`) — the selected audio clip's gain by 0.5 dB, within -60 to +12 dB, one undo step |
 | Shift+Cmd+D | Duplicate Selected Clips as Linked Copies (`timelineClipDuplicateLinked`) — every selected MIDI clip gets a copy linked to it, the copies tiled after the selection as one block, one undo step (audio clips are skipped). Also "Duplicate linked" in the clip's menu ([linked clips](../timeline/linked-clips.md)) |
+| Opt+X (Alt+X on Windows and Linux) | Split Clips at Playhead (`timelineSplitAtPlayhead`) — cuts every selected clip at the playhead, or every clip the playhead is inside when none is selected, as one undo step; works playing or paused, from any timeline focus (a clip, a track row, the ruler). Also "Split at playhead" in the clip menu and in the command palette ([split at playhead](../timeline/clips.md#split-at-playhead)) |
+| Z / Shift+Z / Alt+Z / Alt+Shift+Z | Zoom to Selection / Song / Loop / Previous Zoom (`timelineZoomToSelection`, `timelineZoomToSong`, `timelineZoomToLoop`, `timelineZoomPrevious`) — fits the selected clips (else the Range span), the whole song or the loop edge to edge, gliding there; the last one goes back to the zoom before the fit. Also rows in the command palette ([zoom to fit](../timeline/view.md#keyboard-zoom-and-grid-commands)) |
 | Shift+Cmd+J | Make Section from Range (`timelineMakeSection`) — the live Range tool selection becomes a named section on the Sections strip above the ruler, one undo step, its name open for typing. Also "Make section" in the range menu ([sections](../timeline/sections.md)). |
 | Shift+Cmd+R (Ctrl+Alt+Shift+R off the Mac) | Render Range or Selected Clips to Audio Track (`timelineRenderToAudioTrack`) — the live Range tool selection, else the selected clips, rendered to new audio tracks ([render to audio track](../timeline/render-to-audio.md)). Also in the range menu and the clip menu |
 | Alt+↑ / Alt+↓ | Move Automation Lane Up / Down (`timelineMoveLaneUp` / `timelineMoveLaneDown`) — the lane whose header controls or curve editor hold focus swaps with its neighbour within its track, one undo step ([automation](../timeline/automation.md#reordering-lanes)). The same chord as every other "move this item one place" key (a canvas card, a mixer row). In a curve editor with points selected it moves the points instead; with none selected, the lane. An install that saved the old Cmd+Alt+↑/↓ moves to it once, unless it was rebound. On a focused modulator row it moves the row within its lane, and past the lane's end into the next lane on screen that can take it, across tracks, focus following it |
@@ -731,6 +730,7 @@ dispatched through `ApplicationCommandManager`:
 | **Q** | **Quantise Selected Notes** (`pianoRollQuantise`) — one-shot: snap the selected notes' STARTS (or all notes when nothing is selected) to the chosen grid, even while snap is toggled off. **Cubase parity:** on a note editor the bare, most reachable key belongs to the verb you use constantly, not to a switch you set once a session |
 | Alt+Q | **Quantise Selected Note Lengths** (`pianoRollQuantiseLength`) — the length twin of bare Q: snaps the selected notes' LENGTHS (or all notes when nothing is selected) to the nearest positive multiple of the chosen grid, floored at one grid unit so a note can never become zero-length. Exact-modifier matching keeps this clear of both bare Q and Option+Shift+Q, so no ordering is needed among the three. Has its own header chip (**Quantise Length**, between Quantise and Fit notes to key) |
 | Shift+Q | **Quantise with Groove** (`pianoRollQuantiseGroove`) — opens the Groove chip's menu at the chip: Swing, Timing drift, or the feel of another clip. A pick snaps the selected notes (or all) to the grid and applies the groove as one undo step |
+| Shift+F | **MIDI Functions Menu** (`pianoRollMidiFunctions`) — opens the Functions chip's menu at the chip: Legato, Fixed length, Transpose, Scale or Set velocity, Delete overlapping notes, Delete duplicate notes. A pick acts on the selected notes (or all) as one undo step. Legato, Fixed Length, Delete Overlapping Notes, Delete Duplicate Notes and Velocity Louder / Softer (`pianoRollLegato`, `pianoRollFixedLength`, `pianoRollDeleteOverlaps`, `pianoRollDeleteDuplicates`, `pianoRollVelocityUp`, `pianoRollVelocityDown`) are rebindable actions too, unbound and also in the command palette |
 | Option+Shift+Q | Fit Notes to Key (`pianoRollQuantisePitches`) — snaps the selected notes' PITCHES (or all notes when nothing is selected) into the scale picked in Scale Assist, via `MusicalScale::snapPitch`. Falls THROUGH (returns `false`) when no scale is chosen: "No scale" has nothing to quantise into. Matched BEFORE bare Q, since it is the more specific chord |
 | J | Toggle Snap — grid magnetism on/off, the **shared** `timelineSnapToggle` the timeline panel also uses (one binding, one key, whichever surface has focus; deliberately NOT duplicated into a piano-roll action, since two "Toggle Snap" rows on the same key flipping the same flag is a Settings list nobody could reason about). **Magnetism only: the chosen grid stays VISIBLE either way**. The roll's own Snap header chip was removed as redundant with the timeline toolbar's own Snap button — both read/write this same shared flag by reference, and J remains the roll's own control for it |
 | Ctrl+S | Toggle the Scale Assist panel (`pianoRollToggleScalePanel`) — real Control, not Cmd (Cmd+S stays the app's save); inert while a text field inside the panel has focus |

@@ -67,6 +67,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Timeline/TimelineRulerComponent.cpp", {"ColourPickerPopup"}},
         {"Source/UI/Timeline/TimelineRulerTempo.cpp", {"TempoChangeEditor"}},
         {"Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStripMenu.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/Timeline/TimelineTransportBar.h", {"MetronomeOptionsPanel"}},
+        {"Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp", {"MetronomeOptionsPanel"}},
         {"Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.cpp",
          {"ColourPickerPopup", "MidiDestinationPicker"}},
     };

@@ -37,6 +37,7 @@
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
 #include <cstring>
@@ -156,6 +157,8 @@ std::vector<ContentEntry> contentEntries() {
              return std::make_unique<StepGridRandomizePanel>(synth::sequencer_ops::RandomizeSettings{},
                                                              synth::MusicalScale{}, 3);
          },
+         nullptr},
+        {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}); },
          nullptr},
         {"MidiDestinationPicker",
          [] {

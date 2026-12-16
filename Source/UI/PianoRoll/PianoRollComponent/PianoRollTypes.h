@@ -109,4 +109,10 @@ struct LineRange {
     int count() const noexcept { return last < first ? 0 : (int)(last - first + 1); }
 };
 
+class NoteGlide; // UI/PianoRoll/NoteGlide.h
+
 } // namespace synth::ui::pianoroll
+
+namespace synth::midifn {
+struct Request; // Timeline/MidiFunctions.h
+}

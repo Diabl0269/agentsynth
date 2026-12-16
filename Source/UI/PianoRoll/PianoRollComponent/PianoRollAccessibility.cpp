@@ -55,6 +55,7 @@ constexpr ChipSpec kChipSpecs[] = {
     {HeaderButtonId::QuantiseLength, "Quantize note lengths", "pianoRollQuantiseLengthChip", false},
     {HeaderButtonId::QuantisePitches, "Fit notes to key", "pianoRollQuantisePitchChip", false},
     {HeaderButtonId::Groove, "Quantize with groove", "pianoRollGrooveChip", false},
+    {HeaderButtonId::Functions, "MIDI functions", "pianoRollFunctionsChip", false},
     {HeaderButtonId::Scale, "Scale assist", "pianoRollScaleChip", true},
     {HeaderButtonId::ScaleFilter, "Show only scale notes", "pianoRollScaleFilterChip", true},
     {HeaderButtonId::Velocity, "Show velocity strip", "pianoRollVelocityChip", true},
@@ -241,6 +242,9 @@ void PianoRollComponent::activateHeaderButton(HeaderButtonId which) {
     case HeaderButtonId::Groove:
         showGrooveMenu();
         break;
+    case HeaderButtonId::Functions:
+        showFunctionsMenu();
+        break;
     case HeaderButtonId::Scale:
         toggleScalePanel();
         break;
@@ -271,6 +275,8 @@ juce::String PianoRollComponent::headerTooltipText(HeaderButtonId which) const {
         return quantisePitchTooltipText();
     case HeaderButtonId::Groove:
         return grooveTooltipText();
+    case HeaderButtonId::Functions:
+        return functionsTooltipText();
     case HeaderButtonId::Scale:
         return scaleTooltipText();
     case HeaderButtonId::ScaleFilter:

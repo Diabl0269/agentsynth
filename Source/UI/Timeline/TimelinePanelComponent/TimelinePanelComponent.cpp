@@ -24,6 +24,7 @@
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TimelineViewFit.h"
 #include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSelectionModel.h"
@@ -510,6 +511,9 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     transportBar_.getMetronomeButton().setTooltip(
         synth::ui::formatShortcutHint("Metronome click (summed after the graph - never recorded or bounced)",
                                       shortcutHintFor(shortcuts_, "transportToggleMetronome", {})));
+    transportBar_.getMetronomeOptionsButton().setTooltip(
+        synth::ui::formatShortcutHint("Click volume, sound, accent, only while recording, half beats",
+                                      shortcutHintFor(shortcuts_, "transportMetronomeOptions", {})));
 
     refreshShapeTooltips();
 }

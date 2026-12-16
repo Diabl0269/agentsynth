@@ -25,6 +25,13 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "pianoRollQuantiseLength",
         "pianoRollQuantisePitches",
         "pianoRollQuantiseGroove",
+        "pianoRollMidiFunctions",
+        "pianoRollLegato",
+        "pianoRollFixedLength",
+        "pianoRollDeleteOverlaps",
+        "pianoRollDeleteDuplicates",
+        "pianoRollVelocityUp",
+        "pianoRollVelocityDown",
         "pianoRollToggleScaleFilter",
         "pianoRollNavNextNote",
         "pianoRollNavPrevNote",
@@ -153,6 +160,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineShapeMenu",
         "timelineJumpToLocator1",
         "timelineJumpToLocator2",
+        "timelineZoomToSelection",
+        "timelineZoomToSong",
+        "timelineZoomToLoop",
+        "timelineZoomPrevious",
         // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
         "timelineClipPrevious",
         "timelineClipNext",
@@ -168,6 +179,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipGainUp",
         "timelineClipGainDown",
         "timelineClipDuplicateLinked",
+        "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",
         "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
         // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
@@ -209,6 +221,13 @@ const juce::StringArray& surfaceResolvedActionIds() {
 // (see EveryActionIdHasABindingACategoryAndADescription below), so this is the one exception list.
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
+        // The Functions chip's verbs: rebindable, with no key until the user binds one.
+        "pianoRollLegato",
+        "pianoRollFixedLength",
+        "pianoRollDeleteOverlaps",
+        "pianoRollDeleteDuplicates",
+        "pianoRollVelocityUp",
+        "pianoRollVelocityDown",
         // The per-view show/swap actions: the digits belong to the positional showDockTab / swapDockTab actions.
         "toggleTimelinePanel",
         "toggleMixerPanel",
@@ -421,7 +440,8 @@ TEST_F(ShortcutManagerTest, EverySurfaceResolvedIdExistsInTheDefaultsTable) {
             << actionId
             << " is consulted by a component but is not a registered action - with a ShortcutManager "
                "installed that key is INERT";
-        EXPECT_TRUE(manager.getBinding(actionId).isValid()) << actionId << " has no default binding";
+        if (!intentionallyUnboundActionIds().contains(actionId))
+            EXPECT_TRUE(manager.getBinding(actionId).isValid()) << actionId << " has no default binding";
     }
 }
 

@@ -1,0 +1,38 @@
+# Feature: the metronome's options popover (click volume, sound, accent, only while recording, half beats).
+#
+# What a user does:
+#   1. Clicks the three dots beside the metronome: the options grow out of the metronome button; drags the volume down.
+#   2. Picks the Tick sound and switches on "Only while recording" and "Click every half beat".
+#   3. Clicks the dots again: the popover closes (no re-open). Presses Ctrl+Alt+Shift+M: it opens from the keyboard.
+record: true
+motion: true
+save_project: "FRO2753 metronome options"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineTransportMetronomeOptions}
+  - wait: {settleMs: 400}
+  - expect: {id: metronomeVolume, showing: true, within_ms: 2000}
+  - mark: {check: 1, name: options-open}
+  - drag: {from: metronomeVolume, to: metronomeVolume, fromX: 200, fromY: 9, toX: 70, toY: 9, steps: 10}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: volume-down}
+  - click: {id: metronomeSound, x: 150, y: 12}
+  - click: {id: metronomeOnlyRecording}
+  - click: {id: metronomeHalfBeat}
+  - wait: {settleMs: 300}
+  - expect: {id: metronomeVolume, value: 40.0}
+  - expect: {id: metronomeOnlyRecording, toggleState: true}
+  - expect: {id: metronomeHalfBeat, toggleState: true}
+  - expect: {id: metronomeAccent, toggleState: true}
+  - mark: {check: 2, name: options-set}
+  - click: {id: timelineTransportMetronomeOptions}
+  - wait: {settleMs: 400}
+  - expect: {id: metronomeVolume, exists: false, within_ms: 2000}
+  - mark: {check: 3, name: second-click-closes}
+  - key: {keys: ctrl+alt+shift+m}
+  - wait: {settleMs: 400}
+  - expect: {id: metronomeVolume, showing: true, within_ms: 2000}
+  - mark: {check: 3, name: opened-from-the-keyboard}

@@ -27,6 +27,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
+#include "PopupTestCleanup.h"
 #include "RealKeyDelivery.h"
 #include "ShortcutManager/AppCommands.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
@@ -113,10 +114,13 @@ void checkSpace(Findings& f, const std::string& surface, juce::Component& contro
         f.add(surface, describe(control), "Space does not reach the transport", whoTook(delivery));
     if (!app.expectApp && reached)
         f.add(surface, describe(control), "Space reached the app from a modal prompt");
-    if (!watch.opened().empty()) {
+    // A button that opens a popover (Metronome Options) is activated by its own Space: that is what the key is for, so
+    // only a menu or popup from a control that did not claim the key is a finding. The call-out it opened holds the
+    // modal state and the keyboard, so it is closed either way before the next control.
+    if (!watch.opened().empty() && !buttonClaimed)
         f.add(surface, describe(control), "Space opened a menu or popup");
-        closeMenus();
-    }
+    closeMenus();
+    synth::test::closeOpenPopups();
     app.afterSpace();
 }
 
@@ -185,14 +189,17 @@ void checkButtonReturn(Findings& f, const std::string& surface, juce::Button& bu
     button.onClick = [&clicks] { ++clicks; };
     DesktopWatch watch;
     juce::Component::SafePointer<juce::Button> alive(&button);
-    deliver(button, kReturn);
+    const auto delivery = deliver(button, kReturn);
     synth::test::waitUntil([&] { return clicks > 0 || alive == nullptr; }, 200, 5);
     if (alive == nullptr)
         return; // a listener rebuilt the surface and took the button with it: it was activated
     button.onClick = saved;
     button.setToggleState(toggled, juce::dontSendNotification);
     if (clicks != 1)
-        f.add(surface, describe(button), clicks == 0 ? "Return does not activate it" : "Return activates it twice");
+        f.add(surface, describe(button), clicks == 0 ? "Return does not activate it" : "Return activates it twice",
+              std::string("key ") + (delivery.handled ? "handled by " : "not handled; ") +
+                  (delivery.handledBy != nullptr ? describe(*delivery.handledBy) : "nobody") + ", started at " +
+                  (delivery.origin != nullptr ? describe(*delivery.origin) : "nothing"));
     if (!watch.opened().empty())
         closeMenus();
 }
@@ -471,9 +478,10 @@ bool stateOf(MainComponent& mc, const juce::String& action) {
 const std::map<std::string, std::string> kToggles = {
     {"transportToggleLoop", "Loop"}, {"transportRecord", "Record"}, {"transportToggleMetronome", "Metronome"}};
 const std::set<std::string> kPlainTransportMoves = {
-    "togglePlayback", "transportPlay", "transportStop", "setSongKey", "transportReturnToStart",
-    "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar", "transportNudgeForwardBar",
-    "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker", "transportJumpToPreviousMarker",
+    "togglePlayback", "transportPlay", "transportStop", "setSongKey", "transportMetronomeOptions",
+    "transportReturnToStart", "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar",
+    "transportNudgeForwardBar", "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker",
+    "transportJumpToPreviousMarker",
     // Opens the timeline itself, like setSongKey.
     "transportEditTempoAtPlayhead"};
 

@@ -12,8 +12,10 @@
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/ClipSizingButton.h"
+#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TimelineViewFit.h"
 
 namespace synth::ui {
 
@@ -231,6 +233,25 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
             onShowMessage("Select bars with the Range tool or set the loop, then press it again to make a section");
         return true;
     }
+
+    // Opt+X = split at the playhead, whichever timeline surface has focus (a clip, a track row, the ruler): the
+    // selected clips, else every clip the playhead is inside, cut at its exact beat as one undo step. Playing or
+    // paused alike. With a clip editor open the key is the editor's.
+    if (matchesAction(key, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0))) {
+        if (clipEditorOpen() || doc_ == nullptr || transport_ == nullptr)
+            return false;
+        const auto result =
+            splitatplayhead::splitAt(*doc_, clipSelection_.getSelected(), transport_->getPositionSnapshot().ppq,
+                                     clipLaneArea_.secondsPerBeat(), undoManager_, &freezeUi());
+        if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
+            onShowMessage(splitatplayhead::messageFor(result));
+        return true;
+    }
+
+    // Z / Shift+Z / Alt+Z = zoom to the selection / song / loop, Alt+Shift+Z = back to the previous zoom (the view
+    // glides). With a clip editor open the keys are the editor's.
+    if (const auto fit = viewfit::kindForKey(shortcuts_, key); fit && !clipEditorOpen())
+        return viewFit().run(*fit);
 
     // P = loop the selection. With the roll open the "selection" is the edited clip; otherwise the
     // lane area already handles P itself when focused — this is the fallback for other focus

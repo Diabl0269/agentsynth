@@ -68,6 +68,9 @@ const std::vector<Row>& rows() {
 
         // ---- Panel: the timeline's focused rows, clips and lanes.
         add({"timelineShapeMenu"}, panel(kKeyboardMenu));
+        add({"timelineZoomToSelection", "timelineZoomToSong", "timelineZoomToLoop", "timelineZoomPrevious"},
+            panel("zooms the timeline's own view to what it shows (its clips, range or loop), like the clip keys "
+                  "beside it; the timeline zoom of the other editors stays with Zoom In and Zoom Out"));
         add({"timelineMuteFocusedTrack", "timelineSoloFocusedTrack", "timelineArmFocusedTrack",
              "timelineMonitorFocusedTrack", "timelineToggleTrackAutomation", "timelineIncreaseTrackHeight",
              "timelineDecreaseTrackHeight", "timelineResetTrackHeight", "timelineShowFocusedTrackModule",
@@ -87,6 +90,7 @@ const std::vector<Row>& rows() {
              "timelineCompBar",
              "timelineKeepComposite",
              "timelineClipDuplicateLinked",
+             "timelineSplitAtPlayhead",
              "timelineRenderToAudioTrack",
              "timelineClipMoveEarlier",
              "timelineClipMoveLater",
@@ -109,7 +113,9 @@ const std::vector<Row>& rows() {
         // ---- Panel: the piano roll and the drum machine.
         add({"pianoRollNudgeLeft", "pianoRollNudgeRight", "pianoRollTransposeUp", "pianoRollTransposeDown",
              "pianoRollTransposeOctaveUp", "pianoRollTransposeOctaveDown", "pianoRollQuantise",
-             "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove"},
+             "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove", "pianoRollMidiFunctions",
+             "pianoRollLegato", "pianoRollFixedLength", "pianoRollDeleteOverlaps", "pianoRollDeleteDuplicates",
+             "pianoRollVelocityUp", "pianoRollVelocityDown"},
             panel(kEditVerb));
         add({"pianoRollNavPrevNote", "pianoRollNavNextNote"}, panel(kNavigation));
         add({"pianoRollToggleScalePanel"},

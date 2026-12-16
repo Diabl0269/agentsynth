@@ -1,4 +1,5 @@
 #include "Metronome.h"
+#include "MetronomeOptions.h"
 #include "TempoMap.h"
 #include <algorithm>
 #include <cmath>
@@ -26,6 +27,8 @@ double beatsPerBarFrom(int numerator, int denominator) noexcept {
 // so a range beginning exactly on a beat includes that beat rather than skipping to the next one.
 double firstIntegerBeatAtOrAfter(double start) noexcept { return std::ceil(start - kBeatEpsilon); }
 
+bool isWholeBeat(double beat) noexcept { return std::fabs(beat - std::round(beat)) < kBeatEpsilon; }
+
 bool isDownbeat(double beat, double beatsPerBar) noexcept {
     if (!(beatsPerBar > 0.0))
         return false;
@@ -44,7 +47,56 @@ int beatToOffset(double beat, double rangeStart, double beatsPerSample, int base
     return (int)juce::jlimit<std::int64_t>(baseOffset, juce::jmax(baseOffset, lastSample), offset);
 }
 
+// One click voice: the pitch of the first beat and of the others, an optional inharmonic second partial, a share of
+// noise and how long it rings (to -60 dB). `Beep` is the original click.
+struct SoundSpec {
+    const char* name;
+    double downbeatHz;
+    double beatHz;
+    double partialRatio;
+    float partialMix;
+    float noiseMix;
+    double decaySeconds;
+};
+
+constexpr SoundSpec kSounds[kClickSoundCount] = {
+    {"Beep", 1600.0, 1050.0, 0.0, 0.0f, 0.0f, 0.004},
+    {"Wood", 900.0, 600.0, 2.76, 0.6f, 0.0f, 0.012},
+    {"Tick", 3000.0, 2300.0, 0.0, 0.0f, 0.7f, 0.002},
+    {"Soft", 700.0, 520.0, 0.0, 0.0f, 0.0f, 0.015},
+};
+
+const SoundSpec& specFor(int sound) noexcept { return kSounds[juce::jlimit(0, kClickSoundCount - 1, sound)]; }
+
+// A cheap deterministic noise source in [-1, 1] (xorshift), so a Tick renders the same every time.
+float nextNoise(std::uint32_t& state) noexcept {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return (float)((double)state / 2147483648.0 - 1.0);
+}
+
 } // namespace
+
+const char* clickSoundName(ClickSound sound) noexcept { return specFor((int)sound).name; }
+
+void Metronome::setOptions(const MetronomeOptions& options) noexcept {
+    volume_.store(juce::jlimit(0.0f, MetronomeOptions::kMaxVolume, options.volume), std::memory_order_relaxed);
+    sound_.store(juce::jlimit(0, kClickSoundCount - 1, (int)options.sound), std::memory_order_relaxed);
+    accent_.store(options.accentFirstBeat, std::memory_order_relaxed);
+    onlyWhileRecording_.store(options.onlyWhileRecording, std::memory_order_relaxed);
+    halfBeat_.store(options.halfBeat, std::memory_order_relaxed);
+}
+
+MetronomeOptions Metronome::getOptions() const noexcept {
+    MetronomeOptions options;
+    options.volume = volume_.load(std::memory_order_relaxed);
+    options.sound = (ClickSound)sound_.load(std::memory_order_relaxed);
+    options.accentFirstBeat = accent_.load(std::memory_order_relaxed);
+    options.onlyWhileRecording = onlyWhileRecording_.load(std::memory_order_relaxed);
+    options.halfBeat = halfBeat_.load(std::memory_order_relaxed);
+    return options;
+}
 
 void Metronome::renderVoiceInto(juce::AudioBuffer<float>& buffer, Voice& voice, int fromSample,
                                 int numSamplesInBlock) noexcept {
@@ -55,7 +107,12 @@ void Metronome::renderVoiceInto(juce::AudioBuffer<float>& buffer, Voice& voice, 
     const int numToRender = std::min(voice.samplesRemaining, numSamplesInBlock - fromSample);
 
     for (int i = 0; i < numToRender; ++i) {
-        const float sample = (float)(voice.amp * std::sin(voice.phase));
+        float tone = (float)std::sin(voice.phase);
+        if (voice.partialMix > 0.0f)
+            tone = (tone + voice.partialMix * (float)std::sin(voice.phase2)) / (1.0f + voice.partialMix);
+        if (voice.noiseMix > 0.0f)
+            tone = (1.0f - voice.noiseMix) * tone + voice.noiseMix * nextNoise(voice.noiseState);
+        const float sample = voice.amp * tone;
         const int index = fromSample + i;
         for (int channel = 0; channel < numChannels; ++channel)
             buffer.getWritePointer(channel)[index] += sample;
@@ -63,6 +120,9 @@ void Metronome::renderVoiceInto(juce::AudioBuffer<float>& buffer, Voice& voice, 
         voice.phase += voice.phaseInc;
         if (voice.phase > juce::MathConstants<double>::twoPi)
             voice.phase -= juce::MathConstants<double>::twoPi;
+        voice.phase2 += voice.phaseInc2;
+        if (voice.phase2 > juce::MathConstants<double>::twoPi)
+            voice.phase2 -= juce::MathConstants<double>::twoPi;
         voice.amp *= voice.decayMul;
         --voice.samplesRemaining;
     }
@@ -82,19 +142,30 @@ Metronome::Voice& Metronome::allocateVoice() noexcept {
     return voices_[bestIndex];
 }
 
-void Metronome::startClick(juce::AudioBuffer<float>& buffer, int offset, int numSamplesInBlock, bool downbeat,
+void Metronome::startClick(juce::AudioBuffer<float>& buffer, int offset, int numSamplesInBlock, ClickKind kind,
                            double sampleRate) noexcept {
     if (!(sampleRate > 0.0))
         return;
 
     clickCount_.fetch_add(1, std::memory_order_relaxed);
     Voice& voice = allocateVoice();
-    const double frequency = downbeat ? kDownbeatFrequencyHz : kOtherBeatFrequencyHz;
-    const int decaySamples = juce::jmax(1, (int)std::lround(kDecaySeconds * sampleRate));
+    const auto& spec = specFor(sound_.load(std::memory_order_relaxed));
+    // With the accent off, beat 1 is a plain beat: the same pitch and level as the others.
+    const bool accented = kind == ClickKind::Downbeat && accent_.load(std::memory_order_relaxed);
+    const double frequency = accented ? spec.downbeatHz : spec.beatHz;
+    const int decaySamples = juce::jmax(1, (int)std::lround(spec.decaySeconds * sampleRate));
 
     voice.phase = 0.0;
     voice.phaseInc = juce::MathConstants<double>::twoPi * frequency / sampleRate;
-    voice.amp = downbeat ? kDownbeatAmplitude : kOtherBeatAmplitude;
+    voice.phase2 = 0.0;
+    voice.phaseInc2 = voice.phaseInc * spec.partialRatio;
+    voice.partialMix = spec.partialMix;
+    voice.noiseMix = spec.noiseMix;
+    voice.noiseState = 0x9E3779B9u; // the same seed every click, so every click of a sound is identical
+    const float level = accented
+                            ? kDownbeatAmplitude
+                            : (kind == ClickKind::Half ? kOtherBeatAmplitude * kHalfBeatLevel : kOtherBeatAmplitude);
+    voice.amp = level * volume_.load(std::memory_order_relaxed);
     // amp * decayMul^decaySamples == amp * 10^(kDecayFloorDb/20) -> decayMul = 10^(kDecayFloorDb / 20 / decaySamples).
     voice.decayMul = (float)std::pow(10.0, kDecayFloorDb / 20.0 / (double)decaySamples);
     voice.samplesRemaining = decaySamples;
@@ -108,9 +179,16 @@ void Metronome::scanRange(juce::AudioBuffer<float>& buffer, double rangeStart, d
     if (!(rangeEnd > rangeStart))
         return;
 
-    for (double beat = firstIntegerBeatAtOrAfter(rangeStart); beat < rangeEnd - kBeatEpsilon; beat += 1.0) {
+    const double perBeat = halfBeat_.load(std::memory_order_relaxed) ? 2.0 : 1.0;
+    for (double beat = firstIntegerBeatAtOrAfter(rangeStart * perBeat) / perBeat; beat < rangeEnd - kBeatEpsilon;
+         beat += 1.0 / perBeat) {
         const int offset = beatToOffset(beat, rangeStart, beatsPerSample, baseOffset, lastSample);
-        startClick(buffer, offset, numSamplesInBlock, isDownbeat(beat, beatsPerBar), sampleRate);
+        ClickKind kind = ClickKind::Beat;
+        if (!isWholeBeat(beat))
+            kind = ClickKind::Half;
+        else if (isDownbeat(beat, beatsPerBar))
+            kind = ClickKind::Downbeat;
+        startClick(buffer, offset, numSamplesInBlock, kind, sampleRate);
     }
 }
 
@@ -120,22 +198,29 @@ void Metronome::scanBars(juce::AudioBuffer<float>& buffer, const TempoMapData& m
     if (!(rangeEnd > rangeStart))
         return;
 
+    const double step = halfBeat_.load(std::memory_order_relaxed) ? 0.5 : 1.0;
     for (auto bar = map.barAtBeat(rangeStart); map.beatOfBar(bar) < rangeEnd - kBeatEpsilon; ++bar) {
         const double barStart = map.beatOfBar(bar);
         const double length = map.segmentAtBar(bar).beatsPerBar();
-        for (double inBar = 0.0; inBar < length - kBeatEpsilon; inBar += 1.0) {
+        for (double inBar = 0.0; inBar < length - kBeatEpsilon; inBar += step) {
             const double beat = barStart + inBar;
             if (beat < rangeStart - kBeatEpsilon || beat >= rangeEnd - kBeatEpsilon)
                 continue;
+            const auto kind =
+                inBar == 0.0 ? ClickKind::Downbeat : (isWholeBeat(inBar) ? ClickKind::Beat : ClickKind::Half);
             startClick(buffer, beatToOffset(beat, rangeStart, beatsPerSample, baseOffset, lastSample),
-                       numSamplesInBlock, inBar == 0.0, sampleRate);
+                       numSamplesInBlock, kind, sampleRate);
         }
     }
 }
 
 void Metronome::renderClicks(juce::AudioBuffer<float>& buffer, const BlockTimeInfo& info) noexcept {
-    const bool active = !muted_.load(std::memory_order_relaxed) &&
-                        (enabled_.load(std::memory_order_relaxed) || forcedOn_.load(std::memory_order_relaxed));
+    // The count-in's forced click bypasses "only while recording": it is the pre-roll of that very take.
+    const bool userWants =
+        enabled_.load(std::memory_order_relaxed) &&
+        (!onlyWhileRecording_.load(std::memory_order_relaxed) || recording_.load(std::memory_order_relaxed));
+    const bool active =
+        !muted_.load(std::memory_order_relaxed) && (userWants || forcedOn_.load(std::memory_order_relaxed));
     if (!active) {
         // Fully disabled: touch nothing, including voice state, so a stale ringing voice never
         // resumes with a pop when the metronome is re-enabled later (see DisabledMetronomeIsSilentAndFree).

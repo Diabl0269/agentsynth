@@ -75,6 +75,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
     Source/UI/Timeline/TimelineZoomDepth.cpp
+    Source/UI/Timeline/TimelineViewFit.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h
@@ -104,6 +105,9 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
+    Source/UI/Timeline/MetronomeOptionsPanel.h
+    Source/UI/Timeline/MetronomeOptionsPanel.cpp
     Source/UI/Timeline/TimelineRowLayout.h
     Source/UI/Timeline/TimelineRowLayout.cpp
     Source/UI/Timeline/AutomationLanes/AddAutomation/AddAutomationRow.h
@@ -205,6 +209,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/ClipAccessibilityText.h
     Source/UI/Timeline/ClipKeyboardNav.h
     Source/UI/Timeline/ClipKeyboardNav.cpp
+    Source/UI/Timeline/ClipSplitAtPlayhead.cpp
     Source/UI/Timeline/ClipSelectionModel.h
     Source/UI/Timeline/RangeSelectionModel.h
     Source/UI/Mixer/MixerColumnHeader.h
@@ -361,27 +366,6 @@ set(APPUI_SOURCES
     Source/UI/Layout/DetachablePanelHost/DetachablePanelHost.cpp
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.h
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.h
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollScaleAssist.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollPainting.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollEditTools.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAccessibility.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAudition.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollClipboardAndKeys.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollMouse.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollVelocity.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLaneGestures.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLanePainting.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollZoom.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollTestState.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollCopyDrag.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibrarySearch.cpp
@@ -393,7 +377,6 @@ set(APPUI_SOURCES
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryHelpPopover.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryAccessibility.cpp
     Source/UI/Library/ModuleLibraryAccessibilityText.h
-    Source/UI/PianoRoll/NoteSelectionModel.h
     Source/UI/Timeline/TimelineBeatsPerBar.h
     Source/UI/Timeline/AutomationLaneEditor.h
     Source/UI/Timeline/AutomationLaneEditor.cpp
@@ -806,9 +789,7 @@ set(APPUI_SOURCES
     Source/Plugin/Hosting/HostedPluginEditorWindow.cpp
     Source/Plugin/Hosting/HostedPluginEditorWindow.h
     Source/Plugin/Hosting/HostedPluginWindowManager.h
-    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside, like
-    # Source/Update/UpdateManager.h below); its mac-only .mm is added to the AppUI target right after
-    # add_library(AppUI ...), mirroring root CMakeLists.txt's SparkleUpdateManager.mm registration.
+    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside); its mac-only .mm is added right after add_library(AppUI ...).
     Source/Plugin/Hosting/HostedPluginWindowMacKeyMonitor.h
     # Plugin card layout (FRO126) — the per-plugin-type store reads the settings folder, so it is
     # app layer, not Core; the resolver that consults it sits beside it.
@@ -987,6 +968,7 @@ set(APPUI_SOURCES
 include(cmake/ShortcutSources.cmake) # appends the shortcut manager and its users' units to APPUI_SOURCES
 include(cmake/DrumMachineSources.cmake) # appends the drum machine editor to APPUI_SOURCES
 include(cmake/TimelinePanelSources.cmake) # appends the timeline panel to APPUI_SOURCES
+include(cmake/PianoRollSources.cmake) # appends the piano roll to APPUI_SOURCES
 include(cmake/CardLayoutLaneSources.cmake) # appends the Edit Layout lane-card drag, nudge and keys to APPUI_SOURCES
 include(cmake/CardLayoutGroupMoveSources.cmake) # appends the Edit Layout group move and rename to APPUI_SOURCES
 list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from SoundBrowserSources.cmake

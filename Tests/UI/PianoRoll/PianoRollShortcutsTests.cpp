@@ -20,13 +20,18 @@ juce::KeyPress ctrlPress(int keyCode) { return juce::KeyPress(keyCode, juce::Mod
 // first, then spells out only the one or two it cares about — so nothing here can be rescued (or
 // broken) by whatever ShortcutManager::resetToDefaults() happens to know about these ids in any
 // given build. That matters because the defaults land in ShortcutManager in a separate phase.
-const char* const kRollActionIds[] = {
-    "pianoRollNudgeLeft",         "pianoRollNudgeRight",        "pianoRollTransposeUp",
-    "pianoRollTransposeDown",     "pianoRollTransposeOctaveUp", "pianoRollTransposeOctaveDown",
-    "pianoRollNavPrevNote",       "pianoRollNavNextNote",       "pianoRollQuantise",
-    "pianoRollQuantiseLength",    "pianoRollQuantisePitches",   "pianoRollQuantiseGroove",
-    "timelineSnapToggle",         "pianoRollToggleScalePanel",  "pianoRollToggleScaleFilter",
-    "pianoRollToggleVelocityLane"};
+const char* const kRollActionIds[] = {"pianoRollNudgeLeft",         "pianoRollNudgeRight",
+                                      "pianoRollTransposeUp",       "pianoRollTransposeDown",
+                                      "pianoRollTransposeOctaveUp", "pianoRollTransposeOctaveDown",
+                                      "pianoRollNavPrevNote",       "pianoRollNavNextNote",
+                                      "pianoRollQuantise",          "pianoRollQuantiseLength",
+                                      "pianoRollQuantisePitches",   "pianoRollQuantiseGroove",
+                                      "pianoRollMidiFunctions",     "pianoRollLegato",
+                                      "pianoRollFixedLength",       "pianoRollDeleteOverlaps",
+                                      "pianoRollDeleteDuplicates",  "pianoRollVelocityUp",
+                                      "pianoRollVelocityDown",      "timelineSnapToggle",
+                                      "pianoRollToggleScalePanel",  "pianoRollToggleScaleFilter",
+                                      "pianoRollToggleVelocityLane"};
 
 void clearRollBindings(ShortcutManager& mgr) {
     for (const char* id : kRollActionIds)

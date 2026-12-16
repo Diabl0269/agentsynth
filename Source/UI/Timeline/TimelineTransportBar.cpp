@@ -1,6 +1,8 @@
 #include "TimelineTransportBar.h"
 #include "Transport/Metronome.h"
+#include "Transport/MetronomeOptions.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -29,7 +31,12 @@ constexpr int kCaptionGap = 6;
 // The tempo and time signature labels stop this far above the bar's bottom edge, which with the 2 px inset of the
 // Add Track button under the bar leaves a caption gap between the two.
 constexpr int kLabelHeightInset = 4;
-constexpr int kCountInComboWidth = 64;
+// The metronome group (options button, count-in combo, gap before BPM) is 85 px wide, as the count-in combo and its
+// gaps alone were before the options button: the bar's content does not grow, so on a narrow timeline panel the time
+// signature does not move toward the tool strip.
+constexpr int kCountInComboWidth = 56;
+constexpr int kOptionsButtonWidth = 14; // the options button beside the metronome
+constexpr int kOptionsGap = 4;          // either side of the options button: it belongs to the metronome
 
 // Persistence keys — restored/persisted in setApplicationProperties(), the same idiom
 // TimelinePanelComponent uses for its own "timelineSnap" key.
@@ -99,7 +106,10 @@ void TimelineTransportBar::BpmDragLabel::mouseDrag(const juce::MouseEvent& e) {
 }
 
 //==============================================================================
-TimelineTransportBar::TimelineTransportBar() {
+TimelineTransportBar::~TimelineTransportBar() = default;
+
+TimelineTransportBar::TimelineTransportBar()
+    : metronomeOptions_(std::make_unique<MetronomeOptions>()) {
     addAndMakeVisible(returnToStartButton_);
     returnToStartButton_.setComponentID("timelineTransportReturnToStart");
     returnToStartButton_.setTitle("Return to Start");
@@ -168,9 +178,18 @@ TimelineTransportBar::TimelineTransportBar() {
         }
     };
 
+    addAndMakeVisible(metronomeOptionsButton_);
+    metronomeOptionsButton_.setTitle("Metronome Options");
+    metronomeOptionsButton_.setComponentID("timelineTransportMetronomeOptions");
+    metronomeOptionsButton_.setDescription("Open the metronome's click volume, sound, accent and recording options");
+    metronomeOptionsButton_.setTooltip("Click volume, sound, accent, only while recording, half beats");
+    metronomeOptionsButton_.onClick = [this] { openMetronomeOptions(); };
+
     addAndMakeVisible(countInCombo_);
     countInCombo_.setComponentID("timelineTransportCountIn");
     countInCombo_.setTooltip("Count-in before recording");
+    // Compact: no chevron, text centred in the full 56 px; "2 bars" does not fit beside a chevron at this width.
+    countInCombo_.getProperties().set(synth::theme::AppLookAndFeel::kCompactComboProperty, true);
     countInCombo_.addItem("Off", 1);
     countInCombo_.addItem("1 bar", 2);
     countInCombo_.addItem("2 bars", 3);
@@ -227,7 +246,8 @@ TimelineTransportBar::TimelineTransportBar() {
 
     // The labels and buttons are centred in the strip at different heights, which would sort them by top edge.
     synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
-                                     &metronomeButton_, &countInCombo_, &bpmLabel_, &timeSigLabel_, &songKeyField_});
+                                     &metronomeButton_, &metronomeOptionsButton_, &countInCombo_, &bpmLabel_,
+                                     &timeSigLabel_, &songKeyField_});
 }
 
 //==============================================================================
@@ -252,8 +272,10 @@ void TimelineTransportBar::setRecordingState(bool recording) noexcept {
 //==============================================================================
 void TimelineTransportBar::setMetronome(synth::Metronome* metronome) noexcept {
     metronome_ = metronome;
-    if (metronome_ != nullptr)
+    if (metronome_ != nullptr) {
         metronome_->setEnabled(pendingMetronomeEnabled_);
+        metronome_->setOptions(*metronomeOptions_);
+    }
 }
 
 void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties* props) {
@@ -269,8 +291,12 @@ void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties*
     metronomeButton_.setToggleState(pendingMetronomeEnabled_, juce::dontSendNotification);
     countInCombo_.setSelectedId(countInBars_ + 1, juce::dontSendNotification);
 
-    if (metronome_ != nullptr)
+    restoreMetronomeOptions(*settings);
+
+    if (metronome_ != nullptr) {
         metronome_->setEnabled(pendingMetronomeEnabled_);
+        metronome_->setOptions(*metronomeOptions_);
+    }
 }
 
 //==============================================================================
@@ -369,9 +395,12 @@ void TimelineTransportBar::resized() {
     bounds.removeFromLeft(kGap * 2);
 
     placeButton(metronomeButton_);
-    bounds.removeFromLeft(kGap);
+    bounds.removeFromLeft(kOptionsGap);
+    metronomeOptionsButton_.setBounds(
+        bounds.removeFromLeft(kOptionsButtonWidth).withSizeKeepingCentre(kOptionsButtonWidth, buttonSize));
+    bounds.removeFromLeft(kOptionsGap);
     countInCombo_.setBounds(bounds.removeFromLeft(kCountInComboWidth));
-    bounds.removeFromLeft(kGap * 2);
+    bounds.removeFromLeft(kGap);
 
     const int labelHeight = std::max(0, bounds.getHeight() - kLabelHeightInset);
     bpmLabel_.setBounds(bounds.removeFromLeft(kBpmLabelWidth).withSizeKeepingCentre(kBpmLabelWidth, labelHeight));

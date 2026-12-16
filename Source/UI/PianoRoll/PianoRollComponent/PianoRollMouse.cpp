@@ -7,6 +7,7 @@
 #include "PianoRollComponent.h"
 #include "PianoRollNoteMenu.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"

@@ -30,6 +30,8 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Return to Start";
     if (actionId == "setSongKey")
         return "Set Song Key";
+    if (actionId == "transportMetronomeOptions")
+        return "Metronome Options";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";
@@ -420,6 +422,30 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Lower Clip Gain";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
+    if (actionId == "pianoRollMidiFunctions")
+        return "MIDI Functions Menu";
+    if (actionId == "pianoRollLegato")
+        return "Legato (Notes Reach the Next Note)";
+    if (actionId == "pianoRollFixedLength")
+        return "Fixed Length (Notes One Grid Step Long)";
+    if (actionId == "pianoRollDeleteOverlaps")
+        return "Delete Overlapping Notes";
+    if (actionId == "pianoRollDeleteDuplicates")
+        return "Delete Duplicate Notes";
+    if (actionId == "pianoRollVelocityUp")
+        return "Velocity Louder (110 Percent)";
+    if (actionId == "pianoRollVelocityDown")
+        return "Velocity Softer (90 Percent)";
+    if (actionId == "timelineSplitAtPlayhead")
+        return "Split Clips at Playhead";
+    if (actionId == "timelineZoomToSelection")
+        return "Zoom to Selection";
+    if (actionId == "timelineZoomToSong")
+        return "Zoom to Song";
+    if (actionId == "timelineZoomToLoop")
+        return "Zoom to Loop";
+    if (actionId == "timelineZoomPrevious")
+        return "Previous Zoom";
     if (actionId == "timelineMakeSection")
         return "Make Section from Range";
     if (actionId == "timelineRenderToAudioTrack")

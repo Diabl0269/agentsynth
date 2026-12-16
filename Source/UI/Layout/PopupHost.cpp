@@ -7,6 +7,7 @@
 #include "UI/Layout/DialogTooltip.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/Layout/PopoverPointer.h"
 #include "UI/Layout/PressBeneath.h"
 #include <map>
 
