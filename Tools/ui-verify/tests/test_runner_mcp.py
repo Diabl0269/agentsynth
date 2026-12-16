@@ -100,6 +100,12 @@ class RunnerMcpTest(unittest.TestCase):
         reply = runner_mcp.run(self.app(), {"tool": "apply_patch", "patch": "reserved-field.json", "expect_error": True})
         self.assertIn("Refused", reply["refused"])
 
+    def test_a_reply_over_max_chars_fails_the_step(self):
+        step = {"tool": "apply_patch", "patch": "simple-synth.json", "max_chars": len("Applied")}
+        self.assertEqual(runner_mcp.run(self.app(), step)["chars"], len("Applied"))
+        with self.assertRaises(TestModeError):
+            runner_mcp.run(self.app(), dict(step, max_chars=len("Applied") - 1))
+
     def test_the_server_must_be_on_and_the_step_well_formed(self):
         with self.assertRaises(TestModeError):
             runner_mcp.run(FakeApp({"running": False}), {"tool": "get_patch"})

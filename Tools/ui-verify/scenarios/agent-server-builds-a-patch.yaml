@@ -32,6 +32,9 @@ steps:
   - mcp: {tool: get_patch}   # connects while Settings shows the switch (the address and key come from its state)
   - key: {keys: escape}
   - wait: {settleMs: 600}
+  # The module list an agent reads first is short; it then asks for the parameters of the types it will use.
+  - mcp: {tool: get_module_catalog, expect_contains: "Multi-mode resonant filter", max_chars: 20000}
+  - mcp: {tool: get_module_catalog, arguments: {types: [Oscillator, Filter, LFO]}, expect_contains: "\"cutoff\"", max_chars: 60000}
   - mcp: {tool: apply_patch, patch: simple-synth.json, mode: replace}
   - wait: {settleMs: 800}
   - mcp: {tool: get_patch, expect_contains: "\"LFO\""}

@@ -5,6 +5,7 @@
 #include "AI/Mcp/McpPatchTools.h"
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/Mcp/McpToolReplies.h"
 
 namespace synth::mcp {
 
@@ -34,6 +35,24 @@ juce::var readOnlyTool(const juce::String& name, const juce::String& title, cons
     auto annotations = object();
     annotations.getDynamicObject()->setProperty("readOnlyHint", true);
     t->setProperty("annotations", annotations);
+    return tool;
+}
+
+// A read-only tool with one optional list argument.
+juce::var listArgumentTool(const juce::String& name, const juce::String& title, const juce::String& description,
+                           const char* argument, const char* itemType, const juce::String& argumentDescription) {
+    auto items = object();
+    items.getDynamicObject()->setProperty("type", itemType);
+    auto list = object();
+    list.getDynamicObject()->setProperty("type", "array");
+    list.getDynamicObject()->setProperty("items", items);
+    list.getDynamicObject()->setProperty("description", argumentDescription);
+    auto properties = object();
+    properties.getDynamicObject()->setProperty(argument, list);
+    auto tool = readOnlyTool(name, title, description);
+    auto schema = emptyInputSchema();
+    schema.getDynamicObject()->setProperty("properties", properties);
+    tool.getDynamicObject()->setProperty("inputSchema", schema);
     return tool;
 }
 
@@ -82,12 +101,16 @@ McpPatchTools::McpPatchTools(AIIntegrationService& ai)
 
 juce::var McpPatchTools::listTools() {
     return juce::Array<juce::var>{
-        readOnlyTool(kGetPatch, "Read the patch",
-                     "The patch open in Agent Synth as JSON: every module (id, type, parameters) and every cable. "
-                     "Read it before a merge so the ids line up."),
-        readOnlyTool(
-            kGetModuleCatalog, "List the modules",
-            "Every module type a patch may use, with its parameters, their ranges and choices, and its ports."),
+        listArgumentTool(kGetPatch, "Read the patch",
+                         "The patch open in Agent Synth as JSON: every module (id, type, parameters) and every cable. "
+                         "Read it before a merge so the ids line up. A patch too large for one reply comes without "
+                         "parameters; ask for them with `ids`.",
+                         "ids", "integer", "Only these modules (and the cables touching them)."),
+        listArgumentTool(kGetModuleCatalog, "List the modules",
+                         "Every module type a patch may use, one line each: what it does, its port numbers for "
+                         "`connections` and how many parameters it has. Pass `types` to get the parameter ids, ranges "
+                         "and choices of the modules you are going to use.",
+                         "types", "string", "Module type names, as the list spells them."),
         readOnlyTool(kGetPatchSchema, "Read the patch format", "The JSON schema that apply_patch's `patch` follows."),
         applyPatchTool(),
     };
@@ -99,13 +122,13 @@ bool McpPatchTools::hasTool(const juce::String& name) const {
 
 McpToolResult McpPatchTools::callTool(const juce::String& name, const juce::var& arguments) {
     if (name == kGetPatch)
-        return {false, ai_.getPatchContext()};
+        return withinLimit({false, patchText(ai_.getPatchContext(), arguments.getProperty("ids", {}))});
     if (name == kGetModuleCatalog)
-        return {false, AIStateMapper::getModuleCatalogJson()};
+        return withinLimit(moduleCatalog(arguments.getProperty("types", {})));
     if (name == kGetPatchSchema)
-        return {false, juce::JSON::toString(AIStateMapper::getPatchSchema())};
+        return withinLimit({false, juce::JSON::toString(AIStateMapper::getPatchSchema())});
     if (name == kApplyPatch)
-        return applyPatch(arguments);
+        return withinLimit(applyPatch(arguments));
     return {true, "unknown tool \"" + name + "\""};
 }
 

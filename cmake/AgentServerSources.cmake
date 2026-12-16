@@ -9,10 +9,13 @@ target_sources(AppUI PRIVATE
     Source/AI/Mcp/McpPatchTools.h
     Source/AI/Mcp/McpProtocol.cpp
     Source/AI/Mcp/McpProtocol.h
+    Source/AI/Mcp/McpToolReplies.cpp
+    Source/AI/Mcp/McpToolReplies.h
     Source/AI/Mcp/McpServer.cpp
     Source/AI/Mcp/McpServer.h
     Source/AI/Mcp/McpServerController.cpp
     Source/AI/Mcp/McpServerController.h
+    Source/Net/SocketWrite.h
     Source/UI/Settings/PreferencesSettingsTab/AgentServerToggle.h
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServer.cpp
 )

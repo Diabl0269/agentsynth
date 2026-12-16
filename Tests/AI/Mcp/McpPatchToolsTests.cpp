@@ -4,7 +4,9 @@
 #include "../AIIntegrationService/AIIntegrationServiceTestFixture.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/Mcp/McpPatchTools.h"
+#include "AI/Mcp/McpToolReplies.h"
 #include "AppUndoManager.h"
+#include "Modules/ModuleBase.h"
 
 namespace synth {
 namespace {
@@ -44,9 +46,83 @@ TEST_F(McpPatchToolsTest, ListsExactlyTheFourPatchTools) {
 
 TEST_F(McpPatchToolsTest, ReadToolsReturnJson) {
     EXPECT_TRUE(juce::JSON::parse(tools.callTool("get_patch", {}).text).isObject());
-    const auto catalog = juce::JSON::parse(tools.callTool("get_module_catalog", {}).text);
-    EXPECT_TRUE(catalog["modules"]["Oscillator"].isObject());
+    EXPECT_FALSE(tools.callTool("get_module_catalog", {}).isError);
     EXPECT_TRUE(juce::JSON::parse(tools.callTool("get_patch_schema", {}).text).isObject());
+}
+
+juce::var listArgument(const char* name, const juce::Array<juce::var>& values) {
+    auto arguments = juce::var(new juce::DynamicObject());
+    arguments.getDynamicObject()->setProperty(name, values);
+    return arguments;
+}
+
+TEST_F(McpPatchToolsTest, TheDefaultCatalogIsOneShortLinePerModuleType) {
+    const auto result = tools.callTool("get_module_catalog", {});
+    ASSERT_FALSE(result.isError);
+    EXPECT_LT(result.text.length(), mcp::kMaxToolResultChars / 3) << result.text.length();
+    const auto lines = juce::StringArray::fromLines(result.text);
+    for (const auto& type : AIStateMapper::authorableModuleTypes()) {
+        const bool listed = std::any_of(lines.begin(), lines.end(), [&type](const juce::String& line) {
+            return line.startsWith(type + " [") || line.startsWith(type + ":") || line.startsWith(type + " In:");
+        });
+        EXPECT_TRUE(listed) << type;
+    }
+    EXPECT_TRUE(result.text.contains("\nFilter [Filter]: Multi-mode resonant filter")) << result.text;
+    // The number listed for a jack is the channel a cable or modulation names.
+    const auto filter = AIStateMapper::createModule("Filter");
+    const int cutoff = dynamic_cast<ModuleBase*>(filter.get())->modulationChannelForParam("cutoff");
+    EXPECT_TRUE(result.text.fromFirstOccurrenceOf("\nFilter [", false, false)
+                    .upToFirstOccurrenceOf("\n", false, false)
+                    .contains(juce::String(cutoff) + " Cutoff"))
+        << result.text;
+}
+
+TEST_F(McpPatchToolsTest, AskingForSomeTypesGivesTheirParametersUnderTheLimit) {
+    const auto result = tools.callTool(
+        "get_module_catalog",
+        listArgument("types", {"Parametric EQ", "Drum Kit", "Wavetable", "Sampler", "Oscillator", "Filter"}));
+    ASSERT_FALSE(result.isError) << result.text;
+    EXPECT_LE(result.text.length(), mcp::kMaxToolResultChars) << result.text.length();
+    const auto catalog = juce::JSON::parse(result.text);
+    EXPECT_EQ(catalog["modules"].getDynamicObject()->getProperties().size(), 6);
+    EXPECT_GT(catalog["modules"]["Filter"]["params"].size(), 0);
+}
+
+TEST_F(McpPatchToolsTest, ARequestOverTheLimitGetsAPlainMessage) {
+    juce::Array<juce::var> all;
+    for (const auto& type : AIStateMapper::authorableModuleTypes())
+        all.add(type);
+    const auto result = tools.callTool("get_module_catalog", listArgument("types", all));
+    EXPECT_TRUE(result.isError);
+    EXPECT_TRUE(result.text.contains("over the limit")) << result.text.substring(0, 300);
+    EXPECT_LT(result.text.length(), 300);
+}
+
+TEST_F(McpPatchToolsTest, AnUnknownModuleTypeIsNamedWithTheRealOnes) {
+    const auto result = tools.callTool("get_module_catalog", listArgument("types", {"Theremin"}));
+    EXPECT_TRUE(result.isError);
+    EXPECT_TRUE(result.text.contains("\"Theremin\"") && result.text.contains("Oscillator")) << result.text;
+}
+
+TEST_F(McpPatchToolsTest, TheSchemaAndAVeryLargePatchStayUnderTheLimit) {
+    EXPECT_FALSE(tools.callTool("get_patch_schema", {}).isError);
+    juce::StringArray nodes;
+    for (int i = 0; i < 100; ++i)
+        nodes.add(R"({"id":)" + juce::String(100 + i) + R"(,"type":"Oscillator"})");
+    nodes.add(R"({"id":1,"type":"Audio Output"})");
+    const auto built = apply(R"({"nodes":[)" + nodes.joinIntoString(",") +
+                             R"(],"connections":[{"src":100,"srcPort":0,"dst":1,"dstPort":0}]})");
+    ASSERT_FALSE(built.isError) << built.text;
+    ASSERT_GT(ai.getPatchContext().length(), mcp::kMaxToolResultChars);
+
+    const auto whole = tools.callTool("get_patch", {});
+    ASSERT_FALSE(whole.isError) << whole.text;
+    EXPECT_LE(whole.text.length(), mcp::kMaxToolResultChars);
+    EXPECT_EQ(juce::JSON::parse(whole.text)["nodes"].size(), 101);
+    const auto first = juce::JSON::parse(whole.text)["nodes"][0]["id"];
+    const auto one = juce::JSON::parse(tools.callTool("get_patch", listArgument("ids", {first})).text);
+    ASSERT_EQ(one["nodes"].size(), 1);
+    EXPECT_TRUE(one["nodes"][0]["params"].isObject());
 }
 
 TEST_F(McpPatchToolsTest, APatchStringNestedTooDeeplyIsRefused) {

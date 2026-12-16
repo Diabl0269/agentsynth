@@ -28,8 +28,8 @@ Only the standalone app has the switch. The plugin inside a DAW never opens the 
 
 | Tool | What it does |
 |---|---|
-| `get_patch` | The open patch as JSON: every module (id, type, parameters) and every cable. The same view the built-in assistant gets ([request-context](request-context.md)). |
-| `get_module_catalog` | Every module type a patch may use, with its parameters, ranges and choices (`AIStateMapper::getModuleCatalogJson`). |
+| `get_patch` | `{ids?}`. The open patch as JSON: every module (id, type, parameters) and every cable. The same view the built-in assistant gets ([request-context](request-context.md)). |
+| `get_module_catalog` | `{types?}`. One line per module type a patch may use (purpose, port numbers, parameter count); with `types`, those modules' parameters, ranges and choices ([reply size](#reply-size)). |
 | `get_patch_schema` | The JSON schema of a patch ([patch-format](patch-format.md)). |
 | `apply_patch` | `{patch, mode}`: `merge` (default) adds to and edits the current patch, `replace` builds it anew. |
 
@@ -48,6 +48,17 @@ patch goes through exactly what a model's does:
 A refusal comes back as a tool error whose text is the reason, so the agent can correct its patch and try again.
 Nothing else in the app is reachable: no files, no project open or save, no timeline, and none of the test-mode
 commands.
+
+## Reply size
+
+A client such as Claude Code does not take a very large tool result in one reply (the full module catalog is about
+134,000 characters), so no tool answers with more than 60,000 characters (`McpToolReplies.cpp`,
+`kMaxToolResultChars`):
+
+- `get_module_catalog` lists one line per type; `types` asks for the full entries of the named modules, read from the
+  same `AIStateMapper::getModuleCatalogJson` the built-in assistant's server vendors (which is unchanged).
+- `get_patch` of a patch too large to show whole leaves out the parameters and says so; `ids` asks for some modules.
+- Anything else over the limit is a tool error saying how long it was and to ask for less.
 
 ## Transport
 
@@ -91,6 +102,8 @@ shown on screen). Where there is no controller (a plugin instance) the rows are 
 | `Source/AI/Mcp/McpHttp` | HTTP framing, the gate, responses | `Tests/AI/Mcp/McpHttpTests.cpp` |
 | `Source/AI/Mcp/McpProtocol` | JSON-RPC dispatch | `Tests/AI/Mcp/McpProtocolTests.cpp` |
 | `Source/AI/Mcp/McpPatchTools` | the four tools | `Tests/AI/Mcp/McpPatchToolsTests.cpp` (undo, refusals) |
+| `Source/AI/Mcp/McpToolReplies` | reply size: the short catalog, a large patch | `McpPatchToolsTests.cpp` |
+| `Source/Net/SocketWrite.h` | whole, SIGPIPE-safe replies, shared with the test-mode server | `McpServerTests.cpp`, `Tests/TestMode/TestModeServerTests.cpp` |
 | `Source/AI/Mcp/McpServer` | the socket thread | `Tests/AI/Mcp/McpServerTests.cpp` (large, abandoned and unread replies), `McpServerControllerTests.cpp` (real loopback requests) |
 | `Source/AI/Mcp/McpServerController` | on/off, key, connect command | same |
 | `PreferencesSettingsTabAgentServer.cpp` | the Settings rows | `Tests/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerTests.cpp` |

@@ -78,6 +78,8 @@ TEST_F(PreferencesSettingsTabTest, TheAgentSwitchIsOffByDefaultAndAClickStartsAn
     EXPECT_TRUE(toggle.getToggleState());
     EXPECT_TRUE(appProperties.getUserSettings()->getBoolValue(synth::mcp::kAgentServerEnabledSettingKey, false));
     EXPECT_TRUE(rig.tab.agentServerStatusForTest().getText().contains(server.controller.getUrl()));
+    // The key changes on either, so the row says both.
+    EXPECT_TRUE(rig.tab.agentServerStatusForTest().getText().contains("restart or off and on"));
     auto& copy = rig.tab.agentServerCopyButtonForTest();
     EXPECT_TRUE(copy.isVisible());
     EXPECT_EQ(copy.getTitle(), "Copy connect command");

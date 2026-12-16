@@ -5,6 +5,7 @@ while Settings is open (later ones reuse that address after Settings closes).
 
     - mcp: {tool: apply_patch, patch: simple-synth.json, mode: replace}    # a patch file from fixtures/mcp/
     - mcp: {tool: get_patch, expect_contains: "Filter"}
+    - mcp: {tool: get_module_catalog, arguments: {types: [Filter]}, max_chars: 60000}
     - mcp: {tool: apply_patch, patch: bad.json, expect_error: true}         # the refusal is the check
 
 Each step initializes, lists the tools (all four must be there) and makes the one call. The reply text is recorded."""
@@ -18,7 +19,7 @@ from mcp_client import McpClient, McpError, parse_connect_command
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, "fixtures", "mcp")
 TOOLS = ["get_patch", "get_module_catalog", "get_patch_schema", "apply_patch"]
-KEYS = {"tool", "patch", "mode", "arguments", "expect_error", "expect_contains"}
+KEYS = {"tool", "patch", "mode", "arguments", "expect_error", "expect_contains", "max_chars"}
 
 
 _KNOWN = {}  # id(app) -> (url, token) read while the switch was on screen: Settings may be closed by a later step
@@ -63,5 +64,7 @@ def run(app, args):
         raise TestModeError("mcp: %s was expected to be refused, but answered: %s" % (args["tool"], text[:300]))
     if args.get("expect_contains") and args["expect_contains"] not in text:
         raise TestModeError("mcp: %r not in the reply: %s" % (args["expect_contains"], text[:300]))
-    return {"server": info.get("serverInfo"), "protocolVersion": info.get("protocolVersion"), "url": url,
+    if args.get("max_chars") and len(text) > args["max_chars"]:
+        raise TestModeError("mcp: the reply is %d characters, over %d" % (len(text), args["max_chars"]))
+    return {"chars": len(text), "server": info.get("serverInfo"), "protocolVersion": info.get("protocolVersion"), "url": url,
             "reply": text if len(text) < 600 else text[:600] + "..."}
