@@ -253,6 +253,16 @@ TEST(NameLinksText, HoverLightsALinkAndLeavingUnlightsIt) {
     EXPECT_FALSE(hooks.last("light")->flag) << "the pointer leaving the message lets the part go";
 }
 
+TEST(NameLinksText, TheTipOverALinkSaysWhatItDoes) {
+    FakeHooks hooks(kParts);
+    TextRig rig;
+    rig.text.setTooltip("Drag to select, Cmd+C to copy");
+    rig.moveTo(rig.centreOf("Reverb"));
+    EXPECT_EQ(rig.text.getTooltip(), "Click selects Reverb, double-click shows it, Cmd-click adds it");
+    rig.moveTo(rig.centreOf("Turn"));
+    EXPECT_EQ(rig.text.getTooltip(), "Drag to select, Cmd+C to copy");
+}
+
 TEST(NameLinksText, ADragThatStartsOnALinkStillSelectsText) {
     FakeHooks hooks(kParts);
     TextRig rig;
@@ -549,6 +559,17 @@ TEST(NameLinksApp, LightingAPartShowsTheWashOverItAndOffTakesItAway) {
     EXPECT_FLOAT_EQ(rig.editor.getViewDoc().panX, before.panX) << "a hover never moves the view";
     rig.links->light(part, false);
     EXPECT_TRUE(rig.links->wash().litName().isEmpty());
+}
+
+// Regression test for FRO2799: a double click moved the view and the wash stayed where the card had been.
+TEST(NameLinksApp, SelectingThePartLitTakesTheWashAway) {
+    AppRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    const auto part = rig.cardNamed("Delay");
+    rig.links->light(part, true);
+    ASSERT_EQ(rig.links->wash().litName(), "Delay");
+    rig.links->reveal(part);
+    EXPECT_TRUE(rig.links->wash().litName().isEmpty()) << "the selection marks it now, wherever the view went";
 }
 
 TEST(NameLinksApp, APartThatIsOffScreenLightsNothing) {

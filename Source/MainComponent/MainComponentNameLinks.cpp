@@ -126,6 +126,9 @@ void MainComponentNameLinks::light(const PartRef& part, bool on) {
 }
 
 void MainComponentNameLinks::select(const PartRef& part, bool additive) {
+    // The selection now marks the part, and the view may move under the wash: it goes, so it never stays where the
+    // part was before the view moved.
+    wash_->lightOff(part.name);
     if (part.kind == PartKind::card) {
         const juce::AudioProcessorGraph::NodeID id{(juce::uint32)numberOf(part)};
         if (views.showCanvas)

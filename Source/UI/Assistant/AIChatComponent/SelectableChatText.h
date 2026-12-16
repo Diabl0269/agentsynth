@@ -60,6 +60,14 @@ public:
             overlay_ = std::make_unique<synth::namelinks::NameLinkOverlay>(*this, links_);
     }
 
+    // Over a name that is a link the tip says what it does; elsewhere the text's own tip.
+    juce::String getTooltip() override {
+        if (const int at = links_.hovered(); at >= 0 && at < (int)links_.links().size())
+            return "Click selects " + links_.links()[(size_t)at].part.name +
+                   ", double-click shows it, Cmd-click adds it";
+        return juce::TextEditor::getTooltip();
+    }
+
     void mouseMove(const juce::MouseEvent& e) override {
         juce::TextEditor::mouseMove(e);
         links_.mouseMove(e);

@@ -57,6 +57,7 @@ steps:
   - key: {keys: right}
   - expect: {id: aiNameLinks, focusedLink: "Delay"}
   - key: {keys: cmd+return}
-  - expect: {id: aiNameLinks, selectedCards: "Reverb, Delay", within_ms: 2000}
+  # selectedCards lists the cards in the canvas's selection order (Delay was added to the project first).
+  - expect: {id: aiNameLinks, selectedCards: "Delay, Reverb", within_ms: 2000}
   - wait: {settleMs: 600}
   - mark: {check: 4, name: keys-add}
