@@ -283,6 +283,19 @@ protected:
             [this] { return mc_->isAiPanelConfiguredVisible(); },
             [this, asks] { *asks = mc_->getAiChatComponent().selectionForTesting().askCount(); },
             [this, asks] { return mc_->getAiChatComponent().selectionForTesting().askCount() == *asks + 1; }};
+        // The Point key has no button either: it runs the chat's toggle hook, counted here in its place.
+        auto pointKeys = std::make_shared<int>(0);
+        auto savedToggle = std::make_shared<std::function<void()>>();
+        p["aiPoint"] = {
+            [this] { return mc_->isAiPanelConfiguredVisible(); },
+            [this, pointKeys, savedToggle] {
+                *pointKeys = 0;
+                auto& hooks = mc_->getAiChatComponent().selectionForTesting().points;
+                *savedToggle = hooks.toggle;
+                hooks.toggle = [pointKeys] { ++*pointKeys; };
+            },
+            [pointKeys] { return *pointKeys == 1; },
+            [this, savedToggle] { mc_->getAiChatComponent().selectionForTesting().points.toggle = *savedToggle; }};
         auto toggles = std::make_shared<int>(0);
         const auto previewToggles = [this] {
             juce::DynamicObject state;

@@ -8,15 +8,23 @@
 
 namespace synth::selectionctx {
 
-/** The kinds of selection a message can carry (`pinned`: a part the user asked about by name, a knob or a strip), in
- * the order their chips and block lines appear. */
-enum class Kind { cards, clips, bars, tracks, notes, pinned };
+/** The kinds of selection a message can carry (`pinned`: a part the user asked about by name, a knob or a strip;
+ * `point`: a numbered box the user drew over the project, up to three, in number order), in the order their chips and
+ * block lines appear. */
+enum class Kind { cards, clips, bars, tracks, notes, pinned, point };
 
-/** One kind of selection: `full` is everything it names on one line ("Filter, Reverb", "9-16 on Bass, Lead"). */
+/** How many points one message carries. */
+constexpr int kMaxPoints = 3;
+
+/** One kind of selection: `full` is everything it names on one line ("Filter, Reverb", "9-16 on Bass, Lead");
+ *  `number` is a point's 1..3 and 0 for every other kind. */
 struct Part {
     Kind kind = Kind::cards;
     juce::String full;
-    bool operator==(const Part& other) const { return kind == other.kind && full == other.full; }
+    int number = 0;
+    bool operator==(const Part& other) const {
+        return kind == other.kind && full == other.full && number == other.number;
+    }
     bool operator!=(const Part& other) const { return !(*this == other); }
 };
 
@@ -54,8 +62,15 @@ inline juce::String headOf(Kind kind) {
         return "Notes: ";
     case Kind::pinned:
         return "About: ";
+    case Kind::point:
+        return "Point ";
     }
     return {};
+}
+
+/** The head of one part's block line: its kind's, and for a point its number ("Point 2: "). */
+inline juce::String headFor(const Part& part) {
+    return part.kind == Kind::point ? headOf(Kind::point) + juce::String(part.number) + ": " : headOf(part.kind);
 }
 
 inline const juce::String& header() {
@@ -141,12 +156,23 @@ inline std::optional<Part> pinnedPart(const juce::String& name) {
     return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::pinned, full});
 }
 
-/** Adds `part` when there is one; parts are kept in Kind order. */
+/** A point the user drew a box for: `number` 1..3, `name` on one line ("Filter, Reverb, cable"). None when it is empty
+ * or the number is out of range. */
+inline std::optional<Part> pointPart(int number, const juce::String& name) {
+    const auto full = oneLine(name);
+    if (full.isEmpty() || number < 1 || number > kMaxPoints)
+        return std::nullopt;
+    return Part{Kind::point, full, number};
+}
+
+/** Adds `part` when there is one; parts are kept in Kind order (points by number). */
 inline void add(Snapshot& snapshot, const std::optional<Part>& part) {
     if (!part)
         return;
     auto at = snapshot.parts.begin();
-    while (at != snapshot.parts.end() && (int)at->kind <= (int)part->kind)
+    while (at != snapshot.parts.end() &&
+           ((int)at->kind < (int)part->kind ||
+            (at->kind == part->kind && (at->kind != Kind::point || at->number <= part->number))))
         ++at;
     snapshot.parts.insert(at, *part);
 }
@@ -169,6 +195,8 @@ inline juce::String chipText(const Part& part) {
         return part.full;
     case Kind::pinned:
         return "About: " + part.full;
+    case Kind::point:
+        return part.full;
     }
     return part.full;
 }
@@ -188,6 +216,8 @@ inline juce::String fullText(const Part& part) {
         return "Selected " + part.full;
     case Kind::pinned:
         return "Asked about: " + part.full;
+    case Kind::point:
+        return "Point " + juce::String(part.number) + ": " + part.full;
     }
     return part.full;
 }
@@ -196,7 +226,9 @@ inline juce::String fullText(const Part& part) {
 inline juce::String sentLine(const Snapshot& snapshot) {
     juce::StringArray pieces;
     for (const auto& part : snapshot.parts)
-        pieces.add(part.kind == Kind::cards ? part.full : chipText(part));
+        pieces.add(part.kind == Kind::cards   ? part.full
+                   : part.kind == Kind::point ? juce::String(part.number) + " " + part.full
+                                              : chipText(part));
     return pieces.joinIntoString(juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")));
 }
 
@@ -209,9 +241,20 @@ inline juce::String build(const Snapshot& snapshot, const juce::String& field) {
         return field;
     juce::String block = header() + "\n";
     for (const auto& part : snapshot.parts)
-        block << headOf(part.kind) << oneLine(part.full) << "\n";
+        block << headFor(part) << oneLine(part.full) << "\n";
     block << endMarker() << "\n";
     return block + field;
+}
+
+/** One block line "Point 2: Bass, bars 33-48" as its part; none for any other line (or a number outside 1..3). */
+inline std::optional<Part> parsePoint(const juce::String& line) {
+    if (!line.startsWith(headOf(Kind::point)))
+        return std::nullopt;
+    const auto rest = line.substring(headOf(Kind::point).length());
+    const int colon = rest.indexOf(": ");
+    if (colon < 1 || !rest.substring(0, colon).containsOnly("0123456789"))
+        return std::nullopt;
+    return pointPart(rest.substring(0, colon).getIntValue(), rest.substring(colon + 2));
 }
 
 /** What parse() found: the selection and the text after the block. */
@@ -242,6 +285,10 @@ inline std::optional<Parsed> parse(const juce::String& text) {
             return parsed.snapshot.empty() ? std::nullopt : std::optional<Parsed>(std::move(parsed));
         }
         bool known = false;
+        if (const auto point = parsePoint(line)) {
+            parsed.snapshot.parts.push_back(*point);
+            continue;
+        }
         for (const auto kind : {Kind::cards, Kind::clips, Kind::bars, Kind::tracks, Kind::notes, Kind::pinned})
             if (line.startsWith(headOf(kind))) {
                 parsed.snapshot.parts.push_back({kind, line.substring(headOf(kind).length())});

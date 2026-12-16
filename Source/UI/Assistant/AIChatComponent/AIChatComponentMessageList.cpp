@@ -2,6 +2,7 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
@@ -577,6 +578,7 @@ void AIChatComponent::resized() {
                               .withSizeKeepingCentre(spinnerSize, spinnerSize));
     inputRow.removeFromRight(4); // gap between spinner and input field
 
+    selection_->placeAddContext(inputRow);
     inputField.setBounds(inputRow);
     // The wrap depends on the width just set: a change of line count lands here without an ease.
     updateInputRowHeight(true);

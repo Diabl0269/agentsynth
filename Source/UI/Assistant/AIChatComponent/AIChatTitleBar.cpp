@@ -165,6 +165,11 @@ bool AIChatTitleBar::handleShortcut(const juce::KeyPress& key) {
             onAskAboutSelection();
         return true;
     }
+    if (ShortcutManager::keyPressMatches(manager.getBinding(kPointAction), key)) {
+        if (onPoint)
+            onPoint();
+        return true;
+    }
     return false;
 }
 

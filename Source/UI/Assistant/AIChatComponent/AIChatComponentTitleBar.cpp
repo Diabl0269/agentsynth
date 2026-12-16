@@ -17,6 +17,10 @@ void AIChatComponent::setUpTitleBar() {
     titleBar->onExport = [this] { exportChatClicked(); };
     titleBar->usageWidget().onClick = [this] { usageWidgetClicked(); };
     titleBar->onAskAboutSelection = [this] { selection_->askAbout(); };
+    titleBar->onPoint = [this] {
+        if (selection_->points.toggle)
+            selection_->points.toggle();
+    };
     titleBar->onKeysChanged = [this] { selection_->refreshTooltips(); };
     updateExportButton();
 }

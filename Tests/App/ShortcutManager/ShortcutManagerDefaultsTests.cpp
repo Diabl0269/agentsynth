@@ -49,6 +49,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "aiHistory",
         "aiExportChat",
         "aiAskAboutSelection",
+        "aiPoint",
         // SamplerMapBlocks::keyPressed
         "samplerMapPlaySelected",
         // ShapeListEditor::keyPressed (ShapeToolKeys)

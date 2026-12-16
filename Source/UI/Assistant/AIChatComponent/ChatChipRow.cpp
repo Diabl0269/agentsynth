@@ -13,6 +13,7 @@ namespace synth {
 namespace {
 constexpr int kTextPad = 8;
 constexpr float kGlyphSize = 12.0f;
+constexpr float kBadgeSize = 14.0f;
 } // namespace
 
 /** A chip that says when the pointer or the keys are on it, and draws its row's glyph. */
@@ -20,6 +21,7 @@ class ChatChipRow::ChipButton : public juce::TextButton {
 public:
     std::function<void()> onTouchChanged;
     std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
+    int badge = 0;
     bool touched() const { return over_ || hasKeyboardFocus(false); }
     void setOver(bool over) {
         over_ = over;
@@ -28,12 +30,25 @@ public:
     }
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
         juce::TextButton::paintButton(g, highlighted, down);
-        if (glyph)
+        if (badge > 0) {
+            paintBadge(g);
+        } else if (glyph)
             glyph(g, {6.0f, (static_cast<float>(getHeight()) - kGlyphSize) * 0.5f, kGlyphSize, kGlyphSize},
                   synth::theme::themeOf(*this).colors.textPrimary);
     }
 
 private:
+    // The number as a round accent token, in the glyph's place.
+    void paintBadge(juce::Graphics& g) const {
+        const auto& colours = synth::theme::themeOf(*this).colors;
+        const juce::Rectangle<float> box(6.0f, (static_cast<float>(getHeight()) - kBadgeSize) * 0.5f, kBadgeSize,
+                                         kBadgeSize);
+        g.setColour(colours.accent);
+        g.fillEllipse(box);
+        g.setColour(colours.bg0);
+        g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+        g.drawText(juce::String(badge), box, juce::Justification::centred, false);
+    }
     void mouseEnter(const juce::MouseEvent& e) override {
         juce::TextButton::mouseEnter(e);
         setOver(true);
@@ -119,6 +134,8 @@ void ChatChipRow::apply(Chip& chip, const Entry& entry) {
     chip.button.setButtonText(entry.text);
     chip.button.setTitle(entry.title);
     chip.button.setTooltip(entry.tooltip);
+    chip.button.badge = entry.badge;
+    chip.button.repaint();
 }
 
 void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
