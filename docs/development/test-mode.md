@@ -379,8 +379,8 @@ exists only for a test-mode launch: `isTestAccountLaunch` needs `--automation`, 
 `AGENTSYNTH_AUTOMATION`, and `AccountService::signInAsTestAccount()` refuses unless that switch is on and its token store
 is memory-only (`Tests/Account/TestAccountStubTests.cpp`).
 
-In a scenario, `test_account: true`; from a script, `TestModeApp(test_account=True)`. The account row then shows its email
-and a Sign out button.
+In a scenario, `test_account: true`; from a script, `TestModeApp(test_account=True)`. The usage widget then shows
+the pie, its card holds the email and a Sign out button, and a hidden `accountStatus` label carries the email.
 
 ## Generated project
 

@@ -133,9 +133,10 @@ StepResult cmdClick(const juce::var& args, Scratch&, int) {
         return StepResult::failed(error);
     const auto point = localPointArg(args, found, "x", "y");
     const int clicks = args.hasProperty("clicks") ? static_cast<int>(args["clicks"]) : 1;
+    const auto id = found.component->getComponentID(); // read first: the input may destroy the component
     if (!click(*found.component, point, button, clicks, keys, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // The rest of a wheel series: one more event every `everyMs`, each `decay` times the last, so a swipe or a fling is on
@@ -167,17 +168,18 @@ StepResult cmdWheel(const juce::var& args, Scratch&, int) {
     const bool inertial = static_cast<bool>(args.getProperty("inertial", false));
     const bool smooth = static_cast<bool>(args.getProperty("smooth", false));
     const int count = juce::jlimit(1, 400, static_cast<int>(args.getProperty("count", 1)));
+    const auto id = found.component->getComponentID();
+    const juce::Component::SafePointer<juce::Component> target(found.component);
     if (!wheel(*found.component, point, dx, dy, keys, error, smooth, inertial))
         return StepResult::failed(error);
     if (count > 1) {
         const int everyMs = juce::jlimit(1, 1000, static_cast<int>(args.getProperty("everyMs", 8)));
         const float decay = static_cast<float>(static_cast<double>(args.getProperty("decay", 1.0)));
-        juce::Timer::callAfterDelay(everyMs, [=,
-                                              target = juce::Component::SafePointer<juce::Component>(found.component)] {
+        juce::Timer::callAfterDelay(everyMs, [=] {
             sendWheelSeries(target, point, dx * decay, dy * decay, keys, smooth, inertial, count - 1, everyMs, decay);
         });
     }
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // A mouse move with no button down: what a user does to rest the pointer on something (a hover, a tooltip).
@@ -187,9 +189,10 @@ StepResult cmdHover(const juce::var& args, Scratch&, int) {
         return StepResult::failed(found.error);
     const auto point = localPointArg(args, found, "x", "y");
     juce::String error;
+    const auto id = found.component->getComponentID();
     if (!sendMouse({found.component, point, juce::ModifierKeys(), false, Button::left}, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // The content of the window holding `id` becomes width x height, as a drag on the window's corner would make it (a
@@ -221,11 +224,13 @@ StepResult sendHeldMouse(const juce::var& args, bool buttonDown, bool arriveFirs
     // Held-button steps go to the window the press happened in, as the OS sends them, so a move past the window's
     // edge reaches the drag as a real mouse's does; `captured: false` refuses a point outside the target's window.
     const bool captured = static_cast<bool>(args.getProperty("captured", true));
+    const auto id = found.component->getComponentID();
+    const juce::Component::SafePointer<juce::Component> target(found.component);
     if (arriveFirst && !sendMouse({found.component, point, keys, false, Button::left, captured}, error))
         return StepResult::failed(error);
-    if (!sendMouse({found.component, point, keys, buttonDown, Button::left, captured}, error))
+    if (!sendMouse({target.getComponent(), point, keys, buttonDown, Button::left, captured}, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 StepResult cmdMouseDown(const juce::var& args, Scratch&, int) { return sendHeldMouse(args, true, true); }

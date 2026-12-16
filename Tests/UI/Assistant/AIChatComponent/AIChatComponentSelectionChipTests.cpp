@@ -3,7 +3,7 @@
 // names too), the words each kind's chip shows, two cards of one name numbered, routing on the typed words only, a kind
 // hidden after Send or its x until its selection changes, the ask-about-selection key, the dim line of a sent message
 // and its replay, the nesting with the card and word blocks, Try again, Backspace on every chip of the line, and the
-// one-line fit at the chat's narrow widths.
+// two-row flow at the chat's narrow widths.
 
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
@@ -388,7 +388,7 @@ TEST_F(AIChatComponentTest, BackspaceOnAFocusedChipRemovesItAndTheKeysMoveOn) {
 
 // Also the selection chips' part of the bug kind measured-font-not-drawn-font sweep: a chip given less room than its
 // words cuts them with "..." at the font the app's look and feel draws it with, never squeezes them.
-TEST_F(AIChatComponentTest, TheSelectionChipsShareOneLineWithTheCardQuoteAndTheReplies) {
+TEST_F(AIChatComponentTest, TheSelectionChipsFlowWithTheCardQuoteAndTheReplies) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     struct AppLook {
         AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&lf); }
@@ -409,15 +409,14 @@ TEST_F(AIChatComponentTest, TheSelectionChipsShareOneLineWithTheCardQuoteAndTheR
         auto& words = *rig.words().chipRow;
         auto& strip = *rig.cards().strip;
         ASSERT_GE(selection.shownCount(), 1) << width;
-        const int top = strip.getY();
         for (auto* row : {&selection, &words}) {
-            EXPECT_EQ(row->getY(), top) << "one line at " << width;
-            EXPECT_FALSE(row->getBounds().intersects(strip.getBounds())) << width;
             EXPECT_TRUE(rig.chat->getLocalBounds().contains(row->getBounds())) << width;
             EXPECT_LE(row->getBottom(), rig.chat->getInputFieldForTesting().getY()) << width;
             for (int i = 0; i < row->shownCount(); ++i) {
                 EXPECT_EQ(row->chip(i).getHeight(), synth::ReplyQuoteStrip::kHeight) << "one height at " << width;
                 EXPECT_LE(row->chip(i).getRight(), row->getWidth()) << width;
+                EXPECT_FALSE(row->getLocalArea(&strip, strip.getLocalBounds()).intersects(row->chip(i).getBounds()))
+                    << "a chip over the card quote at " << width;
                 auto& button = dynamic_cast<juce::TextButton&>(row->chip(i));
                 const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
                 EXPECT_LE(juce::GlyphArrangement::getStringWidth(font, button.getButtonText()),
@@ -425,7 +424,9 @@ TEST_F(AIChatComponentTest, TheSelectionChipsShareOneLineWithTheCardQuoteAndTheR
                     << "\"" << button.getButtonText() << "\" at " << width;
             }
         }
-        EXPECT_FALSE(selection.getBounds().intersects(words.getBounds())) << width;
+        for (int i = 0; i < words.shownCount(); ++i)
+            for (int j = 0; j < selection.shownCount(); ++j)
+                EXPECT_FALSE(words.chip(i).getBounds().intersects(selection.chip(j).getBounds())) << width;
         if (width >= 520)
             EXPECT_EQ(selection.shownCount(), 2) << "both kinds fit at " << width;
     }

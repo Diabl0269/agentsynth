@@ -141,8 +141,14 @@ bool sendMouse(const MouseStep& step, juce::String& error) {
 
 bool wheel(juce::Component& target, juce::Point<int> local, float dx, float dy, juce::ModifierKeys keys,
            juce::String& error, bool smooth, bool inertial) {
-    if (!sendMouse({&target, local, keys, false, Button::left}, error))
+    // The window is addressed, not `target`: the move or the wheel event may destroy it.
+    auto* window = target.getTopLevelComponent();
+    const auto inWindow = window->getLocalPoint(&target, local);
+    const juce::Component::SafePointer<juce::Component> alive(window);
+    if (!sendMouse({window, inWindow, keys, false, Button::left}, error))
         return false; // also puts the pointer over `local`, which is where the wheel event lands
+    if (alive == nullptr)
+        return true;
     juce::MouseWheelDetails details;
     details.deltaX = dx;
     details.deltaY = dy;
@@ -151,24 +157,28 @@ bool wheel(juce::Component& target, juce::Point<int> local, float dx, float dy, 
     details.isInertial = inertial;
     const auto previous = juce::ModifierKeys::currentModifiers;
     juce::ModifierKeys::currentModifiers = keys.withoutMouseButtons();
-    target.getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse,
-                                       target.getPeer()->getComponent().getLocalPoint(&target, local).toFloat(),
-                                       juce::Time::currentTimeMillis(), details);
+    window->getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse,
+                                        window->getPeer()->getComponent().getLocalPoint(window, inWindow).toFloat(),
+                                        juce::Time::currentTimeMillis(), details);
     juce::ModifierKeys::currentModifiers = previous;
     return true;
 }
 
 bool click(juce::Component& target, juce::Point<int> local, Button button, int clicks, juce::ModifierKeys keys,
            juce::String& error) {
-    MouseStep step{&target, local, keys, false, button};
+    // The press and the release go to the window at one point, as the OS sends them: a press or a release may destroy
+    // `target` (a chip's x), or close the window.
+    auto* window = target.getTopLevelComponent();
+    const juce::Component::SafePointer<juce::Component> alive(window);
+    MouseStep step{window, window->getLocalPoint(&target, local), keys, false, button};
     if (!sendMouse(step, error))
         return false;
-    for (int i = 0; i < juce::jlimit(1, 3, clicks); ++i) {
+    for (int i = 0; i < juce::jlimit(1, 3, clicks) && alive != nullptr; ++i) {
         step.buttonDown = true;
         if (!sendMouse(step, error))
             return false;
         step.buttonDown = false;
-        if (!sendMouse(step, error))
+        if (alive != nullptr && !sendMouse(step, error))
             return false;
     }
     return true;

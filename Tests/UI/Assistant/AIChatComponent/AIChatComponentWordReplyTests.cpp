@@ -15,6 +15,7 @@
 #include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 #include "UI/Assistant/AIChatComponent/ReplyQuoteStrip.h"
 #include "UI/Assistant/AIChatComponent/WordReplyContext.h"
+#include "UI/Layout/FadeOutPicture.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -379,7 +380,7 @@ TEST_F(AIChatComponentTest, TryAgainSendsTheSameRepliesAndTheSameWords) {
 
 // Also the input row's part of the bug kind measured-font-not-drawn-font sweep: a chip given less room than its words
 // cuts them with "..." at the font the app's look and feel draws it with, never squeezes them.
-TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQuote) {
+TEST_F(AIChatComponentTest, TheChipsWrapOverAtMostTwoRowsBesideTheCardQuote) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     struct AppLook {
         AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&lf); }
@@ -398,13 +399,12 @@ TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQ
 
         auto& row = *rig.words().chipRow;
         ASSERT_GE(row.shownCount(), 1) << width;
-        const int top = row.chip(0).getY();
-        int right = -1;
+        std::set<int> tops;
         for (int i = 0; i < row.shownCount(); ++i) {
-            EXPECT_EQ(row.chip(i).getY(), top) << "one line at " << width;
+            tops.insert(row.chip(i).getY());
             EXPECT_EQ(row.chip(i).getHeight(), synth::ReplyQuoteStrip::kHeight) << "one height at " << width;
-            EXPECT_GE(row.chip(i).getX(), right) << "no overlap at " << width;
-            right = row.chip(i).getRight();
+            for (int j = 0; j < i; ++j)
+                EXPECT_FALSE(row.chip(i).getBounds().intersects(row.chip(j).getBounds())) << "no overlap at " << width;
             EXPECT_LE(row.chip(i).getRight(), row.getWidth()) << width;
             auto& button = dynamic_cast<juce::TextButton&>(row.chip(i));
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
@@ -412,13 +412,16 @@ TEST_F(AIChatComponentTest, TheChipsStayOnOneLineAtTheNarrowWidthsBesideTheCardQ
                       (float)synth::theme::AppLookAndFeel::textButtonLabelArea(button).getWidth())
                 << "\"" << button.getButtonText() << "\" at " << width;
         }
+        EXPECT_LE(tops.size(), 2u) << width;
         if (width >= 340)
             EXPECT_EQ(row.shownCount(), 3) << "all three fit at " << width;
 
         rig.cards().begin(rig.idAt(1));
         rig.chat->resized();
         auto& strip = *rig.cards().strip;
-        EXPECT_FALSE(strip.getBounds().intersects(row.getBounds())) << "the card quote and the chips share the line";
+        for (int i = 0; i < row.shownCount(); ++i)
+            EXPECT_FALSE(strip.getBounds().intersects(row.chip(i).getBounds() + row.getPosition()))
+                << "the card quote and the chips flow together at " << width;
         EXPECT_TRUE(rig.chat->getLocalBounds().contains(row.getBounds())) << width;
         EXPECT_LE(row.getBottom(), rig.chat->getInputFieldForTesting().getY()) << width;
     }
@@ -460,4 +463,139 @@ TEST_F(AIChatComponentTest, ShiftArrowsSelectInAFocusedMessageAndReturnOpensTheB
     EXPECT_TRUE(view->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     ASSERT_EQ(captured.opened, 1);
     EXPECT_EQ(captured.box()->quote(), "Sure");
+}
+
+// The same rule through the real panel: the words each drawn chip keeps.
+TEST_F(AIChatComponentTest, ReplyChipsKeepReadableWordsOverAtMostTwoRows) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    struct AppLook {
+        AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&lf); }
+        ~AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+        synth::theme::AppLookAndFeel lf;
+    } look;
+    // 300 is the panel's width in the app (its only one unless the theme changes it); 520 a wide one.
+    for (const int panel : {300, 520})
+        for (const int count : {1, 3, 6}) {
+            plan_rig::PlanRig rig;
+            rig.chat->setSize(panel, 700);
+            auto& words = rig.chat->wordRepliesForTesting();
+            for (int i = 0; i < count; ++i)
+                words.add({1, {0, 3}, "add", "make the slow filter sweep wobble number " + juce::String(i)});
+            rig.chat->resized();
+            auto& row = *words.chipRow;
+            const juce::String where = juce::String(count) + " chips at " + juce::String(panel);
+            std::set<int> tops;
+            for (int i = 0; i < row.shownCount(); ++i) {
+                auto& button = dynamic_cast<juce::TextButton&>(row.chip(i));
+                tops.insert(button.getY());
+                EXPECT_GE(synth::theme::AppLookAndFeel::textButtonLabelArea(button).getWidth(),
+                          synth::ChatChipRow::kMinLabelWidth)
+                    << where;
+                EXPECT_TRUE(row.getLocalBounds().contains(button.getBounds())) << where;
+            }
+            EXPECT_LE(tops.size(), 2u) << where;
+            EXPECT_EQ(row.shownCount(), std::min(count, panel == 300 ? 4 : 6)) << where;
+            EXPECT_LE(row.getBottom(), rig.chat->getInputFieldForTesting().getY()) << where;
+        }
+}
+
+// Regression test for FRO2812: a chip added to a row already on show landed in one frame, and chips the flow moved
+// jumped. It fades in, a moved chip glides, and with Animations off both land at once.
+TEST_F(AIChatComponentTest, AChipAddedToAShownRowFadesInAndAMovedOneGlides) {
+    plan_rig::PlanRig rig;
+    rig.chat->setSize(300, 700);
+    auto& words = rig.chat->wordRepliesForTesting();
+    FadeAnimateGuard animate;
+    words.add({1, {0, 3}, "add", "make the slow filter sweep wobble"});
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    auto& row = *words.chipRow;
+    const int alone = row.chip(0).getWidth();
+
+    // The second chip does not fit beside the first: it arrives on its own row while nothing else moves.
+    words.add({1, {4, 7}, "the", "fewer strings please, and a second chorus at the end"});
+    EXPECT_FLOAT_EQ(row.chip(1).getAlpha(), 0.0f) << "a new chip starts clear";
+    row.stepChangeForTesting(0.5f);
+    EXPECT_GT(row.chip(1).getAlpha(), 0.0f);
+    EXPECT_LT(row.chip(1).getAlpha(), 1.0f);
+    row.stepChangeForTesting(1.0f);
+    EXPECT_FLOAT_EQ(row.chip(1).getAlpha(), 1.0f);
+    EXPECT_FLOAT_EQ(row.chip(0).getAlpha(), 1.0f) << "a chip that stayed never blinks";
+    EXPECT_EQ(row.chip(0).getWidth(), alone);
+}
+
+namespace {
+// Every step of a running change: no two drawn chips share a pixel (the second row's chips never cross the first's).
+void expectNoChipOverAnother(synth::ChatChipRow& row, const char* when) {
+    for (int step = 0; step <= 20; ++step) {
+        row.stepChangeForTesting((float)step / 20.0f);
+        for (int i = 0; i < row.count(); ++i)
+            for (int j = 0; j < i; ++j)
+                if (row.chip(i).isVisible() && row.chip(j).isVisible() && row.chip(i).getAlpha() > 0.0f &&
+                    row.chip(j).getAlpha() > 0.0f) {
+                    EXPECT_FALSE(row.chip(i).getBounds().intersects(row.chip(j).getBounds()))
+                        << when << ": chips " << j << " and " << i << " at step " << step;
+                }
+    }
+}
+} // namespace
+
+// Regression test for FRO2812: a removed chip vanished in one frame, and a chip changing row glided across the others.
+TEST_F(AIChatComponentTest, ARemovedChipFadesOutAndNoChipPassesOverAnother) {
+    plan_rig::PlanRig rig;
+    rig.chat->setSize(300, 700);
+    auto& words = rig.chat->wordRepliesForTesting();
+    FadeAnimateGuard animate;
+    auto& row = *words.chipRow;
+    for (const auto* reply : {"make the slow filter sweep wobble", "fewer strings please", "start with a drum intro"}) {
+        words.add({1, {0, 3}, "add", reply});
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        expectNoChipOverAnother(row, "adding");
+    }
+
+    words.remove(0);
+    ASSERT_GE(row.leavingCount(), 1) << "the removed chip stays as a picture while it fades";
+    bool ghostSeen = false;
+    for (auto* child : row.getChildren())
+        if (auto* ghost = dynamic_cast<synth::ui::FadeOutPicture*>(child); ghost != nullptr && ghost->isPlaying()) {
+            ghostSeen = true;
+            bool self = true, others = true;
+            ghost->getInterceptsMouseClicks(self, others);
+            EXPECT_FALSE(self || others || ghost->getWantsKeyboardFocus() || ghost->isAccessible());
+        }
+    EXPECT_TRUE(ghostSeen);
+    expectNoChipOverAnother(row, "removing");
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_EQ(row.leavingCount(), 0);
+
+    words.remove(1);
+    words.remove(0);
+    EXPECT_GE(row.leavingCount(), 1) << "the last chip leaves with a fade too";
+}
+
+TEST_F(AIChatComponentTest, UnderReduceMotionAChipNeverGlides) {
+    plan_rig::PlanRig rig;
+    rig.chat->setSize(300, 700);
+    auto& words = rig.chat->wordRepliesForTesting();
+    FadeAnimateGuard reduced(synth::ui::AnimationMode::reduced);
+    auto& row = *words.chipRow;
+    words.add({1, {0, 3}, "add", "make the slow filter sweep wobble"});
+    words.add({1, {4, 7}, "the", "fewer strings please"});
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    row.stepChangeForTesting(1.0f);
+    words.remove(0);
+    const auto start = row.chip(0).getBounds();
+    EXPECT_FLOAT_EQ(row.chip(0).getAlpha(), 0.0f);
+    EXPECT_GE(row.leavingCount(), 1);
+    row.stepChangeForTesting(1.0f);
+    EXPECT_EQ(row.chip(0).getBounds(), start) << "it fades in where it ends up";
+}
+
+TEST_F(AIChatComponentTest, WithAnimationsOffAnAddedChipLandsAtOnce) {
+    plan_rig::PlanRig rig;
+    rig.chat->setSize(300, 700);
+    auto& words = rig.chat->wordRepliesForTesting();
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    words.add({1, {0, 3}, "add", "first"});
+    words.add({1, {4, 7}, "the", "second"});
+    EXPECT_FLOAT_EQ(words.chipRow->chip(1).getAlpha(), 1.0f);
 }

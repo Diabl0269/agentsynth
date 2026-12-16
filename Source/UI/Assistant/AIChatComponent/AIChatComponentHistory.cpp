@@ -38,7 +38,7 @@ void AIChatComponent::updateUpsellStrip() {
         "Your history is saved on this computer only. Subscribers get automatic cloud backup across devices.";
 
     const bool showUpsell = accountServicePtr == nullptr || !isProPlan(accountServicePtr->getSnapshot());
-    upsellFade_.setShown(showUpsell);
+    upsellFade_->setShown(showUpsell);
     titleBar->setHistoryNote(showUpsell ? kUpsellText : juce::String());
     resized();
 }

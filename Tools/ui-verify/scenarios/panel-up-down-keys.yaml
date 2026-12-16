@@ -2,7 +2,7 @@
 # not be reached from the keyboard at all.
 #
 # What a keyboard user does:
-#   1. Shows the AI panel and Tabs to it. Down walks the usage widget, New Chat, History, Knowledge, the Use Knowledge switch, Sign in, Upgrade to Pro,
+#   1. Shows the AI panel and Tabs to it. Down walks the usage widget, New Chat, History, Knowledge, Upgrade to Pro, the Use Knowledge switch,
 #      the message box, the new chat's three starters and Send in reading order, each with the focus ring; Escape goes back to the panel itself. One clip (before_s) shows
 #      the whole walk and the Escape; the expects between the stops check each one.
 #   2. Shows the Mod Matrix and Tabs to it (canvas first). Down enters at Add modulation, Right steps to Flat sources.
@@ -36,12 +36,10 @@ steps:
   - expect: {id: aiKnowledgeButton, hasFocus: true}
   - key: {keys: down}
   - wait: {}
+  - expect: {id: aiUpgradeLink, hasFocus: true}
+  - key: {keys: down}
+  - wait: {}
   - expect: {id: aiKnowledgeSongSwitch, hasFocus: true}
-  - key: {keys: down}
-  - wait: {}
-  - expect: {id: accountSignIn, hasFocus: true}
-  - key: {keys: down}
-  - wait: {}
   - key: {keys: down}
   - wait: {}
   - expect: {id: "Message to the AI assistant", hasFocus: true}

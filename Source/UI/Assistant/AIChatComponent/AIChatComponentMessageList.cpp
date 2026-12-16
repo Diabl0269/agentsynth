@@ -513,15 +513,13 @@ int stripHeight(int natural, const synth::ui::FadeVisibility& fade) {
 void AIChatComponent::resized() {
     auto b = getLocalBounds().reduced(10);
 
-    // 8px-grid gap used for every row boundary in the bottom-chrome stack below, so accountRow /
-    // upsellButton / the notice strips / the model row all sit a consistent distance
-    // apart instead of the ad hoc mix of 4/5px gaps this used to be.
+    // 8px-grid gap used for every row boundary in the bottom-chrome stack below, so the notice strips and the model
+    // row sit a consistent distance apart.
     constexpr int kChromeGap = 8;
     // Width every full-row chrome element below renders at — captured once, before any height
     // (only) slicing, since Rectangle::removeFromTop/removeFromBottom never change the width.
-    // Needed up front so hostedModeNotice/downgradeStripLabel can measure their OWN (dynamically
-    // set, possibly multi-line) text at the width they'll actually render into before reserving
-    // height for it.
+    // Needed up front so downgradeStripLabel can measure its OWN (dynamically set, possibly multi-line) text at the
+    // width it will actually render into before reserving height for it.
     const int chromeWidth = b.getWidth();
 
     // Title bar, then the gap that keeps the first message off it.
@@ -531,29 +529,12 @@ void AIChatComponent::resized() {
     auto toolsArea = b.removeFromTop(28);
     knowledge_->songSwitch.setBounds(
         toolsArea.removeFromRight(juce::jmin(toolsArea.getWidth(), knowledge_->songSwitch.idealWidth())));
-
-    // Account row: reserved directly above the model-picker row, inside the bottom chrome.
-    // Zero height (and invisible) when no AccountService is attached, so every panel/test that
-    // never calls setAccountService() sees byte-identical layout to before this feature.
-    const int accountRowHeight = accountRow.getPreferredHeight();
-    const int accountRowGap = accountRowHeight > 0 ? kChromeGap : 0;
-
-    // Hosted-mode privacy notice: same zero-height-when-absent contract, reserved only while the
-    // active provider is hosted (see updateHostedModeNotice()). Height is MEASURED, not a fixed
-    // one-line guess — its text is a full sentence that can wrap at this panel's width, and a
-    // fixed height silently truncated it (drawFittedText() derives how many lines it's allowed to
-    // wrap across from the label's own height — see AppLookAndFeel::drawLabel()).
-    const int hostedNoticeHeight =
-        hostedModeNotice.isVisible()
-            ? stripHeight(computeWrappedTextHeight(hostedModeNotice.getFont(), hostedModeNotice.getText(), chromeWidth),
-                          hostedNoticeFade_)
-            : 0;
-    const int hostedNoticeGap = hostedNoticeHeight > 0 ? kChromeGap : 0;
+    // Upgrade sits in the empty left half of the same row, so the bottom of the panel keeps every pixel.
+    upsellButton->setBounds(toolsArea.removeFromLeft(juce::jmin(toolsArea.getWidth(), upsellButton->getIdealWidth())));
 
     // Downgrade notice: same zero-height-when-absent contract, reserved only once
-    // updateDowngradeStrip() has something true to say (see its doc comment). Same measured-not-
-    // guessed height as hostedModeNotice just above — this one's text also embeds a variable-
-    // length date, so a fixed height clipped it whenever the rendered sentence wrapped.
+    // updateDowngradeStrip() has something true to say (see its doc comment). The height is measured, not guessed:
+    // the text embeds a variable-length date, so a fixed height clipped it whenever the sentence wrapped.
     const int downgradeStripHeight =
         downgradeStripLabel.isVisible()
             ? stripHeight(
@@ -562,23 +543,19 @@ void AIChatComponent::resized() {
             : 0;
     const int downgradeStripGap = downgradeStripHeight > 0 ? kChromeGap : 0;
 
-    // Upsell strip: just the "Upgrade to Pro" button now (its explanatory text moved to
-    // historyButton's tooltip — see the member doc comment), so it only needs a single comfortable
-    // click-target row, not the taller label+button row this used to be. Same zero-height-when-absent
-    // contract, but starts VISIBLE by default (see the member doc comment) — most callers (including
-    // every existing test that never attaches an AccountService) will therefore reserve this space,
-    // unlike the other three rows in this stack.
-    const int upsellStripHeight = upsellButton.isVisible() ? stripHeight(32, upsellFade_) : 0;
-    const int upsellStripGap = upsellStripHeight > 0 ? kChromeGap : 0;
-
-    // Input row (40) + its gap + the model row (24), all on the 8px grid.
+    // Input row (40) and, for a local model, its gap and the model row (24), all on the 8px grid. A hosted provider
+    // picks the model itself, so there is no row; the debug button keeps one in a debug build.
     const int inputRowHeight = currentInputRowHeight();
     constexpr int kSendRowHeight = 40; // Send, Cancel and the dot keep their size, at the bottom of the row
-    constexpr int kModelRowHeight = 24;
-    const int quoteSlot = wordReplies_->slotHeight(); // the card quote and the reply chips above the request box
-    auto bottomArea = b.removeFromBottom(inputRowHeight + quoteSlot + kChromeGap + kModelRowHeight + accountRowHeight +
-                                         accountRowGap + hostedNoticeHeight + hostedNoticeGap + downgradeStripHeight +
-                                         downgradeStripGap + upsellStripHeight + upsellStripGap);
+#ifndef NDEBUG
+    const int modelRowHeight = 24;
+#else
+    const int modelRowHeight = modelPicker.isVisible() ? stripHeight(24, modelFade_) : 0;
+#endif
+    const int modelRowGap = modelRowHeight > 0 ? kChromeGap : 0;
+    const int quoteSlot = wordReplies_->slotHeight(chromeWidth); // the quote and chips above the request box
+    auto bottomArea = b.removeFromBottom(inputRowHeight + quoteSlot + modelRowGap + modelRowHeight +
+                                         downgradeStripHeight + downgradeStripGap);
 
     // Bottom row: Input + Send (+ Cancel when waiting + spinner dot)
     auto inputRow = bottomArea.removeFromBottom(inputRowHeight);
@@ -605,32 +582,16 @@ void AIChatComponent::resized() {
     updateInputRowHeight(true);
 
     // Middle row (above input): Model Picker
-    bottomArea.removeFromBottom(kChromeGap);
-    auto modelRow = bottomArea.removeFromBottom(kModelRowHeight);
+    bottomArea.removeFromBottom(modelRowGap);
+    auto modelRow = bottomArea.removeFromBottom(modelRowHeight);
     modelPicker.setBounds(modelRow.removeFromLeft(200));
 #ifndef NDEBUG
     toggleDebugButton.setBounds(modelRow.removeFromRight(60));
 #endif
 
-    if (hostedNoticeHeight > 0) {
-        bottomArea.removeFromBottom(hostedNoticeGap);
-        hostedModeNotice.setBounds(bottomArea.removeFromBottom(hostedNoticeHeight));
-    }
-
     if (downgradeStripHeight > 0) {
         bottomArea.removeFromBottom(downgradeStripGap);
         downgradeStripLabel.setBounds(bottomArea.removeFromBottom(downgradeStripHeight));
-    }
-
-    if (upsellStripHeight > 0) {
-        bottomArea.removeFromBottom(upsellStripGap);
-        auto upsellArea = bottomArea.removeFromBottom(upsellStripHeight);
-        upsellButton.setBounds(upsellArea.removeFromRight(110).reduced(0, 2));
-    }
-
-    if (accountRowHeight > 0) {
-        bottomArea.removeFromBottom(accountRowGap);
-        accountRow.setBounds(bottomArea.removeFromBottom(accountRowHeight));
     }
 
     b.removeFromBottom(10);

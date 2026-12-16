@@ -2,7 +2,9 @@
 #include "AIChatComponentSelection.h"
 #include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/Layout/ReducedMotion.h"
 
 namespace synth {
 
@@ -10,8 +12,9 @@ namespace synth {
 // until the message goes, and the text a request carries to the model apart from the text that routes it.
 
 namespace {
-constexpr int kMinCardChip = 96; // the card quote chip's narrowest, when chips share its line
-}
+constexpr double kRowEaseMs = 160.0; // a second chip row's arrival and leaving, as the chips' own fade
+constexpr double kRowEaseReducedMs = 80.0;
+} // namespace
 
 AIChatComponent::WordReplies::WordReplies(AIChatComponent& owner)
     : chat(owner)
@@ -280,41 +283,95 @@ juce::String AIChatComponent::WordReplies::chipTexts() const {
     return texts.joinIntoString(" | ");
 }
 
-int AIChatComponent::WordReplies::slotHeight() const {
-    return juce::jmax(chipRow->slotHeight(), chat.cardReply_->slotHeight(), chat.selection_->chipRow->slotHeight());
+// The card quote chip, the reply chips and the selection chips flow as one list, so together they never take more than
+// two rows of the chat.
+chipflow::Plan AIChatComponent::WordReplies::flow(int width) const {
+    std::vector<int> widths;
+    if (chat.cardReply_->strip->isVisible())
+        widths.push_back(chat.cardReply_->strip->preferredWidth());
+    for (const auto* row : {chipRow.get(), chat.selection_->chipRow.get()})
+        if (row->isVisible()) {
+            const auto own = row->chipWidths();
+            widths.insert(widths.end(), own.begin(), own.end());
+        }
+    return chipflow::plan(widths, width, ChatChipRow::kChipGap, ChatChipRow::kMinChipWidth, ChatChipRow::kMoreWidth);
+}
+
+// A second row arrives and leaves on an ease, so the message list never jumps; off screen it is there at once.
+void AIChatComponent::WordReplies::easeRows(int rows) {
+    const auto target = (float)juce::jmax(0, rows - 1);
+    if (target == rowsTarget_)
+        return;
+    rowsTarget_ = target;
+    if (!synth::ui::FadeVisibility::canAnimateIn(&chat)) {
+        rowsAnim_.stop(chat.vblankUpdater);
+        extraRows_ = target;
+        return;
+    }
+    const float from = extraRows_;
+    rowsAnim_.start(
+        chat.vblankUpdater, synth::ui::motionMs(kRowEaseMs, kRowEaseReducedMs), synth::ui::easeOutCubic,
+        [this, from, target](float t) {
+            extraRows_ = from + (target - from) * t;
+            chat.resized();
+        },
+        [this, target] {
+            extraRows_ = target;
+            chat.resized();
+        });
+}
+
+int AIChatComponent::WordReplies::slotHeight(int width) {
+    const int base =
+        juce::jmax(chipRow->slotHeight(), chat.cardReply_->slotHeight(), chat.selection_->chipRow->slotHeight());
+    if (base <= 0) {
+        rowsAnim_.stop(chat.vblankUpdater);
+        extraRows_ = rowsTarget_ = 0.0f;
+        return 0;
+    }
+    easeRows(flow(width).rows);
+    // The second row fades with the chips themselves: its share follows the first row's.
+    const float shown = (float)base / (float)(ChatChipRow::kHeight + ChatChipRow::kGap);
+    return base + juce::roundToInt(extraRows_ * (float)(ChatChipRow::kHeight + ChatChipRow::kChipGap) * shown);
 }
 
 void AIChatComponent::WordReplies::placeRow(juce::Rectangle<int> area) {
-    // The card quote chip, the reply chips and the selection chips share one line: the card's keeps what its text
-    // needs, down to kMinCardChip when chips need room; the selection keeps its whole words when the replies leave
-    // room for them, never less than its narrowest, and the replies take the rest.
-    auto& selection = *chat.selection_->chipRow;
-    const int gap = ChatChipRow::kChipGap;
-    const bool card = chat.cardReply_->strip->isVisible();
-    const bool words = chipRow->isVisible();
-    const bool chosen = selection.isVisible();
-    const int chipsMin =
-        (words ? chipRow->minWidth() : 0) + (chosen ? selection.minWidth() : 0) + (words && chosen ? gap : 0);
-    int cardWidth = card ? chat.cardReply_->strip->preferredWidth() : 0;
-    if (card && (words || chosen)) {
-        const int room = area.getWidth() - gap - juce::jmin(chipsMin, area.getWidth());
-        cardWidth = juce::jmin(cardWidth, juce::jmax(kMinCardChip, room));
+    const auto plan = flow(area.getWidth());
+    constexpr int kStep = ChatChipRow::kHeight + ChatChipRow::kChipGap;
+    const auto rectOf = [](const chipflow::Slot& slot) {
+        return slot.shown ? juce::Rectangle<int>(slot.x, slot.row * kStep, slot.width, ChatChipRow::kHeight)
+                          : juce::Rectangle<int>();
+    };
+    size_t next = 0;
+    if (chat.cardReply_->strip->isVisible() && next < plan.slots.size()) {
+        const auto place = rectOf(plan.slots[next++]);
+        chat.cardReply_->placeStrip({area.getX() + place.getX(), area.getY() + place.getY(), place.getWidth(),
+                                     juce::jmin(area.getHeight(), ChatChipRow::kHeight + ChatChipRow::kGap)});
     }
-    cardWidth = juce::jmin(cardWidth, area.getWidth());
-    chat.cardReply_->placeStrip(area.removeFromLeft(cardWidth));
-    if (card)
-        area.removeFromLeft(gap);
-    if (words && chosen) {
-        const int rest = juce::jmax(0, area.getWidth() - gap);
-        const int wanted = juce::jmax(selection.minWidth(), rest - chipRow->preferredWidth());
-        const int selectionWidth = juce::jmin(rest, selection.preferredWidth(), wanted);
-        chipRow->setBounds(area.removeFromLeft(rest - selectionWidth));
-        area.removeFromLeft(gap);
-        selection.setBounds(area);
-        return;
+    // "+n" counts every chip left out, and shows once: in the first group that has one.
+    bool counted = false;
+    ChatChipRow::Change change;
+    for (auto* row : {chipRow.get(), chat.selection_->chipRow.get()}) {
+        row->setBounds(area);
+        if (!row->isVisible())
+            continue;
+        std::vector<juce::Rectangle<int>> places;
+        bool cut = false;
+        for (int i = 0; i < row->count() && next < plan.slots.size(); ++i) {
+            const auto& slot = plan.slots[next++];
+            cut = cut || !slot.shown;
+            places.push_back(rectOf(slot));
+        }
+        const bool here = cut && !counted;
+        counted = counted || here;
+        change |= row->setLayout(
+            std::move(places),
+            here ? juce::Rectangle<int>(plan.moreX, plan.moreRow * kStep, ChatChipRow::kMoreWidth, ChatChipRow::kHeight)
+                 : juce::Rectangle<int>(),
+            here ? plan.hidden : 0);
     }
-    chipRow->setBounds(area);
-    selection.setBounds(area);
+    for (auto* row : {chipRow.get(), chat.selection_->chipRow.get()})
+        row->play(change);
 }
 
 } // namespace synth

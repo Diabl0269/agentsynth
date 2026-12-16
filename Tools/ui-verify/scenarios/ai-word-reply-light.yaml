@@ -1,7 +1,7 @@
 # Reply to highlighted words, several in one message (Daylight). The user drags over words in Synthy's answer
 # and in their own message; a reply box opens beside the words; Add to message turns each reply into a chip above the
 # request field and keeps the words marked; hovering a chip lights its words; Send sends ONE message that shows each
-# quote over its reply. Check 1: box beside the words, chip added. Check 2: three chips on one line, hover lights.
+# quote over its reply. Check 1: box beside the words, chip added. Check 2: three chips wrapping, hover lights.
 #
 # `aiServer` stands in for the hosted service (no network).
 record: true

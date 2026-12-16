@@ -78,9 +78,9 @@ void configureTestAppProperties(juce::ApplicationProperties& props) {
 // children of AIChatComponent itself, and searching from the root keeps this from ever colliding
 // with a per-message-bubble "Upgrade to Pro" button (e.g. the Quota-error bubble), which lives
 // inside messageList instead.
-juce::TextButton* findDirectChildButton(synth::AIChatComponent& chat, const juce::String& text) {
+juce::Button* findDirectChildButton(synth::AIChatComponent& chat, const juce::String& text) {
     for (auto* child : chat.getChildren())
-        if (auto* button = dynamic_cast<juce::TextButton*>(child))
+        if (auto* button = dynamic_cast<juce::Button*>(child))
             if (button->getButtonText() == text)
                 return button;
     return nullptr;

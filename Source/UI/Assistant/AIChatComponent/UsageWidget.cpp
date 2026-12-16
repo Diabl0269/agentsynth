@@ -1,4 +1,5 @@
 #include "UI/Assistant/AIChatComponent/UsageWidget.h"
+#include "UI/Assistant/AIChatComponent/SpinnerDot.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -64,10 +65,39 @@ UsageWidget::UsageWidget()
     setComponentID("aiUsageWidget");
     setWantsKeyboardFocus(true);
     setVisible(false); // nothing to say until the account is known
+    // The account's email as readable state (docs/development/test-mode.md#test-account): never drawn.
+    email_.setComponentID("accountStatus");
+    email_.setAlpha(0.0f);
+    email_.setAccessible(false);
+    email_.setInterceptsMouseClicks(false, false);
+    email_.setBounds(0, 0, 1, 1);
+    addAndMakeVisible(email_);
+    dot_ = std::make_unique<SpinnerDot>();
+    dot_->setComponentID("accountSigningDot");
+    dot_->setAccessible(false); // decorative: the widget's title says "Signing in..."
+    dot_->setInterceptsMouseClicks(false, false);
+    addChildComponent(*dot_);
+    dotFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{dot_.get()});
+    dotFade_->onHidden = [this] { dot_->stopPulse(vblank_); };
     refreshAccessibleText();
 }
 
-UsageWidget::~UsageWidget() = default;
+UsageWidget::~UsageWidget() { dot_->stopPulse(vblank_); }
+
+void UsageWidget::resized() {
+    // The dot sits where the pill's dashed ring is drawn.
+    const auto bounds = getLocalBounds().toFloat();
+    const auto layout = pillLayoutFor(bounds.getWidth(), pillTextWidth());
+    dot_->setBounds(juce::roundToInt(layout.padX + 1.5f), juce::roundToInt(bounds.getCentreY() - 4.0f), 8, 8);
+}
+
+void UsageWidget::updateBusyDot() {
+    dotFade_->setShown(summary_.signingIn);
+    if (summary_.signingIn)
+        dot_->startPulse(vblank_);
+    else if (!dotFade_->isFading())
+        dot_->stopPulse(vblank_);
+}
 
 int UsageWidget::pillWidth() const {
     // One pixel over the text's laid-out width, so rounding can never leave the text a hair too wide for its pill.
@@ -98,10 +128,14 @@ juce::Colour UsageWidget::pieColour() const {
 }
 
 void UsageWidget::refreshAccessibleText() {
-    if (summary_.signedOut) {
+    email_.setText(summary_.email, juce::dontSendNotification);
+    if (summary_.signingIn) {
+        setTitle("Signing in...");
+        setHelpText(summary_.tooltip());
+    } else if (summary_.signedOut) {
         setTitle("Sign in");
         setHelpText(summary_.tooltip());
-    } else if (summary_.known) {
+    } else if (summary_.known || summary_.signedIn) {
         setTitle("Usage: " + summary_.tooltip());
         setHelpText(summary_.headline() + ". " + summary_.detail());
     } else {
@@ -119,14 +153,16 @@ void UsageWidget::setSummary(const UsageSummary& summary) {
     summary_ = summary;
     hasSummary_ = true;
     refreshAccessibleText();
+    updateBusyDot();
 
     const float pillTarget = summary_.signedOut ? 1.0f : 0.0f;
-    const float pieTarget = summary_.known ? 1.0f : 0.0f;
+    // A signed-in account always has the pie: its card holds Sign out, even while the limit is unknown.
+    const float pieTarget = summary_.known || summary_.signedIn ? 1.0f : 0.0f;
     // The slice grows from empty when the pie first appears; later changes ease from where it is.
     if (first || (pie_ <= 0.0f && summary_.known))
         slice_ = 0.0f;
     const float sliceTarget = summary_.usedFraction();
-    if (summary_.known || summary_.signedOut)
+    if (summary_.known || summary_.signedIn || summary_.signedOut)
         setVisible(true);
     animateTo(pillTarget, pieTarget, sliceMoves ? sliceTarget : slice_);
 }
@@ -224,7 +260,7 @@ void UsageWidget::paintButton(juce::Graphics& g, bool highlighted, bool down) {
         // The dashed empty ring: nothing is signed in, so nothing is used.
         const float textWidth = pillTextWidth();
         const auto layout = pillLayoutFor(pill.getWidth(), textWidth);
-        if (layout.ring) {
+        if (layout.ring && !summary_.signingIn) {
             const auto ring = juce::Rectangle<float>(kRingDiameter, kRingDiameter)
                                   .withCentre({pill.getX() + layout.padX + kRingDiameter * 0.5f, pill.getCentreY()});
             juce::Path circle;

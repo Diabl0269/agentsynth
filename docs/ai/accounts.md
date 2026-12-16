@@ -5,15 +5,13 @@ a trial or a plan allowance runs out.
 
 ## Sign-in surface
 
-The AI panel's account UI is `Source/UI/Assistant/AccountRow.h/.cpp` — a slim status row showing
-"Sign in", "Signing in..." or the email plus "Sign out" — and
-`Source/UI/Assistant/SignInDialog.h/.cpp`, the modal device-code flow, launched the same way
-`SettingsWindow` is, with its content handed to
-`juce::DialogWindow::LaunchOptions::content.setOwned(...)` rather than subclassing `DialogWindow`.
-
-`AIChatComponent` owns an `AccountRow` member unconditionally. With no `AccountService` attached —
-`setAccountService()` never called — the row is invisible and contributes zero height to `resized()`,
-so every caller and test that never attaches one sees byte-identical layout.
+The AI panel has one Sign in control, the usage widget's pill at the top right (pulsing dot and "Signing in..." while
+it runs). Signed in, the widget is a pie whose card shows the email and **Sign out**; on Free, one underlined **Upgrade
+to Pro** link sits at the left of the "Use Knowledge" row (hidden on Pro). `Source/UI/Assistant/AccountSignIn.h/.cpp`
+starts the flow and owns the reference to the open `Source/UI/Assistant/SignInDialog.h/.cpp`, the modal device-code
+window, launched the same way `SettingsWindow` is, with its content handed to
+`juce::DialogWindow::LaunchOptions::content.setOwned(...)` rather than subclassing `DialogWindow`. The notices and cards
+that offer sign-in go through the same `AccountSignIn::start`.
 
 ### Rotation before use
 
@@ -109,11 +107,11 @@ after they asked not to be.
 remove itself; listeners run in registration order. Any number of subscribers may register.
 
 `AIChatComponent::setAccountService(AccountService*)` registers the chat's two listeners: the state
-listener calls `accountRow.refresh()` and `pushUsageToTitleBar()`, the token listener calls
+listener calls `accountSignIn_.refresh()` and `pushUsageToTitleBar()`, the token listener calls
 `aiService.setAuthToken(token)`. `AISettingsTab` registers its own state listener while the Settings
-window is open. `AccountRow` and `SignInDialog` never subscribe themselves.
+window is open. `AccountSignIn` and `SignInDialog` never subscribe themselves.
 
-- `AccountRow::refresh()` re-reads the snapshot for its own UI, then forwards to a currently-open
+- `AccountSignIn::refresh()` forwards to a currently-open
   `SignInDialog`, tracked via a non-owning `juce::Component::SafePointer<SignInDialog>` so a dialog
   closed by any path (its own Cancel button, auto-close on success, or the native title bar) never
   leaves a dangling pointer.
@@ -140,7 +138,7 @@ no-op, which is why every `MainComponent`-constructing test runs at its normal s
 
 Settings > Account (`Source/UI/Settings/AccountSettingsTab`), next to the AI tab; it exists only when the
 window was given an `AccountService`. Signed out it shows one line and a Sign in button (the same
-`launchSignInDialog` the AI panel's row uses). Signed in it shows the email, the plan line
+`launchSignInDialog` the AI panel's pill uses). Signed in it shows the email, the plan line
 (`planUsageText`, `Source/AI/AccountUsage.h`, "Pro · 458 of 500 left this month"), "Renews <date>" or, once the
 subscription is set to stop, "Ends <date>" (`planPeriodLine`, from the snapshot's
 `periodEndIso` / `cancelAtPeriodEnd`), Sign out, and:
@@ -197,8 +195,8 @@ Where it is sent:
 message carried through unchanged. That response reaches `AIChatComponent` through the same path
 every other provider error does, appended to the conversation as an assistant bubble, so it needs no
 new UI surface. **Why no upgrade button here:** the caller is not signed in yet, so "upgrade" is not
-the right verb. The server's message invites signing in to continue, and the `AccountRow` "Sign in"
-affordance is already visible immediately above the chat whenever an `AccountService` is attached,
+the right verb. The server's message invites signing in to continue, and the "Sign in"
+pill is already visible above the chat whenever an `AccountService` is attached,
 so opening `SignInDialog` is one click away without this path auto-launching it.
 
 A service-wide `503 {"error":{"code":"SERVICE_CAPACITY_EXCEEDED","message":"..."}}` is handled the

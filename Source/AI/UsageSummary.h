@@ -15,7 +15,11 @@ struct UsageSummary {
     static constexpr int kProMonthlyUses = 500;
 
     bool signedOut = false; // no account: the widget asks to sign in
-    bool known = false;     // a signed-in account whose limit and count are known
+    bool signingIn = false; // a sign-in is running: the pill shows the busy dot (signedOut is set too)
+    bool signedIn = false;  // an account is signed in, whether or not its limit is known yet
+    /** The signed-in account's email, empty when it sent none. */
+    juce::String email;
+    bool known = false; // a signed-in account whose limit and count are known
     int used = 0;
     int limit = 0;
     int left = 0;
@@ -55,6 +59,10 @@ struct UsageSummary {
 
     /** The widget's tooltip: "7 of 30 uses used this month, 23 left"; the signed-out one asks to sign in. */
     juce::String tooltip() const {
+        if (signingIn)
+            return "Signing in...";
+        if (signedIn && !known)
+            return "Signed in. Your uses are not loaded yet";
         if (signedOut)
             return "You are signed out. Sign in to use Synthy; a free account has " + juce::String(kFreeMonthlyUses) +
                    " uses a month.";
@@ -65,7 +73,9 @@ struct UsageSummary {
 
     /** The card's first line: "23 of 30 uses left". */
     juce::String headline() const {
-        return known ? juce::String(left) + " of " + juce::String(limit) + " uses left" : juce::String();
+        if (!known)
+            return signedIn ? juce::String("Signed in") : juce::String();
+        return juce::String(left) + " of " + juce::String(limit) + " uses left";
     }
 
     /** The first day of next month, as "1 Jan 2027", from the server's period start; empty without one. */
@@ -83,7 +93,7 @@ struct UsageSummary {
     /** The card's second line: "7 used so far. Free plan, refills on 1 Jan 2027." */
     juce::String detail() const {
         if (!known)
-            return {};
+            return signedIn ? juce::String("Your uses are not loaded yet.") : juce::String();
         const auto date = refillDate();
         return juce::String(used) + " used so far. " + (pro ? "Pro" : "Free") + " plan" +
                (date.isEmpty() ? juce::String() : ", refills on " + date) + ".";
@@ -96,7 +106,8 @@ struct UsageSummary {
     static juce::String getProText() { return "Get Pro: " + juce::String(kProMonthlyUses) + " a month"; }
 
     bool operator==(const UsageSummary& other) const {
-        return signedOut == other.signedOut && known == other.known && used == other.used && limit == other.limit &&
+        return signedOut == other.signedOut && signingIn == other.signingIn && signedIn == other.signedIn &&
+               email == other.email && known == other.known && used == other.used && limit == other.limit &&
                pro == other.pro && periodStartIso == other.periodStartIso;
     }
 };

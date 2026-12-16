@@ -1,0 +1,21 @@
+# Signed out, the AI panel has one Sign in control (the pill at the top right): no bottom account row and no greyed
+# model box. The Upgrade link sits in the Use Knowledge row, and hosted mode says where the prompt goes in the greeting.
+# The hosted provider is picked by its setting; nothing is sent, so there is no network call.
+record: true
+save_project: ai panel one sign in
+settings:
+  aiProvider: remote
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 600}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  - expect: {id: aiUsageWidget, showing: true}
+  - expect: {id: accountSignIn, exists: false}
+  - expect: {id: chatPrivacyLine, showing: true}
+  - expect: {id: aiUpgradeLink, showing: true}
+  - mark: {check: 1, name: signed-out-one-sign-in}

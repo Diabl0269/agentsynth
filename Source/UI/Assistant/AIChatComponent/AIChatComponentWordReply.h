@@ -2,6 +2,7 @@
 
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "ChatChipFlow.h"
 #include "ChatChipRow.h"
 #include "WordReplyBox.h"
 #include "WordReplyContext.h"
@@ -64,7 +65,9 @@ struct AIChatComponent::WordReplies {
     void refreshMarks();
 
     /** The height the chat reserves above the request box for the card quote and the chips, and placing them. */
-    int slotHeight() const;
+    /** The height the chat reserves above the request box for the quote and every chip, laid out `width` wide: one or
+     *  two rows, eased from one to the other. */
+    int slotHeight(int width);
     void placeRow(juce::Rectangle<int> area);
 
     /** Test mode: what the box, the chips and the marks show. */
@@ -79,6 +82,11 @@ struct AIChatComponent::WordReplies {
     std::unique_ptr<ChatChipRow> chipRow;
 
 private:
+    chipflow::Plan flow(int width) const;
+    void easeRows(int rows);
+    float extraRows_ = 0.0f; // rows past the first, as drawn now
+    float rowsTarget_ = 0.0f;
+    synth::ui::AnimationDriver rowsAnim_;
     struct Lit {
         std::int64_t id = 0;
         juce::Range<int> range;

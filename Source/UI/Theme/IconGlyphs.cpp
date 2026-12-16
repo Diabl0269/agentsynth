@@ -337,6 +337,15 @@ void paintPlus(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+// Two facing pages and the spine, on the 16 px grid.
+void paintKnowledge(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    auto book = juce::Drawable::parseSVGPath(
+        "M8 4C6.6 2.9 4.4 2.6 2 3v9.5c2.4-.4 4.6-.1 6 1 1.4-1.1 3.6-1.4 6-1V3c-2.4-.4-4.6-.1-6 1ZM8 4v9.5");
+    book.applyTransform(juce::AffineTransform::scale(f.scale).translated(f.square.getX(), f.square.getY()));
+    g.strokePath(book, f.stroke());
+}
+
 void paintClock(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
     juce::Path path;
@@ -644,6 +653,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Retry:
         paintRetry(g, area);
+        break;
+    case Glyph::Knowledge:
+        paintKnowledge(g, area);
         break;
     case Glyph::Note:
         paintNote(g, area);

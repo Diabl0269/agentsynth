@@ -270,7 +270,7 @@ void MainComponent::wireAiChatAndAccount() {
         return synth::TimelineOps::apply(envelope, timelineDoc, audioEngine.getGraph(), undoManager, &timelineOpsHost_);
     });
 
-    // Wire the account row/dialog up BEFORE attemptSilentSignIn() so the wiring is live for any
+    // Wire the panel's account UI up BEFORE attemptSilentSignIn() so the wiring is live for any
     // state changes that arrive from it (sign-in surface for the AI panel).
     aiChatComponent.setAccountService(&accountService);
     aiChatComponent.setShortcutManager(&shortcutManager);

@@ -2,10 +2,12 @@
 // and when it ends by reply or cancel (false), so the AI toolbar button can show the assistant working.
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "AI/AccountUsage.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 #include "UI/Assistant/AIChatComponent/SpinnerDot.h"
 #include "UI/Assistant/AIChatComponent/ThinkingDots.h"
+#include "UI/Assistant/AIChatComponent/UsageWidget.h"
 
 namespace {
 juce::TextEditor* findInput(synth::AIChatComponent& chat) {
@@ -425,12 +427,15 @@ TEST(AIPaneBusySweep, ASignInInProgressShowsAPulsingDotBesideSigningIn) {
                                      const juce::String&, int,
                                      const std::atomic<bool>&) { return pendingSignInAnswerInPane(url); },
                                   std::make_unique<synth::InMemoryTokenStore>()};
-    synth::AccountRow row;
-    row.setSize(300, 28);
-    row.setAccountService(&service);
+    juce::Component parent;
+    parent.setSize(300, 40);
+    synth::UsageWidget widget;
+    parent.addAndMakeVisible(widget);
+    widget.setBounds(0, 0, 100, synth::UsageWidget::kHeight);
+    widget.setSummary(synth::usageSummaryOf(service.getSnapshot()));
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
     juce::Component* dot = nullptr;
-    for (auto* child : row.getChildren())
+    for (auto* child : widget.getChildren())
         if (child->getComponentID() == "accountSigningDot")
             dot = child;
     ASSERT_NE(dot, nullptr);
@@ -438,13 +443,14 @@ TEST(AIPaneBusySweep, ASignInInProgressShowsAPulsingDotBesideSigningIn) {
 
     service.beginSignIn();
     synth::test::waitUntil([&] { return service.getSnapshot().state == synth::AccountState::SigningIn; });
-    row.refresh();
+    widget.setSummary(synth::usageSummaryOf(service.getSnapshot()));
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_EQ(widget.getTitle(), "Signing in...");
     expectPulsingInPane(*dynamic_cast<SpinnerDot*>(dot), "signing in");
 
     service.cancelSignIn();
     synth::test::waitUntil([&] { return service.getSnapshot().state == synth::AccountState::SignedOut; });
-    row.refresh();
+    widget.setSummary(synth::usageSummaryOf(service.getSnapshot()));
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
     EXPECT_FALSE(dot->isVisible());
 }

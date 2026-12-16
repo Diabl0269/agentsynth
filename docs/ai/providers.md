@@ -55,8 +55,8 @@ Installing a provider after construction has an ordering contract of its own —
 
 ## Hosted mode disclosure
 
-A visible line, not just a tooltip, appears next to the model picker in `AIChatComponent` whenever
-the active provider is hosted: `"Hosted mode sends your prompt and current patch to Agent Synth's
+A visible line, not just a tooltip, appears in the new-chat greeting (`ChatEmptyState`, id `chatPrivacyLine`) whenever
+the active provider is hosted, and the model picker is hidden then: `"Hosted mode sends your prompt and current patch to Agent Synth's
 servers."` **Why visible:** the disclosure must not be discoverable only by reading a policy page.
 
 `AIProvider::isHosted()` (default `false`, overridden `true` in `RemoteProvider`) drives this via

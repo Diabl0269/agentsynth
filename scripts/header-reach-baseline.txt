@@ -318,7 +318,6 @@
 347 Source/AI/LocalHistoryStore.h
 347 Source/AI/PatchFeedbackStore.h
 347 Source/ProjectBundle.h
-347 Source/UI/Assistant/AccountRow.h
 347 Source/UI/Assistant/EntitlementWatcher.h
 346 Source/UI/MidiRemote/AddController/AddControllerPopover.h
 346 Source/UI/MidiRemote/ControllersList/ControllersListComponent.h

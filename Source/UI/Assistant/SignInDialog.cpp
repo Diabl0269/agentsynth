@@ -47,7 +47,7 @@ void SignInDialog::refresh() { updateFromSnapshot(accountService.getSnapshot());
 
 void SignInDialog::updateFromSnapshot(const AccountSnapshot& snapshot) {
     if (snapshot.state == AccountState::SignedIn) {
-        // Simplest and sufficient per the approved plan: AccountRow already reflects the
+        // Simplest and sufficient per the approved plan: AccountSignIn already reflects the
         // signed-in state on its own, so the dialog has nothing left to say before closing.
         closeDialog();
         return;
