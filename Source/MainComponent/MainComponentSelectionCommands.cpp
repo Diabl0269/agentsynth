@@ -66,6 +66,15 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildSelectionStepCommand
          [](MainComponent& m) {
              return m.graphEditor.getCardKeyboard().togglePolarity(m.getFocusedComponentForMenu());
          }},
+        {AppCommands::toggleMacroPolarityY, "Switch XY Pad Y Axis Between Unipolar and Bipolar",
+         "Flip the Y axis of the focused Macros XY pad between unipolar (0 to 1) and bipolar (-1 to +1)", "Edit",
+         "cardTogglePolarityY",
+         [](const MainComponent& m) {
+             return m.graphEditor.getCardKeyboard().canTogglePolarity(m.getFocusedComponentForMenu(), true);
+         },
+         [](MainComponent& m) {
+             return m.graphEditor.getCardKeyboard().togglePolarity(m.getFocusedComponentForMenu(), true);
+         }},
         {AppCommands::selectNextTrack,
          "Select Next Track",
          "Move timeline track selection down one track",

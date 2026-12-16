@@ -267,6 +267,7 @@ void CardBody::createParameterWidgets() {
             createStepper(item, *static_cast<juce::AudioParameterInt*>(item.param));
     }
     startPolarityMarks();
+    refreshPolarityChips(); // a face has no marks to say which way its chips are set
     styleFooterItems();
     createSectionHeaders();
     createTabStrips();

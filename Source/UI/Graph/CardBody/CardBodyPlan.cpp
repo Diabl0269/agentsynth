@@ -762,6 +762,12 @@ int macroIndexOf(const juce::String& paramId) {
     return number >= 1 && number <= MacroControlModule::kMaxMacros ? number - 1 : -1;
 }
 
+int xyPadHeight(const CardBodyItem& item) {
+    const bool macro = (item.param != nullptr && macroIndexOf(item.param->paramID) >= 0) ||
+                       (item.partner != nullptr && macroIndexOf(item.partner->paramID) >= 0);
+    return macro ? cardbody::kXYPadStripsHeight : cardbody::kXYPadHeight;
+}
+
 // A Macros knob is captioned with its own name (Edit Layout's Name field), whatever label a layout gave it.
 static void nameMacroItems(juce::AudioProcessor* fallback, CardBodyPlan& plan) {
     for (auto& item : plan.items) {

@@ -181,7 +181,9 @@ enum CommandIDs {
     // Opens the tempo / time signature change editor for the playhead's bar; unbound by default.
     editTempoAtPlayhead,
     // Opens the metronome's options popover (click volume, sound, accent, only while recording, half beats).
-    transportMetronomeOptions
+    transportMetronomeOptions,
+    // The same flip for the Y axis of the focused Macros XY pad.
+    toggleMacroPolarityY
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

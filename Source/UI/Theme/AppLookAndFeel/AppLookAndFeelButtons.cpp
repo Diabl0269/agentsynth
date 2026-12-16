@@ -457,7 +457,16 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
     const auto textColour = ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha);
     g.setColour(textColour);
     g.setFont(uiFont(kTogglePillFontHeight));
-    g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    const auto offWord = button.getProperties()[kPillOffWordProperty].toString();
+    if (offWord.isEmpty()) {
+        g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    } else { // never a blank pill: one word fades out as the other fades in
+        g.setColour(textColour.withMultipliedAlpha(1.0f - amounts.on));
+        g.drawFittedText(offWord, button.getLocalBounds(), juce::Justification::centred, 1);
+        g.setColour(textColour.withMultipliedAlpha(amounts.on));
+        g.drawFittedText(button.getProperties()[kPillOnWordProperty].toString(), button.getLocalBounds(),
+                         juce::Justification::centred, 1);
+    }
     if (amounts.mixed > 0.0f) { // the letters on the filled half read in the lit pill's ink
         const juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));

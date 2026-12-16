@@ -1,8 +1,8 @@
 #pragma once
 
-// PolarityChip (docs/layout/polarity-mark.md): the small "Bi" pill a Macros controller carries beside its control,
-// lit while the controller is bipolar. It sits on the knob, fader or pad itself and never on the jack (a press on a
-// jack starts a cable). It does not toggle itself: a click asks its owner to flip the controller through the one
+// PolarityChip (docs/layout/polarity-mark.md): the small "Uni" / "Bi" pill a Macros controller carries beside its
+// control, lit while the controller is bipolar. It sits on the knob, fader or pad itself and never on the jack (a press
+// on a jack starts a cable). It does not toggle itself: a click asks its owner to flip the controller through the one
 // undo step the right-click item takes, and the pill follows the parameter, so undo, the menu and Edit Layout all
 // move it. It is not a Tab stop: the key (cardTogglePolarity) works from the focused control.
 
@@ -31,9 +31,11 @@ public:
     /** The chip of macro `macroIndex` on `control`, or null. */
     static PolarityChip* of(juce::Component& control, int macroIndex);
     /** The chip `focused` is, sits on or is inside, or null. */
-    static PolarityChip* forFocus(juce::Component* focused);
+    static PolarityChip* forFocus(juce::Component* focused, bool padYAxis = false);
 
     int macroIndex() const noexcept { return macroIndex_; }
+    /** Whether it is the chip of a pad's Y axis, which has a key of its own. */
+    bool isPadY() const noexcept { return place_ == Place::padY; }
     /** Shows the controller's polarity and its name without asking anything (the parameter is the truth). */
     void follow(bool bipolar, const juce::String& controllerName);
     /** A click on the chip, as a key press of the action does. */

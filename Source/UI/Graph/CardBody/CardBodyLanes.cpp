@@ -228,7 +228,8 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = f
     out.pill = item != nullptr && item->pill && cell.group < 0;
     out.small = !notSmall && (asSmall || cellIsSmall(plan, cell));
     out.under = cellIsUnder(plan, cell);
-    out.height = laneCellHeight(cell.runKind);
+    out.height = item != nullptr && cell.runKind == Kind::XYPad ? kLabelHeight + xyPadHeight(*item)
+                                                                : laneCellHeight(cell.runKind);
     out.width = laneCellWidth(cell.runKind);
     if (out.small) {
         out.width = kSmallKnobCellWidth;

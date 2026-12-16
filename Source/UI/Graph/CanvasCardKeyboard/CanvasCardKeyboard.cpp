@@ -85,19 +85,19 @@ bool CanvasCardKeyboard::keyPressed(const juce::KeyPress& key) {
 // The key reaches a card control through the command, never through keyPressed above (a control in a card keeps the
 // canvas's own keys away). The chip is found from the focused control, so a text field or a control with no chip is
 // left alone and the key falls through to whatever it was.
-synth::PolarityChip* CanvasCardKeyboard::polarityChipFor(const juce::Component* focused) const {
+synth::PolarityChip* CanvasCardKeyboard::polarityChipFor(const juce::Component* focused, bool padYAxis) const {
     if (focused == nullptr || dynamic_cast<const juce::TextEditor*>(focused) != nullptr || !editor_.isParentOf(focused))
         return nullptr;
-    auto* chip = synth::PolarityChip::forFocus(const_cast<juce::Component*>(focused));
+    auto* chip = synth::PolarityChip::forFocus(const_cast<juce::Component*>(focused), padYAxis);
     return chip != nullptr && chip->isVisible() && chip->isEnabled() ? chip : nullptr;
 }
 
-bool CanvasCardKeyboard::canTogglePolarity(const juce::Component* focused) const {
-    return polarityChipFor(focused) != nullptr;
+bool CanvasCardKeyboard::canTogglePolarity(const juce::Component* focused, bool padYAxis) const {
+    return polarityChipFor(focused, padYAxis) != nullptr;
 }
 
-bool CanvasCardKeyboard::togglePolarity(const juce::Component* focused) {
-    auto* chip = polarityChipFor(focused);
+bool CanvasCardKeyboard::togglePolarity(const juce::Component* focused, bool padYAxis) {
+    auto* chip = polarityChipFor(focused, padYAxis);
     if (chip == nullptr)
         return false;
     chip->activate();

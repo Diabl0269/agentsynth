@@ -291,6 +291,9 @@ bool steppedFaderAllowed(const juce::RangedAudioParameter& param, bool sectionIs
 
 /** The Macros knob a parameter id names ("macro3" is 2), or -1 for any other id. */
 int macroIndexOf(const juce::String& paramId);
+/** An XY pad item's height under its caption: a pad on a Macros knob has an axis strip above and below its plot, for
+ *  the Uni / Bi chips. */
+int xyPadHeight(const CardBodyItem& item);
 /** Captions every Macros knob in `plan` with its module's own name for it, and an XY pad with both its axes' names
  *  (nothing on any other module). */
 void applyMacroNames(juce::AudioProcessor& module, CardBodyPlan& plan);

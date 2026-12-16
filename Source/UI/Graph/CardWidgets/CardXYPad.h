@@ -31,6 +31,10 @@ public:
     static constexpr int kSize = 104;         ///< The width of the pad, which is also the height of its plot.
     static constexpr int kReadoutHeight = 16; ///< The readout under the plot.
     static constexpr int kHeight = kSize + kReadoutHeight;
+    static constexpr int kStripHeight = 16; ///< An axis strip: the axis's name and its Uni / Bi chip.
+    static constexpr int kStripGap = 2;     ///< Between a strip and the plot.
+    static constexpr int kChipRoom = 28;    ///< A strip's right end, left clear for the chip.
+    static constexpr int kStripsHeight = kHeight + 2 * (kStripHeight + kStripGap);
     static constexpr float kStep = 0.02f;
     static constexpr float kFineStep = 0.002f;
 
@@ -46,7 +50,14 @@ public:
     void setValues(float x, float y);
     float getX() const noexcept { return x_; }
     float getY() const noexcept { return y_; }
-    /** "Cutoff 0.50, Res -0.20": both axes, as the readout and the tooltip show them. */
+    /** Adds the axis strips above (Y) and below (X) the plot and grows to kStripsHeight; the readout then reads
+     *  "X 0.50  Y 0.80". For a pad that carries polarity chips, which sit at the strips' right ends. */
+    void showAxisStrips();
+    /** The Y (above the plot) or X (below it) axis strip; empty without strips. */
+    juce::Rectangle<int> axisStripArea(bool yAxis) const;
+    /** The words under the plot. */
+    juce::String readoutText() const;
+    /** "Cutoff 0.50, Res -0.20": both axes, as the tooltip says them (and the readout of a pad without strips). */
     juce::String describe() const;
     /** The screen reader's words for the values: describe() with "bipolar" after a bipolar axis's name. */
     juce::String spokenValues() const;
@@ -83,6 +94,7 @@ private:
     juce::String valueText(float position, const Axis& axis) const;
     void refreshTitle();
     void paintZeroLines(juce::Graphics& g) const;
+    void paintAxisStrip(juce::Graphics& g, bool yAxis) const;
 
     Axis xAxis_{"X", false};
     Axis yAxis_{"Y", false};
@@ -91,7 +103,8 @@ private:
     float markX_ = 0.0f;
     float markY_ = 0.0f;
     bool dragging_ = false;
-    std::unique_ptr<juce::Component> stateProbe_; // test mode: `bipolarMarkX`, `bipolarMarkY` and the drawn `readout`
+    bool strips_ = false;
+    std::unique_ptr<juce::Component> stateProbe_; // test mode: marks, readouts, areas
     FineDrag fine_; // Shift slows a drag; the press itself still puts the ring under the pointer
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardXYPad)

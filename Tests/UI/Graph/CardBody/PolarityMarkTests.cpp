@@ -1,9 +1,11 @@
 // PolarityMarkTests.cpp -- a Macros controller set to Bi carries a mark on its control and a sign on its jack
 // (docs/layout/polarity-mark.md), end to end on real cards: the right-click "Bipolar" item through the real mouse
 // path, the fade on a flip and on its undo, the names a screen reader hears, the signed value, every built-in layout
-// (Row, Grid, Faders, XY), the keyboard path to the item, and a card built for a project that was saved bipolar.
+// (Row, Grid, Faders, XY), the keyboard path to the item, a card built for a project that was saved bipolar, and the XY
+// pad's strips, chip words and Y key.
 
 #include "CardBodyTestHelpers.h"
+#include "MacroFace.h"
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
@@ -17,9 +19,12 @@
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/JackInset.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/PolarityJackMark.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/ModuleViews/MorphMap/MorphPlot.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BipolarMark.h"
 #include "UI/Theme/ThemeManager.h"
@@ -346,7 +351,7 @@ TEST(PolarityChip, AClickFlipsTheControllerAsOneUndoStepAndTheChipFollowsUndoAnd
     EXPECT_TRUE(c.module->isBipolar(0));
     c.marks().refreshNow();
     EXPECT_TRUE(chip->getToggleState()) << "lit while bipolar";
-    EXPECT_TRUE(chip->getTitle().endsWith(" bipolar")) << chip->getTitle();
+    EXPECT_TRUE(chip->getTitle().endsWith(" Bi")) << chip->getTitle();
     EXPECT_TRUE(c.slider("macro1").getTitle().endsWith(", bipolar")) << "the screen reader says Pan, bipolar";
     EXPECT_FLOAT_EQ(synth::theme::bipolarMarkOf(*c.widget("macro1")), 1.0f);
 
@@ -465,4 +470,219 @@ TEST(PolarityChip, AFadersValueSitsOnTheCardWithNoBoxBehindItInEveryTheme) {
         EXPECT_EQ(c.card().getComponentAt(centreOnCard(c.card(), *chip)), chip) << themeId;
         c.card().setLookAndFeel(nullptr);
     }
+}
+
+// ---- The XY pad with its chips: they stay off the plot, say Uni or Bi, and a flip reaches the CV ------------------
+
+namespace {
+
+constexpr int kPadHeight = 156; // strip, plot, strip and readout
+
+juce::Rectangle<float> cursorAt(const synth::ui::CardXYPad& pad, float x, float y) {
+    const float r = synth::ui::morphplot::kCursorRadius + 1.0f; // the ring and half its stroke
+    return juce::Rectangle<float>(r * 2.0f, r * 2.0f).withCentre(pad.pixelsFor(x, y));
+}
+
+// The CV macro `index` sends once its smoothing has settled.
+float cvOut(MacroControlModule& module, int index) {
+    juce::AudioBuffer<float> buffer(MacroControlModule::kMaxMacros, 512);
+    juce::MidiBuffer midi;
+    module.prepareToPlay(48000.0, 512);
+    for (int block = 0; block < 4; ++block) {
+        buffer.clear();
+        module.processBlock(buffer, midi);
+    }
+    return buffer.getSample(index, 511);
+}
+
+void dragTo(synth::ui::CardXYPad& pad, float x, float y) {
+    pad.onGestureStart();
+    pad.setValues(x, y);
+    pad.onMoved(x, y);
+    pad.onGestureEnd();
+}
+
+juce::AudioParameterFloat* knobOf(juce::AudioProcessor& module, const juce::String& id) {
+    for (auto* p : module.getParameters())
+        if (auto* knob = dynamic_cast<juce::AudioParameterFloat*>(p); knob != nullptr && knob->paramID == id)
+            return knob;
+    return nullptr;
+}
+
+} // namespace
+
+TEST(CardBodyOverlap, TheMacroXYPadCursorNeverPassesUnderAChip) {
+    MacrosCard c(macrosPreset("XY"));
+    auto* pad = c.pad();
+    ASSERT_NE(pad, nullptr);
+    EXPECT_EQ(pad->getHeight(), kPadHeight);
+    for (const bool bipolar : {false, true}) {
+        c.setBipolar(0, bipolar);
+        c.setBipolar(1, bipolar);
+        for (int i = 0; i < 2; ++i) {
+            auto* chip = chipOn(pad, i);
+            ASSERT_NE(chip, nullptr);
+            EXPECT_TRUE(pad->getLocalBounds().contains(chip->getBounds()));
+            EXPECT_FALSE(chip->getBounds().toFloat().intersects(pad->plateArea())) << "chip " << i << " over the plot";
+            const juce::Point<float> spots[] = {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.5f, 0.5f}};
+            for (const auto& at : spots) {
+                const auto cursor = cursorAt(*pad, at.x, at.y);
+                EXPECT_FALSE(cursor.intersects(chip->getBounds().toFloat())) << at.x << "," << at.y << " chip " << i;
+                EXPECT_TRUE(pad->plateArea().contains(cursor)) << at.x << "," << at.y;
+            }
+        }
+        EXPECT_FALSE(chipOn(pad, 0)->getBounds().intersects(chipOn(pad, 1)->getBounds()));
+    }
+}
+
+TEST(CardBodyOverlap, TheMacroXYPadCardMeasuresTheHeightItBuilds) {
+    MacrosCard c(macrosPreset("XY"));
+    auto* body = c.card().getCardBody();
+    auto* pad = c.pad();
+    ASSERT_NE(pad, nullptr);
+    const auto g = synth::cardbody::BodyGeometry::forCardWidth(c.card().getWidth());
+    const int measured = body->layout(100, g, /*apply*/ false);
+    EXPECT_EQ(measured, body->layout(100, g, /*apply*/ true));
+    EXPECT_EQ(pad->getHeight(), kPadHeight);
+    EXPECT_GE(measured, pad->getBottom());
+}
+
+TEST(PolarityChip, EveryChipSaysUniWhenOffAndBiWhenOnAndUndoTakesTheWordBack) {
+    for (const char* preset : {"Row", "Faders", "XY"}) {
+        MacrosCard c(macrosPreset(preset));
+        auto* chip = chipOn(c.pad() != nullptr ? static_cast<juce::Component*>(c.pad()) : c.widget("macro1"), 0);
+        ASSERT_NE(chip, nullptr) << preset;
+        EXPECT_EQ(chip->getButtonText(), "Uni") << preset;
+        EXPECT_TRUE(chip->getTitle().endsWith(" Uni")) << chip->getTitle();
+        EXPECT_TRUE(chip->getTooltip().contains("Unipolar")) << chip->getTooltip();
+        chip->onClick();
+        c.marks().refreshNow();
+        EXPECT_EQ(chip->getButtonText(), "Bi") << preset;
+        EXPECT_TRUE(chip->getTitle().endsWith(" Bi")) << chip->getTitle();
+        ASSERT_TRUE(c.canvas.undo.undo());
+        c.marks().refreshNow();
+        EXPECT_EQ(chip->getButtonText(), "Uni") << preset;
+    }
+}
+
+TEST(MacroXYPad, TheYAxisHasItsOwnKeyAndEachChipsTooltipNamesItsKey) {
+    ShortcutManager shortcuts;
+    MacrosCard c(macrosPreset("XY"));
+    auto& keys = c.canvas.editor.getCardKeyboard();
+    keys.setShortcutManager(&shortcuts);
+    const juce::KeyPress shiftU('u', juce::ModifierKeys::shiftModifier, 0);
+    EXPECT_EQ(shortcuts.getBinding("cardTogglePolarityY"), shiftU);
+    EXPECT_TRUE(chipOn(c.pad(), 0)->getTooltip().endsWith("(U)")) << chipOn(c.pad(), 0)->getTooltip();
+    const auto yKey = ShortcutManager::keyPressToDisplayString(shiftU);
+    EXPECT_TRUE(chipOn(c.pad(), 1)->getTooltip().endsWith("(" + yKey + ")")) << chipOn(c.pad(), 1)->getTooltip();
+    EXPECT_TRUE(keys.togglePolarity(c.pad(), /*padYAxis*/ true));
+    EXPECT_TRUE(c.module->isBipolar(1));
+    EXPECT_FALSE(c.module->isBipolar(0)) << "the Y key leaves X alone";
+    EXPECT_FALSE(keys.canTogglePolarity(nullptr, true));
+    keys.setShortcutManager(nullptr);
+    MacrosCard knobs;
+    EXPECT_FALSE(knobs.canvas.editor.getCardKeyboard().canTogglePolarity(knobs.widget("macro1"), true))
+        << "a knob has no Y axis";
+}
+
+TEST(MacroXYPad, TheStripsNameTheAxesAndTheReadoutIsSignedPerAxis) {
+    MacrosCard c(macrosPreset("XY"));
+    auto* pad = c.pad();
+    ASSERT_NE(pad, nullptr);
+    c.module->setMacroName(0, "A very long axis name here");
+    dragTo(*pad, 0.4999f, 0.8f);
+    c.setBipolar(0, true);
+    EXPECT_EQ(pad->readoutText(), "X 0.00  Y 0.80");
+    for (const bool yAxis : {false, true}) {
+        const auto strip = pad->axisStripArea(yAxis);
+        auto* chip = chipOn(pad, yAxis ? 1 : 0);
+        EXPECT_TRUE(strip.contains(chip->getBounds()));
+        EXPECT_FALSE(strip.toFloat().intersects(pad->plateArea()));
+        EXPECT_LE(strip.getRight() - synth::ui::CardXYPad::kChipRoom, chip->getX()) << "the name stops short";
+        EXPECT_GT((float)synth::ui::CardXYPad::kStripsHeight - synth::ui::CardXYPad::kReadoutHeight,
+                  (float)strip.getBottom() - 1.0f)
+            << "clear of the readout";
+    }
+}
+
+TEST(MacroXYPad, FlippingAnAxisToBiRemapsTheCvItSendsAndUndoRestoresIt) {
+    for (int axis = 0; axis < 2; ++axis) {
+        MacrosCard c(macrosPreset("XY"));
+        auto* pad = c.pad();
+        ASSERT_NE(pad, nullptr);
+        MacroControlModule target; // a knob at its middle, cabled from the axis
+        *knobOf(target, "macro1") = 0.5f;
+        const auto check = [&](bool bipolar) {
+            for (const float at : {0.0f, 0.5f, 1.0f}) {
+                dragTo(*pad, at, at);
+                const float cv = bipolar ? at * 2.0f - 1.0f : at;
+                EXPECT_NEAR(cvOut(*c.module, axis), cv, 1.0e-4f) << "axis " << axis << " at " << at;
+                EXPECT_TRUE(pad->describe().contains(juce::String(cv, 2))) << pad->describe();
+                juce::AudioBuffer<float> in(MacroControlModule::kMaxMacros, 512);
+                juce::MidiBuffer midi;
+                target.prepareToPlay(48000.0, 512);
+                for (int block = 0; block < 4; ++block) {
+                    in.clear();
+                    juce::FloatVectorOperations::fill(in.getWritePointer(0), cv, 512);
+                    target.processBlock(in, midi);
+                }
+                EXPECT_NEAR(in.getSample(0, 511), juce::jlimit(0.0f, 1.0f, 0.5f + cv), 1.0e-4f) << "the target";
+            }
+        };
+        check(false);
+        chipOn(pad, axis)->onClick();
+        c.marks().refreshNow();
+        ASSERT_TRUE(c.module->isBipolar(axis));
+        check(true);
+        ASSERT_TRUE(c.canvas.undo.undo()); // the last drag
+        dragTo(*pad, 0.0f, 0.0f);
+        chipOn(pad, axis)->onClick(); // back to Uni
+        c.marks().refreshNow();
+        EXPECT_NEAR(cvOut(*c.module, axis), 0.0f, 1.0e-4f);
+        ASSERT_TRUE(c.canvas.undo.undo());
+        c.marks().refreshNow();
+        EXPECT_NEAR(cvOut(*c.module, axis), -1.0f, 1.0e-4f) << "undo puts Bi back";
+    }
+}
+
+// Regression test for FRO2773: a chip on a folded macro's face did nothing when clicked.
+TEST(MacroXYPad, TheChipsOnAFoldedMacrosFaceFlipTheControllerAndSayWhichWayItIsSet) {
+    cardbody_test::CardCanvas canvas;
+    auto macros = std::make_unique<MacroControlModule>();
+    auto* module = macros.get();
+    const auto id = canvas.add(std::move(macros), 400, 300);
+    const auto other = canvas.add(std::make_unique<OscillatorModule>(), 1100, 300);
+    canvas.editor.updateComponents();
+    canvas.editor.selectModule(id, /*additive=*/false);
+    canvas.editor.selectModule(other, /*additive=*/true); // a macro takes two modules
+    auto& controller = canvas.editor.getMacroController();
+    const auto macroId = controller.groupSelectionIntoMacro();
+    ASSERT_TRUE(macroId.isNotEmpty());
+
+    synth::MacroFace face;
+    synth::CardSection section;
+    section.id = "main";
+    synth::CardParamItem knob; // a face offers no XY pad, so its chips sit on knobs
+    knob.paramId = "macro1";
+    knob.node = canvas.engine.getGraph().getNodeForId(id)->properties["uuid"].toString();
+    section.items.emplace_back(knob);
+    face.layout.sections = {section};
+    controller.setMacroFace(macroId, face);
+    controller.setMacroCollapsed(macroId, true);
+
+    auto* card = controller.getMacroCard(macroId);
+    ASSERT_NE(card, nullptr);
+    ASSERT_NE(card->getCardBody(), nullptr);
+    ASSERT_TRUE(card->isShowingFace());
+    synth::PolarityChip* chip = nullptr;
+    for (const auto& item : card->getCardBody()->getPlan().items)
+        if (item.widget != nullptr && chip == nullptr)
+            chip = chipOn(item.widget, 0);
+    ASSERT_NE(chip, nullptr);
+    EXPECT_EQ(chip->getButtonText(), "Uni");
+    chip->onClick();
+    EXPECT_TRUE(module->isBipolar(0));
+    EXPECT_EQ(chip->getButtonText(), "Bi");
+    ASSERT_TRUE(canvas.undo.undo());
+    EXPECT_FALSE(module->isBipolar(0));
 }
