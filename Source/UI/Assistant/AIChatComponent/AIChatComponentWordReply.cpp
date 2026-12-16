@@ -350,6 +350,7 @@ void AIChatComponent::WordReplies::placeRow(juce::Rectangle<int> area) {
     }
     // "+n" counts every chip left out, and shows once: in the first group that has one.
     bool counted = false;
+    ChatChipRow::Change change;
     for (auto* row : {chipRow.get(), chat.selection_->chipRow.get()}) {
         row->setBounds(area);
         if (!row->isVisible())
@@ -363,12 +364,14 @@ void AIChatComponent::WordReplies::placeRow(juce::Rectangle<int> area) {
         }
         const bool here = cut && !counted;
         counted = counted || here;
-        row->setLayout(
+        change |= row->setLayout(
             std::move(places),
             here ? juce::Rectangle<int>(plan.moreX, plan.moreRow * kStep, ChatChipRow::kMoreWidth, ChatChipRow::kHeight)
                  : juce::Rectangle<int>(),
             here ? plan.hidden : 0);
     }
+    for (auto* row : {chipRow.get(), chat.selection_->chipRow.get()})
+        row->play(change);
 }
 
 } // namespace synth

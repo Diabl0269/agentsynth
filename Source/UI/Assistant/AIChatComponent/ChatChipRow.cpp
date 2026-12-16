@@ -1,5 +1,6 @@
 #include "ChatChipRow.h"
 #include "CardActionRow.h"
+#include "UI/Layout/FadeOutPicture.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ButtonStyles.h"
@@ -130,16 +131,30 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
         resized();
         return;
     }
-    // A chip that stays (the same words) carries its place over, so it glides to its new one instead of arriving.
+    // A chip that stays (the same words) carries its drawn place over, so it moves from there instead of arriving; one
+    // that goes leaves a picture of itself.
     struct Was {
         juce::String text;
-        juce::Rectangle<int> at, to;
+        juce::Rectangle<int> at;
         float alpha;
     };
     std::vector<Was> before;
-    for (const auto& chip : chips_)
-        if (!chip->to.isEmpty())
-            before.push_back({chip->full, chip->at(change_), chip->to, chip->alphaAt(change_)});
+    std::vector<bool> stays(chips_.size(), false);
+    for (const auto& entry : entries)
+        for (size_t i = 0; i < chips_.size(); ++i)
+            if (!stays[i] && chips_[i]->full == entry.text) {
+                stays[i] = true;
+                break;
+            }
+    for (size_t i = 0; i < chips_.size(); ++i) {
+        auto& chip = *chips_[i];
+        if (chip.to.isEmpty())
+            continue;
+        if (stays[i])
+            before.push_back({chip.full, chip.at(moved()), chip.alphaAt(arrived())});
+        else
+            left_ = leave(chip.button) || left_;
+    }
     dropChips();
     hidden_ = 0;
     for (size_t i = 0; i < entries.size(); ++i) {
@@ -180,14 +195,13 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
         const auto was =
             std::find_if(before.begin(), before.end(), [&](const Was& w) { return w.text == entries[i].text; });
         if (was != before.end()) {
-            chip->from = was->at;
-            chip->to = was->to;
+            chip->from = chip->to = was->at;
             chip->fromAlpha = was->alpha;
             before.erase(was);
         }
         chips_.push_back(std::move(chip));
     }
-    change_ = 1.0f; // the carried chips stand at their old places until the flow moves them
+    land(); // the carried chips stand where they were drawn until the flow moves them
     applyColours();
     resized();
     if (chips_.empty())
@@ -219,44 +233,119 @@ std::vector<int> ChatChipRow::chipWidths() const {
     return widths;
 }
 
-void ChatChipRow::setLayout(std::vector<juce::Rectangle<int>> chips, juce::Rectangle<int> more, int hidden) {
+ChatChipRow::Change ChatChipRow::setLayout(std::vector<juce::Rectangle<int>> chips, juce::Rectangle<int> more,
+                                           int hidden) {
+    Change change;
     bool changed = false;
     for (size_t i = 0; i < chips_.size(); ++i)
         changed = changed || chips_[i]->to != (i < chips.size() ? chips[i] : juce::Rectangle<int>());
     if (changed) {
+        const float moveNow = moved(), arriveNow = arrived();
+        const bool reduced = synth::ui::prefersReducedMotion();
+        changeAnim_.stop(updater_);
         for (size_t i = 0; i < chips_.size(); ++i) {
             auto& chip = *chips_[i];
             const auto place = i < chips.size() ? chips[i] : juce::Rectangle<int>();
-            const bool arriving = chip.to.isEmpty();
-            chip.from = arriving ? place : chip.at(change_);
-            chip.fromAlpha = arriving ? 0.0f : chip.alphaAt(change_);
+            const auto now = chip.at(moveNow);
+            const bool wasDrawn = !chip.to.isEmpty();
+            // Gliding to the other row would cross the chips there, and Reduce Motion glides nothing: fade over.
+            const bool fadesOver =
+                wasDrawn && (place.isEmpty() || place.getY() != chip.to.getY() || (reduced && place != now));
+            if (fadesOver)
+                change.leaves = leave(chip.button) || change.leaves;
+            const bool arriving = !wasDrawn || fadesOver;
+            chip.fromAlpha = arriving ? 0.0f : chip.alphaAt(arriveNow);
+            chip.from = arriving ? place : now;
             chip.to = place;
+            change.moves = change.moves || (!place.isEmpty() && chip.from != place);
+            change.arrives = change.arrives || (!place.isEmpty() && chip.fromAlpha < 1.0f);
         }
-        startChange();
+        land();
+        dirty_ = true;
     }
-    if (!more.isEmpty())
+    if (!more.isEmpty() && more != morePlace_) {
+        if (canMove() && (changed || moreFade_.isShown())) {
+            if (moreFade_.isShown())
+                change.leaves = leave(more_) || change.leaves;
+            moreFade_.snapTo(false);
+            moreWaits_ = true;
+            change.arrives = true;
+            dirty_ = true;
+        }
         morePlace_ = more;
+    }
     hidden_ = hidden;
-    resized();
+    change.leaves = std::exchange(left_, false) || change.leaves;
+    if (!dirty_)
+        resized(); // a row that will play() is drawn there, at the start of its change
+    return change;
 }
 
 // The row's own fade covers its first appearance; after that each change has to move by itself.
-void ChatChipRow::startChange() {
+bool ChatChipRow::canMove() const {
+    return fade_.progress() >= 1.0f && synth::ui::FadeVisibility::canAnimateIn(getParentComponent());
+}
+
+bool ChatChipRow::leave(juce::Component& source) {
+    std::erase_if(leaving_, [](const auto& ghost) { return !ghost->isPlaying(); });
+    auto ghost = std::make_unique<synth::ui::FadeOutPicture>();
+    addChildComponent(*ghost);
+    ghost->capture(source);
+    if (!ghost->play())
+        return false;
+    leaving_.push_back(std::move(ghost));
+    return true;
+}
+
+int ChatChipRow::leavingCount() const {
+    int count = 0;
+    for (const auto& ghost : leaving_)
+        count += ghost->isPlaying() ? 1 : 0;
+    return count;
+}
+
+float ChatChipRow::phase(double start, double length) const {
+    if (change_ >= 1.0f)
+        return 1.0f;
+    const double now = static_cast<double>(change_) * (leadMs_ + moveMs_ + arriveMs_);
+    if (length <= 0.0)
+        return now >= start ? 1.0f : 0.0f;
+    return synth::ui::easeOutCubic(static_cast<float>(juce::jlimit(0.0, 1.0, (now - start) / length)));
+}
+
+void ChatChipRow::land() {
     changeAnim_.stop(updater_);
-    if (fade_.progress() < 1.0f || !synth::ui::FadeVisibility::canAnimateIn(getParentComponent())) {
-        change_ = 1.0f;
+    change_ = 1.0f;
+    moreWaits_ = moreWaits_ && dirty_;
+}
+
+void ChatChipRow::play(const Change& all) {
+    if (!std::exchange(dirty_, false))
+        return;
+    const double step =
+        synth::ui::motionMs(synth::ui::FadeVisibility::kFadeInMs, synth::ui::FadeVisibility::kReducedMs);
+    leadMs_ = all.leaves
+                  ? synth::ui::motionMs(synth::ui::FadeVisibility::kFadeOutMs, synth::ui::FadeVisibility::kReducedMs)
+                  : 0.0;
+    moveMs_ = all.moves ? step : 0.0;
+    arriveMs_ = all.arrives ? step : 0.0;
+    const double total = leadMs_ + moveMs_ + arriveMs_;
+    if (total <= 0.0 || !canMove()) {
+        land();
+        resized();
         return;
     }
     change_ = 0.0f;
+    resized();
     changeAnim_.start(
-        updater_, synth::ui::motionMs(synth::ui::FadeVisibility::kFadeInMs, synth::ui::FadeVisibility::kReducedMs),
-        synth::ui::easeOutCubic,
+        updater_, total, [](float t) { return t; },
         [this](float t) {
             change_ = t;
             resized();
         },
         [this] {
             change_ = 1.0f;
+            moreWaits_ = false;
             resized();
         });
 }
@@ -315,10 +404,11 @@ void ChatChipRow::resized() {
         chip.close->setVisible(drawn);
         if (!drawn)
             continue;
-        const float alpha = chip.alphaAt(change_);
-        const int rise = slide + juce::roundToInt(travel * (1.0f - alpha));
+        const float alpha = chip.alphaAt(arrived());
+        // Only the top row takes the arriving slide: on the second it would start over the first.
+        const int rise = slide + (chip.to.getY() == 0 ? juce::roundToInt(travel * (1.0f - alpha)) : 0);
         chip.button.setAlpha(alpha);
-        chip.button.setBounds(chip.at(change_).translated(0, -rise));
+        chip.button.setBounds(chip.at(moved()).translated(0, -rise));
         chip.close->setBounds(chip.button.getWidth() - kHeight, 0, kHeight, kHeight);
         chip.button.setButtonText(synth::ui::cardactions::fitText(
             chip.button, chip.full, synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth()));
@@ -326,7 +416,7 @@ void ChatChipRow::resized() {
     if (hidden_ > 0)
         more_.setText("+" + juce::String(hidden_), juce::dontSendNotification);
     more_.setBounds(morePlace_.translated(0, -slide));
-    moreFade_.setShown(hidden_ > 0);
+    moreFade_.setShown(hidden_ > 0 && !(moreWaits_ && arrived() <= 0.0f));
 }
 
 void ChatChipRow::applyColours() {

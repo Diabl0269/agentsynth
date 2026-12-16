@@ -8,6 +8,10 @@
 #include <memory>
 #include <vector>
 
+namespace synth::ui {
+class FadeOutPicture;
+}
+
 namespace synth {
 
 /**
@@ -17,8 +21,9 @@ namespace synth {
  * over 160 ms while its chips slide down 8 px (the fade alone under Reduce Motion). The chat flows every group's chips
  * together over at most two rows (ChatChipFlow) and tells each where its chips go (setLayout).
  *
- * Once the row is on show, a chip added to it fades in with the same slide, a chip the flow moves or re-sizes glides
- * there, and the "+n" count fades: nothing lands in one frame (160 ms, 80 ms under Reduce Motion, none when Off).
+ * Once the row is on show nothing lands in one frame, and no chip passes over another: a chip that leaves (removed,
+ * counted into "+n", or bound for the other row) fades out as a picture, then the chips that stay in their row glide,
+ * then the arriving chips fade in. Under Reduce Motion nothing glides, it only fades; Animations Off is instant.
  */
 class ChatChipRow : public juce::Component {
 public:
@@ -61,9 +66,23 @@ public:
     int slotHeight() const;
     /** The width each chip needs to show its whole words. */
     std::vector<int> chipWidths() const;
+    /** What a new layout sets in motion. The rows share one line, so they all play the sum of their changes. */
+    struct Change {
+        bool leaves = false, moves = false, arrives = false;
+        Change& operator|=(const Change& o) {
+            leaves = leaves || o.leaves;
+            moves = moves || o.moves;
+            arrives = arrives || o.arrives;
+            return *this;
+        }
+    };
     /** Where the chips go, in this component's coordinates: one rectangle per chip (empty: not drawn), and the "+n"
-     *  count's place with the number it shows (0: none). */
-    void setLayout(std::vector<juce::Rectangle<int>> chips, juce::Rectangle<int> more, int hidden);
+     *  count's place with the number it shows (0: none). Follow with play() on every row. */
+    Change setLayout(std::vector<juce::Rectangle<int>> chips, juce::Rectangle<int> more, int hidden);
+    /** Runs this row's part of `all`; nothing for a row whose layout did not change. */
+    void play(const Change& all);
+    /** How many pictures of leaving chips are still fading. */
+    int leavingCount() const;
     /** How many chips are drawn (the rest show as "+n"). */
     int shownCount() const;
     /** Puts the keys on chip `index` when it is drawn; false when there is none. */
@@ -76,7 +95,7 @@ public:
     /** The pointer entering (true) or leaving (false) the chip, as a mouse move would report it. */
     void hoverForTesting(int index, bool over);
 
-    /** Puts a running change (a chip arriving or moving) at `progress` from 0 to 1; no VBlank reaches a test. */
+    /** Puts a running change (chips moving, then arriving) at `progress` of its whole length; no VBlank in a test. */
     void stepChangeForTesting(float progress);
 
     void resized() override;
@@ -91,7 +110,12 @@ private:
     void dropChips();
     void apply(Chip& chip, const Entry& entry);
     int naturalWidth(const Chip& chip) const;
-    void startChange();
+    bool canMove() const;
+    bool leave(juce::Component& source);
+    float phase(double start, double length) const;
+    float moved() const { return phase(leadMs_, moveMs_); }
+    float arrived() const { return phase(leadMs_ + moveMs_, arriveMs_); }
+    void land();
 
     Look look_;
     juce::Rectangle<int> morePlace_;
@@ -100,7 +124,12 @@ private:
     juce::Label more_;
     synth::ui::FadeVisibility fade_{this};
     synth::ui::FadeVisibility moreFade_{&more_};
-    float change_ = 1.0f; // how far chips that arrived or moved have got
+    std::vector<std::unique_ptr<synth::ui::FadeOutPicture>> leaving_;
+    float change_ = 1.0f; // the part of the running change that has passed: leaving, then moves, then arrivals
+    double leadMs_ = 0.0, moveMs_ = 0.0, arriveMs_ = 0.0;
+    bool dirty_ = false;     // a layout that play() has not run yet
+    bool left_ = false;      // setEntries pictured a chip that the next layout has not reported
+    bool moreWaits_ = false; // "+n" took a new place and fades in with the arrivals
     juce::VBlankAnimatorUpdater updater_{this};
     synth::ui::AnimationDriver changeAnim_;
     int lit_ = -1;

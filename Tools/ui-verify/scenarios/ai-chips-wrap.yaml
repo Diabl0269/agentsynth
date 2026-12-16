@@ -1,5 +1,5 @@
 # Chips above the request field wrap, each as wide as its words, over at most two rows: one chip, three chips, then six
-# (two counted as +n) at the panel's own width.
+# (two counted as +n) at the panel's own width, then one removed.
 #
 # `aiServer` stands in for the hosted service (no network).
 record: true
@@ -31,8 +31,8 @@ steps:
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "make the slow filter sweep wobble"}
-  # The three adds are slowed: at real speed the recorder samples a chip fade too coarsely to judge.
-  - slow_motion: {factor: 2.5}
+  # The adds and the removal are slowed: at real speed the recorder samples a chip fade too coarsely to judge.
+  - slow_motion: {factor: 2}
   - glide: {name: first-chip, frames: 30, do: {click: {id: aiWordReplyAdd}}}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: first-chip-landed}
@@ -55,7 +55,7 @@ steps:
   - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "start with a drum intro"}
-  - glide: {name: third-chip, frames: 30, do: {click: {id: aiWordReplyAdd}}}
+  - glide: {name: third-chip, frames: 40, do: {click: {id: aiWordReplyAdd}}}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: third-chip-landed}
   - slow_motion: {factor: 1}
@@ -93,3 +93,10 @@ steps:
   - wait: {settleMs: 600}
   - hover: {id: window, x: 700, y: 400}
   - mark: {check: 5, name: six-chips-narrow}
+  # The first chip is removed with its x: it fades out, the others close up, the one counted into +n comes in.
+  - slow_motion: {factor: 1.4}
+  - glide: {name: remove-chip, frames: 40, do: {click: {id: aiWordReplyRemove}}}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 400}
+  - mark: {check: 6, name: chip-removed}
+  - slow_motion: {factor: 1}
