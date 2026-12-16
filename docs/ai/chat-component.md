@@ -199,7 +199,8 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 | Sign in to continue | the hosted service answers `Auth` | Sign in |
 | This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
 | All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
-| That request did not go through | hosted `Network`, `Timeout`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+| That request did not go through | hosted `Network`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+| No answer, try again | any provider: the [request timeout](#request-timeout) ran out, the provider reported `Timeout` or dropped the request itself (replaced mid request), or the reply was empty (theme `warning`) | Try again, which takes the keyboard |
 
 - Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
   pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
@@ -208,8 +209,8 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 - Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
   (`ChatCrossFade.h`, through `FadeVisibility`).
 - Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
-- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
-  every provider.
+- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` and "No answer"
+  are notices for every provider.
 
 ## Follow-ups
 
@@ -474,6 +475,9 @@ provider's own hardcoded default.
 cancels every request before a local model on modest hardware can legitimately finish, and always
 reports it as a timeout, which is misleading about where the limit came from.
 
+When it runs out, the thinking row is replaced by the "No answer, try again" [notice](#notices), whose small line says
+how long was waited. A song build is the exception: its card waits on the build stream and reports for itself.
+
 ## Bubble sizing and wrapped-height measurement
 
 Each `MessageBubble` caps at `kBubbleWidthFraction` (0.8) of the message list width, with the
@@ -590,6 +594,9 @@ The title bar carries a **Knowledge** icon button right after History (the Pin g
 
 The message list is a `ChatMessageViewport` (a `juce::Viewport`): a Tab stop with the accent focus
 ring that scrolls with the arrow, Page and Home/End keys, exposed as a **list** titled "Chat messages".
+With focus on something inside the list, Up and Down step between its controls instead (a `juce::Viewport` would take
+them to scroll, stranding a keyboard user on a card button): they scroll only while the focused item is cut off in that
+direction, such as a long message, and a control stepped onto out of view is scrolled into view.
 Each `MessageBubble` is a **list item** whose title is the whole message, "You: ..." or "Assistant: ..."
 with a note when it carries an edit plan that can be applied (`ChatMessageAccessibilityText.h`);
 the text view inside it is a read-only text field titled "Message text" (so a screen-reader user can select and

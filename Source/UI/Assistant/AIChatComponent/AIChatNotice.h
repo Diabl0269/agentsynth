@@ -30,6 +30,7 @@ struct ChatNotice {
     bool canSendAgain = false;         // quotaFree: the account has uses again
     bool busy = false;                 // its request is out again
     bool fadeInPending = true;
+    bool noAnswer = false; // failed: the wait ran out, or the answer came back empty, so it says that instead
 
     bool isLimit() const { return kind == Kind::quotaFree || kind == Kind::quotaPro; }
     /** Goes when the account signs in or out; the two sign-in kinds wait for it instead. */
