@@ -30,7 +30,7 @@ UI_ONLY_FIELDS = {"showing", "visible", "hasFocus", "bounds", "tooltip", "select
 UI_ONLY_IDS = {"drumMachineState", "curveEditorState", "controllerSurfaceState", "timelineClipSizingState", "eqWindowStrip",
                "portConnectionsPanel", "modDotPopover", "modulatorBandState", "pianoRollZoomState", "samplerMapDrumHint",
                "modCurveSnap", "soundBrowser", "timelineToolSplit", "timelineSnapCombo", "toastState", "timelinePlayhead",
-               "depthPicker", "High key", "Plays on state", "drumPlayClip", "statusBar",
+               "depthPicker", "aiNameLinks", "High key", "Plays on state", "drumPlayClip", "statusBar",
                "timelineTransportBpmLabel"}  # the transport bar sits in the bottom panel, closed in a fresh app, and a hidden panel is not polled
 UI_ONLY_ID_PREFIXES = ("Filter shapes:", "packDisclosure:")
 UI_ONLY_ID_PARTS = (" mod lane on ",)  # a modulation lane row exists only while its card's lanes are open

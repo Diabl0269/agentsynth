@@ -28,6 +28,10 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/CardReplyViews.cpp
     Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.h
     Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.cpp
+    Source/UI/Assistant/AIChatComponent/ChatNameLinks.h
+    Source/UI/Assistant/AIChatComponent/ChatNameLinks.cpp
+    Source/UI/Assistant/PartLitWash.h
+    Source/UI/Assistant/PartLitWash.cpp
     Source/UI/Assistant/AIChatComponent/WordReplyContext.h
     Source/UI/Assistant/AIChatComponent/WordReplyViews.h
     Source/UI/Assistant/AIChatComponent/WordReplyViews.cpp
@@ -50,6 +54,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AskSynthyMenu.cpp
     Source/MainComponent/MainComponentAISelection.h
     Source/MainComponent/MainComponentAISelection.cpp
+    Source/MainComponent/MainComponentNameLinks.h
+    Source/MainComponent/MainComponentNameLinks.cpp
     Source/AI/PartNames.h
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAI.cpp
 )

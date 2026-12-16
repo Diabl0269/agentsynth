@@ -428,10 +428,10 @@ public:
     void refreshRoutingPane();
     /** The selected track: the header row that was last clicked or moved to with the arrow keys; invalid when none. */
     synth::TrackId getSelectedTrackId() const;
-    /** Every selected track, in timeline order. A view-state selection (never on TimelineDoc, never undoable); the
-     *  primary track (getSelectedTrackId()) may be absent after a Cmd/Ctrl-click took it out. */
+    /** Every selected track, in timeline order (view state, never undoable). */
     std::vector<synth::TrackId> selectedTracks() const;
     bool isTrackSelected(synth::TrackId id) const;
+    void revealTrack(synth::TrackId id); // scrolls its row into view, only when it is off screen; moves no focus
     /** Selects exactly `ids` and moves focus to `primary` (a duplicate's or a paste's new tracks). */
     void selectTracks(const std::vector<synth::TrackId>& ids, synth::TrackId primary);
     void selectAllTracks();                                                         // Cmd+A on a track row: every track

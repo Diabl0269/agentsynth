@@ -59,6 +59,8 @@ public:
         addAndMakeVisible(textClip);
         textClip.setInterceptsMouseClicks(false, true);
         textClip.addAndMakeVisible(textView);
+        if (role == "assistant" && !data.notice)
+            textView.enableNameLinks(); // names of parts in an answer are links (ChatNameLinks.h)
 
         unfolded = data.textUnfolded;
         foldFraction = unfolded ? 1.0f : 0.0f;
