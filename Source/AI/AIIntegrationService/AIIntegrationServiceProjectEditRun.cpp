@@ -397,6 +397,8 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
             out.patchNodeIds.insert(id);
         }
     }
+    if (const auto error = readPlanModule(root, out.patchNodeIds, out.module); error.isNotEmpty())
+        return error;
 
     int buildIndex = 0;
     for (size_t k = 0; k < out.trackOpIndex.size(); ++k) {
@@ -865,6 +867,11 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
     }
     if (plan.hasPatch && out.merge)
         turnOnMovedFilters(patchRoot, graph, scope, idMap, out.notes);
+    if (plan.module) // a replace made every node it lists, whatever uid it reused
+        if (const auto error = resolveModuleRequest(
+                *plan.module, graph, idMap, out.merge ? nodesBefore : decltype(nodesBefore){}, out.module.emplace());
+            error.isNotEmpty())
+            return fail(error);
 
     // 3. Every other op, in list order, with nodeId references resolved to uuids.
     if (!plan.otherOps.isVoid()) {

@@ -87,3 +87,11 @@ void MainComponentTimelineOpsHost::placeNewModules(const std::vector<juce::Audio
 // module, the same rule project load applies (docs/timeline/automation.md#which-track-a-lane-lands-on), so the
 // move is part of the batch's one undo step.
 void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.moveLanesToOwningTracks(); }
+
+// Inside recordBatch, after placeNewModules: the plan's custom module, grouped and folded with its face by the
+// canvas' own grouping (docs/ai/patch-format.md#the-module-request), so it is part of the batch's one undo step.
+bool MainComponentTimelineOpsHost::buildCustomModule(const juce::String& name,
+                                                     const std::vector<juce::String>& memberUuids,
+                                                     const synth::MacroFace& face) {
+    return owner_.graphEditor.getMacroController().addCustomModule(name, memberUuids, face).isNotEmpty();
+}

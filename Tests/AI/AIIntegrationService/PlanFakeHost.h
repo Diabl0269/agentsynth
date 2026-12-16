@@ -5,6 +5,7 @@
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
+#include "MacroFace.h"
 #include "MacroSet.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineOps.h"
@@ -61,6 +62,20 @@ public:
         return true;
     }
 
+    bool canBuildCustomModules() const override { return buildsModules; }
+    bool buildCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
+                           const MacroFace& face) override {
+        ++moduleBuilds;
+        if (failModuleBuild)
+            return false;
+        Macro macro;
+        macro.name = name;
+        macro.members = memberUuids;
+        macro.collapsed = true;
+        macro.face = face;
+        return macros.add(macro).isNotEmpty();
+    }
+
     std::vector<MusicalScale> songKeys; // every setSongKey the plan applied, in order
     std::vector<double> tempos;         // every setTempo the plan applied, in order
     TimelineDoc& doc;
@@ -68,6 +83,8 @@ public:
     AppUndoManager undo;
     MacroSet macros;
     int builds = 0, batches = 0, failOnBuild = 0;
+    bool buildsModules = false, failModuleBuild = false; // custom modules: offered at all, and whether a build fails
+    int moduleBuilds = 0;
     bool withoutEnvelope = false; // builds report no envelope node, as a host that could not make one would
 
 private:

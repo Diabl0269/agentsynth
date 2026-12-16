@@ -7,7 +7,8 @@ comes from its ordinary member modules. This doc records the decisions (the foun
 are in [Choices](#choices)), the data model, the face validator and the risks. Built so far: the face
 on the macro record, its save and load, undo, pruning, the snippet and clipboard remap and the
 validator (`Source/MacroFace.*`, `Source/MacroFaceSnippet.*`, `MacroSet`,
-`MacroGroupController::setMacroFace`), the faced card and its editor (below). Not yet: the AI path.
+`MacroGroupController::setMacroFace`), the faced card and its editor (below), and the AI path
+([AI authoring](#ai-authoring)).
 
 Background: [macros.md](macros.md) (the macro model and its deliberate limits),
 [module-card-layout.md](../layout/module-card-layout.md) (the `CardLayout` v2 model, `CardBody` and the
@@ -188,7 +189,8 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 
 ## AI authoring
 
-Recommended (Q9 A, decided): the AI can build a whole custom module, face included.
+Q9 A, built: the AI can build a whole custom module, face included. As built, the request is the edit plan's
+`"module"` key; its exact shape, bounds and gate are in [patch-format.md](../ai/patch-format.md#the-module-request).
 
 - **No `"macros"` key from the model**, ever ([macros.md](macros.md#ai-authorability)). A new root key
   (working name `"module"`) is a request the app carries out: `{ name, members: [patch node ids],
@@ -204,7 +206,13 @@ Recommended (Q9 A, decided): the AI can build a whole custom module, face includ
   one undo step. The plan card words it ("Adds a custom module with 6 modules and 4 controls on its
   face").
 - **Measuring.** The schema grows; measure the pass rate with `Tools/AIPatchHarness` before and after,
-  and advertise the key only on the request types that need it if it costs pass rate elsewhere.
+  and advertise the key only on the request types that need it if it costs pass rate elsewhere. As built, neither
+  schema offers it yet: the hosted server's is the backend's to change, and the local grammar stays as it was until a
+  measured run shows the key costs nothing.
+- **As built,** the members must be nodes the patch created (checked on the graph after the patch phase, so a merge's
+  edit of a live node is refused), at least two of them; the grouping runs after the plan's new modules are placed,
+  folds the macro at the members' top-left and does not make room for a tall face (the plan's modules were just placed
+  beside what they connect to). Edit plans have no automatic retry: a refused request shows its reason on the card.
 
 ---
 
@@ -271,7 +279,11 @@ Built with the editor: `Tests/Macros/MacroFaceEditorTests.cpp` (the menu item; t
 step for the first edit, for Done and for Cancel; same-id members; the Add list and search; a new knob; a knob rename
 and its undo; a member deleted or the macro expanded while open; Escape; the width handle).
 
-Still to come: the AI module request refused for every validator rule and applied in one undo step otherwise.
+Built with the AI path: `Tests/AI/ModuleRequestTests.cpp` (the request refused for every rule, a valid one read, the
+card sentence), `Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp` (the plan card, a
+member the merge only edits, an unknown parameter, `"macros"` beside it, a host without custom modules, a host whose
+grouping fails, and through the real host: modules grouped,
+folded and faced in one undo step, redo, save and reopen).
 
 ## Accessibility
 

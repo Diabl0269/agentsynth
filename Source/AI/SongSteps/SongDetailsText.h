@@ -1,8 +1,11 @@
 #pragma once
 
-#include "SongSteps.h"
+#include <juce_core/juce_core.h>
+#include <vector>
 
 namespace synth::songsteps {
+
+struct PlanSection; // SongSteps.h; callers that read its fields include it
 
 /** One built track of a song, as the details show it: its name (drawn in the track's colour) and the muted rest. */
 struct SongDetailsTrack {

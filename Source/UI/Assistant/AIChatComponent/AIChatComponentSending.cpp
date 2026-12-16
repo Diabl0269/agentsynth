@@ -69,9 +69,10 @@ bool AIChatComponent::shouldUseStructuredOutput(const juce::String& text, const 
     // The second group covers what used to need the Arrange mode: tracks, notes, automation and
     // modulation now go out in the same request as a patch edit, so they must count as edits too.
     static const char* kEditIntentWords[] = {
-        "patch", "create",   "modify",   "sound", "preset", "add",      "remove",    "delete",  "connect", "change",
-        "set",   "increase", "decrease", "swap",  "insert", "between",  "track",     "automat", "modulat", "arrang",
-        "clip",  "melod",    "chord",    "drum",  "notes",  "bassline", "bass line", "lane",    "write",
+        "patch",  "create",   "modify",   "sound", "preset", "add",      "remove",    "delete",  "connect", "change",
+        "set",    "increase", "decrease", "swap",  "insert", "between",  "track",     "automat", "modulat", "arrang",
+        "clip",   "melod",    "chord",    "drum",  "notes",  "bassline", "bass line", "lane",    "write",
+        "module", // "make me a wobble bass as one module": a custom module request names no module type
     };
     for (const auto* word : kEditIntentWords)
         if (text.containsIgnoreCase(word))

@@ -6,6 +6,7 @@
 
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/ModuleRequest.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineOps.h"
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -65,9 +66,10 @@ struct Plan {
     bool buildsInstrumentTracks = false;
     juce::var
         repairedRoot; // the response with the app's repairs (readPlan); the patch phase reads this, not the raw root
-    juce::String request;               // the user's words the plan answers (readPlan's `request`)
-    std::vector<PlanNote> notes;        // what readPlan dropped or ignored; those ops are already out of otherOps
-    std::set<juce::uint32> unusableIds; // ids that clashed: a writeLane naming one is ambiguous, so it is skipped
+    juce::String request;                // the user's words the plan answers (readPlan's `request`)
+    std::vector<PlanNote> notes;         // what readPlan dropped or ignored; those ops are already out of otherOps
+    std::set<juce::uint32> unusableIds;  // ids that clashed: a writeLane naming one is ambiguous, so it is skipped
+    std::optional<ModuleRequest> module; // the "module" request, read; checked against real nodes in runPlan
 };
 
 /** Points every writeLane on `cutoff` or `resonance` that names a module the answer never created at a Filter that
@@ -107,7 +109,8 @@ struct RunResult {
     bool merge = false;      // the mode the patch phase ran in
     juce::var patchBefore;   // graphToJSON before / after the patch phase (void without a patch)
     juce::var patchAfter;
-    std::vector<PlanNote> notes; // every skipped, ignored and clamped detail, in plan order
+    std::vector<PlanNote> notes;          // every skipped, ignored and clamped detail, in plan order
+    std::optional<ResolvedModule> module; // the plan's custom module, resolved against the graph the patch ran on
 };
 
 /** Runs phases 1-3 of `plan` against `doc`/`graph`, building through `buildHost`. `root` is the patch.

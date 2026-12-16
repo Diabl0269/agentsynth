@@ -156,6 +156,10 @@ public:
     juce::String groupSelectionIntoMacro(bool autoCreatePorts = false);
     juce::String addMacroForMembers(const std::vector<juce::String>& memberUuids, const juce::String& name,
                                     juce::Point<int> origin);
+    /** One collapsed macro `name` over fresh `memberUuids` (one shared container) wearing `face`, crossing cables
+     *  spliced through ports; no undo record of its own. Empty when the members cannot be grouped. */
+    juce::String addCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
+                                 const synth::MacroFace& face);
     bool selectionHasCrossingMacroCable() const;
     void ungroupSelection();
     /** `recordUndo=false`: runs the `doAdd` mutation directly, with no
