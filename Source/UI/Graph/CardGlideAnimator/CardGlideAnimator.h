@@ -165,6 +165,13 @@ public:
      *  from the first frame (a take-out) or a plain glide. */
     std::optional<synth::ui::ExitEnterTimeline::BorderSpan> borderSpan() const noexcept;
     double elapsedMs() const noexcept { return elapsedMs_; }
+    /** The cards leaving or arriving now (not borders, not copies gliding through a rect), as drawn: the union of their
+     *  drawn rects, of their whole rects, and the smallest drawn size, 0..1. Empty when none, or for a plain fade. */
+    struct DrawnBox {
+        juce::Rectangle<float> painted, full;
+        float scale = 1.0f;
+    };
+    std::optional<DrawnBox> exitEnterBox() const noexcept;
     /** The other half: cables leaving with a card pull back first. A timeline that only takes cards away and has not
      *  started yet holds its exit for `ms` (ExitEnterTimeline::leadMs); true when it did. */
     bool leadExitsBy(double ms);

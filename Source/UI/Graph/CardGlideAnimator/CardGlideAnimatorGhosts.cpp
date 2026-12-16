@@ -361,6 +361,26 @@ void CardGlideAnimator::paintGhost(juce::Graphics& g, const Item& item) const {
     }
 }
 
+std::optional<CardGlideAnimator::DrawnBox> CardGlideAnimator::exitEnterBox() const noexcept {
+    using synth::ui::ExitEnterTimeline;
+    if (!phased_ || reducedMotion_)
+        return std::nullopt;
+    std::optional<DrawnBox> box;
+    for (const auto& item : items_) {
+        if (item.kind == Kind::Move || item.border != nullptr || item.via || item.grown || isMacroKey(item.nodeUid))
+            continue;
+        const bool exiting = item.kind == Kind::Exit;
+        const float scale = ExitEnterTimeline::ghostScale(exiting ? exitProgress(item) : frame_.grow, exiting, false);
+        const auto whole = (exiting ? item.from : item.to).toFloat();
+        const auto drawn = ExitEnterTimeline::scaledAboutCentre(exiting ? item.from : item.to, scale);
+        if (!box)
+            box = DrawnBox{drawn, whole, scale};
+        else
+            box = DrawnBox{box->painted.getUnion(drawn), box->full.getUnion(whole), std::min(box->scale, scale)};
+    }
+    return box;
+}
+
 int CardGlideAnimator::exitGhostCount() const noexcept {
     return static_cast<int>(
         std::count_if(items_.begin(), items_.end(), [](const Item& it) { return it.kind == Kind::Exit; }));

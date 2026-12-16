@@ -65,6 +65,14 @@ WorkCounters& workCounters() noexcept {
 }
 } // namespace graph_editor_paint
 
+namespace {
+std::optional<MacroHullGlide::Ghost> ghostOf(const std::optional<CardGlideAnimator::DrawnBox>& box) {
+    if (!box)
+        return std::nullopt;
+    return MacroHullGlide::Ghost{box->painted, box->full, box->scale};
+}
+} // namespace
+
 // Everything that draws or docks against a border (the dashed outline, the port strips, the chip and buttons,
 // the docked port widgets) reads this, so they all glide together. Inside a paint pass it is memoized per
 // macro (HullMemoScope above): computing it afresh per ask made a many-macro canvas spend most of each frame
@@ -76,7 +84,10 @@ juce::Rectangle<int> GraphEditor::paintedMacroHullBounds(const juce::String& mac
             return it->second;
     // A macro unfolding grows its border ahead of its modules, always holding the ones in flight.
     const auto folding = cardGlide_.fold().expandOutlineFor(macroId);
-    const auto hull = folding ? *folding : hullGlide_.apply(macroId, macroHullTargetBounds(macroId));
+    const auto hull =
+        folding ? *folding
+                : hullGlide_.apply(macroId, macroHullTargetBounds(macroId),
+                                   hullGlide_.followsCards() ? ghostOf(cardGlide_.exitEnterBox()) : std::nullopt);
     if (memo != nullptr && &memo->editor_ == this)
         memo->hulls_.emplace(macroId, hull);
     return hull;
@@ -124,11 +135,13 @@ void GraphEditor::glideHullsFrom(const MacroHullGlide::Hulls& before) {
         const double fromMs = cardGlide_.elapsedMs();
         const double runMs = cardSpan->endMs - fromMs;
         hullGlide_.applyAtMs(fromMs);
+        // Each frame reads the card glide's own clock, not a clock of the border's own: the border cannot drift from
+        // the card it closes with (its driver only says when to stop).
         hullGlideDriverAnim_.start(
             vblankUpdater, runMs, [](float t) { return t; },
-            [safeEditor, frame, fromMs, runMs](float t) {
+            [safeEditor, frame](float) {
                 if (safeEditor != nullptr)
-                    safeEditor->hullGlide_.applyAtMs(fromMs + static_cast<double>(t) * runMs);
+                    safeEditor->hullGlide_.applyAtMs(safeEditor->cardGlide_.elapsedMs());
                 frame();
             },
             [safeEditor, frame] {

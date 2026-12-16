@@ -11,6 +11,7 @@
 #include "UI/Layout/ExitEnterTimeline.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <optional>
 
 class MacroHullGlide {
 public:
@@ -28,8 +29,20 @@ public:
     /** Drops every glide; borders show their live bounds again. */
     void finish() noexcept;
     bool isLive() const noexcept { return !from_.empty(); }
-    /** The border to draw for `macroId` whose live bounds are `target`. */
-    juce::Rectangle<int> apply(const juce::String& macroId, juce::Rectangle<int> target) const;
+    /** The card a border closes or opens with, as drawn now: it keeps the border around it while it is big and lets go
+     *  as it dwindles, so the border lands on its final shape exactly when the card is gone (no step), and never
+     *  cuts through the card before. `scale` is the card's drawn size, 0..1; `full` is its size when whole. */
+    struct Ghost {
+        juce::Rectangle<float> painted, full;
+        float scale = 1.0f;
+    };
+    static constexpr float kHugsWithin = 160.0f; // the border's margin around a card it hugs, at most
+    static constexpr float kLetGoBelowScale =
+        0.65f; // below this size the border lets go of the card, easing off to its own shape
+    /** The border to draw for `macroId` whose live bounds are `target`; with `ghost`, never inside it while it is big.
+     */
+    juce::Rectangle<int> apply(const juce::String& macroId, juce::Rectangle<int> target,
+                               const std::optional<Ghost>& ghost = std::nullopt) const;
 
 private:
     Hulls from_, to_;

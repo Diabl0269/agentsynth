@@ -402,3 +402,71 @@ TEST(CablesAfterTheirCard, ARetractingCableIsFullyDrawnUntilItsEndIsAtTheSourceJ
     }
     EXPECT_EQ(cables.opacity(), 0.0f) << "and gone at the end";
 }
+
+// The border of a track closes with the card that leaves, frame by frame as the VBlank steps both (16 ms): it holds
+// around the card while the card is big, never cuts through it, and lands on its final shape on the frame the card is
+// removed, with no step of its own there. Sampled at the frames a VBlank presents, not at three instants: matching the
+// border to a timeline at a few instants let it run ahead of the card and jump on the last frame.
+namespace {
+constexpr double kFrameMs = 16.0;
+
+/** Runs a card-leaving step from the first frame to the one that removes the card, checking the border on each. */
+void expectBorderClosesInStepWithTheLeavingCard(GraphEditor& editor, const Border& border, uint32_t leaving) {
+    auto& cards = editor.getCardGlideForTest();
+    ASSERT_GE(cards.exitGhostCount(), 1);
+    const auto exitEnd = cards.timeline().exitEndMs();
+    const auto final = landed(editor, border);
+    ASSERT_NE(final, border.before) << "the step changes the border";
+    juce::Rectangle<int> last = border.before;
+    int ghostFrames = 0;
+    at(editor, 0.0);
+    const auto whole = cards.ghostRectFor(leaving);
+    ASSERT_FALSE(whole.isEmpty());
+    for (double ms = 0.0; ms <= exitEnd + kFrameMs; ms += kFrameMs) {
+        at(editor, std::min(ms, exitEnd));
+        const auto now = painted(editor, border);
+        const auto ghost = cards.ghostRectFor(leaving);
+        if (!ghost.isEmpty() &&
+            ghost.getWidth() >= MacroHullGlide::kLetGoBelowScale * whole.getWidth()) { // until the border lets go of it
+            ++ghostFrames;
+            EXPECT_TRUE(now.toFloat().contains(ghost)) << "the border encloses the card at " << ms << " ms: border "
+                                                       << now.toString() << " card " << ghost.toString();
+        }
+        const auto step =
+            std::max({std::abs(now.getX() - last.getX()), std::abs(now.getY() - last.getY()),
+                      std::abs(now.getRight() - last.getRight()), std::abs(now.getBottom() - last.getBottom())});
+        EXPECT_LE(step, 60) << "no jump: the border moved " << step << " px at " << ms << " ms: " << last.toString()
+                            << " -> " << now.toString();
+        last = now;
+    }
+    EXPECT_GT(ghostFrames, 3) << "the card is on screen for several frames";
+    EXPECT_EQ(last, final) << "the border is on its final shape when the card is gone";
+}
+} // namespace
+
+TEST(CablesAfterTheirCard, TheTrackBorderClosesInStepWithTheLeavingPolyCardWithNoJumpAtTheEnd) {
+    Pin pin(false);
+    PolyRig rig;
+    const auto before = nodeIds(rig.engine);
+    rig.editor.getPolyChain().polyPillClicked(rig.osc, true);
+    rig.land();
+    uint32_t added = 0;
+    for (auto id : nodeIds(rig.engine))
+        if (before.count(id) == 0)
+            added = id;
+    ASSERT_NE(added, 0u);
+    // As in the project the card was seen in: the Poly MIDI card sits under the track's other cards, so the border's
+    // bottom is its bottom and closing it takes the border a long way.
+    for (auto* card : rig.editor.getModuleComponents())
+        if (card != nullptr && card->getNodeId().uid == added) {
+            auto* node = rig.engine.getGraph().getNodeForId(card->getNodeId());
+            node->properties.set("x", 700);
+            node->properties.set("y", 560);
+            card->setTopLeftPosition(700, 560);
+        }
+    rig.editor.updateComponents();
+    rig.land();
+    const auto border = borderOf(rig.editor);
+    ASSERT_TRUE(rig.undo.undo());
+    expectBorderClosesInStepWithTheLeavingCard(rig.editor, border, added);
+}
