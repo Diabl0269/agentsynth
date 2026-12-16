@@ -27,3 +27,9 @@ steps:
   - wait: {settleMs: 700}
   - screenshot: {name: new-knob-in-view, instant: "the list scrolls, + New knob of your own stands under it"}
   - mark: {check: 2, name: new-knob-in-view}
+  # Done keeps the suggested face, so the saved project holds it and opens on the faced card.
+  - key: {keys: escape, instant: "the list closes"}
+  - wait: {settleMs: 700}
+  - click: {id: "Done", instant: "the editor closes and the face is written"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}
