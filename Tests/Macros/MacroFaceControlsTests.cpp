@@ -19,12 +19,15 @@
 #include "TestMode/TestModeInput.h"
 #include "TestPaths.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
+#include "UI/Macros/MacroCardComponent/MacroFacePoly.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
 
@@ -56,7 +59,7 @@ struct FaceControls {
     std::map<juce::uint32, std::set<juce::String>> automated;
     std::vector<std::pair<NodeID, juce::String>> learned, automateAsked;
 
-    explicit FaceControls(bool window = false) {
+    explicit FaceControls(bool window = false, const char* fixture = "faced-macro-controls.agsproj") {
         engine.setAudioDeviceDisabled(true);
         engine.initialise();
         engine.getGraph().clear();
@@ -64,8 +67,7 @@ struct FaceControls {
         undo.setGraphEditor(editor.get());
         editor->setLookAndFeel(&lnf);
         editor->setSize(1200, 800);
-        const auto bundle =
-            juce::File(juce::String(UI_VERIFY_FIXTURES_DIR)).getChildFile("faced-macro-controls.agsproj");
+        const auto bundle = juce::File(juce::String(UI_VERIFY_FIXTURES_DIR)).getChildFile(fixture);
         loaded = synth::ProjectBundle::load(bundle, engine.getGraph(), timeline, editor->getPatchDocument(),
                                             editor->getMacros(), midiRemote, nullptr, nullptr, nullptr, nullptr)
                      .ok;
@@ -86,12 +88,21 @@ struct FaceControls {
         }
     }
     ~FaceControls() {
+        if (auto* open = layoutEditor())
+            open->cancel();
         editor->setLookAndFeel(nullptr);
         editor.reset();
         engine.shutdown();
     }
     bool loaded = false;
 
+    synth::ui::CardLayoutOnCardEditor* layoutEditor() {
+        for (auto* child : editor->getChildren())
+            if (auto* found = dynamic_cast<synth::ui::CardLayoutOnCardEditor*>(child);
+                found != nullptr && found->isVisible())
+                return found;
+        return nullptr;
+    }
     MacroCardComponent* card() { return editor->getMacroController().getMacroCard(macroId); }
     juce::Component* control(const char* id) { return card()->findChildWithID(id); }
     juce::ToggleButton* polyPill() { return dynamic_cast<juce::ToggleButton*>(control("Poly")); }
@@ -244,13 +255,14 @@ TEST(MacroFaceControls, ArrowsReachTheFoldedCardAndReturnAndTabWalkItsFace) {
     EXPECT_TRUE(p.editor->getMacroController().isMacroSelected(p.macroId));
     ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::returnKey), handled, error));
     const auto stops = p.card()->getFaceKeyboardControls();
-    ASSERT_EQ(stops.size(), 5u) << "four controls and the Poly switch";
+    ASSERT_EQ(stops.size(), 6u) << "four controls, the Poly switch and the Edit button";
     EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), stops.front());
     for (size_t i = 1; i < stops.size(); ++i) {
         ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::tabKey), handled, error));
         EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), stops[i]) << "stop " << i;
     }
-    EXPECT_EQ(stops.back(), p.polyPill());
+    EXPECT_EQ(stops[4], p.polyPill());
+    EXPECT_EQ(stops.back(), p.card()->getEditButton()) << "Edit comes last, so Return still lands on the first control";
     ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::escapeKey), handled, error));
     EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), p.editor.get());
 }
@@ -316,7 +328,7 @@ TEST(MacroFaceControls, PolyReadsMixedSwitchesEveryMemberAndUndoesInOneStep) {
     REQUIRE_WINDOW(p);
     auto* pill = p.polyPill();
     ASSERT_NE(pill, nullptr);
-    EXPECT_EQ(pill->getTitle(), "Poly, mixed, 1 of 2 modules");
+    EXPECT_EQ(pill->getTitle(), "Poly, mixed, 1 of 2 modules: Oscillator on, Filter off");
     EXPECT_TRUE((bool)pill->getProperties()[synth::ui::ButtonStateEase::kMixedProperty]);
     EXPECT_FALSE(pill->getToggleState());
     EXPECT_TRUE(pill->getWantsKeyboardFocus());
@@ -325,7 +337,7 @@ TEST(MacroFaceControls, PolyReadsMixedSwitchesEveryMemberAndUndoesInOneStep) {
     EXPECT_TRUE(p.isPoly("Oscillator") && p.isPoly("Filter"));
     pill = p.polyPill();
     ASSERT_NE(pill, nullptr);
-    EXPECT_EQ(pill->getTitle(), "Poly, on, 2 of 2 modules");
+    EXPECT_EQ(pill->getTitle(), "Poly, on, 2 of 2 modules: Oscillator on, Filter on");
     EXPECT_TRUE(pill->getToggleState());
 
     ASSERT_TRUE(p.undo.undo());
@@ -334,12 +346,12 @@ TEST(MacroFaceControls, PolyReadsMixedSwitchesEveryMemberAndUndoesInOneStep) {
     EXPECT_FALSE(p.undo.canUndo()) << "one click, one step";
     p.editor->timerCallback();
     ASSERT_NE(p.polyPill(), nullptr);
-    EXPECT_EQ(p.polyPill()->getTitle(), "Poly, mixed, 1 of 2 modules");
+    EXPECT_EQ(p.polyPill()->getTitle(), "Poly, mixed, 1 of 2 modules: Oscillator on, Filter off");
 
     ASSERT_TRUE(p.click(*p.polyPill(), Button::left)); // mixed -> all poly, then all poly -> all mono
     ASSERT_TRUE(p.click(*p.polyPill(), Button::left));
     EXPECT_FALSE(p.isPoly("Oscillator") || p.isPoly("Filter"));
-    EXPECT_EQ(p.polyPill()->getTitle(), "Poly, off, 0 of 2 modules");
+    EXPECT_EQ(p.polyPill()->getTitle(), "Poly, off, 0 of 2 modules: Oscillator off, Filter off");
 }
 
 TEST(MacroFaceControls, DeletingMembersOrUngroupingLeavesNothingBound) {
@@ -451,4 +463,146 @@ TEST(MacroFaceControls, PolyWithMidiFeedingAMemberInsertsAndUndoesThePolyMidiNod
     EXPECT_FALSE(p.isPoly("Oscillator"));
     EXPECT_FALSE(p.isPoly("Filter"));
     EXPECT_FALSE(p.undo.canUndo());
+}
+
+// Regression test for FRO2847: the Poly switch's tooltip said "every module inside" with no names, so the user could
+// not tell what a click would change.
+namespace {
+synth::MacroPolyState polyState(std::vector<std::pair<juce::String, bool>> members) {
+    synth::MacroPolyState state;
+    juce::uint32 uid = 1;
+    for (const auto& [name, poly] : members) {
+        state.nodes.push_back(NodeID{uid++});
+        state.names.push_back(name);
+        state.isPoly.push_back(poly);
+        state.poly += poly ? 1 : 0;
+    }
+    return state;
+}
+} // namespace
+
+TEST(MacroPolyTooltip, NamesEveryModuleItSwitchesAndWhatAClickDoes) {
+    EXPECT_EQ(synth::macroPolyTooltip(polyState({{"Oscillator", true}, {"Filter", false}})),
+              "Poly: Oscillator on, Filter off. Click to switch both on");
+    EXPECT_EQ(synth::macroPolyTooltip(polyState({{"Oscillator", true}, {"Filter", true}})),
+              "Poly: Oscillator on, Filter on. Click to switch both off");
+    EXPECT_EQ(synth::macroPolyTooltip(polyState({{"Oscillator", false}, {"Filter", false}})),
+              "Poly: Oscillator off, Filter off. Click to switch both on");
+    EXPECT_EQ(synth::macroPolyTooltip(polyState({{"Lead", false}})), "Poly: Lead off. Click to switch it on");
+    EXPECT_EQ(synth::macroPolyTooltip(polyState({{"Lead", true}})), "Poly: Lead on. Click to switch it off");
+}
+
+TEST(MacroPolyTooltip, ALongListIsCutToAndNMoreWithinTheTooltipCap) {
+    const auto tip = synth::macroPolyTooltip(polyState(
+        {{"Osc", true}, {"Filter", false}, {"Env", true}, {"LFO", false}, {"Delay", true}, {"Chorus", true}}));
+    EXPECT_EQ(tip, "Poly: Osc on, Filter off, Env on, LFO off and 2 more. Click to switch all on");
+    const auto allOn =
+        synth::macroPolyTooltip(polyState({{"A", true}, {"B", true}, {"C", true}, {"D", true}, {"E", true}}));
+    EXPECT_TRUE(allOn.contains("and 1 more") && allOn.endsWith("Click to switch all off")) << allOn;
+
+    // Long user names: fewer are named, and the line never passes the cap the tooltip sweep holds every card to.
+    const juce::String longName = "A card the user named with a very long sentence";
+    const auto cut = synth::macroPolyTooltip(polyState({{longName, true}, {longName, false}, {longName, true}}));
+    EXPECT_LE(cut.length(), 90) << cut;
+    EXPECT_TRUE(cut.contains("more")) << cut;
+    const auto lone = synth::macroPolyTooltip(polyState({{longName + longName, false}}));
+    EXPECT_LE(lone.length(), 90) << lone;
+}
+
+TEST(MacroPolyTooltip, TheScreenReaderNameKeepsItsCountAndGainsShortNames) {
+    EXPECT_EQ(synth::macroPolyTitle(polyState({{"Oscillator", true}, {"Filter", false}})),
+              "Poly, mixed, 1 of 2 modules: Oscillator on, Filter off");
+    EXPECT_EQ(synth::macroPolyTitle(polyState({{"A", true}, {"B", true}, {"C", true}, {"D", true}})),
+              "Poly, on, 4 of 4 modules");
+}
+
+TEST(MacroFaceControls, ThePolyPillTipNamesTheModulesAndFollowsARenameAndTheirState) {
+    FaceControls p(true);
+    ASSERT_TRUE(p.loaded);
+    REQUIRE_WINDOW(p);
+    auto* tip = dynamic_cast<juce::SettableTooltipClient*>(p.polyPill());
+    ASSERT_NE(tip, nullptr);
+    EXPECT_EQ(tip->getTooltip(), "Poly: Oscillator on, Filter off. Click to switch both on");
+
+    p.editor->setModuleDisplayName(p.nodeOf("Filter"), "Wobble Filter");
+    p.editor->timerCallback();
+    EXPECT_EQ(tip->getTooltip(), "Poly: Oscillator on, Wobble Filter off. Click to switch both on");
+
+    ASSERT_TRUE(p.click(*p.polyPill(), Button::left));
+    EXPECT_EQ(tip->getTooltip(), "Poly: Oscillator on, Wobble Filter on. Click to switch both off");
+}
+
+// Regression test for FRO2847: editing the card's face was only in the right-click menu.
+TEST(MacroFaceControls, TheFacedCardShowsAnEditButtonThatOpensEditLayoutLikeTheMenuItem) {
+    FaceControls p(true);
+    ASSERT_TRUE(p.loaded);
+    REQUIRE_WINDOW(p);
+    auto* edit = p.card()->getEditButton();
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(edit->getTitle(), "Edit Layout");
+    EXPECT_TRUE(edit->getWantsKeyboardFocus());
+    EXPECT_TRUE(edit->isVisible());
+    EXPECT_TRUE(p.card()->getLocalBounds().contains(edit->getBounds()))
+        << "inside the card, so the card keeps its size";
+    EXPECT_EQ(p.card()->getHeight(), p.card()->getFaceSize().y);
+    EXPECT_FALSE(edit->getBounds().intersects(p.polyPill()->getBounds()));
+    EXPECT_EQ(p.layoutEditor(), nullptr);
+
+    ASSERT_TRUE(p.click(*edit, Button::left)); // a synthesised mouse press and release through the real handler
+    EXPECT_NE(p.layoutEditor(), nullptr) << "the on-card editor is open over the face";
+}
+
+TEST(MacroFaceControls, TheEditButtonIsGoneWithTheFaceAndTheChevronSaysWhatItOpens) {
+    FaceControls p;
+    ASSERT_TRUE(p.loaded);
+    p.editor->getMacros().setFace(p.macroId, std::nullopt);
+    p.editor->updateComponents();
+    p.editor->timerCallback();
+    EXPECT_EQ(p.card()->getEditButton(), nullptr) << "a plain folded macro has no face to edit";
+    EXPECT_EQ(p.card()->findChildWithID("editFace"), nullptr);
+
+    const auto chevron = p.card()->getExpandButtonBoundsForTest().getCentre();
+    p.card()->mouseMove(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), chevron, {}, 0.0f, 0.0f,
+                                         0.0f, 0.0f, 0.0f, p.card(), p.card(), juce::Time::getCurrentTime(), chevron,
+                                         juce::Time::getCurrentTime(), 0, false));
+    EXPECT_EQ(p.card()->getTooltip(), "Show the modules inside");
+}
+
+TEST(MacroFaceControls, TheEKeyOnTheFacedCardOpensEditLayout) {
+    FaceControls p(true);
+    ASSERT_TRUE(p.loaded);
+    REQUIRE_WINDOW(p);
+    p.editor->getMacroController().selectMacro(p.macroId, false);
+    EXPECT_TRUE(p.editor->getCardKeyboard().canOpenCardEditor(nullptr));
+    ASSERT_TRUE(p.editor->getCardKeyboard().openCardEditor(nullptr));
+    EXPECT_NE(p.layoutEditor(), nullptr);
+}
+
+// The guard for the unexplained-status kind (a status or switch with no what): every switch on a custom card that acts
+// on several modules names them in its tip, and every faced card shows its Edit button.
+TEST(MacroFaceControls, EverySwitchActingOnSeveralModulesNamesThemAndEveryFacedCardHasEdit) {
+    for (const char* fixture : {"faced-macro-controls.agsproj", "faced-macro.agsproj"}) {
+        FaceControls p(false, fixture);
+        ASSERT_TRUE(p.loaded) << fixture;
+        int faced = 0;
+        for (const auto& macro : p.editor->getMacros().getAll()) {
+            auto* card = p.editor->getMacroController().getMacroCard(macro.id);
+            if (card == nullptr || !card->isShowingFace())
+                continue;
+            ++faced;
+            ASSERT_NE(card->getEditButton(), nullptr) << fixture << ": " << macro.name << " has no Edit button";
+            EXPECT_TRUE(card->getEditButton()->isVisible());
+            const auto state = synth::macroPolyState(*p.editor, macro.id);
+            for (auto* child : card->getChildren()) {
+                auto* pill = dynamic_cast<synth::MacroFacePolyPill*>(child);
+                if (pill == nullptr)
+                    continue;
+                EXPECT_LE(pill->getTooltip().length(), 90) << pill->getTooltip();
+                for (int i = 0; i < std::min(state.total(), 4); ++i)
+                    EXPECT_TRUE(pill->getTooltip().contains(state.names[(size_t)i]))
+                        << fixture << ": " << pill->getTooltip() << " leaves out " << state.names[(size_t)i];
+            }
+        }
+        EXPECT_GT(faced, 0) << fixture << " has no faced card to sweep";
+    }
 }

@@ -3,8 +3,12 @@
 #include "MacroCardComponent.h"
 #include "MacroFaceBodyHost.h"
 #include "MacroFacePoly.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include <algorithm>
@@ -50,6 +54,28 @@ void MacroCardComponent::syncPolyPill() {
     static_cast<synth::MacroFacePolyPill&>(*polyPill_).show(state);
 }
 
+// The card's own button, like the Poly pill: it is there while the card draws a face. It opens the Edit Layout the
+// right-click menu opens; the "cardOpenEditor" key reaches it from the card (CanvasCardKeyboard).
+void MacroCardComponent::syncEditButton() {
+    if (editButton_ != nullptr)
+        return;
+    auto button = std::make_unique<synth::ui::CardIconToggle>(
+        synth::ui::CardIconToggle::Glyph::edit, synth::ui::actiontext::kEditFace, synth::ui::actiontext::kEditFaceTip);
+    button->setComponentID("editFace");
+    button->setClickingTogglesState(false); // it opens an editor; it holds no state
+    button->onClick = [this] { synth::ui::openMacroFaceEditor(owner, macroId); };
+    addAndMakeVisible(*button);
+    editButton_ = std::move(button);
+}
+
+juce::Rectangle<int> MacroCardComponent::getEditButtonBounds() const {
+    constexpr int kGapToBadges = 7;
+    constexpr int kSide = synth::ui::CardIconToggle::kSize;
+    const int right = (int)getToggleBadgeBounds(false).getX() - kGapToBadges;
+    const int centreY = (int)getExpandButtonBounds().getCentreY();
+    return juce::Rectangle<int>(right - kSide, centreY - kSide / 2, kSide, kSide).expanded(synth::ui::kCardChipRoom);
+}
+
 // Off or mixed: every module inside goes poly. All poly: every one goes mono. One undo step.
 void MacroCardComponent::facePolyClicked() {
     if (faceRefusesEdit())
@@ -90,6 +116,8 @@ std::vector<juce::Component*> MacroCardComponent::getFaceKeyboardControls() cons
     std::stable_sort(stops.begin(), stops.end(), [](const juce::Component* a, const juce::Component* b) {
         return std::make_pair(a->getY(), a->getX()) < std::make_pair(b->getY(), b->getX());
     });
+    if (editButton_ != nullptr && editButton_->isShowing()) // last, so Return still lands on the first control
+        stops.push_back(editButton_.get());
     return stops;
 }
 

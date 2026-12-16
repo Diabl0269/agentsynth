@@ -10,6 +10,10 @@ inline constexpr const char* kShowSpectrum = "Show Spectrum";
 inline constexpr const char* kShowSpectrumFilterTip = "Draw the filter's output behind the curve";
 inline constexpr const char* kShowSpectrumEqTip = "Draw the EQ's live output behind the curve";
 
+inline constexpr const char* kEditFace = "Edit Layout";
+inline constexpr const char* kEditFaceTip = "Choose which controls this card shows";
+inline constexpr const char* kShowModulesInside = "Show the modules inside";
+
 inline constexpr const char* kShowScope = "Show Scope";
 inline constexpr const char* kShowScopeTip = "Show this module's output as a waveform under its controls";
 
